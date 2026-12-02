@@ -47,7 +47,8 @@ import (
 // position behind a switch, every one run against every row. A list keeps, for each mutant it caught, two rows that
 // catch it where the whole list had two, and its first row, its plainest case, and after the cut every mutant
 // fails exactly the tests it failed before. So a heading in a list names the behaviour its rows sit in, not every
-// case it once held. eventFixtures, the core's own list, and the documents are kept whole.
+// case it once held. eventFixtures, the core's own list, is kept whole, and the documents were cut the same way
+// (#mvc27qm) to the five eventDocuments names.
 
 // micromarkJsDirectory holds upstream's recorded answers, one file per test.
 var micromarkJsDirectory = filepath.Join("testdata", "micromark_js")
@@ -225,21 +226,24 @@ func TestEventOracleCanFail(test *testing.T) {
 // tables, nested lists and embedded code, the constructs the corpus harnesses reported most.
 var documentsDirectory = filepath.Join("..", "testdata", "documents")
 
-// TestDocumentEventsMatchUpstream compares the events of every document with upstream's. It replaces
+// eventDocuments are the documents whose events are compared, five of the six (#mvc27qm). Of 41 mutants planted
+// in the port for them, each of these five is the only document that catches at least one: embeds.md a fence's
+// info typed as its meta, mixed.md a block quote line holding only `>` and a delimiter row opening on `:`,
+// nested_lists.md `+` and `)` markers, an ordered list interrupting, a checked task and indented code in an item,
+// prose.md closed headings, basic html, footnotes, references, entities and autolinks, tables.md an escaped pipe in
+// a body cell and an astral character's columns and offsets. cjk.md left: every mutant it caught, two of the others
+// catch. The five are still past 50 KB, and the size is the point: they are the only rows that set many constructs
+// side by side, every event carries both its positions, and upstream can never be asked again.
+var eventDocuments = []string{"embeds.md", "mixed.md", "nested_lists.md", "prose.md", "tables.md"}
+
+// TestDocumentEventsMatchUpstream compares the events of each of eventDocuments with upstream's. It replaces
 // TestCorpusEventsMatchUpstream, which walked whatever directory a variable named with a live Node; these
 // documents are in the repository, and put many constructs side by side in one file, as the fixtures do not.
 func TestDocumentEventsMatchUpstream(test *testing.T) {
 	test.Parallel()
-	paths, globError := filepath.Glob(filepath.Join(documentsDirectory, "*.md"))
-	if globError != nil {
-		test.Fatal(globError)
-	}
-	if len(paths) < 6 {
-		test.Fatalf("%s holds %d documents, fewer than the six it was written with", documentsDirectory, len(paths))
-	}
-	inputs := make([]string, len(paths))
-	for index, path := range paths {
-		contents, readError := os.ReadFile(path)
+	inputs := make([]string, len(eventDocuments))
+	for index, name := range eventDocuments {
+		contents, readError := os.ReadFile(filepath.Join(documentsDirectory, name))
 		if readError != nil {
 			test.Fatal(readError)
 		}
@@ -247,6 +251,6 @@ func TestDocumentEventsMatchUpstream(test *testing.T) {
 	}
 	answers := readEventAnswers(test, "Events", inputs)
 	compareEventAnswers(test, answers, inputs, portEvents, func(index int) string {
-		return filepath.Base(paths[index])
+		return eventDocuments[index]
 	})
 }
