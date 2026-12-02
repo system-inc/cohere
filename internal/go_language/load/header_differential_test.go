@@ -105,7 +105,7 @@ var treeCallees = map[string]string{
 	loadPackagePath + ".writeParts": "no Go file: it hashes the parts it is handed",
 	loadPackagePath + ".walkSkips":  "no Go file: it reads a directory's name",
 	loadPackagePath + ".moduleFileDigest": "no Go file: it reads a go.work, go.mod, go.sum, go.work.sum or " +
-		"CohereSettings.json whole for the verdict store's context (membershipLines), a file the integrate job keys " +
+		"Cohere.jsonc whole for the verdict store's context (membershipLines), a file the integrate job keys " +
 		"load's tests by content",
 	"crypto/sha256.New":           "no Go file: it makes a hash",
 	"crypto/sha256.Sum256":        "no Go file: it hashes the bytes it is handed",

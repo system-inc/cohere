@@ -90,14 +90,14 @@ func verdictContext(
 // membershipLines are a line for each file that decides which of workspace's Go files a reader reads, and under which
 // module versions: go.work and go.work.sum at its root, the go.mod and go.sum of every module it holds, its own, those
 // it uses in a submodule and those it replaces a module with, every other go.mod below its root that go's walk reaches
-// (goModulesBelow), since a module of its own is where that walk stops, and CohereSettings.json at its root, whose
+// (goModulesBelow), since a module of its own is where that walk stops, and Cohere.jsonc at its root, whose
 // targets the builds read. Each is `membership `, the file's slash path below the root, and the sha256 of its bytes in
 // lowercase hex, or `absent`, so a verdict judged under one membership never replays under another: a go.work that
 // comes to use a module, or a nested go.mod deleted, judges the files it brings in afresh, never replaying a pass from
 // when no reader read them (#8036dsv). Named below the root, so a tree laid at another path keys alike.
 func membershipLines(test *testing.T, workspace project.Workspace) []string {
 	test.Helper()
-	files := []string{"go.work", "go.work.sum", "CohereSettings.json"}
+	files := []string{"go.work", "go.work.sum", "Cohere.jsonc"}
 	moduleDirectories := []string{}
 	for _, module := range workspace.Modules {
 		moduleDirectories = append(moduleDirectories, module.Directory)
