@@ -112,9 +112,17 @@ func TestASharedSwiftBinaryItsSumDoesNotVouchForIsRefusedAndBuilt(test *testing.
 				if strings.Count(line, "\n") != 1 {
 					test.Errorf("the refusal was not one line: %q", line)
 				}
-				if contents := readFile(test, entry); contents != sharedSwiftScript {
-					test.Errorf("the shared folder's binary was changed to %q", contents)
+				// With no layer the build is left in the shared folder in place of the refused binary, beside a sum
+				// that vouches for the bytes built, never for the refused ones (#qh6knrt).
+				builtContents := readFile(test, swiftBinary)
+				if contents := readFile(test, entry); contents != builtContents {
+					test.Errorf("the shared folder's binary reads %q, want the one built", contents)
 				}
+				if sum := readFile(test, entry+swiftEngineSumSuffix); sum != sumOf(builtContents)+"\n" {
+					test.Errorf("the shared folder's sum reads %q, and the binary built's sha256 is %s", sum,
+						sumOf(builtContents))
+				}
+				expectNoPartialFiles(test, shared)
 			})
 		}
 	}
@@ -132,7 +140,8 @@ func TestABuiltSwiftBinaryIsLeftInTheLayerBesideItsSum(test *testing.T) {
 		test.Run(kind, func(test *testing.T) {
 			fixture := newSwiftFixture(test)
 			layer := filepath.Join(test.TempDir(), "layer")
-			test.Setenv(SwiftEngineSharedVariable, test.TempDir())
+			shared := test.TempDir()
+			test.Setenv(SwiftEngineSharedVariable, shared)
 			test.Setenv(SwiftEngineLayerVariable, layer)
 
 			swiftBinary, built := fixture.resolve(test, committed)
@@ -160,6 +169,10 @@ func TestABuiltSwiftBinaryIsLeftInTheLayerBesideItsSum(test *testing.T) {
 				test.Errorf("the layer holds %d entries, want the binary and its sum", len(entries))
 			}
 			expectNoPartialFiles(test, layer)
+			// A layer is where a build goes, and a shared folder beside one is only read.
+			if entries := directoryNames(test, shared); len(entries) != 0 {
+				test.Errorf("the shared folder beside a layer was written: %v", entries)
+			}
 
 			later := newSwiftFixture(test)
 			test.Setenv(SwiftEngineSharedVariable, layer)
@@ -174,12 +187,15 @@ func TestABuiltSwiftBinaryIsLeftInTheLayerBesideItsSum(test *testing.T) {
 	}
 }
 
-// Without a layer a build is left in the cache alone, and a shared folder is only ever read. With neither variable
-// set, resolving is what it was before either existed, which every other Swift test here also runs under.
+// Without a layer, a build is left in the shared folder when one is named, a cache the job's kind owns and reads and
+// writes in place, beside its sum, and a later job reading that folder takes it without building (#qh6knrt: every
+// integrate job on Shackler built cohere-swift again, about 4 minutes, since only a layer was ever written). With
+// neither variable set, resolving is what it was before either existed, which every other Swift test here also runs
+// under, and nothing is written outside the cache.
 //
 // Not parallel: newSwiftFixture swaps the package variable buildSwiftProduct for its own stand-in, and this names the
 // shared folder with test.Setenv.
-func TestABuildWithNoLayerWritesNothingOutsideTheCache(test *testing.T) {
+func TestABuildWithNoLayerIsLeftInTheSharedFolderAlone(test *testing.T) {
 	for kind, committed := range swiftResolveKinds {
 		for named, namesShared := range map[string]bool{"nothing named": false, "a shared folder named": true} {
 			// Not parallel: each swaps buildSwiftProduct (newSwiftFixture) and sets a folder with test.Setenv.
@@ -194,14 +210,40 @@ func TestABuildWithNoLayerWritesNothingOutsideTheCache(test *testing.T) {
 				if !built || filepath.Dir(swiftBinary) != fixture.paths.BinaryDirectory() {
 					test.Fatalf("a miss was not built into the cache (built=%v, at %s)", built, swiftBinary)
 				}
-				if entries := directoryNames(test, shared); len(entries) != 0 {
-					test.Errorf("the shared folder was written: %v", entries)
-				}
 				if entries := directoryNames(test, filepath.Dir(fixture.repository)); !slices.Equal(
 					entries,
 					[]string{"cohere"},
 				) {
 					test.Errorf("the fixture's root holds %v, want only its repository", entries)
+				}
+				if !namesShared {
+					if entries := directoryNames(test, shared); len(entries) != 0 {
+						test.Errorf("a folder no variable names was written: %v", entries)
+					}
+					return
+				}
+				entry := filepath.Join(shared, filepath.Base(swiftBinary))
+				contents := readFile(test, swiftBinary)
+				if readFile(test, entry) != contents {
+					test.Errorf("the shared folder's %s is not the binary built", entry)
+				}
+				if sum := readFile(test, entry+swiftEngineSumSuffix); sum != sumOf(contents)+"\n" {
+					test.Errorf("the shared folder's sum reads %q, and the binary's sha256 is %s", sum, sumOf(contents))
+				}
+				if entries := directoryNames(test, shared); len(entries) != 2 {
+					test.Errorf("the shared folder holds %v, want the binary and its sum", entries)
+				}
+				expectNoPartialFiles(test, shared)
+
+				later := newSwiftFixture(test)
+				// Named again, as a later job's runner names it: a fixture starts with neither folder named.
+				test.Setenv(SwiftEngineSharedVariable, shared)
+				taken, laterBuilt := later.resolve(test, committed)
+				if laterBuilt || len(later.stated) != 0 {
+					test.Fatalf("a later job built the binary its shared folder holds (built=%v)", laterBuilt)
+				}
+				if readFile(test, taken) != contents {
+					test.Error("a later job was served other bytes than the shared folder's")
 				}
 			})
 		}
