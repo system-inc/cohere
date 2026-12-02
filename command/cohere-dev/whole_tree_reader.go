@@ -180,12 +180,9 @@ var wholeTreeReaders = []wholeTreeReader{
 		gitArguments: [][]string{{"ls-files", "--stage", "-z"}},
 		readsRepository: "project's census reads the tree as a run does, through internal/gitignore, which reads the " +
 			"`.git` marker, the index's tracked paths, the config's object format and info/exclude",
-		raceTree: "under -race its tests reach no file of cohere's tree: coheresRoot, the one way load's tests reach " +
-			"it (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders), fails the test under the race build " +
-			"tag, and the two lister tests that read the tree in its plain run read the toolchain's src and cmd " +
-			"there, so each go child it starts runs outside the tree too, which the go witness holds",
-		verdictStore: "its header differential keeps a verdict per Go file, and its two lister tests one per " +
-			"directory, so a run after an edit judges the files and directories that moved and replays the rest",
+		verdictStore: "its header differential and its two lister tests keep verdicts per file in the store, " +
+			"declared here a change before they read it, since a run is judged by main's cohere-dev, so the change " +
+			"that makes them read it passes a judge that hands them the store (#8036dsv)",
 		reason: "the in-process lister and the census over cohere's own workspace, as a run reads them: every " +
 			"directory's entries by name and type, the header of every file go/build reads one of, the module " +
 			"files, the root's settings file and every ignore file, the census's walk, and the TypeScript submodule " +
