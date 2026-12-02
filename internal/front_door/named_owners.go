@@ -26,12 +26,19 @@ import (
 // discovered project does (runProjects), and the run exits with the worst of their codes. A path no TypeScript
 // project holds, beside a solution tsconfig say, goes to the format project of the root when the run formats, as a
 // run naming none would format it, and is explained as in no program here.
+//
+// A run the walk up located at a Go workspace or module or a Swift package routes too, since that root's JSON and
+// Markdown are its format project's alone (#4wjhppw), and its own run reads its language and no other: `cohere
+// --format-only policy/Shouting.json` at cohere's root once ran the Go project over that one file, which checked
+// nothing and failed, where a run naming none formats it (#39znbsr). There a file the house formatter handles goes
+// to its owner as above, and every other path, a Go or Swift file or a directory, stays the located project's, as it
+// always did. A JSON or Markdown file the format project formats is checked whole, as discovery's run checks it.
 
-// routesNamedPaths reports whether a run's named paths go to the projects that own them: a TypeScript run the walk
-// up located, that names paths, given no tsconfig, directory or child, nothing that answers about one project
-// (narrowingFlags), no language choice, whose named run checks its one project (chooseNamedRunLanguages), and none
-// of goOnlySwitches, which the run in this process refuses by name and a TypeScript project's run is never handed.
-// Not one whose only path is its root, which is the bare run (#xd2q11d), judged as its project's whole run is.
+// routesNamedPaths reports whether a run's named paths go to the projects that own them: a run the walk up located,
+// that names paths, given no tsconfig, directory or child, nothing that answers about one project (narrowingFlags),
+// no language choice, whose named run checks its one project (chooseNamedRunLanguages), and none of goOnlySwitches,
+// which the run in this process refuses by name and a TypeScript project's run is never handed. Not one whose only
+// path is its root, which is the bare run (#xd2q11d), judged as its project's whole run is.
 func routesNamedPaths(
 	invocation *cohereInvocation,
 	given map[string]bool,
@@ -40,8 +47,8 @@ func routesNamedPaths(
 	locateError error,
 	choice languageChoice,
 ) bool {
-	if len(arguments) == 0 || locateError != nil || location.Kind != projectKindTypeScriptProgram ||
-		given["directory"] || invocation.environmentValue(projectKindVariable) != "" || choice != nil {
+	if len(arguments) == 0 || locateError != nil || given["directory"] ||
+		invocation.environmentValue(projectKindVariable) != "" || choice != nil {
 		return false
 	}
 	if slices.ContainsFunc(narrowingFlags, func(name string) bool { return given[name] }) {
@@ -62,7 +69,15 @@ func routesNamedPaths(
 // search of one tsconfig and a stat for each directory between a path and the root, where discovery walks the
 // repository and reads every tsconfig in it, so a repository of one project names paths at the cost it always did. A
 // path outside the root is the located project's, as it always was.
+//
+// At a Go or Swift project's root only a file the house formatter handles can leave it, so a run naming Go or Swift
+// files and directories alone never discovers, and costs what it always did.
 func namedPathsMayLeaveTheLocatedProject(location projectLocation, arguments []string) bool {
+	if location.Kind != projectKindTypeScriptProgram {
+		return slices.ContainsFunc(arguments, func(name string) bool {
+			return isFormattedFile(absoluteFrom(location.ArgumentBase, name))
+		})
+	}
 	if mentionsReferences(location.ConfigFileName) {
 		return true
 	}
@@ -119,8 +134,9 @@ func checkNamedPathOwners(
 		return 0, false, resolveOwnershipError
 	}
 	// Nothing was read when discovery found one TypeScript program with no references, or none: there is no other
-	// project for a path to belong to, and the located project's run answers for every path as it always has.
-	if found.Ownership.Reads == nil {
+	// program for a path to belong to, and the located program's run answers for every path as it always has. A Go or
+	// Swift project's root reads none and still has its format project.
+	if location.Kind == projectKindTypeScriptProgram && found.Ownership.Reads == nil {
 		return 0, false, nil
 	}
 	if formats && len(found.Projects) > 0 {
@@ -131,11 +147,19 @@ func checkNamedPathOwners(
 	owned := map[int][]string{}
 	var outside []string
 	inProcess := located >= 0
+	atProgram := location.Kind == projectKindTypeScriptProgram
 	for _, name := range arguments {
 		named := absoluteFrom(location.ArgumentBase, name)
 		owner := namedPathOwner(found, named, located)
+		// At a Go or Swift root, a path no other project takes stays the located project's, as it always was.
+		if !atProgram && (owner < 0 || !isFormattedFile(named)) {
+			owner = located
+		}
 		inProcess = inProcess && owner == located
-		if owner < 0 || found.Projects[owner].Kind == projectKindFolder {
+		// The format project checks a format's file whole there, as discovery's run does, so only a language's file
+		// it formats, which no program type-checks or lints, is in no program. At a TypeScript root its every path is.
+		if owner < 0 || found.Projects[owner].Kind == projectKindFolder &&
+			(atProgram || kindOfFile(named).flag != formatsFlagName) {
 			outside = append(outside, name)
 		}
 		if owner >= 0 {
@@ -168,11 +192,17 @@ func checkNamedPathOwners(
 	// gap from here: a run of a formatted file and nothing else once printed a green over no type check and no lint.
 	routed.UncheckedNamedPaths = len(outside)
 	routed.NoNamedPathChecked = everyPathOutside
+	var routedPaths [][]string
 	for index, project := range found.Projects {
 		if paths, owns := owned[index]; owns {
 			routed.Projects = append(routed.Projects, project)
-			routed.NamedPaths[projectLabel(project)] = paths
+			routedPaths = append(routedPaths, paths)
 		}
+	}
+	// By the label each run goes by, since a Go workspace and the format project beside it share their directory's,
+	// and keyed by that alone the format project's paths were the workspace's too.
+	for index, label := range runLabels(routed.Projects) {
+		routed.NamedPaths[label] = routedPaths[index]
 	}
 	exitCode := runProjects(invocation, routed, childArguments(flags, lintConfigFileName, false),
 		invocation.streams.output)
@@ -180,6 +210,15 @@ func checkNamedPathOwners(
 		return exitCode, true, namedPathsOutsideEveryProgramError(found.Root, location.ArgumentBase, outside)
 	}
 	return exitCode, true, nil
+}
+
+// isFormattedFile reports whether a named path, absolute, is a file the house formatter handles, by its extension,
+// read without regard to case: a path that names no directory, a missing one included, as namedPathOwner reads it.
+func isFormattedFile(named string) bool {
+	if information, statError := os.Stat(named); statError == nil && information.IsDir() {
+		return false
+	}
+	return formattableExtensions[strings.ToLower(filepath.Ext(named))]
 }
 
 // namedPathOwner is which of the projects found owns a named path, absolute, by its index among them, or -1 when none
