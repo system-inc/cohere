@@ -58,11 +58,11 @@ type reportSlowestTest struct {
 	Seconds float64 `json:"seconds"`
 }
 
-// reportTestRunsMost is the most rows testRuns holds, the slowest kept, as Zach takes them, and
-// reportTestRunsDetailed how many of the slowest keep their why and slowest test whatever the line's size
+// reportTestRunsMost is the most rows testRuns holds, the slowest kept, as Zach takes them (IntegrateJobTestRunsMost
+// in loom), and reportTestRunsDetailed how many of the slowest keep their why and slowest test whatever the line's size
 // (reportLine), the ones the comment shows.
 const (
-	reportTestRunsMost     = 100
+	reportTestRunsMost     = 400
 	reportTestRunsDetailed = 10
 )
 
@@ -86,15 +86,17 @@ const reportShardsMost = 1000
 
 // reportTakes says whether text fits pattern and holds no house path, as Zach takes a run's text.
 func reportTakes(pattern *regexp.Regexp, text string) bool {
-	if !pattern.MatchString(text) {
-		return false
-	}
+	return pattern.MatchString(text) && !holdsHousePath(text)
+}
+
+// holdsHousePath says whether text holds any of reportHousePaths, which no text of the report may hold.
+func holdsHousePath(text string) bool {
 	for _, mark := range reportHousePaths {
 		if strings.Contains(text, mark) {
-			return false
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 // reportWhyMost is the most characters of a why Zach takes.

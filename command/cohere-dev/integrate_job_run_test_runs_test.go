@@ -241,7 +241,8 @@ func TestTheTestRunsLeaveOutWhatZachRefuses(test *testing.T) {
 		test.Errorf("%d runs kept, from %v to %v, want the slowest %d", len(runs), runs[0], runs[len(runs)-1],
 			reportTestRunsMost)
 	}
-	if len(leftOut) != len(refused)+1 || !strings.Contains(leftOut[len(refused)], "the 3 fastest of 103") {
+	if len(leftOut) != len(refused)+1 || !strings.Contains(leftOut[len(refused)],
+		fmt.Sprintf("the 3 fastest of %d", reportTestRunsMost+3)) {
 		test.Errorf("what was left out is said as %q", leftOut)
 	}
 	for index, importPath := range refused {
@@ -285,9 +286,10 @@ func TestARunsWhyIsOneZachTakes(test *testing.T) {
 	}
 }
 
-// A red job's report of reportTestRunsMost runs at their widest, beside a failure whose message is at its bound and
-// all escapes, still fits what Zach takes: the runs past the slowest ten lose their why and slowest test before the
-// message is cut or a run is left out, and the caller's runs are left as they were.
+// A red job's report of reportTestRunsMost runs at their widest, each why all quotes, which JSON escapes, beside a
+// failure whose message is at its bound and all escapes, still fits what Zach takes: the runs past the slowest ten
+// lose their why and slowest test before the message is cut or a run is left out, and the caller's runs are left as
+// they were.
 func TestTheTestRunsFitWhatZachTakes(test *testing.T) {
 	test.Parallel()
 	message := strings.Repeat("\x01", reportTextBounds.message)
@@ -296,7 +298,7 @@ func TestTheTestRunsFitWhatZachTakes(test *testing.T) {
 	for index := range reportTestRunsMost {
 		report.TestRuns = append(report.TestRuns, reportTestRun{
 			Package: fmt.Sprintf("%03d", index) + strings.Repeat("p", 97), Seconds: float64(1000 - index),
-			Shard: &reportShard{Index: 2, Of: 3}, Race: true, Why: strings.Repeat("w", reportWhyMost),
+			Shard: &reportShard{Index: 2, Of: 3}, Race: true, Why: strings.Repeat(`"`, reportWhyMost),
 			SlowestTest: &reportSlowestTest{Name: strings.Repeat("T", 100), Seconds: 1},
 		})
 	}
