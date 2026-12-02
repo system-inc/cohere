@@ -1,5 +1,5 @@
 {
-  "about": "The markdown printer's cases a litmus of planted mutants found no fixture reaching (#1mcvp3r, #gnejse1), written for TestPrinterCasesMatchTheFork; each is formatted under every tabWidth and proseWrap the test names",
+  "about": "The markdown printer's cases a litmus of planted mutants found no fixture reaching (#1mcvp3r, #gnejse1), written for TestPrinterCasesMatchTheFork; each is formatted under the proseWrap and tabWidth combinations the test names for it",
   "inputs": [
     {"name":"doubled backslash before a star in emphasis","text":"_a \\\\*b_","about":"an even run of backslashes before a star inside emphasis: they escape each other and not the star, so the printer escapes it"},
     {"name":"code ending in a backtick","text":"`` a` ``","about":"inline code whose last character is a backtick, padded so the fence closes"},
