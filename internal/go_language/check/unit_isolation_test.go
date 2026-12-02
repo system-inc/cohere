@@ -336,20 +336,10 @@ func variantOf(original *packages.Package, seed uint64, stubbed []functionUnit, 
 		},
 		Sizes:       original.TypesSizes,
 		FakeImportC: true,
+		// The language version its own load checked it at, whatever rule the loader dates a package by.
+		GoVersion: original.Types.GoVersion(),
 	}
-	if original.Module != nil && original.Module.GoVersion != "" {
-		configuration.GoVersion = "go" + original.Module.GoVersion
-	}
-	info := &types.Info{
-		Types:        map[ast.Expr]types.TypeAndValue{},
-		Defs:         map[*ast.Ident]types.Object{},
-		Uses:         map[*ast.Ident]types.Object{},
-		Implicits:    map[ast.Node]types.Object{},
-		Instances:    map[*ast.Ident]types.Instance{},
-		Scopes:       map[ast.Node]*types.Scope{},
-		Selections:   map[*ast.SelectorExpr]*types.Selection{},
-		FileVersions: map[*ast.File]string{},
-	}
+	info := load.NewTypesInfo()
 	// Ignored: every error went to configuration.Error, which judged it above.
 	_ = types.NewChecker(configuration, original.Fset, variantTypes, info).Files(syntax)
 	if len(unexpected) > 0 {
@@ -890,16 +880,20 @@ func runPinned(test *testing.T, faithful bool) pinnedRun {
 	if variantError != nil {
 		test.Fatal(variantError)
 	}
-	inUnits := func(findings []isolationFinding) map[string][]string {
-		found := map[string][]string{}
-		for _, finding := range findings {
-			if unit := unitNamed(units, finding.at); pinnedFindings[finding.rule] == unit {
-				found[unit] = append(found[unit], findingLine(finding))
-			}
+	return pinnedRun{whole: pinnedIn(units, wholeRun.findings[whole.Roots[0]], pinnedFindings),
+		variant: pinnedIn(units, variantRun.findings[variant], pinnedFindings)}
+}
+
+// pinnedIn are the findings of findings that lie in the unit of units pinned names for their rule, as one line each,
+// by unit.
+func pinnedIn(units []functionUnit, findings []isolationFinding, pinned map[string]string) map[string][]string {
+	found := map[string][]string{}
+	for _, finding := range findings {
+		if unit := unitNamed(units, finding.at); pinned[finding.rule] == unit {
+			found[unit] = append(found[unit], findingLine(finding))
 		}
-		return found
 	}
-	return pinnedRun{whole: inUnits(wholeRun.findings[whole.Roots[0]]), variant: inUnits(variantRun.findings[variant])}
+	return found
 }
 
 // The pin (#h350vqr): a kept unit whose finding rests on a fact or answer about a callee the variant stubs keeps the
@@ -1015,16 +1009,8 @@ func runPinnedFromStore(test *testing.T, handed bool) pinnedRun {
 	if variantError != nil {
 		test.Fatal(variantError)
 	}
-	inUnits := func(findings []isolationFinding) map[string][]string {
-		found := map[string][]string{}
-		for _, finding := range findings {
-			if unit := unitNamed(units, finding.at); storedPinnedFindings[finding.rule] == unit {
-				found[unit] = append(found[unit], findingLine(finding))
-			}
-		}
-		return found
-	}
-	return pinnedRun{whole: inUnits(wholeRun.findings[whole.Roots[0]]), variant: inUnits(variantRun.findings[variant])}
+	return pinnedRun{whole: pinnedIn(units, wholeRun.findings[whole.Roots[0]], storedPinnedFindings),
+		variant: pinnedIn(units, variantRun.findings[variant], storedPinnedFindings)}
 }
 
 // treeSampleSize is how many of cohere's own packages the nightly sampled pass isolates, when
