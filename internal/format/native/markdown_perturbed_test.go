@@ -67,11 +67,33 @@ func perturbMarkdown(text string) string {
 // built around tables, nested lists and embedded code.
 var markdownDocumentsDirectory = filepath.Join("..", "markdown", "testdata", "documents")
 
-// TestPerturbedDocumentsMatchOracle formats every document, as written and perturbed, with Formatter and
-// compares it with the embedded Prettier's recorded answer. It replaces TestPerturbedMarkdownCorpus, which
+// perturbedRowsKept are the rows TestPerturbedDocumentsMatchOracle compares, each a document, as written or
+// perturbed, under one of its option sets: the ones a mutant needs (see the test).
+var perturbedRowsKept = map[string]bool{
+	"cjk.md as written defaults":        true,
+	"cjk.md as written narrow":          true,
+	"embeds.md as written narrow":       true,
+	"embeds.md perturbed narrow":        true,
+	"embeds.md perturbed tabs":          true,
+	"nested_lists.md as written narrow": true,
+	"nested_lists.md perturbed narrow":  true,
+	"tables.md as written narrow":       true,
+	"tables.md perturbed narrow":        true,
+}
+
+// TestPerturbedDocumentsMatchOracle formats the documents, as written and perturbed, with Formatter and
+// compares them with the embedded Prettier's recorded answers. It replaces TestPerturbedMarkdownCorpus, which
 // perturbed the markdown of whatever repositories a variable named and formatted it with the live oracle. That
 // run attributed a miss to a missing printer when markdown matched with the oracle formatting the embeds; the
 // documents' embeds are all in languages with a native printer, so every miss here is a miss.
+//
+// Every document, both ways, under three option sets was 36 rows, and they were cut (#zs1tjbq) to the 9 in
+// perturbedRowsKept, the rows that catch mutants planted in native's routing, normalization and embedding and in
+// the markdown printer behind it: 40 of them, each a flipped condition, an off-by-one, a dropped case or a wrong
+// name or option behind a switch, every one run against every row. The set keeps, for each mutant it caught, two
+// rows that catch it where the whole set had two, and its first row, its plainest case, and after the cut every
+// mutant fails exactly the tests it failed before. The documents as written are markdown's own
+// TestDocumentsMatchOracle's too, where they hold no embed.
 func TestPerturbedDocumentsMatchOracle(test *testing.T) {
 	test.Parallel()
 	paths, globError := filepath.Glob(filepath.Join(markdownDocumentsDirectory, "*.md"))
@@ -90,6 +112,10 @@ func TestPerturbedDocumentsMatchOracle(test *testing.T) {
 	narrow.PrintWidth, narrow.TabWidth = 40, 2
 	tabs := defaults
 	tabs.UseTabs, tabs.SingleQuote = true, !tabs.SingleQuote
+	optionSets := []struct {
+		name    string
+		options format_options.Options
+	}{{"defaults", defaults}, {"narrow", narrow}, {"tabs", tabs}}
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
 	golden := oracle_testing.Open(test, test.Name())
 	perturbedAny := false
@@ -103,20 +129,21 @@ func TestPerturbedDocumentsMatchOracle(test *testing.T) {
 		perturbedAny = perturbedAny || perturbed != string(contents)
 		inputs := []struct{ label, text string }{{"as written", string(contents)}, {"perturbed", perturbed}}
 		for _, input := range inputs {
-			for _, options := range []format_options.Options{defaults, narrow, tabs} {
-				expected := golden.Formatter(options).Format(name, input.text)
+			for _, optionSet := range optionSets {
+				if !perturbedRowsKept[name+" "+input.label+" "+optionSet.name] {
+					continue
+				}
+				expected := golden.Formatter(optionSet.options).Format(name, input.text)
 				if expected.Refused() {
 					test.Fatalf("the oracle failed on %s %s: %v", name, input.label, expected)
 				}
-				actual, formatError := (Formatter{Options: options}).Format(name, input.text)
+				actual, formatError := (Formatter{Options: optionSet.options}).Format(name, input.text)
 				if formatError != nil {
-					test.Errorf("%s %s (printWidth %d, useTabs %v): %v", name, input.label, options.PrintWidth,
-						options.UseTabs, formatError)
+					test.Errorf("%s %s (%s): %v", name, input.label, optionSet.name, formatError)
 					continue
 				}
 				if !expected.Is(actual) {
-					test.Errorf("%s %s (printWidth %d, useTabs %v): %s", name, input.label, options.PrintWidth,
-						options.UseTabs, expected.Against(actual))
+					test.Errorf("%s %s (%s): %s", name, input.label, optionSet.name, expected.Against(actual))
 				}
 			}
 		}

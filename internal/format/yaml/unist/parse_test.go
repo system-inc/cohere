@@ -80,7 +80,7 @@ func TestGeneratedParseMatchesUpstream(test *testing.T) {
 	failures, errored := compareAll(
 		test,
 		"generated",
-		filepath.Join(yamlUnistParserDirectory, "generated_answers.json"),
+		answersPath("generated"),
 		inputs,
 		entries,
 		30,
@@ -112,39 +112,32 @@ func TestOracleCanFail(test *testing.T) {
 	}
 }
 
-// TestYamlTestSuiteParseMatchesUpstream compares every input of the yaml-test-suite, and each case's
-// canonical dump, part by part.
+// TestYamlTestSuiteParseMatchesUpstream compares every input suiteDirectory keeps, and each case's
+// canonical dump, every part of them against the one answers file.
 func TestYamlTestSuiteParseMatchesUpstream(test *testing.T) {
 	test.Parallel()
-	compared, failures, errored := 0, 0, 0
-	paths, answersPaths := parts(test, suiteDirectory, "cases_", "suite_answers_")
+	paths, partsError := recorded.Parts(suiteDirectory, "cases_")
+	if partsError != nil {
+		test.Fatal(partsError)
+	}
+	var inputPaths []string
 	for part, path := range paths {
 		// A part's canonical forms sit in canonical_<n>.json beside its cases, and are answered with them.
-		canonical := filepath.Join(suiteDirectory, fmt.Sprintf("canonical_%d.json", part+1))
-		inputs, entries := readInputs(test, path, canonical)
-		partFailures, partErrored := compareAll(
-			test,
-			fmt.Sprintf("suite part %d", part+1),
-			answersPaths[part],
-			inputs,
-			entries,
-			30,
-		)
-		compared += len(inputs)
-		failures += partFailures
-		errored += partErrored
+		inputPaths = append(inputPaths, path, filepath.Join(suiteDirectory, fmt.Sprintf("canonical_%d.json", part+1)))
 	}
+	inputs, entries := readInputs(test, inputPaths...)
+	failures, errored := compareAll(test, "suite", answersPath("suite"), inputs, entries, 30)
 	test.Logf(
 		"%d of %d yaml-test-suite inputs match upstream (%d of them errors)",
-		compared-failures,
-		compared,
+		len(inputs)-failures,
+		len(inputs),
 		errored,
 	)
 }
 
-// TestComparisonSeesEveryField corrupts the port's tree for a fixture one field at a time, after its dump was
-// held to upstream's fingerprint, and checks that the comparison reports each corruption: every field the
-// dump writes, positions, identities and parents, and null told apart from an empty array. Which of the
+// TestComparisonSeesEveryField corrupts the port's tree for a fixture one field at a time, after its tree was
+// held to upstream's, and checks that the comparison reports each corruption: every field parseTree
+// writes, positions, identities and parents, and null told apart from an empty array. Which of the
 // comment and children fields a node has is written from its type, so the type's corruption covers it.
 func TestComparisonSeesEveryField(test *testing.T) {
 	test.Parallel()
@@ -157,7 +150,7 @@ func TestComparisonSeesEveryField(test *testing.T) {
 	if difference := compareParse(text, expected); difference != "" {
 		test.Fatalf("the uncorrupted tree differs: %s", difference)
 	}
-	// find returns the first node, depth first, of the type, through the fields the dump walks but the root's
+	// find returns the first node, depth first, of the type, through the fields parseTree walks but the root's
 	// comments, so a comment found is the one attached where the tree reaches it.
 	var find func(node *Node, nodeType string) *Node
 	find = func(node *Node, nodeType string) *Node {
@@ -255,7 +248,7 @@ func TestComparisonSeesEveryField(test *testing.T) {
 			test.Fatal(parseError)
 		}
 		corrupt(root)
-		if difference := compareDump(parseDump(text, root, nil), false, expected); difference == "" {
+		if difference := compareDump(text, root, nil, expected); difference == "" {
 			test.Errorf("corrupting the %s went unnoticed", name)
 		}
 	}
@@ -270,7 +263,7 @@ func TestComparisonSeesEveryField(test *testing.T) {
 	if !errors.As(parseError, &syntaxError) {
 		test.Fatalf("Parse(%q) returned %v, not a SyntaxError", errorText, parseError)
 	}
-	if difference := compareDump(parseDump(errorText, nil, syntaxError), true, expectedError); difference != "" {
+	if difference := compareDump(errorText, nil, syntaxError, expectedError); difference != "" {
 		test.Fatalf("the uncorrupted error differs: %s", difference)
 	}
 	for name, corrupt := range map[string]func(syntaxError SyntaxError) error{
@@ -289,13 +282,15 @@ func TestComparisonSeesEveryField(test *testing.T) {
 		},
 	} {
 		corrupted := corrupt(*syntaxError)
-		if difference := compareDump(parseDump(errorText, nil, corrupted), true, expectedError); difference == "" {
+		if difference := compareDump(errorText, nil, corrupted, expectedError); difference == "" {
 			test.Errorf("corrupting the error's %s went unnoticed", name)
 		}
 	}
 }
 
-// corpusDirectory holds the corpus, Prettier's own format fixtures, shared with the other YAML packages.
+// corpusDirectory holds the corpus, Prettier's own format fixtures, shared with the other YAML packages: the 38
+// of its 181 files that mutants planted across the three parsers, the tree loader and the printer need
+// (#fje72wc), a catch of each and a second where the size budget leaves room.
 var corpusDirectory = filepath.Join("..", "testdata", "prettier_tests")
 
 // frontMatterValues are the corpus's front matter values as inputs: each markdown file's YAML front matter
@@ -319,9 +314,9 @@ func frontMatterValues(test *testing.T) ([]recorded.Input, []recorded.Entry) {
 	return values, entries
 }
 
-// TestCorpusParseMatchesUpstream compares every YAML file of the corpus, Prettier's own YAML format
-// fixtures but the spec examples the yaml-test-suite holds, half by half, and the YAML front matter value
-// of every markdown fixture of Prettier's that has one.
+// TestCorpusParseMatchesUpstream compares every YAML file corpusDirectory keeps, Prettier's own YAML format
+// fixtures but the spec examples the yaml-test-suite holds, both halves against the one answers file, and
+// the YAML front matter value of every markdown fixture of Prettier's that has one.
 func TestCorpusParseMatchesUpstream(test *testing.T) {
 	test.Parallel()
 	compared, failures, errored := 0, 0, 0
@@ -331,18 +326,14 @@ func TestCorpusParseMatchesUpstream(test *testing.T) {
 		failures += labelFailures
 		errored += labelErrored
 	}
-	paths, answersPaths := parts(test, corpusDirectory, "yaml_inputs_", "corpus_answers_")
-	for half, path := range paths {
-		inputs, entries := readInputs(test, path)
-		measure(fmt.Sprintf("corpus half %d", half+1), answersPaths[half], inputs, entries)
+	paths, partsError := recorded.Parts(corpusDirectory, "yaml_inputs_")
+	if partsError != nil {
+		test.Fatal(partsError)
 	}
+	inputs, entries := readInputs(test, paths...)
+	measure("corpus", answersPath("corpus"), inputs, entries)
 	frontMatter, frontMatterEntries := frontMatterValues(test)
-	measure(
-		"front matter",
-		filepath.Join(yamlUnistParserDirectory, "front_matter_answers.json"),
-		frontMatter,
-		frontMatterEntries,
-	)
+	measure("front matter", answersPath("front_matter"), frontMatter, frontMatterEntries)
 	test.Logf(
 		"%d of %d inputs match upstream (%d front matter values; %d of them errors)",
 		compared-failures,

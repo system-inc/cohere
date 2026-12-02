@@ -13,6 +13,11 @@ import (
 // be equal. Snippets are written unformatted, so the oracle rewrites each one and an identity printer
 // cannot pass; contains spells out what the case is about, so a printer and an oracle that both lost it
 // cannot agree their way past it. Every case runs under every option set in formatOptionSets.
+//
+// The cases were cut (#zs1tjbq) from 15 to the 11 that catch mutants planted in the parser and the printer, 61 in
+// the package, every one run against every case under every option set. The list keeps the smallest cover, one case
+// for each mutant the golden caught, and its first case, and after the cut every mutant fails exactly the tests it
+// failed before. A case added here needs its answers in the golden, which can never be recorded again.
 
 type formatCase struct {
 	name     string
@@ -35,15 +40,6 @@ var formatCases = []formatCase{
 		},
 	},
 	{
-		name: "descriptions on executable definitions and variables, block and plain",
-		source: "\"Plain operation description\" query Q(\"variable description\" $a:Int){a}\n" +
-			"\"\"\"\n  Block fragment description\n  second line\n\"\"\" fragment F on T{a}\n",
-		contains: []string{
-			"\"Plain operation description\"\nquery Q(",
-			"\"\"\"\nBlock fragment description\nsecond line\n\"\"\"\nfragment F on T {",
-		},
-	},
-	{
 		name:   "fields: aliases, arguments, directives, nested selections, fragments",
 		source: "query{alias:field(a:1,b:\"two\",c:THREE,d:null,e:true,f:false,g:1.5e3,h:$v,i:[1,2],j:{k:1,l:{m:2}})@include(if:$x)@skip(if:false){...Spread @defer ...on Type{x} ... @include(if:true){y} ...{z}}}\n",
 		contains: []string{
@@ -59,11 +55,6 @@ var formatCases = []formatCase{
 		name:     "strings: escapes, unicode, and every block string shape",
 		source:   "query{a(s:\"quote\\\" backslash\\\\ newline\\n tab\\t unicode\\u00e9 slash\\/\",t:\"\"\"   one line   \"\"\",u:\"\"\"\n\n\"\"\",v:\"\"\"\n    first\n      indented\n    has \\\"\"\" triple\n\"\"\",w:\"\")}\n",
 		contains: []string{`\"`, `\\`, `\n`, "one line\n", "u: \"\"\"\n", `\"""`},
-	},
-	{
-		name:     "values: empty list and object, nested, with bracket spacing",
-		source:   "query{a(l:[],o:{},n:{a:[{b:1}],c:{}},m:[[1],[]])}\n",
-		contains: []string{"l: []", "o: {}"},
 	},
 	{
 		name: "schema: schema, scalar, type, input, interface, enum, union, directive, and every extension",
@@ -90,11 +81,6 @@ var formatCases = []formatCase{
 			"repeatable on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT",
 			"extend directive @dir @i",
 		},
-	},
-	{
-		name:     "input value with a block description breaks the argument list",
-		source:   "type T{f(\"\"\"block\"\"\" a:Int,b:Int):Int}\n",
-		contains: []string{"f(\n"},
 	},
 	{
 		name:   "fragment arguments on definitions and spreads",
@@ -137,24 +123,6 @@ var formatCases = []formatCase{
 		name:     "comments dangling in an empty list and an empty object",
 		source:   "query{a(l:[ # dangling in a list\n],o:{ # dangling in an object\n})}\n",
 		contains: []string{"# dangling in a list", "# dangling in an object"},
-	},
-	{
-		name: "long argument and variable lists break at the print width",
-		source: "query LongQuery($firstVariable:String,$secondVariable:Int,$thirdVariable:Boolean," +
-			"$fourthVariable:[String!]!,$fifthVariable:ID){" +
-			"someField(firstArgument:$firstVariable,secondArgument:$secondVariable,thirdArgument:$thirdVariable," +
-			"fourth:$fourthVariable){id}" +
-			"short(a:1)}\ntype T{field(firstArgument:String,secondArgument:Int,thirdArgument:Boolean," +
-			"fourthArgument:Float,fifth:ID):String}\n" +
-			"directive @long(firstArgument:String,secondArgument:Int,thirdArgument:Boolean,fourthArgument:Float," +
-			"fifth:ID) on FIELD\n" +
-			"query{f(o:{firstKey:\"a long value here\",secondKey:\"another long value\",thirdKey:\"and a third long " +
-			"value to break\"},l:[\"one long string value\",\"two long string value\",\"three long string " +
-			"value\"])}\n" +
-			"query{f @firstDirective(argument:\"value\") @secondDirective(argument:\"value\") " +
-			"@thirdDirective(argument:\"value\") @fourth}\n" +
-			"query Q @firstDirective(argument:\"value\") @secondDirective(argument:\"value\") @thirdDirective(argument:\"value\") @fourth{a}\n",
-		contains: []string{"query LongQuery(\n"},
 	},
 	{
 		name: "interfaces with ampersands and unions with pipes that break",
@@ -236,7 +204,7 @@ func TestFormatMatchesTheFork(test *testing.T) {
 // The option sets have to change the output somewhere, or running under them proves nothing.
 func TestOptionSetsChangeTheOutput(test *testing.T) {
 	test.Parallel()
-	defaults, formatError := Format(formatCases[2].source, format_options.Default())
+	defaults, formatError := Format(formatCases[1].source, format_options.Default())
 	if formatError != nil {
 		test.Fatal(formatError)
 	}

@@ -9,36 +9,37 @@ import (
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
 
-// TestEmptyTextAndNumericSeparatorsMatchTheFork holds the nine inputs @system_adamic's JSON audit found
-// cohere and Prettier 3.9.6 disagree on (#w6vtsrn), and their neighbours, to the fork's recorded answers:
-// the same output, or a refusal on both sides.
+// TestEmptyTextAndNumericSeparatorsMatchTheFork holds inputs @system_adamic's JSON audit found cohere and
+// Prettier 3.9.6 disagree on (#w6vtsrn), and their neighbours, to the fork's recorded answers: the same output,
+// or a refusal on both sides.
 //
-// Empty or whitespace-only text is core.js's to answer, before any parser, so it is asked of every
-// language. A numeric separator is Babel's to judge, so the JSON cases run under both of JSON's parsers,
-// json (probe.json) and json-stringify (package.json), well-formed separators beside malformed ones.
+// Empty or whitespace-only text is core.js's to answer, before any parser, in every language. A numeric
+// separator is Babel's to judge, so the JSON cases run under both of JSON's parsers, json (probe.json) and
+// json-stringify (package.json), well-formed separators beside malformed ones.
+//
+// Seven texts in nine languages and 28 separators under both parsers were 119 rows, and they were cut (#zs1tjbq)
+// to the 11 below, the rows that catch mutants planted in native's normalization and routing and in the JSON
+// parser behind it: 40 of them, each a flipped condition, an off-by-one, a dropped case or a wrong name or option
+// behind a switch, every one run against every row. The set keeps, for each mutant it caught, two rows that catch
+// it where the whole set had two, and its first row, its plainest case, and after the cut every mutant fails
+// exactly the tests it failed before.
 func TestEmptyTextAndNumericSeparatorsMatchTheFork(test *testing.T) {
 	test.Parallel()
-	type input struct{ fileName, text string }
-	var inputs []input
-	for _, fileName := range []string{"probe.json", "package.json", "probe.ts", "probe.tsx", "probe.js", "probe.md",
-		"probe.css", "probe.graphql", "probe.yaml"} {
-		for _, text := range []string{"", " ", "\n", "\n\n\t \n", "\u00a0\u2028\ufeff", "\ufeff", "\ufeff\n"} {
-			inputs = append(inputs, input{fileName, text})
-		}
-	}
-	for _, fileName := range []string{"probe.json", "package.json"} {
-		for _, text := range []string{
-			// The audit's three, refused by Prettier.
-			"[1__0]", "[1_]", "[0x_1]",
-			// Malformed elsewhere in a literal.
-			"[1_.5]", "[1._5]", "[1_e5]", "[1e_5]", "[1e5_]", "[.5_]", "[0x1_]", "[0x1__f]", "[0b_1]", "[0o_7]",
-			"[0_1]", "[1_0n]",
-			// Well-formed, which Prettier accepts or refuses on its own terms; the recorded answer says which.
-			"[1_0]", "[1_000_000]", "[1_0.5_5]", "[1e1_0]", "[1e+1_0]", "[1e+_10]", "[0x1_f]", "[0xa_b]",
-			"[0b1_0]", "[0o7_1]", "[.5_5]", "{\"a\": 1_0}", "{1_0: 1}",
-		} {
-			inputs = append(inputs, input{fileName, text + "\n"})
-		}
+	inputs := []struct{ fileName, text string }{
+		// Empty or whitespace-only, which formats to nothing, a byte order mark kept.
+		{"probe.json", ""},
+		{"probe.json", "\u00a0\u2028\ufeff"},
+		{"probe.json", "\ufeff"},
+		{"probe.json", "\ufeff\n"},
+		{"package.json", "\u00a0\u2028\ufeff"},
+		// Separators out of place, refused by Prettier: the first two are the audit's.
+		{"probe.json", "[1_]\n"},
+		{"probe.json", "[0x_1]\n"},
+		{"probe.json", "[1._5]\n"},
+		{"probe.json", "[.5_]\n"},
+		// Well-formed, which Prettier accepts or refuses on its own terms; the recorded answer says which.
+		{"package.json", "[1_0]\n"},
+		{"package.json", "[.5_5]\n"},
 	}
 
 	options := format_options.Default()

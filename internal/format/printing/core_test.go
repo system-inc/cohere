@@ -10,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/doc"
+	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
@@ -257,15 +259,14 @@ type toyCase struct {
 }
 
 // coreAnswer is upstream's answer for one program, with what it was recorded for, the program's JSON or
-// its Digest (see digestedTextLength): the recorded.Fingerprint of its formatted text and of where each
-// comment attached, as attachment's JSON, or the error it raised. The test only compares each with Go's for
-// equality, so the fingerprint is all of it the test needs: the answers can never be recorded again, so a
-// mismatch is a regression of ours, which the failure shows in full on our side.
+// its Digest (see digestedTextLength): its formatted text and where each comment attached, attachment's
+// tuples as oracle_testing.Tree writes them, or the error it raised. The answers can never be recorded again,
+// so a mismatch is a regression of ours, and the failure shows upstream's side beside Go's.
 type coreAnswer struct {
 	recorded.RecordedFor
-	Formatted string `json:"formatted"`
-	Attached  string `json:"attached"`
-	Error     string `json:"error"`
+	Formatted string          `json:"formatted"`
+	Attached  json.RawMessage `json:"attached,omitempty"`
+	Error     string          `json:"error,omitempty"`
 }
 
 // TestCoreAgreesWithUpstream holds the print core to upstream's on toy programs: the same AST and the same
@@ -277,23 +278,19 @@ type coreAnswer struct {
 // bundle exports neither printAstToDoc nor printDanglingComments. The programs are the first 200 of the old
 // live test's 3,000, generated here again from its seed, each with the print width the old test drew after
 // it (6 + rand.Intn(30)), and each answer records the program it was recorded for, so a change to
-// toyProgram fails here as answers recorded for other programs. The answers keep recorded.Fingerprint of
-// each, in core_answers_1.json. To record them again, run record-printing-core.mjs, attached to #bahm7k3,
-// its usage in its header, on the programs generate-toy-programs_test.go, attached there too, writes.
+// toyProgram fails here as answers recorded for other programs. core_answers.json keeps each formatted text
+// as upstream printed it, and each attachment list as oracle_testing.Tree writes it, on its answer's one line.
+// Go's text must be the same text, and both lists are compared as oracle_testing.TreeText writes them, one
+// value a line, so a red's line lands on the comment that moved. They were kept as fingerprints for a while
+// (#1mcvp3r), and each was written back (#fje72wc) from the answers as recorded, only where its fingerprint
+// was the one kept. To record them again, run record-printing-core.mjs, attached to #bahm7k3, its usage in
+// its header, on the programs generate-toy-programs_test.go, attached there too, writes.
 func TestCoreAgreesWithUpstream(test *testing.T) {
 	test.Parallel()
-	parts, partsError := recorded.Parts(coreDirectory, "core_answers_")
-	if partsError != nil {
-		test.Fatal(partsError)
-	}
-	var answers recorded.Answers[coreAnswer]
-	for _, part := range parts {
-		answersPart, readAnswersError := recorded.ReadJson[recorded.Answers[coreAnswer]](part)
-		if readAnswersError != nil {
-			test.Fatal(readAnswersError)
-		}
-		answers.Source, answers.Recorded = answersPart.Source, answersPart.Recorded
-		answers.Answers = append(answers.Answers, answersPart.Answers...)
+	answersPath := filepath.Join(coreDirectory, "core_answers.json")
+	answers, readAnswersError := recorded.ReadJson[recorded.Answers[coreAnswer]](answersPath)
+	if readAnswersError != nil {
+		test.Fatal(readAnswersError)
 	}
 	random := rand.New(rand.NewSource(coreSeed))
 	cases := make([]toyCase, coreProgramCount)
@@ -325,8 +322,8 @@ func TestCoreAgreesWithUpstream(test *testing.T) {
 	}
 	answerIndexes, matchError := recorded.Match(inputEntries, answerEntries)
 	if matchError != nil {
-		test.Fatalf("%s: %v: record them again with record-printing-core.mjs, attached to #bahm7k3", coreDirectory,
-			matchError)
+		test.Fatalf("%s: %v: record them again with record-printing-core.mjs, attached to #bahm7k3%s", answersPath,
+			matchError, coreUnanswered(cases, answers.Answers))
 	}
 
 	commentsTotal, upstreamErrors, textMismatches, attachMismatches := 0, 0, 0, 0
@@ -340,46 +337,31 @@ func TestCoreAgreesWithUpstream(test *testing.T) {
 			}
 			continue
 		}
-		options := &Options[*toyNode, toySettings, NoArguments]{
-			Printer:                    toyPrinter(),
-			OriginalText:               testCase.Text,
-			EmbeddedLanguageFormatting: "off",
-		}
-		printed, printAstToDocError := PrintAstToDoc(testCase.Ast, testCase.Comments, options)
-		if printAstToDocError != nil {
-			test.Errorf("program %d: %v\ntext %q", index, printAstToDocError, testCase.Text)
+		formatted, attached, printToyError := printToy(testCase)
+		if printToyError != nil {
+			test.Errorf("program %d: %v\ntext %q", index, printToyError, testCase.Text)
 			continue
 		}
-		formatted := doc.Print(printed, doc.Options{PrintWidth: testCase.Width, TabWidth: 2})
-
-		attachedGo, attachedGoError := json.Marshal(attachedSummary(testCase.Ast))
-		if attachedGoError != nil {
-			test.Fatalf("program %d: encoding Go's attachment: %v", index, attachedGoError)
-		}
-		// Go's side is shown in full on a mismatch, since upstream's can never be recorded again.
-		if got := recorded.Fingerprint(string(attachedGo)); got != upstream.Attached {
+		wantAttached, gotAttached := oracle_testing.TreeText(upstream.Attached), oracle_testing.TreeText(attached)
+		if gotAttached != wantAttached {
 			attachMismatches++
 			if attachMismatches <= 3 {
 				test.Errorf(
-					"program %d attachment\ntext %q\nwant %s\ngot  %s, %s",
+					"program %d attachment\ntext %q\nupstream's (want) and Go's (got) part at %s",
 					index,
 					testCase.Text,
-					upstream.Attached,
-					got,
-					attachedGo,
+					differential.Beside("upstream's", wantAttached, "Go's", gotAttached),
 				)
 			}
 		}
-		if got := recorded.Fingerprint(formatted); got != upstream.Formatted {
+		if formatted != upstream.Formatted {
 			textMismatches++
 			if textMismatches <= 3 {
 				test.Errorf(
-					"program %d output\ntext %q\nwant %s\ngot  %s, %q",
+					"program %d output\ntext %q\nupstream's (want) and Go's (got) part at %s",
 					index,
 					testCase.Text,
-					upstream.Formatted,
-					got,
-					formatted,
+					differential.Beside("upstream's", upstream.Formatted, "Go's", formatted),
 				)
 			}
 		}
@@ -402,4 +384,50 @@ func TestCoreAgreesWithUpstream(test *testing.T) {
 	if commentsTotal == 0 {
 		test.Error("no program held a comment, so attachment went untested")
 	}
+}
+
+// printToy is testCase through PrintAstToDoc with the toy printer, printed at its width: the formatted text, and
+// where each comment attached.
+func printToy(testCase toyCase) (string, []attachment, error) {
+	options := &Options[*toyNode, toySettings, NoArguments]{
+		Printer:                    toyPrinter(),
+		OriginalText:               testCase.Text,
+		EmbeddedLanguageFormatting: "off",
+	}
+	printed, printAstToDocError := PrintAstToDoc(testCase.Ast, testCase.Comments, options)
+	if printAstToDocError != nil {
+		return "", nil, printAstToDocError
+	}
+	return doc.Print(printed, doc.Options{PrintWidth: testCase.Width, TabWidth: 2}), attachedSummary(testCase.Ast), nil
+}
+
+// coreUnanswered is Go's answer for each program no answer is recorded under the name of, so the red for an
+// answer deleted, or a program added, shows our side whole beside the answer that is not there. The test calls
+// it only when Match fails, before any case is printed, since printing attaches comments to the nodes it is given.
+func coreUnanswered(cases []toyCase, answers []coreAnswer) string {
+	answered := make(map[string]bool, len(answers))
+	for _, answer := range answers {
+		answered[answer.Name] = true
+	}
+	var account strings.Builder
+	for index, testCase := range cases {
+		if answered[strconv.Itoa(index)] {
+			continue
+		}
+		formatted, attached, printToyError := printToy(testCase)
+		if printToyError != nil {
+			fmt.Fprintf(&account, "\nprogram %d (%q) has no recorded answer, and Go refuses it: %v", index,
+				testCase.Text, printToyError)
+			continue
+		}
+		fmt.Fprintf(
+			&account,
+			"\nprogram %d (%q) has no recorded answer, and Go formats it to\n%s\nwith the comments attached\n%s",
+			index,
+			testCase.Text,
+			formatted,
+			oracle_testing.TreeText(attached),
+		)
+	}
+	return account.String()
 }

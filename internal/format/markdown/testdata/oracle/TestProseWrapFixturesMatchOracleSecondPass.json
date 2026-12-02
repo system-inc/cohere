@@ -1,7 +1,7 @@
 {
  "digest": "61573b94b6f4507420b448b348c232f988c86f60dc9b23d089ce3b179b2afc98",
  "answers": {
-  "ad73b9f5aff3b499": {"output": "6a041d208a24e027:51"},
-  "fba9c2b35544aa88": {"output": "24210367fcfc124a:47"}
+  "ad73b9f5aff3b499": {"output": "> <!-- prettier-ignore -->\n> - a\n>   - b\n>\n>\n>\n> c\n"},
+  "fba9c2b35544aa88": {"output": "> <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c\n"}
  }
 }

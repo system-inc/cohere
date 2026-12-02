@@ -94,12 +94,12 @@ func embedFrontMatter(
 // default options, as a repository with no config of its own is, by the port two ways: the full stack
 // (Format: the Go parser and the printer, from the text) and the printer alone on the tree
 // yaml-unist-parser built (the tree loader: the Go parser's tree, loaded as the recording carried one, once
-// it has the fingerprint recorded for upstream's). Both are compared with what the
+// its dump is the one recorded for upstream's). Both are compared with what the
 // embedded Prettier printed, recorded in a golden (see oracle_testing). A front matter value is embedded
 // as markdown's front matter embed does and compared with the front matter block of Prettier's markdown
-// output: the golden keeps the fingerprint of that block alone, the output's first line through the first
-// later line that is the end delimiter ("---", or "..." as pandoc allows), cut from the output before it was
-// fingerprinted, since the port prints only the block. Where Prettier fails, both parsers must refuse the
+// output: the golden keeps that block alone, the output's first line through the first later line that is
+// the end delimiter ("---", or "..." as pandoc allows), cut from the output before it was kept, since the port
+// prints only the block. Where Prettier fails, both parsers must refuse the
 // file too.
 //
 // The deleted test measured the corpora under COHERE_YAML_CORPUS, other repositories, and only logged
@@ -122,47 +122,39 @@ func TestCorpusFormatMatchesOracle(test *testing.T) {
 		}
 	}
 
-	// The YAML files.
+	// The YAML files, both halves of the inputs answered by the one answers file.
 	halves, partsError := recorded.Parts(corpusDirectory, "yaml_inputs_")
 	if partsError != nil {
 		test.Fatal(partsError)
 	}
-	answersHalves, answersPartsError := recorded.Parts(yamlUnistParserDirectory, "corpus_answers_")
-	if answersPartsError != nil {
-		test.Fatal(answersPartsError)
-	}
-	if len(answersHalves) != len(halves) {
-		test.Fatalf("%d yaml_inputs_ parts are answered by %d corpus_answers_ parts", len(halves), len(answersHalves))
-	}
-	for half, path := range halves {
-		inputs, entries := readInputs(test, path)
-		trees := recordedTrees(test, answersHalves[half], inputs, entries)
-		for index, input := range inputs {
-			expected := formatter.Format(input.Name, input.Text)
-			fullStack, fullStackError := formatFullStack(input.Name, input.Text, options, "preserve", nil)
-			if expected.Refused() {
-				// Prettier cannot format it; both parsers must refuse it too.
-				oracleFailures++
-				if trees[index].parseFailure == "" {
-					fail("%s: the oracle failed (%v) but yaml-unist-parser did not", input.Name, expected)
-				}
-				if fullStackError == nil || !printing.IsSyntax(fullStackError) {
-					fail(
-						"%s: the oracle failed (%v) but Format gave %q, %v",
-						input.Name,
-						expected,
-						fullStack,
-						fullStackError,
-					)
-				}
-				continue
+	inputs, entries := readInputs(test, halves...)
+	corpusAnswers := filepath.Join(yamlUnistParserDirectory, "corpus_answers.json")
+	corpusTrees := recordedTrees(test, corpusAnswers, inputs, entries)
+	for index, input := range inputs {
+		expected := formatter.Format(input.Name, input.Text)
+		fullStack, fullStackError := formatFullStack(input.Name, input.Text, options, "preserve", nil)
+		if expected.Refused() {
+			// Prettier cannot format it; both parsers must refuse it too.
+			oracleFailures++
+			if corpusTrees[index].parseFailure == "" {
+				fail("%s: the oracle failed (%v) but yaml-unist-parser did not", input.Name, expected)
 			}
-			compared++
-			compare("yaml files, full stack", input.Name, expected, fullStack, fullStackError)
-			// The corpus's texts are normalized already, so there is no byte order mark to restore.
-			loaded, loadedError := formatParsed(input.Name, trees[index], input.Text, false, options, "preserve", nil)
-			compare("yaml files, tree loader", input.Name, expected, loaded, loadedError)
+			if fullStackError == nil || !printing.IsSyntax(fullStackError) {
+				fail(
+					"%s: the oracle failed (%v) but Format gave %q, %v",
+					input.Name,
+					expected,
+					fullStack,
+					fullStackError,
+				)
+			}
+			continue
 		}
+		compared++
+		compare("yaml files, full stack", input.Name, expected, fullStack, fullStackError)
+		// The corpus's texts are normalized already, so there is no byte order mark to restore.
+		loaded, loadedError := formatParsed(input.Name, corpusTrees[index], input.Text, false, options, "preserve", nil)
+		compare("yaml files, tree loader", input.Name, expected, loaded, loadedError)
 	}
 
 	// The front matter of the markdown files, each value's tree from the loader's recording.

@@ -12,7 +12,6 @@ import (
 
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/json_value"
-	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 // convertFixtures are the constructs the converter's corpus differential reached, written small and in the
@@ -116,9 +115,14 @@ export = value;
 // list must equal what the fork's own parse produces, property for property. The fork's answers are recorded
 // (see oracle_testing): its bundle's prettier.__debug.parse with parser "typescript" and the fixture's file
 // path, so JSX and sourceType are decided as Prettier decides them, dumped in the shape dumpValue prints, with
-// offsets in UTF-16, which dumpFile converts to. The golden keeps the fingerprint of that dump as
-// recorded.CanonicalJson writes it, so a number is its float64 and `1.0` and `1` agree. The live differential
+// offsets in UTF-16, which dumpFile converts to. The golden keeps that dump as oracle_testing.Tree writes it, on
+// one line, so a number is its float64 and `1.0` and `1` agree; a failure shows both indented. The live differential
 // ran over corpora named by COHERE_ESTREE_CORPORA; these fixtures hold what that corpus reached.
+//
+// The golden is past 50 KB and keeps every answer (#zs1tjbq). Of 33 mutants planted across the converter, its
+// comments and its postprocess, this test alone caught 32, and each fixture is the only catch of at least one:
+// the smallest cover is all seven. A fixture can't be shortened instead, since its answer is the fork's tree for
+// exactly its text and can't be recorded again.
 func TestConvertAgreesWithPrettier(test *testing.T) {
 	test.Parallel()
 	golden := oracle_testing.Open(test, test.Name())
@@ -140,12 +144,12 @@ func TestConvertAgreesWithPrettier(test *testing.T) {
 			test.Errorf("%s: the fork parses it and the converter refused: %v", fixture.fileName, dumpFileError)
 			continue
 		}
-		canonical, canonicalError := recorded.CanonicalJson(got)
-		if canonicalError != nil {
-			test.Fatalf("%s: the converted tree is not JSON: %v", fixture.fileName, canonicalError)
+		tree, treeError := oracle_testing.Tree(got)
+		if treeError != nil {
+			test.Fatalf("%s: the converted tree is not JSON: %v", fixture.fileName, treeError)
 		}
-		if !answer.Is(canonical) {
-			test.Errorf("%s: %s", fixture.fileName, answer.Against(canonical))
+		if !answer.IsTree(tree) {
+			test.Errorf("%s: %s", fixture.fileName, answer.AgainstTree(tree))
 		}
 	}
 }
