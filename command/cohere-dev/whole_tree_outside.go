@@ -38,8 +38,8 @@ type wholeTreeOutside struct {
 	pins       modulePins
 	// verdicts, verdictsPending and verdictsBinary are a reader's own folder of the job's verdict store, the pending
 	// folder its wrapper hands it to write to, and its binary's sha256, which every file of its own in the store is
-	// named by (verdictsVouched): each verdict it replays from there is one its test judged under the same inputs of its
-	// key and the same content, so what it reads there moves no answer of the test's but how much is judged afresh
+	// named by (verdictsVouched): each verdict it replays from there is one its test judged under the same inputs of
+	// its key and the same content, so what it reads there moves no answer of the test's but how much is judged afresh
 	// (#8036dsv). All empty for a reader that keeps none, whose every read there is refused as any other outside the
 	// tree.
 	verdicts        string
