@@ -2,15 +2,18 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -62,6 +65,69 @@ const (
 // unitIsolationTreeTest is the sampled pass over cohere's own packages, in unitIsolationPackage, which the step runs by
 // name with COHERE_UNIT_ISOLATION=tree and the landing's seed in COHERE_UNIT_ISOLATION_SEED.
 const unitIsolationTreeTest = "TestASampleOfCoheresTreeFindsTheSameInTheUnitsAVariantKeeps"
+
+// treeSampleLine is the one line the sampled pass logs of what it compared, a format of four numbers: the seed it ran
+// under, the packages it isolated, the batches it sampled them in, and the findings in kept units it compared. The
+// test's file holds the same format (TestTheGateRunsTheIsolationTestThatExists), and the step reads it back from the
+// test's -v output (treeSampleCompared), since a pass that compared nothing is no pass.
+const treeSampleLine = "unit isolation tree: seed %d isolated %d packages in %d batches and compared %d findings " +
+	"in kept units"
+
+// treeSampleComparedLine is treeSampleLine with each number caught, matched anywhere in a line, since go test writes
+// a log's line after the file and line that logged it.
+var treeSampleComparedLine = regexp.MustCompile(strings.ReplaceAll(regexp.QuoteMeta(treeSampleLine), "%d", `(\d+)`))
+
+// treeSample is what the sampled pass over cohere's packages said it compared: the packages it isolated, the batches
+// it sampled them in, more than one when the first fell short of the floor it samples on to, and the findings in kept
+// units it compared.
+type treeSample struct {
+	packages int
+	batches  int
+	findings int
+}
+
+// treeSampleCompared is what the sampled pass's output, its -v log, says it compared under seed. Output with no
+// treeSampleLine is an error, never a pass that compared nothing, as is a line under another seed, which is another
+// run's, or more than one, of which this run's can't be told. Whether the counts are enough is the test's to judge; the
+// step only reads them.
+func treeSampleCompared(output string, seed uint64) (treeSample, error) {
+	lines := treeSampleComparedLine.FindAllStringSubmatch(output, -1)
+	if len(lines) == 0 {
+		return treeSample{}, errors.New("its output holds no line of what it compared")
+	}
+	if len(lines) > 1 {
+		return treeSample{}, fmt.Errorf("its output says what it compared %d times, and which is this run's can't "+
+			"be told", len(lines))
+	}
+	said, parseError := strconv.ParseUint(lines[0][1], 10, 64)
+	if parseError != nil {
+		return treeSample{}, fmt.Errorf("reading the seed of %q: %w", lines[0][0], parseError)
+	}
+	if said != seed {
+		return treeSample{}, fmt.Errorf("its line names seed %d, not the seed %d it ran under, so it is another "+
+			"run's", said, seed)
+	}
+	counts := make([]int, 0, 3)
+	for _, number := range lines[0][2:] {
+		count, countError := strconv.Atoi(number)
+		if countError != nil {
+			return treeSample{}, fmt.Errorf("reading the counts of %q: %w", lines[0][0], countError)
+		}
+		counts = append(counts, count)
+	}
+	return treeSample{packages: counts[0], batches: counts[1], findings: counts[2]}, nil
+}
+
+// account is what the job's account says of a sample that passed under seed: what it compared, and, when it sampled
+// past its first batch, that it did, since that is the floor at work.
+func (sample treeSample) account(seed uint64) string {
+	said := fmt.Sprintf("the tree's sampled isolation, seed %d: %d packages, %d findings compared", seed,
+		sample.packages, sample.findings)
+	if sample.batches > 1 {
+		said += " (sampled on past the first batch to reach the floor)"
+	}
+	return said
+}
 
 // treeSampleReason is why a change, its changed files given relative to worktree, which holds the tree after it, must
 // run the sampled pass over cohere's packages, empty when it need not: it changes the isolation itself, in
@@ -478,7 +544,7 @@ func checkUnitIsolation(worktree string, commit string, environment func() []str
 		// Cached as any test is, which is sound: the test reads both variables through os.Getenv and every fixture
 		// through the os package, which go test's cache keys on, so another set of directories, or a changed fixture,
 		// misses it.
-		code := runIsolationTest(worktree, unitIsolationTest, append(environment(), "COHERE_UNIT_ISOLATION=rules",
+		code, _ := runIsolationTest(worktree, unitIsolationTest, append(environment(), "COHERE_UNIT_ISOLATION=rules",
 			"COHERE_UNIT_ISOLATION_RULES="+strings.Join(directories, ",")))
 		if code != 0 {
 			fmt.Fprintf(streams.Errors, "cohere-dev: a changed rule finds otherwise in a unit a variant keeps, so "+
@@ -501,32 +567,53 @@ func checkUnitIsolation(worktree string, commit string, environment func() []str
 	}
 	started := time.Now()
 	fmt.Fprintf(streams.Errors, "cohere-dev: isolating a sample of cohere's packages under seed %d: %s\n", seed, reason)
-	code := runIsolationTest(worktree, unitIsolationTreeTest, append(environment(), "COHERE_UNIT_ISOLATION=tree",
-		fmt.Sprintf("COHERE_UNIT_ISOLATION_SEED=%d", seed)))
+	// Run with -v so the test's log, its line of what it compared among it, reaches the output. -v is a flag go test's
+	// cache keys on and replays, so a cached pass prints that line again, as a fresh one does.
+	code, output := runIsolationTest(worktree, unitIsolationTreeTest,
+		append(environment(), "COHERE_UNIT_ISOLATION=tree", fmt.Sprintf("COHERE_UNIT_ISOLATION_SEED=%d", seed)), "-v")
 	if code != 0 {
 		fmt.Fprintf(streams.Errors, "cohere-dev: a rule finds otherwise in a unit a variant keeps in cohere's own "+
 			"packages, so nothing landed; the failures above name the rule and the unit, and "+
 			"COHERE_UNIT_ISOLATION=tree COHERE_UNIT_ISOLATION_SEED=%d runs it again\n", seed)
 		return code, true, ""
 	}
-	fmt.Fprintf(streams.Errors, "cohere-dev: the tree's sampled isolation passed (%s)\n",
-		time.Since(started).Round(time.Second))
-	said = append(said, fmt.Sprintf("the tree's sampled isolation, seed %d", seed))
+	passed, account := treeSamplePassed(output, seed, time.Since(started))
+	if passed != 0 {
+		return passed, true, ""
+	}
+	said = append(said, account)
 	return 0, true, strings.Join(said, ", ")
 }
 
+// treeSamplePassed is the exit code, and what the job's account says, of a tree pass under seed whose test passed in
+// took, its -v output output: 0 and what it compared when its line says that (treeSampleCompared), and otherwise 1,
+// since a pass that can't say what it compared may have compared nothing, which is no pass.
+func treeSamplePassed(output string, seed uint64, took time.Duration) (int, string) {
+	sample, sampleError := treeSampleCompared(output, seed)
+	if sampleError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: the tree's sampled isolation passed without saying what it "+
+			"compared under seed %d, so nothing landed: %v\n", seed, sampleError)
+		return 1, ""
+	}
+	fmt.Fprintf(streams.Errors, "cohere-dev: the tree's sampled isolation passed (%s): %d packages in %d batches, "+
+		"%d findings compared\n", took.Round(time.Second), sample.packages, sample.batches, sample.findings)
+	return 0, sample.account(seed)
+}
+
 // runIsolationTest runs the test named name in unitIsolationPackage in environment, its output to the terminal, and
-// returns its exit code.
-func runIsolationTest(worktree string, name string, environment []string) int {
-	check := exec.Command("go", "test", "-run=^"+name+"$", "./"+unitIsolationPackage)
+// returns its exit code and its standard output, where go test writes a test's log; flags are go test's own.
+func runIsolationTest(worktree string, name string, environment []string, flags ...string) (int, string) {
+	arguments := append(append([]string{"test"}, flags...), "-run=^"+name+"$", "./"+unitIsolationPackage)
+	check := exec.Command("go", arguments...)
 	check.Dir = worktree
 	check.Env = environment
-	check.Stdout, check.Stderr = os.Stdout, os.Stderr
+	var output bytes.Buffer
+	check.Stdout, check.Stderr = io.MultiWriter(os.Stdout, &output), os.Stderr
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
 	if runError := check.Run(); runError != nil {
-		return exitCodeOf(runError)
+		return exitCodeOf(runError), output.String()
 	}
-	return 0
+	return 0, output.String()
 }
