@@ -1,0 +1,23 @@
+{
+  "about": "The markdown printer's cases a litmus of planted mutants found no fixture reaching (#1mcvp3r, #gnejse1), written for TestPrinterCasesMatchTheFork; each is formatted under the proseWrap and tabWidth combinations the test names for it",
+  "inputs": [
+    {"name":"doubled backslash before a star in emphasis","text":"_a \\\\*b_","about":"an even run of backslashes before a star inside emphasis: they escape each other and not the star, so the printer escapes it"},
+    {"name":"code ending in a backtick","text":"`` a` ``","about":"inline code whose last character is a backtick, padded so the fence closes"},
+    {"name":"title with both quotes and a parenthesis","text":"[a](b \"c'd\\\"e(f)\")","about":"a link title holding one of each quote and a parenthesis, so it cannot be parenthesized and its quotes tie"},
+    {"name":"long footnote definition","text":"[^1]: word0 word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24 word25 word26 word27 word28 word29 word30 word31 word32 word33 word34 word35 word36 word37 word38 word39","about":"a one-paragraph footnote definition past the print width, inlined under proseWrap never"},
+    {"name":"long definition","text":"[a]: https://example.com/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \"title\"","about":"a definition past the print width, whose destination and title wrap under proseWrap always"},
+    {"name":"dash after a wrapped line","text":"a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a\n-*b*","about":"a line ending at the print width, then a dash that would read as a setext underline on a line of its own"},
+    {"name":"ordered list aligned four short of a tab stop","text":"10.  a\n11.  b","about":"an aligned list whose marker is four spaces short of the next tab stop under tabWidth 8"},
+    {"name":"table wider than the print width","text":"| column 0 heading text | column 1 heading text | column 2 heading text | column 3 heading text | column 4 heading text | column 5 heading text |\n|-|-|-|-|-|-|\n| c | c | c | c | c | c |","about":"a six-column table past the print width, compacted under proseWrap never"},
+    {"name":"html block after a paragraph","text":"a\n<div>\nb\n</div>","about":"an html block with no blank line after the paragraph before it"},
+    {"name":"wiki link holding a tab","text":"[[a\tb]]","about":"a wiki link whose target holds a tab, which proseWrap always and never print as a space and preserve keeps"},
+    {"name":"ordered list numbered from zero","text":"0. a\n1. b\n2. c","about":"a list numbered 0, 1, 2, which is not numbered as one whose second and third items are 1"},
+    {"name":"star opening the second part of an emphasis","text":"_`a`*b_","about":"a literal star starting a word that is first in its sentence but whose sentence is not first in the emphasis"},
+    {"name":"line break before leading punctuation","text":"中文 abc 中文\n…abc","about":"a line break between a Chinese letter and a word that starts with non-ASCII punctuation, in a sentence spaced around Chinese"},
+    {"name":"long setext heading","text":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyyyyy yyyyyyyyyy yyyyyyyyyy yyyyyyyyyy yyyyyyyyyy yyyyyyyyyy yyyyyyyyyy yyyyyyyyyy yyyyyyyyyy yyyyyyyyyy\n===","about":"a setext heading past the print width, which wraps under proseWrap always, as an ATX heading does not"},
+    {"name":"Latin and Hangul with no space","text":"a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한a한","about":"a word past the print width alternating Latin and Hangul, split into words with empty whitespace between them"},
+    {"name":"bare URL in emphasis","text":"*https://a.b*","about":"an emphasis whose first child is a literal autolink, printed in the emphasis's own style"},
+    {"name":"html block ending in a no-break space","text":"<div>\u00a0","about":"an html block last in the file whose value ends in a no-break space, which only a JavaScript trim removes"},
+    {"name":"indented ordered list","text":"   1. a\n   2. b","about":"an ordered list indented three spaces, whose content starts at a tab stop under tabWidth 2"}
+  ]
+}
