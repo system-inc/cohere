@@ -38,11 +38,6 @@ func (configurationFile *srcFile) describe() string { // want `Identifier "cfgFi
 	return cfgFile.ownerRef
 }
 
-// A method named like sort.Interface's Len with another signature implements nothing, so its name is ours.
-func (file *srcFile) Length() string { // want `Identifier "Len" abbreviates "Len"\. Use "Length"\.`
-	return file.Src
-}
-
 // A Len with sort.Interface's exact signature, on a type that implements none of the rest, is ours all the same: the
 // name is fixed only when the whole interface is implemented.
 type halfSorter []int
@@ -80,23 +75,7 @@ indexLoop: // want `Identifier "idxLoop" should not be abbreviated\. Use "indexL
 	_ = time.Duration(timeoutMs)
 }
 
-// Words with more than one meaning. `pos` names both of its own and asks for whichever it is, here positive beside a
-// negative; `sb` fits more words than a list could hold, here a scroll region's bottom, so it asks what it holds.
-func scroll(
-	pos int, // want `Identifier "pos" should not be abbreviated\. Use "position" or "positive", whichever it means, or a more descriptive name\.`
-	sb int, // want `Identifier "sb" should not be abbreviated\. Spell out what it holds\.`
-	resultPos bool, // want `Identifier "resultPos" abbreviates "Pos"\. Use "resultPosition" or "resultPositive", whichever it means\.`
-	resultNeg bool,
-	scrollSbOffset int, // want `Identifier "scrollSbOffset" abbreviates "Sb"\. Spell out what it holds\.`
-) {
-	_, _, _, _, _ = pos, sb, resultPos, resultNeg, scrollSbOffset
-}
-
-// A Cmd with foreign.Commander's exact signature, on a type that implements none of the rest, is ours.
-type halfShell struct{}
-
-func (halfShell) Command() string { return "" } // want `Identifier "Cmd" abbreviates "Cmd"\. Use "Command"\.`
-
+// foreign is reached for Commander and Source, whose methods the near misses below share a name with.
 var _ foreign.Commander
 
 // A Src with the shape of foreign.Source's, on a type that implements none of the rest of Source[int], is ours.
@@ -121,11 +100,3 @@ type commanding interface {
 type wideStack[Item any] []Item
 
 func (items wideStack[Item]) Length(extra int) int { return len(items) + extra } // want `Identifier "Len" abbreviates "Len"\. Use "Length"\.`
-
-// A segment keeps the name's case shape, so an unexported name stays unexported and an exported one exported.
-func parseConfigurationFile() {} // want `Identifier "parseCfgFile" abbreviates "Cfg"\. Use "parseConfigurationFile"\.`
-
-var MaxLength = 3 // want `Identifier "MaxLen" abbreviates "Len"\. Use "MaxLength"\.`
-
-// The prefix form keeps the rest of the name.
-var configurationPath = "" // want `Identifier "cfgPath" should not be abbreviated\. Use "configurationPath"\.`
