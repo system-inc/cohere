@@ -27,7 +27,7 @@ already satisfied rather than outstanding.
 
 ### The algorithm is already in the tree, under the namespaced name
 
-`@typescript-eslint/init-declarations` is registered, enabled at `CohereSettings.json:468`, and
+`@typescript-eslint/init-declarations` is registered, enabled at `Cohere.jsonc:468`, and
 lives at `internal/typescript_language/rules/typescript/init_declarations.go` (376 lines). It carries the whole
 algorithm inline rather than delegating, because a rule package may not import another rule
 package and there is nowhere else it could live.

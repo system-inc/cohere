@@ -31,15 +31,15 @@ func TestARunReplaysThroughAGitStatusAndNotThroughAGitAddForce(test *testing.T) 
 	writeTree(test, root, map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
 			`"moduleResolution":"bundler"},"include":["source"]}`,
-		"CohereSettings.json": `{"rules":{"no-debugger":"error"}}` + "\n",
-		".gitignore":          ".cache/\nnode_modules/\nscratch.ts\n",
-		"source/index.ts":     "export const value = 1;\n",
-		"scratch.ts":          "export   const   scratch=1\n",
-		"README.txt":          "Read me.\n",
+		"Cohere.jsonc":    `{"rules":{"no-debugger":"error"}}` + "\n",
+		".gitignore":      ".cache/\nnode_modules/\nscratch.ts\n",
+		"source/index.ts": "export const value = 1;\n",
+		"scratch.ts":      "export   const   scratch=1\n",
+		"README.txt":      "Read me.\n",
 	})
 	committed := time.Now().Add(-time.Hour)
 	tracked := []git_index_testing.Entry{}
-	committedPaths := []string{".gitignore", "tsconfig.json", "CohereSettings.json", "source/index.ts", "README.txt"}
+	committedPaths := []string{".gitignore", "tsconfig.json", "Cohere.jsonc", "source/index.ts", "README.txt"}
 	for _, path := range committedPaths {
 		tracked = append(tracked, git_index_testing.Entry{Path: path, Modified: committed})
 	}

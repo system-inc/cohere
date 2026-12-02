@@ -14,10 +14,10 @@ import (
 func TestAnIgnoreEntryReadsAsAGlobOrAnObject(test *testing.T) {
 	test.Parallel()
 	directory := writeConfigs(test, map[string]string{
-		"CohereSettings.json": `{"ignorePatterns": ["dist/**", {"pattern": "data/**", "reason": "  exports, kept as ` +
+		"Cohere.jsonc": `{"ignorePatterns": ["dist/**", {"pattern": "data/**", "reason": "  exports, kept as ` +
 			`given  ", "kind": "input", "check": "types"}, {"pattern": "vendor/**", "kind": "thirdParty"}]}`,
 	})
-	settings := filepath.Join(directory, "CohereSettings.json")
+	settings := filepath.Join(directory, "Cohere.jsonc")
 	loaded := loadOrFail(test, settings)
 	if want := []string{"dist/**", "data/**", "vendor/**"}; !reflect.DeepEqual(loaded.IgnorePatterns, want) {
 		test.Errorf("IgnorePatterns are %v, want each entry's glob, in order: %v", loaded.IgnorePatterns, want)
@@ -87,9 +87,9 @@ func TestAMalformedIgnoreEntryIsRefused(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			directory := writeConfigs(test, map[string]string{
-				"CohereSettings.json": `{"ignorePatterns": [` + check.entry + `]}`,
+				"Cohere.jsonc": `{"ignorePatterns": [` + check.entry + `]}`,
 			})
-			settings := filepath.Join(directory, "CohereSettings.json")
+			settings := filepath.Join(directory, "Cohere.jsonc")
 			refusedWith(test, settings, check.want)
 			// Discovery and the format walk read the list without Load, and are refused alike.
 			if _, ignorePatternsOfError := IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
@@ -111,16 +111,16 @@ func TestASetsIgnoreGivesAReason(test *testing.T) {
 	want := `lint config cohere:bare ignores "dist/**" and gives no reason: an ignore that says nothing reads as ` +
 		`an allowance`
 	directory := writeConfigs(test, map[string]string{
-		"bare/CohereSettings.json":     `{"extends": "cohere:bare"}`,
-		"reasoned/CohereSettings.json": `{"extends": "cohere:reasoned"}`,
+		"bare/Cohere.jsonc":     `{"extends": "cohere:bare"}`,
+		"reasoned/Cohere.jsonc": `{"extends": "cohere:reasoned"}`,
 	})
-	bare := filepath.Join(directory, "bare", "CohereSettings.json")
+	bare := filepath.Join(directory, "bare", "Cohere.jsonc")
 	refusedWith(test, bare, want)
 	if _, ignorePatternsOfError := IgnorePatternsOf(bare); ignorePatternsOfError == nil ||
 		!strings.Contains(ignorePatternsOfError.Error(), want) {
 		test.Errorf("IgnorePatternsOf did not refuse it saying %q: %v", want, ignorePatternsOfError)
 	}
-	loaded := loadOrFail(test, filepath.Join(directory, "reasoned", "CohereSettings.json"))
+	loaded := loadOrFail(test, filepath.Join(directory, "reasoned", "Cohere.jsonc"))
 	if len(loaded.IgnoreEntries) != 1 || loaded.IgnoreEntries[0].Reason != "Build output." {
 		test.Errorf("the reasoned set's entry loaded as %+v", loaded.IgnoreEntries)
 	}
@@ -138,9 +138,9 @@ func TestInOurTiersAnIgnoreGivesAReason(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			directory := writeConfigs(test, map[string]string{
-				"CohereSettings.json": `{"extends": "cohere:system-inc/base", "ignorePatterns": [` + entry + `]}`,
+				"Cohere.jsonc": `{"extends": "cohere:system-inc/base", "ignorePatterns": [` + entry + `]}`,
 			})
-			settings := filepath.Join(directory, "CohereSettings.json")
+			settings := filepath.Join(directory, "Cohere.jsonc")
 			refusedWith(test, settings, want)
 			if _, ignorePatternsOfError := IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
 				!strings.Contains(ignorePatternsOfError.Error(), want) {
@@ -150,10 +150,10 @@ func TestInOurTiersAnIgnoreGivesAReason(test *testing.T) {
 	}
 
 	directory := writeConfigs(test, map[string]string{
-		"CohereSettings.json": `{"extends": "cohere:system-inc/base", "ignorePatterns": [{"pattern": "dist/**", ` +
+		"Cohere.jsonc": `{"extends": "cohere:system-inc/base", "ignorePatterns": [{"pattern": "dist/**", ` +
 			`"reason": "Build output, written from sources that are checked.", "kind": "generated"}]}`,
 	})
-	loaded := loadOrFail(test, filepath.Join(directory, "CohereSettings.json"))
+	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
 	own := loaded.IgnoreEntries[len(loaded.IgnoreEntries)-1]
 	if own.Pattern != "dist/**" || own.Kind != IgnoreKindGenerated || own.Reason == "" {
 		test.Errorf("the project's own entry loaded as %+v", own)
@@ -170,9 +170,9 @@ func TestInOurTiersAnIgnoreGivesAReason(test *testing.T) {
 func TestOutsideOurTiersAGlobAloneLoads(test *testing.T) {
 	test.Parallel()
 	directory := writeConfigs(test, map[string]string{
-		"CohereSettings.json": `{"extends": ["cohere:react", "cohere:next"], "ignorePatterns": ["dist/**"]}`,
+		"Cohere.jsonc": `{"extends": ["cohere:react", "cohere:next"], "ignorePatterns": ["dist/**"]}`,
 	})
-	loaded := loadOrFail(test, filepath.Join(directory, "CohereSettings.json"))
+	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
 	if last := loaded.IgnoreEntries[len(loaded.IgnoreEntries)-1]; last.Pattern != "dist/**" || last.Reason != "" {
 		test.Errorf("the project's own glob loaded as %+v", last)
 	}

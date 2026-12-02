@@ -219,7 +219,7 @@ func TestEnumerateNamesTheDirectoriesItEntered(test *testing.T) {
 	}
 }
 
-// settingsTree writes a repository whose CohereSettings.json extends a Nexus tier, with the format
+// settingsTree writes a repository whose Cohere.jsonc extends a Nexus tier, with the format
 // block's `ignore` (omitted when house is empty) and the project's own ignorePatterns.
 func settingsTree(test *testing.T, house string, ignorePatterns string, files map[string]string) string {
 	test.Helper()
@@ -229,8 +229,8 @@ func settingsTree(test *testing.T, house string, ignorePatterns string, files ma
 	}
 	// The settings files join a copy, so the caller's map still holds only the files it named.
 	tree := maps.Clone(files)
-	tree["nexus/NexusCohereSettings.json"] = `{"rules": {}, "format": ` + block + `}`
-	tree["CohereSettings.json"] = `{"extends": "./nexus/NexusCohereSettings.json", "rules": {}, "ignorePatterns": ` +
+	tree["nexus/NexusCohere.jsonc"] = `{"rules": {}, "format": ` + block + `}`
+	tree["Cohere.jsonc"] = `{"extends": "./nexus/NexusCohere.jsonc", "rules": {}, "ignorePatterns": ` +
 		ignorePatterns +
 		`}`
 	return writeTree(test, tree)

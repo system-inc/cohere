@@ -88,7 +88,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		false,
 		"open files with remaining findings in code after the run (composes with --types and --lint)",
 	)
-	lintConfigFileName := commandLine.String("lint-config", "CohereSettings.json",
+	lintConfigFileName := commandLine.String("lint-config", "Cohere.jsonc",
 		"the settings file that says which rules apply to which files, relative to --directory or else to where you typed it; unnamed, the file of this name at the project root")
 	singleThreaded := commandLine.Bool("single-threaded", false, "use one checker instead of several")
 	// The whole mutating phase, fixes and format (Kirk's ruling, 2026-10-04, reversing b617c98b's fix-only

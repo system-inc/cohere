@@ -27,11 +27,11 @@ func TestAMissingGeneratedFileLeadsAsOneCause(test *testing.T) {
 		test.Helper()
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
-			"tsconfig.json":       `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler","types":[],"lib":["es2022"],"skipLibCheck":true},"include":["next-env.d.ts","app"]}`,
-			"CohereSettings.json": `{"rules":{}}`,
-			".gitignore":          ".next/\n.cache/\n",
-			"next-env.d.ts":       nextEnvironment,
-			"app/page.ts":         page,
+			"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler","types":[],"lib":["es2022"],"skipLibCheck":true},"include":["next-env.d.ts","app"]}`,
+			"Cohere.jsonc":  `{"rules":{}}`,
+			".gitignore":    ".next/\n.cache/\n",
+			"next-env.d.ts": nextEnvironment,
+			"app/page.ts":   page,
 		})
 		// A repository, as the binary's fixture made one with git init; the ignore rules are its `.gitignore`.
 		markRepository(test, root)
@@ -186,9 +186,9 @@ func TestAnInputThatDoesNotLoadHoldsEveryFix(test *testing.T) {
 			"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022",` +
 				`"module":"esnext","moduleResolution":"bundler","types":[` + types + `],` +
 				`"lib":["es2022"],"skipLibCheck":true},"include":["app"]}`,
-			"CohereSettings.json": `{"rules":{}}`,
-			".gitignore":          "node_modules/\n",
-			"app/page.ts":         page,
+			"Cohere.jsonc": `{"rules":{}}`,
+			".gitignore":   "node_modules/\n",
+			"app/page.ts":  page,
 		})
 		// A repository, as the binary's fixture made one with git init; the ignore rules are its `.gitignore`.
 		markRepository(test, root)

@@ -610,11 +610,11 @@ func TestADepartureFromAHouseRulingPrintsByDefault(test *testing.T) {
 		Rules: map[string]settings.RuleSetting{"guard-for-in": {Severity: settings.SeverityError}},
 		Root:  root,
 		Departures: map[string]settings.Departure{
-			"guard-for-in": {File: root + "/CohereSettings.json", Reason: "no for-in replacement here yet"},
+			"guard-for-in": {File: root + "/Cohere.jsonc", Reason: "no for-in replacement here yet"},
 		},
 	}
 	output := renderLintReport(lintReport{LintConfiguration: withDeparture})
-	want := "  departure: guard-for-in is set differently from the house ruling in CohereSettings.json: no for-in replacement here yet"
+	want := "  departure: guard-for-in is set differently from the house ruling in Cohere.jsonc: no for-in replacement here yet"
 	if !strings.Contains(output, want+"\n") {
 		test.Errorf("the departure did not print as\n%s\nin:\n%s", want, output)
 	}
@@ -642,7 +642,7 @@ func TestAnOverrideWithAReasonPrintsByDefault(test *testing.T) {
 			{
 				Files: []string{"**/*.test.ts"},
 				Rules: map[string]settings.RuleSetting{"max-lines": {Severity: settings.SeverityOff}},
-				File:  root + "/CohereSettings.json",
+				File:  root + "/Cohere.jsonc",
 			},
 			{
 				Files: []string{"**/api/graphql/*.generated.ts"},
@@ -651,12 +651,12 @@ func TestAnOverrideWithAReasonPrintsByDefault(test *testing.T) {
 					"@typescript-eslint/no-explicit-any":          {Severity: settings.SeverityOff},
 				},
 				Reason: "until the generator emits real scalar types",
-				File:   root + "/structure/StructureCohereSettings.json",
+				File:   root + "/structure/StructureCohere.jsonc",
 			},
 		},
 	}
 	output := renderLintReport(lintReport{LintConfiguration: lintConfiguration})
-	want := "  override: **/api/graphql/*.generated.ts in structure/StructureCohereSettings.json sets " +
+	want := "  override: **/api/graphql/*.generated.ts in structure/StructureCohere.jsonc sets " +
 		"@typescript-eslint/no-explicit-any off, nexus/consistency-no-abbreviated-identifier off: " +
 		"until the generator emits real scalar types"
 	if !strings.Contains(output, want+"\n") {
@@ -693,7 +693,7 @@ func TestAnOffPrintsItsReasonAndAnUnreasonedOffIsCountedByDefault(test *testing.
 		},
 		OffReasons: map[string]settings.OffReason{
 			"prefer-arrow-callback": {
-				File:   root + "/CohereSettings.json",
+				File:   root + "/Cohere.jsonc",
 				Reason: "we write function callbacks on purpose",
 			},
 		},
