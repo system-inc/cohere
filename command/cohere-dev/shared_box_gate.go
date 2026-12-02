@@ -176,6 +176,10 @@ done
 [ -z "$dropped" ] || echo "` + boxDroppedMarker + `${dropped# }"
 `
 
+// boxStoppedMarker opens the line an integrate job's stage prints for each job it stopped at the first red rather than
+// print (#1j7qd09): the job's name, then the package whose red stopped it. Its packages read as not run.
+const boxStoppedMarker = "cohere-dev-gate: stopped "
+
 // boxSeriesMarker opens the line a box's run prints when it runs its test jobs one after another rather than beside
 // each other (#df7s7ej), the reason after it.
 const boxSeriesMarker = "cohere-dev-gate: series "
@@ -510,24 +514,44 @@ else
   echo "` + boxSeriesMarker + `the test jobs run one after another, since ` + boxBesideVariable + ` is not on"
 fi
 besideJobs=""
-# besideJob keeps a job's pid to wait for, and on a budgeted box waits for it before the next starts.
-besideJob() { besideJobs="$besideJobs $1"; [ -n "$besideAtOnce" ] || wait "$1" || true; }
+# besideJob keeps a job's pid and its name, and run one after another waits for it before the next starts, a red
+# stopping every job after it (stoppedBefore).
+besideJob() {
+  besideJobs="$besideJobs $1:$2"
+  if [ -z "$besideAtOnce" ]; then
+    wait "$1" || true
+    [ -z "${integrateJob:-}" ] || ! redSeen || touch "$beside/stop"
+  fi
+}
 # ended writes a job's end: whether it failed, and its own seconds from when it started.
 ended() { echo "$1 $(($(date +%s) - $2))" > "$beside/$3.end"; }
+# An integrate job's stage stops at the first red package (#1j7qd09, lever 3). besideFiltered passes a job's go test
+# -json on, its start, run, pause and cont events left out, and writes the first package-level fail it passes, a fail
+# naming no test, which a package that doesn't build says too, to the job's red file. redSeen says whether any job has
+# written one. A sharded package's shards print only once all have ended, so a red in one stops nothing early.
+besideFiltered() {
+  awk -v red="$beside/red-$1" '
+    /"Action":"(start|run|pause|cont)"/ { next }
+    { print; fflush() }
+    !seen && /"Action":"fail"/ && !/"Test":/ { print > red; close(red); seen = 1 }'
+}
+redSeen() { for red in "$beside"/red-*; do [ ! -s "$red" ] || return 0; done; return 1; }
+# stoppedBefore is each job's first line: run one after another, a job that would start after a red writes its end as
+# stopped and starts nothing.
+stoppedBefore() { [ -e "$beside/stop" ] || return 1; echo "stopped 0" > "$beside/$1.end"; }
 (
+  ! stoppedBefore tests || exit 0
   started=$(date +%s); failed=0
   # A failing go test is remembered rather than ending the job under set -e, so its end is always written.
   if [ -z "$anyTabled" ]; then
-    go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json "$@" |
-      grep -vE '"Action":"(start|run|pause|cont)"' || failed=1
+    go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json "$@" | besideFiltered tests || failed=1
   elif [ -n "$others" ]; then
     # Unquoted, so each package is its own argument: an import path, which holds no space or glob.
-    go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json $others |
-      grep -vE '"Action":"(start|run|pause|cont)"' || failed=1
+    go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json $others | besideFiltered tests || failed=1
   fi
   ended "$failed" "$started" tests
 ) > "$beside/tests" 2>&1 &
-besideJob "$!"
+besideJob "$!" tests
 # The whole tree readers an integrate job found due (macBoxWholeTreeLine), in a go test of their own whose binaries
 # run through the job's wrapper, with no PATH, so a child a test starts fails rather than reading what no test log
 # shows, and writing the test log go test writes only without -exec, which the job holds to each reader's key. A job of
@@ -537,12 +561,12 @@ besideJob "$!"
 wholeTreeJob=""; wholeTreeRaceJob=""
 if [ -n "${wholeTreeDue:-}" ]; then
   (
+    ! stoppedBefore whole-tree || exit 0
     started=$(date +%s); failed=0
-    ` + wholeTreeTestLine + ` |
-      grep -vE '"Action":"(start|run|pause|cont)"' || failed=1
+    ` + wholeTreeTestLine + ` | besideFiltered whole-tree || failed=1
     ended "$failed" "$started" whole-tree
   ) > "$beside/whole-tree" 2>&1 &
-  besideJob "$!"
+  besideJob "$!" whole-tree
   wholeTreeJob=1
 fi
 # The due readers' -race runs (wholeTreeRaceDue), each race token a go test of its own in one job beside the others,
@@ -550,16 +574,16 @@ fi
 # alone, as the race tokens are, and each run quoted, so nothing of it globs.
 if [ -n "${wholeTreeRaceDue:-}" ]; then
   (
+    ! stoppedBefore whole-tree-race || exit 0
     started=$(date +%s); failed=0
     IFS=, read -r -a wholeTreeRaceTokens < <(printf '%s\n' "$wholeTreeRaceDue")
     for race in "${wholeTreeRaceTokens[@]}"; do
       run=""; case "$race" in *` + raceRunSeparator + `*) run="${race#*` + raceRunSeparator + `}" ;; esac
-      ` + wholeTreeRaceTestLine + ` |
-        grep -vE '"Action":"(start|run|pause|cont)"' || failed=1
+      ` + wholeTreeRaceTestLine + ` | besideFiltered whole-tree-race || failed=1
     done
     ended "$failed" "$started" whole-tree-race
   ) > "$beside/whole-tree-race" 2>&1 &
-  besideJob "$!"
+  besideJob "$!" whole-tree-race
   wholeTreeRaceJob=1
 fi
 # shardJobs is each sharded package's job, its number, a colon and its import path, in the table's order. A row's job
@@ -571,11 +595,12 @@ while read -r sharded shardsAsked shardPins; do
   [ -n "$among" ] || continue
   shardJob=$((shardJob + 1))
   (
-    started=$(date +%s); testsFailed=0; raceFlag=""
+    ! stoppedBefore "sharded-$shardJob" || exit 0
+    started=$(date +%s); testsFailed=0; raceFlag=""; shardRed="sharded-$shardJob"
     trap '[ -z "${shards:-}" ] || rm -rf "$shards"' EXIT
 ` + sharedBoxShards + `    ended "$testsFailed" "$started" "sharded-$shardJob"
   ) < /dev/null > "$beside/sharded-$shardJob" 2>&1 &
-  besideJob "$!"
+  besideJob "$!" "sharded-$shardJob"
   shardJobs="$shardJobs $shardJob:$sharded"
 done < <(printf '%s\n' "$shardTable")
 if [ -n "$races" ]; then
@@ -597,40 +622,69 @@ if [ -n "$races" ]; then
     if [ -z "$raceRow" ]; then plainRaces="$plainRaces $race"; continue; fi
     raceShardJob=$((raceShardJob + 1))
     (
+      ! stoppedBefore "race-sharded-$raceShardJob" || exit 0
       read -r sharded shardsAsked shardPins < <(printf '%s\n' "$raceRow")
-      started=$(date +%s); testsFailed=0; raceFlag=-race
+      started=$(date +%s); testsFailed=0; raceFlag=-race; shardRed="race-sharded-$raceShardJob"
       trap '[ -z "${shards:-}" ] || rm -rf "$shards"' EXIT
 ` + sharedBoxShards + `      ended "$testsFailed" "$started" "race-sharded-$raceShardJob"
     ) < /dev/null > "$beside/race-sharded-$raceShardJob" 2>&1 &
-    besideJob "$!"
+    besideJob "$!" "race-sharded-$raceShardJob"
     raceShardJobs="$raceShardJobs $raceShardJob:${raceRow%% *}"
   done
   (
+    ! stoppedBefore race || exit 0
     started=$(date +%s); failed=0
     # Unquoted, so each plain token is its own argument: a directory of the module, which holds no space or glob.
     if [ -n "$plainRaces" ]; then
-      go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -race $plainRaces |
-        grep -vE '"Action":"(start|run|pause|cont)"' || failed=1
+      go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -race $plainRaces | besideFiltered race || failed=1
     fi
     ended "$failed" "$started" race
   ) > "$beside/race" 2>&1 &
-  besideJob "$!"
+  besideJob "$!" race
   (
+    ! stoppedBefore race-runs || exit 0
     started=$(date +%s); failed=0
     # A failing go test is remembered rather than ending the job under set -e, so every token still runs.
     for race in "${raceTokens[@]}"; do
       case "$race" in
       *` + raceRunSeparator + `*)
         go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -race -run "${race#*` + raceRunSeparator + `}" \
-          "${race%%` + raceRunSeparator + `*}" | grep -vE '"Action":"(start|run|pause|cont)"' || failed=1 ;;
+          "${race%%` + raceRunSeparator + `*}" | besideFiltered race-runs || failed=1 ;;
       esac
     done
     ended "$failed" "$started" race-runs
   ) > "$beside/race-runs" 2>&1 &
-  besideJob "$!"
+  besideJob "$!" race-runs
 fi
-# Each job's own exit is its end file, so the waits never end the script, and every job is waited for.
-for besideJob in $besideJobs; do wait "$besideJob" || true; done
+# Each job's own exit is its end file, so the waits never end the script, and every job is waited for. In an
+# integrate job whose jobs run beside each other, the stage looks once a second for a red, bash 3.2 having no wait -n,
+# and at the first stops waiting: the jobs still running are named stopped and never printed, and the integrate job,
+# which started this script in a process group of its own, stops what they left once it exits (stopLeftInGroup).
+stoppedJobs=" "; firstRed=""
+if [ -n "$besideAtOnce" ] && [ -n "${integrateJob:-}" ]; then
+  while :; do
+    unended=""
+    for besideJob in $besideJobs; do [ -e "$beside/${besideJob#*:}.end" ] || unended="$unended ${besideJob#*:}"; done
+    [ -n "$unended" ] || break
+    if redSeen; then
+      stoppedJobs="$stoppedJobs${unended# } "
+      for red in "$beside"/red-*; do
+        [ -s "$red" ] && firstRed=$(sed -n 's/.*"Package":"\([^"]*\)".*/\1/p' "$red") && break
+      done
+      break
+    fi
+    sleep 1
+  done
+fi
+if [ "$stoppedJobs" = " " ]; then
+  for besideJob in $besideJobs; do wait "${besideJob%%:*}" || true; done
+fi
+# Each job stopped at the red is named once, here, so a stop is said whichever half then ends the run. The red's own
+# job, stopped once it said its red, is printed as a failure in its turn, never named here.
+for stoppedJob in $stoppedJobs; do
+  [ ! -s "$beside/red-$stoppedJob" ] || continue
+  echo "` + boxStoppedMarker + `$stoppedJob at the first red, ${firstRed:-a package}"
+done
 # The work directories the tests made, moved into testWork, where the integrate job reads their test logs.
 if [ -n "${testWork:-}" ]; then
   for work in "$TMPDIR"/go-build*; do
@@ -645,12 +699,27 @@ fi
 # jobs before the next marker are printed, so the refusal is the last line the reader of that part sees.
 unspoken=""
 printJob() {
+  case "$stoppedJobs" in
+  *" $1 "*)
+    jobSeconds=$(($(date +%s) - besideStarted))
+    if [ -s "$beside/red-$1" ]; then
+      # The red job itself, stopped with the rest once it said its red: its output up to now, and a failure.
+      cat "$beside/$1"; jobFailed=1
+    else
+      # Named once already, after the wait, and printed never.
+      jobFailed=0
+    fi
+    echo "` + boxStepMarker + `${2:-$1} $jobSeconds${besideAtOnce:+ ` + boxStepBeside + `}"
+    return ;;
+  esac
   cat "$beside/$1"
   jobFailed=""; jobSeconds=""
   if [ -f "$beside/$1.end" ]; then
     read -r jobFailed jobSeconds < "$beside/$1.end" || true
   fi
   case "$jobFailed:$jobSeconds" in
+  stopped:*)
+    echo "` + boxStoppedMarker + `${2:-$1} at the first red, before it started"; jobFailed=0; jobSeconds=0 ;;
   [01]:[0-9]*) case "$jobSeconds" in *[!0-9]*) jobFailed=1; jobSeconds=0; unspoken="${2:-$1}" ;; esac ;;
   *) jobFailed=1; jobSeconds=0; unspoken="${2:-$1}" ;;
   esac
@@ -682,4 +751,6 @@ if [ -n "$races" ] || [ -n "$wholeTreeRaceJob" ]; then
   [ -z "$unspoken" ] || refuse "the $unspoken run ended before it said how it ended"
   [ "$raceFailed" = 0 ] || exit 1
 fi
+# A stage stopped at a red is red, whichever of its jobs said it.
+[ "$stoppedJobs" = " " ] || exit 1
 `

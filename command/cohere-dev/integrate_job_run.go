@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -1589,6 +1590,15 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			job.say("step box -race %s", step)
 		}
 	}
+	// Each job the stage stopped at its first red, which ran in part or not at all (#1j7qd09, lever 3).
+	for _, stopped := range verdict.stopped {
+		job.say("stopped %s", stopped)
+	}
+	if verdict.race != nil {
+		for _, stopped := range verdict.race.stopped {
+			job.say("stopped -race %s", stopped)
+		}
+	}
 	if unavailable == "" {
 		unavailable = verdict.shardRefusal()
 	}
@@ -1892,6 +1902,11 @@ func shellQuoted(value string) string {
 // directory, in environment, and returns everything it printed and how it ended. environment is the integrate job's
 // own, or the tests' (withTestsSwiftToolchain): as a box's gap would, the script sets its own Go and leaves the
 // account's unread.
+//
+// The script runs in a process group of its own, and what it leaves running in that group when it ends is stopped
+// before this returns (stopLeftInGroup): the tests' stage stops waiting at its first red and exits, leaving the jobs
+// it stopped still running (#1j7qd09, lever 3), and nothing of them may outlive the step, since the tree they read is
+// given back its modes right after.
 func runIntegrateJobScript(directory string, script string, arguments []string, environment []string) ([]byte,
 	error) {
 	shell := "bash"
@@ -1900,7 +1915,48 @@ func runIntegrateJobScript(directory string, script string, arguments []string, 
 	}
 	command := exec.Command(shell, append([]string{"-s", "--"}, arguments...)...)
 	command.Dir, command.Stdin, command.Env = directory, strings.NewReader(script), environment
-	return command.CombinedOutput()
+	command.SysProcAttr = ownGroup()
+	var output bytes.Buffer
+	command.Stdout, command.Stderr = &output, &output
+	if startError := command.Start(); startError != nil {
+		return nil, startError
+	}
+	// A group of its own takes its leader's pid as its id, read from the process Start returned, never from anything
+	// a refused start could leave at 0.
+	group := command.Process.Pid
+	waitError := command.Wait()
+	stopLeftInGroup(group)
+	return output.Bytes(), waitError
+}
+
+// integrateJobLeftGrace is how long what a script left in its group has to end once asked, before it is killed.
+const integrateJobLeftGrace = 10 * time.Second
+
+// stopLeftInGroup stops what a script left running in its process group, group, once the script itself has ended:
+// asked to end, then killed after integrateJobLeftGrace, then waited for until the group is empty or as long again. A
+// signal the helpers refuse, for a group they won't signal, is said, and the group is left as it is.
+func stopLeftInGroup(group int) {
+	if !groupAlive(group) {
+		return
+	}
+	stopped := func(signal syscall.Signal) bool {
+		if signalError := signalGroup(group, signal); signalError != nil {
+			fmt.Fprintf(streams.Errors, "cohere-dev: what the script left in its group wasn't stopped: %v\n",
+				signalError)
+			return true
+		}
+		for deadline := time.Now().Add(integrateJobLeftGrace); time.Now().Before(deadline); {
+			if !groupAlive(group) {
+				return true
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		return !groupAlive(group)
+	}
+	if !stopped(syscall.SIGTERM) && !stopped(syscall.SIGKILL) {
+		fmt.Fprintf(streams.Errors, "cohere-dev: what the script left in its group was still running %s after it was "+
+			"killed\n", integrateJobLeftGrace)
+	}
 }
 
 // integrateJobTestsPath is the path the integrate job's tests run with, where swift, xcode-select and xcrun are found
