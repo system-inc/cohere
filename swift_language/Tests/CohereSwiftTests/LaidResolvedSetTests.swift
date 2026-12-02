@@ -384,4 +384,49 @@ struct LaidResolvedSetTests {
         }
         #expect(!FileManager.default.fileExists(atPath: scratch.path))
     }
+
+    /*
+     A set named, read or not, means the run is inside a job's sandbox, so SwiftPM's sandbox and the compiler's are both
+     off (#gcnmps2): `--disable-sandbox` for a test's own `swift build`, and `-disable-sandbox` on the driver's plan of a
+     check's jobs and of an interface's emit, which hands it to every frontend, so a macro's plugin can start. Unset or
+     empty, neither, and the plans are as they were.
+     */
+    @Test func aNamedSetTurnsOffEverySandboxAndNoneOtherwise() throws {
+        let missing = try Self.folder("parent").appendingPathComponent("not-laid", isDirectory: true)
+        let unset = [["PATH": "/usr/bin"], [LaidResolvedSet.variable: ""]].map { LaidResolvedSet(environment: $0) }
+        let named = [try Self.laidSet(), missing].map { LaidResolvedSet(environment: Self.environment(naming: $0)) }
+        for laidResolvedSet in unset {
+            #expect(laidResolvedSet.swiftPackageSandboxOptions.isEmpty)
+            #expect(laidResolvedSet.compilerSandboxOptions.isEmpty)
+        }
+        for laidResolvedSet in named {
+            #expect(laidResolvedSet.swiftPackageSandboxOptions == ["--disable-sandbox"])
+            #expect(laidResolvedSet.compilerSandboxOptions == ["-disable-sandbox"])
+        }
+
+        let root = try Self.folder("module")
+        try Self.write("let answer = 42\n", "Answer.swift", under: root)
+        let swiftc = try FrontendCheck.toolchainExecutable(named: "swiftc")
+        let arguments = ["-module-name", "Answer", root.appendingPathComponent("Answer.swift").path]
+        for (laidResolvedSet, carried) in [(named[0], true), (unset[0], false)] {
+            let jobs = try FrontendCheck(
+                swiftc: swiftc,
+                diagnosticsRoot: root,
+                indexStorePath: root.appendingPathComponent("store", isDirectory: true),
+                workingDirectory: root,
+                laidResolvedSet: laidResolvedSet,
+            )
+            .plan(FrontendCheck.Module(name: "Answer", arguments: arguments))
+            #expect(!jobs.isEmpty)
+            #expect(jobs.allSatisfy { $0.plannedArguments.contains("-disable-sandbox") == carried })
+            let emit = try InterfaceEmit(swiftc: swiftc, workingDirectory: root, laidResolvedSet: laidResolvedSet)
+                .plan(
+                    moduleName: "Answer",
+                    arguments: arguments,
+                    interface: root.appendingPathComponent("Answer.swiftmodule"),
+                    searchPaths: [],
+                )
+            #expect(emit.arguments.contains("-disable-sandbox") == carried)
+        }
+    }
 }
