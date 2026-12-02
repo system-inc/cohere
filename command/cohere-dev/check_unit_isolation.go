@@ -225,9 +225,9 @@ func treeSampleReason(worktree string, changed []string, directories []string, i
 // moduleImports is, by the directory of each package of the module at worktree, relative to its root with slashes, the
 // directories of the packages under the module's path it imports, read from the package's files, its tests left out,
 // since a test's imports build into no package another imports. A testdata directory holds fixtures, no package of
-// the module; a directory go ignores, hidden or underscored, holds none either, nor does node_modules; and a directory
-// below the root with a go.mod of its own is another module, as TypeScript's are, so it is never read, though an
-// import of a path under the module's that names one still counts as reached.
+// the module; a directory go ignores, hidden or underscored, holds none either, nor does node_modules. A directory
+// below the root with a go.mod of its own is read when its module's path lies under the module's, as modules/jsonc's
+// does, since the workspace builds it as cohere's own, and never otherwise, as TypeScript's are another's.
 func moduleImports(worktree string) (map[string][]string, error) {
 	goMod, readError := os.ReadFile(filepath.Join(worktree, "go.mod"))
 	if readError != nil {
@@ -247,12 +247,17 @@ func moduleImports(worktree string) (map[string][]string, error) {
 				strings.HasPrefix(name, "_") {
 				return filepath.SkipDir
 			}
-			_, statError := os.Stat(filepath.Join(walked, "go.mod"))
-			if statError == nil {
-				return filepath.SkipDir
+			nested, nestedError := os.ReadFile(filepath.Join(walked, "go.mod"))
+			if errors.Is(nestedError, fs.ErrNotExist) {
+				return nil
 			}
-			if !errors.Is(statError, fs.ErrNotExist) {
-				return statError
+			if nestedError != nil {
+				return nestedError
+			}
+			// A module of cohere's own nested below the root, as modules/jsonc is, has a path under the module's and is
+			// read as its packages are; another, as TypeScript's are, is not cohere's, and is never read.
+			if !strings.HasPrefix(modfile.ModulePath(nested), modulePath+"/") {
+				return filepath.SkipDir
 			}
 			return nil
 		}
