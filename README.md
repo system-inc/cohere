@@ -118,8 +118,10 @@ package.json is never the evidence: a dependency the code never imports applies 
 `sets:` line names each set and why. The house format applies too, so the first run rewrites files into
 the house style.
 
-To go your own way, write a `Cohere.jsonc`. One that names no `cohere:` set keeps the detected
-stack and applies its own rules and format on top:
+To go your own way, write a `Cohere.jsonc`. It is JSON with comments, so it can say why beside what it
+sets, and a trailing comma is fine. The file was `CohereSettings.json` before 0.2: that name is no longer read,
+and a directory holding it without a `Cohere.jsonc` is refused by name, so rename it. One that names no `cohere:`
+set keeps the detected stack and applies its own rules and format on top:
 
 ```json
 {
