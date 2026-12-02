@@ -835,6 +835,8 @@ func (pipeline *pipeline) extraBuildRun(
 			Withheld:       over.Withheld,
 			Bodiless:       over.Bodiless,
 			FolderPackages: over.FolderPackages,
+			// Judged as the host judges its generated files, so the merge reads one judgment of each (#fbvjw2m).
+			Root: pipeline.described.workspace.Root,
 			// Nothing reads the build's syntax after its rules: the merge reads only what the run hands it.
 			ReleaseAnalyzed: true,
 			ReadFile:        pipeline.sourceReader(nil, over.Rewritten),
