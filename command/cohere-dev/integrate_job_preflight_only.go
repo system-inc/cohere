@@ -44,13 +44,18 @@ import (
 //     guard as far as this machine can see it (preflightOnlySwift).
 //  3. Variables: what main's integrate job hands the candidate's tests, read from main's tree and said, and a rename of
 //     one of them refused (renamedJudgeVariable).
-//  4. Type-check: go vet of the merge's tree exported to a scratch directory, the packages the merge changes and their
-//     importers, through a pool token, as the job's checks vet it (preflightOnlyTypeCheck). Nothing is built.
+//  4. Type-check and documentation: the merge's tree exported once to a scratch directory, inside one pool token, and
+//     removed after, whatever the checks said (preflightOnlyExportChecks). go vet runs there on the packages the merge
+//     changes and their importers, as the job's checks vet it (preflightOnlyTypeCheck), building nothing. Then the
+//     job's documentation check (checkDocumentation) runs there, or replays a pass the preflight recorded of the same
+//     inputs, keyed as the job keys it (documentationKeyAt, preflightOnlyDocumentation). Reorg C's merge spent 40
+//     minutes on Shackler to learn its rules.json was stale.
 //
-// It reads no network: the head and main must already be here, and go vet runs with the proxy and the checksum
-// database off. Each refusal is said as the job says it, `cohere-dev: <refusal>`, and the first exits 1; clean, its
-// last line is `preflight clean onto <commit> (<ref>, fetched <age> ago), <the landing's subject>, <seconds>`, and
-// what this machine couldn't check after it.
+// It reads no network: the head and main must already be here, and go vet and the documentation check run with the
+// proxy and the checksum database off. Each refusal is said as the job says it, `cohere-dev: <refusal>`, and the
+// first exits 1; clean, its last line is `preflight clean onto <commit> (<ref>, fetched <age> ago), <the landing's
+// subject>, <seconds>, documentation <checked or replayed> in <seconds>`, and what this machine couldn't check after
+// it.
 
 // preflightOnlyOntoRefs are what the merge goes onto when no --onto names it, the newest of them by committer date:
 // main's tip, or a merge group GitHub's queue made on top of it, each as this repository last fetched it. Main is
@@ -116,13 +121,16 @@ func integrateJobPreflightOnly(options integrateJobOptions) int {
 		return code
 	}
 	streams.Show(streams.Errors)
-	code := withToken("integrate-job --preflight-only type-check of "+shortCommit(merged.merge),
+	documentationSaid := ""
+	code := withToken("integrate-job --preflight-only type-check and documentation check of "+shortCommit(merged.merge),
 		func(environment []string) int {
-			said, typeRefusal, typeError := preflightOnlyTypeCheck(repository, merged, environment)
-			if typeCode := preflightOnlyRefused(typeRefusal, typeError); typeCode != 0 {
-				return typeCode
+			typeSaid, said, refusal, checkError := preflightOnlyExportChecks(repository, merged, environment)
+			if refusedCode := preflightOnlyRefused(refusal, checkError); refusedCode != 0 {
+				return refusedCode
 			}
-			fmt.Fprintf(streams.Errors, "cohere-dev: preflight-only type-check: %s\n", said)
+			fmt.Fprintf(streams.Errors, "cohere-dev: preflight-only type-check: %s\n", typeSaid)
+			fmt.Fprintf(streams.Errors, "cohere-dev: preflight-only documentation: %s\n", said)
+			documentationSaid = said
 			return 0
 		})
 	if code != 0 {
@@ -134,8 +142,8 @@ func integrateJobPreflightOnly(options integrateJobOptions) int {
 	if unchecked != "" {
 		unchecked = "; unchecked here: " + unchecked
 	}
-	fmt.Fprintf(streams.Output, "preflight clean onto %s (%s), %s, %s%s\n", shortCommit(merged.onto), merged.ontoSaid,
-		subject, integrateJobSeconds(time.Since(started)), unchecked)
+	fmt.Fprintf(streams.Output, "preflight clean onto %s (%s), %s, %s, documentation %s%s\n", shortCommit(merged.onto),
+		merged.ontoSaid, subject, integrateJobSeconds(time.Since(started)), documentationSaid, unchecked)
 	return 0
 }
 
@@ -420,27 +428,44 @@ func treeVariableReads(repository string, commit string) (map[string]bool, error
 	return reads, nil
 }
 
-// preflightOnlyTypeCheck type-checks merged's tree as the integrate job's checks vet the laid tree (goVet), in
-// environment, the pool token's, building nothing, and says what it vetted and its seconds, or refuses in go's own
-// words: #150 and #151 merged clean as text onto a main that had changed a call they made, and failed after a 4-minute
-// cycle each. The tree is exported to a scratch directory, removed after, through an index of its own, so no checkout
-// moves (exportTree). go vet runs on the packages the merge changes and their importers (preflightOnlyVetPatterns).
-func preflightOnlyTypeCheck(repository string, merged preflightOnlyMerged, environment []string) (string, string,
-	error,
+// preflightOnlyExportChecks exports merged's tree to a scratch directory, through an index of its own so no checkout
+// moves (exportTree), runs the type-check (preflightOnlyTypeCheck) and then the documentation check
+// (preflightOnlyDocumentation) there, in environment, the pool token's, and removes the scratch whatever they said. It
+// returns what each said, or the first refusal.
+func preflightOnlyExportChecks(repository string, merged preflightOnlyMerged, environment []string) (string, string,
+	string, error,
 ) {
 	started := time.Now()
 	scratch, scratchError := os.MkdirTemp("", "cohere-preflight-only-")
 	if scratchError != nil {
-		return "", "", fmt.Errorf("making the type-check's scratch: %w", scratchError)
+		return "", "", "", fmt.Errorf("making the preflight's scratch: %w", scratchError)
 	}
-	// Ignored: the scratch is the system's temporary directory's, which the system empties in time if this can't.
+	// Ignored: the scratch is the system's temporary directory's, which the system empties in time if this can't. A
+	// submodule laid as a link is removed as the link, never what it links to.
 	defer func() { _ = os.RemoveAll(scratch) }()
 	tree := filepath.Join(scratch, "tree")
 	refusal, exportError := exportTree(repository, merged.merge, tree, filepath.Join(scratch, "index"))
 	if exportError != nil || refusal != "" {
-		return "", refusal, exportError
+		return "", "", refusal, exportError
 	}
 	exported := integrateJobSeconds(time.Since(started))
+	typeSaid, refusal, typeError := preflightOnlyTypeCheck(repository, merged, tree, exported, environment)
+	if typeError != nil || refusal != "" {
+		return "", "", refusal, typeError
+	}
+	documentationSaid, refusal, documentationError := preflightOnlyDocumentation(repository, merged, tree,
+		environment)
+	return typeSaid, documentationSaid, refusal, documentationError
+}
+
+// preflightOnlyTypeCheck type-checks tree, merged's exported in exported seconds, as the integrate job's checks vet the
+// laid tree (goVet), in environment, the pool token's, building nothing, and says what it vetted and its seconds, or
+// refuses in go's own words: #150 and #151 merged clean as text onto a main that had changed a call they made, and
+// failed after a 4-minute cycle each. go vet runs on the packages the merge changes and their importers
+// (preflightOnlyVetPatterns).
+func preflightOnlyTypeCheck(repository string, merged preflightOnlyMerged, tree string, exported string,
+	environment []string,
+) (string, string, error) {
 	patterns, vetted, patternsError := preflightOnlyVetPatterns(repository, merged, tree)
 	if patternsError != nil {
 		return "", "", patternsError
@@ -448,17 +473,10 @@ func preflightOnlyTypeCheck(repository string, merged preflightOnlyMerged, envir
 	if len(patterns) == 0 {
 		return "no Go package changed, so nothing to vet, exported in " + exported, "", nil
 	}
-	// The export's own go.work is the workspace, never one the account names. The proxy and the checksum database are
-	// off, as the integrate job's go commands run on its laid module set: the preflight reads no network, so a module
-	// this machine lacks fails vet naming it rather than being fetched.
-	vetEnvironment := append(gateEnvironment(slices.DeleteFunc(slices.Clone(environment), func(variable string) bool {
-		return strings.HasPrefix(variable, "GOWORK=") || strings.HasPrefix(variable, "GOPROXY=") ||
-			strings.HasPrefix(variable, "GOSUMDB=")
-	})), "GOPROXY=off", "GOSUMDB=off")
 	vetStarted := time.Now()
 	bounded, cancel := context.WithTimeout(context.Background(), preflightOnlyVetBound)
 	defer cancel()
-	code := goVet(bounded, tree, patterns, vetEnvironment)
+	code := goVet(bounded, tree, patterns, preflightOnlyGoEnvironment(environment))
 	if errors.Is(bounded.Err(), context.DeadlineExceeded) {
 		return "", fmt.Sprintf("the merge's tree wasn't type-checked: go vet ran past its bound of %s on %s and was "+
 			"stopped, so the preflight can't say the integrate job would pass it", preflightOnlyVetBound, vetted), nil
@@ -470,6 +488,17 @@ func preflightOnlyTypeCheck(repository string, merged preflightOnlyMerged, envir
 	}
 	return fmt.Sprintf("go vet passed in %s on %s, the tree exported in %s",
 		integrateJobSeconds(time.Since(vetStarted)), vetted, exported), "", nil
+}
+
+// preflightOnlyGoEnvironment is environment, a pool token's, as the preflight's go commands run in it, the gate's
+// (gateEnvironment): the tree's own go.work is the workspace, never one the account names, and the proxy and the
+// checksum database are off, as the integrate job's go commands run on its laid module set. The preflight reads no
+// network, so a module this machine lacks fails naming it rather than being fetched.
+func preflightOnlyGoEnvironment(environment []string) []string {
+	return append(gateEnvironment(slices.DeleteFunc(slices.Clone(environment), func(variable string) bool {
+		return strings.HasPrefix(variable, "GOWORK=") || strings.HasPrefix(variable, "GOPROXY=") ||
+			strings.HasPrefix(variable, "GOSUMDB=")
+	})), "GOPROXY=off", "GOSUMDB=off")
 }
 
 // exportTree writes commit's tree into directory through index, an index of its own, never the repository's: `git
@@ -617,4 +646,53 @@ func preflightOnlyVetPatterns(repository string, merged preflightOnlyMerged, tre
 		counted = "1 package"
 	}
 	return patterns, counted + ", the ones the merge changes and their importers", nil
+}
+
+// preflightOnlyReplayDirectory is the documentation check's replay store, the preflight's own under the user cache.
+func preflightOnlyReplayDirectory() (string, error) {
+	cache, cacheError := os.UserCacheDir()
+	if cacheError != nil {
+		return "", fmt.Errorf("finding the user cache for the preflight's documentation check: %w", cacheError)
+	}
+	return filepath.Join(cache, "cohere", "preflight-only", "replay"), nil
+}
+
+// preflightOnlyDocumentation runs the integrate job's documentation check (checkDocumentation) in tree, merged's
+// exported, in environment, the pool token's, and says whether it ran or replayed and its seconds, or refuses: reorg
+// C's merge spent 40 minutes of an integration on Shackler to learn its rules.json was stale, which the check says
+// here in the job's own words. A pass is recorded under the user cache, keyed as the job keys it (documentationKeyAt),
+// and a later preflight whose merge reads the same inputs replays it, as the job's store does. A tree with no
+// generator checks nothing and passes, as the job's does.
+func preflightOnlyDocumentation(repository string, merged preflightOnlyMerged, tree string, environment []string) (
+	string, string, error,
+) {
+	started := time.Now()
+	directory, directoryError := preflightOnlyReplayDirectory()
+	if directoryError != nil {
+		return "", "", directoryError
+	}
+	// Set by the check alone, which a replay never calls.
+	ran := false
+	store := integrateJobReplay{directory: directory, by: merged.merge,
+		say: func(line string) { fmt.Fprintf(streams.Errors, "cohere-dev: %s\n", line) }}
+	code, said := store.run("documentation", func(string) (string, []string, error) {
+		return documentationKeyAt(repository, merged.merge)
+	}, repository, func() (int, string) {
+		checkCode, checked := checkDocumentation(tree, func() []string {
+			return preflightOnlyGoEnvironment(environment)
+		})
+		ran = checked
+		return checkCode, map[bool]string{true: "the documentation"}[checked]
+	})
+	seconds := integrateJobSeconds(time.Since(started))
+	switch {
+	case code != 0:
+		return "", fmt.Sprintf("the integrate job would refuse the merge at its documentation check, which exited %d "+
+			"after %s, in its words before this", code, seconds), nil
+	case ran:
+		return "checked in " + seconds, "", nil
+	case said != "":
+		return "replayed in " + seconds, "", nil
+	}
+	return "none to check in the merge's tree, " + seconds, "", nil
 }
