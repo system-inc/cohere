@@ -1,7 +1,6 @@
 package postcss
 
 import (
-	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,15 +11,42 @@ import (
 )
 
 // postcssScssDirectory holds TestParseScssAgreesWithPostcssScss's inputs and postcss-scss's recorded
-// answers for them and for the vendored scss fixtures.
+// answers for them and for the vendored scss fixtures named in vendoredKeptFixtures.
 var postcssScssDirectory = filepath.Join("testdata", "postcss_scss")
 
 // vendoredScssDirectory is Prettier's own scss fixtures, vendored for the css package's tests.
 var vendoredScssDirectory = filepath.Join("..", "testdata", "prettier", "scss")
 
+// vendoredKeptFixtures are the fixtures of vendoredScssDirectory whose answers vendored_answers.json keeps, by
+// their paths there. The set held all 90 until mutants planted in the parser (#e0jhdz3) showed which of them
+// catch, in this test, what the inline inputs miss: each answer is a whole file's tree, so the set keeps the
+// fewest files that still catch every such mutant, one each, and the corpus itself stays whole.
+var vendoredKeptFixtures = []string{
+	// An at-rule whose name is followed by a `//` comment, which is its afterName and not its params.
+	"comments/at-rule.scss",
+	// A comment right after a word, between a property and its colon: `prop/* block */:`.
+	"comments/between-decl.scss",
+	// A pseudo-element after a colon (`a::AFTER`, `::-WEBKIT-PROGRESS-BAR`) and a pseudo-class made of
+	// interpolation (`:#{$Keep}`), each a rule and not a nested property.
+	"case/case.scss",
+	// A url() holding parentheses of its own, inside interpolation.
+	"interpolation/3943.scss",
+	// An underscore hack (`_:_`) and a `progid:` value, whose colon is not the declaration's.
+	"math/3945.scss",
+	// An at-rule the file ends inside: in `ur\n  l(//fonts...)` the parenthesis is not a url's, so its `//` opens
+	// a comment that runs to the end, and the at-rule never meets its semicolon.
+	"no-semicolon/url.scss",
+	// Custom properties holding braces and ending in a space.
+	"variables/postcss-8-improment.scss",
+	// Front matter, which postcss-scss refuses: the set's one refusal, kept beside the fewest files as a case
+	// of its own.
+	"yaml/yaml.scss",
+}
+
 // TestParseScssAgreesWithPostcssScss is the scss parser's acceptance test, TestParseAgreesWithPostcss's
-// twin: every scss fixture Prettier tests itself with (vendored in ../testdata/prettier/scss) and every
-// inline input in parse_inputs.json must parse to postcss-scss's tree or be refused by both with the same error.
+// twin: every inline input in parse_inputs.json, and every fixture Prettier tests itself with (vendored in
+// ../testdata/prettier/scss) named in vendoredKeptFixtures, must parse to postcss-scss's tree or be refused by
+// both with the same error.
 //
 // postcss-scss's answers are recorded, so the test runs no node and reads nothing outside this repository.
 // They are postcss-scss 4.0.9's, the version the Prettier fork pins, called as Prettier's parseScss calls
@@ -31,7 +57,15 @@ var vendoredScssDirectory = filepath.Join("..", "testdata", "prettier", "scss")
 // adds are counted in Go's trees and refusals, each once it matched postcss-scss's, so they are counted in
 // what was compared and agreed.
 //
-// To add or change an input, or after the vendored fixtures change, record the answers again with
+// The vendored answers were every one of Prettier's 90 scss fixtures, 396,995 bytes. They were cut (#e0jhdz3)
+// to the files that catch mutants planted in the tokenizers, the parsers and the offsets, 44 of them, each a
+// flipped condition, an off-by-one, a dropped case or a lost position behind a switch, every one run against
+// every row of the three sets. Eleven failed this test only through the vendored files; the set keeps the
+// fewest files that still catch each of them, one a mutant, since a file's answer is its whole tree and two
+// a mutant would hold far more than the guard's 51,200 bytes, and after the cut every mutant fails exactly
+// the tests it failed before.
+//
+// To add or change an input, or after a kept fixture changes, record the answers again with
 // record-postcss-scss.mjs, attached to #yah3d69, its usage in its header.
 func TestParseScssAgreesWithPostcssScss(test *testing.T) {
 	test.Parallel()
@@ -46,35 +80,18 @@ func TestParseScssAgreesWithPostcssScss(test *testing.T) {
 		ParseScss,
 	)
 
-	var vendored []parseInput
-	var vendoredEntries []recorded.Entry
-	walkError := filepath.WalkDir(vendoredScssDirectory, func(path string, entry fs.DirEntry, pathError error) error {
-		if pathError != nil || entry.IsDir() || filepath.Ext(path) != ".scss" {
-			return pathError
-		}
-		contents, readError := os.ReadFile(path)
+	vendored := make([]parseInput, len(vendoredKeptFixtures))
+	vendoredEntries := make([]recorded.Entry, len(vendoredKeptFixtures))
+	for index, name := range vendoredKeptFixtures {
+		contents, readError := os.ReadFile(filepath.Join(vendoredScssDirectory, filepath.FromSlash(name)))
 		if readError != nil {
-			return readError
+			test.Fatal(readError)
 		}
 		if !utf8.Valid(contents) {
-			test.Fatalf("%s is not UTF-8, which postcss-scss's answers cannot be compared with", path)
+			test.Fatalf("%s is not UTF-8, which postcss-scss's answers cannot be compared with", name)
 		}
-		relative, relativeError := filepath.Rel(vendoredScssDirectory, path)
-		if relativeError != nil {
-			return relativeError
-		}
-		vendored = append(vendored, parseInput{Name: filepath.ToSlash(relative), Text: string(contents)})
-		vendoredEntries = append(
-			vendoredEntries,
-			recorded.Entry{Name: filepath.ToSlash(relative), Input: recorded.Digest(contents)},
-		)
-		return nil
-	})
-	if walkError != nil {
-		test.Fatal(walkError)
-	}
-	if len(vendored) == 0 {
-		test.Fatalf("no .scss files under %s", vendoredScssDirectory)
+		vendored[index] = parseInput{Name: name, Text: string(contents)}
+		vendoredEntries[index] = recorded.Entry{Name: name, Input: recorded.Digest(contents)}
 	}
 	_, vendoredAnswers := readParseAnswers(
 		test,
@@ -86,7 +103,6 @@ func TestParseScssAgreesWithPostcssScss(test *testing.T) {
 	)
 
 	counts := map[parseVerdict]int{}
-	vendoredRefused := 0
 	// What postcss-scss adds must be in the trees compared, or agreement says nothing about it. The features
 	// are counted in Go's dump once it matched postcss-scss's, which makes it the same tree or the same
 	// refusal, so only what both sides hold is counted.
@@ -120,14 +136,11 @@ func TestParseScssAgreesWithPostcssScss(test *testing.T) {
 		compare(input, answers[position], true)
 	}
 	for position, input := range vendored {
-		if vendoredAnswers[position].refused() {
-			vendoredRefused++
-		}
 		compare(input, vendoredAnswers[position], false)
 	}
 	test.Logf(
 		"%d compared (%d vendored .scss files, %d inputs) against %s: %d identical, %d refused by both with "+
-			"the same error, %d different; %d vendored files refused",
+			"the same error, %d different",
 		len(vendored)+len(inputs),
 		len(vendored),
 		len(inputs),
@@ -135,15 +148,7 @@ func TestParseScssAgreesWithPostcssScss(test *testing.T) {
 		counts[verdictIdentical],
 		counts[verdictRefusedByBoth],
 		counts[verdictDifferent],
-		vendoredRefused,
 	)
-	if vendoredRefused > len(vendored)/10 {
-		test.Errorf(
-			"postcss-scss refused %d of %d vendored .scss files; the comparison is thinner than it looks",
-			vendoredRefused,
-			len(vendored),
-		)
-	}
 
 	test.Logf("postcss-scss features compared: %v", features)
 	for _, feature := range []string{
