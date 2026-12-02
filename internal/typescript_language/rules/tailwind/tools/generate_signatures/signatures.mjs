@@ -18,18 +18,21 @@
  *
  * # What is printed
  *
- * One line per class: the name, the first twelve hex digits of the SHA-256 of its signature under the
- * plugin's default options (`collapse` and `logicalToPhysical` on), the same with `collapse` off, and the
- * property names the default signature declares. The property names are what let the Go side check the
- * relation it answers for a class it cannot compile: that class must never be ruled out of a pool its real
- * signature belongs to.
+ * For each class: its name, its signature under the plugin's default options (`collapse` and
+ * `logicalToPhysical` on), the same with `collapse` off, each null where the class compiles to nothing, and
+ * the property names the default signature declares. The signatures are what the Go port's own are compared
+ * to, as text, so a disagreement reads as the two signatures side by side. The property names are what let
+ * the Go side check the relation it answers for a class it cannot compile: that class must never be ruled
+ * out of a pool its real signature belongs to. main.go reads them off the text itself and checks its reading
+ * against this one.
  *
- * Lines for the classes a repository writes as targets follow, from `--targets <json>`: the cases of a
+ * Answers for the classes a repository writes as targets follow, from `--targets <json>`: the cases of a
  * canonical_singles capture, the classes the pass would be asked about.
  *
- * The lines are printed as the one JSON document `{"lines": [...]}`. Nothing commits it: main.go beside this
- * file runs it into a temporary file and writes the record the test reads from it and the Go port's own
- * classification together (#1mcvp3r), so run that rather than this.
+ * The answers are printed as the one JSON document
+ * `{"tailwindVersion", "entryPoint", "listed": [...], "targets": [...]}`. Nothing commits it: main.go beside
+ * this file runs it into a temporary file and writes the record the test reads from it and the Go port's own
+ * classification together (#1mcvp3r, #fje72wc), so run that rather than this.
  *
  * Usage:
  *
@@ -37,7 +40,6 @@
  *       [--resolve-root <dir>] [--targets <canonical_singles.json>]
  */
 
-import NodeCrypto from 'node:crypto';
 import NodeFileSystem from 'node:fs';
 import { loadDesignSystem } from '../generate_descriptors/loader.mjs';
 
@@ -96,11 +98,6 @@ function features(options) {
 const collapsed = cachesFor({ collapse: true, logicalToPhysical: true });
 const uncollapsed = cachesFor({ collapse: false, logicalToPhysical: true });
 
-function hash(signature) {
-    if(typeof signature !== 'string') return '-';
-    return NodeCrypto.createHash('sha256').update(signature).digest('hex').slice(0, 12);
-}
-
 function properties(signature) {
     if(typeof signature !== 'string') return '-';
     const names = new Set();
@@ -110,17 +107,23 @@ function properties(signature) {
     return [...names].sort().join(' ');
 }
 
-function line(className) {
+// A class that compiles to nothing has no signature in the cache, which is printed as null.
+function answer(className) {
     const signature = collapsed.signatures.get(className);
-    return `${className}\t${hash(signature)}\t${hash(uncollapsed.signatures.get(className))}\t${properties(signature)}`;
+    const uncollapsedSignature = uncollapsed.signatures.get(className);
+    return {
+        className,
+        collapsed: typeof signature === 'string' ? signature : null,
+        uncollapsed: typeof uncollapsedSignature === 'string' ? uncollapsedSignature : null,
+        properties: properties(signature),
+    };
 }
 
 const listed = [];
 for(const classNames of collapsed.lookup.values()) listed.push(...classNames);
 listed.sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
 
-const lines = [`# tailwind ${tailwindVersion} entry ${recordedEntryPoint}`, '# listed'];
-for(const className of listed) lines.push(line(className));
+const answers = { tailwindVersion, entryPoint: recordedEntryPoint, listed: listed.map(answer), targets: [] };
 
 const targetsPath = flagValue('--targets');
 if(targetsPath) {
@@ -129,8 +132,7 @@ if(targetsPath) {
         .cases.map((entry) => entry.className)
         .filter((className) => !listedSet.has(className))
         .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
-    lines.push('# targets');
-    for(const className of targets) lines.push(line(className));
+    answers.targets = targets.map(answer);
 }
 
-process.stdout.write(JSON.stringify({ lines }) + '\n');
+process.stdout.write(JSON.stringify(answers) + '\n');

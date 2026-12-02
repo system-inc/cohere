@@ -1,12 +1,13 @@
-// One class of the signature record's population and this port's answer for it, beside Tailwind's, as the
-// record digests it (#1mcvp3r). signature_record.go says what the record holds.
+// One class of the signature record's population and this port's answer for it, beside Tailwind's
+// (#1mcvp3r, #fje72wc). signature_record.go says what the record holds.
 package tailwind
 
-// SignatureSide is one feature set's answer for a class: the state and, when exact, the signature's hash.
-type SignatureSide struct {
-	State SignatureState
-	Hash  string
-}
+import (
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+)
 
 // SignatureRow is one class of the population, with this port's answer under the plugin's default
 // features, collapse on, and with collapse off.
@@ -17,54 +18,49 @@ type SignatureRow struct {
 	Uncollapsed SignatureSide
 }
 
-// TailwindSignature is Tailwind's answer for one class, as signatures.mjs prints it: the hash of its
-// signature with collapse on and off, `-` where it compiles to nothing, and the properties the collapsed
-// signature declares, space-joined and sorted.
+// TailwindSignature is Tailwind's answer for one class, as signatures.mjs prints it: its signature with
+// collapse on and with collapse off, each empty where the class compiles to nothing. A signature Tailwind
+// prints is never empty, since every one opens `.x {`.
 type TailwindSignature struct {
 	Collapsed   string
 	Uncollapsed string
-	Properties  string
 }
 
-// signatureSide is one feature set's answer for a class.
-func signatureSide(compiler *SignatureCompiler, className string, features SignatureFeatures) SignatureSide {
-	signature, state := compiler.ClassSignature(className, features)
-	if state != SignatureExact {
-		return SignatureSide{State: state}
-	}
-	return SignatureSide{State: state, Hash: signatureHash(signature)}
+// Agrees is whether both of the row's sides answer as Tailwind's do.
+func (row SignatureRow) Agrees(tailwind TailwindSignature) bool {
+	return row.Collapsed.Agrees(tailwind.Collapsed) && row.Uncollapsed.Agrees(tailwind.Uncollapsed)
 }
 
-// Line is the row's digested line as this port answers it: the class, then each side's hash, `-` for a
-// class that compiles to nothing, or `?` for one it cannot compile.
-func (row SignatureRow) Line() string {
-	side := func(answer SignatureSide) string {
-		switch answer.State {
-		case SignatureExact:
-			return answer.Hash
-		case SignatureNone:
-			return "-"
-		}
-		return "?"
-	}
-	return row.ClassName + "\t" + side(row.Collapsed) + "\t" + side(row.Uncollapsed)
-}
-
-// TailwindLine is the row's digested line as Tailwind answers it, with `?` on a side this port cannot
-// compile, so the line says what the port is held to and nothing it is not.
-func (row SignatureRow) TailwindLine(tailwind TailwindSignature) string {
-	side := func(answer SignatureSide, hash string) string {
-		if answer.State == SignatureUnknown {
-			return "?"
-		}
-		return hash
-	}
-	return row.ClassName + "\t" + side(row.Collapsed, tailwind.Collapsed) + "\t" +
-		side(row.Uncollapsed, tailwind.Uncollapsed)
-}
-
-// IsUnknown is whether the row is bounded rather than digested: its collapsed signature, the one the pass
+// IsUnknown is whether the row is bounded rather than compared: its collapsed signature, the one the pass
 // compares, is one this port cannot compile.
 func (row SignatureRow) IsUnknown() bool {
 	return row.Collapsed.State == SignatureUnknown
+}
+
+// printedTailwindSignature is one side of Tailwind's answer as a failure prints it, `-` for nothing.
+func printedTailwindSignature(signature string) string {
+	if signature == "" {
+		return "-"
+	}
+	return signature
+}
+
+// tailwindDeclaration is a declaration line of a signature as signatures.mjs reads one: a line ending in a
+// semicolon that opens no block, so an at-rule's condition, `@supports (color: red) {`, is not read as a
+// property. The property is the first group.
+var tailwindDeclaration = regexp.MustCompile(`(?m)^\s*([^\s{}@][^:{}]*?): [^{\n]*;$`)
+
+// TailwindProperties is the properties a signature Tailwind printed declares, sorted and space-joined, or
+// `-` for a class that compiles to nothing. It reads Tailwind's text the way signatures.mjs does, which
+// tools/generate_signatures checks class by class, and not the way the port reads its own signatures, so
+// a bound is held to upstream's properties rather than to this port's reading of them.
+func TailwindProperties(signature string) string {
+	if signature == "" {
+		return "-"
+	}
+	names := map[string]bool{}
+	for _, match := range tailwindDeclaration.FindAllStringSubmatch(signature, -1) {
+		names[match[1]] = true
+	}
+	return strings.Join(slices.Sorted(maps.Keys(names)), " ")
 }

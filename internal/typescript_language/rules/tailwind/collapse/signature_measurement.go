@@ -1,11 +1,9 @@
 // This port's answer for every class the signature record covers on one design system: the population,
-// generated rather than copied, and each class's signature state and hash (#1mcvp3r). signature_record.go
+// generated rather than copied, and each class's signature state and text (#1mcvp3r). signature_record.go
 // says what the record holds.
 package tailwind
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"slices"
 	"strings"
 )
@@ -126,13 +124,6 @@ func signatureRecordRootOf(className string, roots map[string]bool) string {
 		candidate = candidate[:dash]
 	}
 	return candidate
-}
-
-// signatureHash is a signature's hash as signatures.mjs writes it: the first twelve hex digits of its
-// SHA-256.
-func signatureHash(signature string) string {
-	sum := sha256.Sum256([]byte(signature))
-	return hex.EncodeToString(sum[:])[:12]
 }
 
 // hasVariantsOrImportance reports whether any reading of a class carries a variant or `!`.
