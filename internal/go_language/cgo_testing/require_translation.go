@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -40,8 +41,13 @@ func RequireTranslation(test *testing.T) {
 // when it finds no C compiler. A runner's stand-in go answers a read-only query and refuses one that compiles,
 // saying so on standard error, and Loom fails a unit over a refused command only when a test failed too, so asking
 // for one compiled package is a safe probe: go list -compiled is what the load runs that such a runner refuses.
+// Both commands run in the temporary directory, never the test's package directory, since neither reads a module and
+// a run that keys a package's tests on no file of the tree, as cohere-dev keys load's -race run (#8036dsv, #bd31yd3),
+// refuses a go started inside it.
 func translationUnavailable() (string, error) {
-	enabled, goEnvironmentError := exec.Command("go", "env", "CGO_ENABLED").Output()
+	environment := exec.Command("go", "env", "CGO_ENABLED")
+	environment.Dir = os.TempDir()
+	enabled, goEnvironmentError := environment.Output()
 	if goEnvironmentError != nil {
 		return "", fmt.Errorf("reading CGO_ENABLED with go env: %w", goEnvironmentError)
 	}
@@ -50,6 +56,7 @@ func translationUnavailable() (string, error) {
 			value), nil
 	}
 	command := exec.Command("go", "list", "-compiled", "-e", "-json", "unsafe")
+	command.Dir = os.TempDir()
 	command.Stdout = io.Discard
 	var standardError bytes.Buffer
 	command.Stderr = &standardError
