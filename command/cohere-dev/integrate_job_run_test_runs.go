@@ -58,13 +58,19 @@ type reportSlowestTest struct {
 	Seconds float64 `json:"seconds"`
 }
 
-// reportTestRunsMost is the most rows testRuns holds, the slowest kept, as Zach takes them, and
-// reportTestRunsDetailed how many of the slowest keep their why and slowest test whatever the line's size
-// (reportLine), the ones the comment shows.
-const (
-	reportTestRunsMost     = 100
-	reportTestRunsDetailed = 10
-)
+// reportTestRunsDetailed is how many of the slowest test runs keep their why and slowest test whatever the line's
+// size (reportLine), the ones the comment shows.
+const reportTestRunsDetailed = 10
+
+// reportTestRunsMost is the most rows testRuns holds under schema, the slowest kept, as Zach takes them: 400 from
+// schema 7 (IntegrateJobTestRunsMost on loom's main), and 100 before it, which a Zach still reading schema 6 holds a
+// report to.
+func reportTestRunsMost(schema int) int {
+	if schema >= 7 {
+		return 400
+	}
+	return 100
+}
 
 // The patterns Zach takes a run's texts by, Loom's own (IntegrateLandings.ts, integrateJobTest*Pattern): a package
 // or a test opens with a letter, a digit or an underscore, the root package being `.`. A row whose package doesn't fit
@@ -86,15 +92,17 @@ const reportShardsMost = 1000
 
 // reportTakes says whether text fits pattern and holds no house path, as Zach takes a run's text.
 func reportTakes(pattern *regexp.Regexp, text string) bool {
-	if !pattern.MatchString(text) {
-		return false
-	}
+	return pattern.MatchString(text) && !holdsHousePath(text)
+}
+
+// holdsHousePath says whether text holds any of reportHousePaths, which no text of the report may hold.
+func holdsHousePath(text string) bool {
 	for _, mark := range reportHousePaths {
 		if strings.Contains(text, mark) {
-			return false
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 // reportWhyMost is the most characters of a why Zach takes.
@@ -185,9 +193,11 @@ func readTestParts(output []byte, testsSeconds float64, stepRan bool) *reportTes
 // readTestRuns reads every package run of output, the tests' script's, that ran rather than replayed, part by part
 // (testParts): its seconds from its package's pass or fail, its slowest top-level test, and why it ran from causes,
 // sayWhy's by testRunKey. Each package is named by its path below module, `.` for the module's own, and one outside
-// it keeps its import path. The slowest reportTestRunsMost are kept, slowest first, a tie in the stream's order; a row
-// whose package Zach doesn't take is left out, and each left out is said through leftOut, a line apiece.
-func readTestRuns(output []byte, module string, causes map[string]string, leftOut func(string)) []reportTestRun {
+// it keeps its import path. The slowest most are kept (reportTestRunsMost), slowest first, a tie in the stream's order;
+// a row whose package Zach doesn't take is left out, and each left out is said through leftOut, a line apiece.
+func readTestRuns(output []byte, module string, causes map[string]string, most int,
+	leftOut func(string),
+) []reportTestRun {
 	// Ignored: the report reads runs only from output its counts read whole, through this same reader, so it never
 	// fails here.
 	parts, _ := testParts(output)
@@ -261,10 +271,10 @@ func readTestRuns(output []byte, module string, causes map[string]string, leftOu
 	slices.SortStableFunc(runs, func(first reportTestRun, second reportTestRun) int {
 		return cmp.Compare(second.Seconds, first.Seconds)
 	})
-	if len(runs) > reportTestRunsMost {
-		leftOut(fmt.Sprintf("test runs leave out the %d fastest of %d: Zach takes the slowest %d",
-			len(runs)-reportTestRunsMost, len(runs), reportTestRunsMost))
-		runs = runs[:reportTestRunsMost]
+	if len(runs) > most {
+		leftOut(fmt.Sprintf("test runs leave out the %d fastest of %d: Zach takes the slowest %d", len(runs)-most,
+			len(runs), most))
+		runs = runs[:most]
 	}
 	return runs
 }

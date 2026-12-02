@@ -712,7 +712,7 @@ func preflightOnlyTypeCheck(repository string, merged preflightOnlyMerged, tree 
 		return "", "", refusal, sumsError
 	}
 	vetStarted := time.Now()
-	code := goVet(bounded, tree, patterns, goEnvironment)
+	code := goVet(bounded, tree, patterns, goEnvironment, nil)
 	if errors.Is(bounded.Err(), context.DeadlineExceeded) {
 		return "", "", fmt.Sprintf("the merge's tree wasn't type-checked: go vet ran past its bound of %s on %s "+
 			"and was stopped, so the preflight can't say the integrate job would pass it", preflightOnlyVetBound,
@@ -1078,7 +1078,7 @@ func preflightOnlyDocumentation(repository string, merged preflightOnlyMerged, t
 	}, repository, func() (int, string) {
 		checkCode, checked := checkDocumentation(tree, func() []string {
 			return preflightOnlyGoEnvironment(environment)
-		})
+		}, nil)
 		ran = checked
 		return checkCode, map[bool]string{true: "the documentation"}[checked]
 	})
