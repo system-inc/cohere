@@ -159,9 +159,8 @@ var treePairs = map[string]string{
 		"verdict",
 	"directoryDigest -> " + copiedPackagePath + ".HeaderKeyed": "the verdict store's digest holds each Go file by " +
 		"the bytes cohere-dev's key holds of it",
-	"coheresBuildsAt -> os.ReadFile": "it reads Cohere.jsonc at the root it is given, and hands os.ReadFile " +
-		"to " + buildsReader + " as its reader, which parses each file's header alone; the differential compares " +
-		"what both read over the copy",
+	"coheresBuildsAt -> os.ReadFile": "it hands os.ReadFile to " + buildsReader + " as its reader, which " +
+		"parses each file's header alone; the differential compares what both read over the copy",
 }
 
 // treeAbsolutes are the functions of load's test files but coheresRoot that may make a relative path absolute, each
