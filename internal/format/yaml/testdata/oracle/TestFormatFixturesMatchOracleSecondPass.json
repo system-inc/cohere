@@ -1,21 +1,21 @@
 {
  "digest": "61573b94b6f4507420b448b348c232f988c86f60dc9b23d089ce3b179b2afc98",
  "answers": {
-  "0de74523490e671d": {"error": "4a931a320b9abf18:155"},
-  "1c75e45a4566d99f": {"error": "eabbf980bf90ac2b:147"},
-  "2e2f6bb02413cc07": {"error": "4a931a320b9abf18:155"},
-  "3b88fb07c8a50e15": {"error": "5b1b11c8985a7282:133"},
-  "52c5bde881bfa0f4": {"error": "bcca512aa24c2a55:179"},
-  "5a0b1a6025699048": {"error": "eabbf980bf90ac2b:147"},
-  "7110ec1a455a9e2d": {"error": "48b0a3534f46ec4e:152"},
-  "85a999a8184a973b": {"output": "353c5e8c24082c22:28"},
-  "90b602a2b54f92c7": {"error": "48b0a3534f46ec4e:152"},
-  "961fe1769ffef455": {"error": "bcca512aa24c2a55:179"},
-  "9a32d5644418eeff": {"output": "5664cabcfc2f0586:24"},
-  "b7949ec6f22396df": {"output": "15b3e75288b8068e:28"},
-  "cf159fcd7b877802": {"output": "9c883cbf92d9f1bb:55"},
-  "d0ba21620fd05458": {"error": "d5579ebdb84fd3be:138"},
-  "d4009973c456ac25": {"error": "bcca512aa24c2a55:179"},
-  "ffff977e03f64796": {"error": "4a931a320b9abf18:155"}
+  "0de74523490e671d": {"error": "formatting fixture.yaml: SyntaxError: All mapping items must start at the same column (3:1)\n  1 | a:\n  2 |     b: |2\n> 3 |      x\n    | ^\n  4 |     y\n  5 |"},
+  "1c75e45a4566d99f": {"error": "formatting fixture.yaml: SyntaxError: Unexpected , in flow map (2:9)\n  1 | a: {\n> 2 |         ,\n    |         ^\n  3 |         # c\n  4 |     }\n  5 |"},
+  "2e2f6bb02413cc07": {"error": "formatting fixture.yaml: SyntaxError: All mapping items must start at the same column (3:1)\n  1 | a:\n  2 |     b: |2\n> 3 |      x\n    | ^\n  4 |     y\n  5 |"},
+  "3b88fb07c8a50e15": {"error": "formatting fixture.yaml: SyntaxError: Unexpected , in flow map (2:5)\n  1 | a: {\n> 2 |     ,\n    |     ^\n  3 |     # c\n  4 |   }\n  5 |"},
+  "52c5bde881bfa0f4": {"error": "formatting fixture.yaml: SyntaxError: All mapping items must start at the same column (4:1)\n  2 |     # prettier-ignore\n  3 |     b:   {c:   d}\n> 4 |   e:   {f:   g}\n    | ^\n  5 |"},
+  "5a0b1a6025699048": {"error": "formatting fixture.yaml: SyntaxError: Unexpected , in flow map (2:9)\n  1 | a: {\n> 2 |         ,\n    |         ^\n  3 |         # c\n  4 |     }\n  5 |"},
+  "7110ec1a455a9e2d": {"error": "formatting fixture.yaml: SyntaxError: Unexpected , in flow sequence (2:9)\n  1 | a: [\n> 2 |         ,\n    |         ^\n  3 |         # c\n  4 |     ]\n  5 |"},
+  "85a999a8184a973b": {"output": "a: [\r\n\r\n        # c\r\n    ]\r\n"},
+  "90b602a2b54f92c7": {"error": "formatting fixture.yaml: SyntaxError: Unexpected , in flow sequence (2:9)\n  1 | a: [\n> 2 |         ,\n    |         ^\n  3 |         # c\n  4 |     ]\n  5 |"},
+  "961fe1769ffef455": {"error": "formatting fixture.yaml: SyntaxError: All mapping items must start at the same column (4:1)\n  2 |     # prettier-ignore\n  3 |     b:   {c:   d}\n> 4 |   e:   {f:   g}\n    | ^\n  5 |"},
+  "9a32d5644418eeff": {"output": "a:\n  b: |2\n     x\n    y\n"},
+  "b7949ec6f22396df": {"output": "a: {\r\n\r\n        # c\r\n    }\r\n"},
+  "cf159fcd7b877802": {"output": "a:\n  # prettier-ignore\n  b:   {c:   d}\n  e:   {f:   g}\n"},
+  "d0ba21620fd05458": {"error": "formatting fixture.yaml: SyntaxError: Unexpected , in flow sequence (2:5)\n  1 | a: [\n> 2 |     ,\n    |     ^\n  3 |     # c\n  4 |   ]\n  5 |"},
+  "d4009973c456ac25": {"error": "formatting fixture.yaml: SyntaxError: All mapping items must start at the same column (4:1)\n  2 |     # prettier-ignore\n  3 |     b:   {c:   d}\n> 4 |   e:   {f:   g}\n    | ^\n  5 |"},
+  "ffff977e03f64796": {"error": "formatting fixture.yaml: SyntaxError: All mapping items must start at the same column (3:1)\n  1 | a:\n  2 |     b: |2\n> 3 |      x\n    | ^\n  4 |     y\n  5 |"}
  }
 }

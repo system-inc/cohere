@@ -37,7 +37,7 @@ var widthCases = []string{
 
 // TestStringWidthAgreesWithUpstream measures the port against the fork's own getStringWidth. Its answers are
 // what the fork's standalone bundle, run in-process, gave as prettier.util.getStringWidth, recorded (see
-// oracle_testing) as the fingerprint of the width in decimal. A case where that answer differs from node's is
+// oracle_testing) as the width in decimal. A case where that answer differs from node's is
 // left out (see widthCases).
 func TestStringWidthAgreesWithUpstream(test *testing.T) {
 	test.Parallel()

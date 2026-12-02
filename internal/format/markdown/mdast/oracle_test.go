@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
-	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 // The tree oracle: the fork's markdown bundle's own parser, the exact code the format oracle ran. Every node of
@@ -17,9 +16,9 @@ import (
 //
 // The trees were recorded (see oracle_testing) as the JSON text upstream's parser gave:
 // prettierPlugins.markdown.parsers.markdown.parse on the text, serialized by JSON.stringify with every `data`
-// key (hast hints for HTML output) dropped. The golden keeps the fingerprint of that tree as
-// recorded.CanonicalJson writes it, with a front matter node's own start and end dropped first, parser
-// bookkeeping its position restates; the Go tree is described in the same shape and fingerprinted alike.
+// key (hast hints for HTML output) dropped. The golden keeps that tree as oracle_testing.Tree writes it, with
+// a front matter node's own start and end dropped first, parser bookkeeping its position restates; the Go tree
+// is described in the same shape and written alike.
 
 type treeOracle struct {
 	golden *oracle_testing.Golden
@@ -184,8 +183,8 @@ func (oracle *treeOracle) answer(text string) oracle_testing.Answer {
 	return oracle.golden.Answer(oracle_testing.Key("tree", text))
 }
 
-// serializeTree is the port's tree for text as the golden fingerprints upstream's: described, its offsets
-// converted from bytes to UTF-16 units, and written by recorded.CanonicalJson.
+// serializeTree is the port's tree for text as the golden keeps upstream's: described, its offsets converted
+// from bytes to UTF-16 units, and written by oracle_testing.Tree.
 func serializeTree(text string) (string, error) {
 	root, parseMarkdownError := ParseMarkdown(text, nil)
 	if parseMarkdownError != nil {
@@ -193,7 +192,7 @@ func serializeTree(text string) (string, error) {
 	}
 	description := describe(root)
 	convertOffsets(description, utf16Offsets(text))
-	return recorded.CanonicalJson(description)
+	return oracle_testing.Tree(description)
 }
 
 // utf16Offsets maps every byte offset of text, and its end, to its UTF-16 index; a byte inside a character

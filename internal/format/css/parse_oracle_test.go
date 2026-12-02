@@ -12,7 +12,6 @@ import (
 	"github.com/system-inc/cohere/internal/format/estree"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/json_value"
-	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
 // glueParseFixture is an inline input; malformed says which way the fork must go on it.
@@ -174,12 +173,12 @@ var glueParseFixtures = []glueParseFixture{
 // normalization and then the postcss plugin's parsers.css.parse, dumped whole (every own enumerable key of
 // every object, sorted, parent and source.input left out, undefined as null so a key written with undefined
 // still counts as present), or the first line of its refusal. Offsets are UTF-16 there; the Go side converts
-// its byte offsets to match. The golden keeps the fingerprint of that tree as recorded.CanonicalJson writes
-// it, so a number is its float64 and 1 and 1.0 are one number, as they are in JavaScript. The live
+// its byte offsets to match. The golden keeps that tree as oracle_testing.Tree writes it, so a number is its
+// float64 and 1 and 1.0 are one number, as they are in JavaScript, one value a line. The live
 // differential also walked the corpora COHERE_CSS_CORPORA named; the fixtures hold the constructs it reached.
 //
 // On a text with a non-ASCII character, sourceIndex is left out on both sides, the fork's before it was
-// fingerprinted: it is relative to a value, selector or params string, not to the file, and only absolute
+// recorded: it is relative to a value, selector or params string, not to the file, and only absolute
 // offsets are converted from bytes here. startOffset and endOffset, which upstream derives from it, are still
 // compared.
 //
@@ -214,12 +213,12 @@ func TestParseAgreesWithPrettierCssParser(test *testing.T) {
 			if !isAscii(text) {
 				got = withoutKey(got, "sourceIndex")
 			}
-			canonical, canonicalError := recorded.CanonicalJson(got)
-			if canonicalError != nil {
-				test.Fatalf("%s: the Go tree is not JSON: %v", fixture.name, canonicalError)
+			tree, treeError := oracle_testing.Tree(got)
+			if treeError != nil {
+				test.Fatalf("%s: the Go tree is not JSON: %v", fixture.name, treeError)
 			}
-			if !answer.Is(canonical) {
-				fail("%s: %s", fixture.name, answer.Against(canonical))
+			if !answer.Is(tree) {
+				fail("%s: %s", fixture.name, answer.Against(tree))
 				continue
 			}
 			// The Go tree is the fork's now, so its null ends are the fork's.

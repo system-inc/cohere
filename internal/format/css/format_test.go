@@ -664,8 +664,9 @@ func TestFormatScssIsNotFormat(test *testing.T) {
 		if asScss.Refused() {
 			test.Fatalf("%q: the oracle refused it as scss: %v", source, asScss)
 		}
-		// Two answers that printed the same text hold the same fingerprint.
-		if !asCss.Refused() && asCss == asScss {
+		// The scss answer is an output, since a refusal stopped the test above, unless it was never recorded,
+		// which has failed the test already.
+		if asScss.Output != nil && asCss.Is(*asScss.Output) {
 			test.Fatalf(
 				"%q: the oracle prints it the same as css and as scss, so it tells the parsers apart for nothing",
 				source,
