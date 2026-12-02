@@ -24,8 +24,7 @@ done
 `
 
 // The box's script works under the scratch directory alone, fetches from the Macs' mirrors, and runs sharedBoxGate
-// against go1.27.1 darwin/arm64 and node v24.19.0 darwin-arm64 as the Macs hold them, by their digests read on Sun2 and
-// Marin.
+// against go1.27.4 darwin/arm64 and node v24.19.0 darwin-arm64 as Shackler holds them, by their digests read there.
 func TestTheGatesMacScriptCarriesTheMacsPinsAndItsScratch(test *testing.T) {
 	test.Parallel()
 	for _, want := range []string{
@@ -35,8 +34,8 @@ func TestTheGatesMacScriptCarriesTheMacsPinsAndItsScratch(test *testing.T) {
 		`fetch -q "$mirrors/cohere.git" "$commit"`,
 		`fetch -q "$mirrors/TypeScript.git" "$pin"`,
 		`GIT_CONFIG_GLOBAL="$safe"`,
-		"\ngoroot=\"/opt/loom-tools/go\"; " +
-			"digest=\"4256a1b77627be7a90f81396a371991e6232f1d1f0d55df55d4ad1f58f43405b\"\n",
+		"\ngoroot=\"/opt/loom-tools/go1.27.4\"; " +
+			"digest=\"43ecdc72afbd1ad070dca9b54b42a05365ec5515125dc82689ae404b8ca255fe\"\n",
 		"\nnode=\"/opt/loom-tools/node-v24.19.0\"; " +
 			"nodeDigest=\"27db838bb204ef7c21df2931f5656e4c8fb32e6e947f363a402b49714d32b5b1\"\n",
 	} {
