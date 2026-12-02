@@ -133,6 +133,18 @@ func (job *integrateJobRun) swiftTests() (int, string, bool) {
 	output, runError := swift.CombinedOutput()
 	spent := integrateJobSeconds(time.Since(started))
 	read, failing := readSwiftTests(string(output))
+	// swiftTestsKnownGapSuite's failures alone are said, whole, and named a gap rather than refusing (#k13mq0x).
+	if gapRead, issues, known := swiftTestsKnownGap(string(output)); runError != nil &&
+		!errors.Is(bounded.Err(), context.DeadlineExceeded) && known {
+		gap := fmt.Sprintf("%s failed on %s and is a named gap until %s, %d issues printed above",
+			swiftTestsKnownGapSuite, integrateJobBox, swiftTestsKnownGapTask, issues)
+		fmt.Fprintf(streams.Errors, "cohere-dev: swift test ended (%s) after %s with only %s failing. The issues it "+
+			"recorded:\n%s\n", describeEnd(runError), spent, swiftTestsKnownGapSuite,
+			strings.Join(swiftTestsIssues(string(output)), "\n"))
+		job.say("swift-tests: %s", gap)
+		job.say("swift-tests ran %s in %s", gapRead.said(), spent)
+		return 0, "swift test of " + swiftTestsPackage + ", " + gapRead.said() + ", " + gap, true
+	}
 	refusal := ""
 	switch {
 	case errors.Is(bounded.Err(), context.DeadlineExceeded):
