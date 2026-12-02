@@ -104,16 +104,16 @@ func schemaSevenRefusal(report schemaSevenReport) error {
 	return nil
 }
 
-// readSchemaSevenLine reads line, a report line's value, as schema 7: base64 of at most reportBytesMost bytes of JSON,
-// held strictly to schemaSevenReport's keys.
+// readSchemaSevenLine reads line, a report line's value, as schema 7: base64 of at most reportBytesMost(7) bytes of
+// JSON, held strictly to schemaSevenReport's keys.
 func readSchemaSevenLine(test *testing.T, line string) (schemaSevenReport, []byte) {
 	test.Helper()
 	contents, decodeError := base64.StdEncoding.DecodeString(line)
 	if decodeError != nil {
 		test.Fatal(decodeError)
 	}
-	if len(contents) > reportBytesMost {
-		test.Fatalf("the report is %d bytes, past the %d Zach takes", len(contents), reportBytesMost)
+	if len(contents) > reportBytesMost(7) {
+		test.Fatalf("the report is %d bytes, past the %d Zach takes", len(contents), reportBytesMost(7))
 	}
 	report := schemaSevenReport{}
 	decoder := json.NewDecoder(bytes.NewReader(contents))
@@ -291,8 +291,8 @@ func TestSchemaSevensKeysWaitForSchemaSeven(test *testing.T) {
 
 // A test that fails in any part of the tests step, or in a check's own go test, reads failed 1 and is named in
 // failures with its part, in Loom's words: the plain run, a shard by its place, the -race run, the whole tree readers'
-// plain job, which is the plain run's, their -race job, and the isolation check. A failure under -race counts in
-// tests, and in packages only when the plain run failed it, packages being the plain run's. Each line Loom's reader
+// plain job, which is the plain run's, their -race job, and the isolation check. A failure in any of them counts in
+// tests and in packages, a failure under -race among them (the Go Square's ruling on #550). Each line Loom's reader
 // takes.
 func TestEachPartsFailureIsCountedAndNamed(test *testing.T) {
 	test.Parallel()
@@ -321,13 +321,13 @@ func TestEachPartsFailureIsCountedAndNamed(test *testing.T) {
 			output: slices.Concat(passing, []string{boxStepMarker + "tests 1",
 				boxShardMarker + "2 of 3 example.com/m/c TestBroken"}, broken("example.com/m/c"),
 				[]string{boxStepMarker + "sharded:example.com/m/c 1"})},
-		{part: "race", packageName: "c",
+		{part: "race", packageName: "c", packagesFailed: 1,
 			output: slices.Concat(passing, []string{boxStepMarker + "tests 1", boxRaceMarker},
 				broken("example.com/m/c"), []string{boxStepMarker + "race 1"})},
 		{part: "plain", packageName: "w", packagesFailed: 1,
 			output: slices.Concat(passing, []string{boxStepMarker + "tests 1"}, broken("example.com/m/w"),
 				[]string{boxStepMarker + "whole-tree 1"})},
-		{part: "whole-tree-race", packageName: "w",
+		{part: "whole-tree-race", packageName: "w", packagesFailed: 1,
 			output: slices.Concat(passing, []string{boxStepMarker + "tests 1", boxRaceMarker,
 				boxStepMarker + "race 0"}, broken("example.com/m/w"), []string{boxStepMarker + "whole-tree-race 1"})},
 		{part: "isolation", packageName: "check", packagesFailed: 1,
@@ -431,8 +431,8 @@ func TestTheFailuresAreLeftOutLastToFit(test *testing.T) {
 	if decodeError != nil {
 		test.Fatal(decodeError)
 	}
-	if len(contents) > reportBytesMost {
-		test.Fatalf("the report is %d bytes, past the %d Zach takes", len(contents), reportBytesMost)
+	if len(contents) > reportBytesMost(7) {
+		test.Fatalf("the report is %d bytes, past the %d Zach takes", len(contents), reportBytesMost(7))
 	}
 	read := schemaSevenReport{}
 	if readError := json.Unmarshal(contents, &read); readError != nil {

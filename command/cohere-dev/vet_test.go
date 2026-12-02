@@ -46,7 +46,10 @@ func TestTheGateRefusesWhatPlainGoVetReports(test *testing.T) {
 	worktreeA := fixture.worktree("a")
 	writeFiles(test, worktreeA, unkeyedLiteral)
 	code := 0
-	said := capturedTerminal(test, func() { code = goVet(test.Context(), worktreeA, []string{"./..."}, environment) })
+	said := capturedTerminal(
+		test,
+		func() { code = goVet(test.Context(), worktreeA, []string{"./..."}, environment, nil) },
+	)
 	if code == 0 {
 		test.Fatalf("an unkeyed literal of another package's struct passed the gate's go vet:\n%s", said)
 	}
@@ -54,7 +57,7 @@ func TestTheGateRefusesWhatPlainGoVetReports(test *testing.T) {
 		test.Errorf("the gate's go vet refused the unkeyed literal without naming it:\n%s", said)
 	}
 	writeFiles(test, worktreeA, map[string]string{"user/user.go": keyed})
-	if code := goVet(test.Context(), worktreeA, []string{"./..."}, environment); code != 0 {
+	if code := goVet(test.Context(), worktreeA, []string{"./..."}, environment, nil); code != 0 {
 		test.Errorf("the gate's go vet exited %d once the fields were keyed", code)
 	}
 }

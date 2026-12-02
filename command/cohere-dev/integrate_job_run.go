@@ -304,10 +304,14 @@ type integrateJobRun struct {
 	// when it timed none.
 	verify reportVerify
 	// failedStep is the step that refused, and the check when the checks step did, as schema 7's report says it,
-	// recorded where each refuses, nil while none has. checkOutputs is what each check that runs a go test printed,
-	// by its name in verify, for schema 7's failures (readCheckFailures).
+	// recorded where each refuses, nil while none has. checkOutputs is what each check printed and said, by its name
+	// in verify, for schema 7's failures (readCheckFailures) and a red's last lines (stepTail), and stepOutputs what
+	// each step said outside its checks, by its name. heldCheck is the check a process held the output of past its
+	// wait (runHeld), empty when none did.
 	failedStep   *reportFailedStep
 	checkOutputs map[string][]byte
+	stepOutputs  map[string][]byte
+	heldCheck    string
 	// leftovers carries, once the tests' leftovers set aside are removed beside the checks, what the account says of
 	// them (setAsideLeftovers), nil when none were set aside.
 	leftovers chan []string
@@ -652,7 +656,14 @@ func (job *integrateJobRun) step(name string, work func() (string, int)) int {
 	// Said the moment the step begins, so a job page names the step that is running before it ends (#jaassw5).
 	job.say("start %s", name)
 	started := time.Now()
-	said, code := work()
+	// What the step says of itself is kept, so a red that names no failure says the step's own last lines (stepTail).
+	stepOutput := &checkOutput{}
+	said, code := "", 0
+	keepingErrors(stepOutput, func() { said, code = work() })
+	if job.stepOutputs == nil {
+		job.stepOutputs = map[string][]byte{}
+	}
+	job.stepOutputs[name] = stepOutput.Bytes()
 	elapsed := time.Since(started)
 	spent := integrateJobSeconds(elapsed)
 	if job.stepSeconds == nil {
@@ -1747,10 +1758,12 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 	}
 	// timed runs one check, the account saying its seconds, and returns its exit code and what the gate's account
 	// says of it, empty when it checked nothing. A check that says it ran here, passed or refused, keeps its seconds in
-	// part, schema 5's verify's; one the tree lacks, or one the replay store replayed, leaves part unset, never 0.
-	timed := func(name string, part **float64, check func() (int, string, bool)) (int, string) {
+	// part, schema 5's verify's; one the tree lacks, or one the replay store replayed, leaves part unset, never 0. What
+	// the check said of itself is kept in output beside what its commands printed.
+	timed := func(name string, part **float64, output *checkOutput, check func() (int, string, bool)) (int, string) {
 		started := time.Now()
-		code, said, ranHere := check()
+		code, said, ranHere := 0, "", false
+		keepingErrors(output, func() { code, said, ranHere = check() })
 		elapsed := time.Since(started)
 		job.say("step %s %s", name, integrateJobSeconds(elapsed))
 		if part != nil && ranHere {
@@ -1759,9 +1772,9 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 		return code, said
 	}
 	checked := []string{}
-	// kept is what each check that runs a go test printed, by its name in verify, which it writes to the terminal as
-	// well, kept on the job for the report's failures once it ends (checkOutputs).
-	kept := map[string]*checkOutput{"ruleCpu": {}, "isolation": {}, "documentation": {}}
+	// kept is what each check printed and said, by its name in verify, which it writes to the terminal as well, kept on
+	// the job for the report once it ends (checkOutputs).
+	kept := map[string]*checkOutput{"vet": {}, "ruleCpu": {}, "isolation": {}, "documentation": {}, "selfCheck": {}}
 	for _, check := range []struct {
 		name string
 		// verifyName is the check's name in verify, which schema 7's failedStep names a check that refused by.
@@ -1772,8 +1785,8 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 		run  func() (int, string, bool)
 	}{
 		{"vet", "vet", &job.verify.Vet, func() (int, string, bool) {
-			return goVet(context.Background(), job.tree, covered.Patterns(), gateEnvironment(share("go vet"))),
-				"go vet", true
+			return goVet(context.Background(), job.tree, covered.Patterns(), gateEnvironment(share("go vet")),
+				kept["vet"]), "go vet", true
 		}},
 		{"rule-cpu", "ruleCpu", &job.verify.RuleCpu, func() (int, string, bool) {
 			code, ran := checkRuleCpu(job.tree,
@@ -1811,17 +1824,19 @@ func (job *integrateJobRun) checks(share func(string) []string) (string, int) {
 			}
 			code, ran, cohere := checkCohere(job.tree, gateCohereArguments,
 				func() []string { return gateEnvironment(share("building cohere")) },
-				func() []string { return gateEnvironment(share("cohere on the tree")) })
+				func() []string { return gateEnvironment(share("cohere on the tree")) }, kept["selfCheck"])
 			job.verifySelfCheck(cohere)
 			return code, map[bool]string{true: "cohere on the tree, 0 findings and no gaps"}[ran], ran
 		}},
 	} {
-		code, said := timed(check.name, check.part, check.run)
-		if output, keeps := kept[check.verifyName]; keeps {
-			if job.checkOutputs == nil {
-				job.checkOutputs = map[string][]byte{}
-			}
-			job.checkOutputs[check.verifyName] = output.Bytes()
+		output := kept[check.verifyName]
+		code, said := timed(check.name, check.part, output, check.run)
+		if job.checkOutputs == nil {
+			job.checkOutputs = map[string][]byte{}
+		}
+		job.checkOutputs[check.verifyName] = output.Bytes()
+		if output.Held() {
+			job.heldCheck = check.verifyName
 		}
 		if code != 0 {
 			// Named here, where the check refused, so the step that ends the job never has to guess which.

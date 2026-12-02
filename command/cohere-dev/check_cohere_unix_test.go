@@ -31,7 +31,7 @@ func TestCheckCohereRefusesARunWhoseRecordsHoldAFinding(test *testing.T) {
 	environment := func() []string { return []string{} }
 	code, checked := 0, false
 	said := capturedErrors(func() {
-		code, checked, _ = checkCohere(test.TempDir(), gateCohereArguments, environment, environment)
+		code, checked, _ = checkCohere(test.TempDir(), gateCohereArguments, environment, environment, nil)
 	})
 	if code != 1 || !checked {
 		test.Errorf("a run with a finding ended exit %d, checked %t, want exit 1 and checked:\n%s", code, checked, said)
@@ -62,7 +62,7 @@ func TestCheckCohereSaysEachProjectsAccount(test *testing.T) {
 	environment := func() []string { return []string{} }
 	code, checked := 0, false
 	said := capturedErrors(func() {
-		code, checked, _ = checkCohere(test.TempDir(), gateCohereArguments, environment, environment)
+		code, checked, _ = checkCohere(test.TempDir(), gateCohereArguments, environment, environment, nil)
 	})
 	if code != 0 || !checked {
 		test.Errorf("a clean run ended exit %d, checked %t, want exit 0 and checked:\n%s", code, checked, said)
@@ -105,7 +105,7 @@ func TestCheckCohereTimesItsBuildApartFromItsRun(test *testing.T) {
 	code, checked, ran := 0, false, cohereRan{}
 	started := time.Now()
 	said := capturedErrors(func() {
-		code, checked, ran = checkCohere(worktree, gateCohereArguments, environment, environment)
+		code, checked, ran = checkCohere(worktree, gateCohereArguments, environment, environment, nil)
 	})
 	took := time.Since(started)
 	if code != 0 || !checked || ran.build == nil || ran.wall == nil ||
@@ -117,7 +117,7 @@ func TestCheckCohereTimesItsBuildApartFromItsRun(test *testing.T) {
 			"the two no more than the check, each timed apart", *ran.build, *ran.wall, took)
 	}
 	test.Setenv(gateCohereVariable, filepath.Join(worktree, "nothing"))
-	capturedErrors(func() { _, _, ran = checkCohere(worktree, gateCohereArguments, environment, environment) })
+	capturedErrors(func() { _, _, ran = checkCohere(worktree, gateCohereArguments, environment, environment, nil) })
 	if ran.build != nil {
 		test.Errorf("a stand-in cohere's run timed a build of %v, want none", *ran.build)
 	}
