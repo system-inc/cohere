@@ -1,13 +1,17 @@
 package values
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/estree"
+	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/json_value"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
@@ -44,8 +48,10 @@ type parseAnswer struct {
 // are postcss-values-parser 2.0.1's (with an s, the package Prettier's parse-value.js loads, lib/parser.js),
 // the version the Prettier fork pins. A node dumps as its own enumerable fields minus parent, sorted; NaN
 // dumps as "NaN" and undefined as "<undefined>"; sourceIndex is UTF-16 there, and the Go side converts. A
-// throw dumps as String(error). parse_answers.json keeps each tree's recorded.Fingerprint, taken of it as
-// canonicalJson writes it, and each message's, and Go's tree or message must have the same.
+// throw dumps as String(error). parse_answers.json keeps each tree as oracle_testing.Tree writes it, one value
+// a line, and each message as the library threw it, and Go's tree, written alike, or message must be the same
+// text. They were kept as fingerprints for a while (#mjecaaw), and each was written back (#fje72wc) from the
+// answers as recorded, only where its fingerprint was the one kept.
 //
 // To add or change an input, edit parse_inputs.json and record the answers again with
 // record-postcss-values-parser.mjs, attached to #yah3d69, its usage in its header, writing them as
@@ -76,9 +82,10 @@ func TestParseAgreesWithPostcssValuesParser(test *testing.T) {
 	answerIndexes, matchError := recorded.Match(inputEntries, answerEntries)
 	if matchError != nil {
 		test.Fatalf(
-			"%s: %v: record them again with record-postcss-values-parser.mjs, attached to #yah3d69",
+			"%s: %v: record them again with record-postcss-values-parser.mjs, attached to #yah3d69%s",
 			answersPath,
 			matchError,
+			oursUnanswered(inputs, answers.Answers),
 		)
 	}
 
@@ -117,21 +124,19 @@ func TestParseAgreesWithPostcssValuesParser(test *testing.T) {
 					)
 					continue
 				}
-				if gotFingerprint := recorded.Fingerprint(thrown.Error()); gotFingerprint != mode.want.Error {
+				if gotMessage := thrown.Error(); gotMessage != mode.want.Error {
 					fail(
-						"%s %s: both refuse, differently: the library's message is %s, and Go's is %s, %s",
+						"%s %s: both refuse, differently: the library's message (want) and Go's (got) part at %s",
 						label,
 						mode.name,
-						mode.want.Error,
-						gotFingerprint,
-						thrown.Error(),
+						differential.Beside("the library's", mode.want.Error, "Go's", gotMessage),
 					)
 					continue
 				}
 				refusedByBoth++
 			case mode.want.Error != "":
 				fail(
-					"%s %s: the library refuses it (its message is %s) and Go parsed it to %s",
+					"%s %s: the library refuses it with the message %q and Go parsed it to\n%s",
 					label,
 					mode.name,
 					mode.want.Error,
@@ -139,22 +144,19 @@ func TestParseAgreesWithPostcssValuesParser(test *testing.T) {
 				)
 			case dumpValuesError != nil:
 				fail(
-					"%s %s: the library parses it (its tree is %s) and Go refused: %v",
+					"%s %s: Go refused, %v, and the library parses it to\n%s",
 					label,
 					mode.name,
-					mode.want.Tree,
 					dumpValuesError,
+					treeText(mode.want.Tree),
 				)
 			default:
-				gotText := treeText(got)
-				if gotFingerprint := recorded.Fingerprint(gotText); gotFingerprint != mode.want.Tree {
+				if wantText, gotText := treeText(mode.want.Tree), treeText(got); gotText != wantText {
 					fail(
-						"%s %s: the library's tree is %s, and Go's is %s, %s",
+						"%s %s: the library's tree (want) and Go's (got) part at %s",
 						label,
 						mode.name,
-						mode.want.Tree,
-						gotFingerprint,
-						gotText,
+						differential.Beside("the library's", wantText, "Go's", gotText),
 					)
 					continue
 				}
@@ -175,14 +177,12 @@ func TestParseAgreesWithPostcssValuesParser(test *testing.T) {
 	)
 }
 
-// oracleResult is what the oracle script reports for one value in one mode, as recorded.Fingerprint keeps
-// it: the fingerprint of the tree for a parse, as canonicalJson writes it, or of String(error) for a throw.
-// The test only compares them for equality with Go's, so the fingerprint is all of them it needs: the
-// answers can never be recorded again, so a mismatch is a regression of ours, and the failure prints Go's
-// side in full.
+// oracleResult is what the oracle script reports for one value in one mode: the tree for a parse, or
+// String(error) for a throw. The answers can never be recorded again, so a mismatch is a regression of ours,
+// and the failure shows the library's side beside Go's, so a person sees what moved.
 type oracleResult struct {
-	Tree  string `json:"tree"`
-	Error string `json:"error"`
+	Tree  json.RawMessage `json:"tree,omitempty"`
+	Error string          `json:"error,omitempty"`
 }
 
 // describe is the result as a failure message shows it.
@@ -190,7 +190,7 @@ func (result oracleResult) describe() string {
 	if result.Error != "" {
 		return "it throws the message " + result.Error
 	}
-	return "it parses to the tree " + result.Tree
+	return "it parses to the tree\n" + treeText(result.Tree)
 }
 
 // asError is the first *Error in the chain dumpValuesError unwraps to, and whether there is one.
@@ -301,12 +301,41 @@ func utf16IndexOf(text string) func(int) int {
 	}
 }
 
-// treeText is Go's tree as canonicalJson writes it, the text its fingerprint is taken of, or why it does not
-// encode, which no recorded fingerprint matches.
-func treeText(tree json_value.Value) string {
-	text, canonicalError := recorded.CanonicalJson(tree)
-	if canonicalError != nil {
-		return fmt.Sprintf("a tree that does not encode as JSON: %v", canonicalError)
+// oursUnanswered is Go's answer, loose and strict, for each input no answer is recorded under the name of, so
+// the red for an answer deleted, or an input added, shows our side whole beside the answer that is not there.
+func oursUnanswered(inputs parseInputs, answers []parseAnswer) string {
+	answered := make(map[string]bool, len(answers))
+	for _, answer := range answers {
+		answered[answer.Name] = true
+	}
+	var account strings.Builder
+	for _, input := range inputs.Inputs {
+		if answered[input.Name] {
+			continue
+		}
+		for _, mode := range []struct {
+			name  string
+			loose bool
+		}{{"loose", true}, {"strict", false}} {
+			got, dumpValuesError := dumpValues(input.Text, Options{Loose: mode.loose})
+			if dumpValuesError != nil {
+				fmt.Fprintf(&account, "\n%s %q %s has no recorded answer, and Go refuses it: %v", input.Name,
+					input.Text, mode.name, dumpValuesError)
+				continue
+			}
+			fmt.Fprintf(&account, "\n%s %q %s has no recorded answer, and Go parses it to\n%s", input.Name,
+				input.Text, mode.name, treeText(got))
+		}
+	}
+	return account.String()
+}
+
+// treeText is a tree, the library's or Go's, as oracle_testing.Tree writes it, keys sorted and one value a
+// line, so a red's line lands on the node that moved; or why it does not encode, which no recorded tree is.
+func treeText[Tree any](tree Tree) string {
+	text, treeError := oracle_testing.Tree(tree)
+	if treeError != nil {
+		return fmt.Sprintf("a tree that does not encode as JSON: %v", treeError)
 	}
 	return text
 }
