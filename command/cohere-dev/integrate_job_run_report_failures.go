@@ -49,11 +49,15 @@ const (
 	reportFailuresMost     = 20
 )
 
-// reportFailurePackagePattern is a failure's package as Loom's schema 7 reader takes it: a path below the module, which
-// holds no `.` of its own, so the module's own package, `.` to testRuns, is no package a failure can name.
+// reportFailurePackagePattern is a failure's package as Loom's schema 7 reader takes it: a path below the module, or
+// `.`, the module's own package, as testRuns names it. reportFailureTestPattern is a failing test's name as it takes
+// one: Go's own subtest spelling, spaces already `_`, with the punctuation real names carry, and none that would break
+// a table cell or a code span (a backtick, `|`, `<`, `>`, brackets, `*`, quotes, a backslash); a name outside it, or
+// past its 300 characters, is counted rather than named, as is one holding `://` or a house path.
 // reportShardPartPattern is a plain shard's part as testParts names it, `shard <n> of <m>`, Loom's own spelling.
 var (
-	reportFailurePackagePattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,99}$`)
+	reportFailurePackagePattern = regexp.MustCompile(`^(?:\.|[A-Za-z0-9_][A-Za-z0-9_./-]{0,99})$`)
+	reportFailureTestPattern    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./(){},:+=#@%~-]{0,299}$`)
 	reportShardPartPattern      = regexp.MustCompile(`^shard [1-9][0-9]{0,3} of [1-9][0-9]{0,3}$`)
 )
 
@@ -256,8 +260,8 @@ func reportFailureLines(output []string) []string {
 
 // reportFailures is failing as schema 7's failures says it, in order, and failuresMore, how many failing runs it
 // doesn't name: each package named below the job's module, a package Zach doesn't take left out, said and counted,
-// as testRuns leaves one out (reportFailurePackagePattern), its tests cut to their bound and at most
-// reportFailureTestsMost, a test holding a house path counted in testsMore rather than named, and at most
+// as testRuns leaves one out (reportFailurePackagePattern), its tests at most reportFailureTestsMost, a test whose name
+// Loom doesn't take (reportFailureNamesTest) counted in testsMore rather than named, and at most
 // reportFailuresMost runs, the rest said and counted. It is nil when nothing failed.
 func (job *integrateJobRun) reportFailures(failing []failingRun) ([]reportPackageFailure, int) {
 	if len(failing) == 0 {
@@ -281,13 +285,19 @@ func (job *integrateJobRun) reportFailures(failing []failingRun) ([]reportPackag
 		}
 		failure := reportPackageFailure{Package: named, Part: run.part, Tests: []string{}}
 		for _, test := range run.tests {
-			if len(failure.Tests) == reportFailureTestsMost || holdsHousePath(test) {
+			if len(failure.Tests) == reportFailureTestsMost || !reportFailureNamesTest(test) {
 				failure.TestsMore++
 				continue
 			}
-			failure.Tests = append(failure.Tests, cutText(test, reportTextBounds.test))
+			failure.Tests = append(failure.Tests, test)
 		}
 		failures = append(failures, failure)
 	}
 	return failures, more
+}
+
+// reportFailureNamesTest reports whether a failure may name test, a failing test's name, as Loom's reader takes one:
+// within reportFailureTestPattern, holding no `://` and no house path.
+func reportFailureNamesTest(test string) bool {
+	return reportFailureTestPattern.MatchString(test) && !strings.Contains(test, "://") && !holdsHousePath(test)
 }
