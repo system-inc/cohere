@@ -1,12 +1,12 @@
 // Command settingsfilename renames cohere's settings files and every reference to them: `CohereSettings.json`
-// becomes `Cohere.jsonc`, and the schema and the schema's documentation follow. It walks the tracked files and
-// edits each by what it is. Go files are parsed, and only string literals and comments are rewritten, by byte
-// offset into the original source, so nothing else moves. JSON and JSONL files are scanned for string tokens and
-// only the bytes inside a token change, so goldens keep their exact bytes. Markdown, text, shell and JavaScript
-// files are prose, so a name is replaced wherever it stands as a whole token, and every such file is reported.
-// Then each tracked file whose base name is a table name is moved with git mv. Binary and generated files are
-// left alone: the generators rewrite documentation/data and schema, and the index fixture holds path lengths.
-// Running it again changes nothing, since no new name contains an old one.
+// becomes `Cohere.jsonc`, and the schema and the schema's documentation follow. It walks the tracked files and edits
+// each by what it is. Go files are parsed, and only string literals and comments are rewritten, by byte offset into
+// the original source, then formatted as gofmt would, since a shorter name moves an aligned literal. JSON and JSONL
+// files are scanned for string tokens and only the bytes inside a token change, so goldens keep their exact bytes.
+// Markdown, text, shell and JavaScript files are prose, so a name is replaced wherever it stands as a whole token,
+// and every such file is reported. Then each tracked file whose base name is a table name is moved with git mv.
+// Binary and generated files are left alone: the generators rewrite documentation/data and schema, and the index
+// fixture holds path lengths. Running it again changes nothing, since no new name contains an old one.
 package main
 
 import (
@@ -14,6 +14,7 @@ import (
 	"flag"
 	"fmt"
 	"go/ast"
+	"go/format"
 	"go/parser"
 	"go/token"
 	"os"
@@ -232,7 +233,16 @@ func rewriteGo(relativePath string, original []byte) ([]byte, error) {
 		}
 	}
 	sort.Slice(spans, func(first int, second int) bool { return spans[first][0] < spans[second][0] })
-	return rewriteSpans(original, spans), nil
+	rewritten := rewriteSpans(original, spans)
+	if bytes.Equal(rewritten, original) {
+		return original, nil
+	}
+	// A shorter name inside an aligned literal moves the alignment, so the file is formatted as gofmt would.
+	formatted, formatError := format.Source(rewritten)
+	if formatError != nil {
+		return nil, fmt.Errorf("format %s: %w", relativePath, formatError)
+	}
+	return formatted, nil
 }
 
 // jsonStringSpans returns the byte span of every double-quoted string in the text, quotes included. A backslash
