@@ -411,8 +411,8 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 				test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 			}
 			if calls := string(readMaybeMissing(test, filepath.Join(fixture.replies, "calls"))); calls !=
-				"build\nmeasure\ntests\n" {
-				test.Errorf("the scripts ran %q, want the build, the measurement, then the tests", calls)
+				"build\ntests\nmeasure\n" {
+				test.Errorf("the scripts ran %q, want the build, the tests, then the measurement, last", calls)
 			}
 			if measured := fixture.arguments("measure"); len(measured) != 6 || measured[0] != merge ||
 				measured[1] != performanceReference {
