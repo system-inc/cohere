@@ -49,24 +49,49 @@ type listedTestFile struct {
 var (
 	listedTestFiles = []listedTestFile{}
 	listedFixtures  = []listedTestFile{
-		{path: "internal/typescript_language/option_schema/testdata/samples.json", reason: "ajv's verdict on option lists drawn from every ported schema in both directions, accepted and refused at a keyword and path; Go cannot compute them, and TestValidatorAgreesWithAjv reads every one."},
+		{path: "internal/typescript_language/option_schema/testdata/samples.json", reason: "Ajv's verdict on option lists drawn from every ported schema in both directions, accepted and refused at a keyword and path; Go cannot compute them, and TestValidatorAgreesWithAjv reads every one."},
 		{path: "internal/typescript_language/registry/testdata/eslint-corpus/eslint-10.8.1/no-empty-function.json", reason: "ESLint 10.8.1's 2,332 rows for the rule, generated upstream over every function kind and option, with ESLint's verdict on each."},
 		{path: "internal/typescript_language/registry/testdata/eslint-corpus/eslint-10.8.1/no-unreachable-loop.json", reason: "ESLint 10.8.1's 1,629 rows for the rule, generated upstream over every loop shape, with ESLint's verdict on each."},
 		{path: "internal/typescript_language/registry/testdata/eslint-corpus/eslint-10.8.1/no-invalid-this.json", reason: "ESLint 10.8.1's 572 rows for the rule, its whole upstream suite with verdicts."},
 		{path: "internal/typescript_language/registry/testdata/eslint-corpus/eslint-10.8.1/no-extra-boolean-cast.json", reason: "ESLint 10.8.1's 508 rows for the rule, its whole upstream suite with verdicts and fix output."},
-		{path: "internal/typescript_language/registry/testdata/typescript-eslint-corpus/typescript-eslint-8.71.0/prefer-nullish-coalescing.json", reason: "typescript-eslint 8.71.0's 620 rows for the rule, its whole upstream suite with verdicts."},
-		{path: "internal/typescript_language/registry/testdata/typescript-eslint-corpus/typescript-eslint-8.71.0/no-unused-vars.json", reason: "typescript-eslint 8.71.0's 581 rows for the rule, its whole upstream suite with verdicts."},
-		{path: "internal/typescript_language/registry/testdata/typescript-eslint-corpus/typescript-eslint-8.71.0/consistent-type-imports.json", reason: "typescript-eslint 8.71.0's rows for the rule as a mode matrix, its whole upstream suite with verdicts and fix output."},
-		{path: "internal/typescript_language/registry/testdata/eslint-plugin-react-hooks-corpus/eslint-plugin-react-hooks-7.1.1/exhaustive-deps.json", reason: "eslint-plugin-react-hooks 7.1.1's 315 rows for the rule, its whole upstream suite with verdicts."},
+		{path: "internal/typescript_language/registry/testdata/typescript-eslint-corpus/typescript-eslint-8.71.0/prefer-nullish-coalescing.json", reason: "Typescript-eslint 8.71.0's 620 rows for the rule, its whole upstream suite with verdicts."},
+		{path: "internal/typescript_language/registry/testdata/typescript-eslint-corpus/typescript-eslint-8.71.0/no-unused-vars.json", reason: "Typescript-eslint 8.71.0's 581 rows for the rule, its whole upstream suite with verdicts."},
+		{path: "internal/typescript_language/registry/testdata/typescript-eslint-corpus/typescript-eslint-8.71.0/consistent-type-imports.json", reason: "Typescript-eslint 8.71.0's rows for the rule as a mode matrix, its whole upstream suite with verdicts and fix output."},
+		{path: "internal/typescript_language/registry/testdata/eslint-plugin-react-hooks-corpus/eslint-plugin-react-hooks-7.1.1/exhaustive-deps.json", reason: "Eslint-plugin-react-hooks 7.1.1's 315 rows for the rule, its whole upstream suite with verdicts."},
 		{path: "internal/typescript_language/ecmascript/regexp/testdata/node_property_members.txt", reason: "Each Unicode property's members as Node reports them, the remainder after #348's cut, which the regexp rules are held to."},
 		{path: "internal/go_language/copied/upstream_text/testdata/upstream/std@go1.27.0/go/build/build.go", reason: "Upstream's file byte for byte, its size is Go's, and it's the reference our copy is held to."},
 	}
 	listedFixturePackages = []listedTestFile{
+		{path: "internal/go_language/testdata", reason: "136 fixtures, each named by a go_language test, one per end-to-end or engine case, the largest 31 KB; half the bytes are expected streams and rewritten trees, kept readable, never digested"},
+		{path: "internal/format/css/media_query/testdata", reason: "Postcss-media-query-parser's trees over Prettier's media queries, readable; its mutant cut is owed on #zs1tjbq"},
+		{path: "internal/format/estree/testdata", reason: "The fork's estree conversions over our TypeScript fixtures, readable; its mutant cut is owed on #zs1tjbq"},
+		{path: "internal/format/native/testdata", reason: "The fork's answers over perturbed documents in every language, readable; its mutant cut is owed on #zs1tjbq"},
+		{path: "internal/format/markdown/mdast/testdata", reason: "Mdast-util-from-markdown's trees over the markdown corpus, readable; its mutant cut is owed on #zs1tjbq"},
+		{path: "internal/format/graphql/testdata", reason: "Graphql-js's parses and the fork's printed answers, readable; its mutant cut is owed on #zs1tjbq"},
+		{path: "internal/format/css/values/testdata", reason: "Postcss-value-parser's trees over Prettier's css values, readable; its mutant cut is owed on #zs1tjbq"},
+		{path: "internal/format/css/selector/testdata", reason: "Postcss-selector-parser 2.2.3's trees over hand-written selectors and a seeded set cut to the 254 rows 20 mutants need; the vendored corpus answers catch nothing those miss and leave in #e0jhdz3"},
+		{path: "internal/format/css/postcss/testdata", reason: "Postcss 8.5.16 and postcss-scss 4.0.9's trees over hand-written edges, 9 of 22 mutants caught only there; the scss corpus answers catch nothing the edges miss and leave in #e0jhdz3"},
+		{path: "internal/format/markdown/testdata", reason: "The fork's markdown answers, cut to the rows 56 mutants need; each of the format test's option sets catches a mutant no other does"},
+		{path: "internal/format/doc/testdata", reason: "Upstream's printDocToString and doc utilities, cut to the first rows of each seed plus far rows by index that 22 mutants need; the size is the answers kept readable"},
+		{path: "internal/format/printing/testdata", reason: "Upstream's text utilities and comment attachment, cut to the first rows of each seed that 20 mutants need; the size is the answers kept readable"},
+		{path: "internal/format/markdown/micromark/testdata", reason: "Upstream micromark's event streams over CommonMark and GFM spec examples and each construct's edges, cut in #539 to two catching rows per mutant across 184 mutants"},
+		{path: "internal/format/yaml/unist/testdata", reason: "Yaml-unist-parser 3.2.0's trees over the suite, the corpus and hand-written edges, cut in #539 to the rows 65 mutants need"},
+		{path: "internal/format/yaml/compose/testdata", reason: "Eemeli/yaml 2.9.0's documents over the suite, the corpus and hand-written edges, cut in #539 to the rows 83 mutants need"},
+		{path: "internal/format/yaml/cst/testdata", reason: "Eemeli/yaml 2.9.0's tokens over the suite, the corpus and hand-written edges, cut in #539 to the rows 72 mutants need"},
+		{path: "internal/format/yaml/testdata", reason: "The yaml-test-suite and Prettier's yaml tests (shared with cst, compose and unist) and the fork's answers over them, cut by 26 printer mutants in #539; each of the format golden's four option sets catches a mutant no other does"},
+		{path: "internal/format/css/testdata", reason: "Prettier's own css and scss tests, vendored whole (MIT), with the fork's printed answers over them: 7 of 26 planted mutants are caught only by this corpus, and the answers can never be recorded again"},
+		{path: "internal/gitignore/testdata", reason: "Git's own answers (check-ignore and each index) recorded once over 18 trees we wrote, so the matcher is held to git without running it, beside the program that recorded them"},
+		{path: "internal/text_rules/conformance/testdata", reason: "The text rules' cross-engine corpus: about 490 cases in 14 families, each one verdict TypeScript, Go and Swift are all held to, one small file per language per case"},
+		{path: "internal/go_language/check/parity/staticcheck_fixtures/testdata", reason: "Staticcheck v0.8.1's every check testdata folder byte for byte (161 folders, 368 files), the record TestReadReadsStaticchecksFixtures counts its 1,204 diag notes over, and the upstream a refresh diffs against."},
+		{path: "internal/go_language/rules/vet/unreachable/testdata", reason: "X/tools' unreachable fixture and its golden file copied byte for byte (41 KB), which RequireUpstreamWantsWithFixes holds the port's findings and fixes to, and a version bump recopies whole; cohere's own parity, layout and differences fixtures are 14 KB of it."},
+		{path: "internal/go_language/rules/vet/printf/testdata", reason: "X/tools' printf fixtures copied byte for byte (60 KB, a.go alone 46 KB), which RequireUpstreamWants holds the port to, findings and facts, and a version bump recopies whole; cohere's own parity fixtures are 31 KB of it."},
+		{path: "internal/go_language/rules/vet/asm_decl/testdata", reason: "X/tools' asmdecl fixtures copied byte for byte (100 KB, an assembly file per architecture), which RequireUpstreamWants runs on every upstream target, want for want, and a version bump recopies whole; cohere's own parity and differences fixtures are 29 KB of it."},
+		{path: "internal/go_language/copied/upstream_text/testdata", reason: "Upstream's own source, recorded byte for byte at the version each copy in this module is of (x/tools and the Go release), with their licenses and SHA256SUMS: the reference every_copy holds each copy to outside its marked changes, read from the repository since a test may not read the module cache or a toolchain, so its size is upstream's."},
 		{path: "internal/typescript_language/registry/testdata", reason: "Upstream's own RuleTester rows, recorded per rule with each row's verdict, message id and fix output (ESLint 10.8.1, typescript-eslint 8.71.0, eslint-plugin-react 7.37.5, react-hooks 7.1.1), which TestCohereAgreesWithEsLintsCorpora replays whole, so a rule's parity is measured against upstream's entire suite with verdicts no Go test can compute."},
 		{path: "internal/typescript_language/rules/react/conformance/testdata", reason: "React Compiler's own fixtures vendored unchanged, one upstream case per file, the oracle the conformance scorer holds the react-compiler rules to, firing and clean."},
 		{path: "internal/typescript_language/rules/adamic/testdata", reason: "308 hand-written programs, each under 2.2 KB and one refused or accepted shape with its Node probe, over the line only as their sum."},
 		{path: "internal/typescript_language/rules/tailwind/collapse/testdata", reason: "Tailwind 4.3.3's own answers, from a JavaScript engine no Go test can run, for every part of the engine the collapse rules port (class list, signatures, theme, value parser, candidates, data types, descriptors, variants, readings, class order), each fixture already answered under #1mcvp3r by a cut, a generator or a kept reason, plus the two generated source trees and themes those answers are harvested from."},
-		{path: "internal/typescript_language/rules/tailwind/testdata", reason: "eslint-plugin-better-tailwindcss's own class-literal listener run over every case in cases.json, recorded since a Go test can't run the plugin, plus the 58 strict-variant edge cases its printer is held to."},
+		{path: "internal/typescript_language/rules/tailwind/testdata", reason: "Eslint-plugin-better-tailwindcss's own class-literal listener run over every case in cases.json, recorded since a Go test can't run the plugin, plus the 58 strict-variant edge cases its printer is held to."},
 		{path: "internal/typescript_language/rules/tailwind/vendored/testdata", reason: "Tailwind 4.3.3's index.css, theme.css and utilities.css vendored byte for byte with their license, the framework stylesheets every theme in these tests imports, so no test reads node_modules."},
 	}
 )
@@ -92,7 +117,7 @@ var productDataFiles = []productDataFile{
 	{
 		path:             "swift_language/Sources/CohereSwift/Policy/PolicyWords.generated.swift",
 		ceilingKilobytes: 2670,
-		reason: "policy/Words.txt byte for byte as a string, which the Swift build compiles in; the generator, " +
+		reason: "Policy/Words.txt byte for byte as a string, which the Swift build compiles in; the generator, " +
 			"`go run ./policy/tools/generate`, is Go, and a Go and a Swift test fail while the two differ.",
 	},
 	{
