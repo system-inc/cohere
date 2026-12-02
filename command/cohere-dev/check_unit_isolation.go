@@ -119,9 +119,9 @@ func treeSampleCompared(output string, seed uint64) (treeSample, error) {
 	return treeSample{packages: counts[0], batches: counts[1], findings: counts[2]}, nil
 }
 
-// account is what the job's account says of a sample that passed under seed: what it compared, and, when it sampled
-// past its first batch, that it did, since that is the floor at work.
-func (sample treeSample) account(seed uint64) string {
+// treeSampleAccount is what the job's account says of sample, a pass under seed: what it compared, and, when it
+// sampled past its first batch, that it did, since that is the floor at work.
+func treeSampleAccount(sample treeSample, seed uint64) string {
 	said := fmt.Sprintf("the tree's sampled isolation, seed %d: %d packages, %d findings compared", seed,
 		sample.packages, sample.findings)
 	if sample.batches > 1 {
@@ -718,7 +718,7 @@ func treeSamplePassed(output string, seed uint64, took time.Duration) (int, stri
 	}
 	fmt.Fprintf(streams.Errors, "cohere-dev: the tree's sampled isolation passed (%s): %d packages in %d batches, "+
 		"%d findings compared\n", took.Round(time.Second), sample.packages, sample.batches, sample.findings)
-	return 0, sample.account(seed)
+	return 0, treeSampleAccount(sample, seed)
 }
 
 // runIsolationTest runs the test named name in unitIsolationPackage in environment, its output to the terminal, and
