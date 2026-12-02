@@ -412,3 +412,17 @@ func TestTheRaceLogsAreThoseOfTheRacePartsAlone(test *testing.T) {
 			raced, racedError)
 	}
 }
+
+// The -race tokens left to the gate's -race run are its tokens without the ones wholeTree keyed (#24pasb6), in their
+// order: a keyed token runs only apart, and every other token still runs, so none runs twice and none runs nowhere.
+func TestTheRaceRunKeepsEveryTokenButTheKeyedOnes(test *testing.T) {
+	test.Parallel()
+	races := []string{"./internal/edit", "./internal/go_language/load@^(TestA)$", "./internal/go_language@AtOnce"}
+	if left := racesLeft(races, []string{"./internal/go_language/load@^(TestA)$"}); !slices.Equal(left,
+		[]string{"./internal/edit", "./internal/go_language@AtOnce"}) {
+		test.Errorf("with load's token keyed the -race run keeps %q", left)
+	}
+	if left := racesLeft(races, nil); !slices.Equal(left, races) {
+		test.Errorf("with nothing keyed the -race run keeps %q, want every token", left)
+	}
+}

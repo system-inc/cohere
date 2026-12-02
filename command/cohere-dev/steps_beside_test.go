@@ -48,10 +48,18 @@ test)
     sleep 0.1; waited=$((waited + 1))
     if [ "$waited" -ge 200 ]; then echo '{"Action":"fail","Package":"example.com/alone"}'; exit 1; fi
   done
+  # A run through a wrapper names the wrapper it was handed, so a test tells the plain wrapper from the -race one.
+  wrapper=""; previous=""
+  for argument in "$@"; do [ "$previous" != -exec ] || wrapper="$argument"; previous="$argument"; done
   case " $* " in
-  *" -race -exec "*) echo '{"Action":"pass","Package":"example.com/wholeraced"}' ;;
+  *" -race -exec "*)
+    echo '{"Action":"output","Package":"example.com/wholeraced","Output":"wrapper '"$wrapper"'"}'
+    if [ -n "${GATE_WHOLE_RACE_FAILS:-}" ]; then echo '{"Action":"fail","Package":"example.com/wholeraced"}'; exit 1; fi
+    echo '{"Action":"pass","Package":"example.com/wholeraced"}' ;;
   *" -race "*) echo '{"Action":"pass","Package":"example.com/raced"}' ;;
-  *" -exec "*) echo '{"Action":"pass","Package":"example.com/whole"}' ;;
+  *" -exec "*)
+    echo '{"Action":"output","Package":"example.com/whole","Output":"wrapper '"$wrapper"'"}'
+    echo '{"Action":"pass","Package":"example.com/whole"}' ;;
   *)
     if [ -n "${GATE_MODULE_FAILS:-}" ]; then echo '{"Action":"fail","Package":"example.com/module"}'; exit 1; fi
     echo '{"Action":"pass","Package":"example.com/module"}' ;;
@@ -493,9 +501,11 @@ func TestTheDueWholeTreeReadersRaceRunsRunBesideTheOtherRaceRuns(test *testing.T
 		races    string
 		plainDue string
 		count    string
+		fails    bool
 	}{
-		{"beside other race tokens", "./internal/edit,./internal/go_language@AtOnce", "example.com/whole", "5"},
-		{"with no other race token", "", "", "2"},
+		{"beside other race tokens", "./internal/edit,./internal/go_language@AtOnce", "example.com/whole", "5", false},
+		{"with no other race token", "", "", "2", false},
+		{"failing", "./internal/edit,./internal/go_language@AtOnce", "example.com/whole", "5", true},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -514,18 +524,35 @@ func TestTheDueWholeTreeReadersRaceRunsRunBesideTheOtherRaceRuns(test *testing.T
 			environment := append(own_go_cache.Environment(withoutModuleCache(os.Environ()), test.TempDir()),
 				"TMPDIR="+test.TempDir(), "GATE_BARRIER="+test.TempDir(), "GATE_BARRIER_COUNT="+row.count,
 				boxBesideVariable+"=on")
+			if row.fails {
+				environment = append(environment, "GATE_WHOLE_RACE_FAILS=1")
+			}
+			// Two wrappers the stand-in go never runs, apart by name, so the line it names says which job used which.
 			script := "set -euo pipefail\n" +
 				`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; wholeTreeDue="$6"; ` +
-				`wholeTreeRaceDue="$7"; shift 7; wholeTreeExec=/usr/bin/true; wholeTreeRaceExec=/usr/bin/true` + "\n" +
-				sharedBoxGate
+				`wholeTreeRaceDue="$7"; shift 7; wholeTreeExec=/the/plain/wrapper; ` +
+				"wholeTreeRaceExec=/the/race/wrapper\n" + sharedBoxGate
 			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
 				strings.Repeat("0", 64), row.races, row.plainDue, "./internal/census@^TestAWalk$", "./...")
 			gate.Dir, gate.Env = tree, environment
 			output, gateError := gate.CombinedOutput()
 			said := string(output)
-			if strings.Contains(said, "example.com/alone") || gateError != nil {
+			if strings.Contains(said, "example.com/alone") {
 				test.Fatalf("a run waited out its time alone, so the readers' -race run didn't start beside the "+
 					"others (%v):\n%s", gateError, said)
+			}
+			// A readers' -race run that fails fails the -race verdict, and so the gate, as any -race run does.
+			if (gateError != nil) != row.fails {
+				test.Fatalf("the gate ended %v, want it failed %t:\n%s", gateError, row.fails, said)
+			}
+			// The -race key answers for the -race binary alone, so its run goes through the -race wrapper, and the
+			// plain readers' through the plain one: a swap would keep a plain run's green as a -race pass.
+			if !strings.Contains(said, `"Package":"example.com/wholeraced","Output":"wrapper /the/race/wrapper"`) {
+				test.Errorf("the readers' -race run didn't run through the -race wrapper:\n%s", said)
+			}
+			if row.plainDue != "" &&
+				!strings.Contains(said, `"Package":"example.com/whole","Output":"wrapper /the/plain/wrapper"`) {
+				test.Errorf("the readers' plain run didn't run through the plain wrapper:\n%s", said)
 			}
 			marker := strings.Index(said, boxRaceMarker+"\n")
 			wholeRaced := strings.Index(said, `"Package":"example.com/wholeraced"`)
