@@ -385,6 +385,12 @@ var raceGated = []raceEntry{
 			"scripts while other goroutines fork (#g93ts58)",
 	},
 	{
+		directory: "internal/testing/go_types",
+		run:       "AtOnce",
+		reason: "TestTwoImportersCheckedAtOnceShareNoTypeLeftToExpand checks two importers of one package side by " +
+			"side, where go/types races on a type it expands lazily unless the load expands it first (#v42qbm3)",
+	},
+	{
 		directory: "internal/typescript_language/program",
 		reason: "programs check, parse libraries and record their run cache at " +
 			"once, and every rule walks a file while a checker and a reader read its tree " +
