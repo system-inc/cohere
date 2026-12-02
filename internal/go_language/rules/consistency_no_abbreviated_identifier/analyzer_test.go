@@ -39,10 +39,11 @@ func TestRuleIsAWellFormedHouseRule(test *testing.T) {
 // one whose name is taken there or in a scope nested in it, a constructed error, one whose address is taken, and an
 // err that isn't an error keep the advice and offer nothing.
 //
-// contextcalls.go.golden is the same for contexts named ctx, matched by type: a parameter, a method's among them, is
-// offered callerContext and a local from context.WithCancel cancelContext, while one written twice, one from a call
-// outside the table, one whose name is taken there or in a nested scope, a parameter the body writes, and a ctx that
-// is a string or a type of ours named Context keep the advice and offer nothing.
+// contextcalls does the same for contexts named ctx, matched by type, in its wants alone: a parameter, a method's among
+// them, is told callerContext and a local from context.WithCancel cancelContext, while one written twice, one from a
+// call outside the table, one whose name is taken there or in a nested scope, a parameter the body writes, and a ctx
+// that is a string or a type of ours named Context keep the advice. Its message and its rename are written from the
+// same name in the same lines as flagged's `ctx`, whose rename flagged.go.golden shows, so it carries no golden.
 //
 // namesake reaches a package named foreign that is not the one lookalike reaches, and has lookalike's Cmd where nothing
 // it reaches fixes Cmd. What each package declares is read once a load and shared, so a memo that told packages apart
@@ -58,23 +59,25 @@ func TestAnalyzer(test *testing.T) {
 		"allowed",
 		"lookalike",
 		"errorcalls",
-		"contextcalls",
 		"namesake",
 	)
+	analysistest.Run(errorsOnly{test}, analysistest.TestData(), consistency_no_abbreviated_identifier.Analyzer,
+		"contextcalls")
 }
 
 // A word the vocabulary gives more than one meaning, or advice in place of one, is found and never renamed. An audit
 // of the fix's renames found single expansions that guessed: `res` became `response` where it meant a result or
 // MakeMap's reserve, `ch` and `dir` meant a rune and a ChanDir, `Var` meant JavaScript's var keyword, and `pred`,
 // go/ir's predecessor, would have renamed a filter's predicate. So ambiguous.go declares each in every sense the
-// audit found, `pred` as a predicate, and its golden keeps every one of those names.
+// audit found, `pred` as a predicate.
 //
-// analysistest compares a golden only for a file some fix edits, so a rule that offered no rename at all would pass
-// the golden by skipping it. The test reads the renames themselves instead: exactly one, `strValue`'s, the word with
-// one meaning the file declares beside them, so it fails as much on a fix that never runs as on one that guesses.
+// The test reads the renames themselves, with no golden, since analysistest compares one only for a file some fix
+// edits, and a rule that offered no rename at all would pass it by skipping it: exactly one, `strValue`'s, the word
+// with one meaning the file declares beside them, so it fails as much on a fix that never runs as on one that guesses.
+// What a rename's edit writes is flagged.go.golden's to show.
 func TestAWordWithSeveralMeaningsIsNeverRenamed(test *testing.T) {
 	test.Parallel()
-	results := analysistest.RunWithSuggestedFixes(
+	results := analysistest.Run(
 		errorsOnly{test},
 		analysistest.TestData(),
 		consistency_no_abbreviated_identifier.Analyzer,
@@ -103,7 +106,7 @@ func TestAWordWithSeveralMeaningsIsNeverRenamed(test *testing.T) {
 // one fails too.
 func TestTheSyntaxTreeWordsAreJudgedWhereTheWordEnds(test *testing.T) {
 	test.Parallel()
-	results := analysistest.RunWithSuggestedFixes(
+	results := analysistest.Run(
 		errorsOnly{test},
 		analysistest.TestData(),
 		consistency_no_abbreviated_identifier.Analyzer,
@@ -151,7 +154,7 @@ func TestAKeywordTermReadsAsAWord(test *testing.T) {
 }
 
 // renameExports is cohere-go's to read, so turning it on changes no finding and no rename the rule offers: the
-// same fixtures, wants and golden pass with it set.
+// same fixtures, wants and goldens pass with it set.
 func TestRenameExportsChangesNoFinding(test *testing.T) {
 	test.Parallel()
 	analyzer := consistency_no_abbreviated_identifier.NewAnalyzer()
@@ -165,7 +168,8 @@ func TestRenameExportsChangesNoFinding(test *testing.T) {
 		test.Fatal("renameExports set to true reads as off")
 	}
 	analysistest.RunWithSuggestedFixes(errorsOnly{test}, analysistest.TestData(), analyzer, "flagged", "allowed",
-		"lookalike", "errorcalls", "contextcalls", "namesake")
+		"lookalike", "errorcalls", "namesake")
+	analysistest.Run(errorsOnly{test}, analysistest.TestData(), analyzer, "contextcalls")
 }
 
 // The verdict counts a build's new candidate for an unanswered Method lookup only where the rule could take it as
