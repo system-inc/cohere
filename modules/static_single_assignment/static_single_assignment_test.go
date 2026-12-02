@@ -872,62 +872,6 @@ func expectTree(
 	return dominance
 }
 
-// TestTreeOfADiamondOrdersTheJoinBeforeTheSecondArm: the entry dominates both arms and the join, and
-// its children are in the order go/ir's search first reaches them: the left arm, the join through it,
-// then the right arm. Neither creation order (left, right, join) nor reverse postorder (right, left,
-// join) is that order.
-func TestTreeOfADiamondOrdersTheJoinBeforeTheSecondArm(test *testing.T) {
-	test.Parallel()
-	function := newTestFunction()
-	entry, left, right, join := function.block(), function.block(), function.block(), function.block()
-	function.entry = entry.id
-	goTo(entry, left, right)
-	goTo(left, join)
-	goTo(right, join)
-	finalize(function)
-
-	expectTree(test, function, map[*testBlock][]*testBlock{entry: {left, join, right}},
-		[]*testBlock{entry, left, join, right})
-}
-
-// TestTreeOfALoopHangsTheBodyAndExitFromTheHeader: the back edge from the body changes no immediate
-// dominator, so the header is the entry's one child, and the body and exit are the header's, in the
-// order its terminal names them.
-func TestTreeOfALoopHangsTheBodyAndExitFromTheHeader(test *testing.T) {
-	test.Parallel()
-	function := newTestFunction()
-	entry, header, body, exit := function.block(), function.block(), function.block(), function.block()
-	function.entry = entry.id
-	goTo(entry, header)
-	goTo(header, body, exit)
-	goTo(body, header)
-	finalize(function)
-
-	expectTree(test, function, map[*testBlock][]*testBlock{entry: {header}, header: {body, exit}},
-		[]*testBlock{entry, header, body, exit})
-}
-
-// TestTreeOfANestedLoopFollowsTheOuterHeadersEdges: the outer header names its exit before the inner
-// loop, so go/ir's search reaches the exit first and it is the outer header's first child, ahead of the
-// inner header made before it. The inner loop's body and latch hang from the inner header.
-func TestTreeOfANestedLoopFollowsTheOuterHeadersEdges(test *testing.T) {
-	test.Parallel()
-	function := newTestFunction()
-	entry, outer, inner := function.block(), function.block(), function.block()
-	body, latch, exit := function.block(), function.block(), function.block()
-	function.entry = entry.id
-	goTo(entry, outer)
-	goTo(outer, exit, inner)
-	goTo(inner, body, latch)
-	goTo(body, inner)
-	goTo(latch, outer)
-	finalize(function)
-
-	expectTree(test, function,
-		map[*testBlock][]*testBlock{entry: {outer}, outer: {exit, inner}, inner: {body, latch}},
-		[]*testBlock{entry, outer, exit, inner, body, latch})
-}
-
 // TestTreeLeavesOutABlockTheRealEdgesDontReach: a fallthrough's placeholder stays in the slice with no
 // real edge into it, so it has no immediate dominator, no children, and no place in the walk, and the
 // entry's one child is the body. A block the function doesn't hold answers the same.
@@ -950,28 +894,13 @@ func TestTreeLeavesOutABlockTheRealEdgesDontReach(test *testing.T) {
 	}
 }
 
-// TestTreePreorderIsNotTheSearchsPreorder: blocks are made in an order go/ir's isn't, and the walk of
-// the tree differs from the search's own preorder. The entry reaches blockB first, then blockX through
-// it, so the entry's children are blockB then blockX (creation made blockX first). blockX has the
-// entry's edge too, so it hangs from the entry, and the walk visits blockB's child blockY before it,
-// where the search visited blockX before blockY.
-func TestTreePreorderIsNotTheSearchsPreorder(test *testing.T) {
-	test.Parallel()
-	function := newTestFunction()
-	entry, blockX, blockY, blockB := function.block(), function.block(), function.block(), function.block()
-	function.entry = entry.id
-	goTo(entry, blockB, blockX)
-	goTo(blockB, blockX, blockY)
-	finalize(function)
-
-	expectTree(test, function, map[*testBlock][]*testBlock{entry: {blockB, blockX}, blockB: {blockY}},
-		[]*testBlock{entry, blockB, blockY, blockX})
-}
-
 // TestTreeAgreesWithGoIrsConstruction: over thousands of generated graphs, the tree is the one go/ir's
 // buildDomTree makes, built here the plain way: immediate dominators from set intersection, each block
 // appended to its parent's children in the recursive depth-first preorder of the real edges, and the
-// walk a recursive one over those children.
+// walk a recursive one over those children. Neither creation order nor reverse postorder is that order,
+// and it alone proves the diamonds, loops and nested loops that once had a test each: every mutant those
+// caught, children in reverse postorder or reversed, the walk's children forward, the entry given a
+// parent, it catches too (#1mcvp3r).
 func TestTreeAgreesWithGoIrsConstruction(test *testing.T) {
 	test.Parallel()
 	random := rand.New(rand.NewSource(20261108))
