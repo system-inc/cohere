@@ -28,11 +28,12 @@ import (
 // classification changed between the bundle's Unicode and the recording Node's.
 //
 // Each test's answers are testdata/micromark_js/<TestName>.json, plain JSON: the day they were recorded, which
-// of the recorder's modes asked for them, the inputsFingerprint of the inputs they answer, and one answer per
-// input in the test's order. The inputs are the fixture lists beside each construct, read from there rather than
-// repeated beside each answer (#1mcvp3r): the fingerprint holds the file to exactly those inputs, so an edited,
-// added, removed or reordered fixture fails its test rather than comparing against a stale answer. An
-// answer keeps upstream's events whole, one JSON array of event descriptions on its own line, and a mismatch
+// of the recorder's modes asked for them, and one answer a line. The inputs are the fixture lists beside each
+// construct, and each answer records its input's text, or the text's sha256 for a long one, and is paired with
+// it by recorded.Match, so an edited, added or removed fixture fails naming itself alone rather than comparing
+// against a stale answer. They were paired by order under one fingerprint of every input for a while
+// (#1mcvp3r), and a deleted answer then set every row after it against its neighbour's. An
+// answer keeps upstream's events whole, one JSON array of event descriptions on its line, and a mismatch
 // shows upstream's events beside the port's, one a line, through differential.Beside, so the red lands on the
 // event that moved. The answers were kept as fingerprints for a while (#1mcvp3r), and a red could then show only
 // the port's side; each was written back (#fje72wc) from the answers as recorded, only where its fingerprint was
@@ -45,25 +46,42 @@ import (
 var micromarkJsDirectory = filepath.Join("testdata", "micromark_js")
 
 // eventAnswers is one test's recorded answers: the day they were recorded, which of the recorder's modes asked
-// for them, the inputsFingerprint of the inputs they answer, and one answer per input in the test's order. In the
-// Events modes each answer is the event descriptions upstream gave, as portEvents writes them (or one "error: "
-// line when upstream threw); in the table align mode it is each table's `_align`, joined by commas.
+// for them, and one answer per input.
 type eventAnswers struct {
-	Recorded string     `json:"recorded"`
-	Mode     string     `json:"mode"`
-	Inputs   string     `json:"inputs"`
-	Events   [][]string `json:"events"`
-	Aligns   [][]string `json:"aligns"`
+	Recorded string        `json:"recorded"`
+	Mode     string        `json:"mode"`
+	Answers  []eventAnswer `json:"answers"`
 }
 
-// inputsFingerprint is the recorded.Fingerprint a file keeps of the inputs it answers: each input's length in
-// bytes and its text, each closed with a NUL, so no two lists of inputs run together into the same bytes.
-func inputsFingerprint(inputs []string) string {
-	var builder strings.Builder
-	for _, input := range inputs {
-		fmt.Fprintf(&builder, "%d\x00%s\x00", len(input), input)
+// eventAnswer is upstream's answer for one input, paired with it by the input's inputKey: its text, or the
+// text's sha256 when it is digestedInputLength bytes or longer. In the Events modes it is the event descriptions
+// upstream gave, as portEvents writes them (or one "error: " line when upstream threw); in the table align mode
+// it is each table's `_align`, joined by commas. Text is a pointer so the empty input reads as recorded.
+type eventAnswer struct {
+	Text   *string  `json:"text"`
+	Sha256 string   `json:"sha256"`
+	Events []string `json:"events"`
+	Aligns []string `json:"aligns"`
+}
+
+// digestedInputLength is the length from which an answer records its input's sha256 instead of its text, so a
+// whole document is not kept twice.
+const digestedInputLength = 200
+
+// inputKey is what an answer records of input: its text, or its sha256 from digestedInputLength bytes on.
+func inputKey(input string) string {
+	if len(input) < digestedInputLength {
+		return input
 	}
-	return recorded.Fingerprint(builder.String())
+	return recorded.Digest([]byte(input))
+}
+
+// entry is the answer as recorded.Match pairs it: its input's key as both its name and what it was recorded for.
+func (answer eventAnswer) entry() recorded.Entry {
+	if answer.Text != nil {
+		return recorded.Entry{Name: *answer.Text, Input: *answer.Text}
+	}
+	return recorded.Entry{Name: answer.Sha256, Input: answer.Sha256}
 }
 
 // eventsDifference compares the port's events for an input with upstream's recorded ones, each written one
@@ -85,13 +103,15 @@ func unansweredEvents(actual []string) string {
 	return fmt.Sprintf("no recorded answer, and the port's events are, whole:\n%s", strings.Join(actual, "\n"))
 }
 
-// readEventAnswers reads the test's recorded answers and requires them to be for exactly inputs, in order, asked
-// in mode, with one answer per input. A file whose JSON does not read whole, or that declares a field
-// eventAnswers does not, is refused, and so is a compressed copy beside it, since compressed fixtures never land
-// on a public repository. A file holding another count of answers than inputs fails the test without stopping
-// it, so each input is still compared with the answer in its place, and one past the last answer is shown with
-// the port's events whole: a deleted answer's red shows both sides from the row where it went.
-func readEventAnswers(test *testing.T, mode string, inputs []string) eventAnswers {
+// readEventAnswers reads the test's recorded answers, asked in mode, and returns beside each input its answer,
+// paired by recorded.Match on the input's key, so the order of the fixtures is not the answers'. A file whose
+// JSON does not read whole, that declares a field eventAnswers does not, or that holds an answer recording both
+// or neither of a text and a sha256, or not what its mode asks for, is refused, and so is a compressed copy
+// beside it, since compressed fixtures never land on a public repository. Where Match finds an input with no
+// answer, an answer with no input, or one twice, the test fails without stopping, naming that one input, and
+// each input still answered is compared, so the red is the one fixture that moved: its place beside an input
+// is nil, for the caller to show the port's answer whole.
+func readEventAnswers(test *testing.T, mode string, inputs []string) []*eventAnswer {
 	test.Helper()
 	path := filepath.Join(micromarkJsDirectory, test.Name()+".json")
 	switch _, statError := os.Stat(path + ".gz"); {
@@ -107,39 +127,40 @@ func readEventAnswers(test *testing.T, mode string, inputs []string) eventAnswer
 	if answers.Mode != mode {
 		test.Fatalf("%s was recorded in mode %q, and this test asks %q", path, answers.Mode, mode)
 	}
-	if fingerprint := inputsFingerprint(inputs); answers.Inputs != fingerprint {
-		test.Fatalf(
-			"%s answers inputs %s, and this test's are %s: a fixture was edited, added, removed or moved since "+
-				"they were recorded, and the packages that recorded them are gone",
-			path,
-			answers.Inputs,
-			fingerprint,
-		)
+	answerEntries := make([]recorded.Entry, len(answers.Answers))
+	answerByKey := make(map[string]*eventAnswer, len(answers.Answers))
+	for index := range answers.Answers {
+		answer := &answers.Answers[index]
+		if (answer.Text != nil) == (answer.Sha256 != "") {
+			test.Fatalf("%s's answer %d records both or neither of a text and a sha256", path, index+1)
+		}
+		wantsAligns := mode == "TableAlign"
+		if (answer.Aligns != nil) != wantsAligns || (answer.Events != nil) == wantsAligns {
+			test.Fatalf("%s's answer %d does not hold exactly what mode %q asks for", path, index+1, mode)
+		}
+		answerEntries[index] = answer.entry()
+		answerByKey[answerEntries[index].Name] = answer
 	}
-	answered, misplaced := len(answers.Events), answers.Aligns != nil
-	if mode == "TableAlign" {
-		answered, misplaced = len(answers.Aligns), answers.Events != nil
+	inputEntries := make([]recorded.Entry, len(inputs))
+	for index, input := range inputs {
+		key := inputKey(input)
+		inputEntries[index] = recorded.Entry{Name: key, Input: key}
 	}
-	if misplaced {
-		test.Fatalf("%s holds both events and aligns, and a recording holds the one its mode asks for", path)
+	if _, matchError := recorded.Match(inputEntries, answerEntries); matchError != nil {
+		test.Errorf("%s: %v", path, matchError)
 	}
-	if answered != len(inputs) {
-		test.Errorf(
-			"%s holds %d answers for its %d inputs: one was added or deleted, so from there on each input is "+
-				"compared with the answer in its place",
-			path,
-			answered,
-			len(inputs),
-		)
+	paired := make([]*eventAnswer, len(inputs))
+	for index, inputEntry := range inputEntries {
+		paired[index] = answerByKey[inputEntry.Name]
 	}
-	return answers
+	return paired
 }
 
 // compareEventAnswers reports each input whose events, as port gives them, differ from upstream's recorded
-// ones, each named by name, and each input past the last answer with the port's events whole.
+// ones, each named by name, and each input with no answer with the port's events whole.
 func compareEventAnswers(
 	test *testing.T,
-	answers eventAnswers,
+	answers []*eventAnswer,
 	inputs []string,
 	port func(string) []string,
 	name func(int) string,
@@ -147,12 +168,12 @@ func compareEventAnswers(
 	test.Helper()
 	for index, input := range inputs {
 		actual := port(input)
-		if index >= len(answers.Events) {
+		if answers[index] == nil {
 			failures++
 			test.Errorf("%s: %s", name(index), unansweredEvents(actual))
 			continue
 		}
-		if difference := eventsDifference(answers.Events[index], actual); difference != "" {
+		if difference := eventsDifference(answers[index].Events, actual); difference != "" {
 			failures++
 			test.Errorf("%s: %s", name(index), difference)
 		}
@@ -182,13 +203,13 @@ func TestEventsMatchUpstream(test *testing.T) {
 func TestEventOracleCanFail(test *testing.T) {
 	test.Parallel()
 	answers := readEventAnswers(test, "Events", []string{"*a*"})
-	if len(answers.Events) != 1 {
+	if answers[0] == nil {
 		test.Fatalf("input %q: %s", "*a*", unansweredEvents(portEvents("*a*")))
 	}
-	if difference := eventsDifference(answers.Events[0], portEvents("*a*")); difference != "" {
+	if difference := eventsDifference(answers[0].Events, portEvents("*a*")); difference != "" {
 		test.Fatalf("input %q: %s", "*a*", difference)
 	}
-	if eventsDifference(answers.Events[0], portEvents("**a**")) == "" {
+	if eventsDifference(answers[0].Events, portEvents("**a**")) == "" {
 		test.Fatal("the comparison found no difference between the events of *a* and **a**")
 	}
 }
