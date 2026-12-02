@@ -3,6 +3,8 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,8 +16,8 @@ import (
 )
 
 // movedTypeScriptPath is where the compiler's move under libraries/typescript holds it: a layout this tree doesn't
-// hold, but a merge main's code judges may, which is why the integrate job and the box scripts read the path from the
-// commit's own .gitmodules.
+// hold, but a merge main's code judges may, which is why the integrate job reads the path from the commit's own
+// .gitmodules and hands it to the scripts.
 const movedTypeScriptPath = "libraries/typescript"
 
 // typeScriptGitmodules is a .gitmodules holding the compiler at path.
@@ -89,164 +91,307 @@ func TestAnIntegrateJobLaysTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	}
 }
 
-// The box's script lays the compiler where the commit's own .gitmodules holds it: a commit holding it at TypeScript,
-// then the next landing's, holding it at libraries/typescript, whose lay moves the worktree of the box's
-// TypeScript.git there from the older path rather than laying it again, so no compiler is left at TypeScript for a
-// walk of the tree to read. Each run reaches sharedBoxGate, which here finds no toolchain. Handed that tree as the
-// integrate job hands it the tree it laid, the script checks the compiler's pin at libraries/typescript too.
-func TestTheGatesScriptLaysTheCompilerWhereItsCommitHoldsIt(test *testing.T) {
+// fixtureGit runs git in directory with environment, handed input on its standard input, and returns what it printed,
+// trimmed, failing the test when git fails.
+func fixtureGit(test *testing.T, environment []string, directory string, input string, arguments ...string) string {
+	test.Helper()
+	command := exec.Command("git", arguments...)
+	command.Dir, command.Env, command.Stdin = directory, environment, strings.NewReader(input)
+	output, gitError := command.Output()
+	if gitError != nil {
+		var exited *exec.ExitError
+		if errors.As(gitError, &exited) {
+			test.Fatalf("git %v in %s: %v\n%s", arguments, directory, gitError, exited.Stderr)
+		}
+		test.Fatalf("git %v in %s: %v", arguments, directory, gitError)
+	}
+	return strings.TrimSpace(string(output))
+}
+
+// caseInsensitive reports whether the volume holding directory finds `casetest` where `CaseTest` was made, as APFS and
+// HFS+ do by default.
+func caseInsensitive(test *testing.T, directory string) bool {
+	test.Helper()
+	if makeError := os.Mkdir(filepath.Join(directory, "CaseTest"), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	_, statError := os.Stat(filepath.Join(directory, "casetest"))
+	return statError == nil
+}
+
+// outsideSentinels makes a directory outside every tree a test lays, holding X/sentinel and X/.git/sentinel, files a
+// lay that followed a link out of its tree would write, move or remove, and returns the directory.
+func outsideSentinels(test *testing.T) string {
+	test.Helper()
+	outside := filepath.Join(test.TempDir(), "outside")
+	for _, sentinel := range []string{filepath.Join("X", "sentinel"), filepath.Join("X", ".git", "sentinel")} {
+		writeFixtureFile(test, filepath.Join(outside, sentinel), "outside every tree\n")
+	}
+	return outside
+}
+
+// checkSentinels fails the test for each of outside's sentinels that is gone or changed.
+func checkSentinels(test *testing.T, outside string) {
+	test.Helper()
+	for _, sentinel := range []string{filepath.Join("X", "sentinel"), filepath.Join("X", ".git", "sentinel")} {
+		if contents, readError := os.ReadFile(filepath.Join(outside, sentinel)); readError != nil ||
+			string(contents) != "outside every tree\n" {
+			test.Errorf("%s outside the tree is gone or changed (%q, %v)", sentinel, contents, readError)
+		}
+	}
+}
+
+// mergeWith makes the merge Loom makes of worktree a's head onto main with entries, each a line git mktree reads,
+// added to its tree's root, puts it in the history, and returns it.
+func (fixture *integrateJobFixture) mergeWith(entries ...string) string {
+	fixture.test.Helper()
+	candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
+	merged := strings.Fields(fixture.git(fixture.repository, "merge-tree", "--write-tree", "main", candidate))[0]
+	listing := fixture.git(fixture.repository, "ls-tree", merged)
+	tree := fixtureGit(fixture.test, fixture.environment, fixture.repository,
+		strings.Join(append([]string{listing}, entries...), "\n")+"\n", "mktree")
+	merge := fixture.git(fixture.repository, "commit-tree", tree, "-p", "main", "-p", candidate, "-m",
+		"Merge a onto main")
+	fixture.historyHolds(merge)
+	return merge
+}
+
+// blobEntry is the line git mktree reads for a blob of contents at name, of mode, written into the fixture's
+// repository.
+func (fixture *integrateJobFixture) blobEntry(mode string, name string, contents string) string {
+	fixture.test.Helper()
+	blob := fixtureGit(fixture.test, fixture.environment, fixture.repository, contents, "hash-object", "-w", "--stdin")
+	return mode + " blob " + blob + "\t" + name
+}
+
+// A merge on a case-insensitive volume whose gitlink at `EVIL/X` is beside a link `evil` to a directory outside the
+// tree is refused in the lay, before anything is laid: git lays the link, so every act at `EVIL/X` would land outside,
+// at the X holding a sentinel and a .git with one. The refusal names the collision, read from the merge's tree, and
+// both sentinels outlive the job.
+func TestAnIntegrateJobRefusesACompilerPathACaseCollisionTakesOutside(test *testing.T) {
+	test.Parallel()
+	if !caseInsensitive(test, test.TempDir()) {
+		test.Skip("TestAnIntegrateJobRefusesACompilerPathACaseCollisionTakesOutside needs a case-insensitive " +
+			"volume, where a link evil stands where EVIL/X would")
+	}
+	fixture := newKeptTreeFixture(test)
+	outside := outsideSentinels(test)
+	compiler := fixtureGit(test, fixture.environment, fixture.repository,
+		"160000 commit "+strings.Repeat("a", 40)+"\tX\n", "mktree")
+	merge := fixture.mergeWith(fixture.blobEntry("100644", ".gitmodules", typeScriptGitmodules("EVIL/X")),
+		"040000 tree "+compiler+"\tEVIL", fixture.blobEntry("120000", "evil", outside))
+	ran := fixture.integrateJob(merge, fixture.keptSetting)
+	if ran.exit == 0 || !strings.Contains(ran.errors, "integrate-job step lay refused") ||
+		!strings.Contains(ran.errors, "one place on a case-insensitive volume") {
+		test.Errorf("the job didn't refuse the merge in its lay for the case collision (exit %d):\n%s", ran.exit,
+			ran.errors)
+	}
+	checkSentinels(test, outside)
+}
+
+// A .gitmodules whose note continues, by a trailing backslash, onto the line naming the compiler's path names no path
+// to git, so neither the preflight's check of the gitlinks nor the lay ever reads `evil/X`, and a link `evil` to a
+// directory outside the tree takes nothing out of it: the lay refuses, in git's reading, before anything is laid, and
+// the sentinel in the outside X's .git outlives the job.
+func TestAnIntegrateJobReadsTheGitmodulesAsGitReadsIt(test *testing.T) {
+	test.Parallel()
+	fixture := newKeptTreeFixture(test)
+	outside := outsideSentinels(test)
+	hidden := "[submodule \"TypeScript\"]\n\turl = https://github.com/system-inc/TypeScript.git\n" +
+		"\tnote = hidden\\\n\tpath = evil/X\n"
+	merge := fixture.mergeWith(fixture.blobEntry("100644", ".gitmodules", hidden),
+		fixture.blobEntry("120000", "evil", outside))
+	ran := fixture.integrateJob(merge, fixture.keptSetting)
+	if ran.exit == 0 || !strings.Contains(ran.errors, "integrate-job step lay refused") ||
+		!strings.Contains(ran.errors, "with no path") {
+		test.Errorf("the job didn't refuse the merge in its lay for the path git doesn't see (exit %d):\n%s",
+			ran.exit, ran.errors)
+	}
+	checkSentinels(test, outside)
+}
+
+// compilerPin, the integrate job's and the measurement's check before anything is laid, reads the pin at a gitlink
+// and refuses a .gitmodules naming the compiler where the tree holds a link on the way, or nothing at all: with no
+// gitlink nothing would be laid there, and the job's end would still act at the path.
+func TestCompilerPinRefusesAPathNamingNoGitlink(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	pin := strings.Repeat("a", 40)
+	blob := func(contents string) string {
+		return fixtureGit(test, fixture.environment, fixture.repository, contents, "hash-object", "-w", "--stdin")
+	}
+	commit := func(entries ...string) string {
+		tree := fixtureGit(test, fixture.environment, fixture.repository, strings.Join(entries, "\n")+"\n", "mktree")
+		return fixture.git(fixture.repository, "commit-tree", tree, "-m", "a tree")
+	}
+	compiler := fixtureGit(test, fixture.environment, fixture.repository, "160000 commit "+pin+"\tX\n", "mktree")
+	named := "100644 blob " + blob(typeScriptGitmodules("evil/X")) + "\t.gitmodules"
+	for _, row := range []struct {
+		name    string
+		commit  string
+		want    string
+		refusal string
+	}{
+		{"a gitlink beneath a directory", commit(named, "040000 tree "+compiler+"\tevil"), pin, ""},
+		{"a link on the way", commit(named, "120000 blob "+blob("/outside")+"\tevil"), "", "is no directory"},
+		{"nothing at the path", commit(named), "", "holds no gitlink"},
+		{"nothing at the path and no .gitmodules", commit("100644 blob " + blob("text") + "\tREADME"), "", ""},
+	} {
+		got, pinError := compilerPin(fixture.repository, row.commit, "evil/X")
+		switch {
+		case row.refusal == "" && (pinError != nil || got != row.want):
+			test.Errorf("%s: read %q, %v; want %q", row.name, got, pinError, row.want)
+		case row.refusal != "" && (pinError == nil || !strings.Contains(pinError.Error(), row.refusal)):
+			test.Errorf("%s: read %q, %v; want a refusal saying %q", row.name, got, pinError, row.refusal)
+		}
+	}
+}
+
+// The gate's script tests only a tree the integrate job laid, and reads the merge's compiler at the path the job hands
+// it: here libraries/typescript, at the pin or refused naming the pin it holds. Handed no laid tree it refuses, since
+// the lay it once made of its own acted at a path the commit named.
+func TestTheGatesScriptReadsTheCompilerWhereTheJobLaidIt(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate's script is a bash script")
 	directory := test.TempDir()
 	environment := append(append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
 		"GIT_COMMITTER_EMAIL=test@example.com"), gitWithoutMaintenance...)
-	git := func(where string, arguments ...string) string {
-		test.Helper()
-		command := exec.Command("git", arguments...)
-		command.Dir, command.Env = where, environment
-		output, gitError := command.CombinedOutput()
-		if gitError != nil {
-			test.Fatalf("git %v in %s: %v\n%s", arguments, where, gitError, output)
-		}
-		return strings.TrimSpace(string(output))
-	}
-	typeScript := filepath.Join(directory, "TypeScript")
+	laid := filepath.Join(directory, "laid")
+	writeFixtureFile(test, filepath.Join(laid, "go.mod"), "module example.com/module\n\ngo 1.27\n")
+	fixtureGit(test, environment, directory, "", "init", "-q", "-b", "main", laid)
+	fixtureGit(test, environment, laid, "", "add", ".")
+	fixtureGit(test, environment, laid, "", "commit", "-q", "-m", "main")
+	commit := fixtureGit(test, environment, laid, "", "rev-parse", "HEAD")
+	typeScript := filepath.Join(laid, filepath.FromSlash(movedTypeScriptPath))
 	writeFixtureFile(test, filepath.Join(typeScript, "README.md"), "TypeScript\n")
-	git(directory, "init", "-q", "-b", "main", typeScript)
-	git(typeScript, "add", ".")
-	git(typeScript, "commit", "-q", "-m", "TypeScript")
-	pin := git(typeScript, "rev-parse", "HEAD")
-	source := filepath.Join(directory, "cohere")
-	writeFixtureFile(test, filepath.Join(source, "go.mod"), "module example.com/module\n\ngo 1.27\n")
-	writeFixtureFile(test, filepath.Join(source, ".gitmodules"), typeScriptGitmodules("TypeScript"))
-	git(directory, "init", "-q", "-b", "main", source)
-	git(source, "add", ".")
-	git(source, "update-index", "--add", "--cacheinfo", "160000,"+pin+",TypeScript")
-	git(source, "commit", "-q", "-m", "the compiler at TypeScript")
-	older := git(source, "rev-parse", "HEAD")
-	writeFixtureFile(test, filepath.Join(source, ".gitmodules"), typeScriptGitmodules(movedTypeScriptPath))
-	git(source, "add", ".gitmodules")
-	git(source, "update-index", "--force-remove", "TypeScript")
-	git(source, "update-index", "--add", "--cacheinfo", "160000,"+pin+","+movedTypeScriptPath)
-	git(source, "commit", "-q", "-m", "the compiler at libraries/typescript")
-	moved := git(source, "rev-parse", "HEAD")
-	mirrors := filepath.Join(directory, "mirrors")
-	for name, from := range map[string]string{"cohere.git": source, "TypeScript.git": typeScript} {
-		git(directory, "init", "-q", "--bare", filepath.Join(mirrors, name))
-		git(from, "push", "-q", filepath.Join(mirrors, name), "HEAD:refs/heads/main")
-	}
+	fixtureGit(test, environment, laid, "", "init", "-q", "-b", "main", typeScript)
+	fixtureGit(test, environment, typeScript, "", "add", ".")
+	fixtureGit(test, environment, typeScript, "", "commit", "-q", "-m", "TypeScript")
+	pin := fixtureGit(test, environment, typeScript, "", "rev-parse", "HEAD")
 	noGo := filepath.Join(directory, "no-go")
-	home := filepath.Join(directory, "home")
-	tree := filepath.Join(home, strings.TrimPrefix(macBoxScratch, "~/"), "tree")
-	// run runs script with bash at commit and pin, its toolchain one that isn't there, and returns what it said: each
-	// run here is one the script refuses, so how it ended says nothing its words don't.
-	run := func(script string, commit string, pin string) string {
-		test.Helper()
-		bash := exec.Command("bash", "-s", "--", commit, pin, "", "./...")
-		bash.Dir = test.TempDir()
-		bash.Stdin = strings.NewReader(strings.Replace(script, `goroot="`+macBoxGoroot+`"`, `goroot="`+noGo+`"`, 1))
-		// Clipped, so each run appends into an array of its own rather than the spare capacity environment has.
-		bash.Env = append(slices.Clip(environment), "HOME="+home)
-		// Ignored: every run here is refused, and the words it said, read by the caller, are what the test holds.
-		output, _ := bash.CombinedOutput()
-		return string(output)
-	}
-	gate, scriptError := withIntegrateJobMirrors(macBoxScript, mirrors)
+	script, scriptError := replacedOnce(macBoxScript, integrateJobLine, integrateJobSetting)
 	if scriptError != nil {
 		test.Fatal(scriptError)
 	}
-
-	for _, landing := range []struct{ commit, typeScript, gone string }{
-		{older, "TypeScript", movedTypeScriptPath},
-		{moved, movedTypeScriptPath, "TypeScript"},
-	} {
-		if output := run(gate, landing.commit, pin); !strings.Contains(output,
-			sharedBoxRefusedMarker+"there is no go at "+noGo) {
-			test.Fatalf("at %s the script didn't reach the toolchain check:\n%s", landing.commit, output)
-		}
-		compiler := filepath.Join(tree, filepath.FromSlash(landing.typeScript))
-		if at := git(compiler, "rev-parse", "HEAD"); at != pin {
-			test.Errorf("at %s the compiler at %s is at %s, want the pin %s", landing.commit, landing.typeScript, at,
-				pin)
-		}
-		if _, statError := os.Lstat(filepath.Join(tree, filepath.FromSlash(landing.gone))); !os.IsNotExist(
-			statError) {
-			test.Errorf("at %s a compiler is left at %s: %v", landing.commit, landing.gone, statError)
-		}
-		if landing.commit == older {
-			writeFixtureFile(test, filepath.Join(compiler, "moved"), "the worktree the older lay made\n")
-		}
-	}
-	if _, statError := os.Stat(filepath.Join(tree, filepath.FromSlash(movedTypeScriptPath), "moved")); statError !=
-		nil {
-		test.Errorf("the compiler's worktree was laid again rather than moved: %v", statError)
-	}
-
-	laid, scriptError := replacedOnce(gate, macBoxLaidTreeLine, "laidTree="+shellQuoted(tree))
-	if scriptError == nil {
-		laid, scriptError = replacedOnce(laid, integrateJobLine, integrateJobSetting)
-	}
+	script = strings.Replace(script, `goroot="`+macBoxGoroot+`"`, `goroot="`+noGo+`"`, 1)
+	withLaid, scriptError := replacedOnce(script, macBoxLaidTreeLine, "laidTree="+shellQuoted(laid))
 	if scriptError != nil {
 		test.Fatal(scriptError)
 	}
-	for _, row := range []struct{ pin, want string }{
-		{pin, "there is no go at " + noGo},
-		{strings.Repeat("b", 40), "the laid tree's TypeScript holds " + pin + ", not " + strings.Repeat("b", 40)},
+	for _, row := range []struct {
+		name, script, pin, want string
+	}{
+		{"at the pin", withLaid, pin, "there is no go at " + noGo},
+		{"at another pin", withLaid, strings.Repeat("b", 40), "the laid tree's TypeScript holds " + pin + ", not " +
+			strings.Repeat("b", 40)},
+		{"with no laid tree", script, pin, "no laid tree to test"},
 	} {
-		if output := run(laid, moved, row.pin); !strings.Contains(output, sharedBoxRefusedMarker+row.want) {
-			test.Errorf("handed the laid tree, the script didn't say %q:\n%s", row.want, output)
+		bash := exec.Command("bash", "-s", "--", commit, row.pin, "", movedTypeScriptPath, "./...")
+		bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(row.script)
+		// Clipped, so each row appends into an array of its own rather than the spare capacity environment has.
+		bash.Env = append(slices.Clip(environment), "HOME="+test.TempDir())
+		output, bashError := bash.CombinedOutput()
+		if bashError == nil || !strings.Contains(string(output), sharedBoxRefusedMarker+row.want) {
+			test.Errorf("%s: the script didn't say %q (%v):\n%s", row.name, row.want, bashError, output)
 		}
 	}
 }
 
-// The scripts' reader refuses, as typescript_submodule.In does, a .gitmodules naming the compiler at a path that isn't
-// one inside the tree, and reads each path that is: the scripts lay, move and remove the compiler's checkout at that
-// path, and the commit naming it may be a pull request's merge, so a path out of the tree would make the lay a write
-// or a removal outside it.
-func TestTheScriptsReadNoCompilerPathOutsideTheTree(test *testing.T) {
+// The measurement's lay, performanceScript run for real with bash, acts only inside the tree it lays. A root laid with
+// its compiler at lib/ts and then at a commit holding it at TypeScript, whose lib is a link to a directory outside, is
+// removed whole and cloned afresh, never moved from lib/ts; a commit naming its compiler beneath a link with no
+// gitlink there is refused; and on a case-insensitive volume a gitlink at `LIB/ts` beside a link lib is refused at
+// the disk, where its place resolves outside the tree. The sentinels outside outlive every run, and each run that lays
+// reaches the toolchain check, which here finds no go.
+func TestTheMeasurementsLayActsOnlyInsideItsTree(test *testing.T) {
 	test.Parallel()
-	needs.Tool(test, "bash", "the scripts' reader is bash")
+	needs.Platform(test, "darwin", "the measurement's script reads the clock through macOS's /usr/bin/perl")
 	directory := test.TempDir()
 	environment := append(append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
 		"GIT_COMMITTER_EMAIL=test@example.com"), gitWithoutMaintenance...)
-	for index, row := range []struct {
-		path string
-		read string
-	}{
-		{"TypeScript", "TypeScript"},
-		{movedTypeScriptPath + "/", movedTypeScriptPath},
-		{"../../outside", ""},
-		{"libraries/../../outside", ""},
-		{"/var/lib/loom", ""},
-		{"libraries/./typescript", ""},
-		{"libraries//typescript", ""},
-		// A backslash, escaped as .gitmodules writes one, since git reads `\t` there as a tab.
-		{`libraries\\typescript`, ""},
-		{"-typescript", ""},
-	} {
-		repository := filepath.Join(directory, "repository-"+strings.Repeat("x", index+1))
-		writeFixtureFile(test, filepath.Join(repository, ".gitmodules"), typeScriptGitmodules(row.path))
-		for _, arguments := range [][]string{{"init", "-q", "-b", "main"}, {"add", ".gitmodules"},
-			{"commit", "-q", "-m", "gitmodules"}} {
-			command := exec.Command("git", arguments...)
-			command.Dir, command.Env = repository, environment
-			if output, gitError := command.CombinedOutput(); gitError != nil {
-				test.Fatalf("git %v: %v\n%s", arguments, gitError, output)
-			}
+	git := func(where string, input string, arguments ...string) string {
+		test.Helper()
+		return fixtureGit(test, environment, where, input, arguments...)
+	}
+	outside := outsideSentinels(test)
+	writeFixtureFile(test, filepath.Join(outside, "ts", ".git", "sentinel"), "outside every tree\n")
+	typeScript := filepath.Join(directory, "TypeScript")
+	writeFixtureFile(test, filepath.Join(typeScript, "README.md"), "TypeScript\n")
+	git(directory, "", "init", "-q", "-b", "main", typeScript)
+	git(typeScript, "", "add", ".")
+	git(typeScript, "", "commit", "-q", "-m", "TypeScript")
+	pin := git(typeScript, "", "rev-parse", "HEAD")
+	source := filepath.Join(directory, "cohere")
+	git(directory, "", "init", "-q", "--bare", source)
+	link := git(source, outside, "hash-object", "-w", "--stdin")
+	module := git(source, "module example.com/module\n\ngo 1.27\n", "hash-object", "-w", "--stdin")
+	commit := func(entries ...string) string {
+		tree := git(source, strings.Join(append([]string{"100644 blob " + module + "\tgo.mod"}, entries...),
+			"\n")+"\n", "mktree")
+		return git(source, "", "commit-tree", tree, "-m", "a tree")
+	}
+	nested := git(source, "160000 commit "+pin+"\tts\n", "mktree")
+	atLib := commit("040000 tree " + nested + "\tlib")
+	atTypeScript := commit("160000 commit "+pin+"\tTypeScript", "120000 blob "+link+"\tlib")
+	beneathLink := commit("120000 blob " + link + "\tlibraries")
+	caseForm := commit("040000 tree "+nested+"\tLIB", "120000 blob "+link+"\tlib")
+	mirrors := filepath.Join(directory, "mirrors")
+	git(directory, "", "init", "-q", "--bare", filepath.Join(mirrors, "TypeScript.git"))
+	git(typeScript, "", "push", "-q", filepath.Join(mirrors, "TypeScript.git"), "HEAD:refs/heads/main")
+	git(directory, "", "clone", "-q", "--bare", source, filepath.Join(mirrors, "cohere.git"))
+	for index, held := range []string{atLib, atTypeScript, beneathLink, caseForm} {
+		git(source, "", "push", "-q", filepath.Join(mirrors, "cohere.git"), held+":refs/heads/held-"+fmt.Sprint(index))
+	}
+	noGo := filepath.Join(directory, "no-go")
+	script := strings.Replace(performanceScript, macBoxMirrorLine, "mirrors="+shellQuoted(mirrors)+"; tries=1; pause=0",
+		1)
+	script = strings.Replace(script, `goroot="`+macBoxGoroot+`"`, `goroot="`+noGo+`"`, 1)
+	home := filepath.Join(directory, "home")
+	root := filepath.Join(home, strings.TrimPrefix(performanceScratch, "~/"), "root")
+	// run lays commit with its compiler at typeScript, deeafbf4's place taken by atLib at lib/ts, and returns what the
+	// script said: every run here ends refused, at the toolchain or before it, so its words are what the test holds.
+	run := func(commit string, typeScript string) string {
+		test.Helper()
+		bash := exec.Command("bash", "-s", "--", commit, atLib, "1", "1", "1", "1", typeScript, "lib/ts")
+		bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(script)
+		bash.Env = append(slices.Clip(environment), "HOME="+home)
+		// Ignored: every run here is refused, and the words it said are what the test holds.
+		output, _ := bash.CombinedOutput()
+		return string(output)
+	}
+	reached := performanceRefusedMarker + "there is no go at " + noGo
+	if output := run(atLib, "lib/ts"); !strings.Contains(output, reached) {
+		test.Fatalf("the root didn't lay with its compiler at lib/ts:\n%s", output)
+	}
+	if at := git(filepath.Join(root, "lib", "ts"), "", "rev-parse", "HEAD"); at != pin {
+		test.Errorf("the root's compiler at lib/ts is at %s, want the pin %s", at, pin)
+	}
+	writeFixtureFile(test, filepath.Join(root, ".git", "planted"), "the clone the last lay made\n")
+	if output := run(atTypeScript, "TypeScript"); !strings.Contains(output, reached) {
+		test.Fatalf("the root didn't lay with its compiler at TypeScript:\n%s", output)
+	}
+	if at := git(filepath.Join(root, "TypeScript"), "", "rev-parse", "HEAD"); at != pin {
+		test.Errorf("the root's compiler at TypeScript is at %s, want the pin %s", at, pin)
+	}
+	if _, statError := os.Stat(filepath.Join(root, ".git", "planted")); !os.IsNotExist(statError) {
+		test.Errorf("the root laid last with its compiler at lib/ts wasn't cloned afresh: %v", statError)
+	}
+	if output := run(beneathLink, "libraries/X"); !strings.Contains(output,
+		performanceRefusedMarker+beneathLink+" holds no gitlink at libraries/X") {
+		test.Errorf("the lay of a compiler beneath a link with no gitlink wasn't refused:\n%s", output)
+	}
+	// On a case-insensitive volume git lays the link lib where the gitlink `LIB/ts` would be, so the lay's place
+	// resolves to the outside ts, whose .git holds a sentinel, and the lay refuses before it acts there.
+	if caseInsensitive(test, test.TempDir()) {
+		if output := run(caseForm, "LIB/ts"); !strings.Contains(output,
+			performanceRefusedMarker+caseForm+"'s TypeScript at LIB/ts resolves outside") {
+			test.Errorf("the lay of a compiler a case collision takes outside wasn't refused:\n%s", output)
 		}
-		command := exec.Command("bash", "-c", typeScriptPathReads+`typeScriptPath "$1" HEAD`, "bash", repository)
-		command.Env = environment
-		output, runError := command.Output()
-		read := strings.TrimSpace(string(output))
-		if row.read == "" && runError == nil {
-			test.Errorf("the reader read %q from a .gitmodules naming the compiler at %q, outside the tree", read,
-				row.path)
-		}
-		if row.read != "" && (runError != nil || read != row.read) {
-			test.Errorf("the reader read %q (%v) from a .gitmodules naming the compiler at %q, want %q", read, runError,
-				row.path, row.read)
-		}
+	}
+	checkSentinels(test, outside)
+	if _, statError := os.Stat(filepath.Join(outside, "ts", ".git", "sentinel")); statError != nil {
+		test.Errorf("the outside ts/.git/sentinel is gone: %v", statError)
 	}
 }

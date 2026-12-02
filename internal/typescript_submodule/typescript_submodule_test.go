@@ -30,8 +30,9 @@ func gitmodules(path string, url string) string {
 }
 
 // In finds the compiler by its url in either layout, over https or ssh, with or without `.git`, whatever its entry is
-// named and wherever it sits in the file, its values quoted or not, and refuses a file that names it nowhere, twice,
-// or with no path.
+// named and wherever it sits in the file, its values quoted or not, reading the file as git reads it, and refuses a
+// file that names it nowhere, twice, with no path or a path said twice, or at a path that is no plain path in the
+// tree.
 func TestInFindsTheCompilerByItsUrl(test *testing.T) {
 	test.Parallel()
 
@@ -104,38 +105,109 @@ func TestInFindsTheCompilerByItsUrl(test *testing.T) {
 			"a path climbing out of the tree",
 			gitmodules("../../outside", "https://github.com/system-inc/TypeScript.git"),
 			Submodule{},
-			"no path inside the tree",
+			"no plain path",
 		},
 		{
 			"a path climbing out midway",
 			gitmodules("libraries/../../outside", "https://github.com/system-inc/TypeScript.git"),
 			Submodule{},
-			"no path inside the tree",
+			"no plain path",
 		},
 		{
 			"an absolute path",
 			gitmodules("/var/lib/loom", "https://github.com/system-inc/TypeScript.git"),
 			Submodule{},
-			"no path inside the tree",
+			"no plain path",
 		},
 		{
 			"a path with a dot element",
 			gitmodules("libraries/./typescript", "https://github.com/system-inc/TypeScript.git"),
 			Submodule{},
-			"no path inside the tree",
+			"no plain path",
 		},
 		{
 			"a path with a backslash, escaped as .gitmodules writes one",
 			gitmodules(`libraries\\typescript`, "https://github.com/system-inc/TypeScript.git"),
 			Submodule{},
-			"no path inside the tree",
+			"no plain path",
 		},
 		{
 			"a path read as a flag",
 			gitmodules("-typescript", "https://github.com/system-inc/TypeScript.git"),
 			Submodule{},
-			"no path inside the tree",
+			"no plain path",
 		},
+		{
+			"a path with a glob character",
+			gitmodules("a*", "https://github.com/system-inc/TypeScript.git"),
+			Submodule{},
+			"no plain path",
+		},
+		{
+			"a path through a repository's own directory, in any case",
+			gitmodules("x/.GIT/y", "https://github.com/system-inc/TypeScript.git"),
+			Submodule{},
+			"no plain path",
+		},
+		{
+			"a path holding a tab",
+			gitmodules(`"Type\tScript"`, "https://github.com/system-inc/TypeScript.git"),
+			Submodule{},
+			"no plain path",
+		},
+		{
+			"a path ending in a newline",
+			gitmodules(`"TypeScript\n"`, "https://github.com/system-inc/TypeScript.git"),
+			Submodule{},
+			"no plain path",
+		},
+		{
+			"a path with an empty element",
+			gitmodules("a//b", "https://github.com/system-inc/TypeScript.git"),
+			Submodule{},
+			"no plain path",
+		},
+		{
+			// git reads the backslash as continuing the note onto the next line, so the section names no path, and a
+			// reader of its own that split on lines first read `evil/X`, a path no check that asks git ever saw.
+			"a path hidden in a continued line",
+			"[submodule \"TypeScript\"]\n\turl = https://github.com/system-inc/TypeScript.git\n" +
+				"\tnote = hidden\\\n\tpath = evil/X\n",
+			Submodule{},
+			"with no path",
+		},
+		{
+			// git merges two sections of one name into one, whose path it then lists twice.
+			"two sections of one name",
+			gitmodules("TypeScript", "https://github.com/system-inc/TypeScript.git") +
+				"[submodule \"TypeScript\"]\n\tpath = other\n",
+			Submodule{},
+			"says its path 2 times",
+		},
+		{
+			"a section in the old form after its quoted twin",
+			"[submodule \"a\"]\n\turl = https://github.com/system-inc/TypeScript.git\n\tpath = TypeScript\n" +
+				"[submodule.a]\n\tpath = elsewhere\n",
+			Submodule{},
+			"says its path 2 times",
+		},
+		{
+			"a setting on the section's own line",
+			"[submodule \"TypeScript\"] path = TypeScript\n\turl = https://github.com/system-inc/TypeScript.git\n",
+			Submodule{Path: "TypeScript", Url: "https://github.com/system-inc/TypeScript.git"},
+			"",
+		},
+		{
+			// The escaped newline is part of the url's value, and with git's -z listing it can't forge a line naming
+			// another section, so b, cloned from elsewhere, is never read as the compiler's.
+			"a url holding an escaped newline",
+			"[submodule \"a\"]\n\turl = \"x\\nsubmodule.b.url https://github.com/system-inc/TypeScript\"\n" +
+				"\tpath = TypeScript\n[submodule \"b\"]\n\turl = https://github.com/someone/other.git\n" +
+				"\tpath = elsewhere\n",
+			Submodule{Path: "TypeScript", Url: "x\nsubmodule.b.url https://github.com/system-inc/TypeScript"},
+			"",
+		},
+		{"no .gitmodules git can read", "[submodule \"TypeScript\"\n", Submodule{}, "git can't read"},
 	} {
 		got, inError := In(testCase.gitmodules)
 		switch {
@@ -239,6 +311,108 @@ func TestPathAtReadsEachCommitsOwnLayout(test *testing.T) {
 	for _, refused := range []string{none, strings.Repeat("0", 40)} {
 		if got, pathAtError := PathAt(repository, refused); pathAtError == nil {
 			test.Errorf("at %s: read %q, want a refusal", refused, got)
+		}
+	}
+}
+
+// tree makes a tree object in repository from entries, each `<mode> <type> <object>\t<name>` as git mktree reads them,
+// and returns it.
+func tree(test *testing.T, repository string, entries ...string) string {
+	test.Helper()
+	command := exec.Command("git", "-C", repository, "mktree")
+	command.Stdin = strings.NewReader(strings.Join(entries, "\n") + "\n")
+	output, mktreeError := command.Output()
+	if mktreeError != nil {
+		test.Fatalf("git mktree: %v", mktreeError)
+	}
+	return strings.TrimSpace(string(output))
+}
+
+// Gitlink reads the pin at the compiler's path in a tree, made with git mktree so no volume's case decides what it
+// holds: a gitlink nested under a directory reads its pin, a path the tree holds nothing at reads none, and a gitlink
+// beside a link differing from its ancestor in case only, a link where an ancestor should be, and a file where the
+// gitlink should be are each refused.
+func TestGitlinkReadsOnlyAGitlinkThroughRealDirectories(test *testing.T) {
+	test.Parallel()
+
+	repository := test.TempDir()
+	if output, initError := exec.Command("git", "init", "-q", "--bare", repository).CombinedOutput(); initError != nil {
+		test.Fatalf("git init: %v\n%s", initError, output)
+	}
+	pin := strings.Repeat("a", 40)
+	hashed := exec.Command("git", "-C", repository, "hash-object", "-w", "--stdin")
+	hashed.Stdin = strings.NewReader("outside")
+	blobOutput, hashError := hashed.Output()
+	if hashError != nil {
+		test.Fatal(hashError)
+	}
+	blob := strings.TrimSpace(string(blobOutput))
+	compiler := tree(test, repository, "160000 commit "+pin+"\tX")
+	for _, testCase := range []struct {
+		name    string
+		root    string
+		path    string
+		want    string
+		refusal string
+	}{
+		{"a gitlink nested under a directory",
+			tree(test, repository, "040000 tree "+compiler+"\tlibraries"), "libraries/X", pin, ""},
+		{"nothing at the path", tree(test, repository, "100644 blob "+blob+"\tREADME"), "TypeScript", "", ""},
+		{"a link differing from the gitlink's ancestor in case",
+			tree(test, repository, "040000 tree "+compiler+"\tEVIL", "120000 blob "+blob+"\tevil"), "EVIL/X", "",
+			"one place on a case-insensitive volume"},
+		{"a link where an ancestor should be", tree(test, repository, "120000 blob "+blob+"\tevil"), "evil/X", "",
+			"is no directory in the tree"},
+		{"a file where the gitlink should be", tree(test, repository, "100644 blob "+blob+"\tTypeScript"),
+			"TypeScript", "", "no gitlink"},
+	} {
+		got, gitlinkError := Gitlink(repository, testCase.root, testCase.path)
+		switch {
+		case testCase.refusal == "" && (gitlinkError != nil || got != testCase.want):
+			test.Errorf("%s: read %q, %v; want %q", testCase.name, got, gitlinkError, testCase.want)
+		case testCase.refusal != "" && (gitlinkError == nil || !strings.Contains(gitlinkError.Error(),
+			testCase.refusal)):
+			test.Errorf("%s: read %q, %v; want a refusal saying %q", testCase.name, got, gitlinkError, testCase.refusal)
+		}
+	}
+}
+
+// CheckPlace passes a place reached through real directories, or not yet standing, and refuses one reached through a
+// link, an ancestor that is a file, and a place that is itself a link.
+func TestCheckPlaceRefusesALinkOnTheWay(test *testing.T) {
+	test.Parallel()
+
+	root := test.TempDir()
+	outside := test.TempDir()
+	for _, directory := range []string{filepath.Join(root, "libraries", "typescript"), filepath.Join(outside, "X")} {
+		if makeError := os.MkdirAll(directory, 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+	}
+	for link, target := range map[string]string{"evil": outside, "place": outside} {
+		if linkError := os.Symlink(target, filepath.Join(root, link)); linkError != nil {
+			test.Fatal(linkError)
+		}
+	}
+	if writeError := os.WriteFile(filepath.Join(root, "file"), nil, 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	for _, testCase := range []struct {
+		path    string
+		refusal string
+	}{
+		{"libraries/typescript", ""},
+		{"libraries/missing/deeper", ""},
+		{"evil/X", "is a symbolic link"},
+		{"place", "is a symbolic link"},
+		{"file/X", "is no directory"},
+	} {
+		checkError := CheckPlace(root, testCase.path)
+		switch {
+		case testCase.refusal == "" && checkError != nil:
+			test.Errorf("%s: refused: %v", testCase.path, checkError)
+		case testCase.refusal != "" && (checkError == nil || !strings.Contains(checkError.Error(), testCase.refusal)):
+			test.Errorf("%s: read %v, want a refusal saying %q", testCase.path, checkError, testCase.refusal)
 		}
 	}
 }

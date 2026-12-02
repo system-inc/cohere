@@ -1032,14 +1032,16 @@ func TestTheRaceGuardsPlatformIsTheGateScriptsToolchain(test *testing.T) {
 		test.Errorf("the integrate job's tests step calls gateScript %d times, want once", scriptCalls)
 	}
 	scripts := []string{}
-	// The tests' script's own method, as the measure step hands another script to the same call.
+	// The tests' script's own method: the script it starts from is the one replacedOnce first reads, every later call
+	// reading the method's own `script`.
 	ast.Inspect(method("gateScript"), func(node ast.Node) bool {
-		if call, isCall := node.(*ast.CallExpr); isCall && calleeName(call) == "withIntegrateJobMirrors" &&
-			len(call.Args) > 0 {
-			if script, isIdentifier := call.Args[0].(*ast.Ident); isIdentifier {
-				scripts = append(scripts, script.Name)
-			} else {
+		if call, isCall := node.(*ast.CallExpr); isCall && calleeName(call) == "replacedOnce" && len(call.Args) > 0 {
+			script, isIdentifier := call.Args[0].(*ast.Ident)
+			switch {
+			case !isIdentifier:
 				scripts = append(scripts, "an expression")
+			case script.Name != "script":
+				scripts = append(scripts, script.Name)
 			}
 		}
 		return true

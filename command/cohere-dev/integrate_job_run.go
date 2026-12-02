@@ -1081,9 +1081,16 @@ func (job *integrateJobRun) lay() (string, int) {
 		fmt.Fprintf(streams.Errors, "cohere-dev: reading where the merge holds TypeScript: %v\n", pathError)
 		return "", 1
 	}
+	// Checked in the merge's tree before anything is laid, or kept at the job's end (laid): the path must name a
+	// gitlink through real directories, none beside a name it collides with in case (compilerPin).
+	pin, placeError := compilerPin(job.repository, job.merge, typeScript)
+	if placeError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: the merge's TypeScript at %s can't be laid: %v\n", typeScript,
+			placeError)
+		return "", 1
+	}
 	job.typeScript = typeScript
 	job.laid = true
-	pin := job.typeScriptPin()
 	times := &layTimes{}
 	restored, doubt := job.restoreKeptTree(times)
 	if restored {
@@ -1111,7 +1118,7 @@ func (job *integrateJobRun) lay() (string, int) {
 	}
 	if pin != "" {
 		if layError := times.timed("TypeScript", func() error {
-			return layTypeScript(filepath.Join(job.mirrors, "TypeScript.git"), job.typeScriptPlace(), pin)
+			return layTypeScript(filepath.Join(job.mirrors, "TypeScript.git"), job.tree, job.typeScript, pin)
 		}); layError != nil {
 			fmt.Fprintf(streams.Errors, "cohere-dev: laying TypeScript at %s: %v\n", shortCommit(pin), layError)
 			return "", 1
@@ -1150,30 +1157,6 @@ func (job *integrateJobRun) laidTrees(pin string) []string {
 		trees = append(trees, job.typeScriptPlace())
 	}
 	return trees
-}
-
-// typeScriptPlace is where the laid tree holds the merge's TypeScript, at the path the merge's `.gitmodules` names.
-func (job *integrateJobRun) typeScriptPlace() string {
-	return filepath.Join(job.tree, filepath.FromSlash(job.typeScript))
-}
-
-// layTypeScript checks TypeScript out at place, at pin, a worktree of the integrate job's TypeScript mirror kept
-// across jobs.
-func layTypeScript(mirror string, place string, pin string) error {
-	if _, statError := os.Stat(filepath.Join(place, ".git")); statError != nil {
-		// Ignored: the gitlink's empty directory goes so the worktree can take its place, and one that isn't empty
-		// makes the add below fail in git's words.
-		_ = os.Remove(place)
-		if output, addError := gitCombined(mirror, "worktree", "add", "--quiet", "--force", "--detach", place,
-			pin); addError != nil {
-			return fmt.Errorf("%w: %s", addError, output)
-		}
-	}
-	if output, checkoutError := gitCombined(place, "checkout", "--quiet", "--detach", "--force",
-		pin); checkoutError != nil {
-		return fmt.Errorf("%w: %s", checkoutError, output)
-	}
-	return nil
 }
 
 // carryShallow copies history's shallow file, where its commits stop (Machines' layout on #tbtmxpd), into repository,
@@ -1345,8 +1328,8 @@ func (job *integrateJobRun) measure() (string, int) {
 		return "", 1
 	}
 	started := time.Now()
-	output, runError := runIntegrateJobScript(job.scratch, script, performanceArguments(job.merge, mainBinary),
-		os.Environ())
+	output, runError := runIntegrateJobScript(job.scratch, script, performanceArguments(job.merge, job.typeScript,
+		mainBinary), os.Environ())
 	record, measured, measureCode := landMeasurement(job.merge, job.running, baseline,
 		performanceTaken{output: output, runError: runError, started: started, mainBinary: mainBinary})
 	if measureCode != 0 {
@@ -1405,15 +1388,12 @@ func (job *integrateJobRun) testWork() string {
 }
 
 // gateScript is macBoxScript as the integrate job runs it, its build and its tests alike, so the build's compiles are
-// keyed in the tests' own environment and the tests find them (#kyrtfvq): its mirrors the integrate job's, the tree
-// the lay stamped, each go test's work directory kept in testWork, the integrate job's own setting, the cache
-// integrateJobCacheVariable keeps when it is set, and the integrate job's git first on its path.
+// keyed in the tests' own environment and the tests find them (#kyrtfvq): the tree the lay stamped, each go test's
+// work directory kept in testWork, the integrate job's own setting, the cache integrateJobCacheVariable keeps when it
+// is set, and the integrate job's git first on its path.
 func (job *integrateJobRun) gateScript() (string, error) {
-	script, scriptError := withIntegrateJobMirrors(macBoxScript, job.mirrors)
-	if scriptError == nil {
-		// The tree the lay stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
-		script, scriptError = replacedOnce(script, macBoxLaidTreeLine, "laidTree="+shellQuoted(job.tree))
-	}
+	// The tree the lay stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
+	script, scriptError := replacedOnce(macBoxScript, macBoxLaidTreeLine, "laidTree="+shellQuoted(job.tree))
 	if scriptError == nil {
 		script, scriptError = replacedOnce(script, macBoxTestWorkLine, "testWork="+shellQuoted(job.testWork()))
 	}
@@ -1454,9 +1434,10 @@ func (job *integrateJobRun) typeScriptPin() string {
 }
 
 // gateArguments are what the integrate job hands macBoxScript, its build and its tests alike: the merge, its
-// TypeScript pin, pin, the race tokens comma-separated, and the packages, by import path.
+// TypeScript pin, pin, the race tokens comma-separated, where the merge holds TypeScript (job.typeScript, read and
+// checked by the lay, so the script reads no path of its own), and the packages, by import path.
 func (job *integrateJobRun) gateArguments(gated gatedPackages, pin string) []string {
-	return append([]string{job.merge, pin, strings.Join(gated.races, ",")}, gated.listing.packages...)
+	return append([]string{job.merge, pin, strings.Join(gated.races, ","), job.typeScript}, gated.listing.packages...)
 }
 
 // build compiles everything the tests will run before any test does (#kyrtfvq, Kirk's ask), so a run's account shows

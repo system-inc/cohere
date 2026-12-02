@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // Shackler's runner wipes the integrate job's home at every job's end, all of it but its caches (#w3hhsw3), so each
@@ -128,6 +130,11 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 	keptTypeScript := filepath.Join(aside, filepath.FromSlash(job.typeScript))
 	_, typeScriptError := os.Lstat(keptTypeScript)
 	if pin != "" && typeScriptError == nil {
+		// The kept files are the last job's, whose tests could plant a link anywhere in them, so TypeScript's are
+		// moved only from real directories.
+		if checkError := typescript_submodule.CheckPlace(aside, job.typeScript); checkError != nil {
+			return "", fmt.Sprintf("its TypeScript's files couldn't be moved: %v", checkError)
+		}
 		checkouts = append(checkouts, keptCheckout{label: "TypeScript ", repository: filepath.Join(job.mirrors,
 			"TypeScript.git"), aside: keptTypeScript, place: job.typeScriptPlace(), commit: pin})
 	}
@@ -171,7 +178,7 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 		typeScriptSaid = ", its TypeScript's files moved onto its pin " + shortCommit(pin)
 	case pin != "":
 		if layError := times.timed("TypeScript", func() error {
-			return layTypeScript(filepath.Join(job.mirrors, "TypeScript.git"), job.typeScriptPlace(), pin)
+			return layTypeScript(filepath.Join(job.mirrors, "TypeScript.git"), job.tree, job.typeScript, pin)
 		}); layError != nil {
 			return "", fmt.Sprintf("its TypeScript couldn't be laid at %s: %v", shortCommit(pin), layError)
 		}
@@ -252,8 +259,17 @@ type keptCheckout struct {
 
 // placeWorkingFiles makes checkout's fresh checkout at its place with no files of its own, its `.git` the one a fresh
 // lay makes, from the job's own mirror, and moves into it every entry aside but a `.git` and the paths it passes over
-// (moveEntries). It returns the doubt the tree is laid afresh for, or nothing.
+// (moveEntries). Its place is proven reached through real directories first (typescript_submodule.CheckPlace), and
+// every rename is made through an os.Root of the job's scratch, which holds both the files aside and the tree. It
+// returns the doubt the tree is laid afresh for, or nothing.
 func (job *integrateJobRun) placeWorkingFiles(times *layTimes, checkout keptCheckout) string {
+	within, withinError := filepath.Rel(job.tree, checkout.place)
+	if withinError == nil && within != "." {
+		withinError = typescript_submodule.CheckPlace(job.tree, filepath.ToSlash(within))
+	}
+	if withinError != nil {
+		return fmt.Sprintf("its %splace couldn't be proven inside the tree: %v", checkout.label, withinError)
+	}
 	if addError := times.timed(checkout.label+"fresh .git", func() error {
 		if output, addError := gitCombined(checkout.repository, "worktree", "add", "--quiet", "--force", "--detach",
 			"--no-checkout", checkout.place, checkout.commit); addError != nil {
@@ -264,20 +280,32 @@ func (job *integrateJobRun) placeWorkingFiles(times *layTimes, checkout keptChec
 		return fmt.Sprintf("its %sfresh checkout couldn't be made: %v", checkout.label, addError)
 	}
 	if moveError := times.timed(checkout.label+"files", func() error {
-		return moveEntries(checkout.aside, checkout.place, checkout.passed)
+		from, fromError := filepath.Rel(job.scratch, checkout.aside)
+		to, toError := filepath.Rel(job.scratch, checkout.place)
+		if relativeError := errors.Join(fromError, toError); relativeError != nil {
+			return relativeError
+		}
+		return withinTree(job.scratch, func(root *os.Root) error {
+			return moveEntries(root, from, to, checkout.passed)
+		})
 	}); moveError != nil {
 		return fmt.Sprintf("its %sfiles couldn't be moved into their fresh checkout: %v", checkout.label, moveError)
 	}
 	return ""
 }
 
-// moveEntries renames every entry of from into to but a `.git` and the paths passed, slash-separated from from. An
-// entry holding a passed path is made in to and its own entries moved in turn, so TypeScript's files nested at
-// libraries/typescript stay aside for their own checkout while the rest of libraries moves.
-func moveEntries(from string, to string, passed []string) error {
-	entries, readError := os.ReadDir(from)
-	if readError != nil {
-		return readError
+// moveEntries renames every entry of from into to, both beneath root, but a `.git` and the paths passed,
+// slash-separated from from. An entry holding a passed path is made in to and its own entries moved in turn, so
+// TypeScript's files nested at libraries/typescript stay aside for their own checkout while the rest of libraries
+// moves.
+func moveEntries(root *os.Root, from string, to string, passed []string) error {
+	directory, openError := root.Open(from)
+	if openError != nil {
+		return openError
+	}
+	entries, readError := directory.ReadDir(-1)
+	if listError := errors.Join(readError, directory.Close()); listError != nil {
+		return listError
 	}
 	for _, entry := range entries {
 		if entry.Name() == ".git" || slices.Contains(passed, entry.Name()) {
@@ -291,15 +319,15 @@ func moveEntries(from string, to string, passed []string) error {
 		}
 		source, destination := filepath.Join(from, entry.Name()), filepath.Join(to, entry.Name())
 		if len(within) > 0 && entry.IsDir() {
-			if makeError := os.MkdirAll(destination, 0o755); makeError != nil {
+			if makeError := root.MkdirAll(destination, 0o755); makeError != nil {
 				return makeError
 			}
-			if moveError := moveEntries(source, destination, within); moveError != nil {
+			if moveError := moveEntries(root, source, destination, within); moveError != nil {
 				return moveError
 			}
 			continue
 		}
-		if renameError := os.Rename(source, destination); renameError != nil {
+		if renameError := root.Rename(source, destination); renameError != nil {
 			return renameError
 		}
 	}
@@ -356,6 +384,11 @@ func settleWorkingFiles(
 // stampLaidTrees stamps each laid tree by content (stampTreeTimes) and returns the tracked paths that differed from
 // its `HEAD`, left their own times, named from the laid tree's root.
 func (job *integrateJobRun) stampLaidTrees(pin string) ([]string, error) {
+	if pin != "" {
+		if checkError := typescript_submodule.CheckPlace(job.tree, job.typeScript); checkError != nil {
+			return nil, checkError
+		}
+	}
 	left := []string{}
 	for _, tree := range job.laidTrees(pin) {
 		unstamped, stampError := stampTreeTimes(tree)
@@ -527,15 +560,22 @@ func (job *integrateJobRun) keepTree() {
 }
 
 // keepTreeAt renames the laid tree's working files to kept, its checkouts' `.git` removed and whatever was kept there
-// before removed first.
+// before removed first. TypeScript's `.git` is removed only once its place is proven reached through real directories,
+// and through an os.Root of the tree, so the place the merge names can never take a removal outside the tree.
 func (job *integrateJobRun) keepTreeAt(kept string) error {
 	if _, statError := os.Lstat(job.tree); statError != nil {
 		return fmt.Errorf("no tree stands at %s: %w", job.tree, statError)
 	}
-	for _, dotGit := range []string{filepath.Join(job.tree, ".git"), filepath.Join(job.typeScriptPlace(), ".git")} {
-		if removeError := removeTree(dotGit); removeError != nil {
-			return removeError
-		}
+	if removeError := removeTree(filepath.Join(job.tree, ".git")); removeError != nil {
+		return removeError
+	}
+	if checkError := typescript_submodule.CheckPlace(job.tree, job.typeScript); checkError != nil {
+		return checkError
+	}
+	if removeError := withinTree(job.tree, func(root *os.Root) error {
+		return root.RemoveAll(filepath.Join(filepath.FromSlash(job.typeScript), ".git"))
+	}); removeError != nil {
+		return removeError
 	}
 	if removeError := removeTree(kept); removeError != nil {
 		return removeError

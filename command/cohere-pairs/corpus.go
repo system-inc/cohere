@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // corpus is one tree the pair is measured on: the commit it is named by and every layer it is checked out from, its
@@ -98,6 +100,13 @@ func prepareCorpus(output string, plannedCorpus corpus, say progress) error {
 // detached, and refuses a checkout whose status is not empty. The directory is new, or the empty one the checkout
 // above it left for its gitlink.
 func checkOutLayer(corpusRoot string, layer corpusLayer) error {
+	// The layer above was checked out from a commit, which can hold a link where this layer's directory goes, so the
+	// place is proven reached through real directories before anything is made or cloned there.
+	if layer.within != "" {
+		if checkError := typescript_submodule.CheckPlace(corpusRoot, layer.within); checkError != nil {
+			return checkError
+		}
+	}
 	destination := layerDirectory(corpusRoot, layer)
 	if createParentError := os.MkdirAll(filepath.Dir(destination), 0o755); createParentError != nil {
 		return fmt.Errorf("creating %s: %w", filepath.Dir(destination), createParentError)
