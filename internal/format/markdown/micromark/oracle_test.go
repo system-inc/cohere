@@ -41,6 +41,13 @@ import (
 // repository. The recorders were the two files attached to #vs0zx54: record-micromark-inputs_test.go, copied into
 // this package for one run, wrote every recorded test's inputs to a JSON file, and record-micromark-events.mjs,
 // run by Node in a sandbox with no network, read that file and wrote each test's answers with their events whole.
+//
+// Each construct's list was then cut (#fje72wc) to the rows that catch mutants planted in the port: 184 of them,
+// five to twelve a construct, each a flipped condition, an off-by-one, a dropped case, a wrong token type or a lost
+// position behind a switch, every one run against every row. A list keeps, for each mutant it caught, two rows that
+// catch it where the whole list had two, and its first row, its plainest case, and after the cut every mutant
+// fails exactly the tests it failed before. So a heading in a list names the behaviour its rows sit in, not every
+// case it once held. eventFixtures, the core's own list, and the documents are kept whole.
 
 // micromarkJsDirectory holds upstream's recorded answers, one file per test.
 var micromarkJsDirectory = filepath.Join("testdata", "micromark_js")
