@@ -38,8 +38,10 @@ const (
 // script (integrateJobRun.wholeTreePath), which the job writes beside it as `<binary>.path` (wholeTreePathName) and
 // nothing else can. A reader that starts go runs with `CGO_ENABLED` at what its go answered under the build's whole
 // `PATH`, which the job writes as `<binary>.cgo` (wholeTreeCgoName), so its go child never decides cgo's default by
-// looking cc up. A reader that keeps verdicts (wholeTreeReader.verdictStore) runs with `COHERE_VERDICT_STORE` at the
-// job's verdict store, which the job writes as `<binary>.verdicts` (wholeTreeVerdictsName). Its `TMPDIR` and `GOTMPDIR` are a temporary root made fresh beside the binary for the run and removed
+// looking cc up. A reader that keeps verdicts (wholeTreeReader.verdictStore) runs with `COHERE_VERDICT_STORE` at its
+// own folder of the job's verdict store, which the job writes as `<binary>.verdicts` (wholeTreeVerdictsName), and
+// `COHERE_VERDICT_PENDING` at the folder the job made beside its binary for what it writes
+// (wholeTreeVerdictsPendingName). Its `TMPDIR` and `GOTMPDIR` are a temporary root made fresh beside the binary for the run and removed
 // after (wholeTreeTemporaryName), the one root outside the tree any reader may read under (wholeTreeOutside). Every
 // `GIT_` variable it inherits is unset first, `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_CONFIG_COUNT` and
 // `GIT_CONFIG_PARAMETERS` among them, so none steers which index a reader's git reads or what configuration it takes
@@ -61,11 +63,15 @@ if [ -e "$keyed.path" ]; then child=$(cat "$keyed.path") || exit 1; fi
 cgo=""
 if [ -e "$keyed.cgo" ]; then cgo="CGO_ENABLED=$(cat "$keyed.cgo")" || exit 1; fi
 verdicts=""
-if [ -e "$keyed.verdicts" ]; then verdicts="COHERE_VERDICT_STORE=$(cat "$keyed.verdicts")" || exit 1; fi
+pending=""
+if [ -e "$keyed.verdicts" ]; then
+  verdicts="COHERE_VERDICT_STORE=$(cat "$keyed.verdicts")" || exit 1
+  pending="COHERE_VERDICT_PENDING=$keyed.verdicts-pending"
+fi
 for variable in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$variable"; done
 temporary="$keyed.tmp"
 rm -rf "$temporary" && mkdir "$temporary" || { echo "cohere-dev: no temporary root at $temporary" >&2; exit 1; }
-env PATH="$child" TMPDIR="$temporary" GOTMPDIR="$temporary" ${cgo:+"$cgo"} ${verdicts:+"$verdicts"} "$keyed" -test.testlogfile="$log" "$@"
+env PATH="$child" TMPDIR="$temporary" GOTMPDIR="$temporary" ${cgo:+"$cgo"} ${verdicts:+"$verdicts"} ${pending:+"$pending"} "$keyed" -test.testlogfile="$log" "$@"
 status=$?
 rm -rf "$temporary"
 exit "$status"
@@ -91,12 +97,14 @@ var (
 // makes for each run (wholeTreeWrapper); wholeTreeGitName and wholeTreeCcName for the
 // directories holding the one script its `PATH` finds git and cc as (integrateJobRun.wholeTreeTools).
 const (
-	wholeTreePathName      = ".path"
-	wholeTreeCgoName       = ".cgo"
-	wholeTreeVerdictsName  = ".verdicts"
-	wholeTreeTemporaryName = ".tmp"
-	wholeTreeGitName       = ".git"
-	wholeTreeCcName        = ".cc"
+	wholeTreePathName            = ".path"
+	wholeTreeCgoName             = ".cgo"
+	wholeTreeVerdictsName        = ".verdicts"
+	wholeTreeVerdictsPendingName = ".verdicts-pending"
+	wholeTreeTemporaryName       = ".tmp"
+	wholeTreeGitName             = ".git"
+	wholeTreeCcName              = ".cc"
+	wholeTreeGoOutsideName       = ".go-outside"
 )
 
 // keyedBinary is the path the build of the readers writes directory's keyed binary at, in binaries, and the wrapper
@@ -142,7 +150,9 @@ type dueWholeTreeReader struct {
 	inputs     []string
 	// binary is the sha256 of the keyed binary its run runs, which its verdict store's files are named by.
 	binary string
-	race   bool
+	// verdicts is its own folder of the job's verdict store (readerVerdictStore), empty when it keeps none.
+	verdicts string
+	race     bool
 	// token is the race token a race reader runs under (racePatterns), empty for a plain one.
 	token string
 }
@@ -283,7 +293,7 @@ func (job *integrateJobRun) wholeTree(
 			continue
 		}
 		due = append(due, dueWholeTreeReader{reader: reader, importPath: importPath, key: key, inputs: inputs,
-			binary: binary})
+			binary: binary, verdicts: job.readerVerdictStore(reader, inputs)})
 	}
 	// The -race runs, each token in the order the gate lists them. A token's reader is a candidate still, with a binary
 	// its -race build said, or it stays in the -race run: its key reads no binary of that build otherwise.
@@ -315,7 +325,7 @@ func (job *integrateJobRun) wholeTree(
 			continue
 		}
 		due = append(due, dueWholeTreeReader{reader: reader, importPath: importPath, key: key, inputs: inputs,
-			binary: binary, race: true, token: token})
+			binary: binary, verdicts: job.readerVerdictStore(reader, inputs), race: true, token: token})
 	}
 	if len(due) == 0 {
 		return kept, nil, macBoxWholeTreeLine, nil
@@ -337,7 +347,7 @@ func (job *integrateJobRun) wholeTree(
 		if !each.race {
 			paths = append(paths, each.importPath)
 		}
-		if layError := job.layWholeTreeChildren(each.reader, each.race); layError != nil {
+		if layError := job.layWholeTreeChildren(each.reader, each.race, each.verdicts); layError != nil {
 			return nil, nil, "", fmt.Errorf("laying %s's children: %w", each.reader.directory, layError)
 		}
 		job.say("whole tree %s%s runs apart: no pass at key %s", each.reader.directory, raceSaid(each.race), each.key)
@@ -360,7 +370,7 @@ func racesLeft(races []string, taken []string) []string {
 // childReads, or nothing for a reader whose -race run reads apart from the tree (raceTree), whose reason says what holds
 // its go child out of the tree. Nothing, rather than nil, since a key reads nil as go's reads unknown.
 func raceChildReads(reader wholeTreeReader, childReads func(string) bool) func(string) bool {
-	if reader.raceTree == "" {
+	if !reader.racedApart {
 		return childReads
 	}
 	return func(string) bool { return false }
@@ -545,7 +555,9 @@ func (job *integrateJobRun) wholeTreeValue(reader wholeTreeReader, name string, 
 // (wholeTreeKey), so never runs on it.
 func (job *integrateJobRun) wholeTreePath(reader wholeTreeReader, race bool) string {
 	directories := []string{}
-	if reader.startsGo != "" && job.wholeTreeGo != nil {
+	// A reader whose -race run reads apart from the tree finds go as its witness script, among its tools, and never
+	// the real go's bin.
+	if reader.startsGo != "" && job.wholeTreeGo != nil && !reader.racedApart {
 		directories = append(directories, filepath.Join(job.wholeTreeGo.root, "bin"))
 	}
 	for _, tool := range slices.Sorted(maps.Keys(job.wholeTreeTools(reader, race))) {
@@ -568,22 +580,26 @@ func (job *integrateJobRun) wholeTreeTools(reader wholeTreeReader, race bool) ma
 	if reader.startsCc != "" && job.wholeTreeCc != nil {
 		tools[filepath.Join(keyed+wholeTreeCcName, filepath.Base(job.wholeTreeCc.name))] = job.wholeTreeCc.script
 	}
+	if reader.racedApart && reader.startsGo != "" && job.wholeTreeGo != nil {
+		tools[filepath.Join(keyed+wholeTreeGoOutsideName, "go")] = wholeTreeGoOutside(job.tree, job.wholeTreeGo.root)
+	}
 	return tools
 }
 
 // layWholeTreeChildren writes beside reader's keyed binary what its wrapper reads to run its children: its `PATH`
 // (wholeTreePath), each tool script (wholeTreeTools), and for a reader that starts go, the `CGO_ENABLED` its go is held
 // at. Each is set when its reader is due, since a key that needed one and had none keyed no reader.
-func (job *integrateJobRun) layWholeTreeChildren(reader wholeTreeReader, race bool) error {
+func (job *integrateJobRun) layWholeTreeChildren(reader wholeTreeReader, race bool, verdicts string) error {
 	keyed := job.keyedBinaryOf(reader, race)
 	if childPath := job.wholeTreePath(reader, race); childPath != "" {
 		if writeError := os.WriteFile(keyed+wholeTreePathName, []byte(childPath), 0o644); writeError != nil {
 			return writeError
 		}
 	}
-	if store := job.verdictStoreDirectory(); reader.verdictStore != "" && store != "" {
-		if writeError := errors.Join(os.MkdirAll(store, 0o755), os.WriteFile(keyed+wholeTreeVerdictsName,
-			[]byte(store), 0o644)); writeError != nil {
+	if verdicts != "" {
+		// The pending folder is made beside the binary, in the job's binaries folder, which each job makes empty.
+		if writeError := errors.Join(os.MkdirAll(verdicts, 0o755), os.MkdirAll(keyed+wholeTreeVerdictsPendingName,
+			0o755), os.WriteFile(keyed+wholeTreeVerdictsName, []byte(verdicts), 0o644)); writeError != nil {
 			return writeError
 		}
 	}
@@ -736,7 +752,7 @@ func (job *integrateJobRun) proveDueReader(listing *treeListing, each dueWholeTr
 				each.reader.directory, graphError)
 		}
 		allowed.child, allowed.pins, allowed.childReads = job.wholeTreeGo, pins, goChildReads(graph)
-		if each.race && each.reader.raceTree != "" {
+		if each.reader.racedApart {
 			// Its go child reads nothing of the tree (raceChildReads), so its test's own reads there are vouched only as
 			// raceJudges are.
 			allowed.childReads = raceChildReads(each.reader, nil)
@@ -751,8 +767,9 @@ func (job *integrateJobRun) proveDueReader(listing *treeListing, each dueWholeTr
 		}
 		allowed.repository = repository
 	}
-	if each.reader.verdictStore != "" {
-		allowed.verdicts = job.verdictStoreDirectory()
+	if each.verdicts != "" {
+		allowed.verdicts, allowed.verdictsPending, allowed.verdictsBinary = each.verdicts, binary+
+			wholeTreeVerdictsPendingName, each.binary
 		job.sayVerdictCounts(each)
 	}
 	outside := wholeTreeReadsOutside(job.tree, listing, each.reader, allowed, log)
@@ -779,6 +796,7 @@ func (job *integrateJobRun) keepWholeTreePasses() {
 			continue
 		}
 		job.say("whole tree %s%s passed, kept at key %s", each.reader.directory, raceSaid(each.race), each.key[:12])
+		job.keepWholeTreeVerdicts(each)
 	}
 	job.sweepVerdictStore(job.wholeTreeBuiltBinaries, time.Now())
 }

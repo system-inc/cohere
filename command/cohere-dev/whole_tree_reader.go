@@ -90,18 +90,21 @@ type wholeTreeReader struct {
 	// raceJudges are the paths, patterns as judges' are, whose contents its -race run reads, for a reader with raceTree
 	// set; none when that run reads no file of the tree at all.
 	raceJudges []string
+	// racedApart is set on forRace's reader alone, the one its -race run is keyed, run and proven as when raceTree is
+	// set: its go child is then held out of the tree by a witness on its `PATH` (wholeTreeGoOutside), whose script its
+	// key holds, and its key and proof read no go child's reads in the tree (raceChildReads).
+	racedApart bool
 	// verdictStore is why its test keeps per-file verdicts in the job's verdict store (internal/testing/verdict_store),
-	// empty when it keeps none (#8036dsv). Then the wrapper hands it the store's directory as `COHERE_VERDICT_STORE`,
-	// its key holds that it is handed one and never the directory or what it holds, since a verdict replayed from it is
-	// one its test judged under the same binary and content, and a fresh store judges as no store does; and its read
-	// proof vouches that variable's read and every read under the store's directory.
+	// empty when it keeps none (#8036dsv). Then the wrapper hands it its own folder of the store, named by every input
+	// of its key but the tree's files (readerVerdictStore), to read verdicts from, and a pending folder to write them
+	// to, which the job keeps only once its proof has passed (keepWholeTreeVerdicts). Its key holds that it keeps
+	// verdicts and never where or what the store holds, since a verdict replayed from it is one its test judged under
+	// the same key's inputs and the same content, and a fresh store judges as no store does; and its read proof vouches
+	// the two variables' reads and, in the store, only its own folder's files of its own binary (verdictsVouched).
 	verdictStore string
 	// reason is why it reads the whole tree, and for a reader that is not keyed, why it stays in Tests.
 	reason string
 }
-
-// verdictStoreVariable is the variable the wrapper hands a reader's verdict store in, which verdict_store reads.
-const verdictStoreVariable = "COHERE_VERDICT_STORE"
 
 // forRace is the reader its -race run is keyed and proven as: itself, or for a reader with raceTree set, itself
 // judging raceJudges alone and no Go file by its header, so neither its key nor its proof stands on the tree's Go files.
@@ -113,6 +116,7 @@ func (reader wholeTreeReader) forRace() wholeTreeReader {
 	raced.judges = reader.raceJudges
 	raced.judgesGoHeaders = nil
 	raced.statedByName = nil
+	raced.racedApart = true
 	return raced
 }
 
