@@ -46,10 +46,14 @@ import (
 // eemeliYamlDirectory holds the inputs and upstream's recorded answers for them.
 var eemeliYamlDirectory = filepath.Join("testdata", "eemeli_yaml")
 
-// suiteDirectory holds the yaml-test-suite's cases, shared with the other YAML packages.
+// suiteDirectory holds the yaml-test-suite's cases, shared with the other YAML packages: the 69 of its 402 that
+// mutants planted across the three parsers and the printer need (#fje72wc), a catch of each and a second where
+// the size budget leaves room, and M5DY, which the printer's unsettled list names.
 var suiteDirectory = filepath.Join("..", "testdata", "yaml_test_suite")
 
-// corpusDirectory holds the corpus, Prettier's own format fixtures, shared with the other YAML packages.
+// corpusDirectory holds the corpus, Prettier's own format fixtures, shared with the other YAML packages: the 38
+// of its 181 files that mutants planted across the three parsers, the tree loader and the printer need
+// (#fje72wc), a catch of each and a second where the size budget leaves room.
 var corpusDirectory = filepath.Join("..", "testdata", "prettier_tests")
 
 // composeAnswer is one recorded answer: the input it was recorded for, and the tree upstream's serializer
@@ -80,7 +84,9 @@ func readInputs(test *testing.T, paths ...string) ([]recorded.Input, []recorded.
 }
 
 // fixtureInputs is fixture_inputs.json: the hand-written fixtures of the deleted fixtures_test.go, then those
-// written for the gaps a litmus found (#3jkxxs1), then the controls TestOracleCanFail compares against.
+// written for the gaps a litmus found (#3jkxxs1), then the controls TestOracleCanFail compares against: the
+// 96 of 738 that mutants planted across the composer and resolvers need (#fje72wc), a catch of each and a
+// second where the size budget leaves room, and those a comment here names.
 var fixtureInputs = filepath.Join(eemeliYamlDirectory, "fixture_inputs.json")
 
 // readFixtures reads fixture_inputs.json, with entries that match each fixture's answer by its name alone,
@@ -564,7 +570,7 @@ func TestOracleCanFail(test *testing.T) {
 	}
 }
 
-// TestYamlTestSuiteMatchesUpstream compares every case of the yaml-test-suite, every part of the cases against
+// TestYamlTestSuiteMatchesUpstream compares every case suiteDirectory keeps, every part of the cases against
 // the one answers file.
 func TestYamlTestSuiteMatchesUpstream(test *testing.T) {
 	test.Parallel()
@@ -574,7 +580,7 @@ func TestYamlTestSuiteMatchesUpstream(test *testing.T) {
 	test.Logf("%d of %d yaml-test-suite cases match upstream", len(inputs)-failures, len(inputs))
 }
 
-// TestCorpusMatchesUpstream compares every YAML file of the corpus: Prettier's own YAML format fixtures
+// TestCorpusMatchesUpstream compares every YAML file corpusDirectory keeps: Prettier's own YAML format fixtures
 // but the spec examples the yaml-test-suite holds, both halves of the inputs against the one answers file.
 func TestCorpusMatchesUpstream(test *testing.T) {
 	test.Parallel()

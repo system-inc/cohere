@@ -41,14 +41,20 @@ import (
 // eemeliYamlDirectory holds the inputs and upstream's recorded answers for them.
 var eemeliYamlDirectory = filepath.Join("testdata", "eemeli_yaml")
 
-// suiteDirectory holds the yaml-test-suite's cases, shared with the other YAML packages.
+// suiteDirectory holds the yaml-test-suite's cases, shared with the other YAML packages: the 69 of its 402 that
+// mutants planted across the three parsers and the printer need (#fje72wc), a catch of each and a second where
+// the size budget leaves room, and M5DY, which the printer's unsettled list names.
 var suiteDirectory = filepath.Join("..", "testdata", "yaml_test_suite")
 
-// corpusDirectory holds the corpus, Prettier's own format fixtures, shared with the other YAML packages.
+// corpusDirectory holds the corpus, Prettier's own format fixtures, shared with the other YAML packages: the 38
+// of its 181 files that mutants planted across the three parsers, the tree loader and the printer need
+// (#fje72wc), a catch of each and a second where the size budget leaves room.
 var corpusDirectory = filepath.Join("..", "testdata", "prettier_tests")
 
 // fixtureInputs is fixture_inputs.json: the hand-written fixtures of the deleted fixtures_test.go, then those
-// written for the gaps a litmus found (#3jkxxs1), then the controls TestOracleCanFail compares against.
+// written for the gaps a litmus found (#3jkxxs1), then the controls TestOracleCanFail compares against: the
+// 70 of 586 that mutants planted across the lexer and parser need (#fje72wc), a catch of each and a second
+// where the size budget leaves room, and those a comment here names.
 var fixtureInputs = filepath.Join(eemeliYamlDirectory, "fixture_inputs.json")
 
 // oracleInput is one parse: the whole text at once when Chunk is 0, else Chunk code units at a time.
@@ -438,11 +444,11 @@ func TestTokensMatchUpstream(test *testing.T) {
 // single fixture caught it), and 57, on which a lexer that keeps a stale line end through setNext never
 // ends. 587 was written for the one lexer mutant no fixture reached (#3jkxxs1): a block scalar that opens on
 // an empty CRLF line, so a chunk of 1 ends on its \r while the lexer still counts the indentation, where the
-// lexer has to wait for the next chunk to know whether a \n follows.
+// lexer has to wait for the next chunk to know whether a \n follows. Mutants planted again (#fje72wc), six of them
+// in the incomplete-input paths, found every mutant 224 and 527 catch caught by two others too, so they left.
 var chunkedFixtures = []string{
-	"13", "56", "57", "72", "73", "96", "175", "224", "238", "239",
-	"243", "319", "355", "395", "523", "527", "578", "580", "584", "586",
-	"587",
+	"13", "56", "57", "72", "73", "96", "175", "238", "239", "243",
+	"319", "355", "395", "523", "578", "580", "584", "586", "587",
 }
 
 // TestChunkedTokensMatchUpstream feeds the chunkedFixtures in chunks of 1 and 5 code units, which splits
@@ -456,15 +462,19 @@ func TestChunkedTokensMatchUpstream(test *testing.T) {
 
 // generatedCount is how many inputs of generatedInputs' sequence TestGeneratedTokensMatchUpstream compares
 // from the start. It compared 500 until mutants planted in this package (#1mcvp3r) found every catch of the
-// 500 within the first 82 but for five, kept in generatedKeptInputs; 130 leave a margin over 82.
-const generatedCount = 130
+// 500 within the first 82 but for five, kept in generatedKeptInputs, and 130 until mutants planted again
+// (#fje72wc) found every catch within the first 22 but for 46, 50, 85, 120 and 126. 96 is as many as the
+// answers hold within 50 KB, which leaves 120 and 126 to keep by number.
+const generatedCount = 96
 
 // generatedKeptInputs are the inputs past generatedCount the test compares as well, by their number in the
 // sequence: the first of the 500 to catch a flow sequence item made a value despite its : (167), a line
 // counter that skips a block scalar's later lines (195), a plain scalar's continuation read one unit late,
 // past a comment after it (269), a block scalar given indent 0 rather than its parent's (341), and an
-// anchor or tag at a sequence's own indent taken into its item (454).
-var generatedKeptInputs = []int{167, 195, 269, 341, 454}
+// anchor or tag at a sequence's own indent taken into its item (454); and the only ones to catch a block
+// scalar's indentation indicator read one too many (120) and a byte order mark at a line's start not taken
+// for one (126), as the mutants planted again found (#fje72wc).
+var generatedKeptInputs = []int{120, 126, 167, 195, 269, 341, 454}
 
 // generatedInputs draws inputs from an alphabet weighted toward the characters the lexer branches on, from a
 // fixed seed so every run compares the inputs upstream answered: the first count of the sequence, then the
@@ -533,7 +543,7 @@ func TestOracleCanFail(test *testing.T) {
 	}
 }
 
-// TestYamlTestSuiteMatchesUpstream compares every case of the yaml-test-suite, whole, every part of the cases
+// TestYamlTestSuiteMatchesUpstream compares every case suiteDirectory keeps, whole, every part of the cases
 // against the one answers file. It compared each in chunks of 3 too, until mutants planted in the lexer
 // (#1mcvp3r) found the chunked fixtures catching every one of those parses caught.
 func TestYamlTestSuiteMatchesUpstream(test *testing.T) {
@@ -544,7 +554,7 @@ func TestYamlTestSuiteMatchesUpstream(test *testing.T) {
 	test.Logf("%d of %d yaml-test-suite cases match upstream", len(parses)-failures, len(parses))
 }
 
-// TestCorpusMatchesUpstream compares every YAML file of the corpus, whole: Prettier's own YAML format
+// TestCorpusMatchesUpstream compares every YAML file corpusDirectory keeps, whole: Prettier's own YAML format
 // fixtures but the spec examples the yaml-test-suite holds, both halves of the inputs against the one answers
 // file.
 func TestCorpusMatchesUpstream(test *testing.T) {

@@ -36,7 +36,8 @@ import (
 // yamlUnistParserDirectory holds the loader's inputs and yaml-unist-parser's recorded trees for them.
 var yamlUnistParserDirectory = filepath.Join("testdata", "yaml_unist_parser")
 
-// corpusDirectory holds the corpus, Prettier's own format fixtures, shared with the parser packages.
+// corpusDirectory holds the corpus, Prettier's own format fixtures, shared with the parser packages: the 38 of
+// its 181 files that mutants planted across the parsers, the tree loader and the printer need (#fje72wc).
 var corpusDirectory = filepath.Join("testdata", "prettier_tests")
 
 // loaderAnswer is one recorded tree: the input's name, its text or, for a vendored input, the text's

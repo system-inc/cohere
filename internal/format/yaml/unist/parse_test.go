@@ -112,7 +112,7 @@ func TestOracleCanFail(test *testing.T) {
 	}
 }
 
-// TestYamlTestSuiteParseMatchesUpstream compares every input of the yaml-test-suite, and each case's
+// TestYamlTestSuiteParseMatchesUpstream compares every input suiteDirectory keeps, and each case's
 // canonical dump, every part of them against the one answers file.
 func TestYamlTestSuiteParseMatchesUpstream(test *testing.T) {
 	test.Parallel()
@@ -288,7 +288,9 @@ func TestComparisonSeesEveryField(test *testing.T) {
 	}
 }
 
-// corpusDirectory holds the corpus, Prettier's own format fixtures, shared with the other YAML packages.
+// corpusDirectory holds the corpus, Prettier's own format fixtures, shared with the other YAML packages: the 38
+// of its 181 files that mutants planted across the three parsers, the tree loader and the printer need
+// (#fje72wc), a catch of each and a second where the size budget leaves room.
 var corpusDirectory = filepath.Join("..", "testdata", "prettier_tests")
 
 // frontMatterValues are the corpus's front matter values as inputs: each markdown file's YAML front matter
@@ -312,7 +314,7 @@ func frontMatterValues(test *testing.T) ([]recorded.Input, []recorded.Entry) {
 	return values, entries
 }
 
-// TestCorpusParseMatchesUpstream compares every YAML file of the corpus, Prettier's own YAML format
+// TestCorpusParseMatchesUpstream compares every YAML file corpusDirectory keeps, Prettier's own YAML format
 // fixtures but the spec examples the yaml-test-suite holds, both halves against the one answers file, and
 // the YAML front matter value of every markdown fixture of Prettier's that has one.
 func TestCorpusParseMatchesUpstream(test *testing.T) {
