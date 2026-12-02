@@ -14,32 +14,61 @@ import (
 // to move Lookup's answers.
 var updateLookupAnswers = flag.Bool("update", false, "write the recorded Lookup answers")
 
-// lookupAnswersGolden is the recorded answers: for every root of the corpus, each answer its candidates give and the
-// shapes that give it.
+// lookupAnswersGolden is the recorded answers: every root of the corpus and, under each probed one, each answer its
+// probes give and the shapes that give it.
 var lookupAnswersGolden = filepath.Join("testdata", "lookup_answers.txt")
 
-// lookupValueShapes are the value shapes each root is probed with (#xdaqqdd): bare, a number, a fraction, `px`,
-// `full`, an arbitrary length, a variable, `auto`, a size keyword and a typed arbitrary. Shapes rather than roots,
-// so a root the tables gain or lose moves the corpus with it.
-var lookupValueShapes = []string{"", "-4", "-1/2", "-px", "-full", "-[3px]", "-(--x)", "-auto", "-sm", "-[color:red]"}
-
-// lookupModifierShapes are the modifiers each shape is probed under: none, a bare number, an arbitrary one, and a
-// keyword.
-var lookupModifierShapes = []string{"", "/50", "/[2]", "/none"}
+// lookupProbes are the candidates the record answers, each root's shapes, the class being the root and the shape
+// (#fje72wc). Every root of the corpus is held by name besides, so a deleted row that takes its root out of the tables
+// goes red as a root that left, which is 240 of the 258 single-row deletions of baseDescriptors and both registration
+// tables. These hold the rest: each is a candidate whose answer moves under the change named beside it.
+//
+// Cut from the whole corpus, 40 shapes on each of 328 roots, 13,120 candidates in an 88 KB record, by planting the
+// same mutants against both; this record is 4 KB.
+var lookupProbes = map[string][]string{
+	// A negative registration reads as its root's with the sign stripped before the table is asked.
+	"-col": {"-4"},
+	// A bare value matching no key and inferring nothing reads the root's `@none` reading, not its axis fallback.
+	"-scale": {"-4"},
+	// accent's descriptor row, which its registration leaves this candidate to.
+	"accent": {"-4"},
+	// A root written alone whose axis has no empty reading declines rather than reading its fallback.
+	"bg": {""},
+	// block's descriptor row; and the parser yields the static reading first and offers the exact root.
+	"block": {""},
+	// caret's descriptor row.
+	"caret": {"-4"},
+	// divide's descriptor row.
+	"divide": {"-4"},
+	// Inference against the type list, after the theme; the variable shorthand rewritten as `var()`, which infers as
+	// nothing; and a type hint trusted over inference, which reads `red` as a family name.
+	"font": {"-4", "-sm", "-(--x)", "-[color:red]"},
+	// inline's descriptor row.
+	"inline": {""},
+	// max-w-screen's descriptor row, and its registration's.
+	"max-w-screen": {"", "-sm"},
+	// A per-declaration `@utility` root declines, leaving it to the evaluator.
+	"pane": {"-4"},
+	// placeholder's descriptor row.
+	"placeholder": {"-4"},
+	// scrollbar-thumb's descriptor row.
+	"scrollbar-thumb": {"-4"},
+	// scrollbar-track's descriptor row.
+	"scrollbar-track": {"-4"},
+	// A theme key before inference; and `/none`, the themed modifier axis rather than an alpha.
+	"text": {"-sm", "-4/none"},
+	// A second modifier refuses the class.
+	"w": {"-1/2/50"},
+}
 
 // lookupBareShape is how the record writes the shape of the root alone, which has no text of its own.
 const lookupBareShape = "(bare)"
 
-// lookupImpliedAnswer is the answer of a candidate the record does not write: one reading, on the root itself, that
-// Lookup declines. 6,443 of the corpus's 13,120 answers read so, and leaving them out keeps the record lossless
-// because the test holds every unwritten candidate to exactly this answer.
-const lookupImpliedAnswer = "declined"
-
 // lookupRecordHeader opens the record, so a reader of the file alone knows how to read it.
-const lookupRecordHeader = `// Lookup's answers over the corpus of TestLookupAnswersStayAsRecorded, on the public theme. Written with -update.
-// A root, then each answer its candidates give and the shapes that give it, the root's class being the root and the
-// shape. A reading on the root itself is written as Lookup's answer alone, any other as its kind, root and answer.
-// A candidate not written reads "declined": one reading, on the root itself, which Lookup declines.
+const lookupRecordHeader = `// Lookup's answers to the probes of TestLookupAnswersStayAsRecorded, on the public theme. Written with -update.
+// Every root the tables and registrations know, and under a probed root each answer its probes give and the shapes
+// that give it, the class being the root and the shape. A reading on the root itself is written as Lookup's answer
+// alone, any other as its kind, root and answer.
 `
 
 // lookupRoots is every root the tables and registrations know, sorted: frameworkFunctionalRoots, which is
@@ -60,17 +89,6 @@ func lookupRoots(table *Table) []string {
 	}
 	slices.Sort(sorted)
 	return sorted
-}
-
-// lookupShapes is every shape of the corpus, each value shape under each modifier, in that order.
-func lookupShapes() []string {
-	shapes := make([]string, 0, len(lookupValueShapes)*len(lookupModifierShapes))
-	for _, valueShape := range lookupValueShapes {
-		for _, modifierShape := range lookupModifierShapes {
-			shapes = append(shapes, valueShape+modifierShape)
-		}
-	}
-	return shapes
 }
 
 // lookupShapeLabel is how the record writes a shape.
@@ -104,15 +122,15 @@ func lookupAnswer(table *Table, system *LoadedDesignSystem, root string, classNa
 	return strings.Join(answers, "; ")
 }
 
-// lookupRootAnswers is every root's answers, each keyed by shape.
+// lookupRootAnswers is every root's answers, each keyed by shape. A root with no probe has an empty map.
 type lookupRootAnswers map[string]map[string]string
 
-// computeLookupAnswers is the answer of every candidate of the corpus today.
+// computeLookupAnswers is the answer of every probe of the corpus's roots today.
 func computeLookupAnswers(table *Table, system *LoadedDesignSystem, roots []string) lookupRootAnswers {
 	answers := make(lookupRootAnswers, len(roots))
 	for _, root := range roots {
 		answers[root] = map[string]string{}
-		for _, shape := range lookupShapes() {
+		for _, shape := range lookupProbes[root] {
 			answers[root][shape] = lookupAnswer(table, system, root, root+shape)
 		}
 	}
@@ -120,8 +138,7 @@ func computeLookupAnswers(table *Table, system *LoadedDesignSystem, roots []stri
 }
 
 // renderLookupAnswers is the record of the answers: the header, then for each root in order its line and, indented,
-// each answer other than the implied one with the shapes that give it, the answers in the order their first shape
-// comes in the corpus.
+// each answer of its probes with the shapes that give it, the answers in the order their first shape is probed.
 func renderLookupAnswers(roots []string, answers lookupRootAnswers) string {
 	var record strings.Builder
 	record.WriteString(lookupRecordHeader)
@@ -129,11 +146,8 @@ func renderLookupAnswers(roots []string, answers lookupRootAnswers) string {
 		record.WriteString(root + "\n")
 		var order []string
 		shapesByAnswer := map[string][]string{}
-		for _, shape := range lookupShapes() {
+		for _, shape := range lookupProbes[root] {
 			answer := answers[root][shape]
-			if answer == lookupImpliedAnswer {
-				continue
-			}
 			if _, seen := shapesByAnswer[answer]; !seen {
 				order = append(order, answer)
 			}
@@ -146,14 +160,9 @@ func renderLookupAnswers(roots []string, answers lookupRootAnswers) string {
 	return record.String()
 }
 
-// parseLookupAnswers reads a record back into its roots, in order, and every root's answers, each candidate it does
-// not write given the implied answer. A line it cannot place is an error rather than skipped, so a record edited by
-// hand can't read as holding fewer answers than it does.
+// parseLookupAnswers reads a record back into its roots, in order, and every root's answers. A line it cannot place
+// is an error rather than skipped, so a record edited by hand can't read as holding fewer answers than it does.
 func parseLookupAnswers(text string) ([]string, lookupRootAnswers, error) {
-	labels := map[string]string{}
-	for _, shape := range lookupShapes() {
-		labels[lookupShapeLabel(shape)] = shape
-	}
 	var roots []string
 	answers := lookupRootAnswers{}
 	for number, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
@@ -166,9 +175,6 @@ func parseLookupAnswers(text string) ([]string, lookupRootAnswers, error) {
 			}
 			roots = append(roots, line)
 			answers[line] = map[string]string{}
-			for _, shape := range lookupShapes() {
-				answers[line][shape] = lookupImpliedAnswer
-			}
 			continue
 		}
 		answer, shapeList, cut := strings.Cut(strings.TrimPrefix(line, "\t"), "\t")
@@ -177,9 +183,12 @@ func parseLookupAnswers(text string) ([]string, lookupRootAnswers, error) {
 		}
 		root := roots[len(roots)-1]
 		for label := range strings.SplitSeq(shapeList, " ") {
-			shape, known := labels[label]
-			if !known {
-				return nil, nil, fmt.Errorf("line %d: %q is not a shape of the corpus", number+1, label)
+			shape := label
+			if label == lookupBareShape {
+				shape = ""
+			}
+			if _, seen := answers[root][shape]; seen {
+				return nil, nil, fmt.Errorf("line %d: %s%s is answered twice", number+1, root, shape)
 			}
 			answers[root][shape] = answer
 		}
@@ -187,20 +196,47 @@ func parseLookupAnswers(text string) ([]string, lookupRootAnswers, error) {
 	return roots, answers, nil
 }
 
-// lookupMovedRootsShown is how many moved roots a red prints every moved candidate of, so a change that moves the
-// whole corpus still prints a message a person reads.
+// lookupMovedRootsShown is how many moved roots a red prints every moved candidate of, so a change that moves every
+// probe still prints a message a person reads.
 const lookupMovedRootsShown = 20
 
-// Lookup's answers over the corpus stay as the record holds them on the public theme (#xdaqqdd). Deleting the
-// `block` and `inline` rows from baseDescriptors once moved 60 answers and only a test reading the table directly went
-// red, so this holds the answers rather than the rows: a deleted row, a changed routing or a moved reading goes red
-// here printing, for each root whose answers moved, every candidate that moved with its recorded answer beside
-// today's, and is written again on purpose with -update.
+// lookupMovedCandidates is each candidate of root whose recorded answer is not today's, recorded beside today, in
+// the order the probes list them and then the recorded shapes no longer probed.
+func lookupMovedCandidates(root string, recorded map[string]string, today map[string]string) []string {
+	shapes := slices.Clone(lookupProbes[root])
+	var dropped []string
+	for shape := range recorded {
+		if !slices.Contains(shapes, shape) {
+			dropped = append(dropped, shape)
+		}
+	}
+	slices.Sort(dropped)
+	shapes = append(shapes, dropped...)
+	moved := []string{}
+	for _, shape := range shapes {
+		recordedAnswer, isRecorded := recorded[shape]
+		if !isRecorded {
+			recordedAnswer = "(not recorded)"
+		}
+		todayAnswer, isProbed := today[shape]
+		if !isProbed {
+			todayAnswer = "(not probed)"
+		}
+		if recordedAnswer != todayAnswer {
+			moved = append(moved, fmt.Sprintf("\t%s\trecorded %s\ttoday %s", root+shape, recordedAnswer, todayAnswer))
+		}
+	}
+	return moved
+}
+
+// Lookup's answers to its probes stay as the record holds them on the public theme (#xdaqqdd). Deleting the `block`
+// and `inline` rows from baseDescriptors once moved 60 answers and only a test reading the table directly went red,
+// so this holds the answers rather than the rows: a deleted row, a changed routing or a moved reading goes red here
+// printing, for each root whose answers moved, every candidate that moved with its recorded answer beside today's,
+// and naming the roots that joined or left the tables. It is written again on purpose with -update.
 //
 // It is a change detector of Go's own answers, not an oracle of Tailwind's: the readings oracle holds Lookup to
-// Tailwind. The record holds every one of the 13,120 answers, readably, in 88 KB rather than the 662 KB of a line
-// per candidate: a candidate whose answer is the implied one is not written, and the candidates of a root sharing an
-// answer are written once under it.
+// Tailwind. What it holds that the oracle cannot is every root the tables know, and answers Tailwind gives none for.
 func TestLookupAnswersStayAsRecorded(test *testing.T) {
 	test.Parallel()
 	system := publicThemeSystem(test)
@@ -209,22 +245,33 @@ func TestLookupAnswersStayAsRecorded(test *testing.T) {
 	roots := lookupRoots(table)
 	answers := computeLookupAnswers(table, system, roots)
 	record := renderLookupAnswers(roots, answers)
-	candidates := len(roots) * len(lookupShapes())
+	probes := 0
+	for _, root := range roots {
+		probes += len(answers[root])
+	}
 
 	if *updateLookupAnswers {
 		if writeError := os.WriteFile(lookupAnswersGolden, []byte(record), 0o644); writeError != nil {
 			test.Fatal(writeError)
 		}
-		test.Logf("wrote %d roots' %d answers to %s", len(roots), candidates, lookupAnswersGolden)
+		test.Logf("wrote %d roots and %d probes' answers to %s", len(roots), probes, lookupAnswersGolden)
 		return
 	}
+
+	unknown := []string{}
+	for root := range lookupProbes {
+		if _, isRoot := answers[root]; !isRoot {
+			unknown = append(unknown, root)
+		}
+	}
+	slices.Sort(unknown)
 
 	recordedText, readError := os.ReadFile(lookupAnswersGolden)
 	if readError != nil {
 		test.Fatalf("reading the recorded answers: %v (write them with -update)", readError)
 	}
-	if string(recordedText) == record {
-		test.Logf("%d roots' %d answers read as recorded", len(roots), candidates)
+	if string(recordedText) == record && len(unknown) == 0 {
+		test.Logf("%d roots and %d probes' answers read as recorded", len(roots), probes)
 		return
 	}
 	recordedRoots, recorded, parseError := parseLookupAnswers(string(recordedText))
@@ -239,20 +286,13 @@ func TestLookupAnswersStayAsRecorded(test *testing.T) {
 		if !isRecorded {
 			continue
 		}
-		moved := []string{}
-		for _, shape := range lookupShapes() {
-			if recordedAnswers[shape] != answers[root][shape] {
-				moved = append(moved, fmt.Sprintf("\t%s\trecorded %s\ttoday %s",
-					root+shape, recordedAnswers[shape], answers[root][shape]))
-			}
-		}
+		moved := lookupMovedCandidates(root, recordedAnswers, answers[root])
 		if len(moved) == 0 {
 			continue
 		}
 		movedRoots++
 		if movedRoots <= lookupMovedRootsShown {
-			message = append(message, fmt.Sprintf("%s: %d of %d candidates moved", root, len(moved),
-				len(lookupShapes())))
+			message = append(message, fmt.Sprintf("%s: %d candidates moved", root, len(moved)))
 			message = append(message, moved...)
 		}
 	}
@@ -276,6 +316,9 @@ func TestLookupAnswersStayAsRecorded(test *testing.T) {
 	}
 	if len(left) > 0 {
 		message = append(message, "roots recorded that left the corpus: "+strings.Join(left, ", "))
+	}
+	if len(unknown) > 0 {
+		message = append(message, "probed roots the corpus does not hold: "+strings.Join(unknown, ", "))
 	}
 	if len(message) == 0 {
 		test.Fatalf("every candidate reads as recorded but %s differs in its order or spacing; write it again "+
