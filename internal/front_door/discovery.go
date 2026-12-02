@@ -178,8 +178,9 @@ type discovery struct {
 	Folders        []folderFinding
 	FolderSeverity settings.Severity
 
-	// NamedPaths are the paths a run that named them hands each project's run, absolute, by the project's label: the
-	// ones that project owns (named_owners.go). Nil for a run that discovers, whose projects' runs name none.
+	// NamedPaths are the paths a run that named them hands each project's run, absolute, by the label that run goes
+	// by (runLabels): the ones that project owns (named_owners.go). Nil for a run that discovers, whose projects' runs
+	// name none.
 	NamedPaths map[string][]string
 	// UncheckedNamedPaths is how many of those paths are in no program here, so no type check or lint reads them, and
 	// NoNamedPathChecked is whether that is every one, the run's only project being the root's format project. The

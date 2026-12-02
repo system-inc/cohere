@@ -68,12 +68,19 @@ func discoveryApplies(given map[string]bool, arguments []string) bool {
 // discovery finds there, nested ones included, as `cd` there and `cohere` would, where it once read the directory as
 // TypeScript's alone and checked nothing else, in silence. A child run, which names the child, is one project as
 // ever: it never discovers, so a project's run never starts runs of its own.
+//
+// So does a Go or Swift project's root given a language choice naming a kind of file a format walk checks, `--formats
+// json` say: that root's JSON and Markdown are its format project's alone, which only discovery adds, so the run once
+// refused, naming the root's language as not chosen, and told the person to run from the root they had named
+// (#39znbsr). Discovering, it checks what was named wherever it lives there, as `cd` there and `cohere --formats json`
+// would. With no choice the narrowed run adds that format project itself (formatsWholeLocatedRoot).
 func namedDirectoryHoldsSeveral(
 	invocation *cohereInvocation,
 	given map[string]bool,
 	arguments []string,
 	location projectLocation,
 	locateError error,
+	choice languageChoice,
 ) bool {
 	if !given["directory"] ||
 		len(arguments) > 0 ||
@@ -84,7 +91,8 @@ func namedDirectoryHoldsSeveral(
 	if slices.ContainsFunc(narrowingFlags, func(name string) bool { return given[name] }) {
 		return false
 	}
-	return len(kindsAt(location.Root)) > 1
+	return len(kindsAt(location.Root)) > 1 ||
+		choice != nil && choice.formats() && location.Kind != projectKindTypeScriptProgram
 }
 
 // checkDiscoveredProjects discovers the projects under the root and, when there is more than the one the
@@ -640,7 +648,7 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 			projectArguments = append(slices.Clone(projectArguments), "--no-cache")
 		}
 		// Last, since parsing stops at the first path, so every flag must come before them.
-		if paths := found.NamedPaths[label]; len(paths) > 0 {
+		if paths := found.NamedPaths[labels[index]]; len(paths) > 0 {
 			projectArguments = append(slices.Clone(projectArguments), paths...)
 		}
 		openPath := ""
