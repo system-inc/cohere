@@ -81,8 +81,43 @@ type wholeTreeReader struct {
 	// `ls-tree` or `log` answer from objects and refs no part of the key holds, and a reader that starts git and
 	// allows none gets no key.
 	gitArguments [][]string
+	// raceTree is why its -race run reads no file of the tree but raceJudges, empty when its -race run reads as its
+	// plain one does (#8036dsv). Then that run is keyed by forRace's reader: its contents part holds raceJudges alone
+	// and no Go file by its header, and its go child is held to read nothing of the tree, so a header edit anywhere
+	// leaves the -race key, and the read proof refuses any other read of the tree that run makes. The reason says what
+	// holds the test to it, since the go child's reads are the one part no log shows.
+	raceTree string
+	// raceJudges are the paths, patterns as judges' are, whose contents its -race run reads, for a reader with raceTree
+	// set; none when that run reads no file of the tree at all.
+	raceJudges []string
+	// racedApart is set on forRace's reader alone, the one its -race run is keyed, run and proven as when raceTree is
+	// set: its go child is then held out of the tree by a witness on its `PATH` (wholeTreeGoOutside), whose script its
+	// key holds, and its key and proof read no go child's reads in the tree (raceChildReads).
+	racedApart bool
+	// verdictStore is why its test keeps per-file verdicts in the job's verdict store (internal/testing/verdict_store),
+	// empty when it keeps none (#8036dsv). Then the wrapper hands it its own folder of the store, named by every input
+	// of its key but the tree's files (readerVerdictStore), to read verdicts from, and a pending folder to write them
+	// to, which the job keeps only once its proof has passed (keepWholeTreeVerdicts). Its key holds that it keeps
+	// verdicts and never where or what the store holds, since a verdict replayed from it is one its test judged under
+	// the same key's inputs and the same content, and a fresh store judges as no store does; and its read proof vouches
+	// the two variables' reads and, in the store, only its own folder's files of its own binary (verdictsVouched).
+	verdictStore string
 	// reason is why it reads the whole tree, and for a reader that is not keyed, why it stays in Tests.
 	reason string
+}
+
+// forRace is the reader its -race run is keyed and proven as: itself, or for a reader with raceTree set, itself judging
+// raceJudges alone and no Go file by its header, so neither its key nor its proof stands on the tree's Go files.
+func (reader wholeTreeReader) forRace() wholeTreeReader {
+	if reader.raceTree == "" {
+		return reader
+	}
+	raced := reader
+	raced.judges = reader.raceJudges
+	raced.judgesGoHeaders = nil
+	raced.statedByName = nil
+	raced.racedApart = true
+	return raced
 }
 
 // wholeTreeReaders is every test package that walks cohere's tree from its root, which the integrate job holds to the
@@ -145,6 +180,9 @@ var wholeTreeReaders = []wholeTreeReader{
 		gitArguments: [][]string{{"ls-files", "--stage", "-z"}},
 		readsRepository: "project's census reads the tree as a run does, through internal/gitignore, which reads the " +
 			"`.git` marker, the index's tracked paths, the config's object format and info/exclude",
+		verdictStore: "its header differential and its two lister tests keep verdicts per file in the store, " +
+			"declared here a change before they read it, since a run is judged by main's cohere-dev, so the change " +
+			"that makes them read it passes a judge that hands them the store (#8036dsv)",
 		reason: "the in-process lister and the census over cohere's own workspace, as a run reads them: every " +
 			"directory's entries by name and type, the header of every file go/build reads one of, the module " +
 			"files, the root's settings file and every ignore file, the census's walk, and the TypeScript submodule " +
