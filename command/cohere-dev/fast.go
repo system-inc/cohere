@@ -114,7 +114,7 @@ func fastTest(root string, base []string, arguments []string, limit *bound) int 
 		root,
 		append(slices.Clone(base), fastTierVariable+"=1"),
 		"go",
-		append(append([]string{"test"}, arguments...), selected...),
+		fastTierArguments(arguments, selected),
 	)
 
 	fmt.Fprintln(streams.Errors, "cohere-dev: the fast tier left these to the integrate job:")
@@ -208,4 +208,20 @@ func oneMinuteLoad(run machineRunner) string {
 		return fields[0]
 	}
 	return ""
+}
+
+// fastTierArguments is the go command the fast tier runs: go test with arguments, then the packages selected, each
+// package given the gate's own bound (sharedBoxTestTimeout) unless arguments name a timeout. go test's default of 10
+// minutes a package ended internal/go_language at 600 s on Kirk's Mac at a load of 160, in a fresh worktree whose test
+// cache held nothing, so `cohere-dev submit` refused a head no package of which it had changed (Dec 2), as the same
+// bound once failed a landing on Sun2 (#er5mbvc).
+func fastTierArguments(arguments []string, selected []string) []string {
+	timeout := []string{"-timeout", sharedBoxTestTimeout}
+	for _, argument := range arguments {
+		if argument == "-timeout" || argument == "--timeout" || strings.HasPrefix(argument, "-timeout=") ||
+			strings.HasPrefix(argument, "--timeout=") {
+			timeout = nil
+		}
+	}
+	return slices.Concat([]string{"test"}, timeout, arguments, selected)
 }
