@@ -32,9 +32,11 @@ import (
 //     gitlink's commit among them, which holds all its submodule holds; and for a reader that starts go every path its
 //     go child reads (goChildReads) and every gitlink's commit, since its go child reads a submodule's modules
 //     through go.work, each by construction. A Go file the reader judges by its header (judgesGoHeaders), none under
-//     a `testdata` segment, is held by the sha256 of its header span (build.HeaderSpan), read at root, instead of its
-//     object, so an edit past the span leaves it, and the span's rule by its version (build.HeaderSpanVersion) in an
-//     input of its own.
+//     a `testdata` segment, is held by the sha256 of its header span's keyed bytes (build.HeaderKeyed), read at root,
+//     instead of its object: the span less the comments and spaces skipped after the last import, with the byte that
+//     ends the span and the error of the header's parse, the one thing go/build takes from that run (#24pasb6). So an
+//     edit past the span, or to a comment below the imports, leaves it, and the rule by its version
+//     (build.HeaderSpanVersion) is in an input of its own.
 //   - environment: each variable the reader declares, by the value its test will read, from value.
 //   - go: for a reader that starts go, that go's root, its `go env -json` settings and its `GO` and `CGO_` variables,
 //     each with what the pool's load moves taken out (wholeTreeGo), from child.
@@ -107,8 +109,7 @@ func wholeTreeKey(
 		if readError != nil {
 			return "", nil, fmt.Errorf("reading the header of %s: %w", entryPath, readError)
 		}
-		end, _ := build.HeaderSpan(source)
-		header := sha256.Sum256(source[:end])
+		header := sha256.Sum256(build.HeaderKeyed(source))
 		fmt.Fprintf(contents, "header %s %s\x00", hex.EncodeToString(header[:]), entryPath)
 		headersMatched[headerPattern] = true
 		headers++
