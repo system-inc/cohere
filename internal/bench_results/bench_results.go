@@ -86,19 +86,19 @@ type Record struct {
 	Edit string `json:"edit,omitempty"`
 	// ProjectKind is the kind of the one project every run checked alone, as `cohere --directory` with
 	// `COHERE_PROJECT_KIND` set checks it, and is absent for a run of the project's whole root. A number for
-	// one project is not a number for the root, so its file is named apart (FileName) and Guard never compares
-	// it with a whole-root one.
+	// one project is not a number for the root, so its file is named apart (FileName), and the two are never
+	// compared.
 	ProjectKind ProjectKind `json:"projectKind,omitempty"`
 	// GoEnvironment is the Go runtime's settings in the benchmark's environment, which every run inherited.
 	// It is absent from a record written before the benchmark kept them.
 	GoEnvironment *GoEnvironment `json:"goEnvironment,omitempty"`
 	// NoFix is whether the Cold and Idle runs checked without fixing, `cohere --no-fix --no-cache`, as a run narrowed
 	// to cohere-go does: #pff7xhr's bar is a checking run's seconds, and a fixing run formats first (#jp0cqkk).
-	// Absent, they fixed, as every record before it did, so Guard never compares a fixing number with a checking one.
+	// Absent, they fixed, as every record before it did, and a fixing number is never compared with a checking one.
 	NoFix bool `json:"noFix,omitempty"`
 	// EveryBuild is whether the runs checked every build the Go files name, as a plain run does (#qqyq61s), rather
 	// than the host's build alone, `--host-build-only`, which every record before it measured. The two measure
-	// different work, so Guard never compares one with the other (#ccqee0e).
+	// different work, and are never compared (#ccqee0e).
 	EveryBuild bool `json:"everyBuild,omitempty"`
 	// Builds are the builds the Cold and Idle runs' Go project checked, as its summary names them, the host's first,
 	// the same in every one of those runs. Absent when they name none: no Go project, or a record written before the

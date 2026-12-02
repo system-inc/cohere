@@ -657,7 +657,7 @@ func fixtureOwn(fixture isolationFixture, roots []*packages.Package) []*packages
 
 // unitIsolationVariable names the environment variable that widens the isolation past the test's own fixture: set to
 // fixtures, it isolates every rule's, about 140 s on three threads (#h350vqr), seven times what the module's tests can
-// give it, so the nightly guard runs it; set to rules, it isolates the fixtures of the rule directories
+// give it, so it runs only when asked; set to rules, it isolates the fixtures of the rule directories
 // unitIsolationRulesVariable names, which cohere-dev integrate-job sets to the rule directories a merge touches.
 const unitIsolationVariable = "COHERE_UNIT_ISOLATION"
 
@@ -1027,7 +1027,7 @@ func runPinnedFromStore(test *testing.T, handed bool) pinnedRun {
 	return pinnedRun{whole: inUnits(wholeRun.findings[whole.Roots[0]]), variant: inUnits(variantRun.findings[variant])}
 }
 
-// treeSampleSize is how many of cohere's own packages the nightly sampled pass isolates, when
+// treeSampleSize is how many of cohere's own packages the sampled pass isolates, when
 // COHERE_UNIT_ISOLATION_SAMPLE does not say.
 const treeSampleSize = 8
 
@@ -1067,9 +1067,9 @@ func treePackageDirectories(test *testing.T, root string) []string {
 	return directories
 }
 
-// The sampled pass over cohere's own tree, for the nightly guard (#h350vqr): with COHERE_UNIT_ISOLATION=tree, a sample
+// The sampled pass over cohere's own tree (#h350vqr), run only when asked: with COHERE_UNIT_ISOLATION=tree, a sample
 // of cohere's packages, COHERE_UNIT_ISOLATION_SAMPLE of them or treeSampleSize, chosen by the seed
-// COHERE_UNIT_ISOLATION_SEED names, is isolated as the fixtures are, each package under that one seed, so a night's
+// COHERE_UNIT_ISOLATION_SEED names, is isolated as the fixtures are, each package under that one seed, so a run's
 // failure is reproduced by running the test again with the seed it logs. The fixtures' test runs in the module's tests;
 // this one only when asked, since each package loads its dependencies from source twice.
 func TestASampleOfCoheresTreeFindsTheSameInTheUnitsAVariantKeeps(test *testing.T) {
@@ -1118,7 +1118,7 @@ func TestASampleOfCoheresTreeFindsTheSameInTheUnitsAVariantKeeps(test *testing.T
 		coverage.findingsKept, coverage.skipped)
 }
 
-// The isolation reads its fixtures from COHERE_UNIT_ISOLATION as cohere-dev integrate-job and the nightly guard set it:
+// The isolation reads its fixtures from COHERE_UNIT_ISOLATION as cohere-dev integrate-job and a run by hand set it:
 // the test's own alone when unset, every fixture for fixtures, and for rules the test's own and each fixture under a
 // rule directory COHERE_UNIT_ISOLATION_RULES names, a `GOPATH` root and a module alike, never a sibling's. A named
 // directory with no fixture is refused.

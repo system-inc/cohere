@@ -85,9 +85,8 @@
 # a project it discovered, so its --json summary is that project's alone. On cohere's own root a whole-root
 # cold run times the Go project beside a Swift run of about 25 seconds on the same cores, and #pff7xhr's bar
 # is cohere-go's own cold seconds (#09g6mad). GoModule is the only kind it takes until another is needed. The
-# record names the cohere binary, and is named for it, so it never stands for the root or the nightly guard's
-# baseline. A `COHERE_PROJECT_KIND` already in the environment refuses to start, since every whole-root run
-# would inherit it.
+# record names the cohere binary, and is named for it, so it never stands for the root's. A `COHERE_PROJECT_KIND`
+# already in the environment refuses to start, since every whole-root run would inherit it.
 #
 # Any `GODEBUG` in the environment refuses to start too: it sends cohere-go's in-process lister to
 # `go list`, about 600 ms of every run that checks Go (#9wfsmqv). `GOGC`, `GOMEMLIMIT` and `GOMAXPROCS` move
@@ -111,14 +110,10 @@
 #   --cohere PATH        the cohere launcher, or a cohere binary, to run (default: `cohere` on PATH)
 #   --project-kind KIND        check only the project of this kind at the copy's root, as COHERE_PROJECT_KIND
 #                        names it: Go (default: the whole root, every project discovery finds)
-#   --no-fix             the cold and idle runs check without fixing, `cohere --no-fix --no-cache`, as a run narrowed
-#                        to cohere-go always does: the same work every night whatever the tree holds, never
-#                        rewriting the copy. The record keeps which (noFix), and the guard never compares the two
-#                        (default: a whole-root run fixes)
 #   --builds WHICH       the Go builds every run checks: every, each build the Go files name, as a plain run checks,
 #                        or host, the machine's own build alone (`--host-build-only`, cold_arguments.zsh's
-#                        build_arguments). The record keeps which, and the builds the cold runs checked, and the guard
-#                        never compares the two (default every)
+#                        build_arguments). The record keeps which, and the builds the cold runs checked (default
+#                        every)
 #   --generate COMMAND   the project's own generator, run in the copy once, with no network, before its
 #                        tree is hashed, so the copy holds what a checkout's generators wrote, as ahra's route
 #                        types: `NEXT_TELEMETRY_DISABLED=1 node_modules/.bin/next typegen` (see run_generator)
@@ -131,7 +126,7 @@
 #                        and each mode's numbers, refused when it disagrees with its own runs or the cohere binary
 #                        is dirty; commit it with what `go run ./internal/documentation_data/tools/generate` rewrites
 #   --record-to DIR      --record, writing the record to DIR instead of bench/results: a record kept apart
-#                        from the committed ones, as the nightly speed guard keeps its own (bench/nightly.zsh)
+#                        from the committed ones
 #
 # Exit status: 0 when every measured mode has a quiet number, 3 when some mode has none, 4 when every mode has
 # one and the first run's quiet median is more than 25% over cold's, 1 when it could not measure at all,
@@ -157,7 +152,6 @@ work=${TMPDIR:-/tmp}/cohere-quiet-machine
 record=false
 record_directory=
 project_kind=
-no_fix=false
 builds=every
 
 while (( $# > 0 )); do
@@ -172,7 +166,6 @@ while (( $# > 0 )); do
     --edit) edit=$2; shift 2 ;;
     --cohere) cohere=$2; shift 2 ;;
     --project-kind) project_kind=$2; shift 2 ;;
-    --no-fix) no_fix=true; shift ;;
     --builds) builds=$2; shift 2 ;;
     --generate) generate=$2; shift 2 ;;
     --commit) commit=$2; shift 2 ;;
@@ -192,7 +185,7 @@ done
 (( ${+COHERE_PROJECT_KIND} )) &&
   fail "COHERE_PROJECT_KIND is set ($COHERE_PROJECT_KIND), which every run would inherit; unset it, and name a project kind with --project-kind"
 # The cold and idle runs' arguments, and the record's noFix, which reads them rather than the cohere binary.
-cold=(${(f)"$(cold_arguments "$project_kind" "$no_fix")"})
+cold=(${(f)"$(cold_arguments "$project_kind")"})
 # The arguments every run takes for the builds it checks, cold and idle runs among them.
 build_arguments=(${(f)"$(build_arguments "$builds")"})
 modes=(${(s:,:)modes_asked})
