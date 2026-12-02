@@ -1,5 +1,6 @@
 # tailwind 4.3.3 entry internal/typescript_language/rules/tailwind/collapse/testdata/class_list_theme/theme.css
-# 23319 classes under 571 roots, as class_list.mjs's header reads them
+# beside class_list_public.txt
+# 23319 classes under 571 roots, as class_list.mjs's header reads them: class_list_public.txt's, but for the 53 roots below, which this theme lists differently, and the 16 it lists nothing under
 
 {--color} = amber-50 amber-100 amber-200 amber-300 amber-400 amber-500 amber-600 amber-700 amber-800
     amber-900 amber-950 black blue-50 blue-100 blue-200 blue-300 blue-400 blue-500 blue-600 blue-700
@@ -32,123 +33,21 @@
     yellow-50 yellow-100 yellow-200 yellow-300 yellow-400 yellow-500 yellow-600 yellow-700
     yellow-800 yellow-900 yellow-950 zinc-50 zinc-100 zinc-200 zinc-300 zinc-400 zinc-500 zinc-600
     zinc-700 zinc-800 zinc-900 zinc-950
-{--radius} = 2xl 3xl 4xl lg md sm xl xs
-{0%..100%} = 0% 5% 10% 15% 20% 25% 30% 35% 40% 45% 50% 55% 60% 65% 70% 75% 80% 85% 90% 95% 100%
+{0..100%} = 0 0% 0.5 1 1.5 2 2.5 3 3.5 4 5 5% 6 7 8 9 10 10% 11 12 14 15% 16 20 20% 24 25% 28 30% 32
+    35% 36 40 40% 44 45% 48 50% 52 55% 56 60 60% 64 65% 70% 72 75% 80 80% 85% 90% 95% 96 100%
 {0..100} = 0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100
-{0..200} = 0 50 75 90 95 100 105 110 125 150 200
-{0..96} = 0 0.5 1 1.5 2 2.5 3 3.5 4 5 6 7 8 9 10 11 12 14 16 20 24 28 32 36 40 44 48 52 56 60 64 72
-    80 96
-{1..12} = 1 2 3 4 5 6 7 8 9 10 11 12
-{1/2..px} = 1/2 1/3 1/4 1/5 1/6 1/12 2/3 2/4 2/5 2/6 2/12 3/4 3/5 3/6 3/12 4/5 4/6 4/12 5/6 5/12
-    6/12 7/12 8/12 9/12 10/12 11/12 full px
-{bottom..top-right} = bottom bottom-left bottom-right center left right top top-left top-right
 
--bg-conic: 0 30 60 90 120 150 180 210 240 270 300 330 / oklab oklch srgb hsl longer shorter
-    increasing decreasing
--bg-linear: 0 30 60 90 120 150 180 210 240 270 300 330 / oklab oklch srgb hsl longer shorter
-    increasing decreasing
--bottom: {0..96} {1/2..px}
--col-end: {1..12} 13
--col-start: {1..12} 13
--end: full px
--indent: {0..96} px
--inset: {0..96} {1/2..px}
--inset-be: {0..96} {1/2..px}
--inset-bs: {0..96} {1/2..px}
--inset-e: {0..96} {1/2..px}
--inset-s: {0..96} {1/2..px}
--inset-x: {0..96} {1/2..px}
--inset-y: {0..96} {1/2..px}
--left: {0..96} {1/2..px}
--m: {0..96} px
--mask-conic: 0 1 2 3 6 12 45 90 180
--mask-linear: 0 1 2 3 6 12 45 90 180
--mb: {0..96} px
--mbe: {0..96} px
--mbs: {0..96} px
--me: {0..96} px
--ml: {0..96} px
--mr: {0..96} px
--ms: {0..96} px
--mt: {0..96} px
--mx: {0..96} px
--my: {0..96} px
--order: {1..12}
--outline-offset: 0 1 2 4 8
--right: {0..96} {1/2..px}
--rotate: 0 1 2 3 6 12 45 90 180
--rotate-x: 0 1 2 3 6 12 45 90 180
--rotate-y: 0 1 2 3 6 12 45 90 180
--rotate-z: 0 1 2 3 6 12 45 90 180
--row-end: {1..12} 13
--row-start: {1..12} 13
--scale: {0..200}
--scale-x: {0..200}
--scale-y: {0..200}
--scale-z: {0..200}
--scroll-m: {0..96} px
--scroll-mb: {0..96} px
--scroll-mbe: {0..96} px
--scroll-mbs: {0..96} px
--scroll-me: {0..96} px
--scroll-ml: {0..96} px
--scroll-mr: {0..96} px
--scroll-ms: {0..96} px
--scroll-mt: {0..96} px
--scroll-mx: {0..96} px
--scroll-my: {0..96} px
--skew: 0 1 2 3 6 12
--skew-x: 0 1 2 3 6 12
--skew-y: 0 1 2 3 6 12
--space-x: {0..96} px
--space-y: {0..96} px
--start: full px
--top: {0..96} {1/2..px}
--tracking: normal tight tighter wide wider widest
--translate: {0..96} {1/2..px}
--translate-x: {0..96} {1/2..px}
--translate-y: {0..96} {1/2..px}
--translate-z: {0..96} px
--underline-offset: 0 1 2 4 8
--z: 0 10 20 30 40 50
-@container: (bare) normal
-absolute
+-swell: (unlisted)
 accent: {--color} current inherit transparent / {0..100}
 accent: auto
-align: baseline bottom middle sub super text-bottom text-top top
-animate: bounce none ping pulse spin
-antialiased
-appearance-auto
-appearance-none
-aspect: auto square video
-auto-cols: auto fr max min
-auto-rows: auto fr max min
-backdrop-blur: 2xl 3xl lg md none sm xl xs
-backdrop-brightness: {0..200}
-backdrop-contrast: 0 50 75 100 125 150 200
-backdrop-grayscale: (bare) 0 25 50 75 100
-backdrop-hue-rotate: 0 15 30 60 90 180
-backdrop-invert: (bare) 0 25 50 75 100
-backdrop-opacity: {0..100}
-backdrop-saturate: 0 50 100 150 200
-backdrop-sepia: (bare) 0 50 100
-backface-hidden
-backface-visible
-basis: {0..96} {--radius} 2xs 3xs 5xl 6xl 7xl auto {1/2..px}
+appear: (unlisted)
 bg: {--color} current inherit transparent / {0..100}
 bg: auto blend-color blend-color-burn blend-color-dodge blend-darken blend-difference
     blend-exclusion blend-hard-light blend-hue blend-lighten blend-luminosity blend-multiply
-    blend-normal blend-overlay blend-saturation blend-screen blend-soft-light {bottom..top-right}
-    clip-border clip-content clip-padding clip-text contain cover fixed local no-repeat none
-    origin-border origin-content origin-padding repeat repeat-round repeat-space repeat-x repeat-y
-    scroll
-bg-conic: (bare) 0 30 60 90 120 150 180 210 240 270 300 330 / oklab oklch srgb hsl longer shorter
-    increasing decreasing
-bg-linear: 0 30 60 90 120 150 180 210 240 270 300 330 to-b to-bl to-br to-l to-r to-t to-tl to-tr /
-    oklab oklch srgb hsl longer shorter increasing decreasing
-bg-radial: (bare) / oklab oklch srgb hsl longer shorter increasing decreasing
-block: (bare) {0..96} {1/2..px} auto dvh fit lh lvh max min screen svh
-blur: 2xl 3xl lg md none sm xl xs
+    blend-normal blend-overlay blend-saturation blend-screen blend-soft-light bottom bottom-left
+    bottom-right center clip-border clip-content clip-padding clip-text contain cover fixed left
+    local no-repeat none origin-border origin-content origin-padding repeat repeat-round
+    repeat-space repeat-x repeat-y right scroll top top-left top-right
 border: (bare) {--color} current inherit transparent / {0..100}
 border: 0 2 4 8 collapse dashed dotted double hidden none separate solid
 border-b: (bare) {--color} current inherit transparent / {0..100}
@@ -165,521 +64,99 @@ border-r: (bare) {--color} current inherit transparent / {0..100}
 border-r: 0 2 4 8
 border-s: (bare) {--color} current inherit transparent / {0..100}
 border-s: 0 2 4 8
-border-spacing: {0..96} px
-border-spacing-x: {0..96} px
-border-spacing-y: {0..96} px
 border-t: (bare) {--color} current inherit transparent / {0..100}
 border-t: 0 2 4 8
 border-x: (bare) {--color} current inherit transparent / {0..100}
 border-x: 0 2 4 8
 border-y: (bare) {--color} current inherit transparent / {0..100}
 border-y: 0 2 4 8
-bottom: {0..96} {1/2..px} auto
-box-border
-box-content
-box-decoration-clone
-box-decoration-slice
-break-after-all
-break-after-auto
-break-after-avoid
-break-after-avoid-page
-break-after-column
-break-after-left
-break-after-page
-break-after-right
-break-all
-break-before-all
-break-before-auto
-break-before-avoid
-break-before-avoid-page
-break-before-column
-break-before-left
-break-before-page
-break-before-right
-break-inside-auto
-break-inside-avoid
-break-inside-avoid-column
-break-inside-avoid-page
-break-keep
-break-normal
-brightness: {0..200}
-capitalize
-caption-bottom
-caption-top
 caret: {--color} current inherit transparent / {0..100}
-clear-both
-clear-end
-clear-left
-clear-none
-clear-right
-clear-start
-col: auto
-col-end: {1..12} 13 auto
-col-span: {1..12} full
-col-start: {1..12} 13 auto
-collapse
-columns: {1..12} {--radius} 2xs 3xs 5xl 6xl 7xl auto
-contain: content inline-size layout none paint size strict style
-container
-content: around baseline between center center-safe end end-safe evenly none normal start stretch
-contents
-contrast: 0 50 75 100 125 150 200
-cursor: alias all-scroll auto cell col-resize context-menu copy crosshair default e-resize ew-resize
-    grab grabbing help move n-resize ne-resize nesw-resize no-drop none not-allowed ns-resize
-    nw-resize nwse-resize pointer progress row-resize s-resize se-resize sw-resize text
-    vertical-text w-resize wait zoom-in zoom-out
 decoration: 0 1 2 auto dashed dotted double from-font solid wavy
 decoration: {--color} current inherit transparent / {0..100}
-delay: 75 100 150 200 300 500 700 1000
-diagonal-fractions
 divide: {--color} current inherit transparent / {0..100}
 divide: dashed dotted double none solid
-divide-x: (bare) 0 2 4 8 reverse
-divide-y: (bare) 0 2 4 8 reverse
+drift-inline: (unlisted)
+drift-up: (unlisted)
 drop-shadow: 2xl lg md none sm xl xs
 drop-shadow: {--color} current inherit transparent / {0..100}
-duration: 75 100 150 200 300 500 700 1000 initial
-ease: in in-out initial linear out
-end: auto full px
-field-sizing-content
-field-sizing-fixed
+edge-: (unlisted)
 fill: {--color} current inherit transparent / {0..100}
 fill: none
-fixed
-flex: (bare) {1..12} 1/2 1/3 1/4 1/5 1/6 1/12 2/3 2/4 2/5 2/6 2/12 3/4 3/5 3/6 3/12 4/5 4/6 4/12 5/6
-    5/12 6/12 7/12 8/12 9/12 10/12 11/12 auto col col-reverse initial none nowrap row row-reverse
-    wrap wrap-reverse
-float-end
-float-left
-float-none
-float-right
-float-start
-flow-root
-font: black bold extrabold extralight light medium mono normal sans semibold serif thin
-font-stretch: 50% 75% 90% 95% 100% 105% 110% 125% 150% 200% condensed expanded extra-condensed
-    extra-expanded normal semi-condensed semi-expanded ultra-condensed ultra-expanded
-forced-color-adjust-auto
-forced-color-adjust-none
-from: {0%..100%}
+from: 0% 5% 10% 15% 20% 25% 30% 35% 40% 45% 50% 55% 60% 65% 70% 75% 80% 85% 90% 95% 100%
 from: {--color} current inherit transparent / {0..100}
-gap: {0..96} px
-gap-x: {0..96} px
-gap-y: {0..96} px
-grayscale: (bare) 0 25 50 75 100
-grid
-grid-cols: {1..12} none subgrid
-grid-flow-col
-grid-flow-col-dense
-grid-flow-dense
-grid-flow-row
-grid-flow-row-dense
-grid-rows: {1..12} none subgrid
-grow: (bare) 0
-gutter: 0 {1..12} 14 16 20 24 28 32 36 40 44 48 52 56 60 64 72 80 96 / {0..96}
-h: {0..96} {1/2..px} auto dvh dvw fit lh lvh lvw max min screen svh svw
-hidden
-hue-rotate: 0 15 30 60 90 180
-hyphens-auto
-hyphens-manual
-hyphens-none
-indent: {0..96} px
-inline: (bare) {0..96} {--radius} 2xs 3xs 5xl 6xl 7xl auto block dvw fit flex {1/2..px} grid lvw max
-    min screen svw table
-inset: {0..96} {1/2..px} auto
-inset-be: {0..96} {1/2..px} auto
-inset-bs: {0..96} {1/2..px} auto
-inset-e: {0..96} {1/2..px} auto
+glow-soft: (unlisted)
+gutter: 0 1 2 3 4 5 6 7 8 9 10 11 12 14 16 20 24 28 32 36 40 44 48 52 56 60 64 72 80 96 / 0 0.5 1
+    1.5 2 2.5 3 3.5 4 5 6 7 8 9 10 11 12 14 16 20 24 28 32 36 40 44 48 52 56 60 64 72 80 96
+ink-: (unlisted)
 inset-ring: (bare) 0 1 2 4 8
 inset-ring: {--color} current inherit transparent / {0..100}
-inset-s: {0..96} {1/2..px} auto
 inset-shadow: 2xs {--color} current inherit sm transparent xs / {0..100}
 inset-shadow: initial none
-inset-x: {0..96} {1/2..px} auto
-inset-y: {0..96} {1/2..px} auto
-invert: (bare) 0 25 50 75 100
-invisible
-isolate
-isolation-auto
-italic
-items-baseline
-items-baseline-last
-items-center
-items-center-safe
-items-end
-items-end-safe
-items-start
-items-stretch
-justify-around
-justify-baseline
-justify-between
-justify-center
-justify-center-safe
-justify-end
-justify-end-safe
-justify-evenly
-justify-items-center
-justify-items-center-safe
-justify-items-end
-justify-items-end-safe
-justify-items-normal
-justify-items-start
-justify-items-stretch
-justify-normal
-justify-self-auto
-justify-self-center
-justify-self-center-safe
-justify-self-end
-justify-self-end-safe
-justify-self-start
-justify-self-stretch
-justify-start
-justify-stretch
-leading: {0..96} loose none normal px relaxed snug tight
-left: {0..96} {1/2..px} auto
-line-clamp: 1 2 3 4 5 6 none
-line-through
-lining-nums
-list: decimal disc inside item none outside
-list-image: none
-lowercase
-m: {0..96} auto px
-mask: add alpha auto {bottom..top-right} circle clip-border clip-content clip-fill clip-padding
-    clip-stroke clip-view contain cover ellipse exclude intersect luminance match no-clip no-repeat
-    none origin-border origin-content origin-fill origin-padding origin-stroke origin-view repeat
-    repeat-round repeat-space repeat-x repeat-y subtract type-alpha type-luminance
-mask-b-from: {0..96} {0%..100%}
+lift-: (unlisted)
+mask-b-from: {0..100%}
 mask-b-from: {--color} current inherit transparent / {0..100}
-mask-b-to: {0..96} {0%..100%}
+mask-b-to: {0..100%}
 mask-b-to: {--color} current inherit transparent / {0..100}
-mask-conic: 0 1 2 3 6 12 45 90 180
-mask-conic-from: {0..96} {0%..100%}
+mask-conic-from: {0..100%}
 mask-conic-from: {--color} current inherit transparent / {0..100}
-mask-conic-to: {0..96} {0%..100%}
+mask-conic-to: {0..100%}
 mask-conic-to: {--color} current inherit transparent / {0..100}
-mask-l-from: {0..96} {0%..100%}
+mask-l-from: {0..100%}
 mask-l-from: {--color} current inherit transparent / {0..100}
-mask-l-to: {0..96} {0%..100%}
+mask-l-to: {0..100%}
 mask-l-to: {--color} current inherit transparent / {0..100}
-mask-linear: 0 1 2 3 6 12 45 90 180
-mask-linear-from: {0..96} {0%..100%}
+mask-linear-from: {0..100%}
 mask-linear-from: {--color} current inherit transparent / {0..100}
-mask-linear-to: {0..96} {0%..100%}
+mask-linear-to: {0..100%}
 mask-linear-to: {--color} current inherit transparent / {0..100}
-mask-r-from: {0..96} {0%..100%}
+mask-r-from: {0..100%}
 mask-r-from: {--color} current inherit transparent / {0..100}
-mask-r-to: {0..96} {0%..100%}
+mask-r-to: {0..100%}
 mask-r-to: {--color} current inherit transparent / {0..100}
-mask-radial: closest-corner closest-side farthest-corner farthest-side
-mask-radial-at: {bottom..top-right}
-mask-radial-from: {0..96} {0%..100%}
+mask-radial-from: {0..100%}
 mask-radial-from: {--color} current inherit transparent / {0..100}
-mask-radial-to: {0..96} {0%..100%}
+mask-radial-to: {0..100%}
 mask-radial-to: {--color} current inherit transparent / {0..100}
-mask-t-from: {0..96} {0%..100%}
+mask-t-from: {0..100%}
 mask-t-from: {--color} current inherit transparent / {0..100}
-mask-t-to: {0..96} {0%..100%}
+mask-t-to: {0..100%}
 mask-t-to: {--color} current inherit transparent / {0..100}
-mask-x-from: {0..96} {0%..100%}
+mask-x-from: {0..100%}
 mask-x-from: {--color} current inherit transparent / {0..100}
-mask-x-to: {0..96} {0%..100%}
+mask-x-to: {0..100%}
 mask-x-to: {--color} current inherit transparent / {0..100}
-mask-y-from: {0..96} {0%..100%}
+mask-y-from: {0..100%}
 mask-y-from: {--color} current inherit transparent / {0..100}
-mask-y-to: {0..96} {0%..100%}
+mask-y-to: {0..100%}
 mask-y-to: {--color} current inherit transparent / {0..100}
-max-block: {0..96} {1/2..px} dvh fit lh lvh max min none screen svh
-max-h: {0..96} {1/2..px} dvh dvw fit lh lvh lvw max min none screen svh svw
-max-inline: {0..96} {--radius} 2xs 3xs 5xl 6xl 7xl dvw fit {1/2..px} lvw max min none screen svw
-max-w: {0..96} {--radius} 2xs 3xs 5xl 6xl 7xl dvh dvw fit {1/2..px} lvh lvw max min none prose svh
-    svw
-mb: {0..96} auto px
-mbe: {0..96} auto px
-mbs: {0..96} auto px
-me: {0..96} auto px
-min-block: {0..96} {1/2..px} auto dvh fit lh lvh max min screen svh
-min-h: {0..96} {1/2..px} auto dvh dvw fit lh lvh lvw max min screen svh svw
-min-inline: {0..96} {--radius} 2xs 3xs 5xl 6xl 7xl auto dvw fit {1/2..px} lvw max min screen svw
-min-w: {0..96} {--radius} 2xs 3xs 5xl 6xl 7xl auto dvh dvw fit {1/2..px} lvh lvw max min screen svh
-    svw
-mix-blend-color
-mix-blend-color-burn
-mix-blend-color-dodge
-mix-blend-darken
-mix-blend-difference
-mix-blend-exclusion
-mix-blend-hard-light
-mix-blend-hue
-mix-blend-lighten
-mix-blend-luminosity
-mix-blend-multiply
-mix-blend-normal
-mix-blend-overlay
-mix-blend-plus-darker
-mix-blend-plus-lighter
-mix-blend-saturation
-mix-blend-screen
-mix-blend-soft-light
-ml: {0..96} auto px
-mr: {0..96} auto px
-ms: {0..96} auto px
-mt: {0..96} auto px
-mx: {0..96} auto px
-my: {0..96} auto px
-no-underline
-normal-case
-normal-nums
-not-italic
-not-sr-only
-object: {bottom..top-right} contain cover fill none scale-down
-oldstyle-nums
-opacity: {0..100}
-order: {1..12} first last
-ordinal
-origin: {bottom..top-right}
 outline: (bare) {--color} current inherit transparent / {0..100}
 outline: 0 1 2 4 8 dashed dotted double hidden none solid
-outline-offset: 0 1 2 4 8
-overflow-auto
-overflow-clip
-overflow-hidden
-overflow-scroll
-overflow-visible
-overflow-x-auto
-overflow-x-clip
-overflow-x-hidden
-overflow-x-scroll
-overflow-x-visible
-overflow-y-auto
-overflow-y-clip
-overflow-y-hidden
-overflow-y-scroll
-overflow-y-visible
-overline
-overscroll-auto
-overscroll-contain
-overscroll-none
-overscroll-x-auto
-overscroll-x-contain
-overscroll-x-none
-overscroll-y-auto
-overscroll-y-contain
-overscroll-y-none
-p: {0..96} px
-pb: {0..96} px
-pbe: {0..96} px
-pbs: {0..96} px
-pe: {0..96} px
-perspective: distant dramatic midrange near none normal
-perspective-origin: {bottom..top-right}
-pl: {0..96} px
-place-content-around
-place-content-baseline
-place-content-between
-place-content-center
-place-content-center-safe
-place-content-end
-place-content-end-safe
-place-content-evenly
-place-content-start
-place-content-stretch
-place-items-baseline
-place-items-center
-place-items-center-safe
-place-items-end
-place-items-end-safe
-place-items-start
-place-items-stretch
-place-self-auto
-place-self-center
-place-self-center-safe
-place-self-end
-place-self-end-safe
-place-self-start
-place-self-stretch
+pane: (unlisted)
 placeholder: {--color} current inherit transparent / {0..100}
-pointer-events-auto
-pointer-events-none
-pr: {0..96} px
-proportional-nums
-ps: {0..96} px
-pt: {0..96} px
-px: {0..96} px
-py: {0..96} px
-relative
-resize
-resize-none
-resize-x
-resize-y
-right: {0..96} {1/2..px} auto
+prose-flow: (unlisted)
+rail: (unlisted)
 ring: (bare) 0 1 2 4 8 inset
 ring: {--color} current inherit transparent / {0..100}
 ring-offset: 0 1 2 4 8
 ring-offset: {--color} current inherit transparent / {0..100}
-rotate: 0 1 2 3 6 12 45 90 180 none
-rotate-x: 0 1 2 3 6 12 45 90 180
-rotate-y: 0 1 2 3 6 12 45 90 180
-rotate-z: 0 1 2 3 6 12 45 90 180
-rounded: {--radius} full none
-rounded-b: {--radius} full none
-rounded-bl: {--radius} full none
-rounded-br: {--radius} full none
-rounded-e: {--radius} full none
-rounded-ee: {--radius} full none
-rounded-es: {--radius} full none
-rounded-l: {--radius} full none
-rounded-r: {--radius} full none
-rounded-s: {--radius} full none
-rounded-se: {--radius} full none
-rounded-ss: {--radius} full none
-rounded-t: {--radius} full none
-rounded-tl: {--radius} full none
-rounded-tr: {--radius} full none
-row: auto
-row-end: {1..12} 13 auto
-row-span: {1..12} full
-row-start: {1..12} 13 auto
-saturate: 0 50 100 150 200
-scale: {0..200} 3d none
-scale-x: {0..200}
-scale-y: {0..200}
-scale-z: {0..200}
-scheme-dark
-scheme-light
-scheme-light-dark
-scheme-normal
-scheme-only-dark
-scheme-only-light
-scroll-auto
-scroll-m: {0..96} px
-scroll-mb: {0..96} px
-scroll-mbe: {0..96} px
-scroll-mbs: {0..96} px
-scroll-me: {0..96} px
-scroll-ml: {0..96} px
-scroll-mr: {0..96} px
-scroll-ms: {0..96} px
-scroll-mt: {0..96} px
-scroll-mx: {0..96} px
-scroll-my: {0..96} px
-scroll-p: {0..96} px
-scroll-pb: {0..96} px
-scroll-pbe: {0..96} px
-scroll-pbs: {0..96} px
-scroll-pe: {0..96} px
-scroll-pl: {0..96} px
-scroll-pr: {0..96} px
-scroll-ps: {0..96} px
-scroll-pt: {0..96} px
-scroll-px: {0..96} px
-scroll-py: {0..96} px
-scroll-smooth
-scrollbar-auto
-scrollbar-gutter-auto
-scrollbar-gutter-both
-scrollbar-gutter-stable
-scrollbar-none
-scrollbar-thin
 scrollbar-thumb: {--color} current inherit transparent / {0..100}
 scrollbar-track: {--color} current inherit transparent / {0..100}
-select-all
-select-auto
-select-none
-select-text
-self-auto
-self-baseline
-self-baseline-last
-self-center
-self-center-safe
-self-end
-self-end-safe
-self-start
-self-stretch
-sepia: (bare) 0 50 100
 shadow: (bare) 2xl 2xs {--color} current inherit inner lg md sm transparent xl xs / {0..100}
 shadow: initial none
-shrink: (bare) 0
-size: {0..96} {1/2..px} auto dvh dvw fit lvh lvw max min svh svw
-skew: 0 1 2 3 6 12
-skew-x: 0 1 2 3 6 12
-skew-y: 0 1 2 3 6 12
-slashed-zero
-snap-align-none
-snap-always
-snap-both
-snap-center
-snap-end
-snap-mandatory
-snap-none
-snap-normal
-snap-proximity
-snap-start
-snap-x
-snap-y
-space-x: {0..96} px reverse
-space-y: {0..96} px reverse
-sr-only
-stacked-fractions
-start: auto full px
-static
-sticky
+shadow-: (unlisted)
 stroke: 0 1 2 3 none
 stroke: {--color} current inherit transparent / {0..100}
-subpixel-antialiased
+surface-: (unlisted)
+surface-card: (unlisted)
+swell: (unlisted)
 tab: 2 4 8 github loose tight
-table
-table-auto
-table-caption
-table-cell
-table-column
-table-column-group
-table-fixed
-table-footer-group
-table-header-group
-table-row
-table-row-group
-tabular-nums
 text: 2xl 3xl 4xl 5xl 6xl 7xl 8xl 9xl base lg sm xl xs / tight snug normal relaxed loose
 text: {--color} current inherit transparent / {0..100}
 text: balance center clip ellipsis end justify left nowrap pretty right start wrap
 text-shadow: 2xs {--color} current inherit lg md sm transparent xs / {0..100}
 text-shadow: initial none
-to: {0%..100%}
+to: 0% 5% 10% 15% 20% 25% 30% 35% 40% 45% 50% 55% 60% 65% 70% 75% 80% 85% 90% 95% 100%
 to: {--color} current inherit transparent / {0..100}
-top: {0..96} {1/2..px} auto
-touch-auto
-touch-manipulation
-touch-none
-touch-pan-down
-touch-pan-left
-touch-pan-right
-touch-pan-up
-touch-pan-x
-touch-pan-y
-touch-pinch-zoom
-tracking: normal tight tighter wide wider widest
-transform: (bare) 3d border content cpu fill flat gpu none stroke view
-transition: (bare) all colors discrete none normal opacity shadow transform
-translate: {0..96} 3d {1/2..px} none
-translate-x: {0..96} {1/2..px}
-translate-y: {0..96} {1/2..px}
-translate-z: {0..96} px
-truncate
-underline
-underline-offset: 0 1 2 4 8 auto
-uppercase
-via: {0%..100%} none
+tone-: (unlisted)
+via: 0% 5% 10% 15% 20% 25% 30% 35% 40% 45% 50% 55% 60% 65% 70% 75% 80% 85% 90% 95% 100% none
 via: {--color} current inherit transparent / {0..100}
-visible
-w: {0..96} {--radius} 2xs 3xs 5xl 6xl 7xl auto dvh dvw fit {1/2..px} lvh lvw max min screen svh svw
-whitespace-break-spaces
-whitespace-normal
-whitespace-nowrap
-whitespace-pre
-whitespace-pre-line
-whitespace-pre-wrap
-will-change: auto contents scroll transform
-wrap-anywhere
-wrap-break-word
-wrap-normal
-z: 0 10 20 30 40 50 auto
-zoom: 50 75 90 95 100 105 110 125 150 200

@@ -17,17 +17,21 @@ import (
 // doesn't write; see its header.
 //
 // Each records Tailwind's list itself (#fje72wc), a root to a line, its classes written as the root and its
-// values and a value list several roots share written once under a name, which keeps a theme's 23,000
-// classes to about 22 KB. How a class is assigned its root and how the record reads is class_list.mjs's
-// header. Regenerate from the repository root with, R being any directory whose node_modules holds
-// tailwindcss 4.3.3, and `--check` after the record to write nothing and fail on a stale one:
+// values and a value list several roots share written once under a name, which keeps the public theme's
+// 23,740 classes to 23 KB. The synthetic record is written beside the public one: only the 53 roots whose
+// classes differ and the 16 it lists nothing under, 9 KB, with every other root read from the public
+// record. Those roots are what makes the two lists differ, so they are what shows the theme is read, and
+// the roots the themes share are still each held on both. How a class is assigned its root and how a record
+// reads is class_list.mjs's header. Regenerate from the repository root with, R being any directory whose
+// node_modules holds tailwindcss 4.3.3, the public record first, and `--check` after the record to write
+// nothing and fail on a stale one:
 //
 //	T=internal/typescript_language/rules/tailwind/tools
 //	D=internal/typescript_language/rules/tailwind/collapse/testdata
 //	node $T/generate_suggestions/class_list.mjs $D/public_theme/theme.css $D/class_list_public.txt \
 //	    --resolve-root $R
 //	node $T/generate_suggestions/class_list.mjs $D/class_list_theme/theme.css $D/class_list_synthetic.txt \
-//	    --resolve-root $R
+//	    --resolve-root $R --beside $D/class_list_public.txt
 var classListOracles = []struct {
 	name string
 	file string
@@ -144,7 +148,8 @@ func modifierWords(modifiers string) string {
 // readClassListRecord reads one theme's record, which class_list.mjs's header describes: a header line
 // naming the entry point, each shared list, `{name} = values`, and then each root's line, `root: values`
 // with `/ modifiers` after them when the classes accept any, or the root alone. A line beginning with spaces
-// continues the one above.
+// continues the one above. A record written `# beside` another is that record's roots with its own in their
+// place, less each it writes `(unlisted)`.
 func readClassListRecord(test *testing.T, name string) classListRecord {
 	test.Helper()
 	text, readError := os.ReadFile(filepath.Join("testdata", name))
@@ -161,6 +166,8 @@ func readClassListRecord(test *testing.T, name string) classListRecord {
 	}
 
 	record := classListRecord{classes: map[string]map[string]string{}}
+	var beside string
+	var unlisted []string
 	sharedLists := map[string][]string{}
 	// expand is a line's tokens with each shared list's name replaced by its values.
 	expand := func(tokens []string) []string {
@@ -183,6 +190,9 @@ func readClassListRecord(test *testing.T, name string) classListRecord {
 			if _, after, found := strings.Cut(header, " entry "); found {
 				record.entryPoint = after
 			}
+			if besideName, isBeside := strings.CutPrefix(header, "beside "); isBeside {
+				beside = besideName
+			}
 			continue
 		}
 		if line == "" {
@@ -193,6 +203,10 @@ func readClassListRecord(test *testing.T, name string) classListRecord {
 			continue
 		}
 		root, written, hasValues := strings.Cut(line, ": ")
+		if written == "(unlisted)" {
+			unlisted = append(unlisted, root)
+			continue
+		}
 		valueTokens, modifierTokens := []string{"(bare)"}, []string(nil)
 		if hasValues {
 			fields := strings.Fields(written)
@@ -217,6 +231,22 @@ func readClassListRecord(test *testing.T, name string) classListRecord {
 			}
 			record.classes[root][class] = joined
 		}
+	}
+	if beside != "" {
+		besideRecord := readClassListRecord(test, beside)
+		for root, classes := range besideRecord.classes {
+			if _, written := record.classes[root]; !written {
+				record.classes[root] = classes
+			}
+		}
+		for _, root := range unlisted {
+			if _, listed := besideRecord.classes[root]; !listed {
+				test.Fatalf("%s writes %s unlisted, which %s does not list either", name, root, beside)
+			}
+			delete(record.classes, root)
+		}
+	} else if len(unlisted) > 0 {
+		test.Fatalf("%s writes %s unlisted beside no other record", name, unlisted[0])
 	}
 	if len(record.classes) == 0 {
 		test.Fatalf("%s lists no classes", name)
