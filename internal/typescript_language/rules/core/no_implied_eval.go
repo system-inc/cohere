@@ -345,9 +345,9 @@ func impliedEvalResolvesToAGlobal(ruleContext rule.Context, identifier *ast.Node
 
 	// An exported declaration is handed a symbol carrying only itself, with the merged list on
 	// LocalSymbol. Reading both keeps a shadow visible when the file exports it.
-	declarations := symbol.Declarations
-	if local := identifier.LocalSymbol(); local != nil && len(local.Declarations) > len(declarations) {
-		declarations = local.Declarations
+	declarations := symbol.Declarations()
+	if local := identifier.LocalSymbol(); local != nil && len(local.Declarations()) > len(declarations) {
+		declarations = local.Declarations()
 	}
 
 	// Every declaration is asked, rather than the first one. The question is "does anything in

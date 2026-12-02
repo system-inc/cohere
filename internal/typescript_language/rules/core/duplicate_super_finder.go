@@ -88,7 +88,7 @@ func (finder *duplicateSuperFinder) walkStatement(node *ast.Node, insideLoop boo
 		entry := finder.mayHaveCalled
 		anyClauseCalled := entry
 		for _, clause := range statement.CaseBlock.AsCaseBlock().Clauses.Nodes {
-			statements := clause.AsCaseOrDefaultClause().Statements.Nodes
+			statements := clause.Statements()
 			finder.walkStatementList(statements, insideLoop)
 			anyClauseCalled = anyClauseCalled || finder.mayHaveCalled
 			if clauseBreaksOut(statements) {

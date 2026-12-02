@@ -70,7 +70,7 @@ var NoDuplicateCase = rule.Rule[rule.NoOptions]{
 					if clauseNode.Kind != ast.KindCaseClause {
 						continue
 					}
-					clause := clauseNode.AsCaseOrDefaultClause()
+					clause := clauseNode.AsCaseClause()
 					if clause == nil || clause.Expression == nil {
 						continue
 					}

@@ -143,7 +143,7 @@ var UnionWrite = rule.Rule[rule.NoOptions]{
 					}
 					for _, member := range sources {
 						for _, property := range checker.CheckerGetPropertiesOfType(ruleContext.TypeChecker, member) {
-							name := property.Name
+							name := property.Name()
 							// An absent optional property is not copied. Preserve real undefined,
 							// but remove the compiler's missing-property marker.
 							checkSlot(

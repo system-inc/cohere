@@ -140,10 +140,10 @@ func correctnessNoTestOnGlobalRegexCheck(ruleContext rule.Context, node *ast.Nod
 // correctnessNoTestOnGlobalRegexIsRegExpMember says whether a symbol is a member of the default
 // library's RegExp interface, with every declaration there.
 func correctnessNoTestOnGlobalRegexIsRegExpMember(ruleContext rule.Context, symbol *ast.Symbol) bool {
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		owner := declaration.Parent
 		if owner == nil ||
 			owner.Kind != ast.KindInterfaceDeclaration ||
@@ -173,10 +173,10 @@ func correctnessNoTestOnGlobalRegexRegex(ruleContext rule.Context, receiver *ast
 		return nil, nil
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	if symbol == nil || len(symbol.Declarations) != 1 {
+	if symbol == nil || len(symbol.Declarations()) != 1 {
 		return nil, nil
 	}
-	declaration := symbol.Declarations[0]
+	declaration := symbol.Declarations()[0]
 	if ast.GetSourceFileOfNode(declaration) != ruleContext.SourceFile {
 		return nil, nil
 	}

@@ -529,7 +529,7 @@ func reportDeadStore(
 	if !facts.hasRead || facts.capturedRead {
 		return
 	}
-	if exported[event.symbol.Name] {
+	if exported[event.symbol.Name()] {
 		return
 	}
 	ruleContext.ReportNode(event.node, messageNoUselessAssignment)

@@ -164,7 +164,7 @@ func readonlyMadeWritable(program rule.Program, pair flow.Pair) bool {
 	if !pair.SourceReadonly || pair.Source.Flags()&checker.TypeFlagsUnit != 0 || pair.SourceProperty == nil {
 		return false
 	}
-	for _, declaration := range pair.SourceProperty.Declarations {
+	for _, declaration := range pair.SourceProperty.Declarations() {
 		if file := ast.GetSourceFileOfNode(
 			declaration,
 		); file != nil && program != nil && rule.IsSourceFileDefaultLibrary(program, file) {

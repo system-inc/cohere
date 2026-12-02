@@ -428,7 +428,7 @@ func resolvedDeclarationsOf(ruleContext rule.Context, expression *ast.Node) []*a
 	if symbol == nil {
 		return nil
 	}
-	return symbol.Declarations
+	return symbol.Declarations()
 }
 
 // relatedComponentFor resolves the object of a `X.displayName` write to the component it names.

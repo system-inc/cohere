@@ -14,6 +14,14 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
+// symbolDeclaring is a bare symbol declared by exactly these nodes. A symbol keeps its declarations in data the
+// compiler allocates with it, so a zero `ast.Symbol` cannot be read; NewSymbol allocates that data.
+func symbolDeclaring(declarations ...*ast.Node) *ast.Symbol {
+	symbol := ast.NewSymbol()
+	symbol.SetDeclarations(declarations)
+	return symbol
+}
+
 // declarationsProbe builds a program where one symbol is declared in two files: `Shared`, an interface
 // two scripts each declare, which merges into one global symbol. It returns that symbol and both files,
 // and the symbol of `parseInt`, whose declarations are all in the lib.
@@ -57,7 +65,7 @@ func declarationsProbe(
 	shared = checker.GetSymbolAtLocation(statements[0].Name())
 	callee := statements[2].AsExpressionStatement().Expression.AsCallExpression().Expression
 	global = checker.GetSymbolAtLocation(callee)
-	if shared == nil || len(shared.Declarations) != 2 || global == nil {
+	if shared == nil || len(shared.Declarations()) != 2 || global == nil {
 		test.Fatalf(
 			"the probe did not produce a symbol merged across two files and a lib global (%v, %v)",
 			shared,
@@ -117,19 +125,19 @@ func TestIsFirstDeclaredInDeclarationFilePreservesOrderAndFileKind(test *testing
 	test.Parallel()
 	shared, first, _, global := declarationsProbe(test)
 	source := rule.DeclarationsIn(first, shared)[0]
-	library := global.Declarations[0]
+	library := global.Declarations()[0]
 	for _, tc := range []struct {
 		name   string
 		symbol *ast.Symbol
 		want   bool
 	}{
 		{"nil", nil, false},
-		{"empty", &ast.Symbol{}, false},
-		{"missing file", &ast.Symbol{Declarations: []*ast.Node{nil}}, false},
+		{"empty", symbolDeclaring(), false},
+		{"missing file", symbolDeclaring(nil), false},
 		{"source", shared, false},
 		{"library", global, true},
-		{"library then source", &ast.Symbol{Declarations: []*ast.Node{library, source}}, true},
-		{"source then library", &ast.Symbol{Declarations: []*ast.Node{source, library}}, false},
+		{"library then source", symbolDeclaring(library, source), true},
+		{"source then library", symbolDeclaring(source, library), false},
 	} {
 		if got := rule.IsFirstDeclaredInDeclarationFile(tc.symbol); got != tc.want {
 			test.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
@@ -222,7 +230,7 @@ func TestDeclarationMetadataQueriesPreserveAllAnyAndEmpty(test *testing.T) {
 	test.Parallel()
 	shared, first, _, global := declarationsProbe(test)
 	source := rule.DeclarationsIn(first, shared)[0]
-	library := global.Declarations[0]
+	library := global.Declarations()[0]
 	for _, tc := range []struct {
 		name                                    string
 		declarations                            []*ast.Node
@@ -235,7 +243,7 @@ func TestDeclarationMetadataQueriesPreserveAllAnyAndEmpty(test *testing.T) {
 		{"library then source", []*ast.Node{library, source}, true, false, true, true},
 		{"source then library", []*ast.Node{source, library}, true, false, true, true},
 	} {
-		symbol := &ast.Symbol{Declarations: tc.declarations}
+		symbol := symbolDeclaring(tc.declarations...)
 		got := [4]bool{
 			rule.HasDeclarations(symbol),
 			rule.IsDeclaredOnlyInDeclarationFiles(symbol),
@@ -260,7 +268,7 @@ func TestIsDeclaredInANonDeclarationFileOutsideComparesOnlyOwnFileRanges(test *t
 	shared, first, second, global := declarationsProbe(test)
 	own := rule.DeclarationsIn(first, shared)[0]
 	foreign := rule.DeclarationsIn(second, shared)[0]
-	library := global.Declarations[0]
+	library := global.Declarations()[0]
 	elsewhere := first.Statements.Nodes[1]
 	if foreign.Pos() < own.Pos() || foreign.End() > own.End() {
 		test.Fatal("second.ts's interface does not overlap first.ts's by offset, so the file check is untested")
@@ -282,7 +290,7 @@ func TestIsDeclaredInANonDeclarationFileOutsideComparesOnlyOwnFileRanges(test *t
 		{"library then own inside", []*ast.Node{library, own}, own, false},
 		{"no range", []*ast.Node{own}, nil, true},
 	} {
-		symbol := &ast.Symbol{Declarations: tc.declarations}
+		symbol := symbolDeclaring(tc.declarations...)
 		if got := rule.IsDeclaredInANonDeclarationFileOutside(symbol, tc.within); got != tc.want {
 			test.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
@@ -347,7 +355,7 @@ func TestIsResolvedSymbolRequiresADeclaration(test *testing.T) {
 		symbol *ast.Symbol
 		want   bool
 	}{
-		{"nil", nil, false}, {"without declarations", &ast.Symbol{}, false}, {"missing global", absent, false},
+		{"nil", nil, false}, {"without declarations", symbolDeclaring(), false}, {"missing global", absent, false},
 		{"unknown", unknown, false}, {"unresolved alias", alias, false}, {"own", own, true},
 	} {
 		// Not parallel: the checker lease belongs to the parent and must remain live.
@@ -431,15 +439,15 @@ func TestIsDeclaredInPackageReadsTheFilesPackage(test *testing.T) {
 		{"merged, the package's last", []string{fiber, typesReact}, true},
 		{"no declarations", nil, false},
 	} {
-		symbol := &ast.Symbol{}
+		symbol := symbolDeclaring()
 		for _, name := range testCase.files {
-			symbol.Declarations = append(symbol.Declarations, declarationIn[name])
+			symbol.SetDeclarations(append(symbol.Declarations(), declarationIn[name]))
 		}
 		if got := rule.IsDeclaredInPackage(symbol, "@types/react"); got != testCase.want {
 			test.Errorf("%s: got %v, want %v", testCase.name, got, testCase.want)
 		}
 	}
-	if !rule.IsDeclaredInPackage(&ast.Symbol{Declarations: []*ast.Node{declarationIn[fiber]}}, "@react-three/fiber") {
+	if !rule.IsDeclaredInPackage(symbolDeclaring(declarationIn[fiber]), "@react-three/fiber") {
 		test.Error("a scoped package other than @types/react was not named by its two segments")
 	}
 	if rule.IsDeclaredInPackage(nil, "@types/react") {

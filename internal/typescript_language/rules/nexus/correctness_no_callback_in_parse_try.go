@@ -230,10 +230,10 @@ func correctnessNoCallbackInParseTryIsParse(ruleContext rule.Context, call *ast.
 // interface: every declaration a method signature of an interface named `JSON`, in a declaration
 // file, at global scope or inside `declare global`.
 func correctnessNoCallbackInParseTryIsJsonParse(symbol *ast.Symbol) bool {
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		if declaration.Kind != ast.KindMethodSignature ||
 			declaration.Name() == nil ||
 			declaration.Name().Text() != "parse" {
@@ -260,13 +260,13 @@ func correctnessNoCallbackInParseTryIsParseJsonOrThrow(ruleContext rule.Context,
 		return false
 	}
 	resolved := symbol
-	if symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		resolved = checker.SkipAlias(symbol, ruleContext.TypeChecker)
 	}
-	if resolved == nil || len(resolved.Declarations) == 0 {
+	if resolved == nil || len(resolved.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range resolved.Declarations {
+	for _, declaration := range resolved.Declarations() {
 		if declaration.Kind != ast.KindFunctionDeclaration || declaration.Name() == nil ||
 			declaration.Name().Text() != "parseJsonOrThrow" {
 			return false
@@ -313,10 +313,10 @@ func correctnessNoCallbackInParseTryIsCallback(ruleContext rule.Context, call *a
 		return false
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(callee)
-	if symbol == nil || len(symbol.Declarations) != 1 {
+	if symbol == nil || len(symbol.Declarations()) != 1 {
 		return false
 	}
-	parameter := correctnessNoCallbackInParseTryOwningParameter(symbol.Declarations[0])
+	parameter := correctnessNoCallbackInParseTryOwningParameter(symbol.Declarations()[0])
 	if parameter == nil || correctnessNoCallbackInParseTryIsPromiseExecutorParameter(ruleContext, parameter) {
 		return false
 	}
@@ -381,10 +381,10 @@ func correctnessNoCallbackInParseTryIsPromiseExecutorParameter(ruleContext rule.
 		return false
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(constructor)
-	if symbol == nil || len(symbol.Declarations) == 0 {
+	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
-	for _, declaration := range symbol.Declarations {
+	for _, declaration := range symbol.Declarations() {
 		owner := declaration
 		if declaration.Kind == ast.KindVariableDeclaration {
 			// `declare var Promise: PromiseConstructor` sits in a variable statement's list.

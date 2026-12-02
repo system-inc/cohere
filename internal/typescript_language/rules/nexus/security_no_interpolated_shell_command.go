@@ -687,10 +687,10 @@ func securityNoInterpolatedShellCommandLiteralType(ruleContext rule.Context, exp
 // cannot be reassigned, so its initializer is the only value the identifier ever holds.
 func securityNoInterpolatedShellCommandConstInitializer(ruleContext rule.Context, identifier *ast.Node) *ast.Node {
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(identifier)
-	if symbol == nil || symbol.ValueDeclaration == nil {
+	if symbol == nil || symbol.ValueDeclaration() == nil {
 		return nil
 	}
-	declaration := symbol.ValueDeclaration
+	declaration := symbol.ValueDeclaration()
 	if declaration.Kind != ast.KindVariableDeclaration || !ast.IsVarConst(declaration) {
 		return nil
 	}

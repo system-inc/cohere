@@ -111,7 +111,7 @@ func resolveAnchor(
 	// An imported binding is an alias. Anchoring on the alias renames the local half only; anchoring
 	// on what it points at renames the export everywhere. A cursor on an import specifier means the
 	// thing being imported, which is what an editor does, so the alias is followed here.
-	if symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		if aliased := fileChecker.GetAliasedSymbol(symbol); aliased != nil {
 			return aliased, found, nil
 		}

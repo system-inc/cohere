@@ -800,7 +800,7 @@ func isRuntimeValueImport(ruleContext rule.Context, binding *ast.Symbol) bool {
 	if resolved == nil {
 		return false
 	}
-	return resolved.Flags&ast.SymbolFlagsValue != 0 && resolved.Flags&ast.SymbolFlagsConstEnum == 0
+	return resolved.Flags()&ast.SymbolFlagsValue != 0 && resolved.Flags()&ast.SymbolFlagsConstEnum == 0
 }
 
 // resolvesToImport reports whether an identifier binds to the import's symbol.

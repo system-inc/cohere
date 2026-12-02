@@ -120,13 +120,13 @@ func projectFileNames(files []*ast.SourceFile) map[string]bool {
 // outside the project: renaming an interface that merges with one in a dependency's `.d.ts` would
 // rewrite our half and leave theirs, producing two types where the author meant one.
 func describeDeclaration(symbol *ast.Symbol, inProject map[string]bool) (string, int, string) {
-	if len(symbol.Declarations) == 0 {
+	if len(symbol.Declarations()) == 0 {
 		return "", 0, "the symbol has no declaration in the program, so there is nothing to rename"
 	}
 
 	var firstFile string
 	var firstLine int
-	for index, declaration := range symbol.Declarations {
+	for index, declaration := range symbol.Declarations() {
 		sourceFile := ast.GetSourceFileOfNode(declaration)
 		if sourceFile == nil {
 			return "", 0, "a declaration of this symbol has no source file, " +
@@ -143,7 +143,7 @@ func describeDeclaration(symbol *ast.Symbol, inProject map[string]bool) (string,
 				// The dash is written as its escape, the same bytes, so the refusal reads as it always has.
 				"%s is declared outside this project, at %s:%d \u2014 renaming a declaration we do not own "+
 					"would break every other consumer of that package",
-				symbol.Name, fileName, line,
+				symbol.Name(), fileName, line,
 			)
 		}
 	}
@@ -255,7 +255,7 @@ func editFor(
 	// local alias alone, which falls out of resolving the alias and comparing the target: in
 	// `import { err as failure }` the `err` half resolves through the alias to the anchor and the
 	// `failure` half is the alias's own name, which is a declaration name of a different symbol.
-	if !matched && symbol.Flags&ast.SymbolFlagsAlias != 0 {
+	if !matched && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		if aliased := fileChecker.GetAliasedSymbol(symbol); aliased == anchor {
 			matched = true
 		}
@@ -311,7 +311,7 @@ func sameSymbol(fileChecker *checker.Checker, candidate *ast.Symbol, anchor *ast
 	if candidate == anchor {
 		return true
 	}
-	if candidate.Flags&ast.SymbolFlagsAlias != 0 {
+	if candidate.Flags()&ast.SymbolFlagsAlias != 0 {
 		return fileChecker.GetAliasedSymbol(candidate) == anchor
 	}
 	return false
