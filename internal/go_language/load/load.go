@@ -468,7 +468,7 @@ func loadUnder(
 		}
 		translationElapsed = time.Since(translationStarted)
 	}
-	roots, loaded, loadError := fromSource(workspace, listed, buildContext, goEnvironment.toolchainLanguage(), caching,
+	roots, loaded, loadError := fromSource(workspace, listed, buildContext, goEnvironment.ToolchainLanguage(), caching,
 		overlay, compiled, ended)
 	if loadError != nil {
 		return nil, loadError
@@ -546,7 +546,7 @@ func hasOwnCgo(listed *listing, workspace string) bool {
 // before the first type check, with ended, closed when the load returns, for what is final only then. caching's AtGate,
 // when set, is told the counts there, after Begin, and its error ends the load before the first type check.
 // toolchainLanguage is the language version of the go command that answered the listing, which a package in no module
-// is checked at (GoEnvironment.toolchainLanguage).
+// is checked at (GoEnvironment.ToolchainLanguage).
 func fromSource(
 	workspace string,
 	listed *listing,
