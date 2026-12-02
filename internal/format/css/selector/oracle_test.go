@@ -236,10 +236,11 @@ var vendoredKeptSelectors = []selectorInput{
 // exactly the tests it failed before. So the rows are the behaviors they catch, not every selector the fixtures
 // hold.
 //
-// The inline inputs were then cut (#mvc27qm) by the same 44 mutants from 163 to 31: for each mutant they caught,
-// two rows that catch it where the whole set had two, their first row, and their last, a malformed input, so the
-// check that the library refuses what an input calls malformed, and nothing else, still has one to hold. After
-// the cut every mutant fails exactly the tests it failed before.
+// The inline inputs were then cut (#mvc27qm) from 163 to 51 by the same 44 mutants and 16 more planted where the
+// tokenizer and the parser throw, each a refusal dropped, its message changed or another throw in its place: for
+// each mutant they caught, two rows that catch it where the whole set had two, and their first row. The malformed
+// rows the refusal mutants catch hold the check that the library refuses what an input calls malformed, and
+// nothing else. After the cut every mutant fails exactly the tests it failed before.
 //
 // To add or change an input, record the answers again with record-postcss-selector-parser.mjs, attached to
 // #yah3d69, its usage in its header, writing them as the answers files hold them.
