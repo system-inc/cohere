@@ -611,7 +611,8 @@ func TestPrintDocLeavesTheTrailingHardline(test *testing.T) {
 }
 
 // suiteDirectory holds the yaml-test-suite's cases, recorded from the package in the Prettier fork's
-// node_modules (see package recorded), with the suite's MIT notices beside them.
+// node_modules (see package recorded), with the suite's MIT notices beside them: the 69 of its 402 that mutants
+// planted across the three parsers and the printer need (#fje72wc), and M5DY, which unsettledFixtures names.
 var suiteDirectory = filepath.Join("testdata", "yaml_test_suite")
 
 // suiteInputs is every input of one part of the yaml-test-suite (cases_<n>.json), and each case's canonical
