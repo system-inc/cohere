@@ -317,6 +317,9 @@ type integrateJobRun struct {
 	// ones it skipped and the ones it ran apart, which the why record lists beside the module's packages (#24pasb6):
 	// without them a reader that ran apart was never in the last job's record, and read as new on every job.
 	wholeTreeTaken []string
+	// wholeTreeRacesTaken is each race token (racePatterns) whose reader's -race run wholeTree keyed, skipped or due,
+	// so the job takes it out of the -race run's tokens, and which the why record lists beside them (#24pasb6).
+	wholeTreeRacesTaken []string
 	// wholeTreeGo is the go the build of the whole tree readers said (readWholeTreeGo), nil when it said none: what a
 	// reader that starts go is keyed by, runs, and may read under.
 	wholeTreeGo *wholeTreeGo
@@ -1476,14 +1479,18 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	// script in its build mode, so its key holds the binary that will run; each whose key matches a pass is skipped,
 	// and each other runs in a go test of its own, its reads held to its key once it ran.
 	packages, dueReaders, wholeTreeLine, wholeTreeError := job.wholeTree(wholeTreeReaders, gated.listing.packages,
-		func(importPaths []string) (map[string]string, error) {
-			return job.buildWholeTreeReaders(script, pin, importPaths)
+		gated.races, func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
+			return job.buildWholeTreeReaders(script, pin, importPaths, raceImportPaths)
 		})
 	if wholeTreeError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v, so no test ran\n", wholeTreeError)
 		return "", 1
 	}
 	gated.listing.packages = packages
+	// A reader's -race run is keyed apart, so its token leaves the -race run's, skipped or due (job.wholeTree).
+	gated.races = slices.DeleteFunc(slices.Clone(gated.races), func(token string) bool {
+		return slices.Contains(job.wholeTreeRacesTaken, token)
+	})
 	// Read before the tests, from what the job already holds, so a change that reruns more than a handful still has
 	// the whole box for each part (testsForecast, #ca09g8n).
 	forecastStarted := time.Now()
@@ -1560,10 +1567,13 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			return "", 1
 		}
 	}
-	job.sayWhy(output, slices.Concat(gated.listing.packages, job.wholeTreeTaken), gated.races, moved,
-		testEnvironment(output),
+	job.sayWhy(output, slices.Concat(gated.listing.packages, job.wholeTreeTaken),
+		slices.Concat(gated.races, job.wholeTreeRacesTaken), moved, testEnvironment(output),
 		gateEnvironment(share("the test binaries")), reads)
-	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge, gated.races)
+	// A due reader's -race run is a -race part of the run, though its token left gated.races, so a run that says
+	// nothing of its -race run is one that ended short whichever tokens ask for one.
+	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge,
+		slices.Concat(gated.races, dueRaceTokens(dueReaders)))
 	for _, step := range verdict.steps {
 		job.say("step box %s", step)
 	}
@@ -1576,7 +1586,12 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		unavailable = verdict.shardRefusal()
 	}
 	failed := func(importPath string) bool { return slices.Contains(verdict.packagesFailed, importPath) }
+	raceFailed := func(importPath string) bool {
+		return verdict.race != nil && slices.Contains(verdict.race.packagesFailed, importPath)
+	}
 	logs, logsError := plainLogs(output, reads)
+	raceLogsRead, raceLogsError := raceLogs(output, reads)
+	logsError = errors.Join(logsError, raceLogsError)
 	if logsError != nil {
 		job.say("whole tree logs unread: %v", logsError)
 		// As with the test logs unread: a due whole tree reader's log is its proof, so nothing integrates.
@@ -1586,7 +1601,8 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			return "", 1
 		}
 	}
-	proveError := job.proveWholeTree(wholeTreeReaders, dueReaders, logs, failed)
+	proveError := errors.Join(job.proveWholeTree(wholeTreeReaders, dueReaders, logs, failed),
+		job.proveWholeTreeRaces(dueReaders, raceLogsRead, raceFailed))
 	if proveError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", proveError)
 		return "", 1
