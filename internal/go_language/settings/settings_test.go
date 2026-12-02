@@ -501,3 +501,30 @@ func TestARetiredSettingsFileAloneIsRefused(test *testing.T) {
 		test.Fatalf("loading beside a lone CohereSettings.json gave %v, want its refusal", loadError)
 	}
 }
+
+// The go block of a Cohere.jsonc that says why in comments, with trailing commas, reads as it would without them
+// (#jxjbf8z), for Load and for ReadTargets alike.
+func TestAGoBlockWithCommentsIsRead(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	contents := "{\n\t// the go block\n\t\"go\": {\n\t\t\"rules\": {\"" + parallelRule +
+		"\": \"off\",}, /* why: a fixture */\n\t\t\"reasons\": {\"" + parallelRule +
+		"\": \"a fixture's off\",},\n\t\t\"targets\": [\"linux/amd64\",],\n\t},\n}\n"
+	for name, text := range map[string]string{"go.mod": "module example.com/commented\n\ngo 1.27\n",
+		"Cohere.jsonc": contents} {
+		if writeError := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	loaded, loadError := Load(root, "", knownRules, nil)
+	if loadError != nil {
+		test.Fatalf("a go block with comments didn't load: %v", loadError)
+	}
+	if loaded.Rules[parallelRule].Severity != SeverityOff {
+		test.Errorf("%s is %+v, want off as the commented block says", parallelRule, loaded.Rules[parallelRule])
+	}
+	targets, targetsError := ReadTargets(root, "")
+	if targetsError != nil || !slices.Equal(targets, []string{"linux/amd64"}) {
+		test.Errorf("the targets read as %q (%v), want linux/amd64", targets, targetsError)
+	}
+}
