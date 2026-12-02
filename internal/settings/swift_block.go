@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // The `swift` block is cohere-swift's, which reads it itself
@@ -53,7 +55,7 @@ func checkSwiftBlockPlacement(path string, chain []string, present map[string]bo
 // named file from the one found beside a project, and refusing every file away from a Swift project would
 // refuse that one wrongly.
 func CheckSwiftBlockHasAReader(path string) error {
-	contents, readError := os.ReadFile(path)
+	contents, readError := settings_file.Read(path)
 	if readError != nil {
 		return fmt.Errorf("reading lint config %s: %w", path, readError)
 	}
