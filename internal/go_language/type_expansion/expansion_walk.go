@@ -1,10 +1,12 @@
-package go_types
+// Package type_expansion expands every type go/types completes lazily that a package's declarations reach, so the
+// package can be handed to importers checked on several goroutines at once (#v42qbm3, #bd31yd3).
+package type_expansion
 
 import (
 	"go/types"
 )
 
-// expandReachable expands every type go/types completes lazily that checkedPackage's declarations reach, so it
+// ExpandReachable expands every type go/types completes lazily that checkedPackage's declarations reach, so it
 // can be handed to importers checked beside each other (#v42qbm3). go/types expands an instantiated Named the first
 // time it is asked, writing its right-hand side under the Named's lock, while a checker's isComplete reads that
 // right-hand side unlocked (go1.27.4, named.go:244 against cycles.go:122). An instance is born lazily too, when a
@@ -17,17 +19,17 @@ import (
 // The walk descends through every type a declaration names, each Named's methods and their signatures, and each
 // instance's type arguments. A Named declared in another package, not an instance, stops it, since that package
 // was expanded before this one could import it; an instance never does, since this package may have made it.
-func expandReachable(checkedPackage *types.Package) {
-	expandFrom(checkedPackage, map[types.Type]bool{}, true)
+func ExpandReachable(checkedPackage *types.Package) {
+	ExpandFrom(checkedPackage, map[types.Type]bool{}, true)
 }
 
-// expandFrom walks declared's declarations as expandReachable does, recording each type it walks in seen, and stops
+// ExpandFrom walks declared's declarations as ExpandReachable does, recording each type it walks in seen, and stops
 // at another package's declared Named only when stopAtForeign. A package read from export data was walked by no
 // check, nor was any package its types reach that the importer read beside it, so the export importer's walk
 // descends through every one, sharing one seen across every package it is handed.
 //
 // Mutates: seen gains every type walked
-func expandFrom(declared *types.Package, seen map[types.Type]bool, stopAtForeign bool) {
+func ExpandFrom(declared *types.Package, seen map[types.Type]bool, stopAtForeign bool) {
 	walk := expansionWalk{home: declared, seen: seen, stopAtForeign: stopAtForeign}
 	scope := declared.Scope()
 	for _, name := range scope.Names() {
