@@ -150,7 +150,7 @@ func coheresBuildsAt(test *testing.T, root string) coheresRead {
 	}
 	buildContext, goFlags := goEnvironment.Target()
 	// The targets cohere's go block adds, as cohere-go reads them (settings.parseTargets), matched to their ports.
-	contents, readError := os.ReadFile(filepath.Join(workspace.Root, "CohereSettings.json"))
+	contents, readError := os.ReadFile(filepath.Join(workspace.Root, "Cohere.jsonc"))
 	if readError != nil {
 		test.Fatal(readError)
 	}

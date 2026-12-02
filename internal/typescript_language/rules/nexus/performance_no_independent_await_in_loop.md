@@ -58,7 +58,7 @@ program in hand and reports only where the iterations can be shown independent.
 ## How the measurement was taken
 
 Binary built from this tree into a scratchpad, run from `~/Projects/ahra` as
-`cohere --no-fix --lint -lint-config <scratch copy of CohereSettings.json>` with this rule enabled.
+`cohere --no-fix --lint -lint-config <scratch copy of Cohere.jsonc>` with this rule enabled.
 The scratch config's non-`**` globs were re-anchored to ahra, because a config's globs resolve
 against its own directory. 3,605 files linted, 0 crashed, summary line present.
 

@@ -74,7 +74,7 @@
             "name": "lint-config",
             "argument": "string",
             "usage": "the settings file that says which rules apply to which files, relative to --directory or else to where you typed it; unnamed, the file of this name at the project root",
-            "default": "CohereSettings.json"
+            "default": "Cohere.jsonc"
         },
         {
             "name": "no-cache",

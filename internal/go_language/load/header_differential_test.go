@@ -159,7 +159,7 @@ var treePairs = map[string]string{
 		"verdict",
 	"directoryDigest -> " + copiedPackagePath + ".HeaderKeyed": "the verdict store's digest holds each Go file by " +
 		"the bytes cohere-dev's key holds of it",
-	"coheresBuildsAt -> os.ReadFile": "it reads CohereSettings.json at the root it is given, and hands os.ReadFile " +
+	"coheresBuildsAt -> os.ReadFile": "it reads Cohere.jsonc at the root it is given, and hands os.ReadFile " +
 		"to " + buildsReader + " as its reader, which parses each file's header alone; the differential compares " +
 		"what both read over the copy",
 }
@@ -184,7 +184,7 @@ const headerTail = "\nimport \"C\"\n"
 // file is laid empty, by its name alone, so a reader that came to read one's content reads nothing over the copy and
 // is red, never green. They are the kinds the integrate job keys load's tests by (whole_tree_reader.go's judges), so
 // the lay opens no file of the tree that key leaves out, as a copy of every file would.
-var laidContents = []string{"go.mod", "go.sum", "go.work", "go.work.sum", "CohereSettings.json", ".gitignore", ".c",
+var laidContents = []string{"go.mod", "go.sum", "go.work", "go.work.sum", "Cohere.jsonc", ".gitignore", ".c",
 	".h", ".s"}
 
 // headerDifferentialReader is the header differential's name in the verdict store.

@@ -259,7 +259,7 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   read as one. A name or file name holding one is a new finding in every language. A whole `typ` asks Go for a
   descriptive name ending in `Type`, as `err` does, and a whole `func` asks for a name for its role, since
   `function` is reserved in TypeScript.
-- A rule key in `CohereSettings.json` that names no rule cohere has, at the top level or in an override, in the
+- A rule key in `Cohere.jsonc` that names no rule cohere has, at the top level or in an override, in the
   project's own file or any file it extends, is refused at load: the run exits 1 naming the key and the file, and
   checks nothing. A typo or a rule from a newer cohere loaded, applied to nothing and read green, and only
   `--verbose` said so, as `config: key "..." matches no registered rule`, a line that is gone. `unused-disable`
@@ -319,7 +319,7 @@ The first release. It carries these rule sets:
 - `cohere:tailwind`, 12 rules on
 - `cohere:typescript`, 268 rules on
 
-Zero config: a project with no `CohereSettings.json`, or one that names no `cohere:` set, gets the house
+Zero config: a project with no `Cohere.jsonc`, or one that names no `cohere:` set, gets the house
 stack, each set where the code shows it fits. `cohere:typescript` applies to every file, `cohere:react`
 to each file that imports react or contains JSX, `cohere:next` to each file that imports next or is one
 of Next's own files, and `cohere:tailwind` to every file when the root stylesheet imports `tailwindcss`.
@@ -332,7 +332,7 @@ every off and departure still says why. `nexus/import-no-forbidden-source`,
 
 Formatting: a project that configures nothing formats with the house block `cohere:typescript` carries
 (tab width 4, single quotes, print width 120). A project outside the `cohere:system-inc/*` sets may set
-its own `format` block in `CohereSettings.json`, applied over Prettier's defaults, so `"format": {}`
+its own `format` block in `Cohere.jsonc`, applied over Prettier's defaults, so `"format": {}`
 means Prettier's defaults. A project that extends a `cohere:system-inc/*` set takes its format from that
 chain's Nexus tier alone, and a `format` block anywhere else in it is refused.
 
@@ -363,7 +363,7 @@ chain's Nexus tier alone, and a `format` block anywhere else in it is refused.
 message`, and one footer line, `✓ 💎 0.7s • 2 cohered (480 rules • 3 checked • 3,923 cached)`, whose
   counts are exact and which names anything the run did not check even when it passes. `--verbose`
   prints everything a run printed before, notes included, and `--phases` (or
-  `"output": { "phases": true }` in `CohereSettings.json`) adds the phase timings to the footer. Exit
+  `"output": { "phases": true }` in `Cohere.jsonc`) adds the phase timings to the footer. Exit
   codes are unchanged.
 - `getter-return` checks TypeScript files, as ESLint does where a config turns it on there. It used to
   skip every `.ts` and `.tsx` file. It also reports what ESLint reports: a bare `return;` at the
