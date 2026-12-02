@@ -49,7 +49,9 @@ import (
 // yamlUnistParserDirectory holds the inputs and upstream's recorded answers for them.
 var yamlUnistParserDirectory = filepath.Join("testdata", "yaml_unist_parser")
 
-// suiteDirectory holds the yaml-test-suite's cases, shared with the other YAML packages.
+// suiteDirectory holds the yaml-test-suite's cases, shared with the other YAML packages: the 69 of its 402 that
+// mutants planted across the three parsers and the printer need (#fje72wc), a catch of each and a second where
+// the size budget leaves room, and M5DY, which the printer's unsettled list names.
 var suiteDirectory = filepath.Join("..", "testdata", "yaml_test_suite")
 
 // parseAnswer is one recorded answer: the input it was recorded for, and upstream's tree as parseTree writes it,
@@ -134,7 +136,9 @@ func answersPath(set string) string {
 }
 
 // fixtureInputs is fixture_inputs.json: the hand-written fixtures of the deleted parse_test.go, then the
-// texts TestOracleCanFail and TestComparisonSeesEveryField compare against.
+// texts TestOracleCanFail and TestComparisonSeesEveryField compare against: the 77 of 447 that mutants planted
+// across the transforms, factories and attach need (#fje72wc), a catch of each and a second where the size
+// budget leaves room, and those a comment here names.
 var fixtureInputs = filepath.Join(yamlUnistParserDirectory, "fixture_inputs.json")
 
 // fixtureAnswers is upstream's answer for each of fixtureInputs.
