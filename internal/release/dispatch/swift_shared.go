@@ -8,21 +8,24 @@ import (
 	"strings"
 )
 
-// SwiftEngineSharedVariable names a read-only folder of cohere-swift binaries built elsewhere, each under the name
-// SwiftBinaryPath gives it beside `<name>.sha256`, its sha256 in lowercase hex on one line. A binary missing from
-// the cache is taken from there instead of built, once its bytes match its sum (takeSharedSwiftEngine).
+// SwiftEngineSharedVariable names a folder of cohere-swift binaries, each under the name SwiftBinaryPath gives it
+// beside `<name>.sha256`, its sha256 in lowercase hex on one line. A binary missing from the cache is taken from there
+// instead of built, once its bytes match its sum (takeSharedSwiftEngine).
 //
 // It is for a job whose cache is emptied every run, Loom's integrate job on Shackler, which built cohere-swift from
-// nothing each time, about 3.5 minutes (#e94a6r4). Loom fills the folder from SwiftEngineLayerVariable's layers.
-// Unset, nothing is looked for.
+// nothing each time, about 3.5 minutes (#e94a6r4). A cache Loom declares with a layer is read-only here, and Loom fills
+// it from SwiftEngineLayerVariable's layers. A cache the job's kind owns (Loom's Owned) has no layer: the folder is the
+// kind's own, read and written in place, so a build is left in it (fillSwiftEngineFolder). Unset, nothing is looked
+// for.
 //
 // The name is Loom's, not cohere's: its runner binds every cache a job kind declares as `LOOM_CACHE_<NAME>_SHARED`
 // and `LOOM_CACHE_<NAME>_LAYER`, and this cache is named `swift`. Spelled here once, so a rename is one line.
 const SwiftEngineSharedVariable = "LOOM_CACHE_SWIFT_SHARED"
 
 // SwiftEngineLayerVariable names the job's own writable folder, where every cohere-swift built here is left in the
-// shape SwiftEngineSharedVariable reads (fillSwiftEngineLayer). Loom promotes a fill job's layer into the shared
-// folder. Unset, a build is left in the cache alone. Loom's name, as SwiftEngineSharedVariable's is.
+// shape SwiftEngineSharedVariable reads (fillSwiftEngineFolder). Loom promotes a fill job's layer into the shared
+// folder. Unset, a build is left in the shared folder, when one is named, and otherwise in the cache alone. Loom's
+// name, as SwiftEngineSharedVariable's is.
 const SwiftEngineLayerVariable = "LOOM_CACHE_SWIFT_LAYER"
 
 // swiftEngineSumSuffix ends the name of the file holding a shared binary's sum.
@@ -92,31 +95,55 @@ func takeSharedSwiftEngine(progress *Progress, binaryPath string, destination st
 	return true, nil
 }
 
-// fillSwiftEngineLayer leaves the cohere-swift just built at binaryPath in the job's layer, under its own name
-// beside its sum, when SwiftEngineLayerVariable names one.
+// fillSwiftEngineFolder leaves the cohere-swift just built at binaryPath under its own name beside its sum, in the
+// job's layer when SwiftEngineLayerVariable names one, and otherwise in the shared folder SwiftEngineSharedVariable
+// names, which a cache the job's kind owns reads and writes in place (#qh6knrt): with no layer it was never written,
+// so every integrate job on Shackler built cohere-swift again, about 4 minutes. With neither named, nothing is left.
 //
-// The binary goes in through copyExecutable and the sum through a temporary name and a rename, so a reader never
-// sees half of either, and the sum is written last and read from the copy, so it vouches for the bytes beside it.
-// A layer that can't be written fails the run: a fill that quietly left nothing would leave every later job to build
-// from nothing, with nobody told why.
-func fillSwiftEngineLayer(binaryPath string) error {
-	layer, swiftEngineFolderError := swiftEngineFolder(SwiftEngineLayerVariable)
-	if swiftEngineFolderError != nil || layer == "" {
+// The binary and the sum each go in by a rename, so a reader never sees half of either, and the sum is written last and
+// read from the binary moved in, so it vouches for the bytes beside it. A job stopped between the two leaves a binary
+// with no sum, or one beside an older sum that doesn't vouch for it, which a reader refuses and builds. A folder that
+// can't be written fails the run: a fill that quietly left nothing would leave every later job to build from nothing,
+// with nobody told why.
+func fillSwiftEngineFolder(binaryPath string) error {
+	folder, swiftEngineFolderError := swiftEngineFolder(SwiftEngineLayerVariable)
+	if swiftEngineFolderError != nil {
 		return swiftEngineFolderError
 	}
-	entry := filepath.Join(layer, filepath.Base(binaryPath))
-	if createDirectoryError := os.MkdirAll(layer, 0o755); createDirectoryError != nil {
-		return fmt.Errorf("creating the cohere-swift layer %s: %w", layer, createDirectoryError)
+	if folder == "" {
+		folder, swiftEngineFolderError = swiftEngineFolder(SwiftEngineSharedVariable)
+		if swiftEngineFolderError != nil || folder == "" {
+			return swiftEngineFolderError
+		}
 	}
-	if copyExecutableError := copyExecutable(binaryPath, entry); copyExecutableError != nil {
-		return fmt.Errorf("leaving cohere-swift in the layer as %s: %w", entry, copyExecutableError)
+	entry := filepath.Join(folder, filepath.Base(binaryPath))
+	if createDirectoryError := os.MkdirAll(folder, 0o755); createDirectoryError != nil {
+		return fmt.Errorf("creating the cohere-swift folder %s: %w", folder, createDirectoryError)
+	}
+	// The binary built replaces whatever the folder holds under its name, by a rename: the shared folder's entry may be
+	// one takeSharedSwiftEngine just refused, and copyExecutable keeps a file already at its destination, so the sum
+	// written after would vouch for the refused bytes and the next job would run them. It is copied whole into a
+	// directory of its own first, so the rename moves in a complete file and two fills never share a partial name.
+	incoming, incomingError := os.MkdirTemp(folder, filepath.Base(entry)+".partial-*")
+	if incomingError != nil {
+		return fmt.Errorf("leaving cohere-swift in %s: %w", folder, incomingError)
+	}
+	// Ignored: after the rename it holds nothing, and on a failure path the error returned is the one that says what
+	// went wrong.
+	defer os.RemoveAll(incoming)
+	copied := filepath.Join(incoming, filepath.Base(entry))
+	if copyExecutableError := copyExecutable(binaryPath, copied); copyExecutableError != nil {
+		return fmt.Errorf("leaving cohere-swift in %s as %s: %w", folder, entry, copyExecutableError)
+	}
+	if renameError := os.Rename(copied, entry); renameError != nil {
+		return fmt.Errorf("leaving cohere-swift in %s as %s: %w", folder, entry, renameError)
 	}
 	sum, fileSumError := fileSum(entry)
 	if fileSumError != nil {
 		return fmt.Errorf("reading the sha256 of %s: %w", entry, fileSumError)
 	}
 
-	temporary, temporaryFileError := os.CreateTemp(layer, filepath.Base(entry)+swiftEngineSumSuffix+".partial-*")
+	temporary, temporaryFileError := os.CreateTemp(folder, filepath.Base(entry)+swiftEngineSumSuffix+".partial-*")
 	if temporaryFileError != nil {
 		return fmt.Errorf("writing the sum of %s: %w", entry, temporaryFileError)
 	}
