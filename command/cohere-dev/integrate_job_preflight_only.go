@@ -46,11 +46,17 @@ import (
 //     one of them refused (renamedJudgeVariable).
 //  4. Type-check: go vet of the merge's tree exported to a scratch directory, the packages the merge changes and their
 //     importers, through a pool token, as the job's checks vet it (preflightOnlyTypeCheck). Nothing is built.
+//  5. Documentation: the job's documentation check (checkDocumentation) on the merge's tree, through a pool token,
+//     replayed when a pass the preflight recorded read the same inputs, as the job's replays (documentationKeyAt), and
+//     else run in the merge's tree laid as a worktree at one path under the user cache, so Go's test cache stays warm
+//     from one preflight to the next (preflightOnlyDocumentation). Reorg C's merge spent 40 minutes on Shackler to
+//     learn its rules.json was stale.
 //
-// It reads no network: the head and main must already be here, and go vet runs with the proxy and the checksum
-// database off. Each refusal is said as the job says it, `cohere-dev: <refusal>`, and the first exits 1; clean, its
-// last line is `preflight clean onto <commit> (<ref>, fetched <age> ago), <the landing's subject>, <seconds>`, and
-// what this machine couldn't check after it.
+// It reads no network: the head and main must already be here, and go vet and the documentation check run with the
+// proxy and the checksum database off. Each refusal is said as the job says it, `cohere-dev: <refusal>`, and the
+// first exits 1; clean, its last line is `preflight clean onto <commit> (<ref>, fetched <age> ago), <the landing's
+// subject>, <seconds>, documentation <checked or replayed> in <seconds>`, and what this machine couldn't check after
+// it.
 
 // preflightOnlyOntoRefs are what the merge goes onto when no --onto names it, the newest of them by committer date:
 // main's tip, or a merge group GitHub's queue made on top of it, each as this repository last fetched it. Main is
@@ -129,13 +135,29 @@ func integrateJobPreflightOnly(options integrateJobOptions) int {
 		return code
 	}
 	streams.Show(streams.Errors)
+	documentationSaid := ""
+	code = withToken("integrate-job --preflight-only documentation check of "+shortCommit(merged.merge),
+		func(environment []string) int {
+			said, documentationRefusal, documentationError := preflightOnlyDocumentation(repository, merged,
+				environment)
+			if refusedCode := preflightOnlyRefused(documentationRefusal, documentationError); refusedCode != 0 {
+				return refusedCode
+			}
+			fmt.Fprintf(streams.Errors, "cohere-dev: preflight-only documentation: %s\n", said)
+			documentationSaid = said
+			return 0
+		})
+	if code != 0 {
+		return code
+	}
+	streams.Show(streams.Errors)
 	// What this machine couldn't check rides on the clean line itself, so a caller reading only the last line or the
 	// exit reads it too.
 	if unchecked != "" {
 		unchecked = "; unchecked here: " + unchecked
 	}
-	fmt.Fprintf(streams.Output, "preflight clean onto %s (%s), %s, %s%s\n", shortCommit(merged.onto), merged.ontoSaid,
-		subject, integrateJobSeconds(time.Since(started)), unchecked)
+	fmt.Fprintf(streams.Output, "preflight clean onto %s (%s), %s, %s, documentation %s%s\n", shortCommit(merged.onto),
+		merged.ontoSaid, subject, integrateJobSeconds(time.Since(started)), documentationSaid, unchecked)
 	return 0
 }
 
@@ -448,17 +470,10 @@ func preflightOnlyTypeCheck(repository string, merged preflightOnlyMerged, envir
 	if len(patterns) == 0 {
 		return "no Go package changed, so nothing to vet, exported in " + exported, "", nil
 	}
-	// The export's own go.work is the workspace, never one the account names. The proxy and the checksum database are
-	// off, as the integrate job's go commands run on its laid module set: the preflight reads no network, so a module
-	// this machine lacks fails vet naming it rather than being fetched.
-	vetEnvironment := append(gateEnvironment(slices.DeleteFunc(slices.Clone(environment), func(variable string) bool {
-		return strings.HasPrefix(variable, "GOWORK=") || strings.HasPrefix(variable, "GOPROXY=") ||
-			strings.HasPrefix(variable, "GOSUMDB=")
-	})), "GOPROXY=off", "GOSUMDB=off")
 	vetStarted := time.Now()
 	bounded, cancel := context.WithTimeout(context.Background(), preflightOnlyVetBound)
 	defer cancel()
-	code := goVet(bounded, tree, patterns, vetEnvironment)
+	code := goVet(bounded, tree, patterns, preflightOnlyGoEnvironment(environment))
 	if errors.Is(bounded.Err(), context.DeadlineExceeded) {
 		return "", fmt.Sprintf("the merge's tree wasn't type-checked: go vet ran past its bound of %s on %s and was "+
 			"stopped, so the preflight can't say the integrate job would pass it", preflightOnlyVetBound, vetted), nil
@@ -472,9 +487,20 @@ func preflightOnlyTypeCheck(repository string, merged preflightOnlyMerged, envir
 		integrateJobSeconds(time.Since(vetStarted)), vetted, exported), "", nil
 }
 
+// preflightOnlyGoEnvironment is environment, a pool token's, as the preflight's go commands run in it, the gate's
+// (gateEnvironment): the tree's own go.work is the workspace, never one the account names, and the proxy and the
+// checksum database are off, as the integrate job's go commands run on its laid module set. The preflight reads no
+// network, so a module this machine lacks fails naming it rather than being fetched.
+func preflightOnlyGoEnvironment(environment []string) []string {
+	return append(gateEnvironment(slices.DeleteFunc(slices.Clone(environment), func(variable string) bool {
+		return strings.HasPrefix(variable, "GOWORK=") || strings.HasPrefix(variable, "GOPROXY=") ||
+			strings.HasPrefix(variable, "GOSUMDB=")
+	})), "GOPROXY=off", "GOSUMDB=off")
+}
+
 // exportTree writes commit's tree into directory through index, an index of its own, never the repository's: `git
 // read-tree` then `git checkout-index`, every file as a checkout writes it (.gitattributes). Each submodule the tree
-// pins is laid by laySubmodule, or refused when this machine doesn't hold its pin.
+// pins is laid by laySubmodules, or refused when this machine doesn't hold its pin.
 func exportTree(repository string, commit string, directory string, index string) (string, error) {
 	indexed := append(os.Environ(), "GIT_INDEX_FILE="+index)
 	for _, arguments := range [][]string{{"read-tree", commit},
@@ -486,6 +512,13 @@ func exportTree(repository string, commit string, directory string, index string
 				strings.TrimSpace(string(output)))
 		}
 	}
+	return laySubmodules(repository, commit, directory, index)
+}
+
+// laySubmodules lays each submodule commit's tree pins into directory, where that tree is written, by laySubmodule
+// from repository's own checkout of it, an export of one reading through index and its submodule's name beside it, or
+// refuses the first whose pin this machine doesn't hold.
+func laySubmodules(repository string, commit string, directory string, index string) (string, error) {
 	listing, listError := readTreeListing(repository, commit)
 	if listError != nil {
 		return "", listError
@@ -617,4 +650,197 @@ func preflightOnlyVetPatterns(repository string, merged preflightOnlyMerged, tre
 		counted = "1 package"
 	}
 	return patterns, counted + ", the ones the merge changes and their importers", nil
+}
+
+// preflightOnlyTreeWait is how long a preflight waits between tries for the documentation tree another preflight
+// holds (preflightOnlyHoldTree).
+const preflightOnlyTreeWait = 250 * time.Millisecond
+
+// preflightOnlyTreeGit are the settings the preflight's git runs with where it lays the documentation tree: no hook of
+// the repository's runs for a tree no one works in, and no submodule is checked out by git, whatever the account's
+// configuration asks, since a submodule's checkout could reach the network and laySubmodule lays it from this machine.
+var preflightOnlyTreeGit = []string{"-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false"}
+
+// preflightOnlyDirectory is the preflight's own directory under the user cache, which holds the documentation check's
+// tree and its replay store.
+func preflightOnlyDirectory() (string, error) {
+	cache, cacheError := os.UserCacheDir()
+	if cacheError != nil {
+		return "", fmt.Errorf("finding the user cache for the preflight's documentation check: %w", cacheError)
+	}
+	return filepath.Join(cache, "cohere", "preflight-only"), nil
+}
+
+// preflightOnlyDocumentation runs the integrate job's documentation check (checkDocumentation) on merged's tree, in
+// environment, the pool token's, and says whether it ran or replayed and its seconds, or refuses: reorg C's merge
+// spent 40 minutes of an integration on Shackler to learn its rules.json was stale, which the check says here in the
+// job's own words. A pass is recorded under the user cache, keyed as the job keys it (documentationKeyAt), and a
+// later preflight whose merge reads the same inputs replays it, as the job's store does. Run, it lays the merge's tree
+// where every preflight lays it (preflightOnlyLayTree). A tree with no generator checks nothing and passes, as the
+// job's does.
+func preflightOnlyDocumentation(repository string, merged preflightOnlyMerged, environment []string) (string, string,
+	error,
+) {
+	started := time.Now()
+	directory, directoryError := preflightOnlyDirectory()
+	if directoryError != nil {
+		return "", "", directoryError
+	}
+	// Set by the work alone: a replay never calls it, and a refusal or a failure laying the tree is the step's own.
+	ran := false
+	refusal := ""
+	var layError error
+	store := integrateJobReplay{directory: filepath.Join(directory, "replay"), by: merged.merge,
+		say: func(line string) { fmt.Fprintf(streams.Errors, "cohere-dev: %s\n", line) }}
+	code, said := store.run("documentation", func(string) (string, []string, error) {
+		return documentationKeyAt(repository, merged.merge)
+	}, repository, func() (int, string) {
+		release, holdError := preflightOnlyHoldTree(directory)
+		if holdError != nil {
+			layError = holdError
+			return 1, ""
+		}
+		defer release()
+		tree, laidRefusal, laidError := preflightOnlyLayTree(repository, merged, directory)
+		if laidError != nil || laidRefusal != "" {
+			refusal, layError = laidRefusal, laidError
+			return 1, ""
+		}
+		checkCode, checked := checkDocumentation(tree, func() []string {
+			return preflightOnlyGoEnvironment(environment)
+		})
+		ran = checked
+		return checkCode, map[bool]string{true: "the documentation"}[checked]
+	})
+	if layError != nil || refusal != "" {
+		return "", refusal, layError
+	}
+	seconds := integrateJobSeconds(time.Since(started))
+	switch {
+	case code != 0:
+		return "", fmt.Sprintf("the integrate job would refuse the merge at its documentation check, which exited %d "+
+			"after %s, in its words before this", code, seconds), nil
+	case ran:
+		return "checked in " + seconds, "", nil
+	case said != "":
+		return "replayed in " + seconds, "", nil
+	}
+	return "none to check in the merge's tree, " + seconds, "", nil
+}
+
+// preflightOnlyHoldTree holds the documentation tree in directory for this preflight alone, waiting while another
+// holds it, and returns what lets it go: two preflights moving one worktree would each check the other's files. The
+// lock is a file's, which the kernel drops when its holder exits, however it exits.
+func preflightOnlyHoldTree(directory string) (func(), error) {
+	if makeError := os.MkdirAll(directory, 0o755); makeError != nil {
+		return nil, fmt.Errorf("making the preflight's directory: %w", makeError)
+	}
+	lockPath := filepath.Join(directory, "tree.lock")
+	lock, openError := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o644)
+	if openError != nil {
+		return nil, fmt.Errorf("opening the documentation tree's lock: %w", openError)
+	}
+	for waited := false; ; waited = true {
+		taken, lockError := tryLockFile(lock)
+		if lockError != nil {
+			_ = lock.Close() // Ignored: never written, and the lock's error is the one returned.
+			return nil, fmt.Errorf("locking the documentation tree: %w", lockError)
+		}
+		if taken {
+			return func() {
+				unlockFile(lock)
+				_ = lock.Close() // Ignored: never written, and the lock is gone with the descriptor.
+			}, nil
+		}
+		if !waited {
+			fmt.Fprintf(streams.Errors, "cohere-dev: waiting for another preflight's documentation check, which holds "+
+				"%s\n", lockPath)
+			streams.Show(streams.Errors)
+		}
+		time.Sleep(preflightOnlyTreeWait)
+	}
+}
+
+// preflightOnlyLayTree lays merged's tree at directory's `tree`, a worktree of repository detached at the merge, and
+// returns its path, or refuses a submodule whose pin this machine doesn't hold. The path never moves, so Go's test
+// cache, keyed on a file's absolute path and its time, keeps what the check ran there: the first preflight adds the
+// worktree, and each after moves it to its own merge, which rewrites only the files that changed and leaves the
+// others' times. A path that isn't a worktree of repository, or one that won't move, is removed and added afresh. Each
+// submodule is laid as the type-check's export lays it (laySubmodules): a link to repository's own checkout when its
+// `HEAD` is the pin.
+func preflightOnlyLayTree(repository string, merged preflightOnlyMerged, directory string) (string, string, error) {
+	tree := filepath.Join(directory, "tree")
+	moved := false
+	if _, statError := os.Lstat(tree); statError == nil {
+		if afresh := preflightOnlyMoveTree(repository, tree, merged.merge); afresh != "" {
+			fmt.Fprintf(streams.Errors, "cohere-dev: the preflight's documentation tree at %s %s, so it is laid "+
+				"afresh\n", tree, afresh)
+		} else {
+			moved = true
+		}
+	}
+	if !moved {
+		// Ignored: a path that couldn't be removed fails the add below, which says why.
+		_ = os.RemoveAll(tree)
+		// --force adds over the registration a removed worktree leaves in the repository.
+		if output, addError := gitCombined(repository, slices.Concat(preflightOnlyTreeGit, []string{"worktree", "add",
+			"--quiet", "--force", "--detach", tree, merged.merge})...); addError != nil {
+			return "", "", fmt.Errorf("git worktree add of the merge's tree at %s: %w: %s", tree, addError, output)
+		}
+	}
+	scratch, scratchError := os.MkdirTemp("", "cohere-preflight-only-submodules-")
+	if scratchError != nil {
+		return "", "", fmt.Errorf("making the submodules' scratch: %w", scratchError)
+	}
+	// Ignored: the scratch is the system's temporary directory's, which the system empties in time if this can't.
+	defer func() { _ = os.RemoveAll(scratch) }()
+	refusal, layError := laySubmodules(repository, merged.merge, tree, filepath.Join(scratch, "index"))
+	if layError != nil {
+		return "", "", fmt.Errorf("laying the merge's submodules in its documentation tree: %w", layError)
+	}
+	return tree, refusal, nil
+}
+
+// preflightOnlyMoveTree moves tree, a worktree of repository a preflight laid, to merge, and says why it couldn't,
+// empty when it moved: a path that isn't a worktree of repository, or a checkout that failed. The submodules the tree
+// was laid with are taken out first, since git won't move a tree whose submodule is a link or a stranger's files:
+// each is removed by its path alone, which removes a link and never what it links to.
+func preflightOnlyMoveTree(repository string, tree string, merge string) string {
+	// Ignored: a tree git can't read in is no worktree of repository, which the comparison below says.
+	top, _ := gitOutput(tree, "rev-parse", "--show-toplevel")
+	// Ignored: as top's, a tree with no common directory git can name is no worktree of repository.
+	treeCommon, _ := gitOutput(tree, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	repositoryCommon, repositoryError := gitOutput(repository, "rev-parse", "--path-format=absolute",
+		"--git-common-dir")
+	if repositoryError != nil || !samePlace(top, tree) || !samePlace(treeCommon, repositoryCommon) {
+		return "isn't a worktree of this repository"
+	}
+	laid, listError := readTreeListing(tree, "HEAD")
+	if listError != nil {
+		return "has no commit git can read"
+	}
+	for entryPath, mode := range laid.modes {
+		if mode != git_tree.ModeGitlink {
+			continue
+		}
+		if removeError := os.RemoveAll(filepath.Join(tree, filepath.FromSlash(entryPath))); removeError != nil {
+			return "kept its submodule " + entryPath + ": " + removeError.Error()
+		}
+	}
+	if output, moveError := gitCombined(tree, slices.Concat(preflightOnlyTreeGit, []string{"checkout", "--quiet",
+		"--detach", "--force", merge})...); moveError != nil {
+		return "wouldn't move to " + shortCommit(merge) + ": " + moveError.Error() + ": " + output
+	}
+	return ""
+}
+
+// samePlace reports whether two paths, neither empty, name one place once their links are resolved, as git names a
+// directory resolved and a caller may not.
+func samePlace(first string, second string) bool {
+	if first == "" || second == "" {
+		return false
+	}
+	resolvedFirst, firstError := filepath.EvalSymlinks(first)
+	resolvedSecond, secondError := filepath.EvalSymlinks(second)
+	return firstError == nil && secondError == nil && resolvedFirst == resolvedSecond
 }
