@@ -42,8 +42,9 @@ import (
 //
 // A fixture is small, so the step also isolates a sample of cohere's own packages, eight of them under a seed the
 // merge's commit names (unitIsolationTreeTest), when the landing changes what a declaration of PerUnit or FileSyntax
-// depends on: the isolation itself in unitIsolationPackage, the inventory's table, or a rule directory whose rule
-// declares one of the two (treeSampleReason). Every other landing skips it, saying why. It ran nightly with the speed
+// depends on: the isolation itself in unitIsolationPackage, the inventory's table, a rule directory whose rule
+// declares one of the two, or a package anywhere in the module such a rule's package imports, which runs the sample
+// alone, no rule's fixtures (treeSampleReason). Every other landing skips it, saying why. It ran nightly with the speed
 // guard until Kirk retired the guard (#fx2d2ht); about 24 s (#h350vqr).
 
 // rulesDirectory is where cohere-go's rules live, relative to the module's root, each in a directory of its own;
@@ -134,18 +135,31 @@ func (sample treeSample) account(seed uint64) string {
 // unitIsolationPackage; it changes the inventory's table, where every declaration lives; or directories, the rule
 // directories the change reaches (changeRuleDirectories), hold one whose rule declares PerUnit or FileSyntax in
 // inputsAfter, the table after the change. A declaring rule whose directory can't be found can't be shown to lie
-// outside them, so the pass runs, and the reason says which rule.
-func treeSampleReason(worktree string, changed []string, directories []string, inputsAfter string) string {
+// outside them, so the pass runs, and the reason says which rule. Past those, it changes the code of a package a
+// declaring rule's package imports, at any depth, wherever in the module it lives (moduleImports), as the rule package,
+// the intermediate representation and the fact resolver are, and the reason names the package and one rule, the first
+// by name. A module it can't read the imports of is an error, never no reason, since reading it as none would skip the
+// pass without a word.
+func treeSampleReason(worktree string, changed []string, directories []string, inputsAfter string) (string, error) {
 	for _, file := range changed {
 		if strings.HasPrefix(file, unitIsolationPackage+"/") {
-			return "the change reaches " + unitIsolationPackage
+			return "the change reaches " + unitIsolationPackage, nil
 		}
 	}
 	if slices.Contains(changed, ruleInputsFile) {
-		return "the change edits " + ruleInputsFile
+		return "the change edits " + ruleInputsFile, nil
 	}
-	if len(directories) == 0 {
-		return ""
+	// A test's file is left out: it builds into no package a rule's package imports, so it can't move what a rule
+	// finds. A testdata directory's file is no package of the module either, and moduleImports never holds one.
+	var changedPackages []string
+	for _, file := range changed {
+		if strings.HasSuffix(file, ".go") && !strings.HasSuffix(file, "_test.go") &&
+			!slices.Contains(changedPackages, path.Dir(file)) {
+			changedPackages = append(changedPackages, path.Dir(file))
+		}
+	}
+	if len(directories) == 0 && len(changedPackages) == 0 {
+		return "", nil
 	}
 	inputs := ruleInputs(inputsAfter)
 	names := make([]string, 0, len(inputs))
@@ -154,6 +168,9 @@ func treeSampleReason(worktree string, changed []string, directories []string, i
 	}
 	slices.Sort(names)
 	unplaced := ""
+	// placed are the declaring rules whose directory was found, sorted by name, and placedDirectories each's directory.
+	var placed []string
+	placedDirectories := map[string]string{}
 	for _, name := range names {
 		if inputs[name] != "PerUnit" && inputs[name] != "FileSyntax" {
 			continue
@@ -166,14 +183,114 @@ func treeSampleReason(worktree string, changed []string, directories []string, i
 			continue
 		}
 		if slices.Contains(directories, directory) {
-			return fmt.Sprintf("the change reaches %s, whose rule %s declares %s", directory, name, inputs[name])
+			return fmt.Sprintf("the change reaches %s, whose rule %s declares %s", directory, name, inputs[name]), nil
+		}
+		placed = append(placed, name)
+		placedDirectories[name] = directory
+	}
+	if unplaced != "" && len(directories) != 0 {
+		return fmt.Sprintf("the change reaches a rule directory, and %s declares %s in a directory that can't be "+
+			"found, so it can't be shown to lie outside the change", unplaced, inputs[unplaced]), nil
+	}
+	if len(changedPackages) == 0 || len(placed) == 0 {
+		return "", nil
+	}
+	imports, importsError := moduleImports(worktree)
+	if importsError != nil {
+		return "", importsError
+	}
+	for _, name := range placed {
+		// reached is every package the rule's package imports, at any depth; the rule's own directory is the case
+		// above's, reached through directories.
+		reached := map[string]bool{}
+		var reach func(directory string)
+		reach = func(directory string) {
+			for _, dependency := range imports[directory] {
+				if !reached[dependency] {
+					reached[dependency] = true
+					reach(dependency)
+				}
+			}
+		}
+		reach(placedDirectories[name])
+		for _, changedPackage := range changedPackages {
+			if reached[changedPackage] {
+				return fmt.Sprintf("the change reaches %s, which %s's package imports", changedPackage, name), nil
+			}
 		}
 	}
-	if unplaced != "" {
-		return fmt.Sprintf("the change reaches a rule directory, and %s declares %s in a directory that can't be "+
-			"found, so it can't be shown to lie outside the change", unplaced, inputs[unplaced])
+	return "", nil
+}
+
+// moduleImports is, by the directory of each package of the module at worktree, relative to its root with slashes, the
+// directories of the packages under the module's path it imports, read from the package's files, its tests left out,
+// since a test's imports build into no package another imports. A testdata directory holds fixtures, no package of
+// the module; a directory go ignores, hidden or underscored, holds none either, nor does node_modules; and a directory
+// below the root with a go.mod of its own is another module, as TypeScript's are, so it is never read, though an
+// import of a path under the module's that names one still counts as reached.
+func moduleImports(worktree string) (map[string][]string, error) {
+	goMod, readError := os.ReadFile(filepath.Join(worktree, "go.mod"))
+	if readError != nil {
+		return nil, fmt.Errorf("reading the module's go.mod: %w", readError)
 	}
-	return ""
+	modulePath := modfile.ModulePath(goMod)
+	imports := map[string][]string{}
+	walkError := filepath.WalkDir(worktree, func(walked string, entry fs.DirEntry, walkError error) error {
+		if walkError != nil {
+			return walkError
+		}
+		if entry.IsDir() {
+			if walked == worktree {
+				return nil
+			}
+			if name := entry.Name(); name == "testdata" || name == "node_modules" || strings.HasPrefix(name, ".") ||
+				strings.HasPrefix(name, "_") {
+				return filepath.SkipDir
+			}
+			_, statError := os.Stat(filepath.Join(walked, "go.mod"))
+			if statError == nil {
+				return filepath.SkipDir
+			}
+			if !errors.Is(statError, fs.ErrNotExist) {
+				return statError
+			}
+			return nil
+		}
+		if !strings.HasSuffix(walked, ".go") || strings.HasSuffix(walked, "_test.go") {
+			return nil
+		}
+		relative, relativeError := filepath.Rel(worktree, filepath.Dir(walked))
+		if relativeError != nil {
+			return relativeError
+		}
+		importer := filepath.ToSlash(relative)
+		parsed, parseError := parser.ParseFile(token.NewFileSet(), walked, nil, parser.ImportsOnly)
+		if parseError != nil {
+			return fmt.Errorf("reading the imports of %s: %w", walked, parseError)
+		}
+		for _, imported := range parsed.Imports {
+			importPath, unquoteError := strconv.Unquote(imported.Path.Value)
+			if unquoteError != nil {
+				continue
+			}
+			dependency := "."
+			if importPath != modulePath {
+				within, isWithin := strings.CutPrefix(importPath, modulePath+"/")
+				if !isWithin {
+					continue
+				}
+				dependency = within
+			}
+			if !slices.Contains(imports[importer], dependency) {
+				imports[importer] = append(imports[importer], dependency)
+			}
+		}
+		return nil
+	})
+	if walkError != nil {
+		return nil, fmt.Errorf("reading the module's imports: %w", walkError)
+	}
+	return imports, nil
 }
 
 // treeSampleSeed is the seed the sampled pass runs a landing under: commit's first 15 hexadecimal digits as a number,
@@ -528,7 +645,11 @@ func checkUnitIsolation(worktree string, commit string, environment func() []str
 	}
 	// Ignored: a tree without the table declares nothing per unit, and the reason then rests on the files changed.
 	inputsAfter, _ := os.ReadFile(filepath.Join(worktree, filepath.FromSlash(ruleInputsFile)))
-	reason := treeSampleReason(worktree, changed, directories, string(inputsAfter))
+	reason, reasonError := treeSampleReason(worktree, changed, directories, string(inputsAfter))
+	if reasonError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", reasonError)
+		return 1, false, ""
+	}
 	if len(directories) == 0 && reason == "" {
 		fmt.Fprintf(streams.Errors, "cohere-dev: no rule directory changed, so no rule's fixtures to isolate, "+
 			"and the tree's sampled isolation is skipped: nothing a per-unit declaration depends on changed\n")
