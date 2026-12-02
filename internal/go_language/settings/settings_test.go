@@ -3,12 +3,15 @@ package settings
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 const (
@@ -478,5 +481,23 @@ func TestTheGoBlocksTargetsLoadInTheOrderWritten(test *testing.T) {
 	}
 	if len(empty.Targets) != 0 {
 		test.Errorf("a block with no targets loaded %v", empty.Targets)
+	}
+}
+
+// A root holding the retired CohereSettings.json and no Cohere.jsonc is refused by name, never run on the defaults,
+// which would be green over the settings the file meant.
+func TestARetiredSettingsFileAloneIsRefused(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	files := map[string]string{"go.mod": "module example.com/retired\n", "CohereSettings.json": "{}"}
+	for name, contents := range files {
+		if writeError := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	_, loadError := Load(root, "", knownRules, nil)
+	if !errors.Is(loadError, settings_file.ErrRetired) ||
+		!strings.Contains(loadError.Error(), "CohereSettings.json is no longer read; rename it Cohere.jsonc") {
+		test.Fatalf("loading beside a lone CohereSettings.json gave %v, want its refusal", loadError)
 	}
 }
