@@ -229,16 +229,14 @@ func compareTree(oracle *treeOracle, text string) string {
 	return ""
 }
 
+// treeFixtures were cut from ten to five by 32 mutants planted in this package (#zs1tjbq): for each mutant they
+// caught, two fixtures that catch it where all ten had two, plus the empty document as the plain case. Only they
+// hold an astral character inside front matter, which blanking must turn into two spaces.
 var treeFixtures = []string{
 	"",
-	"a",
-	"a\nb\n\nc",
-	"# x",
-	"---\ntitle: x\n---\n\nbody",
 	"---\nt: é😀\n---\n\nbody é😀 x",
 	"+++\na = 1\n+++\n",
 	"é😀 a\n\nb",
-	"***",
 	"a  \nb\\\nc",
 }
 
@@ -276,26 +274,28 @@ func TestTreeOracleCanFail(test *testing.T) {
 // tables, nested lists and embedded code, the constructs the corpus harness reported most.
 var documentsDirectory = filepath.Join("..", "testdata", "documents")
 
-// TestDocumentTreesMatchUpstream compares the tree of every document with upstream's recorded tree. It replaces
-// TestCorpusTreesMatchUpstream, which walked whatever directory a variable named with the live oracle; these
-// documents are in the repository, so every default run checks them.
+// treeDocuments are the documents whose trees are compared, five of the six (#zs1tjbq). Of 32 mutants planted in
+// this package, each of these five is the only document that catches at least one: embeds.md a fence's info read
+// as its meta, mixed.md TOML front matter, nested_lists.md a task's check and its paragraph's start, prose.md
+// references, footnotes, entities, autolinks, math and wiki links, tables.md an escaped pipe in code and an
+// astral character's offsets. cjk.md left: every mutant it caught, two of the others catch. The five are still
+// past 50 KB, and the size is the point: each tree carries every node's start and end, which is what this
+// compares, and the trees can never be recorded again.
+var treeDocuments = []string{"embeds.md", "mixed.md", "nested_lists.md", "prose.md", "tables.md"}
+
+// TestDocumentTreesMatchUpstream compares the tree of each of treeDocuments with upstream's recorded tree. It
+// replaces TestCorpusTreesMatchUpstream, which walked whatever directory a variable named with the live oracle;
+// these documents are in the repository, so every default run checks them.
 func TestDocumentTreesMatchUpstream(test *testing.T) {
 	test.Parallel()
-	paths, globError := filepath.Glob(filepath.Join(documentsDirectory, "*.md"))
-	if globError != nil {
-		test.Fatal(globError)
-	}
-	if len(paths) < 6 {
-		test.Fatalf("%s holds %d documents, fewer than the six it was written with", documentsDirectory, len(paths))
-	}
 	oracle := newTreeOracle(test)
-	for _, path := range paths {
-		contents, readError := os.ReadFile(path)
+	for _, name := range treeDocuments {
+		contents, readError := os.ReadFile(filepath.Join(documentsDirectory, name))
 		if readError != nil {
 			test.Fatal(readError)
 		}
 		if difference := compareTree(oracle, string(contents)); difference != "" {
-			test.Errorf("%s: %s", filepath.Base(path), difference)
+			test.Errorf("%s: %s", name, difference)
 		}
 	}
 }
