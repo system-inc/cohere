@@ -48,7 +48,8 @@ var (
 	zachFailedChecks = []string{"vet", "ruleCpu", "isolation", "documentation", "selfCheck"}
 	zachFailurePart  = regexp.MustCompile(
 		`^(?:plain|race|whole-tree-race|isolation|ruleCpu|documentation|shard [1-9][0-9]* of [1-9][0-9]*)$`)
-	zachFailureLabel  = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,99}$`)
+	zachFailureLabel  = regexp.MustCompile(`^(?:\.|[A-Za-z0-9_][A-Za-z0-9_./-]{0,99})$`)
+	zachFailureTest   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./(){},:+=#@%~-]{0,299}$`)
 	zachFailuresMost  = 20
 	zachFailureTests  = 20
 	zachFailureLines  = 30
@@ -82,8 +83,10 @@ func schemaSevenRefusal(report schemaSevenReport) error {
 			*failure.TestsMore < 0:
 			return fmt.Errorf("a failure of %s names %d tests, testsMore %v", failure.Package, len(failure.Tests),
 				failure.TestsMore)
-		case slices.ContainsFunc(failure.Tests, zachHoldsHousePath):
-			return fmt.Errorf("a failure of %s names a test holding a house path", failure.Package)
+		case slices.ContainsFunc(failure.Tests, func(name string) bool {
+			return !zachFailureTest.MatchString(name) || strings.Contains(name, "://") || zachHoldsHousePath(name)
+		}):
+			return fmt.Errorf("a failure of %s names a test Loom refuses", failure.Package)
 		}
 	}
 	if report.FirstFailure == nil {
@@ -360,16 +363,17 @@ func TestEachPartsFailureIsCountedAndNamed(test *testing.T) {
 
 // A failure names at most reportFailureTestsMost tests and counts the rest, a test whose name holds a house path among
 // them; the first failure's lines are at most reportFailureLinesMost, each cut to its bound, and a line holding a house
-// path is left out. A -v run's lines, printed before its result, are its test's as well. Failures past
-// reportFailuresMost, and one whose package Loom doesn't take, the module's own `.` among them, are counted in
-// failuresMore.
+// path is left out. A -v run's lines, printed before its result, are its test's as well. A test whose name Loom
+// doesn't take, a backtick in it, is counted as one holding a house path is. Failures past reportFailuresMost are
+// counted in failuresMore, and the module's own package is named `.`.
 func TestAFailuresTestsAndLinesAreHeldToTheirBounds(test *testing.T) {
 	test.Parallel()
 	lines := []string{"=== RUN   TestMany", "    many_test.go:1: " + zachHousePaths[0] + "someone/secret"}
 	for index := range reportFailureLinesMost + 5 {
 		lines = append(lines, fmt.Sprintf("    many_test.go:%d: %s", index+2, strings.Repeat("x", 600)))
 	}
-	lines = append(lines, "--- FAIL: TestMany (0.00s)", "    --- FAIL: TestMany/"+zachHousePaths[1]+" (0.00s)")
+	lines = append(lines, "--- FAIL: TestMany (0.00s)", "    --- FAIL: TestMany/"+zachHousePaths[1]+" (0.00s)",
+		"    --- FAIL: TestMany/a_`quoted`_case (0.00s)")
 	for index := range reportFailureTestsMost + 4 {
 		lines = append(lines, fmt.Sprintf("    --- FAIL: TestMany/case_%d (0.00s)", index))
 	}
@@ -386,10 +390,11 @@ func TestAFailuresTestsAndLinesAreHeldToTheirBounds(test *testing.T) {
 	if more != 0 ||
 		len(failures) != 1 ||
 		len(failures[0].Tests) != reportFailureTestsMost ||
-		failures[0].TestsMore != 6 ||
+		failures[0].TestsMore != 7 ||
 		failures[0].Tests[0] != "TestMany" ||
-		slices.ContainsFunc(failures[0].Tests, holdsHousePath) {
-		test.Errorf("the failure reads %+v, %d more, want %d tests named and 6 more", failures, more,
+		slices.ContainsFunc(failures[0].Tests, holdsHousePath) ||
+		slices.ContainsFunc(failures[0].Tests, func(name string) bool { return strings.Contains(name, "`") }) {
+		test.Errorf("the failure reads %+v, %d more, want %d tests named and 7 more", failures, more,
 			reportFailureTestsMost)
 	}
 	many := []failingRun{{importPath: "example.com/m", part: "plain"}}
@@ -397,14 +402,16 @@ func TestAFailuresTestsAndLinesAreHeldToTheirBounds(test *testing.T) {
 		many = append(many, failingRun{importPath: fmt.Sprintf("example.com/m/p%d", index), part: "plain"})
 	}
 	failures, more = job.reportFailures(many)
-	if len(failures) != reportFailuresMost || failures[0].Package != "p0" || more != 3 {
-		test.Errorf("%d failures from %+v, %d more, want %d from p0 and 3 more", len(failures), failures[0], more,
-			reportFailuresMost)
+	if len(failures) != reportFailuresMost || failures[0].Package != "." || failures[1].Package != "p0" || more != 3 {
+		test.Errorf("%d failures from %+v, %d more, want %d from the module's own and 3 more", len(failures),
+			failures[0], more, reportFailuresMost)
 	}
 }
 
 // A red whose failures carry the line past what Zach takes leaves out the failures past the first, the last first,
-// until it fits, each counted in failuresMore.
+// until it fits, each counted in failuresMore. Names Loom takes can't carry a report that far, so its names are escapes
+// no failure would name, and the line is read for its size and its failures alone, never held to Loom's grammar: the
+// trim is the line's last defence, never a road a real report takes.
 func TestTheFailuresAreLeftOutLastToFit(test *testing.T) {
 	test.Parallel()
 	report := integrateJobReport{Schema: 7, FailedStep: &reportFailedStep{Step: "tests"}}
@@ -420,7 +427,17 @@ func TestTheFailuresAreLeftOutLastToFit(test *testing.T) {
 	if lineError != nil {
 		test.Fatal(lineError)
 	}
-	read, _ := readSchemaSevenLine(test, line)
+	contents, decodeError := base64.StdEncoding.DecodeString(line)
+	if decodeError != nil {
+		test.Fatal(decodeError)
+	}
+	if len(contents) > reportBytesMost {
+		test.Fatalf("the report is %d bytes, past the %d Zach takes", len(contents), reportBytesMost)
+	}
+	read := schemaSevenReport{}
+	if readError := json.Unmarshal(contents, &read); readError != nil {
+		test.Fatal(readError)
+	}
 	if len(read.Failures) == 0 || len(read.Failures) == reportFailuresMost || read.Failures[0].Package != "p0" ||
 		read.FailuresMore == nil || *read.FailuresMore != reportFailuresMost-len(read.Failures) ||
 		len(report.Failures) != reportFailuresMost {
