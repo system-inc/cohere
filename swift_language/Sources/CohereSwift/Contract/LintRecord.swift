@@ -30,7 +30,9 @@ public struct LintRecord: Codable, Equatable, Sendable {
     public var configurationNote: String
     /*
      Of `filesWalked`, the files whose every rule's verdict was read from `LintVerdictCache` rather than computed this
-     run. Every file is still counted in `filesWalked` and its findings written, so the coverage line reads the same.
+     run, and that the compiler did not examine this run either (`TypesPhase.Result.checked`), since the front door
+     counts them cached. Every file is still counted in `filesWalked` and its findings written, so the coverage line
+     reads the same.
      Additive within contract 3 (Contract.md): cohere-swift always writes it, and a stream from a cohere-swift that predates it
      has none, which decodes as nil.
      */

@@ -413,6 +413,7 @@ struct XcodeTypesPhase {
             findings: findings,
             record: record,
             hasErrors: findings.contains { $0.severity == .error },
+            checked: reading.recordedSince(start),
         )
     }
 

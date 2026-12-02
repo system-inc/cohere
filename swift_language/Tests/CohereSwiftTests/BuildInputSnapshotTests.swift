@@ -43,10 +43,10 @@ struct BuildInputSnapshotTests {
             try source.write(to: sources.appendingPathComponent("Control.swift"), atomically: true, encoding: .utf8)
         }
 
-        /* One `--no-fix` run: the types record's `build` words, and the compiler findings. */
-        func run() async throws -> (build: String, compilerFindings: [String]) {
+        /* One run, `--no-fix` unless other arguments are given: the types record's `build` words, and the compiler findings. */
+        func run(_ arguments: [String] = ["--no-fix"]) async throws -> (build: String, compilerFindings: [String]) {
             let options = try CommandOptions.parse(
-                ["--contract", "\(ProgramVersion.contract)", "--root", root.path, "--no-fix"],
+                ["--contract", "\(ProgramVersion.contract)", "--root", root.path] + arguments,
                 workingDirectory: root,
             )
             var lines = Data()
@@ -74,6 +74,23 @@ struct BuildInputSnapshotTests {
         let second = try await package.run()
         #expect(second.build.contains(Self.reusedWords), "the second run built again: \(second.build)")
         #expect(second.compilerFindings == first.compilerFindings)
+    }
+
+    /*
+     A bare run after a `--no-fix` one reads its records, and a `--no-fix` run after a bare one reads those: whether a
+     check may resolve is not what it reads (`TypesPhase.arguments(for:)`). Measured Dec 2 on ahraos-macos: a bare run
+     after a gate's `--no-fix --json` checked all 616 files again with nothing changed, 12.4s (#se9msvb). Red under:
+     the snapshot keyed on `--disable-automatic-resolution`.
+     */
+    @Test func aRunThatMayResolveReadsARunThatMayNot() async throws {
+        let package = try Package()
+        let held = try await package.run()
+        #expect(!held.build.contains(Self.reusedWords), "a first run has nothing to reuse")
+        let bare = try await package.run([])
+        #expect(bare.build.contains(Self.reusedWords), "the bare run checked again: \(bare.build)")
+        #expect(bare.compilerFindings == held.compilerFindings)
+        let heldAgain = try await package.run()
+        #expect(heldAgain.build.contains(Self.reusedWords), "the `--no-fix` run checked again: \(heldAgain.build)")
     }
 
     /* The test that matters: after a warm run, a planted type error must be found. */

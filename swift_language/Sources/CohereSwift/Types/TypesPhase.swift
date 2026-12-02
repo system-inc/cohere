@@ -45,6 +45,13 @@ struct TypesPhase {
          any file, so lint still runs behind it and the typed rules say this is why they could not judge a file.
          */
         var notStarted: String? = nil
+        /*
+         The owned files the compiler examined this run, by resolved path: each whose record this run's check wrote, and
+         each the in-process check asked sourcekitd about rather than replaying an earlier answer. A file whose lint
+         verdict was replayed is still checked when it is here, so the footer counts it checked and never cached: a bare
+         run that checked all 616 of ahraos-macos's files in 12.4s said "616 cached", Dec 2 (#se9msvb).
+         */
+        var checked: Set<String> = []
     }
 
     let package: PackageModel
@@ -82,11 +89,18 @@ struct TypesPhase {
             }
     }
 
-    /* What one check is started with, the words the build-input snapshot keys on. */
+    /*
+     What one check is started with, the words the build-input snapshot keys on: which package, into which scratch, for
+     which platform. Whether resolution is allowed is left out, since it never changes what a check that succeeded
+     read. The pins are keyed by their bytes (`BuildInputSnapshot.take`) and the manifest is a walked file, so a check
+     held to its Package.resolved succeeds only when that file already answers the manifest, and a check allowed to
+     resolve then resolves nothing; one that resolves rewrites the file, which moves the key. Keyed on it, a bare run
+     after a `--no-fix` one checked the whole package again with nothing changed: 12.4s of 13s on ahraos-macos, Dec 2
+     (#se9msvb).
+     */
     private func arguments(for check: (root: URL, scratchPath: URL)) -> [String] {
         ["check", check.root.path, "--scratch-path", check.scratchPath.path]
             + (platform.map { ["--triple", $0.triple, "--sdk", $0.sdk] } ?? [])
-            + (resolutionAllowed ? [] : ["--disable-automatic-resolution"])
     }
 
     /* The package roots and every path dependency, which together hold every file a check of them reads. */
@@ -1298,6 +1312,8 @@ struct TypesPhase {
             let earlier = BodiesOnlyAnswers.stored(scratchPath: scratchPath)
             var kept = BodiesOnlyAnswers()
             var replayed = 0
+            /* The edited files sourcekitd was asked about this run, by resolved path, those an earlier answer replayed left out. */
+            var asked = Set<String>()
             var answered: [String: [FindingRecord]] = [:]
             var symbols: [String: FileSymbols] = [:]
             /*
@@ -1348,6 +1364,9 @@ struct TypesPhase {
                     symbols[path] = FileSymbols(names)
                 }
                 replayed += answer.replayed ? 1 : 0
+                if !answer.replayed {
+                    asked.insert(path)
+                }
             }
             var reading = try records.value()
             reading.findings.append(contentsOf: answered.values.joined())
@@ -1362,6 +1381,7 @@ struct TypesPhase {
             guard result.record.filesWithoutRecord.isEmpty else { return nil }
             kept.store(scratchPath: scratchPath)
             result.symbols = symbols
+            result.checked.formUnion(asked)
             return result
         }
         catch {
@@ -1493,7 +1513,12 @@ struct TypesPhase {
             filesWithoutRecord: withoutRecord.sorted(),
             build: build,
         )
-        return Result(findings: findings, record: record, hasErrors: findings.contains { $0.severity == .error })
+        return Result(
+            findings: findings,
+            record: record,
+            hasErrors: findings.contains { $0.severity == .error },
+            checked: reading.recordedSince(start),
+        )
     }
 
     /*
