@@ -1,12 +1,15 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // plantedInputs is the planted inventory table: alpha a house rule, SA0001 gamma's port and delta delta's in the
@@ -170,7 +173,8 @@ func TestALandingReadsItsDiffAndTheTableFromGit(test *testing.T) {
 }
 
 // The step runs the isolation test by name and hands it its directories by variable, so the test must have that name
-// and read both variables: a -run that names no test runs none and passes.
+// and read both variables: a -run that names no test runs none and passes. And the step reads the tree pass's line of
+// what it compared, so the test must log it in the format the step reads.
 func TestTheGateRunsTheIsolationTestThatExists(test *testing.T) {
 	test.Parallel()
 	source, readError := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(unitIsolationFile)))
@@ -179,7 +183,7 @@ func TestTheGateRunsTheIsolationTestThatExists(test *testing.T) {
 	}
 	for _, wanted := range []string{"func " + unitIsolationTest + "(test *testing.T)", `"COHERE_UNIT_ISOLATION"`,
 		`"COHERE_UNIT_ISOLATION_RULES"`, `setting != "rules"`, "func " + unitIsolationTreeTest + "(test *testing.T)",
-		`!= "tree"`, `unitIsolationVariable+"_SEED"`} {
+		`!= "tree"`, `unitIsolationVariable+"_SEED"`, strconv.Quote(treeSampleLine)} {
 		if !strings.Contains(string(source), wanted) {
 			test.Errorf("%s holds no %s, which the gate's step relies on", unitIsolationFile, wanted)
 		}
@@ -215,6 +219,55 @@ func TestTheTreeSampleRunsWhenAPerUnitDeclarationsInputsChange(test *testing.T) 
 		if reason := treeSampleReason(tree, planted.changed, directories, plantedInputs); (reason != "") !=
 			planted.runs {
 			test.Errorf("%s: want the tree's sample run %t, got reason %q", planted.name, planted.runs, reason)
+		}
+	}
+}
+
+// The tree pass's account is what its -v output says it compared, read from its one line wherever go test's file and
+// line put it: a pass that says nothing of what it compared, says it under another seed, or says it twice is refused,
+// exit code 1 and nothing to account, rather than read as green, and a line of 0 findings still reads, its counts the
+// test's to judge. A sample past its first batch says it sampled on to the floor; one batch says nothing of it.
+func TestTheTreeSampleSaysWhatItCompared(test *testing.T) {
+	test.Parallel()
+	seed := uint64(0x0123456789abcde)
+	said := func(under uint64, packages int, batches int, findings int) string {
+		return "    unit_isolation_test.go:1117: " + fmt.Sprintf(treeSampleLine, under, packages, batches, findings)
+	}
+	output := "=== RUN   " + unitIsolationTreeTest + "\n=== PAUSE " + unitIsolationTreeTest + "\n=== CONT  " +
+		unitIsolationTreeTest + "\n    unit_isolation_test.go:1102: seed 81985529216486878: isolating 8 of cohere's " +
+		"400 packages\n" + said(seed, 11, 2, 143) + "\n--- PASS: " + unitIsolationTreeTest + " (24.01s)\nPASS\n" +
+		"ok  \tgithub.com/system-inc/cohere/internal/go_language/check\t24.312s\n"
+	sample, sampleError := treeSampleCompared(output, seed)
+	if want := (treeSample{packages: 11, batches: 2, findings: 143}); sampleError != nil || sample != want {
+		test.Errorf("want %+v read, got %+v (%v)", want, sample, sampleError)
+	}
+	if code, account := treeSamplePassed(output, seed, time.Second); code != 0 || account != fmt.Sprintf(
+		"the tree's sampled isolation, seed %d: 11 packages, 143 findings compared (sampled on past the first "+
+			"batch to reach the floor)", seed) {
+		test.Errorf("a pass that says what it compared: got %d and the account %q", code, account)
+	}
+	if account, want := (treeSample{packages: 8, batches: 1, findings: 90}).account(seed), fmt.Sprintf(
+		"the tree's sampled isolation, seed %d: 8 packages, 90 findings compared", seed); account != want {
+		test.Errorf("want the account %q, got %q", want, account)
+	}
+	empty, emptyError := treeSampleCompared(said(seed, 8, 1, 0)+"\n", seed)
+	if want := (treeSample{packages: 8, batches: 1}); emptyError != nil || empty != want {
+		test.Errorf("a line of 0 findings: want %+v read, got %+v (%v)", want, empty, emptyError)
+	}
+	for _, refused := range []struct {
+		name   string
+		output string
+	}{
+		{"no line", strings.Replace(output, said(seed, 11, 2, 143), "", 1)},
+		{"another seed's line", strings.Replace(output, said(seed, 11, 2, 143), said(seed+1, 11, 2, 143), 1)},
+		{"two lines", output + said(seed, 8, 1, 90) + "\n"},
+		{"no output", ""},
+	} {
+		if sample, sampleError := treeSampleCompared(refused.output, seed); sampleError == nil {
+			test.Errorf("%s: want it refused, got %+v read", refused.name, sample)
+		}
+		if code, account := treeSamplePassed(refused.output, seed, time.Second); code == 0 || account != "" {
+			test.Errorf("%s: want the pass refused, got %d and the account %q", refused.name, code, account)
 		}
 	}
 }
