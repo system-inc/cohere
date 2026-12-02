@@ -1,12 +1,15 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // plantedInputs is the planted inventory table: alpha a house rule, SA0001 gamma's port and delta delta's in the
@@ -21,7 +24,12 @@ const plantedInputs = "# The planted inventory.\n" +
 // deep; gamma imports nothing; delta's fixture is a module of its own; registry.go sits in the rules directory itself,
 // importing gamma and delta for its ports table, with the inventory's table and a fixture of its own in its testdata,
 // and other.go outside it. Each rule directory has a testdata directory, and shared and deep have none. notes is a
-// helper whose testdata holds data for its own tests, no fixture, as staticcheck_wants' does.
+// helper whose testdata holds data for its own tests, no fixture, as staticcheck_wants' does. Outside the rules, deep
+// imports rule, which imports fact_resolver, which imports modules/listing/reader, a package of a module nested below
+// the root under the module's own path, as modules/jsonc is, which imports inner there, and gamma imports
+// composition. TypeScript/tsc is a module
+// of its own under another path, and .build and node_modules hold no package, so each holds a file that is no Go,
+// which reading it would refuse.
 var plantedRules = map[string]string{
 	"internal/go_language/rules/rule_inputs.txt":                              plantedInputs,
 	"internal/go_language/rules/testdata/src/unused_fixture/fixture.go":       "package unused_fixture\n",
@@ -35,8 +43,9 @@ var plantedRules = map[string]string{
 	"internal/go_language/rules/alpha/testdata/src/flagged/flagged.go": "package flagged\n",
 	"internal/go_language/rules/beta/analyzer.go": "package beta\n\n" +
 		"import _ \"example.com/planted/internal/go_language/rules/shared\"\n",
-	"internal/go_language/rules/beta/testdata/src/flagged/flagged.go":  "package flagged\n",
-	"internal/go_language/rules/gamma/analyzer.go":                     "package gamma\n",
+	"internal/go_language/rules/beta/testdata/src/flagged/flagged.go": "package flagged\n",
+	"internal/go_language/rules/gamma/analyzer.go": "package gamma\n\n" +
+		"import _ \"example.com/planted/internal/go_language/composition\"\n",
 	"internal/go_language/rules/gamma/analyzer_test.go":                "package gamma\n",
 	"internal/go_language/rules/gamma/testdata/src/flagged/flagged.go": "package flagged\n",
 	"internal/go_language/rules/vet/delta/analyzer.go":                 "package delta\n",
@@ -44,7 +53,21 @@ var plantedRules = map[string]string{
 	"internal/go_language/rules/vet/delta/testdata/parity/parity.go":   "package parity\n",
 	"internal/go_language/rules/shared/shared.go": "package shared\n\n" +
 		"import _ \"example.com/planted/internal/go_language/rules/deep\"\n",
-	"internal/go_language/rules/deep/deep.go":                 "package deep\n",
+	"internal/go_language/rules/deep/deep.go": "package deep\n\n" +
+		"import _ \"example.com/planted/internal/go_language/rule\"\n",
+	"internal/go_language/rule/rule.go": "package rule\n\n" +
+		"import _ \"example.com/planted/internal/go_language/fact_resolver\"\n",
+	"internal/go_language/fact_resolver/resolver.go": "package fact_resolver\n\n" +
+		"import _ \"example.com/planted/modules/listing/reader\"\n",
+	"modules/listing/go.mod":                                  "module example.com/planted/modules/listing\n",
+	"modules/listing/reader/reader.go":                        "package reader\n\nimport _ \"example.com/planted/modules/listing/inner\"\n",
+	"modules/listing/inner/inner.go":                          "package inner\n",
+	"internal/go_language/fact_resolver/resolver_test.go":     "package fact_resolver\n",
+	"internal/go_language/composition/composition.go":         "package composition\n",
+	"TypeScript/tsc/go.mod":                                   "module github.com/microsoft/TypeScript/tsc\n",
+	"TypeScript/tsc/broken.go":                                "this is no Go\n",
+	".build/broken.go":                                        "this is no Go\n",
+	"editors/node_modules/broken/broken.go":                   "this is no Go\n",
 	"internal/go_language/rules/notes/notes.go":               "package notes\n",
 	"internal/go_language/rules/notes/testdata/read/case.txt": "a note\n",
 	"internal/go_language/rules/registry.go": "package rules\n\nimport (\n" +
@@ -170,7 +193,8 @@ func TestALandingReadsItsDiffAndTheTableFromGit(test *testing.T) {
 }
 
 // The step runs the isolation test by name and hands it its directories by variable, so the test must have that name
-// and read both variables: a -run that names no test runs none and passes.
+// and read both variables: a -run that names no test runs none and passes. And the step reads the tree pass's line of
+// what it compared, so the test must log it in the format the step reads.
 func TestTheGateRunsTheIsolationTestThatExists(test *testing.T) {
 	test.Parallel()
 	source, readError := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(unitIsolationFile)))
@@ -178,9 +202,127 @@ func TestTheGateRunsTheIsolationTestThatExists(test *testing.T) {
 		test.Fatal(readError)
 	}
 	for _, wanted := range []string{"func " + unitIsolationTest + "(test *testing.T)", `"COHERE_UNIT_ISOLATION"`,
-		`"COHERE_UNIT_ISOLATION_RULES"`, `setting != "rules"`} {
+		`"COHERE_UNIT_ISOLATION_RULES"`, `setting != "rules"`, "func " + unitIsolationTreeTest + "(test *testing.T)",
+		`!= "tree"`, `unitIsolationVariable+"_SEED"`, strconv.Quote(treeSampleLine)} {
 		if !strings.Contains(string(source), wanted) {
 			test.Errorf("%s holds no %s, which the gate's step relies on", unitIsolationFile, wanted)
 		}
+	}
+}
+
+// The sampled pass over cohere's packages runs only when a change reaches what a per-unit declaration depends on
+// (#fx2d2ht): the isolation package itself, the inventory's table, a rule directory whose rule declares PerUnit or
+// FileSyntax, alpha's here, or a package outside the rules alpha's package imports through others, rule and
+// fact_resolver, and through those a package of a module nested under the module's own path, the reason naming the
+// package and alpha. A change reaching only a Composes rule's directory, gamma's
+// (SA0001), or a package only gamma imports, one outside the rules no declaring rule imports, the registry alone, a
+// test's file of a package alpha imports, or a nested module's file skips it. The tree's nested module and the
+// directories go ignores hold files that are no Go, so a pass that read them would fail here. Each case hands
+// treeSampleReason what changeRuleDirectories reached over one planted tree.
+func TestTheTreeSampleRunsWhenAPerUnitDeclarationsInputsChange(test *testing.T) {
+	test.Parallel()
+	tree := plantedTree(test)
+	rules := "internal/go_language/rules/"
+	resolver := "internal/go_language/fact_resolver"
+	// says is the reason a case that runs the sample must give, any when empty.
+	for _, planted := range []struct {
+		name    string
+		changed []string
+		runs    bool
+		says    string
+	}{
+		{"the isolation package", []string{unitIsolationPackage + "/unit_isolation_test.go"}, true, ""},
+		{"the inventory's table", []string{rules + "rule_inputs.txt"}, true, ""},
+		{"a PerUnit rule's file", []string{rules + "alpha/analyzer.go"}, true, ""},
+		{"a helper a PerUnit rule imports", []string{rules + "shared/shared.go"}, true, ""},
+		{"a package outside the rules a PerUnit rule imports", []string{resolver + "/resolver.go"}, true,
+			"the change reaches " + resolver + ", which cohere-go/alpha's package imports"},
+		{"the package between", []string{"internal/go_language/rule/rule.go"}, true, ""},
+		{"a package of a nested module of the module's own", []string{"modules/listing/reader/reader.go"}, true,
+			"the change reaches modules/listing/reader, which cohere-go/alpha's package imports"},
+		{"a package that nested module's package imports", []string{"modules/listing/inner/inner.go"}, true,
+			"the change reaches modules/listing/inner, which cohere-go/alpha's package imports"},
+		{"a test's file of that package", []string{resolver + "/resolver_test.go"}, false, ""},
+		{"a package only a Composes rule imports", []string{"internal/go_language/composition/composition.go"}, false,
+			""},
+		{"a nested module's file", []string{"TypeScript/tsc/broken.go"}, false, ""},
+		{"a Composes rule's file", []string{rules + "gamma/analyzer.go"}, false, ""},
+		{"the registry", []string{rules + "registry.go"}, false, ""},
+		{"a file outside the rules", []string{"internal/other/other.go"}, false, ""},
+	} {
+		directories, directoriesError := changeRuleDirectories(tree, planted.changed, plantedInputs, plantedInputs)
+		if directoriesError != nil {
+			test.Fatalf("%s: %v", planted.name, directoriesError)
+		}
+		reason, reasonError := treeSampleReason(tree, planted.changed, directories, plantedInputs)
+		if reasonError != nil {
+			test.Fatalf("%s: %v", planted.name, reasonError)
+		}
+		if (reason != "") != planted.runs || (planted.says != "" && reason != planted.says) {
+			test.Errorf("%s: want the tree's sample run %t, got reason %q", planted.name, planted.runs, reason)
+		}
+	}
+}
+
+// The tree pass's account is what its -v output says it compared, read from its one line wherever go test's file and
+// line put it: a pass that says nothing of what it compared, says it under another seed, or says it twice is refused,
+// exit code 1 and nothing to account, rather than read as green, and a line of 0 findings still reads, its counts the
+// test's to judge. A sample past its first batch says it sampled on to the floor; one batch says nothing of it.
+func TestTheTreeSampleSaysWhatItCompared(test *testing.T) {
+	test.Parallel()
+	seed := uint64(0x0123456789abcde)
+	said := func(under uint64, packages int, batches int, findings int) string {
+		return "    unit_isolation_test.go:1117: " + fmt.Sprintf(treeSampleLine, under, packages, batches, findings)
+	}
+	output := "=== RUN   " + unitIsolationTreeTest + "\n=== PAUSE " + unitIsolationTreeTest + "\n=== CONT  " +
+		unitIsolationTreeTest + "\n    unit_isolation_test.go:1102: seed 81985529216486878: isolating 8 of cohere's " +
+		"400 packages\n" + said(seed, 11, 2, 143) + "\n--- PASS: " + unitIsolationTreeTest + " (24.01s)\nPASS\n" +
+		"ok  \tgithub.com/system-inc/cohere/internal/go_language/check\t24.312s\n"
+	sample, sampleError := treeSampleCompared(output, seed)
+	if want := (treeSample{packages: 11, batches: 2, findings: 143}); sampleError != nil || sample != want {
+		test.Errorf("want %+v read, got %+v (%v)", want, sample, sampleError)
+	}
+	if code, account := treeSamplePassed(output, seed, time.Second); code != 0 || account != fmt.Sprintf(
+		"the tree's sampled isolation, seed %d: 11 packages, 143 findings compared (sampled on past the first "+
+			"batch to reach the floor)", seed) {
+		test.Errorf("a pass that says what it compared: got %d and the account %q", code, account)
+	}
+	if account, want := treeSampleAccount(treeSample{packages: 8, batches: 1, findings: 90}, seed), fmt.Sprintf(
+		"the tree's sampled isolation, seed %d: 8 packages, 90 findings compared", seed); account != want {
+		test.Errorf("want the account %q, got %q", want, account)
+	}
+	empty, emptyError := treeSampleCompared(said(seed, 8, 1, 0)+"\n", seed)
+	if want := (treeSample{packages: 8, batches: 1}); emptyError != nil || empty != want {
+		test.Errorf("a line of 0 findings: want %+v read, got %+v (%v)", want, empty, emptyError)
+	}
+	for _, refused := range []struct {
+		name   string
+		output string
+	}{
+		{"no line", strings.Replace(output, said(seed, 11, 2, 143), "", 1)},
+		{"another seed's line", strings.Replace(output, said(seed, 11, 2, 143), said(seed+1, 11, 2, 143), 1)},
+		{"two lines", output + said(seed, 8, 1, 90) + "\n"},
+		{"no output", ""},
+	} {
+		if sample, sampleError := treeSampleCompared(refused.output, seed); sampleError == nil {
+			test.Errorf("%s: want it refused, got %+v read", refused.name, sample)
+		}
+		if code, account := treeSamplePassed(refused.output, seed, time.Second); code == 0 || account != "" {
+			test.Errorf("%s: want the pass refused, got %d and the account %q", refused.name, code, account)
+		}
+	}
+}
+
+// A landing's seed is its commit read as a number, so two landings sample differently and one is run again from the
+// seed its account names; a commit that is no hexadecimal is refused rather than read as a seed of 0.
+func TestATreeSampleSeedIsTheCommitsOwn(test *testing.T) {
+	test.Parallel()
+	first, firstError := treeSampleSeed("0123456789abcdef0123456789abcdef01234567")
+	second, secondError := treeSampleSeed("fedcba9876543210fedcba9876543210fedcba98")
+	if firstError != nil || secondError != nil || first == second || first != 0x0123456789abcde {
+		test.Errorf("seeds %d and %d (%v, %v)", first, second, firstError, secondError)
+	}
+	if _, refused := treeSampleSeed("not a commit"); refused == nil {
+		test.Error("a commit that is no hexadecimal was read as a seed")
 	}
 }
