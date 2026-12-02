@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/format_options"
-	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/format/printing"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
@@ -16,7 +16,9 @@ import (
 // that hold no value; file_answers.json, what the fork printed for each as fixture.jsonc; and fence_answers.json,
 // what it printed for each in a jsonc fence of fixture.md. The answers came from the fork's bundles, recovered from
 // cohere's history and checked against the pin before an answer was taken, run by node in a sandbox that denied the
-// network and every write outside a scratch directory; the recorder is record-jsonc.mjs, attached to #z7d22mf.
+// network and every write outside a scratch directory; the recorder is record-jsonc.mjs, attached to #z7d22mf. Each
+// answer is the fork's text, so a red shows both sides (#fje72wc): they were recorded again with the recorder
+// keeping the text it had kept only as a fingerprint, and every text came back to the fingerprint it replaced.
 var jsoncDirectory = filepath.Join("testdata", "jsonc")
 
 // jsoncOptionSets are the options the recorder passed the fork under each name, spelled out so a change to the
@@ -59,12 +61,14 @@ func jsoncHouseOptions(trailingComma string) format_options.Options {
 	}
 }
 
-// jsoncAnswer is one recorded answer: the input it was recorded for, the option set's name, and the Fingerprint of
-// what the fork printed or of the error it gave.
+// jsoncAnswer is one recorded answer: the input it was recorded for, the option set's name, and what the fork
+// printed, or the message of the error it gave instead. Output is a pointer because a file with no value prints as
+// nothing, which is an answer of its own and not a missing one.
 type jsoncAnswer struct {
 	recorded.RecordedFor
-	Options string `json:"options"`
-	oracle_testing.Answer
+	Options string  `json:"options"`
+	Output  *string `json:"output,omitempty"`
+	Error   string  `json:"error,omitempty"`
 }
 
 // jsoncKey is an answer's name as Match pairs it: the input's name and the option set's.
@@ -81,7 +85,7 @@ func jsoncFenced(text string) string {
 // TestJsoncMatchesTheFork formats each input as a .jsonc file and in a markdown jsonc fence under every option set
 // and holds it to the fork's recorded answer, both ways: the same text as the fork's, or a refusal on both sides,
 // ours a syntax error; and our output formatted again is itself, since the format phase writes a file only once a
-// pass leaves it unchanged. A mismatch prints ours in full, since the fork's text is kept only as its fingerprint.
+// pass leaves it unchanged. A mismatch names the input and prints the fork's text beside ours (differential.Beside).
 func TestJsoncMatchesTheFork(test *testing.T) {
 	test.Parallel()
 	inputs, inputEntries, readInputsError := recorded.ReadInputs(filepath.Join(jsoncDirectory, "inputs.json"))
@@ -130,17 +134,21 @@ func TestJsoncMatchesTheFork(test *testing.T) {
 				ours, formatError := formatter.Format(kind.fileName, text)
 				label := kind.fileName + ", " + jsoncKey(input.Name, optionSet.name)
 				switch {
-				case answer.Refused():
+				case answer.Error != "":
 					if formatError == nil || !printing.IsSyntax(formatError) {
-						test.Errorf("%s: the fork refused it (%v) and Format gave %q, %v", label, answer.Answer, ours,
+						test.Errorf("%s: the fork refused it (%s) and Format gave %q, %v", label, answer.Error, ours,
 							formatError)
 					}
+					continue
+				case answer.Output == nil:
+					test.Errorf("%s: the answer holds neither an output nor an error", label)
 					continue
 				case formatError != nil:
 					test.Errorf("%s: Format: %v", label, formatError)
 					continue
-				case !answer.Is(ours):
-					test.Errorf("%s: %s", label, answer.Against(ours))
+				case ours != *answer.Output:
+					test.Errorf("%s: ours is not the fork's, %s", label,
+						differential.Beside("the fork's", *answer.Output, "ours", ours))
 					continue
 				}
 				again, formatAgainError := formatter.Format(kind.fileName, ours)
