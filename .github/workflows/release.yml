@@ -887,12 +887,10 @@ jobs:
         permissions:
             contents: read
         steps:
-            # The commit the provenance and contract proofs judge is this checkout's `HEAD`, and building
-            # cohere-release needs the compiler at its pin, one commit deep.
+            # The commit the provenance and contract proofs judge is this checkout's `HEAD`. Not the compiler, which
+            # took 47 s here (0.2.646): cohere-release doesn't import it, so it builds with the workspace off, from
+            # go.mod alone, as assemble builds it.
             - uses: actions/checkout@v4
-
-            - name: Check out the compiler at its pin
-              run: git submodule update --init --depth 1 libraries/typescript
 
             - uses: actions/setup-node@v4
               with:
@@ -942,7 +940,7 @@ jobs:
 
             - name: Prove the staged x64 pair speaks one Swift contract
               run: |
-                  go run ./command/cohere-release check-swift-contract \
+                  GOWORK=off go run ./command/cohere-release check-swift-contract \
                       --version "${{ needs.plan.outputs.version }}" \
                       --output dist \
                       --only darwin/amd64
