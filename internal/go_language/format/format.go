@@ -503,7 +503,8 @@ type stagedFile struct {
 
 // stage writes contents to a temporary file beside file, through any symbolic link, with the file's permissions,
 // and removes it again when it cannot be filled. It is the one step every write of a project file passes through, so
-// it is where a file outside root is refused, once its link is resolved and before anything is created beside it. A
+// it is where a file outside root is refused, once its link is resolved and before anything is created beside it, and
+// a file the run left out of what is its own (write_root.WriteRoot.Excluding). A
 // process that answers an editor's save (RefuseWrites) refuses first, before the root is asked, since a save writes
 // no file by design, inside the root or out.
 func stage(root write_root.WriteRoot, file string, contents []byte) (stagedFile, error) {
@@ -517,6 +518,9 @@ func stage(root write_root.WriteRoot, file string, contents []byte) (stagedFile,
 	}
 	if !root.Holds(target) {
 		return stagedFile{}, &write_root.OutsideRootError{File: file, RealPath: target}
+	}
+	if reason, excluded := root.Excluded(file, target); excluded {
+		return stagedFile{}, &write_root.ExcludedFileError{File: file, Reason: reason}
 	}
 	information, statError := os.Stat(target)
 	if statError != nil {
