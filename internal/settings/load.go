@@ -210,9 +210,10 @@ func RulesFromPlugins(plugins []string, named map[string]RuleSetting) map[string
 //   - `ignorePatterns` and `overrides` concatenate, the base's first, so a later block still wins.
 //     Every pattern resolves against Root: a house pattern is a shape like `**/*.test.ts`, not a path.
 //   - A base may carry `format`: its reader (internal/format/format_options) follows the chain, applying
-//     each file's block over the one it extends. A base may not carry `settings`: they are read from
-//     the project's own file only, as ESLint reads them from the project's config, so a value there
-//     would be ignored silently.
+//     each file's block over the one it extends.
+//   - A base may carry `settings`, so a set can hold the plugin settings every project on it shares
+//     (cohere:system-inc/structure's better-tailwindcss). They merge by plugin namespace, as rules merge
+//     by name: a file's block for a namespace replaces the inherited one whole (settingsOf).
 //   - A rule set differently from the file it extends must be named under `departures` with a reason,
 //     and a `departures` entry that departs from nothing is refused, so the list cannot rot.
 //   - A rule a file turns off at top level says why under `reasons`, unless the off departs from an
@@ -287,12 +288,6 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 			return nil, fmt.Errorf("lint config %s pins \"cohere\", and it is extended by %s: only the project's "+
 				"own file may pin a release, since every project extending %s would inherit the pin. Move it "+
 				"to the project's own file", layer.path, layers[len(layers)-1].path, layer.path)
-		}
-		if isBase && layer.present["settings"] {
-			return nil, fmt.Errorf("lint config %s declares \"settings\", and it is extended by %s: "+
-				"settings are read from the project's own file only, so the value would be ignored "+
-				"silently. Keep \"settings\" in the project's own file",
-				layer.path, layers[len(layers)-1].path)
 		}
 		if isBase && layer.present["output"] {
 			return nil, fmt.Errorf("lint config %s declares \"output\", and it is extended by %s: "+
@@ -480,9 +475,11 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 		}
 	}
 
-	if own := layers[len(layers)-1]; own.present["settings"] {
-		loaded.Settings = own.raw.Settings
+	mergedSettings, settingsOfError := settingsOf(layers, ancestors)
+	if settingsOfError != nil {
+		return nil, settingsOfError
 	}
+	loaded.Settings = mergedSettings
 
 	if own := layers[len(layers)-1]; own.present["cohere"] {
 		versionRange, parseVersionRangeError := ParseVersionRange(own.raw.Cohere)
@@ -499,6 +496,48 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 		loaded.Sources = append(loaded.Sources, layers[index].path)
 	}
 	return loaded, nil
+}
+
+// settingsOf is the chain's `settings`, merged by plugin namespace, the outermost base first: a file's
+// block for a namespace replaces the block the files it extends wrote for it, whole, or nil when no file
+// writes `settings`.
+//
+// Whole rather than key by key, as a rule entry replaces the inherited one: a project that writes its
+// own better-tailwindcss block gets exactly the block it wrote, and the set's entryPoint cannot reach
+// into it unseen. Two layers that do not extend one another and both write a namespace are refused, as
+// for a rule (loadLayers), since which one won would be decided by the order of a list.
+//
+// Every cache that keys on settings keys on the bytes of each source in the chain (SourceContents), and
+// an embedded set's bytes are among them, so a set's settings are in every key a project's are.
+func settingsOf(
+	layers []configurationLayer,
+	ancestors map[string]map[string]bool,
+) (map[string]json.RawMessage, error) {
+	var merged map[string]json.RawMessage
+	writtenBy := map[string]string{}
+	for _, layer := range layers {
+		if layer.raw.Settings == nil {
+			continue
+		}
+		if merged == nil {
+			merged = map[string]json.RawMessage{}
+		}
+		namespaces := make([]string, 0, len(layer.raw.Settings))
+		for namespace := range layer.raw.Settings {
+			namespaces = append(namespaces, namespace)
+		}
+		sort.Strings(namespaces)
+		for _, namespace := range namespaces {
+			if writer, written := writtenBy[namespace]; written && !ancestors[layer.path][writer] {
+				return nil, fmt.Errorf("settings[%q] is written by both %s and %s, and neither extends the "+
+					"other: a namespace's settings belong to one file, so write them in one of them or in a "+
+					"file that extends both", namespace, writer, layer.path)
+			}
+			merged[namespace] = layer.raw.Settings[namespace]
+			writtenBy[namespace] = layer.path
+		}
+	}
+	return merged, nil
 }
 
 // SourcesOf returns every file the configuration at path reads, itself first and then each file it

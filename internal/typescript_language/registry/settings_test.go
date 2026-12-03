@@ -130,3 +130,21 @@ func TestSettingsReachARuleThroughTheRunsOptions(test *testing.T) {
 		test.Error("an options element decoded beside settings' callees of 7, so settings' callees were not kept")
 	}
 }
+
+// cohere:system-inc/structure carries the better-tailwindcss settings every Structure project shares
+// (#cwtg6pj), so a project that writes none still hands them to the run. Read through the project fixture,
+// which writes no settings of its own, they reach the base the run checks and pass its check.
+func TestTheStructureSetsSettingsPassTheRunsCheck(test *testing.T) {
+	test.Parallel()
+	loaded, loadError := settings.Load(projectConfigurationPath())
+	if loadError != nil {
+		test.Fatalf("loading the project config: %v", loadError)
+	}
+	if len(loaded.Settings["better-tailwindcss"]) == 0 {
+		test.Fatal("the project fixture carries no better-tailwindcss settings, so the set's did not reach it")
+	}
+	base := rule.OptionsBase{ConfigDirectory: loaded.Root, Settings: loaded.Settings}
+	if checkSettingsError := CheckSettings(base); checkSettingsError != nil {
+		test.Fatalf("the set's settings were refused: %v", checkSettingsError)
+	}
+}
