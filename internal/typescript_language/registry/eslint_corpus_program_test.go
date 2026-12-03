@@ -19,7 +19,11 @@ type corpusProgram struct {
 	fixtures map[string]string
 }
 
-// run builds the row's program and runs the rule on the row's file
+// run builds the row's program and runs the rule on the row's file.
+//
+// A row alone runs as a script where its authority ran it as one, so its top-level names are global and it
+// is strict only if it says so. A CommonJS row runs as a module, as cohere reads a real CommonJS file: its
+// top-level names are its own, as in ESLint, and it is strict, which ESLint's CommonJS is not.
 func (program corpusProgram) run(test *testing.T, bound rule.Bound, row eslintCorpusRow) rule_testing.Result {
 	test.Helper()
 	filename := program.defaultFilename
@@ -27,6 +31,9 @@ func (program corpusProgram) run(test *testing.T, bound rule.Bound, row eslintCo
 		filename = row.Filename
 	}
 	if program.fixtures == nil {
+		if row.SourceType == "script" {
+			return rule_testing.RunTypedVerbatimScriptBound(test, bound, filename, row.Code)
+		}
 		return rule_testing.RunTypedVerbatimBound(test, bound, filename, row.Code)
 	}
 	tsconfig := "tsconfig.json"

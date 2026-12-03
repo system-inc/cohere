@@ -173,3 +173,33 @@ func TestNarrowedLiteralTypesReachTheRule(test *testing.T) {
 		test.Fatalf("expected the annotated binding to stay number, got %q", reported[1])
 	}
 }
+
+// TestScriptHarnessRunsAScript holds RunTypedScript to its name, as TypeScript answers it: the same file
+// with no import or export is a script under RunTypedScript and a module under RunTyped.
+//
+// The two runs share their bytes, so this also holds the program cache to the form: a cache keyed on
+// the files alone hands the second run the first one's program, and one of the two answers is wrong.
+func TestScriptHarnessRunsAScript(test *testing.T) {
+	test.Parallel()
+	isModule := map[string]bool{}
+	recorder := func(form string) rule.Rule[rule.NoOptions] {
+		return rule.Rule[rule.NoOptions]{
+			Name: "probe-module-detection",
+			Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+				isModule[form] = ast.IsExternalModule(ruleContext.SourceFile)
+				return nil
+			},
+		}
+	}
+	source := `var counter = 0;`
+
+	RunTypedScript(test, recorder("script"), "Subject.ts", source)
+	RunTyped(test, recorder("module"), "Subject.ts", source)
+
+	if isModule["script"] {
+		test.Errorf("RunTypedScript ran a file with no import or export as a module")
+	}
+	if !isModule["module"] {
+		test.Errorf("RunTyped ran a file with no import or export as a script")
+	}
+}
