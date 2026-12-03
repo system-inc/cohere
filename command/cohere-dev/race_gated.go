@@ -270,6 +270,10 @@ var raceGated = []raceEntry{
 					reason: "it starts goroutines itself (walk_slots_test.go)",
 				},
 				{
+					test:   "TestABatchOfADirectoryWithNoGoFileReadsAsGoBuildReadsIt",
+					reason: "it starts goroutines itself (header_share_test.go)",
+				},
+				{
 					test:   "TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds",
 					reason: "it starts goroutines itself (header_share_test.go)",
 				},
