@@ -1,5 +1,5 @@
 // Package settings reads which of cohere-go's rules run, and how strictly, from the `go` block of
-// `CohereSettings.json`:
+// `Cohere.jsonc`:
 //
 //	{ "go": { "rules": { "cohere-go/performance-require-parallel-test": "error" } } }
 //
@@ -51,6 +51,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/settings/our_tiers"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // Severity is how strongly a rule's findings count, spelled as the contract prints it.
@@ -104,10 +105,10 @@ type Settings struct {
 }
 
 // settingsFileName is the file cohere-go reads beside go.work or go.mod when no path is named.
-const settingsFileName = "CohereSettings.json"
+const settingsFileName = "Cohere.jsonc"
 
 // Path is the settings file Load reads for cohere-go rooted at root: explicitPath when the front door named one
-// with `--lint-config`, or else the CohereSettings.json beside go.work or go.mod, there or not. cohere-go's
+// with `--lint-config`, or else the Cohere.jsonc beside go.work or go.mod, there or not. cohere-go's
 // inputs record names it, so a replay sees the file appear, change or go.
 func Path(root string, explicitPath string) string {
 	if explicitPath != "" {
@@ -121,11 +122,14 @@ func Path(root string, explicitPath string) string {
 // (project.ModulePaths): when one is ours, every off the block makes must say why.
 func Load(root string, explicitPath string, knownRules []string, modulePaths []string) (Settings, error) {
 	path := Path(root, explicitPath)
-	contents, readError := os.ReadFile(path)
+	contents, readError := settings_file.Read(path)
 	if errors.Is(readError, fs.ErrNotExist) {
 		if explicitPath != "" {
 			return Settings{}, fmt.Errorf("reading %s: no such file, and a config named by flag is never replaced "+
 				"by the defaults", path)
+		}
+		if refusal := settings_file.Refuse(root); refusal != nil {
+			return Settings{}, refusal
 		}
 		return defaults(knownRules, fmt.Sprintf("config: no %s beside %s, so every house rule ran at error; "+
 			"put one at %s to change that", settingsFileName, rootManifest(root), path)), nil
@@ -142,7 +146,7 @@ func Load(root string, explicitPath string, knownRules []string, modulePaths []s
 // without judging the rest of the block, which Load refuses on its own.
 func ReadTargets(root string, explicitPath string) ([]string, error) {
 	path := Path(root, explicitPath)
-	contents, readError := os.ReadFile(path)
+	contents, readError := settings_file.Read(path)
 	if errors.Is(readError, fs.ErrNotExist) && explicitPath == "" {
 		return nil, nil
 	}

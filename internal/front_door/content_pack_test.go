@@ -40,7 +40,7 @@ func TestTheContentPackServesAReplacedDeclarationFresh(test *testing.T) {
 		"tsconfig.json",
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
 	)
-	write("CohereSettings.json", `{"rules":{"@typescript-eslint/no-redundant-type-constituents":"error"}}`)
+	write("Cohere.jsonc", `{"rules":{"@typescript-eslint/no-redundant-type-constituents":"error"}}`)
 	write("package.json", `{"name":"fixture","private":true,"type":"module"}`)
 	write(".gitignore", ".cache/\nnode_modules/\n")
 	write("source/Use.ts", "import type { Event } from 'events-package';\nexport type EitherType = string | Event;\n")
@@ -127,7 +127,7 @@ func TestARebuildAfterAFixReadsTheFixedBytes(test *testing.T) {
 		"tsconfig.json",
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
 	)
-	write("CohereSettings.json", `{"rules":{"@typescript-eslint/non-nullable-type-assertion-style":"error"}}`)
+	write("Cohere.jsonc", `{"rules":{"@typescript-eslint/non-nullable-type-assertion-style":"error"}}`)
 	write("package.json", `{"name":"fixture","private":true,"type":"module"}`)
 	write(".gitignore", ".cache/\nnode_modules/\n")
 	write("source/Value.ts", "export const value: string | number = Math.random() > 0.5 ? 'text' : 1;\n")

@@ -190,7 +190,7 @@ var messageIdDenylistRestrictedPrivate = rule.Message{
 // and the `/* global myGlobal */` comment directive. Eight corpus cases turn on that surface, five
 // of which actually diverge -- they are pinned one by one, at measured verdicts, in
 // TestIdDenylistDivergesOnTheEslintGlobalsSurface. And
-// cohere has no counterpart to it: `CohereSettings.json` carries no globals key, and the checker's
+// cohere has no counterpart to it: `Cohere.jsonc` carries no globals key, and the checker's
 // answer comes from the lib and `@types` a file is actually compiled against. So for a name that is
 // neither declared in source nor declared by any lib, upstream can be told it is a global and this
 // port cannot:

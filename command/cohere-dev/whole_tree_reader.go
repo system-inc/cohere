@@ -164,11 +164,8 @@ var wholeTreeReaders = []wholeTreeReader{
 	{
 		directory: "internal/go_language/load",
 		keyed:     true,
-		// Cohere*.json* is the root's settings file under either name, CohereSettings.json and the Cohere.jsonc it is
-		// renamed to (#w4j7hdr), so the key stays whole on both sides of the rename: the integrate job keys a merge by
-		// main's list, and a name the tree doesn't hold is a key error. The rename narrows it to Cohere.jsonc.
 		judges: []string{"**/*.go", "**/*.c", "**/*.h", "**/*.s", "**/go.mod", "**/go.sum", "**/go.work",
-			"**/go.work.sum", "Cohere*.json*", "**/.gitignore", "TypeScript"},
+			"**/go.work.sum", "Cohere.jsonc", "**/.gitignore", "TypeScript"},
 		judgesGoHeaders: []string{"**/*.go"},
 		environment:     []string{"COHERE_TEST_POOL_NESTED", "GOTMPDIR", "PATH", "PWD", "TMPDIR"},
 		startsGo: "its listing tests run go list and go env over cohere's workspace and its fixtures, and hold the " +
@@ -188,7 +185,7 @@ var wholeTreeReaders = []wholeTreeReader{
 			"directory, so a run after an edit judges the files and directories that moved and replays the rest",
 		reason: "the in-process lister and the census over cohere's own workspace, as a run reads them: every " +
 			"directory's entries by name and type, the header of every file go/build reads one of, the module " +
-			"files, the root's settings file and every ignore file, the census's walk, and the TypeScript submodule " +
+			"files, Cohere.jsonc and every ignore file, the census's walk, and the TypeScript submodule " +
 			"go.work uses, by its gitlink's commit. The embedded files in_process_embed.go stats by name and type " +
 			"are each below a package that embeds, so its go child's reads key them by content (goChildReads) " +
 			"(#tbhxvrw). Its tests and its go child read a Go file only for its go/build header, which the " +

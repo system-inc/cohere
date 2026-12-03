@@ -21,7 +21,7 @@ Catches a defect rather than a preference. The cleanup is real but bounded.
 `consistent_return.go` is beside this file. `--rules` lists the name; `--rules-enabled` does not.
 
 Enabling it is a decision rather than a wiring step, because the bare `consistent-return` is already
-enabled at `CohereSettings.json:506` and the two are not interchangeable. Driving upstream's
+enabled at `Cohere.jsonc:506` and the two are not interchangeable. Driving upstream's
 extension and upstream's core over the extension's own 30-case corpus on the installed 8.67.0 /
 10.8.1 builds:
 

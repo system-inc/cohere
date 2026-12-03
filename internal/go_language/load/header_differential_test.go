@@ -105,7 +105,7 @@ var treeCallees = map[string]string{
 	loadPackagePath + ".writeParts": "no Go file: it hashes the parts it is handed",
 	loadPackagePath + ".walkSkips":  "no Go file: it reads a directory's name",
 	loadPackagePath + ".moduleFileDigest": "no Go file: it reads a go.work, go.mod, go.sum, go.work.sum or " +
-		"CohereSettings.json whole for the verdict store's context (membershipLines), a file the integrate job keys " +
+		"Cohere.jsonc whole for the verdict store's context (membershipLines), a file the integrate job keys " +
 		"load's tests by content",
 	"crypto/sha256.New":           "no Go file: it makes a hash",
 	"crypto/sha256.Sum256":        "no Go file: it hashes the bytes it is handed",
@@ -159,9 +159,8 @@ var treePairs = map[string]string{
 		"verdict",
 	"directoryDigest -> " + copiedPackagePath + ".HeaderKeyed": "the verdict store's digest holds each Go file by " +
 		"the bytes cohere-dev's key holds of it",
-	"coheresBuildsAt -> os.ReadFile": "it reads CohereSettings.json at the root it is given, and hands os.ReadFile " +
-		"to " + buildsReader + " as its reader, which parses each file's header alone; the differential compares " +
-		"what both read over the copy",
+	"coheresBuildsAt -> os.ReadFile": "it hands os.ReadFile to " + buildsReader + " as its reader, which " +
+		"parses each file's header alone; the differential compares what both read over the copy",
 }
 
 // treeAbsolutes are the functions of load's test files but coheresRoot that may make a relative path absolute, each
@@ -184,7 +183,7 @@ const headerTail = "\nimport \"C\"\n"
 // file is laid empty, by its name alone, so a reader that came to read one's content reads nothing over the copy and
 // is red, never green. They are the kinds the integrate job keys load's tests by (whole_tree_reader.go's judges), so
 // the lay opens no file of the tree that key leaves out, as a copy of every file would.
-var laidContents = []string{"go.mod", "go.sum", "go.work", "go.work.sum", "CohereSettings.json", ".gitignore", ".c",
+var laidContents = []string{"go.mod", "go.sum", "go.work", "go.work.sum", "Cohere.jsonc", ".gitignore", ".c",
 	".h", ".s"}
 
 // headerDifferentialReader is the header differential's name in the verdict store.

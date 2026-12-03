@@ -647,7 +647,7 @@ const SchemaDirectoryName = "schema"
 // SettingsSchemaFileNames are the JSON schemas the dispatcher package ships, one per settings tier.
 // They are generated from the loader (internal/settings/schema) and committed, and a test there fails when
 // they drift from it, so the release copies the committed files rather than generating its own.
-var SettingsSchemaFileNames = []string{"CohereSettings.schema.json", "NexusCohereSettings.schema.json"}
+var SettingsSchemaFileNames = []string{"Cohere.schema.json", "NexusCohere.schema.json"}
 
 // stageSettingsSchemas copies the settings schemas into the dispatcher package.
 //

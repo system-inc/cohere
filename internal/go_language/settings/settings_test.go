@@ -3,12 +3,15 @@ package settings
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 const (
@@ -26,9 +29,9 @@ var rootFixtures = map[string]map[string]string{
 	"workspace": {"go.work": "go 1.27\n\nuse .\n", "go.mod": "module example.com/workspace\n\ngo 1.27\n"},
 	"module":    {"go.mod": "module example.com/module\n\ngo 1.27\n"},
 	"configured": {
-		"go.work":             "go 1.27\n\nuse .\n",
-		"go.mod":              "module example.com/configured\n\ngo 1.27\n",
-		"CohereSettings.json": `{"go": {"rules": {"` + parallelRule + `": "off"}}}`,
+		"go.work":      "go 1.27\n\nuse .\n",
+		"go.mod":       "module example.com/configured\n\ngo 1.27\n",
+		"Cohere.jsonc": `{"go": {"rules": {"` + parallelRule + `": "off"}}}`,
 	},
 }
 
@@ -191,8 +194,8 @@ func TestNoConfigRunsEveryRuleAtErrorAndSaysWhere(test *testing.T) {
 				test.Fatalf("loading with no config: %v", loadError)
 			}
 			requireEveryRuleAtError(test, loaded)
-			want := "config: no CohereSettings.json beside " + testCase.manifest + ", so every house rule ran at " +
-				"error; put one at " + filepath.Join(root, "CohereSettings.json") + " to change that"
+			want := "config: no Cohere.jsonc beside " + testCase.manifest + ", so every house rule ran at " +
+				"error; put one at " + filepath.Join(root, "Cohere.jsonc") + " to change that"
 			if loaded.Note != want {
 				test.Errorf("note is %q, want %q", loaded.Note, want)
 			}
@@ -478,5 +481,50 @@ func TestTheGoBlocksTargetsLoadInTheOrderWritten(test *testing.T) {
 	}
 	if len(empty.Targets) != 0 {
 		test.Errorf("a block with no targets loaded %v", empty.Targets)
+	}
+}
+
+// A root holding the retired CohereSettings.json and no Cohere.jsonc is refused by name, never run on the defaults,
+// which would be green over the settings the file meant.
+func TestARetiredSettingsFileAloneIsRefused(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	files := map[string]string{"go.mod": "module example.com/retired\n", "CohereSettings.json": "{}"}
+	for name, contents := range files {
+		if writeError := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	_, loadError := Load(root, "", knownRules, nil)
+	if !errors.Is(loadError, settings_file.ErrRetired) ||
+		!strings.Contains(loadError.Error(), "CohereSettings.json is no longer read; rename it Cohere.jsonc") {
+		test.Fatalf("loading beside a lone CohereSettings.json gave %v, want its refusal", loadError)
+	}
+}
+
+// The go block of a Cohere.jsonc that says why in comments, with trailing commas, reads as it would without them
+// (#jxjbf8z), for Load and for ReadTargets alike.
+func TestAGoBlockWithCommentsIsRead(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	contents := "{\n\t// the go block\n\t\"go\": {\n\t\t\"rules\": {\"" + parallelRule +
+		"\": \"off\",}, /* why: a fixture */\n\t\t\"reasons\": {\"" + parallelRule +
+		"\": \"a fixture's off\",},\n\t\t\"targets\": [\"linux/amd64\",],\n\t},\n}\n"
+	for name, text := range map[string]string{"go.mod": "module example.com/commented\n\ngo 1.27\n",
+		"Cohere.jsonc": contents} {
+		if writeError := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	loaded, loadError := Load(root, "", knownRules, nil)
+	if loadError != nil {
+		test.Fatalf("a go block with comments didn't load: %v", loadError)
+	}
+	if loaded.Rules[parallelRule].Severity != SeverityOff {
+		test.Errorf("%s is %+v, want off as the commented block says", parallelRule, loaded.Rules[parallelRule])
+	}
+	targets, targetsError := ReadTargets(root, "")
+	if targetsError != nil || !slices.Equal(targets, []string{"linux/amd64"}) {
+		test.Errorf("the targets read as %q (%v), want linux/amd64", targets, targetsError)
 	}
 }
