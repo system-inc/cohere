@@ -2,15 +2,16 @@
 #
 # Nothing here comes from this repository. There is no checkout, the runner's Go is replaced by one that
 # fails loudly, and @system-inc/cohere arrives from npm the way it reaches anyone else, through npm and
-# through pnpm. That is the difference from release.yml's clean-machine job, which installs the packages
-# a run staged: this proves what the registry actually serves, after it serves it (#303yeg1).
+# through pnpm. That is the difference from release.yml's darwin-x64 and clean-machine jobs, which install
+# the packages a run staged: this proves what the registry actually serves, after it serves it (#303yeg1).
+# It is also the only install of the darwin-arm64 package on a Mac (#2416z7n).
 #
 # Each leg builds a small TypeScript project, settles it with one bare `cohere`, the way a consumer's tree
 # is settled before it is committed, and then gates it with `cohere --no-fix`, which must pass. A type
 # error and an unformatted file are then each planted in a copy, and the gate must fail on each by name.
 #
 # release.yml starts this as a run of its own after every publish, so the next release never waits on it. One job
-# waits for the registry to serve every tarball, then the eight legs install, and the last job puts a warning on the
+# waits for the registry to serve every tarball, then the seven legs install, and the last job puts a warning on the
 # release's GitHub page when any of them failed. It can also be run for any published version:
 #
 #     gh workflow run consumer.yml -f version=0.1.0
@@ -76,6 +77,13 @@ jobs:
             matrix:
                 runner: [ubuntu-latest, ubuntu-24.04-arm, macos-26, windows-latest]
                 manager: [npm, pnpm]
+                # One macOS leg, npm's (#2416z7n). GitHub runs at most five macOS jobs at once across the
+                # organization, and the next release's Mac builds wait behind these. pnpm resolves cohere's
+                # platform package by the same os and cpu fields on every platform, and runs it through the
+                # same launcher, so its macOS leg proved nothing its Linux and Windows legs don't.
+                exclude:
+                    - runner: macos-26
+                      manager: pnpm
         runs-on: ${{ matrix.runner }}
         timeout-minutes: 20
         defaults:
