@@ -4,7 +4,7 @@
 #     check-launcher.sh
 #
 # Run from the directory holding ./dist, as release.yml leaves it, on a runner whose own platform package
-# is staged there: the release job, and every clean machine, macOS and Linux. The launcher is run by Node
+# is staged there: the assemble job, darwin-x64 and every Linux clean machine. The launcher is run by Node
 # the way npm's shim runs it, against the staged dispatcher and this runner's platform package, laid out as
 # node_modules/@system-inc lays them out: the staging directories are already named for the packages
 # without their scope. Only the macOS packages ship cohere-swift, so its two cases run on macOS alone, and
