@@ -218,47 +218,47 @@
         {
             "pattern": "code-quality/fixtures/**",
             "reason": "Fixtures for a project's own lint rules, written to break the rules they test.",
-            "kind": "input"
+            "kind": "Input"
         },
         {
             "pattern": "node_modules/**",
             "reason": "Installed packages: somebody else's code, checked by its own authors.",
-            "kind": "thirdParty"
+            "kind": "ThirdParty"
         },
         {
             "pattern": "public/**",
             "reason": "Static files Next serves as they are, kept as they were given.",
-            "kind": "input"
+            "kind": "Input"
         },
         {
             "pattern": "**/.wrangler/**",
             "reason": "Wrangler's local state and build output.",
-            "kind": "generated"
+            "kind": "Generated"
         },
         {
             "pattern": "**/build/**",
             "reason": "Build output, written by the build from sources that are checked.",
-            "kind": "generated"
+            "kind": "Generated"
         },
         {
             "pattern": "**/dist/**",
             "reason": "Build output, written by the build from sources that are checked.",
-            "kind": "generated"
+            "kind": "Generated"
         },
         {
             "pattern": "**/*.code.js",
             "reason": "A shared worker's script, bundled by a build script from its TypeScript source, which is checked.",
-            "kind": "generated"
+            "kind": "Generated"
         },
         {
             "pattern": ".vscode/**",
             "reason": "Editor settings, written by each developer's editor.",
-            "kind": "generated"
+            "kind": "Generated"
         },
         {
             "pattern": ".claude/worktrees/**",
             "reason": "Claude Code's agent worktrees, each a checkout of this repository that its own run checks.",
-            "kind": "generated"
+            "kind": "Generated"
         }
     ],
     "overrides": [

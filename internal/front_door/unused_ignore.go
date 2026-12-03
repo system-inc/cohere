@@ -13,7 +13,7 @@ import (
 // A dead ignore is a finding (#cxeq6jw): an entry a settings file on disk wrote that matched nothing this run is
 // reported at that entry, and fails the run, as a disable directive that suppresses nothing does. Two kinds of
 // entry never are. One in a set cohere carries is a shape for every project that extends it, and no project can
-// delete it. One of kind generated names build output, which may not exist yet: api-phi-health's `**/dist/**`
+// delete it. One of kind Generated names build output, which may not exist yet: api-phi-health's `**/dist/**`
 // matches after Base's container build and nothing on a clean checkout. Both are still listed with their count.
 
 // unusedIgnoreRule is the dead ignore's rule, named by the house scheme (policy/RuleNaming.json): a pattern that

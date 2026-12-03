@@ -18,7 +18,7 @@ var examples = map[string]string{
 	"departures":     `{ "no-console": "This command-line tool writes to the console by design." }`,
 	"reasons":        `{ "no-continue": "Style, with no bug class behind it." }`,
 	"overrides":      `[{ "files": ["**/*.test.ts"], "rules": { "no-console": "off" }, "reason": "Tests print their fixtures." }]`,
-	"ignorePatterns": `["dist/**", { "pattern": "data/**", "reason": "Exports, kept as given.", "kind": "input" }]`,
+	"ignorePatterns": `["dist/**", { "pattern": "data/**", "reason": "Exports, kept as given.", "kind": "Input" }]`,
 	"cohere":         `"^1.0.0"`,
 	"plugins":        `["react"]`,
 	"jsPlugins":      `["./code-quality/lint/rules/index.js"]`,

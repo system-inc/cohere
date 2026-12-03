@@ -229,7 +229,7 @@ func finishScopedTypeCheck(
 }
 
 // typeCheckedFiles is files less those a plain ignore matched, the files the type check reports on, and how many
-// of those kept an entry naming `"check": "types"` matched (#cxeq6jw). A plain ignore means never checked at all,
+// of those kept an entry naming `"check": "Types"` matched (#cxeq6jw). A plain ignore means never checked at all,
 // so the files it matched are left out here and finishTypeCheck drops their type errors as it drops a
 // dependency's: the whole program is still checked, since our files' types depend on theirs, and nothing found in
 // them is said. An entry keeping the type check keeps them, never linted or formatted, and counted apart.

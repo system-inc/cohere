@@ -9,7 +9,7 @@ import (
 )
 
 // Kirk's rulings on what an ignore leaves checked (#cxeq6jw): a plain entry means never checked at all, its files'
-// type errors dropped and their count in no total; an entry with `"check": "types"` keeps the type check, its
+// type errors dropped and their count in no total; an entry with `"check": "Types"` keeps the type check, its
 // files' type errors reported, never linted or formatted, and counted as types-only; where both match a file the
 // explicit one keeps types. cohere's defaults, testdata and Vendor, are listed as ignores and act on no file a
 // tsconfig includes.
@@ -17,9 +17,9 @@ import (
 // checkIgnoreSettings ignores plain/ outright and keeps the type check for typed/ and for plain/kept/, which the
 // plain entry matches too.
 const checkIgnoreSettings = `{"rules": {"no-debugger": "error"}, "ignorePatterns": [` +
-	`{"pattern": "plain/**", "reason": "Exports a test reads as they are.", "kind": "input"}, ` +
-	`{"pattern": "typed/**", "reason": "A vendored client.", "kind": "thirdParty", "check": "types"}, ` +
-	`{"pattern": "plain/kept/**", "reason": "Exports whose types still matter.", "check": "types"}]}`
+	`{"pattern": "plain/**", "reason": "Exports a test reads as they are.", "kind": "Input"}, ` +
+	`{"pattern": "typed/**", "reason": "A vendored client.", "kind": "ThirdParty", "check": "Types"}, ` +
+	`{"pattern": "plain/kept/**", "reason": "Exports whose types still matter.", "check": "Types"}]}`
 
 // checkIgnoreFixture is a project under checkIgnoreSettings holding index.ts and files, which name a file in each
 // of plain/, typed/ and plain/kept/ for a test to plant in.
@@ -187,8 +187,8 @@ func TestTheDefaultIgnoresAreListedAndActOnNoProgramFile(test *testing.T) {
 			test.Errorf("a default that matched nothing was a finding:\n%s", output)
 		}
 		for _, want := range []string{
-			`ignore: "**/testdata/**" in cohere's defaults, input, matched 0 paths: Go's test fixtures`,
-			`ignore: "**/Vendor/**" in cohere's defaults, thirdParty, matched 0 paths: Somebody else's code`,
+			`ignore: "**/testdata/**" in cohere's defaults, Input, matched 0 paths: Go's test fixtures`,
+			`ignore: "**/Vendor/**" in cohere's defaults, ThirdParty, matched 0 paths: Somebody else's code`,
 		} {
 			if !strings.Contains(output, want) {
 				test.Errorf("--verbose did not list %q:\n%s", want, output)
@@ -231,9 +231,9 @@ func TestTheDefaultIgnoresAreListedAndActOnNoProgramFile(test *testing.T) {
 			if !strings.Contains(output, "3 checked") {
 				test.Errorf("the footer does not count the files under %s as checked:\n%s", directory, output)
 			}
-			kind := "input"
+			kind := "Input"
 			if strings.HasSuffix(directory, "Vendor") {
-				kind = "thirdParty"
+				kind = "ThirdParty"
 			}
 			if !strings.Contains(output, `in cohere's defaults, `+kind+`, matched 1 path:`) {
 				test.Errorf("the default for %s did not count the directory:\n%s", directory, output)

@@ -21,7 +21,7 @@ func unusedIgnoreFixture(test *testing.T, entries string) string {
 	writeTree(test, root, map[string]string{
 		"tsconfig.json": incrementalFixtureConfiguration,
 		"Cohere.jsonc": `{"rules": {}, "ignorePatterns": [{"pattern": "generated/**", ` +
-			`"reason": "Written by the schema tool.", "kind": "generated"}` + entries + `]}`,
+			`"reason": "Written by the schema tool.", "kind": "Generated"}` + entries + `]}`,
 		"index.ts":            "export const value = 1;\n",
 		"generated/Schema.ts": "export const schema = 2;\n",
 		".gitignore":          "tsconfig.tsbuildinfo\n",
@@ -63,19 +63,19 @@ func TestADeadIgnoreFailsTheRun(test *testing.T) {
 
 	test.Run("a generated entry that matches nothing is listed, not a finding", func(test *testing.T) {
 		test.Parallel()
-		root := unusedIgnoreFixture(test, `, {"pattern": "dist/**", "reason": "Built later.", "kind": "generated"}`)
+		root := unusedIgnoreFixture(test, `, {"pattern": "dist/**", "reason": "Built later.", "kind": "Generated"}`)
 		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 		if code != 0 || strings.Contains(output, unusedIgnoreRule) {
 			test.Errorf("exit %d, and build output not built yet read as dead:\n%s", code, output)
 		}
-		if !strings.Contains(output, `ignore: "dist/**" in Cohere.jsonc, generated, matched 0 paths`) {
+		if !strings.Contains(output, `ignore: "dist/**" in Cohere.jsonc, Generated, matched 0 paths`) {
 			test.Errorf("--verbose did not list the generated entry with its zero:\n%s", output)
 		}
 	})
 
 	test.Run("an input entry that matches nothing is a finding", func(test *testing.T) {
 		test.Parallel()
-		root := unusedIgnoreFixture(test, `, {"pattern": "fixtures/**", "reason": "Recorded.", "kind": "input"}`)
+		root := unusedIgnoreFixture(test, `, {"pattern": "fixtures/**", "reason": "Recorded.", "kind": "Input"}`)
 		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 		if code != 1 || !strings.Contains(output, `Unused ignore pattern "fixtures/**"`) {
 			test.Errorf("exit %d, and an input entry that matches nothing was not a finding:\n%s", code, output)
@@ -165,12 +165,12 @@ func TestOnlyAnEntryOnDiskThatIsNotGeneratedIsAFinding(test *testing.T) {
 		account ignoreAccount
 		unused  bool
 	}{
-		"a set's":           {ignoreAccount{Pattern: "**/.next/**", File: settings.SetPrefix + "next"}, false},
-		"a dead glob":       {ignoreAccount{Pattern: "dist/**", File: settingsPath}, true},
-		"a live glob":       {ignoreAccount{Pattern: "data/**", File: settingsPath, Matched: 4}, false},
-		"a dead generated":  {ignoreAccount{Pattern: "dist/**", Kind: "generated", File: settingsPath}, false},
-		"a dead input":      {ignoreAccount{Pattern: "data/**", Kind: "input", File: settingsPath}, true},
-		"a dead thirdParty": {ignoreAccount{Pattern: "vendor/**", Kind: "thirdParty", File: settingsPath}, true},
+		"a set's":            {ignoreAccount{Pattern: "**/.next/**", File: settings.SetPrefix + "next"}, false},
+		"a dead glob":        {ignoreAccount{Pattern: "dist/**", File: settingsPath}, true},
+		"a live glob":        {ignoreAccount{Pattern: "data/**", File: settingsPath, Matched: 4}, false},
+		"a dead generated":   {ignoreAccount{Pattern: "dist/**", Kind: "Generated", File: settingsPath}, false},
+		"a dead input":       {ignoreAccount{Pattern: "data/**", Kind: "Input", File: settingsPath}, true},
+		"a dead third-party": {ignoreAccount{Pattern: "vendor/**", Kind: "ThirdParty", File: settingsPath}, true},
 	} {
 		if got := ignoreIsUnused(check.account); got != check.unused {
 			test.Errorf("%s: unused %v, want %v", name, got, check.unused)

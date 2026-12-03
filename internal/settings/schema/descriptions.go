@@ -46,7 +46,7 @@ var topLevelDescriptions = map[string]string{
 		"cohere:system-inc set, and in every set cohere carries, each entry gives a reason, as an off does. " +
 		"--verbose lists every entry with its reason, kind, file and how many paths it matched, and --json " +
 		"carries the same. An entry a settings file writes that matches nothing fails the run, as an unused " +
-		"disable directive does, so delete it, unless its kind is generated: build output may not exist yet.",
+		"disable directive does, so delete it, unless its kind is Generated: build output may not exist yet.",
 
 	"plugins": "Rule namespaces whose rules apply without a rules entry naming them, at warn, as an oxlint " +
 		"plugins declaration does. A rules entry still sets any of them explicitly.",
@@ -100,11 +100,11 @@ var topLevelDescriptions = map[string]string{
 var ignoreEntryDescriptions = map[string]string{
 	"pattern": "The paths the entry ignores, as a glob.",
 	"reason":  "Why these paths are never checked, in a sentence. Required in our tiers and in cohere's sets.",
-	"kind": "What the paths are: input, data a program reads as it was given; generated, written by a tool; " +
-		"thirdParty, somebody else's code.",
-	"check": "A check that still reads the ignored paths: types, the type check, whose errors in them are still " +
+	"kind": "What the paths are: Input, data a program reads as it was given; Generated, written by a tool; " +
+		"ThirdParty, somebody else's code.",
+	"check": "A check that still reads the ignored paths: Types, the type check, whose errors in them are still " +
 		"reported while they are never linted or formatted. Without it an ignored path is never checked at all, " +
-		"and where both kinds of entry match a path, the one naming types keeps it.",
+		"and where both kinds of entry match a path, the one naming Types keeps it.",
 }
 
 var overrideDescriptions = map[string]string{

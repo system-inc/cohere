@@ -17,9 +17,9 @@ import (
 // fixture names the one whose entry matches its files, since an entry that matches nothing is a finding.
 const (
 	legacyIgnoredSettings = `{"rules": {"no-debugger": "error"}, "ignorePatterns": [` +
-		`{"pattern": "legacy/**", "reason": "Old code kept as it was.", "kind": "input"}]}`
+		`{"pattern": "legacy/**", "reason": "Old code kept as it was.", "kind": "Input"}]}`
 	vendorTypesSettings = `{"rules": {"no-debugger": "error"}, "ignorePatterns": [` +
-		`{"pattern": "vendor/**", "reason": "A vendored client.", "kind": "thirdParty", "check": "types"}]}`
+		`{"pattern": "vendor/**", "reason": "A vendored client.", "kind": "ThirdParty", "check": "Types"}]}`
 	noIgnoreSettings = `{"rules": {"no-debugger": "error"}}`
 )
 

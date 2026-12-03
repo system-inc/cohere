@@ -247,7 +247,7 @@ func TestIgnoredFileRunsNoRulesAndSaysWhy(test *testing.T) {
 }
 
 // TestAnIgnoreNamingTheTypeCheckKeepsItAndAPlainOneDoesNot holds the ruling of #cxeq6jw: a plain ignore is
-// never checked at all, an entry with `"check": "types"` keeps the type check for its paths, and where both match
+// never checked at all, an entry with `"check": "Types"` keeps the type check for its paths, and where both match
 // a path the explicit one wins, in either order, and is the one named as excluding it.
 func TestAnIgnoreNamingTheTypeCheckKeepsItAndAPlainOneDoesNot(test *testing.T) {
 	test.Parallel()

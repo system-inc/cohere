@@ -41,7 +41,7 @@ type Resolved struct {
 	// something did: the entry that keeps the type check, when one matched, since that is the one that decided.
 	IgnoredBy string
 
-	// TypesOnly is true for an ignored file an entry naming `"check": "types"` matched: it is never linted or
+	// TypesOnly is true for an ignored file an entry naming `"check": "Types"` matched: it is never linted or
 	// formatted, and its type errors are still reported. An ignored file no such entry matched is never checked
 	// at all, its type errors dropped with it (#cxeq6jw).
 	TypesOnly bool

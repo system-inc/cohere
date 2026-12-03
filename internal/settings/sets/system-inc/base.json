@@ -4,12 +4,12 @@
         {
             "pattern": "**/wasm/photon/core/photon_rs_bg.js",
             "reason": "wasm-bindgen's bindings for the Photon image library, vendored as Photon builds them, so their shape is Photon's to keep.",
-            "kind": "thirdParty"
+            "kind": "ThirdParty"
         },
         {
             "pattern": "**/wasm/photon/core/photon_rs_bg.d.ts",
             "reason": "wasm-bindgen's bindings for the Photon image library, vendored as Photon builds them, so their shape is Photon's to keep.",
-            "kind": "thirdParty"
+            "kind": "ThirdParty"
         }
     ],
     "departures": {

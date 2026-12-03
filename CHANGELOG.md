@@ -105,19 +105,21 @@ rather than run on the defaults (#w4j7hdr).
   adds a `Format` project there, the format phase alone, so a misformatted file in it fails the commit gate
   as one in a TypeScript project always did. It needs no file of its own, and the summary counts it.
 - An `ignorePatterns` entry says why. It's a glob, as before, or an object,
-  `{ "pattern": "dist/**", "reason": "Build output.", "kind": "generated" }`, whose `kind` is `input`,
-  `generated` or `thirdParty`, and whose optional `check` is `types` (see below). In a
+  `{ "pattern": "dist/**", "reason": "Build output.", "kind": "Generated" }`, whose `kind` is `Input`,
+  `Generated` or `ThirdParty`, and whose optional `check` is `Types` (see below), PascalCase as every value
+  cohere defines in its settings is. A lower-case `kind` or `check`, such as `"kind": "generated"`, is refused
+  at load, naming the spelling that replaced it. In a
   chain extending a `cohere:system-inc` set, and in every set cohere carries, an entry with no reason is
   refused at load, as an off with none is, and the sets' own entries each say why. `--verbose` lists every
   entry with its reason, kind, file and how many paths it matched, and `--json` carries the same, on the
   summary, or as an `ignorePatterns` record when several projects run. An entry a settings file writes that
   matches nothing is a finding, `correctness-no-unused-ignore`, which fails the run, unless its `kind` is
-  `generated`, since build output may not exist yet; it's still listed, with its count of 0.
+  `Generated`, since build output may not exist yet; it's still listed, with its count of 0.
 - A plain `ignorePatterns` entry means never checked at all: the type errors of the files it matches are
-  dropped too, `--types` included, and they're in no count. An entry with `"check": "types"` keeps the type
+  dropped too, `--types` included, and they're in no count. An entry with `"check": "Types"` keeps the type
   check: its files' type errors are reported, they're never linted or formatted, and the footer counts them as
-  `types-only`, as `typesOnly` in `--json`. Where both match a file, the entry naming `types` wins. `--verbose`
-  and `--json` also list cohere's own defaults, `testdata` (kind `input`) and `Vendor` (kind `thirdParty`), with
+  `types-only`, as `typesOnly` in `--json`. Where both match a file, the entry naming `Types` wins. `--verbose`
+  and `--json` also list cohere's own defaults, `testdata` (kind `Input`) and `Vendor` (kind `ThirdParty`), with
   their reasons. Each holds only where its tree is already skipped, by cohere-go, the format walk and the
   cohere-swift, so a file a tsconfig includes under either is still type-checked and linted, and neither is
   ever an unused ignore.
