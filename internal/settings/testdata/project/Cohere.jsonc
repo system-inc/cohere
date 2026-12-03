@@ -1,15 +1,5 @@
 {
     "extends": ["cohere:react", "cohere:next", "cohere:tailwind", "cohere:system-inc/structure"],
-    "rules": {
-        "nexus/boundary-no-project-import": [
-            "error",
-            {
-                "libraryDirectory": "/libraries/structure/",
-                "allowed": ["@project/Project", "@project/package.json"]
-            }
-        ],
-        "nexus/correctness-no-write-only-collection": "error"
-    },
     "ignorePatterns": [
         {
             "pattern": "data/**",

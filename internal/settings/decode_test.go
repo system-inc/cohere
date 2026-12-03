@@ -300,8 +300,8 @@ func TestUnconfiguredIsNotScopedOff(test *testing.T) {
 	}
 }
 
-// TestTheGuardRuleGetsItsOptionsThroughTheSets is the specific rule that was inert, configured with options
-// as a project configures it, on top of the sets it extends (projectConfigurationPath).
+// TestTheGuardRuleGetsItsOptionsThroughTheSets is the specific rule that was inert, given its options by
+// cohere:system-inc/structure, which the project extends (projectConfigurationPath).
 func TestTheGuardRuleGetsItsOptionsThroughTheSets(test *testing.T) {
 	test.Parallel()
 	loaded, loadError := Load(projectConfigurationPath())

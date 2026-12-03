@@ -77,8 +77,8 @@ var topLevelDescriptions = map[string]string{
 	"settings": "Per-plugin settings, read for better-tailwindcss: its rules read settings[\"better-tailwindcss\"] " +
 		"(or \"eslint-plugin-better-tailwindcss\") between their defaults and their own options, as upstream does, " +
 		"so entryPoint, attributes, callees and variables written here reach every Tailwind rule. A key no rule " +
-		"reads, or a namespace for another plugin, is refused by name. Allowed only in the file cohere reads " +
-		"first, never in a file another extends.",
+		"reads, or a namespace for another plugin, is refused by name. A file another extends may carry them too, " +
+		"a set included, and a file's block for a namespace replaces the inherited one whole.",
 
 	FormatKey: "The formatter's options and the house ignore list. With no block anywhere in the chain, cohere " +
 		"formats with the house block " + format_options.NexusTierSetName + " carries. Outside our tiers, the most " +

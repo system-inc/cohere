@@ -1,9 +1,12 @@
 package nexus
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
@@ -137,5 +140,50 @@ func TestBoundaryNoProjectImportReportsAtTheSpecifier(test *testing.T) {
 	const importLine = 2 // zero-based, so the third line
 	if line != importLine {
 		test.Fatalf("expected the finding on the import line (%d), got line %d", importLine+1, line+1)
+	}
+}
+
+// cohere:system-inc/structure turns the rule on for every Structure project with its own list (#cwtg6pj), so
+// the options here are read from the real embedded set through a project that extends it, not written by hand:
+// the three files the set allows pass, and any other project import from the Structure library is reported.
+func TestBoundaryNoProjectImportUnderTheStructureSet(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	settingsPath := filepath.Join(directory, "Cohere.jsonc")
+	contents := []byte(`{"extends": "cohere:system-inc/structure"}`)
+	if writeError := os.WriteFile(settingsPath, contents, 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	loaded, loadError := settings.Load(settingsPath)
+	if loadError != nil {
+		test.Fatal(loadError)
+	}
+	structureFile := filepath.Join(directory, "libraries/structure/source/services/Thing.ts")
+	elements := loaded.Resolve(structureFile).RawOptionsFor(BoundaryNoProjectImport.Name)
+	if len(elements) != 1 {
+		test.Fatalf("the set gives %s %d option elements, want one", BoundaryNoProjectImport.Name, len(elements))
+	}
+	var options BoundaryNoProjectImportOptions
+	if decodeError := rule.UnmarshalOptions(elements[0], &options); decodeError != nil {
+		test.Fatalf("the set's options do not decode as the rule reads them: %v", decodeError)
+	}
+
+	allowed := []string{"@project/Project", "@project/package.json", "@project/app/_theme/styles/theme.css"}
+	for _, specifier := range allowed {
+		test.Run("allows "+specifier, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunWithOptions(test, BoundaryNoProjectImport, structureFile,
+				"import project from '"+specifier+"';\n", options)
+			rule_testing.ExpectClean(test, result)
+		})
+	}
+	forbidden := []string{"@project/ProjectSettings", "@project/source/Helper", "@project/tailwind.config"}
+	for _, specifier := range forbidden {
+		test.Run("reports "+specifier, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunWithOptions(test, BoundaryNoProjectImport, structureFile,
+				"import project from '"+specifier+"';\n", options)
+			rule_testing.ExpectFindings(test, result, "forbiddenProjectImport")
+		})
 	}
 }

@@ -420,13 +420,14 @@ func TestABrokenChainRefusesTheWholeLoad(test *testing.T) {
 	})
 }
 
-// `settings` are read from the project's own file only, as ESLint reads them from the project's
-// config, so a value in a base would be ignored silently. `format` has a reader that follows the chain
-// (format_options applies each file's block over the one it extends), so a base may carry it. Both still
-// load from the project's own file.
+// A base may carry a key whose reader follows the chain, and no other. `format` (format_options applies
+// each file's block over the one it extends) and `settings` (settingsOf merges them by plugin namespace)
+// both follow it, so a set can hold what every project on it shares. `output` is read from the project's own
+// file only, so a value in a base would be ignored silently, and it is refused. All three load from the
+// project's own file.
 func TestABaseMayCarryOnlyKeysWhoseReadersFollowTheChain(test *testing.T) {
 	test.Parallel()
-	for key, followed := range map[string]bool{"settings": false, "format": true} {
+	for key, followed := range map[string]bool{"settings": true, "format": true, "output": false} {
 		test.Run(key, func(test *testing.T) {
 			test.Parallel()
 			inBase := writeConfigs(test, map[string]string{
@@ -644,4 +645,43 @@ func TestTheProjectsOwnSettingsAreHandedThrough(test *testing.T) {
 	if settings := loadOrFail(test, filepath.Join(without, "Cohere.jsonc")).Settings; settings != nil {
 		test.Fatalf("a config with no settings carries %v", settings)
 	}
+}
+
+// A base's settings reach the run under the project's, merged by plugin namespace: a namespace the project
+// leaves alone keeps the base's block, and one the project writes is the project's block whole, with none
+// of the base's keys reaching into it, as a rule entry replaces the inherited one. A namespace two layers
+// write side by side, neither extending the other, is refused, since a list's order would pick the winner.
+func TestABasesSettingsMergeUnderTheProjectsByNamespace(test *testing.T) {
+	test.Parallel()
+	base := `{"settings": {"better-tailwindcss": {"entryPoint": "./theme.css", "callees": ["cn"]}, ` +
+		`"other-plugin": {"key": true}}}`
+	written := writeConfigs(test, map[string]string{
+		"base.json":    base,
+		"Cohere.jsonc": `{"extends": "./base.json", "settings": {"better-tailwindcss": {"callees": ["clsx"]}}}`,
+	})
+	loaded := loadOrFail(test, filepath.Join(written, "Cohere.jsonc"))
+	if got := compactJson(loaded.Settings["better-tailwindcss"]); got != `{"callees":["clsx"]}` {
+		test.Errorf("settings[\"better-tailwindcss\"] = %s, want the project's block whole", got)
+	}
+	if got := compactJson(loaded.Settings["other-plugin"]); got != `{"key":true}` {
+		test.Errorf("settings[\"other-plugin\"] = %s, want the base's block, which the project leaves alone", got)
+	}
+
+	inherited := writeConfigs(test, map[string]string{
+		"base.json":    base,
+		"Cohere.jsonc": `{"extends": "./base.json"}`,
+	})
+	inheritedSettings := loadOrFail(test, filepath.Join(inherited, "Cohere.jsonc")).Settings
+	const baseBlock = `{"entryPoint":"./theme.css","callees":["cn"]}`
+	if got := compactJson(inheritedSettings["better-tailwindcss"]); got != baseBlock {
+		test.Errorf("settings[\"better-tailwindcss\"] = %s, want the base's block, inherited", got)
+	}
+
+	sideBySide := writeConfigs(test, map[string]string{
+		"first.json":   `{"settings": {"better-tailwindcss": {"callees": ["cn"]}}}`,
+		"second.json":  `{"settings": {"better-tailwindcss": {"callees": ["clsx"]}}}`,
+		"Cohere.jsonc": `{"extends": ["./first.json", "./second.json"]}`,
+	})
+	refusedWith(test, filepath.Join(sideBySide, "Cohere.jsonc"),
+		`settings["better-tailwindcss"] is written by both`)
 }

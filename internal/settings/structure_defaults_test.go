@@ -1,0 +1,93 @@
+package settings
+
+import (
+	"path/filepath"
+	"testing"
+)
+
+// cohere:system-inc/structure carries what every Structure project shares, so a project's own settings file
+// holds only its ignores and overrides (#cwtg6pj). These read the real embedded set through a project that
+// extends it, both ways: the set's defaults arrive, and a project's own value replaces the set's.
+
+// structureBoundaryOptions is the option element the set gives nexus/boundary-no-project-import, compacted: the
+// Structure library may import, from the project, only the project's module root, its package.json and the
+// theme stylesheet.
+const structureBoundaryOptions = `{"libraryDirectory":"/libraries/structure/",` +
+	`"allowed":["@project/Project","@project/package.json","@project/app/_theme/styles/theme.css"]}`
+
+// structureTailwindSettings is the set's settings["better-tailwindcss"], compacted, as every Structure project
+// wrote it in its own file before the set carried it.
+const structureTailwindSettings = `{"entryPoint":"./app/_theme/styles/theme.css",` +
+	`"attributes":["class","className",["class",[{"match":"strings"}]],["className",[{"match":"strings"}]]],` +
+	`"callees":[["mergeClassNames",[{"match":"strings"}]],["createVariantClassNames",[{"match":"strings"}]]],` +
+	`"variables":[[".*[Cc]lassName$",[{"match":"strings"}]],[".*[Cc]lassNames$",[{"match":"strings"}]]]}`
+
+// loadStructureProject loads a project whose own file is contents, beside nothing else, through the real set.
+func loadStructureProject(test *testing.T, contents string) (*Configuration, string) {
+	test.Helper()
+	directory := writeConfigs(test, map[string]string{"Cohere.jsonc": contents})
+	return loadOrFail(test, filepath.Join(directory, "Cohere.jsonc")), directory
+}
+
+func TestStructureGuardsItsLibraryAndCollectionsByDefault(test *testing.T) {
+	test.Parallel()
+	loaded, directory := loadStructureProject(test, `{"extends": "cohere:system-inc/structure"}`)
+	structureFile := loaded.Resolve(filepath.Join(directory, "libraries/structure/source/services/Thing.ts"))
+
+	for _, name := range []string{"nexus/boundary-no-project-import", "nexus/correctness-no-write-only-collection"} {
+		status, setting := structureFile.StatusOf(name)
+		if status != StatusEnabled || setting.Severity != SeverityError {
+			test.Errorf("%s is status %d at severity %v, want enabled at error from the set", name, status,
+				setting.Severity)
+		}
+	}
+	elements := structureFile.RawOptionsFor("nexus/boundary-no-project-import")
+	if len(elements) != 1 {
+		test.Fatalf("nexus/boundary-no-project-import has %d option elements, want the set's one", len(elements))
+	}
+	if got := compactJson(elements[0]); got != structureBoundaryOptions {
+		test.Errorf("nexus/boundary-no-project-import's options are\n  %s\nwant the set's\n  %s", got,
+			structureBoundaryOptions)
+	}
+}
+
+// A project that guards a different list names it under `departures`, as any departure inside our tiers
+// does, and its list replaces the set's whole rather than adding to it.
+func TestAProjectsOwnAllowedListReplacesTheStructureSets(test *testing.T) {
+	test.Parallel()
+	const own = `{"libraryDirectory":"/libraries/structure/","allowed":["@project/ProjectSettings"]}`
+	loaded, directory := loadStructureProject(test, `{
+		"extends": "cohere:system-inc/structure",
+		"departures": {"nexus/boundary-no-project-import": "This project's library still reads ProjectSettings."},
+		"rules": {"nexus/boundary-no-project-import": ["error", `+own+`]}
+	}`)
+	elements := loaded.Resolve(filepath.Join(directory, "libraries/structure/source/services/Thing.ts")).
+		RawOptionsFor("nexus/boundary-no-project-import")
+	if len(elements) != 1 || compactJson(elements[0]) != own {
+		test.Errorf("nexus/boundary-no-project-import's options are %s, want the project's own %s",
+			elements, own)
+	}
+
+	unreasoned := writeConfigs(test, map[string]string{"Cohere.jsonc": `{
+		"extends": "cohere:system-inc/structure",
+		"rules": {"nexus/boundary-no-project-import": ["error", ` + own + `]}
+	}`})
+	refusedWith(test, filepath.Join(unreasoned, "Cohere.jsonc"), "differently from the file it extends")
+}
+
+func TestStructureCarriesTheTailwindSettingsAProjectMayReplace(test *testing.T) {
+	test.Parallel()
+	inherited, _ := loadStructureProject(test, `{"extends": "cohere:system-inc/structure"}`)
+	if got := compactJson(inherited.Settings["better-tailwindcss"]); got != structureTailwindSettings {
+		test.Errorf("settings[\"better-tailwindcss\"] is\n  %s\nwant the set's\n  %s", got, structureTailwindSettings)
+	}
+
+	const own = `{"entryPoint":"./libraries/structure/source/theme/styles/global.css"}`
+	replaced, _ := loadStructureProject(test, `{
+		"extends": "cohere:system-inc/structure",
+		"settings": {"better-tailwindcss": `+own+`}
+	}`)
+	if got := compactJson(replaced.Settings["better-tailwindcss"]); got != own {
+		test.Errorf("settings[\"better-tailwindcss\"] is %s, want the project's own block whole, %s", got, own)
+	}
+}

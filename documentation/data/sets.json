@@ -6155,7 +6155,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 308,
+        "rulesOn": 310,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -6845,6 +6845,16 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/boundary-no-project-import",
+                "severity": "error",
+                "options": [
+                    {
+                        "libraryDirectory": "/libraries/structure/",
+                        "allowed": ["@project/Project", "@project/package.json", "@project/app/_theme/styles/theme.css"]
+                    }
+                ]
+            },
+            {
                 "name": "nexus/concurrency-no-check-then-write",
                 "severity": "error"
             },
@@ -7050,6 +7060,10 @@
             },
             {
                 "name": "nexus/correctness-no-uncleared-race-timeout",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-no-write-only-collection",
                 "severity": "error"
             },
             {
