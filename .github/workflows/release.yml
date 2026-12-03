@@ -622,8 +622,9 @@ jobs:
 
     # The release, assembled from every platform package once all six are staged (#4arwt2s): the checksums and the
     # dispatcher, written by `cohere-release assemble` from the bytes the build jobs signed, which refuses a missing
-    # platform; then the proofs that read the whole release, the extension, the notes, the attestations and the
-    # provenance proof. Its tar is what every proof after it and the publish read.
+    # platform; then the quick proofs that read the whole release, the extension, the notes, the attestations and the
+    # provenance proof. Its tar is what every proof after it and the publish read. The attestations' own proof is a
+    # job of its own beside the other proofs, since it asks GitHub about each file for most of a minute (#9e10pa8).
     assemble:
         needs: [plan, build-mac, build-other]
         runs-on: ubuntu-latest
@@ -639,15 +640,14 @@ jobs:
             artifact-metadata: write
 
         steps:
-            # The whole history and the tags, which the release notes diff against, and the compiler at its pin,
-            # which the module needs to build cohere-release and the changelog tool.
+            # The whole history and the tags, which the release notes diff against. Not the compiler: neither
+            # cohere-release nor the changelog tool imports it, so they build with the workspace off (`GOWORK`
+            # below), from go.mod alone, which links the same module versions as the workspace does (#9e10pa8). A
+            # tool that came to import the compiler would fail to build here, by name, rather than build without it.
             - uses: actions/checkout@v4
               with:
                   fetch-depth: 0
                   filter: blob:none
-
-            - name: Check out the compiler at its pin
-              run: git submodule update --init --depth 1 libraries/typescript
 
             - uses: actions/setup-go@v5
               with:
@@ -673,7 +673,7 @@ jobs:
                   for tar in platform-*.tar; do
                       tar -xf "$tar"
                   done
-                  go run ./command/cohere-release assemble \
+                  GOWORK=off go run ./command/cohere-release assemble \
                       --version "${{ needs.plan.outputs.version }}" \
                       --output dist
 
@@ -720,14 +720,6 @@ jobs:
               # what each case proves, and why this runs here and not in the module's tests.
               run: bash .github/scripts/check-launcher.sh
 
-            - uses: actions/upload-artifact@v4
-              with:
-                  name: cohere-${{ needs.plan.outputs.version }}
-                  path: dist/
-                  # Long enough to investigate a bad release without keeping six 43 MB binaries
-                  # per run forever.
-                  retention-days: 14
-
             - name: Package the VS Code extension, versioned with this release
               # One .vsix for both registries, built beside the npm packages so it rides the same tar to
               # the publish job. The script stamps the version and checks the .vsix it made.
@@ -745,9 +737,9 @@ jobs:
                   previous=$( (git tag --list 'v*' | sed -n 's/^v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p'; echo "$release") |
                       sort -t. -k1,1n -k2,2n -k3,3n -u | grep -B1 -x "$release" | grep -vx "$release" || true)
                   if [ -n "$previous" ]; then
-                      go run ./internal/release/tools/changelog --version "$release" --previous "$previous" > dist/release-notes.md
+                      GOWORK=off go run ./internal/release/tools/changelog --version "$release" --previous "$previous" > dist/release-notes.md
                   else
-                      go run ./internal/release/tools/changelog --version "$release" > dist/release-notes.md
+                      GOWORK=off go run ./internal/release/tools/changelog --version "$release" > dist/release-notes.md
                   fi
                   {
                       echo
@@ -767,6 +759,49 @@ jobs:
                       dist/cohere-*/bin/*
                       dist/SHA256SUMS
                       dist/*.vsix
+
+            - name: Prove the npm provenance this release will publish, and that it refuses a flipped byte
+              # `npm publish --dry-run` stops before npm makes provenance, so the script signs it the way the
+              # publish job's npm will and checks it the way npm does. Its header says what it holds.
+              run: node .github/scripts/check-npm-provenance.js dist
+
+            - name: Pack the staged packages for the jobs after this one
+              # An artifact directory comes back without its executable bits, and a published package
+              # whose binary cannot execute is the failure the launcher reports as "not executable" on
+              # every machine. A tar keeps the modes, so the jobs below unpack exactly what was staged.
+              run: tar -cf cohere-dist.tar dist
+
+            # The one upload: every job after this one reads the tar, and it is what to download to investigate a
+            # release, kept long enough for that without keeping six 43 MB binaries per run forever. A second upload
+            # of dist/ as a directory was read by nothing and cost 15 s here (#9e10pa8).
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: cohere-${{ needs.plan.outputs.version }}-tar
+                  path: cohere-dist.tar
+                  retention-days: 14
+
+    # Each file assemble attested, verified against GitHub's attestation store, and a binary with one byte flipped
+    # refused: beside the other proofs rather than inside assemble, since its lookups took 45 s there (0.2.632,
+    # #9e10pa8). Publish waits on it, so a release whose attestations don't verify still publishes nothing.
+    attestations:
+        needs: [plan, assemble]
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+            attestations: read
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  # The script that flips a byte and nothing else: what is under test is the release's files.
+                  sparse-checkout: .github/scripts
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: cohere-${{ needs.plan.outputs.version }}-tar
+
+            - name: Unpack the release
+              run: tar -xf cohere-dist.tar
 
             - name: Prove every attestation verifies, and a flipped byte does not
               env:
@@ -793,23 +828,6 @@ jobs:
                       exit 1
                   fi
                   echo "a flipped byte correctly has no attestation"
-
-            - name: Prove the npm provenance this release will publish, and that it refuses a flipped byte
-              # `npm publish --dry-run` stops before npm makes provenance, so the script signs it the way the
-              # publish job's npm will and checks it the way npm does. Its header says what it holds.
-              run: node .github/scripts/check-npm-provenance.js dist
-
-            - name: Pack the staged packages for the jobs after this one
-              # An artifact directory comes back without its executable bits, and a published package
-              # whose binary cannot execute is the failure the launcher reports as "not executable" on
-              # every machine. A tar keeps the modes, so the jobs below unpack exactly what was staged.
-              run: tar -cf cohere-dist.tar dist
-
-            - uses: actions/upload-artifact@v4
-              with:
-                  name: cohere-${{ needs.plan.outputs.version }}-tar
-                  path: cohere-dist.tar
-                  retention-days: 14
 
     # The darwin-x64 package's proofs, run natively on an Intel Mac, in one job (#2416z7n). Each Mac job holds one of
     # the organization's five macOS slots for its whole run, so the x64 checks that once ran under Rosetta on Apple
@@ -1092,7 +1110,7 @@ jobs:
 
     publish:
         # After every proof, so a package one of them refused is never on the registry.
-        needs: [plan, assemble, darwin-x64, windows, windows-tests, clean-machine]
+        needs: [plan, assemble, attestations, darwin-x64, windows, windows-tests, clean-machine]
         if: ${{ needs.plan.outputs.publish == 'true' }}
         # One publish at a time, kept though the workflow's own group already serializes it, so a change to that
         # group can never let two publishes interleave.
