@@ -26,15 +26,16 @@ import (
 // directory whole, `core.fsmonitor`, hooks, `include.path`, `refs/replace`, alternates, grafts and planted objects
 // among it, and a check of its shape would list only the attacks thought of (the Go Square's must on #qwm3wc2). So the
 // kept files are handed a fresh checkout's `.git`, made from the job's own mirrors as a fresh lay makes it, with no
-// checkout of its own; the merge is read into a fresh index, whose entries hold no stat, so the refresh after hashes
-// every file against the merge's blobs, trusting nothing a stat says; and the forced checkout then writes every file
-// whose bytes differ, a file a test rewrote with its stat put back among them, and the clean removes everything
-// untracked, ignored files among them, whatever `.git` the kept files held among them. TypeScript is moved the same
-// way onto the merge's pin. Then the proof: no tracked file may differ from the merge's, its TypeScript must be at the
-// pin, no index entry may be one git is told not to check, nothing untracked may be left, and the tree must be the
-// merge's. The stamp reads every tracked path's time, so the tree is then on its stamp, which the tests step's walk
-// (treeOffTheStamp) says again before its tests, and refuses the landing on after them, as on every job. Any doubt
-// has the lay discard the kept files and lay the tree afresh, saying why.
+// checkout of its own; the lay writes its index itself (writeCheckoutIndex), hashing every file against the merge's
+// blobs on every core, and gives an entry its file's stat only when it proved the file's bytes are the blob's, so git
+// trusts only what was proven and hashes nothing, and every other entry holds no stat, as a fresh index's do; the
+// forced checkout then writes every file not proven, a file a test rewrote with its stat put back among them, and the
+// clean removes everything untracked, ignored files among them, whatever `.git` the kept files held among them.
+// TypeScript is moved the same way onto the merge's pin. Then the proof: no tracked file may differ from the merge's,
+// its TypeScript must be at the pin, no index entry may be one git is told not to check, nothing untracked may be
+// left, and the tree must be the merge's. The stamp reads every tracked path's time, so the tree is then on its stamp,
+// which the tests step's walk (treeOffTheStamp) says again before its tests, and refuses the landing on after them, as
+// on every job. Any doubt has the lay discard the kept files and lay the tree afresh, saying why.
 
 // keptTreeName is the folder under the integrate job's kept directory (replayDirectory) holding the working files kept
 // between jobs, TypeScript's among them, and keptTreeAside where the lay puts them while it makes their fresh `.git`
@@ -143,8 +144,8 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 			return "", doubt
 		}
 	}
-	if doubt := job.settleInTurn(times, checkouts, func(times *layTimes, checkout keptCheckout) (string, string) {
-		return settleWorkingFiles(gitCombined, keptTreeParallelHash, times, checkout)
+	if doubt := job.settleInTurn(times, checkouts, func(times *layTimes, checkout keptCheckout) string {
+		return settleWorkingFiles(gitCombined, times, checkout)
 	}); doubt != "" {
 		return "", doubt
 	}
@@ -226,12 +227,11 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 // around TypeScript's place, any link the merge holds among it, so a check made before it proves nothing after it.
 // Settled at once, as they once were, cohere's checkout could swap an ancestor for a link while TypeScript's settle
 // still ran, and TypeScript's checkout and clean would have acted wherever the link points (#603's Must 4). The cost is
-// the overlap of the two hashes. It returns the doubt the tree is laid afresh for, or nothing, saying each parallel
-// hash line settle returns.
+// the overlap of the two hashes. It returns the doubt the tree is laid afresh for, or nothing.
 func (job *integrateJobRun) settleInTurn(
 	times *layTimes,
 	checkouts []keptCheckout,
-	settle func(*layTimes, keptCheckout) (string, string),
+	settle func(*layTimes, keptCheckout) string,
 ) string {
 	for index, checkout := range checkouts {
 		if index > 0 {
@@ -239,11 +239,7 @@ func (job *integrateJobRun) settleInTurn(
 				return fmt.Sprintf("its TypeScript's place after cohere's checkout: %v", checkError)
 			}
 		}
-		doubt, hashed := settle(times, checkout)
-		if hashed != "" {
-			job.say("%s", hashed)
-		}
-		if doubt != "" {
+		if doubt := settle(times, checkout); doubt != "" {
 			return doubt
 		}
 	}
@@ -339,19 +335,18 @@ func moveEntries(root *os.Root, from string, to string, passed []string) error {
 	return nil
 }
 
-// settleWorkingFiles moves the files placed in checkout onto its commit: the commit read into a fresh index and every
-// file hashed against it, then the checkout forced and everything untracked cleaned, what it passes over spared, each
-// part run by git: gitCombined in a run, and recorded answers in a test (recordedGit), starting none. Each part's
-// seconds are kept in times. It returns the doubt the tree is laid afresh for, or nothing, and the line of the parallel
-// hash measure takes between the index and the hash parts (keptTreeParallelHash in a run), or nothing when there was
-// none.
-func settleWorkingFiles(
-	git gitReader,
-	measure func(keptCheckout) string,
-	times *layTimes,
-	checkout keptCheckout,
-) (string, string) {
-	hashed := ""
+// settleWorkingFiles moves the files placed in checkout onto its commit: its index written for the commit, every file
+// hashed against it and only the proven ones given their stat (writeCheckoutIndex), then the checkout forced, which
+// writes every file not proven, and everything untracked cleaned, what it passes over spared. Each run of git is
+// through git: gitCombined in a run, and recorded answers in a test (recordedGit), starting none. Each part's seconds
+// are kept in times, named so a job's lay line reads them. It returns the doubt the tree is laid afresh for, or
+// nothing.
+func settleWorkingFiles(git gitReader, times *layTimes, checkout keptCheckout) string {
+	if indexError := times.timed(checkout.label+"index", func() error {
+		return writeCheckoutIndex(git, checkout)
+	}); indexError != nil {
+		return fmt.Sprintf("its %sindex failed: %v", checkout.label, indexError)
+	}
 	cleaned := []string{"clean", "-q", "-f", "-f", "-d", "-x"}
 	for _, spared := range checkout.passed {
 		cleaned = append(cleaned, "-e", spared)
@@ -360,11 +355,6 @@ func settleWorkingFiles(
 		name      string
 		arguments []string
 	}{
-		{"index", []string{"read-tree", checkout.commit}},
-		// The fresh index's entries hold no stat, so the refresh hashes every file's bytes against its blob, and a
-		// file whose bytes differ, or that can't be read, is left with none, for the checkout to write. Quiet, it
-		// exits 0 for those, so any other exit is a hash that couldn't finish.
-		{"hash", []string{"update-index", "-q", "--refresh"}},
 		{"checkout", []string{"checkout", "--quiet", "--detach", "--force", checkout.commit}},
 		// Twice forced, so an untracked repository a test made inside the tree goes too.
 		{"clean", cleaned},
@@ -375,15 +365,10 @@ func settleWorkingFiles(
 			}
 			return nil
 		}); partError != nil {
-			return fmt.Sprintf("its %s%s failed: %v", checkout.label, part.name, partError), hashed
-		}
-		// A temporary measurement for #qwm3wc2, outside times, so the hash part's seconds stay comparable with past
-		// jobs': the same files hashed in parallel, against the blobs git's refresh is about to hash them against.
-		if part.name == "index" {
-			hashed = measure(checkout)
+			return fmt.Sprintf("its %s%s failed: %v", checkout.label, part.name, partError)
 		}
 	}
-	return "", hashed
+	return ""
 }
 
 // stampLaidTrees stamps each laid tree by content (stampTreeTimes) and returns the tracked paths that differed from
