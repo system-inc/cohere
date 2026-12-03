@@ -468,6 +468,23 @@ jobs:
                       --notary-profile "$notary_profile" \
                       --notary-keychain "$HOME/Library/Keychains/build.keychain-db"
 
+            # Probe for #mxz9vcb, never to land: what the restored scratch holds, and whether a second staging in
+            # this same job compiles anything. A second build that compiles everything again means SwiftPM's cross
+            # build here is never incremental, whatever the cache restores.
+            - name: Probe the Swift scratch, then stage a second time and count what compiles
+              run: |
+                  ls -la "$HOME/cohere-swift-scratch" || true
+                  for d in "$HOME"/cohere-swift-scratch/*/; do echo "== $d"; ls "$d" || true; ls "$d"/*-apple-macosx* 2>/dev/null | head -20 || true; done
+                  go run ./command/cohere-release \
+                      --version "${{ needs.plan.outputs.version }}" \
+                      --output "$RUNNER_TEMP/dist-probe" \
+                      --only ${{ matrix.target }} \
+                      --platforms-only \
+                      --swift-scratch "$HOME/cohere-swift-scratch" \
+                      --defer-swift-contract > "$RUNNER_TEMP/probe.log" 2>&1 || { tail -40 "$RUNNER_TEMP/probe.log"; exit 1; }
+                  echo "second staging compiled $(grep -c 'Compiling' "$RUNNER_TEMP/probe.log") steps:"
+                  grep -E 'Compiling|Planning|Build complete' "$RUNNER_TEMP/probe.log" | head -60
+
             - name: Prove each cohere-swift names this commit, from a clean tree, with its stamp gone
               # This workspace is the tree both cohere-swift binaries were just built in. The script prints `PASS`
               # or `FAIL` per case, and says what a runner can hold without building cohere-swift again, and what
