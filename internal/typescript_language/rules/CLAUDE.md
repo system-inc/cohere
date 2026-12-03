@@ -99,4 +99,4 @@ Current status lives in the rules spreadsheet, not here.
     TypeScript/ and TypeScript-shim/    the vendored compiler and its linkname shims
 
 The gate is `go build ./... && go test -count=1 ./...`, and the config that decides whether
-a rule ever runs is `/Users/kirkouimet/Projects/ahra/Cohere.jsonc`.
+a rule ever runs is `/Users/someone/Projects/ahra/Cohere.jsonc`.

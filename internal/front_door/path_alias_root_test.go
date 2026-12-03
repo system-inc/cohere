@@ -9,7 +9,7 @@ import (
 /*
  * `nexus/import-require-path-alias` must not go dark because of where the config was written.
  *
- * The rule took its repositoryRoot as written. ahra committed `/Users/kirkouimet/Projects/ahra`, and
+ * The rule took its repositoryRoot as written. ahra committed `/Users/someone/Projects/ahra`, and
  * in every worktree and on every other machine no checked file was under it, so the rule declined
  * every file and the run printed the same thing a tree with no deep imports prints. A relative root
  * was worse: it never matched an absolute file name at all.
