@@ -233,7 +233,7 @@ func TestTheFolderCheckReadsTheRootsSetting(test *testing.T) {
 			test.Parallel()
 			root := test.TempDir()
 			if testCase.settings != "" {
-				writeTree(test, root, map[string]string{"CohereSettings.json": testCase.settings})
+				writeTree(test, root, map[string]string{"Cohere.jsonc": testCase.settings})
 			}
 			got, folderCheckSeverityError := folderCheckSeverity(root, "")
 			if folderCheckSeverityError != nil || got != testCase.want {
@@ -243,11 +243,11 @@ func TestTheFolderCheckReadsTheRootsSetting(test *testing.T) {
 	}
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"CohereSettings.json": `{"rules": {"` + settings.AbbreviatedFolderName + `": "error", ` +
+		"Cohere.jsonc": `{"rules": {"` + settings.AbbreviatedFolderName + `": "error", ` +
 			`"nexus/no-such-rule": "error"}}`,
 	})
 	if _, refused := folderCheckSeverity(root, ""); refused == nil ||
-		!strings.Contains(refused.Error(), filepath.Join(root, "CohereSettings.json")) {
+		!strings.Contains(refused.Error(), filepath.Join(root, "Cohere.jsonc")) {
 		test.Errorf("a chain that does not load read %v, want an error naming the file", refused)
 	}
 }
@@ -293,10 +293,10 @@ func TestARealRunReportsAnAbbreviatedFolderAndRenamingItIsAFreshVerdict(test *te
 	root := test.TempDir()
 	// Each settings file in the house format, so the formatter has nothing to say.
 	settingsText := "{\n    \"extends\": \"cohere:typescript\",\n    \"rules\": {\n        \"" +
-		settings.AbbreviatedFolderName + "\": \"error\"\n    }\n}\n"
+		settings.AbbreviatedFolderName + "\": \"error\",\n    },\n}\n"
 	writeTree(test, root, map[string]string{
-		".gitignore":          ".cache/\n",
-		"CohereSettings.json": settingsText,
+		".gitignore":   ".cache/\n",
+		"Cohere.jsonc": settingsText,
 		// Formatted, as every file here is, so the only finding is the folder's.
 		"tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
 			"\"include\": [\"source\"] }\n",
@@ -369,10 +369,10 @@ func TestARealRunReportsAnAbbreviatedFolderAndRenamingItIsAFreshVerdict(test *te
 			back.exit, back.output)
 	}
 
-	writeTree(test, root, map[string]string{"CohereSettings.json": "{\n    \"extends\": \"cohere:typescript\",\n" +
-		"    \"rules\": {\n        \"" + settings.AbbreviatedFolderName + "\": \"off\"\n    },\n" +
+	writeTree(test, root, map[string]string{"Cohere.jsonc": "{\n    \"extends\": \"cohere:typescript\",\n" +
+		"    \"rules\": {\n        \"" + settings.AbbreviatedFolderName + "\": \"off\",\n    },\n" +
 		"    \"reasons\": {\n        \"" + settings.AbbreviatedFolderName +
-		"\": \"This project keeps its folder names as they are.\"\n    }\n}\n"})
+		"\": \"This project keeps its folder names as they are.\",\n    },\n}\n"})
 	if off := run(); off.exit != 0 || strings.Contains(off.output, settings.AbbreviatedFolderName) {
 		test.Errorf("with the check off in the project's settings, the run exited %d naming the folder:\n%s",
 			off.exit, off.output)
@@ -389,13 +389,13 @@ func TestAFolderCheckWhoseSettingsDoNotLoadFailsTheRun(test *testing.T) {
 		"go.mod":         "module example.com/toy\n\ngo 1.24\n",
 		"toy.go":         "package toy\n\n// Toy is one.\nconst Toy = 1\n",
 		"docs/README.md": "# Documentation\n",
-		"CohereSettings.json": "{\n    \"rules\": {\n        \"" + settings.AbbreviatedFolderName +
+		"Cohere.jsonc": "{\n    \"rules\": {\n        \"" + settings.AbbreviatedFolderName +
 			"\": \"error\",\n        \"nexus/no-such-rule\": \"error\"\n    }\n}\n",
 	})
 	output, exit := runCohereInProcess(test, root, "--no-fix")
 	// The failure's own words, the settings file and the rule that kept it from loading, so a nonzero exit from
 	// anything else reads red.
-	settings := filepath.Join(root, "CohereSettings.json")
+	settings := filepath.Join(root, "Cohere.jsonc")
 	if exit == 0 || !strings.Contains(output, settings+" for the folder check") ||
 		!strings.Contains(output, "nexus/no-such-rule") {
 		test.Errorf("the run exited %d, want nonzero naming the settings the folder check could not read:\n%s",
@@ -423,8 +423,8 @@ func TestANarrowedRunJudgesItsProjectsFolders(test *testing.T) {
 			root := test.TempDir()
 			writeTree(test, root, map[string]string{
 				".gitignore": ".cache/\n",
-				"apps/web/CohereSettings.json": "{\n    \"extends\": \"cohere:typescript\",\n    \"rules\": {\n" +
-					"        \"" + settings.AbbreviatedFolderName + "\": \"error\"\n    }\n}\n",
+				"apps/web/Cohere.jsonc": "{\n    \"extends\": \"cohere:typescript\",\n    \"rules\": {\n" +
+					"        \"" + settings.AbbreviatedFolderName + "\": \"error\",\n    },\n}\n",
 				"apps/web/tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
 					"\"include\": [\"source\"] }\n",
 				"apps/web/source/tidy.ts": "export const tidy = 1;\n",
@@ -461,8 +461,8 @@ func TestARunGivenTheRootAsItsPathJudgesItsFolders(test *testing.T) {
 	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		".gitignore":          ".cache/\n",
-		"CohereSettings.json": "{\n    \"extends\": \"cohere:typescript\"\n}\n",
+		".gitignore":   ".cache/\n",
+		"Cohere.jsonc": "{\n    \"extends\": \"cohere:typescript\",\n}\n",
 		"tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
 			"\"include\": [\"source\"] }\n",
 		"source/tidy.ts": "export const tidy = 1;\n",

@@ -6,7 +6,7 @@
 // COHERE_GATE_CASE picks the case:
 //   present  saves a misformatted probe in COHERE_GATE_FOLDER and requires the bytes on disk to equal
 //            what `cohere --fix --format` writes for the same text, and to differ from what was typed.
-//   schema   in a project with @system-inc/cohere installed, opens a CohereSettings.json whose $schema
+//   schema   in a project with @system-inc/cohere installed, opens a Cohere.jsonc whose $schema
 //            names the installed schema, and requires VS Code to flag a misspelled key, to load the
 //            schema at all, and to flag nothing in a correct file.
 //   absent   saves a file where no cohere can be found and requires it saved as typed. The message is
@@ -140,8 +140,8 @@ async function settingsDiagnostics(filePath, contents) {
 }
 
 async function checkSettingsSchema(folder) {
-    const schemaPath = './node_modules/@system-inc/cohere/schema/CohereSettings.schema.json';
-    const settingsPath = NodePath.join(folder, 'CohereSettings.json');
+    const schemaPath = './node_modules/@system-inc/cohere/schema/Cohere.schema.json';
+    const settingsPath = NodePath.join(folder, 'Cohere.jsonc');
     try {
         const flagged = await settingsDiagnostics(
             settingsPath,

@@ -45,7 +45,7 @@ var binariesFixtureFiles = map[string]string{
 		"## 0.1.1 (2026-11-03)\n\nBuilt with go1.27.1.\n",
 	".github/workflows/release.yml": "jobs:\n    plan:\n        runs-on: ubuntu-latest\n" + binariesFixtureReleaseJob +
 		"    proof:\n        runs-on: ubuntu-latest\n",
-	"schema/CohereSettings.schema.json":           "{}\n",
+	"schema/Cohere.schema.json":                   "{}\n",
 	"LICENSE-MIT":                                 "MIT\n",
 	"editors/vscode/package.json":                 "{}\n",
 	"editors/vscode/.vscodeignore":                "# what the .vsix leaves out\n*.test.js\ntest-vscode/**\n",
@@ -106,7 +106,7 @@ func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 		{name: "the release job's runner", file: ".github/workflows/release.yml", from: "macos-26\n",
 			to: "macos-27\n", want: every},
 		{name: "swift_language", file: "swift_language/Package.swift", want: []string{"cohere-swift"}},
-		{name: "a settings schema", file: "schema/CohereSettings.schema.json", want: []string{"schemas"}},
+		{name: "a settings schema", file: "schema/Cohere.schema.json", want: []string{"schemas"}},
 		{name: "a license", file: "LICENSE-MIT", want: []string{"notices"}},
 		{name: "the VS Code extension", file: "editors/vscode/package.json", want: []string{"vscode-extension"}},
 		{name: "the script packaging the extension", file: ".github/scripts/package-vscode-extension.sh",

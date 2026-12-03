@@ -1,0 +1,14 @@
+{
+ "source": "Prettier 3.9.6 fork bundles 61573b94b6f4507420b448b348c232f988c86f60dc9b23d089ce3b179b2afc98, standalone.js and plugins/babel.js, estree.js and markdown.js, run by node v24.14.1: prettier.format(a jsonc fence of text, { filepath: \"fixture.md\", plugins, ...options }), the parser inferred from the path",
+ "recorded": "2026-12-01",
+ "answers": [
+  {"name":"empty file","options":"house","output":"```jsonc\n\n```\n"},
+  {"name":"empty file","options":"Prettier's defaults","output":"```jsonc\n\n```\n"},
+  {"name":"empty file","options":"house, trailingComma es5","output":"```jsonc\n\n```\n"},
+  {"name":"empty file","options":"house, trailingComma none","output":"```jsonc\n\n```\n"},
+  {"name":"whitespace only","options":"house","output":"```jsonc\n\n```\n"},
+  {"name":"whitespace only","options":"Prettier's defaults","output":"```jsonc\n\n```\n"},
+  {"name":"whitespace only","options":"house, trailingComma es5","output":"```jsonc\n\n```\n"},
+  {"name":"whitespace only","options":"house, trailingComma none","output":"```jsonc\n\n```\n"}
+ ]
+}

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 func writeFile(test *testing.T, path string, contents string) {
@@ -62,13 +64,13 @@ func TestTheHouseBlockResolvesThroughTheTiers(test *testing.T) {
 	writeFile(test, filepath.Join(root, "nexus", NexusTierFileName), `{"rules": {}, "format": `+houseBlock+`}`)
 	writeFile(
 		test,
-		filepath.Join(root, "structure", "StructureCohereSettings.json"),
+		filepath.Join(root, "structure", "StructureCohere.jsonc"),
 		`{"extends": "../nexus/`+NexusTierFileName+`", "rules": {}}`,
 	)
 	writeFile(
 		test,
 		filepath.Join(root, SettingsFileName),
-		`{"extends": "./structure/StructureCohereSettings.json", "rules": {}}`,
+		`{"extends": "./structure/StructureCohere.jsonc", "rules": {}}`,
 	)
 
 	resolution, resolveError := Resolve(filepath.Join(root, "source"))
@@ -813,5 +815,18 @@ func TestARememberedParentDoesNotAnswerForAChildWithLeftoverConfiguration(test *
 		filepath.Join(root, "packages", "inner", "source"),
 	); !errors.Is(resolveError, ErrPrettierConfigRemains) {
 		test.Fatalf("a child with a leftover resolved through its remembered parent: %v", resolveError)
+	}
+}
+
+// A directory on the walk holding a retired settings file and not its replacement is refused by name, so the walk
+// never passes it to settings further up, or to the house format, as though it held none.
+func TestTheWalkRefusesARetiredSettingsFileAlone(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeFile(test, filepath.Join(root, SettingsFileName), `{"rules": {}}`)
+	writeFile(test, filepath.Join(root, "app", "CohereSettings.json"), `{"rules": {}}`)
+	_, resolveError := Resolve(filepath.Join(root, "app"))
+	if !errors.Is(resolveError, settings_file.ErrRetired) {
+		test.Fatalf("resolving below a lone CohereSettings.json gave %v, want its refusal", resolveError)
 	}
 }

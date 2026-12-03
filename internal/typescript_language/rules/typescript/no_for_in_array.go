@@ -52,7 +52,7 @@ import (
 //
 // The suffix cannot ship here. cohere keys the catalog, the config file, and suppression comments
 // on this exact string, so `no-for-in-array-rule` would register a rule that
-// `typescript/no-for-in-array` in `CohereSettings.json` never enables, that the inventory entry
+// `typescript/no-for-in-array` in `Cohere.jsonc` never enables, that the inventory entry
 // never matches, and that no suppression comment an author would plausibly write could silence. It
 // is corrected below, at the line, with the measurement recorded beside it.
 //
@@ -130,7 +130,7 @@ var NoForInArray = rule.Rule[rule.NoOptions]{
 	// it is the one correction this absorption carries.
 	//
 	// It is not cosmetic. cohere keys the catalog, the config, and suppression comments on this
-	// string, so shipping upstream's spelling would register a rule no `CohereSettings.json` entry
+	// string, so shipping upstream's spelling would register a rule no `Cohere.jsonc` entry
 	// enables, that the inventory's `typescript/no-for-in-array` never matches, and that no
 	// `cohere-disable` comment an author would actually write could silence.
 	//

@@ -392,7 +392,7 @@ func TestAnUnknownSeverityIsRefused(test *testing.T) {
 func TestUnimplementedTopLevelKeyIsRefused(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	path := filepath.Join(directory, "CohereSettings.json")
+	path := filepath.Join(directory, "Cohere.jsonc")
 	contents := `{"rules": {"a-rule": "error"}, "notAKeyThisLoaderKnows": {"anything": 1}}`
 	if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
 		test.Fatalf("writing the config: %v", writeError)
@@ -418,11 +418,11 @@ func TestUnimplementedTopLevelKeyIsRefused(test *testing.T) {
 	}
 }
 
-// TestAGoBlockIsLeftToCohereGo: one CohereSettings.json serves a repository holding both a tsconfig and
+// TestAGoBlockIsLeftToCohereGo: one Cohere.jsonc serves a repository holding both a tsconfig and
 // a go.mod, so the TypeScript loader accepts cohere-go's block and reads none of its rules as its own.
 func TestAGoBlockIsLeftToCohereGo(test *testing.T) {
 	test.Parallel()
-	path := filepath.Join(test.TempDir(), "CohereSettings.json")
+	path := filepath.Join(test.TempDir(), "Cohere.jsonc")
 	contents := `{"rules": {"a-rule": "error"}, "go": {"rules": {"cohere-go/a-go-rule": ["warn", {"limit": 3}]}}}`
 	if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
 		test.Fatalf("writing the config: %v", writeError)
@@ -458,7 +458,7 @@ func TestIgnoredKeyWithoutAReasonIsRefused(test *testing.T) {
 	test.Cleanup(func() { delete(ignoredTopLevelKeys, key) })
 
 	directory := test.TempDir()
-	path := filepath.Join(directory, "CohereSettings.json")
+	path := filepath.Join(directory, "Cohere.jsonc")
 	contents := `{"rules": {"a-rule": "error"}, "keyRecordedWithNoReason": true}`
 	if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
 		test.Fatalf("writing the config: %v", writeError)
@@ -540,7 +540,7 @@ func TestTheThreeRealKeysWouldHaveBeenCaught(test *testing.T) {
 			test.Cleanup(func() { ignoredTopLevelKeys[key] = reason })
 
 			directory := test.TempDir()
-			path := filepath.Join(directory, "CohereSettings.json")
+			path := filepath.Join(directory, "Cohere.jsonc")
 			contents := `{"rules": {"a-rule": "error"}, "` + key + `": ["something"]}`
 			if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
 				test.Fatalf("writing the config: %v", writeError)
@@ -562,7 +562,7 @@ func TestTheThreeRealKeysWouldHaveBeenCaught(test *testing.T) {
 func TestPluginDeclarationEnablesItsRules(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	path := filepath.Join(directory, "CohereSettings.json")
+	path := filepath.Join(directory, "Cohere.jsonc")
 	contents := `{"plugins": ["react"], "rules": {"some-named-rule": "error"}}`
 	if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
 		test.Fatalf("writing the config: %v", writeError)
@@ -606,7 +606,7 @@ func TestPluginDeclarationEnablesItsRules(test *testing.T) {
 func TestAnExplicitLineBeatsAPluginDefault(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	path := filepath.Join(directory, "CohereSettings.json")
+	path := filepath.Join(directory, "Cohere.jsonc")
 	contents := `{"plugins": ["react"], "rules": {"react/no-children-prop": "off"}, "reasons": {"react/no-children-prop": "turned off on purpose"}}`
 	if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
 		test.Fatalf("writing the config: %v", writeError)
@@ -628,7 +628,7 @@ func TestAnExplicitLineBeatsAPluginDefault(test *testing.T) {
 func TestTheFormatBlockLoadsAndAnUnknownKeyBesideItStillDoesNot(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	path := filepath.Join(directory, "CohereSettings.json")
+	path := filepath.Join(directory, "Cohere.jsonc")
 
 	accepted := `{"rules": {"a-rule": "error"}, "format": {"printWidth": 120, "tabWidth": 4}}`
 	if writeError := os.WriteFile(path, []byte(accepted), 0o644); writeError != nil {
@@ -648,5 +648,32 @@ func TestTheFormatBlockLoadsAndAnUnknownKeyBesideItStillDoesNot(test *testing.T)
 	}
 	if !strings.Contains(loadError.Error(), "formatter") {
 		test.Errorf("the refusal does not name the unknown key: %v", loadError)
+	}
+}
+
+// A settings file says why beside what it sets (#jxjbf8z): a Cohere.jsonc with line and block comments and trailing
+// commas loads as the same file without them would, through every source of its chain, a Nexus tier it extends among
+// them.
+func TestASettingsFileWithCommentsLoads(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	tier := filepath.Join(directory, "NexusCohere.jsonc")
+	path := filepath.Join(directory, "Cohere.jsonc")
+	for file, contents := range map[string]string{
+		tier: "{\n\t// the tier's own\n\t\"rules\": {\"tier-rule\": \"error\",},\n}\n",
+		path: "{\n\t\"extends\": \"./NexusCohere.jsonc\", /* the tier above */\n\t\"rules\": {\n\t\t// off until it " +
+			"reads the generated files\n\t\t\"disabled-rule\": \"off\",\n\t},\n\t\"reasons\": {\"disabled-rule\": " +
+			"\"a fixture's off\",},\n}\n",
+	} {
+		if writeError := os.WriteFile(file, []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	loaded, loadError := Load(path)
+	if loadError != nil {
+		test.Fatalf("a settings file with comments didn't load: %v", loadError)
+	}
+	if loaded.Rules["disabled-rule"].Severity != SeverityOff || loaded.Rules["tier-rule"].Severity != SeverityError {
+		test.Errorf("loaded %+v, want the file's off and its tier's error", loaded.Rules)
 	}
 }

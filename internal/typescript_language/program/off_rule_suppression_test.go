@@ -77,8 +77,8 @@ func TestADirectiveNamingAnOffRuleIsDead(test *testing.T) {
 		test.Run(shape.name, func(test *testing.T) {
 			test.Parallel()
 			directory := writeProject(test, map[string]string{
-				"tsconfig.json":       minimalConfiguration,
-				"CohereSettings.json": settingsText,
+				"tsconfig.json": minimalConfiguration,
+				"Cohere.jsonc":  settingsText,
 				"main.ts": "// eslint-disable-next-line " +
 					shape.directive +
 					" -- the reason\nconst a = 1;\n",
@@ -90,7 +90,7 @@ func TestADirectiveNamingAnOffRuleIsDead(test *testing.T) {
 				test.Fatalf("building: %v", buildError)
 			}
 			var loadError error
-			graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "CohereSettings.json"))
+			graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.jsonc"))
 			if loadError != nil {
 				test.Fatalf("loading the config: %v", loadError)
 			}
@@ -147,8 +147,8 @@ func TestADeadDirectiveIsNamedWhereItIs(test *testing.T) {
 		},
 	}
 	directory := writeProject(test, map[string]string{
-		"tsconfig.json":       minimalConfiguration,
-		"CohereSettings.json": `{"rules": {"test-reporting": "error", "test-quiet": "error"}}`,
+		"tsconfig.json": minimalConfiguration,
+		"Cohere.jsonc":  `{"rules": {"test-reporting": "error", "test-quiet": "error"}}`,
 		"main.ts": "// eslint-disable-next-line test-reporting -- live, it withholds the finding below\n" +
 			"const a = 1;\n" +
 			"// eslint-disable-next-line test-quiet -- dead, the rule ran and found nothing\n" +
@@ -159,7 +159,7 @@ func TestADeadDirectiveIsNamedWhereItIs(test *testing.T) {
 		test.Fatalf("building: %v", buildError)
 	}
 	var loadError error
-	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "CohereSettings.json"))
+	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.jsonc"))
 	if loadError != nil {
 		test.Fatalf("loading the config: %v", loadError)
 	}
