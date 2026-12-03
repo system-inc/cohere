@@ -235,7 +235,7 @@ func TestPlatformStreamProblemsFindsEachKind(test *testing.T) {
 	write("identical/expected.linux.jsonl", shared)
 	write("orphaned/expected.linux.jsonl", shared)
 	write("unshaped/expected.jsonl", shared+`{"kind":"summary"}`+"\n")
-	write("unshaped/expected.linux.jsonl", `{"kind":"lint","cgo":24,"stale":1}`+"\n"+"not a record\n")
+	write("unshaped/expected.linux.jsonl", `{"kind":"lint","cgo":24,"stale":1}`+"\nnot a record\n")
 	write("shorter/expected.jsonl", shared+shared)
 	write("shorter/expected.linux.jsonl", `{"kind":"lint","filesReplayed":0,"cgo":24}`+"\n")
 	reasons := map[string]string{
