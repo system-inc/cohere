@@ -1196,13 +1196,11 @@ jobs:
             cancel-in-progress: false
         runs-on: ubuntu-latest
         timeout-minutes: 15
-        # id-token for trusted publishing and npm's provenance, which sign with this run's identity;
-        # contents: write to create the tag and the GitHub release that carries SHA256SUMS; actions: write to start
-        # the installs from npm.
+        # id-token for trusted publishing and npm's provenance, which sign with this run's identity. The tag, the
+        # GitHub release and the installs are release-page's.
         permissions:
-            contents: write
+            contents: read
             id-token: write
-            actions: write
 
         steps:
             # The release: every platform package as its build staged it, and what assemble made.
@@ -1277,24 +1275,54 @@ jobs:
                       npm publish "$package" --access public --provenance
                   done
 
+    # The tag, the GitHub release carrying SHA256SUMS, and the installs from npm, in a job of their own after publish
+    # (#2hh3684). On 0.2.644 the page step, then inside publish, got HTTP 403 after npm had every package, and the
+    # run ended with no tag, no page and no installs; npm refuses a version twice, so publish couldn't run again.
+    # Here a failure is finished by re-running this job alone, "Re-run failed jobs", and release-page.sh finds a
+    # page an earlier attempt made and goes on. After npm, so a release page never points at packages that failed
+    # to publish.
+    release-page:
+        needs: [plan, publish]
+        if: ${{ needs.plan.outputs.publish == 'true' }}
+        runs-on: ubuntu-latest
+        # The page waits for npm to serve the version, which has taken 12 minutes (0.2.611).
+        timeout-minutes: 45
+        # contents: write to create the tag and the release; actions: write to start the installs from npm.
+        permissions:
+            contents: write
+            actions: write
+
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  sparse-checkout: .github/scripts
+
+            # What assemble made: SHA256SUMS and the release's notes.
+            - uses: actions/download-artifact@v4
+              with:
+                  name: cohere-${{ needs.plan.outputs.version }}-assembled
+
+            # The Node the publish job used, whose npm reads the published dispatcher back.
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+
             - name: Create the tag and the GitHub release, carrying SHA256SUMS
-              # After npm, so a release page never points at packages that failed to publish. A push to main makes
-              # its tag here, on the commit it built; a pushed tag is checked to be the one this run built. The
-              # checksums here and the ones inside @system-inc/cohere are one file, held equal by the release job,
-              # so a reader can check an install against a copy that did not come through npm.
+              # A push to main makes its tag here, on the commit it built; a pushed tag is checked to be the one this
+              # run built. The checksums here and the ones inside @system-inc/cohere are one file: the script refuses
+              # to make a page from any other, reading npm's copy back, and marks the release Latest only when no
+              # release is newer. Each failed attempt prints gh's whole answer. The script says why each part is so.
               env:
                   GH_TOKEN: ${{ github.token }}
                   VERSION: ${{ needs.plan.outputs.version }}
               run: |
+                  tar -xf cohere-assembled.tar
                   if [ "$GITHUB_REF_TYPE" = "branch" ]; then
-                      tag=(--target "$GITHUB_SHA")
+                      target=$GITHUB_SHA
                   else
-                      tag=(--verify-tag)
+                      target=--tag
                   fi
-                  gh release create "v$VERSION" dist/SHA256SUMS "${tag[@]}" \
-                      --repo "$GITHUB_REPOSITORY" \
-                      --title "cohere $VERSION" \
-                      --notes-file dist/release-notes.md
+                  bash .github/scripts/release-page.sh create "$VERSION" "$target"
 
             - name: Start the installs from npm, as a run of their own
               # A consumer's CI, installing what the registry now serves, on fresh macOS, Linux and Windows runners
