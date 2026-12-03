@@ -108,7 +108,7 @@ type StagedPackage struct {
 
 // MinimumReleaseCommit is the oldest cohere commit a release may be built from.
 //
-// It is `1bd41fb1`, where formatting options started coming only from CohereSettings.json's format
+// It is `e89b0b39`, where formatting options started coming only from CohereSettings.json's format
 // block. A binary from before it does not know that block, and in a repository whose package.json
 // no longer has a prettier key it formats silently with Prettier's defaults rather than failing:
 // one printed 2-space indentation over api's GraphQL. A repository that pins a published version
@@ -120,8 +120,9 @@ type StagedPackage struct {
 // published version carries an old launcher that no check written later can reach.
 //
 // Written out in full because an abbreviated hash is only unambiguous for the history it was
-// abbreviated against.
-const MinimumReleaseCommit = "1bd41fb1bdb465f4453c472bcb1e17da5d2d6cf1"
+// abbreviated against. A rewrite of cohere's history gives this commit a new hash, and every release
+// refuses until it names the new one, which the rewrite's commit map holds.
+const MinimumReleaseCommit = "e89b0b390b492725bb99e6d16dde0775db81d489"
 
 const minimumReleaseReason = "older binaries ignore CohereSettings.json's format block and format with Prettier's defaults"
 
