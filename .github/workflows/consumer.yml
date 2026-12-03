@@ -9,18 +9,14 @@
 # is settled before it is committed, and then gates it with `cohere --no-fix`, which must pass. A type
 # error and an unformatted file are then each planted in a copy, and the gate must fail on each by name.
 #
-# release.yml calls this after every publish. Its last job publishes the release's GitHub page if it is still a
-# draft, which an older release left for its npm approvals. It can also be run for any published version:
+# release.yml starts this as a run of its own after every publish, so the next release never waits on it. One job
+# waits for the registry to serve every tarball, then the eight legs install, and the last job puts a warning on the
+# release's GitHub page when any of them failed. It can also be run for any published version:
 #
 #     gh workflow run consumer.yml -f version=0.1.0
 name: consumer
 
 on:
-    workflow_call:
-        inputs:
-            version:
-                required: true
-                type: string
     workflow_dispatch:
         inputs:
             version:
@@ -32,7 +28,49 @@ permissions:
     contents: read
 
 jobs:
+    # Waits until the registry serves every tarball the install fetches, once, on Ubuntu, before any leg starts.
+    registry-serves:
+        runs-on: ubuntu-latest
+        timeout-minutes: 35
+        steps:
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - name: Wait for the version's tarballs on the registry
+              # A publish shows in the registry's metadata before its tarballs are served, and one package can trail
+              # the rest by minutes (#83nngqe, #sre66t7). So this fetches each tarball an install downloads, the
+              # dispatcher and every platform package it names, until all of them are served, for up to half an hour,
+              # on one Ubuntu runner, so no Mac or Windows leg is held waiting.
+              env:
+                  VERSION: ${{ inputs.version }}
+              run: |
+                  for _ in $(seq 1 180); do
+                      waiting=""
+                      if packages=$(npm view "@system-inc/cohere@$VERSION" optionalDependencies --json 2> /dev/null) &&
+                          names=$(printf '%s' "$packages" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(Object.keys(JSON.parse(s)).join(" ")))') &&
+                          [ -n "$names" ]; then
+                          for name in @system-inc/cohere $names; do
+                              tarball=$(npm view "$name@$VERSION" dist.tarball 2> /dev/null || true)
+                              if [ -z "$tarball" ] || ! curl --fail --silent --location --output /dev/null "$tarball"; then
+                                  waiting="$waiting $name"
+                              fi
+                          done
+                      else
+                          waiting=" @system-inc/cohere"
+                      fi
+                      if [ -z "$waiting" ]; then
+                          echo "the registry serves every tarball of @system-inc/cohere@$VERSION"
+                          exit 0
+                      fi
+                      echo "waiting on$waiting"
+                      sleep 10
+                  done
+                  echo "@system-inc/cohere@$VERSION's tarballs are not all served after thirty minutes:$waiting"
+                  exit 1
+
     installed-from-npm:
+        needs: registry-serves
         strategy:
             fail-fast: false
             matrix:
@@ -61,15 +99,12 @@ jobs:
                   chmod 755 "$nogo/go"
                   echo "$nogo" >> "$GITHUB_PATH"
 
-            - name: Wait for the version's tarballs on the registry
-              # A publish shows in the registry's metadata seconds before its tarballs are served: 0.2.561 was
-              # published at 13:49:43Z, and an install 14 seconds later read the version from `npm view` and then
-              # had its tarball refused 404 on every runner (#83nngqe). So this fetches each tarball an install
-              # downloads, the dispatcher and every platform package it names, until all of them are served.
+            - name: Check this runner sees every tarball
+              # The registry job saw every tarball served; this runner's view of the registry can lag it briefly.
               env:
                   VERSION: ${{ inputs.version }}
               run: |
-                  for _ in $(seq 1 60); do
+                  for _ in $(seq 1 12); do
                       waiting=""
                       if packages=$(npm view "@system-inc/cohere@$VERSION" optionalDependencies --json 2> /dev/null) &&
                           names=$(printf '%s' "$packages" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(Object.keys(JSON.parse(s)).join(" ")))') &&
@@ -90,7 +125,7 @@ jobs:
                       echo "waiting on$waiting"
                       sleep 10
                   done
-                  echo "@system-inc/cohere@$VERSION's tarballs are not all served after ten minutes:$waiting"
+                  echo "@system-inc/cohere@$VERSION's tarballs are not all served on this runner after two minutes:$waiting"
                   exit 1
 
             - name: Install cohere the way a consumer does, and gate a project with it
@@ -220,3 +255,38 @@ jobs:
                   cd "$(dirname "$(realpath node_modules/@system-inc/cohere)")"
                   gh release download "v$VERSION" --repo system-inc/cohere --pattern SHA256SUMS --output - | shasum -a 256 -c --ignore-missing
                   gh attestation verify cohere-linux-x64/bin/cohere --repo system-inc/cohere
+
+    # An install that fails after the packages are on npm is said on the release itself, where a reader looks
+    # (#83nngqe): the notes gain a warning naming this run, and this job fails, so the run is red too. A release whose
+    # installs pass is left as it was published.
+    verdict:
+        needs: [registry-serves, installed-from-npm, verified-as-the-readme-says]
+        if: ${{ always() }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            contents: write
+        steps:
+            - name: Say on the release when an install from npm failed
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  VERSION: ${{ inputs.version }}
+                  SERVED: ${{ needs.registry-serves.result }}
+                  INSTALLED: ${{ needs.installed-from-npm.result }}
+                  VERIFIED: ${{ needs.verified-as-the-readme-says.result }}
+                  RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+              run: |
+                  if [ "$SERVED" = "success" ] && [ "$INSTALLED" = "success" ] && [ "$VERIFIED" = "success" ]; then
+                      echo "every install of $VERSION from npm passed"
+                      exit 0
+                  fi
+                  notes=$(mktemp)
+                  {
+                      echo "> [!WARNING]"
+                      echo "> Installing $VERSION from npm and gating a project with it did not pass on every runner (registry $SERVED, installs $INSTALLED, verification $VERIFIED): $RUN"
+                      echo
+                      gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json body --jq .body
+                  } > "$notes"
+                  gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file "$notes"
+                  echo "the install check of $VERSION from npm did not pass, and the release says so"
+                  exit 1
