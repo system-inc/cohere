@@ -20,6 +20,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/cohere/internal/testing/needs"
 )
 
 // gitlinkListing is the one git invocation project.gitOutput makes, as a reader that starts git for its gitlinks
@@ -456,6 +457,9 @@ func isGitlinkPin(object types.Object) bool {
 // reflection reads Pin unseen.
 func TestNoKeyedWholeTreeReaderReadsAGitlinksPin(test *testing.T) {
 	test.Parallel()
+	needs.NoRace(test, "its claim is about the reads typed code makes, which one goroutine of ours walks after the "+
+		"load, so the detector has no access of ours to judge, while typing every keyed reader's package under it "+
+		"took an integration 2m45s (#fk3108s)")
 	root, absolutePathError := filepath.Abs(filepath.Join("..", ".."))
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
