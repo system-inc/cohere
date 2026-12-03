@@ -168,6 +168,11 @@ var (
 			reason: "Typescript-eslint 8.71.0's 581 rows for the rule, its whole upstream suite with verdicts.",
 		},
 		{
+			path: "internal/typescript_language/registry/testdata/typescript-eslint-corpus/typescript-eslint-8.71.0/no-floating-promises.json",
+			reason: "Typescript-eslint 8.71.0's 181 rows for the rule, its whole upstream suite with verdicts and " +
+				"each finding's suggestions.",
+		},
+		{
 			path: "internal/typescript_language/registry/testdata/typescript-eslint-corpus/typescript-eslint-8.71.0/consistent-type-imports.json",
 			reason: "Typescript-eslint 8.71.0's rows for the rule as a mode matrix, its whole upstream suite with " +
 				"verdicts and fix output.",

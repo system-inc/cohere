@@ -46,11 +46,11 @@
 {"code":"if (typeof bar == 'umdefined') {}","eslint":[["invalidValue",18,29]]},
 {"code":"if (typeof bar === `umdefined`) {}","eslint":[["invalidValue",19,30]]},
 {"code":"typeof foo == 'invalid string'","options":[{"requireStringLiterals":true}],"eslint":[["invalidValue",14,30]]},
-{"code":"if (typeof bar !== undefined) {}","eslint":[["invalidValue",19,28]]},
+{"code":"if (typeof bar !== undefined) {}","eslint":[["invalidValue",19,28]],"suggestions":[[{"messageId":"suggestString","output":"if (typeof bar !== \"undefined\") {}"}]]},
 {"code":"typeof foo == Object","options":[{"requireStringLiterals":true}],"eslint":[["notString",14,20]]},
-{"code":"typeof foo === undefined","options":[{"requireStringLiterals":true}],"eslint":[["notString",15,24]]},
-{"code":"undefined === typeof foo","options":[{"requireStringLiterals":true}],"eslint":[["notString",0,9]]},
-{"code":"undefined == typeof foo","options":[{"requireStringLiterals":true}],"eslint":[["notString",0,9]]},
+{"code":"typeof foo === undefined","options":[{"requireStringLiterals":true}],"eslint":[["notString",15,24]],"suggestions":[[{"messageId":"suggestString","output":"typeof foo === \"undefined\""}]]},
+{"code":"undefined === typeof foo","options":[{"requireStringLiterals":true}],"eslint":[["notString",0,9]],"suggestions":[[{"messageId":"suggestString","output":"\"undefined\" === typeof foo"}]]},
+{"code":"undefined == typeof foo","options":[{"requireStringLiterals":true}],"eslint":[["notString",0,9]],"suggestions":[[{"messageId":"suggestString","output":"\"undefined\" == typeof foo"}]]},
 {"code":"typeof foo === `undefined${foo}`","options":[{"requireStringLiterals":true}],"eslint":[["notString",15,32]]},
 {"code":"typeof foo === `${string}`","options":[{"requireStringLiterals":true}],"eslint":[["notString",15,26]]}
 ]

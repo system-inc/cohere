@@ -304,18 +304,16 @@ func TestNoMisusedSpreadStaysSilent(test *testing.T) {
 // spread, including the three dots, rather than the argument. The JSX rows are the sharper half:
 // there the span includes the surrounding braces, so `{...A}` and not `...A` and not `A`, which pins
 // that a JSX spread attribute is reported as its own node rather than being routed through the
-// object-literal shape it otherwise behaves like. Fourteen rows carry one: one per message id, plus
-// every JSX shape, all taken from upstream's recorded columns.
+// object-literal shape it otherwise behaves like. Ten of upstream's rows carry one, taken from its
+// recorded columns, and TestCohereAgreesWithEsLintsCorpora holds every other row's span by offset.
 //
 // wantSuggestionId and wantOutput apply a suggested repair and compare the whole rewritten file
 // against the output upstream records for it. Every repair this rule offers is a suggestion, which
 // the fix pass never applies unattended, so ExpectFixedSource cannot be used and the applier is the
-// one await-thenable already needed. The 21 rows that carry one are where this rule can be wrong
-// invisibly, and they cover both fixers. The await rows split on precedence: an argument that binds
-// tighter than `await` takes the keyword alone, while `(promise || {})` has to be wrapped or the
-// await would attach to the wrong operand. The Map rows split on whether the spread is the object's
-// only property, and two of them turn on parentheses in opposite directions, since `{ ...(map) }`
-// must lose them and `{ ...(map, map) }` must keep them.
+// one await-thenable already needed. TestCohereAgreesWithEsLintsCorpora holds upstream's suggestion
+// rows to their ids and outputs, both fixers and both their splits, so one row carries one here:
+// upstream invalid 38, where cohere offers the `Object.fromEntries` rewrite of a `WeakMap` spread that
+// 8.67.0 recorded and typescript-eslint 8.71.0 no longer offers, a suggestion gap the corpus lists.
 func TestNoMisusedSpreadFires(test *testing.T) {
 	test.Parallel()
 
@@ -429,71 +427,6 @@ func TestNoMisusedSpreadFires(test *testing.T) {
 			wantIds:    []string{"noIterableSpreadInObject"},
 		},
 		{
-			name:             "upstream invalid 30",
-			fileName:         "file.ts",
-			sourceText:       "\nconst o = {\n  ...new Map([\n    ['test-1', 1],\n    ['test-2', 2],\n  ]),\n};\n      ",
-			wantIds:          []string{"noMapSpreadInObject"},
-			wantSpans:        []string{"...new Map([\n    ['test-1', 1],\n    ['test-2', 2],\n  ])"},
-			wantSuggestionId: "replaceMapSpreadInObject",
-			wantOutput:       "\nconst o = Object.fromEntries(new Map([\n    ['test-1', 1],\n    ['test-2', 2],\n  ]));\n      ",
-		},
-		{
-			name:             "upstream invalid 31",
-			fileName:         "file.ts",
-			sourceText:       "\nconst map = new Map([\n  ['test-1', 1],\n  ['test-2', 2],\n]);\n\nconst o = { ...map };\n      ",
-			wantIds:          []string{"noMapSpreadInObject"},
-			wantSuggestionId: "replaceMapSpreadInObject",
-			wantOutput:       "\nconst map = new Map([\n  ['test-1', 1],\n  ['test-2', 2],\n]);\n\nconst o = Object.fromEntries(map);\n      ",
-		},
-		{
-			name:             "upstream invalid 32",
-			fileName:         "file.ts",
-			sourceText:       "\ndeclare const map: Map<string, number>;\nconst o = { ...map };\n      ",
-			wantIds:          []string{"noMapSpreadInObject"},
-			wantSuggestionId: "replaceMapSpreadInObject",
-			wantOutput:       "\ndeclare const map: Map<string, number>;\nconst o = Object.fromEntries(map);\n      ",
-		},
-		{
-			name:             "upstream invalid 33",
-			fileName:         "file.ts",
-			sourceText:       "\n        declare const map: Map<string, number>;\n        const o = { ...(map) };\n      ",
-			wantIds:          []string{"noMapSpreadInObject"},
-			wantSuggestionId: "replaceMapSpreadInObject",
-			wantOutput:       "\n        declare const map: Map<string, number>;\n        const o = Object.fromEntries(map);\n      ",
-		},
-		{
-			name:             "upstream invalid 34",
-			fileName:         "file.ts",
-			sourceText:       "\ndeclare const map: Map<string, number>;\nconst o = { ...(map, map) };\n      ",
-			wantIds:          []string{"noMapSpreadInObject"},
-			wantSuggestionId: "replaceMapSpreadInObject",
-			wantOutput:       "\ndeclare const map: Map<string, number>;\nconst o = Object.fromEntries((map, map));\n      ",
-		},
-		{
-			name:             "upstream invalid 35",
-			fileName:         "file.ts",
-			sourceText:       "\ndeclare const map: Map<string, number>;\nconst others = { a: 1 };\nconst o = { ...map, ...others };\n      ",
-			wantIds:          []string{"noMapSpreadInObject"},
-			wantSuggestionId: "replaceMapSpreadInObject",
-			wantOutput:       "\ndeclare const map: Map<string, number>;\nconst others = { a: 1 };\nconst o = { ...Object.fromEntries(map), ...others };\n      ",
-		},
-		{
-			name:             "upstream invalid 36",
-			fileName:         "file.ts",
-			sourceText:       "\ndeclare const map: Map<string, number>;\nconst o = { other: 1, ...map };\n      ",
-			wantIds:          []string{"noMapSpreadInObject"},
-			wantSuggestionId: "replaceMapSpreadInObject",
-			wantOutput:       "\ndeclare const map: Map<string, number>;\nconst o = { other: 1, ...Object.fromEntries(map) };\n      ",
-		},
-		{
-			name:             "upstream invalid 37",
-			fileName:         "file.ts",
-			sourceText:       "\ndeclare const map: ReadonlyMap<string, number>;\nconst o = { ...map };\n      ",
-			wantIds:          []string{"noMapSpreadInObject"},
-			wantSuggestionId: "replaceMapSpreadInObject",
-			wantOutput:       "\ndeclare const map: ReadonlyMap<string, number>;\nconst o = Object.fromEntries(map);\n      ",
-		},
-		{
 			name:             "upstream invalid 38",
 			fileName:         "file.ts",
 			sourceText:       "\ndeclare const map: WeakMap<{ a: number }, string>;\nconst o = { ...map };\n      ",
@@ -508,91 +441,10 @@ func TestNoMisusedSpreadFires(test *testing.T) {
 			wantIds:    []string{"noMapSpreadInObject"},
 		},
 		{
-			name:             "upstream invalid 40",
-			fileName:         "file.ts",
-			sourceText:       "\ndeclare function getMap(): Map<string, number>;\nconst o = { ...getMap() };\n      ",
-			wantIds:          []string{"noMapSpreadInObject"},
-			wantSuggestionId: "replaceMapSpreadInObject",
-			wantOutput:       "\ndeclare function getMap(): Map<string, number>;\nconst o = Object.fromEntries(getMap());\n      ",
-		},
-		{
-			name:             "upstream invalid 41",
-			fileName:         "file.ts",
-			sourceText:       "\ndeclare const a: Map<boolean, string> & Set<number>;\nconst o = { ...a };\n      ",
-			wantIds:          []string{"noMapSpreadInObject"},
-			wantSuggestionId: "replaceMapSpreadInObject",
-			wantOutput:       "\ndeclare const a: Map<boolean, string> & Set<number>;\nconst o = Object.fromEntries(a);\n      ",
-		},
-		{
 			name:       "upstream invalid 42",
 			fileName:   "file.ts",
 			sourceText: "\nconst ref = new WeakRef({ a: 1 });\nconst o = { ...ref };\n      ",
 			wantIds:    []string{"noClassInstanceSpreadInObject"},
-		},
-		{
-			name:             "upstream invalid 43",
-			fileName:         "file.ts",
-			sourceText:       "\nconst promise = new Promise(() => {});\nconst o = { ...promise };\n      ",
-			wantIds:          []string{"noPromiseSpreadInObject"},
-			wantSpans:        []string{"...promise"},
-			wantSuggestionId: "addAwait",
-			wantOutput:       "\nconst promise = new Promise(() => {});\nconst o = { ...await promise };\n      ",
-		},
-		{
-			name:             "upstream invalid 44",
-			fileName:         "file.ts",
-			sourceText:       "\ndeclare const promise: Promise<{ a: 1 }>;\nasync function foo() {\n  return { ...(promise || {}) };\n}\n      ",
-			wantIds:          []string{"noPromiseSpreadInObject"},
-			wantSuggestionId: "addAwait",
-			wantOutput:       "\ndeclare const promise: Promise<{ a: 1 }>;\nasync function foo() {\n  return { ...(await (promise || {})) };\n}\n      ",
-		},
-		{
-			name:             "upstream invalid 45",
-			fileName:         "file.ts",
-			sourceText:       "\ndeclare const promise: Promise<any>;\nasync function foo() {\n  return { ...(Math.random() < 0.5 ? promise : {}) };\n}\n      ",
-			wantIds:          []string{"noPromiseSpreadInObject"},
-			wantSuggestionId: "addAwait",
-			wantOutput:       "\ndeclare const promise: Promise<any>;\nasync function foo() {\n  return { ...(await (Math.random() < 0.5 ? promise : {})) };\n}\n      ",
-		},
-		{
-			name:             "upstream invalid 46",
-			fileName:         "file.ts",
-			sourceText:       "\nfunction withPromise<P extends Promise<void>>(promise: P) {\n  return { ...promise };\n}\n      ",
-			wantIds:          []string{"noPromiseSpreadInObject"},
-			wantSuggestionId: "addAwait",
-			wantOutput:       "\nfunction withPromise<P extends Promise<void>>(promise: P) {\n  return { ...await promise };\n}\n      ",
-		},
-		{
-			name:             "upstream invalid 47",
-			fileName:         "file.ts",
-			sourceText:       "\ndeclare const maybePromise: Promise<number> | { a: number };\nconst o = { ...maybePromise };\n      ",
-			wantIds:          []string{"noPromiseSpreadInObject"},
-			wantSuggestionId: "addAwait",
-			wantOutput:       "\ndeclare const maybePromise: Promise<number> | { a: number };\nconst o = { ...await maybePromise };\n      ",
-		},
-		{
-			name:             "upstream invalid 48",
-			fileName:         "file.ts",
-			sourceText:       "\ndeclare const promise: Promise<number> & { a: number };\nconst o = { ...promise };\n      ",
-			wantIds:          []string{"noPromiseSpreadInObject"},
-			wantSuggestionId: "addAwait",
-			wantOutput:       "\ndeclare const promise: Promise<number> & { a: number };\nconst o = { ...await promise };\n      ",
-		},
-		{
-			name:             "upstream invalid 49",
-			fileName:         "file.ts",
-			sourceText:       "\ndeclare function getPromise(): Promise<number>;\nconst o = { ...getPromise() };\n      ",
-			wantIds:          []string{"noPromiseSpreadInObject"},
-			wantSuggestionId: "addAwait",
-			wantOutput:       "\ndeclare function getPromise(): Promise<number>;\nconst o = { ...await getPromise() };\n      ",
-		},
-		{
-			name:             "upstream invalid 50",
-			fileName:         "file.ts",
-			sourceText:       "\ndeclare function getPromise<T extends Promise<number>>(arg: T): T;\nconst o = { ...getPromise() };\n      ",
-			wantIds:          []string{"noPromiseSpreadInObject"},
-			wantSuggestionId: "addAwait",
-			wantOutput:       "\ndeclare function getPromise<T extends Promise<number>>(arg: T): T;\nconst o = { ...await getPromise() };\n      ",
 		},
 		{
 			name:       "upstream invalid 51",
@@ -769,24 +621,6 @@ func TestNoMisusedSpreadFires(test *testing.T) {
 			sourceText: "\nconst o = <div {...new Set([1, 2, 3])} />;\n      ",
 			wantIds:    []string{"noIterableSpreadInObject"},
 			wantSpans:  []string{"{...new Set([1, 2, 3])}"},
-		},
-		{
-			name:             "upstream invalid 89",
-			fileName:         "file.tsx",
-			sourceText:       "\ndeclare const map: Map<string, number>;\n\nconst o = <div {...map} />;\n      ",
-			wantIds:          []string{"noMapSpreadInObject"},
-			wantSpans:        []string{"{...map}"},
-			wantSuggestionId: "replaceMapSpreadInObject",
-			wantOutput:       "\ndeclare const map: Map<string, number>;\n\nconst o = <div {...Object.fromEntries(map)} />;\n      ",
-		},
-		{
-			name:             "upstream invalid 90",
-			fileName:         "file.tsx",
-			sourceText:       "\nconst promise = new Promise(() => {});\n\nconst o = <div {...promise} />;\n      ",
-			wantIds:          []string{"noPromiseSpreadInObject"},
-			wantSpans:        []string{"{...promise}"},
-			wantSuggestionId: "addAwait",
-			wantOutput:       "\nconst promise = new Promise(() => {});\n\nconst o = <div {...await promise} />;\n      ",
 		},
 		{
 			// Not upstream's: its corpus spreads a type parameter into an object only where it is
