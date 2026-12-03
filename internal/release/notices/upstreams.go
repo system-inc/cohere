@@ -42,7 +42,7 @@ type Upstream struct {
 var Upstreams = []Upstream{
 	{
 		Name: "tsgolint", Url: "https://github.com/typescript-eslint/tsgolint", License: "MIT",
-		Carries: "The shim generator behind TypeScript-shim/ and the checker helpers vendored in internal/typescript_language/type_checking.",
+		Carries: "The shim generator behind libraries/typescript_shim/ and the checker helpers vendored in internal/typescript_language/type_checking.",
 		Reach:   Compiled, LicenseFile: "tsgolint.txt",
 	},
 	{

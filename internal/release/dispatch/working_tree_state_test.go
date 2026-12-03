@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // A `--dev` cohere reports the commit its tree was at and whether anything in it was uncommitted, and it
@@ -67,7 +68,7 @@ func TestADevelopmentBinaryReportsTheStateOfTheTreeItIsServedTo(test *testing.T)
 func TestACompilerCheckoutOffItsPinMakesTheDevelopmentTreeModified(test *testing.T) {
 	test.Parallel()
 	fixture := newCommittedFixture(test)
-	compiler := filepath.Join(fixture.superproject, "TypeScript")
+	compiler := filepath.Join(fixture.superproject, filepath.FromSlash(typescript_submodule.Path))
 	pin, readHeadError := readHead(compiler)
 	if readHeadError != nil {
 		test.Fatal(readHeadError)

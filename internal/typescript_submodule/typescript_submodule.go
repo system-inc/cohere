@@ -1,8 +1,8 @@
 // Package typescript_submodule says where a cohere tree holds its compiler, the TypeScript submodule (System, Inc.'s
-// fork of typescript-go). This tree holds it at Path. The submodule is to move under libraries/typescript, and every
-// pull request is judged by main's code, so code that lays or reads the compiler at a commit or a checkout other than
-// this tree's own reads the path from that commit's or checkout's own `.gitmodules` (PathAt, InDirectory), which names
-// the submodule at whichever path it holds it, and never names Path itself.
+// fork of typescript-go). This tree holds it at Path, and older commits hold it at TypeScript. Every pull request is
+// judged by main's code, so code that lays or reads the compiler at a commit or a checkout other than this tree's own
+// reads the path from that commit's or checkout's own `.gitmodules` (PathAt, InDirectory), which names the submodule
+// at whichever path it holds it, and never names Path itself.
 //
 // The compiler's entry is the one whose url names the TypeScript repository, whatever the entry is named and wherever
 // its path is. Every `.gitmodules` cohere has committed names it so: microsoft/TypeScript.git, then kirkouimet's fork,
@@ -30,7 +30,7 @@ import (
 // Path is where this tree holds the compiler, relative to the repository's root, slash-separated. A tree with no
 // `.gitmodules` at all is read at it too (PathAt, InDirectory): such a tree pins no submodule, so it holds no compiler
 // there or anywhere, and a reader that looks finds none, as it did before the path was read.
-const Path = "TypeScript"
+const Path = "libraries/typescript"
 
 // Repository is the name the compiler's repository goes by, the last element of its url.
 const Repository = "TypeScript"

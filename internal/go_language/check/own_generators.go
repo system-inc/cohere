@@ -63,9 +63,9 @@ func generatorName(words string) (string, bool) {
 // Either way the generator is ours only in the generated file's own repository, and never below a `vendor`
 // directory: a directory below root holding a `.git`, a checked-out submodule or a clone, is a repository of its own
 // (project.InRepositoryOfItsOwn), and its generators are its own. A path naming a module of root's own reaches across
-// modules, as internal/types/tools/generate_shims, in the root module, writes TypeScript-shim/ast, a module of its own
-// in the same repository. A directory, or a Go file in it, that a symbolic link takes out of root is not ours,
-// however its path reads.
+// modules, as internal/types/tools/generate_shims, in the root module, writes libraries/typescript_shim/ast, a
+// module of its own in the same repository. A directory, or a Go file in it, that a symbolic link takes out of root
+// is not ours, however its path reads.
 //
 // What no directory marks stays judged: a third party's tree laid in plain folders inside root, its generator a main
 // package in the generated file's own module, reads as ours, as nothing on disk tells it from a module of root's own.

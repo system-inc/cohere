@@ -38,9 +38,9 @@ import (
 // binary built any other way. Both kinds land in the same directory.
 const snapshotTag = "committed-tree"
 
-// compilerSubdirectory is the part of the vendored compiler the build reads. `go.work` uses only
-// `./TypeScript/tsc`, so the rest of the submodule (another few hundred files of tooling) is left out of
-// the snapshot.
+// compilerSubdirectory is the part of the vendored compiler the build reads. `go.work` uses only the
+// compiler's `tsc`, `./libraries/typescript/tsc` in this tree, so the rest of the submodule (another few hundred
+// files of tooling) is left out of the snapshot.
 const compilerSubdirectory = "tsc"
 
 // ResolveCommitted returns a cohere binary built from the checkout's `HEAD`, building it when the

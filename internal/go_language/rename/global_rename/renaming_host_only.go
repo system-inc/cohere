@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
 )
 
 // unbuiltDirectories is, for a HostOnly plan, each directory of a root package that holds a Go file under the root
-// the host's build leaves out (its IgnoredFiles, outside TypeScript/), with the first such file by name, relative to
-// the root. A rename reaching such a package could be named in that file, which no load of this plan type-checks.
+// the host's build leaves out (its IgnoredFiles, outside the compiler's directory), with the first such file by name,
+// relative to the root. A rename reaching such a package could be named in that file, which no load of this plan
+// type-checks.
 func (renaming *renaming) unbuiltDirectories() map[string]string {
 	hostBuilt := map[string]bool{}
 	for _, rootsPackage := range renaming.roots {
@@ -26,8 +29,7 @@ func (renaming *renaming) unbuiltDirectories() map[string]string {
 			if !inside ||
 				!strings.HasSuffix(filename, ".go") ||
 				hostBuilt[filename] ||
-				relative == "TypeScript" ||
-				strings.HasPrefix(relative, "TypeScript/") {
+				workspace.UnderCompiler(relative) {
 				continue
 			}
 			directory := filepath.Dir(filename)

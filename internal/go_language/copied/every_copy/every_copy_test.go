@@ -9,12 +9,13 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/copied/upstream_text"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
-// skippedDirectories are what the walk leaves out: the TypeScript submodule, which is upstream's own tree rather
-// than a copy in ours; npm's node_modules; and testdata, whose planted copies upstream_text's tests read and whose
-// recorded upstream text declares no copy.
-var skippedDirectories = []string{"TypeScript", "node_modules", "testdata"}
+// skippedDirectories are the directory names the walk leaves out: npm's node_modules, and testdata, whose planted
+// copies upstream_text's tests read and whose recorded upstream text declares no copy. It leaves out the compiler
+// submodule at typescript_submodule.Path too, which is upstream's own tree rather than a copy in ours.
+var skippedDirectories = []string{"node_modules", "testdata"}
 
 // recordedDirectory is upstream_text's recorded tree, from this package's directory, and recordedSpelled the same
 // from the module root, as a message names it.
@@ -39,13 +40,14 @@ func TestEveryCopyMatchesUpstreamOutsideItsMarkedChanges(test *testing.T) {
 	}
 	var copies []string
 	named := map[string]bool{}
+	compiler := filepath.Join(root, filepath.FromSlash(typescript_submodule.Path))
 	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil {
 			return pathError
 		}
 		if entry.IsDir() {
-			if path != root && (strings.HasPrefix(entry.Name(), ".") || slices.Contains(skippedDirectories,
-				entry.Name())) {
+			if path != root && (strings.HasPrefix(entry.Name(), ".") || path == compiler ||
+				slices.Contains(skippedDirectories, entry.Name())) {
 				return filepath.SkipDir
 			}
 			return nil

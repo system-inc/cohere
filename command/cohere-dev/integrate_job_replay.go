@@ -13,6 +13,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/documentation_data/capture"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // The integrate job's replay store (#etpnnw1): a check whose inputs are a passed run's needn't run again, so an
@@ -25,7 +26,7 @@ import (
 // the change log, the Swift engine's rules and verdicts, the benchmark results, the rule names, and the TypeScript pin
 // its packages build on.
 var documentationFiles = []string{"documentation", "CHANGELOG.md", "swift_language", "bench/results",
-	"internal/rule_names", "TypeScript"}
+	"internal/rule_names", typescript_submodule.Path}
 
 // documentationKey keys the documentation check (checkDocumentation) for the replay store by everything its -check
 // reads, from the tree's `HEAD` in git alone (#0g9pbgt): a change that touches none of it replays the check, which took

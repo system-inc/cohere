@@ -30,6 +30,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules"
 	"github.com/system-inc/cohere/internal/testing/needs"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // The unit-isolation test (#h350vqr) holds every rule the side table declares rules.InputsPerUnit or
@@ -1062,8 +1063,8 @@ const treeSampleSize = 8
 const treeSampleFloor = 10
 
 // thirdPartyTrees are the directories at cohere's root whose Go is not cohere's own, the TypeScript fork and its
-// generated shims, which cohere's rules do not hold, so the sampled pass leaves them out, saying so.
-var thirdPartyTrees = []string{"TypeScript", "TypeScript-shim"}
+// generated shims under libraries/, which cohere's rules do not hold, so the sampled pass leaves them out, saying so.
+var thirdPartyTrees = []string{typescript_submodule.Path, "libraries/typescript_shim"}
 
 // treeEnvironment is the environment the sampled pass loads cohere's tree in: the tree's own workspace, root's go.work,
 // as cohere's gate builds every module, so a shim resolves to the fork it re-exports and a nested module of cohere's
@@ -1243,8 +1244,9 @@ func TestASampleOfCoheresTreeFindsTheSameInTheUnitsAVariantKeeps(test *testing.T
 // treeSampleFixture is the tree-sample fixture as sampleTree reads a tree: a module of three packages no isolated
 // rule finds anything in, quiet_one, quiet_two and quiet_three, and two, found_one and found_two, each of four
 // functions holding one finding of S1008 apiece, so whichever two a seed keeps compare two findings; found_nested, as
-// found_one, in a module of its own its go.work uses; unused, a module it does not; and TypeScript/forked, standing for
-// the third-party fork. It loads as cohere's tree does, through its workspace.
+// found_one, in a module of its own its go.work uses; unused, a module it does not; and
+// libraries/typescript/forked, standing for the third-party fork. It loads as cohere's tree does, through its
+// workspace.
 func treeSampleFixture(test *testing.T) isolationFixture {
 	test.Helper()
 	directory, absoluteError := filepath.Abs(filepath.Join("testdata", "tree_sample"))
@@ -1308,7 +1310,7 @@ func TestATreesNestedModuleIsSampledThroughItsWorkspace(test *testing.T) {
 	directories, leftOut := treePackageDirectories(test, fixture.directory)
 	wantDirectories := []string{"./found_one", "./found_two", "./nested/found_nested", "./quiet_one", "./quiet_three",
 		"./quiet_two"}
-	wantLeftOut := []string{"./TypeScript: third-party Go, which cohere's rules do not hold",
+	wantLeftOut := []string{"./libraries/typescript: third-party Go, which cohere's rules do not hold",
 		"./unused: a module the tree's go.work does not use, which no gate builds"}
 	if !slices.Equal(directories, wantDirectories) || !slices.Equal(leftOut, wantLeftOut) {
 		test.Errorf("want packages %q, left out %q; got %q, left out %q", wantDirectories, wantLeftOut, directories,
