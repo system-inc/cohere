@@ -12,10 +12,12 @@ import (
 	release "github.com/system-inc/cohere/internal/release/packaging"
 )
 
-// binariesFixtureReleaseJob is the fixture's release job, as release.yml's is shaped: a runner image and an
-// environment the build reads.
-const binariesFixtureReleaseJob = "    release:\n        needs: plan\n        runs-on: macos-26\n        env:\n" +
-	"            SIGNING: yes\n"
+// binariesFixtureReleaseJob is the fixture's build jobs, as release.yml's are shaped: runner images and an environment
+// the build reads, each Mac package on a Mac, the rest on Ubuntu, then the assembly.
+const binariesFixtureReleaseJob = "    build-mac:\n        needs: plan\n        runs-on: macos-26\n        env:\n" +
+	"            SIGNING: yes\n" +
+	"    build-other:\n        needs: plan\n        runs-on: ubuntu-latest\n" +
+	"    assemble:\n        needs: [plan, build-mac, build-other]\n        runs-on: ubuntu-latest\n"
 
 // binariesFixtureFiles are a repository shaped as cohere's is for what its binaries are built from: command/cohere
 // reaching internal/rules, which embeds its policy, beside cohere's profile; cohere-release, the driver building both,
@@ -81,7 +83,7 @@ func commitBinariesFixture(fixture *repositoryFixture) string {
 // Each class of what a released binary is built from, changed since the release, names the binary it ships in, and a
 // change to a test or to what nothing shipped is built from names none (#5dzpmgm): a package cohere reaches, the
 // policy it embeds, its profile, TypeScript's gitlink, `.gitmodules`, the changelog's Go and the script that reads it;
-// the module files and cohere-release's own packages, which build both; any line of release.yml's release job, its
+// the module files and cohere-release's own packages, which build both; any line of release.yml's build jobs, its
 // environment as well as its runner; and swift_language for cohere-swift. Another section of the changelog, another
 // job of release.yml and the launcher no release ships are none of it.
 func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
@@ -101,9 +103,9 @@ func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 		{name: "the script reading the Go", file: ".github/scripts/release-go-version.sh", want: []string{"cohere"}},
 		{name: "the module files", file: "go.mod", want: both},
 		{name: "cohere-release's packages", file: "internal/packaging/packaging.go", want: both},
-		{name: "the release job's environment", file: ".github/workflows/release.yml", from: "SIGNING: yes",
+		{name: "the build jobs' environment", file: ".github/workflows/release.yml", from: "SIGNING: yes",
 			to: "GOEXPERIMENT: x", want: every},
-		{name: "the release job's runner", file: ".github/workflows/release.yml", from: "macos-26\n",
+		{name: "the build jobs' runner", file: ".github/workflows/release.yml", from: "macos-26\n",
 			to: "macos-27\n", want: every},
 		{name: "swift_language", file: "swift_language/Package.swift", want: []string{"cohere-swift"}},
 		{name: "a settings schema", file: "schema/CohereSettings.schema.json", want: []string{"schemas"}},
@@ -164,7 +166,7 @@ func TestReleaseTagsAreReadNewestFirst(test *testing.T) {
 	}
 }
 
-// The changelog's Go is read as release-go-version.sh reads it, under `## 0.2` alone, and release.yml's release job
+// The changelog's Go is read as release-go-version.sh reads it, under `## 0.2` alone, and release.yml's build jobs
 // is its whole definition, up to the next job; each reads as none where it isn't there, and the job chooses its Xcode
 // only by `xcode-select` or `DEVELOPER_DIR`.
 func TestThePinsAreReadFromTheirOwnPlaces(test *testing.T) {
@@ -182,14 +184,19 @@ func TestThePinsAreReadFromTheirOwnPlaces(test *testing.T) {
 	}
 	if job := releaseJob(binariesFixtureFiles[".github/workflows/release.yml"]); job !=
 		strings.TrimRight(binariesFixtureReleaseJob, "\n") {
-		test.Errorf("release.yml's release job reads %q, want the job alone", job)
+		test.Errorf("release.yml's build jobs read %q, want the three jobs alone", job)
 	}
 	if job := releaseJob("jobs:\n    publish:\n        runs-on: macos-26\n"); job != "" {
-		test.Errorf("a release.yml with no release job reads %q, want none", job)
+		test.Errorf("a release.yml with no build jobs reads %q, want none", job)
+	}
+	// One of the three missing is none at all, so a build job renamed or folded away refuses the answer.
+	if job := releaseJob("jobs:\n    build-mac:\n        runs-on: macos-26\n    assemble:\n" +
+		"        runs-on: ubuntu-latest\n"); job != "" {
+		test.Errorf("a release.yml missing build-other reads %q, want none", job)
 	}
 	if releaseXcodeChosen(binariesFixtureReleaseJob) || !releaseXcodeChosen(binariesFixtureReleaseJob+
 		"            DEVELOPER_DIR: /Applications/Xcode_26.1.app\n") {
-		test.Error("the release job's Xcode choice is misread")
+		test.Error("the build jobs' Xcode choice is misread")
 	}
 	// A pin neither revision names is no pin shown the same.
 	fixture := newRepositoryFixture(test)
@@ -203,7 +210,7 @@ func TestThePinsAreReadFromTheirOwnPlaces(test *testing.T) {
 // binaries-changed answers for the checkout it runs in: compared with the newest release tag in `HEAD`'s history, it
 // names what changed since and why, passing over a tag on a commit the history never held; with no release every
 // binary is changed; and it says when the Xcode isn't keyed. A shallow checkout, which may hold neither the tag nor its
-// commit, and a `HEAD` whose release job is gone get no answer, so the workflow fails rather than skipping a release
+// commit, and a `HEAD` whose build jobs are gone get no answer, so the workflow fails rather than skipping a release
 // or cutting one on every merge. The verb exits 0, 1 or 2, its answer alone on stdout.
 func TestBinariesChangedAnswersForItsCheckout(test *testing.T) {
 	test.Parallel()
@@ -255,8 +262,8 @@ func TestBinariesChangedAnswersForItsCheckout(test *testing.T) {
 	fixture.git(fixture.repository, "add", ".github/workflows/release.yml")
 	fixture.git(fixture.repository, "commit", "-q", "-m", fixtureSubject("reindent release.yml"))
 	if code, said, line = runBinariesChanged(fixture.repository, nil); code != 1 || line != "" ||
-		!strings.Contains(said, "doesn't name release.yml's release job") {
-		test.Errorf("a HEAD whose release job can't be read answers %d, %q, %q", code, said, line)
+		!strings.Contains(said, "doesn't name release.yml's build jobs") {
+		test.Errorf("a HEAD whose build jobs can't be read answers %d, %q, %q", code, said, line)
 	}
 }
 

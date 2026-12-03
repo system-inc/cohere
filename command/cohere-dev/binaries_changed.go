@@ -55,11 +55,16 @@ type releasePin struct {
 // release-go-version.sh, itself compared whole.
 var releaseGoPin = releasePin{file: "CHANGELOG.md", what: "the Go it's built with", read: changelogBuiltWith}
 
-// releaseJobPin is release.yml's release job, its whole definition: the runner image whose Xcode builds cohere-swift,
-// its environment, whose `GOFLAGS` or `GOEXPERIMENT` would change the bits, and every step that builds, signs or
-// stages them (the Go Square's must on #401).
-var releaseJobPin = releasePin{file: ".github/workflows/release.yml", what: "release.yml's release job",
-	read: releaseJob}
+// releaseJobPin is release.yml's build jobs, each one's whole definition: the runner images whose Xcode builds
+// cohere-swift, their environments, whose `GOFLAGS` or `GOEXPERIMENT` would change the bits, and every step that
+// builds, signs, stages or assembles them (the Go Square's must on #401).
+var releaseJobPin = releasePin{file: ".github/workflows/release.yml",
+	what: "release.yml's build jobs (" + strings.Join(releaseBuildJobs, ", ") + ")", read: releaseJob}
+
+// releaseBuildJobs are the release.yml jobs that make what a release ships (#4arwt2s): each Mac package on a Mac of
+// its own, the Linux and Windows packages on Ubuntu, and the assembly of the checksums, the dispatcher and the
+// extension from them.
+var releaseBuildJobs = []string{"build-mac", "build-other", "assemble"}
 
 // releaseDriver is the command that builds every binary a release ships, cohere-release, whose options shape them.
 const releaseDriver = "command/cohere-release"
@@ -69,7 +74,7 @@ const releaseDriver = "command/cohere-release"
 // built by SwiftPM from swift_language, whose Package.swift names its Swift tools and whose Package.resolved pins what
 // it links. cohere-dispatch is a dev checkout's launcher, and no release ships it. A release follows what users
 // install, not only binaries (system_cohere's ruling on #5dzpmgm), so the parts after them ship on their own too, each
-// naming itself on the answer, and each made by the release job: the settings schemas the dispatcher package carries
+// naming itself on the answer, and each made by the build jobs: the settings schemas the dispatcher package carries
 // and the licenses and notices every package carries, read from the lists the release copies them by, so one added
 // there is compared here; and the VS Code extension, its sources but what its `.vscodeignore` leaves out, and the
 // script that packages it, which names the packager's version and writes what the .vsix carries beside them.
@@ -119,24 +124,33 @@ func changelogBuiltWith(contents string) string {
 	return ""
 }
 
-// releaseJob is release.yml's release job, every line from its key to the next job's, or empty when the file has no
-// job named release, so a workflow reshaped out from under this refuses the answer rather than reading as the same.
+// releaseJob is release.yml's build jobs, releaseBuildJobs, each one's every line from its key to the next job's, in
+// the file's order, or empty when the file lacks any of them, so a workflow reshaped out from under this refuses the
+// answer rather than reading as the same.
 func releaseJob(contents string) string {
-	job, inside := []string{}, false
+	jobs, inside := []string{}, false
+	found := map[string]bool{}
 	for line := range strings.SplitSeq(contents, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if indent := len(line) - len(strings.TrimLeft(line, " ")); indent == 4 && strings.HasSuffix(trimmed, ":") {
-			inside = trimmed == "release:"
+			name := strings.TrimSuffix(trimmed, ":")
+			inside = slices.Contains(releaseBuildJobs, name)
+			if inside {
+				found[name] = true
+			}
 		}
 		if inside {
-			job = append(job, line)
+			jobs = append(jobs, line)
 		}
 	}
-	return strings.TrimRight(strings.Join(job, "\n"), "\n ")
+	if len(found) != len(releaseBuildJobs) {
+		return ""
+	}
+	return strings.TrimRight(strings.Join(jobs, "\n"), "\n ")
 }
 
-// releaseXcodeChosen says whether the release job chooses its Xcode itself, by `xcode-select` or `DEVELOPER_DIR`. One
-// that doesn't builds on the runner image's default, which GitHub may move under the same image name, so the answer
+// releaseXcodeChosen says whether the build jobs choose their Xcode themselves, by `xcode-select` or `DEVELOPER_DIR`.
+// One that doesn't builds on the runner image's default, which GitHub may move under the same image name, so the answer
 // says that its Swift isn't keyed.
 func releaseXcodeChosen(job string) bool {
 	return strings.Contains(job, "xcode-select") || strings.Contains(job, "DEVELOPER_DIR")
