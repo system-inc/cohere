@@ -28,13 +28,13 @@ type IgnoreKind string
 
 const (
 	// IgnoreKindInput is data a program reads, kept as it was given: fixtures, records, exports.
-	IgnoreKindInput IgnoreKind = "input"
+	IgnoreKindInput IgnoreKind = "Input"
 
 	// IgnoreKindGenerated is written by a tool, which owns its shape.
-	IgnoreKindGenerated IgnoreKind = "generated"
+	IgnoreKindGenerated IgnoreKind = "Generated"
 
 	// IgnoreKindThirdParty is somebody else's code, vendored or pinned.
-	IgnoreKindThirdParty IgnoreKind = "thirdParty"
+	IgnoreKindThirdParty IgnoreKind = "ThirdParty"
 )
 
 // IgnoreKinds are the kinds an entry may name, in the order the schema lists them.
@@ -46,10 +46,22 @@ type IgnoreCheck string
 // IgnoreCheckTypes names the type check as one that still reads an ignored path: the paths such an entry
 // matches are never linted or formatted, and their type errors are still reported, where a plain entry's are
 // dropped (see Resolved.TypesOnly). Where a plain entry and one naming it both match a path, it keeps types.
-const IgnoreCheckTypes IgnoreCheck = "types"
+const IgnoreCheckTypes IgnoreCheck = "Types"
 
 // IgnoreChecks are the checks an entry may name.
 var IgnoreChecks = []IgnoreCheck{IgnoreCheckTypes}
+
+// lowerCaseIgnoreKinds and lowerCaseIgnoreChecks are each value's lower-case spelling, to the value cohere reads.
+// Cohere's own values are PascalCase, as its keys are camelCase, and a file writing the lower-case one is refused
+// by name with the spelling that replaced it, so its author is told the fix rather than that the kind is unknown.
+var (
+	lowerCaseIgnoreKinds = map[IgnoreKind]IgnoreKind{
+		"input":      IgnoreKindInput,
+		"generated":  IgnoreKindGenerated,
+		"thirdParty": IgnoreKindThirdParty,
+	}
+	lowerCaseIgnoreChecks = map[IgnoreCheck]IgnoreCheck{"types": IgnoreCheckTypes}
+)
 
 // ignoreEntryKeys are the keys the object form may carry. Anything else is refused for the reason
 // checkTopLevelKeys gives: `encoding/json` would drop it without a word.
@@ -105,6 +117,10 @@ func (entry *IgnoreEntry) UnmarshalJSON(data []byte) error {
 		}
 	}
 	if decoded.Kind != nil {
+		if replacement, lowerCase := lowerCaseIgnoreKinds[*decoded.Kind]; lowerCase {
+			return fmt.Errorf("the \"ignorePatterns\" entry for %q: \"kind\": %q is now %q, and the lower-case "+
+				"spelling is no longer read", entry.Pattern, *decoded.Kind, replacement)
+		}
 		if !knownIgnoreKind(*decoded.Kind) {
 			return fmt.Errorf("the \"ignorePatterns\" entry for %q names the kind %q: a kind is one of %s",
 				entry.Pattern, *decoded.Kind, strings.Join(quoteEach(ignoreKindNames()), ", "))
@@ -112,6 +128,10 @@ func (entry *IgnoreEntry) UnmarshalJSON(data []byte) error {
 		entry.Kind = *decoded.Kind
 	}
 	if decoded.Check != nil {
+		if replacement, lowerCase := lowerCaseIgnoreChecks[*decoded.Check]; lowerCase {
+			return fmt.Errorf("the \"ignorePatterns\" entry for %q: \"check\": %q is now %q, and the lower-case "+
+				"spelling is no longer read", entry.Pattern, *decoded.Check, replacement)
+		}
 		if *decoded.Check != IgnoreCheckTypes {
 			return fmt.Errorf("the \"ignorePatterns\" entry for %q names the check %q: the one check an ignored "+
 				"path can still be read by is %q", entry.Pattern, *decoded.Check, IgnoreCheckTypes)

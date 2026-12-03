@@ -133,11 +133,11 @@
                     "description": "Why the paths are never checked. Absent when none was given."
                 },
                 "kind": {
-                    "enum": ["input", "generated", "thirdParty"],
+                    "enum": ["Input", "Generated", "ThirdParty"],
                     "description": "What the paths are. Absent when none was given."
                 },
                 "check": {
-                    "enum": ["types"],
+                    "enum": ["Types"],
                     "description": "A check that still reads the paths. Absent when none was named."
                 },
                 "file": {
@@ -616,7 +616,7 @@
                 "ignorePatterns": {
                     "type": "array",
                     "items": { "$ref": "#/$defs/ignoreEntry" },
-                    "description": "The root settings' ignorePatterns, then cohere's defaults, when the run discovered its project. findings counts each dead one, an entry a settings file wrote that matched nothing and whose kind is not generated."
+                    "description": "The root settings' ignorePatterns, then cohere's defaults, when the run discovered its project. findings counts each dead one, an entry a settings file wrote that matched nothing and whose kind is not Generated."
                 },
                 "goModulesIgnored": { "$ref": "#/$defs/goModulesIgnored" },
                 "verdict": { "enum": ["pass", "fail"] },
@@ -1017,7 +1017,7 @@
                 "cached": { "type": "integer", "description": "The files the cache answered for." },
                 "typesOnly": {
                     "type": "integer",
-                    "description": "The files an ignorePatterns entry naming \"check\": \"types\" matched, beside filesInScope and not in it: type-checked, their type errors reported, and never linted or formatted. Absent when there were none. A file only plain entries match is in no count, since it is never checked at all."
+                    "description": "The files an ignorePatterns entry naming \"check\": \"Types\" matched, beside filesInScope and not in it: type-checked, their type errors reported, and never linted or formatted. Absent when there were none. A file only plain entries match is in no count, since it is never checked at all."
                 },
                 "excludedByIgnorePatterns": {
                     "type": "object",

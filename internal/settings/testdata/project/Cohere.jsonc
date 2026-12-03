@@ -14,7 +14,7 @@
         {
             "pattern": "data/**",
             "reason": "What the project writes as it runs, not source.",
-            "kind": "generated"
+            "kind": "Generated"
         }
     ],
     "overrides": [
