@@ -118,7 +118,9 @@ func listSourceFiles(runEnvironment []string, moduleDirectory string, packagePat
 	if lookGoError != nil {
 		return nil, fmt.Errorf("listing build inputs for %s: %w", packagePath, lookGoError)
 	}
-	command := exec.Command(goPath, "list", "-deps", "-f", template, packagePath)
+	// `-buildvcs=false`, as the builds say it, so listing never asks git about the tree and never depends on the
+	// caller's `GOFLAGS` to stop it (#t5k2dhy): the tree's commit and state are read by developmentTreeState.
+	command := exec.Command(goPath, "list", "-buildvcs=false", "-deps", "-f", template, packagePath)
 	command.Dir = moduleDirectory
 	command.Env = toolEnvironment
 

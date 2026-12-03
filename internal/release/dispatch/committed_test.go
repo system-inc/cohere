@@ -330,8 +330,11 @@ func main() {
 	return committedFixture{
 		superproject: superproject,
 		paths: Paths{
-			ModuleDirectory:      superproject,
-			CacheDirectory:       cache,
+			ModuleDirectory: superproject,
+			CacheDirectory:  cache,
+			// Without the caller's `GOFLAGS`, since a machine that sets none runs the launcher as well as one
+			// whose `-buildvcs=false` would hide a go command that asks git about this hand-recorded `.git` (#t5k2dhy).
+			environment:          release.WithoutVariable(os.Environ(), "GOFLAGS"),
 			git:                  replay.run,
 			pinnedCompilerCommit: pinned,
 		},
@@ -391,9 +394,10 @@ func run(test *testing.T, binary string, arguments ...string) string {
 //
 // Not parallel: it points `GOCACHE` at its own directory with test.Setenv, which a parallel test may not call.
 func TestALaunchedBuildUsesTheCallersGoCache(test *testing.T) {
-	fixture := newCommittedFixture(test)
+	// Set before the fixture, which takes its environment from the process as it is when it's made.
 	shared := test.TempDir()
 	own_go_cache.Set(test, shared)
+	fixture := newCommittedFixture(test)
 	if _, _, built, resolveCommittedError := ResolveCommitted(
 		fixture.paths,
 		"./command/cohere",
