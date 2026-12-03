@@ -122,6 +122,27 @@ func TestPackageKeysMoveWithWhatTheCheckReads(test *testing.T) {
 	}
 }
 
+// A module the workspace reaches only through a directory replace in a go.mod is keyed like one go.work uses: an edit
+// inside it moves every package that imports it, though no walk covers its directory, which holds a module of its
+// own (#hrk1t4h).
+func TestAModuleReachedOnlyThroughAReplaceMovesItsImporters(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeFixture(test, root,
+		"go.mod", "module example.com/fixture\n\ngo 1.21\n\nrequire example.com/dependency v0.0.0\n\n"+
+			"replace example.com/dependency => ./dependency\n",
+		"p/p.go", "package p\n\nimport \"example.com/dependency/inner\"\n\nvar P = inner.Value\n",
+		"r/r.go", "package r\n",
+		"dependency/go.mod", "module example.com/dependency\n\ngo 1.21\n",
+		"dependency/inner/inner.go", "package inner\n\nvar Value = 1\n",
+	)
+	before := keysOf(test, root)
+	writeFixture(test, root, "dependency/inner/inner.go", "package inner\n\nvar Value = 2\n")
+	if got := moved(before, keysOf(test, root)); !slices.Equal(got, []string{"p"}) {
+		test.Errorf("an edit inside the replaced module moved %v, want p", got)
+	}
+}
+
 // A planted Windows-only break in one changed file is red: it moves the keys of its package and every package that
 // imports it, so they are judged again, and the judging fails them, while a package it doesn't reach passes (#hrk1t4h).
 func TestAPlantedWindowsBreakIsJudgedAgainAndFails(test *testing.T) {

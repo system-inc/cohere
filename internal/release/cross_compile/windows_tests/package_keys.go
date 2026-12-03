@@ -102,7 +102,9 @@ func workspaceModules(root string) ([]workspaceModule, error) {
 		if readError != nil {
 			return nil, readError
 		}
-		parsed, parseError := modfile.ParseLax("go.mod", modContents, nil)
+		// Parse, never ParseLax: every module here is a main module, whose replace directives go reads, and ParseLax
+		// drops them.
+		parsed, parseError := modfile.Parse("go.mod", modContents, nil)
 		if parseError != nil {
 			return nil, parseError
 		}
