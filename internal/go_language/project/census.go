@@ -14,10 +14,47 @@ import (
 	"golang.org/x/mod/modfile"
 
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/settings"
 )
 
 // IgnoredByGit is the reason a file git ignores is not ours.
 const IgnoredByGit = "ignored by git"
+
+// ExcludedByIgnorePatterns is the reason a file the governing settings file's `ignorePatterns` match is not ours, as
+// the TypeScript run counts the files it leaves out, "excluded by ignorePatterns"; IgnoredReason puts the entry's kind
+// after it. A fix, a format and a finding all start from what is ours, so a file the project declares not its own is
+// written by none of them (#en9z6vh).
+const ExcludedByIgnorePatterns = "excluded by ignorePatterns"
+
+// IgnoredReason is the reason a file entry leaves out is not ours: ExcludedByIgnorePatterns with the entry's kind after
+// it, `excluded by ignorePatterns, thirdParty`, so the account counts the files by kind, or alone for an entry that
+// names none.
+func IgnoredReason(kind settings.IgnoreKind) string {
+	if kind == "" {
+		return ExcludedByIgnorePatterns
+	}
+	return ExcludedByIgnorePatterns + ", " + string(kind)
+}
+
+// IgnoredKindOf is the kind a reason IgnoredReason wrote names, "" for an entry that named none, and whether reason is
+// one IgnoredReason wrote.
+func IgnoredKindOf(reason string) (string, bool) {
+	if reason == ExcludedByIgnorePatterns {
+		return "", true
+	}
+	kind, found := strings.CutPrefix(reason, ExcludedByIgnorePatterns+", ")
+	return kind, found
+}
+
+// IgnoredReasons are every reason IgnoredReason writes, one for each kind an entry may name and one for an entry
+// that names none, so a reader of the project record can expect each by name.
+func IgnoredReasons() []string {
+	reasons := []string{IgnoredReason("")}
+	for _, kind := range settings.IgnoreKinds {
+		reasons = append(reasons, IgnoredReason(kind))
+	}
+	return reasons
+}
 
 // InRepositoryOfItsOwn is the reason a file below a directory that is a repository of its own, a submodule's
 // checkout or a vendored clone with no go.mod, is not ours: go reads it, and no ignore file of ours governs it.
@@ -61,8 +98,10 @@ type Exclusion struct {
 // so it is counted and excluded as in a repository of its own (#hd5bsqh). A file git ignores is excluded, by
 // the ignore files of the repository holding its real path, as git judges it, never through a link, and a file
 // that repository's index tracks never is, as git never ignores a tracked file; a file in no repository is
-// ignored by nothing. Generated files are counted as ours here: the format and lint phases decide about those.
-func TakeCensus(workspace Workspace) (Census, error) {
+// ignored by nothing. A file ignores' entries match, the governing settings file's `ignorePatterns`, is excluded
+// as the TypeScript run excludes it, by settings.IgnoreScope, the question the format walk asks too (#en9z6vh).
+// Generated files are counted as ours here: the format and lint phases decide about those.
+func TakeCensus(workspace Workspace, ignores settings.IgnoreScope) (Census, error) {
 	census := Census{Root: workspace.Root}
 	for _, module := range workspace.Modules {
 		if module.Path == "" {
@@ -166,6 +205,11 @@ func TakeCensus(workspace Workspace) (Census, error) {
 					return nil
 				}
 			}
+			if entry, ignored := ignores.Matching(visited, false); ignored {
+				census.Excluded = append(census.Excluded, Exclusion{File: visited, Reason: IgnoredReason(entry.Kind),
+					Source: ignoreSource(workspace.Root, ignores.File, entry.Pattern)})
+				return nil
+			}
 			census.Ours = append(census.Ours, visited)
 			return nil
 		})
@@ -179,6 +223,18 @@ func TakeCensus(workspace Workspace) (Census, error) {
 		return cmp.Compare(left.File, right.File)
 	})
 	return census, nil
+}
+
+// ignoreSource is the entry that left a file out, as an Exclusion's Source names it: the settings file relative to
+// root where it lies below root, and absolute where it lies above, the governing file of a module nested in a larger
+// project, then the pattern quoted, as `Cohere.jsonc "vendored/**"`.
+func ignoreSource(root string, settingsFile string, pattern string) string {
+	shown := settingsFile
+	if relative, relativeError := filepath.Rel(root, settingsFile); relativeError == nil &&
+		!strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		shown = filepath.ToSlash(relative)
+	}
+	return fmt.Sprintf("%s %q", shown, pattern)
 }
 
 // repositoryScopes are one repository's matchers: its root's own, and for each directory the walk entered, by its

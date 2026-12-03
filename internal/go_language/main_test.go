@@ -430,6 +430,18 @@ var endToEndCases = []endToEndCase{
 		verify: unchanged("unformatted.go", "unformatted"),
 	},
 	{name: "unformatted-rewritten", fixture: "unformatted", exitCode: 0, verify: formatted("unformatted.go")},
+	// The settings file's ignorePatterns leave their files out of what is ours, a plain glob's and a brace list's
+	// alike, so no fix, format or finding reaches either: both stay unformatted, byte for byte, under a fix, under
+	// --format-all, and under --no-fix, where neither is a finding (#en9z6vh).
+	{name: "ignore-patterns", exitCode: 0, verify: ignoredUnwritten},
+	{
+		name: "ignore-patterns-format-all", fixture: "ignore-patterns", extra: []string{"--format-all"}, exitCode: 0,
+		verify: ignoredUnwritten,
+	},
+	{
+		name: "ignore-patterns-no-fix", fixture: "ignore-patterns", extra: []string{"--no-fix"}, exitCode: 0,
+		verify: ignoredUnwritten,
+	},
 	{name: "type-error", exitCode: 1},
 	// The first load runs beside gofmt's check under `--no-fix` (loadsBesideFix), and the stream reads as it did when
 	// the load came after: gofmt's finding and the fix record first, then the type error, and lint not reached.
@@ -771,6 +783,14 @@ func unchangedTree(fixture string) func(test *testing.T, root string) {
 			unchanged(relative, fixture)(test, root)
 		}
 	}
+}
+
+// ignoredUnwritten is a verify that the ignore-patterns fixture's two ignored files, each unformatted, are as the
+// fixture wrote them after the run: one under a plain glob, one under a brace list.
+func ignoredUnwritten(test *testing.T, root string) {
+	test.Helper()
+	unchanged("vendored/plain/plain.go", "ignore-patterns")(test, root)
+	unchanged("vendored/brace/brace.go", "ignore-patterns")(test, root)
 }
 
 // every is a verify that runs each of verifies in order.

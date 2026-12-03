@@ -62,6 +62,18 @@ type contractLanguage struct {
 	NamedScratch string
 }
 
+// goExpectedExclusionReasons are the reasons a Go project record gives for a file nobody expects checked: what git
+// ignores, what lies in a repository of its own, and what the settings file's ignorePatterns leave out, by each kind
+// an entry may name (project.IgnoredReasons). A file the project declares not its own is no gap: the account counts
+// it by kind, as the TypeScript run counts the files its ignorePatterns exclude (#en9z6vh).
+func goExpectedExclusionReasons() map[string]bool {
+	reasons := map[string]bool{project.IgnoredByGit: true, project.InRepositoryOfItsOwn: true}
+	for _, reason := range project.IgnoredReasons() {
+		reasons[reason] = true
+	}
+	return reasons
+}
+
 // programName is how a sentence names the child, "cohere-swift", so every error and unfinished
 // reason names it the same way.
 func (language contractLanguage) programName() string {
@@ -153,10 +165,7 @@ func goLanguage(container string) contractLanguage {
 		// Those are files of the project that someone builds, and a run under `--host-build-only` checks the host's
 		// build alone, so a run on a Mac never loaded the `_windows.go` file it would otherwise read green over
 		// (#72n9mq0).
-		ExpectedExclusionReasons: map[string]bool{
-			project.IgnoredByGit:         true,
-			project.InRepositoryOfItsOwn: true,
-		},
+		ExpectedExclusionReasons: goExpectedExclusionReasons(),
 		// A run checks every build by default (#qqyq61s): a file only another build compiles is checked by that build,
 		// and the record says which, "checked by the windows/arm64 build" (project.CheckedByBuild), so the reason is
 		// matched by how it begins. One no build compiles keeps its constraint's reason and stays a gap.

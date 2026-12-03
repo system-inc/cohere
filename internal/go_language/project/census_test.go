@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/written_repository"
 )
@@ -24,7 +25,7 @@ func TestTakeCensusListsWhatGoSeesAndExcludesWhatGitIgnores(test *testing.T) {
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	census, censusError := TakeCensus(covered)
+	census, censusError := TakeCensus(covered, settings.IgnoreScope{})
 	if censusError != nil {
 		test.Fatal(censusError)
 	}
@@ -65,7 +66,7 @@ func TestTakeCensusDoesNotEnterWhatGoDoesNot(test *testing.T) {
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	census, censusError := TakeCensus(covered)
+	census, censusError := TakeCensus(covered, settings.IgnoreScope{})
 	if censusError != nil {
 		test.Fatal(censusError)
 	}
@@ -125,7 +126,7 @@ func TestTakeCensusSeesTheRootModulesPackagesGoListSees(test *testing.T) {
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	census, censusError := TakeCensus(covered)
+	census, censusError := TakeCensus(covered, settings.IgnoreScope{})
 	if censusError != nil {
 		test.Fatal(censusError)
 	}
@@ -184,7 +185,7 @@ func TestTakeCensusOfAModuleBelowTheRepositoryRootReadsTheRootsIgnoreFiles(test 
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	census, censusError := TakeCensus(covered)
+	census, censusError := TakeCensus(covered, settings.IgnoreScope{})
 	if censusError != nil {
 		test.Fatal(censusError)
 	}
@@ -219,7 +220,7 @@ func TestTakeCensusCountsAForceAddedFileAsOurs(test *testing.T) {
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	census, censusError := TakeCensus(covered)
+	census, censusError := TakeCensus(covered, settings.IgnoreScope{})
 	if censusError != nil {
 		test.Fatal(censusError)
 	}
@@ -240,7 +241,7 @@ func TestTakeCensusOfALoneModule(test *testing.T) {
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	census, censusError := TakeCensus(covered)
+	census, censusError := TakeCensus(covered, settings.IgnoreScope{})
 	if censusError != nil {
 		test.Fatal(censusError)
 	}

@@ -101,7 +101,13 @@ func describeProject(request invocation) (described *describedProject, describeE
 			early.wait()
 		}
 	}()
-	census, censusError := project.TakeCensus(workspace)
+	// The settings file's ignorePatterns, the entries the format walk reads too, leave their files out of what is
+	// ours, so no fix, format or finding reaches a file the project declares not its own (#en9z6vh).
+	ignores, ignoresError := project.IgnoresFor(root, request.lintConfiguration)
+	if ignoresError != nil {
+		return nil, ignoresError
+	}
+	census, censusError := project.TakeCensus(workspace, ignores)
 	if censusError != nil {
 		return nil, fmt.Errorf("taking the census of %s: %w", root, censusError)
 	}

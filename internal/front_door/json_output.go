@@ -155,7 +155,10 @@ type summaryJson struct {
 	// TypesOnly is the files an ignore naming the type check matched, beside FilesInScope: type-checked, never
 	// linted or formatted. Absent when there were none.
 	TypesOnly int `json:"typesOnly,omitempty"`
-	Nodes     int `json:"nodes"`
+	// ExcludedByIgnorePatterns is the files a Go run's settings file's ignorePatterns left out, by each entry's kind,
+	// "none" for an entry that named none. Absent when they left out none, and for every other run.
+	ExcludedByIgnorePatterns map[string]int `json:"excludedByIgnorePatterns,omitempty"`
+	Nodes                    int            `json:"nodes"`
 	// Gaps is every way the run fell short of checking everything. A reader deciding whether a green run
 	// can be trusted reads this, not the verdict alone.
 	Gaps runGaps `json:"gaps"`
@@ -243,6 +246,7 @@ func summaryAsJson(summary runSummary) summaryJson {
 		Checked:                     summary.FilesChecked,
 		Cached:                      summary.FilesCached,
 		TypesOnly:                   summary.FilesTypesOnly,
+		ExcludedByIgnorePatterns:    summary.ExcludedByIgnorePatterns,
 		Nodes:                       summary.Nodes,
 		Gaps:                        summary.Gaps,
 		Withheld:                    summary.Withheld,

@@ -21,6 +21,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/go_language/settings"
 	release "github.com/system-inc/cohere/internal/release/packaging"
+	cohere_settings "github.com/system-inc/cohere/internal/settings"
 )
 
 // objectBuild is one build the object differential loads a tree under: its name, as a failure names it, and its
@@ -846,7 +847,7 @@ func objectTreeBuilds(root string) ([]project.Build, error) {
 	if workspaceError != nil {
 		return nil, workspaceError
 	}
-	census, censusError := project.TakeCensus(workspace)
+	census, censusError := project.TakeCensus(workspace, cohere_settings.IgnoreScope{})
 	if censusError != nil {
 		return nil, censusError
 	}
