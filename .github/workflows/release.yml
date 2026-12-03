@@ -60,7 +60,8 @@ jobs:
     # `RELEASE_ON_MERGE` is `true`. It's Kirk's switch, for stopping releases without touching this file. Off, a push
     # to main ends here green, saying why, and publishes nothing.
     # Built bytes aren't compared, since the Swift builds aren't reproducible: the inputs are, as Measure's skip
-    # compares them. The checkout holds the tags and the compiler, which the inputs' package list reads.
+    # compares them, read from git alone: the checkout holds the history and the tags, and the compiler's pin is its
+    # gitlink there. A kept cohere-dev answers in seconds; building one is the only reason for the compiler or Go.
     changed:
         runs-on: ubuntu-latest
         timeout-minutes: 15
@@ -69,20 +70,42 @@ jobs:
         outputs:
             changed: ${{ steps.gate.outputs.changed }}
         steps:
-            # The whole history and the tags, which the gate compares with, blobless, and the compiler at its pin one
-            # commit deep, which building cohere-dev needs since go.work uses it (#sre66t7).
+            # The whole history and the tags, which the gate compares with, blobless. `binaries-changed` answers from
+            # git alone, so this is all a kept cohere-dev needs.
             - uses: actions/checkout@v4
               if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
               with:
                   fetch-depth: 0
                   filter: blob:none
 
-            - name: Check out the compiler at its pin
+            # cohere-dev as an earlier gate built it, with what it was built from (#9h6mg67). Compiling it to ask took
+            # 135 of the gate's 168 s in 0.2.632, and asking takes about 2. The key never matches, so the newest kept
+            # one restores, and cohere-dev-gate.sh decides whether it may answer.
+            - uses: actions/cache/restore@v4
               if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
+              with:
+                  path: ~/cohere-dev-gate
+                  key: cohere-dev-gate-${{ github.sha }}
+                  restore-keys: cohere-dev-gate-
+
+            - name: Ask whether the kept cohere-dev was built from what this commit holds
+              id: kept
+              if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
+              run: |
+                  if bash .github/scripts/cohere-dev-gate.sh fresh "$HOME/cohere-dev-gate"; then
+                      echo "fresh=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "fresh=false" >> "$GITHUB_OUTPUT"
+                  fi
+
+            # The rest builds cohere-dev when the kept one may not answer: the compiler at its pin one commit deep,
+            # which building cohere-dev needs since go.work uses it, and Go with its caches.
+            - name: Check out the compiler at its pin
+              if: steps.kept.outputs.fresh == 'false'
               run: git submodule update --init --depth 1 libraries/typescript
 
             - uses: actions/setup-go@v5
-              if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
+              if: steps.kept.outputs.fresh == 'false'
               with:
                   go-version-file: go.mod
                   cache: false
@@ -92,13 +115,13 @@ jobs:
             # compiled identically.
             - name: Name Go's caches
               id: go-cache
-              if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
+              if: steps.kept.outputs.fresh == 'false'
               run: |
                   echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
                   echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
 
             - uses: actions/cache@v4
-              if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
+              if: steps.kept.outputs.fresh == 'false'
               with:
                   path: |
                       ${{ steps.go-cache.outputs.build }}
@@ -107,6 +130,24 @@ jobs:
                   restore-keys: |
                       go-gate-${{ hashFiles('go.mod') }}-${{ hashFiles('go.sum') }}-
                       go-gate-${{ hashFiles('go.mod') }}-
+
+            # Built, recorded, and then shown refusing every way a kept binary goes stale, before it's kept: so a
+            # change to cohere-dev-gate.sh, which is among what it records, is proven by the next gate to run.
+            - name: Build cohere-dev, record what it's built from, and prove the record
+              id: built
+              if: steps.kept.outputs.fresh == 'false'
+              run: |
+                  mkdir -p "$HOME/cohere-dev-gate"
+                  go build -o "$HOME/cohere-dev-gate/cohere-dev" ./command/cohere-dev
+                  bash .github/scripts/cohere-dev-gate.sh record "$HOME/cohere-dev-gate"
+                  bash .github/scripts/cohere-dev-gate.sh prove "$HOME/cohere-dev-gate"
+                  echo "fingerprint=$(cat "$HOME/cohere-dev-gate/fingerprint")" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/cache/save@v4
+              if: steps.kept.outputs.fresh == 'false'
+              with:
+                  path: ~/cohere-dev-gate
+                  key: cohere-dev-gate-${{ steps.built.outputs.fingerprint }}
 
             - id: gate
               env:
@@ -124,7 +165,7 @@ jobs:
                   fi
                   # A failure of the command fails the run rather than reading as unchanged: a gate that can't
                   # answer never skips a release silently.
-                  answer=$(go run ./command/cohere-dev binaries-changed)
+                  answer=$("$HOME/cohere-dev-gate/cohere-dev" binaries-changed)
                   printf '%s\n' "$answer"
                   verdict=$(printf '%s\n' "$answer" | tail -n 1)
                   case "$verdict" in
