@@ -98,3 +98,23 @@ var sessionTtl = 3 // want `"sessionTTL" .* Use "sessionTtl"`
 
 // A capital outside ASCII is a capital too, so Δ and T are a run of two, and only a walk of the name's runes sees it.
 var averageΔt = 4 // want `"averageΔT" .* Use "averageΔt"`
+
+// A run's last capital opens the word after it, a short one too.
+var UrlTo = "" // want `"URLTo" .* Use "UrlTo"`
+
+var IdOf = 0 // want `"IDOf" .* Use "IdOf"`
+
+var JsonParser = 0 // want `"JSONParser" .* Use "JsonParser"`
+
+// The capital and the s of a short word the shouting vocabulary names, after an initialism it lists, are that word,
+// not a plural: Is after JSON.
+var JsonIs = true // want `"JSONIs" .* Use "JsonIs"`
+
+// Where both readings fit, the plural wins: API and UI are listed, and APIs and UIs are their plurals.
+var serverApis, userUis = 0, 0 // want `"serverAPIs" .* Use "serverApis"` `"userUIs" .* Use "userUis"`
+
+// A run the shouting vocabulary's initialisms spell whole is split into them, each a word of its own.
+var HttpApiKey = "" // want `"HTTPAPIKey" .* Use "HttpApiKey"`
+
+// A run they don't spell whole stays one word, since a cut there would be a guess: QZX is no listed initialism.
+var QzxapiKey = "" // want `"QZXAPIKey" .* Use "QzxapiKey"`

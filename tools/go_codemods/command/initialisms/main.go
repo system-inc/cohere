@@ -22,6 +22,7 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/go_language/rename/global_rename"
 	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
+	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_uppercase_initialism"
 
 	"golang.org/x/tools/go/packages"
 )
@@ -201,14 +202,14 @@ func findCandidates(loaded *workspace.Workspace) ([]global_rename.Proposal, []gu
 
 // flagged is the analyzer's judge: not blank, not screaming snake case, and changed by word casing.
 func flagged(name string) bool {
-	return name != "_" && !isScreamingSnakeCase(name) && wordCased(name) != name
+	return name != "_" && !isScreamingSnakeCase(name) && consistency_no_uppercase_initialism.WordCased(name) != name
 }
 
 // houseName is a name word-cased, with the FS word spelled out: the house writes a file system as FileSystem
 // (NodeFileSystem, countingFileSystem), as receivernames names an FS receiver fileSystem, so FS reads FileSystem
 // and not Fs, which is only the abbreviation cased as a word.
 func houseName(name string) string {
-	return spelledFileSystem(wordCased(name))
+	return spelledFileSystem(consistency_no_uppercase_initialism.WordCased(name))
 }
 
 // holdsFileSystemWord is whether a name already spells FS as the word Fs, as a tree word-cased before FileSystem
@@ -475,38 +476,6 @@ func isScreamingSnakeCase(name string) bool {
 		}
 	}
 	return true
-}
-
-// wordCased is name with each run of capitals spelled as a word, its first capital kept and the rest lowered.
-// When the run is followed by a lower-case letter, its last capital opens that next word and stays, so
-// JSONEncoder becomes JsonEncoder and IPv4 stays. A run followed by a lone s that ends the word is a plural
-// initialism, so IDs becomes Ids.
-func wordCased(name string) string {
-	runes := []rune(name)
-	start := 0
-	for start < len(runes) {
-		if !unicode.IsUpper(runes[start]) {
-			start++
-			continue
-		}
-		end := start
-		for end < len(runes) && unicode.IsUpper(runes[end]) {
-			end++
-		}
-		lowered := end
-		if end < len(runes) && unicode.IsLower(runes[end]) && !isPluralEnding(runes, end) {
-			lowered = end - 1
-		}
-		for index := start + 1; index < lowered; index++ {
-			runes[index] = unicode.ToLower(runes[index])
-		}
-		start = end
-	}
-	return string(runes)
-}
-
-func isPluralEnding(runes []rune, index int) bool {
-	return runes[index] == 's' && (index+1 == len(runes) || !unicode.IsLower(runes[index+1]))
 }
 
 // foreignInterfaces are the interfaces of every package in this package's import graph, and error, by method

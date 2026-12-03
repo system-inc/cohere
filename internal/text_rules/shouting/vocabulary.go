@@ -48,6 +48,19 @@ type twoLetterWordSet struct {
 // a vocabulary read wrongly would make the rules quietly judge differently than they appear to.
 var allowedUppercaseTokens, shoutedTwoLetterWords = mustLoadVocabulary(policy.ShoutingFile())
 
+// IsAllowedToken reports whether an allowed group of policy/Shouting.json names token, the list of words spelled in
+// capitals that every engine reads. cohere-go/consistency-no-uppercase-initialism splits a run of capitals into these,
+// so `HTTPAPI` reads as `HTTP` and `API`.
+func IsAllowedToken(token string) bool {
+	return allowedUppercaseTokens[token]
+}
+
+// IsShoutedTwoLetterWord reports whether shoutedTwoLetterWords names word, a short English word such as `IS` or `TO`
+// that is no initialism, so `JSONIs` ends in the word Is rather than a plural.
+func IsShoutedTwoLetterWord(word string) bool {
+	return shoutedTwoLetterWords[word]
+}
+
 // vocabularyWord is the shape every listed word has: what the token pattern can match, so a word the rules could
 // never see is refused instead of listed.
 var vocabularyWord = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)

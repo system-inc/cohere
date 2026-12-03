@@ -6,49 +6,13 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
+	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_uppercase_initialism"
 )
 
-// The cases are the rules circle's analyzer fixtures: what it flags and what it suggests, and what it leaves.
-func TestWordCased(test *testing.T) {
+// Screaming snake case and the blank identifier are left, as the analyzer leaves them; how a name is word-cased
+// is the analyzer's own WordCased, tested there.
+func TestScreamingSnakeCaseIsLeft(test *testing.T) {
 	test.Parallel()
-	cases := map[string]string{
-		"ID":                "Id",
-		"userID":            "userId",
-		"HTTPClient":        "HttpClient",
-		"JSONEncoder":       "JsonEncoder",
-		"HTTPServer":        "HttpServer",
-		"UserID":            "UserId",
-		"homeURLs":          "homeUrls",
-		"ParseURL":          "ParseUrl",
-		"requestID":         "requestId",
-		"responseURL":       "responseUrl",
-		"parseURLPath":      "parseUrlPath",
-		"SHA256Sum":         "Sha256Sum",
-		"nameID":            "nameId",
-		"URLsToFetch":       "UrlsToFetch",
-		"retryHTTP":         "retryHttp",
-		"KeyID":             "KeyId",
-		"serverAPI":         "serverApi",
-		"ServeJSON":         "ServeJson",
-		"userIDs":           "userIds",
-		"MD5":               "Md5",
-		"sessionTTL":        "sessionTtl",
-		"EnforceForTSTypes": "EnforceForTsTypes",
-		"TestParseURL":      "TestParseUrl",
-		"groupID":           "groupId",
-		// Left as they are.
-		"IPv4":   "IPv4",
-		"TKey":   "TKey",
-		"AValue": "AValue",
-		"Id":     "Id",
-		"id":     "id",
-		"X":      "X",
-	}
-	for name, want := range cases {
-		if got := wordCased(name); got != want {
-			test.Errorf("wordCased(%q) = %q, want %q", name, got, want)
-		}
-	}
 	for _, name := range []string{"MAX_RETRIES", "HTTP_STATUS_OK", "_"} {
 		if flagged(name) {
 			test.Errorf("%q flagged, want it left", name)
@@ -101,7 +65,8 @@ func TestNameOverridesAreNamesTheRuleLeaves(test *testing.T) {
 	test.Parallel()
 	for declaration, newName := range nameOverrides {
 		if flagged(newName) {
-			test.Errorf("%s: %s is itself flagged; the rule suggests %s", declaration, newName, wordCased(newName))
+			test.Errorf("%s: %s is itself flagged; the rule suggests %s", declaration, newName,
+				consistency_no_uppercase_initialism.WordCased(newName))
 		}
 	}
 }

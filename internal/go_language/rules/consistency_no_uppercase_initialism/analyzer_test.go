@@ -132,6 +132,56 @@ func TestAReExportIsJudgedWhereItsObjectIsDeclared(test *testing.T) {
 		"reexports", "reexported")
 }
 
+// WordCased is the one split the rule suggests and cohere's initialisms codemod writes, so each case is a name the
+// rule judges and the name both spell it. A run's last capital opens the word after it, a short word included (UrlTo,
+// IdOf); a short word's capital and s after a listed initialism are that word, not a plural (JsonIs), and a plural
+// wins where both readings fit (Apis, Uis, Piis); listed initialisms that spell a run whole split it (HttpApiKey),
+// and a run they don't spell whole stays one word (QzxapiKey, Md5, XmlhttpxKey).
+func TestWordCased(test *testing.T) {
+	test.Parallel()
+	cases := map[string]string{
+		"ID":                        "Id",
+		"userID":                    "userId",
+		"HTTPClient":                "HttpClient",
+		"JSONEncoder":               "JsonEncoder",
+		"JSONParser":                "JsonParser",
+		"homeURLs":                  "homeUrls",
+		"parseURLPath":              "parseUrlPath",
+		"SHA256Sum":                 "Sha256Sum",
+		"URLsToFetch":               "UrlsToFetch",
+		"retryHTTP":                 "retryHttp",
+		"userIDs":                   "userIds",
+		"MD5":                       "Md5",
+		"EnforceForTSTypes":         "EnforceForTsTypes",
+		"TestJSONIsMachineReadable": "TestJsonIsMachineReadable",
+		"JSONIs":                    "JsonIs",
+		"URLTo":                     "UrlTo",
+		"IDOf":                      "IdOf",
+		"serverAPIs":                "serverApis",
+		"userUIs":                   "userUis",
+		"userPIIs":                  "userPiis",
+		"JSONs":                     "Jsons",
+		"HTTPAPIKey":                "HttpApiKey",
+		"parseHTTPAPI":              "parseHttpApi",
+		"HTTPSAPI":                  "HttpsApi",
+		"XMLHTTPRequest":            "XmlHttpRequest",
+		"QZXAPIKey":                 "QzxapiKey",
+		"XMLHTTPXKey":               "XmlhttpxKey",
+		// Left as they are.
+		"IPv4":   "IPv4",
+		"TKey":   "TKey",
+		"AValue": "AValue",
+		"Id":     "Id",
+		"id":     "id",
+		"X":      "X",
+	}
+	for name, want := range cases {
+		if got := consistency_no_uppercase_initialism.WordCased(name); got != want {
+			test.Errorf("WordCased(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
 // errorsOnly hands analysistest.Run a reporter that isn't a testing.TB. Given a testing.TB, Run first proves the go
 // command works by building a throwaway program, and a runner of prebuilt test binaries refuses a test that builds.
 // Loading the fixtures needs only go list.
