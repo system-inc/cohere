@@ -276,8 +276,19 @@ func contractPair(
 	binaryScript string,
 ) (coherePath string, swiftBinaryPath string) {
 	test.Helper()
+	return writeContractPair(test, test.TempDir(), cohereVersion, binaryScript)
+}
 
-	directory := test.TempDir()
+// writeContractPair writes contractPair's stand-ins into directory, as cohere and cohere-swift, which is how a
+// staged Mac package's bin/ names them.
+func writeContractPair(
+	test *testing.T,
+	directory string,
+	cohereVersion string,
+	binaryScript string,
+) (coherePath string, swiftBinaryPath string) {
+	test.Helper()
+
 	coherePath = filepath.Join(directory, "cohere")
 	swiftBinaryPath = filepath.Join(directory, SwiftBinaryFileName)
 	writeExecutable(test, coherePath, 0o755)

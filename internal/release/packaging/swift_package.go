@@ -409,6 +409,86 @@ func judgeSwiftProvenance(
 	return nil
 }
 
+// requireStagedSwiftContract runs requireSwiftContract on target's pair as staged in its package directory, cohere
+// and cohere-swift in its bin/. It is the one path to the check, taken by buildPlatformPackage as it stages the
+// pair and by CheckSwiftContract after a build that deferred it, so both check the same two files.
+func requireStagedSwiftContract(directory string, target Target, version string, commit string) error {
+	return requireSwiftContract(
+		filepath.Join(directory, "bin", target.BinaryFileName()),
+		filepath.Join(directory, "bin", SwiftBinaryFileName),
+		version,
+		commit,
+	)
+}
+
+// CheckSwiftContract runs the contract check a build with DeferSwiftContract left out, on the pair of each of
+// options.Targets staged in options.OutputDirectory, for options.Version and the commit the module's `HEAD` names.
+//
+// It compiles nothing. The commit is read as buildPlatformPackage reads the one it stamps (readReleaseCommit), so
+// run in a checkout of the commit the release builds, it holds cohere-swift to the commit it was stamped with.
+//
+// Every target has to be named and has to ship cohere-swift, since a check of nothing would read as a check that
+// passed. Each named pair has to be staged, cohere and cohere-swift as regular files, and every one that is not is
+// refused by name before any binary runs.
+func CheckSwiftContract(options Options) error {
+	return checkSwiftContract(options, readReleaseCommit)
+}
+
+// releaseCommitReader is the full commit the checkout at moduleDirectory builds, which a release reads with git
+// (readReleaseCommit) and a test answers itself.
+type releaseCommitReader func(moduleDirectory string) (string, error)
+
+// checkSwiftContract is CheckSwiftContract with the commit read through readCommit.
+func checkSwiftContract(options Options, readCommit releaseCommitReader) error {
+	if requireReleaseVersionError := requireReleaseVersion(options.Version); requireReleaseVersionError != nil {
+		return requireReleaseVersionError
+	}
+	if options.PlatformsOnly || options.DeferSwiftContract {
+		// Either one would be a choice the check cannot honor, and a field accepted and ignored reads as honored.
+		return fmt.Errorf("a Swift contract check stages nothing and defers nothing, so it takes neither " +
+			"PlatformsOnly nor DeferSwiftContract")
+	}
+	if len(options.Targets) == 0 {
+		return fmt.Errorf("name the macOS platforms whose staged pairs to check, with --only")
+	}
+
+	problems := []string{}
+	for _, target := range options.Targets {
+		if !ShipsSwiftBinary(target.GoOperatingSystem) {
+			problems = append(problems, fmt.Sprintf("%s ships no %s, so it has no Swift contract to check",
+				target, SwiftBinaryFileName))
+			continue
+		}
+		directory := filepath.Join(options.OutputDirectory, target.DirectoryName())
+		for _, executable := range []string{target.BinaryFileName(), SwiftBinaryFileName} {
+			path := filepath.Join(directory, "bin", executable)
+			information, statError := os.Lstat(path)
+			if statError != nil || !information.Mode().IsRegular() {
+				problems = append(problems, fmt.Sprintf("%s has no staged executable at %s", target, path))
+			}
+		}
+	}
+	if len(problems) != 0 {
+		return fmt.Errorf("these are not pairs to check, so none was checked:\n  %s", strings.Join(problems, "\n  "))
+	}
+
+	commit, readCommitError := readCommit(options.ModuleDirectory)
+	if readCommitError != nil {
+		return readCommitError
+	}
+	for _, target := range options.Targets {
+		if requireStagedSwiftContractError := requireStagedSwiftContract(
+			filepath.Join(options.OutputDirectory, target.DirectoryName()),
+			target,
+			options.Version,
+			commit,
+		); requireStagedSwiftContractError != nil {
+			return fmt.Errorf("checking %s: %w", target, requireStagedSwiftContractError)
+		}
+	}
+	return nil
+}
+
 // readReleaseCommit is the full commit the release builds from, which cohere-swift is stamped with.
 func readReleaseCommit(moduleDirectory string) (string, error) {
 	output, outputError := exec.Command("git", "-C", moduleDirectory, "rev-parse", "HEAD").Output()
