@@ -17,6 +17,7 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // Every landing measures itself (#6wnsnq2), in Kirk's words "nothing gets committed to main without timing numbers".
@@ -79,10 +80,15 @@ const performanceGapBound = "30m"
 const performanceScratch = macBoxScratch + "/performance"
 
 // performanceReference is the older cohere every landing also times, deeafbf4, Kirk's bar row's second tree, laid once
-// on Shackler and kept; performanceReferenceTree is its name in the script's rows and in the record.
+// on Shackler and kept; performanceReferenceTree is its name in the script's rows and in the record; and
+// performanceReferenceTypeScript where its own .gitmodules holds its compiler. That is a fact of one fixed commit,
+// which no later commit moves, so it is named here rather than read: the integrate job's tests, whose repositories
+// can't hold deeafbf4, measure through the same arguments, and the script still refuses unless deeafbf4 holds a
+// gitlink there.
 const (
-	performanceReference     = "deeafbf43e5dfb39c7bacdcdc3f165b571b97276"
-	performanceReferenceTree = "deeafbf4"
+	performanceReference           = "deeafbf43e5dfb39c7bacdcdc3f165b571b97276"
+	performanceReferenceTree       = "deeafbf4"
+	performanceReferenceTypeScript = "TypeScript"
 )
 
 // performanceMarker opens every line the measurement's script prints for cohere-dev to read,
@@ -166,12 +172,14 @@ const performanceCpuSampleLine = `cpuSample() {
 
 // performanceScript is what Shackler runs, from the cohere-dev that runs it rather than from the tree it measures, so
 // no branch can change how it is measured. Its arguments are the commit, deeafbf4's commit, the counts of fills, cold
-// rounds, deeafbf4's rounds and warm rounds, and, from the integrate job alone, main's binary's sha256
+// rounds, deeafbf4's rounds and warm rounds, where the commit and deeafbf4 each hold TypeScript, read and checked in Go
+// (compilerPin), so the script reads no path of its own, and, from the integrate job alone, main's binary's sha256
 // (performanceArguments). It works only under performanceScratch:
 //
-//   - It waits for her mirror to hold the commit, as the gate's script does (macBoxMirrorReads).
+//   - It waits for her mirror to hold the commit (macBoxMirrorReads).
 //   - It lays the root at the commit and deeafbf4 once, each with its TypeScript at its pin, as #h38e6y7's kit lays
-//     them: clones sharing the mirrors' objects, kept across landings.
+//     them: clones sharing the mirrors' objects, kept across landings. A tree whose compiler was laid at another path
+//     is cloned afresh rather than moved, and each act at the compiler's place is held inside the tree (insideTree).
 //   - It checks the Go toolchain against its digest (sharedBoxToolchainCheck) and the module cache against go.sum, and
 //     builds the binary with them on a Go cache it keeps under the scratch across landings, so a build compiles only
 //     what changed. The module cache is, in an integrate job (integrateJobLine), the set the box laid for it when
@@ -188,7 +196,8 @@ const performanceCpuSampleLine = `cpuSample() {
 //
 // Each phase says its milliseconds, so what costs what can be read.
 const performanceScript = `set -euo pipefail
-commit="$1"; reference="$2"; fills="$3"; coldRounds="$4"; referenceRounds="$5"; warmRounds="$6"; mainBinary="${7:-}"
+commit="$1"; reference="$2"; fills="$3"; coldRounds="$4"; referenceRounds="$5"; warmRounds="$6"; typeScript="$7"
+referenceTypeScript="$8"; mainBinary="${9:-}"
 ` + integrateJobLine + `
 ` + macBoxMirrorLine + `
 base=` + performanceScratch + `
@@ -203,33 +212,57 @@ phase() { phaseEnded=$(now); say "phase $1 $((phaseEnded - phaseStarted))"; phas
 ` + macBoxMirrorReads + `export GIT_CONFIG_GLOBAL="$safe"
 held cohere.git "$commit" || refuse "` + macBoxMirrorLacks + `$commit"
 phase mirror
-# lay checks the tree $1 out at the commit $2, with its TypeScript at the pin it records, each a clone sharing its
-# mirror's objects. A clone is kept across landings, so a lay moves only what changed, and is cleaned of what the last
-# landing's runs left in it.
+# insideTree succeeds only when the path $2 beneath the tree $1 is no symbolic link and its parent, resolved physically,
+# is $1 or beneath it, so no link a commit lays takes a removal, a clone or a checkout out of the tree.
+insideTree() {
+  local root parent
+  root=$(cd -P "$1" && pwd -P) || return 1
+  [ ! -L "$1/$2" ] || return 1
+  parent=$(cd -P "$(dirname "$1/$2")" 2>/dev/null && pwd -P) || return 1
+  case "$parent/" in ("$root"/*) return 0 ;; esac
+  return 1
+}
+# lay checks the tree $1 out at the commit $2, with its TypeScript at the pin it records at $3, the path Go read from
+# the commit's .gitmodules, each a clone sharing its mirror's objects. A clone is kept across landings, so a lay moves
+# only what changed, and is cleaned of what the last landing's runs left in it. Its mark, beside it under $base, names
+# the path its compiler was laid at, and a tree whose mark names another path, or none, is removed whole by its own
+# fixed path and cloned afresh, so nothing is ever moved from a path a later commit may have made a link of. Each act
+# at the compiler's place is held to insideTree first. It runs as the condition of a refusal, where set -e is off, so
+# every command says its own failure.
 lay() {
-  where="$base/$1"
+  where="$base/$1"; mark="$base/$1.typescript"
+  if [ "$(cat "$mark" 2>/dev/null || true)" != "$3" ]; then
+    rm -f "$mark" || return 1
+    rm -rf "${where:?}" || return 1
+  fi
   if [ ! -e "$where/.git" ]; then
-    rm -rf "$where"
+    rm -rf "${where:?}" || return 1
     git clone -q --shared --no-checkout "$mirrors/cohere.git" "$where" || return 1
   fi
   git -C "$where" cat-file -e "$2^{commit}" 2>/dev/null || git -C "$where" fetch -q origin "$2" || return 1
   git -C "$where" checkout -q --detach --force "$2" || return 1
-  git -C "$where" clean -q -f -d -x -e TypeScript || return 1
-  pin=$(git -C "$where" rev-parse "$2:TypeScript") || return 1
+  entry=$(git -C "$where" ls-tree "$2" -- "$3") || return 1
+  case "$entry" in ("160000 commit "*) ;; (*) refuse "$2 holds no gitlink at $3" ;; esac
+  pin=$(git -C "$where" rev-parse "$2:$3") || return 1
+  compiler="$where/$3"
+  insideTree "$where" "$3" || refuse "$2's TypeScript at $3 resolves outside $where"
+  git -C "$where" clean -q -f -d -x -e "/$3" || return 1
   held TypeScript.git "$pin" || refuse "this box's TypeScript mirror doesn't hold $pin"
-  if [ ! -e "$where/TypeScript/.git" ]; then
-    rm -rf "$where/TypeScript"
-    git clone -q --shared --no-checkout "$mirrors/TypeScript.git" "$where/TypeScript" || return 1
+  if [ ! -e "$compiler/.git" ]; then
+    insideTree "$where" "$3" || refuse "$2's TypeScript at $3 resolves outside $where"
+    rm -rf "$compiler" || return 1
+    git clone -q --shared --no-checkout "$mirrors/TypeScript.git" "$compiler" || return 1
   fi
-  git -C "$where/TypeScript" cat-file -e "$pin^{commit}" 2>/dev/null ||
-    git -C "$where/TypeScript" fetch -q origin "$pin" || return 1
-  git -C "$where/TypeScript" checkout -q --detach --force "$pin"
+  insideTree "$where" "$3" || refuse "$2's TypeScript at $3 resolves outside $where"
+  git -C "$compiler" cat-file -e "$pin^{commit}" 2>/dev/null || git -C "$compiler" fetch -q origin "$pin" || return 1
+  git -C "$compiler" checkout -q --detach --force "$pin" || return 1
+  echo "$3" > "$mark" || return 1
 }
-lay root "$commit" || refuse "the root didn't lay at $commit"
+lay root "$commit" "$typeScript" || refuse "the root didn't lay at $commit"
 # deeafbf4 is laid once and kept: its mark names the commit it was laid at, and is written only once the lay is whole.
 if [ "$(cat deeafbf4.laid 2>/dev/null || true)" != "$reference" ]; then
   held cohere.git "$reference" || refuse "` + macBoxMirrorLacks + `$reference"
-  lay deeafbf4 "$reference" || refuse "deeafbf4 didn't lay at $reference"
+  lay deeafbf4 "$reference" "$referenceTypeScript" || refuse "deeafbf4 didn't lay at $reference"
   echo "$reference" > deeafbf4.laid
 fi
 rm -f "$safe"; trap - EXIT; unset GIT_CONFIG_GLOBAL
@@ -861,13 +894,23 @@ func measure(arguments []string) int {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", commitError)
 		return 2
 	}
+	// Read and checked here, as the integrate job's lay checks it, since this road runs no preflight: the script lays
+	// the compiler at this path and reads none of its own.
+	typeScript, pathError := typescript_submodule.PathAt(worktree, commit)
+	if pathError == nil {
+		_, pathError = compilerPin(worktree, commit, typeScript)
+	}
+	if pathError != nil {
+		fmt.Fprintf(streams.Errors, "cohere-dev: where %s holds TypeScript: %v\n", shortCommit(commit), pathError)
+		return 2
+	}
 	wait, waitError := waitSetting(performanceWaitVariable, os.Getenv(performanceWaitVariable), performanceWaitDefault)
 	if waitError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: %v\n", waitError)
 		return 2
 	}
 	started := time.Now()
-	output, unavailable, runError := measureOnShackler(worktree, commit, wait)
+	output, unavailable, runError := measureOnShackler(worktree, commit, typeScript, wait)
 	if unavailable != "" {
 		fmt.Fprintf(streams.Errors, "cohere-dev: no measurement from %s: %s\n", performanceBox, unavailable)
 		return 1
@@ -908,14 +951,15 @@ func waitSetting(variable string, setting string, fallback time.Duration) (time.
 	return wait, nil
 }
 
-// measureOnShackler puts commit in Loom's feed and runs performanceScript on Shackler in her gap, waiting in line while
+// measureOnShackler puts commit in Loom's feed and runs performanceScript on Shackler in her gap, its compiler laid at
+// typeScript, waiting in line while
 // another holds her, and returns everything the gap printed and how it ended. It returns why she never measured it
 // instead, which refuses the landing: the feed didn't take it, or she stayed held through wait.
 //
 // A Mac's gap waits on another org's claim for as long as a claim may stand rather than refusing, so her claim is read
 // first, `gap --box Shackler`, which exits 0 only while she is free and otherwise says whose claim holds her and since
 // when. A claim taken between that read and the gap is waited on too, once gap says she stayed held.
-func measureOnShackler(worktree string, commit string, wait time.Duration) ([]byte, string, error) {
+func measureOnShackler(worktree string, commit string, typeScript string, wait time.Duration) ([]byte, string, error) {
 	pushed, pushError := loomCombined(worktree, "loom", "push", "--feed", commit, "--repository", "cohere")
 	if pushError != nil {
 		return nil, fmt.Sprintf("Loom's feed didn't take %s (%s)", shortCommit(commit),
@@ -923,7 +967,7 @@ func measureOnShackler(worktree string, commit string, wait time.Duration) ([]by
 	}
 	// Encoded, so nothing in the script is read by a shell before the box's bash: gap's command is one argument to ssh.
 	remote := "echo " + base64.StdEncoding.EncodeToString([]byte(performanceScript)) + " | base64 -d | bash -s -- " +
-		strings.Join(performanceArguments(commit, ""), " ")
+		strings.Join(performanceArguments(commit, typeScript, ""), " ")
 	started := time.Now()
 	// asked is how many times her claim has been read. A measurement always reads it twice before it refuses, so a
 	// wait shorter than one read still reads it again.
@@ -958,12 +1002,14 @@ func measureOnShackler(worktree string, commit string, wait time.Duration) ([]by
 }
 
 // performanceArguments are performanceScript's arguments for a measurement of commit: deeafbf4's commit, the counts of
-// fills and of each row's rounds, and mainBinary, main's binary's sha256, when it is one: the integrate job hands it,
-// so a binary that is main's is never timed again, and `cohere-dev measure` never does.
-func performanceArguments(commit string, mainBinary string) []string {
+// fills and of each row's rounds, where commit holds TypeScript, typeScript, and deeafbf4 its own, and mainBinary,
+// main's binary's sha256, when it is one: the integrate job hands it, so a binary that is main's is never timed again,
+// and `cohere-dev measure` never does. Every path is one a shell reads back as one word: typescript_submodule holds
+// it to letters, digits, dots, underscores and dashes.
+func performanceArguments(commit string, typeScript string, mainBinary string) []string {
 	arguments := []string{commit, performanceReference, strconv.Itoa(performanceFills),
 		strconv.Itoa(performanceColdRounds), strconv.Itoa(performanceReferenceRounds),
-		strconv.Itoa(performanceWarmRounds)}
+		strconv.Itoa(performanceWarmRounds), typeScript, performanceReferenceTypeScript}
 	if mainBinary != "" {
 		arguments = append(arguments, mainBinary)
 	}

@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // BuildFlags are the flags every released binary is built with.
@@ -876,33 +878,49 @@ type compilerPin struct {
 // change files in the checkout without moving its `HEAD`, so a tree comparison would refuse every
 // patched release, which is every correct one.
 func readCompilerPin(moduleDirectory string) (compilerPin, error) {
-	recorded, pinnedCompilerCommitError := PinnedCompilerCommit(moduleDirectory, "HEAD")
+	// Where `HEAD` holds the compiler, from its own `.gitmodules`, so the gitlink and the checkout are read at the
+	// path the commit being released names.
+	path, pathAtError := typescript_submodule.PathAt(moduleDirectory, "HEAD")
+	if pathAtError != nil {
+		return compilerPin{}, fmt.Errorf("reading where HEAD holds the compiler: %w", pathAtError)
+	}
+	recorded, pinnedCompilerCommitError := pinnedCompilerCommitAt(moduleDirectory, "HEAD", path)
 	if pinnedCompilerCommitError != nil {
 		return compilerPin{}, pinnedCompilerCommitError
 	}
 
-	checkedOut, checkedOutCompilerCommitError := checkedOutCompilerCommit(moduleDirectory)
+	checkedOut, checkedOutCompilerCommitError := checkedOutCompilerCommit(moduleDirectory, path)
 	if checkedOutCompilerCommitError != nil {
 		return compilerPin{}, checkedOutCompilerCommitError
 	}
 
 	if checkedOut != recorded {
 		return compilerPin{}, fmt.Errorf(
-			"the compiler at TypeScript is checked out at %s, and the commit being released pins %s.\nA release built this way ships a compiler no cohere commit names. Commit the new pin, or run `git submodule update TypeScript` to return to the recorded one",
-			checkedOut, recorded,
+			"the compiler at %s is checked out at %s, and the commit being released pins %s.\nA release built this way ships a compiler no cohere commit names. Commit the new pin, or run `git submodule update %s` to return to the recorded one",
+			path, checkedOut, recorded, path,
 		)
 	}
 
 	return compilerPin{Commit: recorded, Upstream: readCompilerUpstream(moduleDirectory)}, nil
 }
 
-// PinnedCompilerCommit reads the vendored compiler's commit from a commit's tree. Exported because the
-// launcher builds from a commit too, and two readers of one gitlink would drift.
+// PinnedCompilerCommit reads the vendored compiler's commit from a commit's tree, at the path that commit's own
+// `.gitmodules` holds it (typescript_submodule.PathAt). Exported because the launcher builds from a commit too, and
+// two readers of one gitlink would drift.
 //
 // The gitlink recorded in the commit is the pin. The submodule's own `HEAD` is what the working tree
 // has checked out, and it differs exactly when someone has moved it without committing.
 func PinnedCompilerCommit(moduleDirectory string, commit string) (string, error) {
-	command := exec.Command("git", "-C", moduleDirectory, "ls-tree", commit, "TypeScript")
+	path, pathAtError := typescript_submodule.PathAt(moduleDirectory, commit)
+	if pathAtError != nil {
+		return "", fmt.Errorf("reading where %s holds the compiler: %w", ShortCommit(commit), pathAtError)
+	}
+	return pinnedCompilerCommitAt(moduleDirectory, commit, path)
+}
+
+// pinnedCompilerCommitAt reads the gitlink commit's tree records at path, the compiler's.
+func pinnedCompilerCommitAt(moduleDirectory string, commit string, path string) (string, error) {
+	command := exec.Command("git", "-C", moduleDirectory, "ls-tree", commit, path)
 	var standardError bytes.Buffer
 	command.Stderr = &standardError
 	output, outputError := command.Output()
@@ -914,30 +932,32 @@ func PinnedCompilerCommit(moduleDirectory string, commit string) (string, error)
 			strings.TrimSpace(standardError.String()),
 		)
 	}
-	// "160000 commit <sha>\tTypeScript" for a submodule. Anything else means the commit does not pin
+	// "160000 commit <sha>\t<path>" for a submodule. Anything else means the commit does not pin
 	// a compiler at all, and building would pick one up from somewhere unnamed.
 	fields := strings.Fields(string(output))
 	if len(fields) < 3 || fields[0] != "160000" || fields[1] != "commit" {
 		return "", fmt.Errorf(
-			"commit %s does not pin the vendored compiler as a submodule at TypeScript (ls-tree printed %q)",
+			"commit %s does not pin the vendored compiler as a submodule at %s (ls-tree printed %q)",
 			ShortCommit(commit),
+			path,
 			strings.TrimSpace(string(output)),
 		)
 	}
 	return fields[2], nil
 }
 
-// checkedOutCompilerCommit reads the commit the compiler's checkout is at.
+// checkedOutCompilerCommit reads the commit the compiler's checkout at path is at.
 //
 // The checkout has to be a repository of its own first. A submodule that was never initialized is an
 // empty directory, and `git -C` from an empty directory walks up and answers with cohere's own `HEAD`,
 // which would be reported as a moved compiler naming a commit that is not a compiler at all.
-func checkedOutCompilerCommit(moduleDirectory string) (string, error) {
-	submoduleDirectory := filepath.Join(moduleDirectory, "TypeScript")
+func checkedOutCompilerCommit(moduleDirectory string, path string) (string, error) {
+	submoduleDirectory := filepath.Join(moduleDirectory, filepath.FromSlash(path))
 
 	notCheckedOut := fmt.Errorf(
-		"the compiler at %s is not checked out. Run `git submodule update --init TypeScript`",
+		"the compiler at %s is not checked out. Run `git submodule update --init %s`",
 		submoduleDirectory,
+		path,
 	)
 	output, readError := exec.Command("git", "-C", submoduleDirectory, "rev-parse", "--show-toplevel").Output()
 	if readError != nil {
@@ -989,37 +1009,14 @@ func readCompilerUpstream(moduleDirectory string) string {
 // a `.gitmodules`, or "unknown" when it does not say. Exported because the launcher reads the same file
 // from a snapshot, and two parsers of one file would drift.
 //
-// Sections are `[submodule "<name>"]`, each with `path` and `url`. The one whose path is the compiler's
-// directory is the compiler, whatever it is named.
+// The compiler's entry is the one typescript_submodule.In finds, by its url, whatever it is named and
+// wherever its path is, so a commit that moved the compiler still names its repository.
 func CompilerUpstreamFromGitmodules(contents string) string {
-	path, url := "", ""
-	found := ""
-	flush := func() {
-		if path == "TypeScript" && url != "" {
-			found = url
-		}
-		path, url = "", ""
+	submodule, inError := typescript_submodule.In(contents)
+	if inError != nil {
+		return "unknown"
 	}
-	for line := range strings.SplitSeq(contents, "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "[") {
-			flush()
-			continue
-		}
-		key, value, isSetting := strings.Cut(line, "=")
-		if !isSetting {
-			continue
-		}
-		value = strings.Trim(strings.TrimSpace(value), `"`)
-		switch strings.TrimSpace(key) {
-		case "path":
-			path = strings.TrimSuffix(value, "/")
-		case "url":
-			url = value
-		}
-	}
-	flush()
-	return NormalizeUpstream(found)
+	return NormalizeUpstream(submodule.Url)
 }
 
 // NormalizeUpstream reduces a git remote url to "owner/name". Exported because the launcher names the

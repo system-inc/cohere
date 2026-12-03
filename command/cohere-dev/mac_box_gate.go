@@ -3,8 +3,8 @@ package main
 // macBoxScript is what the integrate job runs on Shackler to test a merge (integrate_job_run.go). It was the script a
 // gate box ran when a landing's tests went to a house Mac through Loom's gap (#rr818c8): the commit went into Loom's
 // feed, Operations' bridge carried it to each house Mac's root-owned /opt/loom-mirrors/cohere.git, and the box fetched
-// it from there. The integrate job lays its tree itself (macBoxLaidTreeLine), and the house mirrors are what
-// `cohere-dev measure` reads on Shackler (performance.go).
+// it from there. The integrate job lays its tree itself (macBoxLaidTreeLine), and the script now tests only a tree the
+// integrate job laid; the house mirrors are what `cohere-dev measure` reads on Shackler (performance.go).
 
 // The Mac's mirrors, which Operations' bridge fills; the words a box refuses with when hers lacks the commit; the one
 // directory the box's script works in, under loom's home; and the configuration file it names the mirrors safe in.
@@ -15,9 +15,9 @@ const (
 	macBoxSafeSettings = "safe-directory.gitconfig"
 )
 
-// macBoxMirrorLine is macBoxScript's line naming the mirrors, how many times it asks whether one holds a commit and
-// how many seconds apart: the bridge can lag the feed, so a mirror that lacks it is asked 10 times, 20 seconds apart,
-// for 3 minutes, before the box refuses. A test replaces the line to point the script at mirrors of its own.
+// macBoxMirrorLine is performanceScript's line naming the mirrors, how many times it asks whether one holds a commit
+// and how many seconds apart: the bridge can lag the feed, so a mirror that lacks it is asked 10 times, 20 seconds
+// apart, for 3 minutes, before the box refuses. A test replaces the line to point the script at mirrors of its own.
 const macBoxMirrorLine = "mirrors=" + macBoxMirrors + "; tries=10; pause=20"
 
 // macBoxIntegrateCacheLine is macBoxScript's line setting integrateCache, sharedBoxGate's kept Go cache
@@ -92,8 +92,8 @@ fi
 
 // macBoxMirrorReads is how a Mac's script reads her mirrors, given base, mirrors, tries, pause and refuse before it: it
 // writes the configuration file naming both mirrors safe, removed when the script ends unless it is removed sooner, and
-// defines held, which waits for a mirror to hold a commit. The tests' script (macBoxScript) and the measurement on
-// Shackler (performance.go) read them the same way.
+// defines held, which waits for a mirror to hold a commit. The measurement on Shackler (performance.go) reads them
+// so.
 //
 // The mirrors are root's, and git refuses another owner's repository as dubious unless safe.directory names it. Git
 // 2.43 reads that setting for a fetch's source only from global or system configuration, since `-c safe.directory`
@@ -120,21 +120,19 @@ held() {
 }
 `
 
-// macBoxScript is what a gate box runs, from the cohere-dev that runs it rather than from the tree it tests, so no
-// branch can change what tests it. Its arguments are the commit, its TypeScript pin, racePatterns' tokens
-// comma-separated, each `./<directory>` or `./<directory>@<run>`, and the module's test patterns. It works only under
-// macBoxScratch, in a bare repository and one tree that last across landings, so the tree's path stays one path. It
-// waits for the box's mirror to hold the commit, refusing once it has waited 3 minutes, fetches the commit and the pin,
-// checks them out, and runs sharedBoxGate against the Mac's pinned toolchain and node. It reads the mirrors through
-// macBoxMirrorReads, and removes the configuration file naming them safe before any test runs. On a gate box it keeps
-// no Go cache (macBoxIntegrateCacheLine) and is no integrate job (integrateJobLine); the integrate job runs it on
-// Shackler with its mirrors, its cache when one is kept, its own setting, its forecast's way for the test parts
-// (macBoxBesideLine), and the tree it laid (macBoxLaidTreeLine), which the script tests where it lies once its `HEAD`
-// is the commit and its TypeScript the pin, fetching and checking out nothing. The integrate job's build step runs it
-// too, in its build mode (macBoxBuildOnlyLine), handed what the tests are.
+// macBoxScript is what the integrate job runs to test a merge, from the cohere-dev that runs it rather than from the
+// tree it tests, so no branch can change what tests it. Its arguments are the commit, its TypeScript pin, racePatterns'
+// tokens comma-separated, each `./<directory>` or `./<directory>@<run>`, where the commit holds TypeScript, read and
+// checked by the integrate job's lay (gateArguments), and the module's test patterns. It tests the tree the integrate
+// job laid (macBoxLaidTreeLine) where it lies, once its `HEAD` is the commit and its TypeScript the pin, fetching and
+// checking out nothing, and refuses without one: it once laid a tree of its own on a gate box, and nothing runs it so
+// now, so that lay, which acted at a path the commit names, is gone rather than kept unread. It runs sharedBoxGate
+// against the Mac's pinned toolchain and node, with the integrate job's cache when one is kept
+// (macBoxIntegrateCacheLine), its own setting (integrateJobLine) and its forecast's way for the test parts
+// (macBoxBesideLine). The integrate job's build step runs it too, in its build mode (macBoxBuildOnlyLine), handed what
+// the tests are.
 const macBoxScript = `set -euo pipefail
-commit="$1"; pin="$2"; races="$3"; shift 3
-` + macBoxMirrorLine + `
+commit="$1"; pin="$2"; races="$3"; typeScript="$4"; shift 4
 ` + macBoxIntegrateCacheLine + `
 ` + integrateJobLine + `
 ` + macBoxLaidTreeLine + `
@@ -145,37 +143,17 @@ commit="$1"; pin="$2"; races="$3"; shift 3
 base=` + macBoxScratch + `
 mkdir -p "$base"; cd "$base"
 refuse() { echo "` + sharedBoxRefusedMarker + `$*"; exit 1; }
-if [ -n "$laidTree" ]; then
-  # The tree the integrate job laid and stamped by content (macBoxLaidTreeLine), tested where it lies, never checked out
-  # again: a checkout gives every file it writes the moment it wrote it, and go test's cache keys on those times.
-  laidAt=$(git -C "$laidTree" rev-parse HEAD) || refuse "the laid tree $laidTree has no commit checked out"
-  [ "$laidAt" = "$commit" ] || refuse "the laid tree $laidTree holds $laidAt, not $commit"
-  if [ -n "$pin" ]; then
-    pinnedAt=$(git -C "$laidTree/TypeScript" rev-parse HEAD) ||
-      refuse "the laid tree's TypeScript at $laidTree/TypeScript has no commit checked out"
-    [ "$pinnedAt" = "$pin" ] || refuse "the laid tree's TypeScript holds $pinnedAt, not $pin"
-  fi
-  testTree="$laidTree"
-else
-` + macBoxMirrorReads + `held cohere.git "$commit" || refuse "` + macBoxMirrorLacks + `$commit"
-[ -d cohere.git ] || git init -q --bare cohere.git
-GIT_CONFIG_GLOBAL="$safe" git -C cohere.git fetch -q "$mirrors/cohere.git" "$commit"
-[ -e tree/.git ] || git -C cohere.git worktree add -q --detach "$base/tree" "$commit"
-git -C tree checkout -q --detach --force "$commit"
-git -C tree clean -q -f -d -x -e TypeScript
+# The tree the integrate job laid and stamped by content (macBoxLaidTreeLine), tested where it lies, never checked out
+# again: a checkout gives every file it writes the moment it wrote it, and go test's cache keys on those times.
+[ -n "$laidTree" ] || refuse "no laid tree to test: the integrate job lays the tree this script tests"
+laidAt=$(git -C "$laidTree" rev-parse HEAD) || refuse "the laid tree $laidTree has no commit checked out"
+[ "$laidAt" = "$commit" ] || refuse "the laid tree $laidTree holds $laidAt, not $commit"
 if [ -n "$pin" ]; then
-  held TypeScript.git "$pin" || refuse "this box's TypeScript mirror doesn't hold $pin"
-  [ -d TypeScript.git ] || git init -q --bare TypeScript.git
-  GIT_CONFIG_GLOBAL="$safe" git -C TypeScript.git fetch -q "$mirrors/TypeScript.git" "$pin"
-  if [ ! -e tree/TypeScript/.git ]; then
-    rmdir tree/TypeScript 2>/dev/null || true
-    git -C TypeScript.git worktree add -q --detach "$base/tree/TypeScript" "$pin"
-  fi
-  git -C tree/TypeScript checkout -q --detach --force "$pin"
+  pinnedAt=$(git -C "$laidTree/$typeScript" rev-parse HEAD) ||
+    refuse "the laid tree's TypeScript at $laidTree/$typeScript has no commit checked out"
+  [ "$pinnedAt" = "$pin" ] || refuse "the laid tree's TypeScript holds $pinnedAt, not $pin"
 fi
-rm -f "$safe"; trap - EXIT
-testTree="$base/tree"
-fi
+testTree="$laidTree"
 # The tests' temporary directory, made anew under the account's TMPDIR, or one path every integrate job, and never
 # under a fixed /tmp, which an integrate job in Shackler's sandbox may not write (J-7dhfcty).
 ` + macBoxTemporaryBlock + `trap 'chmod -R u+w "$gatetemp" 2>/dev/null; rm -rf "$gatetemp"' EXIT

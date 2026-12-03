@@ -81,7 +81,8 @@ func sharedModuleWithCompiler(test *testing.T) compilerFixture {
 	compilerTemplate.once.Do(func() {
 		compilerTemplate.root, compilerTemplate.buildError = os.MkdirTemp("", "cohere-compiler-pin-")
 		if compilerTemplate.buildError == nil {
-			compilerTemplate.fixture, compilerTemplate.buildError = buildModuleWithCompiler(compilerTemplate.root)
+			compilerTemplate.fixture, compilerTemplate.buildError = buildModuleWithCompiler(compilerTemplate.root,
+				"TypeScript")
 		}
 	})
 	if compilerTemplate.buildError != nil {
@@ -104,10 +105,10 @@ func moduleWithCompiler(test *testing.T) compilerFixture {
 	return compilerFixture{Module: module, Recorded: template.Recorded, Later: template.Later}
 }
 
-// buildModuleWithCompiler builds, under root, a module pinning a two-commit compiler at its first commit,
-// and a committed `.gitmodules` naming the fork. The checkout's own origin is whatever it was cloned from,
-// a local path, so nothing that reads the remote can produce the fork's name by accident.
-func buildModuleWithCompiler(root string) (compilerFixture, error) {
+// buildModuleWithCompiler builds, under root, a module pinning a two-commit compiler at its first commit at
+// path, and a committed `.gitmodules` naming the fork there. The checkout's own origin is whatever it was
+// cloned from, a local path, so nothing that reads the remote can produce the fork's name by accident.
+func buildModuleWithCompiler(root string, path string) (compilerFixture, error) {
 	// The first failure stops every step after it, and is what the builder returns.
 	var failed error
 	git := func(directory string, arguments ...string) string {
@@ -153,12 +154,13 @@ func buildModuleWithCompiler(root string) (compilerFixture, error) {
 
 	git(module, "init", "--quiet")
 	quiet(module)
-	git(module, "clone", "--quiet", compiler, "TypeScript")
-	quiet(filepath.Join(module, "TypeScript"))
-	git(filepath.Join(module, "TypeScript"), "checkout", "--quiet", recorded)
+	git(module, "clone", "--quiet", compiler, path)
+	quiet(filepath.Join(module, filepath.FromSlash(path)))
+	git(filepath.Join(module, filepath.FromSlash(path)), "checkout", "--quiet", recorded)
 	write(filepath.Join(module, ".gitmodules"),
-		"[submodule \"TypeScript\"]\n\tpath = TypeScript\n\turl = https://github.com/system-inc/TypeScript.git\n\tbranch = adamic\n")
-	git(module, "-c", "advice.addEmbeddedRepo=false", "add", ".gitmodules", "TypeScript")
+		"[submodule \"TypeScript\"]\n\tpath = "+path+
+			"\n\turl = https://github.com/system-inc/TypeScript.git\n\tbranch = adamic\n")
+	git(module, "-c", "advice.addEmbeddedRepo=false", "add", ".gitmodules", path)
 	git(module, "commit", "--quiet", "-m", "pin the compiler")
 
 	return compilerFixture{Module: module, Recorded: recorded, Later: later}, failed
@@ -177,6 +179,37 @@ func TestCompilerPinIsTheCommitsGitlink(test *testing.T) {
 	}
 	if pin.Commit != fixture.Recorded {
 		test.Fatalf("the pin is %s, and the commit records %s", pin.Commit, fixture.Recorded)
+	}
+}
+
+// TestCompilerPinIsReadWhereTheCommitHoldsIt is the layout the compiler's move under libraries/typescript
+// makes: the commit's own `.gitmodules` names the path, so the gitlink, the checkout and the upstream are
+// read there, a checkout moved there is refused naming it, and a release of a commit that moved the
+// compiler doesn't look for it at TypeScript.
+func TestCompilerPinIsReadWhereTheCommitHoldsIt(test *testing.T) {
+	test.Parallel()
+
+	fixture, buildError := buildModuleWithCompiler(test.TempDir(), "libraries/typescript")
+	if buildError != nil {
+		test.Fatalf("building the compiler fixture: %v", buildError)
+	}
+	pin, readCompilerPinError := readCompilerPin(fixture.Module)
+	if readCompilerPinError != nil {
+		test.Fatalf("a compiler checked out at its pin at libraries/typescript was refused: %v", readCompilerPinError)
+	}
+	if pin.Commit != fixture.Recorded || pin.Upstream != "system-inc/TypeScript" {
+		test.Fatalf("the pin is %+v, and the commit records %s from system-inc/TypeScript", pin, fixture.Recorded)
+	}
+	if pinned, pinnedError := PinnedCompilerCommit(fixture.Module, "HEAD"); pinnedError != nil ||
+		pinned != fixture.Recorded {
+		test.Fatalf("the launcher's read of the pin is %q, %v; the commit records %s", pinned, pinnedError,
+			fixture.Recorded)
+	}
+
+	gitIn(test, filepath.Join(fixture.Module, "libraries", "typescript"), "checkout", "--quiet", fixture.Later)
+	_, readCompilerPinError = readCompilerPin(fixture.Module)
+	if readCompilerPinError == nil || !strings.Contains(readCompilerPinError.Error(), "libraries/typescript") {
+		test.Fatalf("a compiler moved without a commit at libraries/typescript was refused as %v", readCompilerPinError)
 	}
 }
 

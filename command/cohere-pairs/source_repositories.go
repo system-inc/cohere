@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // sourceRepositories are the four repositories a pair reads, by path: as the command line and the checkout name them
@@ -70,17 +72,21 @@ func resolveSources(asked commandLine, checkout string) (sourceRepositories, err
 	return resolved, nil
 }
 
-// typeScriptSubmoduleRepository is the git directory of a checkout's TypeScript submodule. An uninitialized
-// submodule is an empty directory, from which git walks up and answers for cohere itself, so the submodule's own top
-// level is checked first.
+// typeScriptSubmoduleRepository is the git directory of a checkout's TypeScript submodule, where the checkout's own
+// `.gitmodules` file holds it. An uninitialized submodule is an empty directory, from which git walks up and answers
+// for cohere itself, so the submodule's own top level is checked first.
 func typeScriptSubmoduleRepository(checkout string) (string, error) {
 	if checkout == "" {
 		return "", errors.New("the command runs in no git checkout whose TypeScript submodule could be read")
 	}
-	submodule := filepath.Join(checkout, "TypeScript")
+	path, pathError := typescript_submodule.InDirectory(checkout)
+	if pathError != nil {
+		return "", pathError
+	}
+	submodule := filepath.Join(checkout, filepath.FromSlash(path))
 	topLevel, topLevelError := gitOutput(submodule, "rev-parse", "--show-toplevel")
 	if topLevelError != nil || !sameDirectory(topLevel, submodule) {
-		return "", fmt.Errorf("%s is not checked out. Run `git submodule update --init TypeScript`", submodule)
+		return "", fmt.Errorf("%s is not checked out. Run `git submodule update --init %s`", submodule, path)
 	}
 	gitDirectory, gitDirectoryError := gitOutput(submodule, "rev-parse", "--git-dir")
 	if gitDirectoryError != nil {

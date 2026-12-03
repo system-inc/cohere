@@ -168,7 +168,7 @@ func TestTheTestsCompileNothingTheBuildCompiled(test *testing.T) {
 	home, temporary, modules := test.TempDir(), test.TempDir(), test.TempDir()
 	run := func(script string) string {
 		test.Helper()
-		bash := exec.Command("bash", "-s", "--", commit, "", "./alpha", "example.com/fixture/alpha",
+		bash := exec.Command("bash", "-s", "--", commit, "", "./alpha", "TypeScript", "example.com/fixture/alpha",
 			"example.com/fixture/command/tool")
 		bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(script)
 		// Clipped, so each run appends into an array of its own. The cache named here is never the script's, which

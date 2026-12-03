@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // A binary built from the working tree says whether that tree had uncommitted changes: cohere-swift
@@ -57,19 +58,26 @@ func workingTreeModified(paths Paths, repository string, pathspecs ...string) bo
 // `vcs.revision` and `vcs.modified` stamped before the build turned VCS stamping off, which it did so the
 // binary reports what its name holds (ResolveWorkingTree). The three questions run at once: measured on
 // 2026-11-12, cohere's tree took 116 ms and the compiler's 165 ms, so asking in turn would cost their sum.
+// The compiler is where the checkout's own `.gitmodules` file holds it, and a file that can't say reads as
+// modified, as a git that cannot answer does.
 func developmentTreeState(paths Paths, compilerCommit string) (string, bool) {
 	commit, readHeadError := readHead(paths.ModuleDirectory)
 	if readHeadError != nil {
 		commit = ""
+	}
+	compilerPath, compilerPathError := typescript_submodule.InDirectory(paths.ModuleDirectory)
+	if compilerPathError != nil {
+		return commit, true
 	}
 
 	treeModified := make(chan bool, 1)
 	go func() { treeModified <- workingTreeModified(paths, paths.ModuleDirectory) }()
 	compilerChanged := make(chan bool, 1)
 	go func() {
-		compilerChanged <- workingTreeModified(paths, filepath.Join(paths.ModuleDirectory, "TypeScript"))
+		compilerChanged <- workingTreeModified(paths, filepath.Join(paths.ModuleDirectory,
+			filepath.FromSlash(compilerPath)))
 	}()
-	pinned, gitOutputError := askGit(paths, paths.ModuleDirectory, "rev-parse", "HEAD:TypeScript")
+	pinned, gitOutputError := askGit(paths, paths.ModuleDirectory, "rev-parse", "HEAD:"+compilerPath)
 	compilerMoved := gitOutputError != nil || strings.TrimSpace(pinned) != compilerCommit
 
 	treeIsModified, compilerIsModified := <-treeModified, <-compilerChanged

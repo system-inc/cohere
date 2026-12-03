@@ -21,6 +21,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // performanceFixture is `cohere-dev measure` run in a worktree that holds no repository: git answers from a recorded
@@ -80,6 +81,10 @@ func newPerformanceFixture(test *testing.T, measured bool) *performanceFixture {
 	answers := map[string]gitAnswer{
 		gitCallKey(worktree, "rev-parse", "--show-toplevel"):           {output: worktree},
 		gitCallKey(worktree, "rev-parse", "--verify", "HEAD^{commit}"): {output: performanceFixtureCommit},
+		// Where the commit holds TypeScript, read and checked before Shackler is asked: no .gitmodules, and a root
+		// holding nothing, so no compiler to lay.
+		gitCallKey(worktree, "-C", worktree, "ls-tree", performanceFixtureCommit, "--", ".gitmodules"): {},
+		gitCallKey(worktree, "-C", worktree, "ls-tree", "-z", performanceFixtureCommit+"^{tree}"):      {},
 	}
 	if measured {
 		answers[gitCallKey(worktree, "rev-parse", "--verify", "--quiet", performanceFixtureCommit+"^1")] = gitAnswer{
@@ -438,9 +443,10 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			if decodeError != nil {
 				test.Fatal(decodeError)
 			}
-			if string(script) != performanceScript || string(found[2]) != fmt.Sprintf("%s %s %d %d %d %d",
+			if string(script) != performanceScript || string(found[2]) != fmt.Sprintf("%s %s %d %d %d %d %s %s",
 				commit, performanceReference, performanceFills, performanceColdRounds,
-				performanceReferenceRounds, performanceWarmRounds) {
+				performanceReferenceRounds, performanceWarmRounds, typescript_submodule.Path,
+				performanceReferenceTypeScript) {
 				test.Errorf("the gap ran another script, or handed it %q", found[2])
 			}
 		})
@@ -887,7 +893,8 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	// environment, and reads what it said; read runs the script as the test laid it.
 	readScript := func(text string, extra ...string) ([]byte, performanceMeasurement, string) {
 		test.Helper()
-		bash := exec.Command("bash", "-s", "--", commit, reference, "2", "3", "2", fmt.Sprint(performanceWarmRounds))
+		bash := exec.Command("bash", "-s", "--", commit, reference, "2", "3", "2", fmt.Sprint(performanceWarmRounds),
+			"TypeScript", "TypeScript")
 		bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(text)
 		// One sample of her CPU, never a wait for it to settle: the stand-in's sample is quiet, and a sampler that
 		// gives no report would otherwise wait to the bound.
@@ -1110,7 +1117,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	mainBinary := hex.EncodeToString(sum[:])
 	ranBefore := len(readMaybeMissing(test, runs))
 	same := exec.Command("bash", "-s", "--", commit, reference, "2", "3", "2", fmt.Sprint(performanceWarmRounds),
-		mainBinary)
+		"TypeScript", "TypeScript", mainBinary)
 	same.Dir, same.Stdin = test.TempDir(), strings.NewReader(script)
 	same.Env = slices.Concat(environment, []string{"HOME=" + home, "settleMost=0"})
 	output, sameError := same.CombinedOutput()
