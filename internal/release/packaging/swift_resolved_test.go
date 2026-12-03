@@ -126,6 +126,37 @@ func TestALaidSwiftSetIsCopiedWhereCloningIsRefused(test *testing.T) {
 	}
 }
 
+// coreutils' cp, a Linux box's, copies the set's contents into the scratch as macOS's does, never a directory named
+// scratch beneath it (#9747vyy). The cp first on PATH here answers as coreutils' does: it refuses `-c`, and copies a
+// source that ends in a slash as the directory itself, beneath the target, and only one that ends in `/.` as its
+// contents.
+//
+// Not parallel: it puts a cp shaped as coreutils' first on PATH and names the set, with test.Setenv.
+func TestALaidSwiftSetIsCopiedByCoreutilsCp(test *testing.T) {
+	set := layResolvedSet(test)
+	bin := test.TempDir()
+	coreutils := "#!/bin/sh\ncase \"$1\" in -cR) echo \"cp: invalid option -- 'c'\" >&2; exit 1 ;; esac\n" +
+		"case \"$2\" in */.) exec /bin/cp -R \"$2\" \"$3\" ;; esac\nexec /bin/cp -R \"${2%/}\" \"$3\"\n"
+	writeError := executable_testing.WriteFile(filepath.Join(bin, "cp"), []byte(coreutils), 0o755)
+	if writeError != nil {
+		test.Fatal(writeError)
+	}
+	test.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	test.Setenv(SwiftResolvedVariable, set)
+	scratch := test.TempDir()
+	flags, copyError := SwiftResolvedArguments(scratch)
+	if copyError != nil || !slices.Equal(flags, []string{"--disable-sandbox", "--skip-update"}) {
+		test.Fatalf("coreutils' cp gave %q (%v), want the two flags from a plain copy", flags, copyError)
+	}
+	if _, statError := os.Stat(filepath.Join(scratch, "checkouts", "swift-syntax", "Package.swift")); statError != nil {
+		test.Errorf("the set's checkouts weren't copied into the scratch itself: %v", statError)
+	}
+	if _, statError := os.Stat(filepath.Join(scratch, "scratch")); statError == nil {
+		test.Errorf("coreutils' cp copied the set's scratch into %s as a directory of its own, not its contents",
+			scratch)
+	}
+}
+
 // A set that can't be laid is refused in words, never built around: one named by no whole path, and one whose scratch
 // cp can't copy, which says cp's own words.
 //
