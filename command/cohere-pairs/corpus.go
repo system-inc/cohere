@@ -24,10 +24,14 @@ const corporaDirectoryName = "corpora"
 // that does not read refuses the measurement, since a corpus without it is a workspace that does not build.
 func planCorpora(checked preflight) ([]corpus, error) {
 	repositories := checked.repositories
-	deeafbf4TypeScriptPath, deeafbf4TypeScriptCommit, deeafbf4GitlinkError := compilerGitlinkOf(repositories.cohere,
-		deeafbf4CohereCommit)
-	if deeafbf4GitlinkError != nil {
-		return nil, fmt.Errorf("corpus %s: %w", corpusDeeafbf4, deeafbf4GitlinkError)
+	referenceCommit, referenceError := referenceCommitOf(repositories.cohere)
+	if referenceError != nil {
+		return nil, fmt.Errorf("corpus %s: %w", corpusReference, referenceError)
+	}
+	referenceTypeScriptPath, referenceTypeScriptCommit, referenceGitlinkError := compilerGitlinkOf(
+		repositories.cohere, referenceCommit)
+	if referenceGitlinkError != nil {
+		return nil, fmt.Errorf("corpus %s: %w", corpusReference, referenceGitlinkError)
 	}
 	adamicCohereCommit, adamicGitlinkError := gitlinkOf(repositories.adamic, adamicCommit, "cohere")
 	if adamicGitlinkError != nil {
@@ -46,9 +50,9 @@ func planCorpora(checked preflight) ([]corpus, error) {
 			{repository: repositories.typeScript, commit: checked.baseTypeScriptCommit,
 				within: checked.baseTypeScriptPath},
 		}},
-		corpusDeeafbf4: {name: corpusDeeafbf4, commit: deeafbf4CohereCommit, layers: []corpusLayer{
-			{repository: repositories.cohere, commit: deeafbf4CohereCommit},
-			{repository: repositories.typeScript, commit: deeafbf4TypeScriptCommit, within: deeafbf4TypeScriptPath},
+		corpusReference: {name: corpusReference, commit: referenceCommit, layers: []corpusLayer{
+			{repository: repositories.cohere, commit: referenceCommit},
+			{repository: repositories.typeScript, commit: referenceTypeScriptCommit, within: referenceTypeScriptPath},
 		}},
 		corpusAdamic: {name: corpusAdamic, commit: adamicCommit, layers: []corpusLayer{
 			{repository: repositories.adamic, commit: adamicCommit},

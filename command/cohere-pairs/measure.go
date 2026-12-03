@@ -124,6 +124,11 @@ func runGoChild(
 
 	outputPath := filepath.Join(rawDirectory, planned.name()+".jsonl")
 	errorPath := filepath.Join(rawDirectory, planned.name()+".stderr")
+	// A corpus named for a tag holds a slash, so its outputs sit a directory below the raw one.
+	if createParentError := os.MkdirAll(filepath.Dir(outputPath), 0o755); createParentError != nil {
+		record.StartError = createParentError.Error()
+		return record
+	}
 	output, createOutputError := os.Create(outputPath)
 	if createOutputError != nil {
 		record.StartError = createOutputError.Error()

@@ -18,7 +18,7 @@ const changedFileOutcome = "put back from its commit, and the pair is refused fo
 
 // restoreChangedFiles finds every tracked file a run changed in a corpus's layers, puts each back as its layer's commit
 // holds it, and returns their paths within the corpus, slash separated. Before #34r3v1y the go command rewrote files
-// as it read a workspace: on Pupa a `--no-fix --no-cache` run left deeafbf4's go.work.sum modified, as go list tidied
+// as it read a workspace: on Pupa a `--no-fix --no-cache` run left a corpus's go.work.sum modified, as go list tidied
 // it, and every run after it would have checked another tree than the first. Each file is written from its commit's
 // blob, with no checkout, restore or reset, and a layer still changed after that stops the measurement, since its
 // later runs would read what no record says. Nothing here is silent: every path goes into the run's record, its

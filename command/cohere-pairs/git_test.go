@@ -83,3 +83,20 @@ func TestAMissingCommitsRefusalSaysWhenTheRepositoryIsShallow(test *testing.T) {
 		}
 	}
 }
+
+// A copy of cohere with no reference tag is refused naming the tag, how to fetch it into the source, and what git said,
+// so a pair never lays its reference corpus at anything the tag doesn't name.
+func TestAMissingReferenceTagIsRefusedByName(test *testing.T) {
+	test.Parallel()
+	revParseError := errors.New("fatal: Needed a single revision")
+	refusal := missingReferenceRefusal("/copies/cohere.git", revParseError)
+	for _, words := range []string{"/copies/cohere.git holds no tag performance/2026-12-03",
+		"git fetch origin tag performance/2026-12-03"} {
+		if !strings.Contains(refusal.Error(), words) {
+			test.Errorf("the refusal does not say %q: %v", words, refusal)
+		}
+	}
+	if !errors.Is(refusal, revParseError) {
+		test.Errorf("the refusal does not carry what git said: %v", refusal)
+	}
+}

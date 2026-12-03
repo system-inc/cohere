@@ -511,10 +511,10 @@ checkout, builds that commit with no profile, runs the front door with `--profil
 it names (two `--no-cache` runs and one cold run each), merges cohere-go's profiles into
 `command/cohere/default.pgo` and prints the digest, and the profile lands in a commit of its own that quotes what it
 printed. Rerun it to regenerate the profile. It never trains on a tree the benchmarks time, since that would write a
-fitted gain into the record: not cohere's root, which the bar row and bench/ measure, and not deeafbf4, which every
-landing's performance record times. A third held-out tree that nothing times may join the two. A checkout without the
-file builds with `-pgo=off` and its summary says so, and `cohere --version` names the profile by its sha256 prefix,
-or says `none`.
+fitted gain into the record: not cohere's root, which the bar row and bench/ measure, and not the reference tag
+`performance/2026-12-03`, which every landing's performance record times. A third held-out tree that nothing times
+may join the two. A checkout without the file builds with `-pgo=off` and its summary says so, and `cohere --version`
+names the profile by its sha256 prefix, or says `none`.
 
 The launcher is Node rather than Go, which is the one surprising choice. A Go dispatcher would have
 to be cross-compiled per platform, making it a seventh platform package and defeating the point of

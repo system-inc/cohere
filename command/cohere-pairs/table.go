@@ -42,7 +42,7 @@ func renderTable(header tableHeader, records []runRecord) string {
 	fmt.Fprintf(table, "- %d rounds per corpus, base first in odd rounds and branch first in even ones, each side a "+
 		"cache-on cold run then a `--no-cache` run, `go-language --contract 4 --no-fix`; one-minute load "+
 		"before each run %s\n", header.rounds, describeLoads(records))
-	// A corpus's name says which tree it is only alongside its commit and its files: two trees called deeafbf4 can
+	// A corpus's name says which tree it is only alongside its commit and its files: two trees laid by one name can
 	// differ by tens of thousands of findings, so every number below compares only with a pair over the same commits.
 	corpusLines := []string{}
 	for _, corpusName := range corpora {
@@ -209,7 +209,7 @@ func tally(records []runRecord, valueOf func(runRecord) string) string {
 }
 
 // changedFileLines is a markdown list item for every tracked file each run changed, in the order the runs ran, as
-// "deeafbf4 base-1-cache: go.work.sum": the corpus, then the side, round and mode of the run, so a change is never
+// "loom base-1-cache: go.work.sum": the corpus, then the side, round and mode of the run, so a change is never
 // only a count.
 func changedFileLines(records []runRecord) []string {
 	lines := []string{}
