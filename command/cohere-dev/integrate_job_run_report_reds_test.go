@@ -95,7 +95,10 @@ func TestARedSelfCheckNamesItsFindings(test *testing.T) {
 		cohereFailedSummary,
 		`{"kind":"summary","label":"","language":"Format","verdict":"fail","findings":1,"seconds":0.3}`,
 	)
-	wantFirstFailure(test, job.report(1, 7), reportFailedStep{Step: "checks", Check: "selfCheck"},
+	wantFirstFailure(
+		test,
+		job.report(1, integrateJobReportSchema),
+		reportFailedStep{Step: "checks", Check: "selfCheck"},
 		reportFailure{File: "internal/go_language/main_test.go", Line: 238,
 			Message: "cohere on the tree found 2 findings; the first is " +
 				"cohere-go/consistency-no-useless-concatenation: " + uselessConcatenation},
@@ -103,7 +106,8 @@ func TestARedSelfCheckNamesItsFindings(test *testing.T) {
 			cutText("internal/go_language/main_test.go:238:82: cohere-go/consistency-no-useless-concatenation: "+
 				uselessConcatenation, reportTextBounds.line),
 			"README.md:1:1: format: the formatter could not check this file: it timed out",
-		})
+		},
+	)
 }
 
 // A self-check with one finding says it in the singular.
@@ -112,7 +116,7 @@ func TestARedSelfChecksOneFindingIsSaidSo(test *testing.T) {
 	job, _ := selfCheckRedJob(test)
 	job.selfCheckRecords = reportStream(cohereFinding(test, filepath.Join(job.tree, "p.go"), 3, 30,
 		"cohere-go/consistency-no-useless-concatenation", "joined"), cohereFailedSummary)
-	failure := job.report(1, 7).FirstFailure.Failure
+	failure := job.report(1, integrateJobReportSchema).FirstFailure.Failure
 	if want := "cohere on the tree found 1 finding; the first is cohere-go/consistency-no-useless-concatenation: " +
 		"joined"; failure == nil || failure.Message != want {
 		test.Errorf("the first failure reads %+v, want the message %q", failure, want)
@@ -138,7 +142,10 @@ func TestASelfCheckFindingsPathIsSaidRelativeToTheTree(test *testing.T) {
 			"parameter last is never read"),
 		cohereFailedSummary,
 	)
-	wantFirstFailure(test, job.report(1, 7), reportFailedStep{Step: "checks", Check: "selfCheck"},
+	wantFirstFailure(
+		test,
+		job.report(1, integrateJobReportSchema),
+		reportFailedStep{Step: "checks", Check: "selfCheck"},
 		reportFailure{File: "internal/x/x.go", Line: 3,
 			Message: "(left out for holding a house path: 1 of its lines naming where it failed)\n" +
 				"cohere on the tree found 3 findings; the first is cohere-go/unused-parameter: parameter value\n" +
@@ -146,7 +153,8 @@ func TestASelfCheckFindingsPathIsSaidRelativeToTheTree(test *testing.T) {
 		[]string{
 			"internal/x/x.go:3:1: cohere-go/unused-parameter: parameter value is never read",
 			"internal/z/z.go:7:4: cohere-go/unused-parameter: parameter last is never read",
-		})
+		},
+	)
 }
 
 // A self-check of 31 findings holds the first 30 in its lines, and the account says the one it left out.
@@ -164,11 +172,15 @@ func TestASelfChecksLinesHoldThirtyFindings(test *testing.T) {
 		}
 	}
 	job.selfCheckRecords = reportStream(append(records, cohereFailedSummary)...)
-	wantFirstFailure(test, job.report(1, 7), reportFailedStep{Step: "checks", Check: "selfCheck"},
+	wantFirstFailure(
+		test,
+		job.report(1, integrateJobReportSchema),
+		reportFailedStep{Step: "checks", Check: "selfCheck"},
 		reportFailure{File: "internal/p0/p.go", Line: 1,
 			Message: "cohere on the tree found 31 findings; the first is cohere-go/unused-parameter: parameter " +
 				"value is never read"},
-		want)
+		want,
+	)
 	if said := integrateJobMarker + "firstFailure's lines leave out the last 1 of cohere's 31 findings: the " +
 		"report holds the first 30\n"; !strings.Contains(account.String(), said) {
 		test.Errorf("the account doesn't say the finding left out, %q:\n%s", said, account.String())
@@ -182,11 +194,15 @@ func TestASelfCheckRefusedWithNoFindingSaysItsLastLines(test *testing.T) {
 		`"gaps":{"unbuilt":2},"seconds":4.2}`)
 	job.checkOutputs["selfCheck"] = []byte("cohere-dev: cohere on the tree being landed did not read 0, so nothing " +
 		"landed:\n  .: gaps: unbuilt=2\n")
-	wantFirstFailure(test, job.report(1, 7), reportFailedStep{Step: "checks", Check: "selfCheck"},
+	wantFirstFailure(
+		test,
+		job.report(1, integrateJobReportSchema),
+		reportFailedStep{Step: "checks", Check: "selfCheck"},
 		reportFailure{Message: "the selfCheck check of the checks step refused and named no failing test; its last " +
 			"lines say why"},
 		[]string{"cohere-dev: cohere on the tree being landed did not read 0, so nothing landed:",
-			".: gaps: unbuilt=2"})
+			".: gaps: unbuilt=2"},
+	)
 }
 
 // vetOutput is what go 1.27's vet printed in a tree of three packages: a package that failed to type-check, under its
@@ -227,8 +243,13 @@ func TestARedVetNamesItsFirstPlace(test *testing.T) {
 			checkOutputs: map[string][]byte{"vet": []byte(row.output)}}
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
-			wantFirstFailure(test, job.report(1, 7), reportFailedStep{Step: "checks", Check: "vet"}, row.want,
-				row.lines)
+			wantFirstFailure(
+				test,
+				job.report(1, integrateJobReportSchema),
+				reportFailedStep{Step: "checks", Check: "vet"},
+				row.want,
+				row.lines,
+			)
 		})
 	}
 }
@@ -253,7 +274,7 @@ func TestARedRuleCpuNamesItsFailingTest(test *testing.T) {
 	job := &integrateJobRun{tree: failuresModule(test, redsModule), account: bufio.NewWriter(&account),
 		failedStep:   &reportFailedStep{Step: "checks", Check: "ruleCpu"},
 		checkOutputs: map[string][]byte{"ruleCpu": []byte(ruleCpuRedOutput)}}
-	report := job.report(1, 7)
+	report := job.report(1, integrateJobReportSchema)
 	said := "rule_budget_test.go:273: rule CPU budget exceeded: cohere-typescript/no-floating-promises 41.250ms > " +
 		"25.000ms"
 	wantFirstFailure(test, report, reportFailedStep{Step: "checks", Check: "ruleCpu"},
@@ -294,8 +315,13 @@ func TestALayRefusalNamesItsSentence(test *testing.T) {
 	if holdsHousePath(gap) {
 		test.Fatalf("the test's own scratch is under a house, so the gap is never said: %q", gap)
 	}
-	wantFirstFailure(test, job.report(1, 7), reportFailedStep{Step: "lay"}, reportFailure{Message: gap},
-		[]string{cutText(stepRefusalPrefix+gap, reportTextBounds.line)})
+	wantFirstFailure(
+		test,
+		job.report(1, integrateJobReportSchema),
+		reportFailedStep{Step: "lay"},
+		reportFailure{Message: gap},
+		[]string{cutText(stepRefusalPrefix+gap, reportTextBounds.line)},
+	)
 }
 
 // A refusal sentence naming the house's stores, as production's pin gap does, is still said: each word holding a house
@@ -313,7 +339,7 @@ func TestAStepsRefusalUnderAHouseSaysItsSentence(test *testing.T) {
 		stepOutputs: map[string][]byte{"lay": []byte(
 			"cohere-dev: the merge holds TypeScript at libraries/typescript\n" +
 				"cohere-dev: " + fmt.Sprintf(refusal, mirrors, mirrors) + "\n")}}
-	wantFirstFailure(test, job.report(1, 7), reportFailedStep{Step: "lay"},
+	wantFirstFailure(test, job.report(1, integrateJobReportSchema), reportFailedStep{Step: "lay"},
 		reportFailure{Message: "(left out for holding a house path: 1 of its lines naming where it failed)\n" +
 			"the merge's TypeScript pin 892f165d78c3b7b1b38c1927f894e85e6fd0bc96 " +
 			"is in none of the object stores the job's TypeScript.git borrows: …/objects (missing), …/objects " +
@@ -419,11 +445,15 @@ func TestARedSelfCheckSaysWhoseEachLineIs(test *testing.T) {
 		}
 		// Not parallel: the parent seals git's config in this process's own environment.
 		test.Run(row.name, func(test *testing.T) {
-			wantFirstFailure(test, job.report(1, 7), reportFailedStep{Step: "checks", Check: "selfCheck"},
+			wantFirstFailure(
+				test,
+				job.report(1, integrateJobReportSchema),
+				reportFailedStep{Step: "checks", Check: "selfCheck"},
 				reportFailure{File: file, Line: number, Message: fmt.Sprintf("cohere on the tree found %d findings; "+
 					"the first is cohere-go/consistency-no-useless-concatenation: joined%s", len(row.findings),
 					row.end)},
-				row.lines)
+				row.lines,
+			)
 		})
 	}
 }
@@ -433,17 +463,21 @@ func TestARedSelfCheckSaysWhoseEachLineIs(test *testing.T) {
 func TestAFillsRedSaysNoLinesChange(test *testing.T) {
 	job := whoseSelfCheckJob(test, "joined", "p.go:4")
 	job.options.Fill = true
-	wantFirstFailure(test, job.report(1, 7), reportFailedStep{Step: "checks", Check: "selfCheck"},
+	wantFirstFailure(
+		test,
+		job.report(1, integrateJobReportSchema),
+		reportFailedStep{Step: "checks", Check: "selfCheck"},
 		reportFailure{File: "p.go", Line: 4, Message: "cohere on the tree found 1 finding; the first is " +
 			"cohere-go/consistency-no-useless-concatenation: joined"},
-		[]string{"p.go:4:11: cohere-go/consistency-no-useless-concatenation: joined"})
+		[]string{"p.go:4:11: cohere-go/consistency-no-useless-concatenation: joined"},
+	)
 }
 
 // A line past its bound is cut in the finding's message, so it still ends saying whose it is.
 // Not parallel: as TestARedSelfCheckSaysWhoseEachLineIs.
 func TestALongLineKeepsWhoseItIs(test *testing.T) {
 	job := whoseSelfCheckJob(test, strings.Repeat("x", 600), "p.go:4")
-	lines := job.report(1, 7).FirstFailure.Lines
+	lines := job.report(1, integrateJobReportSchema).FirstFailure.Lines
 	if len(lines) != 1 || len(lines[0]) != reportTextBounds.line || !strings.HasSuffix(lines[0], "x (this change)") {
 		test.Errorf("the long line reads %q, want it cut to %d ending (this change)", lines, reportTextBounds.line)
 	}
@@ -458,7 +492,7 @@ func TestARedVetSaysWhoseEachLineIs(test *testing.T) {
 		repository: repository, merge: merge, failedStep: &reportFailedStep{Step: "checks", Check: "vet"},
 		checkOutputs: map[string][]byte{"vet": []byte("p.go:3:11: string concatenation of constants\n" +
 			"p.go:4:11: string concatenation of constants\n")}}
-	wantFirstFailure(test, job.report(1, 7), reportFailedStep{Step: "checks", Check: "vet"},
+	wantFirstFailure(test, job.report(1, integrateJobReportSchema), reportFailedStep{Step: "checks", Check: "vet"},
 		reportFailure{Package: ".", File: "p.go", Line: 3,
 			Message: "string concatenation of constants, on a line this pull request didn't change"},
 		[]string{"p.go:3:11: string concatenation of constants (a line this pull request didn't change)",

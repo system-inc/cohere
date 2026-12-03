@@ -156,16 +156,42 @@ func readReportLine(test *testing.T, errors string) (schemaSixReport, map[string
 }
 
 // readReportContents reads a report's JSON as Zach's reader does, or says why that reader refuses it: at most
-// reportBytesMost's bytes for its schema, its schema's keys alone, machine only from schema 3 and verify only from
+// reportBytesMost's bytes for its schema, its schema's keys alone, schema 7's held to Loom's schema 7 grammar
+// (schemaSevenRefusal), machine only from schema 3 and verify only from
 // schema 5, every second of verify at least 0, and selfCheck's projects at most reportProjectsMost, each named as
 // zachProjectPattern takes. JSON carries no NaN and no infinity, so a second below 0 is the one bad time a line can
 // hold.
 func readReportContents(contents []byte) (schemaSixReport, map[string]json.RawMessage, error) {
 	report := schemaSixReport{}
-	decoder := json.NewDecoder(bytes.NewReader(contents))
-	decoder.DisallowUnknownFields()
-	if strictError := decoder.Decode(&report); strictError != nil {
-		return report, nil, fmt.Errorf("the report holds a key no schema Zach reads takes: %w", strictError)
+	said := struct {
+		Schema int `json:"schema"`
+	}{}
+	if unmarshalError := json.Unmarshal(contents, &said); unmarshalError != nil {
+		return report, nil, unmarshalError
+	}
+	if said.Schema >= 7 {
+		// Schema 7 is read as Loom's schema 7 reader reads it (schemaSevenReport, schemaSevenRefusal), and handed back
+		// as the schema 6 view every caller reads, its first failure without the lines schema 7 adds.
+		seven := schemaSevenReport{}
+		decoder := json.NewDecoder(bytes.NewReader(contents))
+		decoder.DisallowUnknownFields()
+		if strictError := decoder.Decode(&seven); strictError != nil {
+			return report, nil, fmt.Errorf("the report holds a key no schema Zach reads takes: %w", strictError)
+		}
+		if refusal := schemaSevenRefusal(seven); refusal != nil {
+			return report, nil, refusal
+		}
+		report = seven.schemaSixReport
+		if seven.FirstFailure != nil {
+			first := seven.FirstFailure.reportFailure
+			report.FirstFailure = &first
+		}
+	} else {
+		decoder := json.NewDecoder(bytes.NewReader(contents))
+		decoder.DisallowUnknownFields()
+		if strictError := decoder.Decode(&report); strictError != nil {
+			return report, nil, fmt.Errorf("the report holds a key no schema Zach reads takes: %w", strictError)
+		}
 	}
 	if len(contents) > reportBytesMost(report.Schema) {
 		return report, nil, fmt.Errorf("the report is %d bytes, past the %d Zach takes", len(contents),
@@ -442,10 +468,17 @@ func TestAnIntegrateJobSaysItsReportGreenOrRed(test *testing.T) {
 		test.Fatalf("the early refusal exited %d:\n%s", ran.exit, ran.errors)
 	}
 	refused, keys := readReportLine(test, ran.errors)
-	for _, key := range []string{"packages", "tests", "firstFailure", "race"} {
+	for _, key := range []string{"packages", "tests", "race"} {
 		if _, said := keys[key]; said {
 			test.Errorf("a job that refused before its tests says %s: %v", key, keys)
 		}
+	}
+	// Schema 7 says why a red is red wherever it refused (stepTail): the step, and a first failure whose lines are what
+	// the step said.
+	if string(keys["failedStep"]) != `{"step":"preflight"}` || refused.FirstFailure == nil ||
+		refused.FirstFailure.Package != "" {
+		test.Errorf("a job that refused in its preflight says failedStep %s and firstFailure %#v, want the preflight "+
+			"and its own lines", keys["failedStep"], refused.FirstFailure)
 	}
 	if _, preflight := refused.Steps["preflight"]; !preflight {
 		test.Errorf("a job that refused in its preflight says no preflight seconds: %v", keys)
