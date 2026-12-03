@@ -19,56 +19,70 @@ type corpus struct {
 // corporaDirectoryName is the directory under --out that holds every corpus.
 const corporaDirectoryName = "corpora"
 
-// planCorpora lays out every corpus in corpusOrder from the private copies, reading each nested pin from the tree
-// that pins it, and each cohere's compiler where that cohere's own `.gitmodules` holds it (compilerGitlinkOf). A pin
-// that does not read refuses the measurement, since a corpus without it is a workspace that does not build.
+// planCorpora lays out every corpus measuredCorpora names from the private copies, reading each nested pin from the
+// tree that pins it, and each cohere's compiler where that cohere's own `.gitmodules` holds it (compilerGitlinkOf). A
+// pin that does not read refuses the measurement, since a corpus without it is a workspace that does not build. A
+// corpus the command line skips is never planned, so its pins are never read.
 func planCorpora(checked preflight) ([]corpus, error) {
-	repositories := checked.repositories
-	referenceCommit, referenceError := referenceCommitOf(repositories.cohere)
-	if referenceError != nil {
-		return nil, fmt.Errorf("corpus %s: %w", corpusReference, referenceError)
+	names := measuredCorpora(checked.skipped)
+	corpora := make([]corpus, 0, len(names))
+	for _, name := range names {
+		planned, planError := planCorpus(checked, name)
+		if planError != nil {
+			return nil, planError
+		}
+		corpora = append(corpora, planned)
 	}
-	referenceTypeScriptPath, referenceTypeScriptCommit, referenceGitlinkError := compilerGitlinkOf(
-		repositories.cohere, referenceCommit)
-	if referenceGitlinkError != nil {
-		return nil, fmt.Errorf("corpus %s: %w", corpusReference, referenceGitlinkError)
-	}
-	adamicCohereCommit, adamicGitlinkError := gitlinkOf(repositories.adamic, adamicCommit, "cohere")
-	if adamicGitlinkError != nil {
-		return nil, fmt.Errorf("corpus %s: %w", corpusAdamic, adamicGitlinkError)
-	}
-	// The pinned cohere commit is read from the copy of cohere, which holds it if any repository here does.
-	adamicTypeScriptPath, adamicTypeScriptCommit, adamicTypeScriptGitlinkError := compilerGitlinkOf(
-		repositories.cohere, adamicCohereCommit)
-	if adamicTypeScriptGitlinkError != nil {
-		return nil, fmt.Errorf("corpus %s's cohere: %w", corpusAdamic, adamicTypeScriptGitlinkError)
-	}
+	return corpora, nil
+}
 
-	planned := map[string]corpus{
-		corpusRoot: {name: corpusRoot, commit: checked.baseCommit, layers: []corpusLayer{
+// planCorpus lays out the corpus called name: its own tree first and each nested pin after the tree that pins it.
+func planCorpus(checked preflight, name string) (corpus, error) {
+	repositories := checked.repositories
+	switch name {
+	case corpusRoot:
+		return corpus{name: corpusRoot, commit: checked.baseCommit, layers: []corpusLayer{
 			{repository: repositories.cohere, commit: checked.baseCommit},
 			{repository: repositories.typeScript, commit: checked.baseTypeScriptCommit,
 				within: checked.baseTypeScriptPath},
-		}},
-		corpusReference: {name: corpusReference, commit: referenceCommit, layers: []corpusLayer{
+		}}, nil
+	case corpusReference:
+		referenceCommit, referenceError := referenceCommitOf(repositories.cohere)
+		if referenceError != nil {
+			return corpus{}, fmt.Errorf("corpus %s: %w", corpusReference, referenceError)
+		}
+		referenceTypeScriptPath, referenceTypeScriptCommit, referenceGitlinkError := compilerGitlinkOf(
+			repositories.cohere, referenceCommit)
+		if referenceGitlinkError != nil {
+			return corpus{}, fmt.Errorf("corpus %s: %w", corpusReference, referenceGitlinkError)
+		}
+		return corpus{name: corpusReference, commit: referenceCommit, layers: []corpusLayer{
 			{repository: repositories.cohere, commit: referenceCommit},
 			{repository: repositories.typeScript, commit: referenceTypeScriptCommit, within: referenceTypeScriptPath},
-		}},
-		corpusAdamic: {name: corpusAdamic, commit: adamicCommit, layers: []corpusLayer{
+		}}, nil
+	case corpusAdamic:
+		adamicCohereCommit, adamicGitlinkError := gitlinkOf(repositories.adamic, adamicCommit, "cohere")
+		if adamicGitlinkError != nil {
+			return corpus{}, fmt.Errorf("corpus %s: %w", corpusAdamic, adamicGitlinkError)
+		}
+		// The pinned cohere commit is read from the copy of cohere, which holds it if any repository here does.
+		adamicTypeScriptPath, adamicTypeScriptCommit, adamicTypeScriptGitlinkError := compilerGitlinkOf(
+			repositories.cohere, adamicCohereCommit)
+		if adamicTypeScriptGitlinkError != nil {
+			return corpus{}, fmt.Errorf("corpus %s's cohere: %w", corpusAdamic, adamicTypeScriptGitlinkError)
+		}
+		return corpus{name: corpusAdamic, commit: adamicCommit, layers: []corpusLayer{
 			{repository: repositories.adamic, commit: adamicCommit},
 			{repository: repositories.cohere, commit: adamicCohereCommit, within: "cohere"},
 			{repository: repositories.typeScript, commit: adamicTypeScriptCommit,
 				within: "cohere/" + adamicTypeScriptPath},
-		}},
-		corpusLoom: {name: corpusLoom, commit: loomCommit, layers: []corpusLayer{
+		}}, nil
+	case corpusLoom:
+		return corpus{name: corpusLoom, commit: loomCommit, layers: []corpusLayer{
 			{repository: repositories.loom, commit: loomCommit},
-		}},
+		}}, nil
 	}
-	corpora := make([]corpus, 0, len(corpusOrder))
-	for _, name := range corpusOrder {
-		corpora = append(corpora, planned[name])
-	}
-	return corpora, nil
+	return corpus{}, fmt.Errorf("no corpus is called %s", name)
 }
 
 // corpusDirectory is where under output a corpus is checked out.

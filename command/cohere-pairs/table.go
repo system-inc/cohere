@@ -53,6 +53,12 @@ func renderTable(header tableHeader, records []runRecord) string {
 	}
 	fmt.Fprintf(table, "- corpora: %s; a number here compares only with a pair over these same commits\n",
 		strings.Join(corpusLines, ", "))
+	// A pair that skipped a corpus is narrower than every pair that didn't, so it says so where the corpora are named,
+	// as a gap is said, never left for a reader to notice a row missing.
+	if skipped := skippedOf(records); len(skipped) > 0 {
+		fmt.Fprintf(table, "- skipped by --skip: %s; this pair measured %d of the %d corpora, and compares only "+
+			"with a pair that skipped the same\n", strings.Join(skipped, ", "), len(corpora), len(corpusOrder))
+	}
 
 	table.WriteString("\n## Checked in all\n\n")
 	for _, corpusName := range corpora {
@@ -172,6 +178,20 @@ func corporaOf(records []runRecord) []string {
 		}
 	}
 	return corpora
+}
+
+// skippedOf is every corpus any record says the pair skipped, in the order first said, so a record that differs from
+// the rest still has its skip said rather than lost.
+func skippedOf(records []runRecord) []string {
+	skipped := []string{}
+	for _, record := range records {
+		for _, name := range record.SkippedCorpora {
+			if !slices.Contains(skipped, name) {
+				skipped = append(skipped, name)
+			}
+		}
+	}
+	return skipped
 }
 
 // recordsOf is the records of one corpus, and of one side and one mode when they are not empty, in round order.

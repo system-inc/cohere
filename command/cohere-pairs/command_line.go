@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 // usage is said with every refusal of the command line.
 const usage = "usage: cohere-pairs --base <sha> --out <directory> [--branch <sha>] [--rounds 3] [--prepare]\n" +
 	"                    [--corpora <directory>] [--cohere-repository <path>] [--typescript-repository <path>]\n" +
-	"                    [--adamic-repository <path>] [--loom-repository <path>]\n" +
+	"                    [--adamic-repository <path>] [--loom-repository <path>] [--skip <corpus>]...\n" +
 	"from a cohere checkout every source but adamic and loom defaults to the checkout's own, and --corpora names " +
 	"adamic and loom; on a tree with no .git, name every source and --branch"
 
@@ -27,6 +29,9 @@ type commandLine struct {
 	output  string
 	rounds  int
 	prepare bool
+	// skip are the corpora left out by name, in the order given; none unless --skip names one, so a pair measures
+	// every corpus unless it is asked not to, and one that skips says so on every record and its table.
+	skip []string
 
 	cohereRepository     string
 	typeScriptRepository string
@@ -50,6 +55,16 @@ func parseCommandLine(arguments []string) (commandLine, error) {
 	flags.StringVar(&asked.typeScriptRepository, "typescript-repository", "", "the compiler's repository")
 	flags.StringVar(&asked.adamicRepository, "adamic-repository", "", "adamic's repository")
 	flags.StringVar(&asked.loomRepository, "loom-repository", "", "loom's repository")
+	flags.Func("skip", "a corpus to leave out, by name; repeat it for another", func(name string) error {
+		if !slices.Contains(corpusOrder, name) {
+			return fmt.Errorf("--skip %s names no corpus; the corpora are %s", name, strings.Join(corpusOrder, ", "))
+		}
+		if slices.Contains(asked.skip, name) {
+			return fmt.Errorf("--skip %s is given twice", name)
+		}
+		asked.skip = append(asked.skip, name)
+		return nil
+	})
 	if parseError := flags.Parse(arguments); parseError != nil {
 		return commandLine{}, parseError
 	}
@@ -63,6 +78,8 @@ func parseCommandLine(arguments []string) (commandLine, error) {
 		return commandLine{}, errors.New("--out is required")
 	case asked.rounds < 1:
 		return commandLine{}, fmt.Errorf("--rounds is %d, and a pair needs at least one", asked.rounds)
+	case len(measuredCorpora(asked.skip)) == 0:
+		return commandLine{}, errors.New("--skip leaves out every corpus, so nothing would be measured")
 	}
 	for _, path := range []*string{
 		&asked.corpora,

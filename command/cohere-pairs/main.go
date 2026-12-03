@@ -35,6 +35,8 @@
 //	--adamic-repository <path>       adamic; --corpora's adamic by default
 //	--loom-repository <path>         loom; --corpora's loom by default
 //	--corpora <directory>            the shorthand naming adamic and loom at once
+//	--skip <corpus>                  leave a corpus out by name, repeated for another; none by default, and a pair
+//	                                 that skips one names it on every record and on its table
 //
 // Every source is first copied into --out as a bare repository this user owns (copySources), so a root-owned mirror
 // is read, and every build and corpus reads only those copies. The sources are read, never changed, and the commits

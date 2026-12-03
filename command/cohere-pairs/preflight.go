@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -36,6 +37,8 @@ type preflight struct {
 	baseTypeScriptPath     string
 
 	corpora []corpus
+	// skipped are the corpora the command line left out (commandLine.skip), which every record names.
+	skipped []string
 	output  string
 }
 
@@ -43,7 +46,7 @@ type preflight struct {
 // and returns the first that fails. It writes only the private copies of the sources into --out: every commit is
 // then read from them, the sides', the compiler's and the corpora's pins alike.
 func runPreflight(asked commandLine, say progress) (preflight, error) {
-	checked := preflight{output: asked.output, cores: runtime.NumCPU()}
+	checked := preflight{output: asked.output, cores: runtime.NumCPU(), skipped: asked.skip}
 	goBinary, lookPathError := exec.LookPath("go")
 	if lookPathError != nil {
 		return preflight{}, fmt.Errorf("finding go: %w", lookPathError)
@@ -105,10 +108,17 @@ func runPreflight(asked commandLine, say progress) (preflight, error) {
 	if sidesError != nil {
 		return preflight{}, sidesError
 	}
+	if len(checked.skipped) > 0 {
+		say.say("corpora skipped, as --skip asks: %s\n", strings.Join(checked.skipped, ", "))
+	}
 	for _, pin := range []struct {
+		name       string
 		repository string
 		commit     string
-	}{{repositories.adamic, adamicCommit}, {repositories.loom, loomCommit}} {
+	}{{corpusAdamic, repositories.adamic, adamicCommit}, {corpusLoom, repositories.loom, loomCommit}} {
+		if slices.Contains(checked.skipped, pin.name) {
+			continue
+		}
 		if pinExistsError := commitExists(pin.repository, pin.commit); pinExistsError != nil {
 			return preflight{}, fmt.Errorf("a corpus pin: %w", pinExistsError)
 		}
