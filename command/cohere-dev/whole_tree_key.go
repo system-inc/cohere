@@ -262,9 +262,9 @@ func matchesTreeSegments(pattern []string, segments []string) bool {
 // Outside root, a read is vouched for only under the roots outside names (wholeTreeOutside): the test's own temporary
 // root, for a reader that starts go, that go's root, its build cache and the module versions a judged go.sum pins,
 // and for a reader that starts git or runs cc, the scripts its `PATH` finds them as; or by the names it allows, the
-// null device, the reader's own keyed binary and a stat on the way to a root. Anything else outside root, a path the
-// disk holds and the tree doesn't, a path inside a submodule it doesn't judge, or a file of the tree reader doesn't
-// judge, is not.
+// null device, the reader's own keyed binary, a stat on the way to a root or a pinned module version, and go.work above
+// its temporary root. Anything else outside root, a path the disk holds and the tree doesn't, a path inside a submodule
+// it doesn't judge, or a file of the tree reader doesn't judge, is not.
 func wholeTreeReadsOutside(
 	root string,
 	listing *treeListing,

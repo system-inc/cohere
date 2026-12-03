@@ -128,6 +128,31 @@ func (pins modulePins) vouched(relative string) string {
 	return "in the module cache, naming no module version"
 }
 
+// onTheWayToPin reports whether relative, a slash-separated path below the module cache, is a directory strictly on the
+// way down to what pins vouch for there (vouched): to `<module>@<version>`, a version whose whole source a pin holds,
+// or to `cache/download/<module>/@v`, the download files of a module any pin names, each spelled as the cache escapes
+// it, so `github.com/Microsoft/go-winio` is reached through `github.com/!microsoft`. A stat of one, as go's module
+// lookup makes of each directory it passes, says only that a directory lies on the way to a version whose own reads
+// the pins already vouch for. A pin the cache can't spell leads nowhere, so a stat on its way stays refused.
+func (pins modulePins) onTheWayToPin(relative string) bool {
+	for modulePath, versions := range pins {
+		escapedModule, moduleError := module.EscapePath(modulePath)
+		if moduleError != nil {
+			continue
+		}
+		if strings.HasPrefix("cache/download/"+escapedModule+"/@v", relative+"/") {
+			return true
+		}
+		for version, whole := range versions {
+			escapedVersion, versionError := module.EscapeVersion(version)
+			if whole && versionError == nil && strings.HasPrefix(escapedModule+"@"+escapedVersion, relative+"/") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // pinned is why pins don't pin the module version escapedModule and escapedVersion name, as the module cache spells
 // them, empty when they do: its whole source, or, when goModEnough, its go.mod alone.
 func (pins modulePins) pinned(escapedModule string, escapedVersion string, goModEnough bool) string {
