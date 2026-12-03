@@ -1,8 +1,11 @@
 package main
 
 import (
+	"path"
 	"slices"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/go_language/load/build"
 )
 
 // wholeTreeReader is a test package that reads cohere's whole tree on purpose (#best3w6, #zwaj870): a census that
@@ -23,6 +26,12 @@ type wholeTreeReader struct {
 	// reads, an embedded file among it, the key holds through the test binary's hash (wholeTreeKey). A pattern that
 	// matches a submodule's gitlink judges the submodule whole, by the commit its gitlink pins.
 	judges []string
+	// judgesBuildLineKinds is whether it judges, by content, every file whose extension go/build reads a `//go:build`
+	// line of (build.BuildLineExtensions), each kind only when the tree holds one, as judges' patterns judge theirs.
+	// The kinds come from go/build's own switch, which a test of load/build holds the list to, so none can be
+	// mistyped, and a kind the tree holds no file of names nothing a reader could read: unlike a judges pattern, one
+	// matching no path is no error (wholeTreeKey).
+	judgesBuildLineKinds bool
 	// judgesGoHeaders are the Go files, patterns as judges' are, that its test, and its go child, read only for their
 	// go/build header (#11p0bcc), so its key holds each one's header span, less the comments and spaces skipped after
 	// its last import but for the error the header's parse reports there (build.HeaderKeyed, #24pasb6), and
@@ -114,6 +123,7 @@ func (reader wholeTreeReader) forRace() wholeTreeReader {
 	}
 	raced := reader
 	raced.judges = reader.raceJudges
+	raced.judgesBuildLineKinds = false
 	raced.judgesGoHeaders = nil
 	raced.statedByName = nil
 	raced.racedApart = true
@@ -164,10 +174,11 @@ var wholeTreeReaders = []wholeTreeReader{
 	{
 		directory: "internal/go_language/load",
 		keyed:     true,
-		judges: []string{"**/*.go", "**/*.c", "**/*.h", "**/*.s", "**/go.mod", "**/go.sum", "**/go.work",
-			"**/go.work.sum", "Cohere.jsonc", "**/.gitignore", "TypeScript"},
-		judgesGoHeaders: []string{"**/*.go"},
-		environment:     []string{"COHERE_TEST_POOL_NESTED", "GOTMPDIR", "PATH", "PWD", "TMPDIR"},
+		judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum", "Cohere.jsonc",
+			"**/.gitignore", "TypeScript"},
+		judgesBuildLineKinds: true,
+		judgesGoHeaders:      []string{"**/*.go"},
+		environment:          []string{"COHERE_TEST_POOL_NESTED", "GOTMPDIR", "PATH", "PWD", "TMPDIR"},
 		startsGo: "its listing tests run go list and go env over cohere's workspace and its fixtures, and hold the " +
 			"in-process lister to go's answer",
 		startsCc: "its cgo fixtures compile C through go, and its -race doubt turns on cgo; the key stands on cc, " +
@@ -184,9 +195,10 @@ var wholeTreeReaders = []wholeTreeReader{
 		verdictStore: "its header differential keeps a verdict per Go file, and its two lister tests one per " +
 			"directory, so a run after an edit judges the files and directories that moved and replays the rest",
 		reason: "the in-process lister and the census over cohere's own workspace, as a run reads them: every " +
-			"directory's entries by name and type, the header of every file go/build reads one of, the module " +
-			"files, Cohere.jsonc and every ignore file, the census's walk, and the TypeScript submodule " +
-			"go.work uses, by its gitlink's commit. The embedded files in_process_embed.go stats by name and type " +
+			"directory's entries by name and type, the header of every file go/build reads one of, every file of a " +
+			"kind go/build reads a build line of, cgo's sources and assembly among them, the module files, " +
+			"Cohere.jsonc and every ignore file, the census's walk, and the TypeScript submodule go.work uses, by " +
+			"its gitlink's commit. The embedded files in_process_embed.go stats by name and type " +
 			"are each below a package that embeds, so its go child's reads key them by content (goChildReads) " +
 			"(#tbhxvrw). Its tests and its go child read a Go file only for its go/build header, which the " +
 			"truncation differential holds, so a body edit leaves it skipped (#11p0bcc)",
@@ -224,12 +236,18 @@ var wholeTreeReaders = []wholeTreeReader{
 }
 
 // judgedBy is the first of reader's judges that matches entryPath, a slash-separated path from the repository's root,
-// and whether one does: a path whose content its test reads as it runs.
+// or for a reader that judges the build line kinds the pattern of entryPath's kind among them, `**/*` and its
+// extension, and whether one does: a path whose content its test reads as it runs.
 func (reader wholeTreeReader) judgedBy(entryPath string) (string, bool) {
 	for _, pattern := range reader.judges {
 		if matchesTreePattern(pattern, entryPath) {
 			return pattern, true
 		}
+	}
+	// go/build takes a file's kind from its name's last dot on, as path.Ext does, and tells `.S` from `.s`.
+	if extension := path.Ext(entryPath); reader.judgesBuildLineKinds &&
+		slices.Contains(build.BuildLineExtensions, extension) {
+		return "**/*" + extension, true
 	}
 	return "", false
 }
