@@ -70,11 +70,11 @@ import (
 // the tests step's parts and a check's own go test alike, and failuresMore, those it doesn't name, left out when 0;
 // and lines in firstFailure, its own `<file>.go:<line>: <message>` lines. On a red checks step the first failure is
 // the check's first failing test, and tests and packages count a check's failing tests and packages beside the tests
-// step's. Loom's reader takes schema 7 as a closed grammar and refuses a key or a word it doesn't know, so the job
-// says 6 until Zach's reader takes 7, and integrateJobReportSchema moves then.
+// step's. Loom's reader takes schema 7 as a closed grammar and refuses a key or a word it doesn't know, and the job
+// says 7 since Zach's reader takes it (#20xf3gz).
 
 // integrateJobReportSchema is the schema the report says.
-const integrateJobReportSchema = 6
+const integrateJobReportSchema = 7
 
 // reportBytesMost is the most bytes the report's JSON may hold under schema before Zach refuses it
 // (LandReportLineBytesMost): 256 KiB from schema 7, on loom's main, so reportTestRunsMost test runs fit beside its
