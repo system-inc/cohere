@@ -13,8 +13,7 @@ import (
 // a fixture is a copy of what its author believed the format was, and the failure this guards against is the format not
 // matching that belief. testdata/rules_output.txt is the stdout of `cohere -rules`, run on 2026-11-29 in
 // internal/typescript_language/rename/testdata/symbols (a TypeScript project, so the list is the TypeScript one this
-// harness compares) by a local build of 42e5ced5b, as its stderr note said: "504 rules from a local build of
-// 42e5ced5ba9d3306c96459d658e0b0dd86a04b9e".
+// harness compares) by a local build of 2dbb13dddb07381f48c5b52501666f117db1263d, as its stderr note said.
 //
 // The parse gives 504 names from those 504 lines, each the line itself: NormalizeRuleName keys a rule
 // by its registered name, plugin included. It gave 490 before (#3yp57wc), merging eight

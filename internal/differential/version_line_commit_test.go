@@ -9,7 +9,7 @@ import (
 // carries no "built from" fallback. The binary's own commit is on the `commit:` line. Reading only the
 // fallback rendered every such binary as "cohere dev", which identifies nothing.
 //
-// The text below is what the global cohere printed on 2026-10-02 at 7b434bb4105b, verbatim apart from
+// The text below is what the global cohere printed on 2026-10-02 at 929eb8a5cfec, verbatim apart from
 // the patch line.
 func TestACommittedBuildIsIdentifiedByItsCommitLine(test *testing.T) {
 	test.Parallel()
@@ -18,10 +18,10 @@ func TestACommittedBuildIsIdentifiedByItsCommitLine(test *testing.T) {
 			"  platform:       darwin/arm64\n" +
 			"  go:             go1.27.0\n" +
 			"  compiler:       1f70213d4922b434345f639b441681e470c7cfc1\n" +
-			"  commit:         7b434bb4105b\n" +
+			"  commit:         929eb8a5cfec\n" +
 			"  note:           a local build of the commit above, with nothing uncommitted in it, so that commit reproduces it\n",
 	)
-	if !strings.Contains(committed, "7b434bb4105b") {
+	if !strings.Contains(committed, "929eb8a5cfec") {
 		test.Fatalf("a committed build's own commit was lost, got %q", committed)
 	}
 	if !strings.Contains(committed, "so that commit reproduces it") {

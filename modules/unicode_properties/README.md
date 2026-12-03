@@ -101,7 +101,7 @@ differential tests of that time, `TestUnicodePropertiesNode` and
 `TestUnicodePropertySyntaxNode`, which started Node on every run; task #3jt7qa6
 replaced them with the recordings and tests described under "Node's answers".
 
-Baseline compiler: `839b0cdf364baa36372fa893a4edeb54410524ca`.
+Baseline compiler: `b5f2645717560e49182e16775050c7a680c7e180`.
 Provisioned Go: go1.27.1, `/workspace/adamic-tools/go/bin/go`.
 Node: v24.19.0, Unicode 17.0.
 
