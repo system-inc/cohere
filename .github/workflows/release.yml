@@ -19,8 +19,8 @@
 #
 # A release is every merge to main that changes a shipped binary, by Kirk's design of 2026-11-30 (#4dhh2hn). The
 # first job asks `cohere-dev binaries-changed` whether any binary's inputs moved since the last `v0.2.*` tag, and
-# with none moved the run ends in seconds, publishing nothing. Releases on merge wait for the repository variable
-# `RELEASE_ON_MERGE` to be `true`, which Kirk sets last; until then a push to main publishes nothing. Otherwise it
+# with none moved the run ends in seconds, publishing nothing. Releases on merge run while the repository variable
+# `RELEASE_ON_MERGE` is `true`, Kirk's switch, which is on; with it off a push to main publishes nothing. Otherwise it
 # releases 0.2.N, where N is the highest pull request number on main's first-parent history. N only goes up, so a
 # push whose N is no higher than the last tag's publishes nothing and says so. The suite isn't run again: main's
 # ruleset admits a commit only through the merge queue and System Loom's integrate check, with no bypass, so every
@@ -57,8 +57,8 @@ jobs:
     # Whether this run releases anything. A push to main releases only when releases on merge are on and a shipped
     # binary's inputs moved since the last `v0.2.*` tag (#5dzpmgm); a pushed tag and the button always build, since
     # they name the version themselves. Releases on merge are on only while the repository variable
-    # `RELEASE_ON_MERGE` is `true`, which Kirk sets after the history purge (#vb7pqzy) and his npm trust step, so no
-    # merge publishes before he says. Off, a push to main ends here green, saying why, and publishes nothing.
+    # `RELEASE_ON_MERGE` is `true`. It's Kirk's switch, for stopping releases without touching this file. Off, a push
+    # to main ends here green, saying why, and publishes nothing.
     # Built bytes aren't compared, since the Swift builds aren't reproducible: the inputs are, as Measure's skip
     # compares them. The checkout holds the tags and the compiler, which the inputs' package list reads.
     changed:
