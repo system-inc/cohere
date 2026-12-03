@@ -9,6 +9,7 @@ import (
 	"fmt"
 	goformat "go/format"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -103,7 +104,8 @@ var platformStreamReasons = map[string]string{
 
 // platformStreamProblems is what is wrong with the platform streams under testdata against reasons: a stream with no
 // reason, or a blank one; a stream whose case has no expected.jsonl; a stream byte for byte its case's expected.jsonl,
-// which needs no keeping; and a reason for a stream that no longer exists.
+// which needs no keeping; a stream whose records don't carry the same fields as its case's expected.jsonl, line for
+// line (streamFieldProblems); and a reason for a stream that no longer exists.
 func platformStreamProblems(testdata string, reasons map[string]string) ([]string, error) {
 	problems := []string{}
 	found := map[string]bool{}
@@ -138,6 +140,10 @@ func platformStreamProblems(testdata string, reasons map[string]string) ([]strin
 				problems = append(problems, relative+": its case has no expected.jsonl")
 			case bytes.Equal(platform, shared):
 				problems = append(problems, relative+": the same as expected.jsonl, so delete it")
+			default:
+				for _, problem := range streamFieldProblems(shared, platform) {
+					problems = append(problems, relative+": "+problem)
+				}
 			}
 		}
 	}
@@ -148,6 +154,46 @@ func platformStreamProblems(testdata string, reasons map[string]string) ([]strin
 	}
 	slices.Sort(problems)
 	return problems, nil
+}
+
+// streamFieldProblems is how platform's records differ in shape from shared's, line for line: a different count of
+// records, a line that is no JSON object, or a record whose top-level fields aren't the same set. A platform stream
+// differs from its case's stream in values alone, the platform fact its reason names, so a field one platform's stream
+// gained and another's lacks is a golden regenerated on one platform only (#qp7rsrb). Each is said with the fields
+// only one side has.
+func streamFieldProblems(shared []byte, platform []byte) []string {
+	sharedLines := strings.Split(strings.TrimSpace(string(shared)), "\n")
+	platformLines := strings.Split(strings.TrimSpace(string(platform)), "\n")
+	if len(sharedLines) != len(platformLines) {
+		return []string{fmt.Sprintf("%d records, and expected.jsonl has %d", len(platformLines), len(sharedLines))}
+	}
+	fieldsOf := func(line string) ([]string, bool) {
+		var record map[string]json.RawMessage
+		if json.Unmarshal([]byte(line), &record) != nil || record == nil {
+			return nil, false
+		}
+		return slices.Sorted(maps.Keys(record)), true
+	}
+	problems := []string{}
+	for index := range sharedLines {
+		sharedFields, sharedIsRecord := fieldsOf(sharedLines[index])
+		platformFields, platformIsRecord := fieldsOf(platformLines[index])
+		if !sharedIsRecord || !platformIsRecord {
+			problems = append(problems, fmt.Sprintf("line %d is no JSON object in one of the two streams", index+1))
+			continue
+		}
+		onlyShared := slices.DeleteFunc(slices.Clone(sharedFields), func(field string) bool {
+			return slices.Contains(platformFields, field)
+		})
+		onlyPlatform := slices.DeleteFunc(slices.Clone(platformFields), func(field string) bool {
+			return slices.Contains(sharedFields, field)
+		})
+		if len(onlyShared) > 0 || len(onlyPlatform) > 0 {
+			problems = append(problems, fmt.Sprintf("line %d's fields differ: only expected.jsonl has %v, only "+
+				"this stream has %v", index+1, onlyShared, onlyPlatform))
+		}
+	}
+	return problems
 }
 
 // Every platform stream in testdata differs from its case's expected.jsonl and has a reason, and every reason has its
@@ -164,8 +210,9 @@ func TestEveryPlatformStreamDiffersAndSaysWhy(test *testing.T) {
 }
 
 // The check finds each kind of problem it names, on streams planted in a testdata of its own: a stream with no
-// reason, one identical to its case's expected.jsonl, one whose case has none, and a reason with no stream. A stream
-// that differs and has its reason is no problem.
+// reason, one identical to its case's expected.jsonl, one whose case has none, a reason with no stream, one with fewer
+// records, and one whose records lack a field, add one, or aren't JSON. A stream that differs in values alone and has
+// its reason is no problem.
 func TestPlatformStreamProblemsFindsEachKind(test *testing.T) {
 	test.Parallel()
 	testdata := test.TempDir()
@@ -179,18 +226,25 @@ func TestPlatformStreamProblemsFindsEachKind(test *testing.T) {
 			test.Fatal(writeError)
 		}
 	}
-	write("honest/expected.jsonl", "shared\n")
-	write("honest/expected.linux.jsonl", "linux\n")
-	write("reasonless/expected.jsonl", "shared\n")
-	write("reasonless/expected.windows.jsonl", "windows\n")
-	write("identical/expected.jsonl", "shared\n")
-	write("identical/expected.linux.jsonl", "shared\n")
-	write("orphaned/expected.linux.jsonl", "linux\n")
+	shared := `{"kind":"lint","filesReplayed":0,"cgo":0}` + "\n"
+	write("honest/expected.jsonl", shared)
+	write("honest/expected.linux.jsonl", `{"kind":"lint","filesReplayed":0,"cgo":24}`+"\n")
+	write("reasonless/expected.jsonl", shared)
+	write("reasonless/expected.windows.jsonl", `{"kind":"lint","filesReplayed":0,"cgo":3}`+"\n")
+	write("identical/expected.jsonl", shared)
+	write("identical/expected.linux.jsonl", shared)
+	write("orphaned/expected.linux.jsonl", shared)
+	write("unshaped/expected.jsonl", shared+`{"kind":"summary"}`+"\n")
+	write("unshaped/expected.linux.jsonl", `{"kind":"lint","cgo":24,"stale":1}`+"\nnot a record\n")
+	write("shorter/expected.jsonl", shared+shared)
+	write("shorter/expected.linux.jsonl", `{"kind":"lint","filesReplayed":0,"cgo":24}`+"\n")
 	reasons := map[string]string{
 		"honest/expected.linux.jsonl":    "a fact of linux",
 		"identical/expected.linux.jsonl": "a fact of linux",
 		"orphaned/expected.linux.jsonl":  "a fact of linux",
 		"gone/expected.linux.jsonl":      "a fact of linux",
+		"unshaped/expected.linux.jsonl":  "a fact of linux",
+		"shorter/expected.linux.jsonl":   "a fact of linux",
 	}
 	problems, problemsError := platformStreamProblems(testdata, reasons)
 	if problemsError != nil {
@@ -201,6 +255,10 @@ func TestPlatformStreamProblemsFindsEachKind(test *testing.T) {
 		"identical/expected.linux.jsonl: the same as expected.jsonl, so delete it",
 		"orphaned/expected.linux.jsonl: its case has no expected.jsonl",
 		"reasonless/expected.windows.jsonl: no reason in platformStreamReasons",
+		"shorter/expected.linux.jsonl: 1 records, and expected.jsonl has 2",
+		"unshaped/expected.linux.jsonl: line 1's fields differ: only expected.jsonl has [filesReplayed], only " +
+			"this stream has [stale]",
+		"unshaped/expected.linux.jsonl: line 2 is no JSON object in one of the two streams",
 	}
 	if !slices.Equal(problems, want) {
 		test.Errorf("problems:\n%s\nwant:\n%s", strings.Join(problems, "\n"), strings.Join(want, "\n"))
