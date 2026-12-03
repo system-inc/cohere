@@ -1189,6 +1189,10 @@ jobs:
         # After every proof, so a package one of them refused is never on the registry.
         needs: [plan, assemble, attestations, darwin-x64, windows, windows-tests, clean-machine]
         if: ${{ needs.plan.outputs.publish == 'true' }}
+        # The repository's `npm` environment, which deploys from main alone, and which each package's trusted
+        # publisher on npmjs.com names (#f7nvn8v): npm takes a token only from a job in it, so a run on another
+        # branch, a fork's workflow, or any other job holding this repository's Actions token can't publish.
+        environment: npm
         # One publish at a time, kept though the workflow's own group already serializes it, so a change to that
         # group can never let two publishes interleave.
         concurrency:
