@@ -31,22 +31,12 @@ const RecordedDirectory = "testdata/upstream"
 // upstream text. It returns the header, whether the file declares a copy, and every problem as a sentence naming the
 // file and, for a line that differs, the line and upstream's path.
 func Check(upstream Recorded, path string, contents []byte) (copied.Header, bool, []string) {
-	// A file that holds neither of the header's two directives, as copied spells them, declares nothing and need not
-	// be parsed.
-	if !bytes.Contains(contents, []byte("cohere:copied")) && !bytes.Contains(contents, []byte("cohere:until")) {
-		return copied.Header{}, false, nil
-	}
-	file, parseError := parser.ParseFile(token.NewFileSet(), path, contents,
-		parser.PackageClauseOnly|parser.ParseComments)
-	if parseError != nil {
-		return copied.Header{}, true, []string{fmt.Sprintf("%s: parsing it for a copy header: %v", path, parseError)}
-	}
-	header, declared, readError := copied.Read(file)
+	header, declared, problem := Declared(path, contents)
 	if !declared {
 		return copied.Header{}, false, nil
 	}
-	if readError != nil {
-		return header, true, []string{fmt.Sprintf("%s: %v", path, readError)}
+	if problem != "" {
+		return header, true, []string{problem}
 	}
 	if _, listed := upstream.digests[RecordedPath(header)]; !listed {
 		return header, true, []string{fmt.Sprintf("%s: no upstream text is recorded for %s@%s %s in %s; "+
@@ -64,6 +54,31 @@ func Check(upstream Recorded, path string, contents []byte) (copied.Header, bool
 			change.upstreamLine))
 	}
 	return header, true, problems
+}
+
+// Declared reads the header of the file at path, its contents given, without reading any upstream text: the header,
+// whether the file declares a copy, and the problem with a header that declares one but breaks the grammar or doesn't
+// parse, as a sentence naming the file, empty when there is none. It is the part of Check a walk can ask of every file
+// to learn which are copies and what each names, which no verdict replayed from a store tells it.
+func Declared(path string, contents []byte) (copied.Header, bool, string) {
+	// A file that holds neither of the header's two directives, as copied spells them, declares nothing and need not
+	// be parsed.
+	if !bytes.Contains(contents, []byte("cohere:copied")) && !bytes.Contains(contents, []byte("cohere:until")) {
+		return copied.Header{}, false, ""
+	}
+	file, parseError := parser.ParseFile(token.NewFileSet(), path, contents,
+		parser.PackageClauseOnly|parser.ParseComments)
+	if parseError != nil {
+		return copied.Header{}, true, fmt.Sprintf("%s: parsing it for a copy header: %v", path, parseError)
+	}
+	header, declared, readError := copied.Read(file)
+	if !declared {
+		return copied.Header{}, false, ""
+	}
+	if readError != nil {
+		return header, true, fmt.Sprintf("%s: %v", path, readError)
+	}
+	return header, true, ""
 }
 
 // RecordedPath is where RecordedDirectory holds the upstream file header names, as tools/generate writes it.

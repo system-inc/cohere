@@ -1,7 +1,6 @@
 package every_copy
 
 import (
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/copied/upstream_text"
-	"github.com/system-inc/cohere/internal/typescript_submodule"
+	"github.com/system-inc/cohere/internal/testing/verdict_store"
 )
 
 // skippedDirectories are the directory names the walk leaves out: npm's node_modules, and testdata, whose planted
@@ -26,6 +25,12 @@ const recordedSpelled = "internal/go_language/copied/upstream_text/" + upstream_
 // TestEveryCopyMatchesUpstreamOutsideItsMarkedChanges walks the module for every Go file outside testdata that
 // declares itself a copy and holds each to its recorded upstream file. Every recorded file is one a copy names, or
 // its source's LICENSE, so text left behind by a copy bumped or deleted fails rather than lingering.
+//
+// It judges per file through the verdict store (#hzckpge): each Go file the walk covers is covered by the digest of
+// its bytes, and a copy also by the recorded upstream file it names (coveredFile), so only a file whose bytes or
+// recorded text moved is handed to the judge, and the rest replay. Which files are copies, and what each names, the
+// walk reads from every file's header on every run, so the questions across files below hold over replayed copies as
+// over judged ones.
 func TestEveryCopyMatchesUpstreamOutsideItsMarkedChanges(test *testing.T) {
 	test.Parallel()
 
@@ -38,44 +43,16 @@ func TestEveryCopyMatchesUpstreamOutsideItsMarkedChanges(test *testing.T) {
 	if rootError != nil {
 		test.Fatalf("resolving the module root: %v", rootError)
 	}
-	var copies []string
-	named := map[string]bool{}
-	compiler := filepath.Join(root, filepath.FromSlash(typescript_submodule.Path))
-	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {
-		if pathError != nil {
-			return pathError
-		}
-		if entry.IsDir() {
-			if path != root && (strings.HasPrefix(entry.Name(), ".") || path == compiler ||
-				slices.Contains(skippedDirectories, entry.Name())) {
-				return filepath.SkipDir
+	walked := walkTree(test, root, os.DirFS(recordedDirectory))
+	verdict_store.Judge(test, everyCopyReader, everyCopyContext(test, recordedDirectory), walked.covered,
+		func(test *testing.T, fresh []verdict_store.Covered) verdict_store.Verdicts {
+			passed, problems := judgeCopies(upstream, walked, fresh)
+			for _, problem := range problems {
+				test.Error(problem)
 			}
-			return nil
-		}
-		if filepath.Ext(entry.Name()) != ".go" {
-			return nil
-		}
-		contents, readError := os.ReadFile(path)
-		if readError != nil {
-			return readError
-		}
-		relative, relativeError := filepath.Rel(root, path)
-		if relativeError != nil {
-			return relativeError
-		}
-		header, declared, problems := upstream_text.Check(upstream, filepath.ToSlash(relative), contents)
-		if declared {
-			copies = append(copies, filepath.ToSlash(relative))
-			named[upstream_text.RecordedPath(header)] = true
-		}
-		for _, problem := range problems {
-			test.Error(problem)
-		}
-		return nil
-	})
-	if walkError != nil {
-		test.Fatalf("walking %s: %v", root, walkError)
-	}
+			return verdict_store.Verdicts{Passed: passed}
+		})
+	copies, named := walked.copies, walked.named
 	// A walk that found no copy would pass over a tree nobody examined, so the copies cohere-go carries today
 	// must be among those found.
 	for _, expected := range []string{
