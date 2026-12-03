@@ -293,7 +293,7 @@ func TestARealRunReportsAnAbbreviatedFolderAndRenamingItIsAFreshVerdict(test *te
 	root := test.TempDir()
 	// Each settings file in the house format, so the formatter has nothing to say.
 	settingsText := "{\n    \"extends\": \"cohere:typescript\",\n    \"rules\": {\n        \"" +
-		settings.AbbreviatedFolderName + "\": \"error\"\n    }\n}\n"
+		settings.AbbreviatedFolderName + "\": \"error\",\n    },\n}\n"
 	writeTree(test, root, map[string]string{
 		".gitignore":   ".cache/\n",
 		"Cohere.jsonc": settingsText,
@@ -370,9 +370,9 @@ func TestARealRunReportsAnAbbreviatedFolderAndRenamingItIsAFreshVerdict(test *te
 	}
 
 	writeTree(test, root, map[string]string{"Cohere.jsonc": "{\n    \"extends\": \"cohere:typescript\",\n" +
-		"    \"rules\": {\n        \"" + settings.AbbreviatedFolderName + "\": \"off\"\n    },\n" +
+		"    \"rules\": {\n        \"" + settings.AbbreviatedFolderName + "\": \"off\",\n    },\n" +
 		"    \"reasons\": {\n        \"" + settings.AbbreviatedFolderName +
-		"\": \"This project keeps its folder names as they are.\"\n    }\n}\n"})
+		"\": \"This project keeps its folder names as they are.\",\n    },\n}\n"})
 	if off := run(); off.exit != 0 || strings.Contains(off.output, settings.AbbreviatedFolderName) {
 		test.Errorf("with the check off in the project's settings, the run exited %d naming the folder:\n%s",
 			off.exit, off.output)
@@ -424,7 +424,7 @@ func TestANarrowedRunJudgesItsProjectsFolders(test *testing.T) {
 			writeTree(test, root, map[string]string{
 				".gitignore": ".cache/\n",
 				"apps/web/Cohere.jsonc": "{\n    \"extends\": \"cohere:typescript\",\n    \"rules\": {\n" +
-					"        \"" + settings.AbbreviatedFolderName + "\": \"error\"\n    }\n}\n",
+					"        \"" + settings.AbbreviatedFolderName + "\": \"error\",\n    },\n}\n",
 				"apps/web/tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
 					"\"include\": [\"source\"] }\n",
 				"apps/web/source/tidy.ts": "export const tidy = 1;\n",
@@ -462,7 +462,7 @@ func TestARunGivenTheRootAsItsPathJudgesItsFolders(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		".gitignore":   ".cache/\n",
-		"Cohere.jsonc": "{\n    \"extends\": \"cohere:typescript\"\n}\n",
+		"Cohere.jsonc": "{\n    \"extends\": \"cohere:typescript\",\n}\n",
 		"tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
 			"\"include\": [\"source\"] }\n",
 		"source/tidy.ts": "export const tidy = 1;\n",
