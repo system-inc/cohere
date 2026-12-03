@@ -21,7 +21,7 @@
 // holds a loop where staticcheck's order reads the new value and loses a fact the port keeps, each side's answer
 // recorded in TestPortDiffersFromOriginalOnlyWhereItIsRight, and holds the port to the same fact in either order. Over
 // the four trees the fact differential runs on, the two export the same facts: root 8387, the standard library 14089,
-// loom 2133 and deeafbf4 7537.
+// loom 2133 and the reference tree 7537.
 package return_nil_ness
 
 import (

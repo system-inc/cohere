@@ -138,7 +138,7 @@
 // dispatcher on that package requires the same analyzer too. The rest
 // are dropped before the graph is scheduled, and an action no kept edge
 // reaches is in no group and never runs, nor counts as a reader.
-// Measured on cohere's tree at deeafbf4 with SA4017, SA4018, SA4023 and
+// Measured on the reference tree with SA4017, SA4018, SA4023 and
 // S1011 off, cold, three interleaved runs each, the same records in
 // every run, at a load average of 18 to 22:
 //

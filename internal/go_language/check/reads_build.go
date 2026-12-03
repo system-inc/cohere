@@ -499,10 +499,10 @@ type memoizedCandidate struct {
 }
 
 // candidate is methodCandidateOf of typeName for a lookup of query and name, rendered once per type name, query and
-// name in the build, since every lookup of one name asks the same type names: on deeafbf4 hundreds of lookups of Clone
-// rendered every type name with a Clone again for each (#8fbkkp4). answer, which only an interface's holdsAnswer reads,
-// is read past the memo. It is the candidate, its name as a side's candidates are keyed, and false when typeName is no
-// candidate.
+// name in the build, since every lookup of one name asks the same type names: on the reference tree hundreds of lookups
+// of Clone rendered every type name with a Clone again for each (#8fbkkp4). answer, which only an interface's
+// holdsAnswer reads, is read past the memo. It is the candidate, its name as a side's candidates are keyed, and false
+// when typeName is no candidate.
 func (build *ReadsBuild) candidate(
 	typeName *types.TypeName,
 	query string,

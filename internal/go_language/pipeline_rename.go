@@ -659,7 +659,7 @@ func (pipeline *pipeline) prove(
 // round's rewrite so far, in place of the disk, as the host's load of the round does, and each call's overlay over
 // that. It keeps nothing between calls: the plan reads each platform's load of base once and keeps the fingerprint the
 // proof compares against, so the proof loads only its rewrite. A load kept for the round held every platform's whole
-// load live beside the proof's, about 1.5 GB each on cohere at deeafbf4, and ran the collector without letting up
+// load live beside the proof's, about 1.5 GB each on the reference tree, and ran the collector without letting up
 // (#djk8cfd). A round that plans again after a failed proof loads each platform again. Neither the plan nor the proof
 // reads a dependency's syntax there, so the load keeps none (load.PackagesWithRootSyntax).
 func (pipeline *pipeline) platformLoad(

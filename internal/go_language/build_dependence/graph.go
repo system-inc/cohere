@@ -11,10 +11,10 @@
 // build's judgment reads: each unit's place and size, the objects it declares, its references as objects with the bit
 // each reads, and each declared object's kind edges, so a judgment per build needs no syntax and no type maps.
 //
-// The algorithm and every choice in it are the scratch counter's kind-of-use variant
-// (`command/scratch_dependence -kinds` on scratch-budget, ece0e3392), which found zero misses unit by unit against
-// fully loaded builds of cohere's root on linux and of deeafbf4 on windows. Where it had a choice it took the larger
-// set, so a doubt makes a unit dependent.
+// The algorithm and every choice in it are the scratch counter's kind-of-use variant (`command/scratch_dependence
+// -kinds` on scratch-budget, ece0e3392), which found zero misses unit by unit against fully loaded builds of cohere's
+// root on linux and of the reference tree on windows. Where it had a choice it took the larger set, so a doubt makes a
+// unit dependent.
 //
 // A graph lives in three steps: it is built, package by package, each package's record written for the findings store
 // (Graph.EncodedRecord), then sealed (Graph.Seal) before the builds are judged. Sealing resolves the graph once and

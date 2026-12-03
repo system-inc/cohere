@@ -72,11 +72,11 @@ func (walk *replayWalk) returns(function *intermediate_representation.Function) 
 		// is it kept: its signature alone answers it, the same in every build (keepAnswer).
 		//
 		// The condition names home's functions, though dropping it changes nothing a run can see: a replay reaches
-		// another package's function only through a call its judgment transfers, and transferReturnValue asks a
-		// callee only about a result that may be nil, so such a function always has one. Asked of one without, the
-		// replay would skip ask, and the read the store keeps for it with it, which is why the condition stays.
-		// A scratch panic in its place never fired over the nilness differential on cohere's root, the standard
-		// library, loom and deeafbf4, and fired as soon as a judgment asked a callee of every result (#efs50c3).
+		// another package's function only through a call its judgment transfers, and transferReturnValue asks a callee
+		// only about a result that may be nil, so such a function always has one. Asked of one without, the replay
+		// would skip ask, and the read the store keeps for it with it, which is why the condition stays. A scratch
+		// panic in its place never fired over the nilness differential on cohere's root, the standard library, loom and
+		// the reference tree, and fired as soon as a judgment asked a callee of every result (#efs50c3).
 		return defaultNilnessForSignature(function.Signature)
 	}
 	if function.Package != walk.irPackage && declared.Pkg() == walk.home.Types {
