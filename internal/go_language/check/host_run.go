@@ -126,8 +126,8 @@ func importPaths(importer *packages.Package) []string {
 // extra build's walk (restoreFromHost) finds every set it asks in the memo (#ybjbqm2). Asked there instead, each set
 // was computed by the first of seven builds racing to ask it, the others waiting or computing it again before the memo
 // stored one: each build's walk took 223 ms at cohere's root, and 4 to 5 ms with the sets computed by the host, in a
-// pass of 111 ms on about three cores, the run's wall 0.11 s less there and 0.07 s at deeafbf4, its user and system
-// time level, with the same findings.
+// pass of 111 ms on about three cores, the run's wall 0.11 s less there and 0.07 s on the reference tree, its user and
+// system time level, with the same findings.
 //
 // A set reads its own package's reads and the host's types alone, so it waits for that package's walk and no other:
 // asked while the walk still runs, its reads are never recorded and its set the whole closure (Dependence). The keep

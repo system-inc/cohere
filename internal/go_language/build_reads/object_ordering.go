@@ -20,7 +20,7 @@ type objectOrdering struct {
 // apart two fields or methods of one name on different types, and last by position, for two written alike. One
 // object compared with itself is equal before anything is written: the selections a package makes through one
 // receiver all compare that receiver with itself, as do the uses of one object in several kinds, and writing a large
-// struct twice for each of those comparisons doubled every build's decide on deeafbf4 (#p1s9gdk).
+// struct twice for each of those comparisons doubled every build's decide on the reference tree (#p1s9gdk).
 func (ordering *objectOrdering) compare(left types.Object, right types.Object) int {
 	if left == right {
 		return 0

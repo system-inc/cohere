@@ -135,8 +135,8 @@ func TestEachRulesMethodLookupIsItsOwnRead(test *testing.T) {
 
 // Sorting a package's selections through one receiver, and its uses of one object in several kinds, compares that
 // object with itself and writes nothing: rendering a large struct twice for each such comparison doubled every extra
-// build's decide on deeafbf4 (#p1s9gdk). Sorting two hundred selections through a struct of two hundred fields, and two
-// hundred objects each used in two kinds, allocates the result's slice and nothing per comparison.
+// build's decide on the reference tree (#p1s9gdk). Sorting two hundred selections through a struct of two hundred
+// fields, and two hundred objects each used in two kinds, allocates the result's slice and nothing per comparison.
 //
 // Each call sorts reads nothing has asked yet, one Reads for each call testing.AllocsPerRun makes, its runs and the
 // one that warms it up: a Reads keeps the list it sorted (#f7qsmdf), so one asked on every run would sort once and

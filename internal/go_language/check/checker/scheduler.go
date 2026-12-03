@@ -335,7 +335,7 @@ func (scheduler *scheduler) run() {
 // never wait (see schedule), and the scheduler's lock it takes between them is never held by anyone blocked on the
 // pool, since Acquire runs outside that lock and Release never blocks. The price is priority: a worker holding its
 // slot through a run of actions can keep a higher-priority action of another build waiting one action longer, which
-// left no cell slower, at cohere's root or the deeafbf4 corpus.
+// left no cell slower, at cohere's root or the reference tree.
 //
 // The lock is released by hand rather than deferred: a panic out of an action's pass, which runs outside the lock,
 // would otherwise unlock an unlocked mutex, a fatal error, in place of the pass's own panic.

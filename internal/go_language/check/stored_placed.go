@@ -12,14 +12,14 @@ import (
 
 // storedPlaced is a package's placed answers (fact_resolver.PlacedAnswer) as its entry holds them, each name once and
 // by column, one row per answer, in the order PlacedIn sorts them, which gob writes as runs of numbers rather than a
-// struct a row. Kinds is every kind's name among them, sorted; Files and FileDigests are every file they are placed
-// in, its name and the digest of the bytes its offsets count in, one pair to an index, sorted by name and then digest,
-// so two files parsed under one name, as cmd/cgo's are, are two. Each row is its answer's kind and file as their
-// indexes in those (KindIndexes, FileIndexes), its offset less the one before it in the same file, the first's from 0,
-// never negative since they come sorted (OffsetSteps), its parameter, -1 for the function itself (Parameters), and
-// its answer, the bytes Ask encodes (Values). An entry held each answer with its kind's name and its file's whole path
-// beside it, which made the store 8.6% larger at cohere's root and 10.7% at deeafbf4's (#k7k3wwc). It is one struct
-// of slices, so the type gob describes at the head of every entry is one.
+// struct a row. Kinds is every kind's name among them, sorted; Files and FileDigests are every file they are placed in,
+// its name and the digest of the bytes its offsets count in, one pair to an index, sorted by name and then digest, so
+// two files parsed under one name, as cmd/cgo's are, are two. Each row is its answer's kind and file as their indexes
+// in those (KindIndexes, FileIndexes), its offset less the one before it in the same file, the first's from 0, never
+// negative since they come sorted (OffsetSteps), its parameter, -1 for the function itself (Parameters), and its
+// answer, the bytes Ask encodes (Values). An entry held each answer with its kind's name and its file's whole path
+// beside it, which made the store 8.6% larger at cohere's root and 10.7% at the reference tree's (#k7k3wwc). It is one
+// struct of slices, so the type gob describes at the head of every entry is one.
 type storedPlaced struct {
 	Kinds       []string
 	Files       []string

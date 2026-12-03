@@ -20,5 +20,5 @@
 // run on it here (canonical_function_hash_test.go). A debug reference never reaches the hash, since the builder strips
 // each into the function's expression map. A function holding an instruction this hash does not model is refused by
 // name, never guessed past. It read staticcheck's go/ir through buildir until #kk4864m, and reports the same groups of
-// duplicate functions on our representation over cohere's own tree and the deeafbf4 corpus.
+// duplicate functions on our representation over cohere's own tree and the reference tree.
 package canonical_function_hash

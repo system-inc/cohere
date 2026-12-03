@@ -365,10 +365,10 @@ func TestTheBuildsWidth(test *testing.T) {
 
 // The slack adds one build past the width the factor gives, never two, only when that one fits by the largest ratio
 // measured in the run's mode, 2.16 without a findings store and 3.22 with one, with 512 MiB to spare, and only when the
-// width is fewer than the builds (#ewkp7w0). Each bound is met to the byte and missed by one. deeafbf4's measured
-// heaps under `--no-cache` give 3 with and without the 9.5 MB more live heap that tipped its width to 2, and cohere
-// root's, read by the unlabelled release binary, give 5 under `--no-cache`, the slack's fifth, with about 540 MB to
-// spare, and 3 with a store, each measured under an 8 GiB limit. The limit is 8 GiB but where a case says.
+// width is fewer than the builds (#ewkp7w0). Each bound is met to the byte and missed by one. The reference tree's
+// measured heaps under `--no-cache` give 3 with and without the 9.5 MB more live heap that tipped its width to 2, and
+// cohere root's, read by the unlabelled release binary, give 5 under `--no-cache`, the slack's fifth, with about 540 MB
+// to spare, and 3 with a store, each measured under an 8 GiB limit. The limit is 8 GiB but where a case says.
 func TestTheBuildsWidthSlack(test *testing.T) {
 	test.Parallel()
 	underLimit := func(limit uint64) *contract.Memory {
@@ -410,9 +410,9 @@ func TestTheBuildsWidthSlack(test *testing.T) {
 		// the slack adds the seventh alone.
 		{name: "never two past", extras: 10, limit: 70*gibibyte + 3*gibibyte/4, live: gibibyte,
 			holding: 4 * gibibyte, want: 7, wantSlack: true},
-		{name: "deeafbf4 under --no-cache", extras: 8, limit: uint64(eightGibibytes), live: 569_200_000,
+		{name: "the reference tree under --no-cache", extras: 8, limit: uint64(eightGibibytes), live: 569_200_000,
 			holding: 1_069_200_000, want: 3},
-		{name: "deeafbf4 under --no-cache with 9.5 MB more live", extras: 8, limit: uint64(eightGibibytes),
+		{name: "the reference tree under --no-cache with 9.5 MB more live", extras: 8, limit: uint64(eightGibibytes),
 			live: 578_700_000, holding: 1_069_200_000, want: 3, wantSlack: true},
 		{name: "root under --no-cache", extras: 7, limit: uint64(eightGibibytes), live: 456_300_000,
 			holding: 653_400_000, want: 5, wantSlack: true},

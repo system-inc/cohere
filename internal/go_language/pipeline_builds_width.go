@@ -79,22 +79,22 @@ func (pipeline *pipeline) fixedBuildsWidth(extras int, host *check.HostRun, host
 //
 // It is a heuristic, not a proof. Nearly every restore is decided late (load.Restored.Holds), so the share the gate
 // reads is a lower bound: on the platform builds the upper bound, every late restore declined, read 0.96 to 0.97 at
-// cohere's root and deeafbf4, and the lower bound read 2 times under the final share there and 3.7 times under at loom
-// (0.153 against 0.56). A wrong call costs memory over a soft limit and a slower run, never a finding. The known limit
-// is a gate share under the line whose final share is high (#bg2ffdw), which a build's record shows beside its
-// final share (checkedFromSourceAtGate, checkedFromSource, packagesLoaded).
+// cohere's root and the reference tree, and the lower bound read 2 times under the final share there and 3.7 times
+// under at loom (0.153 against 0.56). A wrong call costs memory over a soft limit and a slower run, never a finding.
+// The known limit is a gate share under the line whose final share is high (#bg2ffdw), which a build's record shows
+// beside its final share (checkedFromSourceAtGate, checkedFromSource, packagesLoaded).
 const lowShareAtGate = 0.10
 
-// buildHoldingBudget is how many times the holding a build is taken to hold as its load ends the width budgets for
-// it, before the peak factor (buildPeakOverLoadEnd), in a run without a findings store alone: the host's live heap
-// when every share at the gate is low (hostLiveBuildsWidth), and the first build's measured holding otherwise
+// buildHoldingBudget is how many times the holding a build is taken to hold as its load ends the width budgets for it,
+// before the peak factor (buildPeakOverLoadEnd), in a run without a findings store alone: the host's live heap when
+// every share at the gate is low (hostLiveBuildsWidth), and the first build's measured holding otherwise
 // (measuredBuildsWidth). It is fitted to one tree's best width without a store, cohere's root's 6 against 7, where the
 // peak factor is 2.5, not a holding anyone measured: the heaviest low-share build there, windows, holds about 1.3 to
 // 1.4 times the host's live heap, and linux 0.95 (#bg2ffdw). 1.2, with the peak factor's own margin, is the narrowest
-// value that kept the root's best width. A run with a store that takes the gate, its host mostly restored, budgets
-// the same 1.2 at a store's factor of 3.5, which read the same width warm and after a leaf edit at cohere's root and
-// deeafbf4 (#ybjbqm2); a run that takes no share gate, a cold one with a store among them, budgets each build at its
-// measured holding, as before the gate (holdingBudget). A row at 1.4 is owed and may move it.
+// value that kept the root's best width. A run with a store that takes the gate, its host mostly restored, budgets the
+// same 1.2 at a store's factor of 3.5, which read the same width warm and after a leaf edit at cohere's root and the
+// reference tree (#ybjbqm2); a run that takes no share gate, a cold one with a store among them, budgets each build at
+// its measured holding, as before the gate (holdingBudget). A row at 1.4 is owed and may move it.
 const buildHoldingBudget = 1.2
 
 // holdingBudget is how many times its holding the width budgets each build: buildHoldingBudget in a run whose width the
@@ -108,12 +108,12 @@ func holdingBudget(gated bool) float64 {
 
 // takesShareGate reports whether a width the memory decides is decided at the share gate (shareGate), given hostCache,
 // what the host's session did, final once its lint has saved: in a run without a findings store, and in one with a
-// store whose host mostly restored, its missed share (hostMissedShare) at or under lowShareAtGate, the gate's own
-// line read the same way, mostly restored (#ybjbqm2). Otherwise a run with a store keeps main's schedule, its first
-// build alone until the width is measured: a cold fill misses everything, and there the gate cost about 3 CPU-s at
-// cohere's root at every width tried (#ghb3rcn), cause unmeasured. Warm and after a leaf edit, the gate bought 0.10 s
-// at cohere's root and 0.07 to 0.08 s at deeafbf4 (p 0.000), findings and width unchanged. A build whose own share at
-// the gate is high still falls back to the measured rule whole (shareGate.overLine), as without a store.
+// store whose host mostly restored, its missed share (hostMissedShare) at or under lowShareAtGate, the gate's own line
+// read the same way, mostly restored (#ybjbqm2). Otherwise a run with a store keeps main's schedule, its first build
+// alone until the width is measured: a cold fill misses everything, and there the gate cost about 3 CPU-s at cohere's
+// root at every width tried (#ghb3rcn), cause unmeasured. Warm and after a leaf edit, the gate bought 0.10 s at
+// cohere's root and 0.07 to 0.08 s on the reference tree (p 0.000), findings and width unchanged. A build whose own
+// share at the gate is high still falls back to the measured rule whole (shareGate.overLine), as without a store.
 //
 // Only when the builds restore from the host's run: a run judging each build's dependence restores nothing from it for
 // the facts census (censusKeepsHostRestoreOff, #f9br7sg), so every build's share would be high and the gate would fall
@@ -248,11 +248,11 @@ func (pipeline *pipeline) wouldRestoreFromHost(host *check.HostRun) bool {
 // the bar's own path, to width 2 at cohere's root where main had run 4 and 1.4 s faster (#hv090f4).
 //
 // Each is the largest ratio measured in its mode, rounded up to the next half. On Nov 11, the 14 extra builds of
-// cohere's root and deeafbf4 were each run alone, their live heap taken by a forced collection at the load's end and
-// sampled through the lint: with the findings store, 2.63 to 3.22 at the root and 1.89 to 2.57 at deeafbf4; under
-// `--no-cache`, 1.31 to 2.09 at the root and 1.12 to 2.16 at deeafbf4. A tree whose ratio passes its factor shows in
-// one run under `--timing`, whose build records carry each build's holding at both points and their ratio, and a
-// constant changes only on such a record. buildPeakOverLoadEndMeasuredWithStore and
+// cohere's root and the reference tree were each run alone, their live heap taken by a forced collection at the load's
+// end and sampled through the lint: with the findings store, 2.63 to 3.22 at the root and 1.89 to 2.57 on the reference
+// tree; under `--no-cache`, 1.31 to 2.09 at the root and 1.12 to 2.16 on the reference tree. A tree whose ratio passes
+// its factor shows in one run under `--timing`, whose build records carry each build's holding at both points and their
+// ratio, and a constant changes only on such a record. buildPeakOverLoadEndMeasuredWithStore and
 // buildPeakOverLoadEndMeasuredWithoutStore are those largest ratios before the rounding, 3.22 and 2.16: the bound the
 // width's slack spends to (buildsWidth), and the bound a timed run checks each build's ratio against
 // (recordBuildsPeakProblems), so a tree that passes one is named the first time it is measured.
@@ -264,8 +264,8 @@ const (
 )
 
 // buildsWidthSlackMarginBytes is what the width's slack leaves free under the limit beyond every build at the largest
-// ratio measured in its mode (buildsWidth): 512 MiB, which at deeafbf4, three builds each holding about 1.07 GB as
-// their loads end, leaves room for each to pass the largest ratio measured by about 0.16 (#ewkp7w0).
+// ratio measured in its mode (buildsWidth): 512 MiB, which on the reference tree, three builds each holding about 1.07
+// GB as their loads end, leaves room for each to pass the largest ratio measured by about 0.16 (#ewkp7w0).
 const buildsWidthSlackMarginBytes = 512 << 20
 
 // buildPeakOverLoadEnd is the factor for a run with a findings store when withStore is true, and for one without.
@@ -304,10 +304,10 @@ func (pipeline *pipeline) buildPeakFactor() float64 {
 // (#ckm0hsp). It returns too whether the slack added the last build.
 //
 // The slack is one build past that width, and never more, when it is fewer than the builds and one more fits by the
-// largest ratio measured in the mode (buildPeakOverLoadEndMeasured) with buildsWidthSlackMarginBytes to spare:
-// hostLive + (width + 1) * holding * measured + margin <= limit (#ewkp7w0). The factor's rounding up to the next half
-// is a margin taken in units of a whole build's holding, about 0.36 GB at deeafbf4, whose `--no-cache` width sat at
-// 3.00 and flipped to 2 about one run in four; the slack spends that margin only where the worst peak measured still
+// largest ratio measured in the mode (buildPeakOverLoadEndMeasured) with buildsWidthSlackMarginBytes to spare: hostLive
+// + (width + 1) * holding * measured + margin <= limit (#ewkp7w0). The factor's rounding up to the next half is a
+// margin taken in units of a whole build's holding, about 0.36 GB on the reference tree, whose `--no-cache` width sat
+// at 3.00 and flipped to 2 about one run in four; the slack spends that margin only where the worst peak measured still
 // fits with 512 MiB free, so the worst peak it permits is under the limit by construction, and passes it only for a
 // tree whose ratio passes the largest measured, which a timed run names (recordBuildsPeakProblems).
 //

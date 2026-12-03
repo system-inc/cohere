@@ -287,9 +287,10 @@ func selectedFields(entries []fingerprintEntry) map[string]bool {
 // of which the unit selects: the check's one exception class, kept apart and counted, never hidden. A type name's
 // types.ObjectString writes its underlying type, the whole struct, while what a unit that only names the type reads of
 // it is its name, so such a unit records differently where nothing it reads differs. The counter met five, runtime
-// units on windows at deeafbf4 naming mcache and mheap, whose unexported array lengths hang on _NumStackOrders. Whether
-// any rule reads more of a named type than its kind of use says is block 3's rule input inventory to answer, not this
-// check's (#ewgh523, section 4). A difference in an exported field, or in one the unit selects, is never exempt.
+// units on windows in the reference tree naming mcache and mheap, whose unexported array lengths hang on
+// _NumStackOrders. Whether any rule reads more of a named type than its kind of use says is block 3's rule input
+// inventory to answer, not this check's (#ewgh523, section 4). A difference in an exported field, or in one the unit
+// selects, is never exempt.
 func unexportedUntouched(hosted fingerprintEntry, built fingerprintEntry, selected map[string]bool) bool {
 	hostedName, isHostedTypeName := hosted.object.(*types.TypeName)
 	builtName, isBuiltTypeName := built.object.(*types.TypeName)
