@@ -162,7 +162,9 @@ var wholeTreeReaders = []wholeTreeReader{
 		directory:   "internal/go_language/copied/every_copy",
 		keyed:       true,
 		judges:      []string{"**/*.go", "internal/go_language/copied/upstream_text/testdata/upstream/**"},
-		environment: []string{"PWD"},
+		environment: []string{"GOTMPDIR", "PWD", "TMPDIR"},
+		verdictStore: "it keeps a verdict per Go file, a copy keyed by its bytes and the recorded text it names, so " +
+			"a run after an edit holds only the copies that moved to their text and replays the rest (#hzckpge)",
 		reason: "every Go file is read for the copy marker, and each marked copy is held to upstream's recorded text " +
 			"outside its marked changes",
 	},
