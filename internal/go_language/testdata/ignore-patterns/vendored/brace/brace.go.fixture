@@ -1,0 +1,5 @@
+package brace
+
+func   Brace() int {
+    return 1
+}

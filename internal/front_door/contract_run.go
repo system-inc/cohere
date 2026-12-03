@@ -14,6 +14,7 @@ import (
 	"github.com/system-inc/cohere/internal/duplicate_functions"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -1305,6 +1306,15 @@ func (run *contractRun) writeExcluded() {
 			reason = "not linted: " + why
 		}
 		add(excluded.File, reason)
+		if kind, ignored := project.IgnoredKindOf(reason); ignored {
+			if kind == "" {
+				kind = "none"
+			}
+			if run.invocation.summary.ExcludedByIgnorePatterns == nil {
+				run.invocation.summary.ExcludedByIgnorePatterns = map[string]int{}
+			}
+			run.invocation.summary.ExcludedByIgnorePatterns[kind]++
+		}
 		if run.language.ExpectedExclusionReasons != nil && !run.language.expectsExcluded(reason) {
 			gap = append(gap, uncheckedContractFile{File: excluded.File, Reason: reason, Language: run.language.Name})
 			gapReasons[reason] = true

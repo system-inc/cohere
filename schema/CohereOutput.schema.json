@@ -18,6 +18,19 @@
         { "$ref": "#/$defs/summary" }
     ],
     "$defs": {
+        "goModulesIgnored": {
+            "type": "array",
+            "description": "The Go modules discovery skipped, since the ignorePatterns governing each leave out its every Go file: the project declared that code not its own, so nothing runs there. Each with its directory, relative to the discovery root, and how many Go files it holds. Absent when it skipped none. A module whose files are all ignored by git is never one: its run fails for checking nothing.",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["directory", "files"],
+                "properties": {
+                    "directory": { "type": "string" },
+                    "files": { "type": "integer" }
+                }
+            }
+        },
         "buildPacks": {
             "description": "What extra Go builds did with their packs: each extra build keeps one pack of each store it reads records from, its findings cache's and the system cache's, a file holding every record its last run read or wrote there, which it reads once rather than open each record. A record is served from a pack only while its shard of the store is exactly as the pack recorded it.",
             "type": "object",
@@ -149,7 +162,8 @@
             "required": ["kind", "ignorePatterns"],
             "properties": {
                 "kind": { "const": "ignorePatterns" },
-                "ignorePatterns": { "type": "array", "items": { "$ref": "#/$defs/ignoreEntry" } }
+                "ignorePatterns": { "type": "array", "items": { "$ref": "#/$defs/ignoreEntry" } },
+                "goModulesIgnored": { "$ref": "#/$defs/goModulesIgnored" }
             }
         },
         "languages": {
@@ -604,6 +618,7 @@
                     "items": { "$ref": "#/$defs/ignoreEntry" },
                     "description": "The root settings' ignorePatterns, then cohere's defaults, when the run discovered its project. findings counts each dead one, an entry a settings file wrote that matched nothing and whose kind is not generated."
                 },
+                "goModulesIgnored": { "$ref": "#/$defs/goModulesIgnored" },
                 "verdict": { "enum": ["pass", "fail"] },
                 "seconds": { "type": "number", "description": "The run's wall clock." },
                 "graphSeconds": {
@@ -1003,6 +1018,13 @@
                 "typesOnly": {
                     "type": "integer",
                     "description": "The files an ignorePatterns entry naming \"check\": \"types\" matched, beside filesInScope and not in it: type-checked, their type errors reported, and never linted or formatted. Absent when there were none. A file only plain entries match is in no count, since it is never checked at all."
+                },
+                "excludedByIgnorePatterns": {
+                    "type": "object",
+                    "description": "The files a Go run's settings file's ignorePatterns left out, by each entry's kind, \"none\" for an entry that named none: never linted, fixed or formatted, and no gap, since the project declared them not its own. Absent when they left out none, and for every other run.",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
                 },
                 "nodes": {
                     "type": "integer",

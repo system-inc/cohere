@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/project"
+	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -135,7 +136,7 @@ func coheresBuildsAt(test *testing.T, root string) coheresRead {
 	if workspaceError != nil {
 		test.Fatal(workspaceError)
 	}
-	census, censusError := project.TakeCensus(workspace)
+	census, censusError := project.TakeCensus(workspace, settings.IgnoreScope{})
 	if censusError != nil {
 		test.Fatal(censusError)
 	}

@@ -155,7 +155,10 @@ type summaryJson struct {
 	// TypesOnly is the files an ignore naming the type check matched, beside FilesInScope: type-checked, never
 	// linted or formatted. Absent when there were none.
 	TypesOnly int `json:"typesOnly,omitempty"`
-	Nodes     int `json:"nodes"`
+	// ExcludedByIgnorePatterns is the files a Go run's settings file's ignorePatterns left out, by each entry's kind,
+	// "none" for an entry that named none. Absent when they left out none, and for every other run.
+	ExcludedByIgnorePatterns map[string]int `json:"excludedByIgnorePatterns,omitempty"`
+	Nodes                    int            `json:"nodes"`
 	// Gaps is every way the run fell short of checking everything. A reader deciding whether a green run
 	// can be trusted reads this, not the verdict alone.
 	Gaps runGaps `json:"gaps"`
@@ -175,13 +178,17 @@ type summaryJson struct {
 	// IgnorePatterns is the root's ignorePatterns, each with its reason, kind, file and the paths it matched, then
 	// cohere's defaults, present when the run discovered its project (#cxeq6jw).
 	IgnorePatterns []ignoreAccount `json:"ignorePatterns,omitempty"`
+	// GoModulesIgnored are the Go modules discovery skipped, every Go file of each left out by its ignorePatterns, each
+	// with its directory and its count of Go files, absent when it skipped none (#en9z6vh).
+	GoModulesIgnored []ignoredGoModule `json:"goModulesIgnored,omitempty"`
 }
 
 // ignorePatternsJson is the root's ignorePatterns as a record of its own, for a run of several projects, whose
 // summaries are each a project's: the list summaryJson carries for a run of one.
 type ignorePatternsJson struct {
-	Kind           string          `json:"kind"`
-	IgnorePatterns []ignoreAccount `json:"ignorePatterns"`
+	Kind             string            `json:"kind"`
+	IgnorePatterns   []ignoreAccount   `json:"ignorePatterns"`
+	GoModulesIgnored []ignoredGoModule `json:"goModulesIgnored,omitempty"`
 }
 
 // phaseJson is one phase's outcome.
@@ -243,12 +250,14 @@ func summaryAsJson(summary runSummary) summaryJson {
 		Checked:                     summary.FilesChecked,
 		Cached:                      summary.FilesCached,
 		TypesOnly:                   summary.FilesTypesOnly,
+		ExcludedByIgnorePatterns:    summary.ExcludedByIgnorePatterns,
 		Nodes:                       summary.Nodes,
 		Gaps:                        summary.Gaps,
 		Withheld:                    summary.Withheld,
 		Swift:                       summary.Swift,
 		Adamic:                      adamic,
 		IgnorePatterns:              summary.IgnorePatterns,
+		GoModulesIgnored:            summary.GoModulesIgnored,
 	}
 }
 

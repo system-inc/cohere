@@ -209,6 +209,13 @@ func checkDiscoveredProjects(
 		ignoreAccountsOf(ignoreEntries, found.IgnoreMatched, found.Root),
 		defaultIgnoreAccounts(found.DefaultMatched)...,
 	)
+	invocation.discoveredGoModulesIgnored = found.IgnoredGoModules
+	// Every human view names each, here, before any project's run: `--json` carries them on the summary instead.
+	if invocation.output.Mode != outputJson {
+		for _, module := range found.IgnoredGoModules {
+			fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", module.line())
+		}
+	}
 	// A folder finding is this run's to print and count, after its project's run, which then runs in its own
 	// process as one of several would, so the project's recorded run never holds a folder verdict.
 	//
@@ -229,7 +236,8 @@ func checkDiscoveredProjects(
 	writeDiscoveredIgnores(invocation, invocation.streams.output)
 	if invocation.output.Mode == outputJson && len(invocation.discoveredIgnores) > 0 {
 		writeJsonLine(invocation, invocation.streams.output,
-			ignorePatternsJson{Kind: "ignorePatterns", IgnorePatterns: invocation.discoveredIgnores})
+			ignorePatternsJson{Kind: "ignorePatterns", IgnorePatterns: invocation.discoveredIgnores,
+				GoModulesIgnored: invocation.discoveredGoModulesIgnored})
 	}
 	if invocation.output.Mode == outputJson && choice != nil {
 		for _, record := range choiceJsonsOf(choice, found) {

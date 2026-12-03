@@ -24,6 +24,36 @@ type WriteRoot struct {
 	// directories are the real paths of the directories Inside has resolved, shared by every copy of the WriteRoot,
 	// nil in the zero one.
 	directories *resolvedDirectories
+
+	// excluded are the files the run declared not its own, each with why, by its path as the run named it and by its
+	// real path, nil when it declared none (Excluding).
+	excluded map[string]string
+}
+
+// Excluding is writeRoot refusing, besides what lies outside it, every file of excluded, each with why the run left it
+// out of what is its own: a file the settings file's ignorePatterns match, or git ignores. A writer never offers one,
+// since none is ever read as the run's own, so this is the backstop that keeps a writer added later, or one that
+// reaches a file another way, from writing a file the project declares not its own (#en9z6vh). Each file is held by
+// its path as given and by its real path, so a link reaching it is refused too.
+func (writeRoot WriteRoot) Excluding(excluded map[string]string) WriteRoot {
+	held := make(map[string]string, len(excluded)*2)
+	for file, reason := range excluded {
+		held[filepath.Clean(file)] = reason
+		if realPath, resolveError := filepath.EvalSymlinks(file); resolveError == nil {
+			held[realPath] = reason
+		}
+	}
+	writeRoot.excluded = held
+	return writeRoot
+}
+
+// Excluded is why the run declared file, or its real path, not its own, and whether it did (Excluding).
+func (writeRoot WriteRoot) Excluded(file string, realPath string) (string, bool) {
+	if reason, found := writeRoot.excluded[filepath.Clean(file)]; found {
+		return reason, true
+	}
+	reason, found := writeRoot.excluded[realPath]
+	return reason, found
 }
 
 // resolvedDirectories are directories' real paths by their paths as given, which Inside asks from any goroutine.

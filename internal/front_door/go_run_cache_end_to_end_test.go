@@ -59,12 +59,19 @@ const goReplayFinding = "\treturn fmt.Sprintf(\"%d\", \"text\")\n"
 
 func newGoReplayFixture(test *testing.T) *goReplayFixture {
 	test.Helper()
+	return newGoReplayFixtureAt(test, "module")
+}
+
+// newGoReplayFixtureAt is newGoReplayFixture with its module at relative below parent, slash separated, so a scenario
+// can put directories between the module and a settings file above it.
+func newGoReplayFixtureAt(test *testing.T, relative string) *goReplayFixture {
+	test.Helper()
 	parent := resolvedTemporaryDirectory(test)
 	fixture := &goReplayFixture{
 		test:        test,
 		children:    buildCohere(test),
 		parent:      parent,
-		root:        filepath.Join(parent, "module"),
+		root:        filepath.Join(parent, filepath.FromSlash(relative)),
 		environment: []string{"CGO_ENABLED=0", "GOENV=" + filepath.Join(parent, "go.env")},
 	}
 	fixture.write("go.mod", "module example.com/replay\n\ngo 1.27\n")
@@ -113,6 +120,14 @@ func (fixture *goReplayFixture) write(name string, contents string) {
 		fixture.test.Fatal(createDirectoryError)
 	}
 	if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+		fixture.test.Fatal(writeError)
+	}
+}
+
+// writeParent writes name, a path below the directory holding the module, with contents.
+func (fixture *goReplayFixture) writeParent(name string, contents string) {
+	fixture.test.Helper()
+	if writeError := os.WriteFile(filepath.Join(fixture.parent, name), []byte(contents), 0o644); writeError != nil {
 		fixture.test.Fatal(writeError)
 	}
 }
@@ -592,6 +607,26 @@ func TestAGoRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 			fixture.write("Cohere.jsonc", strings.Replace(goReplaySettings, `{"rules":{}}`,
 				`{"rules":{"cohere-go/printf":"off"}}`, 1))
 		}},
+		// A module with no settings of its own is governed by the nearest above it, whose ignorePatterns the census
+		// reads (#en9z6vh), so an entry added there leaves sub/b.go out, and only the file's being named can tell.
+		{"a parent's ignorePatterns edited, governing a module with none", func(fixture *goReplayFixture) {
+			if removeError := os.Remove(filepath.Join(fixture.root, "Cohere.jsonc")); removeError != nil {
+				fixture.test.Fatal(removeError)
+			}
+			fixture.writeParent("Cohere.jsonc", `{"go":{"rules":{}},"ignorePatterns":["**/Cohere.jsonc"]}`)
+		}, func(fixture *goReplayFixture) {
+			fixture.writeParent("Cohere.jsonc",
+				`{"go":{"rules":{}},"ignorePatterns":["**/Cohere.jsonc","module/sub/**"]}`)
+		}},
+		// The module's settings extend a base above it, whose ignorePatterns the census reads with the module's own
+		// (#en9z6vh), so an entry added to the base leaves sub/b.go out.
+		{"a base its settings extend edited", func(fixture *goReplayFixture) {
+			fixture.writeParent("Base.jsonc", `{"ignorePatterns":[]}`)
+			fixture.write("Cohere.jsonc",
+				`{"extends":"../Base.jsonc","go":{"rules":{}},"ignorePatterns":["Cohere.jsonc"]}`)
+		}, func(fixture *goReplayFixture) {
+			fixture.writeParent("Base.jsonc", `{"ignorePatterns":["sub/**"]}`)
+		}},
 		{"GOFLAGS changed", nil, func(fixture *goReplayFixture) {
 			fixture.setVariable("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -tags=replaytest"))
 		}},
@@ -653,30 +688,54 @@ func TestAGoRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 			if scenario.prepare != nil {
 				scenario.prepare(fixture)
 			}
-			arguments := []string{"--no-fix", "--verbose", "--host-build-only"}
-			fixture.establishHit(arguments...)
-			scenario.change(fixture)
-			afterChange := fixture.run(true, arguments...)
-			cold := fixture.run(false, arguments...)
-			if isGoReplay(afterChange) {
-				test.Fatalf("the change was not noticed: the recorded run was replayed as current:\n%s",
-					afterChange.stdout)
-			}
-			if goNormalized(afterChange.stdout) != goNormalized(cold.stdout) || afterChange.exitCode != cold.exitCode {
-				test.Fatalf("the run after the change differs from a cold run (exit %d against %d):\n"+
-					"--- after the change\n%s\n--- cold\n%s", afterChange.exitCode, cold.exitCode,
-					afterChange.stdout, cold.stdout)
-			}
-			// And the run after that replays the new truth, so the change was recorded and not only missed.
-			next := fixture.run(true, arguments...)
-			replayedTruth := goReplayBody(next.stdout) == goVerdict(cold.stdout) && next.exitCode == cold.exitCode
-			if !isGoReplay(next) || !replayedTruth {
-				test.Fatalf("the run after that did not replay the new truth (exit %d against %d):\n--- next\n%s\n"+
-					"--- cold verdict\n%s", next.exitCode, cold.exitCode, goReplayBody(next.stdout),
-					goVerdict(cold.stdout))
-			}
+			requireStaleInputNoticed(fixture, scenario.change)
 		})
 	}
+}
+
+// requireStaleInputNoticed establishes fixture's hit, makes change, and fails unless the run after it judges again,
+// printing what a cold run prints, and the run after that replays the new truth, so the change was recorded and not
+// only missed.
+func requireStaleInputNoticed(fixture *goReplayFixture, change func(fixture *goReplayFixture)) {
+	fixture.test.Helper()
+	arguments := []string{"--no-fix", "--verbose", "--host-build-only"}
+	fixture.establishHit(arguments...)
+	change(fixture)
+	afterChange := fixture.run(true, arguments...)
+	cold := fixture.run(false, arguments...)
+	if isGoReplay(afterChange) {
+		fixture.test.Fatalf("the change was not noticed: the recorded run was replayed as current:\n%s",
+			afterChange.stdout)
+	}
+	if goNormalized(afterChange.stdout) != goNormalized(cold.stdout) || afterChange.exitCode != cold.exitCode {
+		fixture.test.Fatalf("the run after the change differs from a cold run (exit %d against %d):\n"+
+			"--- after the change\n%s\n--- cold\n%s", afterChange.exitCode, cold.exitCode,
+			afterChange.stdout, cold.stdout)
+	}
+	// And the run after that replays the new truth, so the change was recorded and not only missed.
+	next := fixture.run(true, arguments...)
+	replayedTruth := goReplayBody(next.stdout) == goVerdict(cold.stdout) && next.exitCode == cold.exitCode
+	if !isGoReplay(next) || !replayedTruth {
+		fixture.test.Fatalf("the run after that did not replay the new truth (exit %d against %d):\n--- next\n%s\n"+
+			"--- cold verdict\n%s", next.exitCode, cold.exitCode, goReplayBody(next.stdout),
+			goVerdict(cold.stdout))
+	}
+}
+
+// A module two levels below the settings governing it, so its census looked for a Cohere.jsonc in the directory
+// between and found none: one created there is now the nearest and governs, leaving sub/b.go out, and only that
+// path's recorded absence moves the key (#en9z6vh).
+func TestASettingsFileCreatedBetweenAGoModuleAndItsGoverningOneIsNoticed(test *testing.T) {
+	test.Parallel()
+	fixture := newGoReplayFixtureAt(test, "mid/module")
+	if removeError := os.Remove(filepath.Join(fixture.root, "Cohere.jsonc")); removeError != nil {
+		test.Fatal(removeError)
+	}
+	fixture.writeParent("Cohere.jsonc", `{"go":{"rules":{}},"ignorePatterns":["**/Cohere.jsonc"]}`)
+	requireStaleInputNoticed(fixture, func(fixture *goReplayFixture) {
+		fixture.writeParent("mid/Cohere.jsonc",
+			`{"go":{"rules":{}},"ignorePatterns":["**/Cohere.jsonc","module/sub/**"]}`)
+	})
 }
 
 // goHostIsLinux reports whether the tests run on Linux, so the `GOOS` scenario names a target other than the host.

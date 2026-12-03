@@ -665,6 +665,7 @@ func replayRunCache(invocation *cohereInvocation, stored *program.RunCache, anch
 		summary = replayedSummary(summary, time.Since(invocation.started))
 		// The run on record kept none, since what discovery found is this run's to say.
 		summary.IgnorePatterns = invocation.discoveredIgnores
+		summary.GoModulesIgnored = invocation.discoveredGoModulesIgnored
 		summary.Findings += unusedIgnoreCount(invocation.discoveredIgnores)
 		switch invocation.output.Mode {
 		case outputVerbose:

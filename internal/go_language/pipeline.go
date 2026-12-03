@@ -575,7 +575,7 @@ func (pipeline *pipeline) nothingToList() bool {
 	if len(pipeline.described.census.Ours) > 0 {
 		return false
 	}
-	tracked, witnessError := project.TrackedGoFile(pipeline.described.workspace)
+	tracked, witnessError := project.TrackedGoFile(pipeline.described.workspace, pipeline.described.ignores)
 	if witnessError != nil {
 		return false
 	}
@@ -918,14 +918,21 @@ func (pipeline *pipeline) writeFix() {
 	pipeline.phase(contract.PhaseFix, contract.OutcomeRan, pipeline.fix.elapsed, "")
 }
 
-// resolveWriteRoot is the WriteRoot of the root the run was given. A root that cannot be resolved, which the run has
-// already read, leaves the zero WriteRoot, so every write is withheld and named rather than made blind.
+// resolveWriteRoot is the WriteRoot of the root the run was given, refusing every file the census left out of what is
+// ours, so no writer, one added later included, writes a file the project declares not its own (#en9z6vh). A root
+// that cannot be resolved, which the run has already read, leaves the zero WriteRoot, so every write is withheld and
+// named rather than made blind.
 func (pipeline *pipeline) resolveWriteRoot() write_root.WriteRoot {
 	writeRoot, rootError := write_root.New(pipeline.described.workspace.Root)
 	if rootError != nil {
 		pipeline.note("the root could not be resolved, so no fix is written: %v", rootError)
+		return writeRoot
 	}
-	return writeRoot
+	excluded := make(map[string]string, len(pipeline.described.census.Excluded))
+	for _, exclusion := range pipeline.described.census.Excluded {
+		excluded[exclusion.File] = exclusion.Reason
+	}
+	return writeRoot.Excluding(excluded)
 }
 
 // withhold keeps file, a write refused since its real path is outside the root, for writeFix to name.

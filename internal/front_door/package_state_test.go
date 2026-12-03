@@ -14,42 +14,43 @@ import (
 // (newIgnoreScope, parallelFormatWorkers, swiftBinaryPlatform and the like) are not here: each test that swaps one
 // restores it beside the swap, and resetProgramBuilds keeps the record of builds.
 type packageState struct {
-	summary                   runSummary
-	output                    outputSettings
-	streams                   *runStreams
-	runCache                  *runCacheSession
-	runCacheClock             time.Time
-	runCacheClockUnstamped    string
-	runCacheCheckStats        *program.StatSnapshot
-	pendingTypes              *typesRecord
-	cacheOff                  bool
-	open                      *openReport
-	contentPack               *program.ContentPack
-	contentPackRoot           string
-	aheadFormatWalk           *formatWalkAhead
-	discoveredIgnores         []ignoreAccount
-	discoveredIgnoresWritten  bool
-	discoveredListings        *program.DirectoryListings
-	namedRunLeftOutExtensions []string
-	folderCheckSkipped        string
-	handedCacheDirectory      string
-	handedCacheRoot           string
-	adamicReadinessRequested  bool
-	summaryWritten            bool
-	verdictSent               bool
-	verdictFile               *os.File
-	workingDirectory          string
-	workingDirectoryError     error
-	arguments                 []string
-	executable                string
-	executableError           error
-	parentProcess             int
-	self                      []string
-	runningExecutable         string
-	cachesOffReason           string
-	provenance                release.Provenance
-	started                   time.Time
-	environment               []string
+	summary                    runSummary
+	output                     outputSettings
+	streams                    *runStreams
+	runCache                   *runCacheSession
+	runCacheClock              time.Time
+	runCacheClockUnstamped     string
+	runCacheCheckStats         *program.StatSnapshot
+	pendingTypes               *typesRecord
+	cacheOff                   bool
+	open                       *openReport
+	contentPack                *program.ContentPack
+	contentPackRoot            string
+	aheadFormatWalk            *formatWalkAhead
+	discoveredIgnores          []ignoreAccount
+	discoveredGoModulesIgnored []ignoredGoModule
+	discoveredIgnoresWritten   bool
+	discoveredListings         *program.DirectoryListings
+	namedRunLeftOutExtensions  []string
+	folderCheckSkipped         string
+	handedCacheDirectory       string
+	handedCacheRoot            string
+	adamicReadinessRequested   bool
+	summaryWritten             bool
+	verdictSent                bool
+	verdictFile                *os.File
+	workingDirectory           string
+	workingDirectoryError      error
+	arguments                  []string
+	executable                 string
+	executableError            error
+	parentProcess              int
+	self                       []string
+	runningExecutable          string
+	cachesOffReason            string
+	provenance                 release.Provenance
+	started                    time.Time
+	environment                []string
 }
 
 // restorePackageStateAfter snapshots each field of testInvocation a run writes and puts each back when the test
@@ -70,42 +71,43 @@ func capturePackageState() packageState {
 	testInvocation.environmentLock.Lock()
 	defer testInvocation.environmentLock.Unlock()
 	return packageState{
-		summary:                   testInvocation.summary,
-		output:                    testInvocation.output,
-		streams:                   testInvocation.streams,
-		runCache:                  testInvocation.runCache,
-		runCacheClock:             testInvocation.runCacheClock,
-		runCacheClockUnstamped:    testInvocation.runCacheClockUnstamped,
-		runCacheCheckStats:        testInvocation.runCacheCheckStats,
-		pendingTypes:              testInvocation.pendingTypes,
-		cacheOff:                  testInvocation.cacheOff,
-		open:                      testInvocation.open,
-		contentPack:               testInvocation.contentPack,
-		contentPackRoot:           testInvocation.contentPackRoot,
-		aheadFormatWalk:           testInvocation.aheadFormatWalk,
-		discoveredIgnores:         testInvocation.discoveredIgnores,
-		discoveredIgnoresWritten:  testInvocation.discoveredIgnoresWritten,
-		discoveredListings:        testInvocation.discoveredListings,
-		namedRunLeftOutExtensions: testInvocation.namedRunLeftOutExtensions,
-		folderCheckSkipped:        testInvocation.folderCheckSkipped,
-		handedCacheDirectory:      testInvocation.handedCacheDirectory,
-		handedCacheRoot:           testInvocation.handedCacheRoot,
-		adamicReadinessRequested:  testInvocation.adamicReadinessRequested,
-		summaryWritten:            testInvocation.summaryWritten,
-		verdictSent:               testInvocation.verdictSent,
-		verdictFile:               testInvocation.verdictFile,
-		workingDirectory:          testInvocation.workingDirectory,
-		workingDirectoryError:     testInvocation.workingDirectoryError,
-		arguments:                 testInvocation.arguments,
-		executable:                testInvocation.executable,
-		executableError:           testInvocation.executableError,
-		parentProcess:             testInvocation.parentProcess,
-		self:                      testInvocation.self,
-		runningExecutable:         testInvocation.runningExecutable,
-		cachesOffReason:           testInvocation.cachesOffReason,
-		provenance:                testInvocation.provenance,
-		started:                   testInvocation.started,
-		environment:               testInvocation.environment,
+		summary:                    testInvocation.summary,
+		output:                     testInvocation.output,
+		streams:                    testInvocation.streams,
+		runCache:                   testInvocation.runCache,
+		runCacheClock:              testInvocation.runCacheClock,
+		runCacheClockUnstamped:     testInvocation.runCacheClockUnstamped,
+		runCacheCheckStats:         testInvocation.runCacheCheckStats,
+		pendingTypes:               testInvocation.pendingTypes,
+		cacheOff:                   testInvocation.cacheOff,
+		open:                       testInvocation.open,
+		contentPack:                testInvocation.contentPack,
+		contentPackRoot:            testInvocation.contentPackRoot,
+		aheadFormatWalk:            testInvocation.aheadFormatWalk,
+		discoveredIgnores:          testInvocation.discoveredIgnores,
+		discoveredGoModulesIgnored: testInvocation.discoveredGoModulesIgnored,
+		discoveredIgnoresWritten:   testInvocation.discoveredIgnoresWritten,
+		discoveredListings:         testInvocation.discoveredListings,
+		namedRunLeftOutExtensions:  testInvocation.namedRunLeftOutExtensions,
+		folderCheckSkipped:         testInvocation.folderCheckSkipped,
+		handedCacheDirectory:       testInvocation.handedCacheDirectory,
+		handedCacheRoot:            testInvocation.handedCacheRoot,
+		adamicReadinessRequested:   testInvocation.adamicReadinessRequested,
+		summaryWritten:             testInvocation.summaryWritten,
+		verdictSent:                testInvocation.verdictSent,
+		verdictFile:                testInvocation.verdictFile,
+		workingDirectory:           testInvocation.workingDirectory,
+		workingDirectoryError:      testInvocation.workingDirectoryError,
+		arguments:                  testInvocation.arguments,
+		executable:                 testInvocation.executable,
+		executableError:            testInvocation.executableError,
+		parentProcess:              testInvocation.parentProcess,
+		self:                       testInvocation.self,
+		runningExecutable:          testInvocation.runningExecutable,
+		cachesOffReason:            testInvocation.cachesOffReason,
+		provenance:                 testInvocation.provenance,
+		started:                    testInvocation.started,
+		environment:                testInvocation.environment,
 	}
 }
 
@@ -127,6 +129,7 @@ func (state packageState) restore() {
 	testInvocation.contentPackRoot = state.contentPackRoot
 	testInvocation.aheadFormatWalk = state.aheadFormatWalk
 	testInvocation.discoveredIgnores = state.discoveredIgnores
+	testInvocation.discoveredGoModulesIgnored = state.discoveredGoModulesIgnored
 	testInvocation.discoveredIgnoresWritten = state.discoveredIgnoresWritten
 	testInvocation.discoveredListings = state.discoveredListings
 	testInvocation.namedRunLeftOutExtensions = state.namedRunLeftOutExtensions

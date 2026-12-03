@@ -12,6 +12,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/project"
+	"github.com/system-inc/cohere/internal/settings"
 )
 
 // heldReadsDeadline bounds every wait on the builds' selection here: it reads a few files and finishes in
@@ -62,7 +63,7 @@ func TestTheBuildsReadFromTheDescriptionsReadsAreTheDisks(test *testing.T) {
 		if workspaceError != nil {
 			test.Fatal(workspaceError)
 		}
-		census, censusError := project.TakeCensus(workspace)
+		census, censusError := project.TakeCensus(workspace, settings.IgnoreScope{})
 		if censusError != nil {
 			test.Fatal(censusError)
 		}

@@ -47,6 +47,9 @@ type cohereInvocation struct {
 	// discoveredIgnores are the root's ignorePatterns as this run's discovery counted them, then cohere's defaults,
 	// nil when the run did not discover.
 	discoveredIgnores []ignoreAccount
+	// discoveredGoModulesIgnored are the Go modules this run's discovery skipped, every Go file of each left out by
+	// its ignorePatterns (discovery.IgnoredGoModules), carried in `--json` beside the ignores.
+	discoveredGoModulesIgnored []ignoredGoModule
 	// discoveredIgnoresWritten is whether this run has said them, which it does once (see writeDiscoveredIgnores).
 	discoveredIgnoresWritten bool
 	// discoveredListings are the directory listings discovery read, when the one project it found runs in this

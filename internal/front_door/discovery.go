@@ -15,6 +15,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -138,6 +139,12 @@ type discovery struct {
 	// UnusedModules are Go modules below a discovered workspace whose go.work does not use them, each run as
 	// a module of its own, for the notes to say why.
 	UnusedModules []unusedModule
+
+	// IgnoredGoModules are Go modules discovery found and does not run, since the ignorePatterns governing each leave
+	// out its every Go file (project.WhollyIgnored): the project declared that code not its own, so there is no Go
+	// project there to check, and the notes and `--json` name each (#en9z6vh). A module whose files are all ignored
+	// by git is not one, and its run still fails for checking nothing.
+	IgnoredGoModules []ignoredGoModule
 
 	// BrokenWorkspaces are Go workspaces whose go.work does not parse. Each still runs, and fails on it, while
 	// the modules below it run on their own, so one bad file fails its own project and nothing else.
@@ -525,7 +532,35 @@ func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
 	sort.Strings(found.IgnoredSwift)
 	sort.Strings(found.NestedRepositories)
 	found.claimWorkspaceModules(workspaces)
+	if skipError := found.skipWhollyIgnoredGoModules(); skipError != nil {
+		return discovery{}, skipError
+	}
 	return found, nil
+}
+
+// skipWhollyIgnoredGoModules takes out of Projects each Go module whose ignorePatterns leave out every Go file it
+// holds, asked as cohere-go asks it (project.WhollyIgnored), and names each in IgnoredGoModules.
+func (found *discovery) skipWhollyIgnoredGoModules() error {
+	kept := found.Projects[:0]
+	for _, discovered := range found.Projects {
+		if discovered.Kind != projectKindGoModule {
+			kept = append(kept, discovered)
+			continue
+		}
+		ignored, files, ignoredError := project.WhollyIgnored(filepath.Join(found.Root,
+			filepath.FromSlash(discovered.Directory)))
+		if ignoredError != nil {
+			return ignoredError
+		}
+		if !ignored {
+			kept = append(kept, discovered)
+			continue
+		}
+		found.IgnoredGoModules = append(found.IgnoredGoModules,
+			ignoredGoModule{Directory: discovered.Directory, Files: files})
+	}
+	found.Projects = kept
+	return nil
 }
 
 // countIgnoredBelow counts, against the root's ignorePatterns, every entry of a directory inside a repository
