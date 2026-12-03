@@ -55,16 +55,16 @@ type releasePin struct {
 // release-go-version.sh, itself compared whole.
 var releaseGoPin = releasePin{file: "CHANGELOG.md", what: "the Go it's built with", read: changelogBuiltWith}
 
+// releaseBuildJobs are the release.yml jobs that make what a release ships (#4arwt2s): each Mac package on a Mac of
+// its own, the Linux and Windows packages on Ubuntu, and the assembly of the checksums, the dispatcher and the
+// extension from them.
+var releaseBuildJobs = []string{"build-mac", "build-other", "assemble"}
+
 // releaseJobPin is release.yml's build jobs, each one's whole definition: the runner images whose Xcode builds
 // cohere-swift, their environments, whose `GOFLAGS` or `GOEXPERIMENT` would change the bits, and every step that
 // builds, signs, stages or assembles them (the Go Square's must on #401).
 var releaseJobPin = releasePin{file: ".github/workflows/release.yml",
 	what: "release.yml's build jobs (" + strings.Join(releaseBuildJobs, ", ") + ")", read: releaseJob}
-
-// releaseBuildJobs are the release.yml jobs that make what a release ships (#4arwt2s): each Mac package on a Mac of
-// its own, the Linux and Windows packages on Ubuntu, and the assembly of the checksums, the dispatcher and the
-// extension from them.
-var releaseBuildJobs = []string{"build-mac", "build-other", "assemble"}
 
 // releaseDriver is the command that builds every binary a release ships, cohere-release, whose options shape them.
 const releaseDriver = "command/cohere-release"
