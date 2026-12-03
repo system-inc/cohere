@@ -67,9 +67,10 @@ func SwiftResolvedArguments(scratchDirectory string) ([]string, error) {
 // holds no checkouts: by APFS clones first, then, when cloning is refused, by a plain copy into a scratchDirectory
 // emptied of whatever the clone left, and at the end makes every copied file and directory writable by its owner.
 func swiftResolvedCopy(scratch string, scratchDirectory string) error {
-	// The source's trailing slash copies the scratch's contents into scratchDirectory rather than a directory named
-	// scratch inside it.
-	source := scratch + string(filepath.Separator)
+	// The source's last element `.` copies the scratch's contents into scratchDirectory rather than a directory named
+	// scratch inside it, in macOS's cp and coreutils' alike. A trailing slash means the contents to macOS's cp alone:
+	// coreutils' cp, a Linux box's, copies the directory itself beneath the target (#9747vyy).
+	source := scratch + string(filepath.Separator) + "."
 	cloned, cloneError := exec.Command("cp", "-cR", source, scratchDirectory).CombinedOutput()
 	if cloneError != nil {
 		entries, readError := os.ReadDir(scratchDirectory)
