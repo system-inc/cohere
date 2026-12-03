@@ -12,6 +12,8 @@
 package own_go_cache
 
 import (
+	"fmt"
+	"os"
 	"strings"
 	"testing"
 )
@@ -26,6 +28,30 @@ func Environment(environment []string, cache string) []string {
 		}
 	}
 	return append(own, "GOCACHE="+cache, "GOCACHEPROG=")
+}
+
+// Isolate sets this process's Go cache to a new temporary directory of its own, for this process and every process
+// it starts, which inherit it: `GOCACHE` naming the directory and `GOCACHEPROG` empty. It is for a TestMain whose
+// tests start go through code that reads the process's environment, such as cohere-go run in process, which a
+// parallel test can't hand an environment of its own: with the machine's cache program inherited, every go command
+// those tests start is served through it, or fails when it can't start (#kapk3mn). It returns the function that
+// removes the directory once the tests have run.
+func Isolate() (func(), error) {
+	directory, temporaryDirectoryError := os.MkdirTemp("", "cohere-test-go-cache-")
+	if temporaryDirectoryError != nil {
+		return nil, fmt.Errorf("making the tests' Go cache: %w", temporaryDirectoryError)
+	}
+	if setError := os.Setenv("GOCACHE", directory); setError != nil {
+		return nil, fmt.Errorf("pointing `GOCACHE` at the tests' Go cache: %w", setError)
+	}
+	if setError := os.Setenv("GOCACHEPROG", ""); setError != nil {
+		return nil, fmt.Errorf("emptying `GOCACHEPROG` beside the tests' Go cache: %w", setError)
+	}
+	return func() {
+		// Ignored: a temporary directory of this test binary's own, which costs only its space if it outlives the
+		// run, and the run's verdict is already decided.
+		_ = os.RemoveAll(directory)
+	}, nil
 }
 
 // Set sets the test process's Go cache to cache alone for the rest of the test, `GOCACHE` naming it and `GOCACHEPROG`

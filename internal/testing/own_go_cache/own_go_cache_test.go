@@ -54,3 +54,29 @@ func TestTheEnvironmentHoldsOneCacheOfItsOwn(test *testing.T) {
 		test.Errorf("Environment changed what it was handed to %q", handed)
 	}
 }
+
+// Once Isolate has run, a go command started with this process's environment, which every child inherits, reads the
+// new directory as its cache and names no cache program, though the process was handed one: here a program that
+// doesn't exist, which go would fail to start. Red with the program left as the process was handed it.
+//
+// Not parallel: Isolate sets the process's own `GOCACHE` and `GOCACHEPROG`, which test.Setenv puts back after.
+func TestAnIsolatedProcessHandsItsChildrenACacheOfItsOwn(test *testing.T) {
+	test.Setenv("GOCACHE", test.TempDir())
+	test.Setenv("GOCACHEPROG", filepath.Join(test.TempDir(), "no cache program here"))
+	remove, isolateError := Isolate()
+	if isolateError != nil {
+		test.Fatal(isolateError)
+	}
+	isolated := os.Getenv("GOCACHE")
+	output, environmentError := exec.Command("go", "env", "GOCACHE", "GOCACHEPROG").CombinedOutput()
+	if environmentError != nil {
+		test.Fatalf("go env with the isolated environment: %v\n%s", environmentError, output)
+	}
+	if want := isolated + "\n\n"; string(output) != want {
+		test.Errorf("go env read the cache and program %q, want %q, the isolated cache and none", output, want)
+	}
+	remove()
+	if _, statError := os.Stat(isolated); !os.IsNotExist(statError) {
+		test.Errorf("the isolated cache %s outlived its remove: %v", isolated, statError)
+	}
+}

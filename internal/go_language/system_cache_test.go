@@ -18,6 +18,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 	"github.com/system-inc/cohere/internal/testing/system_cache_testing"
 	"github.com/system-inc/cohere/internal/testing/test_log"
@@ -60,6 +61,18 @@ func TestMain(suite *testing.M) {
 	if setError := os.Setenv("GOENV", "off"); setError != nil {
 		os.Exit(refuse(os.Stderr, setError))
 	}
+	// Nor the machine's Go cache: its cache program, which a Loom box's runner names for every job, serves every go
+	// command these tests start through cohere-go and fills no cache they watch, or fails when it can't start
+	// (#kapk3mn). So this process builds into a cache of its own, with no program, and every child inherits it. And
+	// none of the machine's `GOFLAGS`, which would change what cohere-go's go commands answer as the go env file's
+	// would; a test about the flags sets its own.
+	removeGoCache, goCacheError := own_go_cache.Isolate()
+	if goCacheError != nil {
+		os.Exit(refuse(os.Stderr, goCacheError))
+	}
+	if unsetError := os.Unsetenv("GOFLAGS"); unsetError != nil {
+		os.Exit(refuse(os.Stderr, unsetError))
+	}
 	// No test here starts git, but cohere-go does: its `git ls-files` at a go.work's root (project/gitlink.go) is
 	// this process's one git child, sealed here so it reads none of the machine's git configuration (#2htryg8), which
 	// signs, hooks and ignores as the person set it. Set before testsEnvironment is taken, so the template and every
@@ -71,6 +84,7 @@ func TestMain(suite *testing.M) {
 	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
 	code := test_log.Trim(suite.Run(), os.Stderr)
 	removeSystemCache()
+	removeGoCache()
 	os.Exit(code)
 }
 
