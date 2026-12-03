@@ -1,36 +1,34 @@
 package core
 
 import (
+	"sort"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
 // extraBooleanCastFile is where the fixtures pretend to live.
 const extraBooleanCastFile = "/repository/source/ExtraBooleanCast.ts"
 
-// The corpus is oxc's, copied rather than rewritten.
+// What this file holds is what ESLint's corpus does not.
 //
-// Every case below is verbatim from `oxc/crates/oxc_linter/src/rules/eslint/no_extra_boolean_cast.rs`:
-// 52 pass and 441 fail from the single Tester block, plus 382 entries from its `expect_fix` vector.
+// internal/typescript_language/registry replays ESLint 10.8.1's own rows for this rule and holds each
+// one to ESLint's verdict: the place of every finding, its message id, and the source after one pass
+// of fixes. That covers every `Boolean(...)` finding and its Fix, the spread and multiple-argument
+// findings that carry no repair, and every `!!` finding, whose repair is a Suggestion here and a Fix
+// in ESLint, so those rows are held as known gaps where cohere's fix pass leaves the `!!` in place. A
+// row moving between those verdicts fails the corpus, which is what keeps the Fix and Suggestion
+// split honest.
 //
-// # The counts do not line up and that is the point
-//
-// The snapshot records 507 diagnostics from those 441 fail inputs, so 66 inputs report twice and a
-// fixture asserting one finding per input would be wrong on every one of them. The per-input counts
-// below were recovered by aligning each snapshot diagnostic against the source line it prints,
-// rather than by walking the two lists in order: 104 fail sources appear more than once under
-// different options, and an in-order walk cannot tell those copies apart.
-//
-// # The option spellings
-//
-// Upstream runs 104 cases under `enforceForLogicalOperands` and 118 under
-// `enforceForInnerExpressions`. Both are carried here under the single field they decode to, which
-// is what oxc does, and the two blocks are kept separate below so the divergence stays visible: the
-// 14 extra inner cases are exactly the shapes ESLint's legacy option would decline.
+// The corpus does not hold the rows ESLint never had: oxc's, written against TypeScript syntax or
+// shapes ESLint's tester does not run. It does not apply suggestions at all, so the `!!` repair's text
+// is asserted only here. And no row of it writes both option spellings at once, puts `&&` or `||`
+// under `??`, or ends a collapsed `!Boolean()` against an operator keyword, so mutants of those
+// survive it and each has its own test below.
 
+// oxc's findings that ESLint's corpus has no row for: a TypeScript cast, a logical right side of
+// `??`, a sequence as a `for` test, and a `yield` in a ternary branch.
 func TestNoExtraBooleanCastFires(test *testing.T) {
 	test.Parallel()
 
@@ -39,1378 +37,16 @@ func TestNoExtraBooleanCastFires(test *testing.T) {
 		options    rule.Given[NoExtraBooleanCastOptions]
 		messageIds []string
 	}{
-		// --- defaults (219 cases) ---
-		{"if (!!foo) {}", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"do {} while (!!foo)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"while (!!foo) {}", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!!foo ? bar : baz", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"for (; !!foo;) {}", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!!!foo", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean(!!foo)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"new Boolean(!!foo)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"if (Boolean(foo)) {}", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"do {} while (Boolean(foo))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"while (Boolean(foo)) {}", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"Boolean(foo) ? bar : baz", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"for (; Boolean(foo);) {}", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean(foo)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean(foo && bar)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean(foo + bar)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean(+foo)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean(foo())", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean(foo = bar)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean(...foo);", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean(foo, bar());", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean((foo, bar()));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean();", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!(Boolean());", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"if (!Boolean()) { foo() }", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"while (!Boolean()) { foo() }", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{
-			"var foo = Boolean() ? bar() : baz()",
-			rule.Given[NoExtraBooleanCastOptions]{},
-			[]string{"redundantBooleanCall"},
-		},
-		{"if (Boolean()) { foo() }", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"while (Boolean()) { foo() }", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"Boolean(Boolean(foo))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"Boolean(!!foo, bar)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{
-			"function *foo() { yield!!a ? b : c }",
-			rule.Given[NoExtraBooleanCastOptions]{},
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield!! a ? b : c }",
-			rule.Given[NoExtraBooleanCastOptions]{},
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield! !a ? b : c }",
-			rule.Given[NoExtraBooleanCastOptions]{},
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield !!a ? b : c }",
-			rule.Given[NoExtraBooleanCastOptions]{},
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield(!!a) ? b : c }",
-			rule.Given[NoExtraBooleanCastOptions]{},
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield/**/!!a ? b : c }",
-			rule.Given[NoExtraBooleanCastOptions]{},
-			[]string{"redundantDoubleNegation"},
-		},
-		{"x=!!a ? b : c ", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"void!Boolean()", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"void! Boolean()", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"typeof!Boolean()", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"(!Boolean())", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"+!Boolean()", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"void !Boolean()", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"void(!Boolean())", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"void/**/!Boolean()", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!/**/!!foo", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!!/**/!foo", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!!!/**/foo", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!!!foo/**/", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"if(!/**/!foo);", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"(!!/**/foo ? 1 : 2)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!/**/Boolean(foo)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean/**/(foo)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean(/**/foo)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean(foo/**/)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean(foo)/**/", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"if(Boolean/**/(foo));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"(Boolean(foo/**/) ? 1 : 2)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"/**/!Boolean()", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!/**/Boolean()", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean/**/()", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean(/**/)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean()/**/", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"if(!/**/Boolean());", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"(!Boolean(/**/) ? 1 : 2)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"if(/**/Boolean());", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"if(Boolean/**/());", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"if(Boolean(/**/));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"if(Boolean()/**/);", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"(Boolean/**/() ? 1 : 2)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"Boolean(!!(a, b))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean(Boolean((a, b)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"Boolean((!!(a, b)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean((Boolean((a, b))))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"Boolean(!(!(a, b)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean((!(!(a, b))))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean(!!(a = b))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean((!!(a = b)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean(Boolean(a = b))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"Boolean(Boolean((a += b)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"Boolean(!!(a === b))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean(!!((a !== b)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean(!!a.b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean(Boolean((a)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"Boolean((!!(a)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"new Boolean(!!(a, b))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"new Boolean(Boolean((a, b)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"new Boolean((!!(a, b)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"new Boolean((Boolean((a, b))))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"new Boolean(!(!(a, b)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"new Boolean((!(!(a, b))))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"new Boolean(!!(a = b))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"new Boolean((!!(a = b)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"new Boolean(Boolean(a = b))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"new Boolean(Boolean((a += b)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"new Boolean(!!(a === b))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"new Boolean(!!((a !== b)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"new Boolean(!!a.b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"new Boolean(Boolean((a)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"new Boolean((!!(a)))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"if (!!(a, b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"if (Boolean((a, b)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"if (!(!(a, b)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"if (!!(a = b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"if (Boolean(a = b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"if (!!(a > b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"if (Boolean(a === b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"if (!!f(a));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"if (Boolean(f(a)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"if (!!(f(a)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"if ((!!f(a)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"if ((Boolean(f(a))));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"if (!!a);", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"if (Boolean(a));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"while (!!(a, b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"while (Boolean((a, b)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"while (!(!(a, b)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"while (!!(a = b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"while (Boolean(a = b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"while (!!(a > b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"while (Boolean(a === b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"while (!!f(a));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"while (Boolean(f(a)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"while (!!(f(a)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"while ((!!f(a)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"while ((Boolean(f(a))));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"while (!!a);", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"while (Boolean(a));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"do {} while (!!(a, b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"do {} while (Boolean((a, b)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"do {} while (!(!(a, b)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"do {} while (!!(a = b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"do {} while (Boolean(a = b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"do {} while (!!(a > b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"do {} while (Boolean(a === b));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"do {} while (!!f(a));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"do {} while (Boolean(f(a)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"do {} while (!!(f(a)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"do {} while ((!!f(a)));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"do {} while ((Boolean(f(a))));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"do {} while (!!a);", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"do {} while (Boolean(a));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"for (; !!(a, b););", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"for (; Boolean((a, b)););", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"for (; !(!(a, b)););", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"for (; !!(a = b););", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"for (; Boolean(a = b););", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"for (; !!(a > b););", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"for (; Boolean(a === b););", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"for (; !!f(a););", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"for (; Boolean(f(a)););", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"for (; !!(f(a)););", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"for (; (!!f(a)););", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"for (; (Boolean(f(a))););", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"for (; !!a;);", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"for (; Boolean(a););", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!(a, b) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"(!!(a, b)) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean((a, b)) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!(a = b) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean(a -= b) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"(Boolean((a *= b))) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!(a ? b : c) ? d : e", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean(a ? b : c) ? d : e", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!(a || b) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean(a && b) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!(a === b) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean(a < b) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!((a !== b)) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean((a >= b)) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!+a ? b : c", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!!+(a) ? b : c", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean(!a) ? b : c", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!f(a) ? b : c", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"(!!f(a)) ? b : c", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean(a.b) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!a ? b : c", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"Boolean(a) ? b : c", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!!(a, b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!Boolean((a, b))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!!(a = b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!!(!(a += b))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!(!!(a += b))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!Boolean(a -= b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean((a -= b))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!(Boolean(a -= b))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!!(a || b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!Boolean(a || b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!!(a && b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!Boolean(a && b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!!(a != b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!!!(a === b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"var x = !Boolean(a > b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!!(a - b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!!!(a ** b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!Boolean(a ** b)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{
-			"async function f() { !!!(await a) }",
-			rule.Given[NoExtraBooleanCastOptions]{},
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"async function f() { !Boolean(await a) }",
-			rule.Given[NoExtraBooleanCastOptions]{},
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!!!!a",
-			rule.Given[NoExtraBooleanCastOptions]{},
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"!!(!(!a))",
-			rule.Given[NoExtraBooleanCastOptions]{},
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{"!Boolean(!a)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean((!a))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean(!(a))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!(Boolean(!a))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!!+a", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!!!(+a)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!!(!+a)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!(!!+a)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!Boolean((-a))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!Boolean(-(a))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!!(--a)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!Boolean(a++)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"!!!f(a)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!!!(f(a))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!!!a", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantDoubleNegation"}},
-		{"!Boolean(a)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-		{"if (Boolean?.(foo)) {};", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
 		{"if (!Boolean(a as any)) { }", rule.Given[NoExtraBooleanCastOptions]{}, []string{"redundantBooleanCall"}},
-
-		// --- the deprecated enforceForLogicalOperands spelling (104 cases) ---
-		{
-			"if (!!foo || bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"if (!!foo && bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"if ((!!foo || bar) && bat) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"if (foo && !!bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"do {} while (!!foo || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"while (!!foo || bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"!!foo && bat ? bar : baz",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"for (; !!foo || bar;) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"!!!foo || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"Boolean(!!foo || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"new Boolean(!!foo || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(foo) || bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"do {} while (Boolean(foo) || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"while (Boolean(foo) || bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"Boolean(foo) || bat ? bar : baz",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"for (; Boolean(foo) || bar;) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo) || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo && bar) || bat",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo + bar) || bat",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(+foo)  || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo()) || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo() || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo = bar) || bat",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(...foo) || bar;",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo, bar()) || bar;",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean((foo, bar()) || bat);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean() || bar;",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!(Boolean()) || bar;",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if (!Boolean() || bar) { foo() }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"while (!Boolean() || bar) { foo() }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"var foo = Boolean() || bar ? bar() : baz()",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if (Boolean() || bar) { foo() }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"while (Boolean() || bar) { foo() }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"function *foo() { yield(!!a || d) ? b : c }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield(!! a || d) ? b : c }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield(! !a || d) ? b : c }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield (!!a || d) ? b : c }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield/**/(!!a || d) ? b : c }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"x=!!a || d ? b : c ",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"void(!Boolean() || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"void(! Boolean() || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"typeof(!Boolean() || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"(!Boolean() || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"void/**/(!Boolean() || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!/**/(!!foo || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"!!/**/!foo || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"!!!/**/foo || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"!(!!foo || bar)/**/",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"if(!/**/!foo || bar);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"(!!/**/foo || bar ? 1 : 2)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"!/**/(Boolean(foo) || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean/**/(foo) || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(/**/foo) || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo/**/) || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!(Boolean(foo)|| bar)/**/",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if(Boolean/**/(foo) || bar);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"(Boolean(foo/**/)|| bar ? 1 : 2)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"/**/!Boolean()|| bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!/**/Boolean()|| bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean/**/()|| bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(/**/)|| bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"(!Boolean()|| bar)/**/",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if(!/**/Boolean()|| bar);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"(!Boolean(/**/) || bar ? 1 : 2)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if(/**/Boolean()|| bar);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if(Boolean/**/()|| bar);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if(Boolean(/**/)|| bar);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if(Boolean()|| bar/**/);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"(Boolean/**/()|| bar ? 1 : 2)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if (a && !!(b ? c : d)){}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield!!a || d ? b : c }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"if (!!(a, b) || !!(c, d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean((a, b)) || Boolean((c, d))) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if ((!!((a, b))) || (!!((c, d)))) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (!!(a, b) && !!(c, d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean((a, b)) && Boolean((c, d))) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if ((!!((a, b))) && (!!((c, d)))) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (!!(a = b) || !!(c = d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a /= b) || Boolean(c /= d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a >>= b) && !!(c >>= d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a **= b) && Boolean(c **= d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a ? b : c) || !!(d ? e : f)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a ? b : c) || Boolean(d ? e : f)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a ? b : c) && !!(d ? e : f)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a ? b : c) && Boolean(d ? e : f)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a || b) || !!(c || d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a || b) || Boolean(c || d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a || b) && !!(c || d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a || b) && Boolean(c || d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a && b) || !!(c && d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a && b) || Boolean(c && d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a && b) && !!(c && d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a && b) && Boolean(c && d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a !== b) || !!(c !== d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a != b) || Boolean(c != d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a === b) && !!(c === d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (!!(a > b) || !!(c < d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(!a) || Boolean(+b)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!f(a) && !!b.c) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a) || !!b) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantDoubleNegation"},
-		},
-		{
-			"if (!!a && Boolean(b)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantBooleanCall"},
-		},
-		{
-			"if ((!!a) || (Boolean(b))) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantBooleanCall"},
-		},
-		{
-			"if (Boolean(a ?? b) || c) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if (Boolean?.(a ?? b) || c) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-
-		// --- enforceForInnerExpressions (118 cases) ---
-		{
-			"if (!!foo || bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"if (!!foo && bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"if ((!!foo || bar) && bat) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"if (foo && !!bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"do {} while (!!foo || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"while (!!foo || bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"!!foo && bat ? bar : baz",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"for (; !!foo || bar;) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"!!!foo || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"Boolean(!!foo || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"new Boolean(!!foo || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(foo) || bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"do {} while (Boolean(foo) || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"while (Boolean(foo) || bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"Boolean(foo) || bat ? bar : baz",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"for (; Boolean(foo) || bar;) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo) || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo && bar) || bat",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo + bar) || bat",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(+foo)  || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo()) || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo() || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo = bar) || bat",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(...foo) || bar;",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo, bar()) || bar;",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean((foo, bar()) || bat);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean() || bar;",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!(Boolean()) || bar;",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if (!Boolean() || bar) { foo() }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"while (!Boolean() || bar) { foo() }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"var foo = Boolean() || bar ? bar() : baz()",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if (Boolean() || bar) { foo() }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"while (Boolean() || bar) { foo() }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"function *foo() { yield(!!a || d) ? b : c }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield(!! a || d) ? b : c }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield(! !a || d) ? b : c }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield (!!a || d) ? b : c }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield/**/(!!a || d) ? b : c }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"x=!!a || d ? b : c ",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"void(!Boolean() || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"void(! Boolean() || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"typeof(!Boolean() || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"(!Boolean() || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"void/**/(!Boolean() || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!/**/(!!foo || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"!!/**/!foo || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"!!!/**/foo || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"!(!!foo || bar)/**/",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"if(!/**/!foo || bar);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"(!!/**/foo || bar ? 1 : 2)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"!/**/(Boolean(foo) || bar)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean/**/(foo) || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(/**/foo) || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(foo/**/) || bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!(Boolean(foo)|| bar)/**/",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if(Boolean/**/(foo) || bar);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"(Boolean(foo/**/)|| bar ? 1 : 2)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"/**/!Boolean()|| bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!/**/Boolean()|| bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean/**/()|| bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"!Boolean(/**/)|| bar",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"(!Boolean()|| bar)/**/",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if(!/**/Boolean()|| bar);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"(!Boolean(/**/) || bar ? 1 : 2)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if(/**/Boolean()|| bar);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if(Boolean/**/()|| bar);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if(Boolean(/**/)|| bar);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if(Boolean()|| bar/**/);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"(Boolean/**/()|| bar ? 1 : 2)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if (a && !!(b ? c : d)){}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"function *foo() { yield!!a || d ? b : c }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"if ((1, 2, Boolean(3))) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if (a ?? Boolean(b)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
 		{
 			"if (a ?? Boolean(b || c)) {}",
 			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
 			[]string{"redundantBooleanCall"},
 		},
 		{
-			"if ((a, b, c ?? (d, e, f ?? Boolean(g)))) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if (!!(a, b) || !!(c, d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean((a, b)) || Boolean((c, d))) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if ((!!((a, b))) || (!!((c, d)))) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (!!(a, b) && !!(c, d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean((a, b)) && Boolean((c, d))) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if ((!!((a, b))) && (!!((c, d)))) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (!!(a = b) || !!(c = d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a /= b) || Boolean(c /= d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a >>= b) && !!(c >>= d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a **= b) && Boolean(c **= d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a ? b : c) || !!(d ? e : f)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a ? b : c) || Boolean(d ? e : f)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a ? b : c) && !!(d ? e : f)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a ? b : c) && Boolean(d ? e : f)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a || b) || !!(c || d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a || b) || Boolean(c || d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a || b) && !!(c || d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a || b) && Boolean(c || d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a && b) || !!(c && d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a && b) || Boolean(c && d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a && b) && !!(c && d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a && b) && Boolean(c && d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a !== b) || !!(c !== d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a != b) || Boolean(c != d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!(a === b) && !!(c === d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (!!(a > b) || !!(c < d)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(!a) || Boolean(+b)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (!!f(a) && !!b.c) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantDoubleNegation"},
-		},
-		{
-			"if (Boolean(a) || !!b) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantDoubleNegation"},
-		},
-		{
-			"if (!!a && Boolean(b)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantBooleanCall"},
-		},
-		{
-			"if ((!!a) || (Boolean(b))) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation", "redundantBooleanCall"},
-		},
-		{
-			"if (Boolean(a ?? b) || c) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if (Boolean?.(a ?? b) || c) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if (a ? Boolean(b) : c) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if (a ? b : Boolean(c)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if (a ? b : Boolean(c ? d : e)) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"const ternary = Boolean(bar ? !!baz : bat);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
-			"const commaOperator = Boolean((bar, baz, !!bat));",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantDoubleNegation"},
-		},
-		{
 			"for (let i = 0; (console.log(i), Boolean(i < 10)); i++) {}",
 			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
 			[]string{"redundantBooleanCall"},
-		},
-		{
-			"const nullishCoalescingOperator = Boolean(bar ?? Boolean(baz));",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall"},
-		},
-		{
-			"if (a ? Boolean(b = c) : Boolean(d = e));",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
-		},
-		{
-			"if (a ? Boolean((b, c)) : Boolean((d, e)));",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"redundantBooleanCall", "redundantBooleanCall"},
 		},
 		{
 			"\n\tfunction * generator() {\n\t    if (a ? Boolean(yield y) : x) {\n\t        return a;\n\t    };\n\t}\n\t",
@@ -1429,13 +65,15 @@ func TestNoExtraBooleanCastFires(test *testing.T) {
 	}
 }
 
-// The clean cases, which are where the discrimination actually lives.
+// The clean cases that discriminate most sharply, which the corpus also holds.
 //
 // `if (new Boolean(foo)) {}` is the sharpest: a construction is a coercing *context* for whatever it
 // wraps, and is never itself a redundant cast, so a rule that treated the two symmetrically reports
 // it. `if ((Boolean(1), 2)) {}` is next: the call is in a sequence but not its last element, so its
-// value is discarded rather than tested. And every `var foo = bar || !!baz` case pins the recursion
-// terminating: the `||` is not itself in a coercing position, so nothing inside it is either.
+// value is discarded rather than tested. `var foo = bar || !!baz` pins the recursion terminating: the
+// `||` is not itself in a coercing position, so nothing inside it is either. And the left of `??` is
+// tested for nullishness, not truthiness. They stay here because every rule's own test asserts that
+// it can stay quiet, which registry's fixture-pair guard holds.
 func TestNoExtraBooleanCastStaysSilent(test *testing.T) {
 	test.Parallel()
 
@@ -1443,124 +81,10 @@ func TestNoExtraBooleanCastStaysSilent(test *testing.T) {
 		sourceText string
 		options    rule.Given[NoExtraBooleanCastOptions]
 	}{
-		{"Boolean(bar, !!baz);", rule.Given[NoExtraBooleanCastOptions]{}},
-		{"var foo = !!bar;", rule.Given[NoExtraBooleanCastOptions]{}},
-		{"function foo() { return !!bar; }", rule.Given[NoExtraBooleanCastOptions]{}},
-		{"var foo = bar() ? !!baz : !!bat", rule.Given[NoExtraBooleanCastOptions]{}},
-		{"for(!!foo;;) {}", rule.Given[NoExtraBooleanCastOptions]{}},
-		{"for(;; !!foo) {}", rule.Given[NoExtraBooleanCastOptions]{}},
-		{"var foo = Boolean(bar);", rule.Given[NoExtraBooleanCastOptions]{}},
-		{"function foo() { return Boolean(bar); }", rule.Given[NoExtraBooleanCastOptions]{}},
-		{"var foo = bar() ? Boolean(baz) : Boolean(bat)", rule.Given[NoExtraBooleanCastOptions]{}},
-		{"for(Boolean(foo);;) {}", rule.Given[NoExtraBooleanCastOptions]{}},
-		{"for(;; Boolean(foo)) {}", rule.Given[NoExtraBooleanCastOptions]{}},
 		{"if (new Boolean(foo)) {}", rule.Given[NoExtraBooleanCastOptions]{}},
 		{"if ((Boolean(1), 2)) {}", rule.Given[NoExtraBooleanCastOptions]{}},
 		{"var foo = bar || !!baz", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true})},
-		{"var foo = bar && !!baz", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true})},
-		{
-			"var foo = bar || (baz && !!bat)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{
-			"function foo() { return (!!bar || baz); }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{
-			"var foo = bar() ? (!!baz && bat) : (!!bat && qux)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{"for(!!(foo && bar);;) {}", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true})},
-		{"for(;; !!(foo || bar)) {}", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true})},
-		{
-			"var foo = Boolean(bar) || baz;",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{
-			"var foo = bar || Boolean(baz);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{
-			"var foo = Boolean(bar) || Boolean(baz);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{
-			"function foo() { return (Boolean(bar) || baz); }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{
-			"var foo = bar() ? Boolean(baz) || bat : Boolean(bat)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{"for(Boolean(foo) || bar;;) {}", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true})},
-		{
-			"for(;; Boolean(foo) || bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{
-			"if (new Boolean(foo) || bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{"if (!!foo || bar) {}", rule.Given[NoExtraBooleanCastOptions]{}},
-		{"if (!!foo || bar) {}", rule.Configured(NoExtraBooleanCastOptions{})},
-		{"if (!!foo || bar) {}", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: false})},
-		{
-			"if ((!!foo || bar) === baz) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
 		{"if (!!foo ?? bar) {}", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true})},
-		{"var foo = bar || !!baz", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true})},
-		{"var foo = bar && !!baz", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true})},
-		{
-			"var foo = bar || (baz && !!bat)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{
-			"function foo() { return (!!bar || baz); }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{
-			"var foo = bar() ? (!!baz && bat) : (!!bat && qux)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{"for(!!(foo && bar);;) {}", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true})},
-		{"for(;; !!(foo || bar)) {}", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true})},
-		{
-			"var foo = Boolean(bar) || baz;",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{
-			"var foo = bar || Boolean(baz);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{
-			"var foo = Boolean(bar) || Boolean(baz);",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{
-			"function foo() { return (Boolean(bar) || baz); }",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{
-			"var foo = bar() ? Boolean(baz) || bat : Boolean(bat)",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{"for(Boolean(foo) || bar;;) {}", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true})},
-		{
-			"for(;; Boolean(foo) || bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{
-			"if (new Boolean(foo) || bar) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{"if (!!foo || bar) {}", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: false})},
-		{
-			"if ((!!foo || bar) === baz) {}",
-			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-		},
-		{"if (!!foo ?? bar) {}", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true})},
-		{"if ((1, Boolean(2), 3)) {}", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true})},
 	}
 
 	for _, testCase := range cases {
@@ -1573,68 +97,11 @@ func TestNoExtraBooleanCastStaysSilent(test *testing.T) {
 	}
 }
 
-// The span of every finding, which ExpectFindings cannot see.
+// The deprecated option spelling reaches the same field, and the current one wins when both are written.
 //
-// A rule that reports the right message at the wrong offsets passes the whole corpus above. The
-// expected text here is sliced out of upstream's own snapshot, which prints a line, a column and an
-// underline for every one of its 507 diagnostics, so these are measurements rather than guesses.
-//
-// The `!!` cases are the ones that would catch an off-by-one: the finding covers the outer `!` and
-// everything under it, so reporting the inner negation instead is a span one byte to the right that
-// still lands inside the same expression.
-func TestNoExtraBooleanCastReportsTheRightSpan(test *testing.T) {
-	test.Parallel()
-
-	cases := []struct {
-		sourceText string
-		options    rule.Given[NoExtraBooleanCastOptions]
-		wantSpans  []string
-	}{
-		{"if (!!foo) {}", rule.Given[NoExtraBooleanCastOptions]{}, []string{"!!foo"}},
-		{"do {} while (!!foo)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"!!foo"}},
-		{"!!!foo", rule.Given[NoExtraBooleanCastOptions]{}, []string{"!!foo"}},
-		{"if (Boolean(foo)) {}", rule.Given[NoExtraBooleanCastOptions]{}, []string{"Boolean(foo)"}},
-		// Only the inner negation. The outer call is not itself in a coercing position, so it is a
-		// context rather than a finding, and a rule reporting both would be reporting the outer one
-		// for no reason. Upstream's snapshot records exactly one diagnostic here, at column 9.
-		{"Boolean(!!foo)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"!!foo"}},
-		{"new Boolean(!!foo)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"!!foo"}},
-		{"!!!!a", rule.Given[NoExtraBooleanCastOptions]{}, []string{"!!!a", "!!a"}},
-		{"!Boolean(foo)", rule.Given[NoExtraBooleanCastOptions]{}, []string{"Boolean(foo)"}},
-		// The same asymmetry for the call form: the inner call is the first argument of the outer
-		// one, which coerces it, while the outer call sits in a statement position that does not.
-		{"Boolean(Boolean(foo))", rule.Given[NoExtraBooleanCastOptions]{}, []string{"Boolean(foo)"}},
-		{"if (Boolean?.(foo)) {};", rule.Given[NoExtraBooleanCastOptions]{}, []string{"Boolean?.(foo)"}},
-		{"if ((Boolean(f(a))));", rule.Given[NoExtraBooleanCastOptions]{}, []string{"Boolean(f(a))"}},
-		{"if (!!a && Boolean(b)) {}", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
-			[]string{"!!a", "Boolean(b)"}},
-	}
-
-	for _, testCase := range cases {
-		test.Run(testCase.sourceText, func(test *testing.T) {
-			test.Parallel()
-			result := rule_testing.RunGiven(test, NoExtraBooleanCast, extraBooleanCastFile,
-				testCase.sourceText, testCase.options)
-			if len(result.Diagnostics) != len(testCase.wantSpans) {
-				test.Fatalf("wanted %d findings, got %d", len(testCase.wantSpans),
-					len(result.Diagnostics))
-			}
-			for index, diagnostic := range result.Diagnostics {
-				reported := testCase.sourceText[diagnostic.Range.Pos():diagnostic.Range.End()]
-				if reported != testCase.wantSpans[index] {
-					test.Fatalf("finding %d pointed at %q, wanted %q", index, reported,
-						testCase.wantSpans[index])
-				}
-			}
-		})
-	}
-}
-
-// The deprecated option spelling reaches the same field, which no verbatim case can show.
-//
-// Upstream's corpus runs both spellings but the harness above decodes neither: the cases arrive as
-// an already-built options struct. This is the only place the JSON path is exercised, and without it
-// a port that simply dropped `enforceForLogicalOperands` from the decoder passes all 441 fail cases.
+// ESLint's corpus decodes each spelling on its own, so it notices a decoder that drops
+// `enforceForLogicalOperands`. No row writes both, so this is the only check that the canonical name
+// takes precedence rather than whichever the decoder happens to read last.
 func TestNoExtraBooleanCastAcceptsTheDeprecatedOptionSpelling(test *testing.T) {
 	test.Parallel()
 
@@ -1669,7 +136,7 @@ func TestNoExtraBooleanCastAcceptsTheDeprecatedOptionSpelling(test *testing.T) {
 	}
 }
 
-// A case written because a mutation survived the imported corpus, not because upstream has it.
+// A case written because a mutation survived both upstreams' corpora, not because either has it.
 //
 // `??` cannot sit beside `&&` or `||` without parentheses. That is a grammar restriction rather than
 // a precedence one, and in this tree it cannot be expressed as a precedence comparison at all:
@@ -1678,10 +145,10 @@ func TestNoExtraBooleanCastAcceptsTheDeprecatedOptionSpelling(test *testing.T) {
 // which is why its version of this check reads as one more comparison and this one has to name the
 // operators.
 //
-// Upstream's corpus reaches the guard only through `if (a ?? Boolean(b || c)) {}`, where the
-// replacement is on the right at equal precedence, so the left-associativity branch above already
-// returns true and the guard is never the reason. Deleting the guard therefore changed nothing any
-// of the 382 repair comparisons could see.
+// oxc's corpus reaches the guard only through `if (a ?? Boolean(b || c)) {}`, where the replacement
+// is on the right at equal precedence, so the left-associativity branch above already returns true
+// and the guard is never the reason. ESLint's corpus puts a `??` under `||` but never `&&` or `||`
+// under `??`, so it never reaches this half of the guard either.
 //
 // `&&` distinguishes them: it is precedence 6 against `??`'s 5, so neither earlier branch fires, and
 // without the guard the repair emits `a ?? b && c`. That does not merely mean something different,
@@ -1698,10 +165,10 @@ func TestNoExtraBooleanCastParenthesisesLogicalOperandsUnderCoalescing(test *tes
 
 // A second case written for a survivor, covering the other half of the token-boundary padding.
 //
-// Upstream's corpus exercises the *leading* half thoroughly, through the `yield!!a`, `void!Boolean()`
-// and `typeof!Boolean()` family, where the cast being removed was the only thing separating a
-// keyword from its operand. It never exercises the trailing half, so deleting that branch changed
-// none of the 382 repair comparisons.
+// Both upstreams' corpora exercise the *leading* half thoroughly, through the `yield!!a`,
+// `void!Boolean()` and `typeof!Boolean()` family, where the cast being removed was the only thing
+// separating a keyword from its operand. Neither exercises the trailing half, so deleting that
+// branch changes nothing either corpus compares.
 //
 // `!Boolean()in x` reaches it. The whole `!Boolean()` collapses to the literal `true`, and the next
 // character begins the `in` operator with no space in front of it, so without the trailing pad the
@@ -1716,4 +183,321 @@ func TestNoExtraBooleanCastPadsTheTrailingTokenBoundary(test *testing.T) {
 
 	result := rule_testing.Run(test, NoExtraBooleanCast, extraBooleanCastFile, sourceText)
 	rule_testing.ExpectFixedSource(test, result, "true in x")
+}
+
+// The Boolean-call repairs the corpus does not compare, asserted through the shared harness.
+//
+// oxc's rows that ESLint has no counterpart for, and the parenthesised operands that are not one
+// parenthesised expression. `rule_testing.ExpectFixedSource` refuses overlapping fixes rather than
+// guessing which wins, which is stricter than anything written here would be.
+func TestNoExtraBooleanCastFixesBooleanCalls(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		sourceText string
+		wantSource string
+		options    rule.Given[NoExtraBooleanCastOptions]
+	}{
+		{"if (!Boolean(a as any)) { }", "if (!(a as any)) { }", rule.Given[NoExtraBooleanCastOptions]{}},
+		{
+			"if (a ?? Boolean(b || c)) {}",
+			"if (a ?? (b || c)) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"for (let i = 0; (console.log(i), Boolean(i < 10)); i++) {}",
+			"for (let i = 0; (console.log(i), i < 10); i++) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"\n\tfunction * generator() {\n\t    if (a ? Boolean(yield y) : x) {\n\t        return a;\n\t    };\n\t}\n\t",
+			"\n\tfunction * generator() {\n\t    if (a ? yield y : x) {\n\t        return a;\n\t    };\n\t}\n\t",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		// Not upstream's. `(a) + (b)` starts with `(` and ends with `)` without being one parenthesised
+		// expression, and a repair that judged grouping by the text's two ends wrote `!(a) + (b)`, which
+		// negates `a` alone. The expected output is ESLint's: its `needsParens` wraps the argument's own
+		// text, which never includes the argument's outer parentheses, so the third keeps a single pair.
+		{"!Boolean((a) + (b))", "!((a) + (b))", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"if (!Boolean((a) || (b))) {}", "if (!((a) || (b))) {}", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!Boolean(((a) + (b)))", "!((a) + (b))", rule.Given[NoExtraBooleanCastOptions]{}},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.sourceText, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFixedSource(test,
+				rule_testing.RunGiven(test, NoExtraBooleanCast, extraBooleanCastFile,
+					testCase.sourceText, testCase.options), testCase.wantSource)
+		})
+	}
+}
+
+// The repairs that involve a double negation, one row for each shape the `!!` repair reaches.
+//
+// The corpus never applies a suggestion, so these are the only check of what the `!!` repair writes:
+// its parentheses by precedence against each parent it can land under, the parentheses it skips, the
+// padding against `yield`, comments beside it, and `!!!!a` chains. `rule_testing.ExpectFixedSource`
+// reads Fixes only, and correctly so, since the fix pass never applies a Suggestion, so they are
+// applied here instead.
+//
+// The expected output is upstream's, from testers that apply the `!!` repair as a fix, for all but the
+// last row. Comparing against it is still the right assertion: it says what the offered repair would
+// produce if a human took it, which is exactly what a suggestion promises.
+func TestNoExtraBooleanCastSuggestsTheRightRepairs(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		sourceText string
+		wantSource string
+		options    rule.Given[NoExtraBooleanCastOptions]
+	}{
+		{"if (!!foo) {}", "if (foo) {}", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!foo ? bar : baz", "foo ? bar : baz", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!!foo", "!foo", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"Boolean(!!foo)", "Boolean(foo)", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"new Boolean(!!foo)", "new Boolean(foo)", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"Boolean(!!foo, bar)", "Boolean(foo, bar)", rule.Given[NoExtraBooleanCastOptions]{}},
+		{
+			"function *foo() { yield!!a ? b : c }",
+			"function *foo() { yield a ? b : c }",
+			rule.Given[NoExtraBooleanCastOptions]{},
+		},
+		{
+			"function *foo() { yield!! a ? b : c }",
+			"function *foo() { yield a ? b : c }",
+			rule.Given[NoExtraBooleanCastOptions]{},
+		},
+		{
+			"function *foo() { yield! !a ? b : c }",
+			"function *foo() { yield a ? b : c }",
+			rule.Given[NoExtraBooleanCastOptions]{},
+		},
+		{
+			"function *foo() { yield(!!a) ? b : c }",
+			"function *foo() { yield(a) ? b : c }",
+			rule.Given[NoExtraBooleanCastOptions]{},
+		},
+		{
+			"function *foo() { yield/**/!!a ? b : c }",
+			"function *foo() { yield/**/a ? b : c }",
+			rule.Given[NoExtraBooleanCastOptions]{},
+		},
+		{"x=!!a ? b : c ", "x=a ? b : c ", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!/**/!!foo", "!/**/foo", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!!foo/**/", "!foo/**/", rule.Given[NoExtraBooleanCastOptions]{}},
+		{
+			"if (!!foo || bar) {}",
+			"if (foo || bar) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"if ((!!foo || bar) && bat) {}",
+			"if ((foo || bar) && bat) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"if (foo && !!bar) {}",
+			"if (foo && bar) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{"!!!foo || bar", "!foo || bar", rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true})},
+		{
+			"Boolean(!!foo || bar)",
+			"Boolean(foo || bar)",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"function *foo() { yield(!!a || d) ? b : c }",
+			"function *foo() { yield(a || d) ? b : c }",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"!/**/(!!foo || bar)",
+			"!/**/(foo || bar)",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"if (a && !!(b ? c : d)){}",
+			"if (a && (b ? c : d)){}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"function *foo() { yield!!a || d ? b : c }",
+			"function *foo() { yield a || d ? b : c }",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{"Boolean(!!(a, b))", "Boolean((a, b))", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"Boolean((!!(a, b)))", "Boolean((a, b))", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"Boolean(!(!(a, b)))", "Boolean((a, b))", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"Boolean(!!(a = b))", "Boolean(a = b)", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"Boolean((!!(a = b)))", "Boolean((a = b))", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"Boolean(!!((a !== b)))", "Boolean(a !== b)", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"Boolean((!!(a)))", "Boolean((a))", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"new Boolean(!!(a, b))", "new Boolean((a, b))", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"if (!!(a, b));", "if (a, b);", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"if (!(!(a, b)));", "if (a, b);", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"if (!!f(a));", "if (f(a));", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"if (!!(f(a)));", "if (f(a));", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"if ((!!f(a)));", "if ((f(a)));", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!(a, b) ? c : d", "(a, b) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"(!!(a, b)) ? c : d", "(a, b) ? c : d", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!(a ? b : c) ? d : e", "(a ? b : c) ? d : e", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!(a || b) ? c : d", "a || b ? c : d", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!((a !== b)) ? c : d", "a !== b ? c : d", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!+a ? b : c", "+a ? b : c", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!+(a) ? b : c", "+(a) ? b : c", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"(!!f(a)) ? b : c", "(f(a)) ? b : c", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!!(a, b)", "!(a, b)", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!(!(a += b))", "!(a += b)", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!(!!(a += b))", "!(a += b)", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!!(a || b)", "!(a || b)", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!!(a ** b)", "!(a ** b)", rule.Given[NoExtraBooleanCastOptions]{}},
+		{
+			"async function f() { !!!(await a) }",
+			"async function f() { !await a }",
+			rule.Given[NoExtraBooleanCastOptions]{},
+		},
+		{"!!!!a", "!!a", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!(!(!a))", "!!a", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!!+a", "!+a", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!(!+a)", "!+a", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!(!!+a)", "!(+a)", rule.Given[NoExtraBooleanCastOptions]{}},
+		{"!!!(f(a))", "!f(a)", rule.Given[NoExtraBooleanCastOptions]{}},
+		{
+			"if (!!(a, b) || !!(c, d)) {}",
+			"if ((a, b) || (c, d)) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"if ((!!((a, b))) || (!!((c, d)))) {}",
+			"if ((a, b) || (c, d)) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"if (!!(a = b) || !!(c = d)) {}",
+			"if ((a = b) || (c = d)) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"if (!!(a ? b : c) || !!(d ? e : f)) {}",
+			"if ((a ? b : c) || (d ? e : f)) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"if (!!(a || b) || !!(c || d)) {}",
+			"if (a || b || (c || d)) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"if (!!(a || b) && !!(c || d)) {}",
+			"if ((a || b) && (c || d)) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"if (!!(a && b) || !!(c && d)) {}",
+			"if (a && b || c && d) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"if (!!(a && b) && !!(c && d)) {}",
+			"if (a && b && (c && d)) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"if (Boolean(a) || !!b) {}",
+			"if (a || b) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"if (!!a && Boolean(b)) {}",
+			"if (a && b) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"if ((!!a) || (Boolean(b))) {}",
+			"if ((a) || (b)) {}",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"const ternary = Boolean(bar ? !!baz : bat);",
+			"const ternary = Boolean(bar ? baz : bat);",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		{
+			"const commaOperator = Boolean((bar, baz, !!bat));",
+			"const commaOperator = Boolean((bar, baz, bat));",
+			rule.Configured(NoExtraBooleanCastOptions{EnforceForInnerExpressions: true}),
+		},
+		// Not upstream's: the `!!` repair builds the same replacement text, so the same `(a) || (b)`
+		// shape, which is not one parenthesised expression, has to keep its grouping here too.
+		{"!!!((a) || (b))", "!((a) || (b))", rule.Given[NoExtraBooleanCastOptions]{}},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.sourceText, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunGiven(test, NoExtraBooleanCast, extraBooleanCastFile,
+				testCase.sourceText, testCase.options)
+			if got := applyEveryRepair(testCase.sourceText, result); got != testCase.wantSource {
+				test.Fatalf("applying the repairs gave %q, wanted %q", got, testCase.wantSource)
+			}
+			// The only rows that assert a `!!` finding, so the docs learn its message id and its
+			// suggestion from them.
+			rule_testing.RecordAssertedCase(test, result)
+		})
+	}
+}
+
+// applyEveryRepair rewrites source with every repair a run proposed, back to front.
+//
+// Both kinds, because the upstream expected output was produced by testers that apply the `!!`
+// removal as a fix, so comparing against it with fixes only would fail on every row whose only
+// repair is that removal.
+//
+// Back to front so no surviving edit is measured against text that moved under it, which is the same
+// ordering `internal/fix` uses. Overlapping repairs are skipped rather than applied: a nested cast
+// such as `Boolean(Boolean(a))` reports twice with the outer repair spanning the inner one, and
+// upstream's fixer lands one pass too.
+func applyEveryRepair(sourceText string, result rule_testing.Result) string {
+	type edit struct {
+		start int
+		end   int
+		text  string
+	}
+
+	edits := []edit{}
+	for _, diagnostic := range result.Diagnostics {
+		for _, repair := range diagnostic.Fixes {
+			edits = append(edits, edit{repair.Range.Pos(), repair.Range.End(), repair.Text})
+		}
+		for _, suggestion := range diagnostic.Suggestions {
+			for _, repair := range suggestion.Fixes {
+				edits = append(edits, edit{repair.Range.Pos(), repair.Range.End(), repair.Text})
+			}
+		}
+	}
+	sort.Slice(edits, func(first int, second int) bool {
+		if edits[first].start != edits[second].start {
+			return edits[first].start < edits[second].start
+		}
+		return edits[first].end > edits[second].end
+	})
+
+	// Keep the first of any overlapping group, which after the sort above is the outermost.
+	kept := []edit{}
+	lastEnd := -1
+	for _, candidate := range edits {
+		if candidate.start < lastEnd {
+			continue
+		}
+		kept = append(kept, candidate)
+		lastEnd = candidate.end
+	}
+
+	rewritten := sourceText
+	for index := len(kept) - 1; index >= 0; index-- {
+		rewritten = rewritten[:kept[index].start] + kept[index].text + rewritten[kept[index].end:]
+	}
+	return rewritten
 }

@@ -2,7 +2,7 @@
     "rule": "no-extra-boolean-cast",
     "firing": {
         "file": "/repository/source/ExtraBooleanCast.ts",
-        "source": "!Boolean();",
+        "source": "!Boolean()in x",
         "findings": [
             {
                 "line": 1,
@@ -14,11 +14,11 @@
                 "fix": true
             }
         ],
-        "fixedSource": "true;"
+        "fixedSource": "true in x"
     },
     "clean": {
         "file": "/repository/source/ExtraBooleanCast.ts",
-        "source": "for(!!foo;;) {}"
+        "source": "if ((Boolean(1), 2)) {}"
     },
     "assertedMessageIds": ["redundantBooleanCall", "redundantDoubleNegation"],
     "assertsFix": true,
