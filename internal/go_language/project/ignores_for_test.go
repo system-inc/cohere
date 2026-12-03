@@ -66,7 +66,7 @@ func TestIgnoresForFindsTheSettingsTheFormatWalkReads(test *testing.T) {
 	} {
 		// Not parallel: each reads the tree just written, a few microseconds.
 		test.Run(row.name, func(test *testing.T) {
-			scope, scopeError := IgnoresFor(row.root, row.explicit)
+			scope, _, scopeError := IgnoresFor(row.root, row.explicit)
 			if scopeError != nil {
 				test.Fatal(scopeError)
 			}
@@ -103,7 +103,7 @@ func TestTakeCensusExcludesWhatTheIgnorePatternsMatch(test *testing.T) {
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	scope, scopeError := IgnoresFor(root, "")
+	scope, _, scopeError := IgnoresFor(root, "")
 	if scopeError != nil {
 		test.Fatal(scopeError)
 	}
@@ -125,5 +125,68 @@ func TestTakeCensusExcludesWhatTheIgnorePatternsMatch(test *testing.T) {
 	}
 	if kind, ignored := IgnoredKindOf(reason); !ignored || kind != string(settings.IgnoreKindThirdParty) {
 		test.Errorf("IgnoredKindOf(%q) is %q, %t", reason, kind, ignored)
+	}
+}
+
+// An entry a base the settings file extends wrote is named by the base in the exclusion's source, so a reader finds the
+// file that holds it, and IgnoresFor reads both files, the base's included, for the run's inputs record (#en9z6vh).
+func TestAnExclusionNamesTheFileThatWroteItsEntry(test *testing.T) {
+	test.Parallel()
+	root, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	writeTree(test, root, map[string]string{
+		"go.mod":                  "module example.com/based\n\ngo 1.27\n",
+		"Cohere.jsonc":            `{"extends": "./settings/Base.jsonc", "rules": {}}`,
+		"settings/Base.jsonc":     `{"ignorePatterns": ["vendored/**"]}`,
+		"vendored/plain/plain.go": "package plain\n",
+	})
+	workspace, readError := ReadWorkspace(root)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	scope, reads, scopeError := IgnoresFor(root, "")
+	if scopeError != nil {
+		test.Fatal(scopeError)
+	}
+	base := filepath.Join(root, "settings", "Base.jsonc")
+	if !slices.Contains(reads.Files, base) || !slices.Contains(reads.Files, filepath.Join(root, "Cohere.jsonc")) {
+		test.Errorf("IgnoresFor read %v, want the settings file and its base", reads.Files)
+	}
+	census, censusError := TakeCensus(workspace, scope)
+	if censusError != nil {
+		test.Fatal(censusError)
+	}
+	if len(census.Excluded) != 1 || census.Excluded[0].Source != `settings/Base.jsonc "vendored/**"` {
+		test.Errorf("excluded %+v, want vendored/plain/plain.go named by settings/Base.jsonc", census.Excluded)
+	}
+}
+
+// IgnoresFor names each Cohere.jsonc it looked for between the root and the governing file and did not find, so the
+// run's key moves when one is created there, and the governing file as one it read.
+func TestIgnoresForNamesWhatItLookedForAndFoundAbsent(test *testing.T) {
+	test.Parallel()
+	base, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	writeTree(test, base, map[string]string{
+		".git/HEAD":         "ref: refs/heads/main\n",
+		"Cohere.jsonc":      ignoredSettings,
+		"bench/game/go.mod": "module example.com/game\n",
+	})
+	_, reads, scopeError := IgnoresFor(filepath.Join(base, "bench", "game"), "")
+	if scopeError != nil {
+		test.Fatal(scopeError)
+	}
+	governing := filepath.Join(base, "Cohere.jsonc")
+	wantAbsent := []string{
+		filepath.Join(base, "bench", "game", "Cohere.jsonc"),
+		filepath.Join(base, "bench", "Cohere.jsonc"),
+	}
+	if !slices.Equal(reads.Absent, wantAbsent) || !slices.Equal(reads.Files, []string{governing}) {
+		test.Errorf("read %v and found absent %v, want %v and %v", reads.Files, reads.Absent, governing,
+			wantAbsent)
 	}
 }

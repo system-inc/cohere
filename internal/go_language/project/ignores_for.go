@@ -14,44 +14,63 @@ import (
 // settingsFileName is the settings file whose ignorePatterns govern a Go root, the one the format walk reads.
 const settingsFileName = "Cohere.jsonc"
 
-// IgnoresFor is the ignore entries that govern the Go root at root, for TakeCensus: those of the settings file
-// explicitPath names when the front door named one, or else of the nearest Cohere.jsonc at root or above it, never
-// above the repository root lies in. That is how the format walk finds the settings governing a directory
-// (format_options.Resolver, and format_files' repository boundary), so a module nested in a larger project, adamic's
-// bench/game with a go.mod of its own, is governed by the project's file, and the two walks leave out the same files
-// (#en9z6vh). None found is a scope with no entries.
-func IgnoresFor(root string, explicitPath string) (settings.IgnoreScope, error) {
+// IgnoreReads are the paths IgnoresFor read to decide a root's ignore entries, for the run's inputs record: Files the
+// settings files it read, the governing file and every file its `extends` chain reads, and Absent each Cohere.jsonc it
+// looked for and did not find, between the root and the governing file, so one created there moves the key as an edit
+// to one read does. A replay keyed on less would serve a verdict the entries no longer give (#en9z6vh).
+type IgnoreReads struct {
+	Files  []string
+	Absent []string
+}
+
+// IgnoresFor is the ignore entries that govern the Go root at root, for TakeCensus, and every path it read to decide
+// them: those of the settings file explicitPath names when the front door named one, or else of the nearest
+// Cohere.jsonc at root or above it, never above the repository root lies in. That is how the format walk finds the
+// settings governing a directory (format_options.Resolver, and format_files' repository boundary), so a module nested
+// in a larger project, adamic's bench/game with a go.mod of its own, is governed by the project's file, and the two
+// walks leave out the same files (#en9z6vh). None found is a scope with no entries.
+func IgnoresFor(root string, explicitPath string) (settings.IgnoreScope, IgnoreReads, error) {
+	reads := IgnoreReads{}
 	file := explicitPath
 	if file == "" {
-		found, findError := governingSettingsFile(root)
+		found, absent, findError := governingSettingsFile(root)
+		reads.Absent = absent
 		if findError != nil || found == "" {
-			return settings.IgnoreScope{}, findError
+			return settings.IgnoreScope{}, reads, findError
 		}
 		file = found
 	}
 	entries, entriesError := settings.IgnoreEntriesOf(file)
 	if entriesError != nil {
-		return settings.IgnoreScope{}, fmt.Errorf("reading the ignorePatterns of %s: %w", file, entriesError)
+		return settings.IgnoreScope{}, reads, fmt.Errorf("reading the ignorePatterns of %s: %w", file, entriesError)
 	}
-	return settings.IgnoreScope{File: file, From: filepath.Dir(file), Entries: entries}, nil
+	sources, sourcesError := settings.SourcesOf(file)
+	if sourcesError != nil {
+		return settings.IgnoreScope{}, reads, fmt.Errorf("reading the settings %s extends: %w", file, sourcesError)
+	}
+	reads.Files = settings.SourcesOnDisk(sources)
+	return settings.IgnoreScope{File: file, From: filepath.Dir(file), Entries: entries}, reads, nil
 }
 
 // governingSettingsFile is the nearest Cohere.jsonc at root or above it, up to the repository root lies in, or up to
-// the file system's root where root lies in none, and "" when there is none.
-func governingSettingsFile(root string) (string, error) {
+// the file system's root where root lies in none, "" when there is none, and each candidate it found absent on the
+// way, in order.
+func governingSettingsFile(root string) (string, []string, error) {
 	repository := gitignore.RepositoryOf(root)
+	var absent []string
 	for directory := filepath.Clean(root); ; {
 		candidate := filepath.Join(directory, settingsFileName)
 		information, statError := os.Stat(candidate)
 		if statError == nil && information.Mode().IsRegular() {
-			return candidate, nil
+			return candidate, absent, nil
 		}
 		if statError != nil && !errors.Is(statError, fs.ErrNotExist) {
-			return "", fmt.Errorf("looking for the settings that govern %s: %w", root, statError)
+			return "", absent, fmt.Errorf("looking for the settings that govern %s: %w", root, statError)
 		}
+		absent = append(absent, candidate)
 		parent := filepath.Dir(directory)
 		if directory == repository || parent == directory {
-			return "", nil
+			return "", absent, nil
 		}
 		directory = parent
 	}

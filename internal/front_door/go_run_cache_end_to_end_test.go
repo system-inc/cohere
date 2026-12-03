@@ -117,6 +117,14 @@ func (fixture *goReplayFixture) write(name string, contents string) {
 	}
 }
 
+// writeParent writes name, a path below the directory holding the module, with contents.
+func (fixture *goReplayFixture) writeParent(name string, contents string) {
+	fixture.test.Helper()
+	if writeError := os.WriteFile(filepath.Join(fixture.parent, name), []byte(contents), 0o644); writeError != nil {
+		fixture.test.Fatal(writeError)
+	}
+}
+
 // setVariable sets one variable for every run from here on.
 func (fixture *goReplayFixture) setVariable(name string, value string) {
 	fixture.environment = append(withoutVariable(fixture.environment, name), name+"="+value)
@@ -591,6 +599,26 @@ func TestAGoRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 		{"the settings file edited", nil, func(fixture *goReplayFixture) {
 			fixture.write("Cohere.jsonc", strings.Replace(goReplaySettings, `{"rules":{}}`,
 				`{"rules":{"cohere-go/printf":"off"}}`, 1))
+		}},
+		// A module with no settings of its own is governed by the nearest above it, whose ignorePatterns the census
+		// reads (#en9z6vh), so an entry added there leaves sub/b.go out, and only the file's being named can tell.
+		{"a parent's ignorePatterns edited, governing a module with none", func(fixture *goReplayFixture) {
+			if removeError := os.Remove(filepath.Join(fixture.root, "Cohere.jsonc")); removeError != nil {
+				fixture.test.Fatal(removeError)
+			}
+			fixture.writeParent("Cohere.jsonc", `{"go":{"rules":{}},"ignorePatterns":["**/Cohere.jsonc"]}`)
+		}, func(fixture *goReplayFixture) {
+			fixture.writeParent("Cohere.jsonc",
+				`{"go":{"rules":{}},"ignorePatterns":["**/Cohere.jsonc","module/sub/**"]}`)
+		}},
+		// The module's settings extend a base above it, whose ignorePatterns the census reads with the module's own
+		// (#en9z6vh), so an entry added to the base leaves sub/b.go out.
+		{"a base its settings extend edited", func(fixture *goReplayFixture) {
+			fixture.writeParent("Base.jsonc", `{"ignorePatterns":[]}`)
+			fixture.write("Cohere.jsonc",
+				`{"extends":"../Base.jsonc","go":{"rules":{}},"ignorePatterns":["Cohere.jsonc"]}`)
+		}, func(fixture *goReplayFixture) {
+			fixture.writeParent("Base.jsonc", `{"ignorePatterns":["sub/**"]}`)
 		}},
 		{"GOFLAGS changed", nil, func(fixture *goReplayFixture) {
 			fixture.setVariable("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -tags=replaytest"))
