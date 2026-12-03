@@ -18,7 +18,7 @@ func TestBoundaryNoNexusOutsideImportFires(test *testing.T) {
 		sourceText string
 	}{
 		{"static", "import { Thing } from '@structure/source/Thing';\n"},
-		{"static default", "import Thing from '@project/ProjectSettings';\n"},
+		{"static default", "import Thing from '@project/Project';\n"},
 		{"static bare alias", "import '@base';\n"},
 		{"dynamic", "export async function load() {\n    return await import('@structure/source/Thing');\n}\n"},
 		{"require", "const thing = require('@base/source/Thing');\n"},
@@ -55,7 +55,7 @@ func TestBoundaryNoNexusOutsideImportStaysSilent(test *testing.T) {
 		{
 			"outside nexus static",
 			"/repository/libraries/structure/source/Thing.ts",
-			"import { Thing } from '@project/ProjectSettings';\n",
+			"import { Thing } from '@project/Project';\n",
 		},
 		{
 			"outside nexus dynamic",
@@ -67,7 +67,7 @@ func TestBoundaryNoNexusOutsideImportStaysSilent(test *testing.T) {
 		{
 			"nexus lookalike path",
 			"/repository/libraries/nexus-template/source/Thing.ts",
-			"import { Thing } from '@project/ProjectSettings';\n",
+			"import { Thing } from '@project/Project';\n",
 		},
 
 		// A computed specifier has no string to read, and the rule must not crash reaching for one.

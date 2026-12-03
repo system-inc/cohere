@@ -12,7 +12,7 @@ const baseLibraryFile = "/repo/libraries/base/source/Thing.ts"
 
 var baseLibraryOptions = BoundaryNoProjectImportOptions{
 	LibraryDirectory: "/libraries/base/",
-	Allowed:          []string{"@project/ProjectSettings"},
+	Allowed:          []string{"@project/Project"},
 }
 
 func TestBoundaryNoProjectImportFires(test *testing.T) {
@@ -27,7 +27,7 @@ func TestBoundaryNoProjectImportFires(test *testing.T) {
 		{"dynamic import", "const helper = import('@project/source/Helper');\n"},
 		// A whitelist entry admits exactly itself. If it matched by prefix, a file added beside
 		// the approved one would be admitted without anyone approving it.
-		{"near miss on whitelist", "import { secret } from '@project/ProjectSettingsSecret';\n"},
+		{"near miss on whitelist", "import { secret } from '@project/ProjectSecret';\n"},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -56,7 +56,7 @@ func TestBoundaryNoProjectImportStaysSilent(test *testing.T) {
 		{
 			"whitelisted specifier",
 			baseLibraryFile,
-			"import { settings } from '@project/ProjectSettings';\n",
+			"import { Project } from '@project/Project';\n",
 			rule.Configured(baseLibraryOptions),
 		},
 		{

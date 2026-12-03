@@ -5,7 +5,7 @@
             "error",
             {
                 "libraryDirectory": "/libraries/structure/",
-                "allowed": ["@project/ProjectSettings", "@project/package.json"]
+                "allowed": ["@project/Project", "@project/package.json"]
             }
         ],
         "nexus/correctness-no-write-only-collection": "error"

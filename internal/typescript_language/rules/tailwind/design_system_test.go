@@ -42,7 +42,7 @@ const designSystemTestConfiguration = `{
 // be reported rather than swallowed.
 const designSystemStylesheet = `@import "tailwindcss";
 @import "./tokens.css";
-@config "./TailwindConfiguration.ts";
+@config "./Tailwind.ts";
 
 @custom-variant dark (&:where(.dark *));
 @custom-variant pointer-coarse (@media (pointer: coarse));

@@ -36,17 +36,17 @@ type BoundaryNoProjectImportOptions struct {
 // BoundaryNoProjectImport blocks '@project/*' imports inside a framework library.
 //
 //	valid:   import { thing } from '@structure/source/Thing'   (inside /libraries/base/)
-//	valid:   import { settings } from '@project/ProjectSettings' when named in Allowed
+//	valid:   import { Project } from '@project/Project' when named in Allowed
 //	invalid: import { helper } from '@project/source/Helper'
 //	invalid: const x = require('@project/source/Helper')
 //
-// A few project files exist precisely for the framework to read. ProjectSettings is the usual one:
+// A few project files exist precisely for the framework to read. Project is the usual one:
 // the project answers questions the framework's own interface asks. Those are named in Allowed
 // rather than reached through a runtime path read, which would dodge this rule while giving up
 // types, refactoring, and go-to-definition.
 //
-// The whitelist match is exact, not a prefix. A prefix would let '@project/ProjectSettings' admit
-// '@project/ProjectSettingsSecret', so a whitelist entry would quietly widen over time as files
+// The whitelist match is exact, not a prefix. A prefix would let '@project/Project' admit
+// '@project/ProjectSecret', so a whitelist entry would quietly widen over time as files
 // were added beside the one that was actually approved.
 //
 // This rule declines every file outside the guarded directory before any node is visited, and a
