@@ -25,8 +25,9 @@ var stepTailPassingTests = reportStream(
 )
 
 // A red whose failing step names no failing test still says why (#550): its first failure names the step, and the
-// check when it is the checks step, and its lines are that step's own last lines, Loom's reader taking each. A ruleCpu
-// timeout, which names its package and no test, says the timeout's own lines. Each row named nothing before.
+// check when it is the checks step, or what the step said, a vet's first place and a preflight's own refusal, and its
+// lines are that step's own lines, Loom's reader taking each. A ruleCpu timeout, which names its package and no test,
+// says the timeout's own lines. Each row named nothing before.
 func TestARedStepThatNamesNoFailureSaysItsLastLines(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -41,7 +42,7 @@ func TestARedStepThatNamesNoFailureSaysItsLastLines(test *testing.T) {
 		{name: "a vet red, its output kept", failedStep: reportFailedStep{Step: "checks", Check: "vet"},
 			checks: map[string][]byte{"vet": []byte("# example.com/m/user\n" +
 				"user/user.go:5:12: example.com/m/other.Range struct literal uses unkeyed fields\n")},
-			wantMessage: "the vet check of the checks step refused",
+			wantMessage: "example.com/m/other.Range struct literal uses unkeyed fields",
 			wantLine:    "user/user.go:5:12: example.com/m/other.Range struct literal uses unkeyed fields"},
 		{name: "a self-check red", failedStep: reportFailedStep{Step: "checks", Check: "selfCheck"},
 			checks: map[string][]byte{"selfCheck": []byte(`{"kind":"summary","verdict":"fail"}` + "\n" +
@@ -71,7 +72,7 @@ func TestARedStepThatNamesNoFailureSaysItsLastLines(test *testing.T) {
 		{name: "a preflight refusal", failedStep: reportFailedStep{Step: "preflight"},
 			steps: map[string][]byte{"preflight": []byte("cohere-dev: the merge 1234abcd is onto 5678ef01, and " +
 				"this job runs at 9abc2345, so its code wouldn't be the main it judges\n")},
-			wantMessage: "the preflight step refused",
+			wantMessage: "the merge 1234abcd is onto 5678ef01",
 			wantLine: "cohere-dev: the merge 1234abcd is onto 5678ef01, and this job runs at 9abc2345, so its code " +
 				"wouldn't be the main it judges"},
 	} {
