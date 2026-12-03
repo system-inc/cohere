@@ -2,7 +2,6 @@ package format_files
 
 import (
 	"path/filepath"
-	"strings"
 
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/settings"
@@ -13,36 +12,19 @@ type ignoreLayer struct {
 	name string
 
 	// lines, when set, is the house list: lines of an ignore file, read with git's syntax relative to the
-	// walk root. Otherwise globs are lint's globs, relative to globsFrom: the `ignorePatterns` layer.
-	lines     *gitignore.Patterns
-	globs     []string
-	globsFrom string
+	// walk root. Otherwise scope is lint's globs, relative to its settings file: the `ignorePatterns` layer.
+	lines *gitignore.Patterns
+	scope settings.IgnoreScope
 }
 
 // covers reports whether the layer excludes a path, given relative to the walk root. A directory is
-// covered when the layer prunes it whole.
+// covered when the layer prunes it whole. The ignorePatterns layer asks settings.IgnoreScope, the question
+// cohere-go's census asks of the same entries, so the two can't disagree about a file.
 func (layer ignoreLayer) covers(root string, relative string, directory bool) bool {
 	if layer.lines != nil {
 		ignored, _ := layer.lines.Ignored(relative, directory)
 		return ignored
 	}
-
-	fromSettings, relativePathError := filepath.Rel(layer.globsFrom, filepath.Join(root, relative))
-	if relativePathError != nil ||
-		fromSettings == ".." ||
-		strings.HasPrefix(fromSettings, ".."+string(filepath.Separator)) {
-		return false
-	}
-	fromSettings = filepath.ToSlash(fromSettings)
-	for _, pattern := range layer.globs {
-		// A glob prunes a directory only when it takes everything below it, `name/**` or `**`: lint
-		// matches files, and `*.code.js` matching a directory's name says nothing about its contents.
-		if directory && !settings.TakesWholeDirectory(pattern) {
-			continue
-		}
-		if settings.Match(pattern, fromSettings) {
-			return true
-		}
-	}
-	return false
+	_, matched := layer.scope.Matching(filepath.Join(root, relative), directory)
+	return matched
 }

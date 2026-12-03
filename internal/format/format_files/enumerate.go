@@ -13,6 +13,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
@@ -234,10 +235,17 @@ func EnumerateListed(root string, handles func(fileName string) bool, listing gi
 		layers = append(layers, ignoreLayer{name: HouseIgnoreLayer, lines: house})
 	}
 	if resolution.Source != "" && !repositoryBoundaryBetween(root, filepath.Dir(resolution.Source)) {
+		entries := make([]settings.IgnoreEntry, 0, len(resolution.IgnorePatterns))
+		for _, pattern := range resolution.IgnorePatterns {
+			entries = append(entries, settings.IgnoreEntry{Pattern: pattern})
+		}
 		layers = append(layers, ignoreLayer{
-			name:      IgnorePatternsLayer,
-			globs:     resolution.IgnorePatterns,
-			globsFrom: filepath.Dir(resolution.Source),
+			name: IgnorePatternsLayer,
+			scope: settings.IgnoreScope{
+				File:    resolution.Source,
+				From:    filepath.Dir(resolution.Source),
+				Entries: entries,
+			},
 		})
 	}
 	for _, layer := range layers {
