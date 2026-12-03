@@ -53,7 +53,7 @@ as a thirteenth heading.
 
 ## Where things are
 
-    cohere tree      /Users/kirkouimet/Projects/system/cohere
+    cohere tree      /Users/someone/Projects/system/cohere
     rules            internal/typescript_language/rules/<namespace>/
     shared shelf     internal/typescript_language/ecmascript/ and internal/typescript_language/type_checking/
     type graph       internal/typescript_language/program/
@@ -61,7 +61,7 @@ as a thirteenth heading.
     vendored tsc     TypeScript/ (submodule) with shims in TypeScript-shim/
     upstream source  /tmp/lint-sources          (cloned from GitHub, see below)
     installed build  ~/Projects/ahra/node_modules    (the RUNNING rule, for ground truth)
-    ahra CLI         only resolves from /Users/kirkouimet/Projects/ahra, so cd there for ahra commands
+    ahra CLI         only resolves from /Users/someone/Projects/ahra, so cd there for ahra commands
 
 The namespaces under `internal/typescript_language/rules/` are `base`, `core`, `next`, `nexus`,
 `react`, `structure`, `tailwind`, `typescript`. Each is a Go package and each is
@@ -1828,7 +1828,7 @@ your package, which is the whole reason not to. A duplicate name panics at start
 rather than one rule silently losing, so a collision is a crash in the first second
 rather than a gap nobody measures.
 
-Then add the rule name to `/Users/kirkouimet/Projects/ahra/Cohere.jsonc` in the
+Then add the rule name to `/Users/someone/Projects/ahra/Cohere.jsonc` in the
 rules block. **Not `.oxlintrc.json`**, which is oxlint's own config and which cohere no
 longer reads. The live guards name `Cohere.jsonc` at
 `internal/typescript_language/registry/live_wiring_test.go:12` and `internal/settings/live_test.go`.
@@ -2295,10 +2295,10 @@ leftovers. Delete file by file; `-r` is blocked at the harness.
 
 Before you commit, confirm both halves:
 
-    grep '"<rule-name>"' /Users/kirkouimet/Projects/ahra/Cohere.jsonc   # returns a hit
+    grep '"<rule-name>"' /Users/someone/Projects/ahra/Cohere.jsonc   # returns a hit
     go test -count=1 ./internal/typescript_language/registry/                                 # green
 
-Run `EnableRule.ts` from `/Users/kirkouimet/Projects/ahra` rather than hand-editing the
+Run `EnableRule.ts` from `/Users/someone/Projects/ahra` rather than hand-editing the
 JSON: it writes all three surfaces, routes frontend rules to the structure config and
 universal ones to nexus, and translates `typescript/` to `@typescript-eslint/` so the two
 spellings do not drift.

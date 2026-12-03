@@ -54,7 +54,7 @@ func idMatchOf(pattern string, flags map[string]bool) IdMatchSettings {
 // build are byte-identical for this rule:
 //
 //	diff /tmp/lint-sources-fresh/eslint/lib/rules/id-match.js \
-//	     /Users/kirkouimet/Projects/ahra/node_modules/eslint/lib/rules/id-match.js
+//	     /Users/someone/Projects/ahra/node_modules/eslint/lib/rules/id-match.js
 //
 // The oracle reproduced all 100 of the corpus's own declared verdicts under upstream's own
 // languageOptions, which is the control that says it was measuring the rule rather than an

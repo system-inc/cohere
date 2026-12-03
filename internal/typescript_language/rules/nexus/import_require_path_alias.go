@@ -61,7 +61,7 @@ type ImportRequirePathAliasOptions struct {
 // The root used to be taken as written, and a committed absolute path is right on one machine in one
 // checkout. In every worktree and on every other machine no file sits under it, so the rule declined
 // every file and reported nothing, which is indistinguishable from a tree with no deep imports. ahra
-// pinned `/Users/kirkouimet/Projects/ahra` and the rule went dark in each of its worktrees.
+// pinned `/Users/someone/Projects/ahra` and the rule went dark in each of its worktrees.
 //
 // So the root is anchored the way a tsconfig anchors its paths: a relative one resolves against the
 // directory of the config that wrote it, and an absent one is the project root. Whatever comes out
@@ -117,7 +117,7 @@ func decodeImportRequirePathAliasOptions(raw []byte, base rule.OptionsBase) (Imp
 	}
 
 	// Existing is not enough, and the worktree is why. In an ahra worktree the pinned
-	// `/Users/kirkouimet/Projects/ahra` exists, it is just another checkout, so not one file this run
+	// `/Users/someone/Projects/ahra` exists, it is just another checkout, so not one file this run
 	// checks is under it. A root is useful only if it holds the project or sits inside it; a root
 	// beside the project makes the rule inert for every file it is handed.
 	if base.ProjectRoot != "" && !pathsNest(root, base.ProjectRoot) {
