@@ -1,7 +1,6 @@
 package front_door
 
 import (
-	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -75,19 +74,10 @@ func runContractBinaryUntil(
 	childGroup := command.Process.Pid
 	defer forwardInterrupts(childGroup, interrupts)()
 
-	scanner := bufio.NewScanner(standardOutput)
-	// A finding's message is bounded by what a rule writes, not by a line length, so the limit is far
-	// past any real record and a line past it is still refused loudly rather than split.
-	scanner.Buffer(make([]byte, 64*1024), 64*1024*1024)
-
-	var protocolError error
-	for scanner.Scan() {
-		if protocolError = run.accept(scanner.Bytes()); protocolError != nil {
-			break
-		}
-	}
-	if protocolError == nil && scanner.Err() != nil {
-		protocolError = fmt.Errorf("reading its output: %w", scanner.Err())
+	// Each record whole, however long: a record's size is the child's honest answer, never a broken contract.
+	protocolError, readError := forEachLine(standardOutput, run.accept)
+	if protocolError == nil && readError != nil {
+		protocolError = fmt.Errorf("reading its output: %w", readError)
 	}
 
 	if protocolError != nil {

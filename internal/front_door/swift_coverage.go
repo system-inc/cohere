@@ -1,7 +1,6 @@
 package front_door
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -260,22 +259,21 @@ func queryCoveredPackages(
 	}
 
 	var found []coveredPackagesRecord
-	scanner := bufio.NewScanner(&standardOutput)
-	scanner.Buffer(make([]byte, 64*1024), 64*1024*1024)
-	for scanner.Scan() {
+	decodeError, readError := forEachLine(&standardOutput, func(line []byte) error {
 		var record coveredPackagesRecord
-		if decodeError := json.Unmarshal(scanner.Bytes(), &record); decodeError != nil {
-			return coveredPackagesRecord{}, fmt.Errorf(
-				"the child printed a line that is not a record: %q",
-				lastLine(scanner.Text()),
-			)
+		if json.Unmarshal(line, &record) != nil {
+			return fmt.Errorf("the child printed a line that is not a record: %q", lastLine(string(line)))
 		}
 		if record.Kind == "coveredPackages" {
 			found = append(found, record)
 		}
+		return nil
+	})
+	if decodeError != nil {
+		return coveredPackagesRecord{}, decodeError
 	}
-	if scanError := scanner.Err(); scanError != nil {
-		return coveredPackagesRecord{}, fmt.Errorf("reading the child's answer: %w", scanError)
+	if readError != nil {
+		return coveredPackagesRecord{}, fmt.Errorf("reading the child's answer: %w", readError)
 	}
 	switch len(found) {
 	case 0:
