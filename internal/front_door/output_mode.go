@@ -172,6 +172,7 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	// ignores and their counts would otherwise be said, or left out, by every replay, and so would an ignore
 	// that matched nothing (see ignore_account.go).
 	summary.IgnorePatterns = invocation.discoveredIgnores
+	summary.GoModulesIgnored = invocation.discoveredGoModulesIgnored
 	summary.Findings += unusedIgnoreCount(invocation.discoveredIgnores)
 	summary.ProgramBuilds = builtPrograms(invocation)
 

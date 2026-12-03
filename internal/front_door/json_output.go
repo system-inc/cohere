@@ -178,13 +178,17 @@ type summaryJson struct {
 	// IgnorePatterns is the root's ignorePatterns, each with its reason, kind, file and the paths it matched, then
 	// cohere's defaults, present when the run discovered its project (#cxeq6jw).
 	IgnorePatterns []ignoreAccount `json:"ignorePatterns,omitempty"`
+	// GoModulesIgnored are the Go modules discovery skipped, every Go file of each left out by its ignorePatterns, each
+	// with its directory and its count of Go files, absent when it skipped none (#en9z6vh).
+	GoModulesIgnored []ignoredGoModule `json:"goModulesIgnored,omitempty"`
 }
 
 // ignorePatternsJson is the root's ignorePatterns as a record of its own, for a run of several projects, whose
 // summaries are each a project's: the list summaryJson carries for a run of one.
 type ignorePatternsJson struct {
-	Kind           string          `json:"kind"`
-	IgnorePatterns []ignoreAccount `json:"ignorePatterns"`
+	Kind             string            `json:"kind"`
+	IgnorePatterns   []ignoreAccount   `json:"ignorePatterns"`
+	GoModulesIgnored []ignoredGoModule `json:"goModulesIgnored,omitempty"`
 }
 
 // phaseJson is one phase's outcome.
@@ -253,6 +257,7 @@ func summaryAsJson(summary runSummary) summaryJson {
 		Swift:                       summary.Swift,
 		Adamic:                      adamic,
 		IgnorePatterns:              summary.IgnorePatterns,
+		GoModulesIgnored:            summary.GoModulesIgnored,
 	}
 }
 

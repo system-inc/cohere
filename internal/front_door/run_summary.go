@@ -115,6 +115,9 @@ type runSummary struct {
 	// ExcludedByIgnorePatterns is how many files a Go project record left out by the settings file's ignorePatterns,
 	// by the kind each entry named, "none" for one that named no kind (#en9z6vh). Nil when it left out none.
 	ExcludedByIgnorePatterns map[string]int
+	// GoModulesIgnored are the Go modules this run's discovery skipped, every Go file of each left out by its
+	// ignorePatterns, set beside IgnorePatterns after the run is recorded, as discovery is this run's to say.
+	GoModulesIgnored []ignoredGoModule `json:"-"`
 	// Nodes is the syntax nodes the run counted. A TypeScript run counts those it walked this run, in the checked files
 	// alone, and says its cached files' apart (coverage.NodesReplayed); cohere-go and cohere-swift count every walked
 	// file's, the cached ones' included, from what their caches kept (#q5bqgkx).
