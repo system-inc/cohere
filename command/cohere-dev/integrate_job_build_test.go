@@ -96,6 +96,8 @@ var goToolRun = regexp.MustCompile(`/pkg/tool/[^/ ]+/(compile|asm|cgo|link) `)
 // TestASharedBoxGateTrustsNothingTheBoxKept's.
 func TestTheTestsCompileNothingTheBuildCompiled(test *testing.T) {
 	test.Parallel()
+	needs.NoRace(test, "every build and test it judges runs in bash and go processes of its own, which the detector "+
+		"in this one never sees, so under -race it would only spend the same 30s of compiling again (#fk3108s)")
 	needs.Tool(test, "bash", "the gate's script is a bash script")
 	needs.Tool(test, "sha256sum", "an integrate job's run hashes its environment's values with it")
 	needs.Tool(test, "go", "the build and the tests run go itself")
