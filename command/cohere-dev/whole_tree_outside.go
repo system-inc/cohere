@@ -23,7 +23,14 @@ import (
 // os.StartProcess logs as an open when a test starts itself again, and whose sha256 its key holds and its wrapper
 // checks before it runs; and a stat, never an open, of a directory on the way from the file system's root down to the
 // temporary root or the go root, which filepath.EvalSymlinks makes of each, and which says only that a directory or a
-// link lies on the way to a root whose own allowance already resolves through it.
+// link lies on the way to a root whose own allowance already resolves through it. In the module cache a stat, never an
+// open, of a directory on the way down to a pinned version is allowed too (modulePins.onTheWayToPin), for the same
+// reason.
+//
+// And one name is allowed above the temporary root: go.work, opened or stated in any directory strictly above it, which
+// go's workspace lookup tries from a fixture under the root, and load's lister after it (#1sj7d01). Each is an absence,
+// since the job refuses to run or replay any reader while a directory from its binaries folder up holds one
+// (integrateJobRun.goWorkAboveReaders), so every run a key replays read none there too.
 type wholeTreeOutside struct {
 	temporary string
 	// binary is the reader's keyed binary (keyedBinary), empty when it has none.
@@ -66,6 +73,12 @@ func (outside wholeTreeOutside) vouched(absolute string, stat bool) string {
 	if stat && outside.temporary != "" && onTheWayTo(absolute, outside.temporary) {
 		return ""
 	}
+	// An absence the job's guard makes a fact before any reader runs or replays (integrateJobRun.goWorkAboveReaders):
+	// go.work by that name alone, so a go.mod or any other file above the temporary root stays refused.
+	if outside.temporary != "" && filepath.Base(absolute) == "go.work" &&
+		onTheWayTo(filepath.Dir(absolute), outside.temporary) {
+		return ""
+	}
 	if slices.ContainsFunc(outside.tools, func(tool string) bool {
 		return resolvedPath(absolute) == resolvedPath(tool)
 	}) {
@@ -92,7 +105,11 @@ func (outside wholeTreeOutside) vouched(absolute string, stat bool) string {
 		if relativeError != nil {
 			return "in the module cache, at a path that doesn't read below it: " + relativeError.Error()
 		}
-		return outside.pins.vouched(filepath.ToSlash(relative))
+		why := outside.pins.vouched(filepath.ToSlash(relative))
+		if why != "" && stat && outside.pins.onTheWayToPin(filepath.ToSlash(relative)) {
+			return ""
+		}
+		return why
 	}
 	return "outside the tree"
 }

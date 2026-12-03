@@ -184,7 +184,9 @@ type wholeTreeBuilt struct {
 // due, run in a go test of its own (macBoxWholeTreeLine). It returns the packages left, the due readers, and the
 // script's line naming them, the line as it was when none is due. It fails closed: a tree that can't be listed, a laid
 // tree that isn't its `HEAD`, a build that fails, a reader declaring a variable no key can read, or a judges pattern
-// matching nothing leaves that reader in packages, run as before, and says why.
+// matching nothing leaves that reader in packages, run as before, and says why. A go.work above the binaries folder
+// refuses the job before any reader is judged to replay or runs (goWorkAboveReaders), since the proof vouches for its
+// absence.
 //
 // A keyed reader that is also race-gated has a race token in races, racePatterns' tokens, and its -race run is keyed
 // the same way (#24pasb6): build also builds its -race binary, and its key holds that binary and how it is run
@@ -281,6 +283,11 @@ func (job *integrateJobRun) wholeTree(
 	repository, repositoryError := readWholeTreeRepository(job.tree, listing)
 	if repositoryError != nil {
 		job.say("whole tree repository not read, so a reader that reads it runs in Tests: %v", repositoryError)
+	}
+	// Before any reader is judged to replay or runs: the proof vouches for go.work above each temporary root as an
+	// absence (wholeTreeOutside), which this makes so.
+	if workspaceError := job.goWorkAboveReaders(); workspaceError != nil {
+		return nil, nil, "", workspaceError
 	}
 	store := integrateJobReplay{directory: job.replayDirectory(), by: job.merge}
 	kept, due := []string{}, []dueWholeTreeReader{}
@@ -452,6 +459,35 @@ func submodulesNotClean(git gitReader, tree string, listing *treeListing) string
 // wholeTreeBinaries is the folder a job builds its keyed readers' test binaries into, made empty for each job.
 func (job *integrateJobRun) wholeTreeBinaries() string {
 	return filepath.Join(job.scratch, wholeTreeBinariesName)
+}
+
+// goWorkAboveReaders is why a whole tree reader's go could find a workspace outside the tree, nil when none could: a
+// go.work, any entry at that name, a file, a directory or a link, in the binaries folder or any directory above it up
+// to the file system's root, each walked by the path the job names the folder and by its real path. Each reader's
+// temporary root lies in that folder (wholeTreeTemporaryName), and go looks for go.work in every directory above where
+// it runs, so one there would steer every go child a reader starts from a fixture under its root, by a file no key
+// holds, and the key would replay over it. wholeTreeOutside vouches for each such lookup as an absence on the strength
+// of this, so a name that can't be read refuses too.
+func (job *integrateJobRun) goWorkAboveReaders() error {
+	for _, start := range []string{job.wholeTreeBinaries(), resolvedPath(job.wholeTreeBinaries())} {
+		for directory := filepath.Clean(start); ; directory = filepath.Dir(directory) {
+			workspace := filepath.Join(directory, "go.work")
+			_, statError := os.Lstat(workspace)
+			if statError == nil {
+				return fmt.Errorf("%s lies above the whole tree readers' temporary roots, where go would take it as "+
+					"the workspace of every go they start, which no key holds; it has to go before a reader runs",
+					workspace)
+			}
+			if !errors.Is(statError, os.ErrNotExist) {
+				return fmt.Errorf("%s couldn't be read to show no workspace lies above the whole tree readers' "+
+					"temporary roots: %w", workspace, statError)
+			}
+			if filepath.Dir(directory) == directory {
+				break
+			}
+		}
+	}
+	return nil
 }
 
 // buildWholeTreeReaders builds the test binary of each of importPaths into the job's binaries folder, made empty
