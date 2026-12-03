@@ -137,14 +137,14 @@ func TestConsistencyNoMultilineArrowFunctionFixes(test *testing.T) {
 		wantSource string
 	}{
 		{
-			"MetaPollingCommandLineInterface.ts: a command's run property", arrowFile,
-			"const commands = {\n    'poll-state': {\n        description: 'Show saved polling cursors',\n        run: () => {\n            MetaPolling.showState();\n        },\n    },\n};\n",
-			"const commands = {\n    'poll-state': {\n        description: 'Show saved polling cursors',\n        run: function() {\n            MetaPolling.showState();\n        },\n    },\n};\n",
+			"a command's run property", arrowFile,
+			"const commands = {\n    'status': {\n        description: 'Show the current state',\n        run: () => {\n            store.showState();\n        },\n    },\n};\n",
+			"const commands = {\n    'status': {\n        description: 'Show the current state',\n        run: function() {\n            store.showState();\n        },\n    },\n};\n",
 		},
 		{
-			"ReplicateCommandLineInterface.ts: an async arrow in a class field", arrowFile,
-			"class ReplicateCommandLineInterface {\n    commands = {\n        run: {\n            run: async (commandArguments: string[]) => {\n                const flags = commandArgumentFlags(commandArguments, ['wait', 'json']);\n                await go(flags);\n            },\n        },\n    };\n}\n",
-			"class ReplicateCommandLineInterface {\n    commands = {\n        run: {\n            run: async function(commandArguments: string[]) {\n                const flags = commandArgumentFlags(commandArguments, ['wait', 'json']);\n                await go(flags);\n            },\n        },\n    };\n}\n",
+			"an async arrow in a class field", arrowFile,
+			"class Commands {\n    commands = {\n        run: {\n            run: async (commandArguments: string[]) => {\n                const flags = parseFlags(commandArguments, ['verbose']);\n                await go(flags);\n            },\n        },\n    };\n}\n",
+			"class Commands {\n    commands = {\n        run: {\n            run: async function(commandArguments: string[]) {\n                const flags = parseFlags(commandArguments, ['verbose']);\n                await go(flags);\n            },\n        },\n    };\n}\n",
 		},
 		{
 			"ClaudeUtilities.ts: a setTimeout callback", arrowFile,

@@ -15,7 +15,7 @@ import (
  *
  * A committed absolute root is right on one machine in one checkout. Everywhere else no file is
  * under it, the rule declines every file, and the silence reads exactly like a tree with no deep
- * imports. ahra pinned `/Users/kirkouimet/Projects/ahra` and the rule went dark in every worktree.
+ * imports. ahra pinned `/Users/someone/Projects/ahra` and the rule went dark in every worktree.
  *
  * Each accepting case asserts the root the rule will actually use, and each refusing case asserts
  * the error names repositoryRoot, so a decoder that refused everything, or accepted everything as
