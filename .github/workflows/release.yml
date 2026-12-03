@@ -848,13 +848,56 @@ jobs:
               # Rosetta, and no other job runs it at all (#8xwq8px). The script says what each run must show.
               run: bash .github/scripts/check-go-engine.sh darwin-x64
 
-    # The Windows x64 package, run on Windows: installed with npm, then checked, fixed and formatted
-    # through npm's shim, the Node launcher and cohere.exe. Then the tests written for what differs on
-    # Windows: the rename retry, the ignore walk, and the run cache's file identity (#0kfa508). The
-    # whole go test suite is not run, since much of it uses /bin/sh, symlinks and `/`-absolute fixtures.
-    # win32-arm64 is built and not run, since there is no runner for it here.
+    # The Windows x64 package, run on Windows: installed with npm, then checked, fixed and formatted through npm's
+    # shim, the Node launcher and cohere.exe, and its Go engine run natively. Its package check needs the dispatcher,
+    # which assemble makes, so it waits for assemble. win32-arm64 is built and not run, since there is no runner for
+    # it here.
     windows:
         needs: [plan, assemble]
+        runs-on: windows-latest
+        timeout-minutes: 20
+        defaults:
+            run:
+                shell: bash
+
+        steps:
+            # The scripts and nothing else: what is under test is the package, not the tree.
+            - uses: actions/checkout@v4
+              with:
+                  sparse-checkout: .github/scripts
+
+            # The Go engine reads the standard library from the Go installation it finds, and it is the Go the
+            # binary was built with, as the plan read it.
+            - uses: actions/setup-go@v5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: cohere-${{ needs.plan.outputs.version }}-tar
+
+            - name: Prove the Windows package checks, fixes and formats a project
+              run: |
+                  tar -xf cohere-dist.tar
+                  bash .github/scripts/check-platform-package.sh win32-x64
+
+            - name: Prove the Windows package's Go engine natively, and its system store on NTFS
+              # The only run of a released binary's Go engine on Windows: the check above runs a TypeScript
+              # project (#8xwq8px). The script says what each run must show.
+              run: bash .github/scripts/check-go-engine.sh win32-x64
+
+    # The tests written for what differs on Windows: the rename retry, the ignore walk, and the run cache's file
+    # identity (#0kfa508), built from source on Windows. They read no package, so they start once the plan has the Go
+    # version, beside the builds, rather than after assemble (#4es4h6f). The whole go test suite is not run, since
+    # much of it uses /bin/sh, symlinks and `/`-absolute fixtures. Publish waits on them.
+    windows-tests:
+        needs: plan
+        if: needs.plan.outputs.proceed == 'true'
         runs-on: windows-latest
         timeout-minutes: 30
         defaults:
@@ -891,25 +934,6 @@ jobs:
                   restore-keys: |
                       go-windows-tests-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
                       go-windows-tests-${{ needs.plan.outputs.go-version }}-
-
-            - uses: actions/setup-node@v4
-              with:
-                  node-version: 22
-
-            - uses: actions/download-artifact@v4
-              with:
-                  name: cohere-${{ needs.plan.outputs.version }}-tar
-
-            - name: Prove the Windows package checks, fixes and formats a project
-              run: |
-                  tar -xf cohere-dist.tar
-                  bash .github/scripts/check-platform-package.sh win32-x64
-
-            - name: Prove the Windows package's Go engine natively, and its system store on NTFS
-              # The only run of a released binary's Go engine on Windows: the check above runs a TypeScript
-              # project, and the tests below are the module's own, built from source (#8xwq8px). The script
-              # says what each run must show.
-              run: bash .github/scripts/check-go-engine.sh win32-x64
 
             - name: Run the tests written for what differs on Windows
               run: |
@@ -994,7 +1018,7 @@ jobs:
 
     publish:
         # After every proof, so a package one of them refused is never on the registry.
-        needs: [plan, assemble, swift-on-intel, windows, clean-machine]
+        needs: [plan, assemble, swift-on-intel, windows, windows-tests, clean-machine]
         if: ${{ needs.plan.outputs.publish == 'true' }}
         # One publish at a time, kept though the workflow's own group already serializes it, so a change to that
         # group can never let two publishes interleave.
