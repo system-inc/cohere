@@ -578,7 +578,8 @@ jobs:
               with:
                   name: platform-${{ matrix.platform }}
                   path: platform-${{ matrix.platform }}.tar
-                  retention-days: 1
+                  # As long as assemble's tar: together they are the release, and what to download to investigate one.
+                  retention-days: 14
 
     # The Linux and Windows packages, cross-compiled on Ubuntu in parallel with the Macs (#4arwt2s), one runner a
     # target, since four profile-guided builds on one runner took 12.5 minutes cold (rehearsal 46933220097). They carry
@@ -659,7 +660,8 @@ jobs:
               with:
                   name: platform-${{ matrix.platform }}
                   path: platform-${{ matrix.platform }}.tar
-                  retention-days: 1
+                  # As long as assemble's tar: together they are the release, and what to download to investigate one.
+                  retention-days: 14
 
     # The release, assembled from every platform package once all six are staged (#4arwt2s): the checksums and the
     # dispatcher, written by `cohere-release assemble` from the bytes the build jobs signed, which refuses a missing
@@ -806,19 +808,20 @@ jobs:
               # publish job's npm will and checks it the way npm does. Its header says what it holds.
               run: node .github/scripts/check-npm-provenance.js dist
 
-            - name: Pack the staged packages for the jobs after this one
-              # An artifact directory comes back without its executable bits, and a published package
-              # whose binary cannot execute is the failure the launcher reports as "not executable" on
-              # every machine. A tar keeps the modes, so the jobs below unpack exactly what was staged.
-              run: tar -cf cohere-dist.tar dist
+            - name: Pack what this job made for the jobs after this one
+              # What assemble wrote, not the six platform packages: the jobs after this one download those from the
+              # build jobs' own artifacts beside this tar, so their 146 MB are uploaded once, not again here, which
+              # cost 12 s (0.2.646, #9e10pa8). If assemble ever changed a platform package, the checksums and
+              # attestations it wrote would refuse the builds' copies in every job below, by name. A tar keeps the
+              # executable bits an artifact directory loses.
+              run: tar -cf cohere-assembled.tar --exclude='dist/cohere-darwin-*' --exclude='dist/cohere-linux-*' --exclude='dist/cohere-win32-*' dist
 
-            # The one upload: every job after this one reads the tar, and it is what to download to investigate a
-            # release, kept long enough for that without keeping six 43 MB binaries per run forever. A second upload
-            # of dist/ as a directory was read by nothing and cost 15 s here (#9e10pa8).
+            # The one upload, kept as long as the platform packages: together they are the release, and what to
+            # download to investigate one, without keeping six 43 MB binaries per run forever.
             - uses: actions/upload-artifact@v4
               with:
-                  name: cohere-${{ needs.plan.outputs.version }}-tar
-                  path: cohere-dist.tar
+                  name: cohere-${{ needs.plan.outputs.version }}-assembled
+                  path: cohere-assembled.tar
                   retention-days: 14
 
     # Each file assemble attested, verified against GitHub's attestation store, and a binary with one byte flipped
@@ -837,12 +840,21 @@ jobs:
                   # The script that flips a byte and nothing else: what is under test is the release's files.
                   sparse-checkout: .github/scripts
 
+            # The release: every platform package as its build staged it, and what assemble made.
             - uses: actions/download-artifact@v4
               with:
-                  name: cohere-${{ needs.plan.outputs.version }}-tar
+                  pattern: platform-*
+                  merge-multiple: true
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: cohere-${{ needs.plan.outputs.version }}-assembled
 
             - name: Unpack the release
-              run: tar -xf cohere-dist.tar
+              run: |
+                  for tar in platform-*.tar cohere-assembled.tar; do
+                      tar -xf "$tar"
+                  done
 
             - name: Prove every attestation verifies, and a flipped byte does not
               env:
@@ -922,15 +934,25 @@ jobs:
                       go-darwin-x64-proofs-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
                       go-darwin-x64-proofs-${{ needs.plan.outputs.go-version }}-
 
+            # The release: every platform package as its build staged it, and what assemble made.
             - uses: actions/download-artifact@v4
               with:
-                  name: cohere-${{ needs.plan.outputs.version }}-tar
+                  pattern: platform-*
+                  merge-multiple: true
+                  path: ${{ runner.temp }}
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: cohere-${{ needs.plan.outputs.version }}-assembled
                   path: ${{ runner.temp }}
 
             # Unpacked into ./dist, which .gitignore names, so the provenance proof below reads this checkout as
             # clean as the build's.
             - name: Unpack the release
-              run: tar -xf "$RUNNER_TEMP/cohere-dist.tar"
+              run: |
+                  for tar in "$RUNNER_TEMP"/platform-*.tar "$RUNNER_TEMP/cohere-assembled.tar"; do
+                      tar -xf "$tar"
+                  done
 
             - name: Prove the x64 cohere-swift names this commit, from a clean tree
               # The same proof the arm64 build runs on its own tree, here on a checkout of the same commit, since it
@@ -1010,13 +1032,21 @@ jobs:
               with:
                   node-version: 22
 
+            # The release: every platform package as its build staged it, and what assemble made.
             - uses: actions/download-artifact@v4
               with:
-                  name: cohere-${{ needs.plan.outputs.version }}-tar
+                  pattern: platform-*
+                  merge-multiple: true
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: cohere-${{ needs.plan.outputs.version }}-assembled
 
             - name: Prove the Windows package checks, fixes and formats a project
               run: |
-                  tar -xf cohere-dist.tar
+                  for tar in platform-*.tar cohere-assembled.tar; do
+                      tar -xf "$tar"
+                  done
                   bash .github/scripts/check-platform-package.sh win32-x64
 
             - name: Prove the Windows package's Go engine natively, and its system store on NTFS
@@ -1104,13 +1134,21 @@ jobs:
               with:
                   node-version: 22
 
+            # The release: every platform package as its build staged it, and what assemble made.
             - uses: actions/download-artifact@v4
               with:
-                  name: cohere-${{ needs.plan.outputs.version }}-tar
+                  pattern: platform-*
+                  merge-multiple: true
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: cohere-${{ needs.plan.outputs.version }}-assembled
 
             - name: Install the packages into an empty project and check it, with no Go
               run: |
-                  tar -xf cohere-dist.tar
+                  for tar in platform-*.tar cohere-assembled.tar; do
+                      tar -xf "$tar"
+                  done
 
                   nogo="$RUNNER_TEMP/no-go"
                   mkdir -p "$nogo"
@@ -1167,9 +1205,15 @@ jobs:
             actions: write
 
         steps:
+            # The release: every platform package as its build staged it, and what assemble made.
             - uses: actions/download-artifact@v4
               with:
-                  name: cohere-${{ needs.plan.outputs.version }}-tar
+                  pattern: platform-*
+                  merge-multiple: true
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: cohere-${{ needs.plan.outputs.version }}-assembled
 
             # The Node the release job's provenance proof ran, so what was proven is what publishes.
             - uses: actions/setup-node@v4
@@ -1213,7 +1257,9 @@ jobs:
               # npm 11.5.1 or later, so the bundled npm is replaced when older. --provenance links each version to
               # this run and commit.
               run: |
-                  tar -xf cohere-dist.tar
+                  for tar in platform-*.tar cohere-assembled.tar; do
+                      tar -xf "$tar"
+                  done
                   packages=()
                   for package in ./dist/*/; do
                       if [ "$(basename "$package")" != "cohere" ]; then
@@ -1272,9 +1318,15 @@ jobs:
         timeout-minutes: 15
 
         steps:
+            # The release: every platform package as its build staged it, and what assemble made.
             - uses: actions/download-artifact@v4
               with:
-                  name: cohere-${{ needs.plan.outputs.version }}-tar
+                  pattern: platform-*
+                  merge-multiple: true
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: cohere-${{ needs.plan.outputs.version }}-assembled
 
             - name: Publish to the Visual Studio Marketplace and Open VSX
               # The Marketplace serves VS Code; Open VSX serves Cursor, VSCodium and Windsurf. Each token
@@ -1285,7 +1337,9 @@ jobs:
                   VSCE_PAT: ${{ secrets.VSCE_PAT }}
                   OVSX_PAT: ${{ secrets.OVSX_PAT }}
               run: |
-                  tar -xf cohere-dist.tar
+                  for tar in platform-*.tar cohere-assembled.tar; do
+                      tar -xf "$tar"
+                  done
                   vsix="dist/cohere-${{ needs.plan.outputs.version }}.vsix"
                   for token in VSCE_PAT OVSX_PAT; do
                       if [ -z "${!token}" ]; then
