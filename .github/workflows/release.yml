@@ -108,8 +108,20 @@ jobs:
               if: steps.kept.outputs.fresh == 'false'
               run: git submodule update --init --depth 1 libraries/typescript
 
+            # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
+            # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
             - uses: actions/setup-go@v5
+              id: setup-go-first
               if: steps.kept.outputs.fresh == 'false'
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version-file: go.mod
+                  cache: false
+
+            - uses: actions/setup-go@v5
+              if: (steps.kept.outputs.fresh == 'false') && steps.setup-go-first.outcome != 'success'
+              timeout-minutes: 5
               with:
                   go-version-file: go.mod
                   cache: false
@@ -320,7 +332,19 @@ jobs:
             - name: Check out the compiler at its pin
               run: git submodule update --init --depth 1 libraries/typescript
 
+            # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
+            # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
             - uses: actions/setup-go@v5
+              id: setup-go-first
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            - uses: actions/setup-go@v5
+              if: steps.setup-go-first.outcome != 'success'
+              timeout-minutes: 5
               with:
                   go-version: ${{ needs.plan.outputs.go-version }}
                   cache: false
@@ -617,7 +641,19 @@ jobs:
             - name: Check out the compiler at its pin
               run: git submodule update --init --depth 1 libraries/typescript
 
+            # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
+            # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
             - uses: actions/setup-go@v5
+              id: setup-go-first
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            - uses: actions/setup-go@v5
+              if: steps.setup-go-first.outcome != 'success'
+              timeout-minutes: 5
               with:
                   go-version: ${{ needs.plan.outputs.go-version }}
                   cache: false
@@ -692,7 +728,19 @@ jobs:
                   fetch-depth: 0
                   filter: blob:none
 
+            # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
+            # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
             - uses: actions/setup-go@v5
+              id: setup-go-first
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: true
+
+            - uses: actions/setup-go@v5
+              if: steps.setup-go-first.outcome != 'success'
+              timeout-minutes: 5
               with:
                   go-version: ${{ needs.plan.outputs.go-version }}
                   cache: true
@@ -912,7 +960,19 @@ jobs:
             # standard library from the Go installation it finds, and only that exact release lists packages in the
             # engine's own process. go.mod's `go 1.27` would take setup-go's newest 1.27 patch, which can lag
             # go.dev's, and prove the `go list` fallback instead (#v68jygt).
+            # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
+            # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
             - uses: actions/setup-go@v5
+              id: setup-go-first
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            - uses: actions/setup-go@v5
+              if: steps.setup-go-first.outcome != 'success'
+              timeout-minutes: 5
               with:
                   go-version: ${{ needs.plan.outputs.go-version }}
                   cache: false
@@ -1023,7 +1083,19 @@ jobs:
 
             # The Go engine reads the standard library from the Go installation it finds, and it is the Go the
             # binary was built with, as the plan read it.
+            # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
+            # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
             - uses: actions/setup-go@v5
+              id: setup-go-first
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            - uses: actions/setup-go@v5
+              if: steps.setup-go-first.outcome != 'success'
+              timeout-minutes: 5
               with:
                   go-version: ${{ needs.plan.outputs.go-version }}
                   cache: false
@@ -1074,7 +1146,19 @@ jobs:
             - name: Check out the compiler at its pin
               run: git submodule update --init --depth 1 libraries/typescript
 
+            # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
+            # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
             - uses: actions/setup-go@v5
+              id: setup-go-first
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            - uses: actions/setup-go@v5
+              if: steps.setup-go-first.outcome != 'success'
+              timeout-minutes: 5
               with:
                   go-version: ${{ needs.plan.outputs.go-version }}
                   cache: false
@@ -1175,7 +1259,19 @@ jobs:
             # plan read it from CHANGELOG.md: only that exact release lists packages in the engine's own
             # process. go.mod's `go 1.27` would take setup-go's newest 1.27 patch, which can lag go.dev's,
             # and prove the `go list` fallback instead (#v68jygt).
+            # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
+            # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
             - uses: actions/setup-go@v5
+              id: setup-go-first
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            - uses: actions/setup-go@v5
+              if: steps.setup-go-first.outcome != 'success'
+              timeout-minutes: 5
               with:
                   go-version: ${{ needs.plan.outputs.go-version }}
                   cache: false
