@@ -27,9 +27,10 @@ type eslintCorpusMatrixRow struct {
 
 // eslintCorpusVerdict is the authority's verdict on a row under one mode
 type eslintCorpusVerdict struct {
-	Skipped string          `json:"skipped"`
-	EsLint  []eslintFinding `json:"eslint"`
-	Output  json.RawMessage `json:"output"`
+	Skipped     string               `json:"skipped"`
+	EsLint      []eslintFinding      `json:"eslint"`
+	Output      json.RawMessage      `json:"output"`
+	Suggestions [][]eslintSuggestion `json:"suggestions"`
 }
 
 // decodeCorpusRows reads a rule's vendored rows: a list of rows, or a matrix expanded, mode by mode, into the
@@ -58,6 +59,7 @@ func decodeCorpusRows(text []byte) ([]eslintCorpusRow, error) {
 			row.ParserOptions = joinedParserOptions(mode, matrixRow.ParserOptions)
 			verdict := matrixRow.Verdicts[modeIndex]
 			row.Skipped, row.EsLint, row.Output = verdict.Skipped, verdict.EsLint, verdict.Output
+			row.Suggestions = verdict.Suggestions
 			rows = append(rows, row)
 		}
 	}

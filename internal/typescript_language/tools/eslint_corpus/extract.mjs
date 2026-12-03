@@ -58,6 +58,12 @@
  * cohere fixes and ESLint does not is as visible as the reverse. typescript-eslint's tester asserts
  * the source after every pass instead; the corpus records the first pass for every family, the one a
  * single run of cohere's fix pass is compared with.
+ *
+ * A row where some finding offers suggestions also records `suggestions`, one list per finding in the
+ * order of `eslint`, empty for a finding that offers none. Each suggestion is its message id, or its
+ * `desc` where the rule gave it no id, and `output`, the source with that one suggestion applied, which
+ * is what RuleTester asserts as a suggestion's output: SourceCodeFixer over the suggestion alone. A row
+ * without the field offered no suggestion on any finding.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -868,12 +874,19 @@ const matrixRules = {
 // stops the extract, since a matrix that did not expand to the rows would be a record of other rows.
 function matrixText(ruleName, rows, modeKeys) {
     const split = function(row) {
-        const { parserOptions = {}, eslint, output, skipped, ...identity } = row;
+        const { parserOptions = {}, eslint, output, suggestions, skipped, ...identity } = row;
         const mode = {};
         const extra = {};
         for(const [key, value] of Object.entries(parserOptions)) (modeKeys.includes(key) ? mode : extra)[key] = value;
         if(Object.keys(extra).length > 0) identity.parserOptions = extra;
-        const verdict = skipped !== undefined ? { skipped } : output !== undefined ? { eslint, output } : { eslint };
+        const verdict =
+            skipped !== undefined
+                ? { skipped }
+                : {
+                      eslint,
+                      ...(output !== undefined ? { output } : {}),
+                      ...(suggestions !== undefined ? { suggestions } : {}),
+                  };
         return { mode: asciiJson(mode), identity: asciiJson(identity), verdict };
     };
     const parts = rows.map(split);
@@ -910,8 +923,8 @@ const ruleNames = execFileSync(argumentValues.cohere, ['--rules'], { encoding: '
     )
     .map((name) => name.slice(familyDefinition.prefix.length));
 
-// The authority's verdict on one row, as each finding's message id and source range, and the row's
-// source after one pass of its fixes
+// The authority's verdict on one row, as each finding's message id and source range, the row's source
+// after one pass of its fixes, and each finding's suggestions
 function eslintVerdict(input, row) {
     let messages;
     try {
@@ -945,7 +958,17 @@ function eslintVerdict(input, row) {
         findings: ruleMessages.map(function(message) {
             const start = offsetOf(message.line, message.column);
             const end = message.endLine ? offsetOf(message.endLine, message.endColumn) : start;
-            return { messageId: message.messageId ?? null, start, end, text: row.code.slice(start, end) };
+            return {
+                messageId: message.messageId ?? null,
+                start,
+                end,
+                text: row.code.slice(start, end),
+                // Each applied alone, as RuleTester applies a suggestion to assert its output
+                suggestions: (message.suggestions ?? []).map((suggestion) => ({
+                    ...(suggestion.messageId ? { messageId: suggestion.messageId } : { desc: suggestion.desc }),
+                    output: SourceCodeFixer.applyFixes(row.code, [suggestion]).output,
+                })),
+            };
         }),
         // One pass of the rule's own fixes, as RuleTester computes the output it asserts, or null for none
         output: ruleMessages.some((message) => message.fix)
@@ -1022,6 +1045,9 @@ for(const ruleName of ruleNames) {
         else {
             vendored.eslint = verdict.findings.map((finding) => [finding.messageId, finding.start, finding.end]);
             if(fixable && verdict.findings.length > 0) vendored.output = verdict.output;
+            if(verdict.findings.some((finding) => finding.suggestions.length > 0)) {
+                vendored.suggestions = verdict.findings.map((finding) => finding.suggestions);
+            }
             summary.replayed += 1;
         }
         vendoredRows.push(vendored);

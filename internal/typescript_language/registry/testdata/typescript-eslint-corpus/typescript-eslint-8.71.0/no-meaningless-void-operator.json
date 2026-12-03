@@ -35,7 +35,7 @@
 {"code":"\ndeclare function fn(): void;\ndeclare const box: { value: string };\nvoid (fn(), box.value)!;\n      ","eslint":[["meaninglessVoidOnNonCall",68,91]],"output":"\ndeclare function fn(): void;\ndeclare const box: { value: string };\n(fn(), box.value)!;\n      "},
 {"code":"\nfunction bar(x: never) {\n  void x;\n}\n      ","eslint":[["meaninglessVoidOnNonCall",28,34]],"output":"\nfunction bar(x: never) {\n  x;\n}\n      "},
 {"code":"\ndeclare const box: { value: never };\nvoid box.value;\n      ","eslint":[["meaninglessVoidOnNonCall",38,52]],"output":"\ndeclare const box: { value: never };\nbox.value;\n      "},
-{"code":"\ndeclare function fail(): never;\nvoid fail();\n      ","options":[{"checkNever":true}],"eslint":[["meaninglessVoidOperator",33,44]],"output":null},
+{"code":"\ndeclare function fail(): never;\nvoid fail();\n      ","options":[{"checkNever":true}],"eslint":[["meaninglessVoidOperator",33,44]],"output":null,"suggestions":[[{"messageId":"removeVoid","output":"\ndeclare function fail(): never;\nfail();\n      "}]]},
 {"code":"void 1;","eslint":[["meaninglessVoidOnNonCall",0,6]],"output":"1;"},
 {"code":"void '0';","eslint":[["meaninglessVoidOnNonCall",0,8]],"output":"'0';"},
 {"code":"\ndeclare const value: string;\nconst result = void value;\n      ","eslint":[["meaninglessVoidOnNonCall",45,55]],"output":null},

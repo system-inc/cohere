@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -32,9 +33,10 @@ import (
  * it, a module, a script or CommonJS, which cohere runs as a module (corpusProgram.run); every React row as
  * Case.tsx; typescript-eslint's run as its tester runs them, file.ts or react.tsx in its own fixture project,
  * which is vendored beside them. A row agrees when cohere reports findings at the same places the authority
- * does, the same start and end offsets and not only the same text, with the same message ids, and, where the
- * authority's rule fixes, fixes the row to the same source. A row's own disable comments silence cohere's
- * findings as they silence a run's, since the authority's verdict was recorded with them honoured.
+ * does, the same start and end offsets and not only the same text, with the same message ids, where the
+ * authority's rule fixes, fixes the row to the same source, and offers each finding the suggestions the
+ * authority's finding offers. A row's own disable comments silence cohere's findings as they silence a
+ * run's, since the authority's verdict was recorded with them honoured.
  *
  * Message ids compare through eslintMessageIds, which names cohere's id for the authority's where a port chose
  * another name for the same message. Fixes compare as one pass, which is what ESLint's RuleTester asserts as
@@ -42,6 +44,11 @@ import (
  * fix pass, overlap policy and parse refusal included. A row of a fixable rule whose fix the authority did
  * not make records a null output, and cohere fixing it is a disagreement as much as cohere not fixing one
  * the authority did.
+ *
+ * Suggestions compare as RuleTester asserts them: each finding's list in order, each suggestion by its id,
+ * through the same map, and by the row's source with that suggestion alone applied. A finding that offers
+ * none where the authority's offers some disagrees, and so does the reverse. upstream-changes.json's older
+ * verdicts were recorded before suggestions were, so a row's older verdict does not compare them.
  *
  * Every row that does not agree is listed in its corpus's known-gaps.json under its rule, with the way it
  * disagrees, and the list is held exactly: an unlisted disagreement fails, a listed one that now disagrees
@@ -166,6 +173,15 @@ type eslintCorpusRow struct {
 	// declare fixable or a row with no findings.
 	Output json.RawMessage `json:"output"`
 
+	// Suggestions is each finding's suggestions, a list per finding in the order of EsLint, empty for a
+	// finding that offers none. Nil where no finding on the row offered any.
+	Suggestions [][]eslintSuggestion `json:"suggestions"`
+
+	// suggestionsUnrecorded marks a verdict recorded before the corpus recorded suggestions, which
+	// upstream-changes.json's older verdicts are, so nothing says what its suggestions were and they are
+	// not compared.
+	suggestionsUnrecorded bool
+
 	// Key is the row's key as the extractor computed it, written only for a row too large to vendor, whose
 	// code is cut and so no longer hashes to it.
 	Key string `json:"key"`
@@ -274,11 +290,13 @@ func utf16ToByteOffsets(code string) []int {
 }
 
 // corpusMessageIds is how one rule's message ids meet ESLint's: cohere's id to ESLint's where the port named
-// a message differently (eslintMessageIds), and every id ESLint reports anywhere in the rule's rows, which
-// tells an id the map lacks from an id that is ESLint's and still not the one ESLint reports at that place.
+// a message differently (eslintMessageIds), every id ESLint reports anywhere in the rule's rows, which tells
+// an id the map lacks from an id that is ESLint's and still not the one ESLint reports at that place, and
+// every id ESLint's suggestions carry there, which the map may name as well.
 type corpusMessageIds struct {
-	toEsLint map[string]string
-	esLint   map[string]bool
+	toEsLint         map[string]string
+	esLint           map[string]bool
+	esLintSuggestion map[string]bool
 }
 
 // corpusFinding is one finding as the verdict compares it: where, as byte offsets, and its message id in
@@ -311,9 +329,9 @@ func sortCorpusFindings(findings []corpusFinding) {
 
 // corpusVerdict replays one row through the rule and says how cohere's answer compares with ESLint's.
 //
-// Places are asked first, then message ids, then the fix, and the first question that disagrees names the
-// verdict: an id is only comparable on a finding both linters put in one place, and a fix only once both
-// found the same things.
+// Places are asked first, then message ids, then the fix, then the suggestions, and the first question that
+// disagrees names the verdict: an id is only comparable on a finding both linters put in one place, and a
+// fix or a finding's suggestions only once both found the same things.
 func corpusVerdict(
 	test *testing.T,
 	registration rule.Entry,
@@ -368,6 +386,11 @@ func corpusVerdict(
 	}
 	result.Diagnostics = kept
 	byteOffset := utf16ToByteOffsets(code)
+	if row.Suggestions != nil && len(row.Suggestions) != len(row.EsLint) {
+		test.Errorf("row %s: %d lists of ESLint's suggestions for %d findings", row.key(), len(row.Suggestions),
+			len(row.EsLint))
+		return "harness"
+	}
 	expected := make([]corpusFinding, 0, len(row.EsLint))
 	for _, finding := range row.EsLint {
 		start, end := finding.start, finding.end
@@ -393,6 +416,22 @@ func corpusVerdict(
 			unnamedAt[finding.place]++
 		}
 	}
+	// Each finding's suggestions by its place and id, the authority's in the order of its findings
+	expectedSuggestions := map[string][][]corpusSuggestion{}
+	for index, finding := range expected {
+		wanted := []corpusSuggestion{}
+		if row.Suggestions != nil {
+			for _, suggestion := range row.Suggestions[index] {
+				wanted = append(wanted, corpusSuggestion{
+					messageId: suggestion.MessageId,
+					output:    corpusWithoutMark(suggestion.Output, firstLineEnd),
+				})
+			}
+		}
+		findingKey := finding.place + "\x00" + finding.messageId
+		expectedSuggestions[findingKey] = append(expectedSuggestions[findingKey], wanted)
+	}
+	reportedSuggestions := map[string][][]corpusSuggestion{}
 	unmapped := false
 	for _, diagnostic := range result.Diagnostics {
 		start, end := diagnostic.Range.Pos(), diagnostic.Range.End()
@@ -412,6 +451,20 @@ func corpusVerdict(
 			unmapped = true
 		}
 		reported = append(reported, corpusFinding{place: place, messageId: messageId})
+		offered := make([]corpusSuggestion, 0, len(diagnostic.Suggestions))
+		for _, suggestion := range diagnostic.Suggestions {
+			suggestionId, isSuggestionMapped := messageIds.toEsLint[suggestion.Message.Id]
+			if !isSuggestionMapped {
+				suggestionId = suggestion.Message.Id
+			}
+			output, isApplied := corpusSuggestedSource(code, suggestion)
+			if !isApplied {
+				output = "<a suggestion whose fixes overlap or fall outside the text>"
+			}
+			offered = append(offered, corpusSuggestion{messageId: suggestionId, output: output})
+		}
+		findingKey := place + "\x00" + messageId
+		reportedSuggestions[findingKey] = append(reportedSuggestions[findingKey], offered)
 	}
 	samePlaces := corpusPlaces(reported) == corpusPlaces(expected)
 	sortCorpusFindings(expected)
@@ -439,32 +492,40 @@ func corpusVerdict(
 		return "id"
 	}
 
-	if len(row.Output) == 0 {
-		return "agree"
-	}
-	var esLintOutput *string
-	if decodeError := json.Unmarshal(row.Output, &esLintOutput); decodeError != nil {
-		test.Errorf("row %s: reading ESLint's output %s: %v", row.key(), row.Output, decodeError)
-		return "harness"
-	}
-	// A null output is ESLint fixing nothing, so the row as cohere read it is what a fix must leave. A row
-	// that began with a byte order mark is compared without it, since cohere's text never held it.
-	wanted := code
-	if esLintOutput != nil {
-		wanted = *esLintOutput
-		if firstLineEnd >= 0 {
-			wanted = strings.TrimPrefix(wanted, "\ufeff")
+	if len(row.Output) > 0 {
+		var esLintOutput *string
+		if decodeError := json.Unmarshal(row.Output, &esLintOutput); decodeError != nil {
+			test.Errorf("row %s: reading ESLint's output %s: %v", row.key(), row.Output, decodeError)
+			return "harness"
+		}
+		// A null output is ESLint fixing nothing, so the row as cohere read it is what a fix must leave
+		wanted := code
+		if esLintOutput != nil {
+			wanted = corpusWithoutMark(*esLintOutput, firstLineEnd)
+		}
+		fixed := corpusFixedSource(result)
+		switch {
+		case fixed == code && fixed != wanted:
+			return "unfixed"
+		case fixed != wanted:
+			return "fix"
 		}
 	}
-	fixed := corpusFixedSource(result)
-	switch {
-	case fixed == wanted:
-		return "agree"
-	case fixed == code:
-		return "unfixed"
-	default:
-		return "fix"
+
+	if !row.suggestionsUnrecorded && !corpusSuggestionsAgree(expectedSuggestions, reportedSuggestions) {
+		return "suggestion"
 	}
+	return "agree"
+}
+
+// corpusWithoutMark is one of ESLint's outputs as cohere's text would hold it: a row that began with a byte
+// order mark is compared without it, since the compiler's reader drops it. firstLineEnd is below zero for a
+// row without one.
+func corpusWithoutMark(output string, firstLineEnd int) string {
+	if firstLineEnd < 0 {
+		return output
+	}
+	return strings.TrimPrefix(output, "\ufeff")
 }
 
 // corpusFixedSource is the row's source after one pass of cohere's fixes, through the fix pass itself: its
@@ -512,6 +573,62 @@ func utf16LineBreakEnd(code string) int {
 		}
 	}
 	return units + 1
+}
+
+// corpusSuggestion is one suggestion as the verdict compares it: its message id in ESLint's vocabulary, empty
+// where the authority gave it none, and the source with it alone applied
+type corpusSuggestion struct {
+	messageId string
+	output    string
+}
+
+// corpusSuggestedSource is the row's source with one of cohere's suggestions applied alone, as RuleTester
+// applies one of ESLint's to assert its output. ESLint merges a suggestion's fixes in source order, so two
+// insertions at one point land in the order the rule gave them; applied back to front from that order, each
+// fix's offsets are into text nothing has moved yet. False where a fix falls outside the text or two fixes
+// overlap, which ESLint refuses as well.
+func corpusSuggestedSource(text string, suggestion rule.Suggestion) (string, bool) {
+	fixes := slices.Clone(suggestion.Fixes)
+	sort.SliceStable(fixes, func(first, second int) bool {
+		return fixes[first].Range.Pos() < fixes[second].Range.Pos()
+	})
+	suggested := text
+	limit := len(text)
+	for index := len(fixes) - 1; index >= 0; index-- {
+		start, end := fixes[index].Range.Pos(), fixes[index].Range.End()
+		if start < 0 || start > end || end > limit {
+			return "", false
+		}
+		suggested = suggested[:start] + fixes[index].Text + suggested[end:]
+		limit = start
+	}
+	return suggested, true
+}
+
+// corpusSuggestionsAgree says whether every finding offers the suggestions ESLint's finding in its place and
+// under its id does, each list in order, as RuleTester asserts them. Findings are keyed by place and id, and
+// two findings under one key pair off by their suggestions, so the lists compare as multisets of findings.
+// A suggestion the authority names no id for compares by its output alone.
+func corpusSuggestionsAgree(expected map[string][][]corpusSuggestion, reported map[string][][]corpusSuggestion) bool {
+	suggestionAgrees := func(wanted corpusSuggestion, offered corpusSuggestion) bool {
+		return wanted.output == offered.output && (wanted.messageId == "" || wanted.messageId == offered.messageId)
+	}
+	listsAgree := func(wanted []corpusSuggestion, offered []corpusSuggestion) bool {
+		return slices.EqualFunc(wanted, offered, suggestionAgrees)
+	}
+	for key, wantedLists := range expected {
+		offeredLists := slices.Clone(reported[key])
+		for _, wanted := range wantedLists {
+			index := slices.IndexFunc(offeredLists, func(offered []corpusSuggestion) bool {
+				return listsAgree(wanted, offered)
+			})
+			if index < 0 {
+				return false
+			}
+			offeredLists = slices.Delete(offeredLists, index, index+1)
+		}
+	}
+	return true
 }
 
 // corpusPlace names a finding by where it is, as byte offsets into the row's code.
@@ -633,25 +750,34 @@ func replayEsLintCorpus(test *testing.T, corpus eslintCorpus, registrations map[
 	}
 
 	// Each rule's ids as the authority reports them across the rows run through it, and the map from
-	// cohere's where they differ. A mapping onto an id the authority never reports for the rule is a map
-	// gone stale or written wrong.
+	// cohere's where they differ. A mapping onto an id the authority never reports for the rule, on a finding
+	// or a suggestion, is a map gone stale or written wrong.
 	messageIds := map[string]corpusMessageIds{}
 	for name, rows := range rowsByRule {
 		for _, row := range rows {
 			ruleName := corpusRowRule(corpus, name, row)
 			ids, isKnown := messageIds[ruleName]
 			if !isKnown {
-				ids = corpusMessageIds{toEsLint: eslintMessageIds[ruleName], esLint: map[string]bool{}}
+				ids = corpusMessageIds{
+					toEsLint:         eslintMessageIds[ruleName],
+					esLint:           map[string]bool{},
+					esLintSuggestion: map[string]bool{},
+				}
 				messageIds[ruleName] = ids
 			}
 			for _, finding := range row.EsLint {
 				ids.esLint[finding.messageId] = true
 			}
+			for _, suggestions := range row.Suggestions {
+				for _, suggestion := range suggestions {
+					ids.esLintSuggestion[suggestion.MessageId] = true
+				}
+			}
 		}
 	}
 	for name, ids := range messageIds {
 		for cohereId, esLintId := range ids.toEsLint {
-			if !ids.esLint[esLintId] {
+			if !ids.esLint[esLintId] && !ids.esLintSuggestion[esLintId] {
 				test.Errorf("eslintMessageIds maps %s's %q to %q, which %s never reports for it",
 					name, cohereId, esLintId, corpus.name)
 			}
@@ -697,6 +823,7 @@ func replayEsLintCorpus(test *testing.T, corpus eslintCorpus, registrations map[
 					}
 					olderRow := row
 					olderRow.EsLint, olderRow.Output = older.EsLint, older.Output
+					olderRow.Suggestions, olderRow.suggestionsUnrecorded = nil, true
 					olderVerdict := corpusVerdict(test, registration, olderRow, messageIds[ruleName], program)
 					if olderVerdict != "agree" {
 						test.Errorf(
@@ -926,6 +1053,126 @@ func TestCorpusVerdictComparesIdsAndFixes(test *testing.T) {
 		}
 		program := corpusProgram{defaultFilename: "Case.ts"}
 		verdict := corpusVerdict(test, probe(testCase.replacement), row, messageIds, program)
+		if verdict != testCase.want {
+			test.Errorf("%s: the verdict is %q, want %q", testCase.name, verdict, testCase.want)
+		}
+	}
+}
+
+// TestCorpusVerdictComparesSuggestions plants each way a finding that agrees in place, id and fix can still
+// disagree in what it suggests.
+//
+// The probe reports the first `x` in `let x; x = 0;` and offers the suggestions it is handed, each a list of
+// fixes at byte offsets. A row agrees only when each finding offers ESLint's suggestions in ESLint's order,
+// each under ESLint's id, or the id the map names for it, and each writing ESLint's output. A suggestion the
+// authority names no id for compares by its output alone, and a verdict recorded before the corpus recorded
+// suggestions does not compare them. A suggestion's fixes land in source order whatever order the rule gave
+// them in, two insertions at one point in the rule's order, and fixes that overlap write no output at all.
+func TestCorpusVerdictComparesSuggestions(test *testing.T) {
+	test.Parallel()
+
+	type offer struct {
+		id    string
+		fixes []rule.Fix
+	}
+	probe := func(offers []offer) rule.Entry {
+		return rule_testing.EntryOf(test, rule.Rule[rule.NoOptions]{
+			Name: "corpus-suggestion-probe",
+			Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+				reported := false
+				return rule.Listeners{
+					ast.KindIdentifier: func(node *ast.Node) {
+						if node.Text() != "x" || reported {
+							return
+						}
+						reported = true
+						suggestions := []rule.Suggestion{}
+						for _, offered := range offers {
+							suggestions = append(suggestions, rule.Suggestion{
+								Message: rule.Message{Id: offered.id, Description: "Write it otherwise."},
+								Fixes:   offered.fixes,
+							})
+						}
+						message := rule.Message{Id: "probe", Description: "One x."}
+						ruleContext.ReportNodeWithSuggestions(node, message, suggestions...)
+					},
+				}
+			},
+		})
+	}
+	at := func(start int, end int, text string) rule.Fix {
+		return rule.Fix{Range: core.NewTextRange(start, end), Text: text}
+	}
+	useY := offer{"use", []rule.Fix{at(4, 5, "y")}}
+	useZ := offer{"useZ", []rule.Fix{at(4, 5, "z")}}
+	wantY := eslintSuggestion{MessageId: "use", Output: "let y; x = 0;"}
+	wantZ := eslintSuggestion{MessageId: "useZ", Output: "let z; x = 0;"}
+
+	cases := []struct {
+		name        string
+		offers      []offer
+		suggestions [][]eslintSuggestion
+		toEsLint    map[string]string
+		unrecorded  bool
+		want        string
+	}{
+		{"the same suggestion", []offer{useY}, [][]eslintSuggestion{{wantY}}, nil, false, "agree"},
+		{
+			"another suggestion id", []offer{useY},
+			[][]eslintSuggestion{{{MessageId: "other", Output: "let y; x = 0;"}}}, nil, false, "suggestion",
+		},
+		{
+			"another output", []offer{useY},
+			[][]eslintSuggestion{{{MessageId: "use", Output: "let z; x = 0;"}}}, nil, false, "suggestion",
+		},
+		{"a suggestion cohere does not offer", nil, [][]eslintSuggestion{{wantY}}, nil, false, "suggestion"},
+		{"a suggestion ESLint does not offer", []offer{useY}, nil, nil, false, "suggestion"},
+		{"no suggestion from either", nil, nil, nil, false, "agree"},
+		{
+			"a suggestion id the map names", []offer{useY},
+			[][]eslintSuggestion{{{MessageId: "renamed", Output: "let y; x = 0;"}}},
+			map[string]string{"use": "renamed"}, false, "agree",
+		},
+		{
+			"a suggestion the authority names no id for", []offer{useY},
+			[][]eslintSuggestion{{{Description: "Use y.", Output: "let y; x = 0;"}}}, nil, false, "agree",
+		},
+		{
+			"a suggestion the authority names no id for, another output", []offer{useY},
+			[][]eslintSuggestion{{{Description: "Use z.", Output: "let z; x = 0;"}}}, nil, false, "suggestion",
+		},
+		{
+			"two suggestions in ESLint's order", []offer{useY, useZ}, [][]eslintSuggestion{{wantY, wantZ}}, nil, false,
+			"agree",
+		},
+		{
+			"two suggestions in another order", []offer{useZ, useY}, [][]eslintSuggestion{{wantY, wantZ}}, nil, false,
+			"suggestion",
+		},
+		{
+			"fixes given back to front", []offer{{"use", []rule.Fix{at(7, 8, "z"), at(4, 5, "y")}}},
+			[][]eslintSuggestion{{{MessageId: "use", Output: "let y; z = 0;"}}}, nil, false, "agree",
+		},
+		{
+			"two insertions at one point", []offer{{"use", []rule.Fix{at(4, 4, "a"), at(4, 4, "b")}}},
+			[][]eslintSuggestion{{{MessageId: "use", Output: "let abx; x = 0;"}}}, nil, false, "agree",
+		},
+		{
+			"fixes that overlap", []offer{{"use", []rule.Fix{at(4, 6, "a"), at(5, 7, "b")}}},
+			[][]eslintSuggestion{{{MessageId: "use", Output: "let ab x = 0;"}}}, nil, false, "suggestion",
+		},
+		{"a verdict recorded before suggestions were", []offer{useY}, nil, nil, true, "agree"},
+	}
+	for _, testCase := range cases {
+		row := eslintCorpusRow{
+			Code:                  "let x; x = 0;",
+			EsLint:                []eslintFinding{{messageId: "probe", start: 4, end: 5}},
+			Suggestions:           testCase.suggestions,
+			suggestionsUnrecorded: testCase.unrecorded,
+		}
+		messageIds := corpusMessageIds{toEsLint: testCase.toEsLint, esLint: map[string]bool{"probe": true}}
+		program := corpusProgram{defaultFilename: "Case.ts"}
+		verdict := corpusVerdict(test, probe(testCase.offers), row, messageIds, program)
 		if verdict != testCase.want {
 			test.Errorf("%s: the verdict is %q, want %q", testCase.name, verdict, testCase.want)
 		}

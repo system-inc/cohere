@@ -10,8 +10,11 @@ package registry
 // that folded two of ESLint's ids into one now report ESLint's own and need no entry: no-cond-assign's
 // missing and unexpected, and no-import-assign's readonly and readonlyMember (#vnx13nb).
 //
-// Suggestion ids are not findings and are not compared, so the ports that renamed only a suggestion
-// (no-case-declarations, no-iterator, no-nonoctal-decimal-escape, no-unsafe-negation) have no entry.
+// A suggestion's id compares through the same map, since a rule's messages are one vocabulary in either
+// linter, so the two ports that renamed only a suggestion, no-case-declarations and no-unsafe-negation, have
+// an entry for it. no-iterator's and no-nonoctal-decimal-escape's renamed suggestions have none: ESLint's
+// no-iterator offers no suggestion, and every row of no-nonoctal-decimal-escape that parses under the
+// TypeScript parser is clean, so no mapping could be held to anything.
 //
 // The plugins add three more of one id standing for two of the authority's, which stay out the same way:
 // @typescript-eslint/prefer-as-const's preferAsConst for preferConstAssertion and variableConstAssertion,
@@ -38,6 +41,7 @@ var eslintMessageIds = map[string]map[string]string{
 	},
 	"no-async-promise-executor": {"noAsyncPromiseExecutor": "async"},
 	"no-caller":                 {"noCaller": "unexpected"},
+	"no-case-declarations":      {"addBraces": "addBrackets"},
 	"no-class-assign":           {"noClassAssign": "class"},
 	"no-const-assign":           {"noConstAssign": "const"},
 	"no-constructor-return":     {"noConstructorReturn": "unexpected"},
@@ -71,6 +75,10 @@ var eslintMessageIds = map[string]map[string]string{
 		"unsafeContinue": "unsafeUsage",
 		"unsafeReturn":   "unsafeUsage",
 		"unsafeThrow":    "unsafeUsage",
+	},
+	"no-unsafe-negation": {
+		"negateTheComparison":     "suggestNegatedExpression",
+		"parenthesiseTheNegation": "suggestParenthesisedNegation",
 	},
 	"no-useless-assignment": {"noUselessAssignment": "unnecessaryAssignment"},
 	"no-useless-escape":     {"noUselessEscape": "unnecessaryEscape"},
