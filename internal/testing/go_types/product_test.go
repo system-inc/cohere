@@ -16,7 +16,7 @@ import (
 // it from there.
 func keyFixture(test *testing.T, root string, source string) *listing {
 	test.Helper()
-	shim := filepath.Join(root, "TypeScript-shim", "ast")
+	shim := filepath.Join(root, "libraries", "typescript_shim", "ast")
 	if createDirectoryError := os.MkdirAll(shim, 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}

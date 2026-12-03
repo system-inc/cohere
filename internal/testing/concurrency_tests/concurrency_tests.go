@@ -18,6 +18,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // Name is a test whose name says it runs code at once: side by side, as extra builds and graphs run, and beside the
@@ -49,17 +51,18 @@ func InFile(path string) ([]string, error) {
 }
 
 // Directories is every directory under root, by its path from root with slashes, holding a test that runs code at
-// once, with the first such test or file. It leaves out testdata, nested modules, the TypeScript checkout and hidden
+// once, with the first such test or file. It leaves out testdata, nested modules, the compiler checkout and hidden
 // directories, none of which the gate tests as cohere's module.
 func Directories(root string) (map[string]string, error) {
 	found := map[string]string{}
+	compiler := filepath.Join(root, filepath.FromSlash(typescript_submodule.Path))
 	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil {
 			return pathError
 		}
 		name := entry.Name()
 		if entry.IsDir() {
-			if path != root && (name == "testdata" || name == "TypeScript" || strings.HasPrefix(name, ".") ||
+			if path != root && (name == "testdata" || path == compiler || strings.HasPrefix(name, ".") ||
 				strings.HasPrefix(name, "_") || holdsModule(path)) {
 				return filepath.SkipDir
 			}

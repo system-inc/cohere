@@ -280,7 +280,7 @@ func (plan *plan) planLoad(
 		for _, file := range rootsPackage.Syntax {
 			filename := filepath.Clean(rootsPackage.Fset.PositionFor(file.Pos(), false).Filename)
 			folder, inside := relativeFolderOf(loaded.Root, filename)
-			if !inside || folder == "TypeScript" || strings.HasPrefix(folder, "TypeScript/") || typed[filename] ||
+			if !inside || workspace.UnderCompiler(folder) || typed[filename] ||
 				limit != nil && !limit[filename] {
 				continue
 			}
@@ -361,8 +361,7 @@ func (plan *plan) planPlatforms(
 			if !inside ||
 				!strings.HasSuffix(filename, ".go") ||
 				hostBuilt[filename] ||
-				folder == "TypeScript" ||
-				strings.HasPrefix(folder, "TypeScript/") {
+				workspace.UnderCompiler(folder) {
 				continue
 			}
 			ignored++

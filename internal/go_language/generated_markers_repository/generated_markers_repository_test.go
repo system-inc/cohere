@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +15,7 @@ import (
 	"honnef.co/go/tools/analysis/facts/generated"
 
 	"github.com/system-inc/cohere/internal/go_language/generated_markers"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // staticcheckGeneratedRun is generated.Analyzer's Run as this test binary initializes it, which is staticcheck's own:
@@ -89,14 +89,15 @@ func TestReadGeneratedMarkersJudgesTheRepositoryAsStaticcheck(test *testing.T) {
 		test.Fatalf("resolving the module root: %v", rootError)
 	}
 	var paths []string
+	compiler := filepath.Join(root, filepath.FromSlash(typescript_submodule.Path))
 	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil {
 			return pathError
 		}
 		if entry.IsDir() {
-			// TypeScript is a submodule of upstream's tree, and node_modules npm's.
-			if path != root && (strings.HasPrefix(entry.Name(), ".") || slices.Contains([]string{"TypeScript",
-				"node_modules"}, entry.Name())) {
+			// The compiler is a submodule of upstream's tree, and node_modules npm's.
+			if path != root && (strings.HasPrefix(entry.Name(), ".") || path == compiler ||
+				entry.Name() == "node_modules") {
 				return filepath.SkipDir
 			}
 			return nil

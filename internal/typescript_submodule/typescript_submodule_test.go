@@ -9,9 +9,9 @@ import (
 	"testing"
 )
 
-// movedPath is where the move under libraries/typescript holds the compiler, the layout a tree read from now on may
-// hold beside Path.
-const movedPath = "libraries/typescript"
+// formerPath is where commits before the move under libraries/typescript hold the compiler, the layout a tree read
+// from one of them holds beside Path.
+const formerPath = "TypeScript"
 
 // TestMain gives every git this package's tests start, PathAt's among them, a configuration of its own: none of the
 // machine's, so the tests read only the repositories they make.
@@ -43,36 +43,36 @@ func TestInFindsTheCompilerByItsUrl(test *testing.T) {
 		refusal    string
 	}{
 		{
-			"this tree's layout, over https with .git",
-			gitmodules("TypeScript", "https://github.com/system-inc/TypeScript.git"),
-			Submodule{Path: "TypeScript", Url: "https://github.com/system-inc/TypeScript.git"},
+			"the former layout, over https with .git",
+			gitmodules(formerPath, "https://github.com/system-inc/TypeScript.git"),
+			Submodule{Path: formerPath, Url: "https://github.com/system-inc/TypeScript.git"},
 			"",
 		},
 		{
-			"the moved layout, over https without .git",
-			gitmodules(movedPath, "https://github.com/system-inc/TypeScript"),
-			Submodule{Path: movedPath, Url: "https://github.com/system-inc/TypeScript"},
+			"this tree's layout, over https without .git",
+			gitmodules(Path, "https://github.com/system-inc/TypeScript"),
+			Submodule{Path: Path, Url: "https://github.com/system-inc/TypeScript"},
 			"",
 		},
 		{
-			"the moved layout, over ssh with .git",
-			gitmodules(movedPath+"/", "git@github.com:system-inc/TypeScript.git"),
-			Submodule{Path: movedPath, Url: "git@github.com:system-inc/TypeScript.git"},
+			"this tree's layout, over ssh with .git",
+			gitmodules(Path+"/", "git@github.com:system-inc/TypeScript.git"),
+			Submodule{Path: Path, Url: "git@github.com:system-inc/TypeScript.git"},
 			"",
 		},
 		{
-			"this tree's layout, over ssh without .git, after another submodule and named otherwise",
+			"the former layout, over ssh without .git, after another submodule and named otherwise",
 			"[submodule \"libraries/other\"]\n\tpath = libraries/other\n" +
 				"\turl = https://github.com/someone/other.git\n" +
 				"[submodule \"compiler\"]\n\tpath = TypeScript\n\turl = git@github.com:system-inc/TypeScript\n",
-			Submodule{Path: "TypeScript", Url: "git@github.com:system-inc/TypeScript"},
+			Submodule{Path: formerPath, Url: "git@github.com:system-inc/TypeScript"},
 			"",
 		},
 		{
 			"quoted, with a comment and keys in capitals",
-			"[Submodule \"TypeScript\"]\n\tPath = \"" + movedPath + "\" # the compiler\n" +
+			"[Submodule \"TypeScript\"]\n\tPath = \"" + Path + "\" # the compiler\n" +
 				"\tURL = \"https://github.com/microsoft/TypeScript.git\" ; upstream\n",
-			Submodule{Path: movedPath, Url: "https://github.com/microsoft/TypeScript.git"},
+			Submodule{Path: Path, Url: "https://github.com/microsoft/TypeScript.git"},
 			"",
 		},
 		{
@@ -232,9 +232,9 @@ func TestInDirectoryReadsTheCheckoutsOwnFile(test *testing.T) {
 		want       string
 		refusal    string
 	}{
-		{"this tree's layout", new(gitmodules("TypeScript", "https://github.com/system-inc/TypeScript.git")),
-			"TypeScript", ""},
-		{"the moved layout", new(gitmodules(movedPath, "https://github.com/system-inc/TypeScript.git")), movedPath,
+		{"the former layout", new(gitmodules(formerPath, "https://github.com/system-inc/TypeScript.git")),
+			formerPath, ""},
+		{"this tree's layout", new(gitmodules(Path, "https://github.com/system-inc/TypeScript.git")), Path,
 			""},
 		{"no .gitmodules", nil, Path, ""},
 		{"another submodule alone", new(gitmodules("other", "https://github.com/someone/other.git")), "",
@@ -289,11 +289,11 @@ func TestPathAtReadsEachCommitsOwnLayout(test *testing.T) {
 	git("config", "gc.auto", "0")
 	git("commit", "-q", "--allow-empty", "-m", "nothing pinned")
 	unpinned := git("rev-parse", "HEAD")
-	write(gitmodules("TypeScript", "https://github.com/system-inc/TypeScript.git"))
+	write(gitmodules(formerPath, "https://github.com/system-inc/TypeScript.git"))
 	git("add", ".gitmodules")
 	git("commit", "-q", "-m", "the compiler at TypeScript")
 	before := git("rev-parse", "HEAD")
-	write(gitmodules(movedPath, "git@github.com:system-inc/TypeScript.git"))
+	write(gitmodules(Path, "git@github.com:system-inc/TypeScript.git"))
 	git("commit", "-q", "-am", "the move")
 	moved := git("rev-parse", "HEAD")
 	write(gitmodules("other", "https://github.com/someone/other.git"))
@@ -303,7 +303,7 @@ func TestPathAtReadsEachCommitsOwnLayout(test *testing.T) {
 	for _, testCase := range []struct {
 		commit string
 		want   string
-	}{{before, "TypeScript"}, {moved, movedPath}, {unpinned, Path}} {
+	}{{before, formerPath}, {moved, Path}, {unpinned, Path}} {
 		if got, pathAtError := PathAt(repository, testCase.commit); pathAtError != nil || got != testCase.want {
 			test.Errorf("at %s: read %q, %v; want %q", testCase.commit, got, pathAtError, testCase.want)
 		}

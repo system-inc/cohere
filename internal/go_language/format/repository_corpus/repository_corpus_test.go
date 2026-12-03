@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/format"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // A run's gofmt prints with go/format's settings copied, a private bit among them, so it is held to go/format.Source
@@ -37,9 +38,10 @@ func TestGofmtSourceIsGoFormatsOutputForEveryGoFile(test *testing.T) {
 			return walkError
 		}
 		if entry.IsDir() {
-			// TypeScript is the checkout of another project the repository links, not this repository's code; a
+			// The compiler is the checkout of another project the repository links, not this repository's code; a
 			// worktree's is a link, which the walk does not follow, and the shared checkout's a directory.
-			if path == filepath.Join(root, "TypeScript") || entry.Name() == ".git" || entry.Name() == "node_modules" {
+			if path == filepath.Join(root, filepath.FromSlash(typescript_submodule.Path)) || entry.Name() == ".git" ||
+				entry.Name() == "node_modules" {
 				return filepath.SkipDir
 			}
 			return nil

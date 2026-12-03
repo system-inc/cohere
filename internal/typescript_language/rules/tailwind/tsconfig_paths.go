@@ -98,7 +98,7 @@ func loadTsconfigPaths(
 	if raw, isWritten := compilerOptions["baseUrl"]; isWritten {
 		// Ignored: a baseUrl that is not a string reads as none, the tsconfig's own directory, as tsc reads it:
 		// tsoptions' convertJsonOption reports the wrong type and hands back nil, which onPropertySet never sets
-		// (TypeScript/tsc/internal/tsoptions/tsconfigparsing.go).
+		// (libraries/typescript/tsc/internal/tsoptions/tsconfigparsing.go).
 		_ = json.Unmarshal(raw, &baseUrl)
 	}
 	absoluteBaseUrl := resolvePath(filepath.Dir(configurationPath), baseUrl)

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // goCacheImport is the go_cache module's import path, which a caller of its deletes imports.
@@ -46,7 +48,8 @@ func TestOnlyCohereDevTrims(test *testing.T) {
 		if entry.IsDir() {
 			// The vendored compiler, caches and fixtures hold no caller of ours.
 			if relative != "." &&
-				(strings.HasPrefix(entry.Name(), ".") || entry.Name() == "testdata" || relative == "TypeScript") {
+				(strings.HasPrefix(entry.Name(), ".") || entry.Name() == "testdata" ||
+					relative == typescript_submodule.Path) {
 				return filepath.SkipDir
 			}
 			return nil

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	release "github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // binariesFixtureReleaseJob is the fixture's build jobs, as release.yml's are shaped: runner images and an environment
@@ -63,8 +64,8 @@ const (
 	binariesFixtureMovedPin = "2222222222222222222222222222222222222222"
 )
 
-// commitBinariesFixture commits binariesFixtureFiles in fixture's repository, with TypeScript a gitlink, the release,
-// and returns its commit.
+// commitBinariesFixture commits binariesFixtureFiles in fixture's repository, with the compiler a gitlink at
+// typescript_submodule.Path, the release, and returns its commit.
 func commitBinariesFixture(fixture *repositoryFixture) string {
 	fixture.test.Helper()
 	for name, contents := range binariesFixtureFiles {
@@ -75,7 +76,8 @@ func commitBinariesFixture(fixture *repositoryFixture) string {
 		writeFixtureFile(fixture.test, filepath.Join(fixture.repository, name), name+"\n")
 	}
 	fixture.git(fixture.repository, "add", ".")
-	fixture.git(fixture.repository, "update-index", "--add", "--cacheinfo", "160000,"+binariesFixturePin+",TypeScript")
+	fixture.git(fixture.repository, "update-index", "--add", "--cacheinfo", "160000,"+binariesFixturePin+","+
+		typescript_submodule.Path)
 	fixture.git(fixture.repository, "commit", "-q", "-m", fixtureSubject("the release"))
 	return fixture.git(fixture.repository, "rev-parse", "HEAD")
 }
@@ -97,7 +99,7 @@ func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 		{name: "a package cohere reaches", file: "internal/rules/rules.go", want: []string{"cohere"}},
 		{name: "the policy cohere embeds", file: "internal/rules/policy.json", want: []string{"cohere"}},
 		{name: "cohere's profile", file: "command/cohere/default.pgo", want: []string{"cohere"}},
-		{name: "TypeScript's gitlink", file: "TypeScript", want: []string{"cohere"}},
+		{name: "TypeScript's gitlink", file: typescript_submodule.Path, want: []string{"cohere"}},
 		{name: "the submodules' file", file: ".gitmodules", want: []string{"cohere"}},
 		{name: "the Go", file: "CHANGELOG.md", from: "go1.27.4", to: "go1.27.5", want: []string{"cohere"}},
 		{name: "the script reading the Go", file: ".github/scripts/release-go-version.sh", want: []string{"cohere"}},
@@ -131,9 +133,9 @@ func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 			test.Parallel()
 			fixture := newRepositoryFixture(test)
 			released := commitBinariesFixture(fixture)
-			if change.file == "TypeScript" {
+			if change.file == typescript_submodule.Path {
 				fixture.git(fixture.repository, "update-index", "--cacheinfo",
-					"160000,"+binariesFixtureMovedPin+",TypeScript")
+					"160000,"+binariesFixtureMovedPin+","+typescript_submodule.Path)
 			} else {
 				contents := binariesFixtureFiles[change.file] + "// changed\n"
 				if change.from != "" {

@@ -58,7 +58,7 @@ as a thirteenth heading.
     shared shelf     internal/typescript_language/ecmascript/ and internal/typescript_language/type_checking/
     type graph       internal/typescript_language/program/
     write layer      internal/edit/
-    vendored tsc     TypeScript/ (submodule) with shims in TypeScript-shim/
+    vendored tsc     libraries/typescript/ (submodule) with shims in libraries/typescript_shim/
     upstream source  /tmp/lint-sources          (cloned from GitHub, see below)
     installed build  ~/Projects/ahra/node_modules    (the RUNNING rule, for ground truth)
     ahra CLI         only resolves from /Users/kirkouimet/Projects/ahra, so cd there for ahra commands
@@ -326,7 +326,7 @@ Four things to establish explicitly before continuing:
     command and it is the difference between a measurement and a guess.
 
     **If you conclude our tree lacks the substrate it needs, prove it with a compiling
-    probe before you stop.** A grep over `TypeScript-shim/` cannot see through a Go
+    probe before you stop.** A grep over `libraries/typescript_shim/` cannot see through a Go
     type alias, and the shim is full of them: `type Checker = checker.Checker` carries
     every exported upstream method without restating one. Three capabilities were
     called unavailable in one night on the evidence of a grep, and all three were
@@ -666,7 +666,7 @@ is trivia has no node kind to grep for, so the shelf's comment reader
 (`internal/typescript_language/ecmascript/comments/cache.go:19`) will not surface that way. Two
 porters have now nearly reimplemented `scanner.GetLeadingCommentRanges` beside it.
 
-**Search everything reachable, not only the shelf.** The `TypeScript-shim/` packages
+**Search everything reachable, not only the shelf.** The `libraries/typescript_shim/` packages
 expose the vendored compiler's own helpers by linkname and they are invisible to a
 search of the shelf. A porter needing an edit distance nearly used
 `core.GetSpellingSuggestionForStrings` — closest name on any shelf, reachable, and

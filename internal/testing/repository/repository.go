@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // module is the module path in this repository's go.mod, which is how Root knows the go.mod it found is this
@@ -85,7 +87,7 @@ func OurTestFiles(test testing.TB, module string) []string {
 			return pathError
 		}
 		if entry.IsDir() {
-			if path != module && (path == filepath.Join(module, "TypeScript") ||
+			if path != module && (path == filepath.Join(module, filepath.FromSlash(typescript_submodule.Path)) ||
 				strings.HasPrefix(entry.Name(), ".") || entry.Name() == "node_modules" ||
 				entry.Name() == "testdata") {
 				return filepath.SkipDir

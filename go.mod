@@ -3,21 +3,21 @@ module github.com/system-inc/cohere
 go 1.27
 
 replace (
-	github.com/microsoft/TypeScript/tsc/shim/ast => ./TypeScript-shim/ast
-	github.com/microsoft/TypeScript/tsc/shim/bundled => ./TypeScript-shim/bundled
-	github.com/microsoft/TypeScript/tsc/shim/checker => ./TypeScript-shim/checker
-	github.com/microsoft/TypeScript/tsc/shim/compiler => ./TypeScript-shim/compiler
-	github.com/microsoft/TypeScript/tsc/shim/core => ./TypeScript-shim/core
-	github.com/microsoft/TypeScript/tsc/shim/format => ./TypeScript-shim/format
-	github.com/microsoft/TypeScript/tsc/shim/incremental => ./TypeScript-shim/incremental
-	github.com/microsoft/TypeScript/tsc/shim/locale => ./TypeScript-shim/locale
-	github.com/microsoft/TypeScript/tsc/shim/parser => ./TypeScript-shim/parser
-	github.com/microsoft/TypeScript/tsc/shim/scanner => ./TypeScript-shim/scanner
-	github.com/microsoft/TypeScript/tsc/shim/tsoptions => ./TypeScript-shim/tsoptions
-	github.com/microsoft/TypeScript/tsc/shim/tspath => ./TypeScript-shim/tspath
-	github.com/microsoft/TypeScript/tsc/shim/vfs => ./TypeScript-shim/vfs
-	github.com/microsoft/TypeScript/tsc/shim/vfs/cachedvfs => ./TypeScript-shim/vfs/cachedvfs
-	github.com/microsoft/TypeScript/tsc/shim/vfs/osvfs => ./TypeScript-shim/vfs/osvfs
+	github.com/microsoft/TypeScript/tsc/shim/ast => ./libraries/typescript_shim/ast
+	github.com/microsoft/TypeScript/tsc/shim/bundled => ./libraries/typescript_shim/bundled
+	github.com/microsoft/TypeScript/tsc/shim/checker => ./libraries/typescript_shim/checker
+	github.com/microsoft/TypeScript/tsc/shim/compiler => ./libraries/typescript_shim/compiler
+	github.com/microsoft/TypeScript/tsc/shim/core => ./libraries/typescript_shim/core
+	github.com/microsoft/TypeScript/tsc/shim/format => ./libraries/typescript_shim/format
+	github.com/microsoft/TypeScript/tsc/shim/incremental => ./libraries/typescript_shim/incremental
+	github.com/microsoft/TypeScript/tsc/shim/locale => ./libraries/typescript_shim/locale
+	github.com/microsoft/TypeScript/tsc/shim/parser => ./libraries/typescript_shim/parser
+	github.com/microsoft/TypeScript/tsc/shim/scanner => ./libraries/typescript_shim/scanner
+	github.com/microsoft/TypeScript/tsc/shim/tsoptions => ./libraries/typescript_shim/tsoptions
+	github.com/microsoft/TypeScript/tsc/shim/tspath => ./libraries/typescript_shim/tspath
+	github.com/microsoft/TypeScript/tsc/shim/vfs => ./libraries/typescript_shim/vfs
+	github.com/microsoft/TypeScript/tsc/shim/vfs/cachedvfs => ./libraries/typescript_shim/vfs/cachedvfs
+	github.com/microsoft/TypeScript/tsc/shim/vfs/osvfs => ./libraries/typescript_shim/vfs/osvfs
 
 	// The single static assignment form cohere's high-level IR and Adamic's flow graph share, a
 	// module of its own so Adamic can import it through its cohere submodule (#ejcnkja).

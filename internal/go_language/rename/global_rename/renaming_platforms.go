@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strings"
 
 	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
 )
@@ -147,9 +146,4 @@ func (renaming *renaming) packageDirectory(id string) string {
 		}
 	}
 	return ""
-}
-
-// isTypeScript reports whether a name relative to the root is under the TypeScript submodule.
-func isTypeScript(relative string) bool {
-	return relative == "TypeScript" || strings.HasPrefix(relative, "TypeScript/")
 }

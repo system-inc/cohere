@@ -10,12 +10,14 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // outsideFiles is what the Go files the load does not type-check can name. A file excluded by a build
 // constraint (a _windows.go file, a //go:build tag) belongs to a loaded package yet is never checked, so any
 // identifier in it may name a declaration a rename would move; so may a file outside every package (testdata,
-// the TypeScript submodule) that imports a workspace package.
+// the compiler submodule) that imports a workspace package.
 type outsideFiles struct {
 	// names maps an identifier name to the files outside the load that spell it, relative to the root. A
 	// selector on a package the file imports from outside the workspace, `runtime.GOOS`, spells that package's
@@ -193,14 +195,14 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 	}
 
 	root := renaming.workspace.Root
-	typeScript := filepath.Join(root, "TypeScript")
+	compiler := filepath.Join(root, filepath.FromSlash(typescript_submodule.Path))
 	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil {
 			return nil
 		}
 		if entry.IsDir() {
 			name := entry.Name()
-			if path != root && (strings.HasPrefix(name, ".") || name == "node_modules" || path == typeScript) {
+			if path != root && (strings.HasPrefix(name, ".") || name == "node_modules" || path == compiler) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -216,8 +218,8 @@ func (renaming *renaming) scanOutside() *outsideFiles {
 	}
 	// The TypeScript submodule, often a symbolic link, is too large to read whole: its imports are enough, since a
 	// file there can reach a workspace package only by importing it.
-	if _, statError := os.Stat(typeScript); statError == nil {
-		if resolved, resolveError := filepath.EvalSymlinks(typeScript); resolveError == nil {
+	if _, statError := os.Stat(compiler); statError == nil {
+		if resolved, resolveError := filepath.EvalSymlinks(compiler); resolveError == nil {
 			readImport := func(path string, entry fs.DirEntry, pathError error) error {
 				if pathError != nil {
 					return nil

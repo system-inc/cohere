@@ -60,8 +60,8 @@ func containsName(names []string, name string) bool {
 // errorMemoryFileSystemReadOnly is every write's answer.
 var errorMemoryFileSystemReadOnly = errors.New("program: the memory filesystem is read-only")
 
-// decodeLikeDisk is typescript-go's decodeBytes, TypeScript/tsc/internal/vfs/internal/internal.go, which every
-// on-disk read goes through and which the shim cannot reach: UTF-16 in either byte order behind its byte
+// decodeLikeDisk is typescript-go's decodeBytes, libraries/typescript/tsc/internal/vfs/internal/internal.go, which
+// every on-disk read goes through and which the shim cannot reach: UTF-16 in either byte order behind its byte
 // order mark is decoded, and a UTF-8 byte order mark is dropped. Copied rather than approximated, and held
 // to the disk byte for byte by TestMemoryFSReadsBytesAsTheDiskDoes, which is where a change upstream shows.
 func decodeLikeDisk(text string) string {

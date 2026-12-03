@@ -20,7 +20,7 @@ import "unsafe"
 // Each must match its type's size and alignment exactly, because the mirror it appears in is read
 // through unsafe.Pointer by field offset. Upstream's is an id generator, a LinkStore for the ids
 // outside the paged range and a PagedLinkStore for the ids inside it
-// (TypeScript/tsc/internal/checker/links.go). Standing in with the PagedLinkStore alone left the
+// (libraries/typescript/tsc/internal/checker/links.go). Standing in with the PagedLinkStore alone left the
 // mirror 48 bytes short once upstream added the other two, which the generator's layout check refused.
 type nodeIdPagedLinkStore[V any] struct {
 	gen   ast.NodeIdGenerator
@@ -35,7 +35,7 @@ type symbolIdPagedLinkStore[V any] struct {
 }
 
 // signatureExtraStandIn, valueSymbolExtraStandIn and structuredTypeExtraStandIn stand in for the
-// unexported element types of three of the checker's arenas (TypeScript/tsc/internal/checker/types.go),
+// unexported element types of three of the checker's arenas (libraries/typescript/tsc/internal/checker/types.go),
 // field for field, so each has its upstream type's size and alignment.
 type signatureExtraStandIn struct {
 	typeParameters        []*checker.Type
@@ -59,7 +59,7 @@ type structuredTypeExtraStandIn struct {
 }
 
 // orderedSetStandIn, clearableMapStandIn and propertyCountStandIn stand in for the unexported
-// utilities the checker's scratch pools hold (TypeScript/tsc/internal/checker/utilities.go and
+// utilities the checker's scratch pools hold (libraries/typescript/tsc/internal/checker/utilities.go and
 // clearablemap.go), field for field. clearableMap's entries are a slice of another unexported type,
 // and a slice is three words whatever it holds, so its stand-in holds a slice of V.
 type orderedSetStandIn[T comparable] struct {

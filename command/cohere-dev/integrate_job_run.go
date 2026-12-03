@@ -1279,7 +1279,7 @@ func laidTypeScriptObjects(directory string) (string, error) {
 // warm rows can run, each compared whole.
 const measuredSource = "command/cohere"
 
-var measuredAlso = []string{"TypeScript", "swift_language"}
+var measuredAlso = []string{typescript_submodule.Path, "swift_language"}
 
 // measure measures the merge here, before any test runs (#6ex523f): performanceScript, handed the baseline's binary's
 // sha256 when baselineBinary trusts it, through the integrate job's own bash, read as a landing on the gap reads it,

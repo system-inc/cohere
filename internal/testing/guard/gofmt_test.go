@@ -11,13 +11,15 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // Every Go file cohere owns is gofmt-clean, so `go test ./...` refuses an unformatted tree before a
 // release does. The release's first step is `gofmt -l ./command ./internal`, and on 2026-10-03 head
 // failed it (62ac5d74) with nothing in the suite to say so.
 //
-// Wider than the release's set: every `.go` file in the module, testdata, TypeScript-shim/ and the shim
+// Wider than the release's set: every `.go` file in the module, testdata, libraries/typescript_shim/ and the shim
 // generators included, since the generator emitting unformatted shims is a regression of the same kind.
 // Excluded are only what cohere does not own:
 //   - the TypeScript submodule, which is upstream's;
@@ -43,7 +45,7 @@ func TestEveryGoFileCohereOwnsIsGofmtClean(test *testing.T) {
 			return pathError
 		}
 		if entry.IsDir() {
-			if path != module && (path == filepath.Join(module, "TypeScript") ||
+			if path != module && (path == filepath.Join(module, filepath.FromSlash(typescript_submodule.Path)) ||
 				strings.HasPrefix(entry.Name(), ".") || entry.Name() == "node_modules") {
 				return filepath.SkipDir
 			}

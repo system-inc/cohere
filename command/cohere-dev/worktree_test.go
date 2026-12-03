@@ -61,7 +61,13 @@ func (fixture *repositoryFixture) pinLibraryFrom() (string, string) {
 // checkout of main's library repository, its head at pin.
 func (fixture *repositoryFixture) laidAt(path string, library string, pin string) {
 	fixture.test.Helper()
-	laid := filepath.Join(path, "library")
+	fixture.laidAtPlace(path, "library", library, pin)
+}
+
+// laidAtPlace is laidAt for a worktree whose commit holds the library at place, slash-separated, beneath it.
+func (fixture *repositoryFixture) laidAtPlace(path string, place string, library string, pin string) {
+	fixture.test.Helper()
+	laid := filepath.Join(path, filepath.FromSlash(place))
 	info, statError := os.Lstat(laid)
 	if statError != nil || info.Mode()&fs.ModeSymlink != 0 || !info.IsDir() {
 		fixture.test.Fatalf("the worktree's submodule is not a directory of its own (%v)", statError)
@@ -498,6 +504,59 @@ func TestAMovedWorktreesSubmoduleFollowsItsPin(test *testing.T) {
 	}
 	if after := fixture.git(library, "rev-parse", "HEAD"); after != held {
 		test.Errorf("the checkout of main's submodule moved from %s to %s", held, after)
+	}
+}
+
+// A worktree's submodule is found by its name, not by its path: origin's main moves the library from library to
+// libraries/library, as main moved the compiler from TypeScript to libraries/typescript, while the checkout of main,
+// at its older main, still holds it at library. The worktree is laid at origin/main with the library at its new
+// path, at its pin, a worktree of the checkout of main's library repository, which stays where it was, and remove
+// retires it from that repository.
+func TestAWorktreeLaysASubmoduleTheCheckoutOfMainHoldsAtAnotherPath(test *testing.T) {
+	test.Parallel()
+	fixture := newRepositoryFixture(test)
+	library := fixture.pinLibrary()
+	origin := fixture.withOrigin()
+	pin := fixture.git(library, "rev-parse", "HEAD")
+	localMain := fixture.git(fixture.repository, "rev-parse", "main")
+	clone := filepath.Join(test.TempDir(), "clone")
+	fixture.git(filepath.Dir(clone), "clone", "-q", origin, clone)
+	fixture.git(clone, "update-index", "--add", "--cacheinfo", "160000,"+pin+",libraries/library")
+	fixture.git(clone, "update-index", "--force-remove", "library")
+	fixture.git(clone, "config", "--file", ".gitmodules", "submodule.library.path", "libraries/library")
+	fixture.git(clone, "add", ".gitmodules")
+	fixture.git(clone, "commit", "-q", "-m", fixtureSubject("move library under libraries"))
+	fixture.git(clone, "push", "-q", "origin", "HEAD:main")
+	moved := fixture.git(clone, "rev-parse", "HEAD")
+	path := fixture.namedWorktreePath("tools")
+
+	_, standardError, code := fixture.namedWorktree(fixture.repository, "tools")
+	if code != 0 {
+		test.Fatalf("making a worktree whose commit moved its submodule exited %d:\n%s", code, standardError)
+	}
+	if head := fixture.git(path, "rev-parse", "HEAD"); head != moved {
+		test.Errorf("the worktree is at %s, want origin/main's move at %s", head, moved)
+	}
+	fixture.laidAtPlace(path, "libraries/library", library, pin)
+	if _, statError := os.Stat(filepath.Join(path, "libraries", "library", "second.txt")); statError != nil {
+		test.Errorf("the worktree's submodule lacks the pin's file at its new path: %v", statError)
+	}
+	if _, statError := os.Lstat(filepath.Join(path, "library")); !errors.Is(statError, fs.ErrNotExist) {
+		test.Errorf("the worktree holds something at the library's old path (%v)", statError)
+	}
+	if after := fixture.git(fixture.repository, "rev-parse", "main"); after != localMain {
+		test.Errorf("the checkout of main's main moved from %s to %s", localMain, after)
+	}
+	if head := fixture.git(library, "rev-parse", "HEAD"); head != pin {
+		test.Errorf("the checkout of main's library moved from %s to %s", pin, head)
+	}
+
+	if _, standardError, code := fixture.namedWorktree(fixture.repository, "remove", "tools"); code != 0 {
+		test.Fatalf("removing the worktree exited %d:\n%s", code, standardError)
+	}
+	if listed := fixture.git(library, "worktree", "list", "--porcelain"); strings.Contains(listed,
+		worktreePrefix+"tools") {
+		test.Errorf("the checkout of main's library still lists the removed worktree's submodule:\n%s", listed)
 	}
 }
 
