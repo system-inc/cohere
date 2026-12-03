@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/repository"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // Roots are the directories, relative to the repository's root and slash-separated, that hold every TypeScript
@@ -45,8 +46,9 @@ func Files(test testing.TB, extensions ...string) []string {
 }
 
 // Under is every file under root whose extension, lowercased, is one of extensions, outside dependency, build
-// and cache directories and the TypeScript checkout, never following a symbolic link. It reads whatever root
-// holds, so a test that calls it on the repository's root is keyed on every file there.
+// and cache directories and the compiler's checkout at typescript_submodule.Path below root, never following a
+// symbolic link. It reads whatever root holds, so a test that calls it on the repository's root is keyed on every
+// file there.
 func Under(root string, extensions ...string) []string {
 	wanted := map[string]bool{}
 	for _, extension := range extensions {
@@ -58,8 +60,8 @@ func Under(root string, extensions ...string) []string {
 		".cache":       true,
 		".next":        true,
 		"dist":         true,
-		"TypeScript":   true,
 	}
+	compiler := filepath.Join(root, filepath.FromSlash(typescript_submodule.Path))
 	var files []string
 	// Ignored: the walk skips every path it cannot read and returns only nil or SkipDir, so WalkDir has no error
 	// left to report. A root that is missing holds no files, which Files catches before it gets here.
@@ -68,7 +70,7 @@ func Under(root string, extensions ...string) []string {
 			return nil
 		}
 		if entry.IsDir() {
-			if path != root && skipped[entry.Name()] {
+			if path != root && (skipped[entry.Name()] || path == compiler) {
 				return filepath.SkipDir
 			}
 			return nil

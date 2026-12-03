@@ -883,8 +883,8 @@ func (renaming *renaming) readPlatforms(reached map[string]map[Key]bool) *platfo
 		for _, filename := range rootsPackage.IgnoredFiles {
 			filename = filepath.Clean(filename)
 			relative, inside := renaming.workspace.Relative(filename)
-			if !inside || !strings.HasSuffix(filename, ".go") || hostBuilt[filename] || isTypeScript(relative) ||
-				seen[filename] {
+			if !inside || !strings.HasSuffix(filename, ".go") || hostBuilt[filename] ||
+				workspace.UnderCompiler(relative) || seen[filename] {
 				continue
 			}
 			seen[filename] = true

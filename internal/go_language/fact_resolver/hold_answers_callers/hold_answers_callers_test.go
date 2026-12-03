@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // Only a test puts a hand on a run's answers: no file of the module but a test's calls HoldAnswers, so no cohere-go run
@@ -19,15 +21,16 @@ func TestOnlyATestHoldsTheAnswers(test *testing.T) {
 		test.Fatal(rootError)
 	}
 	var callers []string
+	compiler := filepath.Join(root, filepath.FromSlash(typescript_submodule.Path))
 	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkError error) error {
 		if walkError != nil {
 			return walkError
 		}
 		if entry.IsDir() {
-			// TypeScript is a submodule of upstream's tree, which can't reach an internal package of cohere's, and no
+			// The compiler is a submodule of upstream's tree, which can't reach an internal package of cohere's, and no
 			// whole tree key vouches for a read beneath a gitlink (J-d6qajb1); node_modules is npm's.
 			if name := entry.Name(); path != root && (strings.HasPrefix(name, ".") || name == "testdata" ||
-				name == "TypeScript" || name == "node_modules") {
+				path == compiler || name == "node_modules") {
 				return filepath.SkipDir
 			}
 			return nil

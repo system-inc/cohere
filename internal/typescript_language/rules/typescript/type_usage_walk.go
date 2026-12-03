@@ -93,7 +93,7 @@ func (walk *typeUsageWalk) visitType(subject *checker.Type, assumeMultipleUses b
 	// Tuple types like `[K, V]` and generic type references like `Map<K, V>`.
 	//
 	// This guard is crash protection as well as a branch selector. `GetTypeArguments` dereferences
-	// the type's reference data (TypeScript/tsc/internal/checker/checker.go:22011) and takes the
+	// the type's reference data (libraries/typescript/tsc/internal/checker/checker.go:22011) and takes the
 	// process down on a type that is not a reference. Measured with a probe that called it
 	// unguarded on the mapped type reached by upstream's `<T extends string>(t: T) => t as
 	// { [K in 'a' as T]: 0 }`: immediate nil dereference. Since the walk recovers per file rather

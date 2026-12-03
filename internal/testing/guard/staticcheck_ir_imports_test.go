@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // staticcheckIntermediateRepresentation is the import paths of staticcheck's intermediate representation: go/ir, its
@@ -71,7 +73,7 @@ func staticcheckIntermediateRepresentationImporters(
 		relative := filepath.ToSlash(native)
 		if entry.IsDir() {
 			if relative != "." && (strings.HasPrefix(entry.Name(), ".") || entry.Name() == "testdata" ||
-				relative == "TypeScript") {
+				relative == typescript_submodule.Path) {
 				return filepath.SkipDir
 			}
 			return nil

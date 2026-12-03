@@ -7,15 +7,17 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // moduleShelf is the folder every module of the repository's own, other than the root, sits directly under.
 const moduleShelf = "modules"
 
 // typeScriptModules are the TypeScript fork, a submodule holding upstream's modules, and the shims generated over
-// it, each a module of its own, which keep their go.mod files outside the shelf. The libraries move (#j2k92bh)
-// replaces both entries with libraries/, and since each must exist, that move has to edit this list.
-var typeScriptModules = []string{"TypeScript", "TypeScript-shim"}
+// it, each a module of its own under libraries/, which keep their go.mod files outside the shelf. Each must exist,
+// so a move of either edits this list.
+var typeScriptModules = []string{typescript_submodule.Path, "libraries/typescript_shim"}
 
 // The Go modules other repositories pin by tag live in modules/, and the rule is mechanical: a folder is in modules/
 // if and only if it has its own go.mod (#gcdfx7v). What they share is that each is versioned on its own and tagged
@@ -69,7 +71,7 @@ func TestTheModuleShelfGuardSeesAStrayAndAMissingModule(test *testing.T) {
 		"modules/unmoduled/unmoduled.go",
 		"command/stray/go.mod",
 		"internal/fixture/testdata/module/go.mod",
-		"TypeScript-shim/ast/go.mod",
+		"libraries/typescript_shim/ast/go.mod",
 		".cache/worktree/go.mod",
 	} {
 		path := filepath.Join(root, filepath.FromSlash(file))

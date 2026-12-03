@@ -1173,7 +1173,7 @@ func TestAnIntegrateJobLaysTheMergesTypeScriptPin(test *testing.T) {
 			fixture.git(source, "add", ".")
 			fixture.git(source, "commit", "-q", "-m", "main's TypeScript")
 			mainPin := fixture.git(source, "rev-parse", "HEAD")
-			laid := filepath.Join(fixture.job, "TypeScript")
+			laid := filepath.Join(fixture.job, filepath.FromSlash(typescript_submodule.Path))
 			switch row.laid {
 			case "directory":
 				fixture.git(fixture.job, "clone", "-q", source, laid)
@@ -1184,11 +1184,12 @@ func TestAnIntegrateJobLaysTheMergesTypeScriptPin(test *testing.T) {
 				fixture.git(fixture.job, "clone", "-q", "--separate-git-dir", filepath.Join(fixture.job, "modules",
 					"TypeScript"), source, laid)
 				// A submodule's file names its git directory relative to the checkout.
-				writeFixtureFile(test, filepath.Join(laid, ".git"), "gitdir: ../modules/TypeScript\n")
+				writeFixtureFile(test, filepath.Join(laid, ".git"), "gitdir: ../../modules/TypeScript\n")
 			case "worktree":
 				fixture.git(source, "worktree", "add", "-q", "--detach", laid, mainPin)
 			}
-			fixture.git(fixture.repository, "update-index", "--add", "--cacheinfo", "160000,"+mainPin+",TypeScript")
+			fixture.git(fixture.repository, "update-index", "--add", "--cacheinfo",
+				"160000,"+mainPin+","+typescript_submodule.Path)
 			fixture.git(fixture.repository, "commit", "-q", "-m", fixtureSubject("TypeScript at main's pin"))
 			worktree := fixture.worktree("a")
 			fixture.git(worktree, "rebase", "-q", "main")
@@ -1203,7 +1204,7 @@ func TestAnIntegrateJobLaysTheMergesTypeScriptPin(test *testing.T) {
 				typeScript := filepath.Join(fixture.history, "TypeScript.git")
 				fixture.git(fixture.history, "init", "-q", "--bare", typeScript)
 				fixture.git(moved, "push", "-q", typeScript, "HEAD:refs/heads/main")
-				fixture.git(worktree, "update-index", "--cacheinfo", "160000,"+want+",TypeScript")
+				fixture.git(worktree, "update-index", "--cacheinfo", "160000,"+want+","+typescript_submodule.Path)
 				fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("TypeScript moved"))
 			}
 			// The fixture scripts no measurement, so the job stops there: what matters is that it laid the merge.
@@ -1213,7 +1214,8 @@ func TestAnIntegrateJobLaysTheMergesTypeScriptPin(test *testing.T) {
 				test.Fatalf("the integrate job didn't lay the merge:\n%s", ran.errors)
 			}
 			tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
-			if at := fixture.git(filepath.Join(tree, "TypeScript"), "rev-parse", "HEAD"); at != want {
+			if at := fixture.git(filepath.Join(tree, filepath.FromSlash(typescript_submodule.Path)), "rev-parse",
+				"HEAD"); at != want {
 				test.Errorf("the merge's TypeScript is at %s, want the pin %s", at, want)
 			}
 			alternates := string(readMaybeMissing(test, filepath.Join(fixture.home, integrateJobScratch, "mirrors",

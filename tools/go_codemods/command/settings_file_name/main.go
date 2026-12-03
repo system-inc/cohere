@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // nameRename is one old file name and the name that replaces it.
@@ -49,7 +50,7 @@ var nameRenames = []nameRename{
 // refusal's tests, which write the old files, the README's note of the rename, and the history: the changelog, its
 // generated copy and the release floor's reason, which name the file the releases before 0.2 read.
 var skippedPrefixes = []string{
-	"TypeScript/",
+	typescript_submodule.Path + "/",
 	"swift_language/",
 	"tools/go_codemods/command/settings_file_name/",
 	"internal/settings/settings_file/",

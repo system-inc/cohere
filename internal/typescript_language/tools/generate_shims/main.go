@@ -135,7 +135,7 @@ func main() {
 
 	packages, loadError := packages.Load(&packages.Config{
 		// Relative to the directory the generator runs in, the repository root.
-		Dir:  "./TypeScript-shim/compiler",
+		Dir:  "./libraries/typescript_shim/compiler",
 		Mode: packages.LoadSyntax,
 	}, packagesToShimFullNames...)
 	if loadError != nil {
@@ -146,7 +146,8 @@ func main() {
 	var tempBuffer bytes.Buffer
 
 	for _, goPackage := range packages {
-		shimDirectoryPath := path.Join("./TypeScript-shim/", strings.TrimPrefix(goPackage.PkgPath, tsgoInternalPrefix))
+		shimDirectoryPath := path.Join("./libraries/typescript_shim/",
+			strings.TrimPrefix(goPackage.PkgPath, tsgoInternalPrefix))
 		var extraShim ExtraShim
 		extraShimFilePath := path.Join(shimDirectoryPath, "extra-shim.json")
 		if data, readError := os.ReadFile(extraShimFilePath); readError == nil {

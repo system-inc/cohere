@@ -31,15 +31,17 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/go_language/copied"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 	"golang.org/x/mod/module"
 )
 
 // recordedDirectory is where the recorded text goes, from the module root.
 const recordedDirectory = "internal/go_language/copied/upstream_text/testdata/upstream"
 
-// skippedDirectories are what the walk leaves out, as the test's walk does: the TypeScript submodule, npm's
-// node_modules, and testdata, whose planted copies name nothing that needs recording.
-var skippedDirectories = []string{"TypeScript", "node_modules", "testdata"}
+// skippedDirectories are the directory names the walk leaves out, as the test's walk does: npm's node_modules, and
+// testdata, whose planted copies name nothing that needs recording. It leaves out the compiler submodule at
+// typescript_submodule.Path too.
+var skippedDirectories = []string{"node_modules", "testdata"}
 
 func main() {
 	moduleCache := flag.String("module-cache", "", "the module cache's directory, as go env GOMODCACHE prints it")
@@ -101,12 +103,13 @@ func main() {
 // header that breaks the grammar fails the run, since what it copies cannot be read from it.
 func copyHeaders(root string) ([]copied.Header, error) {
 	var headers []copied.Header
+	compiler := filepath.Join(root, filepath.FromSlash(typescript_submodule.Path))
 	walkError := filepath.WalkDir(root, func(walkedPath string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil {
 			return pathError
 		}
 		if entry.IsDir() {
-			if walkedPath != root && (strings.HasPrefix(entry.Name(), ".") ||
+			if walkedPath != root && (strings.HasPrefix(entry.Name(), ".") || walkedPath == compiler ||
 				slices.Contains(skippedDirectories, entry.Name())) {
 				return filepath.SkipDir
 			}
