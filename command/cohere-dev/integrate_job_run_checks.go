@@ -112,6 +112,7 @@ func (job *integrateJobRun) checks(share func(string) []string, beforeTests bool
 					func() []string { return gateEnvironment(share("building cohere")) },
 					func() []string { return gateEnvironment(share("cohere on the tree")) }, kept["selfCheck"])
 				job.verifySelfCheck(cohere)
+				job.selfCheckRecords = cohere.records
 			}
 			if withdrawCode := job.withdrawCohereCaches(absent); code == 0 {
 				code = withdrawCode

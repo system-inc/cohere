@@ -752,13 +752,14 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 		}
 	}
 	// From 7: a red whose tests named no failure, a red check, names the check's first failing test; and a red whose
-	// failing step names none at all says that step's own last lines, so a red always says why (#550).
+	// failing step names none names what that step found, a self-check's findings or go vet's first place, or else
+	// says its own last lines, so a red always says why (#550, stepFailure).
 	if schema >= 7 && code != 0 && !report.FirstFailure.Said && checks.first != nil {
 		report.FirstFailure = reportFirstFailure{Said: true, Failure: checks.first, Lines: checks.firstLines}
 		linesHoused = checks.firstLinesHoused
 	}
 	if schema >= 7 && code != 0 && !report.FirstFailure.Said && job.failedStep != nil {
-		failure, lines, housed := job.stepTail(*job.failedStep)
+		failure, lines, housed := job.stepFailure(*job.failedStep)
 		report.FirstFailure = reportFirstFailure{Said: true, Failure: failure, Lines: lines}
 		linesHoused = housed
 	}

@@ -320,11 +320,14 @@ type integrateJobRun struct {
 	// recorded where each refuses, nil while none has. checkOutputs is what each check printed and said, by its name
 	// in verify, for schema 7's failures (readCheckFailures) and a red's last lines (stepTail), and stepOutputs what
 	// each step said outside its checks, by its name. heldCheck is the check a process held the output of past its
-	// wait (runHeld), empty when none did.
-	failedStep   *reportFailedStep
-	checkOutputs map[string][]byte
-	stepOutputs  map[string][]byte
-	heldCheck    string
+	// wait (runHeld), empty when none did. selfCheckRecords are the records the self-check's cohere printed, its
+	// `--json` lines, which go to no terminal and so to no kept output, for a red self-check's findings
+	// (selfCheckFailure), nil when cohere never ran.
+	failedStep       *reportFailedStep
+	checkOutputs     map[string][]byte
+	stepOutputs      map[string][]byte
+	heldCheck        string
+	selfCheckRecords []byte
 	// leftovers carries, once the tests' leftovers set aside are removed beside the checks, what the account says of
 	// them (setAsideLeftovers), nil when none were set aside.
 	leftovers chan []string
