@@ -47,6 +47,15 @@ func TestAShardsStampMovesWithEveryChangeToItsFiles(test *testing.T) {
 
 	run := NewShardStamps(nil)
 	before, _ := run.Of(store, ShardOf(sampleKey))
+	// The stamp is set back an hour, so the Put alone moves it: a file system whose times come from a coarse clock, as
+	// Linux's do, a few milliseconds a tick, leaves it where it was across a Put in the tick of the last change, which
+	// the racy window answers and not the stamp (TestARacyShardIsNeverServed in check, #nfqvej6).
+	directory := filepath.Dir(store.path(sampleKey))
+	backed := time.Now().Add(-time.Hour)
+	if timesError := os.Chtimes(directory, backed, backed); timesError != nil {
+		test.Fatal(timesError)
+	}
+	first = stampNow()
 	if putError := store.Put(sampleKey, []byte("second")); putError != nil {
 		test.Fatal(putError)
 	}
@@ -61,15 +70,16 @@ func TestAShardsStampMovesWithEveryChangeToItsFiles(test *testing.T) {
 	if writeError := os.WriteFile(store.path(sampleKey), []byte("damaged"), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	// Written in place, as no store writes, so the stamp is set back to show the removal alone moves it.
-	directory := filepath.Dir(store.path(sampleKey))
-	if timesError := os.Chtimes(directory, time.Unix(0, rewritten), time.Unix(0, rewritten)); timesError != nil {
+	// Written in place, as no store writes, so the stamp is set back an hour to show the removal alone moves it,
+	// whatever the clock's tick.
+	if timesError := os.Chtimes(directory, backed, backed); timesError != nil {
 		test.Fatal(timesError)
 	}
+	damaged := stampNow()
 	if _, found := store.Get(sampleKey); found {
 		test.Fatal("a damaged entry was read")
 	}
-	if removed := stampNow(); removed == rewritten {
+	if removed := stampNow(); removed == damaged {
 		test.Error("the removal of a damaged entry left the shard's stamp where it was")
 	}
 }
