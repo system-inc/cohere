@@ -69,17 +69,44 @@ jobs:
         outputs:
             changed: ${{ steps.gate.outputs.changed }}
         steps:
+            # The whole history and the tags, which the gate compares with, blobless, and the compiler at its pin one
+            # commit deep, which building cohere-dev needs since go.work uses it (#sre66t7).
             - uses: actions/checkout@v4
               if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
               with:
-                  submodules: true
                   fetch-depth: 0
+                  filter: blob:none
+
+            - name: Check out the compiler at its pin
+              if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
+              run: git submodule update --init --depth 1 libraries/typescript
 
             - uses: actions/setup-go@v5
               if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
               with:
                   go-version-file: go.mod
                   cache: false
+
+            # Go's build and module caches kept for this job alone, keyed by its own label, as the build jobs keep
+            # theirs (#mxz9vcb). Go's cache is keyed by content, so a warm cache only skips compiling what is already
+            # compiled identically.
+            - name: Name Go's caches
+              id: go-cache
+              if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
+              run: |
+                  echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+                  echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/cache@v4
+              if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
+              with:
+                  path: |
+                      ${{ steps.go-cache.outputs.build }}
+                      ${{ steps.go-cache.outputs.modules }}
+                  key: go-gate-${{ hashFiles('go.mod') }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+                  restore-keys: |
+                      go-gate-${{ hashFiles('go.mod') }}-${{ hashFiles('go.sum') }}-
+                      go-gate-${{ hashFiles('go.mod') }}-
 
             - id: gate
               env:
@@ -835,14 +862,35 @@ jobs:
                 shell: bash
 
         steps:
+            # The tests build against the compiler, which is the submodule: its pin alone, one commit deep.
             - uses: actions/checkout@v4
-              with:
-                  # The tests build against the compiler, which is the submodule.
-                  submodules: true
+
+            - name: Check out the compiler at its pin
+              run: git submodule update --init --depth 1 libraries/typescript
 
             - uses: actions/setup-go@v5
               with:
                   go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            # Go's build and module caches kept for this job alone, keyed by its own label, as the build jobs keep
+            # theirs (#mxz9vcb). Go's cache is keyed by content, so a warm cache only skips compiling what is already
+            # compiled identically.
+            - name: Name Go's caches
+              id: go-cache
+              run: |
+                  echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+                  echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/cache@v4
+              with:
+                  path: |
+                      ${{ steps.go-cache.outputs.build }}
+                      ${{ steps.go-cache.outputs.modules }}
+                  key: go-windows-tests-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+                  restore-keys: |
+                      go-windows-tests-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+                      go-windows-tests-${{ needs.plan.outputs.go-version }}-
 
             - uses: actions/setup-node@v4
               with:
@@ -956,10 +1004,12 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 15
         # id-token for trusted publishing and npm's provenance, which sign with this run's identity;
-        # contents: write to create the tag and the GitHub release that carries SHA256SUMS.
+        # contents: write to create the tag and the GitHub release that carries SHA256SUMS; actions: write to start
+        # the installs from npm.
         permissions:
             contents: write
             id-token: write
+            actions: write
 
         steps:
             - uses: actions/download-artifact@v4
@@ -1045,49 +1095,15 @@ jobs:
                       --title "cohere $VERSION" \
                       --notes-file dist/release-notes.md
 
-    # A consumer's CI, installing what the registry now serves: npm and pnpm on fresh macOS, Linux and
-    # Windows runners with no Go and no checkout, each gating a project with `cohere --no-fix`, straight after the
-    # publish.
-    consumer:
-        needs: [plan, publish]
-        permissions:
-            contents: write
-        uses: ./.github/workflows/consumer.yml
-        with:
-            version: ${{ needs.plan.outputs.version }}
-
-    # A consumer install that fails after the packages are already on npm is said on the release itself, where a
-    # reader looks, never left as a quiet red job after the publish (#83nngqe). The notes gain a warning naming the
-    # run, and this job fails, so the run is red too. A release whose installs pass is left as it was published.
-    consumer-verdict:
-        needs: [plan, publish, consumer]
-        if: ${{ always() && needs.publish.result == 'success' }}
-        runs-on: ubuntu-latest
-        timeout-minutes: 5
-        permissions:
-            contents: write
-        steps:
-            - name: Say on the release when an install from npm failed
+            - name: Start the installs from npm, as a run of their own
+              # A consumer's CI, installing what the registry now serves, on fresh macOS, Linux and Windows runners
+              # (consumer.yml). Started as a run of its own rather than called, so it sits outside this workflow's
+              # queue and the next release never waits on the registry and eight installs (#sre66t7). Its verdict
+              # lands on this release's GitHub page, as a warning when an install fails.
               env:
                   GH_TOKEN: ${{ github.token }}
                   VERSION: ${{ needs.plan.outputs.version }}
-                  RESULT: ${{ needs.consumer.result }}
-                  RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-              run: |
-                  if [ "$RESULT" = "success" ]; then
-                      echo "every install of $VERSION from npm passed"
-                      exit 0
-                  fi
-                  notes=$(mktemp)
-                  {
-                      echo "> [!WARNING]"
-                      echo "> Installing $VERSION from npm and gating a project with it did not pass on every runner ($RESULT): $RUN"
-                      echo
-                      gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json body --jq .body
-                  } > "$notes"
-                  gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file "$notes"
-                  echo "the install check of $VERSION from npm ended $RESULT, and the release says so"
-                  exit 1
+              run: gh workflow run consumer.yml --repo "$GITHUB_REPOSITORY" --ref main -f version="$VERSION"
 
     publish-vscode-extension:
         # After the cohere packages are on npm, so the extension never reaches a registry before the

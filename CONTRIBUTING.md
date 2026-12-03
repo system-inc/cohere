@@ -597,7 +597,9 @@ It needs each package's npm trust set to publish directly (below). `release.yml`
    attestations and the provenance proof, then Windows, the Intel Mac and the clean machines.
 4. **The publish.** npm, through trusted publishing, platform packages first and the dispatcher last; then the tag
    `v0.2.N` on the commit that was built, and the GitHub release carrying `SHA256SUMS` and the generated notes;
-   then `consumer.yml`, which installs the version from the registry with npm and pnpm on fresh runners. A run
+   then it starts `consumer.yml` as a run of its own, outside the release's queue: it waits for the registry to
+   serve every tarball, installs the version with npm and pnpm on fresh runners, and puts a warning on the GitHub
+   release if any install fails. A run
    that fails any proof publishes nothing, and the publish refuses a version, a tag or an N another release has
    already taken.
 
