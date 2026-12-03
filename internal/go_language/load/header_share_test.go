@@ -161,7 +161,10 @@ func TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds(test *testing.T) {
 			for index, each := range fresh {
 				batch[index] = filepath.FromSlash(each.Path)
 			}
-			passed := requireBuildsReadAsGoBuild(test, workspace, builds, batch)
+			// The batch of a fresh store, every covered directory, is the whole tree's comparison, which must read a
+			// header through the shared reads; a batch the store left smaller may hold no directory whose Go file a
+			// build's name rules admit (#1sj7d01).
+			passed := requireBuildsReadAsGoBuild(test, workspace, builds, batch, len(fresh) == len(directories))
 			for index, each := range passed {
 				passed[index] = filepath.ToSlash(each)
 			}
@@ -170,16 +173,45 @@ func TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds(test *testing.T) {
 		})
 }
 
+// A batch the verdict store leaves of a directory that holds no Go file, as bench/results holds data alone, reads as
+// go/build reads it and passes, though it reads no header through the shared reads: only the whole tree's batch must
+// read one, since go/build matches a file by its name before it reads its header (#1sj7d01). Red with the check of a
+// header read made of every batch.
+func TestABatchOfADirectoryWithNoGoFileReadsAsGoBuildReadsIt(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeListingFiles(test, root, map[string]string{
+		"go.mod":            "module example.com/batch\n\ngo 1.27\n",
+		"batch.go":          "package batch\n",
+		"results/data.json": "{}\n",
+	})
+	workspace, workspaceError := project.ReadWorkspace(root)
+	if workspaceError != nil {
+		test.Fatal(workspaceError)
+	}
+	buildContext, goFlags := goEnvironmentOf(test, root, workspace.Environment()).Target()
+	builds := []project.Build{project.HostBuild(buildContext, goFlags)}
+	results := filepath.Join(root, "results")
+	if passed := requireBuildsReadAsGoBuild(test, workspace, builds, []string{results}, false); !slices.Equal(passed,
+		[]string{results}) {
+		test.Errorf("the batch of %s passed %v, want it", results, passed)
+	}
+}
+
 // requireBuildsReadAsGoBuild fails unless every one of directories reads as go/build reads it under each of builds in
 // workspace, through one run's shared reads, the host's build reading every one first and the extra builds reading
-// them all at once after it, and returns the directories every build read so. At least one header is read through
-// the shared reads, or nothing was compared: that holds for any batch the verdict store hands, which is never empty,
-// since every package directory holds a Go file whose header go/build reads to match it.
+// them all at once after it, and returns the directories every build read so. When whole, the batch every covered
+// directory, at least one header is read through the shared reads, or nothing was compared. A smaller batch needn't
+// read one: a covered directory may hold no Go file, as bench/results, or only files no build's name rules admit,
+// as the toolchain's runtime/syscall/windows under darwin, linux and freebsd builds, and go/build matches a file by
+// its name before it reads the header. A batch of those alone still compares each build's read of them with
+// go/build's own (#1sj7d01).
 func requireBuildsReadAsGoBuild(
 	test *testing.T,
 	workspace project.Workspace,
 	builds []project.Build,
 	directories []string,
+	whole bool,
 ) []string {
 	test.Helper()
 	shared := NewSharedReads()
@@ -209,7 +241,7 @@ func requireBuildsReadAsGoBuild(
 			}
 		}
 	}
-	if shared.headers.Parsed() == 0 {
+	if whole && shared.headers.Parsed() == 0 {
 		test.Error("no header was read through the shared reads, so nothing was compared")
 	}
 	var passed []string
