@@ -273,6 +273,9 @@ type integrateJobRun struct {
 	mirrors    string
 	repository string
 	tree       string
+	// typeScriptStores are the object stores the job's TypeScript.git was handed to borrow, in order (reachMerge),
+	// each named in the gap when none of them holds the merge's pin (typeScriptPinGap).
+	typeScriptStores []string
 	// commits are what the candidate brings to main, and subject the landing's, both read by the preflight.
 	commits []branchCommit
 	subject string
@@ -886,6 +889,7 @@ func (job *integrateJobRun) reachMerge() int {
 		laid = filepath.Join(house, "TypeScript.git", "objects")
 	}
 	typeScriptObjects = append(typeScriptObjects, laid)
+	job.typeScriptStores = typeScriptObjects
 	if layError := layIntegrateJobMirrors(job.mirrors, []string{filepath.Join(job.history, "cohere.git", "objects"),
 		filepath.Join(house, "cohere.git", "objects")}, typeScriptObjects); layError != nil {
 		fmt.Fprintf(streams.Errors, "cohere-dev: laying the integrate job's mirrors in %s: %v\n", job.mirrors, layError)
@@ -1096,6 +1100,14 @@ func (job *integrateJobRun) lay() (string, int) {
 		return "", 1
 	}
 	job.typeScript = typeScript
+	// Checked before either road lays anything, the kept tree's or a fresh one, so a pin the runner didn't hand is said
+	// as its gap, never as git's refusal of a reference midway through a lay.
+	if pin != "" {
+		if gap := job.typeScriptPinGap(pin); gap != "" {
+			fmt.Fprintf(streams.Errors, "cohere-dev: %s\n", gap)
+			return "", 1
+		}
+	}
 	job.laid = true
 	times := &layTimes{}
 	restored, doubt := job.restoreKeptTree(times)
@@ -1153,6 +1165,28 @@ func (job *integrateJobRun) lay() (string, int) {
 			strings.Join(left, ", "))
 	}
 	return said, 0
+}
+
+// typeScriptPinGap is empty when the job's TypeScript.git reaches pin's commit through the stores it borrows
+// (reachMerge), git following each store's own alternates on, as a history that borrows the house's mirror is laid. Or
+// else it is the gap naming pin and each store with whether it exists: Loom's runner lays the pin in those stores at a
+// job's start (#qt2bbyx, road (ii)), so a pin held by none is the road's to fix and never a red of the merge.
+func (job *integrateJobRun) typeScriptPinGap(pin string) string {
+	_, lookError := gitOutput(filepath.Join(job.mirrors, "TypeScript.git"), "cat-file", "-e", pin+"^{commit}")
+	if lookError == nil {
+		return ""
+	}
+	stores := []string{}
+	for _, store := range job.typeScriptStores {
+		held := "missing"
+		if information, statError := os.Stat(store); statError == nil && information.IsDir() {
+			held = "present"
+		}
+		stores = append(stores, store+" ("+held+")")
+	}
+	return fmt.Sprintf("the merge's TypeScript pin %s is in none of the object stores the job's TypeScript.git "+
+		"borrows: %s (cat-file: %v). Loom's runner lays the pin there at the job's start (#qt2bbyx), so this is the "+
+		"road's to fix and never a red of this merge", pin, strings.Join(stores, ", "), lookError)
 }
 
 // laidTrees are the trees the lay checks out and stamps: the merge's, and its TypeScript beneath it when the merge
