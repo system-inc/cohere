@@ -73,20 +73,24 @@ func dependencyExportData(test *testing.T) []byte {
 	return written
 }
 
-// Two packages checked at once share no instance go/types has yet to expand, whether their dependency was checked
-// from source or restored from export data: each is expanded at its hand-off, before its done closes and its
-// importers start (#bd31yd3). Under -race each step fails within its rounds when a package is handed on
-// unexpanded; without -race it proves only that the fixture loads clean.
+// Two packages checked at once share no instance go/types has yet to expand, whether their dependencies were checked
+// from source, checked for their types alone as a run checks every package it doesn't lint, or restored from export
+// data: each is expanded at its hand-off, before its done closes and its importers start (#bd31yd3). A package
+// checked for its types alone records its instances all the same, since the walk starts from them (#36wzn2t). Under
+// -race each step fails within its rounds when a package is handed on unexpanded; without -race it proves only that
+// the fixture loads clean.
 func TestTwoImportersCheckedAtOnceShareNoInstanceLeftToExpand(test *testing.T) {
 	test.Parallel()
 	for _, step := range []struct {
-		name     string
-		restorer func(test *testing.T) Restorer
+		name      string
+		restorer  func(test *testing.T) Restorer
+		typesOnly bool
 	}{
-		{"dependency checked from source", func(*testing.T) Restorer { return nil }},
+		{"dependency checked from source", func(*testing.T) Restorer { return nil }, false},
+		{"dependency checked for its types alone", func(*testing.T) Restorer { return nil }, true},
 		{"dependency restored from export data", func(test *testing.T) Restorer {
 			return &dependencyRestorer{exportData: dependencyExportData(test)}
-		}},
+		}, false},
 	} {
 		test.Run(step.name, func(test *testing.T) {
 			test.Parallel()
@@ -95,7 +99,7 @@ func TestTwoImportersCheckedAtOnceShareNoInstanceLeftToExpand(test *testing.T) {
 			restorer := step.restorer(test)
 			for range 20 {
 				loaded, loadError := PackagesCached(directory, []string{"./a", "./b"}, []string{"GOWORK=off"}, nil,
-					Caching{Restorer: restorer})
+					Caching{Restorer: restorer, rootSyntaxOnly: step.typesOnly})
 				if loadError != nil {
 					test.Fatal(loadError)
 				}

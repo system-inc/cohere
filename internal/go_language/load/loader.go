@@ -630,7 +630,8 @@ func (loader *loader) check(current *node, syntax []*ast.File, parseErrors []err
 	loaded.Fset = loader.fileSet
 	loaded.TypesSizes = loader.sizes
 	if loader.typesOnly[loaded] && !current.withholds {
-		loaded.TypesInfo = &types.Info{}
+		// Instances alone, which the expansion walk starts from once the package is checked.
+		loaded.TypesInfo = &types.Info{Instances: map[*ast.Ident]types.Instance{}}
 	} else {
 		loaded.TypesInfo = NewTypesInfo()
 	}
@@ -677,8 +678,8 @@ func (loader *loader) check(current *node, syntax []*ast.File, parseErrors []err
 	loader.timing.TypeCheck(loader.timing.Measure(func() {
 		checkError = types.NewChecker(configuration, loader.fileSet, loaded.Types, loaded.TypesInfo).Files(syntax)
 		// Its importers are checked side by side once its done closes, and go/types races on an instance two of them
-		// expand and read at once, so every instance its declarations reach is expanded now (#bd31yd3).
-		type_expansion.ExpandReachable(loaded.Types)
+		// expand and read at once, so every instance its checker made is expanded now (#bd31yd3, #36wzn2t).
+		type_expansion.ExpandInstances(loaded.TypesInfo.Instances)
 	}))
 	if len(judged) > 0 {
 		reach := newCgoReach(loader.fileSet, loaded, current.listed)
