@@ -281,7 +281,8 @@ func main() {
 		"# pack-refs with: peeled fully-peeled sorted \n"+committedFixturePin+" refs/remotes/origin/main\n")
 
 	// Every question the launcher asks of git about the fixture, and what git printed. The pin's reader is asked
-	// in process, and `ls-tree` is what it asks git in a launched child.
+	// in process, and `ls-tree` is what it asks git in a launched child: first whether the commit holds a
+	// `.gitmodules` naming where its compiler is, which none here does, so it is read at TypeScript, then the gitlink.
 	replay := newGitReplay(test, map[string]string{superproject: "{superproject}", compiler: "{compiler}"})
 	// The archives are built from the files above, as each commit holds them, with the submodule an empty directory.
 	rulesTwoFiles := maps.Clone(superprojectFiles)
@@ -294,6 +295,7 @@ func main() {
 		replay.answer("{superproject}", archive, "archive", "--format=tar", commit)
 	}
 	for _, commit := range []string{committedFixtureFirst, committedFixtureRulesTwo, committedFixtureReadme} {
+		replay.answer("{superproject}", nil, "ls-tree", commit, "--", ".gitmodules")
 		replay.answer("{superproject}", []byte("160000 commit "+committedFixturePin+"\tTypeScript\n"),
 			"ls-tree", commit, "TypeScript")
 	}

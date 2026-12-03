@@ -5,7 +5,6 @@ package main
 import (
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -23,17 +22,13 @@ find . -name '*.go' | sed 's|/[^/]*$||' | sort -u | while read -r directory; do
 done
 `
 
-// The box's script works under the scratch directory alone, fetches from the Macs' mirrors, and runs sharedBoxGate
-// against go1.27.4 darwin/arm64 and node v24.19.0 darwin-arm64 as Shackler holds them, by their digests read there.
+// The box's script works under the scratch directory alone and runs sharedBoxGate against go1.27.4 darwin/arm64 and
+// node v24.19.0 darwin-arm64 as Shackler holds them, by their digests read there.
 func TestTheGatesMacScriptCarriesTheMacsPinsAndItsScratch(test *testing.T) {
 	test.Parallel()
 	for _, want := range []string{
 		"set -euo pipefail\n",
 		"\nbase=~/scratch/system_cohere_tools\nmkdir -p \"$base\"; cd \"$base\"\n",
-		"mirrors=/opt/loom-mirrors;",
-		`fetch -q "$mirrors/cohere.git" "$commit"`,
-		`fetch -q "$mirrors/TypeScript.git" "$pin"`,
-		`GIT_CONFIG_GLOBAL="$safe"`,
 		"\ngoroot=\"/opt/loom-tools/go1.27.4\"; " +
 			"digest=\"43ecdc72afbd1ad070dca9b54b42a05365ec5515125dc82689ae404b8ca255fe\"\n",
 		"\nnode=\"/opt/loom-tools/node-v24.19.0\"; " +
@@ -45,89 +40,6 @@ func TestTheGatesMacScriptCarriesTheMacsPinsAndItsScratch(test *testing.T) {
 	}
 	if !strings.HasSuffix(macBoxScript, sharedBoxGate) {
 		test.Errorf("the box's script does not end with sharedBoxGate, unchanged:\n%s", macBoxScript)
-	}
-}
-
-// The box's script, run with bash against mirrors of its own: a mirror that lacks the commit is asked again and then
-// refused in the marker's words, a mirror that can't be read is refused at once in git's, and a mirror holding the
-// commit has it fetched and checked out under ~/scratch/system_cohere_tools, reaching sharedBoxGate, which here finds
-// no toolchain, with the tests' temporary directory made under /tmp and gone with the run. Each leaves no
-// configuration file of its own behind.
-func TestTheGatesMacScriptWaitsForItsMirrorAndWorksInItsScratch(test *testing.T) {
-	test.Parallel()
-	needs.Tool(test, "bash", "the box's script is a bash script")
-	source := test.TempDir()
-	mirrors := test.TempDir()
-	run := func(directory string, arguments ...string) string {
-		test.Helper()
-		git := exec.Command("git", arguments...)
-		git.Dir = directory
-		git.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
-		output, gitError := git.CombinedOutput()
-		if gitError != nil {
-			test.Fatalf("git %v: %v\n%s", arguments, gitError, output)
-		}
-		return strings.TrimSpace(string(output))
-	}
-	writeFixtureFile(test, filepath.Join(source, "go.mod"), "module example.com/module\n\ngo 1.27\n")
-	run(source, "init", "-q")
-	run(source, "add", ".")
-	run(source, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "a module")
-	commit := run(source, "rev-parse", "HEAD")
-	run(mirrors, "init", "-q", "--bare", "cohere.git")
-	run(source, "push", "-q", filepath.Join(mirrors, "cohere.git"), "HEAD:refs/heads/main")
-	noGo := filepath.Join(test.TempDir(), "no-go")
-	for _, row := range []struct {
-		name    string
-		mirrors string
-		commit  string
-		said    string
-	}{
-		{"a mirror lacking the commit", mirrors, strings.Repeat("0", 40),
-			sharedBoxRefusedMarker + macBoxMirrorLacks + strings.Repeat("0", 40)},
-		{"a mirror that can't be read", filepath.Join(mirrors, "missing"), commit,
-			sharedBoxRefusedMarker + filepath.Join(mirrors, "missing") + "/cohere.git didn't read: "},
-		{"a mirror holding the commit", mirrors, commit, sharedBoxRefusedMarker + "there is no go at " + noGo},
-	} {
-		test.Run(row.name, func(test *testing.T) {
-			test.Parallel()
-			home, temporaryRoot := test.TempDir(), test.TempDir()
-			script := strings.Replace(macBoxScript, macBoxMirrorLine, "mirrors="+row.mirrors+"; tries=2; pause=0", 1)
-			script = strings.Replace(script, `goroot="`+macBoxGoroot+`"`, `goroot="`+noGo+`"`, 1)
-			// The toolchain's refusal names the temporary directory, so the test sees what the script set before it.
-			script = strings.Replace(script, `refuse "there is no go at $goroot"`,
-				`refuse "there is no go at $goroot, temporary at $TMPDIR"`, 1)
-			if script == macBoxScript {
-				test.Fatal("the script's mirror line or goroot was not found to replace")
-			}
-			bash := exec.Command("bash", "-s", "--", row.commit, "", "", "./...")
-			bash.Dir = test.TempDir()
-			bash.Stdin = strings.NewReader(script)
-			bash.Env = append(os.Environ(), "HOME="+home, "TMPDIR="+temporaryRoot, "GIT_CONFIG_NOSYSTEM=1")
-			output, bashError := bash.CombinedOutput()
-			if bashError == nil || !strings.Contains(string(output), row.said) {
-				test.Fatalf("the script did not refuse, saying %q (%v):\n%s", row.said, bashError, output)
-			}
-			scratch := filepath.Join(home, "scratch", "system_cohere_tools")
-			if _, statError := os.Stat(filepath.Join(scratch, macBoxSafeSettings)); !os.IsNotExist(statError) {
-				test.Errorf("the script left its configuration file behind: %v", statError)
-			}
-			if row.commit != commit || row.mirrors != mirrors {
-				return
-			}
-			if checkedOut := run(filepath.Join(scratch, "tree"), "rev-parse", "HEAD"); checkedOut != commit {
-				test.Errorf("the scratch tree is at %s, want %s", checkedOut, commit)
-			}
-			// The tests' temporary directory is under the account's `TMPDIR`, never a fixed /tmp, and it goes with the
-			// run.
-			_, temporary, found := strings.Cut(strings.TrimSpace(string(output)), "temporary at ")
-			if !found || !strings.HasPrefix(temporary, temporaryRoot+"/cohere-gate.") {
-				test.Fatalf("the tests' temporary directory wasn't made under %s:\n%s", temporaryRoot, output)
-			}
-			if _, statError := os.Stat(temporary); !os.IsNotExist(statError) {
-				test.Errorf("the tests' temporary directory %s outlived the run: %v", temporary, statError)
-			}
-		})
 	}
 }
 

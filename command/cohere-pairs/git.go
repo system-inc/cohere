@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // shortCommitLength is how many characters of a commit the command prints.
@@ -99,6 +101,21 @@ func gitlinkOf(repository string, commit string, path string) (string, error) {
 			listing)
 	}
 	return pinned, nil
+}
+
+// compilerGitlinkOf is where cohere's commit holds its compiler, read from that commit's own `.gitmodules`
+// (typescript_submodule.PathAt), and the commit it pins the compiler to there, so a cohere commit that moved the
+// compiler is read where it holds it.
+func compilerGitlinkOf(repository string, commit string) (string, string, error) {
+	path, pathAtError := typescript_submodule.PathAt(repository, commit)
+	if pathAtError != nil {
+		return "", "", pathAtError
+	}
+	pinned, gitlinkError := gitlinkOf(repository, commit, path)
+	if gitlinkError != nil {
+		return "", "", gitlinkError
+	}
+	return path, pinned, nil
 }
 
 // gitlinkPin is the commit an ls-tree line pins a submodule to, from the "160000 commit <sha>\t<path>" it prints for
