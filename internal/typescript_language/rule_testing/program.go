@@ -13,23 +13,36 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// defaultTsConfiguration is a minimal, self-contained project.
+// fixtureTsConfiguration is a minimal, self-contained project, detecting modules as moduleDetection
+// says.
 //
 // `types: []` is load-bearing: without it the program tries to resolve @types packages from disk
 // and a fixture picks up whatever happens to be installed near the test's temp directory, which
 // makes the same fixture pass or fail depending on the machine. lib ES2022 gives Promise and the
 // other built-ins a type-aware rule needs to reason about, without pulling in the DOM.
-const defaultTsConfiguration = `{
+func fixtureTsConfiguration(moduleDetection string) string {
+	return `{
 	"compilerOptions": {
 		"strict": true,
 		"target": "ES2022",
 		"lib": ["ES2022"],
-		"moduleDetection": "force",
+		"moduleDetection": "` + moduleDetection + `",
 		"types": []
 	},
 	"sourceExtensions": [".a"],
 	"include": ["**/*.ts", "**/*.tsx", "**/*.a"]
 }`
+}
+
+var (
+	// defaultTsConfiguration makes every file a module, which is what a file in a real project almost
+	// always is, so a fixture without an import or export still reads as one.
+	defaultTsConfiguration = fixtureTsConfiguration("force")
+
+	// scriptTsConfiguration is TypeScript's own detection, under which a file with no import or export
+	// is a script: its top-level names are global, and it is not strict unless it says so.
+	scriptTsConfiguration = fixtureTsConfiguration("auto")
+)
 
 // An Adamic `.a` fixture is TypeScript source under its own name (#6mhafvb), so the fixture program
 // lists ".a" in "sourceExtensions" and includes it, and a rule's fixture can show `.a` reports as `.ts`
@@ -133,7 +146,8 @@ func RunTypedVerbatimGiven[Options any](
 ) Result {
 	test.Helper()
 	files := map[string]string{fileName: sourceText}
-	return runTypedFiles(test, givenAt(subject, fileName, 0, fixedOptions(options)), files, fileName, nil, true)
+	bindAt := givenAt(subject, fileName, 0, fixedOptions(options))
+	return runTypedFiles(test, bindAt, files, fileName, nil, fixtureForm{verbatim: true})
 }
 
 // RunTypedFiles runs a rule against one file of a multi-file program.
@@ -208,7 +222,7 @@ func RunTypedFilesWithSetupGiven[Options any](
 ) Result {
 	test.Helper()
 	bindAt := givenAt(subject, subjectFileName, len(files)-1, fixedOptions(options))
-	return runTypedFiles(test, bindAt, files, subjectFileName, setup, false)
+	return runTypedFiles(test, bindAt, files, subjectFileName, setup, fixtureForm{})
 }
 
 // RunTypedFilesWithOptionsFor is RunTypedFilesWithSetup for a rule whose options name the fixture's
@@ -247,7 +261,7 @@ func RunTypedFilesGivenFor[Options any](
 	bindAt := givenAt(subject, subjectFileName, len(files)-1, optionsFor)
 	return runTypedFiles(test, bindAt, files, subjectFileName, func(string) {
 		// It writes nothing: a setup at all is what builds the fixture uncached, keeping its own tsconfig.
-	}, false)
+	}, fixtureForm{})
 }
 
 // fixedOptions is options that do not depend on where the fixture was written.
@@ -281,7 +295,7 @@ func RunTypedFilesGiven[Options any](
 ) Result {
 	test.Helper()
 	bindAt := givenAt(subject, subjectFileName, len(files)-1, fixedOptions(options))
-	return runTypedFiles(test, bindAt, files, subjectFileName, nil, false)
+	return runTypedFiles(test, bindAt, files, subjectFileName, nil, fixtureForm{})
 }
 
 // RunTypedBound is RunTyped for a rule already bound to its options, as the registry holds it (an Entry's
@@ -290,7 +304,7 @@ func RunTypedFilesGiven[Options any](
 func RunTypedBound(test *testing.T, subject rule.Bound, fileName string, sourceText string) Result {
 	test.Helper()
 	bindAt := func(string) (rule.Bound, *capturedRun) { return subject, nil }
-	return runTypedFiles(test, bindAt, map[string]string{fileName: sourceText}, fileName, nil, false)
+	return runTypedFiles(test, bindAt, map[string]string{fileName: sourceText}, fileName, nil, fixtureForm{})
 }
 
 // RunTypedVerbatimBound is RunTypedBound writing the source exactly as given, with no trim, for an upstream
@@ -298,7 +312,14 @@ func RunTypedBound(test *testing.T, subject rule.Bound, fileName string, sourceT
 func RunTypedVerbatimBound(test *testing.T, subject rule.Bound, fileName string, sourceText string) Result {
 	test.Helper()
 	bindAt := func(string) (rule.Bound, *capturedRun) { return subject, nil }
-	return runTypedFiles(test, bindAt, map[string]string{fileName: sourceText}, fileName, nil, true)
+	return runTypedFiles(
+		test,
+		bindAt,
+		map[string]string{fileName: sourceText},
+		fileName,
+		nil,
+		fixtureForm{verbatim: true},
+	)
 }
 
 // RunTypedVerbatimFilesBound is RunTypedVerbatimBound for a fixture of several files, each written exactly as
@@ -312,7 +333,44 @@ func RunTypedVerbatimFilesBound(
 ) Result {
 	test.Helper()
 	bindAt := func(string) (rule.Bound, *capturedRun) { return subject, nil }
-	return runTypedFiles(test, bindAt, files, subjectFileName, nil, true)
+	return runTypedFiles(test, bindAt, files, subjectFileName, nil, fixtureForm{verbatim: true})
+}
+
+// RunTypedScript is RunTyped for a file TypeScript reads as a script, not a module.
+//
+// Every other form makes each file a module, as a file in a real project almost always is. A script
+// is a different program: its top-level names are global, so a `var` at the top declares a global, and
+// it is not strict unless it says so. A rule whose verdict turns on either, `no-implicit-globals` or
+// `strict`, can only be proven on a script through here. The file is a script because TypeScript says
+// so, detecting modules by their imports and exports, and one it reads as a module fails the test,
+// since its run would prove the module case under the script's name.
+//
+// The rule runs unconfigured, as a config writing its bare severity runs it.
+func RunTypedScript[Options any](
+	test *testing.T,
+	subject rule.Rule[Options],
+	fileName string,
+	sourceText string,
+) Result {
+	test.Helper()
+	bindAt := givenAt(subject, fileName, 0, fixedOptions(rule.Given[Options]{}))
+	return runTypedFiles(
+		test,
+		bindAt,
+		map[string]string{fileName: sourceText},
+		fileName,
+		nil,
+		fixtureForm{script: true},
+	)
+}
+
+// RunTypedVerbatimScriptBound is RunTypedVerbatimBound for a file TypeScript reads as a script (see
+// RunTypedScript), for an upstream corpus's rows its authority ran as scripts.
+func RunTypedVerbatimScriptBound(test *testing.T, subject rule.Bound, fileName string, sourceText string) Result {
+	test.Helper()
+	bindAt := func(string) (rule.Bound, *capturedRun) { return subject, nil }
+	files := map[string]string{fileName: sourceText}
+	return runTypedFiles(test, bindAt, files, fileName, nil, fixtureForm{verbatim: true, script: true})
 }
 
 // givenAt binds subject to the options optionsFor gives for the fixture's directory, and starts the docs
@@ -338,7 +396,7 @@ func runTypedFiles(
 	files map[string]string,
 	subjectFileName string,
 	setup func(directory string),
-	verbatim bool,
+	form fixtureForm,
 ) Result {
 	test.Helper()
 
@@ -378,7 +436,7 @@ func runTypedFiles(
 		// a program built under that option.
 		configurationPath := filepath.Join(directory, "tsconfig.json")
 		if _, statError := os.Stat(configurationPath); os.IsNotExist(statError) {
-			if writeError := os.WriteFile(configurationPath, []byte(defaultTsConfiguration), 0o644); writeError != nil {
+			if writeError := os.WriteFile(configurationPath, []byte(form.tsConfiguration()), 0o644); writeError != nil {
 				test.Fatalf("writing the tsconfig: %v", writeError)
 			}
 		}
@@ -396,7 +454,7 @@ func runTypedFiles(
 		}
 		graph = built
 	} else {
-		built, cachedDirectory, buildCachedProgramError := buildCachedProgram(files, subjectFileName, verbatim)
+		built, cachedDirectory, buildCachedProgramError := buildCachedProgram(files, subjectFileName, form)
 		if buildCachedProgramError != nil {
 			test.Fatalf("%v", buildCachedProgramError)
 		}
@@ -414,6 +472,9 @@ func runTypedFiles(
 	var sourceFile = findSourceFile(projectFiles, subjectPath)
 	if sourceFile == nil {
 		test.Fatalf("the subject file %s is not in the built program", subjectFileName)
+	}
+	if form.script && ast.IsExternalModule(sourceFile) {
+		test.Fatalf("TypeScript reads %s as a module, so it cannot run as a script", subjectFileName)
 	}
 
 	fileChecker, release := graph.CheckerForFile(context.Background(), sourceFile)

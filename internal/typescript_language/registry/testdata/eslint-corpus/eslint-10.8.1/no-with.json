@@ -1,4 +1,4 @@
 [
-{"code":"foo.bar()","eslint":[]},
-{"code":"with(foo) { bar() }","eslint":[["unexpectedWith",0,4]]}
+{"code":"foo.bar()","sourceType":"script","eslint":[]},
+{"code":"with(foo) { bar() }","sourceType":"script","eslint":[["unexpectedWith",0,4]]}
 ]
