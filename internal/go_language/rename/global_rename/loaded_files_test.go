@@ -374,13 +374,18 @@ func main() {
 `,
 }
 
+// runShow is what the fixture's show command prints on stdout, the program's own output. Its stderr is go's as well,
+// and a go command may print there what has nothing to do with the program, as a cache program's count line, so it
+// is kept for a failure's message alone (#mebtakg).
 func runShow(test *testing.T, fixture fixture) string {
 	test.Helper()
 	command := exec.Command("go", "run", "./cmd/show")
 	command.Dir = build_inputs.OutsideModule(test, fixture.root)
-	output, runError := command.CombinedOutput()
+	var standardError bytes.Buffer
+	command.Stderr = &standardError
+	output, runError := command.Output()
 	if runError != nil {
-		test.Fatalf("go run: %v\n%s", runError, output)
+		test.Fatalf("go run: %v\n%s%s", runError, output, standardError.Bytes())
 	}
 	return string(output)
 }
