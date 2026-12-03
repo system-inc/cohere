@@ -135,8 +135,9 @@ func TestAReExportIsJudgedWhereItsObjectIsDeclared(test *testing.T) {
 // WordCased is the one split the rule suggests and cohere's initialisms codemod writes, so each case is a name the
 // rule judges and the name both spell it. A run's last capital opens the word after it, a short word included (UrlTo,
 // IdOf); a short word's capital and s after a listed initialism are that word, not a plural (JsonIs), and a plural
-// wins where both readings fit (Apis, Uis, Piis); listed initialisms that spell a run whole split it (HttpApiKey),
-// and a run they don't spell whole stays one word (QzxapiKey, Md5, XmlhttpxKey).
+// wins where both readings fit (Apis, Uis, Piis) and where the run before the short word is no listed initialism
+// either, since an unknown run is safer read whole (Qzxis); listed initialisms that spell a run whole split it
+// (HttpApiKey), and a run they don't spell whole stays one word (QzxapiKey, Md5, XmlhttpxKey).
 func TestWordCased(test *testing.T) {
 	test.Parallel()
 	cases := map[string]string{
@@ -160,6 +161,7 @@ func TestWordCased(test *testing.T) {
 		"serverAPIs":                "serverApis",
 		"userUIs":                   "userUis",
 		"userPIIs":                  "userPiis",
+		"QZXIs":                     "Qzxis",
 		"JSONs":                     "Jsons",
 		"HTTPAPIKey":                "HttpApiKey",
 		"parseHTTPAPI":              "parseHttpApi",
