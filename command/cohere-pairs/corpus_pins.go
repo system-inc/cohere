@@ -1,5 +1,7 @@
 package main
 
+import "slices"
+
 // The corpora's pins. A pair measured here reads beside every pair measured on the same pins: a new pin moves every
 // number at once and starts a new series, which is a decision of its own, made here and said in the commit that makes
 // it. Each nested pin, a submodule's commit, is read from the tree that pins it (gitlinkOf), never written down, so it
@@ -28,6 +30,17 @@ const (
 // corpusOrder is the order the corpora are measured in: the smallest first, so a pair that is going to fail on
 // something every corpus shares fails in the first minutes.
 var corpusOrder = []string{corpusRoot, corpusReference, corpusLoom, corpusAdamic}
+
+// measuredCorpora is corpusOrder without the corpora --skip names, in the same order: every corpus when it names none.
+func measuredCorpora(skipped []string) []string {
+	measured := []string{}
+	for _, name := range corpusOrder {
+		if !slices.Contains(skipped, name) {
+			measured = append(measured, name)
+		}
+	}
+	return measured
+}
 
 // The clones under --corpora the pins are read from.
 const (

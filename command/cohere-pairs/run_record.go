@@ -10,6 +10,9 @@ type runRecord struct {
 	BinarySha256 string `json:"binarySha256"`
 	Round        int    `json:"round"`
 	Mode         string `json:"mode"`
+	// SkippedCorpora are the corpora the pair left out by --skip, the same on every record of a pair, so a record read
+	// alone says it came from a narrower pair, and the table, read from the records, says it too.
+	SkippedCorpora []string `json:"skippedCorpora,omitempty"`
 
 	// ExitCode is the Go child's, -1 when it never started or was ended by a signal. Stopped is whether this command
 	// ended it at runDeadline, StartError why it never started, and OutputError why its stdout could not be read.

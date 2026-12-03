@@ -44,13 +44,15 @@ func measure(checked preflight, base builtBinary, branch builtBinary, rounds int
 	binaries := map[string]builtBinary{sideBase: base, sideBranch: branch}
 	commits := map[string]string{}
 	layers := map[string][]corpusLayer{}
+	names := []string{}
 	for _, plannedCorpus := range checked.corpora {
 		commits[plannedCorpus.name] = plannedCorpus.commit
 		layers[plannedCorpus.name] = plannedCorpus.layers
+		names = append(names, plannedCorpus.name)
 	}
 	trashed := 0
 	records := []runRecord{}
-	for _, planned := range schedule(corpusOrder, rounds) {
+	for _, planned := range schedule(names, rounds) {
 		corpusRoot := corpusDirectory(checked.output, planned.corpus)
 		systemCache := sideSystemCache(checked.output, planned.side)
 		if planned.mode == modeCache {
@@ -72,6 +74,7 @@ func measure(checked preflight, base builtBinary, branch builtBinary, rounds int
 		record := runGoChild(binaries[planned.side], corpusRoot, planned, rawDirectory, checked.goEnvironment,
 			systemCache)
 		record.CorpusCommit = commits[planned.corpus]
+		record.SkippedCorpora = checked.skipped
 		changed, restoreError := restoreChangedFiles(corpusRoot, layers[planned.corpus])
 		record.ChangedFiles = changed
 		records = append(records, record)
