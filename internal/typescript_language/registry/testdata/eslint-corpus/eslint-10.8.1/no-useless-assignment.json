@@ -17,7 +17,7 @@
 {"code":"let foo = 'used';\n        export { foo };\n        console.log(foo);\n        foo = 'unused like but exported';","eslint":[]},
 {"code":"function foo () {};\n        export { foo };\n        console.log(foo);\n        foo = 'unused like but exported';","eslint":[]},
 {"code":"class foo {};\n        export { foo };\n        console.log(foo);\n        foo = 'unused like but exported';","eslint":[]},
-{"code":"/* exported foo */\n            let foo = 'used';\n            console.log(foo);\n            foo = 'unused like but exported with directive';","eslint":[["unnecessaryAssignment",91,94]]},
+{"code":"/* exported foo */\n            let foo = 'used';\n            console.log(foo);\n            foo = 'unused like but exported with directive';","sourceType":"script","eslint":[]},
 {"code":"/*eslint test/use-a:1*/\n        let a = 'used';\n        console.log(a);\n        a = 'unused like but marked by markVariableAsUsed()';\n        ","eslint":[["unnecessaryAssignment",80,81]]},
 {"code":"v = 'used';\n        console.log(v);\n        v = 'unused'","eslint":[]},
 {"code":"let v = 'used variable';","eslint":[]},

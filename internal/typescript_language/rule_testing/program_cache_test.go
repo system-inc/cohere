@@ -25,7 +25,7 @@ func withProgramCacheCapacity(test *testing.T, capacity int) {
 func cachedFixture(test *testing.T, index int) string {
 	test.Helper()
 	files := map[string]string{"bound.ts": fmt.Sprintf("export const planted%d = %d;\n", index, index)}
-	_, directory, buildCachedProgramError := buildCachedProgram(files, "bound.ts", false)
+	_, directory, buildCachedProgramError := buildCachedProgram(files, "bound.ts", fixtureForm{})
 	if buildCachedProgramError != nil {
 		test.Fatalf("building planted fixture %d: %v", index, buildCachedProgramError)
 	}
@@ -91,13 +91,13 @@ func TestAFixtureHasOneRootWhateverWasBuiltBeforeIt(test *testing.T) {
 	withProgramCacheCapacity(test, 1)
 
 	files := map[string]string{"bound.ts": "export const planted100 = 100;\n"}
-	firstGraph, first, buildCachedProgramError := buildCachedProgram(files, "bound.ts", false)
+	firstGraph, first, buildCachedProgramError := buildCachedProgram(files, "bound.ts", fixtureForm{})
 	if buildCachedProgramError != nil {
 		test.Fatal(buildCachedProgramError)
 	}
 	cachedFixture(test, 101)
 	builds := programCacheBuilds
-	secondGraph, second, buildCachedProgramError := buildCachedProgram(files, "bound.ts", false)
+	secondGraph, second, buildCachedProgramError := buildCachedProgram(files, "bound.ts", fixtureForm{})
 	if buildCachedProgramError != nil {
 		test.Fatal(buildCachedProgramError)
 	}
@@ -106,7 +106,9 @@ func TestAFixtureHasOneRootWhateverWasBuiltBeforeIt(test *testing.T) {
 	if programCacheBuilds != builds+1 || secondGraph == firstGraph {
 		test.Fatal("the fixture was not evicted and built again, so this proves nothing about its root")
 	}
-	if want := memoryFixtureRoot + "/" + programCacheKey(files, "bound.ts", false); first != want || second != want {
+	if want := memoryFixtureRoot +
+		"/" +
+		programCacheKey(files, "bound.ts", fixtureForm{}); first != want || second != want {
 		test.Fatalf(
 			"a fixture's root is not its key alone: first build %s, after another fixture %s, want %s",
 			first,

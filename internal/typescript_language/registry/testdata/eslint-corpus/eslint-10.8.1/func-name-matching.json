@@ -141,7 +141,7 @@
 {"code":"class C { #x; foo() { a.b.#x = function x() {}; } }","options":["never"],"eslint":[]},
 {"code":"class C { #x; foo() { a.b.#x = function y() {}; } }","options":["always"],"eslint":[]},
 {"code":"class C { #x; foo() { a.b.#x = function y() {}; } }","options":["never"],"eslint":[]},
-{"code":"var obj = { '\\u1885': function foo() {} };","eslint":[["matchProperty",12,39]]},
+{"code":"var obj = { '\\u1885': function foo() {} };","sourceType":"script","eslint":[["matchProperty",12,39]]},
 {"code":"let foo = function bar() {};","options":["always"],"eslint":[["matchVariable",4,27]]},
 {"code":"let foo = function bar() {};","eslint":[["matchVariable",4,27]]},
 {"code":"foo = function bar() {};","eslint":[["matchVariable",0,23]]},

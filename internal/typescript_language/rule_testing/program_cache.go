@@ -93,7 +93,7 @@ var (
 // The file names are sorted so a caller's map iteration order cannot split one program into two
 // cache entries, and each field is length-prefixed so that no combination of names and contents can
 // be spelled two ways and collide.
-func programCacheKey(files map[string]string, subjectFileName string, verbatim bool) string {
+func programCacheKey(files map[string]string, subjectFileName string, form fixtureForm) string {
 	names := make([]string, 0, len(files))
 	for name := range files {
 		names = append(names, name)
@@ -102,7 +102,8 @@ func programCacheKey(files map[string]string, subjectFileName string, verbatim b
 
 	hash := sha256.New()
 	fmt.Fprintf(hash, "subject:%d:%s\n", len(subjectFileName), subjectFileName)
-	fmt.Fprintf(hash, "verbatim:%t\n", verbatim)
+	fmt.Fprintf(hash, "verbatim:%t\n", form.verbatim)
+	fmt.Fprintf(hash, "script:%t\n", form.script)
 	for _, name := range names {
 		fmt.Fprintf(hash, "file:%d:%s:%d:%s\n", len(name), name, len(files[name]), files[name])
 	}
@@ -126,9 +127,9 @@ func programCacheKey(files map[string]string, subjectFileName string, verbatim b
 func buildCachedProgram(
 	files map[string]string,
 	subjectFileName string,
-	verbatim bool,
+	form fixtureForm,
 ) (*program.Graph, string, error) {
-	key := programCacheKey(files, subjectFileName, verbatim)
+	key := programCacheKey(files, subjectFileName, form)
 
 	programCacheMutex.Lock()
 	entry, found := programCache[key]
@@ -150,7 +151,7 @@ func buildCachedProgram(
 			entry.directory,
 			files,
 			subjectFileName,
-			verbatim,
+			form,
 		)
 	})
 
@@ -188,21 +189,21 @@ func buildProgramInto(
 	directoryName string,
 	files map[string]string,
 	subjectFileName string,
-	verbatim bool,
+	form fixtureForm,
 ) (*program.Graph, string, error) {
 	directory := memoryFixtureRoot + "/" + directoryName
 	contents := make(map[string]string, len(files)+1)
 	for name, text := range files {
-		if !verbatim {
+		if !form.verbatim {
 			text = FixtureText(text)
 		}
 		contents[directory+"/"+filepath.ToSlash(name)] = text
 	}
 	// A fixture that brings its own tsconfig.json is built under it, as an upstream corpus run in the
-	// authority's own fixture project is (#1mcvp3r); every other fixture gets the default.
+	// authority's own fixture project is (#1mcvp3r); every other fixture gets its form's.
 	configurationPath := directory + "/tsconfig.json"
 	if _, isGiven := contents[configurationPath]; !isGiven {
-		contents[configurationPath] = defaultTsConfiguration
+		contents[configurationPath] = form.tsConfiguration()
 	}
 
 	graph, buildError := program.Build(program.Options{
