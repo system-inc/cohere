@@ -8,13 +8,15 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/settings"
 )
 
 // TrackedGoFile is the census's second witness (#td4wp62): the first Go file, by module and then by path, that the
 // index of a module's repository tracks where go would see it, read from each index in process (gitignore.TrackedPaths)
 // and never through the census's walk, so a census that wrongly counted nothing is not trusted alone. "" is indexes
-// that track no such file. A tracked file is never ignored, so every one go would see is a file of ours the census
-// counts.
+// that track no such file. A tracked file is never ignored by git, so every one go would see is a file of ours the
+// census counts, but for one the settings file's ignorePatterns leave out, which ignores matches as the census asks it
+// (#en9z6vh): the project declared it not its own.
 //
 // It judges each tracked path by the rules the census's walk judges a directory by (roleOf) and a file by (goSees),
 // from the path's own words and what the disk holds below the module, never from what the walk found: a `.go` file
@@ -25,7 +27,7 @@ import (
 // sees, so it is left out too.
 //
 // An error is a module whose index cannot be read, one in no repository among them: then there is no second witness.
-func TrackedGoFile(workspace Workspace) (string, error) {
+func TrackedGoFile(workspace Workspace, ignores settings.IgnoreScope) (string, error) {
 	// Each repository's tracked paths, by its root, read once however many modules it holds.
 	trackedByRepository := map[string][]string{}
 	for _, module := range workspace.Modules {
@@ -65,8 +67,12 @@ func TrackedGoFile(workspace Workspace) (string, error) {
 		}
 		for _, trackedPath := range tracked {
 			moduleRelative, inModule := strings.CutPrefix(trackedPath, modulePrefix)
-			if inModule && goSeesTracked(walked, moduleRelative, directives) {
-				return filepath.Join(moduleDirectory, filepath.FromSlash(moduleRelative)), nil
+			if !inModule || !goSeesTracked(walked, moduleRelative, directives) {
+				continue
+			}
+			file := filepath.Join(moduleDirectory, filepath.FromSlash(moduleRelative))
+			if _, ignored := ignores.Matching(file, false); !ignored {
+				return file, nil
 			}
 		}
 	}

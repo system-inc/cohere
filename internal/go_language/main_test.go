@@ -442,6 +442,13 @@ var endToEndCases = []endToEndCase{
 		name: "ignore-patterns-no-fix", fixture: "ignore-patterns", extra: []string{"--no-fix"}, exitCode: 0,
 		verify: ignoredUnwritten,
 	},
+	// One package holding a kept file and one an entry leaves out, unformatted: the left-out file stays in its
+	// package's type check, so its sibling's call into it type-checks and the sibling is linted, and nothing formats
+	// or reports it (#en9z6vh).
+	{
+		name: "ignore-patterns-package", exitCode: 0,
+		verify: unchanged("mixed/vendored.go", "ignore-patterns-package"),
+	},
 	{name: "type-error", exitCode: 1},
 	// The first load runs beside gofmt's check under `--no-fix` (loadsBesideFix), and the stream reads as it did when
 	// the load came after: gofmt's finding and the fix record first, then the type error, and lint not reached.

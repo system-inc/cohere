@@ -1,0 +1,10 @@
+{
+	"ignorePatterns": [
+		{
+			"pattern": "mixed/vendored.go",
+			"reason": "One vendored file beside a kept one in a single package, kept byte for byte.",
+			"kind": "thirdParty"
+		}
+	],
+	"rules": {}
+}

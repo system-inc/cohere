@@ -84,8 +84,9 @@ type Exclusion struct {
 	File   string
 	Reason string
 
-	// Source is the rule that decided, as `path:line` with the path relative to the workspace's root, such as
-	// `.gitignore:1`, so a reader can find the line that left the file out.
+	// Source is the rule that decided, so a reader can find what left the file out: for git, `path:line` with the
+	// path relative to the workspace's root, such as `.gitignore:1`; for ignorePatterns, the settings file that wrote
+	// the entry, a base it extends included, then the pattern quoted, such as `Cohere.jsonc "vendored/**"`.
 	Source string
 }
 
@@ -207,7 +208,7 @@ func TakeCensus(workspace Workspace, ignores settings.IgnoreScope) (Census, erro
 			}
 			if entry, ignored := ignores.Matching(visited, false); ignored {
 				census.Excluded = append(census.Excluded, Exclusion{File: visited, Reason: IgnoredReason(entry.Kind),
-					Source: ignoreSource(workspace.Root, ignores.File, entry.Pattern)})
+					Source: ignoreSource(workspace.Root, cmp.Or(entry.File, ignores.File), entry.Pattern)})
 				return nil
 			}
 			census.Ours = append(census.Ours, visited)
@@ -225,13 +226,14 @@ func TakeCensus(workspace Workspace, ignores settings.IgnoreScope) (Census, erro
 	return census, nil
 }
 
-// ignoreSource is the entry that left a file out, as an Exclusion's Source names it: the settings file relative to
-// root where it lies below root, and absolute where it lies above, the governing file of a module nested in a larger
-// project, then the pattern quoted, as `Cohere.jsonc "vendored/**"`.
+// ignoreSource is the entry that left a file out, as an Exclusion's Source names it: the settings file that wrote it,
+// relative to root where it lies below root, absolute where it lies above, the governing file of a module nested in a
+// larger project or a base it extends, and by its name where it is a set cohere carries, then the pattern quoted, as
+// `Cohere.jsonc "vendored/**"`.
 func ignoreSource(root string, settingsFile string, pattern string) string {
 	shown := settingsFile
-	if relative, relativeError := filepath.Rel(root, settingsFile); relativeError == nil &&
-		!strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+	if relative, relativeError := filepath.Rel(root, settingsFile); !settings.IsSet(settingsFile) &&
+		relativeError == nil && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 		shown = filepath.ToSlash(relative)
 	}
 	return fmt.Sprintf("%s %q", shown, pattern)

@@ -575,7 +575,7 @@ func (pipeline *pipeline) nothingToList() bool {
 	if len(pipeline.described.census.Ours) > 0 {
 		return false
 	}
-	tracked, witnessError := project.TrackedGoFile(pipeline.described.workspace)
+	tracked, witnessError := project.TrackedGoFile(pipeline.described.workspace, pipeline.described.ignores)
 	if witnessError != nil {
 		return false
 	}
