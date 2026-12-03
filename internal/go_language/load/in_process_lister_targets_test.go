@@ -150,9 +150,23 @@ func coheresBuildsAt(test *testing.T, root string) coheresRead {
 		test.Fatal(environmentError)
 	}
 	buildContext, goFlags := goEnvironment.Target()
-	// The targets cohere's go block adds, as cohere-go reads them (settings.parseTargets), matched to their ports. Read
-	// through the reader every settings file shares, since the file is JSON with comments and trailing commas.
-	contents, readError := settings_file.Read(filepath.Join(workspace.Root, "Cohere.jsonc"))
+	builds, unbuilt, buildsError := project.BuildsFor(census, project.HostBuild(buildContext, goFlags), ports,
+		settingsTargets(test, workspace.Root, ports), os.ReadFile)
+	if buildsError != nil {
+		test.Fatal(buildsError)
+	}
+	if len(builds) < 2 {
+		test.Fatalf("cohere's census needs %d builds, so no extra build's listing is compared", len(builds))
+	}
+	return coheresRead{workspace: workspace, census: census, builds: builds, unbuilt: unbuilt}
+}
+
+// settingsTargets are the targets the go block of root's Cohere.jsonc adds, as cohere-go reads them
+// (settings.parseTargets), matched to their ports. Read through the reader every settings file shares, since the file
+// is JSON with comments and trailing commas.
+func settingsTargets(test *testing.T, root string, ports []project.Port) []project.Port {
+	test.Helper()
+	contents, readError := settings_file.Read(filepath.Join(root, "Cohere.jsonc"))
 	if readError != nil {
 		test.Fatal(readError)
 	}
@@ -164,23 +178,15 @@ func coheresBuildsAt(test *testing.T, root string) coheresRead {
 	if decodeError := json.Unmarshal(contents, &settingsFile); decodeError != nil {
 		test.Fatal(decodeError)
 	}
-	var extraTargets []project.Port
+	var targets []project.Port
 	for _, target := range settingsFile.Go.Targets {
 		for _, port := range ports {
 			if port.OperatingSystem+"/"+port.Architecture == target {
-				extraTargets = append(extraTargets, port)
+				targets = append(targets, port)
 			}
 		}
 	}
-	builds, unbuilt, buildsError := project.BuildsFor(census, project.HostBuild(buildContext, goFlags), ports,
-		extraTargets, os.ReadFile)
-	if buildsError != nil {
-		test.Fatal(buildsError)
-	}
-	if len(builds) < 2 {
-		test.Fatalf("cohere's census needs %d builds, so no extra build's listing is compared", len(builds))
-	}
-	return coheresRead{workspace: workspace, census: census, builds: builds, unbuilt: unbuilt}
+	return targets
 }
 
 // requireDoubted fails unless the in-process lister doubts listing directory's ./... under environment, for a reason

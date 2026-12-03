@@ -100,7 +100,8 @@ func TestTheHeaderDifferentialsContextHoldsWhatItsVerdictTurnsOn(test *testing.T
 	context := headerDifferentialContext(test, root)
 	read := coheresBuildsAt(test, root)
 	if len(read.builds) < 2 {
-		test.Fatalf("the fixture reads builds %v, want the host's and linux/amd64", read.builds)
+		test.Fatalf("the fixture reads builds %v, want the host's and at least one of its targets' (linux/amd64, "+
+			"windows/amd64)", read.builds)
 	}
 	host := goEnvironmentOf(test, root, slices.Concat(read.workspace.Environment(), noGoEnvironmentFile))
 	want := []string{"go command " + host.value("GOVERSION"), "built with " + runtime.Version(),
