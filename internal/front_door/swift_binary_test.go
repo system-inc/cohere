@@ -85,6 +85,36 @@ func TestRunContractBinaryEndings(test *testing.T) {
 		}
 	})
 
+	// A Swift inputs record names every path its run read, one line however many: on a tree of 541,839 files it
+	// passed the 64 MB a scanner held, and the run failed as "cohere-swift is broken" (#mgz2zmk). A record of 70 MB,
+	// past that limit, reads whole and the run is clean.
+	// Not parallel: it drives a check run through contractRun, whose record acceptors set testInvocation's
+	// summary
+	test.Run("a record past 64 MB reads whole", func(test *testing.T) {
+		clean, readError := os.ReadFile(filepath.Join(fixtures, "Clean.jsonl"))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		lines := strings.SplitAfter(strings.TrimSuffix(string(clean), "\n"), "\n")
+		var inputs strings.Builder
+		inputs.WriteString(`{"kind":"inputs","files":["/project/Package.swift"`)
+		padding := strings.Repeat("a", 100)
+		for index := 0; inputs.Len() <= 70<<20; index++ {
+			inputs.WriteString(`,"/project/Sources/` + padding + strconv.Itoa(index) + `.swift"`)
+		}
+		inputs.WriteString(`],"directories":[],"absent":[]}` + "\n")
+		stream := filepath.Join(test.TempDir(), "long.jsonl")
+		contents := strings.Join(lines[:len(lines)-1], "") + inputs.String() + lines[len(lines)-1] + "\n"
+		if writeError := os.WriteFile(stream, []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		out, _, exitCode, runFakeSwiftBinaryError := runFakeSwiftBinary(test, "cat '"+stream+"'", contractModeCheck)
+		if runFakeSwiftBinaryError != nil || exitCode != 0 {
+			test.Fatalf("a stream with a %d-byte inputs record exited %d, err %v\n%s", inputs.Len(), exitCode,
+				runFakeSwiftBinaryError, out)
+		}
+	})
+
 	// Not parallel: it drives a check run through contractRun, whose record acceptors set testInvocation's
 	// summary
 	test.Run("exit 2 passes stderr through and says nothing was checked", func(test *testing.T) {
