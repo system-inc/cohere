@@ -61,8 +61,10 @@ func readChangedLines(repository string, commit string) (changedLines, error) {
 	return changed, nil
 }
 
-// whose is the change a red's line at line of file is, by changed: `this change` when the merge changed it, `from
-// main` when it didn't, and empty when there is no merge to judge it by or no place to judge.
+// whose is the change a red's line at line of file is, by changed: `this change` when the merge changed it,
+// `unchanged` when it didn't, and empty when there is no merge to judge it by or no place to judge. A line the merge
+// didn't change is said as that, never as main's: a change can cause a finding on a line it left alone, a changed
+// signature flagging an untouched caller.
 func (changed changedLines) whose(file string, line int) string {
 	switch {
 	case changed == nil || file == "" || line < 1:
@@ -70,14 +72,17 @@ func (changed changedLines) whose(file string, line int) string {
 	case changed[file][line]:
 		return "this change"
 	}
-	return "from main"
+	return "unchanged"
 }
 
-// lineEnd is what one of firstFailure's lines at line of file ends with, ` (this change)` or ` (from main)`, empty
-// when whose is.
+// lineEnd is what one of firstFailure's lines at line of file ends with, ` (this change)` or ` (a line this pull
+// request didn't change)`, empty when whose is.
 func (changed changedLines) lineEnd(file string, line int) string {
-	if said := changed.whose(file, line); said != "" {
-		return " (" + said + ")"
+	switch changed.whose(file, line) {
+	case "this change":
+		return " (this change)"
+	case "unchanged":
+		return " (a line this pull request didn't change)"
 	}
 	return ""
 }
@@ -88,8 +93,8 @@ func (changed changedLines) messageEnd(file string, line int) string {
 	switch changed.whose(file, line) {
 	case "this change":
 		return ", on a line this pull request changed"
-	case "from main":
-		return ", on a line from main"
+	case "unchanged":
+		return ", on a line this pull request didn't change"
 	}
 	return ""
 }

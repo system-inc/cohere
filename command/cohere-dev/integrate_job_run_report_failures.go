@@ -567,7 +567,7 @@ func reportFailureNamesTest(test string) bool {
 }
 
 // mergeChangedLines are the lines the job's merge changes (readChangedLines), so a red's line says whether this pull
-// request changed it or it came from main: Kirk's ask, ruled by Loom, whose reader holds no field for it, so it rides
+// request changed it or not: Kirk's ask, ruled by Loom, whose reader holds no field for it, so it rides
 // in the texts the reader takes. They are nil, and no line says either, for a fill, which judges main's own tip and
 // changes nothing of its own, for a job with no merge, and when the diff can't be read, which the account says.
 func (job *integrateJobRun) mergeChangedLines() changedLines {

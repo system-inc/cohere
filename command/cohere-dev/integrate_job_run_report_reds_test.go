@@ -386,9 +386,15 @@ func whoseSelfCheckJob(test *testing.T, message string, findings ...string) *int
 	return job
 }
 
+// whoseRule is the finding these tests plant, and whoseUnchanged the end of a line the merge didn't change.
+const (
+	whoseRule      = "cohere-go/consistency-no-useless-concatenation: joined"
+	whoseUnchanged = " (a line this pull request didn't change)"
+)
+
 // A red self-check says whose each finding's line is: ` (this change)` on a line the merge added, in a file it changed
-// or one it added, and ` (from main)` on a line main already had, in a file the merge moved as well, and its message
-// says it of the first finding.
+// or one it added, and ` (a line this pull request didn't change)` on a line main already had, in a file the merge
+// moved as well, and its message says it of the first finding.
 // Not parallel: the merge's diff runs git on this process's own environment, which the test seals.
 func TestARedSelfCheckSaysWhoseEachLineIs(test *testing.T) {
 	for _, row := range []struct {
@@ -399,14 +405,11 @@ func TestARedSelfCheckSaysWhoseEachLineIs(test *testing.T) {
 	}{
 		{name: "the first on a line this change added", findings: []string{"p.go:4", "p.go:3", "q.go:1", "n.go:4"},
 			end: ", on a line this pull request changed",
-			lines: []string{"p.go:4:11: cohere-go/consistency-no-useless-concatenation: joined (this change)",
-				"p.go:3:11: cohere-go/consistency-no-useless-concatenation: joined (from main)",
-				"q.go:1:11: cohere-go/consistency-no-useless-concatenation: joined (this change)",
-				"n.go:4:11: cohere-go/consistency-no-useless-concatenation: joined (from main)"}},
-		{name: "the first on a line from main", findings: []string{"p.go:3", "p.go:4"},
-			end: ", on a line from main",
-			lines: []string{"p.go:3:11: cohere-go/consistency-no-useless-concatenation: joined (from main)",
-				"p.go:4:11: cohere-go/consistency-no-useless-concatenation: joined (this change)"}},
+			lines: []string{"p.go:4:11: " + whoseRule + " (this change)", "p.go:3:11: " + whoseRule + whoseUnchanged,
+				"q.go:1:11: " + whoseRule + " (this change)", "n.go:4:11: " + whoseRule + whoseUnchanged}},
+		{name: "the first on a line this change left alone", findings: []string{"p.go:3", "p.go:4"},
+			end:   ", on a line this pull request didn't change",
+			lines: []string{"p.go:3:11: " + whoseRule + whoseUnchanged, "p.go:4:11: " + whoseRule + " (this change)"}},
 	} {
 		job := whoseSelfCheckJob(test, "joined", row.findings...)
 		file, line, _ := strings.Cut(row.findings[0], ":")
@@ -457,7 +460,7 @@ func TestARedVetSaysWhoseEachLineIs(test *testing.T) {
 			"p.go:4:11: string concatenation of constants\n")}}
 	wantFirstFailure(test, job.report(1, 7), reportFailedStep{Step: "checks", Check: "vet"},
 		reportFailure{Package: ".", File: "p.go", Line: 3,
-			Message: "string concatenation of constants, on a line from main"},
-		[]string{"p.go:3:11: string concatenation of constants (from main)",
+			Message: "string concatenation of constants, on a line this pull request didn't change"},
+		[]string{"p.go:3:11: string concatenation of constants (a line this pull request didn't change)",
 			"p.go:4:11: string concatenation of constants (this change)"})
 }
