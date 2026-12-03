@@ -87,8 +87,8 @@
 {"code":"\ntype Foos<K extends string = never> = {\n  [k in K]: { foo: Foo };\n};\n\ntype Foo = Foos;\n      ","eslint":[["preferRecord",39,68]],"output":"\ntype Foos<K extends string = never> = Record<K, { foo: Foo }>;\n\ntype Foo = Foos;\n      "},
 {"code":"\ntype Foos<K extends string = never> = {\n  [k in K]: Foo[];\n};\n\ntype Foo = Foos;\n      ","eslint":[["preferRecord",39,61]],"output":"\ntype Foos<K extends string = never> = Record<K, Foo[]>;\n\ntype Foo = Foos;\n      "},
 {"code":"type Foo = Generic<Record<string, any>>;","options":["index-signature"],"eslint":[["preferIndexSignature",19,38]],"output":"type Foo = Generic<{ [key: string]: any }>;"},
-{"code":"type Foo = Record<string | number, any>;","options":["index-signature"],"eslint":[["preferIndexSignature",11,39]],"output":null},
-{"code":"type Foo = Record<Exclude<'a' | 'b' | 'c', 'a'>, any>;","options":["index-signature"],"eslint":[["preferIndexSignature",11,53]],"output":null},
+{"code":"type Foo = Record<string | number, any>;","options":["index-signature"],"eslint":[["preferIndexSignature",11,39]],"output":null,"suggestions":[[{"messageId":"preferIndexSignatureSuggestion","output":"type Foo = { [key: string | number]: any };"}]]},
+{"code":"type Foo = Record<Exclude<'a' | 'b' | 'c', 'a'>, any>;","options":["index-signature"],"eslint":[["preferIndexSignature",11,53]],"output":null,"suggestions":[[{"messageId":"preferIndexSignatureSuggestion","output":"type Foo = { [key: Exclude<'a' | 'b' | 'c', 'a'>]: any };"}]]},
 {"code":"type Foo = Record<number, any>;","options":["index-signature"],"eslint":[["preferIndexSignature",11,30]],"output":"type Foo = { [key: number]: any };"},
 {"code":"type Foo = Record<symbol, any>;","options":["index-signature"],"eslint":[["preferIndexSignature",11,30]],"output":"type Foo = { [key: symbol]: any };"},
 {"code":"function foo(arg: Record<string, any>) {}","options":["index-signature"],"eslint":[["preferIndexSignature",18,37]],"output":"function foo(arg: { [key: string]: any }) {}"},
@@ -106,9 +106,9 @@
 {"code":"\nfunction f(): {\n  [k in (keyof ParseResult)]: unknown;\n} {\n  return {};\n}\n      ","eslint":[["preferRecord",15,57]],"output":"\nfunction f(): Record<keyof ParseResult, unknown> {\n  return {};\n}\n      "},
 {"code":"\ninterface Foo {\n  [key: string]: Bar;\n}\n\ninterface Bar {\n  [key: string];\n}\n      ","eslint":[["preferRecord",1,40]],"output":"\ntype Foo = Record<string, Bar>;\n\ninterface Bar {\n  [key: string];\n}\n      "},
 {"code":"\ntype Foo = {\n  [k in string];\n};\n      ","eslint":[["preferRecord",12,32]],"output":"\ntype Foo = Record<string, any>;\n      "},
-{"code":"type Foo = { [key: string]: /* preserve me */ number };","eslint":[["preferRecord",11,54]],"output":null},
-{"code":"\ninterface Foo {\n  // preserve me\n  [key: string]: number;\n}\n      ","eslint":[["preferRecord",1,60]],"output":null},
-{"code":"\ntype Foo = {\n  // preserve me\n  [Key in 'a' | 'b']: number;\n};\n      ","eslint":[["preferRecord",12,62]],"output":null},
-{"code":"\ntype Test = {\n  // 1\n  [Key in // 2\n    | 'a' // 3\n    | 'b' // 4\n    | 'c' // 5\n    | 'd' // 6\n  ]: string; // 7\n  // 8\n};\n      ","eslint":[["preferRecord",13,123]],"output":null},
-{"code":"type Foo = Record<string, /* preserve me */ number>;","options":["index-signature"],"eslint":[["preferIndexSignature",11,51]],"output":null}
+{"code":"type Foo = { [key: string]: /* preserve me */ number };","eslint":[["preferRecord",11,54]],"output":null,"suggestions":[[{"messageId":"preferRecordSuggestion","output":"type Foo = Record<string, number>;"}]]},
+{"code":"\ninterface Foo {\n  // preserve me\n  [key: string]: number;\n}\n      ","eslint":[["preferRecord",1,60]],"output":null,"suggestions":[[{"messageId":"preferRecordSuggestion","output":"\ntype Foo = Record<string, number>;\n      "}]]},
+{"code":"\ntype Foo = {\n  // preserve me\n  [Key in 'a' | 'b']: number;\n};\n      ","eslint":[["preferRecord",12,62]],"output":null,"suggestions":[[{"messageId":"preferRecordSuggestion","output":"\ntype Foo = Record<'a' | 'b', number>;\n      "}]]},
+{"code":"\ntype Test = {\n  // 1\n  [Key in // 2\n    | 'a' // 3\n    | 'b' // 4\n    | 'c' // 5\n    | 'd' // 6\n  ]: string; // 7\n  // 8\n};\n      ","eslint":[["preferRecord",13,123]],"output":null,"suggestions":[[{"messageId":"preferRecordSuggestion","output":"\ntype Test = Record<| 'a' // 3\n    | 'b' // 4\n    | 'c' // 5\n    | 'd', string>;\n      "}]]},
+{"code":"type Foo = Record<string, /* preserve me */ number>;","options":["index-signature"],"eslint":[["preferIndexSignature",11,51]],"output":null,"suggestions":[[{"messageId":"preferIndexSignatureSuggestion","output":"type Foo = { [key: string]: number };"}]]}
 ]

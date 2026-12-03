@@ -31,3 +31,11 @@ func (finding *eslintFinding) UnmarshalJSON(data []byte) error {
 	}
 	return nil
 }
+
+// eslintSuggestion is one suggestion ESLint's finding offers: its message id, or its description where the
+// rule gave it no id, and the row's source with that suggestion alone applied.
+type eslintSuggestion struct {
+	MessageId   string `json:"messageId"`
+	Description string `json:"desc"`
+	Output      string `json:"output"`
+}
