@@ -28,7 +28,8 @@ import (
  *
  * The rows are vendored under testdata/<authority>-corpus/<package>-<version>, one file per rule, each with
  * the authority's verdict recorded when it was extracted (internal/typescript_language/tools/eslint_corpus/extract.mjs,
- * which nothing runs). Every core row runs as a module named Case.ts in both linters and every React row as
+ * which nothing runs). Every core row runs as Case.ts in both linters, as the source type ESLint's test gives
+ * it, a module, a script or CommonJS, which cohere runs as a module (corpusProgram.run); every React row as
  * Case.tsx; typescript-eslint's run as its tester runs them, file.ts or react.tsx in its own fixture project,
  * which is vendored beside them. A row agrees when cohere reports findings at the same places the authority
  * does, the same start and end offsets and not only the same text, with the same message ids, and, where the
@@ -187,8 +188,9 @@ type eslintCorpusRow struct {
 	ParserOptions json.RawMessage `json:"parserOptions"`
 
 	// SourceType is what the authority's parser analyzed the row as, when not a module: a script declares its
-	// top-level names globally, so one code can be two rows with two verdicts. A corpus with a fixture project
-	// runs it as a script too, since that project detects modules by their imports and exports.
+	// top-level names globally, so one code can be two rows with two verdicts. A row alone runs as a script
+	// through the harness's script form, and a corpus with a fixture project runs it as a script too, since
+	// that project detects modules by their imports and exports.
 	SourceType string `json:"sourceType"`
 }
 
@@ -673,9 +675,9 @@ func replayEsLintCorpus(test *testing.T, corpus eslintCorpus, registrations map[
 					if row.Skipped != "" {
 						continue
 					}
-					if row.SourceType != "" && corpus.fixtures == "" {
-						// The default fixture program makes every file a module, so a script would replay as one
-						test.Errorf("row %s is a %s, and %s runs every row as a module", row.key(), row.SourceType,
+					if !slices.Contains([]string{"", "script", "commonjs"}, row.SourceType) && corpus.fixtures == "" {
+						// A row alone runs as a module or a script (corpusProgram.run), so another would replay as one
+						test.Errorf("row %s is a %s, which %s cannot run a row as", row.key(), row.SourceType,
 							corpus.name)
 						continue
 					}

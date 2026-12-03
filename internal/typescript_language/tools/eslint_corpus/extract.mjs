@@ -32,10 +32,11 @@
  *
  * # How a row is run
  *
- * Every core row runs as a module named Case.ts under the TypeScript parser, in both linters, so both
- * see the same text in the same mode, and every React row as Case.tsx. That costs the rows that only
- * parse as a script or under another parser, and each of those is written out as skipped with its
- * reason rather than dropped: a corpus that silently shrank would read as a rule that agreed.
+ * Every core row runs as Case.ts under the TypeScript parser, in both linters, so both see the same
+ * text in the same mode: a module, or the source type its test gives it, which a row records where it is
+ * not a module. Every React row runs as Case.tsx. That costs the rows that only parse under another
+ * parser, and each of those is written out as skipped with its reason rather than dropped: a corpus
+ * that silently shrank would read as a rule that agreed.
  *
  * typescript-eslint's rows run as its RuleTester runs them: file.ts, or react.tsx for a JSX row, in its
  * own fixtures directory, and a row of a type-aware tester with the program that directory's tsconfig
@@ -291,6 +292,7 @@ function coreFamily() {
             const ruleId = `rule-to-test/${ruleName}`;
             return {
                 filename: 'Case.ts',
+                sourceType: languageOptions.sourceType ?? 'module',
                 configuration: {
                     files: ['**/*.ts'],
                     plugins: { 'rule-to-test': { rules: { [ruleName]: builtinRules.get(ruleName) } } },
@@ -299,7 +301,7 @@ function coreFamily() {
                         globals: languageOptions.globals ?? {},
                         parser: typeScriptParser,
                         parserOptions: languageOptions.parserOptions ?? {},
-                        sourceType: 'module',
+                        sourceType: languageOptions.sourceType ?? 'module',
                     },
                     // A row's directive that suppresses nothing is no verdict of the rule, so it is not reported
                     linterOptions: { reportUnusedDisableDirectives: 'off' },
