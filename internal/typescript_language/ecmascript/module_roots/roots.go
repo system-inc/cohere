@@ -88,23 +88,24 @@ var nextAppRouterFiles = map[string]bool{
 
 // buildConfigFiles are files a build tool loads by name from a project root.
 //
-// The Next.js and OpenNext entries are the framework's. The capitalized ones are this codebase's own
-// convention (ProjectSettings.tsx, TailwindConfiguration.ts, LintConfiguration.ts and their
-// neighbours are read by Structure's tooling rather than imported by application code), and they are
-// here because measuring the tree found them, not because a framework document lists them.
+// The Next.js and OpenNext entries are the framework's. The capitalized ones are Structure's own
+// convention: a Structure project keeps Project.tsx and Tailwind.ts at its root, where Structure's
+// tooling and the Tailwind build read them by name rather than application code importing them. They
+// are here because measuring the consumer trees found them, not because a framework document lists
+// them. LintConfiguration stays because ESLint loads one by name through `--config`, and two of
+// ahra's have no importer at all. Structure's own source/theme/TailwindConfiguration.ts needs no entry:
+// the root Tailwind.ts imports it.
 var buildConfigFiles = map[string]bool{
 	"next.config":             true,
 	"open-next.config":        true,
 	"middleware":              true,
 	"instrumentation":         true,
 	"instrumentation-client":  true,
-	"ProjectSettings":         true,
+	"Project":                 true,
 	"ProjectRoot":             true,
-	"TailwindConfiguration":   true,
+	"Tailwind":                true,
 	"LintConfiguration":       true,
-	"EsLintConfiguration":     true,
 	"TypeScriptConfiguration": true,
-	"CohereSettings":          true,
 	"next-env":                true,
 }
 

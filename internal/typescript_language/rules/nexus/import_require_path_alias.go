@@ -346,7 +346,7 @@ var ImportRequirePathAlias = rule.Rule[ImportRequirePathAliasOptions]{
 // wildcard target, `"@structure/*": ["../../libraries/structure/*"]`. The rest are left out, each
 // for a reason:
 //
-//   - An exact key such as `"@project/ProjectSettings": ["../../ProjectSettings.tsx"]` names one
+//   - An exact key such as `"@project/Project": ["../../Project.tsx"]` names one
 //     file, so there is no directory for other imports to be suggested under.
 //   - A key or target with its wildcard anywhere but the end, such as `"*-legacy": ["old/*"]`, does
 //     not map a directory onto a prefix, so no suggestion could be built by appending the rest.
