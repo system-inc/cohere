@@ -658,7 +658,7 @@ Code adapted from these projects, translated to Go or copied in, compiled into t
 
 - Source: https://github.com/typescript-eslint/tsgolint
 - License: `MIT`
-- In cohere: The shim generator behind TypeScript-shim/ and the checker helpers vendored in internal/typescript_language/type_checking.
+- In cohere: The shim generator behind libraries/typescript_shim/ and the checker helpers vendored in internal/typescript_language/type_checking.
 
 ```text
 MIT License

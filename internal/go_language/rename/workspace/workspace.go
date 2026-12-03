@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/go_language/rename/local_rename"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 
 	"golang.org/x/mod/modfile"
 	"golang.org/x/tools/go/packages"
@@ -32,7 +33,13 @@ type Workspace struct {
 	writable func(filename string) bool
 }
 
-// Patterns are the package patterns for root's go.work: each use directory with /..., minus TypeScript/.
+// UnderCompiler reports whether a slash-separated name relative to the root is the compiler submodule, at
+// typescript_submodule.Path, or under it: upstream's tree, which no rename loads whole or edits.
+func UnderCompiler(relative string) bool {
+	return relative == typescript_submodule.Path || strings.HasPrefix(relative, typescript_submodule.Path+"/")
+}
+
+// Patterns are the package patterns for root's go.work: each use directory with /..., minus the compiler's.
 func Patterns(root string) ([]string, error) {
 	contents, readError := os.ReadFile(filepath.Join(root, "go.work"))
 	if readError != nil {
@@ -45,7 +52,7 @@ func Patterns(root string) ([]string, error) {
 	var patterns []string
 	for _, use := range work.Use {
 		directory := filepath.ToSlash(filepath.Clean(use.Path))
-		if directory == "TypeScript" || strings.HasPrefix(directory, "TypeScript/") {
+		if UnderCompiler(directory) {
 			continue
 		}
 		if directory == "." {
@@ -179,8 +186,8 @@ func (workspace *Workspace) Relative(filename string) (string, bool) {
 	return filepath.ToSlash(relative), true
 }
 
-// Editable reports whether a rename may edit file: under the root, not under TypeScript/, not generated, not a
-// copy of upstream source, not under a skipped prefix, and one the caller's writable allows.
+// Editable reports whether a rename may edit file: under the root, not under the compiler (UnderCompiler), not
+// generated, not a copy of upstream source, not under a skipped prefix, and one the caller's writable allows.
 func (workspace *Workspace) Editable(goPackage *packages.Package, file *ast.File) bool {
 	return workspace.Uneditable(goPackage, file) == ""
 }
@@ -193,8 +200,8 @@ func (workspace *Workspace) Uneditable(goPackage *packages.Package, file *ast.Fi
 	switch {
 	case !inside:
 		return "outside the root"
-	case relative == "TypeScript" || strings.HasPrefix(relative, "TypeScript/"):
-		return "under TypeScript/"
+	case UnderCompiler(relative):
+		return "under " + typescript_submodule.Path + "/"
 	case ast.IsGenerated(file):
 		return "a generated file"
 	case declaresCopy(file):

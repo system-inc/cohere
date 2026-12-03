@@ -2,7 +2,7 @@
 //
 // Usage: linewrap [-w] [-logs directory] [-skip path]... [-exempt-keyed-strings] root
 //
-// It walks every Go file under root, skipping TypeScript/, testdata/, generated files and every -skip path (a
+// It walks every Go file under root, skipping libraries/typescript/, testdata/, generated files and every -skip path (a
 // file, or a directory and everything under it, relative to root), and prints counts of
 // long lines before and after, the residue, and any file whose output failed the equivalence proof. With -w it
 // writes the files that changed and passed the proof. The wrapping and the proof are
@@ -23,6 +23,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/go_language/line_wrap"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // skipList collects every -skip flag.
@@ -109,7 +110,7 @@ func run(root string, write bool, logs string, skips skipList, options line_wrap
 		}
 		relative = filepath.ToSlash(relative)
 		if entry.IsDir() {
-			if relative == "TypeScript" ||
+			if relative == typescript_submodule.Path ||
 				entry.Name() == "testdata" ||
 				(strings.HasPrefix(entry.Name(), ".") && relative != ".") {
 				return filepath.SkipDir

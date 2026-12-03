@@ -1,4 +1,4 @@
-# TypeScript-shim
+# typescript_shim
 
 Generated re-exports of TypeScript's Go internals, so cohere can reach them.
 
@@ -24,7 +24,7 @@ namespace, not ours:
 
     github.com/microsoft/TypeScript/tsc/shim/ast
 
-not `github.com/system-inc/cohere/TypeScript-shim/ast`. That import path puts
+not `github.com/system-inc/cohere/libraries/typescript_shim/ast`. That import path puts
 the shim inside upstream's module, which is what lets it import upstream's
 `internal/` packages at all, so it is the half that cannot change. The
 directory is only the local target of the `replace` directives in `go.mod`,

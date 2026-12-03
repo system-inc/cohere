@@ -21,10 +21,11 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
-// alwaysSkipped is the TypeScript submodule, upstream's code rather than cohere's.
-const alwaysSkipped = "TypeScript"
+// alwaysSkipped is the compiler submodule's directory, upstream's code rather than cohere's.
+const alwaysSkipped = typescript_submodule.Path
 
 // main is the one way out: it exits with the code finishedExitCode returns, once that has run its deferred show.
 func main() {
@@ -345,7 +346,8 @@ func newPackageNames(root string) *packageNames {
 		return nil
 	})
 	// The TypeScript submodule is a symbolic link in a scratch worktree, which the walk does not follow.
-	moduleFiles = append(moduleFiles, filepath.Join(root, "TypeScript", "tsc", "go.mod"))
+	moduleFiles = append(moduleFiles,
+		filepath.Join(root, filepath.FromSlash(typescript_submodule.Path), "tsc", "go.mod"))
 	for _, path := range moduleFiles {
 		content, readError := os.ReadFile(path)
 		if readError != nil {
@@ -434,8 +436,8 @@ func goPathsInCode(root string) (map[string]bool, error) {
 }
 
 // mentionTree is every file under root that rewriteMentions reads, by its path from the root, with its content as
-// the pass leaves it. TypeScript, hidden directories, testdata, whose comments a fixture's test may read, and the
-// skipped prefixes are left out.
+// the pass leaves it. The compiler submodule, hidden directories, testdata, whose comments a fixture's test may read,
+// and the skipped prefixes are left out.
 func mentionTree(root string, skip skipPrefixes, pending map[string][]byte) (map[string][]byte, error) {
 	tree := map[string][]byte{}
 	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {

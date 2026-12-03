@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // keptTreeFixture is an integrate job fixture whose jobs keep their tree between jobs in a kept directory of their
@@ -541,14 +543,16 @@ func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 	fixture.git(source, "add", ".")
 	fixture.git(source, "commit", "-q", "-m", "main's TypeScript")
 	mainPin := fixture.git(source, "rev-parse", "HEAD")
-	fixture.git(source, "worktree", "add", "-q", "--detach", filepath.Join(fixture.job, "TypeScript"), mainPin)
-	fixture.git(fixture.repository, "update-index", "--add", "--cacheinfo", "160000,"+mainPin+",TypeScript")
+	fixture.git(source, "worktree", "add", "-q", "--detach", filepath.Join(fixture.job,
+		filepath.FromSlash(typescript_submodule.Path)), mainPin)
+	fixture.git(fixture.repository, "update-index", "--add", "--cacheinfo", "160000,"+mainPin+","+
+		typescript_submodule.Path)
 	fixture.git(fixture.repository, "commit", "-q", "-m", fixtureSubject("TypeScript at main's pin"))
 	worktree := fixture.worktree("a")
 	fixture.git(worktree, "rebase", "-q", "main")
 	first := fixture.merged()
 	fixture.keptJob(first, nil)
-	typeScript := filepath.Join(fixture.keptTree(), "TypeScript")
+	typeScript := filepath.Join(fixture.keptTree(), filepath.FromSlash(typescript_submodule.Path))
 	writeFixtureFile(test, filepath.Join(typeScript, "leftover.txt"), "left by the last job\n")
 	index := statusOf(test, filepath.Join(typeScript, "library", "index.ts"))
 	next := fixture.nextMerge()
@@ -579,7 +583,7 @@ func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 	history := filepath.Join(fixture.history, "TypeScript.git")
 	fixture.git(fixture.history, "init", "-q", "--bare", history)
 	fixture.git(moved, "push", "-q", history, "HEAD:refs/heads/main")
-	fixture.git(worktree, "update-index", "--cacheinfo", "160000,"+movedPin+",TypeScript")
+	fixture.git(worktree, "update-index", "--cacheinfo", "160000,"+movedPin+","+typescript_submodule.Path)
 	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("TypeScript moved"))
 	third := fixture.mergedOntoMain()
 	fixture.historyHolds(third)

@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // planSyntacticFiles adds the edits of every Go file under the root that no type-checked load read: a fixture
@@ -27,7 +29,7 @@ func (plan *plan) planSyntacticFiles(root string, mapping *mapping, sources file
 		}
 		relative = filepath.ToSlash(relative)
 		if entry.IsDir() {
-			if relative == "TypeScript" ||
+			if relative == typescript_submodule.Path ||
 				relative == ".git" ||
 				strings.HasPrefix(entry.Name(), ".") && relative != "." {
 				return filepath.SkipDir

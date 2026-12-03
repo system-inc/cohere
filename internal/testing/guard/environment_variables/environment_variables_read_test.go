@@ -19,6 +19,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/testing/go_syntax"
 	"github.com/system-inc/cohere/internal/testing/repository"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // Every COHERE_ variable a test sets is read by something, so a test can't believe it switched a behavior off
@@ -297,7 +298,7 @@ func mentionedOutsideTests(test *testing.T, module string, names map[string][]st
 			return pathError
 		}
 		if entry.IsDir() {
-			if path != module && (path == filepath.Join(module, "TypeScript") ||
+			if path != module && (path == filepath.Join(module, filepath.FromSlash(typescript_submodule.Path)) ||
 				strings.HasPrefix(entry.Name(), ".") || entry.Name() == "node_modules" ||
 				entry.Name() == "testdata") {
 				return filepath.SkipDir

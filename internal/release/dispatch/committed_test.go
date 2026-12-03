@@ -13,6 +13,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // The defect these tests exist for: the global cohere was built from the shared working tree, so a
@@ -26,7 +27,10 @@ import (
 // cloning it to TypeScript, pinning it there with a gitlink (`update-index --cacheinfo 160000,<pin>,TypeScript`) and
 // committing the rest as "first". Each later commit was made from "first" with the one change its name says, and
 // `git ls-tree`, `git archive` and `git status --porcelain=v1` were read at each, which is the shape the recorded git
-// answers in (recorded_git_test.go); the archives are built again at run time from the same files.
+// answers in (recorded_git_test.go); the archives are built again at run time from the same files. The fixture lays
+// the compiler at typescript_submodule.Path, where this tree holds it, and answers git at that path under the same
+// commit names: no test reads a commit's content from its name, so the names stand for the commits the replay
+// describes.
 const (
 	committedFixturePin   = "a369fa98bf2190724e27af1122896849158bfff6"
 	committedFixtureFirst = "0440a34ba13dd99fb9a7b93c26ed7ef97163b37d"
@@ -70,7 +74,8 @@ func TestAnUncommittedEditDoesNotReachTheBuiltBinaryAndCommittingItDoes(test *te
 		filepath.Join(fixture.superproject, "rules", "rules.go"),
 		"package rules\n\nconst Value = \"uncommitted\"\n",
 	)
-	writeFile(test, filepath.Join(fixture.superproject, "TypeScript", "tsc", "checker", "checker.go"),
+	writeFile(test, filepath.Join(fixture.superproject, filepath.FromSlash(typescript_submodule.Path), "tsc", "checker",
+		"checker.go"),
 		"package checker\n\nfunc Value() string { return \"uncommitted\" }\n")
 
 	again, _, built, resolveCommittedError := ResolveCommitted(fixture.paths, "./command/cohere")
@@ -230,7 +235,7 @@ func newCommittedFixture(test *testing.T) committedFixture {
 	}
 	superprojectFiles := map[string]string{
 		"go.mod":         "module github.com/system-inc/cohere\n\ngo 1.27\n",
-		"go.work":        "go 1.27\n\nuse (\n\t.\n\t./TypeScript/tsc\n)\n",
+		"go.work":        "go 1.27\n\nuse (\n\t.\n\t./" + typescript_submodule.Path + "/tsc\n)\n",
 		"rules/rules.go": "package rules\n\nconst Value = \"one\"\n",
 		"internal/release/packaging/stamp.go": "package packaging\n\n" +
 			"var (\n\tselfCommit         string\n\tcompilerCommit     string\n\tsourceTreeModified string\n)\n\n" +
@@ -266,7 +271,8 @@ func main() {
 		writeFile(test, filepath.Join(superproject, filepath.FromSlash(path)), contents)
 	}
 	for path, contents := range compilerFiles {
-		writeFile(test, filepath.Join(superproject, "TypeScript", filepath.FromSlash(path)), contents)
+		writeFile(test, filepath.Join(superproject, filepath.FromSlash(typescript_submodule.Path),
+			filepath.FromSlash(path)), contents)
 	}
 
 	writeFile(test, filepath.Join(superproject, ".git", "config"), "[core]\n\trepositoryformatversion = 0\n"+
@@ -274,7 +280,7 @@ func main() {
 	writeFile(test, filepath.Join(superproject, ".git", "HEAD"), "ref: refs/heads/main\n")
 	writeFile(test, filepath.Join(superproject, ".git", "refs", "heads", "main"), committedFixtureFirst+"\n")
 	// The compiler is a clone, so its branch is a loose ref beside the packed one the clone wrote for its origin.
-	compiler := filepath.Join(superproject, "TypeScript")
+	compiler := filepath.Join(superproject, filepath.FromSlash(typescript_submodule.Path))
 	writeFile(test, filepath.Join(compiler, ".git", "HEAD"), "ref: refs/heads/main\n")
 	writeFile(test, filepath.Join(compiler, ".git", "refs", "heads", "main"), committedFixturePin+"\n")
 	writeFile(test, filepath.Join(compiler, ".git", "packed-refs"),
@@ -282,7 +288,8 @@ func main() {
 
 	// Every question the launcher asks of git about the fixture, and what git printed. The pin's reader is asked
 	// in process, and `ls-tree` is what it asks git in a launched child: first whether the commit holds a
-	// `.gitmodules` naming where its compiler is, which none here does, so it is read at TypeScript, then the gitlink.
+	// `.gitmodules` naming where its compiler is, which none here does, so it is read at typescript_submodule.Path,
+	// then the gitlink.
 	replay := newGitReplay(test, map[string]string{superproject: "{superproject}", compiler: "{compiler}"})
 	// The archives are built from the files above, as each commit holds them, with the submodule an empty directory.
 	rulesTwoFiles := maps.Clone(superprojectFiles)
@@ -291,17 +298,18 @@ func main() {
 		committedFixtureFirst:    superprojectFiles,
 		committedFixtureRulesTwo: rulesTwoFiles,
 	} {
-		archive := inventedTree{files: files, gitlinks: []string{"TypeScript"}}.archive(test, commit)
+		archive := inventedTree{files: files, gitlinks: []string{typescript_submodule.Path}}.archive(test, commit)
 		replay.answer("{superproject}", archive, "archive", "--format=tar", commit)
 	}
 	for _, commit := range []string{committedFixtureFirst, committedFixtureRulesTwo, committedFixtureReadme} {
 		replay.answer("{superproject}", nil, "ls-tree", commit, "--", ".gitmodules")
-		replay.answer("{superproject}", []byte("160000 commit "+committedFixturePin+"\tTypeScript\n"),
-			"ls-tree", commit, "TypeScript")
+		replay.answer("{superproject}",
+			[]byte("160000 commit "+committedFixturePin+"\t"+typescript_submodule.Path+"\n"), "ls-tree", commit,
+			typescript_submodule.Path)
 	}
 	replay.answer("{compiler}", inventedTree{files: compilerFiles}.archive(test, committedFixturePin),
 		"archive", "--format=tar", committedFixturePin, "tsc")
-	replay.answer("{superproject}", []byte(committedFixturePin+"\n"), "rev-parse", "HEAD:TypeScript")
+	replay.answer("{superproject}", []byte(committedFixturePin+"\n"), "rev-parse", "HEAD:"+typescript_submodule.Path)
 	replay.answer("{superproject}", nil, statusArguments...)
 	replay.answer("{compiler}", nil, statusArguments...)
 	pinned := func(moduleDirectory string, commit string) (string, error) {

@@ -246,7 +246,7 @@ jobs:
             # was, read from this commit's gitlink; the release refuses a submodule checked out anywhere else. Its pin
             # alone is fetched, one commit deep, since nothing reads the compiler's history (#x6p8g15).
             - name: Check out the compiler at its pin
-              run: git submodule update --init --depth 1 TypeScript
+              run: git submodule update --init --depth 1 libraries/typescript
 
             - uses: actions/setup-go@v5
               with:
@@ -543,7 +543,7 @@ jobs:
             # was, read from this commit's gitlink; the release refuses a submodule checked out anywhere else. Its pin
             # alone is fetched, one commit deep, since nothing reads the compiler's history (#x6p8g15).
             - name: Check out the compiler at its pin
-              run: git submodule update --init --depth 1 TypeScript
+              run: git submodule update --init --depth 1 libraries/typescript
 
             - uses: actions/setup-go@v5
               with:
@@ -617,7 +617,7 @@ jobs:
                   filter: blob:none
 
             - name: Check out the compiler at its pin
-              run: git submodule update --init --depth 1 TypeScript
+              run: git submodule update --init --depth 1 libraries/typescript
 
             - uses: actions/setup-go@v5
               with:

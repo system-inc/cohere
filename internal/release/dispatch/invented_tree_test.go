@@ -32,16 +32,21 @@ func (tree inventedTree) archive(test *testing.T, commit string) []byte {
 	modified := time.Unix(1795608000, 0)
 	// Each entry, true for a directory.
 	entries := map[string]bool{}
-	for path := range tree.files {
-		entries[path] = false
+	// enterDirectories enters each directory above path, which holds it.
+	enterDirectories := func(path string) {
 		for directory := filepath.ToSlash(filepath.Dir(path)); directory != "."; directory = filepath.ToSlash(
 			filepath.Dir(directory),
 		) {
 			entries[directory+"/"] = true
 		}
 	}
+	for path := range tree.files {
+		entries[path] = false
+		enterDirectories(path)
+	}
 	for _, gitlink := range tree.gitlinks {
 		entries[gitlink+"/"] = true
+		enterDirectories(gitlink)
 	}
 
 	var stream bytes.Buffer

@@ -21,8 +21,8 @@ type modulePins map[string]map[string]bool
 // judgedModulePins reads every go.sum and go.work.sum of the tree reader judges by content, at root: the module
 // versions its go child may read from the module cache, which those files pin by hash. A submodule whose gitlink
 // reader judges is judged whole, so every go.sum and go.work.sum it holds at its pinned commit is read too, listed and
-// read from the submodule's own repository, since the tree lists nothing inside one: `TypeScript/tsc/go.sum` pins what
-// go.work's ./TypeScript/tsc requires.
+// read from the submodule's own repository, since the tree lists nothing inside one: `libraries/typescript/tsc/go.sum`
+// pins what go.work's ./libraries/typescript/tsc requires.
 func judgedModulePins(root string, listing *treeListing, reader wholeTreeReader) (modulePins, error) {
 	pins := modulePins{}
 	for _, entryPath := range slices.Sorted(maps.Keys(listing.objects)) {

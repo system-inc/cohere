@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // optionsDisplayName is the uncounted options accessor, rule.Given's ForDisplay.
@@ -153,7 +155,7 @@ func optionsDisplayProblems(test *testing.T, module string) []string {
 			return pathError
 		}
 		if entry.IsDir() {
-			if path != module && (path == filepath.Join(module, "TypeScript") ||
+			if path != module && (path == filepath.Join(module, filepath.FromSlash(typescript_submodule.Path)) ||
 				strings.HasPrefix(entry.Name(), ".") || entry.Name() == "node_modules") {
 				return filepath.SkipDir
 			}

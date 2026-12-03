@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/go_language/load/build"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // wholeTreeReader is a test package that reads cohere's whole tree on purpose (#best3w6, #zwaj870): a census that
@@ -175,7 +176,7 @@ var wholeTreeReaders = []wholeTreeReader{
 		directory: "internal/go_language/load",
 		keyed:     true,
 		judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum", "Cohere.jsonc",
-			"**/.gitignore", "TypeScript"},
+			"**/.gitignore", typescript_submodule.Path},
 		judgesBuildLineKinds: true,
 		judgesGoHeaders:      []string{"**/*.go"},
 		environment:          []string{"COHERE_TEST_POOL_NESTED", "GOTMPDIR", "PATH", "PWD", "TMPDIR"},
@@ -207,8 +208,8 @@ var wholeTreeReaders = []wholeTreeReader{
 		directory: "internal/testing/guard",
 		keyed:     true,
 		judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum",
-			"TypeScript"},
-		statedByName: []string{"TypeScript"},
+			typescript_submodule.Path},
+		statedByName: []string{typescript_submodule.Path},
 		environment: []string{"PWD", "TMPDIR", "GOTMPDIR", "PATH", "GOFLAGS", "GOOS", "GOARCH", "GOAMD64",
 			"GOARM64", "GOEXPERIMENT", "GOTOOLCHAIN", "GOWORK", "CGO_ENABLED", "COHERE_LISTED_DIRECTORIES_CHILD"},
 		startsGo: "its guards run go list and go build to read what the module's packages and binaries link",

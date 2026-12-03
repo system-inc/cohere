@@ -13,6 +13,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	release "github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // cohere-dev binaries-changed: whether the binaries a release ships changed since the last release (#5dzpmgm, Kirk's
@@ -80,7 +81,7 @@ const releaseDriver = "command/cohere-release"
 // script that packages it, which names the packager's version and writes what the .vsix carries beside them.
 var releasedBinaries = []releasedBinary{
 	{name: "cohere", starts: []string{"command/cohere", releaseDriver},
-		also: []string{"TypeScript", ".gitmodules", ".github/scripts/release-go-version.sh"},
+		also: []string{typescript_submodule.Path, ".gitmodules", ".github/scripts/release-go-version.sh"},
 		pins: []releasePin{releaseGoPin, releaseJobPin}},
 	{name: "cohere-swift", starts: []string{releaseDriver}, also: []string{"swift_language"},
 		pins: []releasePin{releaseJobPin}},
