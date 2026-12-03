@@ -234,10 +234,10 @@ jobs:
                 include:
                     - platform: darwin-arm64
                       target: darwin/arm64
-                      swift-check: darwin-arm64:--no-fix
+                      defer-swift-contract: ''
                     - platform: darwin-x64
                       target: darwin/amd64
-                      swift-check: darwin-x64:--lint
+                      defer-swift-contract: --defer-swift-contract
         # macos-26 for Xcode 26 and Swift 6.3, the oldest stable toolchain cohere-swift's Package.swift
         # (tools 6.2) builds with. Never the xcode-27 preview image: a release is not built on a beta.
         runs-on: macos-26
@@ -358,16 +358,6 @@ jobs:
                       --keychain "$HOME/Library/Keychains/build.keychain-db"
                   rm "$key"
 
-            - name: Make sure this Mac can run an Intel binary
-              # The release runs each staged pair to check they speak one Swift contract, which runs
-              # the darwin-x64 package under Rosetta. A runner image without it fails the staging
-              # step by name; installing it here keeps that failure about the release, not the image.
-              run: |
-                  if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
-                      softwareupdate --install-rosetta --agree-to-license
-                  fi
-                  arch -x86_64 /usr/bin/true
-
             # cohere-swift's SwiftPM scratch, kept per architecture (#mxz9vcb). Its dependency checkouts and their
             # build products are the bulk of a cold build, swift-syntax above all, and restore with the times they
             # were built at, so SwiftPM rebuilds only what changed. cohere's own Swift sources arrive with a fresh
@@ -404,6 +394,7 @@ jobs:
                       --only ${{ matrix.target }} \
                       --platforms-only \
                       --swift-scratch "$HOME/cohere-swift-scratch" \
+                      ${{ matrix.defer-swift-contract }} \
                       --signing-identity "$MACOS_SIGNING_IDENTITY" \
                       --notary-profile "$notary_profile" \
                       --notary-keychain "$HOME/Library/Keychains/build.keychain-db"
@@ -412,7 +403,8 @@ jobs:
               # This workspace is the tree both cohere-swift binaries were just built in. The script prints `PASS`
               # or `FAIL` per case, and says what a runner can hold without building cohere-swift again, and what
               # it can't.
-              run: bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE" "${{ matrix.platform }}"
+              if: matrix.platform == 'darwin-arm64'
+              run: bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE" darwin-arm64
 
             - name: Prove VerifySignature refuses an ad hoc signature, and passes this run's real one
               if: matrix.platform == 'darwin-arm64'
@@ -516,15 +508,15 @@ jobs:
                       exit 1
                   fi
 
-            - name: Prove each Mac package checks Swift with no checkout on the machine
+            - name: Prove the arm64 Mac package checks Swift with no checkout on the machine
               # This workspace is the tree this job's cohere-swift was built in, so it is the checkout a released
-              # cohere-swift must never read. The x64 package runs under Rosetta here and can only lint, since
-              # Xcode on Apple silicon ships libclang for arm64 only: its types phase is proven by the
-              # Intel job below, on an x86_64 Xcode. The script says why each run is shaped as it is.
+              # cohere-swift must never read. The x64 package's run is the rosetta job's. The script says why each
+              # run is shaped as it is.
+              if: matrix.platform == 'darwin-arm64'
               run: |
                   script=$(mktemp)
                   cp .github/scripts/check-swift-packages.sh "$script"
-                  bash "$script" "$GITHUB_WORKSPACE" "${{ matrix.swift-check }}"
+                  bash "$script" "$GITHUB_WORKSPACE" darwin-arm64:--no-fix
 
             # A tar keeps the binaries' executable bits, which an artifact directory loses.
             - name: Pack this job's platform packages
@@ -535,6 +527,86 @@ jobs:
                   name: platform-${{ matrix.platform }}
                   path: platform-${{ matrix.platform }}.tar
                   retention-days: 1
+
+    # The darwin-x64 package's checks that run it under Rosetta on Apple silicon, in a job of their own after its build,
+    # so the build ends at notarization and assemble starts sooner (#kgd0447): the Swift contract check of the staged
+    # pair, whose first run under Rosetta translates both binaries for minutes, and the package's Swift lint with no
+    # checkout readable. The x64 package lints only here, since Xcode on Apple silicon ships libclang for arm64 alone:
+    # its types phase is proven by the Intel job, natively. Publish waits on this job.
+    rosetta:
+        needs: [plan, build-mac]
+        runs-on: macos-26
+        timeout-minutes: 30
+        permissions:
+            contents: read
+        steps:
+            # The commit the contract is judged against is this checkout's `HEAD`, and building cohere-release needs
+            # the compiler at its pin, one commit deep.
+            - uses: actions/checkout@v4
+
+            - name: Check out the compiler at its pin
+              run: git submodule update --init --depth 1 libraries/typescript
+
+            - uses: actions/setup-go@v5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            # Go's caches kept for this job alone, as the build jobs keep theirs (#mxz9vcb).
+            - name: Name Go's caches
+              id: go-cache
+              run: |
+                  echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+                  echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/cache@v4
+              with:
+                  path: |
+                      ${{ steps.go-cache.outputs.build }}
+                      ${{ steps.go-cache.outputs.modules }}
+                  key: go-rosetta-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+                  restore-keys: |
+                      go-rosetta-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+                      go-rosetta-${{ needs.plan.outputs.go-version }}-
+
+            - name: Make sure this Mac can run an Intel binary
+              # A runner image without Rosetta fails the checks below by name; installing it here keeps that failure
+              # about the release, not the image.
+              run: |
+                  if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+                      softwareupdate --install-rosetta --agree-to-license
+                  fi
+                  arch -x86_64 /usr/bin/true
+
+            # Downloaded outside the checkout, so the provenance check below reads a tree as clean as the build's.
+            - uses: actions/download-artifact@v4
+              with:
+                  name: platform-darwin-x64
+                  path: ${{ runner.temp }}
+
+            - name: Unpack the darwin-x64 package
+              run: tar -xf "$RUNNER_TEMP/platform-darwin-x64.tar"
+
+            - name: Prove the x64 cohere-swift names this commit, from a clean tree
+              # The same proof the arm64 build runs on its own tree, here on a checkout of the same commit, since it
+              # runs the x64 binaries under Rosetta. The stamp's removal is the arm64 build's to prove: one code path
+              # writes and removes it for both.
+              run: bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE" darwin-x64
+
+            - name: Prove the staged x64 pair speaks one Swift contract
+              run: |
+                  go run ./command/cohere-release check-swift-contract \
+                      --version "${{ needs.plan.outputs.version }}" \
+                      --output dist \
+                      --only darwin/amd64
+
+            - name: Prove the x64 Mac package lints Swift with no checkout on the machine
+              # This workspace is the tree its cohere-swift was built from, at the same commit, so it is the checkout
+              # a released cohere-swift must never read. The script says why each run is shaped as it is.
+              run: |
+                  script=$(mktemp)
+                  cp .github/scripts/check-swift-packages.sh "$script"
+                  bash "$script" "$GITHUB_WORKSPACE" darwin-x64:--lint
 
     # The Linux and Windows packages, cross-compiled on Ubuntu in parallel with the Macs (#4arwt2s), one runner a
     # target, since four profile-guided builds on one runner took 12.5 minutes cold (rehearsal 46933220097). They carry
@@ -848,13 +920,56 @@ jobs:
               # Rosetta, and no other job runs it at all (#8xwq8px). The script says what each run must show.
               run: bash .github/scripts/check-go-engine.sh darwin-x64
 
-    # The Windows x64 package, run on Windows: installed with npm, then checked, fixed and formatted
-    # through npm's shim, the Node launcher and cohere.exe. Then the tests written for what differs on
-    # Windows: the rename retry, the ignore walk, and the run cache's file identity (#0kfa508). The
-    # whole go test suite is not run, since much of it uses /bin/sh, symlinks and `/`-absolute fixtures.
-    # win32-arm64 is built and not run, since there is no runner for it here.
+    # The Windows x64 package, run on Windows: installed with npm, then checked, fixed and formatted through npm's
+    # shim, the Node launcher and cohere.exe, and its Go engine run natively. Its package check needs the dispatcher,
+    # which assemble makes, so it waits for assemble. win32-arm64 is built and not run, since there is no runner for
+    # it here.
     windows:
         needs: [plan, assemble]
+        runs-on: windows-latest
+        timeout-minutes: 20
+        defaults:
+            run:
+                shell: bash
+
+        steps:
+            # The scripts and nothing else: what is under test is the package, not the tree.
+            - uses: actions/checkout@v4
+              with:
+                  sparse-checkout: .github/scripts
+
+            # The Go engine reads the standard library from the Go installation it finds, and it is the Go the
+            # binary was built with, as the plan read it.
+            - uses: actions/setup-go@v5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: cohere-${{ needs.plan.outputs.version }}-tar
+
+            - name: Prove the Windows package checks, fixes and formats a project
+              run: |
+                  tar -xf cohere-dist.tar
+                  bash .github/scripts/check-platform-package.sh win32-x64
+
+            - name: Prove the Windows package's Go engine natively, and its system store on NTFS
+              # The only run of a released binary's Go engine on Windows: the check above runs a TypeScript
+              # project (#8xwq8px). The script says what each run must show.
+              run: bash .github/scripts/check-go-engine.sh win32-x64
+
+    # The tests written for what differs on Windows: the rename retry, the ignore walk, and the run cache's file
+    # identity (#0kfa508), built from source on Windows. They read no package, so they start once the plan has the Go
+    # version, beside the builds, rather than after assemble (#4es4h6f). The whole go test suite is not run, since
+    # much of it uses /bin/sh, symlinks and `/`-absolute fixtures. Publish waits on them.
+    windows-tests:
+        needs: plan
+        if: needs.plan.outputs.proceed == 'true'
         runs-on: windows-latest
         timeout-minutes: 30
         defaults:
@@ -891,25 +1006,6 @@ jobs:
                   restore-keys: |
                       go-windows-tests-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
                       go-windows-tests-${{ needs.plan.outputs.go-version }}-
-
-            - uses: actions/setup-node@v4
-              with:
-                  node-version: 22
-
-            - uses: actions/download-artifact@v4
-              with:
-                  name: cohere-${{ needs.plan.outputs.version }}-tar
-
-            - name: Prove the Windows package checks, fixes and formats a project
-              run: |
-                  tar -xf cohere-dist.tar
-                  bash .github/scripts/check-platform-package.sh win32-x64
-
-            - name: Prove the Windows package's Go engine natively, and its system store on NTFS
-              # The only run of a released binary's Go engine on Windows: the check above runs a TypeScript
-              # project, and the tests below are the module's own, built from source (#8xwq8px). The script
-              # says what each run must show.
-              run: bash .github/scripts/check-go-engine.sh win32-x64
 
             - name: Run the tests written for what differs on Windows
               run: |
@@ -994,7 +1090,7 @@ jobs:
 
     publish:
         # After every proof, so a package one of them refused is never on the registry.
-        needs: [plan, assemble, swift-on-intel, windows, clean-machine]
+        needs: [plan, assemble, rosetta, swift-on-intel, windows, windows-tests, clean-machine]
         if: ${{ needs.plan.outputs.publish == 'true' }}
         # One publish at a time, kept though the workflow's own group already serializes it, so a change to that
         # group can never let two publishes interleave.

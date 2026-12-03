@@ -11,6 +11,10 @@
 // packages and stops, and `cohere-release assemble` writes `SHA256SUMS` and the dispatcher once every platform's
 // package is in one output directory. The two steps write the same bytes the one-step build does.
 //
+// A platforms-only run can also leave the check of each Mac package's cohere and cohere-swift pair out, with
+// `--defer-swift-contract`, for `cohere-release check-swift-contract` to run on the staged pairs before anything
+// publishes. The darwin-x64 pair runs under Rosetta on Apple silicon, and its first run there takes minutes.
+//
 // It stages and never publishes. Publishing is `npm publish` against the staged directories, run
 // deliberately, because an accidental publish cannot be taken back.
 package main
@@ -38,6 +42,9 @@ func run() error {
 	if len(os.Args) > 1 && os.Args[1] == "assemble" {
 		return runAssemble(os.Args[2:])
 	}
+	if len(os.Args) > 1 && os.Args[1] == "check-swift-contract" {
+		return runCheckSwiftContract(os.Args[2:])
+	}
 
 	version := flag.String(
 		"version",
@@ -52,6 +59,12 @@ func run() error {
 		false,
 		// No backticks: flag's usage reads a backticked word as the flag's value name.
 		"stage the platform packages without SHA256SUMS or the dispatcher, for cohere-release assemble to finish",
+	)
+	deferSwiftContract := flag.Bool(
+		"defer-swift-contract",
+		false,
+		"with --platforms-only, stage the Mac packages without checking each cohere and cohere-swift pair, for "+
+			"cohere-release check-swift-contract to check before anything publishes",
 	)
 	signingIdentity := flag.String("signing-identity", "", "the macOS codesigning identity; unsigned when empty")
 	keychainProfile := flag.String("notary-profile", "", "the notarytool keychain profile; not notarized when empty")
@@ -98,12 +111,13 @@ func run() error {
 	}
 
 	result, buildError := release.Build(release.Options{
-		ModuleDirectory: moduleRoot,
-		OutputDirectory: outputRoot,
-		Version:         *version,
-		Targets:         targets,
-		PlatformsOnly:   *platformsOnly,
-		Signing:         signing,
+		ModuleDirectory:    moduleRoot,
+		OutputDirectory:    outputRoot,
+		Version:            *version,
+		Targets:            targets,
+		PlatformsOnly:      *platformsOnly,
+		DeferSwiftContract: *deferSwiftContract,
+		Signing:            signing,
 
 		SwiftScratchDirectory: *swiftScratch,
 		Progress:              os.Stdout,
@@ -112,7 +126,13 @@ func run() error {
 		return buildError
 	}
 
-	if printSummaryError := printSummary(result, targets, signing, *platformsOnly); printSummaryError != nil {
+	if printSummaryError := printSummary(
+		result,
+		targets,
+		signing,
+		*platformsOnly,
+		*deferSwiftContract,
+	); printSummaryError != nil {
 		return fmt.Errorf("printing the summary: %w", printSummaryError)
 	}
 	return nil
@@ -165,6 +185,74 @@ func runAssemble(arguments []string) error {
 
 	if printAssemblySummaryError := printAssemblySummary(result); printAssemblySummaryError != nil {
 		return fmt.Errorf("printing the summary: %w", printAssemblySummaryError)
+	}
+	return nil
+}
+
+// runCheckSwiftContract is `cohere-release check-swift-contract`: the check of each named Mac package's cohere and
+// cohere-swift pair that a `--defer-swift-contract` run left out, on the pairs staged in the output. It builds
+// nothing, so it takes no signing, and its --only is required, since a check of no platforms would read as a pass.
+func runCheckSwiftContract(arguments []string) error {
+	flags := flag.NewFlagSet("cohere-release check-swift-contract", flag.ContinueOnError)
+	version := flags.String("version", "", "the version the Mac packages were staged for, like 0.1.0")
+	outputDirectory := flags.String("output", "dist", "the directory holding the staged Mac packages")
+	moduleDirectory := flags.String(
+		"module",
+		".",
+		"the root of the cohere module, whose HEAD is the commit cohere-swift must say it was built from",
+	)
+	only := flags.String("only", "", "the Mac platforms whose staged pairs to check, comma separated, as os/arch")
+	if parseError := flags.Parse(arguments); parseError != nil {
+		if errors.Is(parseError, flag.ErrHelp) {
+			// The usage is printed already, and asking for it is not a failure, as with the build's own --help.
+			return nil
+		}
+		return parseError
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("check-swift-contract takes no arguments beyond its flags, and was given %q", flags.Args())
+	}
+	if *version == "" {
+		// Refused rather than defaulted, as for a build: cohere-swift is held to the version it was stamped with.
+		return fmt.Errorf("--version is required: a release that cannot name itself is not a release")
+	}
+
+	moduleRoot, absolutePathError := filepath.Abs(*moduleDirectory)
+	if absolutePathError != nil {
+		return fmt.Errorf("resolving the module directory: %w", absolutePathError)
+	}
+	outputRoot, absolutePathError := filepath.Abs(*outputDirectory)
+	if absolutePathError != nil {
+		return fmt.Errorf("resolving the output directory: %w", absolutePathError)
+	}
+
+	targets, selectTargetsError := selectTargets(*only)
+	if selectTargetsError != nil {
+		return selectTargetsError
+	}
+
+	if _, printError := fmt.Printf(
+		"checking the Swift contract of cohere %s in %s\n",
+		*version,
+		outputRoot,
+	); printError != nil {
+		return fmt.Errorf("printing what is being checked: %w", printError)
+	}
+
+	if checkSwiftContractError := release.CheckSwiftContract(release.Options{
+		ModuleDirectory: moduleRoot,
+		OutputDirectory: outputRoot,
+		Version:         *version,
+		Targets:         targets,
+	}); checkSwiftContractError != nil {
+		return checkSwiftContractError
+	}
+
+	if _, printError := fmt.Printf(
+		"\nevery pair speaks its contract: %s\n",
+		describeTargets(targets),
+	); printError != nil {
+		return fmt.Errorf("printing the summary: %w", printError)
 	}
 	return nil
 }
@@ -256,6 +344,7 @@ func printSummary(
 	requested []release.Target,
 	signing release.Signing,
 	platformsOnly bool,
+	deferSwiftContract bool,
 ) error {
 	summary := &strings.Builder{}
 	fmt.Fprintln(summary)
@@ -283,6 +372,11 @@ func printSummary(
 		fmt.Fprintf(summary, "\nstaged %d platform packages and the dispatcher.\n", platformCount)
 	}
 	fmt.Fprintln(summary, release.DescribeSigningState(signing))
+	if deferSwiftContract {
+		// Said here because nothing else would: a deferred check that is never run publishes an unchecked pair.
+		fmt.Fprintf(summary, "the Mac packages' Swift contract is not checked: run "+
+			"`cohere-release check-swift-contract` on them before anything publishes.\n")
+	}
 
 	if platformsOnly {
 		// Not publishable as it stands whatever --only says, since nothing here can run without the dispatcher.

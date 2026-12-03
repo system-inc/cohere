@@ -64,6 +64,12 @@ type Options struct {
 	// taken once every platform's signed binary is in one place, which is Assemble's work.
 	PlatformsOnly bool
 
+	// DeferSwiftContract leaves requireSwiftContract out of a PlatformsOnly build, for CheckSwiftContract to run on
+	// the staged pairs in a job of its own. The darwin-amd64 pair runs under Rosetta on Apple silicon, whose first
+	// translation of the two binaries takes minutes on the release's slowest path. Refused without PlatformsOnly:
+	// a build that stages the dispatcher stages a publishable release, and its pairs are checked before it does.
+	DeferSwiftContract bool
+
 	// Signing configures macOS codesigning. A zero value stages unsigned binaries, which is a
 	// supported outcome rather than a failure: signing needs credentials a contributor may not
 	// have, and an npm install does not set the quarantine attribute that Gatekeeper checks. What
@@ -148,6 +154,12 @@ func build(options Options, contains containsCommit) (Result, error) {
 
 	if requireReleaseVersionError := requireReleaseVersion(options.Version); requireReleaseVersionError != nil {
 		return Result{}, requireReleaseVersionError
+	}
+
+	if options.DeferSwiftContract && !options.PlatformsOnly {
+		// Before anything is read or built, so a test reaches it through build with no repository at all.
+		return Result{}, fmt.Errorf("--defer-swift-contract needs --platforms-only: a build that writes the " +
+			"dispatcher stages a whole release, so it checks every cohere and cohere-swift pair it stages")
 	}
 
 	scratch, swiftScratchDirectoryError := swiftScratchDirectory(options)
@@ -516,14 +528,14 @@ func buildPlatformPackage(
 	}
 
 	// After signing, so the pair checked is the pair that ships.
-	if ShipsSwiftBinary(target.GoOperatingSystem) {
-		if requireSwiftContractError := requireSwiftContract(
-			binaryPath,
-			swiftBinaryPath,
+	if checksSwiftContractAtBuild(options, target) {
+		if requireStagedSwiftContractError := requireStagedSwiftContract(
+			directory,
+			target,
 			options.Version,
 			binaryCommit,
-		); requireSwiftContractError != nil {
-			return StagedPackage{}, requireSwiftContractError
+		); requireStagedSwiftContractError != nil {
+			return StagedPackage{}, requireStagedSwiftContractError
 		}
 	}
 
@@ -546,6 +558,13 @@ func buildPlatformPackage(
 		BinaryPath:  binaryPath,
 		SizeInBytes: size,
 	}, nil
+}
+
+// checksSwiftContractAtBuild reports whether buildPlatformPackage checks target's staged pair itself: on every
+// platform that ships cohere-swift, unless the options defer the check to CheckSwiftContract. Apart from
+// buildPlatformPackage so a test holds the decision, since the build compiles, signs and notarizes around it.
+func checksSwiftContractAtBuild(options Options, target Target) bool {
+	return ShipsSwiftBinary(target.GoOperatingSystem) && !options.DeferSwiftContract
 }
 
 // buildDispatcherPackage writes the package consumers actually install.
