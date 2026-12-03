@@ -20,6 +20,7 @@ import (
 	"time"
 
 	copiedbuild "github.com/system-inc/cohere/internal/go_language/load/build"
+	"github.com/system-inc/cohere/internal/go_language/package_walk"
 	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/testing/temporary_links"
 	"github.com/system-inc/cohere/internal/testing/verdict_store"
@@ -62,9 +63,10 @@ var headerReaders = []string{goBuildReader, copyReader, buildsReader, goListRead
 
 // The import paths treeCallees and treePairs name functions of.
 const (
-	loadPackagePath    = "github.com/system-inc/cohere/internal/go_language/load"
-	copiedPackagePath  = "github.com/system-inc/cohere/internal/go_language/load/build"
-	projectPackagePath = "github.com/system-inc/cohere/internal/go_language/project"
+	loadPackagePath        = "github.com/system-inc/cohere/internal/go_language/load"
+	copiedPackagePath      = "github.com/system-inc/cohere/internal/go_language/load/build"
+	projectPackagePath     = "github.com/system-inc/cohere/internal/go_language/project"
+	packageWalkPackagePath = "github.com/system-inc/cohere/internal/go_language/package_walk"
 )
 
 // treeCallees are the functions outside load's test files that a function of them reaching cohere's tree may call or
@@ -90,7 +92,6 @@ var treeCallees = map[string]string{
 	"(io/fs.DirEntry).Type":      "no Go file: it reads a walked entry's type",
 	"(io/fs.FileMode).IsRegular": "no Go file: it reads a mode",
 	"path/filepath.ToSlash":      "no Go file: it rewrites a name",
-	"path.Join":                  "no Go file: it joins slash names",
 	"path.Dir":                   "no Go file: it trims a slash name",
 	"github.com/system-inc/cohere/internal/testing/verdict_store.CoveredFrom": "no Go file: it digests bytes it is " +
 		"handed",
@@ -103,10 +104,9 @@ var treeCallees = map[string]string{
 		"store, outside the tree, and the test binary itself, and judges through the judge it is handed, which the " +
 		"guard reads as the test files' own",
 	loadPackagePath + ".writeParts": "no Go file: it hashes the parts it is handed",
-	loadPackagePath + ".walkSkips":  "no Go file: it reads a directory's name",
-	loadPackagePath + ".moduleFileDigest": "no Go file: it reads a go.work, go.mod, go.sum, go.work.sum or " +
-		"Cohere.jsonc whole for the verdict store's context (membershipLines), a file the integrate job keys " +
-		"load's tests by content",
+	packageWalkPackagePath + ".MembershipLines": "no Go file: it reads a go.work, go.mod, go.sum, go.work.sum or " +
+		"Cohere.jsonc whole for the verdict store's context, files the integrate job keys load's tests by content, " +
+		"and walks the tree's directories by name and type for its go.mod files",
 	"crypto/sha256.New":           "no Go file: it makes a hash",
 	"crypto/sha256.Sum256":        "no Go file: it hashes the bytes it is handed",
 	"(hash.Hash).Sum":             "no Go file: it reads a hash's sum",
@@ -293,8 +293,8 @@ func TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders(test *testing.T) {
 // headerDifferentialContext is every setting the header differential's verdict turns on, which the verdict store
 // replays a verdict under only when each is the same: each build it reads under, the go command's version and this
 // binary's toolchain's, the rule of the span (HeaderSpanVersion), the tail laid after it, the kinds of file the copy
-// holds the bytes of, and every file that decides which directories the readers read (membershipLines), so a file no
-// reader read when it passed is judged afresh once one comes to.
+// holds the bytes of, and every file that decides which directories the readers read (package_walk.MembershipLines),
+// so a file no reader read when it passed is judged afresh once one comes to.
 func headerDifferentialContext(test *testing.T, root string) []string {
 	test.Helper()
 	read := coheresBuildsAt(test, root)
@@ -305,7 +305,11 @@ func headerDifferentialContext(test *testing.T, root string) []string {
 	for _, each := range read.builds {
 		context = append(context, "build "+each.String())
 	}
-	return append(context, membershipLines(test, read.workspace)...)
+	membership, membershipError := package_walk.MembershipLines(read.workspace)
+	if membershipError != nil {
+		test.Fatalf("the header differential's context: %v", membershipError)
+	}
+	return append(context, membership...)
 }
 
 // coveredGoFiles are every Go file of root the lay lays, testdata's left out, each by its slash path below root and
@@ -780,7 +784,7 @@ type treeSide struct {
 	read coheresRead
 
 	// directories are every package directory of the workspace's modules and of the modules it uses in a submodule,
-	// as go's walk finds them (packageDirectories).
+	// as go's walk finds them (package_walk.Directories).
 	directories []string
 
 	// files is the side's one read of its Go files, which every in-process lister of the side reads through.
@@ -1016,7 +1020,7 @@ func requireHeldAsLaid(
 // walk finds them, and fails unless it walked all of it.
 func packageDirectoriesOf(test *testing.T, root string, directory string) []string {
 	test.Helper()
-	walked, whole := packageDirectories(filepath.Join(root, filepath.FromSlash(directory)))
+	walked, whole := package_walk.Directories(filepath.Join(root, filepath.FromSlash(directory)))
 	if !whole {
 		test.Fatalf("%s was not walked whole", directory)
 	}
@@ -1176,7 +1180,7 @@ func requireSidesAlike(test *testing.T, laid *laidCopy, truncated *treeSide, who
 		verdicts.failAll()
 	}
 	if !slices.Equal(truncated.directories, whole.directories) {
-		test.Errorf("packageDirectories walks %d directories over the copy and %d over the tree",
+		test.Errorf("package_walk.Directories walks %d directories over the copy and %d over the tree",
 			len(truncated.directories), len(whole.directories))
 		verdicts.failAll()
 	}

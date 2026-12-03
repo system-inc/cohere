@@ -3,7 +3,6 @@ package load
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"testing"
 
 	copiedbuild "github.com/system-inc/cohere/internal/go_language/load/build"
+	"github.com/system-inc/cohere/internal/go_language/package_walk"
 	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/testing/verdict_store"
 )
@@ -69,8 +69,9 @@ func directoryDigest(directory string) (string, error) {
 // `GOVERSION`, the toolchain go/build is compared with, and `GOROOT` and `GOPATH`, which ImportDir's Goroot, Root and
 // ImportPath turn on; the release this binary was built with, which decides whether the copy of go/build reads at all
 // (SharedReads.HeadersUnshared); the header rule's version, since a digest holds each Go file's keyed header; and
-// every file that decides which directories the workspace holds and under which module versions (membershipLines), so
-// a module version moving judges every directory again, though the module cache's directories are covered by none.
+// every file that decides which directories the workspace holds and under which module versions
+// (package_walk.MembershipLines), so a module version moving judges every directory again, though the module cache's
+// directories are covered by none.
 func verdictContext(
 	test *testing.T,
 	goEnvironment *GoEnvironment,
@@ -78,78 +79,17 @@ func verdictContext(
 	settings []string,
 ) []string {
 	test.Helper()
+	membership, membershipError := package_walk.MembershipLines(workspace)
+	if membershipError != nil {
+		test.Fatalf("the verdict store's context: %v", membershipError)
+	}
 	return slices.Concat(settings, []string{
 		"GOVERSION=" + goEnvironment.value("GOVERSION"),
 		"GOROOT=" + goEnvironment.value("GOROOT"),
 		"GOPATH=" + goEnvironment.value("GOPATH"),
 		"runtime " + runtime.Version(),
 		"header span version " + strconv.Itoa(copiedbuild.HeaderSpanVersion),
-	}, membershipLines(test, workspace))
-}
-
-// membershipLines are a line for each file that decides which of workspace's Go files a reader reads, and under which
-// module versions: go.work and go.work.sum at its root, the go.mod and go.sum of every module it holds, its own, those
-// it uses in a submodule and those it replaces a module with, every other go.mod below its root that go's walk reaches
-// (goModulesBelow), since a module of its own is where that walk stops, and Cohere.jsonc at its root, whose
-// targets the builds read. Each is `membership `, the file's slash path below the root, and the sha256 of its bytes in
-// lowercase hex, or `absent`, so a verdict judged under one membership never replays under another: a go.work that
-// comes to use a module, or a nested go.mod deleted, judges the files it brings in afresh, never replaying a pass from
-// when no reader read them (#8036dsv). Named below the root, so a tree laid at another path keys alike.
-func membershipLines(test *testing.T, workspace project.Workspace) []string {
-	test.Helper()
-	files := []string{"go.work", "go.work.sum", "Cohere.jsonc"}
-	moduleDirectories := []string{}
-	for _, module := range workspace.Modules {
-		moduleDirectories = append(moduleDirectories, module.Directory)
-	}
-	for _, directory := range slices.Concat(moduleDirectories, workspace.InSubmodule, workspace.Replaced) {
-		files = append(files, path.Join(directory, "go.mod"), path.Join(directory, "go.sum"))
-	}
-	for _, file := range goModulesBelow(test, workspace.Root) {
-		// A module the workspace holds is listed above already, by its go.mod and its go.sum.
-		if !slices.Contains(files, file) {
-			files = append(files, file)
-		}
-	}
-	lines := make([]string, 0, len(files))
-	for _, file := range files {
-		fileDigest, absent, readable := moduleFileDigest(filepath.Join(workspace.Root, filepath.FromSlash(file)))
-		switch {
-		case !readable:
-			test.Fatalf("%s could not be read for the verdict store's context", file)
-		case absent:
-			lines = append(lines, "membership "+file+" absent")
-		default:
-			lines = append(lines, "membership "+file+" "+hex.EncodeToString(fileDigest[:]))
-		}
-	}
-	return lines
-}
-
-// goModulesBelow are the slash paths below root of every go.mod in a directory go's walk enters, sorted: it leaves out
-// what that walk leaves out (walkSkips), a directory whose name starts with a dot or an underscore and testdata, and,
-// as go does, never follows a symbolic link. Unlike go's walk it goes on below a nested module, whose own nested
-// modules decide which of its files a reader reads once it is no module.
-func goModulesBelow(test *testing.T, root string) []string {
-	test.Helper()
-	var modules []string
-	walkError := filepath.WalkDir(root, func(walked string, entry fs.DirEntry, pathError error) error {
-		if pathError != nil {
-			return pathError
-		}
-		if entry.IsDir() && walked != root && walkSkips(entry.Name()) {
-			return filepath.SkipDir
-		}
-		if entry.Name() == "go.mod" && entry.Type().IsRegular() {
-			modules = append(modules, rootRelative(root, walked))
-		}
-		return nil
-	})
-	if walkError != nil {
-		test.Fatalf("walking %s for its go.mod files: %v", root, walkError)
-	}
-	slices.Sort(modules)
-	return modules
+	}, membership)
 }
 
 // keyedByDirectory is covered, Go files each by its slash path and the digest of its whole bytes, as the header

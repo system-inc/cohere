@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
+
+	"github.com/system-inc/cohere/internal/go_language/package_walk"
 )
 
 // Fingerprints is what one run's extra builds share of their kept listings' fingerprints, each read once for every
@@ -83,7 +85,7 @@ type fingerprintedListing struct {
 	certain bool
 }
 
-// walkedRoot is one root's packageDirectories, walked once.
+// walkedRoot is one root's package_walk.Directories, walked once.
 type walkedRoot struct {
 	once        sync.Once
 	directories []string
@@ -154,11 +156,11 @@ func (fingerprints *Fingerprints) steady(
 	return read.digest, read.certain
 }
 
-// root is packageDirectories of root, walked once for the run, or walked now when fingerprints is nil. The
+// root is package_walk.Directories of root, walked once for the run, or walked now when fingerprints is nil. The
 // directories it returns are every build's, so no caller may change them.
 func (fingerprints *Fingerprints) root(root string) ([]string, bool) {
 	if fingerprints == nil {
-		return packageDirectories(root)
+		return package_walk.Directories(root)
 	}
 	fingerprints.mutex.Lock()
 	walked := fingerprints.roots[root]
@@ -169,7 +171,7 @@ func (fingerprints *Fingerprints) root(root string) ([]string, bool) {
 	fingerprints.mutex.Unlock()
 	walked.once.Do(func() {
 		fingerprints.rootsWalked.Add(1)
-		walked.directories, walked.whole = packageDirectories(root)
+		walked.directories, walked.whole = package_walk.Directories(root)
 	})
 	return walked.directories, walked.whole
 }
