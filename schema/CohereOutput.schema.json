@@ -1004,6 +1004,13 @@
                     "type": "integer",
                     "description": "The files an ignorePatterns entry naming \"check\": \"types\" matched, beside filesInScope and not in it: type-checked, their type errors reported, and never linted or formatted. Absent when there were none. A file only plain entries match is in no count, since it is never checked at all."
                 },
+                "excludedByIgnorePatterns": {
+                    "type": "object",
+                    "description": "The files a Go run's settings file's ignorePatterns left out, by each entry's kind, \"none\" for an entry that named none: never linted, fixed or formatted, and no gap, since the project declared them not its own. Absent when they left out none, and for every other run.",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
                 "nodes": {
                     "type": "integer",
                     "description": "The syntax nodes the run counted. A TypeScript run counts those it walked this run, in the checked files alone; a Go or Swift run counts every walked file's, the cached files' included."
