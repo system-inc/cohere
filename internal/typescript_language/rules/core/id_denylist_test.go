@@ -39,7 +39,7 @@ func idDenylistOf(names ...string) IdDenylistSettings {
 // build are byte-identical for this rule, so the version gap decides nothing here:
 //
 //	diff /tmp/lint-sources-fresh/eslint/lib/rules/id-denylist.js \
-//	     /Users/kirkouimet/Projects/ahra/node_modules/eslint/lib/rules/id-denylist.js
+//	     /Users/someone/Projects/ahra/node_modules/eslint/lib/rules/id-denylist.js
 //
 // The oracle reproduced all 145 of the corpus's own declared verdicts under upstream's own
 // languageOptions, which is the control that says it was measuring the rule rather than an

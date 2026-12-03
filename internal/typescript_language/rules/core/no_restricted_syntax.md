@@ -114,7 +114,7 @@ every other rule in this directory is.
 Both halves were taken with instruments, not read off documentation. The ESTree half:
 
 ```bash
-cd /Users/kirkouimet/Projects/ahra
+cd /Users/someone/Projects/ahra
 node -e "
 const parser = require('@typescript-eslint/parser');
 const esquery = require('esquery');
