@@ -690,7 +690,7 @@ func cohereVersionOf(callerContext context.Context, command GateCommand) string 
 // "unknown (built from cohere <sha>)", named it too, but only on a build that did not stamp its
 // compiler, and reading it was reading the right number off the wrong line. The launcher's
 // committed-tree builds stamp the compiler, so that fallback disappeared and every global binary
-// rendered as "cohere dev" (measured 2026-10-02 on 7b434bb4105b). It is still read when there is no
+// rendered as "cohere dev" (measured 2026-10-02 on 929eb8a5cfec). It is still read when there is no
 // `commit:` line, for binaries that predate it.
 func versionLineFrom(output string) string {
 	lines := strings.Split(output, "\n")

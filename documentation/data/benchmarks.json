@@ -5,13 +5,13 @@
             "schema": 2,
             "recordedAt": "2026-11-10T12:04:39Z",
             "cohere": {
-                "commit": "4987b84100e7c2a5801c9f0c4e713071a58e6473",
+                "commit": "baeefde74e9dfe1f007adc4e4959660c2ee557ab",
                 "version": "cohere dev",
                 "dirty": false
             },
             "project": {
                 "name": "cohere",
-                "commit": "4987b84100e7c2a5801c9f0c4e713071a58e6473"
+                "commit": "baeefde74e9dfe1f007adc4e4959660c2ee557ab"
             },
             "machine": {
                 "model": "Mac16,5",

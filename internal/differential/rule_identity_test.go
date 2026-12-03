@@ -11,7 +11,7 @@ import (
 // A rule's key is its whole identity, and these are the four ways the old key lost it (#3yp57wc).
 //
 // testdata/cohere_verbose_findings.txt is the finding lines of `cohere -lint --no-fix -verbose`, run
-// on 2026-11-29 by a local build of 42e5ced5ba9d over a two-file probe written for it, with its root
+// on 2026-11-29 by a local build of 2dbb13dddb07 over a two-file probe written for it, with its root
 // respelled as probeRoot. The probe was configured so rules collide: core `dot-notation` and
 // `@typescript-eslint/dot-notation` both report Probe.ts line 7, two single-word react-hooks rules
 // report Clock.tsx, and `@typescript-eslint/consistent-type-assertions` set to angle brackets reports
