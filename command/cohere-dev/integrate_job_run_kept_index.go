@@ -1,0 +1,246 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha1"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// A kept tree's move once read the merge into a fresh index and had git's refresh hash every file against it, on git's
+// one thread: 3.6 s on Shackler, cohere's 1.0 and TypeScript's 2.6 (#qwm3wc2). So the lay writes the checkout's index
+// itself (writeCheckoutIndex): it hashes every tracked file across every core, and gives an entry its file's stat only
+// when it proved the file's bytes are the blob's, so git trusts what was proven and hashes nothing. Every entry it
+// couldn't prove holds no stat, as `read-tree` writes one, so the forced checkout after writes that file. Nothing of
+// git's is read back to decide what is proven: the bytes are read and hashed here, and the stat recorded is the one the
+// handle that read them gave after the read.
+
+// keptIndexVersion is the version of git's index format the lay writes: 2, whose entries hold no extended flags.
+const keptIndexVersion = 2
+
+// keptIndexFlagsNameLength is the most an entry's flags can say of its path's length; a longer path says this, and
+// git reads the path to its NUL.
+const keptIndexFlagsNameLength = 0xFFF
+
+// keptBlob is one entry of a checkout's commit as `git ls-tree -r` lists it: its path from the checkout's root, its
+// mode as the index holds it (100644, 100755, 120000 or 160000), and its id, in hex and as bytes.
+type keptBlob struct {
+	path   string
+	mode   uint32
+	id     string
+	object [sha1.Size]byte
+}
+
+// keptStat is what a stat of a path says, every field git's index keeps of it and the mode, which says its kind and
+// executable bit. The zero keptStat is the stat an entry holds when nothing was proven of its file.
+type keptStat struct {
+	changedSeconds      int64
+	changedNanoseconds  int64
+	modifiedSeconds     int64
+	modifiedNanoseconds int64
+	device              uint64
+	inode               uint64
+	user                uint32
+	group               uint32
+	size                int64
+	mode                uint32
+}
+
+// keptModifiedAt says whether stat's modification time is when, to the nanosecond.
+func keptModifiedAt(stat keptStat, when time.Time) bool {
+	return stat.modifiedSeconds == when.Unix() && stat.modifiedNanoseconds == int64(when.Nanosecond())
+}
+
+// keptIndexEntry is one entry of the index the lay writes: the commit's blob, and its file's stat when the file was
+// proven the blob's (proven), or the zero stat.
+type keptIndexEntry struct {
+	blob   keptBlob
+	stat   keptStat
+	proven bool
+}
+
+// writeCheckoutIndex writes checkout's index for its commit, every file proven or not (proveKeptEntries), each run of
+// git through git: the commit's entries listed, and the index's path read, both in its place. Its objects must be named
+// by sha1, the only format the index is written in here, which cohere's and TypeScript's repositories are.
+func writeCheckoutIndex(git gitReader, checkout keptCheckout) error {
+	format, formatError := git(checkout.place, "rev-parse", "--show-object-format")
+	if formatError != nil {
+		return fmt.Errorf("%w: %s", formatError, format)
+	}
+	if format != "sha1" {
+		return fmt.Errorf("its objects are named by %q, and the lay writes an index only for sha1", format)
+	}
+	listing, listError := git(checkout.place, "ls-tree", "-r", "-z", "--full-tree", checkout.commit)
+	if listError != nil {
+		return fmt.Errorf("%w: %s", listError, listing)
+	}
+	entries, entriesError := keptIndexEntries(listing)
+	if entriesError != nil {
+		return entriesError
+	}
+	proveKeptEntries(checkout.place, entries, nil)
+	index, pathError := git(checkout.place, "rev-parse", "--git-path", "index")
+	if pathError != nil {
+		return fmt.Errorf("%w: %s", pathError, index)
+	}
+	if !filepath.IsAbs(index) {
+		index = filepath.Join(checkout.place, index)
+	}
+	return writeKeptIndex(index, entries, time.Now)
+}
+
+// keptIndexEntries is the entries of listing, `git ls-tree -r -z --full-tree` output: a blob, a link or a gitlink each,
+// none proven yet, sorted by their paths' bytes as git's index holds them. A path git's own `read-tree` refuses, one
+// with an empty, `.`, `..` or `.git` part, is refused here too, so no path read from the commit can name a file outside
+// the checkout or inside its `.git`.
+func keptIndexEntries(listing string) ([]keptIndexEntry, error) {
+	entries := []keptIndexEntry{}
+	for _, line := range strings.Split(listing, "\x00") {
+		if line == "" {
+			continue
+		}
+		header, path, found := strings.Cut(line, "\t")
+		fields := strings.Fields(header)
+		if !found || len(fields) != 3 {
+			return nil, fmt.Errorf("git ls-tree said %q, not a mode, a type, an id and a path", line)
+		}
+		for _, part := range strings.Split(path, "/") {
+			if part == "" || part == "." || part == ".." || strings.EqualFold(part, ".git") {
+				return nil, fmt.Errorf("the commit holds the path %q, which no checkout may write", path)
+			}
+		}
+		mode, parseError := strconv.ParseUint(fields[0], 8, 32)
+		if parseError != nil {
+			return nil, fmt.Errorf("git ls-tree said the mode %q for %s: %w", fields[0], path, parseError)
+		}
+		switch {
+		case fields[1] == "commit" && mode == 0o160000, fields[1] == "blob" && mode == 0o120000:
+		case fields[1] == "blob" && mode&0o170000 == 0o100000:
+			// A blob's mode is one of two in the index, whatever an old tree wrote, as git's create_ce_mode reads it:
+			// executable by its owner or not.
+			if mode&0o100 != 0 {
+				mode = 0o100755
+			} else {
+				mode = 0o100644
+			}
+		default:
+			return nil, fmt.Errorf("git ls-tree said %s is a %s of mode %s, which no index entry holds", path,
+				fields[1], fields[0])
+		}
+		decoded, decodeError := hex.DecodeString(fields[2])
+		if decodeError != nil || len(decoded) != sha1.Size {
+			return nil, fmt.Errorf("git ls-tree said %q for %s, which is no sha1 id", fields[2], path)
+		}
+		entries = append(entries, keptIndexEntry{blob: keptBlob{path: path, mode: uint32(mode), id: fields[2],
+			object: [sha1.Size]byte(decoded)}})
+	}
+	slices.SortFunc(entries, func(first keptIndexEntry, second keptIndexEntry) int {
+		return strings.Compare(first.blob.path, second.blob.path)
+	})
+	return entries, nil
+}
+
+// proveKeptEntries proves each of entries, a file or a link at its path beneath place, across runtime.NumCPU() workers
+// (verifyKeptFile, verifyKeptLink), and marks proven each one whose bytes are its blob's, with the stat to record. A
+// gitlink is never proven: its entry holds no stat, as `read-tree` writes one. between is verifyKeptFile's, nil in a
+// run.
+func proveKeptEntries(place string, entries []keptIndexEntry, between func(path string)) {
+	var next atomic.Int64
+	var proving sync.WaitGroup
+	for range runtime.NumCPU() {
+		proving.Go(func() {
+			buffer := make([]byte, 64*1024)
+			for {
+				index := int(next.Add(1) - 1)
+				if index >= len(entries) {
+					return
+				}
+				entry := &entries[index]
+				path := filepath.Join(place, filepath.FromSlash(entry.blob.path))
+				switch entry.blob.mode {
+				case 0o160000:
+				case 0o120000:
+					entry.stat, entry.proven = verifyKeptLink(path, entry.blob)
+				default:
+					entry.stat, entry.proven = verifyKeptFile(path, entry.blob, buffer, between)
+				}
+			}
+		})
+	}
+	proving.Wait()
+}
+
+// gitBlobHash is the id git gives a blob of contents: the sha1 of `blob`, its size, a NUL and the contents.
+func gitBlobHash(contents []byte) [sha1.Size]byte {
+	hash := sha1.New()
+	hash.Write([]byte("blob " + strconv.Itoa(len(contents)) + "\x00"))
+	hash.Write(contents)
+	return [sha1.Size]byte(hash.Sum(nil))
+}
+
+// writeKeptIndex writes entries, sorted, as the git index at index, the way git writes one: to `index.lock` beside it,
+// created only if no lock is there, then renamed over it. A lock already there is another git's, or one a failed
+// write left, so the write fails and leaves it. now is the clock, time.Now in a run, read just before the index is
+// encoded (encodeKeptIndex).
+func writeKeptIndex(index string, entries []keptIndexEntry, now func() time.Time) error {
+	lock := index + ".lock"
+	file, createError := os.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	if createError != nil {
+		return createError
+	}
+	_, writeError := file.Write(encodeKeptIndex(entries, now()))
+	if writeError = errors.Join(writeError, file.Close()); writeError == nil {
+		writeError = os.Rename(lock, index)
+	}
+	if writeError != nil {
+		// The lock is the one this write created, so it is removed, and the next git to lock the index can.
+		return errors.Join(writeError, os.Remove(lock))
+	}
+	return nil
+}
+
+// encodeKeptIndex is entries as git's index format version 2: a header, each entry at stage 0, and a sha1 of it all
+// after, no extension between. An entry's flags hold only its path's length, so none is marked assume-valid,
+// skip-worktree or extended, and git checks every one. A proven entry holds its stat, every field cut to 32 bits as
+// git cuts it, unless its modification time is in the second written was taken in or after it: git reads an entry
+// that new as racy, its stat unable to tell a write in the same second, so it holds the zero stat, as every unproven
+// entry does, and the checkout writes it. Seconds, not nanoseconds, since a git built without nanosecond times reads
+// only those.
+func encodeKeptIndex(entries []keptIndexEntry, written time.Time) []byte {
+	var encoded bytes.Buffer
+	encoded.WriteString("DIRC")
+	encoded.Write(binary.BigEndian.AppendUint32(nil, keptIndexVersion))
+	encoded.Write(binary.BigEndian.AppendUint32(nil, uint32(len(entries))))
+	for _, entry := range entries {
+		stat := keptStat{}
+		if entry.proven && entry.stat.modifiedSeconds < written.Unix() {
+			stat = entry.stat
+		}
+		start := encoded.Len()
+		for _, field := range []uint32{uint32(stat.changedSeconds), uint32(stat.changedNanoseconds),
+			uint32(stat.modifiedSeconds), uint32(stat.modifiedNanoseconds), uint32(stat.device), uint32(stat.inode),
+			entry.blob.mode, stat.user, stat.group, uint32(stat.size)} {
+			encoded.Write(binary.BigEndian.AppendUint32(nil, field))
+		}
+		encoded.Write(entry.blob.object[:])
+		encoded.Write(binary.BigEndian.AppendUint16(nil, uint16(min(len(entry.blob.path), keptIndexFlagsNameLength))))
+		encoded.WriteString(entry.blob.path)
+		// One NUL ends the path, and more pad the entry to a multiple of eight bytes.
+		padded := (encoded.Len() - start + 8) &^ 7
+		encoded.Write(make([]byte, padded-(encoded.Len()-start)))
+	}
+	trailer := sha1.Sum(encoded.Bytes())
+	encoded.Write(trailer[:])
+	return encoded.Bytes()
+}

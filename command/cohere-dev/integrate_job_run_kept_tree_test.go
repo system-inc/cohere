@@ -5,14 +5,12 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
-	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -304,19 +302,6 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 		test.Errorf("the second job's tests didn't find the moved tree on its stamp, %q unsaid:\n%s", want,
 			ran.errors)
 	}
-	// The parallel hash measured for #qwm3wc2 finds changed.txt and rewritten.txt mismatched and added.txt, which the
-	// last job never had, unread, and counts every blob of the merge but its links.
-	files := 0
-	for _, entry := range strings.Split(fixture.git(fixture.repository, "ls-tree", "-r", next), "\n") {
-		if fields := strings.Fields(entry); len(fields) == 4 && fields[1] == "blob" && fields[0] != "120000" {
-			files++
-		}
-	}
-	hashed := regexp.MustCompile(regexp.QuoteMeta(integrateJobMarker) + `kept tree parallel hash \d+\.\ds, ` +
-		strconv.Itoa(files) + ` files, 2 mismatched, 1 unread, ` + strconv.Itoa(runtime.NumCPU()) + ` workers\n`)
-	if !hashed.MatchString(ran.errors) {
-		test.Errorf("the second job didn't say its parallel hash as %s:\n%s", hashed, ran.errors)
-	}
 	checkTreeIsCommit(test, fixture.environment, tree, fixture.repository, next)
 	for _, path := range leftovers {
 		if _, statError := os.Lstat(filepath.Join(tree, path)); !errors.Is(statError, fs.ErrNotExist) {
@@ -335,6 +320,62 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 	if information, statError := os.Stat(filepath.Join(tree, "alpha", "changed.txt")); statError != nil ||
 		!information.ModTime().Equal(want) {
 		test.Errorf("changed.txt doesn't carry its new blob's stamp %v: %v", want, statError)
+	}
+}
+
+// A kept tree the last job dirtied, each way here at a file the next merge leaves as it was, so only the lay's proof of
+// its bytes decides whether it is written: the files still move, and the tree the job judges is the merge's. A byte
+// changed with its stat put back (TestAKeptTreeMovesOntoTheNextMerge's rewritten.txt), untracked and ignored files
+// (its leftovers), a planted .git and hooks (TestAKeptTreesPlantedGitIsNeverRead), and a stray file in TypeScript and
+// TypeScript off its pin (TestAKeptTreesTypeScriptMovesOnlyWithItsPin) are proven beside it.
+func TestADirtiedKeptTreeMovesOntoTheNextMerge(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name  string
+		dirty func(test *testing.T, path string)
+	}{
+		{"its executable bit flipped", func(test *testing.T, path string) {
+			if changeError := os.Chmod(path, 0o755); changeError != nil {
+				test.Fatal(changeError)
+			}
+		}},
+		{"swapped for a directory", func(test *testing.T, path string) {
+			if removeError := os.Remove(path); removeError != nil {
+				test.Fatal(removeError)
+			}
+			writeFixtureFile(test, filepath.Join(path, "inside.txt"), "unchanged\n")
+		}},
+		{"swapped for a fifo", func(test *testing.T, path string) {
+			if swapError := errors.Join(os.Remove(path), unix.Mkfifo(path, 0o644)); swapError != nil {
+				test.Fatal(swapError)
+			}
+		}},
+		{"made unreadable", func(test *testing.T, path string) {
+			if os.Geteuid() == 0 {
+				test.Skip("root reads a file whatever its mode, so none can be made unreadable")
+			}
+			if changeError := os.Chmod(path, 0o000); changeError != nil {
+				test.Fatal(changeError)
+			}
+		}},
+		{"removed", func(test *testing.T, path string) {
+			if removeError := os.Remove(path); removeError != nil {
+				test.Fatal(removeError)
+			}
+		}},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newKeptTreeFixture(test)
+			fixture.keptJob(fixture.merged(), nil)
+			row.dirty(test, filepath.Join(fixture.keptTree(), "alpha", "unchanged.txt"))
+			next := fixture.nextMerge()
+			ran := fixture.keptJob(next, nil)
+			if want := "the last job's files moved onto it"; !strings.Contains(ran.errors, want) {
+				test.Errorf("the job didn't move the kept files, %q unsaid:\n%s", want, ran.errors)
+			}
+			checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
+		})
 	}
 }
 
@@ -492,35 +533,59 @@ func TestACorruptKeptTreeIsLaidAfresh(test *testing.T) {
 	checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
 }
 
-// Kept files whose refresh exits nonzero, a hash that couldn't finish, are never carried on with (#jb5jtgv): the
-// settle stops there, before its checkout and its clean, and returns the refresh's failure as its doubt, in git's
-// words, which the lay says after "lay afresh: " and lays the tree afresh for. Quiet, the refresh exits 0 over a file
-// that differs or can't be read, so only a refresh that truly failed reaches here. The git is recorded, so the test
-// starts none, and it refuses the checkout and the clean a settle that carried on would ask for.
-func TestAKeptTreeWhoseRefreshFailsIsLaidAfresh(test *testing.T) {
+// A kept index whose objects aren't named by sha1, or whose lock is already taken, can't be written: the settle stops
+// at its index part, before its checkout and its clean, the doubt saying why, and leaves another git's lock where it
+// stood. The git is recorded, so the test starts none, and it refuses the checkout and the clean a settle that carried
+// on would ask for.
+func TestAKeptTreeWhoseIndexCantBeWrittenIsLaidAfresh(test *testing.T) {
 	test.Parallel()
-	checkout := keptCheckout{label: "", repository: "/job/cohere.git", aside: "/job/scratch/kept-tree",
-		place: "/job/scratch/tree", commit: "0123456789abcdef", passed: []string{"TypeScript"}}
-	git := recordedGit(test, map[string]gitAnswer{
-		gitCallKey(checkout.place, "read-tree", checkout.commit): {},
-		gitCallKey(checkout.place, "update-index", "-q", "--refresh"): {
-			output: "fatal: unable to write new index file", exit: 128},
-	})
-	times := layTimes{}
-	// The parallel hash's measurement lists blobs with a git of its own, so it measures nothing here.
-	measuredNothing := func(keptCheckout) string { return "" }
-	doubt, _ := settleWorkingFiles(git, measuredNothing, &times, checkout)
-	if want := "its hash failed: git update-index -q --refresh: exit status 128: fatal: unable to write new index " +
-		"file"; doubt != want {
-		test.Errorf("the settle of kept files whose refresh failed doubted %q, not %q", doubt, want)
-	}
-	parts := []string{}
-	for _, part := range times.parts {
-		name, _, _ := strings.Cut(part, " ")
-		parts = append(parts, name)
-	}
-	if want := []string{"index", "hash"}; !slices.Equal(parts, want) {
-		test.Errorf("the settle of kept files whose refresh failed ran %q, not %q", parts, want)
+	for _, row := range []struct {
+		name   string
+		format string
+		doubt  string
+	}{
+		{"its objects named by sha256", "sha256", `its index failed: its objects are named by "sha256", and the lay ` +
+			"writes an index only for sha1"},
+		{"its lock taken", "sha1", "its index failed: open %s.lock: file exists"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			place := test.TempDir()
+			index := filepath.Join(place, "index")
+			writeFixtureFile(test, index+".lock", "another git's lock\n")
+			writeFixtureFile(test, filepath.Join(place, "a.txt"), "a\n")
+			checkout := keptCheckout{label: "", repository: "/job/cohere.git", aside: "/job/scratch/kept-tree",
+				place: place, commit: "0123456789abcdef", passed: []string{"TypeScript"}}
+			id := gitBlobHash([]byte("a\n"))
+			answers := map[string]gitAnswer{
+				gitCallKey(place, "rev-parse", "--show-object-format"): {output: row.format},
+			}
+			if row.format == "sha1" {
+				answers[gitCallKey(place, "ls-tree", "-r", "-z", "--full-tree", checkout.commit)] = gitAnswer{
+					output: fmt.Sprintf("100644 blob %x\ta.txt\x00", id)}
+				answers[gitCallKey(place, "rev-parse", "--git-path", "index")] = gitAnswer{output: index}
+			}
+			times := layTimes{}
+			doubt := settleWorkingFiles(recordedGit(test, answers), &times, checkout)
+			if want := strings.ReplaceAll(row.doubt, "%s", index); doubt != want {
+				test.Errorf("the settle doubted %q, not %q", doubt, want)
+			}
+			parts := []string{}
+			for _, part := range times.parts {
+				name, _, _ := strings.Cut(part, " ")
+				parts = append(parts, name)
+			}
+			if want := []string{"index"}; !slices.Equal(parts, want) {
+				test.Errorf("the settle ran %q, not %q", parts, want)
+			}
+			if contents, readError := os.ReadFile(index + ".lock"); readError != nil ||
+				string(contents) != "another git's lock\n" {
+				test.Errorf("the lock another git took holds %q (%v)", contents, readError)
+			}
+			if _, statError := os.Lstat(index); statError == nil {
+				test.Error("an index was written past another git's lock")
+			}
+		})
 	}
 }
 
@@ -561,12 +626,6 @@ func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 		shortCommit(mainPin); !strings.Contains(ran.errors, want) {
 		test.Fatalf("the second job didn't move the tree with its TypeScript at its pin, %q unsaid:\n%s", want,
 			ran.errors)
-	}
-	// TypeScript's parallel hash, measured for #qwm3wc2, is told apart from cohere's: its two files kept at the pin.
-	hashed := regexp.MustCompile(regexp.QuoteMeta(integrateJobMarker) + `kept tree TypeScript parallel hash ` +
-		`\d+\.\ds, 2 files, 0 mismatched, 0 unread, ` + strconv.Itoa(runtime.NumCPU()) + ` workers\n`)
-	if !hashed.MatchString(ran.errors) {
-		test.Errorf("the second job didn't say TypeScript's parallel hash as %s:\n%s", hashed, ran.errors)
 	}
 	checkTreeIsCommit(test, fixture.environment, typeScript, source, mainPin)
 	if after := statusOf(test, filepath.Join(typeScript, "library", "index.ts")); after != index {

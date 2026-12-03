@@ -464,7 +464,7 @@ func TestAKeptTreesTypeScriptSettlesOnlyOnceCoheresCheckoutIsProven(test *testin
 	job := &integrateJobRun{tree: tree, typeScript: "fix/X", account: bufio.NewWriter(io.Discard)}
 	checkouts := []keptCheckout{{label: "", place: tree}, {label: "TypeScript ", place: job.typeScriptPlace()}}
 	settled := []string{}
-	doubt := job.settleInTurn(&layTimes{}, checkouts, func(_ *layTimes, checkout keptCheckout) (string, string) {
+	doubt := job.settleInTurn(&layTimes{}, checkouts, func(_ *layTimes, checkout keptCheckout) string {
 		settled = append(settled, checkout.label)
 		if checkout.label == "" {
 			if swapError := errors.Join(os.RemoveAll(filepath.Join(tree, "fix")),
@@ -472,7 +472,7 @@ func TestAKeptTreesTypeScriptSettlesOnlyOnceCoheresCheckoutIsProven(test *testin
 				test.Fatal(swapError)
 			}
 		}
-		return "", ""
+		return ""
 	})
 	if !slices.Equal(settled, []string{""}) || !strings.Contains(doubt, "is a symbolic link") {
 		test.Errorf("the settles ran %q with the doubt %q, want cohere's alone and a doubt naming the link", settled,

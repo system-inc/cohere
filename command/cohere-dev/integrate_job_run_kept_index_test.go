@@ -1,0 +1,293 @@
+//go:build unix
+
+package main
+
+import (
+	"bytes"
+	"crypto/sha1"
+	"encoding/binary"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+// keptIndexRepository is a repository whose commit holds base.txt, same.txt, an executable tool.sh, a symbolic link
+// to base.txt and a gitlink, library, an empty directory on disk as an unpopulated submodule's is, and the git that
+// runs in it, with no one's settings, as the fixture's own and as a gitReader. The link's time is put an hour back, so
+// no write of the index in this test's second reads it as racy.
+func keptIndexRepository(
+	test *testing.T,
+) (string, func(directory string, arguments ...string) string, gitReader) {
+	test.Helper()
+	repository, git := gitlinkRepository(test)
+	writeFixtureFile(test, filepath.Join(repository, "same.txt"), "same\n")
+	writeFixtureFile(test, filepath.Join(repository, "tool.sh"), "#!/bin/sh\n")
+	if changeError := os.Chmod(filepath.Join(repository, "tool.sh"), 0o755); changeError != nil {
+		test.Fatal(changeError)
+	}
+	link := filepath.Join(repository, "link.txt")
+	if linkError := os.Symlink("base.txt", link); linkError != nil {
+		test.Fatal(linkError)
+	}
+	past := unix.NsecToTimespec(time.Now().Add(-time.Hour).UnixNano())
+	if changeError := unix.UtimesNanoAt(unix.AT_FDCWD, link, []unix.Timespec{past, past},
+		unix.AT_SYMLINK_NOFOLLOW); changeError != nil {
+		test.Fatal(changeError)
+	}
+	git(repository, "add", ".")
+	git(repository, "update-index", "--add", "--cacheinfo", "160000,"+git(repository, "rev-parse", "HEAD")+",library")
+	git(repository, "commit", "-q", "-m", "files, a link and a gitlink")
+	if makeError := os.Mkdir(filepath.Join(repository, "library"), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	// The fixture's git fails the test on any exit but 0, so the reader's error is always nil.
+	return repository, git, func(directory string, arguments ...string) (string, error) {
+		test.Helper()
+		return git(directory, arguments...), nil
+	}
+}
+
+// keptIndexEnvironment is the environment a check of a tree against its commit runs git in, with no one's settings.
+func keptIndexEnvironment() []string {
+	return append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+}
+
+// keptIndexBlob is the commit's entry at path in repository, as keptIndexEntries reads it.
+func keptIndexBlob(test *testing.T, repository string, git func(string, ...string) string, path string) keptBlob {
+	test.Helper()
+	entries, entriesError := keptIndexEntries(git(repository, "ls-tree", "-r", "-z", "--full-tree", "HEAD"))
+	if entriesError != nil {
+		test.Fatalf("listing the commit: %v", entriesError)
+	}
+	for _, entry := range entries {
+		if entry.blob.path == path {
+			return entry.blob
+		}
+	}
+	test.Fatalf("the commit holds no %s", path)
+	return keptBlob{}
+}
+
+// The index the lay writes is one git reads as its own: every entry at stage 0 with the tree's mode and id, every
+// proven file's and link's stat as an lstat gives it after the write, the gitlink's the zero stat, as `read-tree`
+// writes one, every flag word clean, and nothing git reads as changed: `git diff-files`, which never hashes, exits 0,
+// and `git status` says nothing, with no refresh run.
+func TestGitReadsTheKeptIndexBack(test *testing.T) {
+	test.Parallel()
+	repository, git, reader := keptIndexRepository(test)
+	if indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"}); indexError != nil {
+		test.Fatal(indexError)
+	}
+	listing := git(repository, "ls-tree", "-r", "--full-tree", "HEAD")
+	staged := git(repository, "ls-files", "-s")
+	want := []string{}
+	for _, line := range strings.Split(listing, "\n") {
+		header, path, _ := strings.Cut(line, "\t")
+		fields := strings.Fields(header)
+		want = append(want, fields[0]+" "+fields[2]+" 0\t"+path)
+	}
+	if lines := strings.Split(staged, "\n"); !slices.Equal(lines, want) {
+		test.Errorf("git lists the index's entries as\n%s\nnot\n%s", staged, strings.Join(want, "\n"))
+	}
+	debug := git(repository, "ls-files", "--debug")
+	read := map[string]string{}
+	for _, entry := range strings.SplitAfter(debug+"\n", "flags: 0\n") {
+		path, fields, _ := strings.Cut(entry, "\n")
+		read[path] = fields
+	}
+	for _, path := range []string{"base.txt", "same.txt", "tool.sh", "link.txt", "library"} {
+		var status unix.Stat_t
+		if statError := unix.Lstat(filepath.Join(repository, path), &status); statError != nil {
+			test.Fatal(statError)
+		}
+		stat := keptStatOf(&status)
+		if path == "library" {
+			stat = keptStat{}
+		}
+		fields := fmt.Sprintf("  ctime: %d:%d\n  mtime: %d:%d\n  dev: %d\tino: %d\n  uid: %d\tgid: %d\n  size: %d\t"+
+			"flags: 0\n", uint32(stat.changedSeconds), uint32(stat.changedNanoseconds), uint32(stat.modifiedSeconds),
+			uint32(stat.modifiedNanoseconds), uint32(stat.device), uint32(stat.inode), stat.user, stat.group,
+			uint32(stat.size))
+		if read[path] != fields {
+			test.Errorf("git reads %s's entry as\n%s\nnot\n%s", path, read[path], fields)
+		}
+	}
+	if tags := git(repository, "ls-files", "-v"); strings.Count(tags, "H ") != len(want) {
+		test.Errorf("git tags the index's entries\n%s\nnot each H, a file it checks", tags)
+	}
+	// The fixture's git fails the test on any exit but 0.
+	git(repository, "diff-files", "--quiet")
+	if status := git(repository, "status", "--porcelain"); status != "" {
+		test.Errorf("git status says %q after the index is written", status)
+	}
+}
+
+// A file of the blob's size whose bytes aren't the blob's, its time put back to the blob's stamp, so its stat reads
+// as the stamped file's, is never proven: the settle's checkout writes it, and the tree is the commit's byte for byte.
+func TestAPlantedDifferingFileIsWrittenByTheSettle(test *testing.T) {
+	test.Parallel()
+	repository, git, reader := keptIndexRepository(test)
+	same := filepath.Join(repository, "same.txt")
+	writeFixtureFile(test, same, "sane\n")
+	stamp, timeError := objectTime(keptIndexBlob(test, repository, git, "same.txt").id)
+	if timeError != nil {
+		test.Fatal(timeError)
+	}
+	if changeError := os.Chtimes(same, stamp, stamp); changeError != nil {
+		test.Fatal(changeError)
+	}
+	if doubt := settleWorkingFiles(reader, &layTimes{}, keptCheckout{place: repository,
+		commit: "HEAD"}); doubt != "" {
+		test.Fatalf("the settle doubted: %s", doubt)
+	}
+	checkTreeIsCommit(test, keptIndexEnvironment(), repository, repository, "HEAD")
+}
+
+// A file rewritten while it is verified, after its bytes are read and before the stat after the read, the same size
+// and its time put back, is unproven, since the stats before and after the read disagree; left alone, it is proven.
+func TestAFileChangedAsItIsHashedIsUnproven(test *testing.T) {
+	test.Parallel()
+	repository, git, _ := keptIndexRepository(test)
+	blob := keptIndexBlob(test, repository, git, "same.txt")
+	path := filepath.Join(repository, "same.txt")
+	buffer := make([]byte, 64*1024)
+	if _, proven := verifyKeptFile(path, blob, buffer, nil); !proven {
+		test.Fatal("same.txt, left alone, is unproven")
+	}
+	rewrite := func(path string) {
+		stamped := statusOf(test, path)
+		writeFixtureFile(test, path, "sane\n")
+		if changeError := unix.UtimesNano(path, []unix.Timespec{stamped.modified,
+			stamped.modified}); changeError != nil {
+			test.Fatal(changeError)
+		}
+	}
+	if stat, proven := verifyKeptFile(path, blob, buffer, rewrite); proven {
+		test.Errorf("same.txt, rewritten as it was hashed, is proven with %+v", stat)
+	}
+}
+
+// The stat a proven file's entry holds is the one after its stamp: the stamp moves its change time, which git
+// compares, so a stat from before it would have git read every stamped file as changed.
+func TestAKeptFilesStatIsTheOneAfterItsStamp(test *testing.T) {
+	test.Parallel()
+	repository, git, _ := keptIndexRepository(test)
+	blob := keptIndexBlob(test, repository, git, "same.txt")
+	path := filepath.Join(repository, "same.txt")
+	stamp, timeError := objectTime(blob.id)
+	if timeError != nil {
+		test.Fatal(timeError)
+	}
+	before := statusOf(test, path)
+	stat, proven := verifyKeptFile(path, blob, make([]byte, 64*1024), nil)
+	after := statusOf(test, path)
+	if changedSeconds, changedNanoseconds := after.changed.Unix(); !proven || after.changed == before.changed ||
+		stat.changedSeconds != changedSeconds || stat.changedNanoseconds != changedNanoseconds ||
+		!keptModifiedAt(stat, stamp) {
+		test.Errorf("same.txt is proven %t with %+v; its change time was %+v before the stamp and %+v after it, and "+
+			"its stamp is %v", proven, stat, before.changed, after.changed, stamp)
+	}
+}
+
+// keptIndexRead is one entry of an index as readKeptIndex reads it: its ten stat and mode words, its id, its flags and
+// its path.
+type keptIndexRead struct {
+	words  [10]uint32
+	object [sha1.Size]byte
+	flags  uint16
+	path   string
+}
+
+// readKeptIndex reads contents as git's index format version 2, failing the test unless it is exactly a header, its
+// entries and the sha1 of them, no extension between.
+func readKeptIndex(test *testing.T, contents []byte) []keptIndexRead {
+	test.Helper()
+	if len(contents) < 32 || string(contents[:4]) != "DIRC" || binary.BigEndian.Uint32(contents[4:8]) != 2 {
+		test.Fatalf("the index opens %q, not version 2's header", contents[:min(len(contents), 12)])
+	}
+	entries := []keptIndexRead{}
+	offset := 12
+	for range binary.BigEndian.Uint32(contents[8:12]) {
+		entry := keptIndexRead{}
+		for word := range entry.words {
+			entry.words[word] = binary.BigEndian.Uint32(contents[offset+4*word:])
+		}
+		entry.object = [sha1.Size]byte(contents[offset+40 : offset+60])
+		entry.flags = binary.BigEndian.Uint16(contents[offset+60:])
+		name := contents[offset+62:]
+		entry.path = string(name[:bytes.IndexByte(name, 0)])
+		entries = append(entries, entry)
+		offset += (62 + len(entry.path) + 8) &^ 7
+	}
+	if trailer := sha1.Sum(contents[:offset]); !bytes.Equal(contents[offset:], trailer[:]) {
+		test.Errorf("%d bytes follow the index's entries, not only their sha1: an extension, or a trailer that isn't "+
+			"theirs", len(contents)-offset)
+	}
+	return entries
+}
+
+// Every entry of the index the lay writes has flags holding only its path's length: none assume-valid, none extended,
+// so none skip-worktree, all at stage 0, and no extension follows the entries.
+func TestTheKeptIndexsFlagsHoldOnlyThePathsLength(test *testing.T) {
+	test.Parallel()
+	repository, _, reader := keptIndexRepository(test)
+	if indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"}); indexError != nil {
+		test.Fatal(indexError)
+	}
+	contents, readError := os.ReadFile(filepath.Join(repository, ".git", "index"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	entries := readKeptIndex(test, contents)
+	if len(entries) != 5 {
+		test.Errorf("the index holds %d entries, not the commit's 5", len(entries))
+	}
+	for _, entry := range entries {
+		if entry.flags != uint16(len(entry.path)) {
+			test.Errorf("%s's flags are %#04x, not its path's length alone", entry.path, entry.flags)
+		}
+	}
+}
+
+// A proven entry whose modification time is in the second the index is written in, or after it, is written with the
+// zero stat, which git would read as racy; one before it keeps its stat. The clock is a seam, set here to the second of
+// the latest stamped file's time, so that file is written with no stat, and so is the link, whose time is this year's.
+func TestARacyKeptEntryIsWrittenWithNoStat(test *testing.T) {
+	test.Parallel()
+	repository, git, _ := keptIndexRepository(test)
+	listing := git(repository, "ls-tree", "-r", "-z", "--full-tree", "HEAD")
+	entries, entriesError := keptIndexEntries(listing)
+	if entriesError != nil {
+		test.Fatal(entriesError)
+	}
+	proveKeptEntries(repository, entries, nil)
+	latest := ""
+	written := time.Time{}
+	for _, entry := range entries {
+		if entry.blob.mode != 0o120000 && entry.blob.mode != 0o160000 &&
+			time.Unix(entry.stat.modifiedSeconds, 0).After(written) {
+			latest, written = entry.blob.path, time.Unix(entry.stat.modifiedSeconds, 0)
+		}
+	}
+	index := filepath.Join(test.TempDir(), "index")
+	if writeError := writeKeptIndex(index, entries, func() time.Time { return written }); writeError != nil {
+		test.Fatal(writeError)
+	}
+	contents, readError := os.ReadFile(index)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	for _, read := range readKeptIndex(test, contents) {
+		zero := read.words[0] == 0 && read.words[2] == 0 && read.words[5] == 0 && read.words[9] == 0
+		if wantZero := read.path == latest || read.path == "link.txt" || read.path == "library"; zero != wantZero {
+			test.Errorf("%s's entry is written with the words %v at %v, and the zero stat is wanted %t", read.path,
+				read.words, written, wantZero)
+		}
+	}
+}
