@@ -87,7 +87,7 @@ func TestEveryInputOfAWholeTreeKeyIsAPartItNames(test *testing.T) {
 		readsRepository: "a fixture", reason: "a fixture"}
 	root, listing := committedTree(test, headerTree)
 	_, inputs, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r",
-		&wholeTreeGo{root: "/go", settings: "s", variables: map[string]string{}},
+		&wholeTreeGo{root: "/go", toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{}},
 		&wholeTreeGit{path: "/git", version: "git version 2.50.0", digest: "d"},
 		&wholeTreeCc{name: "clang", path: "/cc", digest: "d"},
 		&wholeTreeRepository{objectFormat: "sha1", exclude: "e"},

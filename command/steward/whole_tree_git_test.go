@@ -71,18 +71,22 @@ func TestTheBuildSaysItsGitAsTheJobReadsIt(test *testing.T) {
 		return output
 	}
 	sealed := "GIT_CONFIG_NOSYSTEM='1' GIT_CONFIG_GLOBAL='/dev/null' "
+	// What the key holds of the line: git's path and the developer directory as tokens (#zbaxvhs).
+	keyedElsewhere := sealed + "exec '" + keyedGitTool + "' \"$@\"\n"
+	keyedOnDarwin := sealed + "DEVELOPER_DIR='" + keyedDeveloperDirectory + "' exec '" + keyedGitTool + "' \"$@\"\n"
 	for _, row := range []struct {
 		name, first, system string
 		want                wholeTreeGit
 	}{
 		{"elsewhere", found(realGit), "linux", wholeTreeGit{path: realGit, version: "git version 9.9.9",
-			digest: fileDigest(test, realGit), run: sealed + "exec '" + realGit + "' \"$@\"\n"}},
+			digest: fileDigest(test, realGit), run: sealed + "exec '" + realGit + "' \"$@\"\n",
+			keyedRun: keyedElsewhere}},
 		{"on darwin, xcrun's stand-in", found(filepath.Join(standIns, "git")), "darwin", wholeTreeGit{path: xcrunGit,
 			version: "git version 8.8.8", digest: fileDigest(test, xcrunGit), run: sealed +
-				"DEVELOPER_DIR='/the/developer' exec '" + xcrunGit + "' \"$@\"\n"}},
+				"DEVELOPER_DIR='/the/developer' exec '" + xcrunGit + "' \"$@\"\n", keyedRun: keyedOnDarwin}},
 		{"on darwin, a real git", found(realGit), "darwin", wholeTreeGit{path: realGit, version: "git version 9.9.9",
 			digest: fileDigest(test, realGit), run: sealed + "DEVELOPER_DIR='/the/developer' exec '" + realGit +
-				"' \"$@\"\n"}},
+				"' \"$@\"\n", keyedRun: keyedOnDarwin}},
 	} {
 		output := run(row.first, row.system)
 		git, readError := readWholeTreeGit(output, standIns)
@@ -139,16 +143,18 @@ func writeExecutableFixture(test *testing.T, path string, contents string) {
 	}
 }
 
-// A reader that starts git is keyed by that git (#tbhxvrw): its real path, its version, its bytes' digest, the line
-// its script runs it by and the invocations the script allows each move the key, while a reader that starts none is
-// keyed without it. One that starts git with no git said, or allowing it no invocation, gets no key.
+// A reader that starts git is keyed by that git (#tbhxvrw): its version, its bytes' digest, the line its script runs it
+// by with its path as a token and the invocations the script allows each move the key, and its path doesn't, while a
+// reader that starts none is keyed without it. One that starts git with no git said, or allowing it no invocation, gets
+// no key.
 func TestAReaderThatStartsGitIsKeyedByItsGit(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, keyedTree)
 	startsGit := keyedReader
 	startsGit.startsGit = "a fixture that reads a workspace's gitlinks"
 	startsGit.gitArguments = gitlinkListing
-	git := &wholeTreeGit{path: "/git/bin/git", version: "git version 2.50.0", digest: "d1", run: "sealed"}
+	git := &wholeTreeGit{path: "/git/bin/git", version: "git version 2.50.0", digest: "d1", run: "sealed",
+		keyedRun: "keyed"}
 	key := func(reader wholeTreeReader, with *wholeTreeGit) string {
 		test.Helper()
 		key, _, keyError := wholeTreeKey(
@@ -170,11 +176,15 @@ func TestAReaderThatStartsGitIsKeyedByItsGit(test *testing.T) {
 		return key
 	}
 	base := key(startsGit, git)
+	// What git is, never where it lies (#zbaxvhs): the same git at another path, its script's real line another.
+	if key(startsGit, &wholeTreeGit{path: "/another/bin/git", version: git.version, digest: git.digest,
+		run: "sealed at another path", keyedRun: git.keyedRun}) != base {
+		test.Error("the same git at another path moved the key of a reader that starts git")
+	}
 	for name, other := range map[string]*wholeTreeGit{
-		"another path":    {path: "/another/bin/git", version: git.version, digest: git.digest, run: git.run},
-		"another version": {path: git.path, version: "git version 2.51.0", digest: git.digest, run: git.run},
-		"another digest":  {path: git.path, version: git.version, digest: "d2", run: git.run},
-		"another run":     {path: git.path, version: git.version, digest: git.digest, run: "unsealed"},
+		"another version":   {path: git.path, version: "git version 2.51.0", digest: git.digest, keyedRun: "keyed"},
+		"another digest":    {path: git.path, version: git.version, digest: "d2", keyedRun: "keyed"},
+		"another keyed run": {path: git.path, version: git.version, digest: git.digest, keyedRun: "unsealed"},
 	} {
 		if key(startsGit, other) == base {
 			test.Errorf("%s left the key of a reader that starts git where it was", name)
@@ -245,7 +255,7 @@ func TestAReaderThatStartsGitRunsApartWithItsGit(test *testing.T) {
 	fixture.readers[0].environment = []string{"PWD", "PATH"}
 	tools, git := standInTools(test)
 	child := &wholeTreeGo{root: filepath.Join(resolvedTemporary(test), "go"), modules: "/modules", cache: "/cache",
-		settings: "s", variables: map[string]string{"CGO_ENABLED": "0"}}
+		toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{"CGO_ENABLED": "0"}}
 	withChildren := func(job *integrateJobRun, goChild *wholeTreeGo) func([]string, []string) (wholeTreeBuilt, error) {
 		return func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
 			job.wholeTreeGo, job.wholeTreeGit = goChild, git
@@ -272,8 +282,8 @@ func TestAReaderThatStartsGitRunsApartWithItsGit(test *testing.T) {
 		test.Fatalf("with its git, the reader was kept %v, due %v (%v)", kept, due, wholeTreeError)
 	}
 	script := filepath.Join(keyed(job)+wholeTreeGitName, "git")
-	for _, input := range []string{"git path " + git.path, "git version " + git.version, "git digest " + git.digest,
-		"git script " + textDigest(git.script(gitlinkListing)), "environment PATH=" + filepath.Dir(script)} {
+	for _, input := range []string{"git version " + git.version, "git digest " + git.digest,
+		"git script " + textDigest(git.keyedScript(gitlinkListing)), "environment PATH=" + keyedGitScript} {
 		if !slices.Contains(due[0].inputs, input) {
 			test.Errorf("the reader's key read %q, want %q among it", due[0].inputs, input)
 		}

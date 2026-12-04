@@ -94,7 +94,7 @@ var raceGated = []raceEntry{
 						{test: "TestTwoBoundedRunsAtOnceKeepTheirOwnCommandsCodeAndOutput", width: 2},
 						{test: "TestABoundedRunsDeadlineStopsOnlyItsOwnGroupBesideAnotherRun", width: 2},
 					}},
-				{site: "integrate_job_run_kept_index.go:proveKeptEntries#1", digest: "f0c1ba81",
+				{site: "across_cores.go:acrossCores#1", digest: "f0c1ba81",
 					claims: []raceClaim{
 						{test: "TestEveryFileOfABulkCheckoutIsProvenInItsIndex", width: 8},
 						{test: "TestAChangedFileAmongABulkCheckoutsIsUnproven", width: 8},

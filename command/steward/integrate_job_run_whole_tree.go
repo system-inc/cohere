@@ -540,6 +540,26 @@ func (job *integrateJobRun) buildWholeTreeReaders(script string, pin string, imp
 		job.say("whole tree go not read, so a reader that starts go or reads the build's variables runs in Tests: %v",
 			goError)
 	}
+	// What the go is, its root's digest, which every key of a reader that starts go holds in place of its path
+	// (#zbaxvhs): the pinned digest the build checked it against, or, for a go that isn't the pinned toolchain's root,
+	// its root digested here once a job by the same rule (goRootDigest). One that can't be read keys no such reader,
+	// and says so; the others are keyed as before.
+	switch {
+	case child != nil && child.toolchain != "":
+		job.say("whole tree go's toolchain %s, the pinned digest its build checked", child.toolchain[:min(12,
+			len(child.toolchain))])
+	case child != nil:
+		digestStarted := time.Now()
+		toolchain, files, toolchainError := goRootDigest(child.root)
+		if toolchainError != nil {
+			job.say("whole tree go's toolchain not digested, so a reader that starts go runs in Tests: %v",
+				toolchainError)
+			break
+		}
+		child.toolchain = toolchain
+		job.say("whole tree go's toolchain digested, %d files, %s, in %s", files, toolchain[:12],
+			integrateJobSeconds(time.Since(digestStarted)))
+	}
 	job.wholeTreeGo = child
 	// A build that says no git keys no reader that starts one, and says so; the others are keyed as before.
 	// On darwin a tool in /usr/bin, where macOS keeps its git, is xcrun's stand-in for the real one.
@@ -580,40 +600,76 @@ func (job *integrateJobRun) readerDirectory(reader wholeTreeReader) string {
 	return filepath.Join(job.tree, filepath.FromSlash(reader.directory))
 }
 
-// wholeTreeValue is the value reader's test reads of name: `PWD`, its directory; `TMPDIR` and `GOTMPDIR`, the temporary
-// root its wrapper makes; `PATH`, what its wrapper gives it (wholeTreePath); any other, the value the build of
-// the readers found (wholeTreeGo). wholeTreeEnvironmentUnknown has said, before this is asked, that each is known. A
-// reader's -race run, race set, has a temporary root and tool directories of its own, beside its -race binary.
+// wholeTreeValue is what reader's key holds of name, a variable its test reads, which is what the value is and never
+// where it lies (#zbaxvhs): `PWD`, its directory, by keyedReaderDirectory, since the key's reader input names it from
+// the tree's root; `TMPDIR` and `GOTMPDIR`, the temporary root its wrapper makes fresh for each run, by
+// keyedTemporaryRoot; `PATH`, what its wrapper gives it, by the role of each directory (wholeTreePathDirectories); any
+// other, the value the build of the readers found (wholeTreeGo), `GOFLAGS` less the pool's -p, which says how many
+// packages go builds at once and never what (withoutPoolFlags). The real paths are the wrapper's and the read proof's
+// alone. wholeTreeEnvironmentUnknown has said, before this is asked, that each is known. A reader's -race run, race
+// set, has tool directories of its own, beside its -race binary.
 func (job *integrateJobRun) wholeTreeValue(reader wholeTreeReader, name string, race bool) string {
 	switch name {
 	case "PWD":
-		return job.readerDirectory(reader)
+		return keyedReaderDirectory
 	case "TMPDIR", "GOTMPDIR":
-		return job.keyedBinaryOf(reader, race) + wholeTreeTemporaryName
+		return keyedTemporaryRoot
 	case "PATH":
-		return job.wholeTreePath(reader, race)
+		roles := []string{}
+		for _, each := range job.wholeTreePathDirectories(reader, race) {
+			roles = append(roles, each.role)
+		}
+		return strings.Join(roles, string(os.PathListSeparator))
 	}
 	if job.wholeTreeGo == nil {
 		return ""
 	}
+	if name == "GOFLAGS" {
+		return withoutPoolFlags(job.wholeTreeGo.variables[name])
+	}
 	return job.wholeTreeGo.variables[name]
 }
 
-// wholeTreePath is the `PATH` reader's wrapper gives its test (wholeTreeWrapper), which its key reads too: its go's
-// `bin` when it starts go, then the directory of each tool script it is given (wholeTreeTools), and nothing else,
-// empty when it starts no child. A reader that starts one the build of the readers said nothing of gets no key
-// (wholeTreeKey), so never runs on it.
+// wholeTreePathDirectory is one directory of the `PATH` a reader's wrapper gives its test, and the role its key names
+// it by, since it holds only what the key holds by what it is.
+type wholeTreePathDirectory struct {
+	directory string
+	role      string
+}
+
+// wholeTreePath is the `PATH` reader's wrapper gives its test (wholeTreeWrapper), whose roles its key reads
+// (wholeTreeValue): its go's `bin` when it starts go, then the directory of each tool script it is given
+// (wholeTreeTools), and nothing else, empty when it starts no child. A reader that starts one the build of the readers
+// said nothing of gets no key (wholeTreeKey), so never runs on it.
 func (job *integrateJobRun) wholeTreePath(reader wholeTreeReader, race bool) string {
 	directories := []string{}
+	for _, each := range job.wholeTreePathDirectories(reader, race) {
+		directories = append(directories, each.directory)
+	}
+	return strings.Join(directories, string(os.PathListSeparator))
+}
+
+// wholeTreePathDirectories is each directory of wholeTreePath in order, with its role: go's bin as keyedGoBin, which
+// holds what go's toolchain digest does, and each tool's directory by the tool it holds the one script of.
+func (job *integrateJobRun) wholeTreePathDirectories(reader wholeTreeReader, race bool) []wholeTreePathDirectory {
+	directories := []wholeTreePathDirectory{}
 	// A reader whose -race run reads apart from the tree finds go as its witness script, among its tools, and never
 	// the real go's bin.
 	if reader.startsGo != "" && job.wholeTreeGo != nil && !reader.racedApart {
-		directories = append(directories, filepath.Join(job.wholeTreeGo.root, "bin"))
+		directories = append(directories, wholeTreePathDirectory{directory: filepath.Join(job.wholeTreeGo.root, "bin"),
+			role: keyedGoBin})
 	}
 	for _, tool := range slices.Sorted(maps.Keys(job.wholeTreeTools(reader, race))) {
-		directories = append(directories, filepath.Dir(tool))
+		role := keyedGoWitness
+		switch {
+		case strings.HasSuffix(filepath.Dir(tool), wholeTreeGitName):
+			role = keyedGitScript
+		case strings.HasSuffix(filepath.Dir(tool), wholeTreeCcName):
+			role = keyedCcScript
+		}
+		directories = append(directories, wholeTreePathDirectory{directory: filepath.Dir(tool), role: role})
 	}
-	return strings.Join(directories, string(os.PathListSeparator))
+	return directories
 }
 
 // wholeTreeTools is each tool script the job writes for reader by its whole path, with its bytes: for a reader that

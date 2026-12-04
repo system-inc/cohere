@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/base64"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,6 +49,32 @@ func TestTheBuildsGoIsReadWithThePoolTakenOut(test *testing.T) {
 		}
 		return child
 	}
+	// digests is the go's settings and variables as a key over a tree at /tree holds them.
+	digests := func(child *wholeTreeGo) string {
+		test.Helper()
+		settings, settingsError := child.keyedSettings("/tree")
+		variables, variablesError := child.keyedVariables("/tree")
+		if settingsError != nil || variablesError != nil {
+			test.Fatalf("the go's digests don't read: %v, %v", settingsError, variablesError)
+		}
+		return settings + " " + variables
+	}
+	keyedSettings := func(child *wholeTreeGo) string {
+		test.Helper()
+		settings, settingsError := child.keyedSettings("/tree")
+		if settingsError != nil {
+			test.Fatal(settingsError)
+		}
+		return settings
+	}
+	keyedVariables := func(child *wholeTreeGo) string {
+		test.Helper()
+		variables, variablesError := child.keyedVariables("/tree")
+		if variablesError != nil {
+			test.Fatal(variablesError)
+		}
+		return variables
+	}
 	base := read(`{"GOFLAGS":"-trimpath -p=4","GOOS":"darwin"}`, map[string]string{"GOFLAGS": "-trimpath -p=4",
 		"GOMAXPROCS": "3", "CGO_ENABLED": "0", "WHOLE_TREE_DECLARED": "x"})
 	if base.root != "/go" || base.modules != "/go/modules" || base.cache != "/go/cache" ||
@@ -56,13 +83,12 @@ func TestTheBuildsGoIsReadWithThePoolTakenOut(test *testing.T) {
 	}
 	otherThreads := read(`{"GOFLAGS":"-trimpath -p 2","GOOS":"darwin"}`, map[string]string{"GOFLAGS": "-p=2 -trimpath",
 		"GOMAXPROCS": "7", "CGO_ENABLED": "0"})
-	if otherThreads.settings != base.settings || otherThreads.goVariables() != base.goVariables() {
-		test.Errorf("other threads moved the go's digests: %s, %s against %s, %s", otherThreads.settings,
-			otherThreads.goVariables(), base.settings, base.goVariables())
+	if digests(otherThreads) != digests(base) {
+		test.Errorf("other threads moved the go's digests: %s against %s", digests(otherThreads), digests(base))
 	}
 	tagged := read(`{"GOFLAGS":"-trimpath -tags=x -p=4","GOOS":"darwin"}`, map[string]string{"GOFLAGS": "-trimpath " +
 		"-tags=x -p=4", "GOMAXPROCS": "3", "CGO_ENABLED": "0"})
-	if tagged.settings == base.settings || tagged.goVariables() == base.goVariables() {
+	if keyedSettings(tagged) == keyedSettings(base) || keyedVariables(tagged) == keyedVariables(base) {
 		test.Error("another build tag left the go's digests where they were")
 	}
 	// go env reports `GOGCCFLAGS` with a build directory of its own each run, so two runs of one toolchain differ
@@ -71,12 +97,12 @@ func TestTheBuildsGoIsReadWithThePoolTakenOut(test *testing.T) {
 		`"GOGCCFLAGS":"-ffile-prefix-map=/tmp/go-build2=/tmp/go-build"}`,
 		map[string]string{"GOFLAGS": "-trimpath -p=4", "GOMAXPROCS": "3", "CGO_ENABLED": "0",
 			"GOGCCFLAGS": "-ffile-prefix-map=/tmp/go-build9=/tmp/go-build"})
-	if workDirectory.settings != base.settings || workDirectory.goVariables() != base.goVariables() {
+	if digests(workDirectory) != digests(base) {
 		test.Error("a run's own GOGCCFLAGS work directory moved the go's digests")
 	}
 	cgo := read(`{"GOFLAGS":"-trimpath -p=4","GOOS":"darwin"}`, map[string]string{"GOFLAGS": "-trimpath -p=4",
 		"GOMAXPROCS": "3", "CGO_ENABLED": "1"})
-	if cgo.goVariables() == base.goVariables() {
+	if keyedVariables(cgo) == keyedVariables(base) {
 		test.Error("CGO_ENABLED left the go's variables where they were")
 	}
 	for name, said := range map[string]string{
@@ -221,15 +247,22 @@ func TestAStatOnTheWayToARootIsVouchedAndNothingBesideIt(test *testing.T) {
 	}
 }
 
-// A reader that starts go is keyed by that go (#a7n5308): its root, its settings and its variables each move the key,
+// A reader that starts go is keyed by that go (#a7n5308): its root's digest, its settings and its variables each move
+// the key, and its root's path doesn't,
 // while a reader that starts nothing is keyed without it, and one that starts go with no go said gets no key.
 func TestAReaderThatStartsGoIsKeyedByItsGo(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, keyedTree)
 	startsGo := keyedReader
 	startsGo.startsGo = "a fixture that lists its packages"
-	child := &wholeTreeGo{root: "/go", modules: "/modules", cache: "/cache", settings: "s1",
-		variables: map[string]string{"GOFLAGS": "-trimpath"}}
+	child := &wholeTreeGo{
+		root:          "/go",
+		modules:       "/modules",
+		cache:         "/cache",
+		toolchain:     "t1",
+		settingValues: map[string]string{"GOEXPERIMENT": "s1"},
+		variables:     map[string]string{"GOFLAGS": "-trimpath"},
+	}
 	key := func(reader wholeTreeReader, with *wholeTreeGo) string {
 		test.Helper()
 		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r", with, nil,
@@ -240,12 +273,33 @@ func TestAReaderThatStartsGoIsKeyedByItsGo(test *testing.T) {
 		return key
 	}
 	base := key(startsGo, child)
+	// What go is, never where it lies (#zbaxvhs): the same toolchain, settings and variables at another root.
+	if key(startsGo, &wholeTreeGo{root: "/another", toolchain: "t1", settingValues: child.settingValues,
+		variables: child.variables}) != base {
+		test.Error("the same go at another root moved the key of a reader that starts go")
+	}
 	for name, other := range map[string]*wholeTreeGo{
-		"another root":     {root: "/another", settings: "s1", variables: child.variables},
-		"another settings": {root: "/go", settings: "s2", variables: child.variables},
-		"another variable": {root: "/go", settings: "s1", variables: map[string]string{"GOFLAGS": "-race"}},
-		"a CGO_ variable": {root: "/go", settings: "s1", variables: map[string]string{"GOFLAGS": "-trimpath",
-			"CGO_ENABLED": "1"}},
+		"another toolchain": {root: "/go", toolchain: "t2", settingValues: map[string]string{"GOEXPERIMENT": "s1"},
+			variables: child.variables},
+		"another settings": {
+			root:          "/go",
+			toolchain:     "t1",
+			settingValues: map[string]string{"GOEXPERIMENT": "s2"},
+			variables:     child.variables,
+		},
+		"another variable": {
+			root:          "/go",
+			toolchain:     "t1",
+			settingValues: map[string]string{"GOEXPERIMENT": "s1"},
+			variables:     map[string]string{"GOFLAGS": "-race"},
+		},
+		"a CGO_ variable": {
+			root:          "/go",
+			toolchain:     "t1",
+			settingValues: map[string]string{"GOEXPERIMENT": "s1"},
+			variables: map[string]string{"GOFLAGS": "-trimpath",
+				"CGO_ENABLED": "1"},
+		},
 	} {
 		if key(startsGo, other) == base {
 			test.Errorf("%s left the key of a reader that starts go where it was", name)
@@ -366,7 +420,7 @@ func TestAReaderThatStartsGoRunsApartWithItsGo(test *testing.T) {
 	fixture.readers[0].startsGo = "a fixture that lists its packages"
 	fixture.readers[0].environment = []string{"PWD", "PATH", "TMPDIR", "GOFLAGS"}
 	child := &wholeTreeGo{root: filepath.Join(fixture.root, "..", "go"), modules: "/modules", cache: "/cache",
-		settings: "s", variables: map[string]string{"GOFLAGS": "-trimpath"}}
+		toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{"GOFLAGS": "-trimpath"}}
 	withGo := func(job *integrateJobRun) func([]string, []string) (wholeTreeBuilt, error) {
 		return func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
 			job.wholeTreeGo = child
@@ -382,8 +436,7 @@ func TestAReaderThatStartsGoRunsApartWithItsGo(test *testing.T) {
 		test.Fatalf("with its go, the reader was kept %v, due %v (%v)", kept, due, wholeTreeError)
 	}
 	if !slices.Contains(due[0].inputs, "environment GOFLAGS=-trimpath") || !slices.Contains(due[0].inputs,
-		"environment PATH="+filepath.Join(child.root, "bin")) ||
-		!slices.Contains(due[0].inputs, "go root "+child.root) {
+		"environment PATH="+keyedGoBin) || !slices.Contains(due[0].inputs, "go toolchain t") {
 		test.Errorf("the reader's key read %q", due[0].inputs)
 	}
 	pathFile, readError := os.ReadFile(keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(fixture.readers[0])) +
@@ -459,12 +512,9 @@ func TestTheBuildSaysItsGoAsTheJobReadsIt(test *testing.T) {
 	if readError != nil {
 		test.Fatalf("its lines don't read: %v\n%s", readError, output)
 	}
-	want, wantError := goSettingsDigest([]byte(`{"GOOS":"darwin","GOFLAGS":"-trimpath"}`))
-	if wantError != nil {
-		test.Fatal(wantError)
-	}
 	if child.root != root || child.modules != "/the/modules" || child.cache != "/the/cache" ||
-		child.settings != want || child.variables["GOFLAGS"] != "-trimpath -p=4" ||
+		!maps.Equal(child.settingValues, map[string]string{"GOOS": "darwin", "GOFLAGS": "-trimpath -p=4"}) ||
+		child.variables["GOFLAGS"] != "-trimpath -p=4" ||
 		child.variables["CGO_ENABLED"] != "0" || child.variables["WHOLE_TREE_DECLARED"] != "a value with spaces" ||
 		child.variables["WHOLE_TREE_UNSET"] != "" {
 		test.Errorf("the block's go read as %+v from:\n%s", child, output)
@@ -506,7 +556,12 @@ func TestAReaderThatStartsGoIsKeyedOnWhatItsGoReads(test *testing.T) {
 	}
 	reader := wholeTreeReader{directory: "internal/reader", keyed: true, judges: []string{"internal/reader/*.go"},
 		environment: []string{"PWD"}, startsGo: "a fixture that lists its packages", reason: "a fixture"}
-	child := &wholeTreeGo{root: "/go", settings: "s", variables: map[string]string{}}
+	child := &wholeTreeGo{
+		root:          "/go",
+		toolchain:     "t",
+		settingValues: map[string]string{},
+		variables:     map[string]string{},
+	}
 	key := func(files map[string]string, reader wholeTreeReader) string {
 		test.Helper()
 		root, listing := committedTree(test, files)
@@ -553,7 +608,12 @@ func TestAReaderThatStartsGoIsKeyedOnEveryGitlink(test *testing.T) {
 	test.Parallel()
 	startsGo := keyedReader
 	startsGo.startsGo = "a fixture that lists its packages"
-	child := &wholeTreeGo{root: "/go", settings: "s", variables: map[string]string{}}
+	child := &wholeTreeGo{
+		root:          "/go",
+		toolchain:     "t",
+		settingValues: map[string]string{},
+		variables:     map[string]string{},
+	}
 	key := func(reader wholeTreeReader, commit string) string {
 		test.Helper()
 		root, listing := committedTreeWith(test, keyedTree, nil, map[string]string{"vendor/library": commit}, nil)

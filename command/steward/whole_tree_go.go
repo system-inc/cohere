@@ -20,22 +20,27 @@ import (
 // of its own (boxWholeTreeGoMarker).
 
 // boxWholeTreeGoMarker opens each line a build of the whole tree readers says of the go it ran: `root`, `modules` and
-// `cache`, each followed by that directory, `environment` followed by `go env -json` in base64, `cgo` followed by what
+// `cache`, each followed by that directory, `toolchain` followed by the digest the build checked that root against
+// when it is the pinned toolchain's, `environment` followed by `go env -json` in base64, `cgo` followed by what
 // `go env CGO_ENABLED` answers under the build's whole `PATH`, and `variable` followed by a variable's name and its
 // value in base64, for every `GO` and `CGO_` variable of the build's environment and every name the build was asked of
 // (wholeTreeVariables).
 const boxWholeTreeGoMarker = "steward-gate: whole tree go "
 
 // wholeTreeGo is the go a reader's test starts, as the build of the readers found it: its root, whose `bin` the
-// wrapper's `PATH` names first; its module cache and its build cache, which a test may read under; a digest of its
-// `go env -json`; and each variable of the build's environment the build said, by its value, `CGO_ENABLED` held at
-// what go answered under the build's whole `PATH` (readWholeTreeGo).
+// wrapper's `PATH` names first; its module cache and its build cache, which a test may read under; its `go env -json`,
+// each setting by name; each variable of the build's environment the build said, by its value, `CGO_ENABLED` held at
+// what go answered under the build's whole `PATH` (readWholeTreeGo); and toolchain, the digest of its root
+// (goRootDigest), which is what a key holds of it, as the build said it or the job read it, empty until either has. The
+// root and the caches are the read proof's and the wrapper's alone; a key holds the settings and variables path-free
+// (keyedSettings, keyedVariables).
 type wholeTreeGo struct {
-	root      string
-	modules   string
-	cache     string
-	settings  string
-	variables map[string]string
+	root          string
+	modules       string
+	cache         string
+	settingValues map[string]string
+	variables     map[string]string
+	toolchain     string
 }
 
 // poolMovedVariables are what moves between two runs of one toolchain over one tree, so no part of a key or a digest
@@ -62,6 +67,8 @@ func readWholeTreeGo(output []byte) (*wholeTreeGo, error) {
 		switch kind {
 		case "root":
 			child.root = rest
+		case "toolchain":
+			child.toolchain = rest
 		case "modules":
 			child.modules = rest
 		case "cache":
@@ -100,22 +107,19 @@ func readWholeTreeGo(output []byte) (*wholeTreeGo, error) {
 	// The value go answered whether or not the environment set it, which the wrapper exports to a reader that starts
 	// go, so its go child never decides cgo's default by looking cc up on the narrow PATH it runs with.
 	child.variables["CGO_ENABLED"] = cgo
-	digest, digestError := goSettingsDigest(settings)
-	if digestError != nil {
-		return nil, digestError
+	if decodeError := json.Unmarshal(settings, &child.settingValues); decodeError != nil {
+		return nil, fmt.Errorf("the build's go env -json doesn't read: %w", decodeError)
 	}
-	child.settings = digest
 	return child, nil
 }
 
-// goSettingsDigest is the sha256 of `go env -json`'s settings, each `name=value` in name order, with what the pool
-// moves taken out (poolMovedVariables, withoutPoolFlags), so a load that gave the build other threads moves nothing.
-func goSettingsDigest(settings []byte) (string, error) {
-	values := map[string]string{}
-	if decodeError := json.Unmarshal(settings, &values); decodeError != nil {
-		return "", fmt.Errorf("the build's go env -json doesn't read: %w", decodeError)
-	}
-	return variablesDigest(values), nil
+// keyedSettings is the digest of child's `go env -json` settings for a reader's key over the tree laid at tree, with
+// what the pool moves taken out (poolMovedVariables, withoutPoolFlags), so a load that gave the build other threads
+// moves nothing, and each path in them path-free (wholeTreePlaces.keyedDigest): `GOROOT` and `GOTOOLDIR` from go's
+// root, `GOMOD` and `GOWORK` from the tree's, and the caches and the go path by their roles. A setting naming a path
+// anywhere else is why there is none.
+func (child *wholeTreeGo) keyedSettings(tree string) (string, error) {
+	return wholeTreePlaces{tree: tree, goRoot: child.root}.keyedDigest(child.settingValues)
 }
 
 // variablesDigest is the sha256 of values, each `name=value` in name order, the pool's own taken out.
@@ -152,15 +156,17 @@ func withoutPoolFlags(goFlags string) string {
 	return strings.Join(kept, " ")
 }
 
-// goVariables is the digest of child's `GO` and `CGO_` variables, the pool's own taken out.
-func (child *wholeTreeGo) goVariables() string {
+// keyedVariables is the digest of child's `GO` and `CGO_` variables for a reader's key over the tree laid at tree, the
+// pool's own taken out and each path in them path-free, as keyedSettings takes the settings, or why a variable names a
+// path no key can.
+func (child *wholeTreeGo) keyedVariables(tree string) (string, error) {
 	values := map[string]string{}
 	for name, value := range child.variables {
 		if strings.HasPrefix(name, "GO") || strings.HasPrefix(name, "CGO_") {
 			values[name] = value
 		}
 	}
-	return variablesDigest(values)
+	return wholeTreePlaces{tree: tree, goRoot: child.root}.keyedDigest(values)
 }
 
 // goChildModuleFiles are the files besides a package's own that a go child reads to resolve a build: each module's

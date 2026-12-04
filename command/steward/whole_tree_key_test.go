@@ -110,7 +110,7 @@ var keyedReader = wholeTreeReader{
 // binary, which every build input moves, another way of running it, or another reader each moves it.
 func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 	test.Parallel()
-	value := func(name string) string { return "/the/" + name }
+	value := func(name string) string { return "the " + name }
 	type keyed struct {
 		reader         wholeTreeReader
 		value          func(string) string
@@ -156,7 +156,7 @@ func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 		{name: "a script made executable", files: keyedTree, executables: []string{"scripts/run.sh"}, with: base,
 			moves: true},
 		{name: "a variable it reads", files: keyedTree, with: another(func(with *keyed) {
-			with.value = func(name string) string { return "/another/" + name }
+			with.value = func(name string) string { return "another " + name }
 		}), moves: true},
 		{name: "another binary", files: keyedTree, with: another(func(with *keyed) { with.binary = "b2" }),
 			moves: true},
@@ -204,7 +204,12 @@ func TestAGoHeaderKeyMovesOnlyWithTheHeader(test *testing.T) {
 	startsGo := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"go.mod"},
 		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"},
 		startsGo: "a fixture that lists its packages", reason: "a fixture"}
-	child := &wholeTreeGo{root: "/go", settings: "s", variables: map[string]string{}}
+	child := &wholeTreeGo{
+		root:          "/go",
+		toolchain:     "t",
+		settingValues: map[string]string{},
+		variables:     map[string]string{},
+	}
 	key := func(test *testing.T, files map[string]string, reader wholeTreeReader) (string, []string) {
 		test.Helper()
 		root, listing := committedTree(test, files)
@@ -290,7 +295,12 @@ func TestARaceTreeReadersRaceKeyLeavesAHeaderEdit(test *testing.T) {
 		reason: "a fixture"}
 	judgingTheModule := loadLike
 	judgingTheModule.raceJudges = []string{"go.mod"}
-	child := &wholeTreeGo{root: "/go", settings: "s", variables: map[string]string{}}
+	child := &wholeTreeGo{
+		root:          "/go",
+		toolchain:     "t",
+		settingValues: map[string]string{},
+		variables:     map[string]string{},
+	}
 	// What the plain run's go child reads, every Go file, as goChildReads says of a tree of packages.
 	childReads := func(entryPath string) bool { return strings.HasSuffix(entryPath, ".go") }
 	key := func(test *testing.T, files map[string]string, reader wholeTreeReader, race bool) string {

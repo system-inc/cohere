@@ -243,10 +243,15 @@ const wholeTreeGoFound = `  wholeTreeGo=$(command -v go) || refuse "no go on the
     refuse "the go that builds the whole tree readers, $wholeTreeGo, isn't its root's own $wholeTreeRoot/bin/go"`
 
 // wholeTreeGoBlock says, in a build of the whole tree readers, the go the readers' tests start and the environment they
-// read, as this build has them, which their run will (wholeTreeGo): the root wholeTreeGoFound found, that go's caches
-// and settings, the `CGO_ENABLED` it answers under this whole PATH, which a reader's go child is held at, and each
-// `GO` and `CGO_` variable and each name the build was asked of (wholeTreeVariables), each value in base64.
+// read, as this build has them, which their run will (wholeTreeGo): the root wholeTreeGoFound found, and when that is
+// the pinned toolchain's root the digest the script checked it against before anything ran
+// (sharedBoxToolchainCheck), which a key holds in place of its path (goRootDigest); that go's caches and settings,
+// the `CGO_ENABLED` it answers under this whole PATH, which a reader's go child is held at, and each `GO` and `CGO_`
+// variable and each name the build was asked of (wholeTreeVariables), each value in base64.
 const wholeTreeGoBlock = `  echo "` + boxWholeTreeGoMarker + `root $wholeTreeRoot"
+  if [ "$wholeTreeRoot" = "${goroot:-}" ] && [ -n "${digest:-}" ]; then
+    echo "` + boxWholeTreeGoMarker + `toolchain $digest"
+  fi
   echo "` + boxWholeTreeGoMarker + `modules $("$wholeTreeGo" env GOMODCACHE)"
   echo "` + boxWholeTreeGoMarker + `cache $("$wholeTreeGo" env GOCACHE)"
   echo "` + boxWholeTreeGoMarker + `cgo $("$wholeTreeGo" env CGO_ENABLED)"
@@ -276,8 +281,9 @@ const wholeTreeGitBlock = `  if wholeTreeGit=$(command -v git); then
 
 // wholeTreeCcBlock says, in a build of the whole tree readers, the cc a reader's go child runs to build its cgo
 // fixtures (#tbhxvrw): the name `go env CC` answers, where this PATH finds it, or on darwin the real cc `xcrun --find`
-// names, never /usr/bin's stand-in, the host's system, and on darwin the developer directory and the SDK's path and
-// version, which an SDK-only update moves while cc stays the same file (boxWholeTreeCcMarker). A CC not found says no
+// names, never /usr/bin's stand-in, the host's system, and on darwin the developer directory, the SDK's path, version
+// and build number, which an SDK-only update moves while cc stays the same file, and the linker cc runs
+// (boxWholeTreeCcMarker). A CC not found says no
 // path, which keys no reader that starts cc.
 const wholeTreeCcBlock = `  wholeTreeCc=$("$wholeTreeGo" env CC) || wholeTreeCc=""
   wholeTreeSystem=$("$wholeTreeGo" env GOHOSTOS) || wholeTreeSystem=""
@@ -290,6 +296,8 @@ const wholeTreeCcBlock = `  wholeTreeCc=$("$wholeTreeGo" env CC) || wholeTreeCc=
     echo "` + boxWholeTreeCcMarker + `developer $(xcode-select -p)"
     echo "` + boxWholeTreeCcMarker + `sdk-path $(xcrun --show-sdk-path)"
     echo "` + boxWholeTreeCcMarker + `sdk-version $(xcrun --show-sdk-version)"
+    echo "` + boxWholeTreeCcMarker + `sdk-build $(xcrun --show-sdk-build-version)"
+    echo "` + boxWholeTreeCcMarker + `linker $(xcrun --find ld)"
   elif [ -n "$wholeTreeCc" ] && wholeTreeCcFound=$(command -v "$wholeTreeCc"); then
     echo "` + boxWholeTreeCcMarker + `path $wholeTreeCcFound"
   fi`

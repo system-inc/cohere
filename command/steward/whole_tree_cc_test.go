@@ -54,12 +54,14 @@ func standInCc(test *testing.T, name string) (string, *wholeTreeCc) {
 	return filepath.Join(tools, "clang"), cc
 }
 
-// darwinCcSaid is what a darwin build says of a cc named name at path, against the SDK at sdkPath of sdkVersion, in
-// the developer directory /the/developer.
+// darwinCcSaid is what a darwin build says of a cc named name at path, against the SDK at sdkPath of sdkVersion and
+// build 25A1, in the developer directory /the/developer, its linker the cc's own file, which a fixture needs only to
+// read.
 func darwinCcSaid(name string, path string, sdkPath string, sdkVersion string) string {
 	return boxWholeTreeCcMarker + "name " + name + "\n" + boxWholeTreeCcMarker + "path " + path + "\n" +
 		boxWholeTreeCcMarker + "system darwin\n" + boxWholeTreeCcMarker + "developer /the/developer\n" +
-		boxWholeTreeCcMarker + "sdk-path " + sdkPath + "\n" + boxWholeTreeCcMarker + "sdk-version " + sdkVersion + "\n"
+		boxWholeTreeCcMarker + "sdk-path " + sdkPath + "\n" + boxWholeTreeCcMarker + "sdk-version " + sdkVersion +
+		"\n" + boxWholeTreeCcMarker + "sdk-build 25A1\n" + boxWholeTreeCcMarker + "linker " + path + "\n"
 }
 
 // fileDigest is the sha256 of the file at path, in hex.
@@ -89,6 +91,8 @@ func TestTheBuildSaysItsCcAsTheJobReadsIt(test *testing.T) {
 	writeExecutableFixture(test, pathCompiler, "#!/bin/sh\necho compiled by what the PATH finds\n")
 	xcrunCompiler := filepath.Join(resolvedTemporary(test), "developer", "clang")
 	writeExecutableFixture(test, xcrunCompiler, "#!/bin/sh\necho compiled by what xcrun finds\n")
+	linker := filepath.Join(filepath.Dir(xcrunCompiler), "ld")
+	writeExecutableFixture(test, linker, "#!/bin/sh\necho linked\n")
 	tools := resolvedTemporary(test)
 	if linkError := os.Symlink(pathCompiler, filepath.Join(tools, "standin-cc")); linkError != nil {
 		test.Fatal(linkError)
@@ -98,7 +102,8 @@ func TestTheBuildSaysItsCcAsTheJobReadsIt(test *testing.T) {
 	writeExecutableFixture(test, filepath.Join(tools, "xcode-select"), "#!/bin/sh\necho /the/developer\n")
 	writeExecutableFixture(test, filepath.Join(tools, "xcrun"), "#!/bin/sh\ncase \"$1 ${2:-}\" in\n"+
 		"'--find standin-cc') echo '"+xcrunCompiler+"' ;;\n'--show-sdk-path ') echo /the/sdk ;;\n"+
-		"'--show-sdk-version ') echo 26.1 ;;\n*) exit 2 ;;\nesac\n")
+		"'--show-sdk-version ') echo 26.1 ;;\n'--show-sdk-build-version ') echo 25A1 ;;\n"+
+		"'--find ld') echo '"+linker+"' ;;\n*) exit 2 ;;\nesac\n")
 	run := func(system string) []byte {
 		test.Helper()
 		block := exec.Command(shell, "-c", "set -eu\nwholeTreeGo="+filepath.Join(tools, "go")+"\n"+wholeTreeCcBlock)
@@ -111,10 +116,14 @@ func TestTheBuildSaysItsCcAsTheJobReadsIt(test *testing.T) {
 	}
 	for system, want := range map[string]wholeTreeCc{
 		"darwin": {name: "standin-cc", path: xcrunCompiler, digest: fileDigest(test, xcrunCompiler),
-			developer: "/the/developer", sdkPath: "/the/sdk", sdkVersion: "26.1", script: "#!/bin/sh\n" +
-				"DEVELOPER_DIR='/the/developer' SDKROOT='/the/sdk' exec '" + xcrunCompiler + "' \"$@\"\n"},
+			developer: "/the/developer", sdkPath: "/the/sdk", sdkVersion: "26.1", sdkBuild: "25A1",
+			linker: fileDigest(test, linker), script: "#!/bin/sh\n" +
+				"DEVELOPER_DIR='/the/developer' SDKROOT='/the/sdk' exec '" + xcrunCompiler + "' \"$@\"\n",
+			keyedScript: "#!/bin/sh\nDEVELOPER_DIR='" + keyedDeveloperDirectory + "' SDKROOT='" + keyedSdk +
+				"' exec '" + keyedCcTool + "' \"$@\"\n"},
 		"linux": {name: "standin-cc", path: pathCompiler, digest: fileDigest(test, pathCompiler),
-			script: "#!/bin/sh\nexec '" + pathCompiler + "' \"$@\"\n"},
+			script:      "#!/bin/sh\nexec '" + pathCompiler + "' \"$@\"\n",
+			keyedScript: "#!/bin/sh\nexec '" + keyedCcTool + "' \"$@\"\n"},
 	} {
 		output := run(system)
 		cc, readError := readWholeTreeCc(output, "/usr/bin")
@@ -137,7 +146,11 @@ func TestTheBuildSaysItsCcAsTheJobReadsIt(test *testing.T) {
 			1,
 		),
 		"no SDK version": darwinCcSaid("clang", xcrunCompiler, "/the/sdk", ""),
-		"no SDK path":    darwinCcSaid("clang", xcrunCompiler, "", "26.1"),
+		"no SDK build": strings.Replace(darwinCcSaid("clang", xcrunCompiler, "/the/sdk", "26.1"), "sdk-build 25A1",
+			"sdk-build ", 1),
+		"no linker": strings.Replace(darwinCcSaid("clang", xcrunCompiler, "/the/sdk", "26.1"),
+			"linker "+xcrunCompiler, "linker ", 1),
+		"no SDK path": darwinCcSaid("clang", xcrunCompiler, "", "26.1"),
 		"no system": strings.Replace(
 			darwinCcSaid("clang", xcrunCompiler, "/s", "26.1"),
 			"system darwin",
@@ -154,17 +167,23 @@ func TestTheBuildSaysItsCcAsTheJobReadsIt(test *testing.T) {
 	}
 }
 
-// A reader whose go child runs cc is keyed by that cc (#tbhxvrw): its name, its real path, the digest of its bytes,
-// its script, the developer directory and the SDK's version each move the key, while a reader that runs none is keyed
-// without it. One that runs cc with no cc said, or that says it runs cc and starts no go, gets no key.
+// A reader whose go child runs cc is keyed by that cc (#tbhxvrw): its name, the digest of its bytes, its script with
+// its paths as tokens, its linker's digest and the SDK's version and build each move the key, and where any of them
+// lies doesn't (#zbaxvhs), while a reader that runs none is keyed without it. One that runs cc with no cc said, or that
+// says it runs cc and starts no go, gets no key.
 func TestAReaderThatRunsCcIsKeyedByItsCc(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, keyedTree)
 	runsCc := keyedReader
 	runsCc.startsGo, runsCc.startsCc = "a fixture that builds its packages", "cgo fixtures that compile C"
-	child := &wholeTreeGo{root: "/go", settings: "s", variables: map[string]string{}}
+	child := &wholeTreeGo{
+		root:          "/go",
+		toolchain:     "t",
+		settingValues: map[string]string{},
+		variables:     map[string]string{},
+	}
 	cc := wholeTreeCc{name: "clang", path: "/tools/clang", digest: "d1", developer: "/developer", sdkPath: "/sdk",
-		sdkVersion: "26.1", script: "s1"}
+		sdkVersion: "26.1", sdkBuild: "25A1", linker: "l1", script: "s1", keyedScript: "k1"}
 	key := func(reader wholeTreeReader, with *wholeTreeCc) (string, error) {
 		test.Helper()
 		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r", child,
@@ -175,14 +194,19 @@ func TestAReaderThatRunsCcIsKeyedByItsCc(test *testing.T) {
 	if baseError != nil {
 		test.Fatal(baseError)
 	}
+	elsewhere := cc
+	elsewhere.path, elsewhere.developer, elsewhere.sdkPath, elsewhere.script = "/elsewhere/clang",
+		"/another/developer", "/another/sdk", "s2"
+	if moved, keyError := key(runsCc, &elsewhere); keyError != nil || moved != base {
+		test.Errorf("the same cc, developer directory and SDK at other paths moved the key (%v)", keyError)
+	}
 	for name, change := range map[string]func(*wholeTreeCc){
-		"another name":                func(other *wholeTreeCc) { other.name = "gcc" },
-		"another path":                func(other *wholeTreeCc) { other.path = "/elsewhere/clang" },
-		"another digest":              func(other *wholeTreeCc) { other.digest = "d2" },
-		"another script":              func(other *wholeTreeCc) { other.script = "s2" },
-		"another developer directory": func(other *wholeTreeCc) { other.developer = "/another/developer" },
-		"another SDK version":         func(other *wholeTreeCc) { other.sdkVersion = "26.2" },
-		"another SDK path":            func(other *wholeTreeCc) { other.sdkPath = "/another/sdk" },
+		"another name":         func(other *wholeTreeCc) { other.name = "gcc" },
+		"another digest":       func(other *wholeTreeCc) { other.digest = "d2" },
+		"another keyed script": func(other *wholeTreeCc) { other.keyedScript = "k2" },
+		"another linker":       func(other *wholeTreeCc) { other.linker = "l2" },
+		"another SDK version":  func(other *wholeTreeCc) { other.sdkVersion = "26.2" },
+		"another SDK build":    func(other *wholeTreeCc) { other.sdkBuild = "25A2" },
 	} {
 		other := cc
 		change(&other)
@@ -225,7 +249,7 @@ func TestAReaderThatRunsCcRunsApartWithItsCc(test *testing.T) {
 	fixture.readers[0].environment = []string{"PWD", "PATH", "CGO_ENABLED"}
 	compiler, cc := standInCc(test, "clang")
 	child := &wholeTreeGo{root: filepath.Join(resolvedTemporary(test), "go"), modules: "/modules", cache: "/cache",
-		settings: "s", variables: map[string]string{"CGO_ENABLED": "1"}}
+		toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{"CGO_ENABLED": "1"}}
 	job := fixture.job(test)
 	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
@@ -242,12 +266,12 @@ func TestAReaderThatRunsCcRunsApartWithItsCc(test *testing.T) {
 	script := filepath.Join(keyed+wholeTreeCcName, "clang")
 	want := filepath.Join(child.root, "bin") + string(os.PathListSeparator) + filepath.Dir(script)
 	for _, input := range []string{
-		"cc path " + compiler,
 		"cc digest " + cc.digest,
 		"cc sdk version 26.1",
-		"cc sdk path /the/sdk",
-		"cc developer /the/developer",
-		"environment PATH=" + want,
+		"cc sdk build 25A1",
+		"cc linker " + cc.linker,
+		"cc script " + textDigest(cc.keyedScript),
+		"environment PATH=" + keyedGoBin + string(os.PathListSeparator) + keyedCcScript,
 		"environment CGO_ENABLED=1",
 	} {
 		if !slices.Contains(due[0].inputs, input) {
@@ -308,7 +332,7 @@ func TestAReaderThatStartsGoGitAndCcIsProvenWithAllThree(test *testing.T) {
 	_, cc := standInCc(test, "clang")
 	_, git := standInTools(test)
 	child := &wholeTreeGo{root: filepath.Join(resolvedTemporary(test), "go"), modules: "/modules", cache: "/cache",
-		settings: "s", variables: map[string]string{"CGO_ENABLED": "1"}}
+		toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{"CGO_ENABLED": "1"}}
 	job := fixture.job(test)
 	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)

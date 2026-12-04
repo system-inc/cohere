@@ -30,14 +30,25 @@ const boxWholeTreeGitMarker = "steward-gate: whole tree git "
 
 // wholeTreeGit is the git a reader's test starts, as the build of the readers found it: path, the real file its
 // `PATH` names, or on darwin the one xcrun names when that is xcrun's stand-in; version, its `git --version`; digest,
-// the sha256 of that file's bytes, so a git replaced in place under the same version moves the key; and run, the line
-// that runs that path sealed, which every reader's script ends in (script).
+// the sha256 of that file's bytes, so a git replaced in place under the same version moves the key; run, the line
+// that runs that path sealed, which every reader's script ends in (script); and keyedRun, that line with git's path
+// and the developer directory written as keyedGitTool and keyedDeveloperDirectory, which is what a key holds of it
+// (keyedScript), since its version and digest say what git is wherever it lies (#zbaxvhs).
 type wholeTreeGit struct {
-	path    string
-	version string
-	digest  string
-	run     string
+	path     string
+	version  string
+	digest   string
+	run      string
+	keyedRun string
 }
+
+// keyedGitTool, keyedCcTool and keyedDeveloperDirectory are what a tool script's key holds in place of the tool's
+// real path and the developer directory it runs in, each of which its digest, or its linker's, says by what it is.
+const (
+	keyedGitTool            = "<git>"
+	keyedCcTool             = "<cc>"
+	keyedDeveloperDirectory = "<the developer directory>"
+)
 
 // script is the one file of the directory the wrapper's `PATH` adds for a reader whose test may start git as
 // invocations allow, each the exact arguments after git (wholeTreeReader.gitArguments): it refuses every other
@@ -45,6 +56,16 @@ type wholeTreeGit struct {
 // answering from objects and refs no part of the key holds, and runs git for the ones allowed. Its bytes carry the
 // allowlist, so the key holds it with the script (wholeTreeKey).
 func (git *wholeTreeGit) script(invocations [][]string) string {
+	return gitScriptRunning(git.run, invocations)
+}
+
+// keyedScript is script as a key holds it, ending in keyedRun.
+func (git *wholeTreeGit) keyedScript(invocations [][]string) string {
+	return gitScriptRunning(git.keyedRun, invocations)
+}
+
+// gitScriptRunning is the git script for invocations (wholeTreeGit.script), ending in run.
+func gitScriptRunning(run string, invocations [][]string) string {
 	allowed := []string{}
 	for _, arguments := range invocations {
 		// Each argument by position and their count, so no argument split or joined another way passes.
@@ -58,7 +79,7 @@ func (git *wholeTreeGit) script(invocations [][]string) string {
 		allowed = []string{"false"}
 	}
 	return "#!/bin/sh\nif ! { " + strings.Join(allowed, " || ") + "; }; then\n" +
-		"  echo \"steward: this reader's key allows no git $*\" >&2\n  exit 97\nfi\n" + git.run
+		"  echo \"steward: this reader's key allows no git $*\" >&2\n  exit 97\nfi\n" + run
 }
 
 // wholeTreeGitSealed is what the git script sets before it runs git: no system configuration and no user one, so the
@@ -77,6 +98,7 @@ func readWholeTreeGit(output []byte, standIns string) (*wholeTreeGit, error) {
 	}
 	found, version := said["path"], said["version"]
 	variables := slices.Clone(wholeTreeGitSealed)
+	keyedVariables := slices.Clone(wholeTreeGitSealed)
 	switch system := strings.TrimSpace(said["system"]); system {
 	case "":
 		return nil, fmt.Errorf("the build said no system of its git %s", found)
@@ -92,6 +114,7 @@ func readWholeTreeGit(output []byte, standIns string) (*wholeTreeGit, error) {
 		// The stand-in's own choice, and that of any tool the real git runs, follows `DEVELOPER_DIR`, held at the
 		// developer directory the build saw.
 		variables = append(variables, "DEVELOPER_DIR="+developer)
+		keyedVariables = append(keyedVariables, "DEVELOPER_DIR="+keyedDeveloperDirectory)
 	}
 	resolved, resolveError := wholeTreeRealTool(found, standIns, said["system"])
 	if resolveError != nil {
@@ -104,11 +127,16 @@ func readWholeTreeGit(output []byte, standIns string) (*wholeTreeGit, error) {
 	if runError != nil {
 		return nil, runError
 	}
+	keyedRun, keyedError := wholeTreeToolRun(keyedGitTool, keyedVariables)
+	if keyedError != nil {
+		return nil, keyedError
+	}
 	digest, digestError := wholeTreeToolDigest(resolved)
 	if digestError != nil {
 		return nil, digestError
 	}
-	return &wholeTreeGit{path: resolved, version: strings.TrimSpace(version), digest: digest, run: run}, nil
+	return &wholeTreeGit{path: resolved, version: strings.TrimSpace(version), digest: digest, run: run,
+		keyedRun: keyedRun}, nil
 }
 
 // wholeTreeToolDigest is the sha256 of the bytes of the tool at path, in hex.
