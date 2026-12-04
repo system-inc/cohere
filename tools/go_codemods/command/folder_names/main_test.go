@@ -686,7 +686,10 @@ func Use() int { return plainpkg.AddOne(cnative.Answer()) }
 // package, kind and name, never by the file one load or the other reads it from (#6kv8azn).
 func TestFolderNamesProveBesideACgoPackage(test *testing.T) {
 	test.Parallel()
-	root := writeTree(test, cgoModule)
+	// A cgo file under the moving folder's testdata is a fixture no load builds, so it moves without a refusal.
+	root := writeTree(test, withFiles(cgoModule, map[string]string{
+		"plainpkg/testdata/native/native.go": "package native\n\nimport \"C\"\n",
+	}))
 	moves := []folderMove{{OldFolder: "plainpkg", NewFolder: "plain_package", NewPackage: "plain_package"}}
 	recorder := &recordingMover{}
 	var output bytes.Buffer
@@ -791,5 +794,28 @@ func TestFolderNamesProveBesideTheCompilerSubmodule(test *testing.T) {
 	if exists(root, "plainpkg") ||
 		!strings.Contains(readFile(test, root, "user/user.go"), `"fixture/plain_package"`) {
 		test.Errorf("the package did not move or its reader did not follow:\n%s", output.String())
+	}
+}
+
+// A moved package that holds cgo is refused by name before any proof (#twktfvk): cgo runs in the package's own
+// folder, which the proof in memory cannot give it before the move, so the refusal says to move it by hand. The tree
+// is left as it was, and the failure is the refusal, not cgo's chdir into a folder that does not exist yet.
+func TestFolderNamesRefuseAMovedCgoPackage(test *testing.T) {
+	test.Parallel()
+	root := writeTree(test, cgoModule)
+	moves := []folderMove{{OldFolder: "cnative", NewFolder: "c_native", NewPackage: "c_native"}}
+	recorder := &recordingMover{}
+	var output bytes.Buffer
+	if exitCode := run(root, moves, false, recorder.move, &output); exitCode != 1 {
+		test.Fatalf("exit %d, want 1:\n%s", exitCode, output.String())
+	}
+	if !strings.Contains(output.String(), `cnative holds cgo (native.go imports "C")`) ||
+		!strings.Contains(output.String(), "move it by hand and let build and vet judge it") ||
+		strings.Contains(output.String(), "chdir") {
+		test.Errorf("no refusal naming cnative, or cgo ran in the new folder:\n%s", output.String())
+	}
+	if len(recorder.moves) > 0 || exists(root, "c_native") ||
+		readFile(test, root, "cnative/native.go") != cgoModule["cnative/native.go"] {
+		test.Error("a refused pass changed the tree")
 	}
 }

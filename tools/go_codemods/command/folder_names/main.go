@@ -152,6 +152,22 @@ func moveFolders(root string, moves []folderMove, dryRun bool, mover folderMover
 			return 1
 		}
 	}
+	cgoRefusals, cgoError := cgoFolderRefusals(loaded.Root, mapping)
+	if cgoError != nil {
+		fmt.Fprintf(output, "foldernames: %v\n", cgoError)
+		return 1
+	}
+	if len(cgoRefusals) > 0 {
+		for _, refusal := range cgoRefusals {
+			fmt.Fprintf(output, "foldernames: %s\n", refusal)
+		}
+		fmt.Fprintf(
+			output,
+			"foldernames: %d moved packages hold cgo, so nothing was moved or written\n",
+			len(cgoRefusals),
+		)
+		return 1
+	}
 
 	sources := fileSource{}
 	plan := newPlan()
