@@ -112,8 +112,30 @@ type wholeTreeReader struct {
 	// the same key's inputs and the same content, and a fresh store judges as no store does; and its read proof vouches
 	// the two variables' reads and, in the store, only its own folder's files of its own binary (verdictsVouched).
 	verdictStore string
+	// skipsDotDirectories is whether every walk its test makes leaves out each directory below the root whose name
+	// starts with a dot, at any depth, entering none, as each walk's own rule says (#wk51swm). Then its key holds no
+	// path below one, in the names part or the contents part, so a change only there, as to `.github`, replays it; a
+	// dot directory's own name and mode stay in the names part, since its parent's listing, which the walk reads,
+	// shows them. The declaration is proven, never trusted: the read proof refuses any read of a dot directory or
+	// below one (treeReadUnvouched), so a walk that comes to enter one refuses the job that runs it, and the reader's
+	// package holds TestItsWalkEntersNoDotDirectory, which plants files in dot directories and shows its walk passes
+	// them by (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy).
+	skipsDotDirectories bool
 	// reason is why it reads the whole tree, and for a reader that is not keyed, why it stays in Tests.
 	reason string
+}
+
+// belowSkipped reports whether entryPath, a slash-separated path from the repository's root, lies below a directory
+// reader's walks never enter: for a reader that skips dot directories, a path with a segment before its last that
+// starts with a dot.
+func (reader wholeTreeReader) belowSkipped(entryPath string) bool {
+	if !reader.skipsDotDirectories {
+		return false
+	}
+	segments := strings.Split(entryPath, "/")
+	return slices.ContainsFunc(segments[:len(segments)-1], func(segment string) bool {
+		return strings.HasPrefix(segment, ".")
+	})
 }
 
 // forRace is the reader its -race run is keyed and proven as: itself, or for a reader with raceTree set, itself judging
@@ -148,26 +170,29 @@ var wholeTreeReaders = []wholeTreeReader{
 			"workspace's go.work, with each directory's own go.work probed, decides how a file is read",
 	},
 	{
-		directory:   "internal/go_language/generated_markers_repository",
-		keyed:       true,
-		judges:      []string{"**/*.go"},
-		environment: []string{"GOTMPDIR", "PWD", "TMPDIR"},
+		directory:           "internal/go_language/generated_markers_repository",
+		keyed:               true,
+		skipsDotDirectories: true,
+		judges:              []string{"**/*.go"},
+		environment:         []string{"GOTMPDIR", "PWD", "TMPDIR"},
 		verdictStore: "it keeps a verdict per Go file, keyed by the file's bytes, all either scanner reads of it, so " +
 			"a run after an edit judges the files that moved and replays the rest (#mzcpwa1)",
 		reason: "every Go file's generated marker is read as staticcheck reads it, the repository being the corpus",
 	},
 	{
-		directory:   "internal/go_language/fact_resolver/hold_answers_callers",
-		keyed:       true,
-		judges:      []string{"**/*.go"},
-		environment: []string{"PWD"},
-		reason:      "it holds that no Go file but a test calls the fact resolver's answer holder, which only every file shows",
+		directory:           "internal/go_language/fact_resolver/hold_answers_callers",
+		keyed:               true,
+		skipsDotDirectories: true,
+		judges:              []string{"**/*.go"},
+		environment:         []string{"PWD"},
+		reason:              "it holds that no Go file but a test calls the fact resolver's answer holder, which only every file shows",
 	},
 	{
-		directory:   "internal/go_language/copied/every_copy",
-		keyed:       true,
-		judges:      []string{"**/*.go", "internal/go_language/copied/upstream_text/testdata/upstream/**"},
-		environment: []string{"GOTMPDIR", "PWD", "TMPDIR"},
+		directory:           "internal/go_language/copied/every_copy",
+		keyed:               true,
+		skipsDotDirectories: true,
+		judges:              []string{"**/*.go", "internal/go_language/copied/upstream_text/testdata/upstream/**"},
+		environment:         []string{"GOTMPDIR", "PWD", "TMPDIR"},
 		verdictStore: "it keeps a verdict per Go file, a copy keyed by its bytes and the recorded text it names, so " +
 			"a run after an edit holds only the copies that moved to their text and replays the rest (#hzckpge)",
 		reason: "every Go file is read for the copy marker, and each marked copy is held to upstream's recorded text " +
@@ -261,10 +286,11 @@ var wholeTreeReaders = []wholeTreeReader{
 			"its package directory and of the directories it imports, so every path of the tree is judged by content",
 	},
 	{
-		directory:   "internal/testing/guard/environment_variables",
-		keyed:       true,
-		judges:      []string{"**/*.go", "**/*.swift", "**/*.sh", "**/*.zsh", "**/*.js", "**/*.mjs", "go.mod"},
-		environment: []string{"PWD"},
+		directory:           "internal/testing/guard/environment_variables",
+		keyed:               true,
+		skipsDotDirectories: true,
+		judges:              []string{"**/*.go", "**/*.swift", "**/*.sh", "**/*.zsh", "**/*.js", "**/*.mjs", "go.mod"},
+		environment:         []string{"PWD"},
 		reason: "every `COHERE_` variable a test sets must be read by a source of ours, so every Go file and every " +
 			"script, Swift file and editor extension its walk reads is the corpus; an extension its walk comes to " +
 			"read that no pattern judges is refused by the proof (#a7n5308)",
@@ -273,8 +299,12 @@ var wholeTreeReaders = []wholeTreeReader{
 
 // judgedBy is the first of reader's judges that matches entryPath, a slash-separated path from the repository's root,
 // or for a reader that judges the build line kinds the pattern of entryPath's kind among them, `**/*` and its
-// extension, and whether one does: a path whose content its test reads as it runs.
+// extension, and whether one does: a path whose content its test reads as it runs. A path below a directory its walks
+// never enter (belowSkipped) is judged by none, since its test never reads it.
 func (reader wholeTreeReader) judgedBy(entryPath string) (string, bool) {
+	if reader.belowSkipped(entryPath) {
+		return "", false
+	}
 	for _, pattern := range reader.judges {
 		if matchesTreePattern(pattern, entryPath) {
 			return pattern, true
