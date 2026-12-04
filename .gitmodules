@@ -1,4 +1,4 @@
 [submodule "TypeScript"]
-	path = libraries/typescript
+	path = libraries/typescript_go
 	url = https://github.com/system-inc/TypeScript.git
 	branch = adamic

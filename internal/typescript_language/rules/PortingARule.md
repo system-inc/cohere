@@ -58,7 +58,7 @@ as a thirteenth heading.
     shared shelf     internal/typescript_language/ecmascript/ and internal/typescript_language/type_checking/
     type graph       internal/typescript_language/program/
     write layer      internal/edit/
-    vendored tsc     libraries/typescript/ (submodule) with shims in libraries/typescript_shim/
+    vendored tsc     libraries/typescript_go/ (submodule) with shims in libraries/typescript_shim/
     upstream source  /tmp/lint-sources          (cloned from GitHub, see below)
     installed build  ~/Projects/ahra/node_modules    (the RUNNING rule, for ground truth)
     ahra CLI         only resolves from /Users/someone/Projects/ahra, so cd there for ahra commands

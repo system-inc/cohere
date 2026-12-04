@@ -32,8 +32,8 @@ if [ ! -f go.mod ] || ! grep -q '^module github.com/system-inc/cohere$' go.mod; 
   echo "FAIL tree: $(pwd) is no cohere tree; run this from its root"
   exit 1
 fi
-if [ ! -f libraries/typescript/tsc/go.mod ]; then
-  echo "GAP tree: the TypeScript submodule isn't laid in $(pwd)/libraries/typescript"
+if [ ! -f libraries/typescript_go/tsc/go.mod ]; then
+  echo "GAP tree: the TypeScript submodule isn't laid in $(pwd)/libraries/typescript_go"
   exit 3
 fi
 

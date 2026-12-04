@@ -30,7 +30,7 @@ import (
 // Path is where this tree holds the compiler, relative to the repository's root, slash-separated. A tree with no
 // `.gitmodules` at all is read at it too (PathAt, InDirectory): such a tree pins no submodule, so it holds no compiler
 // there or anywhere, and a reader that looks finds none, as it did before the path was read.
-const Path = "libraries/typescript"
+const Path = "libraries/typescript_go"
 
 // Repository is the name the compiler's repository goes by, the last element of its url.
 const Repository = "TypeScript"

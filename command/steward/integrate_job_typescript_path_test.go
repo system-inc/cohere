@@ -17,10 +17,10 @@ import (
 	"github.com/system-inc/cohere/internal/testing/needs"
 )
 
-// movedTypeScriptPath is where the compiler's move under libraries/typescript holds it: a layout this tree doesn't
-// hold, but a merge main's code judges may, which is why the integrate job reads the path from the commit's own
-// .gitmodules and hands it to the scripts.
-const movedTypeScriptPath = "libraries/typescript"
+// movedTypeScriptPath is where a commit after the compiler's moves holds it, as this tree does, beside the TypeScript
+// of commits before them: a merge main's code judges may hold either, which is why the integrate job reads the path
+// from the commit's own .gitmodules and hands it to the scripts.
+const movedTypeScriptPath = "libraries/typescript_go"
 
 // typeScriptGitmodules is a .gitmodules holding the compiler at path.
 func typeScriptGitmodules(path string) string {
@@ -28,7 +28,7 @@ func typeScriptGitmodules(path string) string {
 		"\tbranch = adamic\n"
 }
 
-// A merge whose .gitmodules holds the compiler at libraries/typescript has it laid there, never at TypeScript: the
+// A merge whose .gitmodules holds the compiler at libraries/typescript_go has it laid there, never at TypeScript: the
 // first job lays it afresh from the TypeScript the runner laid in the job's own tree, found where that tree's own
 // .gitmodules file holds it, so the house's mirror is never borrowed, and keeps it there; the next job moves the kept
 // files onto the next merge with the compiler's nested beneath libraries, left as they were kept.
@@ -53,7 +53,7 @@ func TestAnIntegrateJobLaysTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 		typeScriptGitmodules(movedTypeScriptPath))
 	fixture.git(fixture.repository, "add", ".gitmodules")
 	fixture.git(fixture.repository, "update-index", "--add", "--cacheinfo", "160000,"+pin+","+movedTypeScriptPath)
-	fixture.git(fixture.repository, "commit", "-q", "-m", fixtureSubject("TypeScript at libraries/typescript"))
+	fixture.git(fixture.repository, "commit", "-q", "-m", fixtureSubject("TypeScript at libraries/typescript_go"))
 	fixture.git(fixture.worktree("a"), "rebase", "-q", "main")
 
 	first := fixture.merged()
@@ -82,8 +82,11 @@ func TestAnIntegrateJobLaysTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	ran = fixture.keptJob(next, nil)
 	if want := "the last job's files moved onto it, its TypeScript's files moved onto its pin " +
 		shortCommit(pin); !strings.Contains(ran.errors, want) {
-		test.Fatalf("the second job didn't move the tree with its TypeScript at libraries/typescript, %q unsaid:\n%s",
-			want, ran.errors)
+		test.Fatalf(
+			"the second job didn't move the tree with its TypeScript at libraries/typescript_go, %q unsaid:\n%s",
+			want,
+			ran.errors,
+		)
 	}
 	checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
 	checkTreeIsCommit(test, fixture.environment, kept, source, pin)
@@ -249,9 +252,9 @@ func TestCompilerPinRefusesAPathNamingNoGitlink(test *testing.T) {
 	}
 }
 
-// The gate's script tests only a tree the integrate job laid, and reads the merge's compiler at the path the job hands
-// it: here libraries/typescript, at the pin or refused naming the pin it holds. Handed no laid tree it refuses, since
-// the lay it once made of its own acted at a path the commit named.
+// The gate's script tests only a tree the integrate job laid, and reads the merge's compiler at the path the job
+// hands it: here libraries/typescript_go, at the pin or refused naming the pin it holds. Handed no laid tree it
+// refuses, since the lay it once made of its own acted at a path the commit named.
 func TestTheGatesScriptReadsTheCompilerWhereTheJobLaidIt(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate's script is a bash script")

@@ -476,7 +476,7 @@ func walkTrees(test *testing.T, laid *laidCopy, root string) []laidLink {
 // root that a link of it names, to be laid in its turn, and each link to make once every tree is. A dot directory is
 // not laid, as no reader enters one, but a nested repository's `.git`, laid empty, which the census asks after by name;
 // nor is the root's own `.git`, which the repository written from the index stands for; nor is a testdata directory
-// below a submodule (libraries/typescript/tsc's 61,000 files), which nothing cohere's workspace builds embeds and go
+// below a submodule (libraries/typescript_go/tsc's 61,000 files), which nothing cohere's workspace builds embeds and go
 // never reads as a package, so a reader that came to read one reads nothing over the copy and is red, never green. A
 // dry laid reads and digests each Go file and each file of laidContents' kinds, records each entry it would lay
 // (recordLaid), and writes nothing.
@@ -649,7 +649,7 @@ type laidLink struct {
 
 // layLink is the link at path laid as target: to the copy of what it names inside root, and to a copy of a directory
 // outside root, which it returns to be laid, and which its readers name through the link, as go names
-// libraries/typescript/tsc's files.
+// libraries/typescript_go/tsc's files.
 func layLink(laid *laidCopy, root string, path string, target string) (laidLink, *laidTree, error) {
 	text, readError := os.Readlink(path)
 	if readError != nil {
@@ -787,7 +787,7 @@ type treeSide struct {
 	files *sideFiles
 
 	// batchDirectories are the package directories among directories that hold a file of the batch, the only ones the
-	// readers read, and inSubmodule those of a module the workspace uses in a submodule, libraries/typescript/tsc's.
+	// readers read, and inSubmodule those of a module the workspace uses in a submodule, libraries/typescript_go/tsc's.
 	batchDirectories []string
 	inSubmodule      map[string]bool
 
@@ -945,7 +945,7 @@ func readSideBuild(
 			pattern = "./" + rootRelative(root, directory)
 		}
 		built.goListPatterns = append(built.goListPatterns, pattern)
-		// A directory of libraries/typescript/tsc is listed by go list alone. As a root of the in-process listers it
+		// A directory of libraries/typescript_go/tsc is listed by go list alone. As a root of the in-process listers it
 		// doubts under every build: checkImports reads that github.com/microsoft/TypeScript/tsc/cmd/tsc imports
 		// golang.org/x/term from golang.org/x/term@v0.48.0, which no main module requires at that version, tsc's go.mod
 		// requiring v0.46.0 where the workspace selects v0.48.0. So the two in-process listers read it by
@@ -1235,7 +1235,7 @@ func requireEnoughCompared(test *testing.T, judgement *headerJudgement) {
 	if copyFilesInAll < 5000 {
 		test.Errorf("%s read %d truncated files in all builds, too few to prove anything", copyReader, copyFilesInAll)
 	}
-	// About 740 package directories: cohere's modules' and libraries/typescript/tsc's, each a fresh store's batch's.
+	// About 740 package directories: cohere's modules' and libraries/typescript_go/tsc's, each a fresh store's batch's.
 	if len(whole.directories) < 600 || len(whole.batchDirectories) < 600 {
 		test.Errorf("%d package directories walked and %d of them the batch's, too few to be cohere's tree",
 			len(whole.directories), len(whole.batchDirectories))
@@ -1278,7 +1278,7 @@ func requireBatchRead(test *testing.T, whole *treeSide, verdicts *headerVerdicts
 			if !listingHolds(built.goList, directory) {
 				unread = append(unread, goListReader)
 			}
-			// A directory of libraries/typescript/tsc is listed by go list alone (readSideBuild).
+			// A directory of libraries/typescript_go/tsc is listed by go list alone (readSideBuild).
 			if !whole.inSubmodule[directory] {
 				if !listingHolds(built.goBuild, directory) {
 					unread = append(unread, goBuildReader+"'s listing")

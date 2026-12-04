@@ -96,7 +96,7 @@ Current status lives in the rules spreadsheet, not here.
     internal/settings/        config resolution
     internal/typescript_language/program/             the type graph
     internal/edit/                      the write layer
-    libraries/typescript/ and libraries/typescript_shim/    the vendored compiler and its linkname shims
+    libraries/typescript_go/ and libraries/typescript_shim/    the vendored compiler and its linkname shims
 
 The gate is `go build ./... && go test -count=1 ./...`, and the config that decides whether
 a rule ever runs is `/Users/someone/Projects/ahra/Cohere.jsonc`.
