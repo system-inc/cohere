@@ -33,6 +33,11 @@ import (
 //
 // In a run of every build the record is every build's (#e4b08k7): each build's load is named, and the directories of
 // the files each build compiled are read for staticcheck.conf, so a replay misses when anything any build read moves.
+//
+// A run that checked a placed package names what it read in its module (#hkd0np1, placedInputs): its load's reads at
+// the paths on the disk, its files, its module's go.mod, the directories its patterns listed, and its directory,
+// which no disk holds, as absent. Its package is analyzed at that directory and its files read for staticcheck.conf
+// where they are, so the directories above it and each file's directory are read for staticcheck.conf too.
 func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecord {
 	files := map[string]bool{}
 	absent := map[string]bool{}
@@ -40,8 +45,9 @@ func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecor
 	// In a run of every build each build's load is named beside the host's (#e4b08k7): another build reads files the
 	// host's never does, the standard library's and a module's that only its platform builds among them, and its
 	// verdict is the run's as much as the host's is, so a replay keyed on the host's load alone would serve a stale
-	// verdict after an edit to one of them.
-	for _, inputs := range append([]load.Inputs{loaded.Inputs()}, pipeline.buildInputs()...) {
+	// verdict after an edit to one of them. A placed package's load, and what resolving it read, are named alike.
+	for _, inputs := range slices.Concat([]load.Inputs{loaded.Inputs()}, pipeline.buildInputs(),
+		pipeline.placedInputs()) {
 		for _, file := range inputs.Files {
 			files[file] = true
 		}
@@ -140,6 +146,15 @@ func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecor
 	for _, run := range pipeline.buildRuns {
 		for file := range run.compiled {
 			analyzedDirectories[filepath.Dir(filepath.Clean(file))] = true
+		}
+	}
+	// A placed package is analyzed at its directory, while the config analyzer starts from the directory of its first
+	// file on the disk, so each is read from. Its directory is named absent (placedInputs), and a staticcheck.conf
+	// there would have to create it, so its chain is named from its module's directory up.
+	for _, placed := range pipeline.described.placed {
+		analyzedDirectories[placed.ModuleDirectory] = true
+		for _, file := range placed.Files {
+			analyzedDirectories[filepath.Dir(file.Real)] = true
 		}
 	}
 	for start := range analyzedDirectories {
