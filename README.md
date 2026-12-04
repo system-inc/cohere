@@ -178,12 +178,12 @@ is also a static library's extension, cohere never reads a `.a` file a tsconfig 
 
 With no settings file, cohere applies the house stack, each set where the code shows it fits:
 
-| Set               | Applies to                                                                                     |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| `cohere:typescript` | every file. It composes `cohere:adamic`, the soundness set, and `cohere:style`, the taste set |
-| `cohere:react`    | each file that imports `react` or a `react-` package, or contains JSX                          |
-| `cohere:next`     | each file that imports `next`, and then Next's own files (`app/`, `pages/`, `middleware`, `instrumentation`, `next.config`) |
-| `cohere:tailwind` | every file, when the root stylesheet imports `tailwindcss`                                     |
+| Set                 | Applies to                                                                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `cohere:typescript` | every file. It composes `cohere:adamic`, the soundness set, and `cohere:style`, the taste set                               |
+| `cohere:react`      | each file that imports `react` or a `react-` package, or contains JSX                                                       |
+| `cohere:next`       | each file that imports `next`, and then Next's own files (`app/`, `pages/`, `middleware`, `instrumentation`, `next.config`) |
+| `cohere:tailwind`   | every file, when the root stylesheet imports `tailwindcss`                                                                  |
 
 `package.json` is never the evidence: a dependency the code never imports applies nothing. The run's
 `sets:` line names each set and why. The house format applies too, so the first run rewrites files into
@@ -197,7 +197,7 @@ rules and format on top:
 {
     // Loops read more clearly here with continue.
     "rules": { "no-continue": "off", "eqeqeq": ["error", "smart"] },
-    "format": {}
+    "format": {},
 }
 ```
 
@@ -208,14 +208,14 @@ sets in `extends` chooses them instead, and they apply to every file:
 { "extends": ["cohere:react", "cohere:next"] }
 ```
 
-| Key                       | What it sets                                                                                   |
-| ------------------------- | ---------------------------------------------------------------------------------------------- |
-| `extends`                 | a set cohere carries (`cohere:<name>`), a path to another settings file, or a list of them, applied first and in order |
-| `rules`                   | each rule's severity, `"off"`, `"warn"` or `"error"`, with options where a rule takes them     |
-| `overrides`               | a list of `{ "files": [...], "rules": {...} }` blocks that change rules for matching paths      |
-| `ignorePatterns`          | paths cohere never checks, beyond what git ignores                                             |
-| `reasons`, `departures`   | why this file turns a rule off, or sets it differently from the file it extends; cohere prints them |
-| `format`                  | `printWidth`, `tabWidth`, `useTabs`, `semi`, `singleQuote`, `trailingComma`, `bracketSpacing`, `bracketSameLine`, `arrowParens`, `endOfLine`, and `ignore` |
+| Key                     | What it sets                                                                                                                                               |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extends`               | a set cohere carries (`cohere:<name>`), a path to another settings file, or a list of them, applied first and in order                                     |
+| `rules`                 | each rule's severity, `"off"`, `"warn"` or `"error"`, with options where a rule takes them                                                                 |
+| `overrides`             | a list of `{ "files": [...], "rules": {...} }` blocks that change rules for matching paths                                                                 |
+| `ignorePatterns`        | paths cohere never checks, beyond what git ignores                                                                                                         |
+| `reasons`, `departures` | why this file turns a rule off, or sets it differently from the file it extends; cohere prints them                                                        |
+| `format`                | `printWidth`, `tabWidth`, `useTabs`, `semi`, `singleQuote`, `trailingComma`, `bracketSpacing`, `bracketSameLine`, `arrowParens`, `endOfLine`, and `ignore` |
 
 Every key, with an example, is in [schema/Cohere.md](schema/Cohere.md), generated from the loader itself.
 An editor can validate the file against the JSON schema that ships in the package:
@@ -284,12 +284,12 @@ the run did not check.
 ✗ ☠️ 0.8s • 1 type error • 2 findings (480 rules • 3 checked • 3,923 cached)
 ```
 
-| Word        | Means                                                                                       |
-| ----------- | ------------------------------------------------------------------------------------------- |
-| **cohered** | files cohere rewrote, fixed or formatted, the files listed above the footer                  |
-| **checked** | files a phase examined fresh in this run, by type-checking or linting them                  |
-| **cached**  | files the cache answered for, unchanged since a run that checked them                       |
-| **rules**   | the rules that ran                                                                          |
+| Word        | Means                                                                       |
+| ----------- | --------------------------------------------------------------------------- |
+| **cohered** | files cohere rewrote, fixed or formatted, the files listed above the footer |
+| **checked** | files a phase examined fresh in this run, by type-checking or linting them  |
+| **cached**  | files the cache answered for, unchanged since a run that checked them       |
+| **rules**   | the rules that ran                                                          |
 
 Checked and cached together are every file in scope but the ones a gap on the line names. A count of
 zero is left out. On a terminal the verdict and time are bold, what was found is red, and the
@@ -306,11 +306,11 @@ parentheses are dim; a pipe, a file or `NO_COLOR` gets no color codes.
 
 ### Exit Codes
 
-| Code | Meaning                                                                                              |
-| ---- | ---------------------------------------------------------------------------------------------------- |
-| `0`  | no problems found                                                                                    |
+| Code | Meaning                                                                                                               |
+| ---- | --------------------------------------------------------------------------------------------------------------------- |
+| `0`  | no problems found                                                                                                     |
 | `1`  | problems found, cohere crashed on a file, cohere could not run (a settings error, say), or there was nothing to check |
-| `2`  | the command line was wrong, such as an unknown flag                                                  |
+| `2`  | the command line was wrong, such as an unknown flag                                                                   |
 
 `1` covers both findings and failures, so in CI the output says which one it was.
 
@@ -318,65 +318,65 @@ parentheses are dim; a pipe, a file or `NO_COLOR` gets no color codes.
 
 ### What Runs
 
-| Flag              | What it does                                                                                     |
-| ----------------- | ------------------------------------------------------------------------------------------------ |
-| `--fix`           | apply fixes and format, running no other phase                                                   |
-| `--fix-passes N`  | how many times a file may be re-linted while fixes keep landing (default 10)                      |
-| `--no-fix`        | write nothing to your source; report what fixing and formatting would change, and exit nonzero if anything would |
-| `--no-format`     | leave formatting out of a bare run, `--fix` or `--no-fix`                                        |
-| `--lint`          | run the lint rules only, without fixing and without TypeScript's diagnostics                     |
-| `--types`         | report TypeScript's diagnostics only, running no rules and fixing nothing                        |
-| `--unused`        | report code that is never used: unreferenced exports and unreachable statements                 |
-| `--unused-all`    | list the unused findings already marked `cohere-keep`, not only count them                       |
-| `--unused-deep`   | also group the unused code into islands by what reaches what                                     |
-| `--duplicates`    | report functions that compute the same thing, written more than once (TypeScript and Go); never fails a build |
+| Flag             | What it does                                                                                                     |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `--fix`          | apply fixes and format, running no other phase                                                                   |
+| `--fix-passes N` | how many times a file may be re-linted while fixes keep landing (default 10)                                     |
+| `--no-fix`       | write nothing to your source; report what fixing and formatting would change, and exit nonzero if anything would |
+| `--no-format`    | leave formatting out of a bare run, `--fix` or `--no-fix`                                                        |
+| `--lint`         | run the lint rules only, without fixing and without TypeScript's diagnostics                                     |
+| `--types`        | report TypeScript's diagnostics only, running no rules and fixing nothing                                        |
+| `--unused`       | report code that is never used: unreferenced exports and unreachable statements                                  |
+| `--unused-all`   | list the unused findings already marked `cohere-keep`, not only count them                                       |
+| `--unused-deep`  | also group the unused code into islands by what reaches what                                                     |
+| `--duplicates`   | report functions that compute the same thing, written more than once (TypeScript and Go); never fails a build    |
 
 ### Formatting
 
-| Flag            | What it does                                                                                       |
-| --------------- | -------------------------------------------------------------------------------------------------- |
-| `--format`      | format the files not on record as formatted, or the paths you name                                 |
-| `--format-all`  | format every file, not only the ones not on record as formatted                                    |
+| Flag            | What it does                                                                                                |
+| --------------- | ----------------------------------------------------------------------------------------------------------- |
+| `--format`      | format the files not on record as formatted, or the paths you name                                          |
+| `--format-all`  | format every file, not only the ones not on record as formatted                                             |
 | `--format-only` | format only, proposing no fixes and running no other phase; with `--no-fix`, the commit gate's format check |
 
 ### Scope
 
-| Flag                 | What it does                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------- |
-| `--directory PATH`   | the project root (default: the nearest project above you)                                         |
-| `--tsconfig PATH`    | the tsconfig that defines the program (default: the nearest `tsconfig.json`)                      |
-| `--lint-config PATH` | the settings file (default: `Cohere.jsonc` at the project root)                                   |
-| `--languages LIST`   | check only these languages: `go`, `typescript` (with JavaScript and Adamic) and `swift`           |
-| `--formats LIST`     | format only these kinds of file: `json`, `markdown`, `yaml`, `css` and `graphql`                  |
-| `--host-build-only`  | in a Go project, check this machine's build alone, not every build its files name                 |
-| `--stdin-filepath PATH` | with `--fix`, read one file from stdin and print the fixed text, writing nothing               |
+| Flag                    | What it does                                                                            |
+| ----------------------- | --------------------------------------------------------------------------------------- |
+| `--directory PATH`      | the project root (default: the nearest project above you)                               |
+| `--tsconfig PATH`       | the tsconfig that defines the program (default: the nearest `tsconfig.json`)            |
+| `--lint-config PATH`    | the settings file (default: `Cohere.jsonc` at the project root)                         |
+| `--languages LIST`      | check only these languages: `go`, `typescript` (with JavaScript and Adamic) and `swift` |
+| `--formats LIST`        | format only these kinds of file: `json`, `markdown`, `yaml`, `css` and `graphql`        |
+| `--host-build-only`     | in a Go project, check this machine's build alone, not every build its files name       |
+| `--stdin-filepath PATH` | with `--fix`, read one file from stdin and print the fixed text, writing nothing        |
 
 ### Reports and Output
 
-| Flag                 | What it does                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------- |
-| `--verbose`          | print everything a run can say                                                                    |
-| `--phases`           | put where the time went first in the footer                                                       |
-| `--json`             | print newline-delimited JSON for a program to read                                                |
-| `--coverage`         | name every rule under the coverage fact that describes it, not only count them                    |
-| `--adamic-readiness` | say what share of the files are Adamic-ready, in the footer and in `--json`                       |
-| `--open`             | open files with remaining findings in `code`, in report order                                     |
-| `--explain FILE`     | report what every rule did on one file, and why it ran or did not, writing nothing                |
-| `--print-config`     | print each rule's resolved severity and options for one file, as JSON, and exit                   |
-| `--rules`            | print the rules cohere implements for your project's language, and exit                           |
-| `--rules-enabled`    | print the rules your settings turn on for one file, with severity, and exit                       |
-| `--version`          | print the version, what this binary was built from, and the Swift contract it speaks, and exit    |
+| Flag                 | What it does                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------- |
+| `--verbose`          | print everything a run can say                                                                 |
+| `--phases`           | put where the time went first in the footer                                                    |
+| `--json`             | print newline-delimited JSON for a program to read                                             |
+| `--coverage`         | name every rule under the coverage fact that describes it, not only count them                 |
+| `--adamic-readiness` | say what share of the files are Adamic-ready, in the footer and in `--json`                    |
+| `--open`             | open files with remaining findings in `code`, in report order                                  |
+| `--explain FILE`     | report what every rule did on one file, and why it ran or did not, writing nothing             |
+| `--print-config`     | print each rule's resolved severity and options for one file, as JSON, and exit                |
+| `--rules`            | print the rules cohere implements for your project's language, and exit                        |
+| `--rules-enabled`    | print the rules your settings turn on for one file, with severity, and exit                    |
+| `--version`          | print the version, what this binary was built from, and the Swift contract it speaks, and exit |
 
 ### Performance and Diagnostics
 
-| Flag               | What it does                                                                                        |
-| ------------------ | --------------------------------------------------------------------------------------------------- |
-| `--no-cache`       | read and write no cache, so every phase computes from source                                        |
-| `--single-threaded`| use one type checker instead of several                                                             |
-| `--timing`         | report what building the graph cost and the CPU each rule cost, most expensive first                |
-| `--timeline`       | in a Go project, report when each phase and each build began and ended                              |
-| `--profile FILE`   | write a Go CPU profile of the run to `FILE`                                                         |
-| `--cache-dump`     | print what this project's cache holds, and exit                                                     |
+| Flag                | What it does                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| `--no-cache`        | read and write no cache, so every phase computes from source                         |
+| `--single-threaded` | use one type checker instead of several                                              |
+| `--timing`          | report what building the graph cost and the CPU each rule cost, most expensive first |
+| `--timeline`        | in a Go project, report when each phase and each build began and ended               |
+| `--profile FILE`    | write a Go CPU profile of the run to `FILE`                                          |
+| `--cache-dump`      | print what this project's cache holds, and exit                                      |
 
 ## How It Works
 
