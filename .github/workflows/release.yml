@@ -29,8 +29,7 @@
 # push whose N is no higher than the last tag's publishes nothing and says so. The suite isn't run again: main's
 # ruleset admits a commit only through the merge queue and System Loom's integrate check, with no bypass, so every
 # commit a push to main brings was judged before it got there. Main is the only road (#cxm3z2q): a pushed tag starts
-# nothing, and the button (workflow_dispatch) is a full rehearsal that publishes nothing, taking the version to
-# stamp.
+# nothing, and there is no button. A change to this file is proven by the first release after it lands.
 #
 # npm is reached through trusted publishing alone: no stored key, no staging and no approval, since Kirk wants a
 # release automatic. npm trusts this workflow for the seven packages and signs each with provenance from this run.
@@ -39,27 +38,19 @@ name: release
 on:
     push:
         branches: [main]
-    workflow_dispatch:
-        inputs:
-            version:
-                description: The version to stamp in a dry run, like 0.2.0-rc.1. A dry run publishes nothing; a release is a merge to main
-                required: true
-                type: string
 
 # Only the newest main is released (#11a9qdr). The whole workflow is one group, so while a release runs, the push
 # after it waits as the one pending run, and a newer push replaces it there before it has checked anything out:
 # merges B, C and D arriving during A's release build D alone after A. That loses nothing, since the gate compares
 # a commit with the last release tag, not with the push before it, so D carries B's and C's changes. A run in
-# progress is never cancelled: cancelling a release mid-publish is worse than making the next one wait. The group is
-# keyed on the ref, so a rehearsal from a branch queues apart and can never replace a release of main waiting there.
+# progress is never cancelled: cancelling a release mid-publish is worse than making the next one wait.
 concurrency:
     group: release-${{ github.ref }}
     cancel-in-progress: false
 
 jobs:
     # Whether this run releases anything. A push to main releases only when releases on merge are on and a shipped
-    # binary's inputs moved since the last `v0.2.*` tag (#5dzpmgm); the button always builds, since it names the
-    # version itself. Releases on merge are on only while the repository variable
+    # binary's inputs moved since the last `v0.2.*` tag (#5dzpmgm). Releases on merge are on only while the repository variable
     # `RELEASE_ON_MERGE` is `true`. It's Kirk's switch, for stopping releases without touching this file. Off, a push
     # to main ends here green, saying why, and publishes nothing.
     # Built bytes aren't compared, since the Swift builds aren't reproducible: the inputs are, as Measure's skip
@@ -76,7 +67,7 @@ jobs:
             # The whole history and the tags, which the gate compares with, blobless. `binaries-changed` answers from
             # git alone, so this is all a kept cohere-dev needs.
             - uses: actions/checkout@v4
-              if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
+              if: vars.RELEASE_ON_MERGE == 'true'
               with:
                   fetch-depth: 0
                   filter: blob:none
@@ -85,7 +76,7 @@ jobs:
             # 135 of the gate's 168 s in 0.2.632, and asking takes about 2. The key never matches, so the newest kept
             # one restores, and cohere-dev-gate.sh decides whether it may answer.
             - uses: actions/cache/restore@v4
-              if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
+              if: vars.RELEASE_ON_MERGE == 'true'
               with:
                   path: ~/cohere-dev-gate
                   key: cohere-dev-gate-${{ github.sha }}
@@ -93,7 +84,7 @@ jobs:
 
             - name: Ask whether the kept cohere-dev was built from what this commit holds
               id: kept
-              if: github.event_name == 'push' && github.ref_type == 'branch' && vars.RELEASE_ON_MERGE == 'true'
+              if: vars.RELEASE_ON_MERGE == 'true'
               run: |
                   if bash .github/scripts/cohere-dev-gate.sh fresh "$HOME/cohere-dev-gate"; then
                       echo "fresh=true" >> "$GITHUB_OUTPUT"
@@ -156,11 +147,6 @@ jobs:
               env:
                   RELEASE_ON_MERGE: ${{ vars.RELEASE_ON_MERGE }}
               run: |
-                  if [ "$GITHUB_EVENT_NAME" != "push" ] || [ "$GITHUB_REF_TYPE" != "branch" ]; then
-                      echo "a $GITHUB_EVENT_NAME of $GITHUB_REF_NAME names its version, so it builds"
-                      echo "changed=true" >> "$GITHUB_OUTPUT"
-                      exit 0
-                  fi
                   if [ "$RELEASE_ON_MERGE" != "true" ]; then
                       echo "releases on merge are off (RELEASE_ON_MERGE is \"$RELEASE_ON_MERGE\", not true), so this push publishes nothing"
                       echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -184,8 +170,8 @@ jobs:
                           ;;
                   esac
 
-    # What this run is: the version, whether it publishes, whether it goes on at all, and the Go it builds with. A
-    # push to main releases 0.2.N and publishes; the button names the version and never publishes. The Go is the one the version's
+    # What this run is: the version, whether it goes on at all, and the Go it builds with. A push to main releases
+    # 0.2.N. The Go is the one the version's
     # CHANGELOG.md section names, refused unless it is the newest patch of its minor (#v68jygt), so the notes and
     # the binary cannot disagree. Every job below reads these from here, so there is one answer for the whole run.
     plan:
@@ -197,7 +183,6 @@ jobs:
             contents: read
         outputs:
             version: ${{ steps.plan.outputs.version }}
-            publish: ${{ steps.plan.outputs.publish }}
             proceed: ${{ steps.plan.outputs.proceed }}
             go-version: ${{ steps.go.outputs.version }}
         steps:
@@ -209,38 +194,30 @@ jobs:
             - id: plan
               env:
                   GH_TOKEN: ${{ github.token }}
-                  DISPATCHED_VERSION: ${{ inputs.version }}
               run: |
                   proceed=true
-                  if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_TYPE" = "branch" ]; then
-                      # N is the highest pull request number merged into main, read from the queue's merge
-                      # commits on the first-parent line, so a commit a pull request brought along never counts.
-                      number=$(git log --first-parent --format=%s HEAD |
-                          sed -n 's/^Merge pull request #\([0-9][0-9]*\) .*/\1/p' | sort -n | tail -n 1)
-                      if [ -z "$number" ]; then
-                          echo "main's first-parent history holds no merged pull request, so there is no N to release"
-                          exit 1
-                      fi
-                      version=0.2.$number
-                      last=$(git tag --list 'v0.2.*' | sed -n 's/^v0\.2\.\([0-9][0-9]*\)$/\1/p' | sort -n | tail -n 1)
-                      if [ -n "$last" ] && [ "$number" -le "$last" ]; then
-                          # The queue merges out of number order, so a push can bring no higher N than the last
-                          # release. Its changes ship with the next release whose N is higher, which the gate
-                          # compares with the same tag.
-                          echo "cohere $version is no higher than the last release, v0.2.$last, so this run publishes nothing"
-                          proceed=false
-                      fi
-                      publish=true
-                  else
-                      version=$DISPATCHED_VERSION
-                      publish=false
+                  # N is the highest pull request number merged into main, read from the queue's merge commits on
+                  # the first-parent line, so a commit a pull request brought along never counts.
+                  number=$(git log --first-parent --format=%s HEAD |
+                      sed -n 's/^Merge pull request #\([0-9][0-9]*\) .*/\1/p' | sort -n | tail -n 1)
+                  if [ -z "$number" ]; then
+                      echo "main's first-parent history holds no merged pull request, so there is no N to release"
+                      exit 1
+                  fi
+                  version=0.2.$number
+                  last=$(git tag --list 'v0.2.*' | sed -n 's/^v0\.2\.\([0-9][0-9]*\)$/\1/p' | sort -n | tail -n 1)
+                  if [ -n "$last" ] && [ "$number" -le "$last" ]; then
+                      # The queue merges out of number order, so a push can bring no higher N than the last release.
+                      # Its changes ship with the next release whose N is higher, which the gate compares with the
+                      # same tag.
+                      echo "cohere $version is no higher than the last release, v0.2.$last, so this run publishes nothing"
+                      proceed=false
                   fi
                   {
                       echo "version=$version"
-                      echo "publish=$publish"
                       echo "proceed=$proceed"
                   } >> "$GITHUB_OUTPUT"
-                  echo "cohere $version, publish: $publish"
+                  echo "cohere $version, proceeding: $proceed"
 
             # A released cohere lists Go packages in process only for a user whose go is the exact patch it
             # was built with (#10jd42n), so the build is never left to whichever patch a runner has cached.
@@ -329,10 +306,6 @@ jobs:
                   restore-keys: |
                       go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
                       go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-
-
-            # No module check here: gofmt, vet, the whole suite and the documentation were judged on this commit by
-            # System Loom's integrate check before main's ruleset let it in (#cxm3z2q). Running them again cost about
-            # 30 minutes of a runner and proved nothing new about the same tree.
 
             # No module check here: gofmt, vet, the whole suite and the documentation were judged on this commit by
             # System Loom's integrate check before main's ruleset let it in (#cxm3z2q). Running them again cost about
@@ -778,9 +751,7 @@ jobs:
             - name: Attest every binary, the checksums and the extension
               # A build attestation per file, signed through Sigstore with this run's identity and stored on
               # the repository, so `gh attestation verify <file> --repo system-inc/cohere` traces any of them
-              # to this workflow and commit. A dry run attests too, since that is the only way to prove this
-              # step and the refusal below before a release depends on them; each attestation is a public
-              # entry in Sigstore's transparency log.
+              # to this workflow and commit. Each attestation is a public entry in Sigstore's transparency log.
               uses: actions/attest@v4
               with:
                   subject-path: |
@@ -1173,7 +1144,6 @@ jobs:
     publish:
         # After every proof, so a package one of them refused is never on the registry.
         needs: [plan, assemble, attestations, darwin-x64, windows, windows-tests, clean-machine]
-        if: ${{ needs.plan.outputs.publish == 'true' }}
         # The repository's `npm` environment, which deploys from main alone, and which each package's trusted
         # publisher on npmjs.com names (#f7nvn8v): npm takes a token only from a job in it, so a run on another
         # branch, a fork's workflow, or any other job holding this repository's Actions token can't publish.
@@ -1269,7 +1239,6 @@ jobs:
     # to publish.
     release-page:
         needs: [plan, publish]
-        if: ${{ needs.plan.outputs.publish == 'true' }}
         runs-on: ubuntu-latest
         # The page waits for npm to serve the version, which has taken 12 minutes (0.2.611).
         timeout-minutes: 45
@@ -1319,7 +1288,7 @@ jobs:
         # cohere it runs. `publish` already waits on every proof, so this does too. Opt in, by Kirk's
         # ruling for 1.0: a release that publishes only the npm packages, with no registry tokens for the
         # extension, finishes green rather than failing here after npm has published. Opted into with the
-        # repository variable PUBLISH_EXTENSION=true, since a push carries no inputs.
+        # repository variable PUBLISH_EXTENSION=true.
         needs: [plan, publish]
         if: ${{ vars.PUBLISH_EXTENSION == 'true' }}
         runs-on: ubuntu-latest
