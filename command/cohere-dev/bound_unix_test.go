@@ -59,8 +59,9 @@ func TestABoundedRunStartsNoMoreThanItsMargin(test *testing.T) {
 	test.Cleanup(func() {
 		// A bound that failed leaves its sleeps behind, which go when the test does.
 		for _, pid := range readPids(test, pids) {
-			// Ignored: a sleep the group's stop already ended is what a passing run leaves.
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+			// Ignored: a sleep the group's stop already ended is what a passing run leaves, and a pid at or below 1
+			// is refused before any kill.
+			_ = signalReadPid(pid, syscall.SIGKILL)
 		}
 	})
 	before, countError := accountProcessCount()
@@ -304,16 +305,54 @@ func readPids(test *testing.T, path string) []int {
 	return pids
 }
 
+// errorUnsignallablePid is signalReadPid's refusal of a pid at or below 1, which names no one process.
+var errorUnsignallablePid = errors.New("a pid at or below 1 names no one process, so it is never signalled")
+
+// signalReadPid sends signal to pid, a pid this test read from a file a child wrote, and refuses one at or below 1
+// before any kill: kill on 0 signals the test's own process group, and on a negative pid a whole group or every
+// process the account owns, so a report that came back empty, malformed or as a placeholder would reach far past the
+// one process the test means. Signal 0 delivers nothing and only asks whether pid lives, but a misread pid reaches
+// kill the same way, so every pid read from a file goes through here (#fk3108s).
+func signalReadPid(pid int, signal syscall.Signal) error {
+	if pid <= 1 {
+		return fmt.Errorf("signalling %d: %w", pid, errorUnsignallablePid)
+	}
+	return syscall.Kill(pid, signal)
+}
+
 // gone reports whether a process has ended, waiting a few seconds for it to: a zombie has ended, since it runs nothing
 // and waits only for its new parent to reap it, which a loaded box held past 5 seconds (#z5b7v6n, Sun2 at load 19).
+// A pid at or below 1 is never gone, since no one process of the test's is there to have ended.
 func gone(pid int) bool {
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) || isZombie(pid) {
+		signalError := signalReadPid(pid, 0)
+		if errors.Is(signalError, errorUnsignallablePid) {
+			return false
+		}
+		if errors.Is(signalError, syscall.ESRCH) || isZombie(pid) {
 			return true
 		}
 		if time.Now().After(deadline) {
 			return false
 		}
+	}
+}
+
+// A pid read from a file at or below 1 is refused before any kill, so a report that came back as 0 or a negative
+// number can never signal the test's process group or every process of the account, and gone reads it as no process
+// that ended. The probe sends signal 0, which delivers nothing, so even with the refusal taken out it reaches no one.
+func TestAPidAtOrBelowOneIsNeverSignalled(test *testing.T) {
+	test.Parallel()
+	for _, pid := range []int{1, 0, -1, -2} {
+		if signalError := signalReadPid(pid, 0); !errors.Is(signalError, errorUnsignallablePid) {
+			test.Errorf("signalling %d returned %v, want it refused before any kill", pid, signalError)
+		}
+		if gone(pid) {
+			test.Errorf("%d reads as a process that ended", pid)
+		}
+	}
+	if signalError := signalReadPid(os.Getpid(), 0); signalError != nil {
+		test.Errorf("asking whether the test's own process lives returned %v, want it alive", signalError)
 	}
 }
 
