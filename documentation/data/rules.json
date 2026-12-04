@@ -1441,7 +1441,7 @@
             "namespace": "@typescript-eslint",
             "origin": "typescript-eslint",
             "upstreamName": "@typescript-eslint/no-explicit-any",
-            "typeAware": false,
+            "typeAware": true,
             "options": {
                 "elements": "one"
             },
@@ -4343,7 +4343,7 @@
             "namespace": "adamic",
             "origin": "house",
             "category": "adamic",
-            "typeAware": false,
+            "typeAware": true,
             "messageIds": ["typePredicate"],
             "sets": [
                 {

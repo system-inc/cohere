@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -721,5 +722,114 @@ func TestNoExplicitAnyIgnoresIdentifiersNamedAny(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(test, rule_testing.Run(test, NoExplicitAny, explicitAnyFile, sourceText))
 		})
+	}
+}
+
+// TestNoExplicitAnyLeavesAMemberRestatingALibraryAlone pins cohere's one difference from upstream, per
+// member and in both directions.
+//
+// An `any` lib wrote is silent where the program restates it: lib's own `isArray`, `JSON.parse` and
+// generic `Promise.reject` overloads copied exactly, lib's global `eval`, and a property lib types
+// `any` (whose `unknown` would be TS2717). An `any` in an overload the program adds under lib's or a
+// package's name reports: `Set<T>`'s `has(value: any)`, a `parseInt` overload, the stand-in
+// @types/node's `cwd(directory: any)`, and an `isArray` one type away from lib's. So do a member under a
+// name no library declares, beside a restated one, and a module's own `Set<T>`, which merges with
+// nothing. Upstream reads syntax only and reports every row.
+func TestNoExplicitAnyLeavesAMemberRestatingALibraryAlone(test *testing.T) {
+	test.Parallel()
+
+	cases := []memberMergeCase{
+		{
+			reason:     "a script restates lib's ArrayConstructor isArray overload",
+			script:     true,
+			sourceText: "interface ArrayConstructor {\n    isArray(arg: any): arg is any[];\n}\n",
+		},
+		{
+			reason: "declare global restates lib's JSON parse overload",
+			sourceText: "export {};\n\ndeclare global {\n    interface JSON {\n" +
+				"        parse(text: string, reviver?: (this: any, key: string, value: any) => any): any;\n    }\n}\n",
+		},
+		{
+			reason: "declare global restates lib's generic PromiseConstructor reject overload",
+			sourceText: "export {};\n\ndeclare global {\n    interface PromiseConstructor {\n" +
+				"        reject<Value = never>(reason?: any): Promise<Value>;\n    }\n}\n",
+		},
+		{
+			reason:     "declare global restates lib's eval",
+			sourceText: "export {};\n\ndeclare global {\n    function eval(x: string): any;\n}\n",
+		},
+		{
+			reason:     "a script redeclares a property lib types any",
+			script:     true,
+			sourceText: "interface PropertyDescriptor {\n    value?: any;\n}\n",
+		},
+		{
+			reason: "declare global adds an overload of its own to lib's Set has",
+			sourceText: "export {};\n\ndeclare global {\n    interface Set<T> {\n" +
+				"        has(value: any): boolean;\n    }\n}\n",
+			wantIds: []string{"unexpectedAny"},
+		},
+		{
+			reason: "declare global adds an overload of its own to lib's parseInt",
+			sourceText: "export {};\n\ndeclare global {\n" +
+				"    function parseInt(text: any, radix?: number): number;\n}\n",
+			wantIds: []string{"unexpectedAny"},
+		},
+		{
+			reason:    "declare global adds an overload of its own to an installed package's NodeJS.Process cwd",
+			installed: true,
+			sourceText: "export {};\n\ndeclare global {\n    namespace NodeJS {\n        interface Process {\n" +
+				"            cwd(directory: any): string;\n        }\n    }\n}\n",
+			wantIds: []string{"unexpectedAny"},
+		},
+		{
+			reason:     "a script's isArray overload one type away from lib's is its own",
+			script:     true,
+			sourceText: "interface ArrayConstructor {\n    isArray(arg: any): arg is unknown[];\n}\n",
+			wantIds:    []string{"unexpectedAny"},
+		},
+		{
+			reason: "a member added beside a restated one under a name lib does not declare is ours",
+			script: true,
+			sourceText: "interface ArrayConstructor {\n    isArray(arg: any): arg is any[];\n" +
+				"    isList(arg: any): boolean;\n}\n",
+			wantIds: []string{"unexpectedAny"},
+		},
+		{
+			reason:     "a module's own interface of a lib name merges with nothing",
+			sourceText: "export interface Set<T> {\n    has(value: any): boolean;\n}\n",
+			wantIds:    []string{"unexpectedAny"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.reason, func(test *testing.T) {
+			test.Parallel()
+			expectMemberMergeCase(test, rule.Bind(NoExplicitAny, rule.Given[NoExplicitAnyOptions]{}), testCase)
+		})
+	}
+}
+
+// memberMergeCase is one row pinning how a rule judging a member's signature treats a member that may
+// restate a library's (rule.InsideMemberRestatingLibrary). no-explicit-any and
+// no-unnecessary-type-parameters share it. A row runs in the program libraryMergeCase names: a script,
+// a module, or a module beside an installed package.
+type memberMergeCase struct {
+	reason     string
+	script     bool
+	installed  bool
+	sourceText string
+	wantIds    []string
+}
+
+// expectMemberMergeCase runs one row against the bound rule and type-checks its source, so a silent
+// row is a member that really merges in a program that compiles.
+func expectMemberMergeCase(test *testing.T, bound rule.Bound, testCase memberMergeCase) {
+	test.Helper()
+
+	program := libraryMergeCase{reason: testCase.reason, script: testCase.script, installed: testCase.installed}
+	rule_testing.ExpectFindings(test, runLibraryMergeSource(test, bound, program, testCase.sourceText),
+		testCase.wantIds...)
+	if sourceErrors := libraryMergeTypeErrors(test, program, testCase.sourceText); len(sourceErrors) != 0 {
+		test.Errorf("the source carries %v, want a program that compiles (%s)", sourceErrors, testCase.reason)
 	}
 }

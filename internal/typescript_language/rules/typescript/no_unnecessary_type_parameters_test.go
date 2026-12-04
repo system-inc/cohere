@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -1548,4 +1549,85 @@ export function displayFor<Kind extends SensorType['type']>(
 `,
 	)
 	rule_testing.ExpectClean(test, silent)
+}
+
+// TestNoUnnecessaryTypeParametersLeavesAMemberRestatingALibraryAlone pins cohere's difference from
+// upstream on a member restating a library's, per member and in both directions.
+//
+// A type parameter lib wrote is silent where the program restates it: lib's own `BooleanConstructor`
+// call signature `<T>(value?: T): boolean`, whose `T` is used once, copied exactly, and once under
+// another parameter name, which identity reads through. A type parameter in an overload the program adds
+// under lib's or a package's name reports: `JSON.parse<T>(text: string): T`, the unchecked cast the rule
+// exists for, a `Set<T>` `has` overload, a `parseInt` overload, the stand-in @types/node's `cwd`, and a
+// call signature whose one parameter is required where lib's is optional. So do a member under a name no
+// library declares, beside a restated one, and a module's own `BooleanConstructor` of lib's exact shape,
+// which merges with nothing. Upstream reads syntax only and reports every row (memberMergeCase, beside
+// no-explicit-any's rows). No row pins a property: TypeScript requires a property under lib's name to
+// restate lib's type exactly, and no property of the fixture's ES2022 lib has a function type with type
+// parameters of its own for the rule to judge.
+func TestNoUnnecessaryTypeParametersLeavesAMemberRestatingALibraryAlone(test *testing.T) {
+	test.Parallel()
+
+	cases := []memberMergeCase{
+		{
+			reason:     "a script restates lib's BooleanConstructor call signature",
+			script:     true,
+			sourceText: "interface BooleanConstructor {\n    <T>(value?: T): boolean;\n}\n",
+		},
+		{
+			reason:     "a script restates lib's BooleanConstructor call signature under another parameter name",
+			script:     true,
+			sourceText: "interface BooleanConstructor {\n    <Candidate>(value?: Candidate): boolean;\n}\n",
+		},
+		{
+			reason: "declare global adds an overload of its own to lib's JSON parse",
+			sourceText: "export {};\n\ndeclare global {\n    interface JSON {\n" +
+				"        parse<T>(text: string): T;\n    }\n}\n",
+			wantIds: []string{"sole"},
+		},
+		{
+			reason: "declare global adds an overload of its own to lib's Set has",
+			sourceText: "export {};\n\ndeclare global {\n    interface Set<T> {\n" +
+				"        has<Candidate>(value: Candidate): boolean;\n    }\n}\n",
+			wantIds: []string{"sole"},
+		},
+		{
+			reason: "declare global adds an overload of its own to lib's parseInt",
+			sourceText: "export {};\n\ndeclare global {\n" +
+				"    function parseInt<Text>(text: Text, radix?: number): number;\n}\n",
+			wantIds: []string{"sole"},
+		},
+		{
+			reason:    "declare global adds an overload of its own to an installed package's NodeJS.Process cwd",
+			installed: true,
+			sourceText: "export {};\n\ndeclare global {\n    namespace NodeJS {\n        interface Process {\n" +
+				"            cwd<Directory>(directory: Directory): string;\n        }\n    }\n}\n",
+			wantIds: []string{"sole"},
+		},
+		{
+			reason:     "a script's call signature requiring the parameter lib's leaves optional is its own",
+			script:     true,
+			sourceText: "interface BooleanConstructor {\n    <T>(value: T): boolean;\n}\n",
+			wantIds:    []string{"sole"},
+		},
+		{
+			reason: "a member added beside a restated one under a name lib does not declare is ours",
+			script: true,
+			sourceText: "interface BooleanConstructor {\n    <T>(value?: T): boolean;\n" +
+				"    isTruthy<T>(value?: T): boolean;\n}\n",
+			wantIds: []string{"sole"},
+		},
+		{
+			reason:     "a module's own interface of lib's exact shape merges with nothing",
+			sourceText: "export interface BooleanConstructor {\n    <T>(value?: T): boolean;\n}\n",
+			wantIds:    []string{"sole"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.reason, func(test *testing.T) {
+			test.Parallel()
+			expectMemberMergeCase(test, rule.Bind(NoUnnecessaryTypeParameters, rule.Given[rule.NoOptions]{}),
+				testCase)
+		})
+	}
 }

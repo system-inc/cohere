@@ -70,6 +70,39 @@ object = object>` is the same shape with a constrained parameter. An ordinary pr
 ambient `declare class` (which carries no `declare` modifier of its own), and a brand naming some other
 type still report, as fixtures in `TestNoUnnecessaryTypeParametersPhantomBrands`.
 
+### A member restating a library's
+
+A type parameter of a member that restates one of a library's own overloads is silent here and
+reported by ESLint. At a script's top level this copies lib's own call signature exactly:
+
+```ts
+interface BooleanConstructor {
+    <T>(value?: T): boolean;
+}
+```
+
+Its `T` is lib's, which is not ours to rewrite. Whether a member restates the library is the
+checker's answer, never text: the member's merged symbol has a declaration in one of the program's
+default library files, or in a file the compiler found by searching node_modules, like @types/node's
+`NodeJS.Process`, whose signature is identical to this one, type parameters mapped by position
+(`rule.InsideMemberRestatingLibrary`). A global function is judged the same way, and a property under
+a library's name, whose type TypeScript requires to match the library's exactly, is left alone.
+
+An overload the program adds under lib's name still reports, since it says something lib does not:
+
+```ts
+declare global {
+    interface JSON {
+        parse<T>(text: string): T;
+    }
+}
+```
+
+is the unchecked cast this rule exists for. So do a member under a name no library declares and a
+module's own `interface BooleanConstructor`, which merges with nothing. The rule adds
+`ReadsCompilerOptions | ReadsDefaultLibrary | ReadsModuleResolution` for this check. Fixtures:
+`TestNoUnnecessaryTypeParametersLeavesAMemberRestatingALibraryAlone`.
+
 ## Why this recommendation
 
 Stylistic. Small enough to adopt if we want the convention, not urgent if we do not.

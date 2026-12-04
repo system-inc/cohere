@@ -96,12 +96,27 @@ import (
 // right line: rewriting every use of the parameter to its constraint and deleting the parameter
 // changes what the signature means to every caller. A human chooses it; the fix pass does not apply
 // it unattended.
+//
+// # A member restating a library's is left alone, where upstream reports it
+//
+// `interface BooleanConstructor { <T>(value?: T): boolean; }` at a script's top level restates lib's
+// own call signature word for word, so its `T` is lib's, which is not ours to rewrite. This
+// rule reports no type parameter of a method, call or construct signature or global function whose
+// signature is identical to one of a default library's or an installed package's own overloads, nor of
+// a function type inside one, nor of a property or index signature under a library's name, whose type
+// must match the library's exactly (rule.InsideMemberRestatingLibrary). An overload the program adds
+// under lib's name, `JSON.parse<T>(text: string): T` beside lib's `parse`, is the unchecked cast this
+// rule exists for and still reports, as do a member under a name no library declares and a module's
+// own interface of a lib name. Upstream reads syntax only and reports every one. Zero false positives
+// is the reason cohere differs from upstream here.
 var NoUnnecessaryTypeParameters = rule.Rule[rule.NoOptions]{
 	Name: "@typescript-eslint/no-unnecessary-type-parameters",
 
 	// The type phase resolves declarations and walks the resulting type graph, so the checker is
-	// required rather than merely convenient.
+	// required rather than merely convenient. The library reads answer whether a member restates a
+	// library's.
 	NeedsTypeChecker: true,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// Declared above and guarded here. NeedsTypeChecker governs the registration path only, and
@@ -148,6 +163,11 @@ var NoUnnecessaryTypeParameters = rule.Rule[rule.NoOptions]{
 func checkTypeParameterOwner(ruleContext rule.Context, node *ast.Node, descriptor string) {
 	typeParameters := node.TypeParameters()
 	if len(typeParameters) == 0 {
+		return
+	}
+
+	// Deliberately quieter than upstream. See the rule's doc comment on a member restating a library's.
+	if rule.InsideMemberRestatingLibrary(ruleContext, node) {
 		return
 	}
 
