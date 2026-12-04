@@ -113,8 +113,11 @@ func TestABoundedRunStartsNoMoreThanItsMargin(test *testing.T) {
 // user manager, says in one line that a watchdog alone bounds it, and still runs its command bounded, leading a
 // process group of its own (#pvey02a). A quiet fallback would claim a kernel limit the run does not have. A default
 // margin narrows to 512 processes, saying so, and a margin given stands.
+//
+// Not parallel: it runs runAttached itself, the one test that proves runAttached's own bounded command leads its group,
+// and runAttached shows the package-wide streams first, which only one goroutine may write; beside another test that
+// writes them it races under -race (#bnabymg, #fk3108s, TestNoParallelTestReachesThePackageWideStreams).
 func TestABoundedRunWithNoUserScopeSaysAWatchdogAloneBoundsIt(test *testing.T) {
-	test.Parallel()
 	if report := os.Getenv(groupLeaderVariable); report != "" {
 		group, groupError := syscall.Getpgid(0)
 		if groupError != nil {
