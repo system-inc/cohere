@@ -228,24 +228,6 @@ var wholeTreeReaders = []wholeTreeReader{
 			"which holds every file it stats, and a walk of the tree takes it seconds",
 	},
 	{
-		directory: "internal/release/cross_compile/windows_tests",
-		keyed:     true,
-		judges:    []string{"**"},
-		environment: []string{"PWD", "TMPDIR", "GOTMPDIR", "PATH", "GOFLAGS", "GOOS", "GOARCH", "GOAMD64",
-			"GOARM64", "GOEXPERIMENT", "GOTOOLCHAIN", "GOWORK", "CGO_ENABLED", "COHERE_LISTED_DIRECTORIES_CHILD"},
-		startsGo: "it type-checks every package of the module for windows through go list, and runs go env and go " +
-			"list over the module to prove its walk holds every package go list names",
-		startsGit: "project.ReadWorkspace at a go.work root lists the gitlinks with git ls-files --stage -z, reading " +
-			"each one's path and mode and never its pin, which TestNoKeyedWholeTreeReaderReadsAGitlinksPin holds",
-		gitArguments: [][]string{{"ls-files", "--stage", "-z"}},
-		verdictStore: "it keeps a verdict per package directory, keyed by everything in it and in every workspace " +
-			"directory it imports, so a run after an edit type-checks only the packages the edit reaches and " +
-			"replays the rest (#hrk1t4h)",
-		reason: "every package of the module is type-checked for windows with its tests, keyed by every file of " +
-			"each package directory and of the directories it imports, of any kind, so every path of the tree is " +
-			"judged by content",
-	},
-	{
 		directory:   "internal/testing/guard/environment_variables",
 		keyed:       true,
 		judges:      []string{"**/*.go", "**/*.swift", "**/*.sh", "**/*.zsh", "**/*.js", "**/*.mjs", "go.mod"},
