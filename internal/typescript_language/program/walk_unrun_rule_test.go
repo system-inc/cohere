@@ -39,7 +39,9 @@ func TestADirectiveNamingARuleCohereDoesNotRunIsANoteAndATypoStaysAnError(test *
 		"",
 	}, "\n")
 	directory := writeProject(test, map[string]string{"tsconfig.json": minimalConfiguration, "main.ts": source})
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}

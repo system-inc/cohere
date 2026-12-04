@@ -6,6 +6,6 @@ package process_reading
 
 import "errors"
 
-// ErrNoProcess is what Command wraps when no process holds the id, so a caller can tell a process that has ended from
+// ErrorNoProcess is what Command wraps when no process holds the id, so a caller can tell a process that has ended from
 // one whose command line couldn't be read.
-var ErrNoProcess = errors.New("no process holds the id")
+var ErrorNoProcess = errors.New("no process holds the id")

@@ -67,7 +67,7 @@ func TestTheProgramsCopyIsTheFilesBytesOnlyWithoutAByteOrderMark(test *testing.T
 				}
 			}
 			graph, buildError := Build(
-				Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory, ContentPack: pack},
+				Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory, ContentPack: pack},
 			)
 			if buildError != nil {
 				test.Fatal(buildError)

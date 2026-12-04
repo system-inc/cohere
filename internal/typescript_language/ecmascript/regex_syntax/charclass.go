@@ -60,8 +60,8 @@ type RegexCharElement struct {
 	IsUBrace        bool
 	IsLoneSurrogate bool
 
-	Maximum     uint32
-	MaxIsUBrace bool
+	Maximum         uint32
+	MaximumIsUBrace bool
 
 	Start int
 	End   int
@@ -405,13 +405,13 @@ func parseRegexCharacterClass(
 			}
 			minimumEl := out[pendingIndex]
 			rangeEl := RegexCharElement{
-				Kind:        RegexCharRange,
-				Value:       minimumEl.Value,
-				IsUBrace:    minimumEl.IsUBrace,
-				Maximum:     nextEl.Value,
-				MaxIsUBrace: nextEl.IsUBrace,
-				Start:       minimumEl.Start,
-				End:         nextEl.End,
+				Kind:            RegexCharRange,
+				Value:           minimumEl.Value,
+				IsUBrace:        minimumEl.IsUBrace,
+				Maximum:         nextEl.Value,
+				MaximumIsUBrace: nextEl.IsUBrace,
+				Start:           minimumEl.Start,
+				End:             nextEl.End,
 			}
 			out[pendingIndex] = rangeEl
 			// If the min endpoint came from a raw astral in non-u mode

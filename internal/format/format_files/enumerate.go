@@ -162,7 +162,7 @@ func EnumerateListed(root string, handles func(fileName string) bool, listing gi
 		return enumeration, fmt.Errorf(
 			"%s: %w; delete it, since the format block's \"ignore\" in the Nexus tier (%s) and the ignorePatterns of Cohere.jsonc say what the walk skips",
 			leftover,
-			format_options.ErrPrettierConfigRemains,
+			format_options.ErrorPrettierConfigRemains,
 			format_options.NexusTierFileName,
 		)
 	}

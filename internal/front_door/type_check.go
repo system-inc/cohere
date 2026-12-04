@@ -175,7 +175,7 @@ func finishTypeCheck(
 	for _, sourceFile := range files {
 		ours[sourceFile] = struct{}{}
 	}
-	diagnostics := check.graph.ConfigDiagnostics(callerContext)
+	diagnostics := check.graph.ConfigurationDiagnostics(callerContext)
 	if check.reuse != nil {
 		check.reuse.FinishGlobals(len(check.graph.Program.GetGlobalDiagnostics(callerContext)) == 0)
 	}

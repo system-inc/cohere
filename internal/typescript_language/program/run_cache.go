@@ -109,10 +109,10 @@ type RunCache struct {
 // keyed on the old spellings, so it misses whole rather than being read under the new ones.
 const runCacheVersion = 6
 
-// ErrRunCacheMiss is the one answer a check gives when it cannot prove a hit. Callers treat every
+// ErrorRunCacheMiss is the one answer a check gives when it cannot prove a hit. Callers treat every
 // error from Check as a miss and run normally; this exists so a test can tell a clean miss
 // from an unexpected failure.
-var ErrRunCacheMiss = errors.New("run cache miss")
+var ErrorRunCacheMiss = errors.New("run cache miss")
 
 // RunCacheKey hashes what identifies a run apart from its files. It is RunCacheKeyPartsOf's key.
 func RunCacheKey(executable string, arguments []string, workingDirectory string, facts ...string) (string, error) {
@@ -457,18 +457,23 @@ func (cache *RunCache) Check(key string) error {
 // pack can use stats this run already took rather than take each again (#kdee854). A nil snapshot notes nothing.
 func (cache *RunCache) CheckNoting(key string, snapshot *StatSnapshot) error {
 	if cache == nil {
-		return fmt.Errorf("%w: no cache", ErrRunCacheMiss)
+		return fmt.Errorf("%w: no cache", ErrorRunCacheMiss)
 	}
 	if cache.Version != runCacheVersion {
-		return fmt.Errorf("%w: format version %d, this build reads %d", ErrRunCacheMiss, cache.Version, runCacheVersion)
+		return fmt.Errorf(
+			"%w: format version %d, this build reads %d",
+			ErrorRunCacheMiss,
+			cache.Version,
+			runCacheVersion,
+		)
 	}
 	if cache.Key != key {
-		return fmt.Errorf("%w: the binary, flags or directory changed", ErrRunCacheMiss)
+		return fmt.Errorf("%w: the binary, flags or directory changed", ErrorRunCacheMiss)
 	}
 	if len(cache.Inputs) == 0 {
 		// A manifest with no inputs would match any tree. A run always depends on something, so
 		// an empty list is a manifest that was written wrong, not a run that read nothing.
-		return fmt.Errorf("%w: the manifest records no inputs", ErrRunCacheMiss)
+		return fmt.Errorf("%w: the manifest records no inputs", ErrorRunCacheMiss)
 	}
 	return cache.changedInput(snapshot)
 }

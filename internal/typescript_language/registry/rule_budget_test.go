@@ -136,9 +136,9 @@ func buildBudgetGraph(test *testing.T, files map[string]string) *program.Graph {
 		test.Fatal(writeError)
 	}
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   filepath.Join(directory, "tsconfig.json"),
-		CurrentDirectory: directory,
-		SingleThreaded:   true,
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatal(buildError)

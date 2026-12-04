@@ -327,9 +327,9 @@ func buildLayoutSubject(test *testing.T) (*checker.Checker, *ast.SourceFile, fun
 	}
 
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   configurationPath,
-		CurrentDirectory: directory,
-		SingleThreaded:   true,
+		ConfigurationFileName: configurationPath,
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatalf("building the type graph: %v", buildError)

@@ -49,9 +49,9 @@ func typeScriptImplicitReturns(test *testing.T, source string, strict bool) []st
 		}
 	}
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   filepath.Join(directory, "tsconfig.json"),
-		CurrentDirectory: directory,
-		SingleThreaded:   true,
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatalf("building the oracle's program: %v", buildError)

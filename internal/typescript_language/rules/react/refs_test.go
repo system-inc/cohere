@@ -497,15 +497,15 @@ func TestRefsConvergenceEqualityIgnoresRefIdentity(test *testing.T) {
 	}{
 		{
 			Name:  "two refs with different identities are equal",
-			A:     &refsAccessType{Kind: refsReference, RefId: 1, HasRefId: true},
-			B:     &refsAccessType{Kind: refsReference, RefId: 999, HasRefId: true},
+			A:     &refsAccessType{Kind: refsReference, ReferenceId: 1, HasRefId: true},
+			B:     &refsAccessType{Kind: refsReference, ReferenceId: 999, HasRefId: true},
 			Equal: true,
 			Why:   "a join mints a fresh id, so comparing ids would prevent the fixpoint settling",
 		},
 		{
 			Name:  "two ref values differing only in origin are equal",
-			A:     &refsAccessType{Kind: refsRefValue, Span: 4, HasSpan: true, RefId: 1, HasRefId: true},
-			B:     &refsAccessType{Kind: refsRefValue, Span: 4, HasSpan: true, RefId: 7, HasRefId: true},
+			A:     &refsAccessType{Kind: refsRefValue, Span: 4, HasSpan: true, ReferenceId: 1, HasRefId: true},
+			B:     &refsAccessType{Kind: refsRefValue, Span: 4, HasSpan: true, ReferenceId: 7, HasRefId: true},
 			Equal: true,
 			Why:   "refValue compares its access span and deliberately ignores ref origin",
 		},
@@ -518,8 +518,8 @@ func TestRefsConvergenceEqualityIgnoresRefIdentity(test *testing.T) {
 		},
 		{
 			Name:  "two guards for different refs are not equal",
-			A:     &refsAccessType{Kind: refsGuard, RefId: 1, HasRefId: true},
-			B:     &refsAccessType{Kind: refsGuard, RefId: 2, HasRefId: true},
+			A:     &refsAccessType{Kind: refsGuard, ReferenceId: 1, HasRefId: true},
+			B:     &refsAccessType{Kind: refsGuard, ReferenceId: 2, HasRefId: true},
 			Equal: false,
 			Why:   "a guard authorizes a write to ONE ref; conflating two would authorize the wrong write",
 		},
@@ -549,15 +549,15 @@ func TestRefsJoinMintsAFreshIdentityForDifferentRefs(test *testing.T) {
 	// The operands take identities the environment's counter has already issued, so a freshly
 	// minted id cannot coincide with one of them by accident. Without this the test can pass or
 	// fail on the counter's starting value rather than on the join's behaviour.
-	first := &refsAccessType{Kind: refsReference, RefId: env.nextRefId(), HasRefId: true}
-	second := &refsAccessType{Kind: refsReference, RefId: env.nextRefId(), HasRefId: true}
+	first := &refsAccessType{Kind: refsReference, ReferenceId: env.nextRefId(), HasRefId: true}
+	second := &refsAccessType{Kind: refsReference, ReferenceId: env.nextRefId(), HasRefId: true}
 
 	joined := refsJoin(first, second, env.nextRefId)
 	if joined.Kind != refsReference {
 		test.Fatalf("joining two refs gave kind %d, want a ref", joined.Kind)
 	}
-	if joined.RefId == first.RefId || joined.RefId == second.RefId {
-		test.Errorf("the join reused identity %d rather than minting a fresh one", joined.RefId)
+	if joined.ReferenceId == first.ReferenceId || joined.ReferenceId == second.ReferenceId {
+		test.Errorf("the join reused identity %d rather than minting a fresh one", joined.ReferenceId)
 	}
 	if !refsTypeEqual(joined, first) {
 		test.Error("the freshly minted ref does not compare equal to its operand, so the fixpoint cannot settle")

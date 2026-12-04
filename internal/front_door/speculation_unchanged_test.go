@@ -75,8 +75,10 @@ func speculationFormatsTheProgramsCopyOnlyWhileItIsStillTheFiles(test *testing.T
 			test.Fatal(openContentPackError)
 		}
 	}
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory,
-		ContentPack: pack})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory,
+			ContentPack: pack},
+	)
 	if buildError != nil {
 		test.Fatal(buildError)
 	}

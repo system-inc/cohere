@@ -331,9 +331,9 @@ func Analyze(
 	}
 
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   configurationPath,
-		CurrentDirectory: directory,
-		SingleThreaded:   true,
+		ConfigurationFileName: configurationPath,
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		return react_conformance.Result{}, &react_conformance.UnsupportedError{
@@ -446,9 +446,9 @@ func collectMessageIds(subject RuleUnderTest, fixture react_conformance.Fixture,
 	}
 
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   configurationPath,
-		CurrentDirectory: directory,
-		SingleThreaded:   true,
+		ConfigurationFileName: configurationPath,
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		return nil, &react_conformance.UnsupportedError{Reason: "the fixture does not parse: " + buildError.Error()}

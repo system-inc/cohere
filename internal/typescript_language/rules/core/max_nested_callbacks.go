@@ -32,13 +32,13 @@ func maximumNestedCallbacksMessage(depth int, maximum int) rule.Message {
 	}
 }
 
-// MaxNestedCallbacksOptions carries upstream's one positional option, which has two shapes.
+// MaximumNestedCallbacksOptions carries upstream's one positional option, which has two shapes.
 //
 // Upstream's schema is a `oneOf` over an integer and an object, so `[3]` and `[{max: 3}]` are the
 // same configuration. Maximum is a pointer because 0 is both a legal limit here and the zero value
 // of the type, and those two must stay distinguishable: `[0]` is a real configuration meaning no
 // callback may be a call argument at all, and upstream's corpus tests it.
-type MaxNestedCallbacksOptions struct {
+type MaximumNestedCallbacksOptions struct {
 	// Maximum is how deep a callback may be nested. Upstream defaults it to 10.
 	Maximum *int
 
@@ -48,10 +48,10 @@ type MaxNestedCallbacksOptions struct {
 }
 
 // DefaultMaxNestedCallbacksSettings is upstream's `defaultOptions: [10]`.
-func DefaultMaxNestedCallbacksSettings() MaxNestedCallbacksOptions {
+func DefaultMaxNestedCallbacksSettings() MaximumNestedCallbacksOptions {
 	maximum := 10
 	checkConstructorCallCallbacks := false
-	return MaxNestedCallbacksOptions{
+	return MaximumNestedCallbacksOptions{
 		Maximum:                       &maximum,
 		CheckConstructorCallCallbacks: &checkConstructorCallCallbacks,
 	}
@@ -98,7 +98,7 @@ type maximumNestedCallbacksObjectShape struct {
 // than corrected, because a port that quietly disagrees with the tool it is compared against turns
 // a shared defect into a divergence nobody can see. The intuitive reading is that an explicit 0
 // wins, and it is wrong.
-func DecodeMaxNestedCallbacksOptions(raw []byte) (MaxNestedCallbacksOptions, error) {
+func DecodeMaxNestedCallbacksOptions(raw []byte) (MaximumNestedCallbacksOptions, error) {
 	if len(raw) == 0 {
 		return DefaultMaxNestedCallbacksSettings(), nil
 	}
@@ -146,7 +146,7 @@ func DecodeMaxNestedCallbacksOptions(raw []byte) (MaxNestedCallbacksOptions, err
 	return settings, nil
 }
 
-// MaxNestedCallbacks flags a function passed as a call argument nested deeper than the limit.
+// MaximumNestedCallbacks flags a function passed as a call argument nested deeper than the limit.
 //
 //	valid:   foo(function() { bar(thing, function(data) {}); });        under a maximum of 3
 //	valid:   fn(function(){}, function(){}, function(){});              siblings do not accumulate
@@ -195,9 +195,9 @@ func DecodeMaxNestedCallbacksOptions(raw []byte) (MaxNestedCallbacksOptions, err
 // clean at a limit of 1 while the same shape with a bare function argument reports. The callers
 // enumerated for that verdict are the two listeners upstream registers and nothing else; a future
 // change that counted method bodies would void it.
-var MaxNestedCallbacks = rule.Rule[MaxNestedCallbacksOptions]{
+var MaximumNestedCallbacks = rule.Rule[MaximumNestedCallbacksOptions]{
 	Name: "max-nested-callbacks",
-	Run: func(ruleContext rule.Context, options rule.Given[MaxNestedCallbacksOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[MaximumNestedCallbacksOptions]) rule.Listeners {
 		// A rule configured as a bare severity is handed nil, and the zero value of the struct
 		// carries a nil Maximum, so the default has to be restored somewhere.
 		//

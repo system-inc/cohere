@@ -395,8 +395,8 @@ func (function *Function) Nodes() iter.Seq[int] {
 	}
 }
 
-// NumNodes returns the number of basic blocks in the graph.
-func (function *Function) NumNodes() int { return len(function.Blocks) }
+// NodeCount returns the number of basic blocks in the graph.
+func (function *Function) NodeCount() int { return len(function.Blocks) }
 
 // Out returns an iterator over the successor block indices of a given node.
 func (function *Function) Out(node int) iter.Seq[int] {

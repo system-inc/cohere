@@ -97,12 +97,12 @@ type DesignSystemResult struct {
 	Reads []rule.FileRead
 }
 
-// ErrNoTailwindEntryPoint is returned when a program's project holds no Tailwind stylesheet.
+// ErrorNoTailwindEntryPoint is returned when a program's project holds no Tailwind stylesheet.
 //
 // A distinct error rather than a generic one because the two states a caller must tell apart are
 // "this project does not use Tailwind" and "this project uses Tailwind and its CSS would not
 // parse". The first is silence with nothing wrong; the second is a rule that must decline loudly.
-var ErrNoTailwindEntryPoint = errors.New("no Tailwind entry point found in this project")
+var ErrorNoTailwindEntryPoint = errors.New("no Tailwind entry point found in this project")
 
 // designSystemCache holds the design system for one program, so the build happens once per run.
 //
@@ -201,7 +201,7 @@ func loadDesignSystemThrough(
 
 	entryPoint := FindEntryPoint(projectRoot, fileExists)
 	if entryPoint == "" {
-		return DesignSystemResult{Error: fmt.Errorf("%w: looked under %s", ErrNoTailwindEntryPoint, projectRoot)}
+		return DesignSystemResult{Error: fmt.Errorf("%w: looked under %s", ErrorNoTailwindEntryPoint, projectRoot)}
 	}
 
 	packageRoot := findTailwindPackageRoot(filepath.Dir(entryPoint), fileExists)

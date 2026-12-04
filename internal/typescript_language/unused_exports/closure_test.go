@@ -33,9 +33,9 @@ func runFixture(test *testing.T, deep bool) *Report {
 	test.Helper()
 	islandFixture := fixturePath(test, "island")
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   islandFixture + "/tsconfig.json",
-		CurrentDirectory: islandFixture,
-		SingleThreaded:   true,
+		ConfigurationFileName: islandFixture + "/tsconfig.json",
+		CurrentDirectory:      islandFixture,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatalf("building the fixture program: %v", buildError)
@@ -196,9 +196,9 @@ func TestReExportIsAPassThrough(test *testing.T) {
 	// One export reachable only through a re-export, and a barrel nothing imports.
 	barrelFixture := fixturePath(test, "barrel")
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   barrelFixture + "/tsconfig.json",
-		CurrentDirectory: barrelFixture,
-		SingleThreaded:   true,
+		ConfigurationFileName: barrelFixture + "/tsconfig.json",
+		CurrentDirectory:      barrelFixture,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatalf("building the barrel fixture: %v", buildError)
@@ -251,9 +251,9 @@ func TestDeadCodeReferenceStillCountsAsAUse(test *testing.T) {
 	test.Parallel()
 	deadReferenceFixture := fixturePath(test, "dead_reference")
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   deadReferenceFixture + "/tsconfig.json",
-		CurrentDirectory: deadReferenceFixture,
-		SingleThreaded:   true,
+		ConfigurationFileName: deadReferenceFixture + "/tsconfig.json",
+		CurrentDirectory:      deadReferenceFixture,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatalf("building the dead_reference fixture: %v", buildError)

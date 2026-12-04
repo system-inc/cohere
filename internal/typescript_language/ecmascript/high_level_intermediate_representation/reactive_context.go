@@ -264,8 +264,8 @@ type ReactiveBuildResult struct {
 	// NonImplicitScopeBreaks counts the case upstream asserts cannot happen: a break to a scope
 	// fallthrough whose target was not the innermost construct. Counted rather than raised.
 	NonImplicitScopeBreaks int
-	// MaxDepth is the deepest nesting the tree reaches.
-	MaxDepth int
+	// MaximumDepth is the deepest nesting the tree reaches.
+	MaximumDepth int
 	// DoubleEmitted counts blocks the walk reached twice, which upstream treats as a compiler bug.
 	// Asserted at zero rather than panicking; see `reactiveContext.doubleEmit`.
 	DoubleEmitted int
@@ -333,8 +333,8 @@ func BuildReactiveFunctionWithFlattenedScopes(function *Function,
 //
 // Mutates: result the walk adds every count into the caller's one result, so one tally covers the whole tree
 func measureBlock(block ReactiveBlock, depth int, result *ReactiveBuildResult) {
-	if depth > result.MaxDepth {
-		result.MaxDepth = depth
+	if depth > result.MaximumDepth {
+		result.MaximumDepth = depth
 	}
 	for _, statement := range block {
 		result.Statements++

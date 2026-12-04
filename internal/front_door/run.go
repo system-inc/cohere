@@ -302,13 +302,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		return runEnd{}, languageChoiceError
 	}
 	location, locateError := locateProject(locationRequest{
-		WorkingDirectory:        workingDirectory,
-		Directory:               *directory,
-		ConfigFileName:          *configurationFileName,
-		ConfigFileNameGiven:     given["tsconfig"],
-		LintConfigFileName:      *lintConfigFileName,
-		LintConfigFileNameGiven: given["lint-config"],
-		Kind:                    projectKind(invocation.environmentValue(projectKindVariable)),
+		WorkingDirectory:           workingDirectory,
+		Directory:                  *directory,
+		ConfigurationFileName:      *configurationFileName,
+		ConfigurationFileNameGiven: given["tsconfig"],
+		LintConfigFileName:         *lintConfigFileName,
+		LintConfigFileNameGiven:    given["lint-config"],
+		Kind:                       projectKind(invocation.environmentValue(projectKindVariable)),
 	})
 	locateHandedCacheRoot(invocation, location, locateError)
 
@@ -683,7 +683,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			WorkingDirectory: workingDirectory,
 			FilePath:         *stdinFilePath,
 			NoFormat:         *noFormat,
-			MaxPasses:        *maximumFixPasses,
+			MaximumPasses:    *maximumFixPasses,
 			SingleThreaded:   *singleThreaded,
 		}, invocation.streams.inputFile, invocation.streams.outputFile)
 	}
@@ -777,16 +777,16 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		contentPack := openContentPack(invocation, location.Root)
 		contentPackOpened = time.Since(buildStart)
 		built, buildError := program.Build(program.Options{
-			ConfigFileName:   location.ConfigFileName,
-			CurrentDirectory: location.Root,
-			SingleThreaded:   *singleThreaded,
-			Checkers:         testCheckerCount(invocation),
-			Inputs:           runCacheInputs,
-			ContentPack:      contentPack,
-			CheckedStats:     invocation.runCacheCheckStats,
-			Timing:           graphTiming,
-			Yielded:          yield.yieldedFiles(),
-			Listings:         invocation.discoveredListings,
+			ConfigurationFileName: location.ConfigurationFileName,
+			CurrentDirectory:      location.Root,
+			SingleThreaded:        *singleThreaded,
+			Checkers:              testCheckerCount(invocation),
+			Inputs:                runCacheInputs,
+			ContentPack:           contentPack,
+			CheckedStats:          invocation.runCacheCheckStats,
+			Timing:                graphTiming,
+			Yielded:               yield.yieldedFiles(),
+			Listings:              invocation.discoveredListings,
 		})
 		if buildError != nil {
 			// A program that fails to build is a loud failure and never an empty result. An empty file list
@@ -816,7 +816,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// The build saw every file the compiler read. The lint config is read by the command, not the
 		// compiler, so it is named here, with every file it extends: a base edited alone changes what runs.
 		declareLintConfigInputs(invocation, location.LintConfigFileName)
-		declareRunCacheInputs(invocation, location.ConfigFileName)
+		declareRunCacheInputs(invocation, location.ConfigurationFileName)
 	}
 
 	var projectFiles []*ast.SourceFile
@@ -1139,7 +1139,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 				if graph == nil && len(scope.adamic) > 0 {
 					// The tsconfig is an input this run declared it never reads, so it is not replayed.
 					declineRunCache(invocation, "the tsconfig says which .a files are source")
-					included, includedError := adamicIncluded(location.ConfigFileName)
+					included, includedError := adamicIncluded(location.ConfigurationFileName)
 					if includedError != nil {
 						// Said rather than swallowed: the `.a` files stay out of the scope, and the reason is the
 						// run's.
@@ -1350,7 +1350,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		if mutate && fixSummary.FilesChanged > 0 && (runTypes || runLint) {
 			rebuiltGraph, rebuildDuration, rebuildGraphError := rebuildGraph(
 				invocation,
-				location.ConfigFileName,
+				location.ConfigurationFileName,
 				location.Root,
 				*singleThreaded,
 				lintConfiguration,
@@ -1745,12 +1745,12 @@ func rebuildGraph(
 	// The check's stats predate the rewrite. See distrustCheckStats.
 	distrustCheckStats(invocation)
 	rebuilt, buildError := program.Build(program.Options{
-		ConfigFileName:   configurationFileName,
-		CurrentDirectory: directory,
-		SingleThreaded:   singleThreaded,
-		Checkers:         testCheckerCount(invocation),
-		ContentPack:      openContentPack(invocation, directory),
-		Yielded:          yieldedFiles,
+		ConfigurationFileName: configurationFileName,
+		CurrentDirectory:      directory,
+		SingleThreaded:        singleThreaded,
+		Checkers:              testCheckerCount(invocation),
+		ContentPack:           openContentPack(invocation, directory),
+		Yielded:               yieldedFiles,
 	})
 	if buildError != nil {
 		return nil, time.Since(start), buildError
@@ -1843,7 +1843,7 @@ func configureLint(
 func optionsBase(lintConfiguration *settings.Configuration, projectRoot string) rule.OptionsBase {
 	base := rule.OptionsBase{ProjectRoot: projectRoot}
 	if lintConfiguration != nil {
-		base.ConfigDirectory = lintConfiguration.Root
+		base.ConfigurationDirectory = lintConfiguration.Root
 		base.Settings = lintConfiguration.Settings
 	}
 	return base

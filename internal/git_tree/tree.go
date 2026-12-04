@@ -10,13 +10,13 @@ import (
 	"strings"
 )
 
-// ErrCommitNotHead is wrapped by CheckCommit's error when the commit object doesn't hash to the
+// ErrorCommitNotHead is wrapped by CheckCommit's error when the commit object doesn't hash to the
 // commit it is said to be.
-var ErrCommitNotHead = errors.New("the commit object isn't the commit it is said to be")
+var ErrorCommitNotHead = errors.New("the commit object isn't the commit it is said to be")
 
-// ErrTreeNotListed is wrapped by CheckCommit's error when the commit's tree isn't the tree its
+// ErrorTreeNotListed is wrapped by CheckCommit's error when the commit's tree isn't the tree its
 // listing rebuilds: the listing is another commit's.
-var ErrTreeNotListed = errors.New("the listing isn't the commit's tree")
+var ErrorTreeNotListed = errors.New("the listing isn't the commit's tree")
 
 // treeChild is one entry of a directory being built into a tree object: its mode and its name in the
 // directory. Its object is looked up by its full path, or built, when the tree is written.
@@ -138,7 +138,7 @@ func CheckCommit(head string, commit []byte, entries []Entry) error {
 		return hashError
 	}
 	if object != head {
-		return fmt.Errorf("%w: it hashes to %s, not %s", ErrCommitNotHead, object, head)
+		return fmt.Errorf("%w: it hashes to %s, not %s", ErrorCommitNotHead, object, head)
 	}
 	line, _, _ := bytes.Cut(commit, []byte("\n"))
 	named, found := strings.CutPrefix(string(line), "tree ")
@@ -152,7 +152,7 @@ func CheckCommit(head string, commit []byte, entries []Entry) error {
 	if rebuilt != named {
 		return fmt.Errorf(
 			"%w: the listing rebuilds tree %s, and commit %s names tree %s",
-			ErrTreeNotListed,
+			ErrorTreeNotListed,
 			rebuilt,
 			head,
 			named,

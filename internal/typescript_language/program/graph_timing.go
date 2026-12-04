@@ -41,11 +41,11 @@ type GraphTiming struct {
 	SourceFileLoads  int64
 	SourceFileSummed time.Duration
 
-	// ConfigDisk and ProgramDisk are the real filesystem calls made while the config was parsed and
+	// ConfigurationDisk and ProgramDisk are the real filesystem calls made while the config was parsed and
 	// while the program was built: beneath the stat and readdir cache, so a call it answered is not
 	// here, and above the content pack, so a file the pack served is here at the cost of serving it.
-	ConfigDisk  DiskTiming
-	ProgramDisk DiskTiming
+	ConfigurationDisk DiskTiming
+	ProgramDisk       DiskTiming
 
 	// PackServed and PackRead are the content pack's own count of the reads above: files it served from
 	// its mapping, and files it had to read from disk. Both zero when the build had no pack. A read the

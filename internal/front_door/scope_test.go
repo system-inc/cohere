@@ -40,7 +40,7 @@ func TestAScopedTransformFormatsOnlyWhatIsInScope(test *testing.T) {
 	}
 
 	_, transformError = transform("/repo/out.ts", "hello\n", nil)
-	if !errors.Is(transformError, edit.ErrSkipped) {
+	if !errors.Is(transformError, edit.ErrorSkipped) {
 		test.Fatalf("a file outside scope should skip, got %v", transformError)
 	}
 	if !strings.Contains(transformError.Error(), "outside the format scope") {
@@ -96,7 +96,7 @@ func TestAnEmptyScopeSkipsEverythingAndSaysWhy(test *testing.T) {
 	}, formatScope{Description: "nothing (could not enumerate the tree: the walk failed)"})
 
 	_, transformError := transform("/repo/a.ts", "x", nil)
-	if !errors.Is(transformError, edit.ErrSkipped) {
+	if !errors.Is(transformError, edit.ErrorSkipped) {
 		test.Fatalf("expected a skip, got %v", transformError)
 	}
 	if !strings.Contains(transformError.Error(), "could not enumerate the tree") {

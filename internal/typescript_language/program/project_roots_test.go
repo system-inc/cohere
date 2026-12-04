@@ -76,7 +76,7 @@ func TestBuildRefusesARootItCannotReadInsteadOfPanicking(test *testing.T) {
 			test.Fatalf("Build panicked on an unreadable root: %v", recovered)
 		}
 	}()
-	graph, buildError := Build(Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := Build(Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory})
 	if buildError == nil {
 		test.Fatalf("Build returned a graph of %d project files from a config naming 2, one unreadable",
 			len(graph.ProjectFiles()))
@@ -96,7 +96,7 @@ func TestBuildReturnsEveryNamedFileWhenNothingMoved(test *testing.T) {
 		"Alpha.ts":      "export const alpha = 1;\n",
 		"Beta.ts":       "export const beta = 2;\n",
 	})
-	graph, buildError := Build(Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := Build(Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory})
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
@@ -143,7 +143,7 @@ func TestBuildNeverPanicsWhileTheTreeChangesUnderIt(test *testing.T) {
 					test.Fatalf("attempt %d: Build panicked while the tree changed: %v", attempt, recovered)
 				}
 			}()
-			graph, buildError := Build(Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+			graph, buildError := Build(Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory})
 			if buildError != nil {
 				return
 			}
@@ -175,7 +175,7 @@ func TestARootOfAnExtensionTheCompilerDoesNotTakeIsNamedForIt(test *testing.T) {
 				"Genesis.a":     "export const genesis = 1;\n",
 				"Index.ts":      "export const index = 2;\n",
 			})
-			graph, buildError := Build(Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+			graph, buildError := Build(Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory})
 			if testCase.wantError == "" {
 				if buildError != nil {
 					test.Fatalf("building: %v", buildError)

@@ -52,9 +52,9 @@ type schemaNode struct {
 	Enum                 []string               `json:"enum,omitempty"`
 	Examples             []string               `json:"examples,omitempty"`
 	Items                *schemaNode            `json:"items,omitempty"`
-	MaxItems             int                    `json:"maxItems,omitempty"`
-	MinItems             int                    `json:"minItems,omitempty"`
-	MinLength            int                    `json:"minLength,omitempty"`
+	MaximumItems         int                    `json:"maxItems,omitempty"`
+	MinimumItems         int                    `json:"minItems,omitempty"`
+	MinimumLength        int                    `json:"minLength,omitempty"`
 	Minimum              *int                   `json:"minimum,omitempty"`
 	OneOf                []*schemaNode          `json:"oneOf,omitempty"`
 	Pattern              string                 `json:"pattern,omitempty"`
@@ -208,13 +208,13 @@ func typeShape(name string, fieldType reflect.Type) (*schemaNode, error) {
 	switch {
 	case fieldType == settings.ExtendsListType:
 		source := &schemaNode{
-			Type:      "string",
-			MinLength: 1,
-			Examples:  settings.SetNames(),
+			Type:          "string",
+			MinimumLength: 1,
+			Examples:      settings.SetNames(),
 		}
 		return &schemaNode{OneOf: []*schemaNode{
 			source,
-			{Type: "array", MinItems: 1, Items: source},
+			{Type: "array", MinimumItems: 1, Items: source},
 		}}, nil
 	case fieldType == settings.IgnoreEntryListType:
 		return &schemaNode{Type: "array", Items: ignoreEntryShape()}, nil
@@ -227,7 +227,7 @@ func typeShape(name string, fieldType reflect.Type) (*schemaNode, error) {
 		fieldType.Elem().Kind() == reflect.String:
 		return &schemaNode{
 			Type:                 "object",
-			AdditionalProperties: &additionalProperties{schema: &schemaNode{Type: "string", MinLength: 1}},
+			AdditionalProperties: &additionalProperties{schema: &schemaNode{Type: "string", MinimumLength: 1}},
 		}, nil
 	case fieldType.Kind() == reflect.Map &&
 		fieldType.Key().Kind() == reflect.String &&
@@ -268,7 +268,7 @@ func ignoreEntryShape() *schemaNode {
 			AdditionalProperties: noAdditionalProperties,
 			Required:             []string{"pattern"},
 			Properties: map[string]*schemaNode{
-				"pattern": {Type: "string", MinLength: 1, Description: ignoreEntryDescriptions["pattern"]},
+				"pattern": {Type: "string", MinimumLength: 1, Description: ignoreEntryDescriptions["pattern"]},
 				"reason":  {Type: "string", Pattern: goReasonPattern, Description: ignoreEntryDescriptions["reason"]},
 				"kind":    {Type: "string", Enum: kinds, Description: ignoreEntryDescriptions["kind"]},
 				"check":   {Type: "string", Enum: checks, Description: ignoreEntryDescriptions["check"]},
@@ -292,10 +292,10 @@ func goShape() *schemaNode {
 		OneOf: []*schemaNode{
 			severity,
 			{
-				Type:        "array",
-				MinItems:    1,
-				MaxItems:    2,
-				PrefixItems: []*schemaNode{severity, {Type: "object"}},
+				Type:         "array",
+				MinimumItems: 1,
+				MaximumItems: 2,
+				PrefixItems:  []*schemaNode{severity, {Type: "object"}},
 			},
 		},
 	}
@@ -351,16 +351,16 @@ func goShape() *schemaNode {
 					Required:             []string{"files", "module", "as", "reason"},
 					Properties: map[string]*schemaNode{
 						"files": {
-							Type:     "array",
-							MinItems: 1,
+							Type:         "array",
+							MinimumItems: 1,
 							Description: "The package's files, each a slash path from this file's directory, where a " +
 								"segment may hold path.Match's wildcards.",
-							Items: &schemaNode{Type: "string", MinLength: 1},
+							Items: &schemaNode{Type: "string", MinimumLength: 1},
 						},
 						"module": {
-							Type:        "string",
-							MinLength:   1,
-							Description: "The directory of the module the package compiles in, from this file's directory.",
+							Type:          "string",
+							MinimumLength: 1,
+							Description:   "The directory of the module the package compiles in, from this file's directory.",
 						},
 						"as": {
 							Type:        "string",
@@ -409,10 +409,10 @@ func swiftShape() *schemaNode {
 					OneOf: []*schemaNode{
 						severity,
 						{
-							Type:        "array",
-							MinItems:    1,
-							MaxItems:    2,
-							PrefixItems: []*schemaNode{severity, {Type: "object"}},
+							Type:         "array",
+							MinimumItems: 1,
+							MaximumItems: 2,
+							PrefixItems:  []*schemaNode{severity, {Type: "object"}},
 						},
 					},
 				}},
@@ -478,9 +478,9 @@ func definitions(ruleNames []string) (map[string]*schemaNode, error) {
 			OneOf: []*schemaNode{
 				{Reference: "#/$defs/severity"},
 				{
-					Type:        "array",
-					MinItems:    1,
-					PrefixItems: []*schemaNode{{Reference: "#/$defs/severity"}},
+					Type:         "array",
+					MinimumItems: 1,
+					PrefixItems:  []*schemaNode{{Reference: "#/$defs/severity"}},
 				},
 			},
 		},

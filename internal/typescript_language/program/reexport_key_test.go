@@ -14,7 +14,7 @@ import (
 // keysOf builds the project and returns one file's type fingerprint and shape fingerprint.
 func keysOf(test *testing.T, root string, name string) ([sha256.Size]byte, [sha256.Size]byte) {
 	test.Helper()
-	graph, buildError := program.Build(program.Options{ConfigFileName: filepath.Join(root, "tsconfig.json")})
+	graph, buildError := program.Build(program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
 	if buildError != nil {
 		test.Fatalf("build: %v", buildError)
 	}
@@ -61,7 +61,7 @@ func TestHowTheCompilerFoundAnInstalledFileMovesTheTypeKeys(test *testing.T) {
 		if writeError := os.WriteFile(filepath.Join(root, "loader.ts"), []byte(loader), 0o644); writeError != nil {
 			test.Fatal(writeError)
 		}
-		graph, buildError := program.Build(program.Options{ConfigFileName: filepath.Join(root, "tsconfig.json")})
+		graph, buildError := program.Build(program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
 		if buildError != nil {
 			test.Fatalf("build: %v", buildError)
 		}

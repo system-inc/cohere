@@ -176,7 +176,7 @@ func TestAnIgnoreFileThatCannotBeReadIsRefused(test *testing.T) {
 		if newGitignoreError != nil {
 			test.Fatal(newGitignoreError)
 		}
-		if _, enterError := matcher.Enter("nested"); !errors.Is(enterError, ErrNestedRepository) {
+		if _, enterError := matcher.Enter("nested"); !errors.Is(enterError, ErrorNestedRepository) {
 			test.Fatalf("entering a nested repository: %v", enterError)
 		}
 	})
@@ -239,7 +239,7 @@ func TestAListingAnswersOnlyForWhatItShowsAbsent(test *testing.T) {
 	if ignored, _ := decide(test, listed, "source/generated", true); ignored {
 		test.Error("a listing showing source holds no .gitignore was not read: its patterns were applied")
 	}
-	if _, enterError := plain.Enter("vendor"); !errors.Is(enterError, ErrNestedRepository) {
+	if _, enterError := plain.Enter("vendor"); !errors.Is(enterError, ErrorNestedRepository) {
 		test.Fatalf("the fixture's vendor is not refused on disk: %v", enterError)
 	}
 	if _, enterError := listed.Enter("vendor"); enterError != nil {

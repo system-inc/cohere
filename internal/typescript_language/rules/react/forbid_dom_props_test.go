@@ -452,7 +452,7 @@ func TestDecodeForbidDomPropsOptions(test *testing.T) {
 		}
 		for _, entry := range decoded.Forbid {
 			if entry.DisallowedForWasGiven {
-				test.Fatalf("entry %q recorded a tag restriction it was never given", entry.PropName)
+				test.Fatalf("entry %q recorded a tag restriction it was never given", entry.PropertyName)
 			}
 		}
 	})

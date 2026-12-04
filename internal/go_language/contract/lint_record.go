@@ -20,8 +20,8 @@ type LintRecord struct {
 	Crashes              []Crash        `json:"crashes"`
 	RulesScopedOff       map[string]int `json:"rulesScopedOff"`
 	RulesNotConfigured   []string       `json:"rulesNotConfigured"`
-	// ConfigNote is the line saying which defaults ran when no config was read, empty when one was.
-	ConfigNote string `json:"configNote"`
+	// ConfigurationNote is the line saying which defaults ran when no config was read, empty when one was.
+	ConfigurationNote string `json:"configNote"`
 	// FilesReplayed is additive within contract 3 (documentation/contract/Contract.md): of FilesWalked, the files whose
 	// every rule's verdict the child read from its cache rather than computed. cohere-swift keeps a verdict per file;
 	// cohere-go restores packages (Cache below), so for a Go run it is the files only restored packages hold, a file of

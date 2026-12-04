@@ -19,7 +19,7 @@ const userTicksPerSecond = 100
 func Describe(pid int) (Description, error) {
 	stat, readError := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
 	if errors.Is(readError, fs.ErrNotExist) {
-		return Description{}, fmt.Errorf("reading process %d's status: %w", pid, ErrNoProcess)
+		return Description{}, fmt.Errorf("reading process %d's status: %w", pid, ErrorNoProcess)
 	}
 	if readError != nil {
 		return Description{}, fmt.Errorf("reading process %d's status: %w", pid, readError)

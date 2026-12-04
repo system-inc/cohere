@@ -76,7 +76,7 @@ const syntaxCharacters = `^$\.*+?()[]{}|`
 // as text for regexp2 to judge, which reads a different syntax.
 func decodeEscape(source string, index int, escaping escapeContext) (decodedEscape, error) {
 	if index >= len(source) {
-		return decodedEscape{}, fmt.Errorf(`%w: \ at the end of the pattern`, ErrUnsupportedSyntax)
+		return decodedEscape{}, fmt.Errorf(`%w: \ at the end of the pattern`, ErrorUnsupportedSyntax)
 	}
 	character, size := utf8.DecodeRuneInString(source[index:])
 
@@ -123,7 +123,7 @@ func decodeEscape(source string, index int, escaping escapeContext) (decodedEsca
 		// that opens no named group, since one that does makes the reference
 		// mandatory.
 		if escaping.named {
-			return decodedEscape{}, fmt.Errorf(`%w: \k naming no group`, ErrUnsupportedSyntax)
+			return decodedEscape{}, fmt.Errorf(`%w: \k naming no group`, ErrorUnsupportedSyntax)
 		}
 		return identityEscape(character, size, escaping)
 	}
@@ -139,11 +139,11 @@ func decodeUnicodeEscape(source string, index int, size int, escaping escapeCont
 	if escaping.unicode && strings.HasPrefix(source[index+size:], "{") {
 		end := strings.IndexByte(source[index+size:], '}')
 		if end < 0 {
-			return decodedEscape{}, fmt.Errorf(`%w: \u{ that no } closes`, ErrUnsupportedSyntax)
+			return decodedEscape{}, fmt.Errorf(`%w: \u{ that no } closes`, ErrorUnsupportedSyntax)
 		}
 		value, parseError := strconv.ParseUint(source[index+size+1:index+size+end], 16, 32)
 		if parseError != nil || value > unicode.MaxRune {
-			return decodedEscape{}, fmt.Errorf(`%w: \u{…} naming no character`, ErrUnsupportedSyntax)
+			return decodedEscape{}, fmt.Errorf(`%w: \u{…} naming no character`, ErrorUnsupportedSyntax)
 		}
 		return decodedEscape{character: rune(value), width: size + end + 1}, nil
 	}
@@ -161,7 +161,7 @@ func decodeFixedHex(source string, index int, size int, digits int, escaping esc
 		}
 	}
 	if escaping.unicode {
-		return decodedEscape{}, fmt.Errorf(`%w: \%.1s naming no character`, ErrUnsupportedSyntax, source[index:])
+		return decodedEscape{}, fmt.Errorf(`%w: \%.1s naming no character`, ErrorUnsupportedSyntax, source[index:])
 	}
 	character, _ := utf8.DecodeRuneInString(source[index:])
 	return decodedEscape{character: character, width: size}, nil
@@ -179,7 +179,7 @@ func decodeControlEscape(source string, index int, size int, escaping escapeCont
 		}
 	}
 	if escaping.unicode {
-		return decodedEscape{}, fmt.Errorf(`%w: \c naming no control character`, ErrUnsupportedSyntax)
+		return decodedEscape{}, fmt.Errorf(`%w: \c naming no control character`, ErrorUnsupportedSyntax)
 	}
 	// Annex B: with no control letter after it the backslash is not an escape
 	// at all and stands for itself, leaving the `c` to be read on its own.
@@ -194,17 +194,17 @@ func decodePropertyEscape(source string, index int, size int, escaping escapeCon
 		return identityEscape(rune(source[index]), size, escaping)
 	}
 	if !strings.HasPrefix(source[index+size:], "{") {
-		return decodedEscape{}, fmt.Errorf(`%w: \%.1s naming no property`, ErrUnsupportedSyntax, source[index:])
+		return decodedEscape{}, fmt.Errorf(`%w: \%.1s naming no property`, ErrorUnsupportedSyntax, source[index:])
 	}
 	end := strings.IndexByte(source[index+size:], '}')
 	if end < 0 {
-		return decodedEscape{}, fmt.Errorf(`%w: \%.1s{ that no } closes`, ErrUnsupportedSyntax, source[index:])
+		return decodedEscape{}, fmt.Errorf(`%w: \%.1s{ that no } closes`, ErrorUnsupportedSyntax, source[index:])
 	}
 	// The name belongs to the escape: `\p{Script=Greek}`. Taking it along keeps
 	// the walk from reading the letters in it as text and widening them.
 	name := source[index+size+1 : index+size+end]
 	if _, ok := unicode_properties.Lookup(name); !ok {
-		return decodedEscape{}, fmt.Errorf("%w: unknown Unicode property %q", ErrUnsupportedSyntax, name)
+		return decodedEscape{}, fmt.Errorf("%w: unknown Unicode property %q", ErrorUnsupportedSyntax, name)
 	}
 	return decodedEscape{
 		kind:     escapeSet,
@@ -231,7 +231,7 @@ func decodeNumericEscape(source string, index int, escaping escapeContext) (deco
 		}
 	}
 	if escaping.unicode {
-		return decodedEscape{}, fmt.Errorf(`%w: \%.1s`, ErrUnsupportedSyntax, source[index:])
+		return decodedEscape{}, fmt.Errorf(`%w: \%.1s`, ErrorUnsupportedSyntax, source[index:])
 	}
 	if character, width := decodeLegacyOctal(source, index); width > 0 {
 		return decodedEscape{character: character, width: width}, nil
@@ -280,7 +280,7 @@ func identityEscape(character rune, size int, escaping escapeContext) (decodedEs
 		!strings.ContainsRune(syntaxCharacters, character) &&
 		character != '/' &&
 		(!escaping.inClass || character != '-') {
-		return decodedEscape{}, fmt.Errorf(`%w: \%c`, ErrUnsupportedSyntax, character)
+		return decodedEscape{}, fmt.Errorf(`%w: \%c`, ErrorUnsupportedSyntax, character)
 	}
 	return decodedEscape{character: character, width: size}, nil
 }

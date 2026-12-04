@@ -59,7 +59,7 @@ func shapeWalk(
 	previousShapes map[string]program.SignatureEntry,
 ) (program.Result, *program.LintCache, map[string]program.SignatureEntry) {
 	test.Helper()
-	graph, buildError := program.Build(program.Options{ConfigFileName: filepath.Join(root, "tsconfig.json")})
+	graph, buildError := program.Build(program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
 	if buildError != nil {
 		test.Fatalf("build: %v", buildError)
 	}

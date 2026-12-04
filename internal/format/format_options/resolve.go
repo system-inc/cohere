@@ -33,10 +33,10 @@ import (
 // SettingsFileName is the file a repository's cohere configuration lives in.
 const SettingsFileName = "Cohere.jsonc"
 
-// ErrPrettierConfigRemains is a refusal over Prettier config left where cohere no longer reads it. A
+// ErrorPrettierConfigRemains is a refusal over Prettier config left where cohere no longer reads it. A
 // caller walking repositories it was not asked about (a nested one, pinned to its own adoption) can
 // tell this apart from a config that is wrong.
-var ErrPrettierConfigRemains = errors.New("Prettier config remains where cohere no longer reads it")
+var ErrorPrettierConfigRemains = errors.New("Prettier config remains where cohere no longer reads it")
 
 // prettierConfigFiles are Prettier's config files, from its config searcher. Any of them, or a
 // package.json carrying a "prettier" key, in a directory on the walk is options left behind.

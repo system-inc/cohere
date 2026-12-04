@@ -99,7 +99,7 @@ func runHtmlLinkTreeWithOption(test *testing.T, rows []htmlLinkRow, option strin
 		raw := strings.ReplaceAll(option, "{root}", strings.Trim(string(quoted), `"`))
 		decoded, decodeNoHtmlLinkForPagesOptionsError := decodeNoHtmlLinkForPagesOptions(
 			[]byte(raw),
-			rule.OptionsBase{ConfigDirectory: directory, ProjectRoot: directory},
+			rule.OptionsBase{ConfigurationDirectory: directory, ProjectRoot: directory},
 		)
 		if decodeNoHtmlLinkForPagesOptionsError != nil {
 			test.Fatalf("decoding %s: %v", raw, decodeNoHtmlLinkForPagesOptionsError)
@@ -583,7 +583,7 @@ func TestNoHtmlLinkForPagesAnchorsRelativeDirectoriesToTheConfiguration(test *te
 	) NoHtmlLinkForPagesOptions {
 		decoded, decodeNoHtmlLinkForPagesOptionsError := decodeNoHtmlLinkForPagesOptions(
 			[]byte(`"custom"`),
-			rule.OptionsBase{ConfigDirectory: filepath.Join(directory, "sub"), ProjectRoot: directory},
+			rule.OptionsBase{ConfigurationDirectory: filepath.Join(directory, "sub"), ProjectRoot: directory},
 		)
 		if decodeNoHtmlLinkForPagesOptionsError != nil {
 			test.Fatalf("decoding: %v", decodeNoHtmlLinkForPagesOptionsError)
@@ -596,7 +596,7 @@ func TestNoHtmlLinkForPagesAnchorsRelativeDirectoriesToTheConfiguration(test *te
 func TestNoHtmlLinkForPagesDecodesUpstreamsSchema(test *testing.T) {
 	test.Parallel()
 
-	base := rule.OptionsBase{ConfigDirectory: "/project/config", ProjectRoot: "/project"}
+	base := rule.OptionsBase{ConfigurationDirectory: "/project/config", ProjectRoot: "/project"}
 	accepted := []struct {
 		raw  string
 		want NoHtmlLinkForPagesOptions
@@ -712,7 +712,7 @@ func htmlLinkFingerprintOf(test *testing.T, files map[string]string, option stri
 		raw := strings.ReplaceAll(option, "{root}", strings.Trim(string(quoted), `"`))
 		decoded, decodeNoHtmlLinkForPagesOptionsError := decodeNoHtmlLinkForPagesOptions(
 			[]byte(raw),
-			rule.OptionsBase{ConfigDirectory: directory, ProjectRoot: directory},
+			rule.OptionsBase{ConfigurationDirectory: directory, ProjectRoot: directory},
 		)
 		if decodeNoHtmlLinkForPagesOptionsError != nil {
 			test.Fatalf("decoding %s: %v", raw, decodeNoHtmlLinkForPagesOptionsError)

@@ -40,7 +40,7 @@ func (tree *signatureTree) write(files map[string]string) {
 
 func (tree *signatureTree) graph() *Graph {
 	tree.test.Helper()
-	graph, buildError := Build(Options{ConfigFileName: "tsconfig.json", CurrentDirectory: tree.directory})
+	graph, buildError := Build(Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: tree.directory})
 	if buildError != nil {
 		tree.test.Fatal(buildError)
 	}

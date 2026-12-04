@@ -204,7 +204,9 @@ func ambientCheckTypes(test *testing.T, files map[string]string) {
 			test.Fatal(writeError)
 		}
 	}
-	graph, buildError := program.Build(program.Options{ConfigFileName: filepath.Join(directory, "tsconfig.json")})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: filepath.Join(directory, "tsconfig.json")},
+	)
 	if buildError != nil {
 		test.Fatal(buildError)
 	}

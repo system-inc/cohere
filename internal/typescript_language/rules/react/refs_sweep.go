@@ -17,8 +17,8 @@ import (
 // Registered on the fallthrough of an `if` whose test is a guard, and consumed by the first write
 // it authorizes, which is what makes a second write under one guard still report.
 type refsSafeBlock struct {
-	Block static_single_assignment.BlockId
-	RefId int
+	Block       static_single_assignment.BlockId
+	ReferenceId int
 }
 
 // refsFindingKind is which of the four diagnostics a finding is.
@@ -342,12 +342,15 @@ func refsRunOneRound(
 			if test := env.get(branch.Test.Identifier); test != nil && test.Kind == refsGuard && test.HasRefId {
 				alreadyRegistered := false
 				for _, safe := range safeBlocks {
-					if safe.RefId == test.RefId {
+					if safe.ReferenceId == test.ReferenceId {
 						alreadyRegistered = true
 					}
 				}
 				if !alreadyRegistered {
-					safeBlocks = append(safeBlocks, refsSafeBlock{Block: branch.Fallthrough, RefId: test.RefId})
+					safeBlocks = append(
+						safeBlocks,
+						refsSafeBlock{Block: branch.Fallthrough, ReferenceId: test.ReferenceId},
+					)
 				}
 			}
 		}
@@ -381,7 +384,7 @@ func refsSeedType(
 	env *refsEnvironment,
 ) *refsAccessType {
 	if refsIsRefBinding(ruleContext, function, env, id) {
-		return &refsAccessType{Kind: refsReference, RefId: env.nextRefId(), HasRefId: true}
+		return &refsAccessType{Kind: refsReference, ReferenceId: env.nextRefId(), HasRefId: true}
 	}
 	return &refsAccessType{Kind: refsNone}
 }
@@ -416,7 +419,7 @@ func refsApplyDeclaredType(
 	if current != nil && current.Kind == refsStructure && current.Function != nil {
 		return
 	}
-	env.set(id, &refsAccessType{Kind: refsReference, RefId: env.nextRefId(), HasRefId: true})
+	env.set(id, &refsAccessType{Kind: refsReference, ReferenceId: env.nextRefId(), HasRefId: true})
 }
 
 // refsCheckDirectValueAccess reports only a bare ref value, not a function that reads one.
@@ -781,7 +784,7 @@ func refsTransfer(
 			if operand := env.get(
 				instructionValue.Value.Identifier,
 			); operand != nil && operand.Kind == refsRefValue && operand.HasRefId {
-				env.set(target, &refsAccessType{Kind: refsGuard, RefId: operand.RefId, HasRefId: true})
+				env.set(target, &refsAccessType{Kind: refsGuard, ReferenceId: operand.ReferenceId, HasRefId: true})
 				collected = append(
 					collected,
 					refsFinding{Kind: refsFindingValueAccess, Value: instructionValue.Value.Identifier, HasValue: true},
@@ -965,13 +968,13 @@ func refsPropertyLoadTransfer(
 			env.accessNodes[target] = instruction.Node
 		}
 		env.set(target, &refsAccessType{
-			Kind:       refsRefValue,
-			Span:       target,
-			HasSpan:    true,
-			RefSpan:    object,
-			HasRefSpan: true,
-			RefId:      objectType.RefId,
-			HasRefId:   objectType.HasRefId,
+			Kind:          refsRefValue,
+			Span:          target,
+			HasSpan:       true,
+			ReferenceSpan: object,
+			HasRefSpan:    true,
+			ReferenceId:   objectType.ReferenceId,
+			HasRefId:      objectType.HasRefId,
 		})
 	default:
 		env.set(target, refsSeedType(ruleContext, function, target, env))
@@ -1059,7 +1062,7 @@ func refsNestedFunctionTransfer(
 		functionType.ReadRefEffect = true
 		for _, finding := range innerFindings {
 			if finding.HasValue {
-				functionType.RefAccessSpan, functionType.HasRefAccessSpan = finding.Value, true
+				functionType.ReferenceAccessSpan, functionType.HasRefAccessSpan = finding.Value, true
 				break
 			}
 		}
@@ -1255,7 +1258,7 @@ func refsStoreTransfer(
 		object,
 	); target != nil && target.Kind == refsReference && target.HasRefId && computedKey == nil {
 		for index, safe := range *safeBlocks {
-			if safe.RefId == target.RefId {
+			if safe.ReferenceId == target.ReferenceId {
 				*safeBlocks = append((*safeBlocks)[:index], (*safeBlocks)[index+1:]...)
 				foundSafe = true
 				break
@@ -1301,16 +1304,16 @@ func refsBinaryTransfer(
 
 	foundRefId, hasRefId := 0, false
 	if leftType != nil && leftType.Kind == refsRefValue && leftType.HasRefId {
-		foundRefId, hasRefId = leftType.RefId, true
+		foundRefId, hasRefId = leftType.ReferenceId, true
 	} else if rightType != nil && rightType.Kind == refsRefValue && rightType.HasRefId {
-		foundRefId, hasRefId = rightType.RefId, true
+		foundRefId, hasRefId = rightType.ReferenceId, true
 	}
 
 	nullish := (leftType != nil && leftType.Kind == refsNullable) ||
 		(rightType != nil && rightType.Kind == refsNullable)
 
 	if hasRefId && nullish {
-		env.set(target, &refsAccessType{Kind: refsGuard, RefId: foundRefId, HasRefId: true})
+		env.set(target, &refsAccessType{Kind: refsGuard, ReferenceId: foundRefId, HasRefId: true})
 		return collected
 	}
 	collected = refsCheckValueAccess(env, value.Left.Identifier, collected)

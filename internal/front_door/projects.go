@@ -391,9 +391,9 @@ func checkNarrowedProjectRoot(
 	}
 	located := discoveredProject{Directory: ".", Kind: location.Kind}
 	if base := filepath.Base(
-		location.ConfigFileName,
+		location.ConfigurationFileName,
 	); location.Kind == projectKindTypeScriptProgram && base != projectMarker {
-		located.ConfigFile = base
+		located.ConfigurationFile = base
 	}
 	// Only the located project, the folders and the format project: what else the walk found is not this run's to
 	// check or name.
@@ -994,8 +994,8 @@ func runProject(
 ) projectRun {
 	directory := filepath.Join(root, filepath.FromSlash(project.Directory))
 	prefix := []string{"--directory", directory}
-	if project.ConfigFile != "" {
-		prefix = append(prefix, "--tsconfig", project.ConfigFile)
+	if project.ConfigurationFile != "" {
+		prefix = append(prefix, "--tsconfig", project.ConfigurationFile)
 	}
 	// Each child is the run's Self, or its executable, with the project's flags after it (childCommand).
 	program, childArguments, childCommandError := invocation.childCommand(append(prefix, arguments...)...)
@@ -1063,8 +1063,8 @@ func withoutVariable(environment []string, name string) []string {
 // projectLabel names a project by its directory, the root by ".", or by its tsconfig's path when that is
 // not the directory's tsconfig.json.
 func projectLabel(project discoveredProject) string {
-	if project.ConfigFile != "" {
-		return path.Join(project.Directory, project.ConfigFile)
+	if project.ConfigurationFile != "" {
+		return path.Join(project.Directory, project.ConfigurationFile)
 	}
 	return project.Directory
 }

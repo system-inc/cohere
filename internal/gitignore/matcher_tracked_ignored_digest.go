@@ -18,9 +18,9 @@ const indexModeGitlink = 0o160000
 // trackedIgnoredDigestFormat opens every digest, so one taken under another rule never equals one taken under this.
 const trackedIgnoredDigestFormat = "cohere tracked ignored 1"
 
-// ErrNoTrackedIgnoredDigest is a matcher that read no tracked paths, so it has no digest to take: its IndexFallback
+// ErrorNoTrackedIgnoredDigest is a matcher that read no tracked paths, so it has no digest to take: its IndexFallback
 // says why. A run cache keys on the index's bytes instead, as it did before the digest.
-var ErrNoTrackedIgnoredDigest = errors.New("no digest of what the index tracks")
+var ErrorNoTrackedIgnoredDigest = errors.New("no digest of what the index tracks")
 
 // TrackedIgnoredDigest is what a repository's index decides for a walk of scope, digested: every entry at or below
 // scope, a directory relative to the matcher's root, slash separated, "" for the root, that the ignore rules alone
@@ -47,7 +47,7 @@ var ErrNoTrackedIgnoredDigest = errors.New("no digest of what the index tracks")
 // the index's bytes, never to a digest of less than the index says. It is asked of the matcher New returns.
 func (matcher *Matcher) TrackedIgnoredDigest(scope string) (string, error) {
 	if matcher.index == nil {
-		return "", fmt.Errorf("%w: %w", ErrNoTrackedIgnoredDigest, matcher.indexFallback)
+		return "", fmt.Errorf("%w: %w", ErrorNoTrackedIgnoredDigest, matcher.indexFallback)
 	}
 	if matcher.directory != "" {
 		// Invariant: the digest is asked of New's matcher, whose directories are entered from the root.
@@ -62,7 +62,7 @@ func (matcher *Matcher) TrackedIgnoredDigest(scope string) (string, error) {
 	}
 	scopes, scopesError := matcher.entryDirectories(entries)
 	if scopesError != nil {
-		return "", fmt.Errorf("%w: %w", ErrNoTrackedIgnoredDigest, scopesError)
+		return "", fmt.Errorf("%w: %w", ErrorNoTrackedIgnoredDigest, scopesError)
 	}
 
 	// Which entries the rules exclude, decided across workers, each into its own slot, then digested in order.

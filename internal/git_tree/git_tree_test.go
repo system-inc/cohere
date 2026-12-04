@@ -320,7 +320,7 @@ func TestCommitHashesAsGitHashesIt(test *testing.T) {
 			head,
 			edited,
 			entries,
-		); !errors.Is(checkError, git_tree.ErrCommitNotHead) {
+		); !errors.Is(checkError, git_tree.ErrorCommitNotHead) {
 			test.Errorf("an edited commit object: %v", checkError)
 		}
 	})
@@ -335,7 +335,7 @@ func TestCheckCommitRefusesAnotherCommitsListing(test *testing.T) {
 		// The later commit is the fixture's with hello rewritten "hello again\n", its parent the fixture's.
 		head := recordedLine(test, string(format)+"/later/rev-parse-head")
 		checkError := git_tree.CheckCommit(head, recorded(test, string(format)+"/later/cat-file-commit-head"), older)
-		if !errors.Is(checkError, git_tree.ErrTreeNotListed) {
+		if !errors.Is(checkError, git_tree.ErrorTreeNotListed) {
 			test.Errorf("the earlier commit's listing beside the head's commit: %v", checkError)
 		}
 	})

@@ -172,7 +172,7 @@ func TestNoRegisteredRuleCrashesOnTheCorpusWithTypes(test *testing.T) {
 	}
 
 	graph, buildError := program.Build(
-		program.Options{ConfigFileName: filepath.Join(directory, "tsconfig.json"), CurrentDirectory: directory},
+		program.Options{ConfigurationFileName: filepath.Join(directory, "tsconfig.json"), CurrentDirectory: directory},
 	)
 	if buildError != nil {
 		test.Fatalf("building the corpus program: %v", buildError)

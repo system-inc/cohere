@@ -46,17 +46,17 @@ const (
 // interchangeable. Measured: `["always"]` leaves `<App horror=<div /> />` clean, while
 // `[{props: "always", children: "always", propElementValues: "always"}]` reports it.
 type JsxCurlyBracePresenceOptions struct {
-	Properties        jsxCurlyBracePresenceSetting `json:"Props"`
-	Children          jsxCurlyBracePresenceSetting
-	PropElementValues jsxCurlyBracePresenceSetting
+	Properties            jsxCurlyBracePresenceSetting `json:"Props"`
+	Children              jsxCurlyBracePresenceSetting
+	PropertyElementValues jsxCurlyBracePresenceSetting `json:"PropElementValues"`
 }
 
 // DefaultJsxCurlyBracePresenceOptions is the configuration a bare `"error"` gets.
 func DefaultJsxCurlyBracePresenceOptions() JsxCurlyBracePresenceOptions {
 	return JsxCurlyBracePresenceOptions{
-		Properties:        jsxCurlyBracePresenceNever,
-		Children:          jsxCurlyBracePresenceNever,
-		PropElementValues: jsxCurlyBracePresenceIgnore,
+		Properties:            jsxCurlyBracePresenceNever,
+		Children:              jsxCurlyBracePresenceNever,
+		PropertyElementValues: jsxCurlyBracePresenceIgnore,
 	}
 }
 
@@ -82,9 +82,9 @@ func DecodeJsxCurlyBracePresenceOptions(raw []byte) (JsxCurlyBracePresenceOption
 			return settings, nil
 		}
 		return JsxCurlyBracePresenceOptions{
-			Properties:        value,
-			Children:          value,
-			PropElementValues: jsxCurlyBracePresenceIgnore,
+			Properties:            value,
+			Children:              value,
+			PropertyElementValues: jsxCurlyBracePresenceIgnore,
 		}, nil
 	}
 
@@ -93,9 +93,9 @@ func DecodeJsxCurlyBracePresenceOptions(raw []byte) (JsxCurlyBracePresenceOption
 	// distinguishable in the result but must be distinguishable while decoding, since the default
 	// for `propElementValues` differs from the other two.
 	var wire struct {
-		Properties        *string `json:"props"`
-		Children          *string `json:"children"`
-		PropElementValues *string `json:"propElementValues"`
+		Properties            *string `json:"props"`
+		Children              *string `json:"children"`
+		PropertyElementValues *string `json:"propElementValues"`
 	}
 	if unmarshalOptionsError := rule.UnmarshalOptions(raw, &wire); unmarshalOptionsError != nil {
 		return settings, unmarshalOptionsError
@@ -106,7 +106,7 @@ func DecodeJsxCurlyBracePresenceOptions(raw []byte) (JsxCurlyBracePresenceOption
 	}{
 		{wire.Properties, &settings.Properties},
 		{wire.Children, &settings.Children},
-		{wire.PropElementValues, &settings.PropElementValues},
+		{wire.PropertyElementValues, &settings.PropertyElementValues},
 	} {
 		if field.value == nil {
 			continue
@@ -207,7 +207,7 @@ var JsxCurlyBracePresence = rule.Rule[JsxCurlyBracePresenceOptions]{
 				// element-valued-prop selector runs first and short-circuits, matching the order
 				// ESLint visits them in, which matters because both would otherwise report.
 				if jsxCurlyBracePresenceIsElementValuedProperty(node) {
-					if settings.PropElementValues == jsxCurlyBracePresenceNever {
+					if settings.PropertyElementValues == jsxCurlyBracePresenceNever {
 						jsxCurlyBracePresenceReportUnnecessary(ruleContext, node)
 					}
 					return
@@ -258,10 +258,10 @@ func jsxCurlyBracePresenceCheckBareElementAttribute(
 	if node.Parent == nil || node.Parent.Kind != ast.KindJsxAttribute {
 		return
 	}
-	if settings.PropElementValues == jsxCurlyBracePresenceIgnore {
+	if settings.PropertyElementValues == jsxCurlyBracePresenceIgnore {
 		return
 	}
-	if settings.PropElementValues == jsxCurlyBracePresenceAlways {
+	if settings.PropertyElementValues == jsxCurlyBracePresenceAlways {
 		jsxCurlyBracePresenceReportMissing(ruleContext, node)
 	}
 }
@@ -341,7 +341,7 @@ func jsxCurlyBracePresenceShouldCheckUnnecessary(
 // jsxCurlyBracePresenceShouldCheckMissing reproduces `shouldCheckForMissingCurly`.
 func jsxCurlyBracePresenceShouldCheckMissing(node *ast.Node, settings JsxCurlyBracePresenceOptions) bool {
 	if jsxCurlyBracePresenceIsJsx(node) {
-		return settings.PropElementValues != jsxCurlyBracePresenceIgnore
+		return settings.PropertyElementValues != jsxCurlyBracePresenceIgnore
 	}
 
 	raw := jsxCurlyBracePresenceRawTextOf(node)

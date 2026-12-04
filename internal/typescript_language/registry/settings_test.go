@@ -22,13 +22,13 @@ func settingsOf(namespaces map[string]string) rule.OptionsBase {
 	for namespace, block := range namespaces {
 		settings[namespace] = json.RawMessage(block)
 	}
-	return rule.OptionsBase{ConfigDirectory: "/repo", Settings: settings}
+	return rule.OptionsBase{ConfigurationDirectory: "/repo", Settings: settings}
 }
 
 func TestCheckSettingsAcceptsWhatTheRunReads(test *testing.T) {
 	test.Parallel()
 	accepted := map[string]rule.OptionsBase{
-		"no settings":             {ConfigDirectory: "/repo"},
+		"no settings":             {ConfigurationDirectory: "/repo"},
 		"our repositories' block": settingsOf(map[string]string{"better-tailwindcss": ourTailwindSettings}),
 		"upstream's other spelling": settingsOf(
 			map[string]string{"eslint-plugin-better-tailwindcss": `{"callees": ["cn"]}`},
@@ -143,7 +143,7 @@ func TestTheStructureSetsSettingsPassTheRunsCheck(test *testing.T) {
 	if len(loaded.Settings["better-tailwindcss"]) == 0 {
 		test.Fatal("the project fixture carries no better-tailwindcss settings, so the set's did not reach it")
 	}
-	base := rule.OptionsBase{ConfigDirectory: loaded.Root, Settings: loaded.Settings}
+	base := rule.OptionsBase{ConfigurationDirectory: loaded.Root, Settings: loaded.Settings}
 	if checkSettingsError := CheckSettings(base); checkSettingsError != nil {
 		test.Fatalf("the set's settings were refused: %v", checkSettingsError)
 	}

@@ -49,7 +49,11 @@ func writeResolvedConfiguration(
 		return settingsForFileError
 	}
 	graph, buildError := program.Build(
-		program.Options{ConfigFileName: location.ConfigFileName, CurrentDirectory: location.Root, SingleThreaded: true},
+		program.Options{
+			ConfigurationFileName: location.ConfigurationFileName,
+			CurrentDirectory:      location.Root,
+			SingleThreaded:        true,
+		},
 	)
 	if buildError != nil {
 		return buildError
@@ -60,7 +64,7 @@ func writeResolvedConfiguration(
 	}
 	source := graph.Program.GetSourceFile(tspath.RootedFilePath(absolutePath))
 	if source == nil {
-		return fmt.Errorf("%s does not belong to %s", absolutePath, graph.ConfigFileName)
+		return fmt.Errorf("%s does not belong to %s", absolutePath, graph.ConfigurationFileName)
 	}
 	sourceType := "script"
 	if ast.IsExternalModule(source) {
@@ -134,7 +138,7 @@ func writeResolvedConfiguration(
 	}
 	document.LanguageOptions.SourceType = sourceType
 	document.LanguageOptions.Target = strings.ToLower(graph.Program.Options().GetEmitScriptTarget().String())
-	document.LanguageOptions.Tsconfig = graph.ConfigFileName
+	document.LanguageOptions.Tsconfig = graph.ConfigurationFileName
 	document.LanguageOptions.Globals = globals
 	encoder := json.NewEncoder(out)
 	encoder.SetIndent("", "  ")

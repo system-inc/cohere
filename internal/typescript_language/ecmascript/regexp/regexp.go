@@ -72,11 +72,11 @@ const MatchTimeout = 10 * time.Second
 // send it, which says why where it passes nil.
 type Overrun func(pattern string)
 
-// ErrUnsupportedFlag is returned for a flag this package does not implement.
-var ErrUnsupportedFlag = errors.New("unsupported regexp flag")
+// ErrorUnsupportedFlag is returned for a flag this package does not implement.
+var ErrorUnsupportedFlag = errors.New("unsupported regexp flag")
 
-// ErrUnsupportedSyntax is returned for syntax JavaScript itself rejects.
-var ErrUnsupportedSyntax = errors.New("unsupported regexp syntax")
+// ErrorUnsupportedSyntax is returned for syntax JavaScript itself rejects.
+var ErrorUnsupportedSyntax = errors.New("unsupported regexp syntax")
 
 // RegExp is a compiled JavaScript regexp.
 type RegExp struct {
@@ -104,7 +104,7 @@ func parseFlags(flags string) (flagSet, error) {
 	seen := map[rune]bool{}
 	for _, flag := range flags {
 		if seen[flag] {
-			return set, fmt.Errorf("%w: %q given twice", ErrUnsupportedFlag, flag)
+			return set, fmt.Errorf("%w: %q given twice", ErrorUnsupportedFlag, flag)
 		}
 		seen[flag] = true
 		switch flag {
@@ -120,9 +120,9 @@ func parseFlags(flags string) (flagSet, error) {
 			set.sticky = true
 		case 'g', 'd':
 		case 'v':
-			return set, fmt.Errorf("%w: %q", ErrUnsupportedFlag, flag)
+			return set, fmt.Errorf("%w: %q", ErrorUnsupportedFlag, flag)
 		default:
-			return set, fmt.Errorf("%w: %q", ErrUnsupportedFlag, flag)
+			return set, fmt.Errorf("%w: %q", ErrorUnsupportedFlag, flag)
 		}
 	}
 	return set, nil

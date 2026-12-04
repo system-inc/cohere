@@ -192,7 +192,7 @@ func TestARepositoryWhoseIndexGitignoreCantReadWholeGetsNoKey(test *testing.T) {
 	}{
 		{"a split index", func(root string) {
 			git(root, "-c", "core.splitIndex=true", "update-index", "--split-index")
-		}, func(readError error) bool { return errors.Is(readError, gitignore.ErrSplitIndex) }},
+		}, func(readError error) bool { return errors.Is(readError, gitignore.ErrorSplitIndex) }},
 		{"a path added and not committed", func(root string) {
 			writeFixtureFile(test, filepath.Join(root, "added.go"), "package top\n")
 			git(root, "add", "added.go")

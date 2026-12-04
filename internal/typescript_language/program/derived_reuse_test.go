@@ -117,7 +117,7 @@ func TestADerivedRuleReplaysWhileItsProgramFingerprintHolds(test *testing.T) {
 			walk := func(cached bool) (program.Result, *sync.Map) {
 				test.Helper()
 				graph, buildError := program.Build(
-					program.Options{ConfigFileName: filepath.Join(root, "tsconfig.json")},
+					program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")},
 				)
 				if buildError != nil {
 					test.Fatal(buildError)
@@ -228,7 +228,7 @@ func TestARuleWithNoUsableProgramFingerprintIsWalkedEveryRun(test *testing.T) {
 			var recorded *program.LintCache
 			for run := 1; run <= 2; run++ {
 				graph, buildError := program.Build(
-					program.Options{ConfigFileName: filepath.Join(root, "tsconfig.json")},
+					program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")},
 				)
 				if buildError != nil {
 					test.Fatal(buildError)
@@ -368,7 +368,7 @@ func TestADerivedRuleIsFingerprintedUnderEachSelectionsOptions(test *testing.T) 
 				// Four checkers, so the walk runs on several workers and each takes its selections' fingerprints at
 				// once, which is the case -race has to see.
 				graph, buildError := program.Build(
-					program.Options{ConfigFileName: filepath.Join(root, "tsconfig.json"), Checkers: 4},
+					program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json"), Checkers: 4},
 				)
 				if buildError != nil {
 					test.Fatal(buildError)
@@ -487,7 +487,7 @@ func TestAWalkComputesEachProgramFingerprintOnce(test *testing.T) {
 	}
 	root := writeProject(test, files)
 	graph, buildError := program.Build(
-		program.Options{ConfigFileName: filepath.Join(root, "tsconfig.json"), Checkers: 4},
+		program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json"), Checkers: 4},
 	)
 	if buildError != nil {
 		test.Fatal(buildError)

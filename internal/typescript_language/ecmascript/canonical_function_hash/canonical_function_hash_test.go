@@ -22,9 +22,9 @@ type hashedFixture struct {
 func hashFixture(test *testing.T, directory string) hashedFixture {
 	test.Helper()
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   filepath.Join(directory, "tsconfig.json"),
-		CurrentDirectory: directory,
-		SingleThreaded:   true,
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatalf("building the fixture program: %v", buildError)

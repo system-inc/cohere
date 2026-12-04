@@ -20,9 +20,9 @@ type projectLocation struct {
 	// Kind is which language checks the project at Root, decided by the marker that made it the root.
 	Kind projectKind
 
-	// ConfigFileName is the absolute path of the tsconfig that defines the program, and empty for a
+	// ConfigurationFileName is the absolute path of the tsconfig that defines the program, and empty for a
 	// Swift package, which has none.
-	ConfigFileName string
+	ConfigurationFileName string
 
 	// LintConfigFileName is the absolute path of the lint config.
 	LintConfigFileName string

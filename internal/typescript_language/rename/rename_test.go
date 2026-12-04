@@ -39,9 +39,9 @@ func buildFixture(test *testing.T) (*program.Graph, string) {
 	test.Helper()
 	root := fixturePath(test, "symbols")
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   root + "/tsconfig.json",
-		CurrentDirectory: root,
-		SingleThreaded:   true,
+		ConfigurationFileName: root + "/tsconfig.json",
+		CurrentDirectory:      root,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatalf("building the fixture program: %v", buildError)
@@ -392,9 +392,9 @@ func TestApplyProducesATreeThatStillTypechecks(test *testing.T) {
 	copyTree(test, source, working)
 
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   working + "/tsconfig.json",
-		CurrentDirectory: working,
-		SingleThreaded:   true,
+		ConfigurationFileName: working + "/tsconfig.json",
+		CurrentDirectory:      working,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatalf("building the copied fixture: %v", buildError)
@@ -428,9 +428,9 @@ func TestApplyProducesATreeThatStillTypechecks(test *testing.T) {
 	}
 
 	rebuilt, buildError := program.Build(program.Options{
-		ConfigFileName:   working + "/tsconfig.json",
-		CurrentDirectory: working,
-		SingleThreaded:   true,
+		ConfigurationFileName: working + "/tsconfig.json",
+		CurrentDirectory:      working,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatalf("rebuilding after the rename: %v", buildError)

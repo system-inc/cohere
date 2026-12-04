@@ -110,14 +110,14 @@ func decodeNoHtmlLinkForPagesOptions(raw []byte, base rule.OptionsBase) (NoHtmlL
 	for _, directory := range written {
 		switch {
 		case directory == "" || filepath.IsAbs(directory):
-		case base.ConfigDirectory == "":
+		case base.ConfigurationDirectory == "":
 			return NoHtmlLinkForPagesOptions{}, fmt.Errorf(
 				"the pages directory %q is relative and the config's directory is not known, "+
 					"so there is nothing to resolve it against",
 				directory,
 			)
 		default:
-			directory = filepath.Join(base.ConfigDirectory, directory)
+			directory = filepath.Join(base.ConfigurationDirectory, directory)
 		}
 		anchored = append(anchored, directory)
 	}

@@ -54,7 +54,9 @@ func TestCheckerSurvivesTheParallelWalk(test *testing.T) {
 	}
 
 	directory := writeProject(test, files)
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
