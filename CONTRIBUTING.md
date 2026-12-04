@@ -143,12 +143,12 @@ or its test is gone.
 
 Every landing measures itself, and nothing lands unmeasured (`performance.go`, #6wnsnq2). Before any test, the
 integrate job runs the measurement's script on Shackler, which under `~/scratch/system_cohere_tools/performance` lays
-the root at the merge and deeafbf4 once, checks the pinned Go toolchain, and builds cohere as a release's Go
+the root at the merge and, once, the reference, the tag `performance/2026-12-04` peeled to its commit, checks the pinned Go toolchain, and builds cohere as a release's Go
 build, `CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w'`, on a Go cache she keeps. Over an empty system store for
 that binary it runs cohere-go with a clean environment under `/usr/bin/time -l`: the cold row at the root, 2 fills
-and 3 rounds, deeafbf4's, 2 and 2, a warm run after one that fills the project store, and one `--timeline` run. What
+and 3 rounds, the reference's, 2 and 2, a warm run after one that fills the project store, and one `--timeline` run. What
 it measured is a JSON record: each time a `median` with its `minimum` and `maximum` in milliseconds, every key spelled
-whole and the measurement under `checks` (schema 3), what each row `checked` by cohere-go's own records (its lint
+whole and the measurement under `checks` and the reference's tag and commit (schema 4), what each row `checked` by cohere-go's own records (its lint
 record's files walked and its findings, which every round of the row must agree on, or the landing refuses), her cpu,
 cores and load before and after, that she was held quiet, the build, the timeline's wall areas, the commit measured
 and its `parent`, and a note against the baseline, main's last landed record, whose commit it names as `against`. A
@@ -512,7 +512,7 @@ it names (two `--no-cache` runs and one cold run each), merges cohere-go's profi
 `command/cohere/default.pgo` and prints the digest, and the profile lands in a commit of its own that quotes what it
 printed. Rerun it to regenerate the profile. It never trains on a tree the benchmarks time, since that would write a
 fitted gain into the record: not cohere's root, which the bar row and bench/ measure, and not the reference tag
-`performance/2026-12-03`, which every landing's performance record times. A third held-out tree that nothing times
+`performance/2026-12-04`, which every landing's performance record times. A third held-out tree that nothing times
 may join the two. A checkout without the file builds with `-pgo=off` and its summary says so, and `cohere --version`
 names the profile by its sha256 prefix, or says `none`.
 

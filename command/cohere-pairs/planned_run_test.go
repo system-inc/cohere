@@ -32,7 +32,7 @@ func TestScheduleAlternatesWhichSideRunsFirst(test *testing.T) {
 // The corpora run smallest first, the order every pair has been posted in.
 func TestCorpusOrderIsRootReferenceLoomAdamic(test *testing.T) {
 	test.Parallel()
-	if want := []string{"root", "performance/2026-12-03", "loom", "adamic"}; !slices.Equal(corpusOrder, want) {
+	if want := []string{"root", "performance/2026-12-04", "loom", "adamic"}; !slices.Equal(corpusOrder, want) {
 		test.Errorf("the corpora run in the order %q, want %q", corpusOrder, want)
 	}
 }

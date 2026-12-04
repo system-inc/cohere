@@ -561,7 +561,7 @@ func TestAnIntegrateJobPrintsItsRecordAgainstItsBaseline(test *testing.T) {
 	}{
 		{name: "a baseline", setting: baselineSetting(test, baseline), against: performancePreviousCommit,
 			note: "against 11111111: cold root wall level (9800 ms, was 9850), user level (39200 ms, was 39000); " +
-				"cold performance/2026-12-03 wall level (4100 ms, was 4100)"},
+				"cold performance/2026-12-04 wall level (4100 ms, was 4100)"},
 		{name: "no baseline", note: noBaselineNote},
 		{name: "a baseline that isn't base64", setting: performanceBaselineVariable + "=not base64 at all",
 			note: "the baseline record didn't read (not base64: illegal base64 data at input byte 3), so nothing is " +
@@ -574,7 +574,7 @@ func TestAnIntegrateJobPrintsItsRecordAgainstItsBaseline(test *testing.T) {
 			note: "the baseline record didn't read (it names no commit), so nothing is compared"},
 		{name: "another schema", setting: baselineSetting(test, schemaTwo),
 			note: "the baseline record didn't read (it is schema 2, not 4, which times its reference row at the tag " +
-				"performance/2026-12-03), so nothing is compared"},
+				"performance/2026-12-04), so nothing is compared"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()

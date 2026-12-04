@@ -26,13 +26,13 @@ func TestTheMeasureVerbResolvesTheReferenceTag(test *testing.T) {
 		said string
 	}{
 		{name: "a tag that peels to another commit", tag: gitAnswer{output: performanceOtherCommit},
-			said: "the tag performance/2026-12-03 in this worktree's repository at WORKTREE peels to " +
+			said: "the tag performance/2026-12-04 in this worktree's repository at WORKTREE peels to " +
 				performanceOtherCommit + ", where it peels to " + performanceReference + ", so nothing is timed " +
 				"against another tree"},
 		{name: "no tag", tag: gitAnswer{exit: 1},
-			said: "no store holds the tag performance/2026-12-03, which every measurement also times: this " +
+			said: "no store holds the tag performance/2026-12-04, which every measurement also times: this " +
 				"worktree's repository at WORKTREE, which exists and doesn't hold it; `git fetch origin tag " +
-				"performance/2026-12-03` brings it"},
+				"performance/2026-12-04` brings it"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -69,13 +69,13 @@ func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
 		{name: "a tag that peels to another commit", lay: func(fixture *integrateJobFixture) string {
 			candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
 			fixture.tagReference(fixture.historyRepository(), candidate)
-			return "the tag performance/2026-12-03 in the job's history at " + fixture.historyRepository() +
+			return "the tag performance/2026-12-04 in the job's history at " + fixture.historyRepository() +
 				" peels to " + candidate + ", where it peels to " + fixture.reference + ", so nothing is timed " +
 				"against another tree"
 		}},
 		{name: "no store holds the tag", lay: func(fixture *integrateJobFixture) string {
 			fixture.git(fixture.historyRepository(), "update-ref", "-d", "refs/tags/"+performanceReferenceTag)
-			return "no store holds the tag performance/2026-12-03, which every measurement also times: the job's " +
+			return "no store holds the tag performance/2026-12-04, which every measurement also times: the job's " +
 				"history at " + fixture.historyRepository() + ", which exists and doesn't hold it; Loom's runner " +
 				"owes laying it there (#kc2fw7y), which is the road's to fix and never a red of this merge"
 		}},
@@ -84,7 +84,7 @@ func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
 			fixture.environment = slices.DeleteFunc(slices.Clone(fixture.environment), func(variable string) bool {
 				return strings.HasPrefix(variable, performanceReferenceVariable+"=")
 			})
-			return "no store holds the tag performance/2026-12-03, which every measurement also times: the job's " +
+			return "no store holds the tag performance/2026-12-04, which every measurement also times: the job's " +
 				"history at " + fixture.historyRepository() + ", which exists and doesn't hold it; Loom's runner " +
 				"owes laying it there (#kc2fw7y), which is the road's to fix and never a red of this merge"
 		}},
@@ -93,7 +93,7 @@ func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
 			house := filepath.Join(fixture.house, "cohere.git")
 			fixture.git(fixture.repository, "init", "-q", "--bare", house)
 			fixture.tagReference(house, fixture.reference)
-			return "no store holds the tag performance/2026-12-03, which every measurement also times: the job's " +
+			return "no store holds the tag performance/2026-12-04, which every measurement also times: the job's " +
 				"history at " + fixture.historyRepository() + ", which exists and doesn't hold it; Loom's runner " +
 				"owes laying it there (#kc2fw7y), which is the road's to fix and never a red of this merge"
 		}},
