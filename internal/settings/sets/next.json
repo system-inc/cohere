@@ -39,17 +39,17 @@
         {
             "pattern": "**/.next/**",
             "reason": "Next's build output and the types it generates.",
-            "kind": "generated"
+            "kind": "Generated"
         },
         {
             "pattern": "**/.open-next/**",
             "reason": "OpenNext's build output, Next's adapted for Cloudflare.",
-            "kind": "generated"
+            "kind": "Generated"
         },
         {
             "pattern": "**/.worker-next/**",
             "reason": "The worker build's output.",
-            "kind": "generated"
+            "kind": "Generated"
         }
     ]
 }

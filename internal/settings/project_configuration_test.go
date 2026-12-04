@@ -9,10 +9,11 @@ import (
 )
 
 // projectConfigurationPath is a project's config composed the way a Structure app's is: the sets cohere
-// carries that such an app extends, with an overlay of its own rules, ignores and an override on top. It
-// is committed under testdata, so every machine reads the same bytes, and the sets it extends are the
-// ones cohere embeds, so a change to a set shows up here rather than at the next full run. The registry's
-// wiring test reads it too (internal/typescript_language/registry).
+// carries that such an app extends, with its own ignores and an override on top, which is all a Structure
+// app's file holds, since cohere:system-inc/structure carries what such apps share. It is committed under
+// testdata, so every machine reads the same bytes, and the sets it extends are the ones cohere embeds, so a
+// change to a set shows up here rather than at the next full run. The registry's wiring test reads it too
+// (internal/typescript_language/registry).
 func projectConfigurationPath() string {
 	return filepath.Join("testdata", "project", "Cohere.jsonc")
 }

@@ -15,7 +15,7 @@ func TestAnIgnoreEntryReadsAsAGlobOrAnObject(test *testing.T) {
 	test.Parallel()
 	directory := writeConfigs(test, map[string]string{
 		"Cohere.jsonc": `{"ignorePatterns": ["dist/**", {"pattern": "data/**", "reason": "  exports, kept as ` +
-			`given  ", "kind": "input", "check": "types"}, {"pattern": "vendor/**", "kind": "thirdParty"}]}`,
+			`given  ", "kind": "Input", "check": "Types"}, {"pattern": "vendor/**", "kind": "ThirdParty"}]}`,
 	})
 	settings := filepath.Join(directory, "Cohere.jsonc")
 	loaded := loadOrFail(test, settings)
@@ -60,7 +60,7 @@ func TestAMalformedIgnoreEntryIsRefused(test *testing.T) {
 		},
 		"an unknown kind": {
 			entry: `{"pattern": "dist/**", "reason": "build output", "kind": "vendored"}`,
-			want:  `names the kind "vendored": a kind is one of "input", "generated", "thirdParty"`,
+			want:  `names the kind "vendored": a kind is one of "Input", "Generated", "ThirdParty"`,
 		},
 		"no pattern": {
 			entry: `{"reason": "build output"}`,
@@ -100,13 +100,55 @@ func TestAMalformedIgnoreEntryIsRefused(test *testing.T) {
 	}
 }
 
+// Cohere's own values in its settings are PascalCase, as its keys are camelCase. A lower-case kind or check is
+// refused by name, the message giving the spelling that replaced it, so the fix is in the refusal.
+func TestALowerCaseKindOrCheckIsRefusedWithItsNewSpelling(test *testing.T) {
+	test.Parallel()
+	cases := map[string]string{
+		`"kind": "input"`:      `the "ignorePatterns" entry for "data/**": "kind": "input" is now "Input"`,
+		`"kind": "generated"`:  `the "ignorePatterns" entry for "data/**": "kind": "generated" is now "Generated"`,
+		`"kind": "thirdParty"`: `the "ignorePatterns" entry for "data/**": "kind": "thirdParty" is now "ThirdParty"`,
+		`"check": "types"`:     `the "ignorePatterns" entry for "data/**": "check": "types" is now "Types"`,
+	}
+	for written, want := range cases {
+		test.Run(written, func(test *testing.T) {
+			test.Parallel()
+			directory := writeConfigs(test, map[string]string{
+				"Cohere.jsonc": `{"ignorePatterns": [{"pattern": "data/**", "reason": "Exports.", ` + written + `}]}`,
+			})
+			settings := filepath.Join(directory, "Cohere.jsonc")
+			refusedWith(test, settings, want)
+			if _, ignorePatternsOfError := IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
+				!strings.Contains(ignorePatternsOfError.Error(), want) {
+				test.Errorf("IgnorePatternsOf did not refuse it saying %q: %v", want, ignorePatternsOfError)
+			}
+		})
+	}
+
+	for _, kind := range IgnoreKinds {
+		test.Run(string(kind)+" loads", func(test *testing.T) {
+			test.Parallel()
+			directory := writeConfigs(test, map[string]string{
+				"Cohere.jsonc": `{"ignorePatterns": [{"pattern": "data/**", "reason": "Exports.", "kind": "` +
+					string(kind) + `", "check": "Types"}]}`,
+			})
+			loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
+			if len(loaded.IgnoreEntries) != 1 || loaded.IgnoreEntries[0].Kind != kind ||
+				loaded.IgnoreEntries[0].Check != IgnoreCheckTypes {
+				test.Errorf("the entry loaded as %+v, want kind %q and check %q", loaded.IgnoreEntries, kind,
+					IgnoreCheckTypes)
+			}
+		})
+	}
+}
+
 // A set cohere carries is ours wherever it is read, so an ignore written in one says why, as an off does there.
 // Not parallel: it swaps the package's setFiles for stand-in sets through withSetFiles, which every test that
 // reads a set would see.
 func TestASetsIgnoreGivesAReason(test *testing.T) {
 	withSetFiles(test, map[string]string{
 		"bare":     `{"ignorePatterns": ["dist/**"]}`,
-		"reasoned": `{"ignorePatterns": [{"pattern": "dist/**", "reason": "Build output.", "kind": "generated"}]}`,
+		"reasoned": `{"ignorePatterns": [{"pattern": "dist/**", "reason": "Build output.", "kind": "Generated"}]}`,
 	})
 	want := `lint config cohere:bare ignores "dist/**" and gives no reason: an ignore that says nothing reads as ` +
 		`an allowance`
@@ -133,7 +175,7 @@ func TestInOurTiersAnIgnoreGivesAReason(test *testing.T) {
 	want := `ignores "dist/**" and gives no reason: an ignore that says nothing reads as an allowance`
 	for name, entry := range map[string]string{
 		"a glob alone":             `"dist/**"`,
-		"an object with no reason": `{"pattern": "dist/**", "kind": "generated"}`,
+		"an object with no reason": `{"pattern": "dist/**", "kind": "Generated"}`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -151,7 +193,7 @@ func TestInOurTiersAnIgnoreGivesAReason(test *testing.T) {
 
 	directory := writeConfigs(test, map[string]string{
 		"Cohere.jsonc": `{"extends": "cohere:system-inc/base", "ignorePatterns": [{"pattern": "dist/**", ` +
-			`"reason": "Build output, written from sources that are checked.", "kind": "generated"}]}`,
+			`"reason": "Build output, written from sources that are checked.", "kind": "Generated"}]}`,
 	})
 	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
 	own := loaded.IgnoreEntries[len(loaded.IgnoreEntries)-1]

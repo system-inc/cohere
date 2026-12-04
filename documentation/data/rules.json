@@ -8302,6 +8302,12 @@
                 "required": true
             },
             "messageIds": ["forbiddenProjectImport"],
+            "sets": [
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                }
+            ],
             "swift": {
                 "verdict": "Compiler"
             }
@@ -10006,6 +10012,12 @@
             "category": "correctness",
             "typeAware": true,
             "messageIds": ["writeOnlyCollection"],
+            "sets": [
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                }
+            ],
             "swift": {
                 "verdict": "Ported",
                 "swiftRule": "cohere-swift/correctness-no-write-only-collection"

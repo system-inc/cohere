@@ -97,8 +97,9 @@ func HouseSources(path string) ([]string, error) {
 	return append(sources, TailwindSetName, NextSetName, ReactSetName, TypeScriptSetName), nil
 }
 
-// OwnSettingsOf returns the `settings` the project's own file at path writes, which zero config's
-// detection reads before LoadHouse runs, or nil when there is no file or it writes none.
+// OwnSettingsOf returns the `settings` the project's own file at path and the files it extends write,
+// merged as Load merges them (settingsOf), which zero config's detection reads before LoadHouse runs, or nil
+// when there is no file or its chain writes none.
 func OwnSettingsOf(path string) (map[string]json.RawMessage, error) {
 	if _, statError := os.Stat(path); statError != nil {
 		return nil, nil
@@ -107,7 +108,7 @@ func OwnSettingsOf(path string) (map[string]json.RawMessage, error) {
 	if readConfigurationLayersError != nil {
 		return nil, readConfigurationLayersError
 	}
-	return layers[len(layers)-1].raw.Settings, nil
+	return settingsOf(layers, ancestorsByLayer(layers))
 }
 
 // LoadHouse loads the zero-config configuration for the project whose settings would live at path,

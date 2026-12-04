@@ -10,7 +10,7 @@ import (
 )
 
 // projectConfigurationPath is the settings package's project fixture: the sets cohere carries that a
-// Structure app extends, with the app's own rules and an override on top. The sets decide whether a
+// Structure app extends, with the app's own ignores and an override on top. The sets decide whether a
 // registered rule ever runs, and this reads them through the chain a real project extends. It is read from
 // that package's testdata rather than copied here, so the two tests that read it can't drift apart.
 func projectConfigurationPath() string {

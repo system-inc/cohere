@@ -1,6 +1,25 @@
 {
     "extends": "cohere:typescript",
     "plugins": ["@typescript-eslint"],
+    "settings": {
+        "better-tailwindcss": {
+            "entryPoint": "./app/_theme/styles/theme.css",
+            "attributes": [
+                "class",
+                "className",
+                ["class", [{ "match": "strings" }]],
+                ["className", [{ "match": "strings" }]]
+            ],
+            "callees": [
+                ["mergeClassNames", [{ "match": "strings" }]],
+                ["createVariantClassNames", [{ "match": "strings" }]]
+            ],
+            "variables": [
+                [".*[Cc]lassName$", [{ "match": "strings" }]],
+                [".*[Cc]lassNames$", [{ "match": "strings" }]]
+            ]
+        }
+    },
     "departures": {
         "@typescript-eslint/ban-ts-comment": "Allows @ts-expect-error with a description, and @ts-check, as before the cohere:adamic split, which bans all four directives: www-phi-health has 3 at cohere 5f65dd9d, so this holds until its fix wave reads 0 in every consumer (#cwycf2h).",
         "@typescript-eslint/unbound-method": "Measured, not a gap: 79 findings across the repos, none a defect. 52 are expect(mock.method) in tests, where the method is passed to the assertion, never called unbound (#smnjh4c). cohere:adamic turns it on for outsiders.",
@@ -39,6 +58,14 @@
         "adamic/nominal-class": "off",
         "adamic/single-spread": "off",
         "nexus/boundary-no-nexus-outside-import": "error",
+        "nexus/boundary-no-project-import": [
+            "error",
+            {
+                "libraryDirectory": "/libraries/structure/",
+                "allowed": ["@project/Project", "@project/package.json", "@project/app/_theme/styles/theme.css"]
+            }
+        ],
+        "nexus/correctness-no-write-only-collection": "error",
         "nexus/import-no-forbidden-source": "error",
         "no-restricted-properties": [
             "error",
@@ -218,47 +245,47 @@
         {
             "pattern": "code-quality/fixtures/**",
             "reason": "Fixtures for a project's own lint rules, written to break the rules they test.",
-            "kind": "input"
+            "kind": "Input"
         },
         {
             "pattern": "node_modules/**",
             "reason": "Installed packages: somebody else's code, checked by its own authors.",
-            "kind": "thirdParty"
+            "kind": "ThirdParty"
         },
         {
             "pattern": "public/**",
             "reason": "Static files Next serves as they are, kept as they were given.",
-            "kind": "input"
+            "kind": "Input"
         },
         {
             "pattern": "**/.wrangler/**",
             "reason": "Wrangler's local state and build output.",
-            "kind": "generated"
+            "kind": "Generated"
         },
         {
             "pattern": "**/build/**",
             "reason": "Build output, written by the build from sources that are checked.",
-            "kind": "generated"
+            "kind": "Generated"
         },
         {
             "pattern": "**/dist/**",
             "reason": "Build output, written by the build from sources that are checked.",
-            "kind": "generated"
+            "kind": "Generated"
         },
         {
             "pattern": "**/*.code.js",
             "reason": "A shared worker's script, bundled by a build script from its TypeScript source, which is checked.",
-            "kind": "generated"
+            "kind": "Generated"
         },
         {
             "pattern": ".vscode/**",
             "reason": "Editor settings, written by each developer's editor.",
-            "kind": "generated"
+            "kind": "Generated"
         },
         {
             "pattern": ".claude/worktrees/**",
             "reason": "Claude Code's agent worktrees, each a checkout of this repository that its own run checks.",
-            "kind": "generated"
+            "kind": "Generated"
         }
     ],
     "overrides": [

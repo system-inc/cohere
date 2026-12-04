@@ -386,7 +386,7 @@ func classifyFirstPartyImport(source string, isTypeOnly bool, localNames []strin
 	// matches the hook fallback. The provider arm is unreachable outright: the provider guard above
 	// returns before anything reaches here, so `anyProviderName` is false by the time it is asked.
 	// The Components arm matches the final return, and the one input the two could differ on is
-	// `@project/ProjectSettings`, which the branch would call Components while the fallthrough calls
+	// `@project/Project`, which the branch would call Components while the fallthrough calls
 	// Project. That input cannot arrive: it holds no `/app/` segment and does not end in `/app`, so
 	// `isApp` is false for it and the branch declines. Enumerated over every reachable combination
 	// and the two spellings disagreed on nothing.
@@ -400,7 +400,7 @@ func classifyFirstPartyImport(source string, isTypeOnly bool, localNames []strin
 		return "Components"
 	}
 
-	if source == "@project/ProjectSettings" {
+	if source == "@project/Project" {
 		return "Project"
 	}
 

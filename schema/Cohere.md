@@ -129,17 +129,17 @@ Which of cohere-go's rules run, and how strictly, read from the file beside go.w
 
 ### `ignorePatterns`
 
-Paths cohere never checks and the formatter never offers, one list for both, as globs relative to the directory of the settings file cohere reads first: * within a path segment, ** across any number of segments, ? one character, {a,b} alternation. A file's patterns follow those of the file it extends. An entry is a glob, or an object naming the glob and why: in a chain extending a cohere:system-inc set, and in every set cohere carries, each entry gives a reason, as an off does. --verbose lists every entry with its reason, kind, file and how many paths it matched, and --json carries the same. An entry a settings file writes that matches nothing fails the run, as an unused disable directive does, so delete it, unless its kind is generated: build output may not exist yet.
+Paths cohere never checks and the formatter never offers, one list for both, as globs relative to the directory of the settings file cohere reads first: * within a path segment, ** across any number of segments, ? one character, {a,b} alternation. A file's patterns follow those of the file it extends. An entry is a glob, or an object naming the glob and why: in a chain extending a cohere:system-inc set, and in every set cohere carries, each entry gives a reason, as an off does. --verbose lists every entry with its reason, kind, file and how many paths it matched, and --json carries the same. An entry a settings file writes that matches nothing fails the run, as an unused disable directive does, so delete it, unless its kind is Generated: build output may not exist yet.
 
 An entry written as an object takes:
 
 - `pattern`: The paths the entry ignores, as a glob.
 - `reason`: Why these paths are never checked, in a sentence. Required in our tiers and in cohere's sets.
-- `kind`: What the paths are: input, data a program reads as it was given; generated, written by a tool; thirdParty, somebody else's code.
-- `check`: A check that still reads the ignored paths: types, the type check, whose errors in them are still reported while they are never linted or formatted. Without it an ignored path is never checked at all, and where both kinds of entry match a path, the one naming types keeps it.
+- `kind`: What the paths are: Input, data a program reads as it was given; Generated, written by a tool; ThirdParty, somebody else's code.
+- `check`: A check that still reads the ignored paths: Types, the type check, whose errors in them are still reported while they are never linted or formatted. Without it an ignored path is never checked at all, and where both kinds of entry match a path, the one naming Types keeps it.
 
 ```json
-{ "ignorePatterns": ["dist/**", { "pattern": "data/**", "reason": "Exports, kept as given.", "kind": "input" }] }
+{ "ignorePatterns": ["dist/**", { "pattern": "data/**", "reason": "Exports, kept as given.", "kind": "Input" }] }
 ```
 
 ### `jsPlugins`
@@ -202,7 +202,7 @@ Each rule's severity, or [severity, ...options] for a rule that takes options. I
 
 ### `settings`
 
-Per-plugin settings, read for better-tailwindcss: its rules read settings["better-tailwindcss"] (or "eslint-plugin-better-tailwindcss") between their defaults and their own options, as upstream does, so entryPoint, attributes, callees and variables written here reach every Tailwind rule. A key no rule reads, or a namespace for another plugin, is refused by name. Allowed only in the file cohere reads first, never in a file another extends.
+Per-plugin settings, read for better-tailwindcss: its rules read settings["better-tailwindcss"] (or "eslint-plugin-better-tailwindcss") between their defaults and their own options, as upstream does, so entryPoint, attributes, callees and variables written here reach every Tailwind rule. A key no rule reads, or a namespace for another plugin, is refused by name. A file another extends may carry them too, a set included, and a file's block for a namespace replaces the inherited one whole.
 
 ```json
 { "settings": { "better-tailwindcss": { "entryPoint": "./app/theme.css", "callees": ["cn", "clsx"] } } }

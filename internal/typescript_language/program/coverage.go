@@ -117,7 +117,7 @@ type Coverage struct {
 	// never having looked.
 	FilesIgnored int
 
-	// FilesTypesOnly is how many of FilesIgnored an entry naming `"check": "types"` matched: never linted, and
+	// FilesTypesOnly is how many of FilesIgnored an entry naming `"check": "Types"` matched: never linted, and
 	// still type-checked, so a reader can tell them from the files never checked at all (#cxeq6jw).
 	FilesTypesOnly int
 

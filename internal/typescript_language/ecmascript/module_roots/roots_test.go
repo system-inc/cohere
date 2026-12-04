@@ -25,8 +25,9 @@ func TestSetSparesFrameworkFiles(test *testing.T) {
 		{"open next config", "/repo/open-next.config.ts", ReasonBuildConfiguration},
 		{"instrumentation", "/repo/instrumentation.ts", ReasonBuildConfiguration},
 		{"middleware", "/repo/middleware.ts", ReasonBuildConfiguration},
-		{"project settings", "/repo/ProjectSettings.tsx", ReasonBuildConfiguration},
-		{"tailwind configuration", "/repo/TailwindConfiguration.ts", ReasonBuildConfiguration},
+		{"project", "/repo/Project.tsx", ReasonBuildConfiguration},
+		{"tailwind", "/repo/Tailwind.ts", ReasonBuildConfiguration},
+		{"lint configuration loaded by eslint", "/repo/LintConfiguration.ts", ReasonBuildConfiguration},
 		{"declaration file", "/repo/next-env.d.ts", ReasonDeclaration},
 		{"global declarations", "/repo/libraries/structure/GlobalDeclarations.d.ts", ReasonDeclaration},
 		{"test file", "/repo/modules/Thing.test.ts", ReasonTest},
@@ -67,6 +68,13 @@ func TestSetDoesNotSpareOrdinaryFiles(test *testing.T) {
 		"/repo/modules/errors/error.ts",
 		// A near-miss on the marker word, which must not be read as a convention.
 		"/repo/modules/apple/Pages.ts",
+		// No Structure project keeps these names at its root, so sparing one would only hide a stale
+		// file nobody deleted.
+		"/repo/ProjectSettings.tsx",
+		"/repo/TailwindConfiguration.ts",
+		// Structure's own theme module keeps the old name, and the root Tailwind.ts imports it, so it
+		// is judged by its importers like any other module.
+		"/repo/libraries/structure/source/theme/TailwindConfiguration.ts",
 	} {
 		test.Run(path, func(test *testing.T) {
 			test.Parallel()
