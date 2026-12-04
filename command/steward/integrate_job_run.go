@@ -135,6 +135,8 @@ var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // integrateJobOptions are what verify is told: the merge Loom made, the task it finishes, and what it integrates
 // when its commits don't say it in one subject; or, with Fill, that it judges the commit it runs at, filling; or, with
+// Proof, the merge it proves, GitHub's test merge of a pull request waiting in the queue, judged as an integration
+// judges one and landing nothing (#chcdkq3); or, with
 // PreflightOnly, that it makes the merge of PullRequestHead onto Onto, or when Onto is empty onto the newest fetched of
 // origin/main and the queue's merge groups (preflightOnlyOntoRefs), its message a merge group's for the pull request
 // numbered PullRequest carrying Title, and runs the preflight alone.
@@ -143,6 +145,7 @@ type integrateJobOptions struct {
 	Task            string
 	Message         string
 	Fill            bool
+	Proof           string
 	PreflightOnly   bool
 	PullRequestHead string
 	Title           string
@@ -153,7 +156,8 @@ type integrateJobOptions struct {
 // integrateJobValues are the options verify takes a value for, and preflightOnlyValues the ones only
 // --preflight-only takes.
 var (
-	integrateJobValues  = []string{"merge", "task", "message", "pull-request-head", "title", "onto", "pull-request"}
+	integrateJobValues = []string{"merge", "proof", "task", "message", "pull-request-head", "title", "onto",
+		"pull-request"}
 	preflightOnlyValues = []string{"pull-request-head", "title", "onto", "pull-request"}
 )
 
@@ -177,7 +181,7 @@ func parseIntegrateJobOptions(arguments []string) (integrateJobOptions, error) {
 		name, value, joined := strings.Cut(strings.TrimPrefix(arguments[index], "--"), "=")
 		if !strings.HasPrefix(arguments[index], "--") || !slices.Contains(integrateJobValues, name) {
 			return integrateJobOptions{}, fmt.Errorf(
-				"verify takes --merge <sha>, --task <id>, --message <what it integrates>, --fill, and "+
+				"verify takes --merge <sha>, --task <id>, --message <what it integrates>, --fill, --proof <sha>, and "+
 					"--preflight-only with --pull-request-head <sha>, --title <the pull request's title>, "+
 					"--onto <sha> and --pull-request <number>, and %q is none of them",
 				arguments[index],
@@ -194,6 +198,8 @@ func parseIntegrateJobOptions(arguments []string) (integrateJobOptions, error) {
 		switch name {
 		case "merge":
 			options.Merge = strings.TrimSpace(value)
+		case "proof":
+			options.Proof = strings.TrimSpace(value)
 		case "task":
 			options.Task = strings.TrimPrefix(strings.TrimSpace(value), "#")
 		case "message":
@@ -209,7 +215,7 @@ func parseIntegrateJobOptions(arguments []string) (integrateJobOptions, error) {
 		}
 	}
 	if options.PreflightOnly {
-		for _, name := range []string{"merge", "message"} {
+		for _, name := range []string{"merge", "message", "proof"} {
 			if named[name] {
 				return integrateJobOptions{}, fmt.Errorf("verify --preflight-only makes the merge itself and "+
 					"reads what landed from --title, so it takes no --%s", name)
@@ -234,7 +240,7 @@ func parseIntegrateJobOptions(arguments []string) (integrateJobOptions, error) {
 		}
 	}
 	if options.Fill {
-		for _, name := range []string{"merge", "message"} {
+		for _, name := range []string{"merge", "message", "proof"} {
 			if named[name] {
 				return integrateJobOptions{}, fmt.Errorf("verify --fill judges the commit it runs at and lands "+
 					"nothing, so it takes no --%s", name)
@@ -242,6 +248,18 @@ func parseIntegrateJobOptions(arguments []string) (integrateJobOptions, error) {
 		}
 		if options.Task == "" {
 			return integrateJobOptions{}, errors.New("verify --fill needs --task <id>")
+		}
+		return options, nil
+	}
+	if named["proof"] {
+		for _, name := range []string{"merge", "message"} {
+			if named[name] {
+				return integrateJobOptions{}, fmt.Errorf("verify --proof judges the merge it is handed and lands "+
+					"nothing, so it takes no --%s", name)
+			}
+		}
+		if !fullCommit.MatchString(options.Proof) || options.Task == "" {
+			return integrateJobOptions{}, errors.New("verify --proof needs the test merge's whole sha and --task <id>")
 		}
 		return options, nil
 	}
@@ -447,6 +465,9 @@ func integrateJob(arguments []string) int {
 	if options.Fill {
 		job.merge = job.running
 	}
+	if options.Proof != "" {
+		job.merge = options.Proof
+	}
 	home, homeError := os.UserHomeDir()
 	if homeError != nil {
 		fmt.Fprintf(streams.Errors, "steward: finding the integrate job's home for its scratch: %v\n", homeError)
@@ -498,12 +519,8 @@ func integrateJob(arguments []string) int {
 	job.sayReport(code)
 	job.sayDisk("after")
 	if code != 0 {
-		fmt.Fprintf(
-			streams.Errors,
-			"steward: verify refused after %s, so nothing %s\n",
-			integrateJobSeconds(time.Since(job.started)),
-			map[bool]string{false: "integrates", true: "fills"}[options.Fill],
-		)
+		fmt.Fprintf(streams.Errors, "steward: verify refused after %s, so nothing %s\n",
+			integrateJobSeconds(time.Since(job.started)), job.doing())
 		return code
 	}
 	return 0
@@ -634,6 +651,9 @@ func (job *integrateJobRun) integrate() int {
 	if job.options.Fill {
 		steps[0].work = job.fillPreflight
 	}
+	if job.options.Proof != "" {
+		steps[0].work = job.proofPreflight
+	}
 	for _, step := range steps {
 		if code := job.step(step.name, step.work); code != 0 {
 			return code
@@ -642,12 +662,18 @@ func (job *integrateJobRun) integrate() int {
 	if job.options.Fill {
 		job.say("measure skipped: a fill measures nothing")
 	}
+	if job.options.Proof != "" {
+		job.say("measure skipped: a proof measures nothing")
+	}
 	// The tests and the checks run through one pool token, each taking its share as the pool is when it starts. The
 	// checks that read nothing the tests leave run before them, so a refusal there ends the job in seconds rather than
 	// after the tests' minutes (#1j7qd09): J-424p486 spent 778 s in its tests, then refused in its checks in 17 s on
 	// one long line the self-check found. The rest run after the tests (checks).
-	code := withSteppedToken(map[bool]string{false: "integrate job of ", true: "fill job at "}[job.options.Fill]+
-		shortCommit(job.merge), func(share func(string) []string) int {
+	what := map[bool]string{false: "integrate job of ", true: "fill job at "}[job.options.Fill]
+	if job.options.Proof != "" {
+		what = "proof job of "
+	}
+	code := withSteppedToken(what+shortCommit(job.merge), func(share func(string) []string) int {
 		if code := job.step("checks", func() (string, int) { return job.checks(share, true) }); code != 0 {
 			return code
 		}
@@ -670,6 +696,13 @@ func (job *integrateJobRun) integrate() int {
 		job.keepPassedSkips()
 		streams.Show(job.errorStream)
 		fmt.Fprintf(streams.Output, "filled %s\n", job.mergeTree)
+		return 0
+	}
+	// A proof keeps nothing of its own, no passed skip and no whole tree reader's pass, since what it proved hasn't
+	// landed: Loom keeps a candidate's writes only once it lands (#mqnd074), and its verdict is its exit and this line.
+	if job.options.Proof != "" {
+		streams.Show(job.errorStream)
+		fmt.Fprintf(streams.Output, "proved %s\n", job.mergeTree)
 		return 0
 	}
 	// Measured last, once every test and check has passed, so a red pays nothing for a number it never needs; a refused
