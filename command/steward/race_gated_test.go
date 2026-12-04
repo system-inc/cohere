@@ -561,19 +561,66 @@ func bodyConcurrentTests(directory string) ([]string, error) {
 	return testsReaching(directory, startsGoroutines)
 }
 
+// skippingTestsRead holds each directory's skippingTests, read once a process: the guard asks it of a claimant's
+// package for every claim it reads, and its answer moves with no claim, since it reads only the package's test files
+// and skipCallNames.
+var skippingTestsRead sync.Map
+
 // skippingTests is every top-level test of directory's test files that may skip: a call skipCallNames reads as one,
 // testing's own or a need's that skips when the box lacks what it needs (needs.OptIn, cgo_testing.RequireTranslation),
 // in its own body or a function of the package's test files it calls. A claimant that may skip on a gate box may run
 // nothing there, so it never counts toward a site's claims (#q1v0ern, the Go Square's S6).
 func skippingTests(directory string) ([]string, error) {
-	names, namesError := skipCallNames()
-	if namesError != nil {
-		return nil, namesError
-	}
-	return testsReaching(directory, func(node ast.Node) bool {
-		call, isCall := node.(*ast.CallExpr)
-		return isCall && slices.Contains(names, calleeName(call))
-	})
+	reading, _ := skippingTestsRead.LoadOrStore(directory, sync.OnceValues(func() ([]string, error) {
+		names, namesError := skipCallNames()
+		if namesError != nil {
+			return nil, namesError
+		}
+		return testsReaching(directory, func(node ast.Node) bool {
+			call, isCall := node.(*ast.CallExpr)
+			return isCall && slices.Contains(names, calleeName(call))
+		})
+	}))
+	// Stored only here, and only as this function's type.
+	read, _ := reading.(func() ([]string, error))
+	return read()
+}
+
+// raceTestFilesRead holds each directory's raceTestFiles, read once a process. Every reader of a package's test files
+// here, testsReaching for each claim's skips and for the bodies that start goroutines, and testsOfDirectory, reads the
+// same files, and each read opened every file twice, once for its build constraints and once to parse it: about 120
+// files a package, again for each of the narrowed entries' 58 claims. Most of the guard's test went to those opens and
+// parses, which a loaded box stretches most: on a Mac, 1.6 s alone and 12.6 s with the package's tests 16 wide, and
+// 74.2 s on Shackler beside a whole gate (J-wtaf7fz, #stewtest). The files are the tree's own and the fixtures',
+// which no test writes, and a parsed file is only ever read.
+var raceTestFilesRead sync.Map
+
+// raceTestFiles is every test file of directory itself that the gate's -race run compiles, parsed, in the order
+// os.ReadDir lists them, read once a process (raceTestFilesRead).
+func raceTestFiles(directory string) ([]*ast.File, error) {
+	reading, _ := raceTestFilesRead.LoadOrStore(directory, sync.OnceValues(func() ([]*ast.File, error) {
+		entries, readError := os.ReadDir(directory)
+		if readError != nil {
+			return nil, readError
+		}
+		files := []*ast.File{}
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() || !strings.HasSuffix(name, "_test.go") || !raceGateCompiles(directory, name) {
+				continue
+			}
+			parsed, parseError := parser.ParseFile(token.NewFileSet(), filepath.Join(directory, name), nil,
+				parser.SkipObjectResolution)
+			if parseError != nil {
+				return nil, parseError
+			}
+			files = append(files, parsed)
+		}
+		return files, nil
+	}))
+	// Stored only here, and only as this function's type.
+	read, _ := reading.(func() ([]*ast.File, error))
+	return read()
 }
 
 // testingMethodNames is the method set of testing's *T, *B and *F, read from the package itself, so testsReaching
@@ -592,24 +639,15 @@ var testingMethodNames = sync.OnceValue(func() map[string]bool {
 // testsReaching is every top-level test of directory's test files whose body holds a node matches is true of, or
 // calls a function or method of the package's test files that does, followed to a fixed point, by its bare name.
 func testsReaching(directory string, matches func(ast.Node) bool) ([]string, error) {
-	entries, readError := os.ReadDir(directory)
-	if readError != nil {
-		return nil, readError
+	files, filesError := raceTestFiles(directory)
+	if filesError != nil {
+		return nil, filesError
 	}
 	reaches := map[string]bool{}
 	calls := map[string][]string{}
 	tests := []string{}
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, "_test.go") || !raceGateCompiles(directory, name) {
-			continue
-		}
-		parsed, parseError := parser.ParseFile(token.NewFileSet(), filepath.Join(directory, name), nil,
-			parser.SkipObjectResolution)
-		if parseError != nil {
-			return nil, parseError
-		}
-		for _, declaration := range parsed.Decls {
+	for _, file := range files {
+		for _, declaration := range file.Decls {
 			function, isFunction := declaration.(*ast.FuncDecl)
 			if !isFunction || function.Body == nil {
 				continue
@@ -660,21 +698,13 @@ func testsReaching(directory string, matches func(ast.Node) bool) ([]string, err
 // testsOfDirectory is every top-level test of directory's own test files.
 func testsOfDirectory(test *testing.T, directory string) []string {
 	test.Helper()
-	entries, readError := os.ReadDir(directory)
-	if readError != nil {
-		test.Fatal(readError)
+	files, filesError := raceTestFiles(directory)
+	if filesError != nil {
+		test.Fatal(filesError)
 	}
 	tests := []string{}
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), "_test.go") || !raceGateCompiles(directory, entry.Name()) {
-			continue
-		}
-		parsed, parseError := parser.ParseFile(token.NewFileSet(), filepath.Join(directory, entry.Name()), nil,
-			parser.SkipObjectResolution)
-		if parseError != nil {
-			test.Fatal(parseError)
-		}
-		for _, declaration := range parsed.Decls {
+	for _, file := range files {
+		for _, declaration := range file.Decls {
 			if function, isFunction := declaration.(*ast.FuncDecl); isFunction && function.Recv == nil &&
 				strings.HasPrefix(function.Name.Name, "Test") && function.Name.Name != "TestMain" {
 				tests = append(tests, function.Name.Name)
