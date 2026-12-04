@@ -116,57 +116,49 @@ func writeOverlay(test *testing.T, target string, contents string) string {
 	return overlayFile
 }
 
-// The creating-getter guard reads an overlay `GOFLAGS` names: a GetLocals call that exists only in the
-// overlay is caught, and the working tree, which has none, is not what was read.
-func TestTheCreatingGetterGuardReadsTheGoFlagsOverlay(test *testing.T) {
-	test.Parallel()
-
-	root, absolutePathError := filepath.Abs("../../..")
+// overlayFixturePath is the absolute path of name in overlayFixtureTree, as the loader names its files, so an
+// overlay entry for it replaces what the load reads.
+func overlayFixturePath(test *testing.T, name string) string {
+	test.Helper()
+	path, absolutePathError := filepath.Abs(filepath.Join("testdata", "guard_overlay", name))
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
 	}
-	path := filepath.Join(root, "internal/typescript_language/rules/typescript/no_shadow.go")
+	return path
+}
+
+// The creating-getter guard reads an overlay `GOFLAGS` names: a GetLocals call that exists only in the
+// overlay is caught, and the working tree, which has none, is not what was read. The overlay plants into
+// overlayFixtureTree, loaded as the guard loads the rule packages, so the probe pays for a load of a few files.
+func TestTheCreatingGetterGuardReadsTheGoFlagsOverlay(test *testing.T) {
+	test.Parallel()
+
+	path := overlayFixturePath(test, "locals.go")
 	original, readError := os.ReadFile(path)
 	if readError != nil {
 		test.Fatal(readError)
 	}
 	planted := strings.Replace(string(original), "range node.Locals()", "range ast.GetLocals(node)", 1)
 	if planted == string(original) {
-		test.Fatal("no-shadow no longer ranges over node.Locals(), so the plant missed; update the probe")
+		test.Fatal("the fixture no longer ranges over node.Locals(), so the plant missed; update the probe")
 	}
-	calls := creatingGetterCalls(test, guardOverlayFrom(test, "-overlay="+writeOverlay(test, path, planted)))
-	if len(calls) != 1 || !strings.Contains(calls[0], "no_shadow.go") || !strings.HasSuffix(calls[0], "GetLocals") {
+	calls := creatingGetterCalls(test, lintPackages(
+		test,
+		overlayFixtureTree,
+		guardOverlayFrom(test, "-overlay="+writeOverlay(test, path, planted)),
+	))
+	if len(calls) != 1 || !strings.Contains(calls[0], "locals.go") || !strings.HasSuffix(calls[0], "GetLocals") {
 		test.Fatalf("a GetLocals call that exists only in the GOFLAGS overlay was not caught: %v", calls)
 	}
 }
 
 // The TypeReach guard reads an overlay `GOFLAGS` names: a Shapes claim added only in the overlay, to a rule
-// the scan already finds reading imported bodies, is caught.
+// the scan finds reading imported bodies, is caught. The rule is overlayFixtureTree's, loaded as the guard
+// loads the rule packages, so the probe pays for a load of a few files.
 func TestTheTypeReachGuardReadsTheGoFlagsOverlay(test *testing.T) {
 	test.Parallel()
 
-	root, absolutePathError := filepath.Abs("../../..")
-	if absolutePathError != nil {
-		test.Fatal(absolutePathError)
-	}
-	baseline := scanTypeReach(test, nil)
-	claimed := map[string]bool{}
-	for _, name := range baseline.claims {
-		claimed[name] = true
-	}
-	// The first such rule by name, so every run plants into the same file.
-	var candidates []string
-	for name := range baseline.reason {
-		if !claimed[name] {
-			candidates = append(candidates, name)
-		}
-	}
-	if len(candidates) == 0 {
-		test.Fatal("no rule reads imported bodies without claiming Shapes, so there is nothing to plant a claim in")
-	}
-	slices.Sort(candidates)
-	target := candidates[0]
-	file := filepath.Join(root, "internal/typescript_language/rules", baseline.reason[target])
+	file := overlayFixturePath(test, "reads_imported_bodies.go")
 	original, readError := os.ReadFile(file)
 	if readError != nil {
 		test.Fatal(readError)
@@ -175,7 +167,15 @@ func TestTheTypeReachGuardReadsTheGoFlagsOverlay(test *testing.T) {
 	if plantShapesClaimError != nil {
 		test.Fatalf("%s: %v", file, plantShapesClaimError)
 	}
-	scan := scanTypeReach(test, guardOverlayFrom(test, "-overlay="+writeOverlay(test, file, string(planted))))
+	if string(planted) == string(original) {
+		test.Fatalf("%s already claims Shapes on disk, so the overlay would plant nothing; update the fixture", file)
+	}
+	scan := scanTypeReach(test, overlayFixtureTree, lintPackages(
+		test,
+		overlayFixtureTree,
+		guardOverlayFrom(test, "-overlay="+writeOverlay(test, file, string(planted))),
+	))
+	target := "guard-overlay/reads-imported-bodies"
 	caught := false
 	for _, name := range scan.claims {
 		caught = caught || (name == target && scan.mayReadImportedBodies[name])
@@ -233,8 +233,8 @@ func plantShapesClaim(source []byte) ([]byte, error) {
 	return slices.Concat(source[:first], []byte("TypeReach: "+claim+",\n"), source[first:]), nil
 }
 
-// The plant works on every rule there is, read back the way the scan reads a claim, so the probe above
-// cannot miss on whichever rule it happens to pick.
+// The plant works on every rule there is, read back the way the scan reads a claim, so it plants into any
+// rule a probe hands it, the fixture's above or one of cohere's.
 func TestAShapesClaimPlantsIntoEveryRuleFile(test *testing.T) {
 	test.Parallel()
 
@@ -291,14 +291,14 @@ func TestAShapesClaimPlantsIntoEveryRuleFile(test *testing.T) {
 var reactPragmaOwnFileCall = regexp.MustCompile(`rule\.IsReactPragmaBinding\([A-Za-z_][A-Za-z0-9_]*\.SourceFile,`)
 
 // A pragma reader may inspect the home file's bodies only when home is the rule's own file. Runtime
-// identifier checks alone cannot establish that argument at a call site; the scan must check it too.
+// identifier checks alone cannot establish that argument at a call site; the scan must check it too. The
+// fixture's rule calls the reader as the React rules do and claims Shapes, so the scan admits it, and an
+// overlay handing the reader an arbitrary home must turn it refused. That the React rules' own calls are
+// admitted is the TypeReach guard's to say, since each of them claims Shapes too.
 func TestPragmaReaderTrustRequiresTheRulesOwnSourceFile(test *testing.T) {
 	test.Parallel()
-	root, absolutePathError := filepath.Abs("../../..")
-	if absolutePathError != nil {
-		test.Fatal(absolutePathError)
-	}
-	target := filepath.Join(root, "internal/typescript_language/rules/react/checked_requires_onchange_or_readonly.go")
+
+	target := overlayFixturePath(test, "pragma_binding.go")
 	original, readError := os.ReadFile(target)
 	if readError != nil {
 		test.Fatal(readError)
@@ -307,28 +307,19 @@ func TestPragmaReaderTrustRequiresTheRulesOwnSourceFile(test *testing.T) {
 	if len(matches) != 1 {
 		test.Fatalf("fixture must replace exactly one pragma call, found %d", len(matches))
 	}
-	before := matches[0]
-	overlay := guardOverlay(test)
-	planted := make(map[string][]byte, len(overlay)+1)
-	for path, contents := range overlay {
-		planted[path] = contents
+	planted := map[string][]byte{target: []byte(
+		strings.Replace(string(original), matches[0], "rule.IsReactPragmaBinding(ast.GetSourceFileOfNode(callee),", 1),
+	)}
+	name := "guard-overlay/pragma-binding"
+	baseline := scanTypeReach(test, overlayFixtureTree, lintPackages(test, overlayFixtureTree, nil))
+	if !slices.Contains(baseline.claims, name) {
+		test.Fatalf("the scan found no Shapes claim on %s, so it proved nothing: %v", name, baseline.claims)
 	}
-	planted[target] = []byte(
-		strings.Replace(string(original), before, "rule.IsReactPragmaBinding(ast.GetSourceFileOfNode(callee),", 1),
-	)
-	baseline := scanTypeReach(test, overlay)
-	unsafe := scanTypeReach(test, planted)
-	for _, name := range []string{
-		"react/no-adjacent-inline-elements",
-		"react/no-multi-comp",
-		"react/no-object-type-as-default-prop",
-		"react/no-unstable-nested-components",
-	} {
-		if baseline.mayReadImportedBodies[name] {
-			test.Errorf("%s: own-file pragma call refused", name)
-		}
-		if !unsafe.mayReadImportedBodies[name] {
-			test.Errorf("%s: arbitrary-home pragma call trusted", name)
-		}
+	if baseline.mayReadImportedBodies[name] {
+		test.Errorf("%s: own-file pragma call refused", name)
+	}
+	if !scanTypeReach(test, overlayFixtureTree,
+		lintPackages(test, overlayFixtureTree, planted)).mayReadImportedBodies[name] {
+		test.Errorf("%s: arbitrary-home pragma call trusted", name)
 	}
 }

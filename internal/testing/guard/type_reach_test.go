@@ -40,7 +40,9 @@ import (
 func TestRulesClaimShapesOnlyWhereTheScanAllowsIt(test *testing.T) {
 	test.Parallel()
 
-	scan := scanTypeReach(test, guardOverlay(test))
+	loaded := lintPackages(test, rulesTree, guardOverlay(test))
+	requireEveryRulePackage(test, loaded)
+	scan := scanTypeReach(test, rulesTree, loaded)
 	if len(scan.claims) == 0 && len(scan.mayReadImportedBodies) == 0 {
 		test.Fatal("the scan found no rules at all, so this test proved nothing")
 	}
@@ -139,7 +141,7 @@ func TestShapeReadersHandBackNoSyntax(test *testing.T) {
 	test.Parallel()
 
 	var rulePackage *go_types.Package
-	for _, lintPackage := range lintPackages(test, guardOverlay(test)) {
+	for _, lintPackage := range lintPackages(test, rulesTree, guardOverlay(test)) {
 		if strings.HasSuffix(lintPackage.ImportPath, "/internal/typescript_language/rule") {
 			rulePackage = lintPackage
 		}
@@ -310,10 +312,10 @@ func isOwnSourceFile(expression ast.Expr, info *types.Info) bool {
 		strings.HasSuffix(named.Obj().Pkg().Path(), "/internal/typescript_language/rule")
 }
 
-// scanTypeReach reads the rule packages with overlay in place of the files it names.
-func scanTypeReach(test *testing.T, overlay map[string][]byte) typeReachScan {
+// scanTypeReach reads the rule files of loaded, the packages lintPackages read of tree with an overlay in place of
+// the files it names, a rule file being one below tree's rules directory.
+func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) typeReachScan {
 	test.Helper()
-	loaded := lintPackages(test, overlay)
 
 	type body struct {
 		node ast.Node
@@ -329,7 +331,7 @@ func scanTypeReach(test *testing.T, overlay map[string][]byte) typeReachScan {
 	for _, loadedPackage := range loaded {
 		for _, file := range loadedPackage.Syntax {
 			path := loadedPackage.FileSet.Position(file.Pos()).Filename
-			if strings.Contains(path, "/internal/typescript_language/rules/") && !strings.HasSuffix(path, "_test.go") {
+			if strings.Contains(path, tree.rulesDirectory) && !strings.HasSuffix(path, "_test.go") {
 				ruleFiles = append(ruleFiles, ruleFile{path, file, loadedPackage.TypesInfo})
 			}
 			for _, declaration := range file.Decls {

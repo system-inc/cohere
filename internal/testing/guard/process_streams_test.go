@@ -692,23 +692,21 @@ func readProcessStreamUses(root string, directory string, holdsMain bool) (proce
 // the process: the public package at the module's root is a library, where a func main is a function like any other.
 func readProcessReads(root string, mainDirectory string, child string, holdsMain bool) ([]string, int, error) {
 	var reads []string
-	packages, walkError := walkOurPackages(root, mainDirectory, child, func(found ourFile) ([]string, error) {
+	packages, walkError := walkOurPackages(root, mainDirectory, child, func(found ourFile) error {
 		fileUses, readError := processUsesOf(found, holdsMain && found.directory == mainDirectory, nil)
 		reads = append(reads, fileUses.reads...)
-		return fileUses.imported, readError
+		return readError
 	})
 	sort.Strings(reads)
 	return reads, packages, walkError
 }
 
-// fileUses is what one file holds of the process: its imports, each use of processStreams and each child not placed
-// outside main as `path:line: what`, how many uses stand in main, and each read of processReads outside main, keyed
-// per read.
+// fileUses is what one file holds of the process: each use of processStreams and each child not placed outside main
+// as `path:line: what`, how many uses stand in main, and each read of processReads outside main, keyed per read.
 type fileUses struct {
-	imported []string
-	uses     []string
-	inMain   int
-	reads    []string
+	uses   []string
+	inMain int
+	reads  []string
 }
 
 // processUsesOf is found's uses of the process. holdsGuardedMain is whether found is in the binary's package, whose
@@ -723,7 +721,6 @@ func processUsesOf(found ourFile, holdsGuardedMain bool, information *types.Info
 		if unquoteError != nil {
 			return uses, fmt.Errorf("reading an import path in %s: %w", found.relative, unquoteError)
 		}
-		uses.imported = append(uses.imported, importPath)
 		_, isStreamPackage := processStreams[importPath]
 		_, isReadPackage := processReads[importPath]
 		_, isLookupPackage := nilLookups[importPath]
@@ -1101,15 +1098,13 @@ func readHolderReaches(root string, mainDirectory string, child string, holder s
 	}
 	importPath := cohereModule + "/" + directory
 	var reaches []string
-	packages, walkError := walkOurPackages(root, mainDirectory, child, func(found ourFile) ([]string, error) {
-		var imported []string
+	packages, walkError := walkOurPackages(root, mainDirectory, child, func(found ourFile) error {
 		localNames := map[string]bool{}
 		for _, spec := range found.file.Imports {
 			path, unquoteError := strconv.Unquote(spec.Path.Value)
 			if unquoteError != nil {
-				return nil, fmt.Errorf("reading an import path in %s: %w", found.relative, unquoteError)
+				return fmt.Errorf("reading an import path in %s: %w", found.relative, unquoteError)
 			}
-			imported = append(imported, path)
 			if path != importPath {
 				continue
 			}
@@ -1122,7 +1117,7 @@ func readHolderReaches(root string, mainDirectory string, child string, holder s
 		// A method is called through a value, which a file holds without importing the package that declares it, so
 		// every file but the holder's own package's is read for the methods that reach.
 		if found.directory == directory {
-			return imported, nil
+			return nil
 		}
 		ast.Inspect(found.file, func(node ast.Node) bool {
 			selector, isSelector := node.(*ast.SelectorExpr)
@@ -1143,7 +1138,7 @@ func readHolderReaches(root string, mainDirectory string, child string, holder s
 			}
 			return true
 		})
-		return imported, nil
+		return nil
 	})
 	sort.Strings(reaches)
 	sort.SliceStable(reaches, func(first int, second int) bool {
@@ -1374,15 +1369,13 @@ var processStandardStreams = []string{"Stdin", "Stdout", "Stderr"}
 // processStandardStreams, as `directory.name`, with where it does, and how many packages it read.
 func readProcessStreamHolders(root string, mainDirectory string, child string) (map[string][]string, int, error) {
 	holders := map[string][]string{}
-	packages, walkError := walkOurPackages(root, mainDirectory, child, func(found ourFile) ([]string, error) {
-		var imported []string
+	packages, walkError := walkOurPackages(root, mainDirectory, child, func(found ourFile) error {
 		osNames := map[string]bool{}
 		for _, spec := range found.file.Imports {
 			importPath, unquoteError := strconv.Unquote(spec.Path.Value)
 			if unquoteError != nil {
-				return nil, fmt.Errorf("reading an import path in %s: %w", found.relative, unquoteError)
+				return fmt.Errorf("reading an import path in %s: %w", found.relative, unquoteError)
 			}
-			imported = append(imported, importPath)
 			if importPath != "os" {
 				continue
 			}
@@ -1436,7 +1429,7 @@ func readProcessStreamHolders(root string, mainDirectory string, child string) (
 				}
 			}
 		}
-		return imported, nil
+		return nil
 	})
 	return holders, packages, walkError
 }
