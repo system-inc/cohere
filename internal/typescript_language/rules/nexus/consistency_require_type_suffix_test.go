@@ -151,6 +151,84 @@ func TestConsistencyRequireTypeSuffixLeavesAnInterfaceMergingWithALibraryAlone(t
 	}
 }
 
+// suffixRestatedFiles is the program a restated-lib row runs in: its subject, written at fileName, under
+// a lib that stops at ES2024, so `ReadonlySetLike`, which only the newer collection lib declares, merges
+// with nothing. Module detection is TypeScript's own, so a file with no import or export is a script.
+func suffixRestatedFiles(fileName string, sourceText string) map[string]string {
+	return map[string]string{
+		fileName: sourceText,
+		"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2024"], ` +
+			`"types": [] }, "include": ["source/**/*.ts"] }`,
+	}
+}
+
+// restatedSetLikeMembers is the body of lib's `ReadonlySetLike<T>`, restated member for member.
+const restatedSetLikeMembers = "    readonly size: number;\n    readonly has: (value: T) => boolean;\n" +
+	"    readonly keys: () => Iterator<T>;\n"
+
+// TestConsistencyRequireTypeSuffixLeavesARestatedLibInterfaceAlone pins the rule's exemption for a global
+// interface restating one of TypeScript's own lib interfaces ahead of the lib that will declare it, in
+// both directions.
+//
+// The name is TypeScript's, so a global restating lib's `ReadonlySetLike` is silent at a script's top
+// level and inside `declare global`. A module's own interface of that name is no global, a global that
+// adds a member lib's does not name says something of the program's, and a global no lib file names is
+// the program's own, so each still reports.
+func TestConsistencyRequireTypeSuffixLeavesARestatedLibInterfaceAlone(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name       string
+		fileName   string
+		sourceText string
+		wantIds    []string
+	}{
+		{
+			"a script restating lib's ReadonlySetLike",
+			"source/Prelude.d.ts",
+			"interface ReadonlySetLike<T> {\n" + restatedSetLikeMembers + "}\n",
+			nil,
+		},
+		{
+			"declare global restating lib's ReadonlySetLike",
+			"source/Globals.ts",
+			"export {};\n\ndeclare global {\n    interface ReadonlySetLike<T> {\n" + restatedSetLikeMembers +
+				"    }\n}\n",
+			nil,
+		},
+		{
+			"a module's own interface of lib's name",
+			"source/Globals.ts",
+			"export interface ReadonlySetLike<T> {\n" + restatedSetLikeMembers + "}\n",
+			[]string{"noInterfaceSuffix"},
+		},
+		{
+			"a global of lib's name with a member lib does not name",
+			"source/Prelude.d.ts",
+			"interface ReadonlySetLike<T> {\n" + restatedSetLikeMembers + "    readonly extra: number;\n}\n",
+			[]string{"noInterfaceSuffix"},
+		},
+		{
+			"a global no lib file names",
+			"source/Prelude.d.ts",
+			"interface Order {\n    readonly size: number;\n}\n",
+			[]string{"noInterfaceSuffix"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, ConsistencyRequireTypeSuffix,
+				suffixRestatedFiles(testCase.fileName, testCase.sourceText), testCase.fileName)
+			if len(testCase.wantIds) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+		})
+	}
+}
+
 // suffixAmbientFiles is the program an ambient-module row runs in: its subject, written at fileName, a
 // module of the program's own, and an installed package. The package is reached only by the name a row
 // augments, so the compiler finds it searching node_modules, and the tsconfig's `include` reaches only
