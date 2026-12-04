@@ -77,14 +77,6 @@ import (
 // -count=1.
 const integrateJobCacheVariable = "COHERE_INTEGRATE_CACHE"
 
-// runnerStewardCacheVariable is Loom's runner's name for the folder it keeps the integrate job's own kept folders in
-// across jobs on Shackler (#8tpwy4t): the kept tree, the rerun record, the gate's passed skips and the replay store.
-// It is the runner's `LOOM_CACHE_<NAME>_SHARED` for the cache it names `steward`, on the jobs volume beside the job's
-// own places, so the kept tree moves to and from it by rename. They stay out of go's cache folder, where a tree moved
-// mid-job made the runner's trim lose a name and give up (Machines, #9h31n31), and out of the cohere cache's folder,
-// which the self-check links into the tree as `<tree>/.cache/cohere`.
-const runnerStewardCacheVariable = "LOOM_CACHE_STEWARD_SHARED"
-
 // integrateJobShellVariable names a command run in place of bash for the integrate job's scripts, for a test: it is
 // handed bash's arguments and the script on its standard input. Unset, bash runs them.
 const integrateJobShellVariable = "COHERE_DEV_INTEGRATE_JOB_SHELL"
@@ -105,10 +97,10 @@ const integrateJobMachineVariable = "COHERE_DEV_INTEGRATE_JOB_MACHINE"
 // refused at once, never waited for.
 const integrateJobHistoryVariable = "LOOM_JOB_HISTORY"
 
-// integrateJobHouseMirrors are the house's mirrors, which the integrate job's own borrow from after the history for one
-// thing alone: the measurement's reference commit, deeafbf4 (performanceReference), and its TypeScript pin, which the
-// history doesn't hold until the runner lays it there at `refs/heads/measure/<sha>` (#tbtmxpd). The merge is never
-// read from them. integrateJobHouseMirrorsVariable names others in their place, for a test.
+// integrateJobHouseMirrors are the house's mirrors, whose objects the integrate job's own borrow after the history's,
+// for TypeScript pins root lays there at a job's start (#qt2bbyx, road (ii)). The merge is never read from them, nor is
+// the measurement's reference tag, which the runner lays in the history alone (#kc2fw7y).
+// integrateJobHouseMirrorsVariable names others in their place, for a test.
 const (
 	integrateJobHouseMirrors         = macBoxMirrors
 	integrateJobHouseMirrorsVariable = "COHERE_DEV_INTEGRATE_JOB_HOUSE_MIRRORS"
@@ -899,7 +891,7 @@ func laidSwiftSet(sha string, judged string) (string, string) {
 // and reads its tree.
 func (job *integrateJobRun) reachMerge() int {
 	// TypeScript borrows the history's moved pin and the job's own laid TypeScript, main's pin, and only when the job's
-	// own can't be found the house's mirror, for deeafbf4's pin (integrateJobHouseMirrors).
+	// own can't be found the house's mirror, for the measurement's reference's pin (integrateJobHouseMirrors).
 	house := settingOr(integrateJobHouseMirrorsVariable, integrateJobHouseMirrors)
 	typeScriptObjects := []string{filepath.Join(job.history, "TypeScript.git", "objects")}
 	laid, laidError := laidTypeScriptObjects(job.directory)
@@ -953,15 +945,20 @@ func (job *integrateJobRun) reachMerge() int {
 	return 0
 }
 
-// historyGit runs git in the job's history, its cohere.git, which is root's: git refuses another owner's repository
-// unless safe.directory names it, so it is named for this one call, symlinks resolved as git resolves the path.
+// historyGit runs git in the job's history, its cohere.git, which is root's (trustedGit).
 func (job *integrateJobRun) historyGit(arguments ...string) (string, error) {
-	history := filepath.Join(job.history, "cohere.git")
-	trusted := history
-	if resolved, resolveError := filepath.EvalSymlinks(history); resolveError == nil {
+	return trustedGit(filepath.Join(job.history, "cohere.git"), arguments...)
+}
+
+// trustedGit runs git in repository, which another account may own, as the history and the house's mirrors are: git
+// refuses another owner's repository unless safe.directory names it, so it is named for this one call, symlinks
+// resolved as git resolves the path.
+func trustedGit(repository string, arguments ...string) (string, error) {
+	trusted := repository
+	if resolved, resolveError := filepath.EvalSymlinks(repository); resolveError == nil {
 		trusted = resolved
 	}
-	return gitOutput(history, append([]string{"-c", "safe.directory=" + trusted}, arguments...)...)
+	return gitOutput(repository, append([]string{"-c", "safe.directory=" + trusted}, arguments...)...)
 }
 
 // integrateJobPreflight is the integrate job's first step, every refusal it can make without a gate, in seconds: what
@@ -1338,11 +1335,11 @@ const measuredSource = "command/cohere"
 
 var measuredAlso = []string{typescript_submodule.Path, "swift_language"}
 
-// measure measures the merge here, before any test runs (#6ex523f): performanceScript, handed the baseline's binary's
-// sha256 when baselineBinary trusts it, through the integrate job's own bash, read as a landing on the gap reads it,
-// and its record kept on job.record for landingLines to print once the checks pass. A merge that builds the baseline's
-// binary times nothing, and its record says it skipped. A tree with no cohere to measure, which cohere's own never is,
-// has no record.
+// measure measures the merge here, before any test runs (#6ex523f): performanceScript, handed the reference as
+// performanceReferenceIn resolves it and the baseline's binary's sha256 when baselineBinary trusts it, through the
+// integrate job's own bash, read as a landing on the gap reads it, and its record kept on job.record for landingLines
+// to print once the checks pass. A merge that builds the baseline's binary times nothing, and its record says it
+// skipped. A tree with no cohere to measure, which cohere's own never is, has no record.
 func (job *integrateJobRun) measure() (string, int) {
 	said, measurable, code := cohereToMeasure(gitOutput, job.repository, job.merge)
 	if !measurable {
@@ -1375,6 +1372,16 @@ func (job *integrateJobRun) measure() (string, int) {
 		job.say("measure skipped: %s", said)
 		return said, 0
 	}
+	// The reference's tag is read in the history alone, where Loom's runner lays it held to the tag object's sha
+	// (#kc2fw7y), and the commit it peels to in the job's own cohere.git, which borrows the history. A history without
+	// it is the road's gap.
+	reference, refusal := performanceReferenceIn(trustedGit, job.repository, []performanceStore{
+		{name: "the job's history", repository: filepath.Join(job.history, "cohere.git")},
+	}, "Loom's runner owes laying it there (#kc2fw7y), which is the road's to fix and never a red of this merge")
+	if refusal != "" {
+		fmt.Fprintf(job.errorStream, "steward: %s\n", refusal)
+		return "", 1
+	}
 	// A baseline whose binary can't be trusted, missing, unread, skipped, loaded or another box's, hands none, so the
 	// script measures, and the note says why it compares with nothing.
 	mainBinary := baselineBinary(baseline)
@@ -1392,9 +1399,10 @@ func (job *integrateJobRun) measure() (string, int) {
 	}
 	started := time.Now()
 	output, runError := runIntegrateJobScript(job.scratch, script, performanceArguments(job.merge, job.typeScript,
-		mainBinary), os.Environ(), job.errorStream)
+		reference, mainBinary), os.Environ(), job.errorStream)
 	record, measured, measureCode := landMeasurement(job.merge, job.running, baseline,
-		performanceTaken{output: output, runError: runError, started: started, mainBinary: mainBinary})
+		performanceTaken{output: output, runError: runError, started: started, mainBinary: mainBinary,
+			reference: reference.commit})
 	if measureCode != 0 {
 		return "", measureCode
 	}
@@ -1794,52 +1802,6 @@ func (job *integrateJobRun) keepPassedSkips() {
 	if keepError := keepGateSkips(job.rerunRecordDirectory(), *job.passedSkips); keepError != nil {
 		job.say("tests this gate's skip count wasn't kept for the next job: %v", keepError)
 	}
-}
-
-// replayDirectory is where the integrate job keeps what it keeps between jobs, never in the laid tree: the replay
-// store's passes, the kept tree, the rerun record and the gate's passed skips. It is the integrate job's kept cache,
-// or else the runner's steward folder (runnerStewardCacheVariable), or else the runner's shared Go cache folder, which
-// on Shackler is the one folder every integrate job reads and writes in place (#ntrewm3), so a pass recorded there
-// replays in the next job. Empty when none is set, and every step runs.
-func (job *integrateJobRun) replayDirectory() string {
-	if job.cache != "" {
-		return job.cache
-	}
-	if job.steward != "" {
-		return job.steward
-	}
-	return runnerSharedCache()
-}
-
-// runnerDeclaredCache reports whether the job's runner declared a Go cache, its layer and its program, which
-// sharedBoxCacheBlock then runs the tests on when no kept cache is named (#e94a6r4).
-func runnerDeclaredCache() bool {
-	return strings.TrimSpace(os.Getenv("GOCACHEPROG")) != "" && strings.TrimSpace(os.Getenv("GOCACHE")) != ""
-}
-
-// runnerSharedCache is the one Go cache folder the runner shares across every integrate job (#ntrewm3), empty when it
-// shares none: `GOCACHE` with no `GOCACHEPROG`, and runnerSharedCacheVariable naming the same path, as
-// sharedBoxCacheBlock reads them.
-func runnerSharedCache() string {
-	cache := strings.TrimSpace(os.Getenv("GOCACHE"))
-	if cache == "" || strings.TrimSpace(os.Getenv("GOCACHEPROG")) != "" ||
-		strings.TrimSpace(os.Getenv(runnerSharedCacheVariable)) != cache {
-		return ""
-	}
-	return cache
-}
-
-// cacheSaid is how the integrate job's lines name the Go cache its tests ran on.
-func (job *integrateJobRun) cacheSaid() string {
-	switch {
-	case job.cache != "":
-		return "the integrate job's kept Go cache"
-	case runnerDeclaredCache():
-		return "the runner's declared Go cache"
-	case runnerSharedCache() != "":
-		return "the runner's shared Go cache"
-	}
-	return "an empty Go cache with -count=1"
 }
 
 // landingLines are the integrate job's last lines, all Loom's finisher needs to make the landing on Kirk's Mac, in

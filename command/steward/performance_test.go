@@ -67,9 +67,18 @@ esac
 echo "the stand-in has no answer for: $*"; exit 2
 `
 
-// newPerformanceFixture makes the fixture. measured says whether its measurement goes through, which alone reads the
-// commit's first parent for the record: a recorded answer the run never asks for fails the test (recordedGitOnPath).
+// newPerformanceFixture makes the fixture, its worktree's repository holding performanceReferenceTag at
+// performanceReference. measured says whether its measurement goes through, which alone reads the commit's first parent
+// for the record: a recorded answer the run never asks for fails the test (recordedGitOnPath).
 func newPerformanceFixture(test *testing.T, measured bool) *performanceFixture {
+	test.Helper()
+	return newPerformanceFixtureTagged(test, measured, gitAnswer{output: performanceReference})
+}
+
+// newPerformanceFixtureTagged makes the fixture with tag git's answer to the read of performanceReferenceTag. Only a
+// tag that peels to performanceReference has the reference's own `.gitmodules` read after it: no `.gitmodules`, and a
+// root holding nothing, so its compiler's place is typescript_submodule.Path.
+func newPerformanceFixtureTagged(test *testing.T, measured bool, tag gitAnswer) *performanceFixture {
 	test.Helper()
 	worktree, resolveError := filepath.EvalSymlinks(test.TempDir())
 	if resolveError != nil {
@@ -83,8 +92,17 @@ func newPerformanceFixture(test *testing.T, measured bool) *performanceFixture {
 		gitCallKey(worktree, "rev-parse", "--verify", "HEAD^{commit}"): {output: performanceFixtureCommit},
 		// Where the commit holds TypeScript, read and checked before Shackler is asked: no .gitmodules, and a root
 		// holding nothing, so no compiler to lay.
-		gitCallKey(worktree, "-C", worktree, "ls-tree", performanceFixtureCommit, "--", ".gitmodules"): {},
-		gitCallKey(worktree, "-C", worktree, "ls-tree", "-z", performanceFixtureCommit+"^{tree}"):      {},
+		gitCallKey(worktree, "-C", worktree, "ls-tree", performanceFixtureCommit, "--", ".gitmodules"):             {},
+		gitCallKey(worktree, "-C", worktree, "ls-tree", "-z", performanceFixtureCommit+"^{tree}"):                  {},
+		gitCallKey(worktree, "rev-parse", "--verify", "--quiet", "refs/tags/"+performanceReferenceTag+"^{commit}"): tag,
+	}
+	if tag.exit == 0 && tag.output == performanceReference {
+		for _, arguments := range [][]string{
+			{"-C", worktree, "ls-tree", performanceReference, "--", ".gitmodules"},
+			{"-C", worktree, "ls-tree", "-z", performanceReference + "^{tree}"},
+		} {
+			answers[gitCallKey(worktree, arguments...)] = gitAnswer{}
+		}
 	}
 	if measured {
 		answers[gitCallKey(worktree, "rev-parse", "--verify", "--quiet", performanceFixtureCommit+"^1")] = gitAnswer{
@@ -133,10 +151,10 @@ const performanceFixtureBinary = "5f0c3a9e1d2b4c6a8e0f1a3b5c7d9e1f2a4b6c8d0e2f4a
 
 // shacklerSays is everything the stand-in Shackler prints for a measurement, `COMMIT` the commit the remote names:
 // a gap's own quiet line among the script's, where her modules came from, which the reading passes over, her machine,
-// the cold rounds at the root with walls coldWalls, deeafbf4's, which find 7 things there and exit 1, as an older tree
-// may, and the warm and timeline rows, each with its fills.
+// the cold rounds at the root with walls coldWalls, the reference's, which find 7 things there and exit 1, as an older
+// tree may, and the warm and timeline rows, each with its fills.
 // Each run's user is four times its wall and its system time a tenth of it, and each walks 120 files at the root and
-// 95 at deeafbf4, its summary counting the findings it printed.
+// 95 at the reference, its summary counting the findings it printed.
 func shacklerSays(coldWalls []int64) string {
 	var said strings.Builder
 	say := func(format string, arguments ...any) {
@@ -176,7 +194,7 @@ func shacklerSays(coldWalls []int64) string {
 	run("cold", performanceReferenceTree, "fill", 4300, 1, 7)
 	run("cold", performanceReferenceTree, "1", 4200, 1, 7)
 	run("cold", performanceReferenceTree, "2", 4000, 1, 7)
-	say("phase cold-deeafbf4 17100")
+	say("phase cold-%s 17100", performanceReferenceTag)
 	run("warm", "root", "fill", 9000, 0, 0)
 	for round := 1; round <= performanceWarmRounds; round++ {
 		run("warm", "root", fmt.Sprint(round), 800, 0, 0)
@@ -228,7 +246,7 @@ func previousPerformance(test *testing.T, commit string, machine string, wall pe
 	if problem != "" {
 		test.Fatal(problem)
 	}
-	file := performanceFileOf(measurement, commit, "", time.Unix(0, 0))
+	file := performanceFileOf(measurement, commit, "", performanceReference, time.Unix(0, 0))
 	file.Machine.Name = machine
 	if machine != performanceBox {
 		file.Machine.Cpu, file.Machine.Cores = "Apple M1", 8
@@ -268,7 +286,7 @@ func sameBinaryPerformance(record performanceFile) performanceFile {
 func uncountedPerformance(test *testing.T, record performanceFile) performanceFile {
 	test.Helper()
 	uncounted := copiedRecord(record)
-	uncounted.Checks.Cold.Root.Checked, uncounted.Checks.Cold.Deeafbf4.Checked = nil, nil
+	uncounted.Checks.Cold.Root.Checked, uncounted.Checks.Cold.Reference.Checked = nil, nil
 	uncounted.Checks.Warm.Root.Checked = nil
 	rendered, renderError := renderPerformance(uncounted)
 	if renderError != nil {
@@ -281,9 +299,10 @@ func uncountedPerformance(test *testing.T, record performanceFile) performanceFi
 }
 
 // checkMeasuredRecord checks that record is the stand-in Shackler's measurement of commit, whose first parent is
-// parent: its numbers as medians with their ranges, her load before and after, what others used of her during it,
-// that she was held quiet, the build, the timeline's areas and what each row checked.
-func checkMeasuredRecord(test *testing.T, record performanceFile, commit string, parent string) {
+// parent, its reference laid at the commit reference: its numbers as medians with their ranges, her load before and
+// after, what others used of her during it, that she was held quiet, the build, the timeline's areas, what each row
+// checked and the reference's tag and commit.
+func checkMeasuredRecord(test *testing.T, record performanceFile, commit string, parent string, reference string) {
 	test.Helper()
 	if record.Checks == nil {
 		test.Fatalf("the record holds no checks: %+v", record)
@@ -306,13 +325,14 @@ func checkMeasuredRecord(test *testing.T, record performanceFile, commit string,
 		{"cold root wall", cold.Root.Wall, performanceSpreadOf(9800, 9700, 9900)},
 		{"cold root user", cold.Root.User, performanceSpreadOf(39200, 38800, 39600)},
 		{"cold root sys", cold.Root.System, performanceSpreadOf(980, 970, 990)},
-		{"cold deeafbf4 wall", cold.Deeafbf4.Wall, performanceSpreadOf(4100, 4000, 4200)},
+		{"cold reference wall", cold.Reference.Wall, performanceSpreadOf(4100, 4000, 4200)},
 		{"warm root wall", warm.Root.Wall, performanceSpreadOf(800, 800, 800)},
 		{"cold root checked", cold.Root.Checked, &performanceChecked{Files: 120, Findings: 0}},
-		{"cold deeafbf4 checked", cold.Deeafbf4.Checked, &performanceChecked{Files: 95, Findings: 7}},
+		{"cold reference checked", cold.Reference.Checked, &performanceChecked{Files: 95, Findings: 7}},
 		{"warm root checked", warm.Root.Checked, &performanceChecked{Files: 120, Findings: 0}},
 		{"rounds", record.Checks.Rounds, performanceRounds{Cold: performanceColdRounds,
-			Deeafbf4: performanceReferenceRounds, Warm: performanceWarmRounds}},
+			Reference: performanceReferenceRounds, Warm: performanceWarmRounds}},
+		{"reference", record.Reference, &performanceReferenceRecord{Tag: "performance/2026-12-03", Commit: reference}},
 		{"timeline", record.Checks.Timeline.Root,
 			performanceTimeline{Listing: 812, Handover: 5100, Builds: 6201, Run: 9700}},
 		{"machine", fmt.Sprint(machine), fmt.Sprint(performanceMachine{Name: "Shackler",
@@ -321,7 +341,7 @@ func checkMeasuredRecord(test *testing.T, record performanceFile, commit string,
 		{"tools", record.Tools, performanceTools{Cohere: shortCommit(commit) +
 			" CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w', darwin/arm64, on a cache " +
 			"the box kept", Go: "go1.27.1", Binary: performanceFixtureBinary}},
-		{"schema", record.Schema, 3},
+		{"schema", record.Schema, 4},
 	} {
 		if fmt.Sprint(check.got) != fmt.Sprint(check.want) {
 			test.Errorf("the record's %s is %+v, want %+v", check.what, check.got, check.want)
@@ -366,14 +386,15 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			name:     "overlapping ranges read level",
 			previous: &level,
 			note: "against 11111111: cold root wall level (9800 ms, was 9850), user level (39200 ms, was 39000); " +
-				"cold deeafbf4 wall level (4100 ms, was 4100), user level (16400 ms, was 16400); " +
+				"cold performance/2026-12-03 wall level (4100 ms, was 4100), user level (16400 ms, was 16400); " +
 				"warm root wall level (800 ms, was 800), user level (3200 ms, was 3200)",
 		},
 		{
 			name:     "disjoint ranges read moved",
 			previous: &moved,
 			note: "against 11111111: cold root wall faster by 2200 ms, 18%, ranges apart (9800 ms, was 12000), " +
-				"user faster by 8800 ms, 18%, ranges apart (39200 ms, was 48000); cold deeafbf4 wall level",
+				"user faster by 8800 ms, 18%, ranges apart (39200 ms, was 48000); cold performance/2026-12-03 wall " +
+				"level",
 		},
 		{
 			name:     "the same binary reads as the box's drift",
@@ -381,7 +402,7 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			note: "against 11111111, the same binary (sha256 5f0c3a9e1d2b), so no change to cohere and any " +
 				"difference is the box's: cold root wall drifted down by 2200 ms, 18%, the box's ranges apart " +
 				"(9800 ms, was 12000), user drifted down by 8800 ms, 18%, the box's ranges apart (39200 ms, was " +
-				"48000); cold deeafbf4 wall level",
+				"48000); cold performance/2026-12-03 wall level",
 		},
 		{
 			name:     "another machine reads as its own line",
@@ -393,7 +414,7 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			name:     "a record with no checked counts says so and compares",
 			previous: &uncounted,
 			note: "against 11111111: main's record holds no checked counts; cold root wall level (9800 ms, was " +
-				"9850), user level (39200 ms, was 39000); cold deeafbf4 wall level",
+				"9850), user level (39200 ms, was 39000); cold performance/2026-12-03 wall level",
 		},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -427,7 +448,7 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			}
 			if !strings.Contains(output, "Shackler measured "+shortCommit(commit)+" in ") ||
 				!strings.Contains(output, ": mirror 0.3s, lay 4.1s, toolchain 3.0s, modules 0.6s, build 11.9s, "+
-					"cold-root 54.8s, cold-deeafbf4 17.1s, warm-root 9.8s, timeline-root 9.9s") {
+					"cold-root 54.8s, cold-performance/2026-12-03 17.1s, warm-root 9.8s, timeline-root 9.9s") {
 				test.Errorf("the measurement does not say what each phase cost:\n%s", output)
 			}
 			for _, want := range []string{
@@ -446,7 +467,7 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			if string(script) != performanceScript || string(found[2]) != fmt.Sprintf("%s %s %d %d %d %d %s %s",
 				commit, performanceReference, performanceFills, performanceColdRounds,
 				performanceReferenceRounds, performanceWarmRounds, typescript_submodule.Path,
-				performanceReferenceTypeScript) {
+				typescript_submodule.Path) {
 				test.Errorf("the gap ran another script, or handed it %q", found[2])
 			}
 		})
@@ -513,9 +534,9 @@ func TestAMeasurementWaitsForShacklerAndRefusesOnceTheWaitPasses(test *testing.T
 
 // A measurement that fails is refused in the box's words: the script's own refusal, a run at the root that found
 // something the gate never did, named finding by finding when the script said them, a finding line that doesn't read,
-// a run at deeafbf4 that crashed, a gap that ended badly with no refusal said, a row whose rounds checked different
-// files or findings, a run whose summary counts other findings than it printed, and a run line that doesn't say what
-// it checked.
+// a run at the reference that crashed, a gap that ended badly with no refusal said, a row whose rounds checked
+// different files or findings, a run whose summary counts other findings than it printed, and a run line that doesn't
+// say what it checked.
 func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 	test.Parallel()
 	passing := shacklerSays([]int64{9900, 9700, 9800})
@@ -558,10 +579,10 @@ func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 			said: `Shackler's finding line "cold root 2 {not json" doesn't read as a run and a finding record`,
 		},
 		{
-			name: "deeafbf4 crashed",
-			run: strings.Replace(passing, "run cold deeafbf4 1 4200 16800 420 1 7 95 7\n",
-				"run cold deeafbf4 1 4200 16800 420 3 0 95 0\n", 1),
-			said: "Shackler's cold run at deeafbf4, round 1, exited 3 with 0 findings",
+			name: "the reference crashed",
+			run: strings.Replace(passing, "run cold reference 1 4200 16800 420 1 7 95 7\n",
+				"run cold reference 1 4200 16800 420 3 0 95 0\n", 1),
+			said: "Shackler's cold run at performance/2026-12-03, round 1, exited 3 with 0 findings",
 		},
 		{
 			name: "rounds that walked different files",
@@ -572,10 +593,10 @@ func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 		},
 		{
 			name: "rounds that found different things",
-			run: strings.Replace(passing, "run cold deeafbf4 2 4000 16000 400 1 7 95 7\n",
-				"run cold deeafbf4 2 4000 16000 400 1 6 95 6\n", 1),
-			said: "Shackler's cold row at deeafbf4 checked 95 files and 7 findings in round 1, and 95 files and 6 " +
-				"findings in round 2, so its rounds measured different things",
+			run: strings.Replace(passing, "run cold reference 2 4000 16000 400 1 7 95 7\n",
+				"run cold reference 2 4000 16000 400 1 6 95 6\n", 1),
+			said: "Shackler's cold row at performance/2026-12-03 checked 95 files and 7 findings in round 1, and 95 " +
+				"files and 6 findings in round 2, so its rounds measured different things",
 		},
 		{
 			name: "a summary that counts other findings",
@@ -679,7 +700,7 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 	if problem != "" {
 		test.Fatal(problem)
 	}
-	current := performanceFileOf(measurement, performancePreviousCommit, "", time.Unix(0, 0))
+	current := performanceFileOf(measurement, performancePreviousCommit, "", performanceReference, time.Unix(0, 0))
 	otherBuild, otherShape, otherChecked := copiedRecord(current), copiedRecord(current), copiedRecord(current)
 	sameBinary, otherBinary := copiedRecord(current), copiedRecord(current)
 	otherBuild.Tools.Go = "go1.27.2"
@@ -699,7 +720,7 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 	seed.Machine = performanceMachine{Name: performanceBox, Cpu: "Apple M3 Max", Cores: 16,
 		LoadBefore: []float64{12.57, 5.45, 3.33}, LoadAfter: []float64{11.46, 6.23, 3.74}, HeldQuiet: true}
 	unloaded.Machine.LoadBefore, unloaded.Machine.LoadAfter = nil, nil
-	otherChecked.Checks.Cold.Deeafbf4.Checked = &performanceChecked{Files: 2210, Findings: 1100}
+	otherChecked.Checks.Cold.Reference.Checked = &performanceChecked{Files: 2210, Findings: 1100}
 	otherChecked.Tools.Binary = performanceMainBinary
 	// main's record measured the same binary a little faster at the root, and another binary just the same.
 	sameBinary.Checks.Cold.Root.Wall = performanceSpreadOf(9500, 9450, 9550)
@@ -715,7 +736,7 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 			"-ldflags='-s -w', darwin/arm64, on a cache the box kept with go1.27.1, and main's at 11111111 as " +
 			"CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w', darwin/arm64, on a cache the box " +
 			"kept with go1.27.2: another build, so not compared"},
-		{"another shape", otherShape, "", fmt.Sprintf("main's at 11111111 was measured in another shape (schema 3, "+
+		{"another shape", otherShape, "", fmt.Sprintf("main's at 11111111 was measured in another shape (schema 4, "+
 			"rounds 5/2/%d), so not compared", performanceWarmRounds)},
 		{"the old spelling", oldSpelling, "", fmt.Sprintf("main's at 11111111 was measured in another shape "+
 			"(schema 1, rounds %d/%d/%d), so not compared", performanceColdRounds, performanceReferenceRounds,
@@ -733,16 +754,18 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 		{"a baseline that measured nothing", skipped, "", "main's record at 11111111 measured nothing (Shackler " +
 			"wasn't quiet), so nothing is compared"},
 		{"a row that checked otherwise", otherChecked, "", "against 11111111: cold root wall level (9800 ms, was " +
-			"9800), user level (39200 ms, was 39200); cold deeafbf4 checked 95 files and 7 findings, and main's 2210 " +
-			"and 1100, so not compared; warm root wall level (800 ms, was 800), user level (3200 ms, was 3200)"},
+			"9800), user level (39200 ms, was 39200); cold performance/2026-12-03 checked 95 files and 7 findings, " +
+			"and main's 2210 and 1100, so not compared; warm root wall level (800 ms, was 800), user level (3200 ms, " +
+			"was 3200)"},
 		{"the same binary", sameBinary, "", "against 11111111, the same binary (sha256 5f0c3a9e1d2b), so no change " +
 			"to cohere and any difference is the box's: cold root wall drifted up by 300 ms, 3%, the box's " +
-			"ranges apart (9800 ms, was 9500), user level (39200 ms, was 39200); cold deeafbf4 wall level (4100 ms, " +
-			"was 4100), user level (16400 ms, was 16400); warm root wall level (800 ms, was 800), user level (3200 " +
-			"ms, was 3200)"},
+			"ranges apart (9800 ms, was 9500), user level (39200 ms, was 39200); cold performance/2026-12-03 wall " +
+			"level (4100 ms, was 4100), user level (16400 ms, was 16400); warm root wall level (800 ms, was 800), " +
+			"user level (3200 ms, was 3200)"},
 		{"another binary", otherBinary, "", "against 11111111: cold root wall slower by 300 ms, 3%, ranges apart " +
-			"(9800 ms, was 9500), user level (39200 ms, was 39200); cold deeafbf4 wall level (4100 ms, was 4100), " +
-			"user level (16400 ms, was 16400); warm root wall level (800 ms, was 800), user level (3200 ms, was 3200)"},
+			"(9800 ms, was 9500), user level (39200 ms, was 39200); cold performance/2026-12-03 wall level " +
+			"(4100 ms, was 4100), user level (16400 ms, was 16400); warm root wall level (800 ms, was 800), user " +
+			"level (3200 ms, was 3200)"},
 	} {
 		if note := performanceNote(current, performanceBaseline{record: row.previous, found: true,
 			unread: row.unread}); note != row.want {
@@ -766,12 +789,13 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 }
 
 // The measurement's script, run with bash against mirrors and a toolchain of its own (#6wnsnq2): it waits for the
-// mirror, lays the root at the commit and deeafbf4 at its own, each with TypeScript at its pin, under
+// mirror, lays the root at the commit and the reference at its own, each with TypeScript at its pin, under
 // ~/scratch/system_cohere_tools/performance, checks the toolchain by its digest, builds the binary on the Go cache it
-// keeps there, and runs cohere 2 fills and 3 rounds cold at the root, 2 and 2 at deeafbf4, 1 and 1 warm and one
+// keeps there, and runs cohere 2 fills and 3 rounds cold at the root, 2 and 2 at the reference, 1 and 1 warm and one
 // timeline run, each over the binary's own system store under /usr/bin/time -l, saying each in lines readPerformance
 // reads as a whole measurement, with the files walked and findings cohere's own records say. Run again, it keeps
-// deeafbf4 as laid, and clears what the runs before left in either tree. Both runs leave no configuration file behind.
+// the reference as laid, clears what the runs before left in either tree, and removes the tree an older reference was
+// laid at and its marks (performanceRetiredTree). Both runs leave no configuration file behind.
 // A run whose cohere printed no lint record or no summary refuses, naming its row and cohere's last words.
 func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	test.Parallel()
@@ -821,11 +845,11 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 
 	// A toolchain whose go answers what the script asks, records each go mod with the tree it ran in, its module cache
 	// and its proxy, records each build, and builds a stand-in for cohere that records each run, walks 2 files at the
-	// root and finds 1 thing in 1 file at deeafbf4, exiting 1 there as the real one does, its lint and summary records
-	// saying so. With PERFORMANCE_COHERE_UNLINTED set it prints no lint
-	// record, with PERFORMANCE_COHERE_UNSUMMARIZED no summary, and with PERFORMANCE_COHERE_TYPES_BAILED it ends as a
-	// run whose types bail does, saying so only in its records: its lint phase not reached, one finding, exit 1 and
-	// nothing on stderr (J-2gcpc6k).
+	// root and finds 1 thing in 1 file at the reference, exiting 1 there as the real one does, its lint and summary
+	// records saying so. With PERFORMANCE_COHERE_UNLINTED set it prints no lint record, with
+	// PERFORMANCE_COHERE_UNSUMMARIZED no summary, and with PERFORMANCE_COHERE_TYPES_BAILED it ends as a run whose types
+	// bail does, saying so only in its records: its lint phase not reached, one finding, exit 1 and nothing on stderr
+	// (J-2gcpc6k).
 	builds := filepath.Join(directory, "builds")
 	modules := filepath.Join(directory, "modules")
 	runs := filepath.Join(directory, "runs")
@@ -848,7 +872,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		"[ -z \"$PERFORMANCE_COHERE_UNSUMMARIZED\" ] || { echo 'cohere was killed' >&2; " +
 		"echo '{\"kind\":\"lint\",\"findings\":0,\"rulesRun\":237,\"filesWalked\":2,\"nodesVisited\":80}'; " +
 		"exit 0; }\n" +
-		"case \"$root\" in */deeafbf4) echo '{\"kind\":\"finding\"}'; " +
+		"case \"$root\" in */" + performanceReferenceTree + ") echo '{\"kind\":\"finding\"}'; " +
 		"echo '{\"kind\":\"lint\",\"findings\":1,\"rulesRun\":237,\"filesWalked\":1,\"nodesVisited\":40}'; " +
 		"echo '{\"kind\":\"summary\",\"findings\":1,\"complete\":true,\"exitCode\":1}'; exit 1 ;; esac\n" +
 		"echo '{\"kind\":\"lint\",\"findings\":0,\"rulesRun\":237,\"filesWalked\":2,\"nodesVisited\":80}'\n" +
@@ -926,12 +950,12 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 			measurement.cpuIdle)
 	}
 	// Her stand-in samples read quiet, so the settle settled at its one look and the record says no give-up.
-	if record := performanceFileOf(measurement, commit, reference, time.Now()); record.Machine.Unsampled ||
+	if record := performanceFileOf(measurement, commit, "", reference, time.Now()); record.Machine.Unsampled ||
 		record.Machine.OthersCores == nil || record.Machine.Unsettled != nil {
 		test.Errorf("a sampled measurement's machine reads unsampled %v, others %v, settle %s",
 			record.Machine.Unsampled, record.Machine.OthersCores, settleNamed(record.Machine.Unsettled))
 	}
-	for tree, want := range map[string]string{"root": commit, "deeafbf4": reference} {
+	for tree, want := range map[string]string{"root": commit, performanceReferenceTree: reference} {
 		if at := git(filepath.Join(scratch, tree), "rev-parse", "HEAD"); at != want {
 			test.Errorf("%s is laid at %s, want %s", tree, at, want)
 		}
@@ -996,18 +1020,29 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		}
 	}
 
-	for _, tree := range []string{"root", "deeafbf4"} {
+	for _, tree := range []string{"root", performanceReferenceTree} {
 		writeFixtureFile(test, filepath.Join(scratch, tree, ".cache", "left"), "a store a run before left\n")
 	}
-	writeFixtureFile(test, filepath.Join(scratch, "deeafbf4", "kept"), "laid once\n")
+	writeFixtureFile(test, filepath.Join(scratch, performanceReferenceTree, "kept"), "laid once\n")
+	// The tree an older reference was laid at, kept with its marks as the script before this one kept it.
+	retired := []string{performanceRetiredTree, performanceRetiredTree + ".typescript",
+		performanceRetiredTree + ".laid"}
+	writeFixtureFile(test, filepath.Join(scratch, performanceRetiredTree, "go.mod"), "module retired\n")
+	writeFixtureFile(test, filepath.Join(scratch, retired[1]), "TypeScript\n")
+	writeFixtureFile(test, filepath.Join(scratch, retired[2]), "an older reference's commit\n")
 	measure()
-	for _, tree := range []string{"root", "deeafbf4"} {
+	for _, name := range retired {
+		if _, statError := os.Stat(filepath.Join(scratch, name)); !os.IsNotExist(statError) {
+			test.Errorf("the retired reference's %s is still under the scratch: %v", name, statError)
+		}
+	}
+	for _, tree := range []string{"root", performanceReferenceTree} {
 		if _, statError := os.Stat(filepath.Join(scratch, tree, ".cache")); !os.IsNotExist(statError) {
 			test.Errorf("%s keeps the store the runs before left: %v", tree, statError)
 		}
 	}
-	if _, statError := os.Stat(filepath.Join(scratch, "deeafbf4", "kept")); statError != nil {
-		test.Errorf("deeafbf4 was laid again rather than kept: %v", statError)
+	if _, statError := os.Stat(filepath.Join(scratch, performanceReferenceTree, "kept")); statError != nil {
+		test.Errorf("the reference was laid again rather than kept: %v", statError)
 	}
 
 	// A sampler whose iostat gives no report: the script still says its cpu line, empty, and the record says so.
@@ -1018,7 +1053,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	}
 	// Its settle read nothing either, and gave up at settleMost, 0 here, saying so with no busy cores. Its seconds are
 	// the real clock's, which may pass a second under load, so they are left unread.
-	if record := performanceFileOf(unsampled, commit, reference, time.Now()); !record.Machine.Unsampled ||
+	if record := performanceFileOf(unsampled, commit, "", reference, time.Now()); !record.Machine.Unsampled ||
 		record.Machine.OthersCores != nil || record.Machine.Unsettled == nil ||
 		record.Machine.Unsettled.BusyCores != nil {
 		test.Errorf("a measurement whose iostat gave no report reads unsampled %v, others %v, settle %s",
@@ -1095,7 +1130,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 				test.Fatalf("the script's measurement didn't read: %s\n%s", problem, output)
 			}
 			want := []string{}
-			for _, tree := range []string{"root", "deeafbf4"} {
+			for _, tree := range []string{"root", performanceReferenceTree} {
 				for _, asked := range []string{"download", "verify"} {
 					want = append(want, asked+" "+tree+" GOMODCACHE="+modulesCase.cache+" GOPROXY="+modulesCase.proxy+
 						" GOSUMDB="+modulesCase.sumDatabase)

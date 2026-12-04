@@ -29,14 +29,15 @@ import (
 // integrateJobFixture is an integrate job ready to judge a merge in its history: a candidate, worktree a's head,
 // bringing a module with one package, a command/cohere and its run, internal/front_door, so there is a cohere to
 // measure; the history, a directory holding cohere.git, a bare repository whose `HEAD` is refs/heads/merge, the merge
-// is put in, as Loom's runner lays it (#tbtmxpd), though whole where the runner's is shallow at main; the house's
-// mirrors, an empty directory the job reads in place of the house's; the job's own tree, a directory with no history;
-// go stood in for by one that records each call and lists the module's packages; cohere on the tree by a clean run,
-// keeping its arguments one a line in cohereArguments and the laid Swift set it was named in cohereSwiftResolved; bash,
-// for the integrate job's two scripts, by integrateJobShell, answering from replies; and the integrate job's git by
-// gitStandIn, in a directory whose name a shell has to quote, which records each call in gitCalls and runs the test's
-// own git; and the machine's reads (integrateJobMachineVariable) by one that says integrateJobFixtureChip and fails
-// every other.
+// is put in, as Loom's runner lays it (#tbtmxpd), though whole where the runner's is shallow at main, and holding the
+// measurement's reference's tag at reference, main's first commit, standing for the commit no test's repository can
+// hold (performanceReferenceVariable); the house's mirrors, an empty directory the job reads in place of the house's;
+// the job's own tree, a directory with no history; go stood in for by one that records each call and lists the
+// module's packages; cohere on the tree by a clean run, keeping its arguments one a line in cohereArguments and the
+// laid Swift set it was named in cohereSwiftResolved; bash, for the integrate job's two scripts, by integrateJobShell,
+// answering from replies; and the integrate job's git by gitStandIn, in a directory whose name a shell has to quote,
+// which records each call in gitCalls and runs the test's own git; and the machine's reads
+// (integrateJobMachineVariable) by one that says integrateJobFixtureChip and fails every other.
 type integrateJobFixture struct {
 	*repositoryFixture
 	replies string
@@ -53,6 +54,7 @@ type integrateJobFixture struct {
 	history             string
 	house               string
 	job                 string
+	reference           string
 }
 
 // integrateJobShell stands in for bash in the integrate job's scripts. It keeps the script it was handed in
@@ -225,7 +227,19 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("a module with a cohere"))
 	fixture.git(fixture.repository, "init", "-q", "--bare", fixture.historyRepository())
 	fixture.git(fixture.historyRepository(), "symbolic-ref", "HEAD", "refs/heads/merge")
+	fixture.reference = fixture.git(fixture.repository, "rev-parse", "main")
+	fixture.tagReference(fixture.historyRepository(), fixture.reference)
+	fixture.environment = append(fixture.environment, performanceReferenceVariable+"="+fixture.reference)
 	return fixture
+}
+
+// tagReference puts performanceReferenceTag in store, an annotated tag of commit, as the real one is, made in the
+// fixture's repository and pushed, and leaves the repository without it.
+func (fixture *integrateJobFixture) tagReference(store string, commit string) {
+	fixture.test.Helper()
+	fixture.git(fixture.repository, "tag", "-a", "-m", "the reference", performanceReferenceTag, commit)
+	fixture.git(fixture.repository, "push", "-q", "--force", store, "refs/tags/"+performanceReferenceTag)
+	fixture.git(fixture.repository, "tag", "-d", performanceReferenceTag)
 }
 
 // historyRepository is the history's cohere.git.
@@ -418,10 +432,10 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 				test.Errorf("the scripts ran %q, want the build, the tests, then the measurement, last", calls)
 			}
 			if measured := fixture.arguments("measure"); len(measured) != 8 || measured[0] != merge ||
-				measured[1] != performanceReference || measured[6] != typescript_submodule.Path ||
-				measured[7] != performanceReferenceTypeScript {
-				test.Errorf("the measurement was handed %q, want the merge, deeafbf4, the rounds and where each holds "+
-					"TypeScript, and no binary of main's", measured)
+				measured[1] != fixture.reference || measured[6] != typescript_submodule.Path ||
+				measured[7] != typescript_submodule.Path {
+				test.Errorf("the measurement was handed %q, want the merge, the commit the reference's tag peels to, "+
+					"the rounds and where each holds TypeScript, and no binary of main's", measured)
 			}
 			tested := fixture.arguments("tests")
 			if len(tested) < 5 || tested[0] != merge || tested[1] != "" || tested[3] != typescript_submodule.Path ||
@@ -498,7 +512,8 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 			if said.record == nil {
 				test.Fatalf("the landing's lines carry no record:\n%s", ran.output)
 			}
-			checkMeasuredRecord(test, *said.record, merge, fixture.git(fixture.repository, "rev-parse", "main"))
+			checkMeasuredRecord(test, *said.record, merge, fixture.git(fixture.repository, "rev-parse", "main"),
+				fixture.reference)
 			if kept := fixture.git(fixture.repository, "rev-parse", said.tree+":Performance.jsonc"); kept != planted {
 				test.Errorf("the tested tree's Performance.jsonc is %s, not the %s main held", kept, planted)
 			}
@@ -546,7 +561,7 @@ func TestAnIntegrateJobPrintsItsRecordAgainstItsBaseline(test *testing.T) {
 	}{
 		{name: "a baseline", setting: baselineSetting(test, baseline), against: performancePreviousCommit,
 			note: "against 11111111: cold root wall level (9800 ms, was 9850), user level (39200 ms, was 39000); " +
-				"cold deeafbf4 wall level (4100 ms, was 4100)"},
+				"cold performance/2026-12-03 wall level (4100 ms, was 4100)"},
 		{name: "no baseline", note: noBaselineNote},
 		{name: "a baseline that isn't base64", setting: performanceBaselineVariable + "=not base64 at all",
 			note: "the baseline record didn't read (not base64: illegal base64 data at input byte 3), so nothing is " +
@@ -558,7 +573,8 @@ func TestAnIntegrateJobPrintsItsRecordAgainstItsBaseline(test *testing.T) {
 		{name: "null", setting: encoded(`null`),
 			note: "the baseline record didn't read (it names no commit), so nothing is compared"},
 		{name: "another schema", setting: baselineSetting(test, schemaTwo),
-			note: "the baseline record didn't read (it is schema 2, not 3), so nothing is compared"},
+			note: "the baseline record didn't read (it is schema 2, not 4, which times its reference row at the tag " +
+				"performance/2026-12-03), so nothing is compared"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -579,7 +595,8 @@ func TestAnIntegrateJobPrintsItsRecordAgainstItsBaseline(test *testing.T) {
 				test.Fatalf("the landing's lines carry no record:\n%s", ran.output)
 			}
 			record := *said.record
-			checkMeasuredRecord(test, record, merge, fixture.git(fixture.repository, "rev-parse", "main"))
+			checkMeasuredRecord(test, record, merge, fixture.git(fixture.repository, "rev-parse", "main"),
+				fixture.reference)
 			if record.Against != row.against || strings.Contains(said.written, `"against"`) != (row.against != "") {
 				test.Errorf("the record was read against %q, want %q:\n%s", record.Against, row.against, said.written)
 			}
@@ -682,7 +699,8 @@ func TestAnIntegrateJobMeasuresABinaryItsBaselineCantVouchFor(test *testing.T) {
 				test.Fatalf("the landing's lines carry no record:\n%s", ran.output)
 			}
 			record := *said.record
-			checkMeasuredRecord(test, record, merge, fixture.git(fixture.repository, "rev-parse", "main"))
+			checkMeasuredRecord(test, record, merge, fixture.git(fixture.repository, "rev-parse", "main"),
+				fixture.reference)
 			if !strings.HasPrefix(record.Note, row.note) {
 				test.Errorf("the note reads\n%s\nwant it to open\n%s", record.Note, row.note)
 			}
@@ -1110,7 +1128,7 @@ func TestAnIntegrateJobWithNoHistoryRefusesBeforeAnythingIsLaid(test *testing.T)
 
 // A merge its history doesn't hold refuses in the preflight, saying the history holds no such merge, though the
 // house's mirrors hold it: the merge is read from the history alone, so the house's objects, which the job's own
-// cohere.git borrows after the history's for the measurement's deeafbf4 (integrateJobHouseMirrors), never vouch for a
+// cohere.git borrows after the history's for the measurement's reference (integrateJobHouseMirrors), never vouch for a
 // merge the runner didn't lay. Nothing is laid, measured or tested.
 func TestAnIntegrateJobRefusesAMergeItsHistoryLacks(test *testing.T) {
 	test.Parallel()
