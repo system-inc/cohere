@@ -1631,3 +1631,51 @@ func TestNoUnnecessaryTypeParametersLeavesAMemberRestatingALibraryAlone(test *te
 		})
 	}
 }
+
+// TestNoUnnecessaryTypeParametersLeavesAModuleImplementedElsewhereAlone pins cohere's difference from
+// upstream on an export of an ambient module, in both directions.
+//
+// adamic's `encodeJson<T>` and `decodeJson<T>` are compiler intrinsics its runtime implements: callers
+// pass `T` explicitly and `decodeJson`'s `T` is only in its result by design, so each is silent, as is a
+// method of an interface such a module exports. The same two functions exported from an ambient module
+// augmenting the program's own file are the program's, as is an ordinary module's `f<T>(value: T)`, so
+// each reports. Upstream reports every row (measured on 8.73.0).
+func TestNoUnnecessaryTypeParametersLeavesAModuleImplementedElsewhereAlone(test *testing.T) {
+	test.Parallel()
+
+	intrinsics := "    export function encodeJson<T>(value: T): string;\n" +
+		"    export function decodeJson<T>(text: string): { readonly kind: 'Ok'; readonly value: T } | " +
+		"{ readonly kind: 'Error'; readonly message: string };\n"
+	cases := []ambientExportCase{
+		{
+			reason:     "adamic's intrinsics, which its runtime implements",
+			fileName:   "source/Adamic.d.ts",
+			sourceText: "declare module 'adamic' {\n" + intrinsics + "}\n",
+		},
+		{
+			reason:   "a method of an interface a runtime-provided module exports",
+			fileName: "source/Shop.d.ts",
+			sourceText: "declare module 'shop/json' {\n    export interface Codec {\n" +
+				"        decode<T>(text: string): T;\n    }\n}\n",
+		},
+		{
+			reason:     "the same intrinsics exported from an ambient module augmenting the program's own file",
+			fileName:   "source/Augment.ts",
+			sourceText: "export {};\n\ndeclare module './Store' {\n" + intrinsics + "}\n",
+			wantIds:    []string{"sole", "sole"},
+		},
+		{
+			reason:     "an ordinary module's exported function",
+			fileName:   "source/Shop.ts",
+			sourceText: "export function f<T>(value: T): string {\n    return String(value);\n}\n",
+			wantIds:    []string{"sole"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.reason, func(test *testing.T) {
+			test.Parallel()
+			expectAmbientExportCase(test, rule.Bind(NoUnnecessaryTypeParameters, rule.Given[rule.NoOptions]{}),
+				testCase)
+		})
+	}
+}

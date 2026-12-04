@@ -109,12 +109,24 @@ import (
 // rule exists for and still reports, as do a member under a name no library declares and a module's
 // own interface of a lib name. Upstream reads syntax only and reports every one. Zero false positives
 // is the reason cohere differs from upstream here.
+//
+// # An export of a module implemented elsewhere is left alone, where upstream reports it
+//
+// `declare module 'adamic' { export function decodeJson<T>(text: string): ...; }` declares a compiler
+// intrinsic with no body: callers pass `T` explicitly, the compiler lowers the call by it, and `T`
+// appears only in the result by design. The module's runtime implements it, so its type parameters
+// are that module's contract, which the program cannot rewrite. This rule reports no type parameter of
+// a declaration exported from an ambient module whose name resolves to none of the program's own
+// files, nor of a member or function type inside one (rule.InsideExportOfModuleImplementedElsewhere).
+// The same function exported from a module the program implements, an ambient module augmenting the
+// program's own file, still reports, as does an ordinary module's export. Upstream reports every one
+// (measured on 8.73.0). Zero false positives is the reason cohere differs from upstream here.
 var NoUnnecessaryTypeParameters = rule.Rule[rule.NoOptions]{
 	Name: "@typescript-eslint/no-unnecessary-type-parameters",
 
 	// The type phase resolves declarations and walks the resulting type graph, so the checker is
 	// required rather than merely convenient. The library reads answer whether a member restates a
-	// library's.
+	// library's, and whether a declaration is exported from a module the program does not implement.
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 
@@ -166,8 +178,10 @@ func checkTypeParameterOwner(ruleContext rule.Context, node *ast.Node, descripto
 		return
 	}
 
-	// Deliberately quieter than upstream. See the rule's doc comment on a member restating a library's.
-	if rule.InsideMemberRestatingLibrary(ruleContext, node) {
+	// Deliberately quieter than upstream. See the rule's doc comment on a member restating a library's
+	// and on an export of a module implemented elsewhere.
+	if rule.InsideMemberRestatingLibrary(ruleContext, node) ||
+		rule.InsideExportOfModuleImplementedElsewhere(ruleContext, node) {
 		return
 	}
 

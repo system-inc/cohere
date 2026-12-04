@@ -809,6 +809,52 @@ func TestNoExplicitAnyLeavesAMemberRestatingALibraryAlone(test *testing.T) {
 	}
 }
 
+// TestNoExplicitAnyLeavesAModuleImplementedElsewhereAlone pins cohere's difference from upstream on an
+// export of an ambient module, in both directions.
+//
+// An `any` in a function or an interface member a runtime-provided module exports is that module's
+// contract, so it is silent. The same function exported from an ambient module augmenting the program's
+// own file is the program's, as is an ordinary module's export and a helper the module does not export,
+// so each reports. Upstream reports every row (measured on 8.73.0).
+func TestNoExplicitAnyLeavesAModuleImplementedElsewhereAlone(test *testing.T) {
+	test.Parallel()
+
+	cases := []ambientExportCase{
+		{
+			reason:   "a function and an interface member a runtime-provided module exports",
+			fileName: "source/Shop.d.ts",
+			sourceText: "declare module 'shop/json' {\n    export function encodeLoose(value: any): string;\n" +
+				"    export interface Codec {\n        encode(value: any): string;\n    }\n}\n",
+		},
+		{
+			reason:   "the same function exported from an ambient module augmenting the program's own file",
+			fileName: "source/Augment.ts",
+			sourceText: "export {};\n\ndeclare module './Store' {\n" +
+				"    export function encodeLoose(value: any): string;\n}\n",
+			wantIds: []string{"unexpectedAny"},
+		},
+		{
+			reason:   "a helper the module does not export",
+			fileName: "source/Shop.d.ts",
+			sourceText: "declare module 'shop/json' {\n    function encodeLoose(value: any): string;\n" +
+				"    export {};\n}\n",
+			wantIds: []string{"unexpectedAny"},
+		},
+		{
+			reason:     "an ordinary module's exported function",
+			fileName:   "source/Shop.ts",
+			sourceText: "export function encodeLoose(value: any): string {\n    return String(value);\n}\n",
+			wantIds:    []string{"unexpectedAny"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.reason, func(test *testing.T) {
+			test.Parallel()
+			expectAmbientExportCase(test, rule.Bind(NoExplicitAny, rule.Given[NoExplicitAnyOptions]{}), testCase)
+		})
+	}
+}
+
 // memberMergeCase is one row pinning how a rule judging a member's signature treats a member that may
 // restate a library's (rule.InsideMemberRestatingLibrary). no-explicit-any and
 // no-unnecessary-type-parameters share it. A row runs in the program libraryMergeCase names: a script,
@@ -832,4 +878,35 @@ func expectMemberMergeCase(test *testing.T, bound rule.Bound, testCase memberMer
 	if sourceErrors := libraryMergeTypeErrors(test, program, testCase.sourceText); len(sourceErrors) != 0 {
 		test.Errorf("the source carries %v, want a program that compiles (%s)", sourceErrors, testCase.reason)
 	}
+}
+
+// ambientExportCase is one row pinning how a rule judging a declaration's shape treats an export of an
+// ambient module (rule.InsideExportOfModuleImplementedElsewhere). no-explicit-any and
+// no-unnecessary-type-parameters share it. Its source is written at fileName in ambientExportFiles'
+// program.
+type ambientExportCase struct {
+	reason     string
+	fileName   string
+	sourceText string
+	wantIds    []string
+}
+
+// ambientExportFiles is the program an ambient-export row runs in: its subject, written at fileName, and
+// a module of the program's own, source/Store.ts, which a row may augment as `declare module './Store'`.
+// A `.d.ts` subject with no import or export is a script, so its `declare module` names a module rather
+// than augmenting one.
+func ambientExportFiles(fileName string, sourceText string) map[string]string {
+	return map[string]string{
+		fileName: sourceText,
+		"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+			`"moduleDetection": "force", "types": [] }, "include": ["source/**/*.ts"] }`,
+		"source/Store.ts": "export const storeName = 'store';\n",
+	}
+}
+
+// expectAmbientExportCase runs one row against the bound rule in ambientExportFiles' program.
+func expectAmbientExportCase(test *testing.T, bound rule.Bound, testCase ambientExportCase) {
+	test.Helper()
+	rule_testing.ExpectFindings(test, rule_testing.RunTypedVerbatimFilesBound(test, bound,
+		ambientExportFiles(testCase.fileName, testCase.sourceText), testCase.fileName), testCase.wantIds...)
 }
