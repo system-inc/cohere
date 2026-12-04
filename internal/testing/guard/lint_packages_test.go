@@ -13,6 +13,28 @@ import (
 	"github.com/system-inc/cohere/internal/testing/go_types"
 )
 
+// lintTree is a tree of rule packages the guards load and scan: pattern names its packages from the module root, and
+// rulesDirectory, a fragment of an absolute path, the directory below which every non-test file is a rule's.
+type lintTree struct {
+	pattern        string
+	rulesDirectory string
+}
+
+// rulesTree is cohere's own: the rules, the rule interface, and every shelf a rule calls. The guards judge it.
+var rulesTree = lintTree{
+	pattern:        "./internal/typescript_language/...",
+	rulesDirectory: "/internal/typescript_language/rules/",
+}
+
+// overlayFixtureTree is testdata/guard_overlay, a few rules beside the rule interface, which the probes that prove a
+// guard reads its overlay plant into. Each probe is a load of its own, and a load of this costs a fraction of one of
+// rulesTree (#3tz0apw). It imports nothing the rules do not, so lintTypes serves it, and a load that reached past
+// lintTypes would refuse rather than read a package from source.
+var overlayFixtureTree = lintTree{
+	pattern:        "./internal/testing/guard/testdata/guard_overlay",
+	rulesDirectory: "/internal/testing/guard/testdata/guard_overlay/",
+}
+
 // lintTypes is the export data of every package outside cohere that ./internal/typescript_language/... imports: the
 // standard library, the TypeScript checker and its shims, the modules they need. The guards read cohere's own
 // packages from source, overlay and all, and those from this product, which the first guard that asks builds
@@ -20,7 +42,7 @@ import (
 var lintTypes = go_types.Product{
 	Name:      "lint",
 	Directory: "../../..",
-	Patterns:  []string{"./internal/typescript_language/..."},
+	Patterns:  []string{rulesTree.pattern},
 }
 
 // TestMain removes the lint types product once the tests have run, since a plain `go test` has a temporary
@@ -40,33 +62,31 @@ var lintExports = sync.OnceValues(lintTypes.Find)
 
 var lintLoads = struct {
 	sync.Mutex
-	byOverlay map[string]*lintLoad
-}{byOverlay: map[string]*lintLoad{}}
+	byTreeAndOverlay map[string]*lintLoad
+}{byTreeAndOverlay: map[string]*lintLoad{}}
 
-// lintPackages is ./internal/typescript_language/... less its host packages, loaded with its syntax and types, read
-// with overlay in place of the files it names: cohere's own packages from source, and every other from lintTypes.
-// The creating-getter and
-// TypeReach guards and their probes all read it, and each loaded it for itself: six loads of the whole lint tree from
-// source, about 21s of CPU in a package run, where three distinct inputs ever occur (the working tree, and one plant
-// for each guard's probe) (#nxgt2ca). So each distinct overlay is loaded once per test binary and shared. The guards
-// only read what they are handed.
+// lintPackages is tree's packages less the host packages, loaded with their syntax and types, read with overlay in
+// place of the files it names: cohere's own packages from source, and every other from lintTypes. The creating-getter
+// and TypeReach guards all read rulesTree, and each loaded it for itself: six loads of the whole lint tree from
+// source, about 21s of CPU in a package run, where few distinct inputs ever occur (#nxgt2ca). So each distinct tree
+// and overlay is loaded once per test binary and shared. The guards only read what they are handed.
 //
 // The packages it returns are the named roots, each with its syntax and type information, so the scans see
 // the same calls they saw when every dependency was type-checked from source too: a dependency's types are
 // the same read either way, and no scan reads a dependency's syntax.
-func lintPackages(test *testing.T, overlay map[string][]byte) []*go_types.Package {
+func lintPackages(test *testing.T, tree lintTree, overlay map[string][]byte) []*go_types.Package {
 	test.Helper()
 
-	key := overlayKey(overlay)
+	key := tree.pattern + "\x00" + overlayKey(overlay)
 	lintLoads.Lock()
-	load := lintLoads.byOverlay[key]
+	load := lintLoads.byTreeAndOverlay[key]
 	if load == nil {
 		load = &lintLoad{}
-		lintLoads.byOverlay[key] = load
+		lintLoads.byTreeAndOverlay[key] = load
 	}
 	lintLoads.Unlock()
 
-	load.once.Do(func() { load.packages, load.failure = loadLintPackages(overlay) })
+	load.once.Do(func() { load.packages, load.failure = loadLintPackages(tree, overlay) })
 	if load.failure != "" {
 		test.Fatal(load.failure)
 	}
@@ -97,7 +117,7 @@ func overlayKey(overlay map[string][]byte) string {
 	return fmt.Sprintf("%x", hash.Sum(nil))
 }
 
-func loadLintPackages(overlay map[string][]byte) ([]*go_types.Package, string) {
+func loadLintPackages(tree lintTree, overlay map[string][]byte) ([]*go_types.Package, string) {
 	root, absolutePathError := filepath.Abs("../../..")
 	if absolutePathError != nil {
 		return nil, absolutePathError.Error()
@@ -108,7 +128,7 @@ func loadLintPackages(overlay map[string][]byte) ([]*go_types.Package, string) {
 	}
 	loaded, loadError := go_types.Load(
 		go_types.Configuration{Directory: root, Overlay: overlay, Exports: exports},
-		"./internal/typescript_language/...",
+		tree.pattern,
 	)
 	if loadError != nil {
 		return nil, fmt.Sprintf("loading the rule packages: %v", loadError)
