@@ -37,7 +37,8 @@ var (
 // correctnessNoCallerDataMutationProcessStateTag declares a type as state the process shares.
 const correctnessNoCallerDataMutationProcessStateTag = "processState"
 
-// correctnessNoCallerDataMutationMutatesTag declares a method's parameter an out-parameter by contract.
+// correctnessNoCallerDataMutationMutatesTag declares a method's or a function's parameter an
+// out-parameter by contract.
 const correctnessNoCallerDataMutationMutatesTag = "mutates"
 
 func correctnessNoCallerDataMutationMessage() rule.Message {
@@ -122,7 +123,8 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //   - A write whose target type is `any`: no declaration, and no receiver type to read.
 //   - A write through a parameter whose declared type is process state (below).
 //   - A write through a method's parameter that the method, or a method it overrides or implements,
-//     declares an out-parameter (below).
+//     declares an out-parameter, or through a function's parameter that the function declares one
+//     (below).
 //
 // # Process state: `@processState <why>`
 //
@@ -159,11 +161,22 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 // declarations are read, so a method that only shares the name, or the parameter's name, with a tagged
 // one overrides nothing and still reports. An override may rename the parameter, so it is matched by
 // position in the tagged declaration's list, never by name. Every other parameter of the method still
-// reports, and so does a plain function, which has nothing to override.
+// reports, and so does a plain function's, since a method's tag reaches only methods.
 //
-// The tag sits on a method declaration or an interface's method signature. A tag without a reason is
-// reported where it is written and exempts nothing, as a bare `@processState` is, and so is one whose
-// first word names none of its method's parameters.
+// A function declaration declares its own parameters and overrides nothing, so its own doc may say the
+// same of them, as a kernel handed a buffer to fill does:
+//
+//	/** @mutates into the caller reuses the buffer */
+//	function times(into: number[], vector: number[]): void { ... }
+//
+// That exempts writes through the named parameter in that function alone, the same contract
+// cohere-go/correctness-no-caller-data-mutation reads from a Go function's doc comment,
+// `// Mutates: <parameter> <why>`. A function expression or an arrow bound to a variable is not read:
+// its doc belongs to the variable's statement, not to the function.
+//
+// The tag sits on a method declaration, an interface's method signature or a function declaration. A
+// tag without a reason is reported where it is written and exempts nothing, as a bare `@processState`
+// is, and so is one whose first word names none of its method's or function's parameters.
 //
 // # No fix
 //
@@ -217,6 +230,7 @@ var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 			ast.KindClassDeclaration:     reportBareTags,
 			ast.KindMethodDeclaration:    reportMutatesTags,
 			ast.KindMethodSignature:      reportMutatesTags,
+			ast.KindFunctionDeclaration:  reportMutatesTags,
 			ast.KindBinaryExpression: func(node *ast.Node) {
 				binary := node.AsBinaryExpression()
 				if !ast.IsAssignmentOperator(binary.OperatorToken.Kind) {
@@ -1027,27 +1041,38 @@ func correctnessNoCallerDataMutationParameterIndex(function *ast.Node, name stri
 }
 
 // correctnessNoCallerDataMutationOutParameterOf says whether a parameter is an out-parameter by
-// contract: its method, or a method its method overrides or implements, carries `@mutates` naming the
-// parameter at its position, with a reason.
+// contract: its method, or a method its method overrides or implements, or its function declaration,
+// carries `@mutates` naming the parameter at its position, with a reason.
 //
-// It answers with the note key the exemption is counted under, the tagged method and parameter and the
-// file declaring them, so --coverage can say which contract excused how many writes.
+// It answers with the note key the exemption is counted under, the tagged method or function and
+// parameter and the file declaring them, so --coverage can say which contract excused how many writes.
 func correctnessNoCallerDataMutationOutParameterOf(ruleContext rule.Context, parameter *ast.Symbol) (string, bool) {
 	declaration := correctnessNoCallerDataMutationParameterOf(ruleContext, parameter)
-	if declaration == nil || declaration.Parent == nil || declaration.Parent.Kind != ast.KindMethodDeclaration {
+	if declaration == nil || declaration.Parent == nil {
 		return "", false
 	}
-	method := declaration.Parent
+	function := declaration.Parent
+	// The declarations whose own doc can make the parameter an out-parameter. A function declaration
+	// declares its parameters itself and overrides nothing, so only its own doc speaks for them.
+	var contracts []*ast.Node
+	switch function.Kind {
+	case ast.KindMethodDeclaration:
+		contracts = append(
+			[]*ast.Node{function},
+			correctnessNoCallerDataMutationOverriddenMethods(ruleContext, function)...,
+		)
+	case ast.KindFunctionDeclaration:
+		contracts = []*ast.Node{function}
+	default:
+		return "", false
+	}
 	position := -1
-	for index, candidate := range method.Parameters() {
+	for index, candidate := range function.Parameters() {
 		if candidate == declaration {
 			position = index
 		}
 	}
-	for _, contract := range append(
-		[]*ast.Node{method},
-		correctnessNoCallerDataMutationOverriddenMethods(ruleContext, method)...,
-	) {
+	for _, contract := range contracts {
 		file := ast.GetSourceFileOfNode(contract)
 		for _, tag := range correctnessNoCallerDataMutationTagsOf(
 			file,
@@ -1062,7 +1087,13 @@ func correctnessNoCallerDataMutationOutParameterOf(ruleContext rule.Context, par
 			if contract.Parent != nil && contract.Parent.Name() != nil {
 				owner = contract.Parent.Name().Text() + "."
 			}
-			return owner + contract.Name().Text() + "(" + named + ") in " + file.FileName().AsString(), true
+			// `export default function(into)` declares no name, and is counted under the name it is
+			// imported by.
+			name := "default"
+			if contract.Name() != nil {
+				name = contract.Name().Text()
+			}
+			return owner + name + "(" + named + ") in " + file.FileName().AsString(), true
 		}
 	}
 	return "", false

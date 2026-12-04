@@ -591,6 +591,80 @@ func TestCorrectnessNoCallerDataMutationReportsAnUnusableMutatesTag(test *testin
 	}
 }
 
+// A function declaration's own tag exempts the parameter it names, in that function alone, as a Go
+// function's `// Mutates:` comment does: an untagged twin still reports, so does a function beside the
+// tagged one whose parameter shares the tagged name, and so does the tagged function's other parameter
+// (#y9xw4jk).
+func TestCorrectnessNoCallerDataMutationHonorsAFunctionsOwnContract(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name  string
+		lines []string
+		want  []string
+	}{
+		{"the tagged function", []string{
+			"/** @mutates into the caller reuses the buffer */ function fill(into: number[]): void { into[0] = 1; }",
+		}, nil},
+		{"the same function untagged", []string{
+			"function fill(into: number[]): void { into[0] = 1; }",
+		}, []string{"into[0]"}},
+		{"an untagged function beside a tagged one", []string{
+			"/** @mutates into the caller reuses the buffer */ function fill(into: number[]): void { into[0] = 1; }",
+			"function clear(into: number[]): void { into[0] = 0; }",
+		}, []string{"into[0]"}},
+		{"the tagged function's other parameter", []string{
+			"/** @mutates into the caller hands its running total to be added to */",
+			"export function add(into: CirculationInterface, from: CirculationInterface): void {",
+			"    into.checkouts += from.checkouts;",
+			"    into.returns++;",
+			"    from.checkouts = 0;",
+			"}",
+		}, []string{"from.checkouts"}},
+		{"a tag naming the function's other parameter", []string{
+			"/** @mutates vector the caller reuses the buffer */",
+			"export function times(into: number[], vector: number[]): void { into[0] = vector[0]!; }",
+		}, []string{"into[0]"}},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+
+			correctnessNoCallerDataMutationExpect(
+				test,
+				correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(testCase.lines...)),
+				testCase.want...,
+			)
+		})
+	}
+}
+
+// On a function declaration as on a method, a tag without a reason, and one naming no parameter of
+// its function, are each reported where they are written and exempt nothing, so the write still
+// reports.
+func TestCorrectnessNoCallerDataMutationReportsAnUnusableMutatesTagOnAFunction(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name string
+		tag  string
+		want string
+	}{
+		{"no reason", "/** @mutates into */", "mutatesWithoutReason"},
+		{"a name no parameter has", "/** @mutates buffer the caller reuses the buffer */", "mutatesUnknownParameter"},
+		{"no parameter at all", "/** @mutates */", "mutatesUnknownParameter"},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+
+			result := correctnessNoCallerDataMutationRun(test, correctnessNoCallerDataMutationSource(
+				testCase.tag,
+				"export function fill(into: number[]): void { into[0] = 1; }",
+			))
+			rule_testing.ExpectFindings(test, result, testCase.want, correctnessNoCallerDataMutationId)
+		})
+	}
+}
+
 // Each identity fixture is also a control for its fresh-object counterpart below: changing the
 // source of an element must change whether the write is reported (#c7r06cq).
 func TestCorrectnessNoCallerDataMutationArrayIdentity(test *testing.T) {
