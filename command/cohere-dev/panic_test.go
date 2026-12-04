@@ -37,9 +37,12 @@ func (stream *panicOnce) Write(data []byte) (int, error) {
 // cohere-dev with no verb, whose usage lands in stderr's buffer behind a line written first, and whose
 // Finish flushes stdout first, into a stream that panics. Nothing else would flush stderr after that, so the
 // lines arrive only through the show finishedExitCode defers. The child is a process of its own running this
-// test alone, so the globals it sets are shared with no other test, and the test runs in parallel.
+// test alone, so the globals it sets are shared with no other test.
+//
+// Not parallel: its child sets and writes the package-wide streams themselves, the ones the finish delivers, which
+// only one goroutine may write, and a test whose body writes them may not run beside the package's parallel tests
+// (#bnabymg, #fk3108s, TestNoParallelTestReachesThePackageWideStreams).
 func TestAPanicDeliversWhatWasWrittenBeforeIt(test *testing.T) {
-	test.Parallel()
 	if os.Getenv(panicChildVariable) == "1" {
 		fmt.Fprintln(streams.Errors, panicMarker)
 		streams.Output = bufio.NewWriter(&panicOnce{})
