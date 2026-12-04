@@ -16,7 +16,7 @@ import (
 // it when nothing it reads moved (the Go Square's cure on #3ckdkby).
 func TestSubmitTestsEveryPackageButTheJobsOwn(test *testing.T) {
 	test.Parallel()
-	tested, left := submitTested([]string{".", "./internal/edit", "./internal/front_door",
+	tested, left := submitTested([]string{".", "./internal/edit", "./internal/driver",
 		"./internal/go_language/load", "./internal/release/changelog", "./internal/testing/guard",
 		"./internal/testing/guard/file_size"})
 	want := []string{".", "./internal/edit", "./internal/release/changelog", "./internal/testing/guard",
@@ -24,7 +24,7 @@ func TestSubmitTestsEveryPackageButTheJobsOwn(test *testing.T) {
 	if !slices.Equal(tested, want) {
 		test.Errorf("submit tests %q, want %q", tested, want)
 	}
-	if want := []string{"./internal/front_door", "./internal/go_language/load"}; !slices.Equal(left, want) {
+	if want := []string{"./internal/driver", "./internal/go_language/load"}; !slices.Equal(left, want) {
 		test.Errorf("submit left %q to the job, want %q", left, want)
 	}
 }

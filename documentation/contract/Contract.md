@@ -1,6 +1,6 @@
 # The contract
 
-What a child prints and how the Go front door renders it. Two children speak it, cohere-swift
+What a child prints and how the Go driver renders it. Two children speak it, cohere-swift
 (`swift_language/`) and cohere-go (`internal/go_language/`), so it lives here in `documentation/`,
 beside neither; TypeScript stays in process and never speaks this. The contract exists so a Swift
 or Go run reads exactly like a TypeScript run: same finding lines, same phase line, same coverage
@@ -8,9 +8,9 @@ notes, same accounting, same exit code. Someone who knows how to read one alread
 read the others.
 
 cohere-swift was the first child. cohere-go is the cohere binary itself in a hidden mode, `cohere
-go-language --contract 4 --root <dir>`, which the front door runs as a child exactly as it runs
+go-language --contract 4 --root <dir>`, which the driver runs as a child exactly as it runs
 cohere-swift, so a crash or an out-of-memory in a Go load ends that child and prints as nothing
-checked rather than taking the front door down with it. One renderer serves both children; only its
+checked rather than taking the driver down with it. One renderer serves both children; only its
 words differ (`contractLanguage` in command/cohere: "cohere-go", "Go files", a `go` label on a
 compiler finding with no rule).
 
@@ -23,22 +23,22 @@ test failing.
 | `Clean.jsonl`               | Every phase ran or was reused. One file is excluded with its reason. Exit 0.                                                                                                                                                                                                                                  |
 | `Findings.jsonl`            | A compiler warning with its group, and a rule finding whose message has a newline. Lint still runs after a warning. The binary was built from a modified tree. Exit 1.                                                                                                                                        |
 | `TypesBail.jsonl`           | Under `--no-fix`, a compiler error cuts lint off as `notReached`. The run is incomplete. Exit 1.                                                                                                                                                                                                              |
-| `CrashWithoutSummary.jsonl` | The stream stops after the fix phase. The front door must say nothing was checked and exit 1.                                                                                                                                                                                                                 |
+| `CrashWithoutSummary.jsonl` | The stream stops after the fix phase. The driver must say nothing was checked and exit 1.                                                                                                                                                                                                                 |
 | `Unreadable.jsonl`          | One file the child could not read: named beside the excluded files, every phase ran, nothing found, and still incomplete with exit 1.                                                                                                                                                                         |
 | `LintOnly.jsonl`            | `--lint`, a real run: fix and types skipped as `not requested`, lint ran and found two, and the summary calls the run complete, which it is. Exit 1, for the findings.                                                                                                                                        |
 | `FormatOnly.jsonl`          | `--no-fix --format-only`, a real run: the fix phase ran with no fix proposed and found one file the formatter would change, which is the one finding; types, lint and unused skipped as `not requested`, and the summary calls the run complete. Exit 1, for the finding.                                     |
-| `GoClean.jsonl`             | A clean run as cohere-go writes it: its provenance names a go toolchain and no swift-syntax or swift-format, and the front door renders it in Go's words, with nothing in the output saying Swift. Exit 0.                                                                                                    |
+| `GoClean.jsonl`             | A clean run as cohere-go writes it: its provenance names a go toolchain and no swift-syntax or swift-format, and the driver renders it in Go's words, with nothing in the output saying Swift. Exit 0.                                                                                                    |
 | `NotWritten.jsonl`          | A bare run whose fix phase reached one file through a link to outside the root: `notWritten` names it with its real path, its formatting is a `format` finding and the fix it was not given a `rule` finding, the file inside beside it is written, and the run is incomplete. Exit 1.                        |
 | `Unused.jsonl`              | `--unused`: after lint, each rule's `unused` records then its `unusedCoverage`, `unused-import` first and `unused-declaration` second (the declaration section names every skip reason the rule has), the unused phase ran, and the summary counts no findings and exits 0, because the report is not a gate. |
 
 **Version 2** (2026-10-02) added the `unreadable` record. Before it, a file the child could not read was a
-note on stderr: the summary said the run fell short and the front door believed it, but could not say
+note on stderr: the summary said the run fell short and the driver believed it, but could not say
 which files. Both sides moved to 2 in one commit, and each refuses the other version.
 
 **Version 3** (2026-10-03) removed the summary's `nothingToCheck`. It named why a run had nothing to look
 at, which only `--changed` over an unchanged tree ever produced, and `--changed` is gone from TypeScript
 and Swift alike (ff50e94, 68e37a8). cohere-swift had written it empty since, so the field, its fixture
-(`NothingChanged.jsonl`) and the front door's `0 files checked` rendering went together. A summary over
+(`NothingChanged.jsonl`) and the driver's `0 files checked` rendering went together. A summary over
 a run that skipped every phase is now the gap it is, and one that calls itself complete is refused.
 
 **Version 4** (2026-11-25) renamed the provenance record's `engine` to `program`, which holds the same value, the
@@ -48,29 +48,29 @@ program. Every field added within contract 3 is part of 4.
 
 ## Why records and not text
 
-The child could print cohere's text lines itself. It does not, because the lines are the front
-door's to keep. `edit.Summary.String` carries a comment about a refusal breakdown that drifted
+The child could print cohere's text lines itself. It does not, because the lines are the driver's
+to keep. `edit.Summary.String` carries a comment about a refusal breakdown that drifted
 away from the count it qualifies. `printRuleDiagnostic` carries one about message newlines that
 silently dropped four findings. Each printer carries rules like these, learned the hard way. A
 second implementation of those printers in Swift would have to relearn every one, and the two
 would disagree the first time either changed. So the child reports what happened as data, and
-the front door feeds that data to the printers it already has. A `phase` record becomes a
+the driver feeds that data to the printers it already has. A `phase` record becomes a
 `pipelineReport.record` call. A `fix` record becomes an `edit.Summary` printed by its own `String`.
 
 ## The transport
 
 - **stdout:** one JSON object per line, UTF-8, nothing else. A line that does not parse as a
-  record is a protocol error. The front door stops and says the child is broken; it does not skip
+  record is a protocol error. The driver stops and says the child is broken; it does not skip
   the line, because a skipped line is a finding nobody sees.
 - **stderr:** prose for a human, passed through untouched. Notes that a TypeScript run prints
   to stderr (a submodule it could not read, a file lost from scope) go here. A file the child could
-  not read is not one of them: it is an `unreadable` record, so the front door can name it.
-- **Records stream in pipeline order.** The front door prints each one as it arrives, so a slow
+  not read is not one of them: it is an `unreadable` record, so the driver can name it.
+- **Records stream in pipeline order.** The driver prints each one as it arrives, so a slow
   types phase shows its fix line first, the way a TypeScript run does.
 
 ## The invocation
 
-The front door resolves the project root (the nearest directory holding `Package.swift` or
+The driver resolves the project root (the nearest directory holding `Package.swift` or
 `tsconfig.json`, nearest wins), then runs:
 
 ```
@@ -90,15 +90,15 @@ walk skips what discovery never enters (`node_modules`, `.build`, `.cache`, `.gi
 below a project of its own is left out entirely, since that project runs or is covered by one that does. Its
 inputs record names no walk of the root, only the scripts, the files it read and the file set's listings and
 ignore files. Outside a repository it walks by the tree's own ignore files, as a package root does there
-(#13nbb1s), so no Swift file is left to the gap the front door once named, `Swift files no package checks`, whose
+(#13nbb1s), so no Swift file is left to the gap the driver once named, `Swift files no package checks`, whose
 `gaps.unclaimedSwift` its `--json` summary no longer writes.
 
-`--contract` is the version the front door speaks. A child speaking a different version refuses
+`--contract` is the version the driver speaks. A child speaking a different version refuses
 the run, prints a sentence on stderr naming both versions, and exits 2. The first record the child
-writes is `provenance`, which carries its own `contract` field. The front door refuses a mismatch
+writes is `provenance`, which carries its own `contract` field. The driver refuses a mismatch
 there too, because the record and the flag are two independent ways for the versions to disagree.
 
-The front door asks the toolchain once per process tree and hands the answers down, so a child need not ask
+The driver asks the toolchain once per process tree and hands the answers down, so a child need not ask
 again (#nkk91tv). Each is optional, and a child that finds one missing, or unusable, asks for itself:
 
 - `COHERE_SWIFT_VERSION_OUTPUT` is what `swift --version` printed, unchanged. The child reads its
@@ -106,9 +106,9 @@ again (#nkk91tv). Each is optional, and a child that finds one missing, or unusa
 - `COHERE_SWIFT_EXECUTABLE` is the `swift` that `xcrun --find swift` names. The child uses it only when it
   is an absolute path to an executable file.
 
-Both feed the child's cache keys, so the front door never passes on a value it did not ask for or receive
+Both feed the child's cache keys, so the driver never passes on a value it did not ask for or receive
 from the cohere process that started it: a cohere run from a shell drops any it inherits and asks fresh
-(internal/front_door/swift_toolchain.go).
+(internal/driver/swift_toolchain.go).
 
 A run keeps one cache folder, at its run root (#f2dnhaz), and hands each project's run its folder there:
 
@@ -116,11 +116,11 @@ A run keeps one cache folder, at its run root (#f2dnhaz), and hands each project
   and `<runRoot>/.cache/cohere/projects/<project>` for a project below it. The child keeps its own cache there,
   cohere-go's entries and cohere-swift's scratch, and refuses a relative value with exit 2. Without it, the child
   keeps its cache in `<root>/.cache/cohere`, its own root's. Only a project's run is handed one: a cohere run from a
-  shell drops any it inherits (internal/front_door/cohere_invocation_handed_cache_directory.go).
+  shell drops any it inherits (internal/driver/cohere_invocation_handed_cache_directory.go).
 
 ## Records
 
-Every record has `kind`. Fields not listed are not part of the contract and the front door ignores
+Every record has `kind`. Fields not listed are not part of the contract and the driver ignores
 them. Durations are integer milliseconds. Paths are absolute, as `sourceFile.FileName()` is for
 TypeScript.
 
@@ -174,8 +174,8 @@ exactly this record and nothing else.
   in `targets` as a target of its own, kind `script`, one file, named for the module `swift <file>` compiles it
   into (its file's stem, or `main`, numbered past the first when two scripts share one). This is additive within
   contract 3. Every rule and the formatter judge it as they judge a `main.swift`. A file below a nested project is left
-  to that project's run, as `no target of this package compiles it`, which the front door leaves out under a
-  project it runs. Any other file no target compiles is excluded with a reason the front door counts as a gap:
+  to that project's run, as `no target of this package compiles it`, which the driver leaves out under a
+  project it runs. Any other file no target compiles is excluded with a reason the driver counts as a gap:
   `no target of this package compiles it, and it holds only declarations, so it is no script to check alone`, or,
   for a script whose imports name both macOS (AppKit, Cocoa) and iOS (UIKit),
   `a script whose imports do not settle its platform: it imports AppKit for macOS and UIKit for iOS, so neither SDK was guessed at`.
@@ -187,11 +187,11 @@ exactly this record and nothing else.
   package's), or absolute for an ignore file outside the work tree, as a worktree's shared `info/exclude` is. It is
   absent where no rule is the cause: a package manifest, a vendored file, a file no target compiles, a file inside
   another repository. cohere-swift has no `ignorePatterns`, so no Swift source names `Cohere.jsonc`. A
-  narrowing excludes no file here; the front door counts what it left out from `filesInScope`. Additive within contract
-  3 (#08cv2mp): the front door quotes it when every file was excluded,
+  narrowing excludes no file here; the driver counts what it left out from `filesInScope`. Additive within contract
+  3 (#08cv2mp): the driver quotes it when every file was excluded,
   `no files checked: 1 file excluded, ignored by git (.gitignore:3)`, and a reader before it ignores it.
 - `filesInScope` equals `filesOurs` on a whole-package run. A run narrowed by named paths sets it
-  lower and describes the request in `scopeDescription`, which the front door prints in the
+  lower and describes the request in `scopeDescription`, which the driver prints in the
   parenthesis of `N in scope (…)`.
 - `elapsedMilliseconds` is the time spent describing the package. The accounting line bills it as
   the graph, because it is the step nothing can skip.
@@ -235,8 +235,8 @@ build constraints leave out has none, since no line of a file decided it.
 { "kind": "unreadable", "file": "/…/Latin1.swift", "error": "it is not valid UTF-8 or could not be opened (…)" }
 ```
 
-One per file the child could not read, so nothing in it was checked. `error` is a sentence. The front
-door prints each under the lint line with the excluded files, grouped and counted past five the same
+One per file the child could not read, so nothing in it was checked. `error` is a sentence. The driver
+prints each under the lint line with the excluded files, grouped and counted past five the same
 way, as `  not checked: <file> (could not be read: <error>)`, and counts it as a gap: a summary calling
 the run complete with any `unreadable` record is a protocol error. An `unreadable` record before
 `project` or after any `phase` is refused, so every file a run could not read is known before a phase
@@ -270,7 +270,7 @@ reports on the files it could.
   severity is kept so the line can say which one the compiler called it.
 - `fixes` hold edits as `{"start":<byte>,"end":<byte>,"text":"…"}`, using 0-based UTF-8 byte
   offsets into the file as the child read it. The child applies fixes itself, in its own fix phase.
-  Fixes in a record describe what a `--no-fix` run withheld; they are never instructions for the front door.
+  Fixes in a record describe what a `--no-fix` run withheld; they are never instructions for the driver.
 - `suggestions` are `{"message":"…","fixes":[…]}`: repairs offered and never applied.
 
 Rendered, one finding per line. Newlines in `message` are collapsed to spaces, as
@@ -391,7 +391,7 @@ shader's constants), cases an enum's conformances or raw values may reach, and a
 }
 ```
 
-The front door fills an `edit.Summary` from it and prints that summary's `String()`, then
+The driver fills an `edit.Summary` from it and prints that summary's `String()`, then
 `format scope: <formatScope>`. Fixes and formatting are separate counts, as they are for
 TypeScript. Every file in scope is formatted the house way. A file the formatter could not format
 (the formatter failed on it, or a file in scope does not parse, so nothing was rewritten) counts in
@@ -401,21 +401,21 @@ a formatter that found everything already correct.
 `changedFiles` names every file the phase wrote, once each. Each entry carries `fixedBy`, the fixes that
 landed in it counted by the rule that proposed them (empty when only the formatter changed it), and
 `formatted`, whether the formatter changed it. Its length is `filesRewritten`. A run that writes nothing,
-under `--no-fix` or with nothing to change, writes it empty. The front door reads it with #ytqqv8v's
+under `--no-fix` or with nothing to change, writes it empty. The driver reads it with #ytqqv8v's
 output: it lists these files and counts them as cohered, and refuses a stream whose list length differs
 from `filesRewritten`. Until then it ignores the field, as below.
 
 The field is additive within contract 3 (@system_cohere_build's ruling on #s4k5yb9). A field this
-document does not list is ignored by the front door, so an older front door loses only the list, never a
+document does not list is ignored by the driver, so an older driver loses only the list, never a
 count or a verdict. The counts stay what the verdict reads, and the list never changes an exit code. A
-child from before the field writes no `changedFiles` at all. The front door reads that as _not listed_,
+child from before the field writes no `changedFiles` at all. The driver reads that as _not listed_,
 never as _no files changed_, and renders the counts alone. `Clean.jsonl` is such a stream.
 
 cohere-go's fix record carries `notWritten`, additive within contract 3 as `changedFiles` is: every file the
 phase would have written and did not, since it is reached through a symbolic link to a real path outside the root
 (#hwz114g), as `{"file":"<root>/shared/sum.go","realPath":"<elsewhere>/shared/sum.go"}`, sorted by file, and `[]`
 when there were none. A fix never writes such a file: it is checked, its findings stand, and the run is incomplete.
-The front door names each file with its real path and counts them in the footer, and reads a stream without the
+The driver names each file with its real path and counts them in the footer, and reads a stream without the
 field, from a child before it, as naming none.
 
 cohere-swift writes `notWritten` too. It names every file the phase would have written and did not, since its real
@@ -426,19 +426,19 @@ it and `realPath` where it is. Such a file is checked, read only, as `--no-fix` 
 walks the text on disk, so what they would have fixed is reported, and when the formatter would change that text it
 is one `notFormatted` `format` finding at the first line that moves. It is never in `changedFiles`, and its fixes and
 reformat are not counted in `fixesApplied` or `filesReformatted`. Each is a gap: the run is incomplete, exit 1, and a
-summary calling it complete is refused. The front door names each in the account as
+summary calling it complete is refused. The driver names each in the account as
 `  not written: <file> → <realPath>` and counts them on the footer, `⚠ not written: 1 file reached through a link
 outside the root`, and `--json` lists them in the summary's `gaps.notWritten`. A link inside the root is written
 through: a temporary file in the target's own directory, given the target's permissions, then renamed onto the target,
 so the rename never crosses a filesystem and the link stays a link. The field is additive within contract 3, in
 cohere-go's shape: cohere-swift always writes it, `[]` when there were none, and a stream from a child before it has
-none, which the front door reads as nothing withheld.
+none, which the driver reads as nothing withheld.
 
 cohere-swift's fix record carries `formattingNotChecked` when formatting the run asked for was skipped: today only
 while a `.swift-format` stands at or above its files (#bj5egnw, see Config), as
 `"formattingNotChecked":"a .swift-format is at or above the files, so formatting was skipped until it is deleted"`.
 No file is formatted or reported unformatted, every file in scope counts in `filesNotFormatted` under that reason,
-and `formatScope` says formatting was skipped. The front door names it as the gap a TypeScript run without a
+and `formatScope` says formatting was skipped. The driver names it as the gap a TypeScript run without a
 formatter names, `💅 formatting not checked` on the footer and `gaps.formattingNotChecked` under `--json`. It does not
 move `complete`: every phase ran, and the leftover's own finding fails the run.
 
@@ -579,10 +579,10 @@ the check indexes everything, then makes the key's seed from what it wrote, in a
 place, never changed after. A hit touches its key's folder, and a publish removes every key's folder untouched for
 fourteen days that no reader holds. The types record says so, additive within contract 3, as
 `"sdkIndexSeed": {"key": "<the key's SHA-256>", "hit": true}`, absent when the store was not empty or no seed
-applied; the front door names it under `--verbose` and in `--json`'s summary as `swift.sdkIndexSeed`, never in
+applied; the driver names it under `--verbose` and in `--json`'s summary as `swift.sdkIndexSeed`, never in
 the default line. `COHERE_SDK_INDEX_SEED_ROOT` points the seeds elsewhere, for a bench or a proof.
 
-cohere-go's types record carries two more fields, additive within contract 3, so a front door that does
+cohere-go's types record carries two more fields, additive within contract 3, so a driver that does
 not read them yet loses only what they count. cohere-go type-checks every package from source and runs no
 cgo tool, so a dependency's package `"C"` is faked, and every C name is of an invalid type.
 `withheldInDependencyCgo` names each file of a dependency outside the root, whose package has cgo files, where a
@@ -603,23 +603,23 @@ carries one more additive field, `cgoTranslation`, that counts the exception on 
 `"cgoTranslation":{"packages":3,"milliseconds":2140}` is how many packages the cgo tool translated,
 the project's and its dependencies' with cgo files alike, and how long that took. On a load that
 translates nothing, which runs no cgo tool, it is `{"packages":0,"milliseconds":0}`, written and never
-left out, so a front door can always say whether a run built anything.
+left out, so a driver can always say whether a run built anything.
 
 cohere-go's types record also carries `censusMissed`, additive within contract 3 (#yyv7nr2, #hd5bsqh), only when
 its load reached a file in the workspace that its census never counted: each such file with its package, sorted by
 file, as `{"package":"example.com/b","file":"<root>/b/b.go"}`. The census counts every file go reads in the
 workspace, those git ignores included, so such a file is one no count of the run accounts for, as at a root or a
 go.work use reached through a symbolic link, where the census once walked nothing. Such a run is never complete: the
-child notes why and writes `complete` false, and a front door refuses a summary that calls it complete. A run whose
+child notes why and writes `complete` false, and a driver refuses a summary that calls it complete. A run whose
 census holds every file its load reached never writes it.
 
 cohere-go's types record also carries `memory`, additive within contract 3: the memory limit its process
 held its heap under and where it came from, as
 `{"limitBytes":5750000000,"source":"Available","availableBytes":11500000000}`. The limit is half the memory
-available when the run started, the ceiling the front door's policy set, held from the first allocation and never
+available when the run started, the ceiling the driver's policy set, held from the first allocation and never
 raised (#jrr6a5x). `source` is `Available` then; `Environment` when the user's `GOGC` or
 `GOMEMLIMIT` decided, with `environment` naming them and `limitBytes` the limit they left, `0` for none; or
-`Unreadable` when available memory could not be read, and the child set 8 GiB as a bound alone. The front door prints
+`Unreadable` when available memory could not be read, and the child set 8 GiB as a bound alone. The driver prints
 it in the account `--verbose` prints, once the lint record says how many builds ran at once under it, as
 `memory limit 5.4 GiB, half of the 11.5 GB available: 3 builds at once`. When one cohere run checks several
 projects, the Go and TypeScript project children it runs at once share its half, and `"sharedBy":4` says how many,
@@ -635,7 +635,7 @@ go/build is the copy's, byte for byte. A binary another release links reads thro
 listing at more CPU, and says why in words, naming both releases, as `"headersUnshared":"this binary links go/build
 of go1.28.0, and the copy that reads each Go file's header once a run is of go1.27.0's, which only go1.27.0, go1.27.1,
 go1.27.2, go1.27.3 ship, so every build's listing parsed every header itself"`. It changes no finding and no count. A
-run whose listings shared the headers never writes it, and a front door that does not read it loses only the reason.
+run whose listings shared the headers never writes it, and a driver that does not read it loses only the reason.
 
 **Only compiler errors cut lint off.** In TypeScript every diagnostic the checker reports is an
 error, so "any type diagnostic bails" and "any type error bails" were the same rule. In Swift they
@@ -647,7 +647,7 @@ are wrong, so lint is recorded `notReached` with the detail
 The types phase always covers the whole package, even on a scoped run. In Swift a change in one
 file changes what other files in the module mean, and the compiler checks the whole module
 regardless. Narrowing what is reported to the scope would hide findings the edit caused. The
-front door prints `  types: covered the whole package, not only the N files in scope` when the two
+driver prints `  types: covered the whole package, not only the N files in scope` when the two
 differ.
 
 ### `duplicates`, cohere-go's, only under `--duplicates`
@@ -686,10 +686,10 @@ differ.
 ```
 
 The duplicates report (#jfvhbj7): functions whose canonical IR is one graph, at size 11 and up. It is
-cohere-go's alone and additive within contract 3; cohere-swift is never given `--duplicates`, which the front door
+cohere-go's alone and additive within contract 3; cohere-swift is never given `--duplicates`, which the driver
 answers for it as a report that did not run.
 It is not a `finding`: the summary does not count it and it never moves the exit code. Its fields are
-`internal/duplicate_functions`' `Report`, which the front door prints as it prints a TypeScript run's report.
+`internal/duplicate_functions`' `Report`, which the driver prints as it prints a TypeScript run's report.
 Exactly one comes, after the `unused` phase record and before `inputs`, when `--duplicates` was named, and never
 otherwise; a run that asked and ends without one is refused. When the lint phase did not run, `ran` is false and
 `notRun` says why, since the report reads the lint phase's pass.
@@ -728,7 +728,7 @@ otherwise; a run that asked and ends without one is refused. When the lint phase
 
 Additive within contract 3, and cohere-go's alone: under `--timing` it says what the run's CPU went to, so a Go
 rule is timed before it lands as a TypeScript one is (#3apgjer). It is written once, after the lint record and before
-`inputs` and the summary, and never in a run that did not ask, which the front door refuses as a broken stream, as it
+`inputs` and the summary, and never in a run that did not ask, which the driver refuses as a broken stream, as it
 does a second one. cohere-swift refuses `--timing` and writes none.
 
 Every CPU figure is microseconds of the kernel's thread clock, read on a thread held for the work, so a rule that
@@ -741,7 +741,7 @@ out, said once in `measuringCpuMicroseconds` beside `measuredCalls`, the pieces 
 - `shared` holds the analyzers no single rule owns, most expensive first, each with its `kind`:
   `intermediateRepresentation` for the child's intermediate representation build; `dispatcher` for a dispatcher's
   walk less its calls into the listeners, which are billed to their rules; and `analyzer` for any other several rules
-  read, such as `inspect`. A kind the front door does not know is refused.
+  read, such as `inspect`. A kind the driver does not know is refused.
 - `load` is the load's phases, each summed across the goroutines that ran it, so each runs past the load's wall.
   `listChildrenCpuMicroseconds` is the CPU of the go commands the listing ran, which no thread of this process spent.
 - `processCpuMicroseconds` is every CPU microsecond the process spent up to the record. The rows (rules, shared, the
@@ -750,11 +750,11 @@ out, said once in `measuringCpuMicroseconds` beside `measuredCalls`, the pieces 
 - `extraBuildsFromSource` is how many builds beside the host's the run checked, written only
   when there were any and absent otherwise. None of them restored anything from the host's run, since a timed run keeps
   nothing for them, so every package of every build was checked from source and the rows include that work
-  (#4y4qd3z). The front door says so in a sentence beside the table, so the rows are never read as a run that restored.
+  (#4y4qd3z). The driver says so in a sentence beside the table, so the rows are never read as a run that restored.
 
-`rules` and `shared` are `[]` when empty, never left out, and the front door refuses a record missing either. When
+`rules` and `shared` are `[]` when empty, never left out, and the driver refuses a record missing either. When
 the thread clock cannot be read, `unavailable` says why, every CPU figure is 0 and means nothing, and the counts are
-still real; the front door then leaves the CPU columns out rather than print zeros:
+still real; the driver then leaves the CPU columns out rather than print zeros:
 
 ```json
 {
@@ -778,7 +778,7 @@ still real; the front door then leaves the CPU columns out rather than print zer
 }
 ```
 
-The front door prints the record as TypeScript's timing table under the lint line, and under `--json` writes it
+The driver prints the record as TypeScript's timing table under the lint line, and under `--json` writes it
 through as a `timing` line before the summary (schema/CohereOutput.schema.json). A run under `--timing` is a
 measurement, so the run cache never replays it and never records it.
 
@@ -804,9 +804,9 @@ measurement, so the run cache never replays it and never records it.
 Additive within contract 3, and written once, just before the summary, or the `timeline` record under `--timeline`:
 by cohere-go in a check run whose load ran, and by cohere-swift in a check run that described its project
 (#nkk91tv). It declares what the run's
-verdict was decided from, so the front door can replay that verdict without starting the child when nothing it
-names has moved: `go list`, SwiftPM and the children read in subprocesses and in their own processes, where the front
-door cannot observe them. cohere-go's record names:
+verdict was decided from, so the driver can replay that verdict without starting the child when nothing it
+names has moved: `go list`, SwiftPM and the children read in subprocesses and in their own processes, where the driver
+cannot observe them. cohere-go's record names:
 
 - `files` are the files whose bytes the verdict can depend on: every file of every package in the loaded graph, the
   standard library's and the module cache's too, the project's census, every module's go.mod, each module root's
@@ -837,16 +837,16 @@ cohere-swift's record (`RunInputs.swift` says why each is enough) names:
   scratch and is pinned by the resolved file.
 - `directories`: every directory those walks listed, every directory the file set's walk listed (a hidden one it
   entered among them), and the directory holding each target source. None is in cohere's cache directory, which
-  the file set's walk no longer enters, since the front door writes its table there after every run.
+  the file set's walk no longer enters, since the driver writes its table there after every run.
 - `absent`: each of the files above that is not there, a `.git` in each directory from a package up to its
   repository, and a `.swift-format` in each directory from a file of ours up to the repository.
 
-The front door adds what only it knows: the settings file it handed the child, the child binary it ran, the `swift`
+The driver adds what only it knows: the settings file it handed the child, the child binary it ran, the `swift`
 its own `swift --version` went to, and for a child built from the working tree, that child's sources. A Swift
-record lists every directory whose listing it read, so the front door records no directory holding a file beyond
+record lists every directory whose listing it read, so the driver records no directory holding a file beyond
 those: a git config in `.git`, or a toolchain's binary, is decided by its own signature, never by a directory every
 git command or install moves. Which toolchain xcrun would pick, and how the child was chosen, are keyed rather than
-named (internal/front_door/swift_run_cache.go), since a replay asks neither.
+named (internal/driver/swift_run_cache.go), since a replay asks neither.
 
 `trackedIgnored` (#m1daxxk) names each git index among `files` that the run read only for what it decides of a walk:
 which paths its ignore rules exclude are tracked, and which are gitlinks. Each entry is the index, the root of the
@@ -856,7 +856,7 @@ index its file set read whole (#jem2gsa), scoped to the nearest directory holdin
 about, the package's root and each target source, local and path packages' among them, so `""` when they lie in
 different subtrees of the repository: a scope too wide only costs a miss, and one too narrow is a stale replay. Both
 read the repository's rules alone, case sensitively (#jgk8ppa), a worktree's shared `info/exclude` among them, as
-the digest reads them. The front door keys such an index on `gitignore.TrackedIgnoredDigest` over that scope rather
+the digest reads them. The driver keys such an index on `gitignore.TrackedIgnoredDigest` over that scope rather
 than on its bytes, which git rewrites on a `git status` and on every `git add`, so a replay survives what decides
 nothing. An index the reader cannot read whole, a split or sparse one among them, is keyed on its bytes as an index
 not named here is. A reader before it ignores the field, and keys every index on its bytes.
@@ -865,7 +865,7 @@ Every path is absolute and cleaned, each list is sorted, without duplicates, and
 an unchanged tree write the same record. A superset only costs a miss, and a path left out is a replay that goes
 stale, so whatever the load, or a later cache of the child's, reads to decide a verdict must be named here. A
 check run whose load failed, or that asked for no load, writes none, nor does a Swift run that could not describe its
-project, and the front door records nothing for either.
+project, and the driver records nothing for either.
 
 ### `timeline`, cohere-go's, the last before `summary`, only under `--timeline`
 
@@ -895,7 +895,7 @@ project, and the front door records nothing for either.
 
 Additive within contract 3, and cohere-go's alone: under `--timeline` it says when each phase of the run and each
 build began and ended, so a reader sees where the wall time went. It is written once, the last record before the
-summary, after `inputs` when there is one, and never in a run that did not ask, which the front door refuses as a
+summary, after `inputs` when there is one, and never in a run that did not ask, which the driver refuses as a
 broken stream, as it does a second one and any record but the summary after it. The child refuses `--timeline` on a
 run that is no check, `--rules`, `--rules-enabled`, `--version` and the editor's save, by name with exit 2, rather
 than accept it and write nothing. cohere-swift refuses `--timeline` and writes none.
@@ -915,8 +915,8 @@ round and label. Begins and ends do not always pair: a run with no extra build s
 
 The switch changes nothing of the run: the cache, the builds' width and every finding are what they are without it.
 `--timing` does change a run's shape, turning every cache off and running the builds one at a time, so a run under
-both writes `timed` true, omitted otherwise, and the front door says so beside the table. When the process's CPU clock
-cannot be read, `unavailable` says why and every CPU figure is 0; the wall is still real, and the front door leaves the
+both writes `timed` true, omitted otherwise, and the driver says so beside the table. When the process's CPU clock
+cannot be read, `unavailable` says why and every CPU figure is 0; the wall is still real, and the driver leaves the
 cores out rather than print zeros:
 
 ```json
@@ -927,7 +927,7 @@ cores out rather than print zeros:
 }
 ```
 
-The front door prints the record as a table, each stamp's build, round, wall and the cores busy since the stamp before
+The driver prints the record as a table, each stamp's build, round, wall and the cores busy since the stamp before
 it, and under `--json` writes it through as a `timeline` line before the summary (schema/CohereOutput.schema.json). A
 run under `--timeline` prints another run's clock if replayed, so the run cache never replays it and never records it.
 
@@ -960,7 +960,7 @@ the line then says so instead of printing a duration.
 `filesReplayed` counts the files of `filesWalked` whose every rule's verdict was read from the
 child's lint verdict store, `<scratch>/lint-verdicts.json`, rather than computed this run
 (#da5fx6d). It is additive within contract 3, as `changedFiles` is: cohere-swift always writes it, a
-stream from a child before it has none, and a front door that does not read it loses only the
+stream from a child before it has none, and a driver that does not read it loses only the
 count. Every other field reads as it would without the store: a replayed file is still in
 `filesWalked` and `nodesVisited`, its findings are written, and it counts toward each rule's
 coverage, so a run that replayed and a run under `--no-cache` write the same stream but for this
@@ -974,7 +974,7 @@ kept: the package rules, a typed verdict sourcekitd answered, a typed verdict fo
 described, a verdict holding a rule's failure, and a file whose text moved during the run. Under
 `--no-cache` nothing is read or kept, and the count is 0. A file the compiler examined this run, one
 whose record the types phase's check wrote or that its in-process check asked sourcekitd about, is
-left out of the count though its verdict was read, since the front door reads the count as the files
+left out of the count though its verdict was read, since the driver reads the count as the files
 no phase checked (#se9msvb): so a standalone script, checked on every run, is never counted.
 
 cohere-go writes `filesReplayed` too, always, since #q5bqgkx. Its cache restores packages, not files
@@ -982,14 +982,14 @@ cohere-go writes `filesReplayed` too, always, since #q5bqgkx. Its cache restores
 findings cache restored hold: a file of a package analyzed from source, as a package's own file is
 when its test variant is analyzed beside a restored package, counts as computed, and so does a file
 of a package an earlier wave of the same run analyzed. Like `filesWalked`, it counts the host's
-build. The front door reads it from either child into the summary, `checked` and `cached`
+build. The driver reads it from either child into the summary, `checked` and `cached`
 splitting `filesInScope` as a TypeScript run's do and `cache.filesReplayed` beside them, and a
 record from a child that sends none leaves every walked file checked.
 
 cohere-go's lint record carries `offReasons` (#v11k0g2), additive within contract 3 and
 cohere-go's alone: for each rule the settings' go block turns off and explains under its `reasons`, the
 reason, as `"offReasons":{"cohere-go/consistency-no-utils-file-name":"Off until ..."}`. It is always
-written, `{}` when no off is explained, so a front door tells a child that explains its offs from one
+written, `{}` when no off is explained, so a driver tells a child that explains its offs from one
 that never does: it prints a reason beside its rule in the coverage, as `off because ...`, and marks a
 rule off with no reason given, which only a project outside our tiers can have. cohere-swift writes
 none, and its offs are marked neither way.
@@ -997,7 +997,7 @@ none, and its offs are marked neither way.
 cohere-go's lint record carries `withheldAsGenerated` and `withheldAsCopied`, additive within contract 3
 and cohere-go's alone: by rule, how many findings of a house rule it dropped because their file is
 generated, or a copy of upstream source, as `"withheldAsGenerated":{"cohere-go/x":2}`, each `{}` when
-none. The front door says them so a withheld finding is never invisible (#gqy2c8a): counted in the
+none. The driver says them so a withheld finding is never invisible (#gqy2c8a): counted in the
 footer when there are any (`3 findings withheld in generated files`), by rule under `--verbose`, and
 in the summary's `withheld`, `{"asGenerated":{...},"asCopied":{...}}`, on every Go run. Neither is a
 gap, and neither moves the verdict. cohere-swift writes neither, and its summary has no `withheld`.
@@ -1017,7 +1017,7 @@ the rename's, records none, and neither does a go command x/tools or go/build st
 says nothing wider than that.
 
 cohere-go's lint record carries one more field, additive within contract 3 as the types record's
-are, so a front door that does not read it yet loses only what it counts:
+are, so a driver that does not read it yet loses only what it counts:
 `"cache":{"on":true,"hit":412,"missed":3,"written":3,"unstorable":0,"factsDropped":1,"factsSkipped":0,"waves":1}`.
 It is what the child's per-package findings cache did, by package. Every package the load reached,
 each analyzed package and test variant and each dependency, was either `hit` or `missed`, or
@@ -1046,7 +1046,7 @@ package's facts only where a pass above it inherits them, so it counts only the 
 restores it makes, never those of a package it restored that nothing it analyzed imports. The
 record's count is the host's run's alone, so this describes the extra builds' own counts, which the
 record does not carry. The entries live in `go/` in the project's cache directory, `COHERE_CACHE_DIRECTORY` or
-`<root>/.cache/cohere`, beside the front door's own cache. The cache changes no finding and no other field of any record: a run with it and a run under
+`<root>/.cache/cohere`, beside the driver's own cache. The cache changes no finding and no other field of any record: a run with it and a run under
 `--no-cache` write the same stream but for this field and the elapsed times. Under `--no-cache` the
 child reads and writes no entry, and every count is 0 with `"on":false`. A project with cgo of its
 own is cached the same way, its packages with cgo files keyed on the cgo tool's outputs.
@@ -1189,7 +1189,7 @@ another architecture than the host's ...`, or `a program of its own, ...` (#rkw4
 A type error only another build finds is a finding of that build, so the lint phase writes it as a compiler finding
 record, after the types phase has ended, and the lint record counts it in `typeErrors` (#rw6tg3a), additive within
 contract 3 and written only when it is not 0. The phase's finding records are `findings` plus `typeErrors`, and the
-front door refuses a lint record whose two counts do not add up to the records that came with it.
+driver refuses a lint record whose two counts do not add up to the records that came with it.
 
 Each build's entry says what it covered that no other build did, additive within contract 3 (#ytnvt8k), each field
 absent when there is nothing to count. `filesAlone` counts the files of ours in scope that only this build compiles
@@ -1197,7 +1197,7 @@ and that a rule ran on. `notLinted` lists the files of ours in scope that the ho
 analyzed, absolute and sorted, each under the first build that compiles it, and `notLintedReason` says why: a build
 whose load found a type error analyzes no package (`"the windows/arm64 build compiles it, and its load found a type
 error, so it analyzed no package"`). The project record names such a file `checked by` its build, since it is written
-before any build runs, so the front door reads `notLinted` and names those files as not checked, `not linted: ` and
+before any build runs, so the driver reads `notLinted` and names those files as not checked, `not linted: ` and
 the reason, in the summary's `gaps.unchecked` and the footer's count, rather than as checked by the build.
 
 An extra build restores from the host's run each package its own findings cache does not hold whose own files,
@@ -1408,7 +1408,7 @@ absent from the report reads the same as one the reporter forgot.
 A phase the caller did not ask for is `skipped` with the detail `not requested`, exactly, or for
 unused `not requested — ` and how to ask for it. That detail is the only one that means nobody
 asked, and it is not a gap: `--lint` asked for lint and got all of it. Any other `skipped` detail on
-a phase that reports findings is a gap. The front door reads the command line too, the way the
+a phase that reports findings is a gap. The driver reads the command line too, the way the
 TypeScript run does (no phase flag asks for fix, types and lint; `--fix`, `--types` or `--lint`
 only for those named; any `--unused` flag for unused as well). So a phase it asked for that comes
 back `not requested` is a protocol error, not a smaller run.
@@ -1428,11 +1428,11 @@ note goes to stderr, as it does for TypeScript.
 { "kind": "summary", "findings": 4, "complete": true, "exitCode": 1 }
 ```
 
-- `findings` is the sum of every `finding` record. The front door counts the findings it received
+- `findings` is the sum of every `finding` record. The driver counts the findings it received
   and refuses a summary that disagrees. Two counts that should agree and do not are a defect.
 - `complete` is false when any file, or any phase the caller asked for, that could have produced a
   finding did not run. A phase skipped as `not requested` is not one of them. The
-  front door prints `this run did not check everything` from its own phase records anyway. A summary
+  driver prints `this run did not check everything` from its own phase records anyway. A summary
   calling the run complete over a gap its records show (a requested phase not run, a file without a compiler
   record, a rule crash, an `unreadable` file) is a protocol error. The other direction is believed: a
   child that says it fell short where no record shows it is taken at its word.
@@ -1444,7 +1444,7 @@ sorted. In workspace mode go writes every sum it read that go.work.sum lacks, wh
 every go list with `GOWORK` at a copy of the go.work outside the tree, and spells what go prints from the copy's place
 back as go spells it from the tree's. Where that cannot be made exact, as beside a vendor directory, the command runs
 in the tree, and the summary names the file. It is a gap, never a failure: every file was checked, `complete` does not
-move, and the front door names each file under `--verbose`, as `go list may have rewritten <path>`, marks the footer
+move, and the driver names each file under `--verbose`, as `go list may have rewritten <path>`, marks the footer
 `⚠ go list may have rewritten go.work.sum`, and names each in `--json`'s
 `gaps.unguardedWorkspaceSums`.
 
@@ -1457,8 +1457,8 @@ run listed its packages through go list because the go command's `GOVERSION` is 
 built with: `goCommand` is the one, and `builtWith` the other. cohere-go lists in its own process with the go/build
 compiled into it, while go list reads files with the toolchain's own copy, so on another release it leaves the
 listing to go list, which is exact and slower. It is neither a gap nor a failure: every finding stands, `complete`
-and `exitCode` do not move, and a listing kept from an earlier run, which lists nothing, never writes it. The front
-door says it once in the footer, as
+and `exitCode` do not move, and a listing kept from an earlier run, which lists nothing, never writes it. The driver
+says it once in the footer, as
 `⚠ the go command is go1.27.4 and cohere was built with go1.27.1, so go list listed the packages, which is slower; install Go go1.27.1, or build cohere from source, to list in process`,
 under `--verbose` in its account, and in `--json`'s summary as `goVersionsDiffer`.
 
@@ -1474,7 +1474,7 @@ under `--verbose` in its account, and in `--json`'s summary as `goVersionsDiffer
 
 ## Exit codes
 
-| Child exit       | Meaning                                                                                                              | Front door                                                                                          |
+| Child exit       | Meaning                                                                                                              | Driver                                                                                          |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | 0                | summary written, `findings` 0, `complete` true                                                                       | exits 0                                                                                             |
 | 1                | summary written, findings or an incomplete run                                                                       | exits 1                                                                                             |
@@ -1482,7 +1482,7 @@ under `--verbose` in its account, and in `--json`'s summary as `goVersionsDiffer
 | other, or killed | crash                                                                                                                | `cohere: cohere-swift exited <code> without a summary, so nothing was checked`, exits 1             |
 
 An exit of 0 or 1 without a `summary` record is a crash. An exit code that disagrees with the
-summary is a protocol error. The front door owns the final exit code, and there is no path through
+summary is a protocol error. The driver owns the final exit code, and there is no path through
 it where a run that did not finish prints green.
 
 ## Flags
@@ -1497,19 +1497,19 @@ it where a run that did not finish prints green.
 | `--format-only`                             | The fix phase narrowed to formatting, as TypeScript's `--format-only`: no rule is asked for a fix, and types, lint and unused are skipped as not requested, so nothing is compiled. With `--no-fix` it is the format gate: each file the formatter would change is a `format` finding, and nothing is written. `--format-all` widens it to every file. Named with `--fix`, `--types`, `--lint`, `--unused` or `--no-format`, the run is refused with exit 2.                                                                                                                                                                                         |
 | `--no-format`                               | Formatting left out of a bare run, `--fix` or `--no-fix`, as TypeScript's `--no-format`: the fixers run, types and lint run, and no file is formatted or reported unformatted. The `fix` record counts nothing formatted, its `formatScope` says formatting was left out, and its `formattingNotChecked` puts `💅 formatting not checked` on the footer. Named with `--format`, `--format-all` or `--format-only`, the run is refused with exit 2.                                                                                                                                                                                                   |
 | `--no-cache`                                | Every phase from source, as TypeScript's `--no-cache`. The run uses a scratch of its own in the system's temporary directory and removes it when it ends, so it reads no package description, build, compiler record or index a run before it left, and writes nothing to the project's `.cache`. Every cache the child keeps lives under its scratch, so this is all of them. It costs a cold build.                                                                                                                                                                                                                                                |
-| `--covered-packages`                        | Prints one `coveredPackages` record after `provenance` and exits 0, building nothing: `checked` is the root and each local package inside it whose files a run at this root checks, and `vendored` each local package under `Vendor/`, whose files the run lists as not checked. It comes from the run's own traversal (manifests only), so the front door can skip a nested package a run already covers (#sxs26s3). At an Xcode root `checked` is the root alone: a local package the project links is outside it and runs as its own. Paths are absolute, standardized as Foundation spells them; compare after resolving symlinks on both sides. |
+| `--covered-packages`                        | Prints one `coveredPackages` record after `provenance` and exits 0, building nothing: `checked` is the root and each local package inside it whose files a run at this root checks, and `vendored` each local package under `Vendor/`, whose files the run lists as not checked. It comes from the run's own traversal (manifests only), so the driver can skip a nested package a run already covers (#sxs26s3). At an Xcode root `checked` is the root alone: a local package the project links is outside it and runs as its own. Paths are absolute, standardized as Foundation spells them; compare after resolving symlinks on both sides. |
 | `[paths]`                                   | Narrow fix, format and lint to the scope. Types still reports the whole package (see `types`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `--lint-config <file>`                      | The `Cohere.jsonc` whose `swift` block configures rules.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `--fix-passes <n>`, `--single-threaded`     | As for TypeScript.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `--rules`, `--rules-enabled`, `--version`   | `rule` and `provenance` records.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `--unused`, `--unused-all`, `--unused-deep` | The `--unused` report: `unused` and `unusedCoverage` records after lint, never counted as findings (see those records). Today it holds `unused-import` and `unused-declaration`, each with its own `unusedCoverage` record. It reads the index the types phase writes, so on a run without types it reads the last check's and counts every file that check did not see as it stands as not checked. A bail before it (a file that does not parse, a type error) records `unused` as `notReached`. `--unused-all` and `--unused-deep` ask for nothing more yet and run the same report.                                                              |
-| `--duplicates`                              | The front door's for Swift, never given to the child, which has no duplicates report: the run checks as it would and prints a duplicates report that did not run, saying why. cohere-go answers it with a `duplicates` record (see that record).                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `--timing`                                  | Go takes it: cohere-go writes one `timing` record after lint (see that record), which the front door prints as TypeScript's timing table. Not implemented for Swift yet: cohere-swift refuses it with exit 2 and names the flag.                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `--timeline`                                | Go takes it: cohere-go writes one `timeline` record just before the summary (see that record), which the front door prints as a table. Not implemented for Swift: the front door refuses it by name against a Swift root, and never gives it to the child.                                                                                                                                                                                                                                                                                                                                                                                           |
-| `--host-build-only`                         | Go takes it: cohere-go checks the host's build alone, and names each file only another build compiles as a gap, where without it every build is checked (#qqyq61s). Not implemented for Swift: the front door refuses it by name against a Swift root, and never gives it to the child.                                                                                                                                                                                                                                                                                                                                                              |
+| `--duplicates`                              | The driver's for Swift, never given to the child, which has no duplicates report: the run checks as it would and prints a duplicates report that did not run, saying why. cohere-go answers it with a `duplicates` record (see that record).                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `--timing`                                  | Go takes it: cohere-go writes one `timing` record after lint (see that record), which the driver prints as TypeScript's timing table. Not implemented for Swift yet: cohere-swift refuses it with exit 2 and names the flag.                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `--timeline`                                | Go takes it: cohere-go writes one `timeline` record just before the summary (see that record), which the driver prints as a table. Not implemented for Swift: the driver refuses it by name against a Swift root, and never gives it to the child.                                                                                                                                                                                                                                                                                                                                                                                           |
+| `--host-build-only`                         | Go takes it: cohere-go checks the host's build alone, and names each file only another build compiles as a gap, where without it every build is checked (#qqyq61s). Not implemented for Swift: the driver refuses it by name against a Swift root, and never gives it to the child.                                                                                                                                                                                                                                                                                                                                                              |
 | `--explain <file>`                          | Not implemented for Swift yet. The child refuses with exit 2 and names the flag. A flag that is accepted and ignored reads as a run that did what was asked.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `--tsconfig`                                | Meaningless for Swift. The front door refuses it against a Swift root.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `--directory`                               | Resolved by the front door into `--root`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `--tsconfig`                                | Meaningless for Swift. The driver refuses it against a Swift root.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `--directory`                               | Resolved by the driver into `--root`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ## Config
 
@@ -1550,4 +1550,4 @@ lint with nothing configured because the output would look like a clean run. Her
 and the line says why. Approved by @system_cohere, 2026-10-01.
 
 The line travels in the `lint` record as `"configNote"`. It is empty when a config was read, and the
-front door prints it under the lint line whenever it is not empty.
+driver prints it under the lint line whenever it is not empty.

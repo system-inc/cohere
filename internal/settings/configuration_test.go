@@ -379,7 +379,7 @@ func TestAnUnknownSeverityIsRefused(test *testing.T) {
 	}
 }
 
-// TestUnimplementedTopLevelKeyIsRefused proves the front-door guard fires.
+// TestUnimplementedTopLevelKeyIsRefused proves the driver guard fires.
 //
 // `encoding/json` drops an unlisted key with no error, so before this guard a config could declare
 // something and have it do nothing while every check passed. Three keys were in that state at once:

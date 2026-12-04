@@ -1555,7 +1555,7 @@ struct TypesPhase {
      The result of a check that never started (#4txsasr): a finding at the package's Package.swift in the failure's
      own words, and every file of ours without a record, so the run is incomplete and names what went unchecked and
      why, and lint still runs over every file (`Result.notStarted`). Thrown out of the run, it ended cohere-swift with
-     nothing checked, and the front door could say only that cohere-swift did not run: measured 2026-11-07 on a copy of
+     nothing checked, and the driver could say only that cohere-swift did not run: measured 2026-11-07 on a copy of
      ahraos-presence at 190bfa8c, where CapturePhone/PhoneCapture names a remote package and keeps no Package.resolved,
      so `--no-fix` cannot resolve it, and its 13 files went unnamed while the same package with its pins checks all
      13.

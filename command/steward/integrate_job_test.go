@@ -27,7 +27,7 @@ import (
 )
 
 // integrateJobFixture is an integrate job ready to judge a merge in its history: a candidate, worktree a's head,
-// bringing a module with one package, a command/cohere and its run, internal/front_door, so there is a cohere to
+// bringing a module with one package, a command/cohere and its run, internal/driver, so there is a cohere to
 // measure; the history, a directory holding cohere.git, a bare repository whose `HEAD` is refs/heads/merge, the merge
 // is put in, as Loom's runner lays it (#tbtmxpd), though whole where the runner's is shallow at main, and holding the
 // measurement's reference's tag at reference, main's first commit, standing for the commit no test's repository can
@@ -222,7 +222,7 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 		"package alpha\n\nimport \"testing\"\n\nfunc TestAlpha(test *testing.T) {}\n")
 	writeFixtureFile(test, filepath.Join(worktree, "command", "cohere", "main.go"), "package main\n\nfunc main() {}\n")
 	// The run's own package, which the -race gate lists (raceGated), so the fixture's parts have one to run.
-	writeFixtureFile(test, filepath.Join(worktree, "internal", "front_door", "front_door.go"), "package front_door\n")
+	writeFixtureFile(test, filepath.Join(worktree, "internal", "driver", "driver.go"), "package driver\n")
 	fixture.git(worktree, "add", ".")
 	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("a module with a cohere"))
 	fixture.git(fixture.repository, "init", "-q", "--bare", fixture.historyRepository())

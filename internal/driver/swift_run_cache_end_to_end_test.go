@@ -22,8 +22,8 @@ import (
 )
 
 // swiftReplayFixture is a tiny Swift package the real cohere binary checks, through a stand-in cohere-swift named by
-// the override and a stand-in `swift` first on PATH, so the front door's half of the replay is proved without building
-// the child: which runs replay, what a replay prints, and that every input the front door names, the toolchain and the
+// the override and a stand-in `swift` first on PATH, so the driver's half of the replay is proved without building
+// the child: which runs replay, what a replay prints, and that every input the driver names, the toolchain and the
 // child among them, moves the replay when it changes. Which files the real cohere-swift names is proved by its own
 // tests (swift_language/Tests/CohereSwiftTests/RunInputsTests.swift); this stand-in names every file and directory
 // below the root, as the real cohere-swift's walk does. Each test has its own, so they run in parallel and none sees
@@ -285,9 +285,9 @@ func TestASwiftReplayIsTheColdRunsVerdict(test *testing.T) {
 }
 
 // TestASwiftRunWithAStaleInputIsNeverReplayed: for every kind of input a Swift verdict depends on that reaches the
-// record through the front door, a package that replays is changed in that input alone, and the next run starts the
+// record through the driver, a package that replays is changed in that input alone, and the next run starts the
 // child. The child's own files, a listing and a deletion stand for every path the child names; the rest are the
-// front door's: the settings file it hands the child, the toolchain string, which a replay never asks for and so is
+// driver's: the settings file it hands the child, the toolchain string, which a replay never asks for and so is
 // held by the `swift` that answered it and by the key's toolchain facts, and the child's identity.
 func TestASwiftRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 	test.Parallel()
@@ -351,7 +351,7 @@ func TestASwiftRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 }
 
 // TestASwiftInputChangedDuringTheRunIsNeverReplayedOver: a source's bytes, and a file added under a directory the
-// child listed, each changed after the child read the tree and before the front door recorded its run. That run
+// child listed, each changed after the child read the tree and before the driver recorded its run. That run
 // saw the old tree, and its record would sign the new one, so the record is refused by the clock the run took before
 // discovery, and the next run checks again and prints what a cold run prints.
 func TestASwiftInputChangedDuringTheRunIsNeverReplayedOver(test *testing.T) {

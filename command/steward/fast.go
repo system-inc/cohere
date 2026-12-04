@@ -62,7 +62,7 @@ type integrateJobOnlyEntry struct {
 var integrateJobOnly = []integrateJobOnlyEntry{
 	{
 		// At load about 10.
-		pattern:     "./internal/front_door",
+		pattern:     "./internal/driver",
 		wallSeconds: 9.2, cpuSeconds: 49.4,
 		reason: "it imports every package, so every code edit reruns it, and about 260 of its runs are the real " +
 			"binary type-checking a project",

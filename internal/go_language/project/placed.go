@@ -45,14 +45,14 @@ func (placed Placed) Label() string {
 	return placed.Entry.Module + "/" + placed.Entry.As
 }
 
-// CheckedByPlaced is the project record's reason for a file a placed package holds, which the front door reads as a
+// CheckedByPlaced is the project record's reason for a file a placed package holds, which the driver reads as a
 // file checked, as it reads every reason opening with CheckedByBuildPrefix.
 func CheckedByPlaced(placed Placed) string {
 	return CheckedByBuildPrefix + "placed package " + placed.Label() + " build"
 }
 
 // NotCheckedPlaced is the project record's reason for a file of a placed package that no build checks, why saying
-// what kept it out (its module missing, a run that lints nothing, its own constraints), a gap the front door names.
+// what kept it out (its module missing, a run that lints nothing, its own constraints), a gap the driver names.
 func NotCheckedPlaced(placed Placed, why string) string {
 	return "not checked: its placed package " + placed.Label() + " " + why
 }

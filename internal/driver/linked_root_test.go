@@ -34,7 +34,7 @@ func TestAPlainCohereAtALinkedRootChecksWhatItsRealPathDoes(test *testing.T) {
 	if linkError := os.Symlink(real, linked); linkError != nil {
 		test.Fatalf("linking the root: %v", linkError)
 	}
-	// The child mark is emptied, since a front door that inherited it would refuse to start the child at all.
+	// The child mark is emptied, since a driver that inherited it would refuse to start the child at all.
 	environment := []string{goChildVariable + "="}
 	run := func(directory string) (string, int) {
 		test.Helper()
@@ -127,7 +127,7 @@ func TestAColdRunAndItsReplayAtALinkedRootPrintTheSamePaths(test *testing.T) {
 }
 
 // cohere-go whose types record names files its load reached and its census never counted is never complete through
-// the front door (#yyv7nr2, #hd5bsqh): a stream that says so and calls itself incomplete fails with the gap, the footer
+// the driver (#yyv7nr2, #hd5bsqh): a stream that says so and calls itself incomplete fails with the gap, the footer
 // counting the files and the account naming the first, and one that calls itself complete beside them is refused,
 // since that is a green over files nothing checked.
 //

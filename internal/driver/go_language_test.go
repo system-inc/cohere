@@ -35,7 +35,7 @@ func goTestLocation(root string) projectLocation {
 
 // TestGoChildArgumentsForwardWhatTheGoChildReads: the command line is the one agreed with the child on
 // #a0cgmh6, the contract and the root first, each typed switch it reads, the lint config by its absolute
-// path, and each path made absolute, while the flags the front door answers never reach the child.
+// path, and each path made absolute, while the flags the driver answers never reach the child.
 func TestGoChildArgumentsForwardWhatTheGoChildReads(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -91,7 +91,7 @@ func TestGoChildArgumentsRefuseWhatTheGoChildDoesNotImplement(test *testing.T) {
 }
 
 // TestGoChildArgumentsForwardNoCache: `--no-cache` is taken, not refused, and forwarded to the child, so a cache
-// the child keeps of its own is off along with the front door's run cache.
+// the child keeps of its own is off along with the driver's run cache.
 func TestGoChildArgumentsForwardNoCache(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -109,7 +109,7 @@ func TestGoChildArgumentsForwardNoCache(test *testing.T) {
 
 // TestTimingReachesTheGoChild: `--timing` is taken, not refused, and forwarded to cohere-go, which answers it with
 // its timing record (#3apgjer). Swift's run forwards it as it always did, for the child to refuse with exit 2, which
-// the front door reports as nothing checked (TestRunContractBinaryEndings' exit 2 case).
+// the driver reports as nothing checked (TestRunContractBinaryEndings' exit 2 case).
 func TestTimingReachesTheGoChild(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -287,7 +287,7 @@ func TestRunGoProjectRefusesATsconfig(test *testing.T) {
 }
 
 // runRealCohereAtAGoRoot runs the whole command, in process as run names, not a stand-in, at a directory holding
-// only a go.mod, with the environment entries given, and a deadline. A front door that started children without end
+// only a go.mod, with the environment entries given, and a deadline. A driver that started children without end
 // would otherwise hang the test and the pool with it, so running past the deadline fails the test instead.
 func runRealCohereAtAGoRoot(test *testing.T, run inProcessRun, environment ...string) (string, int) {
 	test.Helper()
@@ -324,7 +324,7 @@ func runRealCohereAtAGoRoot(test *testing.T, run inProcessRun, environment ...st
 	}
 }
 
-// TestARealCohereAtAGoRootStartsOneGoChild: the front door starts cohere-go once, the hidden dispatch
+// TestARealCohereAtAGoRootStartsOneGoChild: the driver starts cohere-go once, the hidden dispatch
 // answers it, and the child checks the module: vet's printf rule finds the mismatched verb, and the run fails
 // for it. The guard against a second child never trips, because the dispatch is what answered.
 //
@@ -343,9 +343,9 @@ func TestARealCohereAtAGoRootStartsOneGoChild(test *testing.T) {
 	}
 }
 
-// TestAFrontDoorStartedAsTheGoChildStartsNoOther: a process carrying the child mark that reaches the front
-// door's Go branch refuses to start a child and exits 2, the contract's "did not run".
-func TestAFrontDoorStartedAsTheGoChildStartsNoOther(test *testing.T) {
+// TestADriverStartedAsTheGoChildStartsNoOther: a process carrying the child mark that reaches the driver's
+// Go branch refuses to start a child and exits 2, the contract's "did not run".
+func TestADriverStartedAsTheGoChildStartsNoOther(test *testing.T) {
 	test.Parallel()
 	// In process with no child to start: the guard refuses before the run would need one.
 	output, exitCode := runRealCohereAtAGoRoot(test, inProcessRun{}, goChildVariable+"=1")
@@ -466,7 +466,7 @@ func TestARealGoRunNamesTheFilesOnlyAnotherPlatformBuilds(test *testing.T) {
 			test.Fatal(writeError)
 		}
 	}
-	// Cgo off, so the file importing "C" is left out on every host. The child mark is emptied, since a front door
+	// Cgo off, so the file importing "C" is left out on every host. The child mark is emptied, since a driver
 	// that inherited it would refuse to start the child at all.
 	environment := []string{"CGO_ENABLED=0", goChildVariable + "="}
 	wantReasons := map[string]string{
@@ -517,7 +517,7 @@ func TestARealGoRunNamesTheFilesOnlyAnotherPlatformBuilds(test *testing.T) {
 }
 
 // A child run whose project record excludes the module's only file, and whose summary calls the run clean, fails
-// through the front door: exit 1 where the child said 0, the summary's reasons naming the file's reason and the rule
+// through the driver: exit 1 where the child said 0, the summary's reasons naming the file's reason and the rule
 // that decided it, and the footer saying so. The control, the same stream with the file in scope, keeps the child's
 // exit 0 (#08cv2mp).
 //

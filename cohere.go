@@ -1,7 +1,7 @@
 // Package cohere runs cohere in the caller's process: a program whose own binary is not cohere, Adamic's toolchain
 // as `adamic cohere`, imports it and calls Run where a shell would have started the cohere binary.
 //
-// The run itself lives in internal/front_door, which command/cohere's main also calls: RunRequest is the one run path,
+// The run itself lives in internal/driver, which command/cohere's main also calls: RunRequest is the one run path,
 // and Run is that path handed what the caller names instead of what the process holds. Run leaves the host process as
 // it found it, with these exceptions, each said where it is:
 //

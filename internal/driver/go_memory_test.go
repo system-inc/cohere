@@ -55,9 +55,9 @@ func TestGoMemoryLine(test *testing.T) {
 				"memory could not be read",
 		},
 		{
-			name:   "a source this front door does not know",
+			name:   "a source this driver does not know",
 			record: `{"limitBytes":4294967296,"source":"Tomorrow","availableBytes":0}`,
-			want:   `memory limit 4.0 GiB, from a source this front door does not know ("Tomorrow")`,
+			want:   `memory limit 4.0 GiB, from a source this driver does not know ("Tomorrow")`,
 		},
 	}
 	for _, described := range cases {

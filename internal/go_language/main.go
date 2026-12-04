@@ -1,5 +1,5 @@
 // Package go_language is cohere-go: a hidden mode of the cohere binary, `cohere go-language --contract 4 --root
-// <dir> [switches] [--lint-config <file>] [paths]`, that the front door runs as a child the way it runs
+// <dir> [switches] [--lint-config <file>] [paths]`, that the driver runs as a child the way it runs
 // cohere-swift, and whose stdout is documentation/contract/Contract.md's record stream.
 //
 // The pipeline is the contract's: describe the project, then fix and format, then load and type-check, then
@@ -41,7 +41,7 @@ const (
 	exitRefused = 2
 
 	// exitBroken is a stream cohere-go could not finish writing. The contract reads any exit but 0, 1 and 2
-	// as a crash, which is what a half-written stream is: the front door says nothing was checked.
+	// as a crash, which is what a half-written stream is: the driver says nothing was checked.
 	exitBroken = 3
 )
 
@@ -67,8 +67,8 @@ var pipelineRuleNames = []string{
 // mainHasRun is set by the first Main in this process.
 var mainHasRun atomic.Bool
 
-// Main runs cohere-go over the command line the front door sends, writing records to standardOutput and
-// prose to standardError, and returns the exit code. availableMemoryBytes is the memory the front door's policy
+// Main runs cohere-go over the command line the driver sends, writing records to standardOutput and
+// prose to standardError, and returns the exit code. availableMemoryBytes is the memory the driver's policy
 // read as available when this process started, 0 when it could not, which the memory limit is sized from.
 // standardInput is read only by the editor's save, whose buffer it is, and whose standardOutput is that file's text
 // rather than records (pipeline.runStdin).
@@ -81,7 +81,7 @@ func Main(
 	standardError io.Writer,
 ) int {
 	// A run sets its rule options on the registry's analyzers, which outlive it, so a second run in this process
-	// would be judged by the first's options with no error. The front door starts one cohere-go process per Go root
+	// would be judged by the first's options with no error. The driver starts one cohere-go process per Go root
 	// and main exits after this call, so a second call is a caller's mistake, refused before anything runs.
 	if mainHasRun.Swap(true) {
 		return refuse(standardError, errors.New("refusing a second run in one process, since the first run's "+
@@ -166,9 +166,9 @@ func runOverlapping(
 		}
 		request.buffer = buffer
 	}
-	// The folder the front door handed this run for its project's cache (invocation.projectCacheDirectory), read once
+	// The folder the driver handed this run for its project's cache (invocation.projectCacheDirectory), read once
 	// before anything is, as the variables the pipeline reads below are, and a relative one refused before the first
-	// record, as a front door's bug. Read here rather than as the command line is, so a test that builds its request
+	// record, as a driver's bug. Read here rather than as the command line is, so a test that builds its request
 	// from arguments alone keeps the root's own.
 	if handed := os.Getenv(cache_directory.Variable); handed != "" {
 		cacheDirectory, handedError := cache_directory.Handed(request.root, handed)

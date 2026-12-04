@@ -16,11 +16,11 @@ import (
 
 // contractWaitDelay bounds how long Wait may wait on the child's pipes after the child has ended. Killing
 // the child's process group closes them at once; this is the backstop for a descendant that left the
-// group, so a stray holding a pipe open can never hold the front door open with it.
+// group, so a stray holding a pipe open can never hold the driver open with it.
 const contractWaitDelay = 2 * time.Second
 
 // runContractBinary runs a child, renders its stdout record by record as it arrives, passes its
-// stderr through untouched, and returns the exit code the front door owns.
+// stderr through untouched, and returns the exit code the driver owns.
 //
 // Records are rendered as they stream so a slow types phase shows its fix line first, as a TypeScript
 // run does. A record that breaks the contract stops the run there: the child is killed, the phase

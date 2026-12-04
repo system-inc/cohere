@@ -134,11 +134,11 @@ func TestTimelineIsRefusedAtARootWithNoGoProject(test *testing.T) {
 }
 
 // TestARealGoRunUnderTheTimelinePrintsIt: the built binary over a small Go module under `--timeline`, end to end, the
-// child making its recorder as it reads the command line and the front door taking the record because the run asked
+// child making its recorder as it reads the command line and the driver taking the record because the run asked
 // (#3v2zp7g). Under `--json` the timeline line comes before the summary, its host's stamps in their order from the
 // child's start through the host's load to the run's end; without it the table is on the terminal, ending at the
 // run's end. No other test reaches the two lines that make this work in a real run: the child's recorder made in
-// runOverlapping, and the front door's run told it asked (runGoProject).
+// runOverlapping, and the driver's run told it asked (runGoProject).
 //
 // In process; its run starts a cohere child, cohere-go or a project's run, which is the built cohere.
 func TestARealGoRunUnderTheTimelinePrintsIt(test *testing.T) {

@@ -165,7 +165,7 @@ func TestAColdRunLeavesNoUntrackedCache(test *testing.T) {
 			if _, isGo := fixture.files[goModuleMarker]; isGo {
 				run.children = buildCohere(test)
 			}
-			// The child mark is emptied, since a front door that inherited it would refuse to start cohere-go. The
+			// The child mark is emptied, since a driver that inherited it would refuse to start cohere-go. The
 			// fixtures' JSON is not in the house format, and formatting is not this test's subject.
 			output, exitCode := runInProcessAs(test, run, root, []string{goChildVariable + "="},
 				verboseArguments([]string{"--no-fix", "--no-format"})...)

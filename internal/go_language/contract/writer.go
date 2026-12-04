@@ -7,9 +7,9 @@ import (
 	"io"
 )
 
-// Writer writes records one per line, and refuses the orderings the front door would refuse, so a stream
+// Writer writes records one per line, and refuses the orderings the driver would refuse, so a stream
 // cohere-go wrote out of order fails in cohere-go, with the record that broke it named, rather than at
-// the front door as "cohere-go is broken".
+// the driver as "cohere-go is broken".
 //
 // A Writer is not safe for concurrent use. The pipeline writes in order, and the contract's order is the
 // pipeline's.
@@ -38,7 +38,7 @@ func NewWriter(output io.Writer) *Writer {
 // Write writes one record as one line, with `kind` first, as the fixtures in documentation/contract/fixtures/ write it.
 //
 // It refuses a record before provenance, a second provenance, and any record after the summary, each
-// of which the front door refuses too. A refused record writes nothing. The line goes out in one call to
+// of which the driver refuses too. A refused record writes nothing. The line goes out in one call to
 // the underlying writer, so a reader never sees half a record.
 func (writer *Writer) Write(record Record) error {
 	if writer.summaryWritten {

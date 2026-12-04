@@ -73,7 +73,7 @@ func (set *inputSet) addWorkspaceFile(workspace string, workspaceFile string, mo
 	set.addFileOrAbsent(inUse + ".sum")
 	contents, readError := os.ReadFile(inUse)
 	if readError != nil {
-		// Named already: a go.work nobody can read is one the front door counts as moved.
+		// Named already: a go.work nobody can read is one the driver counts as moved.
 		return
 	}
 	work, parseError := modfile.ParseWork(inUse, contents, nil)
@@ -125,7 +125,7 @@ func reachableDirectories(root string) []string {
 	// Ignored: the walk's callback returns no error, so neither does the walk.
 	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil || !entry.IsDir() {
-			// A directory that cannot be read was named when the walk reached it, and the front door, which cannot
+			// A directory that cannot be read was named when the walk reached it, and the driver, which cannot
 			// list it either, counts it as moved.
 			return nil
 		}

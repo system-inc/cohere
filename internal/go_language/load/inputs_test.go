@@ -21,7 +21,7 @@ import (
 // constraints leave out, and a test; a directory with no Go files below one with some; a nested module, named and not
 // walked; a module beside it that a replace directive names, walked as its own, and one in the directory above it,
 // whose listing is never an input; a build cache inside the module, as `GOCACHE` can put one; and testdata, a dot
-// directory, an underscore directory and a `.cache` like the front door's, which `./...` never enters.
+// directory, an underscore directory and a `.cache` like the driver's, which `./...` never enters.
 var inputsFixtureFiles = map[string]string{
 	"module/go.mod": "module example.com/inputs\n\ngo 1.21\n\n" +
 		"require (\n\texample.com/above v0.0.0\n\texample.com/sibling v0.0.0\n)\n\n" +
@@ -33,7 +33,7 @@ var inputsFixtureFiles = map[string]string{
 		"var Name = sibling.Name + above.Name\n",
 	"module/p/message.txt":               "hello\n",
 	"module/p/testdata/assets/page.html": "<p>hello</p>\n",
-	"module/.cache/cohere/table":         "written by the front door after every run\n",
+	"module/.cache/cohere/table":         "written by the driver after every run\n",
 	"module/gocache/ab/entry":            "a build cache `GOCACHE` put inside the module\n",
 	"go.mod":                             "module example.com/above\n\ngo 1.21\n",
 	"above.go":                           "package above\n\nconst Name = \"above\"\n",
@@ -235,7 +235,7 @@ func TestInputsNameWhatTheLoadRead(test *testing.T) {
 }
 
 // Two loads of a tree nothing touched give the same inputs, byte for byte once encoded: a list that moved between them
-// would make the front door's record miss on every run.
+// would make the driver's record miss on every run.
 func TestInputsOfAnUnchangedTreeAreTheSameEveryLoad(test *testing.T) {
 	test.Parallel()
 

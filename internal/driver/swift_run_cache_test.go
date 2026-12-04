@@ -261,13 +261,13 @@ func TestASwiftRecordKeepsNoHoldingDirectoryItDidNotList(test *testing.T) {
 		}
 	}
 	if absent, found := inputs[filepath.Join(root, "Cohere.jsonc")]; !found || absent.Exists {
-		test.Error("the settings file the front door handed the child was not recorded absent")
+		test.Error("the settings file the driver handed the child was not recorded absent")
 	}
 }
 
 // TestASwiftRecordMayNameItsScratchsPinsAndNothingElseOfTheCache: an Xcode root's build starts from pins only the
 // child's scratch holds, so a Swift record may name files there, and is not refused for it. Anything else in the cache
-// directory, the table the front door writes after every run above all, or a directory in the scratch, whose listing
+// directory, the table the driver writes after every run above all, or a directory in the scratch, whose listing
 // the child's own builds move, still refuses the record, as it does for every language.
 func TestASwiftRecordMayNameItsScratchsPinsAndNothingElseOfTheCache(test *testing.T) {
 	test.Parallel()

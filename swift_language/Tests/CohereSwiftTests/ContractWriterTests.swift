@@ -2,7 +2,7 @@ import CohereSwift
 import Foundation
 import Testing
 
-/* The writer builds the summary from what it actually wrote, so cohere-swift cannot disagree with itself in a way only the front door would catch. */
+/* The writer builds the summary from what it actually wrote, so cohere-swift cannot disagree with itself in a way only the driver would catch. */
 struct ContractWriterTests {
     final class Capture {
         var lines: [String] = []

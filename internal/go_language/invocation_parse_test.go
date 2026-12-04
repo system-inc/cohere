@@ -11,7 +11,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/contract"
 )
 
-// contractArguments open every command line the front door sends.
+// contractArguments open every command line the driver sends.
 var contractArguments = []string{"--contract", fmt.Sprint(contract.Version), "--root", "/project"}
 
 func TestParseInvocationRefuses(test *testing.T) {
@@ -25,7 +25,7 @@ func TestParseInvocationRefuses(test *testing.T) {
 		{"a contract that is no number", []string{"--contract", "three", "--root", "/project"}, "not a version number"},
 		{
 			"a mismatch before an unknown flag", []string{"--contract", "5", "--frobnicate", "--root", "/project"},
-			"the front door speaks contract 5 and cohere-go speaks contract 4",
+			"the driver speaks contract 5 and cohere-go speaks contract 4",
 		},
 		{"an unknown flag", append(slices.Clone(contractArguments), "--frobnicate"), "--frobnicate is not a flag"},
 		// Every build is checked unless `--host-build-only` is named (#qqyq61s), so the switch that asked for them is
@@ -134,7 +134,7 @@ func TestParseInvocationReads(test *testing.T) {
 		{"version", append(slices.Clone(contractArguments), "--version"), modeVersion, nil, nil},
 		{"a save", append(slices.Clone(contractArguments), "--fix", "--format", "--stdin-filepath",
 			"/project/value.go"), modeStdin, nil, nil},
-		// The front door forwards it for a cache cohere-go will keep of its own, so it is read, never refused.
+		// The driver forwards it for a cache cohere-go will keep of its own, so it is read, never refused.
 		{"no-cache", append(slices.Clone(contractArguments), "--no-cache", "--no-fix"), modeCheck,
 			[]contract.PhaseName{contract.PhaseFix, contract.PhaseTypes, contract.PhaseLint}, nil},
 		// The system cache's switch is read as the project store's is (#syscache).

@@ -627,7 +627,7 @@ func (pipeline *pipeline) finish(loaded *load.Loaded) int {
 		pipeline.write(record)
 	}
 	// The inputs come last before the summary, once every phase has read what it reads. A run whose load failed, or
-	// that asked for none, writes no inputs, so the front door records nothing to replay for it: what a failed load
+	// that asked for none, writes no inputs, so the driver records nothing to replay for it: what a failed load
 	// read is not known. Nor does a root never listed: no load named the directories a Go file added later would
 	// appear in, so a record of it would replay "nothing to check" over that file; such a run, which lists nothing, is
 	// cheap to run again.
@@ -751,7 +751,7 @@ func (pipeline *pipeline) phase(
 	})
 }
 
-// note writes a line of prose to stderr, which the front door passes through untouched.
+// note writes a line of prose to stderr, which the driver passes through untouched.
 func (pipeline *pipeline) note(template string, values ...any) {
 	noteTo(pipeline.standardError, template, values...)
 }
@@ -1109,7 +1109,7 @@ func (pipeline *pipeline) runTypes(loaded *load.Loaded, loadError error) {
 		if each.Errors < 1 {
 			// Invariant: load's withheldErrors makes an entry only by counting an error it withheld, so a file with
 			// none is a bug in the load, and written it would read as a file withheld for nothing. A panic ends the
-			// stream before its summary, which the front door reports as a child that checked nothing.
+			// stream before its summary, which the driver reports as a child that checked nothing.
 			panic(fmt.Sprintf("go_language: %s is withheld with %d type errors", each.File, each.Errors))
 		}
 		withheld = append(withheld, contract.WithheldFile{Package: each.Package, File: each.File, Errors: each.Errors})
@@ -1169,7 +1169,7 @@ func (pipeline *pipeline) filesTypeChecked(loaded *load.Loaded) int {
 
 // compilerFinding is one load diagnostic as a finding. go/types has no stable public code for its errors, so
 // the rule is empty and the messageId is the diagnostic's kind. A diagnostic that names no file is placed at
-// the root's go.work or go.mod, and a missing line or column at 1, because the front door refuses a finding
+// the root's go.work or go.mod, and a missing line or column at 1, because the driver refuses a finding
 // with no position and an error is never dropped for lack of one.
 func (pipeline *pipeline) compilerFinding(diagnostic load.Diagnostic) contract.FindingRecord {
 	file := diagnostic.File

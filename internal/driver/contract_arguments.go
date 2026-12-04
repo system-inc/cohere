@@ -8,31 +8,31 @@ import (
 	"strings"
 )
 
-// contractFlags is which of the front door's flags a child run takes, and how. A flag in neither list is
+// contractFlags is which of the driver's flags a child run takes, and how. A flag in neither list is
 // refused by name, because a flag accepted and ignored reads as a run that did what was asked.
 type contractFlags struct {
 	// PassThroughSwitches are the boolean flags the child reads with the meaning the contract gives them,
 	// forwarded only when the caller typed them.
 	PassThroughSwitches []string
 
-	// FrontDoorFlags are the flags the front door answers for the run itself: where the project is, how
+	// DriverFlags are the flags the driver answers for the run itself: where the project is, how
 	// the report is printed, the profile of this process, and the lint config (and fix passes and the
 	// editor's save's path, where the child takes them) it forwards with their values.
-	FrontDoorFlags []string
+	DriverFlags []string
 
-	// ProfileName names the child's own CPU profile when the run is given `--profile <file>`: the front door profiles
+	// ProfileName names the child's own CPU profile when the run is given `--profile <file>`: the driver profiles
 	// its own process to that file and forwards `--profile` to the child with the name inserted before the file's
 	// extension (contractProfilePath), so each process writes a file of its own beside the other. Empty for a child
 	// that takes no `--profile`, whose run says so and writes no file for it (#r33n96f).
 	ProfileName string
 }
 
-// contractProfilePath is the file a child child writes its CPU profile to when the front door's run profiles itself
-// to frontDoorProfile: the same directory and name, with the child's name before the extension, so `run.pprof`
+// contractProfilePath is the file a child child writes its CPU profile to when the driver's run profiles itself
+// to driverProfile: the same directory and name, with the child's name before the extension, so `run.pprof`
 // gives `run.go.pprof`, and a name with no extension gains one (`run` gives `run.go`). Absolute against
-// workingDirectory, where the front door's own profile is created, so the two land side by side.
-func contractProfilePath(workingDirectory string, frontDoorProfile string, profileName string) string {
-	path := absoluteFrom(workingDirectory, frontDoorProfile)
+// workingDirectory, where the driver's own profile is created, so the two land side by side.
+func contractProfilePath(workingDirectory string, driverProfile string, profileName string) string {
+	path := absoluteFrom(workingDirectory, driverProfile)
 	extension := filepath.Ext(path)
 	return strings.TrimSuffix(path, extension) + "." + profileName + extension
 }
@@ -62,7 +62,7 @@ func contractArguments(
 	// Sorted, so a command line naming two of them is refused for the same one every time.
 	for _, name := range slices.Sorted(maps.Keys(given)) {
 		// A switch turned off asks for nothing, so there is nothing to honor or refuse.
-		if slices.Contains(flags.PassThroughSwitches, name) || slices.Contains(flags.FrontDoorFlags, name) ||
+		if slices.Contains(flags.PassThroughSwitches, name) || slices.Contains(flags.DriverFlags, name) ||
 			name == "tsconfig" || value(name) == "false" {
 			continue
 		}

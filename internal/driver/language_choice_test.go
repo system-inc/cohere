@@ -208,7 +208,7 @@ func TestANamedFileInALanguageNotNamedIsRefused(test *testing.T) {
 	}
 }
 
-// The front door answers `--languages` for a Go or Swift run it hands a child, so neither language's run refuses it
+// The driver answers `--languages` for a Go or Swift run it hands a child, so neither language's run refuses it
 // as a flag it does not take (#s7gt4bj).
 func TestAGoOrSwiftRunTakesLanguages(test *testing.T) {
 	test.Parallel()

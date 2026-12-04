@@ -60,7 +60,7 @@ type describedProject struct {
 	unbuiltReasons map[string]string
 
 	// manifest is the root's go.work, or its go.mod for a module root: where a diagnostic that names no file
-	// is placed, since the front door refuses a finding with no position.
+	// is placed, since the driver refuses a finding with no position.
 	manifest string
 
 	// record is the project record.

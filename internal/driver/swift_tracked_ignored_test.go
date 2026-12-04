@@ -18,7 +18,7 @@ import (
 
 // A Swift run replays over an index git rewrote without changing what it decides, and runs again over one that newly
 // tracks a file the ignore rules exclude (#jem2gsa), as TestARunReplaysThroughAGitStatusAndNotThroughAGitAddForce
-// proves a TypeScript run does. The real cohere-swift names the index it read under `trackedIgnored`, so the front door
+// proves a TypeScript run does. The real cohere-swift names the index it read under `trackedIgnored`, so the driver
 // keys it on gitignore.TrackedIgnoredDigest over the scope the file set asked rather than on bytes every `git status`
 // rewrites. Once with the package at the repository's root, and once below it, scoped to its own directory.
 //
@@ -158,7 +158,7 @@ func TestASwiftRunInAWorktreeMissesOnAGitAddForceOfAFileOnlyItsSharedExcludeIgno
 	}
 	// Left as the temp directory spells it, as a developer's shell does. On macOS it reaches /private through a link,
 	// so git, which writes the worktree's pointer by its real path, and the child, given the link, spell the index
-	// two ways, and the front door keys it on its digest only by comparing real paths (#ny1mv0y).
+	// two ways, and the driver keys it on its digest only by comparing real paths (#ny1mv0y).
 	temporary := test.TempDir()
 	checkout := filepath.Join(temporary, "checkout")
 	worktree := filepath.Join(temporary, "feature")

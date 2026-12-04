@@ -12,7 +12,7 @@ import (
 // .cache/cohere, the invocations it admits (runCacheEligible), the key, the clock, the tee, the replay and the
 // record. What differs is where the inputs come from. A TypeScript run's are observed by the recording
 // filesystem its graph build reads through. A Go run's are read by `go list` and the loader in the child's
-// process, out of the front door's sight, so the child declares them in its inputs record and the front door
+// process, out of the driver's sight, so the child declares them in its inputs record and the driver
 // adds what it knows itself: the settings file it hands the child, and the facts in goRunCacheFacts.
 //
 // The replay is decided here, before the child is started, so a run with nothing changed costs one stat of each

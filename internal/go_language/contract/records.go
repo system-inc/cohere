@@ -1,18 +1,18 @@
 // Package contract is the record stream cohere-go prints on stdout, documentation/contract/Contract.md's contract 4,
-// which the front door already renders for cohere-swift.
+// which the driver already renders for cohere-swift.
 //
-// The JSON names here are the contract's and the front door's (internal/front_door/swift_records.go), spelled
-// verbatim. Speaking the contract the front door already renders is what gives a Go run the same finding
+// The JSON names here are the contract's and the driver's (internal/driver/swift_records.go), spelled
+// verbatim. Speaking the contract the driver already renders is what gives a Go run the same finding
 // lines, phase line, coverage notes, footer and exit code as a TypeScript or Swift run, with no printer
 // written twice.
 package contract
 
 // Version is the version of documentation/contract/Contract.md cohere-go speaks, written in the provenance record and
-// checked against the front door's `--contract`.
+// checked against the driver's `--contract`.
 const Version = 4
 
-// Kind is a record's `kind`. Its values are the contract's own spellings, camelCase, because the front
-// door dispatches on them byte for byte.
+// Kind is a record's `kind`. Its values are the contract's own spellings, camelCase, because the driver
+// dispatches on them byte for byte.
 type Kind string
 
 const (
@@ -34,7 +34,7 @@ const (
 	KindPhase Kind = "phase"
 	// KindRule is one rule, under `--rules` and `--rules-enabled`.
 	KindRule Kind = "rule"
-	// KindInputs names what a check run read, just before its summary, for the front door's replay.
+	// KindInputs names what a check run read, just before its summary, for the driver's replay.
 	KindInputs Kind = "inputs"
 	// KindTiming says what a check run's CPU went to, under `--timing`, after the lint record.
 	KindTiming Kind = "timing"
@@ -47,7 +47,7 @@ const (
 )
 
 // Record is one line of the stream. The set is closed, so only this package's record types are records,
-// and a stream can carry nothing the front door has no case for.
+// and a stream can carry nothing the driver has no case for.
 type Record interface {
 	kind() Kind
 }

@@ -2,7 +2,7 @@
 // over one AST, against one type graph.
 //
 // See the domain body at `ahra tasks show system_cohere` for why this exists and what it replaces. The run itself
-// lives in package front_door; this file is the binary's boundary and nothing more.
+// lives in package driver; this file is the binary's boundary and nothing more.
 package main
 
 import (
@@ -13,7 +13,7 @@ import (
 	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
-// main is the one place the process exits, and the one place a run reads the process: it hands front_door.RunRequest
+// main is the one place the process exits, and the one place a run reads the process: it hands driver.RunRequest
 // the process's command line, environment, working directory, executable and standard files, and exits with the code
 // RunRequest returns, which went through the run's own finishing, since os.Exit runs no deferred call.
 func main() {
@@ -28,12 +28,12 @@ func main() {
 	// Ignored: Unsetenv fails only for a name holding "=" or a NUL, and VerdictVariable holds neither.
 	_ = os.Unsetenv(driver.VerdictVariable)
 	// cohere-go is this binary in a hidden mode, matched before anything reads the command line or starts
-	// a run cache, since a child is neither a front door nor a run of its own. So it is handed the process's own
+	// a run cache, since a child is neither a driver nor a run of its own. So it is handed the process's own
 	// streams, never a run's, and finishes package streams' pair, as steward and cohere-dispatch do.
 	if len(os.Args) > 1 && os.Args[1] == driver.GoLanguageVerb {
 		os.Exit(streams.Finish(driver.RunGoLanguageVerb(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)))
 	}
-	// Everything else is a run, handed what it reads of the process here and nowhere beneath (see front_door.Request).
+	// Everything else is a run, handed what it reads of the process here and nowhere beneath (see driver.Request).
 	workingDirectory, workingDirectoryError := os.Getwd()
 	executable, executableError := os.Executable()
 	os.Exit(driver.RunRequest(driver.Request{

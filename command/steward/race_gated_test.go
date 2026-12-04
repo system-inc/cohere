@@ -93,8 +93,8 @@ func TestRacePatternsCarryEachNarrowedEntrysRun(test *testing.T) {
 			test.Fatal(makeError)
 		}
 	}
-	// internal/front_door is on the list, and here a file rather than a package.
-	if writeError := os.WriteFile(filepath.Join(root, "internal", "front_door"), nil, 0o644); writeError != nil {
+	// internal/driver is on the list, and here a file rather than a package.
+	if writeError := os.WriteFile(filepath.Join(root, "internal", "driver"), nil, 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
 	want := []string{

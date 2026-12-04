@@ -1,7 +1,7 @@
 import Foundation
 
 /*
- What a check run's verdict was read from, as the inputs record names it (#nkk91tv), so the front door can replay
+ What a check run's verdict was read from, as the inputs record names it (#nkk91tv), so the driver can replay
  an unchanged project's verdict without starting cohere-swift. A path left out is a replay that goes stale without a
  word, which is the one failure cohere exists to end, and a path too many only costs a replay. So every doubt here
  is settled by naming the path.
@@ -26,7 +26,7 @@ import Foundation
    file a worktree points through is named as a file;
  - the index again, under `trackedIgnored`, when the file set read it whole (#jem2gsa). What the walk asked of it is
    narrow, which of the paths the ignore rules exclude are tracked, and git rewrites it on every `git status`, so the
-   front door keys it on `gitignore.TrackedIgnoredDigest` rather than on its bytes, over the scope the file set
+   driver keys it on `gitignore.TrackedIgnoredDigest` rather than on its bytes, over the scope the file set
    asked: the nearest directory holding the walk's start and every target source, `""` when they lie in different
    subtrees of the repository. A scope too wide only costs a miss, one too narrow is a stale replay, so it is never
    narrower than what was asked. The file set reads the rules the digest reads, the repository's alone and case
@@ -42,10 +42,10 @@ import Foundation
  - the toolchain: the `swift` that `/usr/bin/env` runs (the first on `PATH`), the `swift` xcrun names with the
    compiler and package tools beside it, the toolchain's `ToolchainInfo.plist`, the Xcode around it by its
    `version.plist`, and each SDK's `SDKSettings.json`, so a new Xcode, toolchain or SDK is a miss. Which toolchain
-   xcrun picks is the front door's to key (its environment and `xcode-select`), since a replay never asks xcrun;
+   xcrun picks is the driver's to key (its environment and `xcode-select`), since a replay never asks xcrun;
  - `xcrun` and `xcodebuild` as `PATH` finds them, and `xcodegen` at a spec's root, which generates the project.
 
- cohere-swift's own identity is not here: the front door names the binary it ran and keys how it chose it.
+ cohere-swift's own identity is not here: the driver names the binary it ran and keys how it chose it.
  */
 struct RunInputs {
     private(set) var files: Set<String> = []
@@ -108,7 +108,7 @@ struct RunInputs {
         for consulted in fileSet.ignoreFilesConsulted {
             inputs.fileOrAbsent(URL(fileURLWithPath: consulted))
         }
-        /* Named only beside the index's own name among the files: the front door keys an input it records. */
+        /* Named only beside the index's own name among the files: the driver keys an input it records. */
         var trackedIgnored: [InputsRecord.TrackedIgnored] = []
         if let named = fileSet.trackedIgnored {
             let index = Self.path(URL(fileURLWithPath: named.index))
@@ -170,12 +170,12 @@ struct RunInputs {
         }
     }
 
-    /* A path as the record spells it: absolute and standardized, symlinks left as they are, since the front door stats them as named. */
+    /* A path as the record spells it: absolute and standardized, symlinks left as they are, since the driver stats them as named. */
     static func path(_ url: URL) -> String {
         url.standardizedFileURL.path
     }
 
-    /* Named as a file when something is there, a link whose target is there included, and as absent otherwise: a link to nothing reads as nothing, as the front door's stat reads it. */
+    /* Named as a file when something is there, a link whose target is there included, and as absent otherwise: a link to nothing reads as nothing, as the driver's stat reads it. */
     mutating func fileOrAbsent(_ url: URL) {
         let path = Self.path(url)
         if FileManager.default.fileExists(atPath: path) {
@@ -193,7 +193,7 @@ struct RunInputs {
         }
     }
 
-    /* Whether a directory is at `url`, through any links, as the front door's stat follows them. */
+    /* Whether a directory is at `url`, through any links, as the driver's stat follows them. */
     static func isDirectory(_ url: URL) -> Bool {
         IgnoreRules.isDirectory(url.resolvingSymlinksInPath())
     }

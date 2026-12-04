@@ -1,13 +1,13 @@
 import Foundation
 
 /*
- Writes records to the front door, one JSON object per line, and keeps the counts the summary must agree
+ Writes records to the driver, one JSON object per line, and keeps the counts the summary must agree
  with.
 
- The front door refuses a summary whose finding count disagrees with the findings it received, or a run
+ The driver refuses a summary whose finding count disagrees with the findings it received, or a run
  missing a phase record. Rather than trust every call site to keep those numbers straight, the writer
  counts what actually went out and builds the summary from that, so cohere-swift cannot contradict itself
- in a way only the front door would catch.
+ in a way only the driver would catch.
  */
 public final class ContractWriter {
     private let output: (Data) -> Void

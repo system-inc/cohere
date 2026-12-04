@@ -54,7 +54,7 @@ struct BuildServerClientTests {
     /*
      Two runs of one check hand the server the same environment, so SwiftPM's key for a build-tool plugin's compile,
      which hashes every variable, holds between them: cohere's own variables are left out, the yield file and the
-     resolving pid among them, which the front door makes new each run, and so is `OLDPWD`. `PWD` is the folder the
+     resolving pid among them, which the driver makes new each run, and so is `OLDPWD`. `PWD` is the folder the
      server runs in, Swift Build is told to write each build description before it reports it, and everything else
      passes through as it was.
      */

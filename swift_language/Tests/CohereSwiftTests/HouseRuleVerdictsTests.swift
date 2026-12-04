@@ -6,7 +6,7 @@ import Testing
 /*
  `HouseRuleVerdicts.json` gives every TypeScript house rule (`nexus/`, `structure/`, `base/`) one Swift verdict,
  and the rule catalog (#gawdsvx) is generated from it, so the file must not drift from either registry.
- The TypeScript names are read from the Go sources the front door registers them from, every `Name:` of a
+ The TypeScript names are read from the Go sources the driver registers them from, every `Name:` of a
  house rule, so a rule added there without a verdict here fails this test, and so does a verdict for a rule
  that no longer exists.
  */

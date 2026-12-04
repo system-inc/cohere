@@ -4,14 +4,14 @@ import Testing
 @testable import CohereSwift
 
 /*
- The inputs record is the whole of what the front door's replay proves unchanged (#nkk91tv), so each kind of input a
+ The inputs record is the whole of what the driver's replay proves unchanged (#nkk91tv), so each kind of input a
  verdict is read from has a test here: record the inputs, make one change of that kind, and the replay's check, which
  stats every recorded path again, must see something move. A kind the record leaves out is a replay that repeats a
  stale verdict, the one failure cohere exists to end, so each test is the control for one line of `RunInputs.record`.
 
  `moved(after:)` is the replay's check restated: every recorded file or directory is there with the same size (a
  file's), modification time, change time and identity, and every recorded absent path is still not there, the same
- comparison `program.RunCacheInput.stillMatches` makes in the front door.
+ comparison `program.RunCacheInput.stillMatches` makes in the driver.
  */
 struct RunInputsTests {
     /*
@@ -356,7 +356,7 @@ struct RunInputsTests {
     }
 
     /*
-     The index the file set read whole is named under `trackedIgnored` too (#jem2gsa), so the front door keys it on what
+     The index the file set read whole is named under `trackedIgnored` too (#jem2gsa), so the driver keys it on what
      it decides rather than on bytes every `git status` rewrites: with the repository's root, and the directory the
      file set asked about, the package's own below the root, the root itself for a package at the root, and the root
      again when a path dependency beside the package was asked about too, since a narrower scope would replay stale.

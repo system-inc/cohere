@@ -16,7 +16,7 @@ public struct TypesRecord: Codable, Equatable, Sendable {
     /*
      Additive within contract 3: what the check of the standalone scripts did with the SDK index seed (`SDKIndexSeed`),
      its key and whether it was there and used, absent when the check's store was not empty or no seed applied. A cold
-     run that took the toolchain's SDK units is named, never hidden: the front door says it under `--verbose` and in
+     run that took the toolchain's SDK units is named, never hidden: the driver says it under `--verbose` and in
      `--json`'s summary as `swift.sdkIndexSeed`.
      */
     public var sdkIndexSeed: SDKIndexSeed?

@@ -4,7 +4,7 @@ package contract
 //
 // The contract's provenance also lists `swiftSyntax` and `swiftFormat`, the versions of two Swift
 // libraries. They are left out here: cohere-go links neither, and an empty version would read as one
-// it could not find rather than one it does not have. The front door ignores a field it is not sent.
+// it could not find rather than one it does not have. The driver ignores a field it is not sent.
 type ProvenanceRecord struct {
 	Contract int    `json:"contract"`
 	Program  string `json:"program"`

@@ -306,7 +306,7 @@ func TestSubmitPushesAndOpensWhenEveryCheckPasses(test *testing.T) {
 			// The packages of the Go files the change touches, never a testdata folder nor a file cohere has no
 			// language for.
 			if arguments, want := string(readMaybeMissing(test, fixture.cohereArguments)),
-				"--no-fix\n--json\nalpha\ncommand/cohere\ninternal/front_door\n"; arguments != want {
+				"--no-fix\n--json\nalpha\ncommand/cohere\ninternal/driver\n"; arguments != want {
 				test.Errorf("cohere on the head was handed %q, want %q", arguments, want)
 			}
 			resolved, resolveError := filepath.EvalSymlinks(worktree)

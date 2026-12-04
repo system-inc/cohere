@@ -11,7 +11,7 @@ import (
 )
 
 // The Swift toolchain and cohere-swift are asked once per process tree, not once per process (#nkk91tv). A run of
-// ahraos-presence asked `swift --version` 23 times: the front door once in itself and once in every project's
+// ahraos-presence asked `swift --version` 23 times: the driver once in itself and once in every project's
 // run, each also hashing the child's sources again, and every language asked for itself. So the first cohere
 // run to need them asks, and publishes the answers in its own environment (cohereInvocation.environment), which
 // every process it starts is given: project runs, coverage queries and children alike. The process's environment

@@ -20,7 +20,7 @@ import (
 // deadline, the standing rule since a review mutant with its guard removed forked its own binary about 7,700
 // times on 2026-11-10 and filled Kirk's process table, so fork failed for every member (#excff9x).
 //
-//	steward test --bounded ./internal/front_door
+//	steward test --bounded ./internal/driver
 //	steward exec --bounded-margin 64 --bounded-deadline 30s -- ./probe
 //
 // The margin caps the run's own process group: a watchdog counts the group's processes every few milliseconds
@@ -67,13 +67,13 @@ const boundedMarginFlag = "--bounded-margin"
 const boundedDeadlineFlag = "--bounded-deadline"
 
 // defaultBoundedMargin is the processes a bounded run's group may hold at once: 512, about one fifteenth of the
-// 7,700 the storm reached, and room for a test of internal/front_door, whose tests start builds and runs of cohere two
+// 7,700 the storm reached, and room for a test of internal/driver, whose tests start builds and runs of cohere two
 // at a time. Linux, which holds tasks rather than processes, has a wider default of its own, platformBoundedMargin.
 const defaultBoundedMargin = 512
 
 // defaultBoundedDeadline is Go's own per-binary test timeout of 10 minutes, with 5 more for the build before
 // it, which the deadline covers and Go's timeout does not, so a bounded run of a package's tests is not stopped
-// sooner than its go test would stop it. internal/front_door's tests took 5m04s bounded, built and run, on
+// sooner than its go test would stop it. internal/driver's tests took 5m04s bounded, built and run, on
 // 2026-11-11.
 const defaultBoundedDeadline = 15 * time.Minute
 

@@ -38,7 +38,7 @@ import (
 // Every part of the tests is explained, each from its own go test's logs (testParts): the plain run, each shard of a
 // sharded package, and each -race part, the -race run and its shards, against binaries compiled under -race. A
 // package's shards are one test binary run once a shard, so one shard that replayed never hides another that ran: the
-// front door's command/cohere ran 37 to 40 s in shard 2 of 3 on every job, its other shards replayed, and the plain
+// driver's command/cohere ran 37 to 40 s in shard 2 of 3 on every job, its other shards replayed, and the plain
 // run's reading took the package as replayed, so no line said why (#9pzhgen, #39hqrxk).
 
 // testLogHeader opens every test log, as the testing package writes it.

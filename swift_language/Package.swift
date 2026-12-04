@@ -1,9 +1,9 @@
 // swift-tools-version:6.2
 
 /*
- cohere-swift: the Swift checker behind the `cohere` front door. It fixes, formats, type-checks and lints
+ cohere-swift: the Swift checker behind the `cohere` driver. It fixes, formats, type-checks and lints
  a Swift package in one process and reports what it did as the records documentation/contract/Contract.md
- defines. The Go front door renders those records exactly as it renders a TypeScript run.
+ defines. The Go driver renders those records exactly as it renders a TypeScript run.
 
  swift-syntax and swift-format are pinned to one exact release, the one matching the toolchain (604.x
  for Swift 6.4). They come from packages rather than from the toolchain's own `usr/lib/swift/host`
@@ -35,7 +35,7 @@ import PackageDescription
  release never reaches the fallback (#s6cgb4g).
 
  The fallback below reads the whole repository, not only those paths. It serves a bare `swift build`, and the
- front door's committed build, whose tree is a clean worktree at the commit that nobody edits and whose binary
+ driver's committed build, whose tree is a clean worktree at the commit that nobody edits and whose binary
  is refused unless it says clean. A package with no git context reads as modified. A git that fails, as on a
  worktree whose submodule is a symlink, reads as clean (measured 2026-11-12), which is why nothing whose answer
  matters is left to it.
@@ -117,7 +117,7 @@ let package = Package(
         ),
         /*
          The parity harness: cohere-swift beside SwiftLint and swift-format's linter, rule by rule. A separate
-         product, so the front door's `--product cohere-swift` build never compiles it.
+         product, so the driver's `--product cohere-swift` build never compiles it.
          */
         .executableTarget(
             name: "CohereSwiftParity",

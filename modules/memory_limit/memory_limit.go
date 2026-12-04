@@ -1,5 +1,5 @@
 // Package memory_limit is the memory limit a Linux process runs under, read from its cgroups, written
-// once for the programs that each read it their own way today. In cohere: internal/front_door's
+// once for the programs that each read it their own way today. In cohere: internal/driver's
 // memory_linux.go, which sizes its collector's ceiling. In Adamic: internal/testguard's memory.go,
 // which sizes a test's child budget. In Loom: cmd/loom's buildreap.go (memoryLimitUnder, for
 // build-tree and plan) and runner's machine_linux.go, which shares out a serve's capacity.

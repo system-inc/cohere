@@ -18,7 +18,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
-// contractVersion is the version of documentation/contract/Contract.md this front door speaks.
+// contractVersion is the version of documentation/contract/Contract.md this driver speaks.
 const contractVersion = 4
 
 // versionReport is what `cohere --version` prints about cohere itself: its provenance, then the Swift
@@ -33,8 +33,8 @@ func versionReport(invocation *cohereInvocation) string {
 //
 // The listing modes end without a summary by design: `--version` prints one provenance record and
 // `--rules` prints rule records, as the contract says. A run in the checking mode that ends without a
-// summary is a crash. The mode is what lets one absence mean two different things without the front
-// door guessing which.
+// summary is a crash. The mode is what lets one absence mean two different things without the driver
+// guessing which.
 type contractMode string
 
 const (
@@ -45,7 +45,7 @@ const (
 )
 
 // The records, as documentation/contract/Contract.md defines them. Fields the contract does not list are ignored by
-// leaving them out of these types, which is what the contract asks of the front door.
+// leaving them out of these types, which is what the contract asks of the driver.
 
 type contractProvenanceRecord struct {
 	Contract           *int   `json:"contract"`
@@ -76,7 +76,7 @@ type contractProjectRecord struct {
 }
 
 // contractUnreadableRecord is a file the child could not read, so nothing in it was checked. Contract 2
-// made it a record: before, the child said only on stderr that it had fallen short, and the front door
+// made it a record: before, the child said only on stderr that it had fallen short, and the driver
 // could believe it but not say which files.
 type contractUnreadableRecord struct {
 	File  string `json:"file"`
@@ -246,7 +246,7 @@ type contractRuleRecord struct {
 // contractInputsRecord is every path a check run's verdict depends on, absolute and sorted, which the Go and Swift
 // children write once before their summary: each file whose bytes it read, each directory whose listing decided which
 // packages or files exist, and each path whose absence the run depended on, such as a go.work in an ancestor.
-// Additive within contract 3, and the run cache's proof for a child's run: the front door cannot watch what `go
+// Additive within contract 3, and the run cache's proof for a child's run: the driver cannot watch what `go
 // list`, SwiftPM or the child read in processes of their own, so the child says, and a run that ends without saying
 // is never recorded.
 type contractInputsRecord struct {
@@ -311,7 +311,7 @@ type contractRun struct {
 	language contractLanguage
 
 	// details is `--coverage`: name every rule once under its coverage fact rather than only counting.
-	// A front-door flag, never forwarded: the child's records already carry what it names.
+	// A driver flag, never forwarded: the child's records already carry what it names.
 	details bool
 
 	// swiftSourceCommit is the commit whose Swift sources the child is guaranteed to be built from,
@@ -319,7 +319,7 @@ type contractRun struct {
 	// when the child came through the launcher's committed path, whose cache key is the object ids of
 	// that commit's Swift inputs. The child itself says `commit dev` and must: one cached child serves
 	// every commit with identical Swift inputs, so a commit baked into it would name whichever commit
-	// built it first, true of the build and false of the run. The front door knows the run.
+	// built it first, true of the build and false of the run. The driver knows the run.
 	swiftSourceCommit string
 
 	// requested is which phases the caller asked for, by the flags the TypeScript run reads the same way
@@ -431,7 +431,7 @@ type contractRun struct {
 // newContractRun starts rendering one language's run, naming the step nothing can skip by what the child
 // describes first, its package, module or workspace.
 //
-// The run's `--no-cache` is the front door's flag, passed to the child through its arguments, so the report reads
+// The run's `--no-cache` is the driver's flag, passed to the child through its arguments, so the report reads
 // it here: the summary's `cache.off` and the account's note say it, as a TypeScript run's do, in the words of what
 // the child keeps (contractLanguage.CacheOffDetail). Without it every Swift summary said the cache was on under
 // `--no-cache`, a report that lies about what ran.
@@ -525,7 +525,7 @@ func (run *contractRun) accept(line []byte) error {
 	case "summary":
 		return decodeRecord(spelled, &contractSummaryRecord{}, run.acceptSummary)
 	default:
-		// An unknown kind is refused rather than ignored: it is a record this front door cannot render,
+		// An unknown kind is refused rather than ignored: it is a record this driver cannot render,
 		// so whatever it carried would reach nobody.
 		return fmt.Errorf("a record of unknown kind %q", envelope.Kind)
 	}
@@ -583,7 +583,7 @@ func (run *contractRun) acceptProvenance(record *contractProvenanceRecord) error
 			spoken = fmt.Sprint(*record.Contract)
 		}
 		return fmt.Errorf(
-			"the child speaks contract %s and this front door speaks contract %d",
+			"the child speaks contract %s and this driver speaks contract %d",
 			spoken,
 			contractVersion,
 		)
@@ -1438,7 +1438,7 @@ func (run *contractRun) acceptDuplicates(record *duplicate_functions.Report) err
 	return nil
 }
 
-// acceptInputs keeps what a check run read, once. Every path must be absolute: the front door stats them from a
+// acceptInputs keeps what a check run read, once. Every path must be absolute: the driver stats them from a
 // working directory that need not be the child's, so a relative one would prove a different file unchanged. And a
 // record naming no file is refused, since a check run reads at least the file its project is defined by, a go.mod or
 // a Package.swift, and an empty proof matches any tree.
@@ -1468,7 +1468,7 @@ func (run *contractRun) acceptInputs(record *contractInputsRecord) error {
 // child's own type rather than a copy of it, since only cohere-go writes one.
 //
 // Refused in a run that did not ask, a second time, after the inputs record the contract places it before, with a
-// list missing where the contract writes `[]`, and with a shared row of a kind this front door cannot label, each
+// list missing where the contract writes `[]`, and with a shared row of a kind this driver cannot label, each
 // for the reason accept refuses an unknown record: a figure nobody can vouch for, or one printed under the wrong
 // name, is worse than none.
 func (run *contractRun) acceptTiming(record *contract.TimingRecord) error {
@@ -1712,7 +1712,7 @@ func (run *contractRun) finish(childExit int, ended string) (int, error) {
 		return 1, fmt.Errorf("%s %s, and its summary said it would exit %d",
 			run.language.programName(), ended, *run.summary.ExitCode)
 	}
-	// The child calls a run whose every file was excluded clean, since it found nothing; the front door fails it,
+	// The child calls a run whose every file was excluded clean, since it found nothing; the driver fails it,
 	// since it checked nothing (#08cv2mp).
 	if *run.summary.ExitCode == 0 && run.invocation.summary.Gaps.nothingChecked() {
 		return 1, nil

@@ -260,7 +260,7 @@ func coveringSwiftBinary(test *testing.T, coverage string) (string, string) {
 
 // coverageAnswerThrough is the shell that answers `--covered-packages` the way the child does for coveringRepository:
 // each package checks itself, the root checks Lib as well and vendors Third, and Sim is in neither list.
-// Paths are printed through alias, a symbolic link to the repository, so the front door must resolve links
+// Paths are printed through alias, a symbolic link to the repository, so the driver must resolve links
 // on both sides to match them, as it must for the child's `/tmp` against its own `/private/tmp`.
 func coverageAnswerThrough(repository string, alias string, provenance string) string {
 	return "real=$(cd \"$root\" && pwd -P); base=$(cd '" +

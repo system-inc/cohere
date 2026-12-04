@@ -27,15 +27,15 @@ import (
 )
 
 // goReplayFixture is a tiny Go module, in a directory of its own so an ancestor go.work can be planted beside it,
-// that cohere checks: a front door in process, and the built cohere as its cohere-go child. Each test has its own, so
+// that cohere checks: a driver in process, and the built cohere as its cohere-go child. Each test has its own, so
 // they run in parallel and none sees another's cache table.
 type goReplayFixture struct {
 	test *testing.T
-	// children is the built cohere the front door starts as cohere-go.
+	// children is the built cohere the driver starts as cohere-go.
 	children string
-	// frontDoorBinary runs the front door as the built cohere too, a process of its own, for a scenario a run in
+	// driverBinary runs the driver as the built cohere too, a process of its own, for a scenario a run in
 	// process cannot hold (the go on PATH changed).
-	frontDoorBinary bool
+	driverBinary bool
 
 	// parent holds root and nothing else, so a go.work created here is an ancestor's, root's own directory's parent.
 	parent string
@@ -187,7 +187,7 @@ type goReplayRun struct {
 }
 
 // run runs cohere in process at the root with arguments, with `--no-cache` added when cached is false: the cold truth
-// every cached run is held against. The child mark is emptied, since a front door that inherited it would refuse to
+// every cached run is held against. The child mark is emptied, since a driver that inherited it would refuse to
 // start cohere-go.
 func (fixture *goReplayFixture) run(cached bool, arguments ...string) goReplayRun {
 	fixture.test.Helper()
@@ -196,7 +196,7 @@ func (fixture *goReplayFixture) run(cached bool, arguments ...string) goReplayRu
 		commandLine = append(commandLine, "--no-cache")
 	}
 	environment := append([]string{goChildVariable + "="}, fixture.environment...)
-	if !fixture.frontDoorBinary {
+	if !fixture.driverBinary {
 		stdout, stderr, exitCode := runInProcessApartAs(fixture.test, inProcessRun{children: fixture.children},
 			fixture.root, environment, commandLine...)
 		return goReplayRun{stdout: stdout, stderr: stderr, exitCode: exitCode}
@@ -395,7 +395,7 @@ func replayedAsCold(test *testing.T, everyBuild bool, view string) {
 	if strings.HasPrefix(view, "--") {
 		arguments = append(arguments, view)
 	}
-	// A file the front door writes after each cohere-go it starts (COHERE_TEST_WRITE_AFTER_GO_CHILD), outside the
+	// A file the driver writes after each cohere-go it starts (COHERE_TEST_WRITE_AFTER_GO_CHILD), outside the
 	// module, so no run reads it, and set alike for every run, so every run's key holds the same: its absence after a
 	// run proves that run started no child, in every view, the default one included, whose footer a run the findings
 	// cache answered whole prints as a replay does (#q5bqgkx).
@@ -518,7 +518,7 @@ func jsonText(test *testing.T, summary map[string]json.RawMessage) string {
 // TestAGoRunWithAStaleInputIsNeverReplayed: for every kind of input a Go verdict depends on, a module that replays
 // is changed in that input alone, and the next run is not a replay and prints what a cold run prints. One
 // scenario per kind, since each reaches the record by its own path: the child's files, its listed directories,
-// its absent paths, the settings file the front door declares, and the key's environment and toolchain. Each run checks
+// its absent paths, the settings file the driver declares, and the key's environment and toolchain. Each run checks
 // the host's build alone, so a file only the scenario's environment builds joins the load only once it is changed.
 func TestAGoRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 	test.Parallel()
@@ -570,7 +570,7 @@ func TestAGoRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 		{"go.sum edited", nil, func(fixture *goReplayFixture) {
 			fixture.write("go.sum", "example.com/other v1.0.0/go.mod h1:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\n")
 		}},
-		// Held by the front door's own root resolution rather than by the child's absent paths: a module root loads
+		// Held by the driver's own root resolution rather than by the child's absent paths: a module root loads
 		// with `GOWORK=off`, and a go.work that uses the module moves the root, and with it the key and the cache
 		// directory, before anything is checked. The go command's settings file below is the absent-path case.
 		{"a go.work created in an ancestor directory", nil, func(fixture *goReplayFixture) {
@@ -659,10 +659,10 @@ func TestAGoRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 			}
 		}},
 		// A directory of its own holding a go that runs the real one, first on PATH, so the cold run still loads. The
-		// front door is the built cohere here, since the run cache keys the go its exec.LookPath finds, which searches
+		// driver is the built cohere here, since the run cache keys the go its exec.LookPath finds, which searches
 		// the process's PATH and not the run's (processReadsLeft's searchesThePath), so a run in process handed this
 		// PATH keys the test process's go and replays.
-		{"the go on PATH changed", func(fixture *goReplayFixture) { fixture.frontDoorBinary = true }, func(
+		{"the go on PATH changed", func(fixture *goReplayFixture) { fixture.driverBinary = true }, func(
 			fixture *goReplayFixture,
 		) {
 			realGo, lookPathError := exec.LookPath("go")

@@ -28,7 +28,7 @@ func writeTree(test *testing.T, root string, files map[string]string) {
 }
 
 // The settings governing a Go root are the nearest Cohere.jsonc at it or above it, never above the repository it lies
-// in, or the one the front door named, as the format walk finds them (#en9z6vh). A module nested in a larger project
+// in, or the one the driver named, as the format walk finds them (#en9z6vh). A module nested in a larger project
 // with no settings of its own, adamic's bench/game, is governed by the project's.
 func TestIgnoresForFindsTheSettingsTheFormatWalkReads(test *testing.T) {
 	test.Parallel()

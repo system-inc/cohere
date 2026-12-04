@@ -51,7 +51,7 @@ func acceptGoStream(test *testing.T, mode contractMode, lines []string) (*contra
 
 // TestContractRunKeepsTheGoInputsRecord: a check run's inputs record is kept on the run whole, which is what the run
 // cache records a Go run by, and a stream that breaks the record's rules is refused: a second record, which would
-// leave one of two proofs unread, a relative path, which the front door would stat from the wrong directory, a
+// leave one of two proofs unread, a relative path, which the driver would stat from the wrong directory, a
 // record naming no file, which would match any tree, and an inputs record in a listing, which is no verdict.
 // Not parallel: it renders check runs through contractRun, whose record acceptors set testInvocation's summary.
 func TestContractRunKeepsTheGoInputsRecord(test *testing.T) {
@@ -298,11 +298,11 @@ func TestARenamingGoRunIsNeverRecorded(test *testing.T) {
 	}
 }
 
-// TestDeclareGoRunCacheInputsDeclaresTheChildsAndTheFrontDoors: a verdict is declared with the child's files,
-// directories and absent paths, and the settings file the front door handed the child, present or absent. A run
+// TestDeclareGoRunCacheInputsDeclaresTheChildsAndTheDrivers: a verdict is declared with the child's files,
+// directories and absent paths, and the settings file the driver handed the child, present or absent. A run
 // whose child wrote no inputs record is never declared, and one that is no verdict is declined.
 // Not parallel: it sets testInvocation's run cache for its length.
-func TestDeclareGoRunCacheInputsDeclaresTheChildsAndTheFrontDoors(test *testing.T) {
+func TestDeclareGoRunCacheInputsDeclaresTheChildsAndTheDrivers(test *testing.T) {
 	restorePackageStateAfter(test)
 	root := test.TempDir()
 	present := filepath.Join(root, "Cohere.jsonc")
@@ -625,7 +625,7 @@ const goCleanSummaryJson = `{"kind":"summary","schemaVersion":1,"language":"Go",
 // TestAGoRunSaysWhichBuildsItChecked: a Go lint record's `builds` is one line of the --verbose account per build, the
 // host's first, after the lint line and its cache line, a count in the footer's parentheses, and a field of the
 // `--json` summary of its own, each entry as the child wrote it but for the counts of why a build analyzed each
-// package, which the front door does not read. A record without it, as a run of one build's is, prints none of them,
+// package, which the driver does not read. A record without it, as a run of one build's is, prints none of them,
 // and its account, footer and summary are byte for byte what they were before the field was read (#72n9mq0). The
 // time a render took is the one thing that moves, so the footer is read off the summary with no time, and the
 // summary's seconds are set to 0, and the account's total line is pinned by its shape and its arithmetic

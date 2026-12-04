@@ -359,7 +359,7 @@ func placedPatternReads(directory string, pattern string) ([]string, []string) {
 			if first+index == len(segments)-1 {
 				continue
 			}
-			// Ignored: a directory that cannot be listed is named, and the front door, which cannot list it either,
+			// Ignored: a directory that cannot be listed is named, and the driver, which cannot list it either,
 			// counts it as moved.
 			entries, _ := os.ReadDir(listed)
 			for _, entry := range entries {
@@ -382,7 +382,7 @@ func placedPatternReads(directory string, pattern string) ([]string, []string) {
 
 // placedLabels are the labels of every placed package the settings name, sorted, which the summary carries to say
 // which packages the run checked in another module. The inputs record names what each read there (placedInputs), so
-// the front door records and replays such a run as any other.
+// the driver records and replays such a run as any other.
 func (pipeline *pipeline) placedLabels() []string {
 	var labels []string
 	for _, placed := range pipeline.described.placed {

@@ -25,7 +25,7 @@ import (
 // git's global excludes file is not one: the census never reads it (see package gitignore). The census also reads
 // the repository's index, since a path git tracks is never ignored, and at a go.work root for its gitlinks too, so
 // the index is named, there or absent, and when there, named again under TrackedIgnored with the repository and the
-// root below it, so the front door keys it on what it decides for the census rather than on bytes git rewrites on
+// root below it, so the driver keys it on what it decides for the census rather than on bytes git rewrites on
 // every `git status` (#m1daxxk).
 //
 // The rules read more: staticcheck's config analyzer reads a staticcheck.conf in each analyzed package's directory

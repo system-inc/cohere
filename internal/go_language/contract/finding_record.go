@@ -14,7 +14,7 @@ type FindingRecord struct {
 	Rule      string   `json:"rule"`
 	MessageId string   `json:"messageId"`
 	Message   string   `json:"message"`
-	// Fixes are what a `--no-fix` run withheld, never instructions for the front door.
+	// Fixes are what a `--no-fix` run withheld, never instructions for the driver.
 	Fixes []Edit `json:"fixes"`
 	// Suggestions are repairs offered and never applied.
 	Suggestions []Suggestion `json:"suggestions"`

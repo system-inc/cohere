@@ -14,12 +14,12 @@ type TypesRecord struct {
 	// workspace holds that the census never counted, with that package, sorted by file, and absent when there is none.
 	// The census and the load read one tree, so a file the load reached and the census never counted is one no count
 	// of the run accounts for, as at a root or a go.work use reached through a symbolic link, where the census once
-	// walked nothing. Such a run is never complete: the front door refuses a summary that calls it complete.
+	// walked nothing. Such a run is never complete: the driver refuses a summary that calls it complete.
 	CensusMissed []CensusMissedFile `json:"censusMissed,omitempty"`
 
 	// WithheldInDependencyCgo is additive within contract 3. It names each file of a dependency whose type errors
 	// the run did not report, since no cgo tool ran and the faked package "C" is what they are about, sorted by
-	// file, each with at least one error. The front door counts them in a sentence under the types line, then names
+	// file, each with at least one error. The driver counts them in a sentence under the types line, then names
 	// each file with its package, so a run that withheld them never reads like one with nothing to withhold. It is
 	// always written as a list, `[]` when empty (see MarshalJSON).
 	WithheldInDependencyCgo []WithheldFile `json:"withheldInDependencyCgo"`
@@ -28,7 +28,7 @@ type TypesRecord struct {
 	// with cgo files that use the faked package "C", what their cgo files declare, or what either left without a
 	// valid type: functions, which every rule was given as an assembly function is given, without a body, and
 	// package-level variables, given without their initial values, since the analyzers that read every expression
-	// stop on one. The front door says the count in the same sentence under the types line, so a run whose rules
+	// stop on one. The driver says the count in the same sentence under the types line, so a run whose rules
 	// saw less of a dependency never reads like one that saw it whole.
 	WithheldDependencyCgoDeclarations int `json:"withheldDependencyCgoDeclarations"`
 
@@ -58,7 +58,7 @@ const (
 	// MemorySourceEnvironment is a `GOGC` or `GOMEMLIMIT` the user set, which decides the collector, so cohere-go
 	// sets nothing.
 	MemorySourceEnvironment MemorySource = "Environment"
-	// MemorySourceAvailable is half the memory available when the run started, the ceiling the front door's policy
+	// MemorySourceAvailable is half the memory available when the run started, the ceiling the driver's policy
 	// set.
 	MemorySourceAvailable MemorySource = "Available"
 	// MemorySourceUnreadable is cohere-go's bound for memory it could not read, set as a bound alone, with the

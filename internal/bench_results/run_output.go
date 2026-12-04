@@ -7,7 +7,7 @@ import (
 )
 
 // RunOutput is what one measured run said about itself, read from its `--json` summary lines, the contract
-// cohere versions (internal/front_door/json_output.go, schema/CohereOutput.schema.json). The human footer is
+// cohere versions (internal/driver/json_output.go, schema/CohereOutput.schema.json). The human footer is
 // free to change, and when it moved to one line every reader of it read nothing, so the benchmark reads
 // the contract instead.
 //

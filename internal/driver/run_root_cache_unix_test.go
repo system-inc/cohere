@@ -28,13 +28,13 @@ mkdir -p "$scratch" && echo built > "$scratch/build.db"
 `
 
 // TestEveryProjectsCacheIsInTheRunRootsOneFolder: a planted mixed repository, Go at its root, a Swift package and a
-// TypeScript program below it, and the root's format project, run once through the real front door, leaves one
+// TypeScript program below it, and the root's format project, run once through the real driver, leaves one
 // `.cache` folder, the root's, holding each project below at its path under `projects/`, and the second run replays
 // every project from there (#f2dnhaz). Each project kept a `.cache` of its own, so a job that kept only the root's
 // folder ran swift_language's self-check cold every time.
 //
 // The Swift child is the stand-in the replay tests use (swiftReplayBinary), which names its inputs as cohere-swift
-// does, writing a scratch where cohere-swift writes its (runRootScratch). It proves the front door's half: the folder
+// does, writing a scratch where cohere-swift writes its (runRootScratch). It proves the driver's half: the folder
 // each project's run is handed and keeps its table in, that the variable reaches the child the run starts, and that
 // the replay is read from there. That cohere-swift's own scratch follows the variable is proved by its own tests
 // (CacheDirectoryTests.swift).

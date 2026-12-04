@@ -114,7 +114,7 @@ type Record struct {
 const BuildsSeparator = "; "
 
 // ProjectKind is one kind of project cohere checks, named as `COHERE_PROJECT_KIND` names it
-// (internal/front_door/root.go's projectKind), whose project a record's runs checked alone.
+// (internal/driver/root.go's projectKind), whose project a record's runs checked alone.
 type ProjectKind string
 
 // ProjectKindGoModule is a Go module or workspace, checked by cohere-go, the only kind a run is narrowed to so far:

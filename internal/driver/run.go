@@ -129,7 +129,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	noCache := commandLine.Bool("no-cache", false,
 		"read nothing from and write nothing to this project's caches (the cache table and the tsconfig's incremental build info), so every phase computes from source")
 	// Go's alone for now, forwarded to the child (goFlags), and accepted by the others, which keep no system cache:
-	// Swift's run answers it at the front door and forwards nothing (swiftFlags), and TypeScript's reads nothing of it.
+	// Swift's run answers it at the driver and forwards nothing (swiftFlags), and TypeScript's reads nothing of it.
 	commandLine.Bool("no-system-cache", false,
 		"in a Go project, neither read nor write cohere-go's system cache, the standard library's entries it "+
 			"keeps in the user's cache directory for every project, so the standard library is computed; changes "+
