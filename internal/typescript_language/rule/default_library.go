@@ -326,6 +326,29 @@ func IsExportOfModuleImplementedElsewhere(ruleContext Context, declaration *ast.
 	return true
 }
 
+// InsideExportOfModuleImplementedElsewhere reports whether node is, or sits inside, a declaration
+// IsExportOfModuleImplementedElsewhere answers true for: a function, an interface or a class a module the
+// program does not implement exports, with everything in its signature and its members. A rule judging a
+// declaration's shape asks this, since that shape is the module's contract with its callers, as its
+// names are: `declare module 'shop/json' { export function decodeJson<T>(text: string): T; }` is an
+// intrinsic its runtime lowers by the `T` each caller passes, which the program cannot rewrite.
+//
+// The walk goes up from node to the first member of a module body and asks about that one, so a
+// declaration inside a namespace inside the module, whose body is the namespace's, answers false, as
+// IsExportOfModuleImplementedElsewhere does for anything but a direct member. A variable statement has
+// no symbol of its own and answers false too.
+//
+// The rule declares what IsExportOfModuleImplementedElsewhere's does, and with no checker or program it
+// answers false.
+func InsideExportOfModuleImplementedElsewhere(ruleContext Context, node *ast.Node) bool {
+	for current := node; current != nil && current.Parent != nil; current = current.Parent {
+		if current.Parent.Kind == ast.KindModuleBlock {
+			return IsExportOfModuleImplementedElsewhere(ruleContext, current)
+		}
+	}
+	return false
+}
+
 // isLibraryFile reports whether file is a library's rather than the program's: a default library file,
 // or a file the compiler found by searching node_modules. Both answers are the program's own, never a
 // path test (see MergesWithLibrary).

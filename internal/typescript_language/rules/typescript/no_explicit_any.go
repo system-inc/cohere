@@ -118,6 +118,17 @@ type NoExplicitAnyOptions struct {
 // fixtures asserting a finding, with the upstream behavior noted at the line, so the next reader
 // does not discover the mismatch by grepping the snapshot and quietly "fix" it.
 //
+// # An export of a module implemented elsewhere is left alone, where upstream reports it
+//
+// `declare module 'shop/json' { export function encodeLoose(value: any): string; }` declares a function
+// a runtime, a host or a package provides. Its signature is that module's contract with its callers,
+// which the program cannot rewrite, so its `any` is the module's. This rule reports no `any` in a
+// declaration exported from an ambient module whose name resolves to none of the program's own files,
+// nor in a member of one (rule.InsideExportOfModuleImplementedElsewhere). The same function exported
+// from a module the program implements, an ambient module augmenting the program's own file, still
+// reports, as does an ordinary module's export. Upstream reports every one (measured on 8.73.0). Zero
+// false positives is the reason cohere differs from upstream here.
+//
 // # A member restating a library's is left alone, where upstream reports it
 //
 // `interface PropertyDescriptor { value?: any; }` at a script's top level declares a property lib also
@@ -133,13 +144,15 @@ type NoExplicitAnyOptions struct {
 // upstream here.
 var NoExplicitAny = rule.Rule[NoExplicitAnyOptions]{
 	Name: "@typescript-eslint/no-explicit-any",
-	// The checker and the library reads answer one question, whether the member an `any` sits in
-	// restates a library's (rule.InsideMemberRestatingLibrary).
+	// The checker and the library reads answer two questions, whether the member an `any` sits in
+	// restates a library's (rule.InsideMemberRestatingLibrary), and whether the declaration it sits in
+	// is exported from a module the program does not implement.
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	// The checker reads which files declare a member and the signatures of a library's declarations,
-	// which sit in the type fingerprint's global component, never what an imported body holds, so an
-	// edit inside an imported function leaves every verdict here alone.
+	// which sit in the type fingerprint's global component, and which file a module name resolves to,
+	// which is the closure's edges, never what an imported body holds, so an edit inside an imported
+	// function leaves every verdict here alone.
 	TypeReach: rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[NoExplicitAnyOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
@@ -162,6 +175,12 @@ var NoExplicitAny = rule.Rule[NoExplicitAnyOptions]{
 
 				// A member restating a library's keeps the library's shape; see the rule's doc comment.
 				if rule.InsideMemberRestatingLibrary(ruleContext, node) {
+					return
+				}
+
+				// An export of a module implemented elsewhere keeps that module's shape; see the rule's
+				// doc comment.
+				if rule.InsideExportOfModuleImplementedElsewhere(ruleContext, node) {
 					return
 				}
 

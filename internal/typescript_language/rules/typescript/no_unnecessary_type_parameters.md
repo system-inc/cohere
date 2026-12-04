@@ -103,6 +103,32 @@ module's own `interface BooleanConstructor`, which merges with nothing. The rule
 `ReadsCompilerOptions | ReadsDefaultLibrary | ReadsModuleResolution` for this check. Fixtures:
 `TestNoUnnecessaryTypeParametersLeavesAMemberRestatingALibraryAlone`.
 
+### An export of a module implemented elsewhere
+
+A type parameter of a declaration exported from an ambient module the program does not implement is
+silent here and reported by ESLint (measured on 8.73.0). adamic declares its compiler intrinsics this
+way:
+
+```ts
+declare module 'adamic' {
+    export function encodeJson<T>(value: T): string;
+    export function decodeJson<T>(
+        text: string,
+    ): { readonly kind: 'Ok'; readonly value: T } | { readonly kind: 'Error'; readonly message: string };
+}
+```
+
+They have no body. Callers pass `T` explicitly, the compiler lowers each call by it, and `decodeJson`'s
+`T` is only in its result by design. A runtime, a host or a package implements the module, so its
+signatures are that module's contract with its callers, which the program cannot rewrite, the same
+premise that leaves the module's names alone in `nexus/consistency-require-type-suffix`. Whether the
+program implements the module is the checker's answer, never a name pattern
+(`rule.InsideExportOfModuleImplementedElsewhere`): a module name that resolves to one of the program's
+own files is the program's. So the same two functions exported from `declare module './Store'` beside
+the program's `Store.ts` still report, as does an ordinary module's `export function f<T>(value: T):
+string`. A method of an interface such a module exports is silent too. Fixtures:
+`TestNoUnnecessaryTypeParametersLeavesAModuleImplementedElsewhereAlone`.
+
 ## Why this recommendation
 
 Stylistic. Small enough to adopt if we want the convention, not urgent if we do not.
