@@ -184,8 +184,10 @@ var wholeTreeReaders = []wholeTreeReader{
 		keyed:               true,
 		skipsDotDirectories: true,
 		judges:              []string{"**/*.go"},
-		environment:         []string{"PWD"},
-		reason:              "it holds that no Go file but a test calls the fact resolver's answer holder, which only every file shows",
+		// Its dot directory guard plants its files under t.TempDir, which reads `GOTMPDIR`, and `TMPDIR` through
+		// os.TempDir when `GOTMPDIR` is empty (#731's red, J-j4bw021).
+		environment: []string{"GOTMPDIR", "PWD", "TMPDIR"},
+		reason:      "it holds that no Go file but a test calls the fact resolver's answer holder, which only every file shows",
 	},
 	{
 		directory:           "internal/go_language/copied/every_copy",
@@ -276,7 +278,8 @@ var wholeTreeReaders = []wholeTreeReader{
 		directory: "internal/release/cross_compile/windows_tests",
 		keyed:     true,
 		judges:    []string{"**"},
-		environment: []string{"PWD", "GOTMPDIR", "PATH", "GOFLAGS", "GOOS", "GOARCH", "GOAMD64", "GOARM64",
+		// `TMPDIR` is read by its tests' t.TempDir when `GOTMPDIR` is empty, as on a run with no runner setting it.
+		environment: []string{"PWD", "GOTMPDIR", "TMPDIR", "PATH", "GOFLAGS", "GOOS", "GOARCH", "GOAMD64", "GOARM64",
 			"GOEXPERIMENT", "GOTOOLCHAIN", "GOWORK", "CGO_ENABLED"},
 		startsGo: "its test runs go list over the module to hold its walk to go's packages for windows, go env for " +
 			"the toolchain its verdicts turn on, and the module's type-check for windows, which loads through go list",
@@ -290,7 +293,9 @@ var wholeTreeReaders = []wholeTreeReader{
 		keyed:               true,
 		skipsDotDirectories: true,
 		judges:              []string{"**/*.go", "**/*.swift", "**/*.sh", "**/*.zsh", "**/*.js", "**/*.mjs", "go.mod"},
-		environment:         []string{"PWD"},
+		// Its dot directory guard plants its files under t.TempDir, which reads `GOTMPDIR`, and `TMPDIR` through
+		// os.TempDir when `GOTMPDIR` is empty (#731's red, J-j4bw021).
+		environment: []string{"GOTMPDIR", "PWD", "TMPDIR"},
 		reason: "every `COHERE_` variable a test sets must be read by a source of ours, so every Go file and every " +
 			"script, Swift file and editor extension its walk reads is the corpus; an extension its walk comes to " +
 			"read that no pattern judges is refused by the proof (#a7n5308)",
