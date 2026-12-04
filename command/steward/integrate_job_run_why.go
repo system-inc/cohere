@@ -33,7 +33,9 @@ import (
 //   - an input it reads changed while its binary didn't, named: a path its own test log says it opened or stat'd
 //     whose object in the laid tree isn't the last job's, so "it reads <path>, which changed" (testReads,
 //     readsChanged);
-//   - unexplained: its binary is the last job's and nothing named moved, the case that says something not yet known.
+//   - unexplained: its binary is the last job's and nothing named moved, the case that says something not yet known;
+//   - a keyed whole tree reader that ran apart: its whole tree key missed, which is the whole of why, since go never
+//     replays a run through the wrapper (wholeTreeRerunCause).
 //
 // Every part of the tests is explained, each from its own go test's logs (testParts): the plain run, each shard of a
 // sharded package, and each -race part, the -race run and its shards, against binaries compiled under -race. A
@@ -144,12 +146,7 @@ func rerunCause(ran string, binaries map[string]string, last *rerunRecord, envir
 			"times of the paths it reads moved", last.Stamp, treeStampScheme))
 	}
 	if len(changed) > 0 {
-		shown := changed[:min(len(changed), readsChangedShown)]
-		reads := "it reads " + strings.Join(shown, ", ")
-		if rest := len(changed) - len(shown); rest > 0 {
-			reads += fmt.Sprintf(" and %d more", rest)
-		}
-		causes = append(causes, reads+", which changed since the last job")
+		causes = append(causes, readsSaid(changed))
 	}
 	if len(last.Moved) > 0 {
 		causes = append(causes, fmt.Sprintf("the last job's tests left %d path(s) off the stamp, %s", len(last.Moved),
@@ -162,6 +159,43 @@ func rerunCause(ran string, binaries map[string]string, last *rerunRecord, envir
 		return "unexplained: its test binary is the last job's, and no path or variable the record names moved"
 	}
 	return "its test binary is the last job's, so an input it reads changed: " + strings.Join(causes, "; ")
+}
+
+// readsSaid names changed, the laid paths a rerun's own test log says it read whose object moved since the last job,
+// the first readsChangedShown of them and a count of the rest.
+func readsSaid(changed []string) string {
+	shown := changed[:min(len(changed), readsChangedShown)]
+	reads := "it reads " + strings.Join(shown, ", ")
+	if rest := len(changed) - len(shown); rest > 0 {
+		reads += fmt.Sprintf(" and %d more", rest)
+	}
+	return reads + ", which changed since the last job"
+}
+
+// rerunCauseOf is why ranPackage ran in a part of the tests, race set for a -race part: for a keyed whole tree reader
+// whose run of that kind ran apart, its own key's miss (wholeTreeRerunCause), and for every other package go's cache's
+// miss (rerunCause).
+func (job *integrateJobRun) rerunCauseOf(ranPackage string, race bool, binaries map[string]string, last *rerunRecord,
+	environment []string, changed []string,
+) string {
+	if apart, ranApart := job.wholeTreeRanApart[ranPackage+raceSaid(race)]; ranApart {
+		return wholeTreeRerunCause(apart, changed)
+	}
+	return rerunCause(ranPackage, binaries, last, environment, changed)
+}
+
+// wholeTreeRerunCause is why a keyed whole tree reader that ran apart ran: apart, its key's miss as the line saying it
+// runs apart puts it, and changed, the paths its own test log says it read that moved since the last job, named after
+// it when there are any. go's cache is no part of it: go saves no result of a run through the wrapper
+// (wholeTreeTestLogName), so a reader its key finds due always runs. Read as go's miss, a reader whose binary was the
+// last job's and whose walk read nothing that moved said unexplained, as seven did on J-wtaf7fz, whose change touched
+// only `.github`, which their walks skip and every key's names part holds.
+func wholeTreeRerunCause(apart string, changed []string) string {
+	cause := "its whole tree key missed, and go never replays a whole tree reader's run: " + apart
+	if len(changed) > 0 {
+		cause += "; " + readsSaid(changed)
+	}
+	return cause
 }
 
 // changedVariables names each variable whose line, as the account said the tests' environment, differs between
@@ -322,7 +356,7 @@ func testLogsMissing(reads map[string]map[string][]string, work string, folder s
 }
 
 // sayWhy says, for each test package that ran rather than replayed in each part of the tests (testParts), why it ran
-// (rerunCause), against the record the last job left in rerunRecordDirectory, then leaves this job's record there for
+// (rerunCauseOf), against the record the last job left in rerunRecordDirectory, then leaves this job's record there for
 // the next. A part's reruns are read from its own go test's logs in reads, by its work directory. Every part but the
 // plain run is named after the package, and one whose log isn't there says so before its cause; the plain run's lines
 // are the package and its cause alone, and it says once that its logs aren't there. Nothing it can't read stops the
@@ -410,7 +444,8 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []str
 			ranPackage, _, _ := strings.Cut(line, " ")
 			log, logged := reads[part.work][ranPackage]
 			changed := readsNamed(log, directories[ranPackage], job.tree, partLast, tree)
-			cause := rerunCause(ranPackage, partBinaries, partLast, environment, changed)
+			cause := job.rerunCauseOf(ranPackage, strings.HasPrefix(part.name, "-race"), partBinaries, partLast,
+				environment, changed)
 			if job.rerunCauses == nil {
 				job.rerunCauses = map[string]string{}
 			}

@@ -370,8 +370,14 @@ func (job *integrateJobRun) wholeTree(
 		if layError := job.layWholeTreeChildren(each.reader, each.race, each.verdicts); layError != nil {
 			return nil, nil, "", fmt.Errorf("laying %s's children: %w", each.reader.directory, layError)
 		}
+		missed := store.wholeTreeMissed(each)
 		job.say("whole tree %s%s runs apart: no pass at key %s%s", each.reader.directory, raceSaid(each.race), each.key,
-			store.wholeTreeMissed(each))
+			missed)
+		if job.wholeTreeRanApart == nil {
+			job.wholeTreeRanApart = map[string]string{}
+		}
+		job.wholeTreeRanApart[each.importPath+raceSaid(each.race)] = "no pass at key " +
+			each.key[:min(12, len(each.key))] + missed
 	}
 	return kept, due, "wholeTreeDue=" + shellQuoted(strings.Join(paths, " ")) + "; wholeTreeExec=" +
 		shellQuoted(wrapper) + `; wholeTreeBuild=""; wholeTreeRaceDue=` + shellQuoted(strings.Join(

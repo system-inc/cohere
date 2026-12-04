@@ -360,6 +360,11 @@ type integrateJobRun struct {
 	// wholeTreeRacesTaken is each race token (racePatterns) whose reader's -race run wholeTree keyed, skipped or due,
 	// so the job takes it out of the -race run's tokens, and which the why record lists beside them (#24pasb6).
 	wholeTreeRacesTaken []string
+	// wholeTreeRanApart is why each keyed whole tree reader wholeTree found due runs apart, by its import path and
+	// raceSaid of its run, as the line saying it runs apart puts it: `no pass at key <key>` and what moved since its
+	// last pass (wholeTreeMissed). It is the whole of why that run ran (rerunCauseOf), since go never replays a run
+	// through the wrapper (wholeTreeTestLogName).
+	wholeTreeRanApart map[string]string
 	// wholeTreeGo is the go the build of the whole tree readers said (readWholeTreeGo), nil when it said none: what a
 	// reader that starts go is keyed by, runs, and may read under.
 	wholeTreeGo *wholeTreeGo

@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -269,5 +270,68 @@ func TestTheTestLogsAreReadByTheirWorkDirectory(test *testing.T) {
 	}
 	if missing, missingError := testReads(filepath.Join(work, "missing")); missingError != nil || len(missing) != 0 {
 		test.Errorf("a work folder that isn't there reads as %q (%v), want none", missing, missingError)
+	}
+}
+
+// A keyed whole tree reader that ran apart is said to have run on its own key's miss, never read as go's cache's: go
+// saves no result of a run through the wrapper, so a reader its key finds due always runs, and read as go's miss, one
+// whose binary was the last job's and whose walk read nothing that moved said unexplained (J-wtaf7fz, whose change
+// touched only `.github`, which seven readers' walks skip). Here a document no reader reads is added, which moves the
+// reader's key by its names part alone: its plain rerun names that miss, and a path its log read that moved after it,
+// while its -race run, which never ran apart, and a package left in the module's go test are read as go's miss still.
+func TestAWholeTreeReaderThatRanApartSaysItsKeyMissed(test *testing.T) {
+	test.Parallel()
+	fixture := newWholeTreeJobFixture(test)
+	first := fixture.job(test)
+	_, firstDue, _, firstError := first.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
+	if firstError != nil || len(firstDue) != 1 {
+		test.Fatalf("the first job ran %v apart (%v), want the corpus", firstDue, firstError)
+	}
+	if proveError := first.proveWholeTree(fixture.readers, firstDue, fixture.walked(),
+		func(string) bool { return false }); proveError != nil {
+		test.Fatal(proveError)
+	}
+	first.keepWholeTreePasses()
+	writeFixtureFile(test, filepath.Join(fixture.root, "documentation", "added.md"), "# added\n")
+	for _, arguments := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "a document"}} {
+		command := exec.Command("git", arguments...)
+		command.Dir = fixture.root
+		command.Env = append(os.Environ(), "GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com",
+			"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.com", "GIT_CONFIG_GLOBAL=/dev/null",
+			"GIT_CONFIG_NOSYSTEM=1")
+		if output, runError := command.CombinedOutput(); runError != nil {
+			test.Fatalf("git %s: %v\n%s", strings.Join(arguments, " "), runError, output)
+		}
+	}
+	second := fixture.job(test)
+	_, due, _, wholeTreeError := second.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
+	if wholeTreeError != nil || len(due) != 1 {
+		test.Fatalf("the second job ran %v apart (%v), want the corpus again", due, wholeTreeError)
+	}
+	binaries := map[string]string{fixture.corpus: "same", fixture.other: "same"}
+	last := &rerunRecord{Binaries: binaries, Stamp: treeStampScheme}
+	want := "its whole tree key missed, and go never replays a whole tree reader's run: no pass at key " +
+		due[0].key[:12] + "; moved since its last pass (key " + firstDue[0].key[:12] + ", " +
+		shortCommit(first.merge) + "): names"
+	if said := second.rerunCauseOf(fixture.corpus, false, binaries, last, nil, nil); said != want {
+		test.Errorf("the reader that ran apart says it ran because %q, want %q", said, want)
+	}
+	if said := second.rerunCauseOf(fixture.corpus, false, binaries, last, nil, []string{"documentation"}); said !=
+		want+"; it reads documentation, which changed since the last job" {
+		test.Errorf("the reader whose log read a path that moved says it ran because %q, want the path after the miss",
+			said)
+	}
+	for _, row := range []struct {
+		name       string
+		ranPackage string
+		race       bool
+	}{
+		{"the reader's -race run, which never ran apart", fixture.corpus, true},
+		{"a package in the module's go test", fixture.other, false},
+	} {
+		if said := second.rerunCauseOf(row.ranPackage, row.race, binaries, last, nil, nil); !strings.HasPrefix(said,
+			"unexplained") {
+			test.Errorf("%s says it ran because %q, want go's miss, unexplained", row.name, said)
+		}
 	}
 }
