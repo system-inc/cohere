@@ -93,6 +93,53 @@ func lintPackages(test *testing.T, tree lintTree, overlay map[string][]byte) []*
 	return load.packages
 }
 
+// requireEveryRulePackage fails unless loaded, the packages a guard is about to scan, hold every directory below
+// rulesTree's rules that holds a non-test Go file, as a walk of the working tree finds them. A guard over the rules is
+// handed its packages by an argument, which could as well be overlayFixtureTree's: then it would scan a few clean
+// fixture rules and pass, a green over the real rules that never read them. So each guard that judges the rules
+// checks the packages it scans against the tree itself before it scans them (#3tz0apw).
+func requireEveryRulePackage(test *testing.T, loaded []*go_types.Package) {
+	test.Helper()
+	module, absolutePathError := filepath.Abs(filepath.Join("..", "..", ".."))
+	if absolutePathError != nil {
+		test.Fatal(absolutePathError)
+	}
+	rules := filepath.Join(module, filepath.FromSlash(strings.Trim(rulesTree.rulesDirectory, "/")))
+	wanted := map[string]bool{}
+	walkError := filepath.WalkDir(rules, func(path string, entry os.DirEntry, pathError error) error {
+		if pathError != nil {
+			return pathError
+		}
+		if entry.IsDir() && (entry.Name() == "testdata" || strings.HasPrefix(entry.Name(), ".")) {
+			return filepath.SkipDir
+		}
+		if !entry.IsDir() && strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
+			wanted[filepath.Dir(path)] = true
+		}
+		return nil
+	})
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	if len(wanted) == 0 {
+		test.Fatalf("no rule package found below %s, so no scan of the rules could be checked", rules)
+	}
+	for _, loadedPackage := range loaded {
+		for _, file := range loadedPackage.Syntax {
+			delete(wanted, filepath.Dir(loadedPackage.FileSet.Position(file.Pos()).Filename))
+		}
+	}
+	if len(wanted) > 0 {
+		missing := make([]string, 0, len(wanted))
+		for directory := range wanted {
+			missing = append(missing, directory)
+		}
+		sort.Strings(missing)
+		test.Fatalf("the packages handed to this guard leave out %d of the rule packages, so it would judge rules it "+
+			"never read, %s among them; hand it rulesTree's packages", len(missing), missing[0])
+	}
+}
+
 type lintLoad struct {
 	once     sync.Once
 	packages []*go_types.Package
