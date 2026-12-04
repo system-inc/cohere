@@ -20,6 +20,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 	"github.com/system-inc/cohere/internal/testing/test_log"
 )
@@ -55,9 +56,9 @@ var fixtures struct {
 	failure   error
 }
 
-// TestMain seals git's configuration (sealed_git), then removes the fixtures once every test is done with them, or,
-// when sessionChildVariable is set, runs the one session it asks for in this process instead of the tests (see
-// sessionInAnotherProcess).
+// TestMain seals git's configuration (sealed_git) and the machine's Go configuration (own_go_cache.Seal), then removes
+// the fixtures once every test is done with them, or, when sessionChildVariable is set, runs the one session it asks
+// for in this process instead of the tests (see sessionInAnotherProcess).
 func TestMain(tests *testing.M) {
 	// Every git this process starts, and every one its children start, reads no configuration of the machine's
 	// (sealed_git): cohere-go's `git ls-files` at a go.work's root sets no environment of its own.
@@ -73,8 +74,17 @@ func TestMain(tests *testing.M) {
 		}
 		os.Exit(0)
 	}
+	// And every go this process starts reads none of the machine's Go configuration: every load starts go, which
+	// would read a runner's cache program, its flags and its go env file (#v0ncj77). A session's child is started by
+	// a sealed test and inherits its seal, so only the process that runs the tests seals, and removes the cache once
+	// they are done.
+	removeGoCache, goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		panic(goCacheError)
+	}
 	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
 	code := test_log.Trim(tests.Run(), os.Stderr)
+	removeGoCache()
 	if fixtures.root != "" {
 		// Ignored: a temporary directory left behind fails nothing.
 		_ = os.RemoveAll(fixtures.root)

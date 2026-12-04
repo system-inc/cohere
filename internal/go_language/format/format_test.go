@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/edit/write_root"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
 const formattedSource = "package fixture\n\nvar Count = 1\n"
@@ -46,7 +47,16 @@ var manySources = []string{formattedSource, unformattedSource, brokenSource, gen
 // writes to, in a directory of its own, so the tests run in parallel without seeing each other's writes.
 var fixtureDirectory string
 
+// TestMain seals the machine's Go configuration (own_go_cache.Seal) before the fixtures are written and the tests run,
+// as every test package's does, so a go any test here starts reads no runner's cache program, flags or go env file
+// (#v0ncj77). It writes the fixtures once, and removes them once every test is done with them.
 func TestMain(suite *testing.M) {
+	removeGoCache, goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		// Ignored: standard error is the only place left to say it, and the test binary exits next.
+		fmt.Fprintf(os.Stderr, "sealing the Go configuration: %v\n", goCacheError)
+		os.Exit(1)
+	}
 	directory, createError := os.MkdirTemp("", "cohere-go-language-format-")
 	if createError != nil {
 		// Ignored: standard error is the only place left to say it, and the test binary exits next.
@@ -60,6 +70,7 @@ func TestMain(suite *testing.M) {
 		os.Exit(1)
 	}
 	code := suite.Run()
+	removeGoCache()
 	if removeError := os.RemoveAll(directory); removeError != nil {
 		// Ignored: standard error is the only place left to say it, and the test binary exits next.
 		fmt.Fprintf(os.Stderr, "removing the fixture directory: %v\n", removeError)

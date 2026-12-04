@@ -14,17 +14,28 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/origin_names"
 	"github.com/system-inc/cohere/internal/go_language/rename/local_rename"
 	"github.com/system-inc/cohere/internal/testing/go_root"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
 // TestMain points go/build at the toolchain's `GOROOT`: under `GOFLAGS=-trimpath` the test binary has none
 // baked in, and the importer finds the standard library through go/build.
+//
+// It seals the machine's Go configuration first (own_go_cache.Seal): the importer reads a standard-library package
+// through `go list -export`, run with this process's environment, which would read a runner's cache program, its
+// flags and its go env file (#v0ncj77).
 func TestMain(main *testing.M) {
+	removeGoCache, goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		panic(goCacheError)
+	}
 	root, findError := go_root.Find()
 	if findError != nil {
 		panic(findError)
 	}
 	build.Default.GOROOT = root
-	os.Exit(main.Run())
+	code := main.Run()
+	removeGoCache()
+	os.Exit(code)
 }
 
 // fixtureVocabulary is a slice of policy/Abbreviations.json in its own shape: plain words, a segment word, an

@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/project"
@@ -97,20 +96,13 @@ func TestBuildsForCoheresOwnCensus(test *testing.T) {
 }
 
 // hostAt is the host's build as cohere-go's loader reads it from go env (load's constraintContext), read in this
-// process: the target go/build.Default reads, as go env does from the environment or the binary's own, cgo as
-// go_root decides it, and `GOFLAGS`, with its `-tags` as the context's tags. `GOFLAGS` is the environment's,
-// which steward's test sets whole, so go env would read no go env file's in its place.
+// process: the target go/build.Default reads, as go env does from the environment or the binary's own, and cgo as
+// go_root decides it. It has no tags and no flags: TestMain's seal unsets `GOFLAGS` and turns the go env file off, so
+// go env reads none.
 func hostAt(test *testing.T) project.Build {
 	test.Helper()
-	goFlags := strings.Fields(os.Getenv("GOFLAGS"))
 	buildContext := build.Default
 	buildContext.CgoEnabled = go_root.CgoEnabled(test)
 	buildContext.BuildTags = nil
-	for _, flag := range goFlags {
-		if tags, isTags := strings.CutPrefix(strings.TrimLeft(flag, "-"), "tags="); isTags {
-			buildContext.BuildTags = append(buildContext.BuildTags,
-				strings.FieldsFunc(tags, func(character rune) bool { return character == ',' })...)
-		}
-	}
-	return project.HostBuild(&buildContext, goFlags)
+	return project.HostBuild(&buildContext, nil)
 }

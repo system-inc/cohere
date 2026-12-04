@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 	"github.com/system-inc/cohere/internal/testing/written_repository"
 )
@@ -45,14 +46,22 @@ var sharedFixture = sync.OnceValues(func() (fixture, error) {
 	return buildFixture(base)
 })
 
-// TestMain seals git's configuration (sealed_git) and removes the fixture once every test is done with it.
+// TestMain seals git's configuration (sealed_git) and the machine's Go configuration (own_go_cache.Seal), and removes
+// the fixture once every test is done with it.
 func TestMain(suite *testing.M) {
 	// Every git this process starts, and every one its children start, reads no configuration of the machine's
 	// (sealed_git): cohere-go's `git ls-files` at a go.work's root sets no environment of its own.
 	if sealError := sealed_git.Seal(); sealError != nil {
 		panic(sealError)
 	}
+	// Nor the machine's Go configuration: the census and workspace tests start go to hold project's reading to go's
+	// own, and that go would read a runner's cache program, its flags and its go env file (#v0ncj77).
+	removeGoCache, goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		panic(goCacheError)
+	}
 	code := suite.Run()
+	removeGoCache()
 	if fixtureBase != "" {
 		// Ignored: a leftover temporary directory fails nothing, and the exit code is the run's.
 		_ = os.RemoveAll(fixtureBase)
