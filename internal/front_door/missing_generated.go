@@ -219,16 +219,12 @@ func missingGeneratedTargets(missing []program.MissingInput, root string) []stri
 }
 
 // heldBy is every input of missing that holds the fixes, with the file that asks for it relative to root, sorted
-// and each pair once.
+// and each pair once. An input that is a path, a missing generated file's, is relative to root too, as the gap's
+// missingGenerated names it, so the footer and --json never print the machine's own directories.
 func heldBy(missing []program.MissingInput, root string) []heldInput {
 	var inputs []heldInput
 	for _, input := range missing {
-		importer := input.Importer
-		if relative, relativeError := filepath.Rel(root, input.Importer); relativeError == nil &&
-			!strings.HasPrefix(relative, "..") {
-			importer = filepath.ToSlash(relative)
-		}
-		held := heldInput{Input: input.Target, Importer: importer}
+		held := heldInput{Input: relativeInside(root, input.Target), Importer: relativeInside(root, input.Importer)}
 		if !slices.Contains(inputs, held) {
 			inputs = append(inputs, held)
 		}
@@ -237,4 +233,17 @@ func heldBy(missing []program.MissingInput, root string) []heldInput {
 		return cmp.Or(cmp.Compare(left.Input, right.Input), cmp.Compare(left.Importer, right.Importer))
 	})
 	return inputs
+}
+
+// relativeInside is path relative to root with forward slashes when it is an absolute path inside root, and path as
+// it is otherwise: a package name, or a file outside the project.
+func relativeInside(root string, path string) string {
+	if !filepath.IsAbs(path) {
+		return path
+	}
+	relative, relativeError := filepath.Rel(root, path)
+	if relativeError != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return path
+	}
+	return filepath.ToSlash(relative)
 }
