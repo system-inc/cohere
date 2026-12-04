@@ -142,6 +142,23 @@ type NoExplicitAnyOptions struct {
 // as do a member under a name no library declares and a module's own interface of a lib name. Upstream
 // reads syntax only and reports every one. Zero false positives is the reason cohere differs from
 // upstream here.
+//
+// # A callback's rest arguments typed `any[]` are left alone, where upstream reports them
+//
+// `replace(searchValue: string | RegExp, replacer: (substring: string, ...args: any[]) => string)` is
+// how lib types a callback whose trailing arguments the caller names however it likes. No other
+// element type is honest there. Under strictFunctionTypes `unknown[]` refuses every annotated
+// callback, since a caller's `(match: string, group: string) => ...` cannot accept `unknown` for
+// `group`, and `never[]` types every unannotated argument as `never`. A constructor type is compared
+// the same way, so `ctor: new (...args: unknown[]) => Thing` refuses a class whose constructor takes
+// `name: string`. So this rule reports no `any` that is the element type of a rest parameter (`any[]`,
+// `readonly any[]`, `Array<any>`, `ReadonlyArray<any>`) of a function type, a constructor type, or a
+// call signature in a type literal, that is itself a parameter's type, directly or through parentheses
+// and unions (isCallbackRestElement). The same rest parameter on an outer function, or on a function or
+// constructor type that is a return type or a variable's type, still reports, as does any other `any`
+// in the callback. A callback inside a callback's parameter flips the variance back, so
+// `register: (callback: (...args: unknown[]) => void) => void` accepts a caller's annotated `register`
+// and reports; only an odd count of enclosing parameter positions is exempt. Upstream reports every one.
 var NoExplicitAny = rule.Rule[NoExplicitAnyOptions]{
 	Name: "@typescript-eslint/no-explicit-any",
 	// The checker and the library reads answer two questions, whether the member an `any` sits in
@@ -170,6 +187,11 @@ var NoExplicitAny = rule.Rule[NoExplicitAnyOptions]{
 		return rule.Listeners{
 			ast.KindAnyKeyword: func(node *ast.Node) {
 				if parsed.IgnoreRestArguments && isInsideRestParameter(node) {
+					return
+				}
+
+				// A callback's rest arguments have no honest type but `any`; see the rule's doc comment.
+				if isCallbackRestElement(node) {
 					return
 				}
 
@@ -251,4 +273,92 @@ func isInsideRestParameter(node *ast.Node) bool {
 		}
 	}
 	return false
+}
+
+// isCallbackRestElement answers whether this `any` is the element type of a callback's rest parameter,
+// read from syntax alone in four steps.
+//
+// The `any` is the element of the rest parameter's whole type: `any[]`, `readonly any[]`, `Array<any>`
+// or `ReadonlyArray<any>`, and nothing deeper, so `...args: any`, `...args: any[][]` and `...args:
+// Map<any, any>` still report. The rest parameter belongs to a function type, a constructor type or a
+// call signature of a type literal, the shapes a callback's or a passed class's type takes. That type
+// is a parameter's own annotation, directly or through parentheses and union members, so
+// `cb: ((...args: any[]) => void) | undefined` is a callback while `type F = (...args: any[]) => void`,
+// a return type and a variable's type are not. A callback whose own signature is a callback's shape in
+// a parameter position counts again, and only an odd count of such positions is exempt.
+func isCallbackRestElement(node *ast.Node) bool {
+	restType := node.Parent
+	if restType == nil {
+		return false
+	}
+	switch restType.Kind {
+	case ast.KindArrayType:
+		if restType.AsArrayTypeNode().ElementType != node {
+			return false
+		}
+		// `readonly any[]` wraps the array in a type operator, which is the rest parameter's type.
+		if restType.Parent != nil && restType.Parent.Kind == ast.KindTypeOperator &&
+			restType.Parent.AsTypeOperatorNode().Operator == ast.KindReadonlyKeyword {
+			restType = restType.Parent
+		}
+	case ast.KindTypeReference:
+		typeName := restType.AsTypeReferenceNode().TypeName
+		if typeName == nil || typeName.Kind != ast.KindIdentifier ||
+			(typeName.Text() != "Array" && typeName.Text() != "ReadonlyArray") {
+			return false
+		}
+		typeArguments := restType.AsTypeReferenceNode().TypeArguments
+		if typeArguments == nil || len(typeArguments.Nodes) != 1 || typeArguments.Nodes[0] != node {
+			return false
+		}
+	default:
+		return false
+	}
+
+	restParameter := restType.Parent
+	if restParameter == nil || restParameter.Kind != ast.KindParameter ||
+		restParameter.AsParameterDeclaration().DotDotDotToken == nil ||
+		restParameter.AsParameterDeclaration().Type != restType {
+		return false
+	}
+
+	// Each parameter position the callback sits in flips the variance its rest arguments are compared
+	// under, so only an odd count forces `any`: at one level `unknown[]` refuses a caller's annotated
+	// callback, while at two, `register: (callback: (...args: unknown[]) => void) => void`, the caller's
+	// `(callback: (name: string) => void) => ...` is accepted and the `any` is a choice.
+	parameterPositions := 0
+	for callbackType := callbackTypeOf(restParameter.Parent); callbackType != nil; {
+		for callbackType.Parent != nil && (callbackType.Parent.Kind == ast.KindParenthesizedType ||
+			callbackType.Parent.Kind == ast.KindUnionType) {
+			callbackType = callbackType.Parent
+		}
+		parameter := callbackType.Parent
+		if parameter == nil || parameter.Kind != ast.KindParameter ||
+			parameter.AsParameterDeclaration().Type != callbackType {
+			break
+		}
+		parameterPositions++
+		callbackType = callbackTypeOf(parameter.Parent)
+	}
+	return parameterPositions%2 == 1
+}
+
+// callbackTypeOf returns the type node a signature is when that signature is a callback's shape: a
+// function type or a constructor type itself, or the type literal a call signature belongs to. Any
+// other signature, a function declaration's or a method's, returns nil.
+func callbackTypeOf(signature *ast.Node) *ast.Node {
+	if signature == nil {
+		return nil
+	}
+	switch signature.Kind {
+	// A constructor type's construct signature is compared as strictly as a function type's, so
+	// `ctor: new (...args: unknown[]) => Thing` refuses a class whose constructor takes `name: string`.
+	case ast.KindFunctionType, ast.KindConstructorType:
+		return signature
+	case ast.KindCallSignature:
+		if signature.Parent != nil && signature.Parent.Kind == ast.KindTypeLiteral {
+			return signature.Parent
+		}
+	}
+	return nil
 }
