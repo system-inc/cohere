@@ -97,14 +97,66 @@ func MergesWithLibrary(ruleContext Context, declaration *ast.Node) bool {
 	if ruleContext.TypeChecker == nil || ruleContext.Program == nil || declaration.Name() == nil {
 		return false
 	}
-	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(declaration.Name())
+	return isDeclaredByLibrary(ruleContext.Program,
+		ruleContext.TypeChecker.GetSymbolAtLocation(declaration.Name()))
+}
+
+// InsideMemberMergingWithLibrary reports whether node is, or sits in the signature of, a declaration
+// that merges under its own name with one a library declares: a member of an interface whose merged
+// symbol (`isArray` in `ArrayConstructor`, `cwd` in `NodeJS.Process`) also has a declaration in a
+// library file, or a global function that is also a library's (`parseInt` inside `declare global`).
+// The library is the one MergesWithLibrary means, a default library file or an installed package.
+//
+// The question is per member, where MergesWithLibrary's is per interface. A rule judging a member's
+// signature (an `any`, a type predicate, a type parameter) judges a shape that, under lib's name, is an
+// overload of lib's own or a property TypeScript requires to match lib's exactly (TS2717). That shape
+// is set by the library, which is not ours to rewrite. A member the program adds under a name the
+// library does not declare (`extra` in a merging `Set<T>`) is ours alone and answers false, as does a
+// module's own interface or function, which merges with nothing.
+//
+// The walk goes up from node to the first interface member or function declaration and asks the
+// checker about that one. It answers false at a body, whose contents are the program's, and for a
+// member of a type literal it keeps going, since a type literal merges with nothing and its member is
+// part of the enclosing member's shape. A call, construct or index signature has no name, so its symbol
+// is the interface's `__call`, `__new` or `__index` member, which merges with the library's the same
+// way.
+//
+// The rule declares what MergesWithLibrary's does: NeedsTypeChecker and ReadsCompilerOptions |
+// ReadsDefaultLibrary | ReadsModuleResolution. With no checker or program it answers false.
+func InsideMemberMergingWithLibrary(ruleContext Context, node *ast.Node) bool {
+	if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
+		return false
+	}
+	for current := node; current != nil; current = current.Parent {
+		switch current.Kind {
+		case ast.KindPropertySignature, ast.KindMethodSignature, ast.KindCallSignature,
+			ast.KindConstructSignature, ast.KindIndexSignature:
+			if current.Parent == nil || current.Parent.Kind != ast.KindInterfaceDeclaration {
+				continue
+			}
+			return isDeclaredByLibrary(ruleContext.Program,
+				ruleContext.TypeChecker.GetSymbolOfDeclaration(current))
+		case ast.KindFunctionDeclaration:
+			return isDeclaredByLibrary(ruleContext.Program,
+				ruleContext.TypeChecker.GetSymbolOfDeclaration(current))
+		case ast.KindBlock:
+			return false
+		}
+	}
+	return false
+}
+
+// isDeclaredByLibrary reports whether a merged symbol has a declaration in a library's file rather than
+// the program's: a default library file, or a file the compiler found by searching node_modules. Both
+// answers are the program's own, never a path test (see MergesWithLibrary).
+func isDeclaredByLibrary(program Program, symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
 	for _, merged := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(merged)
-		if file != nil && (IsSourceFileDefaultLibrary(ruleContext.Program, file) ||
-			ruleContext.Program.IsSourceFileFromExternalLibrary(file)) {
+		if file != nil && (IsSourceFileDefaultLibrary(program, file) ||
+			program.IsSourceFileFromExternalLibrary(file)) {
 			return true
 		}
 	}
