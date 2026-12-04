@@ -58,8 +58,8 @@ func (fixture *keptTreeFixture) keptTree() string {
 // keptJob runs an integrate job on merge keeping its tree, with during, when it isn't nil, run while the job's tests
 // run, handed the tree they test, failing the test unless the job integrates; and then wipes the job's scratch as
 // Shackler's runner wipes every name of the job's home but its caches at each job's end (#w3hhsw3), so only the tree
-// the job kept outlives it. It returns once keptRecentChange has passed since the job ended, so the next job's lay
-// can prove what this one stamped, as a real job's can, the jobs minutes apart.
+// the job kept outlives it. It returns once every file the job kept is keptRecentChange old (keptTreeSettled), so the
+// next job's lay can prove what this one stamped, as a real job's can, the jobs minutes apart.
 func (fixture *keptTreeFixture) keptJob(merge string, during func(tree string)) integrateJobRan {
 	fixture.test.Helper()
 	ran := integrateJobRan{}
@@ -74,8 +74,42 @@ func (fixture *keptTreeFixture) keptJob(merge string, during func(tree string)) 
 	if removeError := os.RemoveAll(filepath.Join(fixture.home, "scratch")); removeError != nil {
 		fixture.test.Fatal(removeError)
 	}
-	time.Sleep(keptRecentChange + 100*time.Millisecond)
+	time.Sleep(time.Until(keptTreeSettled(fixture.test, fixture.keptTree())))
 	return ran
+}
+
+// keptTreeSettled is when every file and link of the kept tree at tree, outside any `.git`, has a change time at least
+// keptRecentChange old, and a tick of a coarse clock beside, so the next job's lay can prove each one the last job left
+// (verifyKeptFile): the newest change time there, keptRecentChange and 100 ms on. A job writes and stamps its tree as
+// it lays it and runs seconds after, so that time has mostly passed by the time it ends, where a fixed wait of the
+// whole bound held one of the package's few parallel slots asleep after every kept job.
+func keptTreeSettled(test *testing.T, tree string) time.Time {
+	test.Helper()
+	newest := time.Time{}
+	walkError := filepath.WalkDir(tree, func(path string, entry fs.DirEntry, walkError error) error {
+		if walkError != nil {
+			return walkError
+		}
+		if entry.IsDir() {
+			if entry.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		var status unix.Stat_t
+		if statError := unix.Lstat(path, &status); statError != nil {
+			return statError
+		}
+		kept := keptStatOf(&status)
+		if changed := time.Unix(kept.changedSeconds, kept.changedNanoseconds); changed.After(newest) {
+			newest = changed
+		}
+		return nil
+	})
+	if walkError != nil {
+		test.Fatalf("reading the kept tree's change times: %v", walkError)
+	}
+	return newest.Add(keptRecentChange + 100*time.Millisecond)
 }
 
 // integrateJobDuringTests runs an integrate job on merge keeping its tree, as runJob runs one, and runs during while

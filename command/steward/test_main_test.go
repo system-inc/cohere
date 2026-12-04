@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,6 +12,14 @@ import (
 
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 )
+
+// testParallelism is how many of this package's tests run at once when the run names no -test.parallel of its own
+// (widenTestParallelism). Its tests wait on child processes, git, bash and a steward verify subprocess, far more than
+// on Go threads, so the pool token's `GOMAXPROCS=2`, which go's -test.parallel defaults to, left the binary running
+// two at a time while the machine idled: on Kirk's Mac at a load of 17 to 26, 663 s of tests took a 336.7 s wall, a
+// ratio of 1.97, and -parallel 8 under the same token ran a 12-test sample of integrate jobs in 12.3 s against 42.8 s
+// (#stewtest). The token still bounds each child's threads, each go command's -p, and the tests' own Go work.
+const testParallelism = 8
 
 // exitCodeVariable, set in a child of this package's test binary, makes the child exit with the code it holds before
 // any test runs, so a test has a real *exec.ExitError of its own process's making and starts no other program
@@ -22,6 +31,8 @@ const exitCodeVariable = "COHERE_DEV_TEST_EXIT_CODE"
 // configuration (sealed_git). A child exitedWith starts exits at once, after the seal, with the code it is handed,
 // running no test. Then it hangs the process's pool from a home of its own (sealedPoolHome). Once every test has run,
 // it removes that home and the wrapper the tests share (sharedWrapper).
+//
+// It runs testParallelism of the tests at once, unless the run named -test.parallel (widenTestParallelism).
 //
 // It seals the Swift toolchain too: swiftPathVariable names an empty directory of its own, so every budget this
 // process and the steward it builds hand a test, and every integrate job they run, asks swift, xcode-select and
@@ -48,6 +59,10 @@ func TestMain(suite *testing.M) {
 	if setError := os.Setenv(swiftPathVariable, noSwift); setError != nil {
 		panic(setError)
 	}
+	flag.Parse()
+	if widenError := widenTestParallelism(flag.CommandLine); widenError != nil {
+		panic(widenError)
+	}
 	code := suite.Run()
 	// Ignored: a temporary directory of this test binary's own, as the wrapper's below is.
 	_ = os.RemoveAll(poolHome)
@@ -59,6 +74,22 @@ func TestMain(suite *testing.M) {
 	// Ignored: an empty directory left behind costs a stray folder, never a verdict, and os.Exit runs no deferral.
 	_ = os.Remove(noSwift)
 	os.Exit(code)
+}
+
+// widenTestParallelism sets flags' `test.parallel`, parsed, to testParallelism when the command line didn't name it
+// and its default, the process's `GOMAXPROCS`, is less: a -parallel the run names always wins, and so does a wider
+// default.
+func widenTestParallelism(flags *flag.FlagSet) error {
+	named := false
+	flags.Visit(func(set *flag.Flag) { named = named || set.Name == "test.parallel" })
+	parallel := flags.Lookup("test.parallel")
+	if named || parallel == nil {
+		return nil
+	}
+	if current, parseError := strconv.Atoi(parallel.Value.String()); parseError != nil || current >= testParallelism {
+		return parseError
+	}
+	return flags.Set("test.parallel", strconv.Itoa(testParallelism))
 }
 
 // sealedPoolHome makes a home of this test process's own, in a fresh temporary directory, and hangs the pool from it
@@ -104,4 +135,44 @@ func exitedWith(test *testing.T, code int) error {
 		test.Fatalf("the test binary asked to exit %d ended %v", code, runError)
 	}
 	return runError
+}
+
+// The package's tests run testParallelism at once when the run names no -test.parallel (#stewtest): the live flag reads
+// at least that unless the run named one, and the widening, read alone, leaves a -parallel the command line named, or a
+// default already wider, as it found it.
+func TestTheTestWidthIsWidenedUnlessTheRunNamesOne(test *testing.T) {
+	test.Parallel()
+	named := false
+	flag.Visit(func(set *flag.Flag) { named = named || set.Name == "test.parallel" })
+	live := flag.Lookup("test.parallel")
+	if live == nil {
+		test.Fatal("the test binary has no test.parallel flag")
+	}
+	if running, parseError := strconv.Atoi(live.Value.String()); !named && (parseError != nil ||
+		running < testParallelism) {
+		test.Errorf("the run named no -test.parallel and runs %s tests at once, want at least %d (%v)",
+			live.Value.String(), testParallelism, parseError)
+	}
+	for _, row := range []struct {
+		name      string
+		arguments []string
+		fallback  int
+		want      string
+	}{
+		{"no -parallel named under a narrower default", nil, 2, strconv.Itoa(testParallelism)},
+		{"a -parallel named", []string{"-test.parallel=3"}, 2, "3"},
+		{"a wider default", nil, testParallelism + 4, strconv.Itoa(testParallelism + 4)},
+	} {
+		flags := flag.NewFlagSet(row.name, flag.ContinueOnError)
+		flags.Int("test.parallel", row.fallback, "")
+		if parseError := flags.Parse(row.arguments); parseError != nil {
+			test.Fatal(parseError)
+		}
+		if widenError := widenTestParallelism(flags); widenError != nil {
+			test.Fatalf("%s: %v", row.name, widenError)
+		}
+		if said := flags.Lookup("test.parallel").Value.String(); said != row.want {
+			test.Errorf("%s: test.parallel reads %s, want %s", row.name, said, row.want)
+		}
+	}
 }
