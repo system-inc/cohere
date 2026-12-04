@@ -9,3 +9,8 @@ func TestParseUrl(test *testing.T) { // want `"TestParseURL" .* Use "TestParseUr
 
 // A function named Examples is a helper, since go test reads Example followed by a lower-case letter as no example.
 func ExamplesOfJson() {} // want `"ExamplesOfJSON" .* Use "ExamplesOfJson"`
+
+// Is after JSON is a word, not a plural s, so the rename keeps it a word of its own (#caysxb7).
+func TestJsonIsMachineReadable(test *testing.T) { // want `"TestJSONIsMachineReadable" .* Use "TestJsonIsMachineReadable"`
+	test.Parallel()
+}

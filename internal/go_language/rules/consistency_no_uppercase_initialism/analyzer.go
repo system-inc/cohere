@@ -30,6 +30,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rules/dispatch"
 	"github.com/system-inc/cohere/internal/go_language/rules/link_names"
 	"github.com/system-inc/cohere/internal/go_language/rules/re_export"
+	"github.com/system-inc/cohere/internal/text_rules/shouting"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -115,7 +116,7 @@ func judgeNode(context *rule.Context, node ast.Node, _ []ast.Node) {
 		// The spelling is read first: a name spelled as words is never a finding, and that answers nearly every
 		// identifier from its own bytes, before the lookup in Defs, and builds the interface index only for a package
 		// where a method's name could be a finding.
-		if wordCased(declaring.Name) == declaring.Name {
+		if WordCased(declaring.Name) == declaring.Name {
 			return
 		}
 		// Defs holds an identifier only where it declares, so a use of a name declared elsewhere, another package's
@@ -221,7 +222,7 @@ func judge(context *rule.Context, identifier *ast.Ident) {
 	if identifier.Name == "_" || isScreamingSnakeCase(identifier.Name) {
 		return
 	}
-	suggestedName := wordCased(identifier.Name)
+	suggestedName := WordCased(identifier.Name)
 	if suggestedName == identifier.Name {
 		return
 	}
@@ -249,12 +250,16 @@ func isScreamingSnakeCase(name string) bool {
 	return true
 }
 
-// wordCased is name with each run of capitals spelled as a word, its first capital kept and the rest lowered. When
-// the run is followed by a lower-case letter, its last capital opens that next word and stays, so JSONEncoder becomes
-// JsonEncoder and a run of two before a word, IPv4 or TKey, is one capital and a word and stays as it is. A run
-// followed by a lone s that ends the word is a plural initialism, so IDs becomes Ids. A name with no initialism comes
-// back unchanged, which is how the rule knows there is nothing to report.
-func wordCased(name string) string {
+// WordCased is name with each run of capitals spelled as words, each word's first capital kept and the rest lowered.
+// When the run is followed by a lower-case letter, its last capital opens that next word and stays, so JSONEncoder
+// becomes JsonEncoder and a run of two before a word, IPv4 or TKey, is one capital and a word and stays as it is. A
+// run followed by a lone s that ends the word is a plural initialism, so IDs becomes Ids, unless the run's last capital
+// and the s spell a short word after an initialism, so JSONIs becomes JsonIs (isPluralEnding). What is left of a run
+// is split into the initialisms policy/Shouting.json lists when they spell it whole, so HTTPAPIKey becomes HttpApiKey,
+// and is one word when they don't. A name with no initialism comes back unchanged, which is how the rule knows there
+// is nothing to report. cohere's initialisms codemod spells names with it, so the rename the codemod writes is the one
+// the rule suggests.
+func WordCased(name string) string {
 	// A run of one capital lowers nothing, since the walk lowers from the run's second capital on, so a name whose
 	// capitals all stand alone comes back as it is. Nearly every name is one, and this answers it without the rune
 	// copy and the string built back from it.
@@ -273,20 +278,53 @@ func wordCased(name string) string {
 			end++
 		}
 		lowered := end
-		if end < len(runes) && unicode.IsLower(runes[end]) && !isPluralEnding(runes, end) {
+		if end < len(runes) && unicode.IsLower(runes[end]) && !isPluralEnding(runes, start, end) {
 			lowered = end - 1
 		}
-		for index := start + 1; index < lowered; index++ {
-			runes[index] = unicode.ToLower(runes[index])
+		// Each word of the run keeps its first capital and lowers the rest.
+		wordStart := start
+		for _, length := range wordLengths(runes[start:lowered]) {
+			for index := wordStart + 1; index < wordStart+length; index++ {
+				runes[index] = unicode.ToLower(runes[index])
+			}
+			wordStart += length
 		}
 		start = end
 	}
 	return string(runes)
 }
 
+// wordLengths is the lengths of run's words: the listed initialisms it splits into, or the whole run as one word when
+// they don't spell it whole.
+func wordLengths(run []rune) []int {
+	if lengths := initialismsOf(run); lengths != nil {
+		return lengths
+	}
+	return []int{len(run)}
+}
+
+// initialismsOf is the lengths of the initialisms policy/Shouting.json lists that spell run whole, the longest that
+// fits taken at each place, so a listed HTTPS stays whole rather than HTTP and a lone S. It is nil when some place
+// starts no listed initialism of two or more capitals, so a run the list can't spell whole is never cut at a guess.
+func initialismsOf(run []rune) []int {
+	var lengths []int
+	for start := 0; start < len(run); {
+		length := len(run) - start
+		for length >= 2 && !shouting.IsAllowedToken(string(run[start:start+length])) {
+			length--
+		}
+		if length < 2 {
+			return nil
+		}
+		lengths = append(lengths, length)
+		start += length
+	}
+	return lengths
+}
+
 // hasLoneCapitalsOnly is whether name is ASCII with no two capitals side by side. Only an ASCII name is read here,
 // where a byte is a rune and a capital is `A` to `Z`, exactly what unicode.IsUpper calls upper case below
-// utf8.RuneSelf; a name with any other byte goes to wordCased's walk, which reads its runes.
+// utf8.RuneSelf; a name with any other byte goes to WordCased's walk, which reads its runes.
 func hasLoneCapitalsOnly(name string) bool {
 	previousIsCapital := false
 	for index := range len(name) {
@@ -302,10 +340,18 @@ func hasLoneCapitalsOnly(name string) bool {
 	return true
 }
 
-// isPluralEnding is whether the lower-case letter at index is an s that ends its word: the end of the name, or a rune
-// that is no lower-case letter, as URLsToFetch's s is.
-func isPluralEnding(runes []rune, index int) bool {
-	return runes[index] == 's' && (index+1 == len(runes) || !unicode.IsLower(runes[index+1]))
+// isPluralEnding is whether the lower-case letter at end, right after the run of capitals from start, is an s that
+// makes the run a plural initialism: an s that ends its word, at the end of the name or before a rune that is no
+// lower-case letter, as URLsToFetch's s is. It is not one where the run's last capital and the s spell a short word
+// the shouting vocabulary names, the run before that capital is listed initialisms and the whole run is not, as in
+// JSONIs, where Is is the word after JSON. Where both readings fit, APIs or UIs, the run is the plural.
+func isPluralEnding(runes []rune, start int, end int) bool {
+	if runes[end] != 's' || (end+1 < len(runes) && unicode.IsLower(runes[end+1])) {
+		return false
+	}
+	shortWord := string([]rune{runes[end-1], unicode.ToUpper(runes[end])})
+	return !shouting.IsShoutedTwoLetterWord(shortWord) || initialismsOf(runes[start:end-1]) == nil ||
+		initialismsOf(runes[start:end]) != nil
 }
 
 // implementsInShape is whether implementer has every method of the generic interface candidate with as many
