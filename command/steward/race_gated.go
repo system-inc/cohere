@@ -487,6 +487,13 @@ var raceGated = []raceEntry{
 			"from two runs at once",
 	},
 	{
+		directory: "internal/release/packaging",
+		run:       "AtOnce",
+		reason: "TestBuildAtOnceRunsTheGoAndSwiftBuildsTogether runs a platform's Go and Swift builds side by side, " +
+			"as a Mac release stages them (build_at_once_test.go). It runs only the at-once tests: the package's " +
+			"others run Node and read recorded tool answers, and start nothing at once",
+	},
+	{
 		directory: "internal/testing/executable_testing",
 		reason: "TestAScriptWrittenWhileOthersForkRunsAtOnce writes and runs " +
 			"scripts while other goroutines fork (#g93ts58)",
