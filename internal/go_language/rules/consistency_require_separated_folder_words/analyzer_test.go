@@ -48,7 +48,9 @@ var flaggedFixtures = []string{
 // neither. goengine, regexsyntax and cgotest split on a two-letter word, a software term and the three-letter minimum,
 // imessagebridge on a brand that is a software term too, runoutput by the tie rule, and text_formatoptions in one of
 // its parts. clause is a word whose package clause differs from it and runs words together. The allowed fixtures are
-// words a split would break, a name already separated, names that split no way, and a command whose clause is main.
+// words a split would break, a name already separated, names that split no way, a command whose clause is main, and
+// testdata, the go tool's fixture folder, whose name is the go tool's (#4ppk9h8). A wildcard never loads a package
+// inside one, and a fixture named outright, as here, still passes.
 func TestAnalyzer(test *testing.T) {
 	test.Parallel()
 	analysistest.Run(
@@ -66,6 +68,7 @@ func TestAnalyzer(test *testing.T) {
 			"allowed/acheck",
 			"allowed/withc",
 			"allowed/command",
+			"allowed/testdata",
 		)...,
 	)
 }

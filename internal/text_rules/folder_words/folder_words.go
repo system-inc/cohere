@@ -62,6 +62,12 @@ var twoLetterWords = map[string]bool{
 	"ui": true,
 }
 
+// goFixtureFolder is the folder name the go tool reserves for fixtures (#4ppk9h8): go build, go vet and go list leave
+// out every directory named so, and every Go repository keeps its fixtures in one, whatever language they are written
+// in. Renamed test_data or test-data, its fixtures would join Go's package walk, so the name is the go tool's spelling
+// and no language's rule asks for another.
+const goFixtureFolder = "testdata"
+
 // brandWords are Brands.json's brands, lowercased and letters alone, so a brand a folder spells is a word as the
 // lists' words are. The lists are cspell's, and a brand the house lists is the house's decision, not cspell's. Today
 // the one brand, iMessage, is in cspell's software terms as well.
@@ -90,7 +96,12 @@ func normalizedBrands(vocabulary policy.BrandVocabulary) map[string]bool {
 // Where the spelling's case separates, the name keeps its case, and a split part's pieces are joined by case when
 // the part opens with a capital or the name separates its parts by case alone. Otherwise the name comes back
 // lowercased, its split parts joined as the spelling's Joiner says.
+//
+// The go tool's fixture folder, goFixtureFolder, passes in every spelling, since its name is the go tool's to give.
 func Separated(name string, spelling Spelling) (string, bool) {
+	if name == goFixtureFolder {
+		return name, false
+	}
 	parts, separators := splitParts(name, spelling)
 	joiner := spelling.Joiner
 	separatedByCaseAlone := false

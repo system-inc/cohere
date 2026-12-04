@@ -108,6 +108,10 @@ func TestSeparated(test *testing.T) {
 		{"withc", ""},
 		{"stage1", ""},
 		{"", ""},
+		// The go tool's fixture folder, whose name is the go tool's: test and data, and no rule may ask for test_data.
+		// Only the reserved spelling is, so a folder that holds it as one part still runs its words together.
+		{"testdata", ""},
+		{"testdata_cases", "test_data_cases"},
 	}
 	for _, testCase := range cases {
 		got, runTogether := Separated(testCase.name, goSpelling)
@@ -165,6 +169,8 @@ func TestSeparatedBySpelling(test *testing.T) {
 		{"social-media-v2", typeScriptSpelling, ""},
 		{"--", typeScriptSpelling, ""},
 		{"profileimages-leaf", goSpelling, ""},
+		// The go tool's fixture folder passes in TypeScript's spelling too, so neither rule asks for its own.
+		{"testdata", typeScriptSpelling, ""},
 	}
 	for _, testCase := range cases {
 		got, runTogether := Separated(testCase.name, testCase.spelling)
