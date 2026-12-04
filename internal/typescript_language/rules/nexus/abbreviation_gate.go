@@ -37,8 +37,10 @@ import "github.com/system-inc/cohere/internal/text_rules/abbreviation"
 type abbreviationGate struct {
 	wholeWords map[string]bool
 	prefixes   map[string]bool
-	suffixes   map[string]bool
-	segments   map[string]bool
+	// capitalizedPrefixes are the prefixes spelled as a capitalized name opens with them, `Char`.
+	capitalizedPrefixes map[string]bool
+	suffixes            map[string]bool
+	segments            map[string]bool
 	// millisecond is whether any entry uses the millisecond matcher, which has its own arm.
 	millisecond bool
 	// The longest word in each form bounds that form's scan, so a long name does not cost work
@@ -52,10 +54,11 @@ var gate = buildAbbreviationGate(vocabulary)
 
 func buildAbbreviationGate(vocabulary *abbreviation.Vocabulary) abbreviationGate {
 	built := abbreviationGate{
-		wholeWords: map[string]bool{},
-		prefixes:   map[string]bool{},
-		suffixes:   map[string]bool{},
-		segments:   map[string]bool{},
+		wholeWords:          map[string]bool{},
+		prefixes:            map[string]bool{},
+		capitalizedPrefixes: map[string]bool{},
+		suffixes:            map[string]bool{},
+		segments:            map[string]bool{},
 	}
 	for name := range vocabulary.WholeByName {
 		built.wholeWords[name] = true
@@ -65,6 +68,7 @@ func buildAbbreviationGate(vocabulary *abbreviation.Vocabulary) abbreviationGate
 		vocabulary.LatePrefixes...,
 	) {
 		built.prefixes[entry.Abbreviation] = true
+		built.capitalizedPrefixes[abbreviation.Capitalize(entry.Abbreviation)] = true
 		built.longestPrefix = max(built.longestPrefix, len(entry.Abbreviation))
 	}
 	for _, entry := range vocabulary.Suffixes {
@@ -96,13 +100,14 @@ func isAbbreviationCandidate(name string) bool {
 		return true
 	}
 
-	// Second arm: an abbreviation prefix followed by an uppercase letter.
+	// Second arm: an abbreviation prefix followed by an uppercase letter, its first letter in either
+	// case, since the vocabulary judges `CharCodeAt` as it judges `charCodeAt`.
 	//
-	// Scanning to the first uppercase letter finds the only split the arm can match, since the
-	// prefix in the pattern is anchored at the start and is entirely lowercase.
+	// Scanning to the second uppercase letter finds the only split the arm can match, since the
+	// prefix in the pattern is anchored at the start and is lowercase past its first letter.
 	for index := 1; index < len(name) && index <= gate.longestPrefix; index++ {
 		if isUppercaseAsciiLetter(name[index]) {
-			if gate.prefixes[name[:index]] {
+			if gate.prefixes[name[:index]] || gate.capitalizedPrefixes[name[:index]] {
 				return true
 			}
 			break

@@ -100,3 +100,11 @@ type commanding interface {
 type wideStack[Item any] []Item
 
 func (items wideStack[Item]) Length(extra int) int { return len(items) + extra } // want `Identifier "Len" abbreviates "Len"\. Use "Length"\.`
+
+// A word is judged once, whatever case its first letter is in: CharCodeAt opens with the word charCodeAt opens with,
+// and a file named for it, char_code_at.go, is refused for that word, so the type is too (#1t86wcj).
+type CharacterCodeAt struct{} // want `Identifier "CharCodeAt" should not be abbreviated\. Use "CharacterCodeAt"\.`
+
+// A capitalized name meets its prefix only where no other form reports, so ParseCfg above keeps its suffix finding and
+// MsgPrinter, which holds no other abbreviation, reads its prefix.
+func MessagePrinter() {} // want `Identifier "MsgPrinter" should not be abbreviated\. Use "MessagePrinter"\.`

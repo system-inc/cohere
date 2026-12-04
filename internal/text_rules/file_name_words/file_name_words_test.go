@@ -9,6 +9,31 @@ import (
 	"github.com/system-inc/cohere/internal/text_rules/abbreviation"
 )
 
+// A word is judged once, whatever case its first letter is in (#1t86wcj). For every word with a prefix form, a type
+// named with it capitalized, CharCodeAt, is reported by the identifier vocabulary exactly when the file named for it,
+// char_code_at.go, is reported, so no file name is asked for that the file rule then refuses.
+func TestATypeAndTheFileNamedForItReadOneVerdict(test *testing.T) {
+	test.Parallel()
+	entries := slices.Concat(abbreviation.Policy.EarlyPrefixes, abbreviation.Policy.LatePrefixes)
+	// A vocabulary read wrongly would agree with anything.
+	if len(entries) < 20 {
+		test.Fatalf("%d prefix entries, too few to have read the vocabulary", len(entries))
+	}
+	for _, entry := range entries {
+		typeName := abbreviation.Capitalize(entry.Abbreviation) + "CodeAt"
+		fileName := entry.Abbreviation + "_code_at.go"
+		_, typeFound := abbreviation.Policy.Find(typeName)
+		words, judged := Words(fileName, LanguageGo)
+		if !judged {
+			test.Fatalf("%s: not judged", fileName)
+		}
+		_, fileFound := Abbreviated(words, RuleNames{})
+		if typeFound != fileFound {
+			test.Errorf("type %s found %v, its file %s found %v", typeName, typeFound, fileName, fileFound)
+		}
+	}
+}
+
 // A file name's words in each language's convention: Go's snake_case, TypeScript's camelCase, PascalCase and
 // kebab-case, and Swift's PascalCase with its `+Purpose`, each with what a tool reads off the name set aside, and the
 // names never judged, which give no words at all.
