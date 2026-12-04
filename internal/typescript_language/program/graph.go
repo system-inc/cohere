@@ -601,6 +601,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 	nodesVisited, nodesReplayed := 0, 0
 	suppressed := suppressionTally{}
 	filesIgnored, filesTypesOnly := 0, 0
+	filesNarrowed := map[string]int{}
 	scopedOff := map[string]int{}
 	unconfigured := map[string]int{}
 	unrunRuleReferences := map[string]int{}
@@ -663,6 +664,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			localNodes, localNodesReplayed := 0, 0
 			localSuppressed := suppressionTally{}
 			localIgnored, localTypesOnly := 0, 0
+			localNarrowed := map[string]int{}
 			localScopedOff := map[string]int{}
 			localUnconfigured := map[string]int{}
 			// The rule selection for each distinct resolution this worker has met. See rulesFor.
@@ -719,6 +721,10 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						localTypesOnly++
 					}
 					return
+				}
+				// Counted before anything below can return, so a narrowed file is counted however its rules went.
+				if resolution.NarrowedBy != nil {
+					localNarrowed[strings.Join(resolution.NarrowedBy, ", ")]++
 				}
 				if selection.decodeError != nil {
 					// A rule that requires an option and did not get one is a hard failure, never a
@@ -1054,6 +1060,9 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			suppressed.add(localSuppressed)
 			filesIgnored += localIgnored
 			filesTypesOnly += localTypesOnly
+			for sets, count := range localNarrowed {
+				filesNarrowed[sets] += count
+			}
 			for name, count := range localScopedOff {
 				scopedOff[name] += count
 			}
@@ -1132,6 +1141,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			RulesCrashed:      ruleCrashesAll,
 			FilesIgnored:      filesIgnored,
 			FilesTypesOnly:    filesTypesOnly,
+			FilesNarrowed:     filesNarrowed,
 			RulesScopedOff:    scopedOff,
 			RulesUnconfigured: unconfigured,
 

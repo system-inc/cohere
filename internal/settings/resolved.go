@@ -49,6 +49,11 @@ type Resolved struct {
 	// Rules is the effective setting per rule name after overrides are applied.
 	Rules map[string]RuleSetting
 
+	// NarrowedBy is the house sets the last matching override's `rulesFrom` named, nil when none narrowed the
+	// file: its lint is those sets' rules and every other rule is off, so a summary counts it as linted by them
+	// alone rather than as fully linted.
+	NarrowedBy []string
+
 	// identity is the memo entry this resolution came from, nil for one built by hand.
 	identity *ResolutionIdentity
 }

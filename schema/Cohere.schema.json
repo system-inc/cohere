@@ -11,12 +11,19 @@
                     "type": "array"
                 },
                 "reason": {
-                    "description": "Why the block exists. cohere prints every reason on every run, so a block standing in for unfinished work stays visible until that work lands.",
+                    "description": "Why the block exists. cohere prints every reason on every run, so a block standing in for unfinished work stays visible until that work lands. Required for a block that names rulesFrom.",
                     "type": "string"
                 },
                 "rules": {
                     "$ref": "#/$defs/rules",
                     "description": "Rule settings for the matched paths, in the same shape as the top-level rules."
+                },
+                "rulesFrom": {
+                    "description": "House rule sets, each named cohere:<name>, that the matched paths are linted by alone: the rules each set configures, as it configures them on its own, overrides included, and every other rule off. The block's own rules apply after. The type check and format are untouched. cohere counts the narrowed files on every run.",
+                    "items": {
+                        "type": "string"
+                    },
+                    "type": "array"
                 }
             },
             "type": "object"

@@ -1019,6 +1019,19 @@
                     "type": "integer",
                     "description": "The files an ignorePatterns entry naming \"check\": \"Types\" matched, beside filesInScope and not in it: type-checked, their type errors reported, and never linted or formatted. Absent when there were none. A file only plain entries match is in no count, since it is never checked at all."
                 },
+                "lintedByRulesFrom": {
+                    "type": "array",
+                    "description": "The checked files an override's rulesFrom narrowed, one entry a narrowing: the house sets it named and how many files it held. Each file is among checked or cached, linted by those sets' rules alone with every other rule off, and no gap, since the narrowing is a ruling with its reason. Absent when nothing was narrowed.",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["rulesFrom", "files"],
+                        "properties": {
+                            "rulesFrom": { "type": "array", "items": { "type": "string" } },
+                            "files": { "type": "integer" }
+                        }
+                    }
+                },
                 "excludedByIgnorePatterns": {
                     "type": "object",
                     "description": "The files a Go run's settings file's ignorePatterns left out, by each entry's kind, \"none\" for an entry that named none: never linted, fixed or formatted, and no gap, since the project declared them not its own. Absent when they left out none, and for every other run.",

@@ -171,8 +171,9 @@ func classifyTypeScriptCoverage(
 	lintConfiguration *settings.Configuration,
 ) coverageSummary {
 	summary := coverageSummary{
-		FilesIgnored:   coverage.FilesIgnored,
-		FilesTypesOnly: coverage.FilesTypesOnly,
+		FilesIgnored:      coverage.FilesIgnored,
+		FilesTypesOnly:    coverage.FilesTypesOnly,
+		LintedByRulesFrom: rulesFromFilesOf(coverage.FilesNarrowed),
 		Suppression: &suppressionCoverage{
 			Suppressed:              coverage.Suppressed,
 			SuppressedWithoutReason: coverage.SuppressedWithoutReason,
@@ -662,6 +663,7 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 	invocation.summary.FilesChecked = coverage.FilesWalked - coverage.FilesIgnored - report.Result.FilesReplayed
 	invocation.summary.FilesInScope = coverage.FilesWalked - coverage.FilesIgnored
 	invocation.summary.FilesTypesOnly = coverage.FilesTypesOnly
+	invocation.summary.LintedByRulesFrom = rulesFromFilesOf(coverage.FilesNarrowed)
 	invocation.summary.Nodes = coverage.NodesVisited
 	invocation.summary.Findings += len(report.Result.Diagnostics)
 	invocation.summary.WarningFindings += lintWarningCount(report.Result.Diagnostics, report.LintConfiguration)
@@ -816,8 +818,16 @@ func writeOverrideReasons(out *bufio.Writer, lintConfiguration *settings.Configu
 			names = append(names, name+" "+setting.Severity.String())
 		}
 		sort.Strings(names)
-		fmt.Fprintf(out, "  override: %s in %s sets %s: %s\n",
-			strings.Join(override.Files, ", "), file, strings.Join(names, ", "), override.Reason)
+		// A narrowing says what it narrows to first, since that is what turns every other rule off.
+		var says []string
+		if override.RulesFrom != nil {
+			says = append(says, "narrows lint to "+strings.Join(override.RulesFrom, ", ")+" alone")
+		}
+		if len(names) > 0 || override.RulesFrom == nil {
+			says = append(says, "sets "+strings.Join(names, ", "))
+		}
+		fmt.Fprintf(out, "  override: %s in %s %s: %s\n",
+			strings.Join(override.Files, ", "), file, strings.Join(says, " and "), override.Reason)
 	}
 }
 

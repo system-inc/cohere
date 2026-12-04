@@ -383,9 +383,10 @@ func TestTheOverrideSchemaHasExactlyTheKeysTheLoaderAccepts(test *testing.T) {
 		test.Fatal(decodeError)
 	}
 	fixtures := map[string]string{
-		"files":  `"files": ["**/*.ts"]`,
-		"rules":  `"rules": {"no-debugger": "off"}`,
-		"reason": `"reason": "why"`,
+		"files":     `"files": ["**/*.ts"]`,
+		"rules":     `"rules": {"no-debugger": "off"}`,
+		"reason":    `"reason": "why"`,
+		"rulesFrom": `"rulesFrom": ["cohere:adamic"], "reason": "why"`,
 	}
 	for key := range schema.Defs.Override.Properties {
 		fixture, present := fixtures[key]
