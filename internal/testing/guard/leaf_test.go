@@ -82,6 +82,16 @@ var allowedRuleImports = map[string]bool{
 	// -v` names it as the only package rebuilt each time, and the build itself took 0.49s to under a second once
 	// steward's queue for a token was taken out.
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words": true,
+	// What a directory below a Go module's own is to the module, and which files go reads as source, as go's walk of
+	// ./... decides them: the Go side's census and nexus/consistency-require-separated-folder-words read one decision,
+	// so the TypeScript rule leaves a Go package's folders to its cohere-go twin by the walk the census takes
+	// (#4ppk9h8).
+	// It imports only the standard library and reads no disk itself, each caller handing it what a directory holds, so
+	// it is a leaf by its imports, and it changes only when go's walk does. Measured on 2026-12-04, three rounds of `go
+	// build -v ./internal/typescript_language/registry` through steward after a one-comment edit, under a load average
+	// of about 37 to 39: 0.58 to 0.82s wall, steward's own start included, and `go build -v` names it as the only
+	// package rebuilt each time.
+	"github.com/system-inc/cohere/internal/go_language/go_directories": true,
 }
 
 // allowedRuleImportPrefixes are subtrees a rule package may depend on wholesale.
