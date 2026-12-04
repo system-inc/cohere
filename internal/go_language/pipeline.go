@@ -352,6 +352,11 @@ type pipeline struct {
 	// run found no build beside the host's to check.
 	buildRuns []buildRun
 
+	// placedLoads are what each placed package's load read in its module (lintOnePlaced, #hkd0np1), at the paths on
+	// the disk, which the inputs record names beside the builds' loads. lintPlaced runs on the lint phase's goroutine
+	// alone, before the record is taken.
+	placedLoads []load.Inputs
+
 	// overlaps is whether a run whose findings cache has no store may start the lint phase's rules beside the load,
 	// which only a test turns off, to hold a run that does to one that does not; speculation is that pass once started
 	// (see pipeline_speculative_lint.go).

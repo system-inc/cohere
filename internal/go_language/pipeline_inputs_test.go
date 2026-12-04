@@ -1,9 +1,12 @@
 package go_language
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/packages"
@@ -11,6 +14,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/project"
+	"github.com/system-inc/cohere/internal/go_language/rules"
 )
 
 // The inputs record adds what describing the project read to the load's: the ignore files of the nearest repository
@@ -169,5 +173,72 @@ func TestTheInputsRecordNamesAWorktreesSharedExclude(test *testing.T) {
 	if worktreeOwn := filepath.Join(root, ".git", "info", "exclude"); slices.Contains(record.Absent, worktreeOwn) ||
 		slices.Contains(record.Files, worktreeOwn) {
 		test.Errorf("the record names %s, below a `.git` that is a file", worktreeOwn)
+	}
+}
+
+// The inputs record of a run that checked a placed package names what the package's load and its resolution read
+// (#hkd0np1): every placed file at its path on the disk, the module's go.mod and go.sum, there or absent, its own
+// package's file, the directories the package's patterns listed and the module's, and the package's directory as
+// absent, never listed. It names no virtual name, which no disk holds, and nothing in the temporary directory the
+// overlay was written to, which the run removes.
+func TestTheInputsRecordOfAPlacedRunNamesWhatItsLoadRead(test *testing.T) {
+	test.Parallel()
+	root := copyFixture(test, placedFixture)
+	ran, _ := runNoting(test, root, standardLibrarySource{}, rules.All(), nil)
+	var record contract.InputsRecord
+	for line := range strings.Lines(ran.stream) {
+		if !strings.HasPrefix(line, `{"kind":"inputs"`) {
+			continue
+		}
+		if decodeError := json.Unmarshal([]byte(line), &record); decodeError != nil {
+			test.Fatalf("the inputs record does not decode: %v\n%s", decodeError, line)
+		}
+	}
+	module := filepath.Join(root, "tool")
+	placedDirectory := filepath.Join(module, "placed_oracle")
+	oracles := filepath.Join(root, "oracles")
+	for _, want := range []string{
+		filepath.Join(oracles, "testdata", "main.go"),
+		filepath.Join(oracles, "rules", "alpha", "oracle.go"),
+		filepath.Join(oracles, "rules", "delta", "plan9.go"),
+		filepath.Join(module, "go.mod"),
+		filepath.Join(module, "internal", "thing", "thing.go"),
+	} {
+		if !slices.Contains(record.Files, want) {
+			test.Errorf("the files do not name %s: %q", want, record.Files)
+		}
+	}
+	if sum := filepath.Join(module, "go.sum"); !slices.Contains(record.Files, sum) &&
+		!slices.Contains(record.Absent, sum) {
+		test.Errorf("the record names %s neither as a file nor as absent", sum)
+	}
+	for _, want := range []string{
+		filepath.Join(oracles, "rules"),
+		filepath.Join(oracles, "rules", "alpha"),
+		filepath.Join(oracles, "rules", "delta"),
+		module,
+		filepath.Join(module, "internal", "thing"),
+	} {
+		if !slices.Contains(record.Directories, want) {
+			test.Errorf("the directories do not name %s: %q", want, record.Directories)
+		}
+	}
+	if !slices.Contains(record.Absent, placedDirectory) {
+		test.Errorf("the absent paths do not name the package's directory %s: %q", placedDirectory, record.Absent)
+	}
+	virtualName := regexp.MustCompile(`^placed\d+_.*_placed\.go$`)
+	for _, paths := range [][]string{record.Files, record.Directories, record.Absent} {
+		for _, path := range paths {
+			if virtualName.MatchString(filepath.Base(path)) || strings.Contains(path, "cohere-placed-") {
+				test.Errorf("the record names %s, a virtual name or a path in the overlay's temporary directory", path)
+			}
+		}
+	}
+	for _, paths := range [][]string{record.Files, record.Directories} {
+		for _, path := range paths {
+			if insideScope(path, []string{placedDirectory}) {
+				test.Errorf("the record names %s, at or below the package's directory, which no disk holds", path)
+			}
+		}
 	}
 }

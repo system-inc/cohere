@@ -213,8 +213,8 @@ func TestGoRunCacheFactsMoveWithWhatALoadReads(test *testing.T) {
 }
 
 // TestGoRunUnrecordableKeepsAllButAVerdict: only exit 0 or 1 from a run that called itself complete and rewrote
-// nothing is recorded. A run that fell short, ended as no verdict, rewrote the tree it read, or checked a placed
-// package whose module's reads no record names is checked again.
+// nothing is recorded. A run that fell short, ended as no verdict, or rewrote the tree it read is checked again. A run
+// that checked a placed package is a verdict, since its inputs record names what the package's load read (#hkd0np1).
 func TestGoRunUnrecordableKeepsAllButAVerdict(test *testing.T) {
 	test.Parallel()
 	ended := func(complete bool, exitCode int) *contractRun {
@@ -229,7 +229,7 @@ func TestGoRunUnrecordableKeepsAllButAVerdict(test *testing.T) {
 	// Complete, since every file was checked, but go list ran beside a go.work.sum with no side copy (#34r3v1y).
 	unguarded := ended(true, 0)
 	unguarded.summary.UnguardedWorkspaceSums = []string{"/work/go.work.sum"}
-	// Complete, but a placed package's load read its module, which no inputs record names (#hkd0np1).
+	// Complete, and a placed package's load read its module, which its inputs record names (#hkd0np1).
 	placed := ended(true, 1)
 	placed.summary.PlacedPackages = []string{"tool/placed_oracle"}
 	cases := []struct {
@@ -246,8 +246,7 @@ func TestGoRunUnrecordableKeepsAllButAVerdict(test *testing.T) {
 		{"a run whose fix phase rewrote files", rewrote, 0, "the fix phase rewrote 2 files"},
 		{"a run whose go list may have rewritten a go.work.sum", unguarded, 0,
 			"go list may have rewritten 1 go.work.sum of the tree"},
-		{"a run that checked a placed package", placed, 1,
-			"it checked 1 package placed in another module (tool/placed_oracle)"},
+		{"a run that checked a placed package", placed, 1, ""},
 	}
 	for _, testCase := range cases {
 		reason := contractRunUnrecordable(testCase.run, testCase.exitCode)

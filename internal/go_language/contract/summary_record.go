@@ -23,9 +23,9 @@ type SummaryRecord struct {
 	GoVersionsDiffer *GoVersionsDiffer `json:"goVersionsDiffer,omitempty"`
 
 	// PlacedPackages is additive within contract 3 (#hkd0np1), cohere-go's alone: each placed package the run checked,
-	// as `<module>/<package>` from the settings file's directory, sorted, and left out when there is none. A run that
-	// checked one is never replayed, since its inputs record names nothing of what the package's load read in its
-	// module, so the front door declines to record it and says why.
+	// as `<module>/<package>` from the settings file's directory, sorted, and left out when there is none. It is
+	// information alone: the inputs record names what each package's load read in its module, so the front door
+	// records and replays such a run as any other.
 	PlacedPackages []string `json:"placedPackages,omitempty"`
 }
 
