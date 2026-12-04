@@ -1,0 +1,398 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/cohere/internal/go_language/load/build"
+)
+
+// wholeTreeKey is a keyed reader's key at listing, the `HEAD` of the tree laid at root, and the inputs it reads as,
+// for the integrate job's replay store (#zwaj870), or why it has none. Each part is one input:
+//
+//   - reader: its directory, so two readers never share a key.
+//   - binary: the sha256 of the test binary that will run, built by go test -c under the run's own go, flags and
+//     environment (wholeTreeBinaries), which holds every input of its build: each Go file and embedded file it links,
+//     each module version go.work picks, the submodules' pins among them, the toolchain and its flags.
+//   - run: how the binary is run, runner, its flags and its wrapper, so a change to either reruns it.
+//   - names: every path of the tree and its mode, so a file added, removed, renamed or made another kind moves it,
+//     and an edit to one doesn't. This is what a walk's directory listings judge, read from git rather than from each
+//     entry's size and time as go's test cache reads a listing.
+//   - contents: the object of every path the reader judges by content, which its test reads as it runs, a judged
+//     gitlink's commit among them, which holds all its submodule holds; and for a reader that starts go every path its
+//     go child reads (goChildReads) and every gitlink's commit, since its go child reads a submodule's modules
+//     through go.work, each by construction. A Go file the reader judges by its header (judgesGoHeaders), none under
+//     a `testdata` segment, is held by the sha256 of its header span's keyed bytes (build.HeaderKeyed), read at root,
+//     instead of its object: the span less the comments and spaces skipped after the last import, with the byte that
+//     ends the span and the error of the header's parse, the one thing go/build takes from that run (#24pasb6). So an
+//     edit past the span, or to a comment below the imports, leaves it, and the rule by its version
+//     (build.HeaderSpanVersion) is in an input of its own.
+//   - environment: each variable the reader declares, by the value its test will read, from value.
+//   - verdict store: for a reader that keeps verdicts (wholeTreeReader.verdictStore), that it does, and never the
+//     store's directory or what it holds, which move how much its test judges afresh and never its answer (#8036dsv).
+//   - go: for a reader that starts go, that go's root, its `go env -json` settings and its `GO` and `CGO_` variables,
+//     each with what the pool's load moves taken out (wholeTreeGo), from child.
+//   - git: for a reader that starts git, that git's real path, its `git --version`, the sha256 of its bytes and of
+//     the script its `PATH` finds it as, which carries the invocations it allows (wholeTreeGit), from git.
+//   - cc: for a reader whose go child runs cc, that cc's name, real path, the sha256 of its bytes and of its script,
+//     and on darwin the developer directory and the SDK's path and version (wholeTreeCc), from cc. Its `CGO_`
+//     settings are the go part's, with `GOGCCFLAGS` taken out there (poolMovedVariables), since go reports a build
+//     directory of its own in it each run, and its rest follows `CC` and `GOARCH`, which this part and the settings
+//     hold.
+//   - repository: for a reader that reads the repository, the object format its config names, the one value
+//     gitignore reads there (gitignore.ObjectFormat), and the sha256 of its info/exclude, which gitignore reads by
+//     content (wholeTreeRepository), from repository. The index it reads the names part keys under the `HEAD`-match
+//     a skip is decided under.
+//
+// A document or a script edited moves no part. A judges pattern that matches no path of the tree is an error, since a
+// reader that judges nothing there either reads what its key can't see or names what it no longer reads, and so is an
+// empty binary, which names no build. So is a judgesGoHeaders pattern that matches no Go file it holds by its header,
+// and a header it can't read.
+func wholeTreeKey(
+	root string,
+	listing *treeListing,
+	reader wholeTreeReader,
+	value func(name string) string,
+	binary string,
+	runner string,
+	child *wholeTreeGo,
+	git *wholeTreeGit,
+	cc *wholeTreeCc,
+	repository *wholeTreeRepository,
+	childReads func(entryPath string) bool,
+) (string, []string, error) {
+	// A key with no binary vouches for no build, whatever its caller knows of why it has none.
+	if strings.TrimSpace(binary) == "" {
+		return "", nil, errors.New("it has no built binary to key on")
+	}
+	// A reader that starts go is keyed on what its go child reads, which no test log shows; with no reading of the
+	// tree's packages to say what that is, it gets no key.
+	if reader.startsGo != "" && childReads == nil {
+		return "", nil, errors.New("it starts go, and what its go reads in the tree couldn't be read")
+	}
+	names, contents := sha256.New(), sha256.New()
+	judged, headers, matched, headersMatched := 0, 0, map[string]bool{}, map[string]bool{}
+	for _, entryPath := range slices.Sorted(maps.Keys(listing.objects)) {
+		// The commit itself, which listing keeps under the empty path, is what every part already says of the tree.
+		if entryPath == "" {
+			continue
+		}
+		fmt.Fprintf(names, "%s %s\x00", listing.modes[entryPath], entryPath)
+		pattern, isJudged := reader.judgedBy(entryPath)
+		if isJudged {
+			matched[pattern] = true
+		}
+		startsGoReads := reader.startsGo != "" && (childReads(entryPath) ||
+			listing.modes[entryPath] == git_tree.ModeGitlink)
+		if !isJudged && !startsGoReads {
+			continue
+		}
+		judged++
+		headerPattern, isHeader := reader.goHeaderJudgedBy(entryPath)
+		// A link or a gitlink named like a Go file keeps its object: only a file's own bytes have a header to read.
+		if !isHeader || (listing.modes[entryPath] != git_tree.ModeRegular &&
+			listing.modes[entryPath] != git_tree.ModeExecutable) {
+			fmt.Fprintf(contents, "%s %s\x00", listing.objects[entryPath], entryPath)
+			continue
+		}
+		// The job reads a key only over a laid tree that is its `HEAD` alone (integrateJobRun.wholeTree), so the bytes
+		// at root are the object's, and they are what the test and its go child read.
+		source, readError := os.ReadFile(filepath.Join(root, filepath.FromSlash(entryPath)))
+		if readError != nil {
+			return "", nil, fmt.Errorf("reading the header of %s: %w", entryPath, readError)
+		}
+		header := sha256.Sum256(build.HeaderKeyed(source))
+		fmt.Fprintf(contents, "header %s %s\x00", hex.EncodeToString(header[:]), entryPath)
+		headersMatched[headerPattern] = true
+		headers++
+	}
+	// Only the patterns written out are held to match: the build line kinds (judgesBuildLineKinds) come from go/build's
+	// own switch, so a kind the tree holds no file of is no mistyped pattern, and is judged once one lands.
+	for _, pattern := range reader.judges {
+		if !matched[pattern] {
+			return "", nil, fmt.Errorf("its judges pattern %q matches no path of the tree", pattern)
+		}
+	}
+	for _, pattern := range reader.judgesGoHeaders {
+		// A pattern keying no header either names Go files the tree no longer holds or ones the key holds whole.
+		if !headersMatched[pattern] {
+			return "", nil, fmt.Errorf("its judgesGoHeaders pattern %q matches no Go file it keys by its header",
+				pattern)
+		}
+	}
+	runHash := sha256.Sum256([]byte(runner))
+	inputs := []string{
+		"reader " + reader.directory,
+		"binary " + binary,
+		"run " + hex.EncodeToString(runHash[:]),
+		"names " + hex.EncodeToString(names.Sum(nil)),
+		fmt.Sprintf("contents %s, %d files", hex.EncodeToString(contents.Sum(nil)), judged),
+	}
+	if len(reader.judgesGoHeaders) > 0 {
+		// The integrate job runs main's steward over a merge's tree, so the span it cuts is main's rule. A merge
+		// that moves the rule would be keyed by the rule it replaces, which only refusing a tree at another version
+		// stops.
+		laid, laidError := laidHeaderSpanVersion(root)
+		if laidError != nil {
+			return "", nil, laidError
+		}
+		if laid != build.HeaderSpanVersion {
+			return "", nil, fmt.Errorf("the laid tree's HeaderSpanVersion is %d and this steward cuts spans by %d, "+
+				"so its headers would be keyed by a rule the tree no longer holds", laid, build.HeaderSpanVersion)
+		}
+		// A span cut under another rule would read as this one's without the rule's version in the key.
+		inputs = append(inputs, fmt.Sprintf("go headers version %d, %d files", build.HeaderSpanVersion, headers))
+	}
+	for _, name := range reader.environment {
+		inputs = append(inputs, "environment "+name+"="+value(name))
+	}
+	if reader.verdictStore != "" {
+		// That it keeps verdicts, never where or what the store holds, which moves no answer of its test's.
+		inputs = append(inputs, "verdict store kept")
+	}
+	if reader.startsGo != "" {
+		// A reader that starts go with no go said for it would key a child nothing names.
+		if child == nil {
+			return "", nil, errors.New("it starts go, and the build of the readers said no go")
+		}
+		inputs = append(inputs, "go root "+child.root, "go settings "+child.settings,
+			"go variables "+child.goVariables())
+		if reader.racedApart {
+			// Its go is the witness that holds it out of the tree, whose rule the template is; the tree's and go's
+			// paths it is filled with are this job's and the go part's.
+			inputs = append(inputs, "go held out of the tree "+textDigest(wholeTreeGoOutsideTemplate))
+		}
+	}
+	if reader.startsGit != "" {
+		// A reader that starts git with no git said would run a git nothing names, from a `PATH` nothing set.
+		if git == nil {
+			return "", nil, errors.New("it starts git, and the build of the readers said no git")
+		}
+		// A git that may run nothing would be a script refusing every call, which no reader starts git to have.
+		if len(reader.gitArguments) == 0 {
+			return "", nil, errors.New("it starts git, and allows it no invocation")
+		}
+		inputs = append(inputs, "git path "+git.path, "git version "+git.version, "git digest "+git.digest,
+			"git script "+textDigest(git.script(reader.gitArguments)))
+	}
+	if reader.startsCc != "" {
+		// cc runs as go's child, under the `CGO_` settings the go part keys, so a reader that says it starts no go
+		// would key a cc with no settings named.
+		if reader.startsGo == "" {
+			return "", nil, errors.New("it says its go child runs cc, and it starts no go")
+		}
+		if cc == nil {
+			return "", nil, errors.New("it runs cc, and the build of the readers said no cc")
+		}
+		inputs = append(inputs, "cc name "+cc.name, "cc path "+cc.path, "cc digest "+cc.digest, "cc script "+
+			textDigest(cc.script), "cc developer "+cc.developer, "cc sdk path "+cc.sdkPath, "cc sdk version "+
+			cc.sdkVersion)
+	}
+	if reader.readsRepository != "" {
+		// A reader that reads the repository with none read would key a config and an exclude nothing names.
+		if repository == nil {
+			return "", nil, errors.New("it reads the repository, and the laid tree's repository couldn't be read")
+		}
+		inputs = append(
+			inputs,
+			"repository object format "+repository.objectFormat,
+			"repository exclude "+repository.exclude,
+		)
+	}
+	hash := sha256.Sum256([]byte(strings.Join(inputs, "\n")))
+	return hex.EncodeToString(hash[:]), inputs, nil
+}
+
+// textDigest is the sha256 of text, in hex.
+func textDigest(text string) string {
+	hash := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(hash[:])
+}
+
+// matchesTreePattern reports whether entryPath matches pattern, both slash separated: each segment by path.Match, and
+// a `**` segment standing for any number of segments, none included. A malformed segment matches nothing.
+func matchesTreePattern(pattern string, entryPath string) bool {
+	return matchesTreeSegments(strings.Split(pattern, "/"), strings.Split(entryPath, "/"))
+}
+
+func matchesTreeSegments(pattern []string, segments []string) bool {
+	if len(pattern) == 0 {
+		return len(segments) == 0
+	}
+	if pattern[0] == "**" {
+		for skipped := 0; skipped <= len(segments); skipped++ {
+			if matchesTreeSegments(pattern[1:], segments[skipped:]) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(segments) == 0 {
+		return false
+	}
+	matched, matchError := path.Match(pattern[0], segments[0])
+	return matchError == nil && matched && matchesTreeSegments(pattern[1:], segments[1:])
+}
+
+// wholeTreeReadsOutside is every read of reader's test log, at root, the laid tree listing reads, that its key can't
+// vouch for, each said as it reads, empty when the key covers them all. The log is testReads' lines for the package:
+// `open`, `stat` and `chdir` of a path, absolute or relative to where the test then stands, which starts at the
+// package's directory, and `getenv` of a name. Without this a key that misses a read is a green that can lie, so the
+// integrate job refuses an entry with any and records no pass for it.
+//
+// A read is vouched for when it is:
+//   - the getenv of a variable reader declares;
+//   - the open or stat of a directory of the tree, the root's included, whose listing the names part keys;
+//   - of a path the tree doesn't hold and the disk doesn't either, an absence the names part keys;
+//   - of a path below a file the tree holds, regular or executable, which can't exist while the tree holds the file,
+//     an absence the names part keys too;
+//   - of a path reader judges by content, or a stat of one it states by name (statedByName);
+//   - inside a submodule whose gitlink reader judges, whose commit the contents part keys.
+//
+// Outside root, a read is vouched for only under the roots outside names (wholeTreeOutside): the test's own temporary
+// root, for a reader that starts go, that go's root, its build cache and the module versions a judged go.sum pins,
+// and for a reader that starts git or runs cc, the scripts its `PATH` finds them as; or by the names it allows, the
+// null device, the reader's own keyed binary, a stat on the way to a root or a pinned module version, and go.work above
+// its temporary root. Anything else outside root, a path the disk holds and the tree doesn't, a path inside a submodule
+// it doesn't judge, or a file of the tree reader doesn't judge, is not.
+func wholeTreeReadsOutside(
+	root string,
+	listing *treeListing,
+	reader wholeTreeReader,
+	outside wholeTreeOutside,
+	log []string,
+) []string {
+	start := filepath.Join(root, filepath.FromSlash(reader.directory))
+	working := start
+	var refused []string
+	for _, line := range log {
+		// Each log of a package testReads joins starts at its directory again, a log a process.
+		if line == testLogHeader {
+			working = start
+			continue
+		}
+		if line == "" {
+			continue
+		}
+		kind, value, _ := strings.Cut(line, " ")
+		switch kind {
+		case "getenv":
+			// Neither folder's path is an input: the store's is named by the key's own inputs (readerVerdictStore) and
+			// the pending one by the binary's place, and what either holds moves how much is judged afresh, never the
+			// answer.
+			if reader.verdictStore != "" && (value == verdictStoreVariable || value == verdictPendingVariable) {
+				continue
+			}
+			if !slices.Contains(reader.environment, value) {
+				refused = append(refused, line+": a variable it doesn't declare")
+			}
+			continue
+		case "chdir":
+			working = absoluteFrom(working, value)
+			continue
+		case "open", "stat":
+		default:
+			refused = append(refused, line+": a read no key can name")
+			continue
+		}
+		if why := treeReadUnvouched(root, listing, reader, outside, absoluteFrom(working, value),
+			kind == "stat"); why != "" {
+			refused = append(refused, line+": "+why)
+		}
+	}
+	return refused
+}
+
+// treeReadUnvouched is why reader's key can't vouch for an open of absolute, or a stat when stat is set, empty when it
+// can (wholeTreeReadsOutside).
+func treeReadUnvouched(
+	root string,
+	listing *treeListing,
+	reader wholeTreeReader,
+	outside wholeTreeOutside,
+	absolute string,
+	stat bool,
+) string {
+	// The repository's own files, inside the tree's root or a worktree's git directory outside it, are vouched or
+	// refused as gitignore reads them, before any other allowance could excuse one.
+	if why, isRepository := outside.repository.read(absolute, stat); isRepository {
+		return why
+	}
+	relative, inTree := treeRelative(root, absolute)
+	if !inTree {
+		return outside.vouched(absolute, stat)
+	}
+	entryPath := filepath.ToSlash(relative)
+	if entryPath == "." || listing.holdsBelow(entryPath) || listing.modes[entryPath] == git_tree.ModeTree {
+		return ""
+	}
+	for parent := path.Dir(entryPath); parent != "."; parent = path.Dir(parent) {
+		switch listing.modes[parent] {
+		case git_tree.ModeGitlink:
+			// A judged gitlink's commit is in the key, and the job keys only a laid tree git calls clean, which a
+			// submodule off its pin or edited is not.
+			if _, isJudged := reader.judgedBy(parent); isJudged {
+				return ""
+			}
+			return "inside a submodule it doesn't judge, which its gitlink alone keys"
+		case git_tree.ModeRegular, git_tree.ModeExecutable:
+			// No path lies below a file, so while the tree holds the file this is an absence its names part keys
+			// (#tbhxvrw: go's module probe stats `<embedded file>/go.mod`). It is decided from the listing, never from
+			// the read's error, which an absence below a file gives as `ENOTDIR` and no excuse could trust. A symbolic
+			// link is not one: a path below a link to a directory exists.
+			return ""
+		}
+	}
+	if listing.objects[entryPath] == "" {
+		if _, statError := os.Lstat(absolute); errors.Is(statError, fs.ErrNotExist) {
+			return ""
+		}
+		return "on the disk and not in the tree, so no part of the key names it"
+	}
+	if _, isJudged := reader.judgedBy(entryPath); isJudged {
+		return ""
+	}
+	if outside.childReads != nil && outside.childReads(entryPath) {
+		return ""
+	}
+	if stat && slices.ContainsFunc(reader.statedByName, func(pattern string) bool {
+		return matchesTreePattern(pattern, entryPath)
+	}) {
+		return ""
+	}
+	return "a file of the tree it doesn't judge"
+}
+
+// treeRelative is absolute's path below root, and whether it lies at or below root, read against root as given and
+// then against root by its real path (#c0kw096). A test's log names a path as the kernel resolved its working
+// directory, so on macOS a tree laid under /var, a link to /private/var, is read at /private/var: compared as given,
+// every file of the tree would read as outside it. Only root is resolved, never absolute, so a read through a link
+// inside the tree keeps the link's own path, which the names part keys by its mode. A root given by its real path
+// and a log naming a path through a link above it is not found below root, and so is refused, never vouched.
+func treeRelative(root string, absolute string) (string, bool) {
+	for _, base := range []string{root, resolvedPath(root)} {
+		relative, relativeError := filepath.Rel(base, absolute)
+		if relativeError == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+			return relative, true
+		}
+	}
+	return "", false
+}
+
+// absoluteFrom is name read from directory: name itself when absolute, else joined to directory, cleaned.
+func absoluteFrom(directory string, name string) string {
+	if filepath.IsAbs(name) {
+		return filepath.Clean(name)
+	}
+	return filepath.Join(directory, name)
+}

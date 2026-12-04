@@ -172,7 +172,7 @@ func readRepositoryIndex(marker string, isDirectory bool) (*trackedIndex, string
 // ObjectFormat is the object format of the repository whose git directory is gitDirectory, as its index is read:
 // the extensions.objectFormat its config sets, and "sha1" when the config sets none or there is no config. The config
 // is the common directory's, which a worktree's git directory names in its `commondir` file. It is the one thing the
-// index reader takes from the config, so it is exported for a key that stands on what gitignore reads (cohere-dev's
+// index reader takes from the config, so it is exported for a key that stands on what gitignore reads (steward's
 // whole tree readers, #tbhxvrw): a key that held the whole config would move with a remote or a worktree setting the
 // reader never sees. An error wraps ErrNoIndex and says the config couldn't be read.
 func ObjectFormat(gitDirectory string) (string, error) {

@@ -11,7 +11,7 @@ import (
 // key costs a miss when it changes, a flag left out wrongly replays a verdict another build would not give, so a flag
 // joins it only when neither the load's success nor anything a rule reads can see it. That keeps -n in the key, which
 // makes go print its commands without running them, so a load that needs cgo's output gets none, and -buildvcs, whose
-// true can refuse a main package in a tree whose version control go cannot read. cohere-dev's pool sets -p to each
+// true can refuse a main package in a tree whose version control go cannot read. steward's pool sets -p to each
 // token's share, so with it in the findings cache's key a run under another share missed every package, and in the kept
 // listing's every listing.
 var flagsNoVerdictReads = []string{"p", "v", "x", "work"}

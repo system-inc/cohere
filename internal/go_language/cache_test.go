@@ -421,7 +421,7 @@ func TestTheBuildContextNamesTheProcessVariablesAnAnalyzerReads(test *testing.T)
 }
 
 // A go flag no verdict reads stays out of the build context, so two runs that differ only in it key every package
-// alike: cohere-dev's pool sets -p to each token's share, and a run under another share missed everything. A flag a
+// alike: steward's pool sets -p to each token's share, and a run under another share missed everything. A flag a
 // verdict can read, as -tags, still keys apart.
 func TestAFlagNoVerdictReadsStaysOutOfTheBuildContext(test *testing.T) {
 	test.Parallel()

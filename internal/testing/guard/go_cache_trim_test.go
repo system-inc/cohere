@@ -20,13 +20,13 @@ const goCacheImport = "github.com/system-inc/cohere/modules/go_cache"
 // goCacheDeletes are go_cache's functions that remove from a cache.
 var goCacheDeletes = map[string]bool{"Trim": true, "RemoveOldest": true, "Remove": true}
 
-// trimCaller is the one directory whose code may delete from a live cache: cohere-dev's, which holds every
+// trimCaller is the one directory whose code may delete from a live cache: steward's, which holds every
 // token of the machine's pool while it trims.
-const trimCaller = "command/cohere-dev"
+const trimCaller = "command/steward"
 
 // One trim, one path, under the pool's lock (#cpxc2d7). The launcher also trimmed the default cache, holding
 // nothing, and on 2026-10-06 a trim holding the wrong pool deleted 83 GB from under running gates
-// (#d0x1fhp). So no code of cohere's outside cohere-dev calls go_cache's deletes. Tests are exempt: they trim
+// (#d0x1fhp). So no code of cohere's outside steward calls go_cache's deletes. Tests are exempt: they trim
 // caches of their own. The go_cache module itself never imports its own path, so its own calls are not read.
 func TestOnlyCohereDevTrims(test *testing.T) {
 	test.Parallel()
@@ -98,8 +98,8 @@ func TestOnlyCohereDevTrims(test *testing.T) {
 	}
 	for _, caller := range callers {
 		test.Errorf(
-			"%s deletes through go_cache outside %s: only cohere-dev's trim may delete from a live Go cache, "+
-				"holding the pool's lock; ask it (cohere-dev trim-cache) rather than trim beside the builds",
+			"%s deletes through go_cache outside %s: only steward's trim may delete from a live Go cache, "+
+				"holding the pool's lock; ask it (steward trim-cache) rather than trim beside the builds",
 			caller,
 			trimCaller,
 		)

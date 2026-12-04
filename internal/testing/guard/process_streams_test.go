@@ -74,7 +74,7 @@ const portsAreTheChilds = "cohere-go's alone: the front door imports the package
 	"child's early start lists ports"
 
 // finishIsTheProcesss is why streams.Finish still reads the process's command line.
-const finishIsTheProcesss = "Finish finishes the process's own pair, for cohere-dev, cohere-dispatch and main's " +
+const finishIsTheProcesss = "Finish finishes the process's own pair, for steward, cohere-dispatch and main's " +
 	"cohere-go verb; a run finishes its own streams through FinishOver, under the program its request names"
 
 // dispatchsModuleLookup is why dispatch's FindModuleDirectory still reads the process.
@@ -965,9 +965,9 @@ func childrenNotPlaced(
 // names one of the process's own standard streams, by `directory.name`, and why a run may reach it, since every run in
 // the process would share what it holds.
 var processStreamHolders = map[string]string{
-	"internal/command_line/streams.Output": "the process's buffered stdout for cohere-dev and cohere-dispatch, which " +
+	"internal/command_line/streams.Output": "the process's buffered stdout for steward and cohere-dispatch, which " +
 		"TestCoheresRunUsesNoProcessStream keeps internal/front_door from naming",
-	"internal/command_line/streams.Errors": "the process's buffered stderr for cohere-dev and cohere-dispatch, which " +
+	"internal/command_line/streams.Errors": "the process's buffered stderr for steward and cohere-dispatch, which " +
 		"TestCoheresRunUsesNoProcessStream keeps internal/front_door from naming",
 	"internal/release/dispatch.Report": "cohere-dispatch's progress on the process's stderr: a cohere run makes its " +
 		"own (dispatch.NewProgressOver) and hands it to ResolveSwiftBinary, and reaches no use of this one, which " +

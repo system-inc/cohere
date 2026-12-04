@@ -35,7 +35,7 @@ func coveredDirectories(test *testing.T, directories []string) []verdict_store.C
 
 // directoryDigest is the sha256, in lowercase hex, of what go/build's ImportDir reads of directory: each entry's name
 // and type, since it matches files by name and passes over a directory, each Go file's keyed header
-// (copiedbuild.HeaderKeyed), the bytes cohere-dev's whole tree key holds of it, since go/build reads only the header,
+// (copiedbuild.HeaderKeyed), the bytes steward's whole tree key holds of it, since go/build reads only the header,
 // which the header differential proves, and each file of laidContents' other kinds whole, cgo's sources among them.
 // So an added, removed or edited file rejudges its directory, and an edit past a Go file's header does not.
 func directoryDigest(directory string) (string, error) {

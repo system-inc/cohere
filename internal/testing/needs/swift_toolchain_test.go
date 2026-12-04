@@ -141,7 +141,7 @@ func TestASwiftBuildingTestFailsUnlessItsKeyNamesItsToolchain(test *testing.T) {
 			unset:  true,
 			failed: true,
 			want: []string{"--- FAIL", SwiftToolchainVariable + " is unset", "not in its cache key",
-				"Run it through cohere-dev", setIt},
+				"Run it through steward", setIt},
 		},
 		{
 			name:    "another toolchain",

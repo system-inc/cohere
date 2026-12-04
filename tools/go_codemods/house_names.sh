@@ -31,7 +31,7 @@
 #
 # A branch brings main in like this, so it never meets old and new names mixed in one function:
 #   1. commit your work
-#   2. run this script, then `go run ./command/cohere-dev test <your packages>`, then commit the renames
+#   2. run this script, then `go run ./command/steward test <your packages>`, then commit the renames
 #   3. git merge main
 #      Both sides now spell the renamed names the same way. Sort each conflicting hunk by what each side changed
 #      since the merge base: keep the side with the substance, and let step 4 re-derive the names and the wrap on
@@ -150,7 +150,7 @@ for specification in "${passes[@]}" line_wrap; do
 	command=${specification%% *}
 	[[ $commands == *" $command "* ]] && continue
 	commands+="$command "
-	if ! go run ./command/cohere-dev build -buildvcs=false -o "$binaries/$command" "./tools/go_codemods/command/$command"
+	if ! go run ./command/steward build -buildvcs=false -o "$binaries/$command" "./tools/go_codemods/command/$command"
 	then
 		echo "house_names: building $command failed; stopping" >&2
 		exit 3
@@ -178,12 +178,12 @@ for specification in "${selected[@]}"; do
 		sleep 30
 	done
 	echo "house_names: $pass ${flags[*]}"
-	go run ./command/cohere-dev exec -- "$binaries/$pass" -root "$root" "${flags[@]}" "${skips[@]}" 2>&1 \
+	go run ./command/steward exec -- "$binaries/$pass" -root "$root" "${flags[@]}" "${skips[@]}" 2>&1 \
 		| grep -E '^(proposals|candidates|accepted|rejected|wrote|reloaded|re-verification)|package errors|mismatch'
 	exitCode=${PIPESTATUS[0]}
 	if (( exitCode != 0 )); then
 		echo "house_names: $pass exited $exitCode; stopping. Read its output by running it alone:" >&2
-		echo "  go run ./command/cohere-dev exec -- <a build of tools/go_codemods/command/$pass> -root $root" \
+		echo "  go run ./command/steward exec -- <a build of tools/go_codemods/command/$pass> -root $root" \
 			"${flags[*]} ${skips[*]}" >&2
 		exit "$exitCode"
 	fi

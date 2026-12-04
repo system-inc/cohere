@@ -79,17 +79,17 @@ it has its own `go.mod`. Every one is a `use` of `go.work`, so the gate tests it
 a `replace` of the root `go.mod` too. `internal/testing/guard` refuses a `go.mod` anywhere else outside
 `testdata/` and the TypeScript fork.
 
-Heavy Go work goes through `cohere-dev`, which takes a token from the machine's pool and runs with Go
-held to the token's share of the cores, niced (#qhg0ntb): `go run ./command/cohere-dev test ./...` for the
-landing gate, `test <package>` or `test --fast` while editing, `build` and `vet`, and `exec -- <command>`
+Heavy Go work goes through `steward`, which takes a token from the machine's pool and runs with Go
+held to the token's share of the cores, niced (#qhg0ntb): `go run ./command/steward test ./...` for the
+landing gate, `test <package>` or `verify --fast` while editing, `build` and `vet`, and `exec -- <command>`
 for anything else heavy, a bench or a cohere run. A run that finds every token held waits its turn in
-arrival order and names who holds them; `cohere-dev status` shows the pool and the line. Plain `go test`,
+arrival order and names who holds them; `steward status` shows the pool and the line. Plain `go test`,
 `go build` and `go vet` run unbudgeted on every core, and a dozen of them at once held the machine at load
 110 to 180, made a 27s gate take 7 to 10 minutes, and failed tests on their deadlines. Inside a token's run
 nothing more is held back: its packages and `t.Parallel` tests use the whole share.
 
-A mutant or probe in code that starts processes runs bounded: `cohere-dev test --bounded <package>`, or
-`cohere-dev exec --bounded -- <command>` (#fp1td9e). On macOS the run's process group may hold 512
+A mutant or probe in code that starts processes runs bounded: `steward test --bounded <package>`, or
+`steward exec --bounded -- <command>` (#fp1td9e). On macOS the run's process group may hold 512
 processes at once (`--bounded-margin`), counted by a watchdog that stops the group the moment it holds more, behind a
 wider account-wide backstop; and its whole process group is stopped after 15 minutes
 (`--bounded-deadline`) and whenever its command ends. A review mutant with a guard removed forked its own
@@ -101,21 +101,21 @@ On Linux the watchdog alone falls behind a loaded box (116 sleeps under a margin
 bounded run's command runs in a systemd user scope of its own, and the kernel holds the group's tasks,
 threads included, refusing forks and threads past the margin, one more, and the command's own threads
 (#pvey02a). So on Linux the margin is counted in tasks, and its default is 4096, provisional until the peak
-of `cohere-dev test --bounded ./internal/front_door` is measured on Home; a `--bounded-margin` given is used as
+of `steward test --bounded ./internal/front_door` is measured on Home; a `--bounded-margin` given is used as
 given on both platforms. When the run ends it names every task the kernel refused, so a Go process that died
 on "failed to create new OS thread" is explained. A box that can make no user scope, one with no user manager,
 is bounded by the watchdog alone, and the run says so in one line.
 
-A measurement holds the machine quiet with `cohere-dev quiet on --for <duration> --through <name> <why>`, and
-releases it with `cohere-dev quiet off` (#1rh8dav). While the window is open no test, build, vet or exec
+A measurement holds the machine quiet with `steward quiet on --for <duration> --through <name> <why>`, and
+releases it with `steward quiet off` (#1rh8dav). While the window is open no test, build, vet or exec
 starts, exiting 75 with the window's close time, and no running job borrows an idle token. The one exception
 is the run the window is for, started with `--through <name>`, and everything it starts. A job already
-running finishes at its width, and `cohere-dev status` names it as running inside the window. To wait for a
-window, run `cohere-dev quiet wait`. Broadcasts could not hold the machine: a Circle's hands never hear one, and
+running finishes at its width, and `steward status` names it as running inside the window. To wait for a
+window, run `steward quiet wait`. Broadcasts could not hold the machine: a Circle's hands never hear one, and
 three times on 2026-11-11 a hand ran heavy work inside a hold, so its pairs were rerun.
 
-Work reaches main through a pull request in GitHub's merge queue, judged by `cohere-dev integrate-job` on Shackler
-(#etpnnw1). For each merge the queue makes, Loom runs an integrate job, `go run ./command/cohere-dev integrate-job
+Work reaches main through a pull request in GitHub's merge queue, judged by `steward verify` on Shackler
+(#etpnnw1). For each merge the queue makes, Loom runs an integrate job, `go run ./command/steward verify
 --merge <sha> --task <id>`, in a tree of main's tip, so the code that judges a merge is main's own, and one job runs at
 a time. Before any gate, in seconds, the job refuses a merge whose first parent isn't the commit it runs at, a
 candidate main already holds, commits whose subjects break the house's (below), and a merge that records a submodule
@@ -156,7 +156,7 @@ row reads "slower by" or "faster by" so much only when its range clears the old 
 machine or build, or a row that checked other files or findings than main's, is a line of its own, never compared: a
 run that checks less reads faster. A measurement whose box wasn't quiet takes no numbers, and its record says
 `measured: false` and why it `skipped`; in the integrate job alone, since only it hands the script the baseline's
-binary, so does one that builds that binary again, `cohere-dev measure` always measuring. A baseline that measured
+binary, so does one that builds that binary again, `steward measure` always measuring. A baseline that measured
 nothing, was taken on a box that wasn't quiet, or on another box is never compared against, nor its binary trusted.
 The record is awareness, never a gate on speed: a landing that makes cohere slower lands with its note saying so
 (Kirk, Nov 21).
@@ -165,7 +165,7 @@ spliced in as `Performance.jsonc`): Loom hands the integrate job its baseline in
 record's JSON in base64, and the job prints its own record the same way on its last lines once its checks pass,
 `integrate-job: performance <base64>`, which Loom reads from the job's log and keeps by main's commit. There is no kept
 file, and a job that refuses, or a fill, prints no record. A tree with no `command/cohere` has nothing to measure,
-and the job says so. Each phase's seconds are on the job's account. `cohere-dev measure [<commit>]` runs the
+and the job says so. Each phase's seconds are on the job's account. `steward measure [<commit>]` runs the
 measurement alone, from any worktree: it pushes the commit to Loom's feed, runs the script in Shackler's gap, and
 prints its record, landing nothing. With no baseline in `COHERE_PERFORMANCE_BASELINE` its note says none was handed
 and compares with nothing. While another holds Shackler, it waits, saying whose claim and since when, and after
@@ -191,7 +191,7 @@ landed, each of its 136 first-parent commits since main was vetted through the p
 after each builds: bc0b576a (a merge that missed one argument to `load.Packages`, fixed by 2c807fdc) and
 bdc5c078 (format's doc builders taking `Doc` before their callers did, fixed by a612b6a6). Skip both.
 
-Work starts in a worktree from `go run ./command/cohere-dev worktree <name>`, which prints its path,
+Work starts in a worktree from `go run ./command/steward worktree <name>`, which prints its path,
 `../cohere-wt-<name>` beside the checkout of main, and makes it at `origin/main` the first time,
 TypeScript a symlink to main's. After that it moves the same worktree to `origin/main` with `git switch`,
 refusing one with changes or commits `origin/main` does not hold, so the files that didn't change keep
@@ -204,9 +204,9 @@ a lead fanning out several hands at once gives each its own, such as `system_coh
 `--branch <branch>` starts a branch in it, and `worktree remove <name>` retires one, under the same refusals.
 
 The Go build cache is held under a cap, 64 GB unless `COHERE_DEV_CACHE_GB` says otherwise (#jc6ca7r).
-When a token's run ends, at most once every ten minutes for the machine, `cohere-dev` looks at the
+When a token's run ends, at most once every ten minutes for the machine, `steward` looks at the
 cache in the background, and when it is over the cap it takes every token, trims the least recently
-used entries to three quarters of the cap, and gives the tokens back. `cohere-dev status` shows the
+used entries to three quarters of the cap, and gives the tokens back. `steward status` shows the
 last look. Go alone keeps entries for five days, and the house refilled 200 GB in two and a half hours.
 
 A gate run on the Mac never passes `-count=1`, and the wrapper refuses one for the whole module. Go's test cache
@@ -266,7 +266,7 @@ whose cure depends on what failing means there, and the rest of the correctness 
 
 A whole class of findings sometimes has one cure, and then it isn't 400 judgments. A command's dropped
 `fmt.Printf` errors are cured by writing to `internal/command_line/streams`, whose buffered writes can't fail partway and whose
-delivery `streams.Finish` checks once at exit, the way `command/cohere-dev` does.
+delivery `streams.Finish` checks once at exit, the way `command/steward` does.
 
 ## Porting a rule
 
@@ -380,7 +380,7 @@ The launcher is installed, never cached. It is built to `.build/cohere-dispatch`
 linked onto the `PATH`; `command/c` runs the same file:
 
 ```sh
-go run ./command/cohere-dev build -o .build/cohere-dispatch ./command/cohere-dispatch
+go run ./command/steward build -o .build/cohere-dispatch ./command/cohere-dispatch
 ln -sf "$PWD/.build/cohere-dispatch" ~/.local/bin/cohere
 ```
 
@@ -412,11 +412,11 @@ member's test run compiles the packages the launcher's next build needs, and a p
 stored them twice: it had reached 40 GB beside the default cache's 81 GB. The launcher still builds
 with cgo off, which compiles only the few packages that use cgo differently, measured at 46 MB.
 
-**Go does not bound the cache, so cohere-dev does.** Go trims by age alone, five days
+**Go does not bound the cache, so steward does.** Go trims by age alone, five days
 unused, and developing cohere filled the default cache far faster: on 2026-10-03 it regrew 223 GB in
 nine hours and filled the disk (#3sgjy0h), most of it `TestEveryReleaseTargetCompiles` building cohere
 for six platforms on every `go test ./...`, until `3dc6e70` made it type-check them instead.
-`cohere-dev` holds the cache at a 64 GB cap (`command/cohere-dev/cache.go`): when a token's run ends,
+`steward` holds the cache at a 64 GB cap (`command/steward/cache.go`): when a token's run ends,
 at most every ten minutes for the machine, it measures the cache in the background, and when it is over
 the cap it holds every token of the pool and trims the least recently used entries down to a 48 GB
 target. The layout and the delete live in the `modules/go_cache` module, which Loom shares. What each look did
@@ -585,7 +585,7 @@ change to the workflow: `gh variable set RELEASE_ON_MERGE --body false -R system
 `--body true` starts them again.
 It needs each package's npm trust set to publish directly (below). `release.yml` runs on every push to main:
 
-1. **The gate.** `go run ./command/cohere-dev binaries-changed` (#5dzpmgm) compares what each shipped part is made
+1. **The gate.** `go run ./command/steward binaries-changed` (#5dzpmgm) compares what each shipped part is made
    from with the last `v0.2.*` tag in the history: the Go packages feeding `cohere` and `cohere-release`, with the
    embedded policy and data and `default.pgo`, and cohere-swift's sources; the Go the changelog names and the release
    job whole, runner and environment included; the settings schemas, the licenses and notices, and the VS Code

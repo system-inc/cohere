@@ -51,7 +51,7 @@ func TailwindPackageRootForTest(test *testing.T) string {
 }
 
 // sourceDirectory is the directory of the source file runtime.Caller named. Built without -trimpath that is a
-// path on disk. Built with it, which cohere-dev does for every go command, it is the file's import path, so
+// path on disk. Built with it, which steward does for every go command, it is the file's import path, so
 // it is found under cohere's module root: the nearest directory above working whose go.mod is cohere's. The
 // tests that call this run in their own package's directory, which is inside the module.
 func sourceDirectory(file string, working string) (string, error) {

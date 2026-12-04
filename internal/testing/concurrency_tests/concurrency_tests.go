@@ -1,7 +1,7 @@
 // Package concurrency_tests says which of cohere's tests run code at once, by the words the house gives them: the
-// tests the integrate job runs again under -race (command/cohere-dev's race_gated.go). It reads the source alone. The
+// tests the integrate job runs again under -race (command/steward's race_gated.go). It reads the source alone. The
 // guard that every such test's package is on the -race list walks the whole module with it from
-// internal/testing/guard, whose tests read the whole tree by design, and command/cohere-dev's tests read single
+// internal/testing/guard, whose tests read the whole tree by design, and command/steward's tests read single
 // packages with it, so neither package reruns for a change it doesn't read (#0zdyk51).
 package concurrency_tests
 
@@ -104,11 +104,11 @@ func holdsModule(directory string) bool {
 	return statError == nil
 }
 
-// RaceGatedDirectories are the directories the -race list names in source, command/cohere-dev's race_gated.go, in
+// RaceGatedDirectories are the directories the -race list names in source, command/steward's race_gated.go, in
 // order: each entry's `directory` field of the one `var raceGated = []raceEntry{...}`. It refuses, by what it found, a
 // source with no such list or two, a list spec naming more than raceGated, a list that is no literal, an entry that is
 // no literal, and an entry whose directory is no string literal, so the guard reading it never checks the module
-// against less than the list says. command/cohere-dev's own test holds what it reads equal to the list the gate runs.
+// against less than the list says. command/steward's own test holds what it reads equal to the list the gate runs.
 // source is the file's text, or nil to read file itself.
 func RaceGatedDirectories(file string, source []byte) ([]string, error) {
 	// The parser reads file only when handed an untyped nil: a nil slice would parse as an empty source.

@@ -188,7 +188,7 @@ func TestTheSwiftTreeStateIsAskedOfTheSwiftPackagesInputs(test *testing.T) {
 }
 
 // git's answers to swiftTreeStateArguments, recorded on 2026-11-29 with git 2.54.0 (Apple Git-157) on macOS 27.2.1 by
-// running `git -C <directory>` and the arguments the test above holds. The first three are a cohere-dev worktree at
+// running `git -C <directory>` and the arguments the test above holds. The first three are a steward worktree at
 // 419073c6 whose TypeScript is a symbolic link to the main checkout's: as checked out, it printed nothing on either
 // stream and exited 0; with a line appended to ProgramVersion.swift and an untracked Uncommitted.swift beside it, the
 // two lines of gitModifiedSwiftTree and exit 0. Asked in a directory outside any repository, it printed

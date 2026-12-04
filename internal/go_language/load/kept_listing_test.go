@@ -172,7 +172,7 @@ var listingEdits = []listingEdit{
 		"project/go.work": "go 1.24\n\nuse (\n\t.\n\t../outside\n)\n",
 	}},
 	{name: "another target", environment: anotherTarget(runtime.GOOS, runtime.GOARCH)},
-	// Flags that change only what go prints, or how many packages it builds at once, keep the answer, as cohere-dev's
+	// Flags that change only what go prints, or how many packages it builds at once, keep the answer, as steward's
 	// pool sets -p to each token's share; a flag that changes what it lists, a build tag, does not. Each keeps the
 	// process's other flags, -buildvcs among them, so it changes only what it names.
 	{

@@ -159,11 +159,11 @@ var treePairs = map[string]string{
 	"directoryDigest -> os.ReadDir": "the verdict store's digest of a directory reads its entries by name and type, " +
 		"as go/build matches its files by name",
 	"directoryDigest -> os.ReadFile": "the verdict store's digest of a directory reads each Go file whole only to " +
-		"cut its keyed header, as cohere-dev's key does, and each file of laidContents' other kinds whole, as the " +
+		"cut its keyed header, as steward's key does, and each file of laidContents' other kinds whole, as the " +
 		"key holds them by content; what it reads moves only whether the store judges the directory again, never a " +
 		"verdict",
 	"directoryDigest -> " + copiedPackagePath + ".HeaderKeyed": "the verdict store's digest holds each Go file by " +
-		"the bytes cohere-dev's key holds of it",
+		"the bytes steward's key holds of it",
 	"(*sideFiles).held -> os.ReadFile": "a side's one read of each Go file below its own root, whole, which it holds " +
 		"for " + goBuildReader + " and " + copyReader + " through Held, the seam a run's loads read through too; the " +
 		"copy's side reads the copy's files, the batch's laid truncated, so its listers read what they would open, " +
