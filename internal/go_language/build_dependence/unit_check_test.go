@@ -41,13 +41,24 @@ func buildEnvironment(goos string, tags string) []string {
 	return append(environment, "GOOS="+goos, "CGO_ENABLED=0", "GOWORK=off", "GOFLAGS="+goFlags)
 }
 
-// The host every fixture is judged against, and the two extra builds: a platform build and a tag build.
+// The host every fixture is judged against, and the two extra builds: a platform build and a tag build. TestMain
+// makes them once the process is sealed (makeFixtureBuilds): buildEnvironment copies the process's environment, and
+// one copied at the package's init would carry the machine's Go configuration the seal takes away (#v0ncj77).
 var (
-	hostBuild   = fixtureBuild{name: "darwin", environment: buildEnvironment("darwin", "")}
-	linuxBuild  = fixtureBuild{name: "linux", environment: buildEnvironment("linux", "")}
+	hostBuild   fixtureBuild
+	linuxBuild  fixtureBuild
+	taggedBuild fixtureBuild
+)
+
+// makeFixtureBuilds makes every build the fixtures are judged under from the sealed process's environment.
+func makeFixtureBuilds() {
+	hostBuild = fixtureBuild{name: "darwin", environment: buildEnvironment("darwin", "")}
+	linuxBuild = fixtureBuild{name: "linux", environment: buildEnvironment("linux", "")}
 	taggedBuild = fixtureBuild{name: "darwin tags dependence_tag",
 		environment: buildEnvironment("darwin", "dependence_tag")}
-)
+	cgoHostBuild = fixtureBuild{name: "cgo on", environment: cgoEnvironment("")}
+	cgoWideBuild = fixtureBuild{name: "cgo on tags wide", environment: cgoEnvironment("wide")}
+}
 
 // loadedBuild is every package a fixture's load reaches, by package ID.
 type loadedBuild map[string]*packages.Package

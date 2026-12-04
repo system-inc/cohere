@@ -9,7 +9,9 @@ import (
 )
 
 // TestMain seals every go command this package's tests start away from the machine's Go configuration, its cache
-// program, flags and go env file (own_go_cache.Seal), since a test never reads the machine's configuration.
+// program, flags and go env file (own_go_cache.Seal), since a test never reads the machine's configuration. The
+// builds the fixtures are judged under copy the process's environment, so they are made after the seal
+// (makeFixtureBuilds).
 func TestMain(suite *testing.M) {
 	removeGoCache, sealError := own_go_cache.Seal()
 	if sealError != nil {
@@ -18,6 +20,7 @@ func TestMain(suite *testing.M) {
 		_, _ = fmt.Fprintln(os.Stderr, sealError)
 		os.Exit(2)
 	}
+	makeFixtureBuilds()
 	code := suite.Run()
 	removeGoCache()
 	os.Exit(code)

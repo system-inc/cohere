@@ -592,11 +592,15 @@ func reportObjectDifferences(test objectReporter, name string, tally objectTally
 }
 
 // objectFixtureBuilds are the builds every fixture of block 1 is judged under against the darwin host, as its own
-// tests judge them: two platform builds and a tag build.
-var objectFixtureBuilds = []objectBuild{
-	{name: "linux", environment: objectEnvironment("linux", "")},
-	{name: "windows", environment: objectEnvironment("windows", "")},
-	{name: "darwin tags dependence_tag", environment: objectEnvironment("darwin", "dependence_tag")},
+// tests judge them: two platform builds and a tag build. They are made when asked for, never at the package's init:
+// objectEnvironment copies the process's environment, and a copy made before TestMain seals it would carry the
+// machine's Go configuration (#v0ncj77).
+func objectFixtureBuilds() []objectBuild {
+	return []objectBuild{
+		{name: "linux", environment: objectEnvironment("linux", "")},
+		{name: "windows", environment: objectEnvironment("windows", "")},
+		{name: "darwin tags dependence_tag", environment: objectEnvironment("darwin", "dependence_tag")},
+	}
 }
 
 // objectFixtureWorkspace reports whether a fixture's package belongs to its workspace: a package named dependency
@@ -606,7 +610,7 @@ func objectFixtureWorkspace(loaded *packages.Package) bool {
 }
 
 // judgeFixture judges the fixture in directory as TestEveryObjectWhoseLinesDifferHasItsBitSet judges each of block
-// 1's: loaded from source on the darwin host, which must type-check, and under each of objectFixtureBuilds, every
+// 1's: loaded from source on the darwin host, which must type-check, and under each of objectFixtureBuilds(), every
 // object of every package both hold compared, each build's differential reported to report, a test or a record of
 // its words (objectReporter). It returns the names of the builds it judged, each once it is reported.
 func judgeFixture(test *testing.T, report objectReporter, directory string) []string {
@@ -616,7 +620,7 @@ func judgeFixture(test *testing.T, report objectReporter, directory string) []st
 		test.Fatalf("the fixture does not type-check on the darwin host: %q", host.broken)
 	}
 	var judged []string
-	for _, build := range objectFixtureBuilds {
+	for _, build := range objectFixtureBuilds() {
 		started := time.Now()
 		built := loadObjects(test, directory, build.environment, "./...", true)
 		dependence := objectDependence(host, built, objectFixtureWorkspace)
@@ -630,7 +634,7 @@ func judgeFixture(test *testing.T, report objectReporter, directory string) []st
 // Block 1's bits are a cheaper proof of TypesHold's lines, one level below a reader: every object block 1 calls
 // unchanged must render alike, so wherever a line TypesHold writes of an object differs between two builds, the bit
 // its verdict gates that read by must be set (objectDifferences). Over every fixture of block 1's testdata, loaded
-// from source on the darwin host and under each of objectFixtureBuilds, every object of every package both hold is
+// from source on the darwin host and under each of objectFixtureBuilds(), every object of every package both hold is
 // compared (judgeFixture). Every fixture type-checks under every one of those builds, and one that does not fails
 // there as any tree does, by the report (reportObjectDifferences): no build is left out for its errors (#3096be2),
 // and once every fixture's subtest is done, each build must have judged every fixture whose subtest ran, those -run
@@ -648,7 +652,7 @@ func TestEveryObjectWhoseLinesDifferHasItsBitSet(test *testing.T) {
 	judgedUnder := map[string]int{}
 	// Cleanup runs once every parallel subtest below is done, so the counts are whole when it reads them.
 	test.Cleanup(func() {
-		for _, build := range objectFixtureBuilds {
+		for _, build := range objectFixtureBuilds() {
 			if judgedUnder[build.name] != ran {
 				test.Errorf("%s: judged %d of the %d fixtures run, so the loop skipped some", build.name,
 					judgedUnder[build.name], ran)
