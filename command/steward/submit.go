@@ -34,7 +34,8 @@ import (
 //     merge it makes onto the queue (integrateJobPreflightOnly), which itself stops at its first refusal, so a bad
 //     subject answers in seconds with nothing else run; cohere on the packages and files the change touches
 //     (submitCohere); and go test of every package but the job's own (submitTests), which Go's cache replays where
-//     nothing they read moved (submit_selection.go).
+//     nothing they read moved (submit_selection.go), run in one kept tree every member's submit shares, so one
+//     member's run is what the next one replays (submit_tree.go).
 //  4. Green: the head the checks read is pushed to the branch on origin, never forced, and the pull request opened onto
 //     main with gh, its body each check's line, so its reviewer reads what was checked. Its address is the last line
 //     said. With --dry-run it says what it would push and open, and pushes and opens nothing.
@@ -436,17 +437,25 @@ func submitCohere(worktree string, head string, changed []string) (int, string) 
 	return code, note
 }
 
-// submitTests runs go test of the module's packages but those it leaves to the job (submitTested), at worktree
-// through a pool token, as the fast tier runs them, and returns its exit code and its note, what it left to the job;
-// or the command submitTestsVariable names in their place.
+// submitTests runs go test of the module's packages but those it leaves to the job (submitTested), in submit's kept
+// tree laid at head from worktree's repository (holdSubmitTree), through a pool token, as the fast tier runs them, and
+// returns its exit code and its note, what it left to the job; or the command submitTestsVariable names in their
+// place, run in the same tree. go is handed the tree as its `PWD`, which every test that asks for its directory reads
+// and Go keys it on, since a command handed an environment keeps the caller's `PWD` and each author's is their own.
 func submitTests(worktree string, head string) (int, string) {
+	tree, held, holdError := holdSubmitTree(worktree, head)
+	if holdError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", holdError)
+		return 1, ""
+	}
+	defer held.release()
 	if standIn := os.Getenv(submitTestsVariable); standIn != "" {
-		return runAttached(nil, worktree, os.Environ(), standIn, nil), ""
+		return runAttached(nil, tree, append(os.Environ(), "PWD="+tree), standIn, nil), ""
 	}
 	note := ""
 	code := withToken("submit's tests at "+shortCommit(head), func(environment []string) int {
-		base := withoutVcsStamping(environment)
-		packages, listError := modulePackagesIn(worktree, base, []string{"./..."})
+		base := append(withoutVcsStamping(environment), "PWD="+tree)
+		packages, listError := modulePackagesIn(tree, base, []string{"./..."})
 		if listError != nil {
 			fmt.Fprintf(streams.Errors, "steward: %v\n", listError)
 			return 1
@@ -456,7 +465,7 @@ func submitTests(worktree string, head string) (int, string) {
 		fmt.Fprintf(streams.Errors, "steward: submit tests %d packages, Go's cache replaying what nothing they read "+
 			"moved, and leaves %d to the job\n", len(tested), len(left))
 		streams.Show(streams.Errors)
-		return runAttached(nil, worktree, append(slices.Clone(base), fastTierVariable+"=1"), "go",
+		return runAttached(nil, tree, append(slices.Clone(base), fastTierVariable+"=1"), "go",
 			fastTierArguments(nil, tested))
 	})
 	return code, note

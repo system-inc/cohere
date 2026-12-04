@@ -82,8 +82,14 @@ func newSubmitFixture(test *testing.T) *submitFixture {
 // tests check and gh the fixture's stand-ins.
 func (fixture *submitFixture) submit(environment []string, arguments ...string) preflightOnlyRan {
 	fixture.test.Helper()
+	return fixture.submitFrom(fixture.worktree("a"), environment, arguments...)
+}
+
+// submitFrom runs steward submit as submit does, from worktree.
+func (fixture *submitFixture) submitFrom(worktree string, environment []string, arguments ...string) preflightOnlyRan {
+	fixture.test.Helper()
 	run := exec.Command(fixture.wrapper, append([]string{"submit"}, arguments...)...)
-	run.Dir, run.Env = fixture.worktree("a"), append(append(slices.Clip(fixture.environment),
+	run.Dir, run.Env = worktree, append(append(slices.Clip(fixture.environment),
 		"XDG_CACHE_HOME="+filepath.Join(fixture.home, ".cache"),
 		preflightOnlyDoorScanVariable+"="+writeDoorStandIn(fixture.test, preflightOnlyDoorPasses),
 		submitTestsVariable+"="+fixture.tests, "PATH="+fixture.path), environment...)
@@ -309,12 +315,9 @@ func TestSubmitPushesAndOpensWhenEveryCheckPasses(test *testing.T) {
 				"--no-fix\n--json\nalpha\ncommand/cohere\ninternal/front_door\n"; arguments != want {
 				test.Errorf("cohere on the head was handed %q, want %q", arguments, want)
 			}
-			resolved, resolveError := filepath.EvalSymlinks(worktree)
-			if resolveError != nil {
-				test.Fatal(resolveError)
-			}
-			if tiers := fixture.testsRan(); !slices.Equal(tiers, []string{resolved}) {
-				test.Errorf("the tests check ran in %q, want once in %s", tiers, resolved)
+			if tiers, tree := fixture.testsRan(), fixture.resolvedSubmitTree(); !slices.Equal(tiers,
+				[]string{tree}) {
+				test.Errorf("the tests check ran in %q, want once in submit's tree %s", tiers, tree)
 			}
 		})
 	}
