@@ -5,7 +5,7 @@ import Testing
 
 /*
  cohere-swift's cache directory ignores itself (#6vhp0vd): the call that creates `.cache/cohere` writes its ignore file,
- the same bytes the front door's `cache_directory` writes, and a directory that was there already, as an older cohere
+ the same bytes the driver's `cache_directory` writes, and a directory that was there already, as an older cohere
  made it, is left without one.
  */
 struct CacheDirectoryTests {
@@ -39,11 +39,11 @@ struct CacheDirectoryTests {
     }
 
     /*
-     A run keeps one cache folder, at its run root (#f2dnhaz): the folder the front door handed is where the scratch
+     A run keeps one cache folder, at its run root (#f2dnhaz): the folder the driver handed is where the scratch
      goes, a run handed none keeps the package's own, and a relative one is refused, never read against the working
      directory.
      */
-    @Test func theScratchIsInTheFolderTheFrontDoorHanded() {
+    @Test func theScratchIsInTheFolderTheDriverHanded() {
         let root = URL(fileURLWithPath: "/work/repository/swift_language", isDirectory: true)
         let handed = "/work/repository/.cache/cohere/projects/swift_language"
         #expect(

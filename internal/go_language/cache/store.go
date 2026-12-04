@@ -41,8 +41,8 @@ type Store struct {
 	stamps *ShardStamps
 }
 
-// Open is the store in projectCacheDirectory, the project's cache directory, at `go` there, beside the front door's
-// table: the folder the front door handed the run, or the root's own `.cache/cohere` (cache_directory.Handed), which
+// Open is the store in projectCacheDirectory, the project's cache directory, at `go` there, beside the driver's
+// table: the folder the driver handed the run, or the root's own `.cache/cohere` (cache_directory.Handed), which
 // the caller decides. It marks the shards it changes moved in stamps, the run's, or nil for a store no pack is read
 // through: each opener names them, so no store a run writes through can leave a build's pack serving what it replaced
 // (#b2t9xmf). Nothing is made until the first Put.

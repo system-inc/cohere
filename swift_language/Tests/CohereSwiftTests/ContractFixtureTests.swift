@@ -4,7 +4,7 @@ import Testing
 
 /*
  The contract fixtures in `documentation/contract/fixtures/` are read by this test and by the Go renderer's, so an
- encoder change that would break the front door breaks here first.
+ encoder change that would break the driver breaks here first.
 
  Every record in every fixture is decoded into cohere-swift's own type and encoded back, and the result must
  equal the original as JSON. A field the fixture has and the type lacks, a renamed key, or a wrong value
@@ -45,7 +45,7 @@ struct ContractFixtureTests {
     }
 
     /*
-     The inputs record, which no fixture holds: a fixture's paths are made up, and a front door replaying a run of one
+     The inputs record, which no fixture holds: a fixture's paths are made up, and a driver replaying a run of one
      would stat them. Its shape is pinned here instead, as the Go renderer's tests pin it in theirs.
      */
     @Test func theInputsRecordRoundTrips() throws {

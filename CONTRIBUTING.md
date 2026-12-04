@@ -101,7 +101,7 @@ On Linux the watchdog alone falls behind a loaded box (116 sleeps under a margin
 bounded run's command runs in a systemd user scope of its own, and the kernel holds the group's tasks,
 threads included, refusing forks and threads past the margin, one more, and the command's own threads
 (#pvey02a). So on Linux the margin is counted in tasks, and its default is 4096, provisional until the peak
-of `steward test --bounded ./internal/front_door` is measured on Home; a `--bounded-margin` given is used as
+of `steward test --bounded ./internal/driver` is measured on Home; a `--bounded-margin` given is used as
 given on both platforms. When the run ends it names every task the kernel refused, so a Go process that died
 on "failed to create new OS thread" is explained. A box that can make no user scope, one with no user manager,
 is bounded by the watchdog alone, and the run says so in one line.
@@ -507,7 +507,7 @@ against a release that looked fine everywhere else.
 The release is profile-guided (#r6sqd2c): every target compiles with `-pgo=command/cohere/default.pgo`, and
 darwin/arm64 alone with `GOARM64=v8.4`, which every Apple silicon Mac meets. Together they took about 2% of cohere-go's CPU off the bar row at cohere's root (#b2t9xmf). The profile is committed, so a build from a commit
 reproduces, and it is never made by hand: `internal/release/tools/train_profile.sh`, run on a box from a cohere
-checkout, builds that commit with no profile, runs the front door with `--profile` on Adamic and Loom at the commits
+checkout, builds that commit with no profile, runs the driver with `--profile` on Adamic and Loom at the commits
 it names (two `--no-cache` runs and one cold run each), merges cohere-go's profiles into
 `command/cohere/default.pgo` and prints the digest, and the profile lands in a commit of its own that quotes what it
 printed. Rerun it to regenerate the profile. It never trains on a tree the benchmarks time, since that would write a
@@ -572,7 +572,7 @@ That diffs every set between the tag `v0.2.375` and `HEAD` and prints one headin
 rule turned on or off, each severity and option change, and each other setting that moved. Each release is tagged
 `v<version>`, which is what the next one diffs against.
 
-cohere-swift's contract is not a compatibility surface. The front door and `cohere-swift` ship in
+cohere-swift's contract is not a compatibility surface. The driver and `cohere-swift` ship in
 one package, and the release refuses to stage a pair that speak different contract versions, so a
 contract change needs no version of its own.
 

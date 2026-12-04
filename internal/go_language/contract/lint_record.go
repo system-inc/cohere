@@ -30,7 +30,7 @@ type LintRecord struct {
 	FilesReplayed *int `json:"filesReplayed,omitempty"`
 
 	// WithheldBySuppression, WithheldAsGenerated and WithheldAsCopied are additive within contract 3, which the
-	// front door ignores until it reads them, as it ignores any field the contract does not list. Each counts by
+	// driver ignores until it reads them, as it ignores any field the contract does not list. Each counts by
 	// rule the findings a run found and did not write: those a //cohere:ignore comment withheld, those of a house
 	// rule in a generated file, and those of a house rule in a file that declares itself a copy of upstream source.
 	// Without them a run that hid everything reads like a run that found nothing. All are always written as
@@ -90,7 +90,7 @@ type LintRecord struct {
 	// Absent when Builds is.
 	BuildsPoolSize int `json:"buildsPoolSize,omitempty"`
 	// OffReasons is additive within contract 3, and cohere-go's alone: why the settings turn each rule off, for
-	// every off the go block's reasons explain (#v11k0g2), which the front door prints beside the rule in coverage.
+	// every off the go block's reasons explain (#v11k0g2), which the driver prints beside the rule in coverage.
 	// Always written, `{}` when no off is explained, so a reader tells a child that explains its offs, where a rule
 	// off and not named here has no reason, from one that never does, cohere-swift's.
 	OffReasons map[string]string `json:"offReasons"`
@@ -248,7 +248,7 @@ type BuildRecord struct {
 	// compiles and a rule ran on: the coverage it buys. NotLinted are the files of ours in scope the host's build
 	// leaves out that no build analyzed, absolute and sorted, each under the first build that compiles it, and
 	// NotLintedReason says why, as a build whose load found a type error analyzes no package. Such a file was compiled
-	// and no rule ran on it, so the front door names it as not checked rather than as checked by this build. All three
+	// and no rule ran on it, so the driver names it as not checked rather than as checked by this build. All three
 	// are absent when there is nothing to count.
 	FilesAlone      int      `json:"filesAlone,omitempty"`
 	NotLinted       []string `json:"notLinted,omitempty"`

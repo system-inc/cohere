@@ -107,7 +107,7 @@ func ParseCohere(output string, root string) (ParseResult, error) {
 
 // ruleOfCohereTag takes the message id off the tag closing a cohere finding.
 //
-// cohere prints the tag as `[<rule>/<messageId>]` (internal/front_door/print_diagnostic.go), the rule's
+// cohere prints the tag as `[<rule>/<messageId>]` (internal/driver/print_diagnostic.go), the rule's
 // registered name and then one segment, so the message id is the last segment by position, whatever
 // either of them looks like. Telling the two apart by shape was wrong both ways: a registered name
 // holds slashes of its own (`react-hooks/refs`, `@next/next/no-img-element`), and a message id can

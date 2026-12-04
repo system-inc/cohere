@@ -43,7 +43,7 @@ type standardLibrarySource struct {
 var errorOverlaid = errors.New("the go flags name an overlay (-overlay), whose files no system cache key holds")
 
 // lintCache is the per-package findings cache the lint phase reads and writes, at `go` in the project's cache
-// directory (invocation.projectCacheDirectory), beside the front door's own cache there, with the standard library's
+// directory (invocation.projectCacheDirectory), beside the driver's own cache there, with the standard library's
 // entries in the system cache's store, system, when the run keeps one (#syscache). Under `--no-cache` it reads and
 // writes no store: it is nil, or, when the run keeps a system cache, a Caching with the system cache alone, since the
 // standard library's entries are of cohere and the Go installation and nothing of the project's tree. Under

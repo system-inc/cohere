@@ -105,7 +105,7 @@ func TestTheInputsRecordNamesWhatDescribingTheProjectRead(test *testing.T) {
 		test.Errorf("the lists are not sorted: %q, %q", record.Files, record.Absent)
 	}
 	// The index is named again with what the census read it for, the walk of the root below its repository, so the
-	// front door keys it on that rather than on its bytes (#m1daxxk).
+	// driver keys it on that rather than on its bytes (#m1daxxk).
 	wantTracked := []contract.TrackedIgnoredScope{
 		{Index: filepath.Join(repository, ".git", "index"), Root: repository, Scope: "project"},
 	}

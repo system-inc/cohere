@@ -174,7 +174,7 @@ run, so a small count is never read as the project's whole one (#zhgt22a).
   only such names is refused, and so is a path or `--stdin-filepath` of a kind not named. A plain run is unchanged,
   its replay key included; a narrowed run never replays as a whole one, since only its projects' runs replay, each
   that project's plain run, and the kinds a format walk leaves out are in its key.
-- `--profile <file>` profiles a Go run's child too (#r33n96f): the front door writes its own CPU profile to the
+- `--profile <file>` profiles a Go run's child too (#r33n96f): the driver writes its own CPU profile to the
   file, as before, and cohere-go, which does the run's work, writes its own beside it, `go` before the
   extension (`run.pprof` gives `run.go.pprof`). cohere-go takes `--profile` itself, so release's training script
   profiles it run directly. cohere-swift takes none, and a profiled Swift run says no Swift profile was
@@ -293,7 +293,7 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   `gaps.unguardedWorkspaceSums`.
 - cohere's cache directory ignores itself. The run that creates `.cache/cohere` writes a `.gitignore` in it holding
   `*`, so a run in a repository whose rules say nothing of `.cache/` leaves `git status` as it found it, where a cold
-  run left `.cache/` untracked. The front door, cohere-go's store and cohere-swift's scratch each write it,
+  run left `.cache/` untracked. The driver, cohere-go's store and cohere-swift's scratch each write it,
   whichever creates the directory first, and never over a file that is there. A `.cache/cohere` an older cohere made
   is left as it was, and `--verbose` still says when the project's own `.gitignore` doesn't ignore it.
 - Every library a run declares, a submodule or a nested repository, gets its own cohere cache at the run's start,

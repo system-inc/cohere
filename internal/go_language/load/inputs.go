@@ -11,7 +11,7 @@ import (
 )
 
 // Inputs are the paths a load read to decide what it returned, which cohere-go writes as its inputs record so the
-// front door can replay a verdict without starting cohere-go when none of them has moved. The front door cannot see
+// driver can replay a verdict without starting cohere-go when none of them has moved. The driver cannot see
 // these reads: `go list` runs in a subprocess, and the load parses in this one.
 //
 // The standing rule: whatever the load reads to decide a verdict, and whatever a later cache of cohere-go's reads,
@@ -29,7 +29,7 @@ type Inputs struct {
 	// directory among them. A directory outside them, of the standard library or the module cache, is the
 	// toolchain's or a pinned version's, which `VERSION`, go.mod and go.sum stand for. None is above a module root, nor
 	// in the build cache, nor a directory whose name starts with `.` or below one, such as the root's `.cache`: the
-	// run, or the front door around it, writes there, and a listing that moves on every run would never replay.
+	// run, or the driver around it, writes there, and a listing that moves on every run would never replay.
 	Directories []string
 
 	// Absent are paths whose absence the load depends on: a go.work above a module root while none is in use, and a
@@ -54,10 +54,10 @@ type reportedEnvironment struct {
 // root's go.sum and vendor/modules.txt; the go.work in use and its go.work.sum, or, with none in use, a go.work above
 // each module root as absent; PATH's go executable, and the go, `VERSION` and go.env of the toolchain that ran; the go
 // env file; a go.mod or overlay `GOFLAGS` names; and the directories Inputs.Directories says. A path that could not be
-// read about is still named, so the front door, which cannot read it either, counts it as moved.
+// read about is still named, so the driver, which cannot read it either, counts it as moved.
 //
 // A file in the build cache is never named: go writes it during the run (a translated cgo file), so its time is
-// always past the front door's clock, and its bytes follow from the source files and settings named already. Each
+// always past the driver's clock, and its bytes follow from the source files and settings named already. Each
 // root's directories are walks' walk of it when walks is set, the run's, read once (ModuleRootWalks).
 func collectInputs(
 	workspace string,
@@ -148,7 +148,7 @@ func collectInputs(
 // listable reports whether a directory's listing may be an input: a walked root or inside one, above no module root,
 // which a replacement by a parent directory would be, and outside the build cache, which `GOCACHE` can put inside a
 // module and go writes during the run. The walk never enters a directory whose name starts with `.`, so the root's
-// `.cache`, where the front door and cohere-go write, is never one.
+// `.cache`, where the driver and cohere-go write, is never one.
 func listable(directory string, moduleRoots map[string]bool, walked []string, buildCache string) bool {
 	for root := range moduleRoots {
 		if inside(directory, root) {

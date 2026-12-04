@@ -1,6 +1,6 @@
 package contract
 
-// SummaryRecord closes a checking stream. The front door compares each of its fields against what the
+// SummaryRecord closes a checking stream. The driver compares each of its fields against what the
 // records before it showed.
 type SummaryRecord struct {
 	// Findings is the number of finding records written.
@@ -13,18 +13,18 @@ type SummaryRecord struct {
 	// UnguardedWorkspaceSums is additive within contract 3 (#34r3v1y), cohere-go's alone: each go.work.sum a go
 	// list of the run ran beside with no side copy of its go.work, since none could answer exactly as the tree's, so go
 	// may have rewritten it, sorted, and left out when there is none. A gap, never a failure: every file was checked,
-	// and `complete` does not move. The front door names each.
+	// and `complete` does not move. The driver names each.
 	UnguardedWorkspaceSums []string `json:"unguardedWorkspaceSums,omitempty"`
 
 	// GoVersionsDiffer is additive within contract 3 (#10jd42n), cohere-go's alone: the go command's version and the
 	// one cohere-go was built with, when a load of the run listed its packages through go list because the two
 	// differ, and left out otherwise. Neither a gap nor a failure: go list's listing is the exact one, so every
-	// finding stands, and only the time moves. The front door says it in the footer.
+	// finding stands, and only the time moves. The driver says it in the footer.
 	GoVersionsDiffer *GoVersionsDiffer `json:"goVersionsDiffer,omitempty"`
 
 	// PlacedPackages is additive within contract 3 (#hkd0np1), cohere-go's alone: each placed package the run checked,
 	// as `<module>/<package>` from the settings file's directory, sorted, and left out when there is none. It is
-	// information alone: the inputs record names what each package's load read in its module, so the front door
+	// information alone: the inputs record names what each package's load read in its module, so the driver
 	// records and replays such a run as any other.
 	PlacedPackages []string `json:"placedPackages,omitempty"`
 }

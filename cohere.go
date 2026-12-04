@@ -1,7 +1,7 @@
 // Package cohere runs cohere in the caller's process: a program whose own binary is not cohere, Adamic's toolchain
 // as `adamic cohere`, imports it and calls Run where a shell would have started the cohere binary.
 //
-// The run itself lives in internal/front_door, which command/cohere's main also calls: RunRequest is the one run path,
+// The run itself lives in internal/driver, which command/cohere's main also calls: RunRequest is the one run path,
 // and Run is that path handed what the caller names instead of what the process holds. Run leaves the host process as
 // it found it, with these exceptions, each said where it is:
 //
@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/system-inc/cohere/internal/front_door"
+	"github.com/system-inc/cohere/internal/driver"
 	"github.com/system-inc/cohere/internal/program_path"
 	"github.com/system-inc/cohere/internal/release/packaging"
 )
@@ -66,7 +66,7 @@ type Invocation struct {
 // says the collector is the host's own, and a child the run starts through Self (which is that process again) gets
 // the policy only if it calls this too.
 func ApplyMemoryPolicy() {
-	front_door.ApplyMemoryPolicy()
+	driver.ApplyMemoryPolicy()
 }
 
 // Run runs cohere once and returns its exit code. Two Runs at once share nothing.
@@ -103,8 +103,8 @@ func Run(invocation Invocation) int {
 	// The hidden mode a cohere starts as its Go engine, matched before a run, as main matches it: the host's binary
 	// hands it here when Self names it as a child. It writes to the caller's files unbuffered, so nothing is
 	// left for streams.Finish, whose buffers and last resort are the process's own, to flush.
-	if len(invocation.Arguments) > 0 && invocation.Arguments[0] == front_door.GoLanguageVerb {
-		return front_door.RunGoLanguageVerb(invocation.Arguments[1:], input, output, errorsFile)
+	if len(invocation.Arguments) > 0 && invocation.Arguments[0] == driver.GoLanguageVerb {
+		return driver.RunGoLanguageVerb(invocation.Arguments[1:], input, output, errorsFile)
 	}
 	environment := invocation.Environment
 	if environment == nil {
@@ -114,7 +114,7 @@ func Run(invocation Invocation) int {
 	// run a number that means nothing here, and a run that took it would ignore the interrupt for the whole process
 	// once it answered (sendVerdict). So the run is handed an environment without it, and holds no verdict.
 	environment = slices.DeleteFunc(slices.Clone(environment), func(variable string) bool {
-		return strings.HasPrefix(variable, front_door.VerdictVariable+"=")
+		return strings.HasPrefix(variable, driver.VerdictVariable+"=")
 	})
 	if environment == nil {
 		// A lookup over a nil environment is a lookup over the process's, which this one is not.
@@ -151,7 +151,7 @@ func Run(invocation Invocation) int {
 		// alone could replay what another binary's code computed.
 		running = ""
 	}
-	return front_door.RunRequest(front_door.Request{
+	return driver.RunRequest(driver.Request{
 		Arguments:              arguments,
 		Environment:            environment,
 		WorkingDirectory:       workingDirectory,

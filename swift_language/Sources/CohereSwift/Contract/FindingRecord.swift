@@ -6,7 +6,7 @@
  use, so no position is converted anywhere between the parser and the reader's editor.
  */
 public struct FindingRecord: Codable, Equatable, Sendable {
-    /* Where a finding came from. The front door prints compiler findings in the compiler's shape and rule findings in the rule shape. */
+    /* Where a finding came from. The driver prints compiler findings in the compiler's shape and rule findings in the rule shape. */
     public enum Source: String, Codable, Sendable {
         case compiler
         case rule

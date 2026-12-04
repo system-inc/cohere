@@ -132,7 +132,7 @@ struct PipelineControlTests {
     }
 
     /*
-     The front door reads a skip whose detail is exactly `not requested` (for unused, that phrase, the dash and how to
+     The driver reads a skip whose detail is exactly `not requested` (for unused, that phrase, the dash and how to
      ask) as no gap, and any other skip as one (f9ec90c, Contract.md). The words are written out here rather than read
      from cohere-swift's constants, so rewording them fails this test before it breaks every narrowed run.
      */
@@ -257,7 +257,7 @@ struct PipelineControlTests {
 
     /*
      The fix record names every file it wrote, once each, with the fixes by rule and whether the formatter changed it, so
-     the front door can list what a run cohered and the count equals the list. A fix, a reformat, and a run that writes
+     the driver can list what a run cohered and the count equals the list. A fix, a reformat, and a run that writes
      nothing.
      */
     @Test func theFixRecordNamesEachRewrittenFile() async throws {

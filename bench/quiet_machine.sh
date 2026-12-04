@@ -81,7 +81,7 @@
 # its median is the better case. The idle mode measures the other one.
 #
 # A run may check one project kind's project alone, with --project-kind: every run, primes and first runs too, is
-# `cohere --directory <its copy>` with `COHERE_PROJECT_KIND` set to that kind, the way the front door runs
+# `cohere --directory <its copy>` with `COHERE_PROJECT_KIND` set to that kind, the way the driver runs
 # a project it discovered, so its --json summary is that project's alone. On cohere's own root a whole-root
 # cold run times the Go project beside a Swift run of about 25 seconds on the same cores, and #pff7xhr's bar
 # is cohere-go's own cold seconds (#09g6mad). GoModule is the only kind it takes until another is needed. The

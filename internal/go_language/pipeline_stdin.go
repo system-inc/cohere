@@ -27,7 +27,7 @@ import (
 //   - the renames the naming rules ask, never made, since a rename spans files: each one in this file is named on
 //     stderr (nameRenamesLeft).
 //
-// The outcomes are TypeScript's stdin's (internal/front_door/stdin.go), for the save hook to act on:
+// The outcomes are TypeScript's stdin's (internal/driver/stdin.go), for the save hook to act on:
 //
 //   - The file's text on output, exit 0, whether or not anything changed.
 //   - The buffer unchanged on output, exit 0, for a file the run declines: one the census leaves out, git's ignore

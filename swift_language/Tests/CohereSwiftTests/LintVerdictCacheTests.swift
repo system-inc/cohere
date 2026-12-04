@@ -748,7 +748,7 @@ struct LintVerdictCacheTests {
 
     /*
      25. A file the compiler checked again is counted checked, never replayed, though lint replayed its verdict: the
-     front door's footer reads the count as the files the cache answered for. The build-input snapshots are forgotten,
+     driver's footer reads the count as the files the cache answered for. The build-input snapshots are forgotten,
      as a run whose key moved finds none of its own, so the check runs whole while the verdict store stands. Measured
      Dec 2 on ahraos-macos: 12.4s of checking every file read "616 cached" (#se9msvb). Red under: lint's record
      counting every file the store answered for.

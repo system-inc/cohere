@@ -1,6 +1,6 @@
 package contract
 
-// FixRecord is the fix and format phase's summary, which the front door prints as an edit.Summary.
+// FixRecord is the fix and format phase's summary, which the driver prints as an edit.Summary.
 type FixRecord struct {
 	FilesConsidered     int            `json:"filesConsidered"`
 	FilesRewritten      int            `json:"filesRewritten"`
@@ -12,7 +12,7 @@ type FixRecord struct {
 	NotFormattedReasons map[string]int `json:"notFormattedReasons"`
 	FormatScope         string         `json:"formatScope"`
 	// ChangedFiles is every file the phase wrote, once each; its length is FilesRewritten. It is always
-	// written, empty when nothing was, because the front door reads an absent or null list as "not
+	// written, empty when nothing was, because the driver reads an absent or null list as "not
 	// listed" rather than "no files changed" (see MarshalJSON).
 	ChangedFiles []ChangedFile `json:"changedFiles"`
 	// NotWritten is every file the phase would have written and did not, since it is reached through a link to a
@@ -23,7 +23,7 @@ type FixRecord struct {
 
 func (FixRecord) kind() Kind { return KindFix }
 
-// MarshalJSON writes an empty ChangedFiles or NotWritten as `[]`, never `null`. The front door decodes each list
+// MarshalJSON writes an empty ChangedFiles or NotWritten as `[]`, never `null`. The driver decodes each list
 // into a pointer and reads null as "not listed", which would make a run that wrote nothing look like a run that
 // did not say.
 func (record FixRecord) MarshalJSON() ([]byte, error) {

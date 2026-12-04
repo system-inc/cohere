@@ -44,8 +44,8 @@ func writeVersion(standardOutput io.Writer, standardError io.Writer) int {
 }
 
 // writeRules is `--rules` and `--rules-enabled`: provenance, then one record per rule sorted by name, each at
-// the severity the settings give it. `--rules-enabled` leaves out the rules the settings turn off. The front
-// door sorts and prints them; the stream has no summary, by the contract's listing modes.
+// the severity the settings give it. `--rules-enabled` leaves out the rules the settings turn off. The driver
+// sorts and prints them; the stream has no summary, by the contract's listing modes.
 func writeRules(request invocation, registered []rule.Rule, standardOutput io.Writer, standardError io.Writer) int {
 	ruleSettings, settingsError := loadSettings(request, registered)
 	if settingsError != nil {
@@ -77,7 +77,7 @@ func loadSettings(request invocation, registered []rule.Rule) (settings.Settings
 		project.ModulePaths(request.root))
 }
 
-// broken says the stream could not be written, and returns the exit the front door reads as a crash.
+// broken says the stream could not be written, and returns the exit the driver reads as a crash.
 func broken(standardError io.Writer, writeError error) int {
 	// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 	_, _ = fmt.Fprintf(standardError, "cohere-go: the record stream could not be written, so it stops here: %v\n",

@@ -15,7 +15,7 @@ import (
 	"github.com/system-inc/cohere/internal/duplicate_functions"
 )
 
-// The contract is read from the files documentation/contract/Contract.md is made of, the ones the front door's and the
+// The contract is read from the files documentation/contract/Contract.md is made of, the ones the driver's and the
 // Swift encoder's tests read, so this side cannot drift from them either.
 var (
 	contractDocument = filepath.Join("..", "..", "..", "documentation", "contract", "Contract.md")
@@ -36,7 +36,7 @@ var fieldsNotWritten = map[Kind][]string{
 }
 
 // additiveFields are fields cohere-go writes beyond the contract, by kind: additive within contract 3, so the
-// front door ignores them until it reads them. Each must be written, and none is compared with the contract.
+// driver ignores them until it reads them. Each must be written, and none is compared with the contract.
 var additiveFields = map[Kind][]string{
 	KindFix: {"notWritten"},
 	KindLint: {
@@ -425,9 +425,9 @@ func populatedRecords() []Record {
 
 // TestEveryRecordWritesTheContractsFields writes one fully populated record of each kind through the
 // Writer, decodes each line with encoding/json into a map, and compares its field names, at every
-// depth, against the fields the contract shows for that kind. The front door's own decoding lives in
+// depth, against the fields the contract shows for that kind. The driver's own decoding lives in
 // package main, which no test outside it can import, so the contract's examples and fixtures, which the
-// front door's tests read too, are the reference.
+// driver's tests read too, are the reference.
 func TestEveryRecordWritesTheContractsFields(test *testing.T) {
 	test.Parallel()
 	shapes, fieldIndex := contractShapes(test)
@@ -495,7 +495,7 @@ func TestEveryRecordWritesTheContractsFields(test *testing.T) {
 }
 
 // TestFixtureRecordsReencodeToTheSameJson decodes every fixture line into its record type and writes it
-// back through one Writer per fixture, so every name and value matches the stream the front door's tests
+// back through one Writer per fixture, so every name and value matches the stream the driver's tests
 // pin, and each fixture's order passes the Writer's refusals. The comparison is of decoded values, not
 // bytes: the fixtures captured from real Swift runs have their keys sorted by Swift's encoder, and key
 // order is not part of JSON. Provenance is exempt, since it leaves out the Swift library versions on
@@ -679,7 +679,7 @@ func TestInputsRecordWritesEmptyListsAsLists(test *testing.T) {
 	}
 }
 
-// TestInputsRecordRoundTrips decodes a written inputs record and writes it again, so the front door, which decodes
+// TestInputsRecordRoundTrips decodes a written inputs record and writes it again, so the driver, which decodes
 // the line into its own type, reads back every path cohere-go declared, in order.
 func TestInputsRecordRoundTrips(test *testing.T) {
 	test.Parallel()

@@ -11,9 +11,9 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/contract"
 )
 
-// switchNames are the switches the front door forwards, each `--name` or `--name=true|false`.
+// switchNames are the switches the driver forwards, each `--name` or `--name=true|false`.
 //
-// `no-cache` turns off the per-package findings cache's project store (see lintCache), as the front door's run cache
+// `no-cache` turns off the per-package findings cache's project store (see lintCache), as the driver's run cache
 // is off for the same run, so a run under it computes every package from source but what the system cache holds.
 //
 // `no-system-cache` turns off the system cache (#syscache), the standard library's tables in the user's cache
@@ -23,12 +23,12 @@ import (
 // `host-build-only` checks the host's build alone (#qqyq61s). Without it the run checks, beside the host's build, every
 // other build the census needs (otherBuilds), and the project record names each file only such a build compiles as
 // checked by it (#72n9mq0); with it each such file keeps its constraint's reason, a gap. cohere-go reads it through
-// checksEveryBuild. The front door forwards it to cohere-go alone, and off changes nothing.
+// checksEveryBuild. The driver forwards it to cohere-go alone, and off changes nothing.
 //
 // `build-dependence` has cohere-go compute, for every extra build the run checks, which of the host's package-level
 // declarations the build can change (#qkq4gx5), and write the counts on the build's record, observed only: it changes
 // no finding. Under `host-build-only` it does nothing. cohere-go reads it alone for now, and the census runs the
-// cohere-go directly, so the front door does not forward it.
+// cohere-go directly, so the driver does not forward it.
 //
 // `timing` measures what the run's CPU goes to and writes it as the timing record (pipeline.timing, #3apgjer).
 //
@@ -54,7 +54,7 @@ var notImplementedFlags = []string{"unused", "unused-all", "unused-deep", "expla
 // `stdin-filepath` is the editor's save (#qtna8m4): the path of one file whose bytes are the buffer on standard input,
 // for which the run prints on standard output what `--fix` would write, and writes nothing (pipeline.runStdin).
 //
-// `profile` is the file the process writes its CPU profile to (Main), which the front door names beside its own when
+// `profile` is the file the process writes its CPU profile to (Main), which the driver names beside its own when
 // its run is profiled, and release's training script names when it runs cohere-go directly (#r33n96f). It changes
 // nothing of the run.
 var valuedFlags = []string{"contract", "root", "lint-config", "stdin-filepath", "profile"}
@@ -86,7 +86,7 @@ const (
 // parseInvocation reads the command line, and refuses one cohere-go cannot honor in full.
 //
 // A contract mismatch is the refusal named whenever there is one, even beside a flag cohere-go does not
-// know: a front door speaking another version may well send flags this one has never heard of, and the
+// know: a driver speaking another version may well send flags this one has never heard of, and the
 // version is the reason.
 func parseInvocation(arguments []string) (invocation, error) {
 	request := invocation{switches: map[string]bool{}}
@@ -178,7 +178,7 @@ func parseInvocation(arguments []string) (invocation, error) {
 // checkContract refuses a command line that does not speak cohere-go's contract version.
 func checkContract(value string, given bool) error {
 	if !given {
-		return fmt.Errorf("no --contract was given, so cohere-go cannot tell whether it speaks the front door's "+
+		return fmt.Errorf("no --contract was given, so cohere-go cannot tell whether it speaks the driver's "+
 			"version (it speaks contract %d)", contract.Version)
 	}
 	spoken, parseError := strconv.Atoi(value)
@@ -187,7 +187,7 @@ func checkContract(value string, given bool) error {
 			contract.Version)
 	}
 	if spoken != contract.Version {
-		return fmt.Errorf("the front door speaks contract %d and cohere-go speaks contract %d", spoken,
+		return fmt.Errorf("the driver speaks contract %d and cohere-go speaks contract %d", spoken,
 			contract.Version)
 	}
 	return nil

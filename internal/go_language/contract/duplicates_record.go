@@ -6,7 +6,7 @@ import (
 
 // DuplicatesRecord is the duplicates report (#jfvhbj7): one record, after the unused phase's and before inputs, under
 // `--duplicates` alone. It is cohere-go's, additive within contract 3, and never a finding: the summary does not
-// count it and it never moves the exit code. Its fields are duplicate_functions.Report's, which the front door decodes
+// count it and it never moves the exit code. Its fields are duplicate_functions.Report's, which the driver decodes
 // and prints as it prints a TypeScript run's.
 type DuplicatesRecord struct {
 	duplicate_functions.Report

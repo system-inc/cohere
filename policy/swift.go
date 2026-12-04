@@ -7,7 +7,7 @@ import (
 )
 
 // cohere-swift compiles policy in rather than reading it at run time: a released cohere-swift has no
-// checkout beside it, and a file the front door hands it is one more thing that can go missing between
+// checkout beside it, and a file the driver hands it is one more thing that can go missing between
 // the two. So each policy file Swift reads becomes a generated Swift source holding the file's bytes
 // verbatim, which cohere-swift parses exactly as it would have parsed the file.
 //

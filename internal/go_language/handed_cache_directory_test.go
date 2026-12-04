@@ -14,10 +14,10 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rules"
 )
 
-// TestARunKeepsItsStoreInTheFolderTheFrontDoorHanded: a run the front door handed a folder keeps its store there, in
+// TestARunKeepsItsStoreInTheFolderTheDriverHanded: a run the driver handed a folder keeps its store there, in
 // the run root's folder (#f2dnhaz), and makes no `.cache` in its own root; a run handed none keeps it in its root's
 // own.
-func TestARunKeepsItsStoreInTheFolderTheFrontDoorHanded(test *testing.T) {
+func TestARunKeepsItsStoreInTheFolderTheDriverHanded(test *testing.T) {
 	test.Parallel()
 	root := copyFixture(test, filepath.Join("testdata", "clean"))
 	handed := cache_directory.For(test.TempDir(), "module")
@@ -37,13 +37,13 @@ func TestARunKeepsItsStoreInTheFolderTheFrontDoorHanded(test *testing.T) {
 	}
 }
 
-// TestARunReadsTheFolderTheFrontDoorHandedFromItsEnvironment: the front door hands the folder in
+// TestARunReadsTheFolderTheDriverHandedFromItsEnvironment: the driver hands the folder in
 // cache_directory.Variable, and the run reads it there (runOverlapping), so a module below the run root keeps its
 // store in the root's folder rather than splitting its cache under its own `.cache` again (#f2dnhaz). The test above
 // sets the folder on the request, which a run that never read the variable would pass.
 //
 // Not parallel: it sets the variable the run reads with test.Setenv, which a parallel test refuses.
-func TestARunReadsTheFolderTheFrontDoorHandedFromItsEnvironment(test *testing.T) {
+func TestARunReadsTheFolderTheDriverHandedFromItsEnvironment(test *testing.T) {
 	root := copyFixture(test, filepath.Join("testdata", "clean"))
 	handed := cache_directory.For(test.TempDir(), "module")
 	test.Setenv(cache_directory.Variable, handed)
@@ -62,7 +62,7 @@ func TestARunReadsTheFolderTheFrontDoorHandedFromItsEnvironment(test *testing.T)
 	}
 }
 
-// TestARelativeHandedFolderRefusesTheRun: the front door hands an absolute folder, so a relative one is its bug, and
+// TestARelativeHandedFolderRefusesTheRun: the driver hands an absolute folder, so a relative one is its bug, and
 // the run refuses before its first record rather than keep a store under whatever directory it was started in.
 //
 // Not parallel: it sets the variable the run reads with test.Setenv, which a parallel test refuses.

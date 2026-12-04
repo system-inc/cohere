@@ -22,7 +22,7 @@ type invocation struct {
 	// lintConfiguration is the settings file `--lint-config` named, absolute, or empty for the one beside the root.
 	lintConfiguration string
 
-	// handedCacheDirectory is the folder the front door handed the run in cache_directory.Variable, read and checked as
+	// handedCacheDirectory is the folder the driver handed the run in cache_directory.Variable, read and checked as
 	// the run starts (runOverlapping), never from the command line, and empty for a run handed none, a test's among
 	// them. See projectCacheDirectory.
 	handedCacheDirectory string
@@ -88,8 +88,8 @@ var timelineRefusals = map[mode]string{
 	modeStdin:        "is the editor's save, which prints one file's text",
 }
 
-// projectCacheDirectory is the project's cache directory, where its store lives (cache.Open): the folder the front
-// door handed the run, in the run root's (#f2dnhaz), and for a run handed none the root's own, since such a run is its
+// projectCacheDirectory is the project's cache directory, where its store lives (cache.Open): the folder the driver
+// handed the run, in the run root's (#f2dnhaz), and for a run handed none the root's own, since such a run is its
 // own run root.
 func (request invocation) projectCacheDirectory() string {
 	if request.handedCacheDirectory != "" {
@@ -111,7 +111,7 @@ func (request invocation) check() error {
 	}
 	for _, path := range request.paths {
 		if !filepath.IsAbs(path) {
-			return fmt.Errorf("%s is not an absolute path, and the front door sends every path absolute", path)
+			return fmt.Errorf("%s is not an absolute path, and the driver sends every path absolute", path)
 		}
 	}
 	if stdinError := request.checkStdin(); stdinError != nil {
@@ -166,8 +166,8 @@ func (request *invocation) resolveRoot() {
 
 // checkStdin refuses a save's command line that asks more than a save answers: what `--fix` writes for the one file,
 // so `--fix` and no other phase and no paths beside it. The file is checked as the host builds it, since only the lint
-// phase checks another build and a save asks for none, so `--host-build-only` says what a save already does. The front
-// door refuses the same before it starts cohere-go (errorStdinNeedsFix); this is for a caller that does not.
+// phase checks another build and a save asks for none, so `--host-build-only` says what a save already does. The driver
+// refuses the same before it starts cohere-go (errorStdinNeedsFix); this is for a caller that does not.
 func (request invocation) checkStdin() error {
 	if request.stdinPath == "" {
 		return nil
@@ -198,7 +198,7 @@ func (request invocation) checksEveryBuild() bool {
 	return !request.switches["host-build-only"]
 }
 
-// mode is the question the command line asks, by the precedence the front door gives the same switches.
+// mode is the question the command line asks, by the precedence the driver gives the same switches.
 func (request invocation) mode() mode {
 	switch {
 	case request.switches["rules"]:
@@ -237,7 +237,7 @@ func (request invocation) judgesDependence() bool {
 	return request.switches["build-dependence"] && request.checksEveryBuild()
 }
 
-// requests reports whether the command line asks for a phase, read as the front door reads it: no phase switch
+// requests reports whether the command line asks for a phase, read as the driver reads it: no phase switch
 // asks for fix, types and lint; `--fix`, `--types` or `--lint` asks for only the ones named; `--format-only`
 // asks for fix alone. Nothing asks for unused, which is refused until it is implemented.
 func (request invocation) requests(phase contract.PhaseName) bool {

@@ -58,7 +58,7 @@ for run in "$@"; do
         > "$gate/$platform.log" 2>&1 || status=$?
     cat "$gate/$platform.log"
 
-    # Findings exit 1, and that is a run that checked, unless the front door says the run did not
+    # Findings exit 1, and that is a run that checked, unless the driver says the run did not
     # check or cannot be trusted. Anything above 1 did not check either.
     if [ "$status" -gt 1 ] || grep -Eq "nothing was checked|is broken, so nothing it reported" "$gate/$platform.log"; then
         echo "$platform $flag: the Swift run did not check the sample (exit $status)"

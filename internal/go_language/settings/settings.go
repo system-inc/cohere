@@ -112,7 +112,7 @@ type Settings struct {
 // settingsFileName is the file cohere-go reads beside go.work or go.mod when no path is named.
 const settingsFileName = "Cohere.jsonc"
 
-// Path is the settings file Load reads for cohere-go rooted at root: explicitPath when the front door named one
+// Path is the settings file Load reads for cohere-go rooted at root: explicitPath when the driver named one
 // with `--lint-config`, or else the Cohere.jsonc beside go.work or go.mod, there or not. cohere-go's
 // inputs record names it, so a replay sees the file appear, change or go.
 func Path(root string, explicitPath string) string {

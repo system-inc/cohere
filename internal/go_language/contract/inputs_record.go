@@ -1,8 +1,8 @@
 package contract
 
 // InputsRecord is additive within contract 3, and cohere-go's alone: it declares every path whose bytes,
-// listing or absence the run's verdict was decided from, so the front door can replay the verdict without starting
-// cohere-go when nothing it names has moved. The front door records what it can observe itself (the environment,
+// listing or absence the run's verdict was decided from, so the driver can replay the verdict without starting
+// cohere-go when nothing it names has moved. The driver records what it can observe itself (the environment,
 // the settings, the binary); what `go list` and the load read happens in subprocesses and in this process, where it
 // cannot look, so cohere-go names it here.
 //
@@ -19,7 +19,7 @@ type InputsRecord struct {
 	// Absent are the paths whose absence the run depends on: a file that, once there, would change the load.
 	Absent []string `json:"absent"`
 	// TrackedIgnored names each git index among Files that the run read only for what it decides of a walk: which
-	// paths its ignore rules exclude are tracked, and which are gitlinks. The front door keys such an index on
+	// paths its ignore rules exclude are tracked, and which are gitlinks. The driver keys such an index on
 	// gitignore.TrackedIgnoredDigest over the walk rather than on its bytes, which git rewrites on a `git status`
 	// (#m1daxxk). An index not named here is keyed on its bytes.
 	TrackedIgnored []TrackedIgnoredScope `json:"trackedIgnored"`
