@@ -25,8 +25,9 @@
 # first job asks `steward binaries-changed` whether any binary's inputs moved since the last `v0.2.*` tag, and
 # with none moved the run ends in seconds, publishing nothing. Releases on merge run while the repository variable
 # `RELEASE_ON_MERGE` is `true`, Kirk's switch, which is on; with it off a push to main publishes nothing. Otherwise it
-# releases 0.2.N, where N is the highest pull request number on main's first-parent history. N only goes up, so a
-# push whose N is no higher than the last tag's publishes nothing and says so. The suite isn't run again: main's
+# releases 0.2.N, where N is the highest pull request number on main's first-parent history when that is above the
+# last release, and the next number above the last release when the queue merged it out of order (#bk1rvy9), so every
+# merge that changes a binary publishes. The suite isn't run again: main's
 # ruleset admits a commit only through the merge queue and System Loom's integrate check, with no bypass, so every
 # commit a push to main brings was judged before it got there. Main is the only road (#cxm3z2q): a pushed tag starts
 # nothing, and there is no button. A change to this file is proven by the first release after it lands.
@@ -195,7 +196,7 @@ jobs:
               if: steps.kept.outputs.fresh == 'false'
               run: bash .github/scripts/go-cache-prune.sh prune
 
-    # What this run is: the version, whether it goes on at all, and the Go it builds with. A push to main releases
+    # What this run is: the version and the Go it builds with. A push to main releases
     # 0.2.N. The Go is the one the version's CHANGELOG.md section names, refused unless it is the newest patch of its
     # minor (#v68jygt), so the notes and the binary cannot disagree. Every job below reads these from here, so there is
     # one answer for the whole run.
@@ -208,7 +209,6 @@ jobs:
             contents: read
         outputs:
             version: ${{ steps.plan.outputs.version }}
-            proceed: ${{ steps.plan.outputs.proceed }}
             go-version: ${{ steps.go.outputs.version }}
         steps:
             # The whole first-parent history and the tags, which N and the last release are read from.
@@ -216,38 +216,20 @@ jobs:
               with:
                   fetch-depth: 0
 
+            # N is the highest merged pull request's number when that is above the last release, and otherwise the
+            # next number above the last release, so every merge whose binaries changed publishes (#bk1rvy9).
+            # release-version.sh says which rule picked it, after its own cases pass.
             - id: plan
-              env:
-                  GH_TOKEN: ${{ github.token }}
               run: |
-                  proceed=true
-                  # N is the highest pull request number merged into main, read from the queue's merge commits on
-                  # the first-parent line, so a commit a pull request brought along never counts.
-                  number=$(git log --first-parent --format=%s HEAD |
-                      sed -n 's/^Merge pull request #\([0-9][0-9]*\) .*/\1/p' | sort -n | tail -n 1)
-                  if [ -z "$number" ]; then
-                      echo "main's first-parent history holds no merged pull request, so there is no N to release"
-                      exit 1
-                  fi
-                  version=0.2.$number
-                  last=$(git tag --list 'v0.2.*' | sed -n 's/^v0\.2\.\([0-9][0-9]*\)$/\1/p' | sort -n | tail -n 1)
-                  if [ -n "$last" ] && [ "$number" -le "$last" ]; then
-                      # The queue merges out of number order, so a push can bring no higher N than the last release.
-                      # Its changes ship with the next release whose N is higher, which the gate compares with the
-                      # same tag.
-                      echo "cohere $version is no higher than the last release, v0.2.$last, so this run publishes nothing"
-                      proceed=false
-                  fi
-                  {
-                      echo "version=$version"
-                      echo "proceed=$proceed"
-                  } >> "$GITHUB_OUTPUT"
-                  echo "cohere $version, proceeding: $proceed"
+                  bash .github/scripts/release-version.sh check
+                  picked=$(bash .github/scripts/release-version.sh)
+                  version=0.2.${picked%%$'\t'*}
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+                  echo "cohere $version: ${picked#*$'\t'}"
 
             # A released cohere lists Go packages in process only for a user whose go is the exact patch it
             # was built with (#10jd42n), so the build is never left to whichever patch a runner has cached.
             - id: go
-              if: steps.plan.outputs.proceed == 'true'
               run: |
                   go=$(.github/scripts/release-go-version.sh "${{ steps.plan.outputs.version }}")
                   echo "version=$go" >> "$GITHUB_OUTPUT"
@@ -259,7 +241,6 @@ jobs:
     # the tree cohere-swift was built in, or a signed Mac binary, run here, beside the build they check.
     build-mac:
         needs: plan
-        if: needs.plan.outputs.proceed == 'true'
         strategy:
             fail-fast: true
             matrix:
@@ -597,7 +578,6 @@ jobs:
     # no cohere-swift and no signature, and Go cross-compiles each target the same from any host.
     build-other:
         needs: plan
-        if: needs.plan.outputs.proceed == 'true'
         strategy:
             fail-fast: true
             matrix:
@@ -1149,7 +1129,6 @@ jobs:
     # much of it uses /bin/sh, symlinks and `/`-absolute fixtures. Publish waits on them.
     windows-tests:
         needs: plan
-        if: needs.plan.outputs.proceed == 'true'
         runs-on: windows-latest
         timeout-minutes: 30
         defaults:

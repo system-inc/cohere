@@ -540,8 +540,9 @@ builds nothing for the standard library and has nothing of it to verify.
 ### Versioning and the changelog
 
 Below 1.0.0, a version is Kirk's numbering, not semver's (#4dhh2hn, 2026-11-30): 0.2.N, where N is the highest
-pull request number on main's first-parent history when the release is cut. N only goes up, though the queue
-merges out of number order. The minor moves only when Kirk says, and the patch says nothing about a change's
+pull request number on main's first-parent history when the release is cut, if that is above the last release.
+The queue merges out of number order, so when it isn't, the release takes the next number above the last
+(#bk1rvy9): every merge that changes a binary publishes, and N only goes up. The minor moves only when Kirk says, and the patch says nothing about a change's
 size: 0.2.393 may turn on a rule 0.2.375 didn't have. `release.Build` refuses a version below 0.1.0 or not
 semver (a prerelease like `0.2.0-rc.1` is allowed), and the changelog tool refuses only a version that doesn't
 come after the last. A project on `^0.2.0` takes every 0.2.N.
@@ -591,8 +592,9 @@ It needs each package's npm trust set to publish directly (below). `release.yml`
    job whole, runner and environment included; the settings schemas, the licenses and notices, and the VS Code
    extension's shipped files and the script that packages it. With none moved, the run ends in seconds and publishes
    nothing.
-2. **The plan.** The version is 0.2.N. A push whose N is no higher than the last tag's publishes nothing and says
-   so. The suite isn't run again: main's ruleset admits a commit only through the merge queue and System Loom's
+2. **The plan.** The version is 0.2.N, picked by `.github/scripts/release-version.sh`, which says which rule picked
+   it: the highest merged pull request's number, or the next above the last release, read from the tags and from
+   npm, when that number is no higher. The suite isn't run again: main's ruleset admits a commit only through the merge queue and System Loom's
    `integrate` check, with no bypass, so every commit on main was judged before it got there.
 3. **The build and the proofs,** as before: the six platform packages, signing and notarizing, `SHA256SUMS`, the
    attestations and the provenance proof, then Windows, the Intel Mac and the clean machines.

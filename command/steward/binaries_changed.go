@@ -157,7 +157,7 @@ func releaseXcodeChosen(job string) bool {
 	return strings.Contains(job, "xcode-select") || strings.Contains(job, "DEVELOPER_DIR")
 }
 
-// releaseTag is a release's tag, `v0.2.<N>`, N the highest pull request number merged at its cut (#bx51gh9). A
+// releaseTag is a release's tag, `v0.2.<N>`, N picked by release-version.sh at its cut (#bx51gh9, #bk1rvy9). A
 // prerelease's, a rehearsal's with a suffix, is no release, so it is never what the binaries are compared with.
 var releaseTag = regexp.MustCompile(`^v0\.2\.([0-9]+)$`)
 
