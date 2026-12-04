@@ -331,21 +331,7 @@ func TestAHoldSaysHowMuchItHolds(test *testing.T) {
 		test.Errorf("a held run reported lint findings it never ran:\n%s", output)
 	}
 
-	jsonOutput, _ := runInProcess(test, root, nil, "--no-fix", "--no-cache", "--json")
-	var summary struct {
-		Verdict      string `json:"verdict"`
-		FilesInScope int    `json:"filesInScope"`
-		Gaps         struct {
-			Held *heldGap `json:"held"`
-		} `json:"gaps"`
-	}
-	for line := range strings.Lines(jsonOutput) {
-		if strings.HasPrefix(line, `{"kind":"summary"`) {
-			if decodeError := json.Unmarshal([]byte(line), &summary); decodeError != nil {
-				test.Fatal(decodeError)
-			}
-		}
-	}
+	summary := heldSummaryOf(test, root)
 	want := heldGap{Files: 4, Lint: true, By: []heldInput{{Input: "apple/appkit/view", Importer: "app/page.ts"}}}
 	if summary.Verdict != "fail" || summary.Gaps.Held == nil || !reflect.DeepEqual(*summary.Gaps.Held, want) ||
 		summary.Gaps.Held.Files != summary.FilesInScope {
@@ -361,6 +347,69 @@ func TestAHoldSaysHowMuchItHolds(test *testing.T) {
 		strings.Count(answered, "error @typescript-eslint/no-inferrable-types") != 3 {
 		test.Errorf("with the import answered, lint did not find the three findings the hold kept:\n%s", answered)
 	}
+}
+
+// TestAHoldWhileLintRunsCountsTheFilesInScope is #zhgt22a's other path: a missing generated file holds every fix
+// while the type check passes, so lint runs, its findings are counted, and only its fixes are held. The hold then
+// takes its count from lint's files in scope, not the type check's: four of the program's five files, since an ignore
+// pattern leaves one out. The missing file is named relative to the project, as its gap names it.
+func TestAHoldWhileLintRunsCountsTheFilesInScope(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	inferrable := "export const answer: number = 1;\n"
+	writeTree(test, root, map[string]string{
+		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022",` +
+			`"module":"esnext","moduleResolution":"bundler","types":[],` +
+			`"lib":["es2022"],"skipLibCheck":true},"include":["next-env.d.ts","app"]}`,
+		"Cohere.jsonc":  `{"rules":{},"ignorePatterns":["app/vendored.ts"]}`,
+		".gitignore":    ".next/\n",
+		"next-env.d.ts": "import \"./.next/types/routes.d.ts\";\n",
+		"app/page.ts":   inferrable,
+		"app/one.ts":    inferrable,
+		"app/two.ts":    inferrable,
+		// In the program and left out by an ignore pattern, so it is no file in scope and the hold never counts it.
+		"app/vendored.ts": "export const vendored = 1;\n",
+	})
+	markRepository(test, root)
+
+	output, _ := runInProcess(test, root, nil, "--no-fix", "--no-cache")
+	if strings.Count(output, "error @typescript-eslint/no-inferrable-types") != 3 ||
+		!strings.Contains(output, "⚠ 🪄 fixes held on 4 files, not counted while 1 input resolves to nothing "+
+			"(.next/types/routes.d.ts)") {
+		test.Errorf("a hold while lint runs did not count lint's findings, or did not say its size:\n%s", output)
+	}
+
+	summary := heldSummaryOf(test, root)
+	want := heldGap{Files: 4, By: []heldInput{{Input: ".next/types/routes.d.ts", Importer: "next-env.d.ts"}}}
+	if summary.Verdict != "fail" || summary.Gaps.Held == nil || !reflect.DeepEqual(*summary.Gaps.Held, want) ||
+		summary.Gaps.Held.Files != summary.FilesInScope {
+		test.Errorf("--json's summary holds %+v of %d files in scope with verdict %q, want %+v, every file in "+
+			"scope, and fail", summary.Gaps.Held, summary.FilesInScope, summary.Verdict, want)
+	}
+}
+
+// heldSummary is the part of a run's --json summary a hold's tests read.
+type heldSummary struct {
+	Verdict      string `json:"verdict"`
+	FilesInScope int    `json:"filesInScope"`
+	Gaps         struct {
+		Held *heldGap `json:"held"`
+	} `json:"gaps"`
+}
+
+// heldSummaryOf runs a check over root with --json and returns its summary.
+func heldSummaryOf(test *testing.T, root string) heldSummary {
+	test.Helper()
+	jsonOutput, _ := runInProcess(test, root, nil, "--no-fix", "--no-cache", "--json")
+	var summary heldSummary
+	for line := range strings.Lines(jsonOutput) {
+		if strings.HasPrefix(line, `{"kind":"summary"`) {
+			if decodeError := json.Unmarshal([]byte(line), &summary); decodeError != nil {
+				test.Fatal(decodeError)
+			}
+		}
+	}
+	return summary
 }
 
 // A hold fails the verdict on its own, whatever else the run found, so no run passes while one is in force
