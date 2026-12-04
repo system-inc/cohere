@@ -140,6 +140,11 @@ jobs:
                       go-gate-${{ hashFiles('go.mod') }}-${{ hashFiles('go.sum') }}-
                       go-gate-${{ hashFiles('go.mod') }}-
 
+            # Every restored entry marked unread, so the prune before this cache saves keeps only what this run reads.
+            - name: Mark the restored Go cache
+              if: steps.kept.outputs.fresh == 'false'
+              run: bash .github/scripts/go-cache-prune.sh mark
+
             # Built, recorded, and then shown refusing every way a kept binary goes stale, before it's kept: so a
             # change to steward-gate.sh, which is among what it records, is proven by the next gate to run.
             - name: Build steward, record what it's built from, and prove the record
@@ -185,10 +190,15 @@ jobs:
                           ;;
                   esac
 
+            # Last, so the cache saved after this job holds only what this run read (go-cache-prune.sh).
+            - name: Prune the Go cache to what this run read
+              if: steps.kept.outputs.fresh == 'false'
+              run: bash .github/scripts/go-cache-prune.sh prune
+
     # What this run is: the version, whether it goes on at all, and the Go it builds with. A push to main releases
-    # 0.2.N. The Go is the one the version's
-    # CHANGELOG.md section names, refused unless it is the newest patch of its minor (#v68jygt), so the notes and
-    # the binary cannot disagree. Every job below reads these from here, so there is one answer for the whole run.
+    # 0.2.N. The Go is the one the version's CHANGELOG.md section names, refused unless it is the newest patch of its
+    # minor (#v68jygt), so the notes and the binary cannot disagree. Every job below reads these from here, so there is
+    # one answer for the whole run.
     plan:
         needs: changed
         if: needs.changed.outputs.changed == 'true'
@@ -337,6 +347,10 @@ jobs:
             # No module check here: gofmt, vet, the whole suite and the documentation were judged on this commit by
             # System Loom's integrate check before main's ruleset let it in (#cxm3z2q). Running them again cost about
             # 30 minutes of a runner and proved nothing new about the same tree.
+
+            # Every restored entry marked unread, so the prune before this cache saves keeps only what this run reads.
+            - name: Mark the restored Go cache
+              run: bash .github/scripts/go-cache-prune.sh mark
 
             - name: Import the signing certificate
               # Skipped when the secret is absent, so a fork or a contributor without credentials
@@ -574,6 +588,10 @@ jobs:
                   # As long as assemble's tar: together they are the release, and what to download to investigate one.
                   retention-days: 14
 
+            # Last, so the cache saved after this job holds only what this run read (go-cache-prune.sh).
+            - name: Prune the Go cache to what this run read
+              run: bash .github/scripts/go-cache-prune.sh prune
+
     # The Linux and Windows packages, cross-compiled on Ubuntu in parallel with the Macs (#4arwt2s), one runner a
     # target, since four profile-guided builds on one runner took 12.5 minutes cold (rehearsal 46933220097). They carry
     # no cohere-swift and no signature, and Go cross-compiles each target the same from any host.
@@ -649,6 +667,10 @@ jobs:
                       go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
                       go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-
 
+            # Every restored entry marked unread, so the prune before this cache saves keeps only what this run reads.
+            - name: Mark the restored Go cache
+              run: bash .github/scripts/go-cache-prune.sh mark
+
             - name: Stage this target's platform package
               # Platform packages alone: the checksums and the dispatcher are written once every platform is
               # staged, by the assemble job, from these bytes (#4arwt2s).
@@ -669,6 +691,10 @@ jobs:
                   path: platform-${{ matrix.platform }}.tar
                   # As long as assemble's tar: together they are the release, and what to download to investigate one.
                   retention-days: 14
+
+            # Last, so the cache saved after this job holds only what this run read (go-cache-prune.sh).
+            - name: Prune the Go cache to what this run read
+              run: bash .github/scripts/go-cache-prune.sh prune
 
     # The release, assembled from every platform package once all six are staged (#4arwt2s): the checksums and the
     # dispatcher, written by `cohere-release assemble` from the bytes the build jobs signed, which refuses a missing
@@ -966,6 +992,10 @@ jobs:
                       go-darwin-x64-proofs-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
                       go-darwin-x64-proofs-${{ needs.plan.outputs.go-version }}-
 
+            # Every restored entry marked unread, so the prune before this cache saves keeps only what this run reads.
+            - name: Mark the restored Go cache
+              run: bash .github/scripts/go-cache-prune.sh mark
+
             # The release: every platform package as its build staged it, and what assemble made.
             - uses: actions/download-artifact@v4
               with:
@@ -1034,6 +1064,10 @@ jobs:
                   script=$(mktemp)
                   cp .github/scripts/check-swift-packages.sh "$script"
                   bash "$script" "$GITHUB_WORKSPACE" darwin-x64:--no-fix
+
+            # Last, so the cache saved after this job holds only what this run read (go-cache-prune.sh).
+            - name: Prune the Go cache to what this run read
+              run: bash .github/scripts/go-cache-prune.sh prune
 
     # The Windows x64 package, run on Windows: installed with npm, then checked, fixed and formatted through npm's
     # shim, the Node launcher and cohere.exe, and its Go engine run natively. Its package check needs the dispatcher,
@@ -1157,10 +1191,18 @@ jobs:
                       go-windows-tests-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
                       go-windows-tests-${{ needs.plan.outputs.go-version }}-
 
+            # Every restored entry marked unread, so the prune before this cache saves keeps only what this run reads.
+            - name: Mark the restored Go cache
+              run: bash .github/scripts/go-cache-prune.sh mark
+
             - name: Run the tests written for what differs on Windows
               run: |
                   go test ./internal/edit/replace/ ./internal/format/format_files/ ./internal/typescript_language/program/ \
                       -run 'TestFileReplacesAFileHeldOpenBriefly|TestIgnorePatternsCoverNestedPaths|TestASameSizeEditUnderARestoredModificationTimeIsAMiss'
+
+            # Last, so the cache saved after this job holds only what this run read (go-cache-prune.sh).
+            - name: Prune the Go cache to what this run read
+              run: bash .github/scripts/go-cache-prune.sh prune
 
     # A clean machine, by construction: a fresh runner per platform, installing the packed packages
     # into an empty project the way a user's npm install does, with no checkout of cohere and no Go.
@@ -1255,6 +1297,28 @@ jobs:
               # On Linux, the only run of a released binary's Go engine: the install check above runs a TypeScript
               # project (#8xwq8px). The script says what each run must show.
               run: bash .github/scripts/check-go-engine.sh "${{ matrix.platform }}"
+
+    # Main's caches that a newer copy of the same family has superseded, deleted once every job that saves one has
+    # finished, so stale generations never push the Swift scratches out of the repository's 10 GB (#sre66t7). It keeps
+    # the newest two of each family whose keys name a commit and the newest one otherwise (cache-supersede.sh), and
+    # publish doesn't wait for it.
+    caches:
+        needs: [changed, build-mac, build-other, darwin-x64, windows-tests]
+        if: ${{ always() }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+            actions: write
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  sparse-checkout: .github/scripts
+
+            - name: Delete superseded caches
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: bash .github/scripts/cache-supersede.sh
 
     publish:
         # After every proof, so a package one of them refused is never on the registry.
