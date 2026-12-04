@@ -1,0 +1,19 @@
+// The facts Loom's integrate job reads from cohere's own tree, at the base it judges against, so a pull request that
+// changes them is judged by main's and moves them only once it lands. Loom reads exactly these keys (loom
+// source/IntegrateFacts.ts) and refuses any other, and a fact named here wins over the integrate kind's row.
+{
+    "version": 1,
+    // The submodule a Mac's runner lays without its testdata directories: the typescript-go fork, whose testdata
+    // cohere never reads.
+    "layWithoutTestdata": ["libraries/typescript_go"],
+    // What Measure times every binary-changing integration against: a frozen tag of cohere, refreshed only when how
+    // cohere is configured changes. pins names each submodule as that commit pins it, under its path then.
+    "performanceReference": {
+        "tag": "performance/2026-12-04",
+        "tagObject": "3e98a4fc82782e9b5adb02026606eb0da0ceea53",
+        "commit": "2d1e538fd8b9ed994bf6f350b4b19a3e603cb6c8",
+        "pins": {
+            "libraries/typescript": "4c947079567871c49398ee901979f411e59f1ab6",
+        },
+    },
+}
