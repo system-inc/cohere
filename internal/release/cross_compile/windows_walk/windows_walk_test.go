@@ -9,17 +9,15 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/release/cross_compile/windows_tests"
+	"github.com/system-inc/cohere/internal/testing/build_inputs"
 )
 
 // windowsDirectories are the directories `go list ./...` names a package in for windows at root, slash separated and
-// relative to root, sorted. It reads go.work and go.mod at root in process too, so Go's test cache keys on them: a
-// module file decides which directories `./...` reaches.
+// relative to root, sorted. What that go list reads is recorded first (build_inputs.Record), so Go's test cache keys
+// this test on it.
 func windowsDirectories(test *testing.T, root string) []string {
 	test.Helper()
-	for _, file := range []string{"go.work", "go.mod"} {
-		// Ignored: read only so the test cache keys on the file; an absent go.work is a root of one module.
-		_, _ = os.ReadFile(filepath.Join(root, file))
-	}
+	build_inputs.Record(test, root, "./...")
 	command := exec.Command("go", "list", "-e", "-pgo=off", "-f", "{{.Dir}}", "./...")
 	command.Dir = root
 	command.Env = append(os.Environ(), "GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0")
