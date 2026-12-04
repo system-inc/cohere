@@ -145,7 +145,9 @@ type NoExplicitAnyOptions struct {
 // call signature in a type literal, that is itself a parameter's type, directly or through parentheses
 // and unions (isCallbackRestElement). The same rest parameter on an outer function, or on a function or
 // constructor type that is a return type or a variable's type, still reports, as does any other `any`
-// in the callback. Upstream reports every one.
+// in the callback. A callback inside a callback's parameter flips the variance back, so
+// `register: (callback: (...args: unknown[]) => void) => void` accepts a caller's annotated `register`
+// and reports; only an odd count of enclosing parameter positions is exempt. Upstream reports every one.
 var NoExplicitAny = rule.Rule[NoExplicitAnyOptions]{
 	Name: "@typescript-eslint/no-explicit-any",
 	// The checker and the library reads answer one question, whether the member an `any` sits in
@@ -255,7 +257,7 @@ func isInsideRestParameter(node *ast.Node) bool {
 }
 
 // isCallbackRestElement answers whether this `any` is the element type of a callback's rest parameter,
-// read from syntax alone in three steps.
+// read from syntax alone in four steps.
 //
 // The `any` is the element of the rest parameter's whole type: `any[]`, `readonly any[]`, `Array<any>`
 // or `ReadonlyArray<any>`, and nothing deeper, so `...args: any`, `...args: any[][]` and `...args:
@@ -263,7 +265,8 @@ func isInsideRestParameter(node *ast.Node) bool {
 // call signature of a type literal, the shapes a callback's or a passed class's type takes. That type
 // is a parameter's own annotation, directly or through parentheses and union members, so
 // `cb: ((...args: any[]) => void) | undefined` is a callback while `type F = (...args: any[]) => void`,
-// a return type and a variable's type are not.
+// a return type and a variable's type are not. A callback whose own signature is a callback's shape in
+// a parameter position counts again, and only an odd count of such positions is exempt.
 func isCallbackRestElement(node *ast.Node) bool {
 	restType := node.Parent
 	if restType == nil {
@@ -300,27 +303,43 @@ func isCallbackRestElement(node *ast.Node) bool {
 		return false
 	}
 
-	callbackType := restParameter.Parent
-	if callbackType == nil {
-		return false
+	// Each parameter position the callback sits in flips the variance its rest arguments are compared
+	// under, so only an odd count forces `any`: at one level `unknown[]` refuses a caller's annotated
+	// callback, while at two, `register: (callback: (...args: unknown[]) => void) => void`, the caller's
+	// `(callback: (name: string) => void) => ...` is accepted and the `any` is a choice.
+	parameterPositions := 0
+	for callbackType := callbackTypeOf(restParameter.Parent); callbackType != nil; {
+		for callbackType.Parent != nil && (callbackType.Parent.Kind == ast.KindParenthesizedType ||
+			callbackType.Parent.Kind == ast.KindUnionType) {
+			callbackType = callbackType.Parent
+		}
+		parameter := callbackType.Parent
+		if parameter == nil || parameter.Kind != ast.KindParameter ||
+			parameter.AsParameterDeclaration().Type != callbackType {
+			break
+		}
+		parameterPositions++
+		callbackType = callbackTypeOf(parameter.Parent)
 	}
-	switch callbackType.Kind {
+	return parameterPositions%2 == 1
+}
+
+// callbackTypeOf returns the type node a signature is when that signature is a callback's shape: a
+// function type or a constructor type itself, or the type literal a call signature belongs to. Any
+// other signature, a function declaration's or a method's, returns nil.
+func callbackTypeOf(signature *ast.Node) *ast.Node {
+	if signature == nil {
+		return nil
+	}
+	switch signature.Kind {
 	// A constructor type's construct signature is compared as strictly as a function type's, so
 	// `ctor: new (...args: unknown[]) => Thing` refuses a class whose constructor takes `name: string`.
 	case ast.KindFunctionType, ast.KindConstructorType:
+		return signature
 	case ast.KindCallSignature:
-		callbackType = callbackType.Parent
-		if callbackType == nil || callbackType.Kind != ast.KindTypeLiteral {
-			return false
+		if signature.Parent != nil && signature.Parent.Kind == ast.KindTypeLiteral {
+			return signature.Parent
 		}
-	default:
-		return false
 	}
-
-	for callbackType.Parent != nil && (callbackType.Parent.Kind == ast.KindParenthesizedType ||
-		callbackType.Parent.Kind == ast.KindUnionType) {
-		callbackType = callbackType.Parent
-	}
-	return callbackType.Parent != nil && callbackType.Parent.Kind == ast.KindParameter &&
-		callbackType.Parent.AsParameterDeclaration().Type == callbackType
+	return nil
 }

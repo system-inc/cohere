@@ -38,6 +38,10 @@ Still reported, as upstream reports them:
   variable's type;
 - a method signature's rest, even in a parameter's type literal, because method parameters are
   compared bivariantly and `unknown[]` accepts an annotated implementation;
+- a callback an even number of parameter positions deep, such as
+  `register: (callback: (...args: any[]) => void) => void`, because each position flips the
+  variance: there `unknown[]` accepts a caller's `(callback: (name: string) => void) => ...`, so
+  only an odd count (one level, three levels) is exempt;
 - `...args: any`, `...args: any[][]` and any other `any` in the callback, its return type or a
   non-rest parameter.
 
