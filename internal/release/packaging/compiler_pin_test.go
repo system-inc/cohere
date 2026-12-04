@@ -182,20 +182,23 @@ func TestCompilerPinIsTheCommitsGitlink(test *testing.T) {
 	}
 }
 
-// TestCompilerPinIsReadWhereTheCommitHoldsIt is the layout the compiler's move under libraries/typescript
+// TestCompilerPinIsReadWhereTheCommitHoldsIt is the layout the compiler's move under libraries/typescript_go
 // makes: the commit's own `.gitmodules` names the path, so the gitlink, the checkout and the upstream are
 // read there, a checkout moved there is refused naming it, and a release of a commit that moved the
 // compiler doesn't look for it at TypeScript.
 func TestCompilerPinIsReadWhereTheCommitHoldsIt(test *testing.T) {
 	test.Parallel()
 
-	fixture, buildError := buildModuleWithCompiler(test.TempDir(), "libraries/typescript")
+	fixture, buildError := buildModuleWithCompiler(test.TempDir(), "libraries/typescript_go")
 	if buildError != nil {
 		test.Fatalf("building the compiler fixture: %v", buildError)
 	}
 	pin, readCompilerPinError := readCompilerPin(fixture.Module)
 	if readCompilerPinError != nil {
-		test.Fatalf("a compiler checked out at its pin at libraries/typescript was refused: %v", readCompilerPinError)
+		test.Fatalf(
+			"a compiler checked out at its pin at libraries/typescript_go was refused: %v",
+			readCompilerPinError,
+		)
 	}
 	if pin.Commit != fixture.Recorded || pin.Upstream != "system-inc/TypeScript" {
 		test.Fatalf("the pin is %+v, and the commit records %s from system-inc/TypeScript", pin, fixture.Recorded)
@@ -206,10 +209,13 @@ func TestCompilerPinIsReadWhereTheCommitHoldsIt(test *testing.T) {
 			fixture.Recorded)
 	}
 
-	gitIn(test, filepath.Join(fixture.Module, "libraries", "typescript"), "checkout", "--quiet", fixture.Later)
+	gitIn(test, filepath.Join(fixture.Module, "libraries", "typescript_go"), "checkout", "--quiet", fixture.Later)
 	_, readCompilerPinError = readCompilerPin(fixture.Module)
-	if readCompilerPinError == nil || !strings.Contains(readCompilerPinError.Error(), "libraries/typescript") {
-		test.Fatalf("a compiler moved without a commit at libraries/typescript was refused as %v", readCompilerPinError)
+	if readCompilerPinError == nil || !strings.Contains(readCompilerPinError.Error(), "libraries/typescript_go") {
+		test.Fatalf(
+			"a compiler moved without a commit at libraries/typescript_go was refused as %v",
+			readCompilerPinError,
+		)
 	}
 }
 

@@ -503,7 +503,7 @@ var productDataFiles = []productDataFile{
 // guard's. Generated code is data, and is listed.
 //
 // The walk is guard's gofmt_test.go's, and skips only what cohere does not own:
-//   - the TypeScript submodule at libraries/typescript, which is upstream's;
+//   - the TypeScript submodule at libraries/typescript_go, which is upstream's;
 //   - directories whose name begins with a dot: `.git`, and `.cache`, which holds snapshots and worktrees of other
 //     trees, and Swift's `.build`, which is its build output, among them;
 //   - node_modules, which is npm's.

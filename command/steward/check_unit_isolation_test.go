@@ -27,7 +27,7 @@ const plantedInputs = "# The planted inventory.\n" +
 // helper whose testdata holds data for its own tests, no fixture, as staticcheck_wants' does. Outside the rules, deep
 // imports rule, which imports fact_resolver, which imports modules/listing/reader, a package of a module nested below
 // the root under the module's own path, as modules/jsonc is, which imports inner there, and gamma imports
-// composition. libraries/typescript/tsc is a module
+// composition. libraries/typescript_go/tsc is a module
 // of its own under another path, and .build and node_modules hold no package, so each holds a file that is no Go,
 // which reading it would refuse.
 var plantedRules = map[string]string{
@@ -64,8 +64,8 @@ var plantedRules = map[string]string{
 	"modules/listing/inner/inner.go":                          "package inner\n",
 	"internal/go_language/fact_resolver/resolver_test.go":     "package fact_resolver\n",
 	"internal/go_language/composition/composition.go":         "package composition\n",
-	"libraries/typescript/tsc/go.mod":                         "module github.com/microsoft/TypeScript/tsc\n",
-	"libraries/typescript/tsc/broken.go":                      "this is no Go\n",
+	"libraries/typescript_go/tsc/go.mod":                      "module github.com/microsoft/TypeScript/tsc\n",
+	"libraries/typescript_go/tsc/broken.go":                   "this is no Go\n",
 	".build/broken.go":                                        "this is no Go\n",
 	"editors/node_modules/broken/broken.go":                   "this is no Go\n",
 	"internal/go_language/rules/notes/notes.go":               "package notes\n",
@@ -245,7 +245,7 @@ func TestTheTreeSampleRunsWhenAPerUnitDeclarationsInputsChange(test *testing.T) 
 		{"a test's file of that package", []string{resolver + "/resolver_test.go"}, false, ""},
 		{"a package only a Composes rule imports", []string{"internal/go_language/composition/composition.go"}, false,
 			""},
-		{"a nested module's file", []string{"libraries/typescript/tsc/broken.go"}, false, ""},
+		{"a nested module's file", []string{"libraries/typescript_go/tsc/broken.go"}, false, ""},
 		{"a Composes rule's file", []string{rules + "gamma/analyzer.go"}, false, ""},
 		{"the registry", []string{rules + "registry.go"}, false, ""},
 		{"a file outside the rules", []string{"internal/other/other.go"}, false, ""},

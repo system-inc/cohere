@@ -96,7 +96,7 @@ jobs:
             # which building steward needs since go.work uses it, and Go with its caches.
             - name: Check out the compiler at its pin
               if: steps.kept.outputs.fresh == 'false'
-              run: git submodule update --init --depth 1 libraries/typescript
+              run: git submodule update --init --depth 1 libraries/typescript_go
 
             # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
             # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
@@ -292,7 +292,7 @@ jobs:
             # was, read from this commit's gitlink; the release refuses a submodule checked out anywhere else. Its pin
             # alone is fetched, one commit deep, since nothing reads the compiler's history (#x6p8g15).
             - name: Check out the compiler at its pin
-              run: git submodule update --init --depth 1 libraries/typescript
+              run: git submodule update --init --depth 1 libraries/typescript_go
 
             # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
             # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
@@ -605,7 +605,7 @@ jobs:
             # was, read from this commit's gitlink; the release refuses a submodule checked out anywhere else. Its pin
             # alone is fetched, one commit deep, since nothing reads the compiler's history (#x6p8g15).
             - name: Check out the compiler at its pin
-              run: git submodule update --init --depth 1 libraries/typescript
+              run: git submodule update --init --depth 1 libraries/typescript_go
 
             # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
             # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
@@ -1108,7 +1108,7 @@ jobs:
             - uses: actions/checkout@v4
 
             - name: Check out the compiler at its pin
-              run: git submodule update --init --depth 1 libraries/typescript
+              run: git submodule update --init --depth 1 libraries/typescript_go
 
             # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
             # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).

@@ -274,7 +274,7 @@ func holdsBlockScopedBinding(block *ast.Node) bool {
 				continue
 			}
 			// `NodeFlagsBlockScoped` is `Let | Const | Using` at
-			// `libraries/typescript/tsc/internal/ast/nodeflags.go:49`, so it already covers `using` and
+			// `libraries/typescript_go/tsc/internal/ast/nodeflags.go:49`, so it already covers `using` and
 			// `await using` and a separate flag test for them would be dead. Checked rather than
 			// assumed, because the name reads narrower than the constant is.
 			if declarationList.Flags&ast.NodeFlagsBlockScoped != 0 {

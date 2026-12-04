@@ -571,7 +571,7 @@ func (found *discovery) skipWhollyIgnoredGoModules() error {
 //
 // It descends as discovery does, under each repository's own ignore files and never into a dependency, build,
 // cache or fixture directory, and it does not enter a directory a pattern takes whole, which it counts once:
-// cohere's compiler, typescript-go pinned whole under `libraries/typescript/**`, would otherwise be walked on every
+// cohere's compiler, typescript-go pinned whole under `libraries/typescript_go/**`, would otherwise be walked on every
 // run.
 // directory is relative to root and the root of a repository of its own, and entries its listing.
 func countIgnoredBelow(

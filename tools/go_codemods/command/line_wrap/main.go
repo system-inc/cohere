@@ -2,8 +2,8 @@
 //
 // Usage: linewrap [-w] [-logs directory] [-skip path]... [-exempt-keyed-strings] root
 //
-// It walks every Go file under root, skipping libraries/typescript/, testdata/, generated files and every -skip path (a
-// file, or a directory and everything under it, relative to root), and prints counts of
+// It walks every Go file under root, skipping libraries/typescript_go/, testdata/, generated files and every -skip
+// path (a file, or a directory and everything under it, relative to root), and prints counts of
 // long lines before and after, the residue, and any file whose output failed the equivalence proof. With -w it
 // writes the files that changed and passed the proof. The wrapping and the proof are
 // internal/go_language/line_wrap's, which cohere-go's fix phase runs too.

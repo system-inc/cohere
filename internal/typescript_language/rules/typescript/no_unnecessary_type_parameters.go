@@ -620,7 +620,7 @@ func skipTypeConstituentsUpward(node *ast.Node) *ast.Node {
 //
 // Crash protection as well as a filter, and the crash is the part no findings fixture can see.
 // `Node.TypeArguments` panics with "Unhandled case" on any node kind outside its own switch
-// (libraries/typescript/tsc/internal/ast/ast.go:515), and the kinds reaching here are whatever the parent
+// (libraries/typescript_go/tsc/internal/ast/ast.go:515), and the kinds reaching here are whatever the parent
 // chain of a type reference happens to be. Measured: without the kind guard the very first valid
 // case, `class ClassyArray<T> { arr: T[]; }`, takes the process down, because `T` in `T[]` has an
 // ArrayType parent that carries no type argument list. The walk recovers per file rather than per
