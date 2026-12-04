@@ -1135,10 +1135,11 @@ func TestConsistentIndexedObjectStyleCarriesTheInterfaceModifiers(test *testing.
 // TestConsistentIndexedObjectStyleLeavesAnInterfaceMergingWithTheLibraryAlone pins cohere's one
 // difference from upstream, in both directions.
 //
-// An index-signature interface merging with lib's is silent, and the row carries the Record alias
-// upstream's repair writes with the duplicate identifier, TS2300, TypeScript gives it. A module's own
-// interface of a lib name and a global interface of a name no lib declares still report and repair,
-// and their aliases compile. Upstream reads syntax only, so it reports every row here.
+// An index-signature interface merging with lib's, or with an installed package's, is silent, and the
+// row carries the Record alias upstream's repair writes with the duplicate identifier, TS2300,
+// TypeScript gives it. A module's own interface of a lib name and a global interface of a name no lib
+// declares still report and repair, and their aliases compile. Upstream reads syntax only, so it
+// reports every row here.
 func TestConsistentIndexedObjectStyleLeavesAnInterfaceMergingWithTheLibraryAlone(test *testing.T) {
 	test.Parallel()
 
@@ -1155,6 +1156,16 @@ func TestConsistentIndexedObjectStyleLeavesAnInterfaceMergingWithTheLibraryAlone
 			sourceText: "export {};\n\ndeclare global {\n    interface ImportMeta {\n" +
 				"        [key: string]: unknown;\n    }\n}\n",
 			repaired:       "export {};\n\ndeclare global {\n    type ImportMeta = Record<string, unknown>;\n}\n",
+			repairedErrors: []string{"TS2300"},
+		},
+		{
+			reason: "an interface inside declare global adds an index signature to an installed package's " +
+				"NodeJS.ProcessEnv",
+			installed: true,
+			sourceText: "export {};\n\ndeclare global {\n    namespace NodeJS {\n        interface ProcessEnv {\n" +
+				"            [key: string]: string | undefined;\n        }\n    }\n}\n",
+			repaired: "export {};\n\ndeclare global {\n    namespace NodeJS {\n" +
+				"        type ProcessEnv = Record<string, string | undefined>;\n    }\n}\n",
 			repairedErrors: []string{"TS2300"},
 		},
 		{

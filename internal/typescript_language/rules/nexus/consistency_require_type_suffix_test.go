@@ -79,3 +79,74 @@ func TestConsistencyRequireTypeSuffixStaysSilent(test *testing.T) {
 		})
 	}
 }
+
+// suffixMergeFile is where a library-merge row's source is written, under the fixture's root.
+const suffixMergeFile = "source/Globals.ts"
+
+// suffixMergeFiles is the program a library-merge row runs in: its source, a declaration file the
+// program names itself, and an installed package standing in for @types/node, whose global `NodeJS`
+// namespace a program's `declare global` merges into. The tsconfig names the package in `types`, as a
+// project using Node's types does, so the compiler finds it searching node_modules, and its `include`
+// reaches only the source directory.
+func suffixMergeFiles(sourceText string) map[string]string {
+	return map[string]string{
+		suffixMergeFile: sourceText,
+		"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+			`"moduleDetection": "force", "types": ["node"] }, "include": ["source/**/*.ts"] }`,
+		"source/Prelude.d.ts": "declare namespace Shared {\n    interface Settings {\n        name: string;\n    }\n}\n",
+		"node_modules/@types/node/index.d.ts": "declare namespace NodeJS {\n" +
+			"    interface Process {\n        cwd(): string;\n    }\n}\n\ndeclare var process: NodeJS.Process;\n",
+	}
+}
+
+// TestConsistencyRequireTypeSuffixLeavesAnInterfaceMergingWithALibraryAlone pins the rule's one
+// exemption, in both directions.
+//
+// An interface merging with an installed package's, or with lib's, has the library's name, which no
+// suffix of ours can change without ending the merge, so it is silent. A module's own interface of
+// the package's name merges with nothing, and an interface merging with one the program's own
+// declaration file declares is ours on both sides, so both still report.
+func TestConsistencyRequireTypeSuffixLeavesAnInterfaceMergingWithALibraryAlone(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name       string
+		sourceText string
+		wantIds    []string
+	}{
+		{
+			"declare global merging with an installed package's NodeJS.Process",
+			"export {};\n\ndeclare global {\n    namespace NodeJS {\n        interface Process {\n" +
+				"            extra: string;\n        }\n    }\n}\n",
+			nil,
+		},
+		{
+			"declare global merging with lib's JSON",
+			"export {};\n\ndeclare global {\n    interface JSON {\n        extra: string;\n    }\n}\n",
+			nil,
+		},
+		{
+			"a module's own interface of the package's name",
+			"export interface Process {\n    extra: string;\n}\n",
+			[]string{"noInterfaceSuffix"},
+		},
+		{
+			"declare global merging with the program's own declaration file",
+			"export {};\n\ndeclare global {\n    namespace Shared {\n        interface Settings {\n" +
+				"            extra: string;\n        }\n    }\n}\n",
+			[]string{"noInterfaceSuffix"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, ConsistencyRequireTypeSuffix,
+				suffixMergeFiles(testCase.sourceText), suffixMergeFile)
+			if len(testCase.wantIds) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+		})
+	}
+}

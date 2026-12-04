@@ -15,7 +15,9 @@ import "strings"
 //	                       binary, which is in the key
 //	ReadsModuleResolution  where this file's own imports resolve: the type fingerprint's edges come
 //	                       from resolution, and every file it can reach is in the closure or the
-//	                       global component
+//	                       global component. Also whether the compiler found a file by searching
+//	                       node_modules, which the global component carries for every file but the
+//	                       tsconfig's own, which never are
 //	ReadsOtherFiles        anything else: the program's file list, a file by name or by resolution,
 //	                       another file's imports, the file system. Nothing per file covers it, so a
 //	                       rule declaring it is never cached

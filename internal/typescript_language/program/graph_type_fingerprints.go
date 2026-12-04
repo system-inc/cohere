@@ -24,7 +24,8 @@ import (
 //   - a global component folded into every fingerprint: every file in the program that is not a
 //     project file (installed declarations), and every project file that can change other files' types
 //     without being imported: declaration files, scripts, and anything that says `declare global` or
-//     `declare module`.
+//     `declare module`. Each with whether the compiler found it searching node_modules, which
+//     rule.Program answers under ReadsModuleResolution.
 //
 // The global component is a superset on purpose. Including a file that turns out not to matter costs a
 // miss when it changes; leaving out one that does would replay a type-aware finding computed against
@@ -97,9 +98,13 @@ func (graph *Graph) computeTypeGraph() (
 
 	global := sha256.New()
 	globalPaths := make([]tspath.PathKey, 0, len(allFiles))
+	external := map[tspath.PathKey]bool{}
 	for _, sourceFile := range allFiles {
 		if !isProject[sourceFile.PathKey()] || beyond[sourceFile.PathKey()] {
 			globalPaths = append(globalPaths, sourceFile.PathKey())
+			if graph.Program.IsSourceFileFromExternalLibrary(sourceFile) {
+				external[sourceFile.PathKey()] = true
+			}
 		}
 	}
 	// By the anchored path, in sort and in hash, so every spelling of the root hashes alike (#547dhjz).
@@ -116,6 +121,14 @@ func (graph *Graph) computeTypeGraph() (
 		global.Write([]byte(stable[path]))
 		global.Write([]byte{0})
 		global.Write(sum[:])
+		// Whether the compiler found the file searching node_modules, which a rule reads
+		// (rule.MergesWithLibrary) and which can change with the path and text unmoved: a file reached
+		// both from a package and by a relative import is the program's own until the import goes.
+		if external[path] {
+			global.Write([]byte{1})
+		} else {
+			global.Write([]byte{0})
+		}
 	}
 	var globalSum [sha256.Size]byte
 	copy(globalSum[:], global.Sum(nil))

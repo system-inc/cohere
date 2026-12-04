@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -26,6 +27,74 @@ func keysOf(test *testing.T, root string, name string) ([sha256.Size]byte, [sha2
 	}
 	test.Fatalf("%s is not a project file", name)
 	return [sha256.Size]byte{}, [sha256.Size]byte{}
+}
+
+// A file the compiler found searching node_modules is a library's to a rule (rule.MergesWithLibrary), and
+// whether it was can change with every path and text in the global component unmoved: an installed file a
+// project module names by a relative path is the program's own, and stops being so when that module names
+// its package instead. So the answer is folded into the global component, and a file that reads none of it,
+// a.ts here, still sees its type key move.
+//
+// loader.ts reaches the installed file both ways. It is a module that says no `declare global`, so it is in
+// neither a.ts's closure nor the global component, and its own text moving cannot be what moves a.ts's key.
+func TestHowTheCompilerFoundAnInstalledFileMovesTheTypeKeys(test *testing.T) {
+	test.Parallel()
+
+	installed := "node_modules/@types/extra/index.d.ts"
+	byPackageLoader := "/// <reference types=\"extra\" />\nexport {};\n"
+	// One root for both programs, as the walk keys one tree, so every anchored path is the same in each. Its
+	// real path, since the compiler holds a file it found searching node_modules under its real path: from a
+	// symlinked temporary root, as macOS gives, the installed file's path would differ between the two
+	// programs and move the key on its own.
+	written := writeProject(test, map[string]string{
+		"tsconfig.json": `{ "compilerOptions": { "target": "ES2022", "strict": true, "noEmit": true, ` +
+			`"types": [] }, "include": ["./*.ts"] }`,
+		"a.ts":      "export const used = 1;\n",
+		"loader.ts": byPackageLoader,
+		installed:   "declare const extra: number;\n",
+	})
+	root, realPathError := filepath.EvalSymlinks(written)
+	if realPathError != nil {
+		test.Fatal(realPathError)
+	}
+	typeKeyAndFound := func(loader string) ([sha256.Size]byte, bool) {
+		if writeError := os.WriteFile(filepath.Join(root, "loader.ts"), []byte(loader), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		graph, buildError := program.Build(program.Options{ConfigFileName: filepath.Join(root, "tsconfig.json")})
+		if buildError != nil {
+			test.Fatalf("build: %v", buildError)
+		}
+		// By the end of its name, which reads the same whichever way the compiler spells the root.
+		found, held := false, false
+		for _, sourceFile := range graph.SourceFiles() {
+			if strings.HasSuffix(sourceFile.FileName().AsString(), "/"+installed) {
+				found, held = graph.Program.IsSourceFileFromExternalLibrary(sourceFile), true
+			}
+		}
+		if !held {
+			test.Fatalf("%s is not in the program built for %q", installed, loader)
+		}
+		for _, sourceFile := range graph.ProjectFiles() {
+			if filepath.Base(sourceFile.FileName().AsString()) == "a.ts" {
+				return graph.TypeFingerprints()[sourceFile.PathKey()], found
+			}
+		}
+		test.Fatal("a.ts is not a project file")
+		return [sha256.Size]byte{}, false
+	}
+
+	byPackage, foundByPackage := typeKeyAndFound(byPackageLoader)
+	byPath, foundByPath := typeKeyAndFound("/// <reference path=\"./" + installed + "\" />\nexport {};\n")
+	// Both programs must hold the difference this test is about, or its verdict proves nothing.
+	if !foundByPackage || foundByPath {
+		test.Fatalf("the compiler found the installed file searching node_modules: by package %v, by path %v; "+
+			"want true and false", foundByPackage, foundByPath)
+	}
+	if byPackage == byPath {
+		test.Error("a.ts's type key did not move when the installed file went from found searching node_modules " +
+			"to named by a relative path, though a rule reads which (rule.MergesWithLibrary)")
+	}
 }
 
 // a.ts exports nothing derived from v, so its own shape cannot move with v's type and only its view through
