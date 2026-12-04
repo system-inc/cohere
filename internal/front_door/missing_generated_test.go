@@ -1,8 +1,10 @@
 package front_door
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -126,7 +128,7 @@ func TestAMissingGeneratedFileLeadsAsOneCause(test *testing.T) {
 		}
 
 		output := write()
-		if page() != inferrable || !strings.Contains(output, "⚠ 🪄 fixes held") {
+		if page() != inferrable || !strings.Contains(output, "fixes held on ") {
 			test.Errorf("a writing run with a generated file missing changed the page to %q:\n%s", page(), output)
 		}
 
@@ -214,7 +216,7 @@ func TestAnInputThatDoesNotLoadHoldsEveryFix(test *testing.T) {
 
 		output := write(test, root)
 		if page(test, root) != inferrable ||
-			!strings.Contains(output, "⚠ 🪄 fixes held") ||
+			!strings.Contains(output, "fixes held on ") ||
 			!strings.Contains(output, "unresolved-input fixture-globals resolves to no type library") ||
 			!strings.Contains(output, "tsconfig.json:1:") {
 			test.Errorf(
@@ -244,7 +246,7 @@ func TestAnInputThatDoesNotLoadHoldsEveryFix(test *testing.T) {
 
 		output := write(test, root)
 		if page(test, root) != importing+inferrable ||
-			!strings.Contains(output, "⚠ 🪄 fixes held") ||
+			!strings.Contains(output, "fixes held on ") ||
 			!strings.Contains(output, "app/page.ts:1:28 warning unresolved-input fixture-package resolves to nothing") {
 			test.Errorf(
 				"a writing run with a package missing changed the page to %q, or did not say why:\n%s",
@@ -287,4 +289,139 @@ func TestAnInputThatDoesNotLoadHoldsEveryFix(test *testing.T) {
 			test.Errorf("a type error held the fixes, page %q:\n%s", page(test, root), output)
 		}
 	})
+}
+
+// TestAHoldSaysHowMuchItHolds is #zhgt22a: adamic's root project imported four modules its loader serves and that
+// resolve to nothing here, every lint finding and fix of the project was held, and the run counted 62 findings where
+// there were 4,126. A hold now says its size and its cause, in the footer and in --json, and fails the run, so the
+// count it gives can't be read as the project's: here one unresolved import holds files whose lint would find
+// three inferrable annotations, beside one unformatted file. The run names the four files, the import, and that
+// lint was held, never a count of findings that reads as the whole; the unformatted file is still counted, since
+// formatting reads no names. With the import answered, lint runs and finds the three.
+func TestAHoldSaysHowMuchItHolds(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	inferrable := "export const answer: number = 1;\n"
+	writeTree(test, root, map[string]string{
+		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022",` +
+			`"module":"esnext","moduleResolution":"bundler","types":[],` +
+			`"lib":["es2022"],"skipLibCheck":true},"include":["app"]}`,
+		"Cohere.jsonc": `{"rules":{},"ignorePatterns":["app/vendored.ts"]}`,
+		".gitignore":   "node_modules/\n",
+		"app/page.ts":  "import type { View } from \"apple/appkit/view\";\n\nexport type Local = View;\n" + inferrable,
+		"app/one.ts":   inferrable,
+		"app/two.ts":   inferrable,
+		"app/ugly.ts":  "export   const   ugly   =   1\n",
+		// In the program and left out by an ignore pattern, so it is no file in scope and the hold never counts it.
+		"app/vendored.ts": "export const vendored = 1;\n",
+	})
+	markRepository(test, root)
+
+	output, exitCode := runInProcess(test, root, nil, "--no-fix", "--no-cache")
+	// Formatting reads no names, so it is checked under a hold and its finding counted.
+	if !strings.Contains(output, "app/ugly.ts:1:1 error fix --fix would rewrite this file: format") {
+		test.Errorf("a hold kept the unformatted file from being counted:\n%s", output)
+	}
+	if exitCode == 0 ||
+		!strings.Contains(output, "⚠ 🪄 lint and fixes held on 4 files, not counted while 1 input resolves to "+
+			"nothing (apple/appkit/view)") {
+		test.Errorf("a hold did not say its size, or the run passed, exit %d:\n%s", exitCode, output)
+	}
+	if strings.Contains(output, "no-inferrable-types") {
+		test.Errorf("a held run reported lint findings it never ran:\n%s", output)
+	}
+
+	summary := heldSummaryOf(test, root)
+	want := heldGap{Files: 4, Lint: true, By: []heldInput{{Input: "apple/appkit/view", Importer: "app/page.ts"}}}
+	if summary.Verdict != "fail" || summary.Gaps.Held == nil || !reflect.DeepEqual(*summary.Gaps.Held, want) ||
+		summary.Gaps.Held.Files != summary.FilesInScope {
+		test.Errorf("--json's summary holds %+v of %d files in scope with verdict %q, want %+v, every file in "+
+			"scope, and fail", summary.Gaps.Held, summary.FilesInScope, summary.Verdict, want)
+	}
+
+	writeTree(test, root, map[string]string{
+		"app/ambient.d.ts": "declare module \"apple/appkit/view\" {\n    export type View = { width: number };\n}\n",
+	})
+	answered, _ := runInProcess(test, root, nil, "--no-fix", "--no-cache")
+	if strings.Contains(answered, "held") ||
+		strings.Count(answered, "error @typescript-eslint/no-inferrable-types") != 3 {
+		test.Errorf("with the import answered, lint did not find the three findings the hold kept:\n%s", answered)
+	}
+}
+
+// TestAHoldWhileLintRunsCountsTheFilesInScope is #zhgt22a's other path: a missing generated file holds every fix
+// while the type check passes, so lint runs, its findings are counted, and only its fixes are held. The hold then
+// takes its count from lint's files in scope, not the type check's: four of the program's five files, since an ignore
+// pattern leaves one out. The missing file is named relative to the project, as its gap names it.
+func TestAHoldWhileLintRunsCountsTheFilesInScope(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	inferrable := "export const answer: number = 1;\n"
+	writeTree(test, root, map[string]string{
+		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022",` +
+			`"module":"esnext","moduleResolution":"bundler","types":[],` +
+			`"lib":["es2022"],"skipLibCheck":true},"include":["next-env.d.ts","app"]}`,
+		"Cohere.jsonc":  `{"rules":{},"ignorePatterns":["app/vendored.ts"]}`,
+		".gitignore":    ".next/\n",
+		"next-env.d.ts": "import \"./.next/types/routes.d.ts\";\n",
+		"app/page.ts":   inferrable,
+		"app/one.ts":    inferrable,
+		"app/two.ts":    inferrable,
+		// In the program and left out by an ignore pattern, so it is no file in scope and the hold never counts it.
+		"app/vendored.ts": "export const vendored = 1;\n",
+	})
+	markRepository(test, root)
+
+	output, _ := runInProcess(test, root, nil, "--no-fix", "--no-cache")
+	if strings.Count(output, "error @typescript-eslint/no-inferrable-types") != 3 ||
+		!strings.Contains(output, "⚠ 🪄 fixes held on 4 files, not counted while 1 input resolves to nothing "+
+			"(.next/types/routes.d.ts)") {
+		test.Errorf("a hold while lint runs did not count lint's findings, or did not say its size:\n%s", output)
+	}
+
+	summary := heldSummaryOf(test, root)
+	want := heldGap{Files: 4, By: []heldInput{{Input: ".next/types/routes.d.ts", Importer: "next-env.d.ts"}}}
+	if summary.Verdict != "fail" || summary.Gaps.Held == nil || !reflect.DeepEqual(*summary.Gaps.Held, want) ||
+		summary.Gaps.Held.Files != summary.FilesInScope {
+		test.Errorf("--json's summary holds %+v of %d files in scope with verdict %q, want %+v, every file in "+
+			"scope, and fail", summary.Gaps.Held, summary.FilesInScope, summary.Verdict, want)
+	}
+}
+
+// heldSummary is the part of a run's --json summary a hold's tests read.
+type heldSummary struct {
+	Verdict      string `json:"verdict"`
+	FilesInScope int    `json:"filesInScope"`
+	Gaps         struct {
+		Held *heldGap `json:"held"`
+	} `json:"gaps"`
+}
+
+// heldSummaryOf runs a check over root with --json and returns its summary.
+func heldSummaryOf(test *testing.T, root string) heldSummary {
+	test.Helper()
+	jsonOutput, _ := runInProcess(test, root, nil, "--no-fix", "--no-cache", "--json")
+	var summary heldSummary
+	for line := range strings.Lines(jsonOutput) {
+		if strings.HasPrefix(line, `{"kind":"summary"`) {
+			if decodeError := json.Unmarshal([]byte(line), &summary); decodeError != nil {
+				test.Fatal(decodeError)
+			}
+		}
+	}
+	return summary
+}
+
+// A hold fails the verdict on its own, whatever else the run found, so no run passes while one is in force
+// (#zhgt22a). TypeScript's holds come with a type error today, which fails the run too, so the hold's own term is
+// held here alone.
+func TestAHoldAloneFailsTheVerdict(test *testing.T) {
+	test.Parallel()
+	held := runSummary{Gaps: runGaps{Held: &heldGap{Files: 1}}}
+	if !held.failed() {
+		test.Error("a summary holding a file passed")
+	}
+	if (runSummary{}).failed() {
+		test.Error("a summary with nothing held, found or missed failed")
+	}
 }

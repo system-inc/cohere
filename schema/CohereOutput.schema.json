@@ -1181,9 +1181,41 @@
                             "items": { "type": "string" },
                             "description": "Generated files the program asks for that do not exist yet, relative to the project root: an import or reference path in a project file whose target git ignores, such as Next's .next/types before `next typegen`. They fail the run. Absent when there are none."
                         },
-                        "fixesHeld": {
-                            "type": "boolean",
-                            "description": "Lint fixes were held because an input the program was told to load is missing: a generated file, or an import, reference or types entry that resolves to nothing. None was proposed or written, and formatting ran alone. Absent otherwise."
+                        "held": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["files", "lint", "by"],
+                            "description": "A hold: lint fixes, and lint when the type check stopped it, held because an input the program was told to load is missing, a generated file, or an import, reference or types entry that resolves to nothing. A hold fails the run. Formatting is checked as ever. Absent when nothing is held.",
+                            "properties": {
+                                "files": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "The files in scope none of whose fixes was proposed."
+                                },
+                                "lint": {
+                                    "type": "boolean",
+                                    "description": "Lint did not run while the hold was in force, so none of the held files' lint findings is counted."
+                                },
+                                "by": {
+                                    "type": "array",
+                                    "description": "Every input that holds them, sorted, each with the file that asks for it.",
+                                    "items": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": ["input", "importer"],
+                                        "properties": {
+                                            "input": {
+                                                "type": "string",
+                                                "description": "The name or path the input asks for."
+                                            },
+                                            "importer": {
+                                                "type": "string",
+                                                "description": "The file that asks for it, relative to the project's root: a tsconfig for a types entry."
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         },
                         "unchecked": {
                             "type": "array",

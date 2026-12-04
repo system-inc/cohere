@@ -1188,7 +1188,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		fixesHeld := !*formatOnly && len(missingInputs) > 0
 		if fixesHeld {
 			fixFiles, fixRules = nil, nil
-			invocation.summary.Gaps.FixesHeld = true
+			invocation.summary.Gaps.Held = &heldGap{Files: len(projectFiles), By: heldBy(missingInputs, location.Root)}
 		}
 
 		fixStart := time.Now()
@@ -1501,6 +1501,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			}
 		}
 		if sourceDiagnostics > 0 && runLint {
+			// Under a hold the type check fails on what did not load, so lint's findings are held too, and the
+			// run says so beside the files it holds (#zhgt22a).
+			if held := invocation.summary.Gaps.Held; held != nil {
+				held.Lint = true
+			}
+			// The type check counted the files in scope, its own types-only and lint-excluded ones out of it.
+			invocation.summary.Gaps.Held.countInScope(invocation.summary.FilesInScope)
 			report.markRemainingNotReachedFor(
 				phaseTypes,
 				fmt.Sprintf("%d type diagnostics; lint findings against wrong semantics are noise", sourceDiagnostics),

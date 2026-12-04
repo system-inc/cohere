@@ -447,9 +447,9 @@ var productDataFiles = []productDataFile{
 	},
 	{
 		path:             "schema/CohereOutput.schema.json",
-		ceilingKilobytes: 90,
+		ceilingKilobytes: 95,
 		reason: "The contract `cohere --json` writes to, published for programs that read it and held to the output " +
-			"types by TestOutputSchemaMatchesTheTypes.",
+			"types by TestOutputSchemaMatchesTheTypes, so it grows by a field each time the output does.",
 	},
 	{
 		path:             "internal/typescript_language/rules/tailwind/collapse/framework_suggestions_part_1_table.go",

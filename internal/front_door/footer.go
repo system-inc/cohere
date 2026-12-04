@@ -2,6 +2,7 @@ package front_door
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -287,8 +288,8 @@ func uncheckedMarkers(summary runSummary) []string {
 			"⚠ "+counted(len(gaps.MissingGenerated), "generated file missing", "generated files missing"),
 		)
 	}
-	if gaps.FixesHeld {
-		markers = append(markers, "⚠ 🪄 fixes held")
+	if gaps.Held != nil {
+		markers = append(markers, heldMarker(*gaps.Held))
 	}
 	if gaps.ProgramFiles > summary.FilesInScope && summary.FilesInScope > 0 {
 		markers = append(
@@ -584,4 +585,31 @@ func nothingCheckedSentence(excluded []excludedReason) string {
 	}
 	return "no files checked: " + counted(total, "file excluded", "files excluded") + ", " +
 		strings.Join(reasons, "; ")
+}
+
+// heldMarker is the footer's word on a hold (#zhgt22a): how many files it keeps uncounted, whether their lint
+// findings are held too or their fixes alone, and what holds them, up to three inputs by name, so the count the line
+// gives is never read as the project's whole count.
+func heldMarker(held heldGap) string {
+	what := "fixes"
+	if held.Lint {
+		what = "lint and fixes"
+	}
+	var inputs []string
+	for _, each := range held.By {
+		if !slices.Contains(inputs, each.Input) {
+			inputs = append(inputs, each.Input)
+		}
+	}
+	by := ""
+	if len(inputs) > 0 {
+		named := inputs[:min(len(inputs), 3)]
+		by = fmt.Sprintf(" while %s to nothing (%s", counted(len(inputs), "input resolves", "inputs resolve"),
+			strings.Join(named, ", "))
+		if more := len(inputs) - len(named); more > 0 {
+			by += fmt.Sprintf(", %d more", more)
+		}
+		by += ")"
+	}
+	return fmt.Sprintf("⚠ 🪄 %s held on %s, not counted%s", what, counted(held.Files, "file", "files"), by)
 }

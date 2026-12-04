@@ -116,7 +116,7 @@ func TestRunOutputRefusesEachGapThatChecksLess(test *testing.T) {
 		"a narrowed program":       {line: summary("", `,"programFiles":9`), refused: true},
 		"formatting not checked":   {line: summary("", `,"formattingNotChecked":true`), refused: true},
 		"a missing generated file": {line: summary("", `,"missingGenerated":["gen.d.ts"]`), refused: true},
-		"fixes held":               {line: summary("", `,"fixesHeld":true`), refused: true},
+		"fixes held":               {line: summary("", `,"held":{"files":2,"lint":false,"by":[]}`), refused: true},
 		"rules with nothing to do": {line: summary("", `,"rulesSkippingEverything":4`)},
 		"a modified build":         {line: summary("", `,"modifiedBuild":true`)},
 		"nested files unchecked":   {line: summary("", `,"nestedUnchecked":2`)},
