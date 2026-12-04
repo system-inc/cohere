@@ -1,7 +1,6 @@
 package guard
 
 import (
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -205,31 +204,21 @@ func hasAllowedPrefix(imported string) bool {
 }
 
 // listImports returns the import paths matching a pattern, in go list's order, and what each imports directly,
-// from one go list run from the module root.
+// from the module root.
 func listImports(test *testing.T, pattern string) ([]string, map[string][]string) {
 	test.Helper()
 	// Tests run in their own package directory, and the pattern is written relative to the module root.
 	root := filepath.Join("..", "..", "..")
 	// go list reads the packages' sources in a process of its own, so Go's test cache keys on them only through
-	// this (#4p82x8d).
-	build_inputs.Record(test, root, pattern)
-	command := exec.Command("go", "list", "-f", `{{.ImportPath}}{{range .Imports}} {{.}}{{end}}`, pattern)
-	command.Dir = root
-	var stderr strings.Builder
-	command.Stderr = &stderr
-	output, outputError := command.Output()
-	if outputError != nil {
-		test.Fatalf("go list %s: %v\n%s", pattern, outputError, stderr.String())
-	}
+	// the listing build_inputs records them from (#4p82x8d). It names their dependencies too, which DepOnly marks.
 	listed := []string{}
 	imports := map[string][]string{}
-	for _, line := range strings.Split(string(output), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 0 {
+	for _, each := range build_inputs.Listing(test, root, []string{"ImportPath", "Imports", "DepOnly"}, pattern) {
+		if each.DepOnly {
 			continue
 		}
-		listed = append(listed, fields[0])
-		imports[fields[0]] = fields[1:]
+		listed = append(listed, each.ImportPath)
+		imports[each.ImportPath] = each.Imports
 	}
 	return listed, imports
 }

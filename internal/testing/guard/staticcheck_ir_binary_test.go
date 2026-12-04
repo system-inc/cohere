@@ -1,10 +1,8 @@
 package guard
 
 import (
-	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
@@ -38,21 +36,18 @@ func TestTheBinaryLinksNoStaticcheckIntermediateRepresentation(test *testing.T) 
 	}
 }
 
-// linkedPackages is every package a build of pattern links, its own included, by import path, from one go list run
-// from the module root, its inputs recorded so Go's test cache keys the result on every file the build reads.
+// linkedPackages is every package a build of pattern links, its own included, by import path, from the module root,
+// read off the `go list -deps` build_inputs records the build from, so Go's test cache keys the result on every file
+// the build reads.
 func linkedPackages(test *testing.T, pattern string) []string {
 	test.Helper()
 	// Tests run in their own package directory, and the pattern is written relative to the module root.
 	root := filepath.Join("..", "..", "..")
-	build_inputs.Record(test, root, pattern)
 	// A worktree's VCS state can't be read in every checkout, and listing what links needs none of it.
-	command := exec.Command("go", "list", "-buildvcs=false", "-deps", pattern)
-	command.Dir = root
-	var stderr strings.Builder
-	command.Stderr = &stderr
-	output, outputError := command.Output()
-	if outputError != nil {
-		test.Fatalf("go list -deps %s: %v\n%s", pattern, outputError, stderr.String())
+	listed := build_inputs.Listing(test, root, []string{"ImportPath"}, "-buildvcs=false", pattern)
+	linked := make([]string, 0, len(listed))
+	for _, each := range listed {
+		linked = append(linked, each.ImportPath)
 	}
-	return strings.Fields(string(output))
+	return linked
 }

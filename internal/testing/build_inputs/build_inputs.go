@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -65,11 +66,13 @@ var listedFields = []string{
 var listedFiles = append(go_listing.BuildFileLists(), go_listing.IgnoredGoFiles, go_listing.IgnoredOtherFiles)
 
 // recording is one Record of a build, made once per test process however many tests ask for it: what a process
-// opened once is in its test log for the whole run.
+// opened once is in its test log for the whole run. packages is the listing it was read from, which Listing hands
+// back.
 type recording struct {
-	once    sync.Once
-	opened  int
-	failure error
+	once     sync.Once
+	opened   int
+	packages []go_listing.Package
+	failure  error
 }
 
 var recordings sync.Map
@@ -91,7 +94,25 @@ var recordings sync.Map
 // covered by the go.sum that pins it.
 func Record(test testing.TB, directory string, arguments ...string) int {
 	test.Helper()
-	key := directory + "\x00" + strings.Join(arguments, "\x00")
+	return recorded(test, directory, nil, arguments).opened
+}
+
+// Listing is Record for a test that reads go list's answer itself: it records what a go build of arguments run from
+// directory reads, as Record does, and hands back the listing it recorded from, `go list -deps` of arguments, every
+// package the build reads, the named ones and their dependencies alike, each with fields as well as what Record
+// reads. A test that ran a go list of its own beside Record listed the same packages twice: for the module's
+// listing, about a second of the guard package's longest test (#3tz0apw). The listing is shared by every test in the
+// process that asks for the same directory, fields and arguments, so a test reads it and never writes it.
+func Listing(test testing.TB, directory string, fields []string, arguments ...string) []go_listing.Package {
+	test.Helper()
+	return recorded(test, directory, fields, arguments).packages
+}
+
+// recorded is the recording of a build of arguments from directory, listed with fields beside Record's own, made the
+// first time any test in the process asks for it.
+func recorded(test testing.TB, directory string, fields []string, arguments []string) *recording {
+	test.Helper()
+	key := directory + "\x00" + strings.Join(fields, ",") + "\x00" + strings.Join(arguments, "\x00")
 	value, _ := recordings.LoadOrStore(key, &recording{})
 	entry, isRecording := value.(*recording)
 	if !isRecording {
@@ -99,7 +120,7 @@ func Record(test testing.TB, directory string, arguments ...string) int {
 		test.Fatalf("recordings holds a %T", value)
 	}
 	entry.once.Do(func() {
-		entry.opened, entry.failure = record(directory, arguments)
+		entry.opened, entry.packages, entry.failure = record(directory, fields, arguments)
 	})
 	if entry.failure != nil {
 		test.Fatalf(
@@ -109,16 +130,16 @@ func Record(test testing.TB, directory string, arguments ...string) int {
 			entry.failure,
 		)
 	}
-	return entry.opened
+	return entry
 }
 
-func record(directory string, arguments []string) (int, error) {
+func record(directory string, fields []string, arguments []string) (int, []go_listing.Package, error) {
 	for _, name := range buildVariables {
 		os.Getenv(name)
 	}
-	packages, listError := list(directory, arguments)
+	packages, listError := list(directory, fields, arguments)
 	if listError != nil {
-		return 0, listError
+		return 0, nil, listError
 	}
 	directories, paths := []string{}, []string{}
 	modules := map[string]bool{}
@@ -140,7 +161,7 @@ func record(directory string, arguments []string) (int, error) {
 	}
 	workspace, workspaceError := goEnvironment(directory, "GOWORK")
 	if workspaceError != nil {
-		return 0, workspaceError
+		return 0, nil, workspaceError
 	}
 	if workspace != "" && workspace != "off" {
 		paths = append(paths, workspace, workspace+".sum")
@@ -154,7 +175,7 @@ func record(directory string, arguments []string) (int, error) {
 		}
 		seen[packageDirectory] = true
 		if _, statError := os.Stat(packageDirectory); statError != nil {
-			return opened, fmt.Errorf("statting %s: %w", packageDirectory, statError)
+			return opened, nil, fmt.Errorf("statting %s: %w", packageDirectory, statError)
 		}
 		opened++
 	}
@@ -170,14 +191,14 @@ func record(directory string, arguments []string) (int, error) {
 			continue
 		}
 		if openError != nil {
-			return opened, fmt.Errorf("opening %s: %w", path, openError)
+			return opened, nil, fmt.Errorf("opening %s: %w", path, openError)
 		}
 		opened++
 		if closeError := file.Close(); closeError != nil {
-			return opened, fmt.Errorf("closing %s: %w", path, closeError)
+			return opened, nil, fmt.Errorf("closing %s: %w", path, closeError)
 		}
 	}
-	return opened, nil
+	return opened, packages, nil
 }
 
 // OutsideModule returns directory, a place a test runs the go command, after failing the test unless it lies
@@ -244,12 +265,19 @@ func isSumFile(path string) bool {
 	return strings.HasSuffix(path, "go.sum") || strings.HasSuffix(path, "go.work.sum")
 }
 
-// list is `go list -deps` of the build's packages, with its flags, from directory. The build's arguments go after
-// the listing's own flags as they are, flags and packages alike, which is how go list takes a build's.
-func list(directory string, arguments []string) ([]go_listing.Package, error) {
+// list is `go list -deps` of the build's packages, with its flags, from directory, printing listedFields and fields.
+// The build's arguments go after the listing's own flags as they are, flags and packages alike, which is how go list
+// takes a build's.
+func list(directory string, fields []string, arguments []string) ([]go_listing.Package, error) {
+	printed := slices.Clone(listedFields)
+	for _, field := range fields {
+		if !slices.Contains(printed, field) {
+			printed = append(printed, field)
+		}
+	}
 	listArguments, argumentsError := go_listing.Arguments(go_listing.Request{
 		Dependencies: true,
-		Fields:       listedFields,
+		Fields:       printed,
 		BuildFlags:   arguments,
 	})
 	if argumentsError != nil {
