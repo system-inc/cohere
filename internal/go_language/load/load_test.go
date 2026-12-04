@@ -12,6 +12,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/system-inc/cohere/internal/go_language/load/load_testing"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 	"github.com/system-inc/cohere/internal/testing/test_log"
 )
@@ -28,15 +29,23 @@ var fixtures struct {
 	failure error
 }
 
-// TestMain seals git's configuration (sealed_git) and removes the fixtures once every test is done with them.
+// TestMain seals git's configuration (sealed_git) and the machine's Go configuration (own_go_cache.Seal), and removes
+// the fixtures once every test is done with them.
 func TestMain(tests *testing.M) {
 	// Every git this process starts, and every one its children start, reads no configuration of the machine's
 	// (sealed_git): cohere-go's `git ls-files` at a go.work's root sets no environment of its own.
 	if sealError := sealed_git.Seal(); sealError != nil {
 		panic(sealError)
 	}
+	// Nor the machine's Go configuration: every load starts go, which would read a runner's cache program, its flags
+	// and its go env file (#v0ncj77).
+	removeGoCache, goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		panic(goCacheError)
+	}
 	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
 	code := test_log.Trim(tests.Run(), os.Stderr)
+	removeGoCache()
 	for _, root := range []string{fixtures.root, cgoFixtures.root, inputsFixture.root} {
 		if root != "" {
 			// Ignored: a temporary directory left behind fails nothing.
