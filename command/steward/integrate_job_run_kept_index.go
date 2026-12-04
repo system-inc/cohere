@@ -9,12 +9,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -160,34 +157,22 @@ func keptIndexEntries(listing string) ([]keptIndexEntry, error) {
 	return entries, nil
 }
 
-// proveKeptEntries proves each of entries, a file or a link at its path beneath place, across runtime.NumCPU() workers
-// (verifyKeptFile, verifyKeptLink), and marks proven each one whose bytes are its blob's, with the stat to record. A
-// gitlink is never proven: its entry holds no stat, as `read-tree` writes one. between is verifyKeptFile's, nil in a
-// run, and now its clock.
+// proveKeptEntries proves each of entries, a file or a link at its path beneath place, across every core
+// (acrossCores, verifyKeptFile, verifyKeptLink), and marks proven each one whose bytes are its blob's, with the stat to
+// record. A gitlink is never proven: its entry holds no stat, as `read-tree` writes one. between is verifyKeptFile's,
+// nil in a run, and now its clock.
 func proveKeptEntries(place string, entries []keptIndexEntry, between func(path string), now func() time.Time) {
-	var next atomic.Int64
-	var proving sync.WaitGroup
-	for range runtime.NumCPU() {
-		proving.Go(func() {
-			buffer := make([]byte, 64*1024)
-			for {
-				index := int(next.Add(1) - 1)
-				if index >= len(entries) {
-					return
-				}
-				entry := &entries[index]
-				path := filepath.Join(place, filepath.FromSlash(entry.blob.path))
-				switch entry.blob.mode {
-				case 0o160000:
-				case 0o120000:
-					entry.stat, entry.proven = verifyKeptLink(path, entry.blob)
-				default:
-					entry.stat, entry.proven = verifyKeptFile(path, entry.blob, buffer, between, now)
-				}
-			}
-		})
-	}
-	proving.Wait()
+	acrossCores(len(entries), func(index int, buffer []byte) {
+		entry := &entries[index]
+		path := filepath.Join(place, filepath.FromSlash(entry.blob.path))
+		switch entry.blob.mode {
+		case 0o160000:
+		case 0o120000:
+			entry.stat, entry.proven = verifyKeptLink(path, entry.blob)
+		default:
+			entry.stat, entry.proven = verifyKeptFile(path, entry.blob, buffer, between, now)
+		}
+	})
 }
 
 // gitBlobHash is the id git gives a blob of contents: the sha1 of `blob`, its size, a NUL and the contents.
