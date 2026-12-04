@@ -418,9 +418,17 @@ jobs:
             # checkout's times and are always compiled again, and the release stamp is written new each build, so a
             # restored scratch never stands in for this commit's code. The key names the toolchain and the resolved
             # dependencies, so neither a new Xcode nor a new pin restores another's products.
+            # The scratch is kept per runner image, not only per Swift: GitHub's fleet runs more than one macos-26 image
+            # at once with the same `swift --version`, and a scratch built on one image rebuilt everything when restored
+            # on the other, on both architectures, while one restored on its own image compiled 5 steps (#mxz9vcb:
+            # images 20261123.0526.1 and 20261130.0538.1, across rehearsals 47230847393, 47234505374, 47235920404 and
+            # 47237584562). So the id names the image the runner says it is, and the Xcode, SDK and macOS builds, and a
+            # job restores only a scratch made on the same.
             - name: Name the Swift toolchain
               id: swift-toolchain
-              run: echo "id=$( (xcode-select -p; swift --version) 2>&1 | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+              run: |
+                  echo "image ${ImageVersion:-unnamed}"
+                  echo "id=$( (echo "${ImageVersion:-}"; xcode-select -p; swift --version; xcodebuild -version; xcrun --show-sdk-build-version; sw_vers -buildVersion) 2>&1 | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
             - uses: actions/cache@v4
               with:
