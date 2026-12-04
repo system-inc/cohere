@@ -323,6 +323,26 @@ func TestSubmitPushesAndOpensWhenEveryCheckPasses(test *testing.T) {
 	}
 }
 
+// A change to README.md alone has cohere run on README.md, on the head, since cohere formats Markdown and the job's
+// cohere would refuse it misformatted: pull request #715 changed only README.md, submit said nothing of it was
+// cohere's to check, and the integration refused it a queue cycle later on `README.md:1:1 fix --fix would rewrite
+// this file: format`. Origin's main is moved to worktree a's module first, so the change is the README alone.
+func TestSubmitRunsCohereOnAMarkdownOnlyChange(test *testing.T) {
+	test.Parallel()
+	fixture := newSubmitFixture(test)
+	worktree := fixture.worktree("a")
+	fixture.git(worktree, "push", "-q", "origin", "HEAD:main")
+	fixture.commitOn(worktree, map[string]string{"README.md": "# The fixture\n"}, fixtureSubject("a readme"))
+	ran := fixture.submit(nil, "--task", fixtureTask, "--title", submitFixtureTitle, "--dry-run")
+	if ran.exit != 0 {
+		test.Fatalf("submit exited %d, want 0:\n%s\n%s", ran.exit, ran.output, ran.errors)
+	}
+	if arguments, want := string(readMaybeMissing(test, fixture.cohereArguments)),
+		"--no-fix\n--json\nREADME.md\n"; arguments != want {
+		test.Errorf("cohere on the head was handed %q, want %q:\n%s", arguments, want, ran.errors)
+	}
+}
+
 // --dry-run runs every check and says what it would push and open, and pushes nothing and runs no gh.
 func TestSubmitsDryRunPushesAndOpensNothing(test *testing.T) {
 	test.Parallel()

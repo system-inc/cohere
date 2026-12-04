@@ -30,19 +30,25 @@ func TestSubmitTestsEveryPackageButTheJobsOwn(test *testing.T) {
 }
 
 // submit's cohere checks the package of each Go file the change touches, a deleted one's included, so a sibling the
-// change never touched is judged too, and each TypeScript file still in the tree, Adamic's `.a` as TypeScript; never a
-// testdata folder or the compiler's submodule; and it leaves the Swift files to the job, named.
+// change never touched is judged too, and each other file still in the tree that cohere formats: TypeScript, Adamic's
+// `.a`, and the formats, Markdown, JSON, YAML, CSS and GraphQL, so a README.md change is refused here rather than by
+// the integration a queue cycle later (#715); never a file cohere has no formatter for, a testdata folder or the
+// compiler's submodule; and it leaves the Swift files to the job, named.
 func TestSubmitsCohereChecksThePackagesTheChangeTouches(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	for _, path := range []string{"alpha/alpha.go", "alpha/sibling.go", "beta/beta.go", "web/page.tsx", "web/dog.a",
-		"alpha/testdata/input.go", "swift/Rule.swift", "notes.md", "root.go"} {
+		"alpha/testdata/input.go", "alpha/testdata/input.md", "swift/Rule.swift", "README.md", "notes.txt",
+		"settings.jsonc", ".github/workflows/release.yml", "web/site.css", "web/schema.graphql", "root.go"} {
 		writeFixtureFile(test, filepath.Join(root, filepath.FromSlash(path)), "x\n")
 	}
 	targets, swift := submitCohereTargets(root, []string{"alpha/alpha.go", "beta/gone.go", "web/page.tsx",
-		"web/dog.a", "alpha/testdata/input.go", "swift/Rule.swift", "notes.md", "root.go", "web/gone.ts",
-		"vanished/vanished.go", typescript_submodule.Path + "/tsc/x.go"})
-	if want := []string{".", "alpha", "beta", "web/dog.a", "web/page.tsx"}; !slices.Equal(targets, want) {
+		"web/dog.a", "alpha/testdata/input.go", "alpha/testdata/input.md", "swift/Rule.swift", "README.md",
+		"notes.txt", "settings.jsonc", ".github/workflows/release.yml", "web/site.css", "web/schema.graphql",
+		"root.go", "web/gone.ts", "gone.md", "vanished/vanished.go", typescript_submodule.Path + "/tsc/x.go",
+		typescript_submodule.Path + "/README.md"})
+	if want := []string{".", ".github/workflows/release.yml", "README.md", "alpha", "beta", "settings.jsonc",
+		"web/dog.a", "web/page.tsx", "web/schema.graphql", "web/site.css"}; !slices.Equal(targets, want) {
 		test.Errorf("cohere checks %q, want %q", targets, want)
 	}
 	if want := []string{"swift/Rule.swift"}; !slices.Equal(swift, want) {
