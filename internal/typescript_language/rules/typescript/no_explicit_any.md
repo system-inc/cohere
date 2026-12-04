@@ -15,8 +15,8 @@ Disallow the `any` type
 
 Upstream reports every `any`. Cohere leaves alone one that is the element type of a callback's rest
 parameter: `...args: any[]`, `...args: readonly any[]`, `...args: Array<any>` or
-`...args: ReadonlyArray<any>` on a function type, or on a call signature of a type literal, that is
-itself a parameter's type, directly or through parentheses and union members. lib's own
+`...args: ReadonlyArray<any>` on a function type, a constructor type, or a call signature of a type
+literal, that is itself a parameter's type, directly or through parentheses and union members. lib's own
 `String.prototype.replace` is the shape:
 
 ```ts
@@ -26,17 +26,18 @@ replace(searchValue: string | RegExp, replacer: (substring: string, ...args: any
 No other element type is honest there. Under `strictFunctionTypes`, `unknown[]` refuses every
 annotated callback, since a caller's `(match: string, group: string) => ...` cannot take `unknown`
 for `group` (TS2345), and `never[]` types every unannotated argument as `never`, so
-`(match, group) => group.toUpperCase()` stops compiling (TS2339). The rule tells this from syntax
-alone and needs no option.
+`(match, group) => group.toUpperCase()` stops compiling (TS2339). A constructor type is compared the
+same way: `make(ctor: new (...args: unknown[]) => Thing)` refuses a `Thing` whose constructor takes
+`name: string` (TS2345), where `new (...args: any[]) => Thing` accepts it. The rule tells this from
+syntax alone and needs no option.
 
 Still reported, as upstream reports them:
 
 - an outer function's or method's own `...args: any[]`;
-- the same rest parameter on a function type that is a type alias, a return type or a variable's
-  type, where `unknown[]` serves;
+- the same rest parameter on a function or constructor type that is a type alias, a return type or a
+  variable's type;
 - a method signature's rest, even in a parameter's type literal, because method parameters are
   compared bivariantly and `unknown[]` accepts an annotated implementation;
-- a constructor type's rest, which is no callback;
 - `...args: any`, `...args: any[][]` and any other `any` in the callback, its return type or a
   non-rest parameter.
 

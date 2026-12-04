@@ -138,12 +138,14 @@ type NoExplicitAnyOptions struct {
 // how lib types a callback whose trailing arguments the caller names however it likes. No other
 // element type is honest there. Under strictFunctionTypes `unknown[]` refuses every annotated
 // callback, since a caller's `(match: string, group: string) => ...` cannot accept `unknown` for
-// `group`, and `never[]` types every unannotated argument as `never`. So this rule reports no `any`
-// that is the element type of a rest parameter (`any[]`, `readonly any[]`, `Array<any>`,
-// `ReadonlyArray<any>`) of a function type, or of a call signature in a type literal, that is itself a
-// parameter's type, directly or through parentheses and unions (isCallbackRestElement). The same rest
-// parameter on an outer function, or on a function type that is a return type or a variable's type,
-// still reports, as does any other `any` in the callback. Upstream reports every one.
+// `group`, and `never[]` types every unannotated argument as `never`. A constructor type is compared
+// the same way, so `ctor: new (...args: unknown[]) => Thing` refuses a class whose constructor takes
+// `name: string`. So this rule reports no `any` that is the element type of a rest parameter (`any[]`,
+// `readonly any[]`, `Array<any>`, `ReadonlyArray<any>`) of a function type, a constructor type, or a
+// call signature in a type literal, that is itself a parameter's type, directly or through parentheses
+// and unions (isCallbackRestElement). The same rest parameter on an outer function, or on a function or
+// constructor type that is a return type or a variable's type, still reports, as does any other `any`
+// in the callback. Upstream reports every one.
 var NoExplicitAny = rule.Rule[NoExplicitAnyOptions]{
 	Name: "@typescript-eslint/no-explicit-any",
 	// The checker and the library reads answer one question, whether the member an `any` sits in
@@ -257,10 +259,11 @@ func isInsideRestParameter(node *ast.Node) bool {
 //
 // The `any` is the element of the rest parameter's whole type: `any[]`, `readonly any[]`, `Array<any>`
 // or `ReadonlyArray<any>`, and nothing deeper, so `...args: any`, `...args: any[][]` and `...args:
-// Map<any, any>` still report. The rest parameter belongs to a function type, or to a call signature of
-// a type literal, the two shapes a callback's type takes. That type is a parameter's own annotation,
-// directly or through parentheses and union members, so `cb: ((...args: any[]) => void) | undefined`
-// is a callback while `type F = (...args: any[]) => void`, a return type and a variable's type are not.
+// Map<any, any>` still report. The rest parameter belongs to a function type, a constructor type or a
+// call signature of a type literal, the shapes a callback's or a passed class's type takes. That type
+// is a parameter's own annotation, directly or through parentheses and union members, so
+// `cb: ((...args: any[]) => void) | undefined` is a callback while `type F = (...args: any[]) => void`,
+// a return type and a variable's type are not.
 func isCallbackRestElement(node *ast.Node) bool {
 	restType := node.Parent
 	if restType == nil {
@@ -302,7 +305,9 @@ func isCallbackRestElement(node *ast.Node) bool {
 		return false
 	}
 	switch callbackType.Kind {
-	case ast.KindFunctionType:
+	// A constructor type's construct signature is compared as strictly as a function type's, so
+	// `ctor: new (...args: unknown[]) => Thing` refuses a class whose constructor takes `name: string`.
+	case ast.KindFunctionType, ast.KindConstructorType:
 	case ast.KindCallSignature:
 		callbackType = callbackType.Parent
 		if callbackType == nil || callbackType.Kind != ast.KindTypeLiteral {

@@ -660,12 +660,13 @@ func TestNoExplicitAnyIgnoreRestArgsExemptsByContainmentNotByShape(test *testing
 //
 // lib's replacer shape is silent in an exported interface of its own, which merges with no library, so
 // only this exemption can silence it, and so are upstream's four `quux` rows and the callback reached
-// through parentheses and a union or spelled as a type literal's call signature. Still reported, each at
-// the column of the one `any` that reports: the same rest parameter on an outer function, on a type
-// alias, on a return type and on a variable's type; a non-rest parameter and a return type beside an
-// exempt rest; a rest typed `any` or `any[][]`, whose element is no `any`; a method signature's rest,
-// which strictFunctionTypes compares bivariantly so `unknown[]` serves; and a constructor type's rest,
-// which is no callback. Upstream reports every row.
+// through parentheses and a union or spelled as a type literal's call signature, and a constructor type
+// a parameter takes, whose construct signature strictFunctionTypes compares as strictly. Still reported,
+// each at the column of the one `any` that reports: the same rest parameter on an outer function, on a
+// type alias, on a return type and on a variable's type, for a function type and a constructor type
+// alike; a non-rest parameter and a return type beside an exempt rest; a rest typed `any` or
+// `any[][]`, whose element is no `any`; and a method signature's rest, which strictFunctionTypes
+// compares bivariantly so `unknown[]` serves. Upstream reports every row.
 func TestNoExplicitAnyLeavesACallbacksRestArgumentsAlone(test *testing.T) {
 	test.Parallel()
 
@@ -699,7 +700,10 @@ func TestNoExplicitAnyLeavesACallbacksRestArgumentsAlone(test *testing.T) {
 		{"a callback's rest nested two arrays deep", "function f(cb: (...args: any[][]) => void) {}", []int{25}},
 		{"a method signature's rest in a parameter's type literal",
 			"function f(handler: { replace(...args: any[]): string }) {}", []int{39}},
-		{"a constructor type's rest", "function f(Base: new (...args: any[]) => object) {}", []int{31}},
+		{"a constructor type a parameter takes", "function f(Base: new (...args: any[]) => object) {}", nil},
+		{"a constructor type alias's rest", "type C = new (...args: any[]) => object;", []int{23}},
+		{"a constructor return type's rest", "function f(): new (...args: any[]) => object {}", []int{28}},
+		{"a constructor variable type's rest", "let C: new (...args: any[]) => object;", []int{21}},
 	}
 
 	for _, testCase := range testCases {
