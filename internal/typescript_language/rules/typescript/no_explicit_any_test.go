@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -721,5 +722,88 @@ func TestNoExplicitAnyIgnoresIdentifiersNamedAny(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(test, rule_testing.Run(test, NoExplicitAny, explicitAnyFile, sourceText))
 		})
+	}
+}
+
+// TestNoExplicitAnyLeavesAMemberMergingWithALibraryAlone pins cohere's one difference from upstream,
+// per member and in both directions.
+//
+// An `any` in a member lib or an installed package also declares under that name is silent: an
+// overload of lib's `isArray` written as lib writes it, a property lib types `any` (whose `unknown`
+// would be TS2717), an overload added to `Set<T>`'s `has` inside `declare global`, a global function
+// lib declares, and an overload of the stand-in @types/node's `NodeJS.Process` `cwd`. A member added
+// to the same merging `Set<T>` under a name no library declares is ours and reports, as does a
+// module's own `Set<T>`, which merges with nothing. Upstream reads syntax only and reports every row.
+func TestNoExplicitAnyLeavesAMemberMergingWithALibraryAlone(test *testing.T) {
+	test.Parallel()
+
+	cases := []memberMergeCase{
+		{
+			reason:     "a script's global interface redeclares lib's ArrayConstructor isArray",
+			script:     true,
+			sourceText: "interface ArrayConstructor {\n    isArray(arg: any): arg is any[];\n}\n",
+		},
+		{
+			reason:     "a script's global interface redeclares a property lib types any",
+			script:     true,
+			sourceText: "interface PropertyDescriptor {\n    value?: any;\n}\n",
+		},
+		{
+			reason:     "declare global adds an overload to lib's Set has",
+			sourceText: "export {};\n\ndeclare global {\n    interface Set<T> {\n        has(value: any): boolean;\n    }\n}\n",
+		},
+		{
+			reason: "declare global adds an overload to lib's parseInt",
+			sourceText: "export {};\n\ndeclare global {\n" +
+				"    function parseInt(text: any, radix?: number): number;\n}\n",
+		},
+		{
+			reason:    "declare global adds an overload to an installed package's NodeJS.Process cwd",
+			installed: true,
+			sourceText: "export {};\n\ndeclare global {\n    namespace NodeJS {\n        interface Process {\n" +
+				"            cwd(directory: any): string;\n        }\n    }\n}\n",
+		},
+		{
+			reason: "a member added to lib's Set under a name lib does not declare is ours",
+			sourceText: "export {};\n\ndeclare global {\n    interface Set<T> {\n" +
+				"        has(value: any): boolean;\n        extra(value: any): void;\n    }\n}\n",
+			wantIds: []string{"unexpectedAny"},
+		},
+		{
+			reason:     "a module's own interface of a lib name merges with nothing",
+			sourceText: "export interface Set<T> {\n    has(value: any): boolean;\n}\n",
+			wantIds:    []string{"unexpectedAny"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.reason, func(test *testing.T) {
+			test.Parallel()
+			expectMemberMergeCase(test, rule.Bind(NoExplicitAny, rule.Given[NoExplicitAnyOptions]{}), testCase)
+		})
+	}
+}
+
+// memberMergeCase is one row pinning how a rule judging a member's signature treats a member that may
+// merge with a library's under its own name (rule.InsideMemberMergingWithLibrary). no-explicit-any and
+// no-unnecessary-type-parameters share it. A row runs in the program libraryMergeCase names: a script,
+// a module, or a module beside an installed package.
+type memberMergeCase struct {
+	reason     string
+	script     bool
+	installed  bool
+	sourceText string
+	wantIds    []string
+}
+
+// expectMemberMergeCase runs one row against the bound rule and type-checks its source, so a silent
+// row is a member that really merges in a program that compiles.
+func expectMemberMergeCase(test *testing.T, bound rule.Bound, testCase memberMergeCase) {
+	test.Helper()
+
+	program := libraryMergeCase{reason: testCase.reason, script: testCase.script, installed: testCase.installed}
+	rule_testing.ExpectFindings(test, runLibraryMergeSource(test, bound, program, testCase.sourceText),
+		testCase.wantIds...)
+	if sourceErrors := libraryMergeTypeErrors(test, program, testCase.sourceText); len(sourceErrors) != 0 {
+		test.Errorf("the source carries %v, want a program that compiles (%s)", sourceErrors, testCase.reason)
 	}
 }

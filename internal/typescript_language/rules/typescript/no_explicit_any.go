@@ -117,8 +117,28 @@ type NoExplicitAnyOptions struct {
 // which is not its job and would misfire on every other tolerated shape. Both cases are pinned as
 // fixtures asserting a finding, with the upstream behavior noted at the line, so the next reader
 // does not discover the mismatch by grepping the snapshot and quietly "fix" it.
+//
+// # A member merging with a library's under its own name is left alone, where upstream reports it
+//
+// `interface PropertyDescriptor { value?: any; }` at a script's top level, or a `has(value: any)`
+// added to `Set<T>` inside `declare global`, declares a member lib also declares under that name. A
+// property must match lib's type exactly, so `value?: unknown` is TS2717, and a method is an overload
+// of lib's own, whose shape lib sets. Neither is ours to rewrite. This rule reports no `any` in the
+// signature of a member whose merged symbol has a declaration in a default library or in a file the
+// compiler found searching node_modules, and of a global function lib or a package also declares
+// (rule.InsideMemberMergingWithLibrary). A member the program adds to the same interface under a name
+// no library declares is ours and still reports, as does a module's own interface of a lib name.
+// Upstream reads syntax only and reports every one. Zero false positives is the reason cohere differs
+// from upstream here.
 var NoExplicitAny = rule.Rule[NoExplicitAnyOptions]{
 	Name: "@typescript-eslint/no-explicit-any",
+	// The checker and the library reads answer one question, whether the member an `any` sits in
+	// merges with a library's under its own name (rule.InsideMemberMergingWithLibrary).
+	NeedsTypeChecker: true,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
+	// The checker answers only which files declare a member, never what an imported body holds, so an
+	// edit inside an imported function leaves every verdict here alone.
+	TypeReach: rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[NoExplicitAnyOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
@@ -135,6 +155,12 @@ var NoExplicitAny = rule.Rule[NoExplicitAnyOptions]{
 		return rule.Listeners{
 			ast.KindAnyKeyword: func(node *ast.Node) {
 				if parsed.IgnoreRestArguments && isInsideRestParameter(node) {
+					return
+				}
+
+				// A member merging with a library's keeps the library's shape; see the rule's doc
+				// comment.
+				if rule.InsideMemberMergingWithLibrary(ruleContext, node) {
 					return
 				}
 

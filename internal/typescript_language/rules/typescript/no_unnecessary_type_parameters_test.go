@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -1548,4 +1549,60 @@ export function displayFor<Kind extends SensorType['type']>(
 `,
 	)
 	rule_testing.ExpectClean(test, silent)
+}
+
+// TestNoUnnecessaryTypeParametersLeavesAMemberMergingWithALibraryAlone pins cohere's difference from
+// upstream on a member merging with a library's, per member and in both directions.
+//
+// A type parameter used once in a member lib or an installed package also declares under that name is
+// silent: an overload added to lib's `isArray` in a script, to `Set<T>`'s `has` inside `declare
+// global`, to lib's global `parseInt`, and to the stand-in @types/node's `NodeJS.Process` `cwd`. A
+// member added to the same merging `Set<T>` under a name no library declares is ours and reports, as
+// does a module's own `Set<T>`, which merges with nothing. Upstream reads syntax only and reports
+// every row (memberMergeCase, beside no-explicit-any's rows).
+func TestNoUnnecessaryTypeParametersLeavesAMemberMergingWithALibraryAlone(test *testing.T) {
+	test.Parallel()
+
+	cases := []memberMergeCase{
+		{
+			reason:     "a script's global interface adds an overload to lib's ArrayConstructor isArray",
+			script:     true,
+			sourceText: "interface ArrayConstructor {\n    isArray<Candidate>(arg: Candidate): boolean;\n}\n",
+		},
+		{
+			reason: "declare global adds an overload to lib's Set has",
+			sourceText: "export {};\n\ndeclare global {\n    interface Set<T> {\n" +
+				"        has<Candidate>(value: Candidate): boolean;\n    }\n}\n",
+		},
+		{
+			reason: "declare global adds an overload to lib's parseInt",
+			sourceText: "export {};\n\ndeclare global {\n" +
+				"    function parseInt<Text>(text: Text, radix?: number): number;\n}\n",
+		},
+		{
+			reason:    "declare global adds an overload to an installed package's NodeJS.Process cwd",
+			installed: true,
+			sourceText: "export {};\n\ndeclare global {\n    namespace NodeJS {\n        interface Process {\n" +
+				"            cwd<Directory>(directory: Directory): string;\n        }\n    }\n}\n",
+		},
+		{
+			reason: "a member added to lib's Set under a name lib does not declare is ours",
+			sourceText: "export {};\n\ndeclare global {\n    interface Set<T> {\n" +
+				"        has<Candidate>(value: Candidate): boolean;\n" +
+				"        extra<Candidate>(value: Candidate): void;\n    }\n}\n",
+			wantIds: []string{"sole"},
+		},
+		{
+			reason:     "a module's own interface of a lib name merges with nothing",
+			sourceText: "export interface Set<T> {\n    has<Candidate>(value: Candidate): boolean;\n}\n",
+			wantIds:    []string{"sole"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.reason, func(test *testing.T) {
+			test.Parallel()
+			expectMemberMergeCase(test, rule.Bind(NoUnnecessaryTypeParameters, rule.Given[rule.NoOptions]{}),
+				testCase)
+		})
+	}
 }
