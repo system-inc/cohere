@@ -58,6 +58,8 @@ func TestALandingRefusesSubjectsTheHouseDoesNotWrite(test *testing.T) {
 		{name: "a top-level file by its whole name of two extensions",
 			subject: "go.work.sum: a thing (#" + fixtureTask + ")",
 			want:    []string{`"go.work.sum" names no folder or top-level file in the tree`, `("go.work" is one)`}},
+		{name: "a top-level file by its name in capitals", subject: "README.md: a thing (#" + fixtureTask + ")",
+			want: []string{`"README.md" names no folder or top-level file in the tree`, `("readme" is one)`}},
 		{name: "a second task", subject: "base: another thing (#tskfix2)", options: landingOptions{Message: "things"},
 			want: []string{"name 2 tasks, #" + fixtureTask + ", #tskfix2", "--task"}},
 		{name: "a second commit", subject: fixtureSubject("another thing"),
@@ -68,8 +70,8 @@ func TestALandingRefusesSubjectsTheHouseDoesNotWrite(test *testing.T) {
 			fixture := newRepositoryFixture(test)
 			worktreeA := fixture.worktree("a")
 			writeFiles(test, worktreeA, map[string]string{"go_language/x.txt": "x\n", "go.mod": "x\n",
-				"go.work.sum": "x\n"})
-			fixture.git(worktreeA, "add", "go_language", "go.mod", "go.work.sum")
+				"go.work.sum": "x\n", "README.md": "x\n"})
+			fixture.git(worktreeA, "add", "go_language", "go.mod", "go.work.sum", "README.md")
 			fixture.git(worktreeA, "commit", "-q", "-m", refusal.subject)
 			subject, refused := subjectOf(fixture, refusal.options)
 			if refused == "" {
