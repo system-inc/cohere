@@ -1,9 +1,13 @@
 package typescript
 
 import (
+	"context"
+	"fmt"
+	"slices"
 	"strconv"
 	"testing"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
@@ -820,4 +824,183 @@ func TestMethodSignatureStyleSurvivesMalformedSignatures(test *testing.T) {
 				sourceText, decodeMethodSignatureStyleOptions(test, "\"method\""))
 		})
 	}
+}
+
+// TestMethodSignatureStyleLeavesAnInterfaceMergingWithTheLibraryAlone pins cohere's one difference
+// from upstream, in both directions.
+//
+// A merging interface's members are silent, and the row carries the rewrite upstream's repair writes
+// (or, inside `declare global`, where upstream reports without one, the property a reader following
+// the finding would write) with the error TypeScript gives it. This checker files a function
+// property beside lib's method as TS2300, a duplicate identifier; stock tsc, merging lib's declaration
+// in the other order, files the same rewrite as TS2717. Either way the program stops compiling. A
+// module's own interface of a lib name and a global interface of a name no lib declares still report
+// and repair, and their repairs compile. Upstream reads syntax only, so it reports every row here.
+func TestMethodSignatureStyleLeavesAnInterfaceMergingWithTheLibraryAlone(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		configuration string
+		libraryMergeCase
+	}{
+		{
+			configuration: "",
+			libraryMergeCase: libraryMergeCase{
+				reason:         "a script's global interface adds an overload to lib's ArrayConstructor",
+				script:         true,
+				sourceText:     "interface ArrayConstructor {\n    isArray(arg: unknown): arg is readonly unknown[];\n}\n",
+				repaired:       "interface ArrayConstructor {\n    isArray: (arg: unknown) => arg is readonly unknown[];\n}\n",
+				repairedErrors: []string{"TS2300"},
+			},
+		},
+		{
+			configuration: "",
+			libraryMergeCase: libraryMergeCase{
+				reason: "an interface inside declare global adds an overload to lib's JSON",
+				sourceText: "export {};\n\ndeclare global {\n    interface JSON {\n" +
+					"        stringify(value: unknown): string;\n    }\n}\n",
+				repaired: "export {};\n\ndeclare global {\n    interface JSON {\n" +
+					"        stringify: (value: unknown) => string;\n    }\n}\n",
+				repairedErrors: []string{"TS2300"},
+			},
+		},
+		{
+			configuration: "\"method\"",
+			libraryMergeCase: libraryMergeCase{
+				reason:         "the method direction would put a method beside lib's function property",
+				script:         true,
+				sourceText:     "interface TypedPropertyDescriptor<T> {\n    get?: () => T;\n}\n",
+				repaired:       "interface TypedPropertyDescriptor<T> {\n    get?(): T;\n}\n",
+				repairedErrors: []string{"TS2300"},
+			},
+		},
+		{
+			configuration: "",
+			libraryMergeCase: libraryMergeCase{
+				reason:      "a module's own interface of a lib name merges with nothing",
+				sourceText:  "export interface ArrayConstructor {\n    isArray(arg: unknown): arg is readonly unknown[];\n}\n",
+				wantIds:     []string{"errorMethod"},
+				repaired:    "export interface ArrayConstructor {\n    isArray: (arg: unknown) => arg is readonly unknown[];\n}\n",
+				ruleRepairs: true,
+			},
+		},
+		{
+			configuration: "",
+			libraryMergeCase: libraryMergeCase{
+				reason:      "a script's global interface of a name no lib declares",
+				script:      true,
+				sourceText:  "interface Widget {\n    draw(scale: number): void;\n}\n",
+				wantIds:     []string{"errorMethod"},
+				repaired:    "interface Widget {\n    draw: (scale: number) => void;\n}\n",
+				ruleRepairs: true,
+			},
+		},
+		{
+			configuration: "",
+			libraryMergeCase: libraryMergeCase{
+				reason: "declare global of a name no lib declares reports, without upstream's module repair",
+				sourceText: "export {};\n\ndeclare global {\n    interface Widget {\n" +
+					"        draw(scale: number): void;\n    }\n}\n",
+				wantIds: []string{"errorMethod"},
+				repaired: "export {};\n\ndeclare global {\n    interface Widget {\n" +
+					"        draw: (scale: number) => void;\n    }\n}\n",
+			},
+		},
+	}
+	for index, testCase := range cases {
+		test.Run(methodSignatureStyleCaseName(index), func(test *testing.T) {
+			test.Parallel()
+			expectLibraryMergeCase(test, rule.Bind(MethodSignatureStyle,
+				decodeMethodSignatureStyleOptions(test, testCase.configuration)), testCase.libraryMergeCase)
+		})
+	}
+}
+
+// libraryMergeFile is where a library-merge row's source is written.
+const libraryMergeFile = "/repository/source/Globals.ts"
+
+// libraryMergeCase is one row pinning how a rule that rewrites an interface treats one that may merge
+// with a TypeScript library declaration (rule.MergesWithDefaultLibrary). method-signature-style,
+// prefer-function-type and consistent-type-definitions share it, since the question and its proof
+// are the same for each.
+type libraryMergeCase struct {
+	reason string
+
+	// script is whether TypeScript reads the file as a script, whose top-level interfaces are global.
+	script     bool
+	sourceText string
+	wantIds    []string
+
+	// repaired is the rule's own repair when ruleRepairs is set, and otherwise what upstream's repair,
+	// or a reader following the finding, writes. It carries repairedErrors and nothing else, while
+	// sourceText compiles clean, so a silent row shows the finding could never be fixed honestly and
+	// a repairing row shows its repair compiles.
+	repaired       string
+	ruleRepairs    bool
+	repairedErrors []string
+}
+
+// expectLibraryMergeCase runs one row against the bound rule and type-checks both its source and its
+// rewrite.
+func expectLibraryMergeCase(test *testing.T, bound rule.Bound, testCase libraryMergeCase) {
+	test.Helper()
+
+	result := runLibraryMergeSource(test, bound, testCase.sourceText, testCase.script)
+	rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+	if testCase.ruleRepairs {
+		rule_testing.ExpectFixedSource(test, result, testCase.repaired)
+	} else {
+		for index, diagnostic := range result.Diagnostics {
+			if len(diagnostic.Fixes) != 0 {
+				test.Errorf("finding %d carries %d fixes, want none (%s)",
+					index, len(diagnostic.Fixes), testCase.reason)
+			}
+		}
+	}
+
+	if sourceErrors := libraryMergeTypeErrors(test, testCase.sourceText, testCase.script); len(sourceErrors) != 0 {
+		test.Errorf("the source carries %v, want a program that compiles (%s)", sourceErrors, testCase.reason)
+	}
+	repairedErrors := libraryMergeTypeErrors(test, testCase.repaired, testCase.script)
+	if !slices.Equal(repairedErrors, testCase.repairedErrors) {
+		test.Errorf("the rewrite carries %v, want %v (%s):\n%s",
+			repairedErrors, testCase.repairedErrors, testCase.reason, testCase.repaired)
+	}
+}
+
+// runLibraryMergeSource runs a bound rule over one source as a script or as a module.
+//
+// Verbatim, since a row's text is exactly what is checked, and bound, since a script fixture has no
+// other entry point taking options.
+func runLibraryMergeSource(test *testing.T, bound rule.Bound, sourceText string, script bool) rule_testing.Result {
+	test.Helper()
+	if script {
+		return rule_testing.RunTypedVerbatimScriptBound(test, bound, libraryMergeFile, sourceText)
+	}
+	return rule_testing.RunTypedVerbatimBound(test, bound, libraryMergeFile, sourceText)
+}
+
+// libraryMergeTypeErrors type-checks one source under the fixture's lib and answers each error's
+// code, `TS2717` and the like, in the checker's order.
+//
+// Read through the checker the harness hands a rule, so the program is the one the rule ran in.
+func libraryMergeTypeErrors(test *testing.T, sourceText string, script bool) []string {
+	test.Helper()
+	probe := rule.Rule[rule.NoOptions]{
+		Name:             "test/type-check",
+		NeedsTypeChecker: true,
+		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			return rule.Listeners{
+				ast.KindSourceFile: func(node *ast.Node) {
+					for _, diagnostic := range ruleContext.TypeChecker.GetDiagnostics(
+						context.Background(),
+						ruleContext.SourceFile,
+					) {
+						ruleContext.ReportNode(node, rule.Message{Id: fmt.Sprintf("TS%d", diagnostic.Code())})
+					}
+				},
+			}
+		},
+	}
+	return runLibraryMergeSource(test, rule.Bind(probe, rule.Given[rule.NoOptions]{}), sourceText, script).MessageIds()
 }

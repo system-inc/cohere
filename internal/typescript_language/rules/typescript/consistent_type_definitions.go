@@ -128,8 +128,23 @@ func DecodeConsistentTypeDefinitionsOptions(raw []byte) (ConsistentTypeDefinitio
 //
 // Reproducing a decline matters more than it looks: a fixer that repairs a case upstream refuses to
 // touch is a defect no message-id fixture can see, because the finding is identical either way.
+//
+// # An interface merging with the TypeScript library is left alone, where upstream reports it
+//
+// Under `type`, `interface ArrayConstructor { isArray(arg: unknown): arg is readonly unknown[]; }`
+// at a script's top level, or inside `declare global`, adds an overload to lib's own
+// `ArrayConstructor`. A type alias cannot share a name with an interface, so the repair turns a
+// program that compiles into TS2300, and inside `declare global`, where upstream reports without a
+// repair, the alias a reader would write fails the same way. Lib cannot be rewritten to match.
+// Upstream reads syntax only and reports both. This rule neither reports nor repairs an interface
+// whose merged symbol has a declaration in a default library (rule.MergesWithDefaultLibrary), and a
+// module's own interface of a lib name, which merges with nothing, still reports. Zero false
+// positives is the reason cohere differs from upstream here.
 var ConsistentTypeDefinitions = rule.Rule[ConsistentTypeDefinitionsOptions]{
 	Name: "@typescript-eslint/consistent-type-definitions",
+	// The checker and the lib reads answer one question, whether an interface merges with lib's.
+	NeedsTypeChecker: true,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
 	Run: func(ruleContext rule.Context, options rule.Given[ConsistentTypeDefinitionsOptions]) rule.Listeners {
 		settings, configured := options.Read()
 		if !configured {
@@ -241,7 +256,7 @@ func consistentTypeDefinitionsAliasFixes(
 // checkConsistentTypeDefinitionsInterface handles `interface I { ... }` under the `type` option.
 func checkConsistentTypeDefinitionsInterface(ruleContext rule.Context, node *ast.Node) {
 	name := node.Name()
-	if name == nil {
+	if name == nil || rule.MergesWithDefaultLibrary(ruleContext, node) {
 		return
 	}
 

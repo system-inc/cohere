@@ -801,7 +801,7 @@
             "namespace": "@typescript-eslint",
             "origin": "typescript-eslint",
             "upstreamName": "@typescript-eslint/consistent-type-definitions",
-            "typeAware": false,
+            "typeAware": true,
             "options": {
                 "elements": "one"
             },
@@ -994,7 +994,7 @@
             "namespace": "@typescript-eslint",
             "origin": "typescript-eslint",
             "upstreamName": "@typescript-eslint/method-signature-style",
-            "typeAware": false,
+            "typeAware": true,
             "options": {
                 "elements": "one"
             },
@@ -3331,7 +3331,7 @@
             "namespace": "@typescript-eslint",
             "origin": "typescript-eslint",
             "upstreamName": "@typescript-eslint/prefer-function-type",
-            "typeAware": false,
+            "typeAware": true,
             "messageIds": ["functionTypeOverCallableType", "unexpectedThisOnFunctionOnlyInterface"],
             "fixKind": "fix",
             "sets": [

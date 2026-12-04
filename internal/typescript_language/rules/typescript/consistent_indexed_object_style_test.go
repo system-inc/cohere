@@ -1132,6 +1132,56 @@ func TestConsistentIndexedObjectStyleCarriesTheInterfaceModifiers(test *testing.
 	}
 }
 
+// TestConsistentIndexedObjectStyleLeavesAnInterfaceMergingWithTheLibraryAlone pins cohere's one
+// difference from upstream, in both directions.
+//
+// An index-signature interface merging with lib's is silent, and the row carries the Record alias
+// upstream's repair writes with the duplicate identifier, TS2300, TypeScript gives it. A module's own
+// interface of a lib name and a global interface of a name no lib declares still report and repair,
+// and their aliases compile. Upstream reads syntax only, so it reports every row here.
+func TestConsistentIndexedObjectStyleLeavesAnInterfaceMergingWithTheLibraryAlone(test *testing.T) {
+	test.Parallel()
+
+	cases := []libraryMergeCase{
+		{
+			reason:         "a script's global interface adds an index signature to lib's ImportMeta",
+			script:         true,
+			sourceText:     "interface ImportMeta {\n    [key: string]: unknown;\n}\n",
+			repaired:       "type ImportMeta = Record<string, unknown>;\n",
+			repairedErrors: []string{"TS2300"},
+		},
+		{
+			reason: "an interface inside declare global adds an index signature to lib's ImportMeta",
+			sourceText: "export {};\n\ndeclare global {\n    interface ImportMeta {\n" +
+				"        [key: string]: unknown;\n    }\n}\n",
+			repaired:       "export {};\n\ndeclare global {\n    type ImportMeta = Record<string, unknown>;\n}\n",
+			repairedErrors: []string{"TS2300"},
+		},
+		{
+			reason:      "a module's own interface of a lib name merges with nothing",
+			sourceText:  "export interface ImportMeta {\n    [key: string]: unknown;\n}\n",
+			wantIds:     []string{"preferRecord"},
+			repaired:    "export type ImportMeta = Record<string, unknown>;\n",
+			ruleRepairs: true,
+		},
+		{
+			reason:      "a script's global interface of a name no lib declares",
+			script:      true,
+			sourceText:  "interface Widths {\n    [key: string]: number;\n}\n",
+			wantIds:     []string{"preferRecord"},
+			repaired:    "type Widths = Record<string, number>;\n",
+			ruleRepairs: true,
+		},
+	}
+	for index, testCase := range cases {
+		test.Run(consistentIndexedObjectStyleCaseName(index), func(test *testing.T) {
+			test.Parallel()
+			expectLibraryMergeCase(test, rule.Bind(ConsistentIndexedObjectStyle,
+				rule.Configured(DefaultConsistentIndexedObjectStyleSettings())), testCase)
+		})
+	}
+}
+
 // TestConsistentIndexedObjectStyleNeedsTheTypedHarness pins the checker declaration.
 //
 // The circularity test resolves an identifier to its declaration, which is a checker call. Under

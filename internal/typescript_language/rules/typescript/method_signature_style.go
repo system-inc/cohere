@@ -99,6 +99,19 @@ const (
 // declines a fixer that would drop a type, arrived at independently by upstream, and it is why this
 // rule carries both `fixable` and `hasSuggestions`.
 //
+// # An interface merging with the TypeScript library is left alone, where upstream reports it
+//
+// `interface ArrayConstructor { isArray(arg: unknown): arg is readonly unknown[]; }` at a script's
+// top level, or inside `declare global`, adds an overload to lib's own `ArrayConstructor`. The
+// property spelling cannot sit beside lib's method of the same name: the repair turns a program that
+// compiles into TS2717 or TS2300, by the order the compiler merges in, and the other direction puts
+// a method beside lib's function property, TS2300. Lib cannot be rewritten to match, so the finding
+// could never be fixed honestly. Upstream reads syntax only and reports both. This rule neither
+// reports nor repairs a member of an interface whose merged symbol has a declaration in a default
+// library, which is a question for the checker rather than for a list of names, and a module's own
+// interface of a lib name, which merges with nothing, still reports. Zero false positives is the
+// reason cohere differs from upstream here.
+//
 // # Overloads merge into an intersection
 //
 // Two method signatures sharing a key cannot become two properties, so the repair writes one
@@ -107,6 +120,10 @@ const (
 // work.
 var MethodSignatureStyle = rule.Rule[MethodSignatureStyleOptions]{
 	Name: "@typescript-eslint/method-signature-style",
+	// The checker and the lib reads answer one question, whether the member's interface merges with
+	// lib's (rule.MergesWithDefaultLibrary).
+	NeedsTypeChecker: true,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
 	Run: func(ruleContext rule.Context, options rule.Given[MethodSignatureStyleOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
@@ -147,7 +164,7 @@ func reportMethodSignatureShouldBeProperty(ruleContext rule.Context, node *ast.N
 	// them and no test is written.
 
 	key, keyed := methodSignatureKeyText(ruleContext, node, signature.Name())
-	if !keyed {
+	if !keyed || methodSignatureMergesWithDefaultLibrary(ruleContext, node) {
 		return
 	}
 
@@ -309,7 +326,7 @@ func reportMethodSignaturePropertyShouldBeMethod(ruleContext rule.Context, node 
 	functionType := typeNode.AsFunctionTypeNode()
 
 	key, keyed := methodSignatureKeyText(ruleContext, node, property.Name())
-	if !keyed {
+	if !keyed || methodSignatureMergesWithDefaultLibrary(ruleContext, node) {
 		return
 	}
 	parameters, readable := methodSignatureParametersText(ruleContext, typeNode,
@@ -524,6 +541,14 @@ func methodSignatureIsInsideModule(node *ast.Node) bool {
 		}
 	}
 	return false
+}
+
+// methodSignatureMergesWithDefaultLibrary answers whether a member belongs to an interface that merges
+// with one a lib file declares, whose members neither spelling may be rewritten into. See the rule's
+// doc comment. A type literal merges with nothing, so only an interface asks the checker.
+func methodSignatureMergesWithDefaultLibrary(ruleContext rule.Context, member *ast.Node) bool {
+	return member.Parent != nil && member.Parent.Kind == ast.KindInterfaceDeclaration &&
+		rule.MergesWithDefaultLibrary(ruleContext, member.Parent)
 }
 
 // methodSignatureSiblingsOf returns the members of the interface or type literal holding a member.
