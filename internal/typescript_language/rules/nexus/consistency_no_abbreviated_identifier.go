@@ -39,6 +39,13 @@ type ConsistencyNoAbbreviatedIdentifierOptions struct {
 	// against that name with role suffixes stripped, so `PageRoute` also covers
 	// `SomethingPageRouteProperties`.
 	FrameworkParameterScopeSuffixes []string `json:"frameworkParameterScopeSuffixes"`
+
+	// CapitalizedPrefixes judges a name that opens with a capital by its prefix too, `CharCodeAt` as
+	// `charCodeAt` is judged, so a word is judged once whatever case its first letter is in (#1t86wcj).
+	// The vocabulary reports such a prefix only where no other form does, so the option only adds
+	// findings. It is off by default until a fix wave reads 0 in every consumer, and cohere-go's twin
+	// of this rule always judges it.
+	CapitalizedPrefixes bool `json:"capitalizedPrefixes"`
 }
 
 // The rule's four messages, one per shape a finding takes, whose wording lives in
@@ -146,7 +153,7 @@ var ConsistencyNoAbbreviatedIdentifier = rule.Rule[ConsistencyNoAbbreviatedIdent
 			// The vocabulary says what the word is; policy/Abbreviations.json holds it, and Swift
 			// compiles in the same file. What follows is policy, which stays here.
 			finding, found := findAbbreviation(name, !property)
-			if !found {
+			if !found || (!settings.CapitalizedPrefixes && isCapitalizedPrefix(finding, name)) {
 				return
 			}
 

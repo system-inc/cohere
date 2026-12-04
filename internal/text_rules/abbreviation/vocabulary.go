@@ -26,25 +26,33 @@ type Vocabulary struct {
 	// Segments and in its order, so Find reaches an entry's patterns by its index rather than by a lookup per name.
 	segmentPatterns []wordSegmentPatterns
 
-	// prefixByAbbreviation is every entry of EarlyPrefixes and LatePrefixes by its abbreviation, and longestPrefix the
+	// prefixByAbbreviation is every entry of EarlyPrefixes and LatePrefixes by its abbreviation and by its abbreviation
+	// capitalized, `char` and `Char`, which never collide since an abbreviation is lowercase, and longestPrefix the
 	// longest of those, so Find looks up the one prefix a name could begin with (prefixEntry) rather than comparing
-	// the name with every entry.
+	// the name with every entry, and builds no lowercase copy of a name to do it.
 	prefixByAbbreviation map[string]*Entry
 	longestPrefix        int
 }
 
-// prefixEntry is the entry whose prefix form, `^<abbreviation>[A-Z]`, the name matches, nil when none does.
+// prefixEntry is the entry whose prefix form, `^<abbreviation>[A-Z]`, the name matches with its first letter in
+// either case, nil when none does. A word is judged once, whatever case its first letter is in: `CharCodeAt` begins
+// with the word `charCodeAt` begins with, and a file name, which has no case, is read as the lowercase spelling, so
+// reading only that spelling would accept a type whose file name the file rule refuses.
 //
-// Load accepts only letters a to z in an abbreviation, so a name that begins with one and then an ASCII capital has
-// the abbreviation as its whole leading run of lowercase letters, ended by that capital. That run is the one
-// abbreviation the name could begin with, and Load refuses an abbreviation that appears twice, so at most one entry
-// matches, in either phase: the lookup gives exactly the entry the walk over EarlyPrefixes or LatePrefixes stopped at.
+// Load accepts only letters a to z in an abbreviation, so a name that begins with one, its first letter in either
+// case, and then an ASCII capital has the abbreviation as its whole leading run of letters before that capital. That
+// run is the one abbreviation the name could begin with, and Load refuses an abbreviation that appears twice, so at
+// most one entry matches, in either phase: the lookup gives exactly the entry the walk over EarlyPrefixes or
+// LatePrefixes stopped at.
 func (vocabulary *Vocabulary) prefixEntry(name string) *Entry {
-	for index := 0; index < len(name) && index <= vocabulary.longestPrefix; index++ {
+	if name == "" || (!isAsciiLowercase(name[0]) && !isAsciiUppercase(name[0])) {
+		return nil
+	}
+	for index := 1; index < len(name) && index <= vocabulary.longestPrefix; index++ {
 		if isAsciiLowercase(name[index]) {
 			continue
 		}
-		if index == 0 || !isAsciiUppercase(name[index]) {
+		if !isAsciiUppercase(name[index]) {
 			return nil
 		}
 		return vocabulary.prefixByAbbreviation[name[:index]]
@@ -152,7 +160,7 @@ func isAsciiLowercase(character byte) bool {
 }
 
 // Find answers what the vocabulary reports for a name, if anything, in the phase order the rule has always used:
-// whole word, early prefix, suffix, late prefix, segment.
+// whole word, early prefix, suffix, late prefix, segment, and last the prefix of a name opening with a capital.
 //
 // It knows nothing about where the name sits. A language asks it before or after its own skips, whichever is cheaper,
 // and silences its own exemptions by the form and word it returns.
@@ -182,8 +190,13 @@ func (vocabulary *Vocabulary) Find(name string) (Finding, bool) {
 		return Finding{}, false
 	}
 
+	// A name opening with a capital meets its prefix only once every other form has answered nothing
+	// (capitalizedPrefix), so each finding a capitalized name already had keeps its form, its word and its spellings,
+	// and the prefix adds only what no other form reported.
 	prefix := vocabulary.prefixEntry(name)
-	if prefix != nil && prefix.Prefix.Phase == "early" && !vocabulary.allowedSegmentHolds(name, prefix.Abbreviation) {
+	capitalized := isAsciiUppercase(name[0])
+	if prefix != nil && !capitalized && prefix.Prefix.Phase == "early" &&
+		!vocabulary.allowedSegmentHolds(name, prefix.Abbreviation) {
 		return prefixFinding(prefix, name), true
 	}
 
@@ -209,12 +222,12 @@ func (vocabulary *Vocabulary) Find(name string) (Finding, bool) {
 		return suffixFinding(entry, name, Capitalize(entry.Abbreviation)), true
 	}
 
-	if prefix != nil && prefix.Prefix.Phase == "late" {
+	if prefix != nil && !capitalized && prefix.Prefix.Phase == "late" {
 		return prefixFinding(prefix, name), true
 	}
 
 	if vocabulary.ContainsAllowedSegment(name) {
-		return Finding{}, false
+		return vocabulary.capitalizedPrefix(prefix, capitalized, name)
 	}
 
 	for index, entry := range vocabulary.Segments {
@@ -254,5 +267,19 @@ func (vocabulary *Vocabulary) Find(name string) (Finding, bool) {
 		}, true
 	}
 
-	return Finding{}, false
+	return vocabulary.capitalizedPrefix(prefix, capitalized, name)
+}
+
+// capitalizedPrefix is the prefix finding for a name that opens with a capital, asked last, with the guard each phase
+// has for the lowercase spelling: an early prefix is not reported where an allowed segment holds its letters. A word
+// is judged once whatever case its first letter is in, so `CharCodeAt` is found where `charCodeAt` is, and a file
+// name, which has no case, reads the same verdict as the type it is named for (#1t86wcj).
+func (vocabulary *Vocabulary) capitalizedPrefix(prefix *Entry, capitalized bool, name string) (Finding, bool) {
+	if prefix == nil || !capitalized {
+		return Finding{}, false
+	}
+	if prefix.Prefix.Phase == "early" && vocabulary.allowedSegmentHolds(name, prefix.Abbreviation) {
+		return Finding{}, false
+	}
+	return prefixFinding(prefix, name), true
 }

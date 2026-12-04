@@ -91,6 +91,9 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		{"scrollSbOffset", nil},
 		{"fn", nil},
 		{"argCount", nil},
+		// A capitalized name's prefix is spelled in its case (#1t86wcj).
+		{"CharCodeAt", []string{"CharacterCodeAt"}},
+		{"ArgCount", nil},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
