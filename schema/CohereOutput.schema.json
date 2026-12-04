@@ -1204,8 +1204,14 @@
                                         "additionalProperties": false,
                                         "required": ["input", "importer"],
                                         "properties": {
-                                            "input": { "type": "string", "description": "The name or path the input asks for." },
-                                            "importer": { "type": "string", "description": "The file that asks for it, relative to the project's root: a tsconfig for a types entry." }
+                                            "input": {
+                                                "type": "string",
+                                                "description": "The name or path the input asks for."
+                                            },
+                                            "importer": {
+                                                "type": "string",
+                                                "description": "The file that asks for it, relative to the project's root: a tsconfig for a types entry."
+                                            }
                                         }
                                     }
                                 }
