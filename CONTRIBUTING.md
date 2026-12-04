@@ -579,9 +579,10 @@ contract change needs no version of its own.
 
 Every merge to main that changes a shipped binary is a release, with no hand on it (#4dhh2hn, Kirk's design of
 2026-11-30), while the repository variable `RELEASE_ON_MERGE` is `true`. Unset, or anything else, a push to main
-ends at the gate, green, saying releases on merge are off, and publishes nothing; a pushed tag and the button keep
-their roads. It is on. It's Kirk's switch, for stopping releases without a change to the workflow:
-`gh variable set RELEASE_ON_MERGE --body false -R system-inc/cohere` stops them, and `--body true` starts them again.
+ends at the gate, green, saying releases on merge are off, and publishes nothing. Main is the only road to npm
+(#cxm3z2q): a pushed tag starts nothing. The variable is on. It's Kirk's switch, for stopping releases without a
+change to the workflow: `gh variable set RELEASE_ON_MERGE --body false -R system-inc/cohere` stops them, and
+`--body true` starts them again.
 It needs each package's npm trust set to publish directly (below). `release.yml` runs on every push to main:
 
 1. **The gate.** `go run ./command/cohere-dev binaries-changed` (#5dzpmgm) compares what each shipped part is made
@@ -606,9 +607,8 @@ It needs each package's npm trust set to publish directly (below). `release.yml`
 Only the newest main is released (#11a9qdr). The workflow is one concurrency group: while a release runs, the next
 push waits as the one pending run, and a newer push replaces it before it checks anything out, so merges B, C and D
 arriving during A's release build D alone. D carries B's and C's changes, since the gate compares with the last
-release tag. A run in progress is never cancelled. A pushed tag still releases its version.
-A tag with a prerelease suffix, `v0.2.0-rc.1`, runs the whole thing and publishes nothing, and so does the
-button: `gh workflow run release.yml -f version=0.2.0`.
+release tag. A run in progress is never cancelled. The button runs the whole thing and publishes nothing:
+`gh workflow run release.yml -f version=0.2.0-rc.1`, from any branch, as a rehearsal.
 
 **Keys.** None is stored. The GitHub release and the attestations use the run's own token. npm uses trusted
 publishing: GitHub proves to npm which repository and workflow are running, so no npm key exists to leak, and

@@ -3,7 +3,7 @@
 #
 #     release-page.sh latest <version>                  prints true when <version> is the newest release, else false
 #     release-page.sh check-sums <version>              refuses ./dist/SHA256SUMS unless npm serves the same file
-#     release-page.sh create <version> <commit|--tag>   the page, made once, or found already made the same
+#     release-page.sh create <version> <commit>         the tag on commit and its page, made once, or found made
 #
 # release.yml's release-page job runs `create` after npm has the packages, in a job of its own, so a page that fails
 # is finished by re-running that job alone, never by publishing again: npm refuses a version twice. On 0.2.644 the
@@ -63,7 +63,7 @@ check_sums() {
 }
 
 create() {
-    local version=$1 target=$2 made sums is_latest attempt answer where
+    local version=$1 commit=$2 made sums is_latest attempt answer
     if made=$(gh release view "v$version" --repo "$repository" --json tagName --jq .tagName 2> /dev/null); then
         # Made by an earlier attempt: the same page if its checksums are these, which is all a re-run needs.
         sums=$(mktemp)
@@ -78,13 +78,8 @@ create() {
 
     check_sums "$version"
     is_latest=$(latest "$version")
-    if [ "$target" = "--tag" ]; then
-        where=(--verify-tag)
-    else
-        where=(--target "$target")
-    fi
     for attempt in 1 2 3; do
-        if answer=$(gh release create "v$version" dist/SHA256SUMS "${where[@]}" \
+        if answer=$(gh release create "v$version" dist/SHA256SUMS --target "$commit" \
             --repo "$repository" \
             --title "cohere $version" \
             --notes-file dist/release-notes.md \
@@ -113,7 +108,7 @@ case "${1:-}" in
         check_sums "$2"
         ;;
     create)
-        [ "$#" -eq 3 ] || { echo "usage: release-page.sh create <version> <commit|--tag>" >&2; exit 2; }
+        [ "$#" -eq 3 ] || { echo "usage: release-page.sh create <version> <commit>" >&2; exit 2; }
         create "$2" "$3"
         ;;
     *)

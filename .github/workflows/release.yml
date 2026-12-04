@@ -28,9 +28,9 @@
 # releases 0.2.N, where N is the highest pull request number on main's first-parent history. N only goes up, so a
 # push whose N is no higher than the last tag's publishes nothing and says so. The suite isn't run again: main's
 # ruleset admits a commit only through the merge queue and System Loom's integrate check, with no bypass, so every
-# commit a push to main brings was judged before it got there. A pushed tag still releases its version, a tag with a
-# prerelease suffix (`v0.2.0-rc.1`) is a full rehearsal that publishes nothing, and so is the button
-# (workflow_dispatch), which takes the version to stamp.
+# commit a push to main brings was judged before it got there. Main is the only road (#cxm3z2q): a pushed tag starts
+# nothing, and the button (workflow_dispatch) is a full rehearsal that publishes nothing, taking the version to
+# stamp.
 #
 # npm is reached through trusted publishing alone: no stored key, no staging and no approval, since Kirk wants a
 # release automatic. npm trusts this workflow for the seven packages and signs each with provenance from this run.
@@ -39,11 +39,10 @@ name: release
 on:
     push:
         branches: [main]
-        tags: ['v*']
     workflow_dispatch:
         inputs:
             version:
-                description: The version to stamp in a dry run, like 0.1.0. A dry run publishes nothing; a release is a pushed v* tag
+                description: The version to stamp in a dry run, like 0.2.0-rc.1. A dry run publishes nothing; a release is a merge to main
                 required: true
                 type: string
 
@@ -59,8 +58,8 @@ concurrency:
 
 jobs:
     # Whether this run releases anything. A push to main releases only when releases on merge are on and a shipped
-    # binary's inputs moved since the last `v0.2.*` tag (#5dzpmgm); a pushed tag and the button always build, since
-    # they name the version themselves. Releases on merge are on only while the repository variable
+    # binary's inputs moved since the last `v0.2.*` tag (#5dzpmgm); the button always builds, since it names the
+    # version itself. Releases on merge are on only while the repository variable
     # `RELEASE_ON_MERGE` is `true`. It's Kirk's switch, for stopping releases without touching this file. Off, a push
     # to main ends here green, saying why, and publishes nothing.
     # Built bytes aren't compared, since the Swift builds aren't reproducible: the inputs are, as Measure's skip
@@ -198,8 +197,7 @@ jobs:
                   esac
 
     # What this run is: the version, whether it publishes, whether it goes on at all, and the Go it builds with. A
-    # push to main releases 0.2.N and publishes; a pushed tag names the version and publishes unless it carries a
-    # prerelease suffix; the button names the version and never publishes. The Go is the one the version's
+    # push to main releases 0.2.N and publishes; the button names the version and never publishes. The Go is the one the version's
     # CHANGELOG.md section names, refused unless it is the newest patch of its minor (#v68jygt), so the notes and
     # the binary cannot disagree. Every job below reads these from here, so there is one answer for the whole run.
     plan:
@@ -245,19 +243,6 @@ jobs:
                           proceed=false
                       fi
                       publish=true
-                  elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
-                      version=${GITHUB_REF_NAME#v}
-                      # A release ships what main holds. A tag on a commit main doesn't contain, from a branch
-                      # or from history rewritten since, is refused before anything builds.
-                      status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
-                      if [ "$status" != "behind" ] && [ "$status" != "identical" ]; then
-                          echo "the tag $GITHUB_REF_NAME is on $GITHUB_SHA, which main does not contain (compare: $status), so it is not released"
-                          exit 1
-                      fi
-                      publish=true
-                      case "$version" in
-                          *-*) publish=false ;;
-                      esac
                   else
                       version=$DISPATCHED_VERSION
                       publish=false
@@ -1285,6 +1270,10 @@ jobs:
         # After every proof, so a package one of them refused is never on the registry.
         needs: [plan, assemble, attestations, darwin-x64, windows, windows-tests, clean-machine]
         if: ${{ needs.plan.outputs.publish == 'true' }}
+        # The repository's `npm` environment, which deploys from main alone, and which each package's trusted
+        # publisher on npmjs.com names (#f7nvn8v): npm takes a token only from a job in it, so a run on another
+        # branch, a fork's workflow, or any other job holding this repository's Actions token can't publish.
+        environment: npm
         # One publish at a time, kept though the workflow's own group already serializes it, so a change to that
         # group can never let two publishes interleave.
         concurrency:
@@ -1316,9 +1305,8 @@ jobs:
 
             - name: Refuse a version that already exists
               # Read again here, not only in the plan: a release that finished while this one built may have taken
-              # the version, or a higher one. A push to main brings no tag of its own, so its version must have
-              # none yet and be higher than every `v0.2.*` tag; a pushed tag must have no release yet. A published
-              # release is never deleted or edited.
+              # the version, or a higher one. Its version must have no tag or release yet and be higher than every
+              # `v0.2.*` tag. A published release is never deleted or edited.
               env:
                   GH_TOKEN: ${{ github.token }}
                   VERSION: ${{ needs.plan.outputs.version }}
@@ -1327,18 +1315,16 @@ jobs:
                       echo "a GitHub release v$VERSION already exists, so nothing is published"
                       exit 1
                   fi
-                  if [ "$GITHUB_REF_TYPE" = "branch" ]; then
-                      tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.2." --jq '.[].ref')
-                      if printf '%s\n' "$tags" | grep -qx "refs/tags/v$VERSION"; then
-                          echo "the tag v$VERSION already exists, so nothing is published"
-                          exit 1
-                      fi
-                      number=${VERSION#0.2.}
-                      last=$(printf '%s\n' "$tags" | sed -n 's|^refs/tags/v0\.2\.\([0-9][0-9]*\)$|\1|p' | sort -n | tail -n 1)
-                      if [ -n "$last" ] && [ "$number" -le "$last" ]; then
-                          echo "v0.2.$last was released while this run built, and $VERSION is no higher, so nothing is published"
-                          exit 1
-                      fi
+                  tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v0.2." --jq '.[].ref')
+                  if printf '%s\n' "$tags" | grep -qx "refs/tags/v$VERSION"; then
+                      echo "the tag v$VERSION already exists, so nothing is published"
+                      exit 1
+                  fi
+                  number=${VERSION#0.2.}
+                  last=$(printf '%s\n' "$tags" | sed -n 's|^refs/tags/v0\.2\.\([0-9][0-9]*\)$|\1|p' | sort -n | tail -n 1)
+                  if [ -n "$last" ] && [ "$number" -le "$last" ]; then
+                      echo "v0.2.$last was released while this run built, and $VERSION is no higher, so nothing is published"
+                      exit 1
                   fi
                   echo "v$VERSION is free"
 
@@ -1404,8 +1390,7 @@ jobs:
                   node-version: 24
 
             - name: Create the tag and the GitHub release, carrying SHA256SUMS
-              # A push to main makes its tag here, on the commit it built; a pushed tag is checked to be the one this
-              # run built. The checksums here and the ones inside @system-inc/cohere are one file: the script refuses
+              # The tag is made here, on the commit this run built. The checksums here and the ones inside @system-inc/cohere are one file: the script refuses
               # to make a page from any other, reading npm's copy back, and marks the release Latest only when no
               # release is newer. Each failed attempt prints gh's whole answer. The script says why each part is so.
               env:
@@ -1413,12 +1398,7 @@ jobs:
                   VERSION: ${{ needs.plan.outputs.version }}
               run: |
                   tar -xf cohere-assembled.tar
-                  if [ "$GITHUB_REF_TYPE" = "branch" ]; then
-                      target=$GITHUB_SHA
-                  else
-                      target=--tag
-                  fi
-                  bash .github/scripts/release-page.sh create "$VERSION" "$target"
+                  bash .github/scripts/release-page.sh create "$VERSION" "$GITHUB_SHA"
 
             - name: Start the installs from npm, as a run of their own
               # A consumer's CI, installing what the registry now serves, on fresh macOS, Linux and Windows runners
@@ -1435,7 +1415,7 @@ jobs:
         # cohere it runs. `publish` already waits on every proof, so this does too. Opt in, by Kirk's
         # ruling for 1.0: a release that publishes only the npm packages, with no registry tokens for the
         # extension, finishes green rather than failing here after npm has published. Opted into with the
-        # repository variable PUBLISH_EXTENSION=true, since a tag carries no inputs.
+        # repository variable PUBLISH_EXTENSION=true, since a push carries no inputs.
         needs: [plan, publish]
         if: ${{ vars.PUBLISH_EXTENSION == 'true' }}
         runs-on: ubuntu-latest
