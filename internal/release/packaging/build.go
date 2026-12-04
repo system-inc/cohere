@@ -465,19 +465,20 @@ func buildPlatformPackage(
 		return StagedPackage{}, fmt.Errorf("creating the package directory: %w", createDirectoryError)
 	}
 
-	if compileError := compile(
-		options.ModuleDirectory,
-		target,
-		linkerFlags,
-		profile,
-		binaryPath,
-	); compileError != nil {
-		return StagedPackage{}, compileError
-	}
-
-	size, cohereBinaryError := cohereBinary(binaryPath, target)
-	if cohereBinaryError != nil {
-		return StagedPackage{}, cohereBinaryError
+	size := int64(0)
+	buildGo := func() error {
+		if compileError := compile(
+			options.ModuleDirectory,
+			target,
+			linkerFlags,
+			profile,
+			binaryPath,
+		); compileError != nil {
+			return compileError
+		}
+		var cohereBinaryError error
+		size, cohereBinaryError = cohereBinary(binaryPath, target)
+		return cohereBinaryError
 	}
 
 	// cohere-swift, beside cohere in the same bin/, on the platforms that ship it. A released cohere
@@ -486,22 +487,29 @@ func buildPlatformPackage(
 	executables := []string{binaryPath}
 	swiftBinaryPath := filepath.Join(directory, "bin", SwiftBinaryFileName)
 	binaryCommit := ""
-	if ShipsSwiftBinary(target.GoOperatingSystem) {
+	if !ShipsSwiftBinary(target.GoOperatingSystem) {
+		if buildGoError := buildGo(); buildGoError != nil {
+			return StagedPackage{}, buildGoError
+		}
+	} else {
 		var readReleaseCommitError error
 		binaryCommit, readReleaseCommitError = readReleaseCommit(options.ModuleDirectory)
 		if readReleaseCommitError != nil {
 			return StagedPackage{}, readReleaseCommitError
 		}
-		if buildSwiftBinaryError := buildSwiftBinary(
-			options.ModuleDirectory,
-			options.SwiftScratchDirectory,
-			target,
-			swiftBinaryPath,
-			options.Version,
-			binaryCommit,
-			readSwiftTreeState,
-		); buildSwiftBinaryError != nil {
-			return StagedPackage{}, buildSwiftBinaryError
+		buildSwift := func() error {
+			return buildSwiftBinary(
+				options.ModuleDirectory,
+				options.SwiftScratchDirectory,
+				target,
+				swiftBinaryPath,
+				options.Version,
+				binaryCommit,
+				readSwiftTreeState,
+			)
+		}
+		if buildAtOnceError := buildAtOnce(buildGo, buildSwift); buildAtOnceError != nil {
+			return StagedPackage{}, buildAtOnceError
 		}
 		executables = append(executables, swiftBinaryPath)
 	}
@@ -565,6 +573,23 @@ func buildPlatformPackage(
 // buildPlatformPackage so a test holds the decision, since the build compiles, signs and notarizes around it.
 func checksSwiftContractAtBuild(options Options, target Target) bool {
 	return ShipsSwiftBinary(target.GoOperatingSystem) && !options.DeferSwiftContract
+}
+
+// buildAtOnce runs a platform's Go build and its Swift build at the same time, and returns once both have
+// ended, with each one's error.
+//
+// They share nothing: Go writes cohere and Swift writes cohere-swift, each from its own cache. On a release's
+// Mac they ran one after the other, Go's 91 s and then Swift's 168 s (0.2.688, darwin-arm64), and Swift's is
+// mostly one whole-module compile that keeps a single core busy, so at once the staging takes about the longer
+// of the two. Both are waited for even when one fails, so neither is left writing into a package the release
+// has already given up on, and a run that breaks both says so about both.
+func buildAtOnce(buildGo func() error, buildSwift func() error) error {
+	swiftError := make(chan error, 1)
+	go func() {
+		swiftError <- buildSwift()
+	}()
+	goError := buildGo()
+	return errors.Join(goError, <-swiftError)
 }
 
 // buildDispatcherPackage writes the package consumers actually install.
