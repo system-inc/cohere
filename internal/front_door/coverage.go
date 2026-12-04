@@ -662,6 +662,7 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 	invocation.summary.FilesChecked = coverage.FilesWalked - coverage.FilesIgnored - report.Result.FilesReplayed
 	invocation.summary.FilesInScope = coverage.FilesWalked - coverage.FilesIgnored
 	invocation.summary.FilesTypesOnly = coverage.FilesTypesOnly
+	invocation.summary.Gaps.Held.countInScope(invocation.summary.FilesInScope)
 	invocation.summary.Nodes = coverage.NodesVisited
 	invocation.summary.Findings += len(report.Result.Diagnostics)
 	invocation.summary.WarningFindings += lintWarningCount(report.Result.Diagnostics, report.LintConfiguration)

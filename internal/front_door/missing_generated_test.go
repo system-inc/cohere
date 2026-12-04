@@ -306,12 +306,14 @@ func TestAHoldSaysHowMuchItHolds(test *testing.T) {
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022",` +
 			`"module":"esnext","moduleResolution":"bundler","types":[],` +
 			`"lib":["es2022"],"skipLibCheck":true},"include":["app"]}`,
-		"Cohere.jsonc": `{"rules":{}}`,
+		"Cohere.jsonc": `{"rules":{},"ignorePatterns":["app/vendored.ts"]}`,
 		".gitignore":   "node_modules/\n",
 		"app/page.ts":  "import type { View } from \"apple/appkit/view\";\n\nexport type Local = View;\n" + inferrable,
 		"app/one.ts":   inferrable,
 		"app/two.ts":   inferrable,
 		"app/ugly.ts":  "export   const   ugly   =   1\n",
+		// In the program and left out by an ignore pattern, so it is no file in scope and the hold never counts it.
+		"app/vendored.ts": "export const vendored = 1;\n",
 	})
 	markRepository(test, root)
 
@@ -331,8 +333,9 @@ func TestAHoldSaysHowMuchItHolds(test *testing.T) {
 
 	jsonOutput, _ := runInProcess(test, root, nil, "--no-fix", "--no-cache", "--json")
 	var summary struct {
-		Verdict string `json:"verdict"`
-		Gaps    struct {
+		Verdict      string `json:"verdict"`
+		FilesInScope int    `json:"filesInScope"`
+		Gaps         struct {
 			Held *heldGap `json:"held"`
 		} `json:"gaps"`
 	}
@@ -344,9 +347,10 @@ func TestAHoldSaysHowMuchItHolds(test *testing.T) {
 		}
 	}
 	want := heldGap{Files: 4, Lint: true, By: []heldInput{{Input: "apple/appkit/view", Importer: "app/page.ts"}}}
-	if summary.Verdict != "fail" || summary.Gaps.Held == nil || !reflect.DeepEqual(*summary.Gaps.Held, want) {
-		test.Errorf("--json's summary holds %+v with verdict %q, want %+v and fail", summary.Gaps.Held,
-			summary.Verdict, want)
+	if summary.Verdict != "fail" || summary.Gaps.Held == nil || !reflect.DeepEqual(*summary.Gaps.Held, want) ||
+		summary.Gaps.Held.Files != summary.FilesInScope {
+		test.Errorf("--json's summary holds %+v of %d files in scope with verdict %q, want %+v, every file in "+
+			"scope, and fail", summary.Gaps.Held, summary.FilesInScope, summary.Verdict, want)
 	}
 
 	writeTree(test, root, map[string]string{
