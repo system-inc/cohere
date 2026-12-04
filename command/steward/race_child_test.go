@@ -70,9 +70,10 @@ func childOnlyRefusals(test *testing.T, entry raceEntry, directory string, sites
 }
 
 // A site only the package's main reaches is recorded rather than claimed, and the record is refused when a test
-// reaches the site, naming how, when main doesn't, when it is also claimed, gone, moved or left with no reason, and a
-// site with neither claims nor a record still reads red. The race_sites fixture has no main, so this reads a fixture
-// of its own.
+// reaches the site, naming how, when main doesn't, when the site runs as the package starts, in init or a package
+// variable, when the gate's -race build doesn't compile its function, when it is also claimed, gone, moved or left
+// with no reason, and a site with neither claims nor a record still reads red. The race_sites fixture has no main, so
+// this reads a fixture of its own.
 func TestANarrowedRaceRunIsRefusedForEachChildOnlySiteItGetsWrong(test *testing.T) {
 	test.Parallel()
 	directory := "command/steward/testdata/race_child"
@@ -90,8 +91,10 @@ func TestANarrowedRaceRunIsRefusedForEachChildOnlySiteItGetsWrong(test *testing.
 	}
 	whole := func() *raceKept {
 		return &raceKept{
-			census:    "J-0000000",
-			sites:     []raceSite{claimedTwice("child.go:shared#1"), claimedTwice("child.go:unreached#1")},
+			census: "J-0000000",
+			sites: []raceSite{claimedTwice("child.go:shared#1"), claimedTwice("child.go:unreached#1"),
+				claimedTwice("child.go:init#1"), claimedTwice("child.go:package#1"),
+				claimedTwice("child_norace.go:quiet#1")},
 			childOnly: []raceChildSite{childOnly("child.go:serve#1")},
 		}
 	}
@@ -113,6 +116,16 @@ func TestANarrowedRaceRunIsRefusedForEachChildOnlySiteItGetsWrong(test *testing.
 		"a child-only site main doesn't reach": {func(entry *raceEntry) {
 			recordedInstead(entry, "child.go:unreached#1")
 		}, "it records child.go:unreached#1 as reached only by a child, and the package's main doesn't reach it"},
+		"a child-only site in init": {func(entry *raceEntry) {
+			recordedInstead(entry, "child.go:init#1")
+		}, "it records child.go:init#1 as reached only by a child, and it runs as the package starts"},
+		"a child-only site in a package variable": {func(entry *raceEntry) {
+			recordedInstead(entry, "child.go:package#1")
+		}, "it records child.go:package#1 as reached only by a child, and it runs as the package starts"},
+		"a child-only site the race build doesn't compile": {func(entry *raceEntry) {
+			recordedInstead(entry, "child_norace.go:quiet#1")
+		}, "it records child_norace.go:quiet#1 as reached only by a child, and the gate's -race build compiles no " +
+			"child_norace.go:quiet"},
 		"a site both claimed and recorded": {func(entry *raceEntry) {
 			entry.kept.childOnly = append(entry.kept.childOnly, childOnly("child.go:shared#1"))
 		}, "it both claims child.go:shared#1 and records it as reached only by a child"},
