@@ -27,7 +27,7 @@ func TestAGoRunCountsTheFilesItsIgnorePatternsLeftOutByKind(test *testing.T) {
 		}
 	}
 	output, summary := renderGoStreamOwn(test, outputJson, lines)
-	want := map[string]int{"thirdParty": 2, "generated": 1, "none": 1}
+	want := map[string]int{"ThirdParty": 2, "Generated": 1, "none": 1}
 	if !maps.Equal(summary.ExcludedByIgnorePatterns, want) {
 		test.Errorf("the summary counts %v, want %v", summary.ExcludedByIgnorePatterns, want)
 	}

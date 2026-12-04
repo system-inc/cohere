@@ -27,7 +27,7 @@ const IgnoredByGit = "ignored by git"
 const ExcludedByIgnorePatterns = "excluded by ignorePatterns"
 
 // IgnoredReason is the reason a file entry leaves out is not ours: ExcludedByIgnorePatterns with the entry's kind after
-// it, `excluded by ignorePatterns, thirdParty`, so the account counts the files by kind, or alone for an entry that
+// it, `excluded by ignorePatterns, ThirdParty`, so the account counts the files by kind, or alone for an entry that
 // names none.
 func IgnoredReason(kind settings.IgnoreKind) string {
 	if kind == "" {

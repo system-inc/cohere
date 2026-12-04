@@ -23,7 +23,7 @@ func TestAWriteToAFileTheRunExcludedIsRefused(test *testing.T) {
 	if keptRootError != nil {
 		test.Fatal(keptRootError)
 	}
-	reason := "excluded by ignorePatterns, thirdParty"
+	reason := "excluded by ignorePatterns, ThirdParty"
 	writeError := WriteAtomically(writeRoot.Excluding(map[string]string{excludedFile: reason}), excludedFile,
 		[]byte(formattedSource))
 	var refused *write_root.ExcludedFileError

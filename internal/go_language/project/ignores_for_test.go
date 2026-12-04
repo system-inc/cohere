@@ -11,7 +11,7 @@ import (
 
 // ignoredSettings is a settings file leaving vendored/ out, its pattern a brace list, as adamic's bench entry is.
 const ignoredSettings = `{"ignorePatterns": [{"pattern": "vendored/{plain,brace}/**", "reason": "Vendored.", ` +
-	`"kind": "thirdParty"}], "rules": {}}`
+	`"kind": "ThirdParty"}], "rules": {}}`
 
 // writeTree writes files, by slash-separated path under root, each with contents.
 func writeTree(test *testing.T, root string, files map[string]string) {

@@ -9,7 +9,7 @@ import (
 // ignoredModuleSettings leaves out bench/game's vendored programs and nothing else of that module, as adamic's entry
 // does, a brace list among them.
 const ignoredModuleSettings = `{"ignorePatterns": [{"pattern": "bench/game/{nbody,fasta}/**", ` +
-	`"reason": "Vendored byte for byte.", "kind": "thirdParty"}], "rules": {}}`
+	`"reason": "Vendored byte for byte.", "kind": "ThirdParty"}], "rules": {}}`
 
 // A Go module whose every Go file the ignorePatterns leave out is no Go project to check: discovery skips it and
 // names it, with its count, in IgnoredGoModules and a note, so its run never reads red for checking nothing the project
