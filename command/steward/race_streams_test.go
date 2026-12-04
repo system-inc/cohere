@@ -32,12 +32,12 @@ const fixtureStreamsPath = "github.com/system-inc/cohere/command/steward/testdat
 // streams, read, and Finish, called or handed on, which flushes them.
 var packageWideStreams = []string{"Output", "Errors", "Finish"}
 
-// streamsCallGraph is a package's functions and methods as the gate's -race build compiles them (raceGateContext): its
+// packageCallGraph is a package's functions and methods as the gate's -race build compiles them (raceGateContext): its
 // platform, cgo on and the race tag, of its test files and the rest alike. A function calls each function or method of
 // the package its body names, a function literal's body counting as its enclosing function's and a function named as a
 // value counting as called, since it may be called later. Calls through an interface, and code of other packages, are
 // not followed.
-type streamsCallGraph struct {
+type packageCallGraph struct {
 	// calls is each function's callees of the package, in the order its body names them.
 	calls map[*types.Func][]*types.Func
 	// streams is each function whose own body names Output, Errors or Finish of the streams package, by object, with
@@ -45,6 +45,53 @@ type streamsCallGraph struct {
 	streams map[*types.Func]string
 	// parallel is every test of the package that runs in parallel (parallelTest).
 	parallel []parallelTest
+	// tests is every top-level test of the package's test files, by name.
+	tests map[string]*types.Func
+	// declared is every function and method of the package's files that are no test files, by its file's name and its
+	// own as a site names them (concurrencySites), `<file>:<function>`.
+	declared map[string]*types.Func
+	// main is the package's main function, nil when it has none.
+	main *types.Func
+}
+
+// packageCallGraphReading is one read of a package's packageCallGraph, made once per test process however many tests
+// ask for it, since a read types the package and every package it imports: the guard that no parallel test reaches the
+// streams and the -race list's record of sites only a child reaches (childOnlyRefusals) read the same one.
+type packageCallGraphReading struct {
+	once    sync.Once
+	graph   *packageCallGraph
+	failure error
+}
+
+// packageCallGraphReadings is each packageCallGraphReading, by the package's directory, whole, and its streams'
+// import path.
+var packageCallGraphReadings sync.Map
+
+// packageCallGraphOf is the packageCallGraph of the package at directory, its streams those of the package at
+// streamsPath.
+func packageCallGraphOf(test *testing.T, directory string, streamsPath string) *packageCallGraph {
+	test.Helper()
+	// The load types every file the package's test binary is built from, which go list names in a process of its
+	// own: recorded, so a file added to a package the binary links reruns the guard (#tbhxvrw).
+	build_inputs.Record(test, directory, "-tags", strings.Join(raceGateContext.BuildTags, ","), "-test", ".")
+	// Keyed by the directory's whole path, so a package named from two places is read once.
+	absolute, absoluteError := filepath.Abs(directory)
+	if absoluteError != nil {
+		test.Fatal(absoluteError)
+	}
+	value, _ := packageCallGraphReadings.LoadOrStore(absolute+"\x00"+streamsPath, &packageCallGraphReading{})
+	reading, isReading := value.(*packageCallGraphReading)
+	if !isReading {
+		// Invariant: packageCallGraphReadings holds nothing but what this function stores in it.
+		test.Fatalf("packageCallGraphReadings holds a %T", value)
+	}
+	reading.once.Do(func() {
+		reading.graph, reading.failure = readPackageCallGraph(directory, streamsPath)
+	})
+	if reading.failure != nil {
+		test.Fatalf("typing %s's calls: %v", directory, reading.failure)
+	}
+	return reading.graph
 }
 
 // parallelTest is a test that runs in parallel: a top-level test whose own body calls Parallel, or a subtest, a
@@ -143,13 +190,7 @@ func parallelSubtests(body ast.Node, name string, information *types.Info, ownTy
 // stream, as `streams.Output`. Its count is how many tests run in parallel, reaching or not.
 func parallelStreamReachers(test *testing.T, directory string, streamsPath string) (map[string][]string, int) {
 	test.Helper()
-	// The load types every file the package's test binary is built from, which go list names in a process of its
-	// own: recorded, so a file added to a package the binary links reruns the guard (#tbhxvrw).
-	build_inputs.Record(test, directory, "-tags", strings.Join(raceGateContext.BuildTags, ","), "-test", ".")
-	graph, readError := readStreamsCallGraph(directory, streamsPath)
-	if readError != nil {
-		test.Fatalf("typing %s's calls: %v", directory, readError)
-	}
+	graph := packageCallGraphOf(test, directory, streamsPath)
 	reachers := map[string][]string{}
 	for _, parallel := range graph.parallel {
 		if parallel.stream != "" {
@@ -168,9 +209,9 @@ func parallelStreamReachers(test *testing.T, directory string, streamsPath strin
 	return reachers, len(graph.parallel)
 }
 
-// readStreamsCallGraph is the streamsCallGraph of the package at directory, its streams those of the package at
+// readPackageCallGraph is the packageCallGraph of the package at directory, its streams those of the package at
 // streamsPath, read by typing the package under the gate's -race build.
-func readStreamsCallGraph(directory string, streamsPath string) (*streamsCallGraph, error) {
+func readPackageCallGraph(directory string, streamsPath string) (*packageCallGraph, error) {
 	absolute, absoluteError := filepath.Abs(directory)
 	if absoluteError != nil {
 		return nil, absoluteError
@@ -273,10 +314,12 @@ func readStreamsCallGraph(directory string, streamsPath string) (*streamsCallGra
 			}
 		}
 	}
-	graph := &streamsCallGraph{calls: map[*types.Func][]*types.Func{}, streams: map[*types.Func]string{}}
+	graph := &packageCallGraph{calls: map[*types.Func][]*types.Func{}, streams: map[*types.Func]string{},
+		tests: map[string]*types.Func{}, declared: map[string]*types.Func{}}
 	for _, listed := range own {
 		for _, file := range listed.Syntax {
-			isTestFile := strings.HasSuffix(listed.Fset.Position(file.Package).Filename, "_test.go")
+			fileName := filepath.Base(listed.Fset.Position(file.Package).Filename)
+			isTestFile := strings.HasSuffix(fileName, "_test.go")
 			for _, declaration := range file.Decls {
 				function, isFunction := declaration.(*ast.FuncDecl)
 				if !isFunction || function.Body == nil {
@@ -292,9 +335,17 @@ func readStreamsCallGraph(directory string, streamsPath string) (*streamsCallGra
 				}
 				graph.calls[declared] = callees
 				name := function.Name.Name
-				if !isTestFile || function.Recv != nil || !strings.HasPrefix(name, "Test") || name == "TestMain" {
+				if !isTestFile {
+					graph.declared[fileName+":"+declarationName(function)] = declared
+					if listed.Name == "main" && function.Recv == nil && name == "main" {
+						graph.main = declared
+					}
 					continue
 				}
+				if function.Recv != nil || !strings.HasPrefix(name, "Test") || name == "TestMain" {
+					continue
+				}
+				graph.tests[name] = declared
 				if callsParallel(function.Body, listed.TypesInfo) {
 					graph.parallel = append(graph.parallel, parallelTest{name: name, stream: stream, callees: callees})
 				}

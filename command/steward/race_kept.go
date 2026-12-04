@@ -17,6 +17,20 @@ type raceKept struct {
 	concurrent []raceKeptTest
 	// sites is every place the package's own code starts goroutines, each with the tests that drive it.
 	sites []raceSite
+	// childOnly is every site of the package's code that only its binary, run by a test as a child, reaches: no test
+	// of the package reaches it through the package's calls, and the package's main does. A child is built without
+	// -race, so no kept test could drive the site under the detector, and it is recorded here rather than claimed (the
+	// Go Square's ruling on #fk3108s).
+	childOnly []raceChildSite
+}
+
+// raceChildSite is a site, as raceSite names it, that only the package's binary run as a child reaches, with the
+// digest of its launching code when it was recorded (siteDigest), so a site replaced under the same key reads red, and
+// why.
+type raceChildSite struct {
+	site   string
+	digest string
+	reason string
 }
 
 // raceKeptTest is a test a narrowed -race run keeps, and why.

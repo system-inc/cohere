@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bufio"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,4 +114,88 @@ func TestOnlyAnIntegrateJobsGateLeavesItsTemporaryDirectory(test *testing.T) {
 			}
 		})
 	}
+}
+
+// leftoversJob is a job of its own home, its account said into a buffer of its own, with the tests' work directories
+// and temporary directory it would set aside, each holding files files.
+func leftoversJob(test *testing.T, files int) (*integrateJobRun, *strings.Builder, [][2]string) {
+	test.Helper()
+	home := test.TempDir()
+	said := &strings.Builder{}
+	job := &integrateJobRun{scratch: filepath.Join(home, integrateJobScratch), account: bufio.NewWriter(said),
+		errorStream: discarded()}
+	leftovers := [][2]string{
+		{"tests' work directories", filepath.Join(job.scratch, "test-work")},
+		{"tests' temporary directory", filepath.Join(home, "temporary")},
+	}
+	for _, leftover := range leftovers {
+		for index := range files {
+			writeFixtureFile(test, filepath.Join(leftover[1], fmt.Sprintf("b%03d", index), "importcfg"), "\n")
+		}
+	}
+	return job, said, leftovers
+}
+
+// setAsideAtOnce sets each job's leftovers aside, every job's before any is awaited, so their removals run side by
+// side, then awaits them in the other order, and checks that each job said and removed its own leftovers alone.
+func setAsideAtOnce(test *testing.T, jobs []*integrateJobRun, accounts []*strings.Builder, leftovers [][][2]string) {
+	test.Helper()
+	for index, job := range jobs {
+		job.setAsideLeftovers(leftovers[index])
+	}
+	for index := len(jobs) - 1; index >= 0; index-- {
+		jobs[index].awaitLeftovers()
+		if flushError := jobs[index].account.Flush(); flushError != nil {
+			test.Fatal(flushError)
+		}
+	}
+	for index, job := range jobs {
+		said := accounts[index].String()
+		for _, leftover := range leftovers[index] {
+			at := strings.Index(said, integrateJobMarker+"disk "+leftover[0]+" ")
+			line, _, _ := strings.Cut(said[max(at, 0):], "\n")
+			if at < 0 || !strings.Contains(line, " at "+leftover[1]+" ") ||
+				!strings.Contains(line, " removed beside the checks in ") || strings.Contains(line, "failed") {
+				test.Errorf("the job doesn't say its own %s at %s removed:\n%s", leftover[0], leftover[1], said)
+			}
+			if _, statError := os.Lstat(leftover[1]); !errors.Is(statError, os.ErrNotExist) {
+				test.Errorf("%s is still there after the job: %v", leftover[1], statError)
+			}
+		}
+		for other := range jobs {
+			if other != index && strings.Contains(said, filepath.Dir(jobs[other].scratch)+string(filepath.Separator)) {
+				test.Errorf("the job of %s says another job's leftovers:\n%s", job.scratch, said)
+			}
+		}
+		if _, statError := os.Lstat(job.leftoversDirectory()); !errors.Is(statError, os.ErrNotExist) {
+			test.Errorf("%s is still there after the job: %v", job.leftoversDirectory(), statError)
+		}
+	}
+}
+
+// Two jobs that set their leftovers aside at once each measure and remove their own beside the other's, and each says
+// only its own, once its wait ends, whichever is awaited first (#ca09g8n).
+func TestTwoJobsSettingTheirLeftoversAsideAtOnceEachRemoveTheirOwn(test *testing.T) {
+	test.Parallel()
+	jobs, accounts, leftovers := []*integrateJobRun{}, []*strings.Builder{}, [][][2]string{}
+	for range 2 {
+		job, said, left := leftoversJob(test, 32)
+		jobs, accounts, leftovers = append(jobs, job), append(accounts, said), append(leftovers, left)
+	}
+	setAsideAtOnce(test, jobs, accounts, leftovers)
+}
+
+// Two jobs whose tests each left a directory its owner can't write, as a module cache is left, set them aside at once
+// and each removes its own whole beside the other's, saying no removal failed (#ca09g8n).
+func TestTwoJobsSetAsideReadOnlyLeftoversAtOnceAndEachRemoveTheirsWhole(test *testing.T) {
+	test.Parallel()
+	jobs, accounts, leftovers := []*integrateJobRun{}, []*strings.Builder{}, [][][2]string{}
+	for range 2 {
+		job, said, left := leftoversJob(test, 8)
+		for _, leftover := range left {
+			writeReadOnlyLeftover(test, leftover[1])
+		}
+		jobs, accounts, leftovers = append(jobs, job), append(accounts, said), append(leftovers, left)
+	}
+	setAsideAtOnce(test, jobs, accounts, leftovers)
 }

@@ -34,10 +34,11 @@ func (stream *panicOnce) Write(data []byte) (int, error) {
 }
 
 // A panic in main still delivers what was written to stderr before it. The test binary runs itself as a
-// steward with no verb, whose usage lands in stderr's buffer behind a line written first, and whose
-// Finish flushes stdout first, into a stream that panics. Nothing else would flush stderr after that, so the
-// lines arrive only through the show finishedExitCode defers. The child is a process of its own running this
-// test alone, so the globals it sets are shared with no other test.
+// steward finishing usage, as one with no verb does, whose words land in stderr's buffer behind a line written
+// first, and whose Finish flushes stdout first, into a stream that panics. Nothing else would flush stderr after
+// that, so the lines arrive only through the show finishedExitCode defers. The child is a process of its own running
+// this test alone, so the globals it sets are shared with no other test. It finishes usage rather than the whole
+// command line, so it reaches no verb's code.
 //
 // Not parallel: its child sets and writes the package-wide streams themselves, the ones the finish delivers, which
 // only one goroutine may write, and a test whose body writes them may not run beside the package's parallel tests
@@ -47,9 +48,7 @@ func TestAPanicDeliversWhatWasWrittenBeforeIt(test *testing.T) {
 		fmt.Fprintln(streams.Errors, panicMarker)
 		streams.Output = bufio.NewWriter(&panicOnce{})
 		fmt.Fprintln(streams.Output, "held in the buffer until the finish")
-		os.Args = []string{"steward"}
-		main()
-		return
+		os.Exit(finishedExitCode(usage))
 	}
 	executable, executableError := os.Executable()
 	if executableError != nil {

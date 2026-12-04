@@ -49,19 +49,21 @@ const fastFlag = "--fast"
 
 // main is the one way out: it exits with the code finishedExitCode returns, once that has run its deferred show.
 func main() {
-	os.Exit(finishedExitCode())
+	os.Exit(finishedExitCode(runCommandLine))
 }
 
-// finishedExitCode runs the command line and returns the code steward exits with: every verb returns its exit
-// code here, and streams.Finish delivers what was printed and turns a clean exit into 1 when it did not arrive.
-func finishedExitCode() int {
+// finishedExitCode runs commandLine, the command line, and returns the code steward exits with: every verb returns
+// its exit code here, and streams.Finish delivers what was printed and turns a clean exit into 1 when it did not
+// arrive. commandLine is handed in so a test of the finish runs one verb rather than reaching every verb's code, which
+// would leave the race guard reading every place a verb starts goroutines as one a test reaches (#fk3108s).
+func finishedExitCode(commandLine func() int) int {
 	// Deferred calls run while a panic unwinds, though not on os.Exit, so this delivers what was written before
 	// the panic's own report, and main exits only after it has run.
 	defer func() {
 		streams.Show(streams.Errors)
 		streams.Show(streams.Output)
 	}()
-	return streams.Finish(runCommandLine())
+	return streams.Finish(commandLine())
 }
 
 // runCommandLine runs the verb the command line names and returns its exit code.

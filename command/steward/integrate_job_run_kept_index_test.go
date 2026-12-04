@@ -291,3 +291,99 @@ func TestARacyKeptEntryIsWrittenWithNoStat(test *testing.T) {
 		}
 	}
 }
+
+// keptIndexBulk is how many files of keptIndexBulkBytes keptIndexBulkRepository commits, so each of the proof's
+// workers, one for every core, still has files to take while the others start, and they prove side by side: with the
+// five entries of keptIndexRepository, how many ran at once was the scheduler's to say.
+const keptIndexBulk = 64
+
+// keptIndexBulkBytes is the size of each of keptIndexBulkRepository's files.
+const keptIndexBulkBytes = 256 * 1024
+
+// keptIndexBulkRepository is a repository whose commit holds base.txt and keptIndexBulk files under bulk, each of
+// keptIndexBulkBytes and its own bytes, and the git that runs in it, with no one's settings, as the fixture's own and
+// as a gitReader.
+func keptIndexBulkRepository(
+	test *testing.T,
+) (string, func(directory string, arguments ...string) string, gitReader) {
+	test.Helper()
+	repository, git := gitlinkRepository(test)
+	for index := range keptIndexBulk {
+		line := fmt.Sprintf("bulk file %02d\n", index)
+		writeFixtureFile(test, keptIndexBulkPath(repository, index), strings.Repeat(line, keptIndexBulkBytes/len(line)))
+	}
+	git(repository, "add", ".")
+	git(repository, "commit", "-q", "-m", "bulk files")
+	// The fixture's git fails the test on any exit but 0, so the reader's error is always nil.
+	return repository, git, func(directory string, arguments ...string) (string, error) {
+		test.Helper()
+		return git(directory, arguments...), nil
+	}
+}
+
+// keptIndexBulkPath is the path of keptIndexBulkRepository's file index in repository.
+func keptIndexBulkPath(repository string, index int) string {
+	return filepath.Join(repository, "bulk", fmt.Sprintf("%02d.txt", index))
+}
+
+// Every file of a checkout of dozens left as its commit wrote them is proven, its workers proving side by side: each
+// entry of the index written holds its file's stat, and git reads nothing as changed, with no refresh run.
+func TestEveryFileOfABulkCheckoutIsProvenInItsIndex(test *testing.T) {
+	test.Parallel()
+	repository, git, reader := keptIndexBulkRepository(test)
+	if indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"}); indexError != nil {
+		test.Fatal(indexError)
+	}
+	contents, readError := os.ReadFile(filepath.Join(repository, ".git", "index"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	entries := readKeptIndex(test, contents)
+	if len(entries) != 1+keptIndexBulk {
+		test.Errorf("the index holds %d entries, not the commit's %d", len(entries), 1+keptIndexBulk)
+	}
+	for _, entry := range entries {
+		if entry.words[0] == 0 && entry.words[2] == 0 && entry.words[5] == 0 && entry.words[9] == 0 {
+			test.Errorf("%s's entry holds the zero stat, so it wasn't proven", entry.path)
+		}
+	}
+	// The fixture's git fails the test on any exit but 0.
+	git(repository, "diff-files", "--quiet")
+	if status := git(repository, "status", "--porcelain"); status != "" {
+		test.Errorf("git status says %q after the index is written", status)
+	}
+}
+
+// Among dozens of files proven side by side, one of its blob's size whose bytes aren't the blob's and one whose
+// owner's executable bit isn't its blob's mode are each unproven, holding the zero stat, and every other file is
+// proven: no worker's verdict on one file lands on another's.
+func TestAChangedFileAmongABulkCheckoutsIsUnproven(test *testing.T) {
+	test.Parallel()
+	repository, git, _ := keptIndexBulkRepository(test)
+	differing := keptIndexBulkPath(repository, 17)
+	contents, readError := os.ReadFile(differing)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	contents[0] = 'B'
+	writeFixtureFile(test, differing, string(contents))
+	executable := keptIndexBulkPath(repository, 42)
+	if changeError := os.Chmod(executable, 0o755); changeError != nil {
+		test.Fatal(changeError)
+	}
+	entries, entriesError := keptIndexEntries(git(repository, "ls-tree", "-r", "-z", "--full-tree", "HEAD"))
+	if entriesError != nil {
+		test.Fatal(entriesError)
+	}
+	proveKeptEntries(repository, entries, nil)
+	unproven := map[string]bool{"bulk/17.txt": true, "bulk/42.txt": true}
+	for _, entry := range entries {
+		if entry.proven == unproven[entry.blob.path] || (!entry.proven && entry.stat != keptStat{}) {
+			test.Errorf("%s is proven %t with %+v, want proven %t", entry.blob.path, entry.proven, entry.stat,
+				!unproven[entry.blob.path])
+		}
+	}
+	if len(entries) != 1+keptIndexBulk {
+		test.Errorf("the commit lists %d entries, not %d", len(entries), 1+keptIndexBulk)
+	}
+}

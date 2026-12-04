@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -240,13 +241,15 @@ func runAttached(limit *bound, directory string, environment []string, name stri
 		}
 		command.ExtraFiles = hold.given
 	}
-	return attachedExitCode(what, limit.run(what, command, hold))
+	return attachedExitCode(what, limit.run(what, command, hold, streams.Errors))
 }
 
 // run runs a bounded command runAttached made, and returns its wait's error: the group is stopped when it holds
 // more than the margin, at the deadline, on an interrupt, and once the command ends. A scoped command's hold says
-// what the kernel refused it once the group is stopped; hold is nil for a command the watchdog bounds alone.
-func (limit *bound) run(name string, command *exec.Cmd, hold *scopeHold) error {
+// what the kernel refused it once the group is stopped; hold is nil for a command the watchdog bounds alone. What the
+// run says of the group, and the hold's report, go on errorStream: streams.Errors from runAttached, and a stream of a
+// test's own in a test, since parallel tests that reached the package-wide one race on it (#bnabymg, #fk3108s).
+func (limit *bound) run(name string, command *exec.Cmd, hold *scopeHold, errorStream *bufio.Writer) error {
 	// Asked for before the start, so an interrupt that arrives while the command starts is held for the group.
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
@@ -261,7 +264,7 @@ func (limit *bound) run(name string, command *exec.Cmd, hold *scopeHold) error {
 		hold.started()
 		// Deferred, so it is said after the group is stopped, whatever stopped it, and before the margin or the
 		// deadline is named.
-		defer hold.release(limit.margin, streams.Errors)
+		defer hold.release(limit.margin, errorStream)
 	}
 	// A group of its own takes its leader's pid as its id.
 	group := command.Process.Pid
@@ -278,7 +281,7 @@ func (limit *bound) run(name string, command *exec.Cmd, hold *scopeHold) error {
 	// of its own, which groupRefusal never refuses, so a refusal is a bug to see, not a stop that silently missed.
 	sendGroup := func(sent syscall.Signal) {
 		if refusal := signalGroup(group, sent); refusal != nil {
-			fmt.Fprintf(streams.Errors, "steward: could not signal %s's group: %v\n", name, refusal)
+			fmt.Fprintf(errorStream, "steward: could not signal %s's group: %v\n", name, refusal)
 		}
 	}
 	stopGroup := func(first syscall.Signal) error {
@@ -319,8 +322,8 @@ func (limit *bound) run(name string, command *exec.Cmd, hold *scopeHold) error {
 		waitError = &deadlinePassed{name: name, deadline: limit.deadline}
 	}
 	// What the command left in its group, children it started and did not wait for, is stopped with it.
-	if groupAlive(group, streams.Errors) {
-		fmt.Fprintf(streams.Errors, "steward: %s left processes in its group; stopping them\n", name)
+	if groupAlive(group, errorStream) {
+		fmt.Fprintf(errorStream, "steward: %s left processes in its group; stopping them\n", name)
 		sendGroup(syscall.SIGKILL)
 	}
 	return waitError

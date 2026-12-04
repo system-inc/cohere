@@ -686,8 +686,9 @@ func testsOfDirectory(test *testing.T, directory string) []string {
 
 // narrowedRaceRunRefusals is every way entry's kept list fails the package at directory: a concurrent test the
 // guard sees that the list leaves out or one it lists that isn't, a site of the package's code with fewer than
-// minimumSiteClaims claims at least two goroutines wide or one the code no longer holds, a kept test the package
-// doesn't hold, and a run the gate's scripts can't carry.
+// minimumSiteClaims claims at least two goroutines wide or one the code no longer holds, a site recorded as reached
+// only by a child that a test reaches, that main doesn't, or that is also claimed (childOnlyRefusals), a kept test the
+// package doesn't hold, and a run the gate's scripts can't carry.
 func narrowedRaceRunRefusals(test *testing.T, entry raceEntry, root string) []string {
 	test.Helper()
 	directory := filepath.Join(root, filepath.FromSlash(entry.directory))
@@ -772,12 +773,23 @@ func narrowedRaceRunRefusals(test *testing.T, entry raceEntry, root string) []st
 				"skip, fewer than %d", site.site, len(wide), minimumSiteClaims))
 		}
 	}
+	// A site only the package's binary run as a child reaches is recorded instead of claimed (childOnlyRefusals).
+	for _, record := range kept.childOnly {
+		if claimed[record.site] {
+			refusals = append(refusals, fmt.Sprintf("it both claims %s and records it as reached only by a child",
+				record.site))
+		}
+	}
+	for _, record := range kept.childOnly {
+		claimed[record.site] = true
+	}
 	for _, site := range sites {
 		if !claimed[site] {
 			refusals = append(refusals, fmt.Sprintf("its code starts goroutines at %s, which no kept test claims",
 				site))
 		}
 	}
+	refusals = append(refusals, childOnlyRefusals(test, entry, directory, sites, digests)...)
 	if refusal := raceRunRefusal(entry.keptRun(), kept.tests()); refusal != "" {
 		refusals = append(refusals, refusal)
 	}

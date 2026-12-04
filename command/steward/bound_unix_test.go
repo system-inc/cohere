@@ -27,6 +27,223 @@ const groupLeaderVariable = "COHERE_DEV_BOUNDED_GROUP_LEADER"
 // the machine carries, so the proof can fail without forking the machine to death.
 const spawnerCeiling = 400
 
+// besideVariable makes this test binary a bounded command run beside another (besideCommand): it names the file on its
+// output, writes its pid, its process group and the two directories its TestMain made to the file named, waits for
+// that name with `.go` after it, and ends with besideCodeVariable's code.
+const besideVariable = "COHERE_DEV_BOUNDED_BESIDE"
+
+// besideCodeVariable is the code a command besideVariable makes exits with once it is let go.
+const besideCodeVariable = "COHERE_DEV_BOUNDED_BESIDE_CODE"
+
+// besideCommand runs this test binary as the command besideVariable asks for, when it names a file, and says whether
+// it did, so the test that started it returns at once. It waits at most a minute to be let go, then exits 2. An exit
+// runs none of TestMain's removals, and a command stopped at its deadline reaches none, so it says the pool home and
+// the toolchain directory its TestMain made, and the test that started it removes them (besideReport).
+func besideCommand(test *testing.T) bool {
+	report := os.Getenv(besideVariable)
+	if report == "" {
+		return false
+	}
+	group, groupError := syscall.Getpgid(0)
+	if groupError != nil {
+		test.Fatal(groupError)
+	}
+	if _, printError := fmt.Println("bounded beside " + report); printError != nil {
+		test.Fatal(printError)
+	}
+	// Written whole under another name and renamed, so the test never reads half of it.
+	said := fmt.Appendf(nil, "%d %d\n%s\n%s\n", os.Getpid(), group, os.Getenv(homeVariable),
+		os.Getenv(swiftPathVariable))
+	if writeError := os.WriteFile(report+".writing", said, 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	if renameError := os.Rename(report+".writing", report); renameError != nil {
+		test.Fatal(renameError)
+	}
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(10 * time.Millisecond) {
+		if _, statError := os.Stat(report + ".go"); statError == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			os.Exit(2)
+		}
+	}
+	if code, parseError := strconv.Atoi(os.Getenv(besideCodeVariable)); parseError == nil && code != 0 {
+		os.Exit(code)
+	}
+	return true
+}
+
+// besideEnd is how a run runBeside started ended: its run's error and what its command wrote on its output.
+type besideEnd struct {
+	runError error
+	output   string
+}
+
+// runBeside runs this test binary as the command besideVariable asks for, writing its report to report, through a
+// bound's run with a margin of 8 and deadline, from a goroutine of its own, and returns the channel its end arrives
+// on. It makes the command as runAttached makes a bounded one, in a group of its own with no input, but writes its
+// output to a buffer of its own, and hands the run a discarded stream for what it says of the group: runAttached
+// shows the package-wide streams first, which two runs at once flush together, and the house runs one attached
+// command at a time.
+func runBeside(test *testing.T, deadline time.Duration, report string, code int) <-chan besideEnd {
+	test.Helper()
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
+	limit := &bound{margin: 8, marginGiven: true, deadline: deadline, until: time.Now().Add(deadline)}
+	command := exec.Command(executable, "-test.run=^"+test.Name()+"$")
+	command.Dir = filepath.Dir(report)
+	command.Env = append(os.Environ(), besideVariable+"="+report, besideCodeVariable+"="+strconv.Itoa(code))
+	output := &strings.Builder{}
+	command.Stdout, command.Stderr = output, output
+	command.SysProcAttr = ownGroup()
+	ended := make(chan besideEnd, 1)
+	go func() {
+		runError := limit.run(filepath.Base(report), command, nil, discarded())
+		ended <- besideEnd{runError: runError, output: output.String()}
+	}()
+	return ended
+}
+
+// exitedWithCode says whether a run's error is its command's exit with code.
+func exitedWithCode(runError error, code int) bool {
+	var exited *exec.ExitError
+	return errors.As(runError, &exited) && exited.ExitCode() == code
+}
+
+// besideReport waits up to a minute for the pid and group a command besideVariable made writes to report, failing
+// the test without them, and removes the directories the command's TestMain made once the test ends.
+func besideReport(test *testing.T, report string) (int, int) {
+	test.Helper()
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(10 * time.Millisecond) {
+		said, readError := os.ReadFile(report)
+		if readError == nil {
+			lines := strings.Split(strings.TrimSuffix(string(said), "\n"), "\n")
+			fields := strings.Fields(lines[0])
+			if len(lines) != 3 || len(fields) != 2 || lines[1] == "" || lines[2] == "" {
+				test.Fatalf("%s says %q, want a pid and a group, then two directories", report, said)
+			}
+			// A command that ended by returning removed them itself, so one already gone is removed.
+			test.Cleanup(func() {
+				if removeError := os.RemoveAll(lines[1]); removeError != nil {
+					test.Error(removeError)
+				}
+				if removeError := os.Remove(lines[2]); removeError != nil && !errors.Is(removeError, os.ErrNotExist) {
+					test.Error(removeError)
+				}
+			})
+			pid, pidError := strconv.Atoi(fields[0])
+			group, groupError := strconv.Atoi(fields[1])
+			if pidError != nil || groupError != nil {
+				test.Fatalf("%s says %q, want a pid and a group", report, said)
+			}
+			return pid, group
+		}
+		if time.Now().After(deadline) {
+			test.Fatalf("waited a minute for the bounded command to write %s", report)
+		}
+	}
+}
+
+// letGo lets the command besideVariable made with report end.
+func letGo(test *testing.T, report string) {
+	test.Helper()
+	if writeError := os.WriteFile(report+".go", nil, 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+}
+
+// Two bounded runs at once each lead a group of their own and end with their own command's code and output: each run's
+// wait and watchdog belong to its own command, so neither takes the other's exit for its own. Both commands have
+// started before either is let go, so both runs wait and watch at once.
+func TestTwoBoundedRunsAtOnceKeepTheirOwnCommandsCodeAndOutput(test *testing.T) {
+	test.Parallel()
+	if besideCommand(test) {
+		return
+	}
+	directory := test.TempDir()
+	codes := []int{3, 5}
+	reports := []string{filepath.Join(directory, "first"), filepath.Join(directory, "second")}
+	ended := []<-chan besideEnd{}
+	for index, code := range codes {
+		ended = append(ended, runBeside(test, time.Minute, reports[index], code))
+	}
+	// Let go even when a report never came, so no run outlives the test.
+	test.Cleanup(func() {
+		for _, report := range reports {
+			// Ignored: a file the test wrote already, or one a failed test can't write, changes nothing now.
+			_ = os.WriteFile(report+".go", nil, 0o644)
+		}
+	})
+	groups := []int{}
+	for _, report := range reports {
+		pid, group := besideReport(test, report)
+		if pid != group {
+			test.Errorf("the command writing %s is pid %d in group %d, want one leading its own group", report, pid,
+				group)
+		}
+		groups = append(groups, group)
+	}
+	if groups[0] == groups[1] {
+		test.Errorf("both bounded commands ran in group %d, want one each", groups[0])
+	}
+	for index, report := range reports {
+		letGo(test, report)
+		end := <-ended[index]
+		if !exitedWithCode(end.runError, codes[index]) {
+			test.Errorf("the bounded run of %s ended %v, want its own command's exit %d", report, end.runError,
+				codes[index])
+		}
+		if !strings.Contains(end.output, "bounded beside "+report+"\n") ||
+			strings.Contains(end.output, "bounded beside "+reports[1-index]+"\n") {
+			test.Errorf("the bounded run of %s wrote %q, want its own command's output alone", report, end.output)
+		}
+	}
+}
+
+// A bounded run's deadline stops its own group alone: a run that passes its deadline beside another ends with its
+// deadline passed and its command gone, while the run beside it, started first and waiting the whole time, keeps its
+// command running and ends with its own code and output once let go.
+func TestABoundedRunsDeadlineStopsOnlyItsOwnGroupBesideAnotherRun(test *testing.T) {
+	test.Parallel()
+	if besideCommand(test) {
+		return
+	}
+	directory := test.TempDir()
+	waiting, stopped := filepath.Join(directory, "waiting"), filepath.Join(directory, "stopped")
+	test.Cleanup(func() {
+		for _, report := range []string{waiting, stopped} {
+			// Ignored: a file the test wrote already, or one a failed test can't write, changes nothing now.
+			_ = os.WriteFile(report+".go", nil, 0o644)
+		}
+	})
+	waited := runBeside(test, time.Minute, waiting, 7)
+	waitingPid, _ := besideReport(test, waiting)
+	// Never let go, so only its deadline ends it.
+	ended := runBeside(test, time.Second, stopped, 0)
+	stoppedPid, _ := besideReport(test, stopped)
+	var passed *deadlinePassed
+	if end := <-ended; !errors.As(end.runError, &passed) {
+		test.Errorf("the run past its deadline ended %v, want its deadline passed", end.runError)
+	}
+	if !gone(stoppedPid) {
+		test.Errorf("the command of the run past its deadline, %d, outlived it", stoppedPid)
+	}
+	// The pid is the one the command reported, read from its file, so it goes through signalReadPid.
+	if signalError := signalReadPid(waitingPid, 0); signalError != nil {
+		test.Errorf("the command of the run beside it, %d, didn't outlive the other's deadline: %v", waitingPid,
+			signalError)
+	}
+	letGo(test, waiting)
+	if end := <-waited; !exitedWithCode(end.runError, 7) || !strings.Contains(end.output, "bounded beside "+waiting) ||
+		strings.Contains(end.output, stopped) {
+		test.Errorf("the run beside the deadline ended %v writing %q, want its own command's exit 7 and output alone",
+			end.runError, end.output)
+	}
+}
+
 // A bounded run's group holds no more processes than its margin, however many it tries, and nothing it started is
 // left when it ends (#fp1td9e). The planted spawner starts sleeps as fast as it can; bounded to a margin of 32, its
 // group is stopped once it holds more than 32, the run says so and exits with the margin's code, and every sleep it
