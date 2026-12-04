@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/go_language/go_directories"
 	"github.com/system-inc/cohere/internal/settings"
 )
 
@@ -18,9 +19,10 @@ import (
 // census counts, but for one the settings file's ignorePatterns leave out, which ignores matches as the census asks it
 // (#en9z6vh): the project declared it not its own.
 //
-// It judges each tracked path by the rules the census's walk judges a directory by (roleOf) and a file by (goSees),
-// from the path's own words and what the disk holds below the module, never from what the walk found: a `.go` file
-// whose name starts with neither `_` nor `.`, on disk as anything but a directory, as go reads it, below no directory
+// It judges each tracked path by the rules the census's walk judges a directory by (go_directories.RoleOf) and a file
+// by (go_directories.ReadsSource), from the path's own words and what the disk holds below the module, never from what
+// the walk found: a `.go` file whose name starts with neither `_` nor `.`, on disk as anything but a directory, as go
+// reads it, below no directory
 // that is testdata, whose name starts with `.` or `_`, that is below a `vendor` directory, that the module's go.mod
 // ignores, or that holds a go.mod of its own (a nested module, counted as itself when the workspace owns it) or a
 // `.git` (a repository of its own, whose files are never ours). A tracked file deleted from the disk is one go never
@@ -82,13 +84,13 @@ func TrackedGoFile(workspace Workspace, ignores settings.IgnoreScope) (string, e
 // goSeesTracked reports whether go would read a tracked file as Go source of the module whose real directory is walked,
 // the file named by its slash-separated path relative to that directory (TrackedGoFile).
 func goSeesTracked(walked string, moduleRelative string, directives []string) bool {
-	if !goSees(path.Base(moduleRelative)) {
+	if !go_directories.ReadsSource(path.Base(moduleRelative)) {
 		return false
 	}
 	for directory := path.Dir(moduleRelative); directory != "."; directory = path.Dir(directory) {
 		name := path.Base(directory)
 		if name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") ||
-			path.Base(path.Dir(directory)) == "vendor" || ignoredByDirective(directory, directives) {
+			path.Base(path.Dir(directory)) == "vendor" || go_directories.IgnoredByDirective(directory, directives) {
 			return false
 		}
 		onDisk := filepath.Join(walked, filepath.FromSlash(directory))

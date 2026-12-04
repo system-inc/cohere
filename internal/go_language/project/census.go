@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"golang.org/x/mod/modfile"
 
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/go_language/go_directories"
 	"github.com/system-inc/cohere/internal/settings"
 )
 
@@ -165,10 +165,13 @@ func TakeCensus(workspace Workspace, ignores settings.IgnoreScope) (Census, erro
 					if relativeError != nil {
 						return relativeError
 					}
-					switch roleOf(walkedPath, filepath.ToSlash(moduleRelative), directives) {
-					case "NotPartOfModule":
+					switch go_directories.RoleOf(filepath.ToSlash(moduleRelative), directives, func(name string) bool {
+						_, statError := os.Lstat(filepath.Join(walkedPath, name))
+						return statError == nil
+					}) {
+					case go_directories.NotPartOfModule:
 						return filepath.SkipDir
-					case "RepositoryOfItsOwn":
+					case go_directories.RepositoryOfItsOwn:
 						ownRepositories = append(ownRepositories, walkedPath)
 						return nil
 					}
@@ -178,7 +181,7 @@ func TakeCensus(workspace Workspace, ignores settings.IgnoreScope) (Census, erro
 				}
 				return enterScope(scopes.root, scopes.entered, repositoryRoot, walkedPath)
 			}
-			if !goSees(entry.Name()) {
+			if !go_directories.ReadsSource(entry.Name()) {
 				return nil
 			}
 			census.Files = append(census.Files, visited)
@@ -247,42 +250,6 @@ type repositoryScopes struct {
 	entered map[string]*gitignore.Matcher
 }
 
-// directoryRole is what a directory below a module's own is to the module, as go sees it.
-type directoryRole string
-
-// roleOf is what a directory below a module's own is to it, as go sees it. Testdata, a directory whose name starts
-// with `.` or `_`, one below a `vendor` directory, one an `ignore` directive names, and one with a go.mod of its own
-// are NotPartOfModule, and the walk never enters them. A directory with a `.git` of its own and no go.mod, a
-// checked-out submodule or a clone, is RepositoryOfItsOwn: go reads its packages as the module's, so its files are
-// counted, and no ignore file of ours governs them. It is found by its `.git` rather than by the index's gitlinks,
-// which only a go.work root reads. A submodule never checked out is an empty directory, with nothing to count. Any
-// other directory is PartOfModule.
-//
-// A `vendor` directory's own files are a package ./... matches, which go keeps for historical reasons, and
-// nothing below it is, so the walk stops one level in (go 1.27, cmd/go/internal/modload/search.go).
-func roleOf(directory string, moduleRelative string, directives []string) directoryRole {
-	name := path.Base(moduleRelative)
-	if name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
-		return "NotPartOfModule"
-	}
-	if path.Base(path.Dir(moduleRelative)) == "vendor" || ignoredByDirective(moduleRelative, directives) {
-		return "NotPartOfModule"
-	}
-	if _, statError := os.Lstat(filepath.Join(directory, "go.mod")); statError == nil {
-		return "NotPartOfModule"
-	}
-	if _, statError := os.Lstat(filepath.Join(directory, ".git")); statError == nil {
-		return "RepositoryOfItsOwn"
-	}
-	return "PartOfModule"
-}
-
-// goSees reports whether go reads a file of a package's directory as Go source: a `.go` file whose name does not
-// start with `_` or `.`, which go/build's matchFile drops before it even lists one as ignored.
-func goSees(name string) bool {
-	return strings.HasSuffix(name, ".go") && !strings.HasPrefix(name, "_") && !strings.HasPrefix(name, ".")
-}
-
 // readIgnoreDirectives is the paths a module's go.mod names in `ignore` directives, read leniently as go
 // reads a go.mod's other directives for the module's path. A module directory with no go.mod ignores
 // nothing.
@@ -304,21 +271,6 @@ func readIgnoreDirectives(moduleDirectory string) ([]string, error) {
 		directives = append(directives, ignore.Path)
 	}
 	return directives, nil
-}
-
-// ignoredByDirective reports whether a directory, relative to its module, is one an `ignore` directive
-// names or is inside one, as go matches them (cmd/go/internal/search, IgnorePatterns): a path starting
-// `./` is anchored at the module's root, and any other names that path at any depth.
-func ignoredByDirective(moduleRelative string, directives []string) bool {
-	directory := "/" + strings.Trim(moduleRelative, "/") + "/"
-	for _, directive := range directives {
-		directivePath, anchored := strings.CutPrefix(directive, "./")
-		pattern := "/" + strings.Trim(directivePath, "/") + "/"
-		if (anchored && strings.HasPrefix(directory, pattern)) || (!anchored && strings.Contains(directory, pattern)) {
-			return true
-		}
-	}
-	return false
 }
 
 // enterScope records the matcher for a directory the walk enters, from its parent's when the walk came
