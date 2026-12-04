@@ -416,8 +416,9 @@ func housePathWord(word string) string {
 // how many cohere found and the first in cohere's own words; and its lines are one per finding,
 // `<file>:<line>:<column>: <rule>: <message>`, each cut to reportTextBounds.line, at most reportFailureLinesMost, the
 // rest said and counted, and a line holding a house path left out and counted, as reportFailureLines leaves one out.
-// Each line, and the message for the first finding, ends saying whose line it is (mergeChangedLines). It is nil when
-// the records hold no finding, a self-check refused for a gap or a cohere that never ran, which stepTail says.
+// Each line, and the message for the first finding, ends saying whose line it is (mergeChangedLines), a finding about
+// its file whole (wholeFileRules) by whether the merge changed the file. It is nil when the records hold no finding, a
+// self-check refused for a gap or a cohere that never ran, which stepTail says.
 func (job *integrateJobRun) selfCheckFailure() (*reportFailure, []string, int) {
 	findings := []cohereRecord{}
 	scanner := bufio.NewScanner(bytes.NewReader(job.selfCheckRecords))
@@ -443,7 +444,8 @@ func (job *integrateJobRun) selfCheckFailure() (*reportFailure, []string, int) {
 	changed := job.mergeChangedLines()
 	first := findingFile(job.tree, findings[0].Path)
 	failure := &reportFailure{Message: endedWith(fmt.Sprintf("cohere on the tree found %s; the first is %s: %s",
-		counted, findings[0].Rule, findings[0].Message), changed.messageEnd(first, findings[0].Line),
+		counted, findings[0].Rule, findings[0].Message),
+		changed.messageEnd(first, findings[0].Line, slices.Contains(wholeFileRules, findings[0].Rule)),
 		reportTextBounds.message)}
 	if first != "" {
 		failure.File = cutText(first, reportTextBounds.file)
@@ -472,7 +474,8 @@ func (job *integrateJobRun) selfCheckFailure() (*reportFailure, []string, int) {
 			housed++
 			continue
 		}
-		lines = append(lines, endedWith(line, changed.lineEnd(file, finding.Line), reportTextBounds.line))
+		lines = append(lines, endedWith(line,
+			changed.lineEnd(file, finding.Line, slices.Contains(wholeFileRules, finding.Rule)), reportTextBounds.line))
 	}
 	return failure, lines, housed
 }
@@ -518,15 +521,16 @@ func (job *integrateJobRun) vetFailure() (*reportFailure, []string, int) {
 		if number, _ := strconv.Atoi(found[2]); number >= 1 {
 			failure.Line = number
 		}
+		// Each of go vet's places names a line, never a file whole, so each is judged by its line.
 		changed := job.mergeChangedLines()
 		failure.Message = endedWith(strings.TrimSpace(line[len(found[0]):]),
-			changed.messageEnd(failure.File, failure.Line), reportTextBounds.message)
+			changed.messageEnd(failure.File, failure.Line, false), reportTextBounds.message)
 		lines, housed := reportFailureLines(output)
 		for index, place := range lines {
 			if placed := reportFailureLocation.FindStringSubmatch(place); placed != nil {
 				// Ignored: as the first place's line is.
 				number, _ := strconv.Atoi(placed[2])
-				lines[index] = endedWith(place, changed.lineEnd(placed[1], number), reportTextBounds.line)
+				lines[index] = endedWith(place, changed.lineEnd(placed[1], number, false), reportTextBounds.line)
 			}
 		}
 		return failure, lines, housed
