@@ -126,13 +126,16 @@ jobs:
                   echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
                   echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
 
+            # Saved once per Go and go.sum rather than per commit (#sre66t7): this job is off the critical path, and a
+            # fresh copy every release pushed the Swift scratches out of the repository's 10 GB cache. Go's cache is
+            # keyed by content, so an older copy only means recompiling what changed, never reading something stale.
             - uses: actions/cache@v4
               if: steps.kept.outputs.fresh == 'false'
               with:
                   path: |
                       ${{ steps.go-cache.outputs.build }}
                       ${{ steps.go-cache.outputs.modules }}
-                  key: go-gate-${{ hashFiles('go.mod') }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+                  key: go-gate-${{ hashFiles('go.mod') }}-${{ hashFiles('go.sum') }}
                   restore-keys: |
                       go-gate-${{ hashFiles('go.mod') }}-${{ hashFiles('go.sum') }}-
                       go-gate-${{ hashFiles('go.mod') }}-
@@ -627,19 +630,21 @@ jobs:
             # Go's build and module caches kept per build job, not setup-go's one cache for the whole run, which the
             # first job to finish would save for all of them (#mxz9vcb). Go's cache is keyed by content, so a warm
             # cache can only skip compiling what is already compiled identically; it never changes what is built.
-            # The key moves with every commit, so each release saves what it built, and the newest one restores.
             - name: Name Go's caches
               id: go-cache
               run: |
                   echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
                   echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
 
+            # Saved once per Go and go.sum rather than per commit (#sre66t7): this job is off the critical path, and a
+            # fresh copy every release pushed the Swift scratches out of the repository's 10 GB cache. Go's cache is
+            # keyed by content, so an older copy only means recompiling what changed, never reading something stale.
             - uses: actions/cache@v4
               with:
                   path: |
                       ${{ steps.go-cache.outputs.build }}
                       ${{ steps.go-cache.outputs.modules }}
-                  key: go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+                  key: go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}
                   restore-keys: |
                       go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
                       go-${{ matrix.platform }}-${{ needs.plan.outputs.go-version }}-
@@ -948,12 +953,15 @@ jobs:
                   echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
                   echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
 
+            # Saved once per Go and go.sum rather than per commit (#sre66t7): this job is off the critical path, and a
+            # fresh copy every release pushed the Swift scratches out of the repository's 10 GB cache. Go's cache is
+            # keyed by content, so an older copy only means recompiling what changed, never reading something stale.
             - uses: actions/cache@v4
               with:
                   path: |
                       ${{ steps.go-cache.outputs.build }}
                       ${{ steps.go-cache.outputs.modules }}
-                  key: go-darwin-x64-proofs-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+                  key: go-darwin-x64-proofs-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}
                   restore-keys: |
                       go-darwin-x64-proofs-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
                       go-darwin-x64-proofs-${{ needs.plan.outputs.go-version }}-
@@ -1136,12 +1144,15 @@ jobs:
                   echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
                   echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
 
+            # Saved once per Go and go.sum rather than per commit (#sre66t7): this job is off the critical path, and a
+            # fresh copy every release pushed the Swift scratches out of the repository's 10 GB cache. Go's cache is
+            # keyed by content, so an older copy only means recompiling what changed, never reading something stale.
             - uses: actions/cache@v4
               with:
                   path: |
                       ${{ steps.go-cache.outputs.build }}
                       ${{ steps.go-cache.outputs.modules }}
-                  key: go-windows-tests-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+                  key: go-windows-tests-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}
                   restore-keys: |
                       go-windows-tests-${{ needs.plan.outputs.go-version }}-${{ hashFiles('go.sum') }}-
                       go-windows-tests-${{ needs.plan.outputs.go-version }}-
