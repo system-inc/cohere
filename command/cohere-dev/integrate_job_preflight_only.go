@@ -1073,7 +1073,7 @@ func preflightOnlyDocumentation(repository string, merged preflightOnlyMerged, t
 	ran := false
 	store := integrateJobReplay{directory: directory, by: merged.merge,
 		say: func(line string) { fmt.Fprintf(streams.Errors, "cohere-dev: %s\n", line) }}
-	code, said := store.run("documentation", func(string) (string, []string, error) {
+	code, said := store.run(streams.Errors, "documentation", func(string) (string, []string, error) {
 		return documentationKeyAt(repository, merged.merge)
 	}, repository, func() (int, string) {
 		checkCode, checked := checkDocumentation(tree, func() []string {

@@ -110,21 +110,34 @@ func (output *checkOutput) run(command *exec.Cmd, check string) error {
 	return runError
 }
 
-// keepingErrors runs work with the job's errors stream, streams.Errors, written to kept as well as to the terminal, so
-// what a step or a check said of itself, its refusal among it, is kept for the report (stepTail): a refusal said only
-// there, the preflight's or a self-check's findings, would otherwise reach no report. The stream is shown before and
-// after, so every line lands in the order it was said, and given back on every way out. A failed write to the
-// terminal is reported (streams.Report), so the exit still counts it.
-func keepingErrors(kept *checkOutput, work func()) {
-	streams.Show(streams.Errors)
-	saying := streams.Errors
-	teed := bufio.NewWriter(io.MultiWriter(errorsNow{}, kept))
-	streams.Errors = teed
+// keepingErrors runs work, handing it errorStream, the job's errors stream, teed: written to kept as well as to where
+// errorStream went, so what a step or a check said of itself, its refusal among it, is kept for the report (stepTail):
+// a refusal said only there, the preflight's or a self-check's findings, would otherwise reach no report. The stream
+// is shown before and after, so every line lands in the order it was said. A failed write to the terminal is reported
+// (streams.Report), so the exit still counts it.
+//
+// The job's stream is the package-wide streams.Errors where integrateJob makes the job, and then the tee writes to the
+// terminal as it is said and stands in for the package-wide stream too, given back on every way out, so what the
+// step's other functions say there is kept as well. A test's own stream is teed alone, into itself, and the
+// package-wide one is left as it is (#fk3108s).
+func keepingErrors(kept *checkOutput, errorStream *bufio.Writer, work func(teed *bufio.Writer)) {
+	streams.Show(errorStream)
+	packageWide := errorStream == streams.Errors
+	var said io.Writer = errorStream
+	if packageWide {
+		said = errorsNow{}
+	}
+	teed := bufio.NewWriter(io.MultiWriter(said, kept))
+	if packageWide {
+		streams.Errors = teed
+	}
 	defer func() {
 		if flushError := teed.Flush(); flushError != nil {
 			streams.Report(flushError)
 		}
-		streams.Errors = saying
+		if packageWide {
+			streams.Errors = errorStream
+		}
 	}()
-	work()
+	work(teed)
 }

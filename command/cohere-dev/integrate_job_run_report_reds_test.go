@@ -54,7 +54,7 @@ func selfCheckRedJob(test *testing.T, records ...string) (*integrateJobRun, *byt
 	return &integrateJobRun{tree: tree, account: bufio.NewWriter(&account),
 		failedStep:       &reportFailedStep{Step: "checks", Check: "selfCheck"},
 		checkOutputs:     map[string][]byte{"selfCheck": []byte(kept)},
-		selfCheckRecords: reportStream(records...)}, &account
+		selfCheckRecords: reportStream(records...), errorStream: discarded()}, &account
 }
 
 // wantFirstFailure fails test unless report's failedStep is failedStep and its first failure is exactly want with
@@ -240,7 +240,7 @@ func TestARedVetNamesItsFirstPlace(test *testing.T) {
 		var account bytes.Buffer
 		job := &integrateJobRun{tree: failuresModule(test, "example.com/m"), account: bufio.NewWriter(&account),
 			failedStep:   &reportFailedStep{Step: "checks", Check: "vet"},
-			checkOutputs: map[string][]byte{"vet": []byte(row.output)}}
+			checkOutputs: map[string][]byte{"vet": []byte(row.output)}, errorStream: discarded()}
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
 			wantFirstFailure(
@@ -273,7 +273,7 @@ func TestARedRuleCpuNamesItsFailingTest(test *testing.T) {
 	var account bytes.Buffer
 	job := &integrateJobRun{tree: failuresModule(test, redsModule), account: bufio.NewWriter(&account),
 		failedStep:   &reportFailedStep{Step: "checks", Check: "ruleCpu"},
-		checkOutputs: map[string][]byte{"ruleCpu": []byte(ruleCpuRedOutput)}}
+		checkOutputs: map[string][]byte{"ruleCpu": []byte(ruleCpuRedOutput)}, errorStream: discarded()}
 	report := job.report(1, integrateJobReportSchema)
 	said := "rule_budget_test.go:273: rule CPU budget exceeded: cohere-typescript/no-floating-promises 41.250ms > " +
 		"25.000ms"
@@ -305,7 +305,7 @@ func TestALayRefusalNamesItsSentence(test *testing.T) {
 	job := &integrateJobRun{repository: fixture.repository, merge: fixture.mergedOntoMain(), mirrors: mirrors,
 		typeScriptStores: []string{filepath.Join(fixture.history, "TypeScript.git", "objects"),
 			filepath.Join(house, "objects")},
-		account: bufio.NewWriter(&account)}
+		account: bufio.NewWriter(&account), errorStream: discarded()}
 	code := 0
 	said := capturedTerminal(test, func() { code = job.step("lay", job.lay) })
 	gap := job.typeScriptPinGap(pin)
@@ -338,7 +338,7 @@ func TestAStepsRefusalUnderAHouseSaysItsSentence(test *testing.T) {
 	job := &integrateJobRun{account: bufio.NewWriter(&account), failedStep: &reportFailedStep{Step: "lay"},
 		stepOutputs: map[string][]byte{"lay": []byte(
 			"cohere-dev: the merge holds TypeScript at libraries/typescript\n" +
-				"cohere-dev: " + fmt.Sprintf(refusal, mirrors, mirrors) + "\n")}}
+				"cohere-dev: " + fmt.Sprintf(refusal, mirrors, mirrors) + "\n")}, errorStream: discarded()}
 	wantFirstFailure(test, job.report(1, integrateJobReportSchema), reportFailedStep{Step: "lay"},
 		reportFailure{Message: "(left out for holding a house path: 1 of its lines naming where it failed)\n" +
 			"the merge's TypeScript pin 892f165d78c3b7b1b38c1927f894e85e6fd0bc96 " +
@@ -491,7 +491,7 @@ func TestARedVetSaysWhoseEachLineIs(test *testing.T) {
 	job := &integrateJobRun{tree: failuresModule(test, "example.com/m"), account: bufio.NewWriter(&account),
 		repository: repository, merge: merge, failedStep: &reportFailedStep{Step: "checks", Check: "vet"},
 		checkOutputs: map[string][]byte{"vet": []byte("p.go:3:11: string concatenation of constants\n" +
-			"p.go:4:11: string concatenation of constants\n")}}
+			"p.go:4:11: string concatenation of constants\n")}, errorStream: discarded()}
 	wantFirstFailure(test, job.report(1, integrateJobReportSchema), reportFailedStep{Step: "checks", Check: "vet"},
 		reportFailure{Package: ".", File: "p.go", Line: 3,
 			Message: "string concatenation of constants, on a line this pull request didn't change"},

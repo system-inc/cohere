@@ -55,7 +55,7 @@ func (fixture *wholeTreeJobFixture) job(test *testing.T) *integrateJobRun {
 	// An account stream of its own, since the fixture's tests run in parallel and one stream is safe from one
 	// goroutine alone (#nxycmsy).
 	return &integrateJobRun{tree: fixture.root, scratch: test.TempDir(), cache: fixture.cache,
-		merge: strings.Repeat("1", 40), account: bufio.NewWriter(io.Discard)}
+		merge: strings.Repeat("1", 40), account: bufio.NewWriter(io.Discard), errorStream: discarded()}
 }
 
 func (fixture *wholeTreeJobFixture) packages() []string {

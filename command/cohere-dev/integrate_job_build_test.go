@@ -138,7 +138,8 @@ func TestTheTestsCompileNothingTheBuildCompiled(test *testing.T) {
 	git(laid, "commit", "-q", "-m", "a module")
 	commit := git(laid, "rev-parse", "HEAD")
 	job := &integrateJobRun{mirrors: filepath.Join(directory, "no-mirrors"), tree: laid,
-		scratch: filepath.Join(directory, "scratch"), cache: filepath.Join(directory, "integrate cache"), git: gitPath}
+		scratch: filepath.Join(directory, "scratch"), cache: filepath.Join(directory, "integrate cache"), git: gitPath,
+		errorStream: discarded()}
 	if makeError := os.MkdirAll(job.testWork(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}

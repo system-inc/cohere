@@ -41,7 +41,7 @@ func TestAStreamPastTheReadersBufferIsNeverReadAsAPass(test *testing.T) {
 		test.Errorf("a run read in part is a verdict, its refusal %q", unavailable)
 	}
 	var account bytes.Buffer
-	job := &integrateJobRun{testOutput: output, account: bufio.NewWriter(&account)}
+	job := &integrateJobRun{testOutput: output, account: bufio.NewWriter(&account), errorStream: discarded()}
 	report := job.report(1, integrateJobReportSchema)
 	if report.Packages != nil || report.Tests != nil || report.FirstFailure.Said || report.testsUnread == nil {
 		test.Errorf("a report of tests read in part says packages %+v, tests %+v, first failure %+v (unread %v)",
@@ -82,7 +82,7 @@ func TestEveryReaderSaysALinePastItsBuffer(test *testing.T) {
 		test.Errorf("the whole tree readers' logs of output read in part are %v, with no error", logs)
 	}
 	var account bytes.Buffer
-	job := &integrateJobRun{account: bufio.NewWriter(&account)}
+	job := &integrateJobRun{account: bufio.NewWriter(&account), errorStream: discarded()}
 	job.sayPlainTimeline(output, time.Date(2026, 11, 30, 7, 0, 0, 0, time.UTC))
 	job.verifySelfCheck(cohereRan{records: records})
 	if flushError := job.account.Flush(); flushError != nil {

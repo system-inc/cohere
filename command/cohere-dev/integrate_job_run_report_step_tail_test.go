@@ -79,7 +79,8 @@ func TestARedStepThatNamesNoFailureSaysItsLastLines(test *testing.T) {
 		var account bytes.Buffer
 		failedStep := row.failedStep
 		job := &integrateJobRun{tree: failuresModule(test, "example.com/m"), account: bufio.NewWriter(&account),
-			failedStep: &failedStep, checkOutputs: row.checks, stepOutputs: row.steps, testOutput: row.tests}
+			failedStep: &failedStep, checkOutputs: row.checks, stepOutputs: row.steps, testOutput: row.tests,
+			errorStream: discarded()}
 		report := job.report(1, 7)
 		failure := report.FirstFailure.Failure
 		if failure == nil || !strings.Contains(failure.Message, row.wantMessage) ||
@@ -112,7 +113,7 @@ func TestAStepsLastLinesAreHeldToTheirBounds(test *testing.T) {
 	said = append(said, "cohere-dev: it read "+zachHousePaths[0]+"someone/secret.go", "cohere-dev: the last line")
 	var account bytes.Buffer
 	job := &integrateJobRun{account: bufio.NewWriter(&account), failedStep: &reportFailedStep{Step: "lay"},
-		stepOutputs: map[string][]byte{"lay": []byte(strings.Join(said, "\n") + "\n")}}
+		stepOutputs: map[string][]byte{"lay": []byte(strings.Join(said, "\n") + "\n")}, errorStream: discarded()}
 	report := job.report(1, 7)
 	lines := report.FirstFailure.Lines
 	if len(lines) != reportFailureLinesMost || lines[len(lines)-1] != "cohere-dev: the last line" ||
@@ -138,7 +139,7 @@ func TestAFirstFailuresMessageLeavesOutHousePaths(test *testing.T) {
 		`{"Action":"fail","Package":"a","Test":"TestTwo"}`,
 		`{"Action":"fail","Package":"a","Elapsed":0.1}`,
 	}
-	job := &integrateJobRun{testOutput: reportStream(output...)}
+	job := &integrateJobRun{testOutput: reportStream(output...), errorStream: discarded()}
 	for _, schema := range []int{6, 7} {
 		failure := job.report(1, schema).FirstFailure.Failure
 		if failure == nil || slices.ContainsFunc(strings.Split(failure.Message, "\n"), holdsHousePath) ||
@@ -170,7 +171,7 @@ func TestAPackageFailingInTwoPartsCountsOnce(test *testing.T) {
 	)
 	var account bytes.Buffer
 	job := &integrateJobRun{tree: failuresModule(test, "example.com/m"), account: bufio.NewWriter(&account),
-		testOutput: reportStream(output...)}
+		testOutput: reportStream(output...), errorStream: discarded()}
 	report := job.report(1, 7)
 	parts := []string{}
 	for _, failure := range report.Failures {
@@ -193,7 +194,7 @@ func TestTheCapsRiseOnlyAtSchemaSeven(test *testing.T) {
 	}
 	var account bytes.Buffer
 	job := &integrateJobRun{tree: failuresModule(test, "example.com/m"), account: bufio.NewWriter(&account),
-		testOutput: reportStream(events...)}
+		testOutput: reportStream(events...), errorStream: discarded()}
 	if six, seven := len(job.report(0, 6).TestRuns), len(job.report(0, 7).TestRuns); six != 100 || seven != 150 {
 		test.Errorf("schema 6 says %d runs and schema 7 %d, want 100 and 150", six, seven)
 	}
@@ -229,14 +230,35 @@ func TestCompileAndVetLinesAreFailureLines(test *testing.T) {
 }
 
 // What a step says on the job's errors stream while it runs is kept beside the terminal's copy, and the stream is
-// given back after.
+// given back after. The package-wide stream, the job's in production, is swapped with the job's, so a line said there
+// is kept too; a job's own stream, a test's, is teed alone, into itself, and the package-wide one is left as it is.
 // Not parallel: it swaps the package-wide errors stream, as a step does.
 func TestAStepsOwnLinesAreKept(test *testing.T) {
 	kept := &checkOutput{}
 	before := streams.Errors
-	keepingErrors(kept, func() { fmt.Fprintf(streams.Errors, "cohere-dev: a step's own refusal\n") })
+	keepingErrors(kept, streams.Errors, func(*bufio.Writer) {
+		fmt.Fprintf(streams.Errors, "cohere-dev: a step's own refusal\n")
+	})
 	if streams.Errors != before || string(kept.Bytes()) != "cohere-dev: a step's own refusal\n" {
 		test.Errorf("the step kept %q, and the stream was given back %t", kept.Bytes(), streams.Errors == before)
+	}
+	ownKept := &checkOutput{}
+	written := &strings.Builder{}
+	own := bufio.NewWriter(written)
+	job := &integrateJobRun{errorStream: own}
+	job.keepingJobErrors(ownKept, func() {
+		if streams.Errors != before {
+			test.Error("a job's own stream swapped the package-wide one")
+		}
+		fmt.Fprintf(job.errorStream, "cohere-dev: a step's own refusal\n")
+	})
+	if flushError := own.Flush(); flushError != nil {
+		test.Fatal(flushError)
+	}
+	if job.errorStream != own || string(ownKept.Bytes()) != "cohere-dev: a step's own refusal\n" ||
+		written.String() != "cohere-dev: a step's own refusal\n" {
+		test.Errorf("a job's own stream kept %q and said %q, and was given back %t", ownKept.Bytes(),
+			written.String(), job.errorStream == own)
 	}
 }
 
@@ -286,7 +308,7 @@ func TestACheckWhoseProcessHoldsItsOutputIsNamed(test *testing.T) {
 	var account bytes.Buffer
 	job := &integrateJobRun{account: bufio.NewWriter(&account), heldCheck: "ruleCpu",
 		failedStep:   &reportFailedStep{Step: "checks", Check: "ruleCpu"},
-		checkOutputs: map[string][]byte{"ruleCpu": kept.Bytes()}}
+		checkOutputs: map[string][]byte{"ruleCpu": kept.Bytes()}, errorStream: discarded()}
 	if failure := job.report(1, 7).FirstFailure.Failure; failure == nil ||
 		failure.Message != "a process the ruleCpu check started still held its output after a minute" {
 		test.Errorf("the held check's first failure reads %+v", failure)
@@ -332,7 +354,7 @@ func TestARedTreeSamplePassReachesTheFailures(test *testing.T) {
 	var account bytes.Buffer
 	job := &integrateJobRun{tree: worktree, account: bufio.NewWriter(&account),
 		failedStep:   &reportFailedStep{Step: "checks", Check: "isolation"},
-		checkOutputs: map[string][]byte{"isolation": kept.Bytes()}}
+		checkOutputs: map[string][]byte{"isolation": kept.Bytes()}, errorStream: discarded()}
 	report := job.report(1, 7)
 	if len(report.Failures) != 1 || report.Failures[0].Package != unitIsolationPackage ||
 		report.Failures[0].Part != "isolation" || !slices.Equal(report.Failures[0].Tests,
