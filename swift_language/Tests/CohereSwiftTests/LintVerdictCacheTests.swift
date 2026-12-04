@@ -462,12 +462,16 @@ struct LintVerdictCacheTests {
         let fresh = try await package.run(Self.checked + ["--no-cache"])
         #expect(edited.findings(of: Self.emptyCount).count == 2, "\(edited.findings)")
         #expect(edited.findings(of: Self.forceUnwrap).count == 1, "the edit's file-rule finding: \(edited.findings)")
-        /* The package's check walks every file under its root, the script among them, so the edit checks the target's file again too. */
-        #expect(!edited.typesBuild.contains(TypesPhase.reusedWords), "the control: \(edited.typesBuild)")
+        /*
+         The package's check walks only what its build reads (`BuildInputRoots`), and no target reads `Tools/`, so the
+         script's edit leaves the target's check reused and its file replayed, while the script itself is checked again:
+         its new findings above, and the same findings a run without caches reads.
+         */
         #expect(
-            edited.filesReplayed == 0,
-            "a file the compiler checked again after the script's edit was counted replayed",
+            edited.typesBuild.contains(TypesPhase.reusedWords),
+            "the target's check was redone: \(edited.typesBuild)",
         )
+        #expect(edited.filesReplayed == 1, "the target's file is replayed, and the edited script is not")
         #expect(edited.findings == fresh.findings)
     }
 
