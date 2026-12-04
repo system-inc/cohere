@@ -1,7 +1,7 @@
 /*
  What built cohere-swift and what it stands on. Always the first record of a run, and the whole output
  of `--version`, so every finding a reader carries away can be traced to a toolchain, a parser and a
- formatter, and the front door can refuse a child that speaks a different contract.
+ formatter, and the driver can refuse a child that speaks a different contract.
  */
 public struct ProvenanceRecord: Codable, Equatable, Sendable {
     public var kind = "provenance"

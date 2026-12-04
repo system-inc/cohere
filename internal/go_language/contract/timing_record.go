@@ -1,7 +1,7 @@
 package contract
 
 // TimingRecord is additive within contract 3, and cohere-go's alone: under `--timing` it says what the run's CPU
-// went to, so the front door prints for a Go run the table `cohere --timing` prints for TypeScript, and a rule can be
+// went to, so the driver prints for a Go run the table `cohere --timing` prints for TypeScript, and a rule can be
 // timed before it lands (#3apgjer). It is written once, after the lint record and before inputs and the summary.
 //
 // Every CPU figure is the kernel's thread clock read on a thread held for the work (cpu_clock.Thread), so a rule that
@@ -11,7 +11,7 @@ package contract
 //
 // What the rows cover and what they leave out are both said: ProcessCpuMicroseconds is every CPU microsecond the
 // process spent, and what the rows do not account for (the collector's own threads, the runtime, the parts of the run
-// no row measures) is the difference, which the front door prints as its own line rather than spreading it over the
+// no row measures) is the difference, which the driver prints as its own line rather than spreading it over the
 // rows.
 type TimingRecord struct {
 	// Unavailable says why no CPU was measured, when the thread clock cannot be read on this platform. Every CPU
@@ -20,7 +20,7 @@ type TimingRecord struct {
 
 	// ExtraBuildsFromSource is how many builds beside the host's the run checked, each of which restored nothing from
 	// the host's run: a timed run keeps nothing for its extra builds (#3apgjer), so every package of every build was
-	// checked from source, and the rows include that work (#4y4qd3z). A count rather than a flag, so the front door's
+	// checked from source, and the rows include that work (#4y4qd3z). A count rather than a flag, so the driver's
 	// sentence says how many builds the rows were summed over. Written only when the run had extra builds, and
 	// omitted otherwise.
 	ExtraBuildsFromSource int `json:"extraBuildsFromSource,omitempty"`

@@ -336,7 +336,7 @@ func TestSwiftRunRendersEachContractFixture(test *testing.T) {
 		}
 	})
 
-	// A rule the front door has no words for prints under its own id and counts items, never under
+	// A rule the driver has no words for prints under its own id and counts items, never under
 	// another rule's heading.
 	test.Run("UnusedUnknownRule", func(test *testing.T) {
 		test.Parallel()
@@ -428,7 +428,7 @@ func TestSwiftRunRefusesBrokenStreams(test *testing.T) {
 		{"a record of unknown kind", replace(findings, 4, `{"kind":"telemetry"}`), 1, "unknown kind"},
 		{"provenance not first", without(findings, 0), 1, "provenance is always first"},
 		{
-			"a contract the front door does not speak",
+			"a contract the driver does not speak",
 			replace(
 				findings,
 				0,
@@ -1040,9 +1040,9 @@ func TestSwiftContractArguments(test *testing.T) {
 	}
 }
 
-// A flag the child does not read and the front door does not answer is refused by name, never dropped: a
+// A flag the child does not read and the driver does not answer is refused by name, never dropped: a
 // dropped --format-only made a format gate type-check and lint the whole package (#nqb3mjv). A switch typed
-// as false asks for nothing and passes, and the flags the front door answers itself pass too. --format-only
+// as false asks for nothing and passes, and the flags the driver answers itself pass too. --format-only
 // and --no-format reach the child, which reads them with TypeScript's meaning since c024df4b, and
 // --no-cache since 9def2dc1.
 func TestSwiftContractArgumentsRefuseWhatNothingHonors(test *testing.T) {
@@ -1108,7 +1108,7 @@ func TestSwiftContractArgumentsRefuseWhatNothingHonors(test *testing.T) {
 	arguments, _, contractArgumentsError := contractArguments(swiftLanguage, swiftFlags, location, given, value, nil)
 	if contractArgumentsError != nil || strings.Join(arguments, " ") != "--contract 4 --root /work/macos --no-fix" {
 		test.Errorf(
-			"the flags the front door answers were not passed over: %q (%v)",
+			"the flags the driver answers were not passed over: %q (%v)",
 			strings.Join(arguments, " "),
 			contractArgumentsError,
 		)
@@ -1725,7 +1725,7 @@ func TestContractRunLabelsAGoCompilerFindingGo(test *testing.T) {
 
 // TestContractRunVersionInGoWords holds cohere-go's `--version` lines: its own provenance line, the
 // modified-tree warning when its provenance says so, and never a source-commit line, since nothing builds
-// cohere-go from a commit on the front door's behalf.
+// cohere-go from a commit on the driver's behalf.
 func TestContractRunVersionInGoWords(test *testing.T) {
 	test.Parallel()
 	provenance := contractFixture(test, "GoClean.jsonl")[0]

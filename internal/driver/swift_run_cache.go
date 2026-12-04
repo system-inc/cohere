@@ -17,12 +17,12 @@ import (
 // go_run_cache.go): the table in .cache/cohere, the invocations it admits (runCacheEligible), the key, the clock, the
 // tee, the replay and the record. Its inputs come the way a Go run's do. The child names what its verdict was read
 // from in its inputs record (documentation/contract/Contract.md; RunInputs.swift says what it names and why), and the
-// front door adds what it knows itself: the settings file it hands the child, the child binary it ran, the `swift` its
+// driver adds what it knows itself: the settings file it hands the child, the child binary it ran, the `swift` its
 // own toolchain question went to, a child built from this checkout's working tree's sources, and the facts in
 // swiftRunCacheFacts.
 //
-// The child declares rather than the front door walking for itself because only the child knows the walk. Which
-// files a target compiles is SwiftPM's answer, which the front door could learn only by running SwiftPM, the cost a
+// The child declares rather than the driver walking for itself because only the child knows the walk. Which
+// files a target compiles is SwiftPM's answer, which the driver could learn only by running SwiftPM, the cost a
 // replay exists to skip; which files are ours is decided by the child's own port of git's ignore rules; and an Xcode
 // root's targets and linked packages come from its project file and the last build's package state. A second walk
 // here would be a second copy of all three to keep in step, and the copy that drifted would replay stale verdicts.
@@ -67,7 +67,7 @@ var swiftKeyedVariables = []string{"DEVELOPER_DIR", "TOOLCHAINS", "SDKROOT", "HO
 const xcodeSelectLink = "/var/db/xcode_select_link"
 
 // swiftBinaryFromWorkingTree is the choice of a child built from the working tree's sources, the one choice whose
-// binary is decided by files the front door can name.
+// binary is decided by files the driver can name.
 const swiftBinaryFromWorkingTree = "built from the working tree's sources"
 
 // swiftRunCacheFacts is what a Swift run's verdict depends on that is no file the child names, each a fact in the
@@ -175,8 +175,8 @@ func swiftBinaryChoice(override string, provenance release.Provenance) string {
 }
 
 // declareSwiftRunCacheInputs declares a finished Swift run's inputs to the run cache, as declareContractRunCacheInputs
-// does for every language, with what only the front door knows. The child binary it ran, whose bytes are the rules. The
-// `swift` PATH finds, which answered this front door's own `swift --version`. And for a child built from the working
+// does for every language, with what only the driver knows. The child binary it ran, whose bytes are the rules. The
+// `swift` PATH finds, which answered this driver's own `swift --version`. And for a child built from the working
 // tree's sources (swiftSourceCommit empty, no override, a development cohere), those sources: an edit to one is a new
 // binary, built on the next run that resolves it, and a replay would otherwise repeat the old binary's verdict.
 //

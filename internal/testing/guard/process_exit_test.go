@@ -21,7 +21,7 @@ const cohereModule = "github.com/system-inc/cohere"
 // childRoot is cohere-go's root, the child's own process and never a run's: main dispatches the go-language verb
 // before run, so a run starts cohere-go as a process of its own, and go_language.Main refuses a second call in one
 // process anyway. The walk from command/cohere stops at this package. A package under its path that something else
-// imports, as internal/front_door imports contract and project to read the child's records, runs in the front door's
+// imports, as internal/driver imports contract and project to read the child's records, runs in the driver's
 // process, and is read.
 const childRoot = "internal/go_language"
 
@@ -34,13 +34,13 @@ var processExits = map[string][]string{
 	"log":     {"Fatal", "Fatalf", "Fatalln"},
 }
 
-// Only cohere's func main ends the process (#5e6zvke). A run, in internal/front_door, returns its exit code up to main,
-// and main alone calls os.Exit, so a run can be called and returned from in one process, as front_door.RunRequest is by
+// Only cohere's func main ends the process (#5e6zvke). A run, in internal/driver, returns its exit code up to main,
+// and main alone calls os.Exit, so a run can be called and returned from in one process, as driver.RunRequest is by
 // tests running cohere in process. One exit beneath main makes the run uncallable twice, and nothing about the call
 // says so.
 //
 // This reads every Go file that is not a test in command/cohere, the binary, and in every package of ours it imports,
-// directly or not, internal/front_door the run among them, which holds no func main of its own, the imports followed
+// directly or not, internal/driver the run among them, which holds no func main of its own, the imports followed
 // through go/parser alone, every build's file included whatever its build tags. Each use of os.Exit, syscall.Exit,
 // log.Fatal, log.Fatalf or log.Fatalln outside command/cohere's func main is named by path and line, a function value
 // as much as a call, since a value can be called later. A dot import of one of those packages is named too, since its
@@ -48,7 +48,7 @@ var processExits = map[string][]string{
 //
 // The walk stops at internal/go_language, the child's root (childRoot): cohere-go is its own process, so what only
 // the root reaches never runs inside a run, and its exits, the checker and diff copied from x/tools among them, are
-// the child's. A package under the root's path that the front door imports itself is read, and its exits fail here.
+// the child's. A package under the root's path that the driver imports itself is read, and its exits fail here.
 func TestOnlyCoheresMainExitsTheProcess(test *testing.T) {
 	test.Parallel()
 	root, absolutePathError := filepath.Abs(filepath.Join("..", "..", ".."))
@@ -92,7 +92,7 @@ func TestOnlyCoheresMainExitsTheProcess(test *testing.T) {
 
 // The guard names each exit beneath main, under any name its package is imported by, and leaves main's own, a
 // method named main, the panics, and what only the child's root reaches, while a package under the root's path that
-// the front door imports itself is named.
+// the driver imports itself is named.
 func TestTheExitGuardTellsMainFromBelowIt(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()

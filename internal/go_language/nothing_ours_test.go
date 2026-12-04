@@ -51,7 +51,7 @@ const listingRefused = `"name":"types","outcome":"notReached","elapsedMillisecon
 // A module that holds no Go file of ours is never listed (#td4wp62): there is nothing in it to check, so a tool error
 // go meets only because it was asked never fails the run. Over a go.mod go refuses to list, with no Go file, the run
 // exits clean and complete, its types and lint phases ran over no file, as a run over an empty module go lists
-// reports them, and nothing it noted is go's refusal. It writes no inputs record, so the front door records nothing to
+// reports them, and nothing it noted is go's refusal. It writes no inputs record, so the driver records nothing to
 // replay, and a Go file added later is checked by a run of its own.
 func TestAModuleWithNoGoFileOfOursIsNeverListed(test *testing.T) {
 	test.Parallel()

@@ -1,6 +1,6 @@
 /*
  The packages inside the root that a run there accounts for, written under `--covered-packages` and nothing else,
- so the front door can skip running a nested package as its own project when the enclosing run already checks it
+ so the driver can skip running a nested package as its own project when the enclosing run already checks it
  (#sxs26s3: ahraos-presence's VRMKit, RigSolve and CaptureWire were counted twice). Decided by the code the run
  itself uses (PackageModel's traversal and isVendored), never by nesting on disk: a nested package nothing
  depends on, like Presence's RigSimulator, is not covered and runs as its own project.

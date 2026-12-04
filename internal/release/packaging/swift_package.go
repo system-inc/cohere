@@ -302,7 +302,7 @@ func writeSwiftReleaseStamp(path string, version string, commit string) error {
 // which on a released package is a user's first Swift run. The contract is read from the staged cohere's
 // `--version` rather than from a constant here, because a copy of the number is a third version that can
 // disagree with both binaries while agreeing with the test that checks it. cohere-swift is asked with the
-// same `--contract` flag the front door passes, and its record is checked too, because the contract
+// same `--contract` flag the driver passes, and its record is checked too, because the contract
 // counts the flag and the record as two independent ways for the versions to disagree.
 //
 // Both binaries are run, so the darwin-amd64 package is checked under Rosetta on Apple silicon. A host

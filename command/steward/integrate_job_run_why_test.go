@@ -19,8 +19,8 @@ func fixtureBinaries(alphaBuild string, commandBuild string, commandDirectory st
 	alphaVariant := "example.com/fixture/alpha [example.com/fixture/alpha.test]"
 	return "example.com/fixture/alpha.test\talpha-main\t\t" + alphaVariant + "\n" +
 		alphaVariant + "\t" + alphaBuild + "\t\t\n" +
-		"example.com/fixture/internal/front_door.test\t" + commandBuild + "\t\t\n" +
-		"example.com/fixture/internal/front_door\tcommand-own\t" + commandDirectory + "\t\n"
+		"example.com/fixture/internal/driver.test\t" + commandBuild + "\t\t\n" +
+		"example.com/fixture/internal/driver\tcommand-own\t" + commandDirectory + "\t\n"
 }
 
 // whySaid is the cause the account gives for ranPackage, one of the fixture's, after `why tests <package>: `.
@@ -66,7 +66,7 @@ func TestAnIntegrateJobSaysWhyEachTestPackageRan(test *testing.T) {
 	}
 	for ranPackage, want := range map[string]string{
 		"example.com/fixture/alpha": "its test binary changed: its own code or a package it imports",
-		"example.com/fixture/internal/front_door": "unexplained: its test binary is the last job's, and no path or " +
+		"example.com/fixture/internal/driver": "unexplained: its test binary is the last job's, and no path or " +
 			"variable the record names moved",
 	} {
 		if said := whySaid(second.errors, ranPackage); said != want {
@@ -86,7 +86,7 @@ func TestAnIntegrateJobSaysAPathTheLastJobMovedAsTheCause(test *testing.T) {
 	merge := fixture.merged()
 	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", ""))
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
-	fixture.reply("tests.grows", filepath.Join(tree, "internal", "front_door", "front_door.go"))
+	fixture.reply("tests.grows", filepath.Join(tree, "internal", "driver", "driver.go"))
 	// Refused, since its tests moved the tree, and its record kept all the same.
 	if first := fixture.integrateJob(merge, kept); first.exit == 0 {
 		test.Fatalf("the first integrate job, whose tests rewrote a tracked file, integrated:\n%s", first.errors)
@@ -99,8 +99,8 @@ func TestAnIntegrateJobSaysAPathTheLastJobMovedAsTheCause(test *testing.T) {
 		test.Fatalf("the second integrate job exited %d:\n%s", second.exit, second.errors)
 	}
 	want := regexp.MustCompile(`^its test binary is the last job's, so an input it reads changed: the last job's ` +
-		`tests left 1 path\(s\) off the stamp, moved internal/front_door/front_door\.go `)
-	if said := whySaid(second.errors, "example.com/fixture/internal/front_door"); !want.MatchString(said) {
+		`tests left 1 path\(s\) off the stamp, moved internal/driver/driver\.go `)
+	if said := whySaid(second.errors, "example.com/fixture/internal/driver"); !want.MatchString(said) {
 		test.Errorf("the second job says the command ran because %q, want %s:\n%s", said, want, second.errors)
 	}
 }
@@ -117,36 +117,36 @@ func TestAnIntegrateJobNamesThePathARerunRead(test *testing.T) {
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	kept := integrateJobCacheVariable + "=" + filepath.Join(test.TempDir(), "kept")
 	worktree := fixture.worktree("a")
-	writeFixtureFile(test, filepath.Join(worktree, "internal", "front_door", "data.txt"), "one\n")
+	writeFixtureFile(test, filepath.Join(worktree, "internal", "driver", "data.txt"), "one\n")
 	fixture.git(worktree, "add", ".")
 	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the command's data"))
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
-	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", filepath.Join(tree, "internal", "front_door")))
+	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", filepath.Join(tree, "internal", "driver")))
 	if first := fixture.integrateJob(fixture.merged(), kept); first.exit != 0 {
 		test.Fatalf("the first integrate job exited %d:\n%s", first.exit, first.errors)
 	}
-	writeFixtureFile(test, filepath.Join(worktree, "internal", "front_door", "data.txt"), "two\n")
-	writeFixtureFile(test, filepath.Join(worktree, "internal", "front_door", "more", "added.txt"), "added\n")
+	writeFixtureFile(test, filepath.Join(worktree, "internal", "driver", "data.txt"), "two\n")
+	writeFixtureFile(test, filepath.Join(worktree, "internal", "driver", "more", "added.txt"), "added\n")
 	fixture.git(worktree, "add", ".")
 	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the command's data changed"))
 	work := filepath.Join(fixture.replies, "tests.work", "go-build1", "b001")
 	writeFixtureFile(test, filepath.Join(work, "importcfg.link"),
-		"packagefile example.com/fixture/internal/front_door.test=/cache/x-d\npackagefile os=/cache/y-d\n")
+		"packagefile example.com/fixture/internal/driver.test=/cache/x-d\npackagefile os=/cache/y-d\n")
 	writeFixtureFile(test, filepath.Join(work, "testlog.txt"), "# test log\nopen data.txt\nstat main.go\nstat .\n"+
-		"getenv HOME\nopen /etc/hosts\nchdir ..\nopen front_door/more\nopen front_door/data.txt\n")
+		"getenv HOME\nopen /etc/hosts\nchdir ..\nopen driver/more\nopen driver/data.txt\n")
 	stale := filepath.Join(fixture.home, integrateJobScratch, "test-work", "go-build9", "b001")
 	writeFixtureFile(test, filepath.Join(stale, "importcfg.link"), "packagefile example.com/fixture/alpha.test=/x\n")
 	writeFixtureFile(test, filepath.Join(stale, "testlog.txt"), "# test log\nopen "+
-		filepath.Join(tree, "internal", "front_door", "data.txt")+"\n")
+		filepath.Join(tree, "internal", "driver", "data.txt")+"\n")
 	merge := fixture.mergedOntoMain()
 	fixture.historyHolds(merge)
 	second := fixture.integrateJob(merge, kept)
 	if second.exit != 0 {
 		test.Fatalf("the second integrate job exited %d:\n%s", second.exit, second.errors)
 	}
-	want := "its test binary is the last job's, so an input it reads changed: it reads internal/front_door/data.txt, " +
-		"internal/front_door, internal/front_door/more, which changed since the last job"
-	if said := whySaid(second.errors, "example.com/fixture/internal/front_door"); said != want {
+	want := "its test binary is the last job's, so an input it reads changed: it reads internal/driver/data.txt, " +
+		"internal/driver, internal/driver/more, which changed since the last job"
+	if said := whySaid(second.errors, "example.com/fixture/internal/driver"); said != want {
 		test.Errorf("the second job says the command ran because %q, want %q:\n%s", said, want, second.errors)
 	}
 	if said := whySaid(second.errors, "example.com/fixture/alpha"); !strings.HasPrefix(said, "unexplained") {

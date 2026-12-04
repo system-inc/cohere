@@ -1,8 +1,8 @@
 import Foundation
 
 /*
- What the front door hands a project's run to leave to others, in the file `COHERE_PROJECT_YIELD` names (`projectYield`
- in internal/front_door). cohere-swift reads one part of it: the Swift files the root's `ignorePatterns` match, which a
+ What the driver hands a project's run to leave to others, in the file `COHERE_PROJECT_YIELD` names (`projectYield`
+ in internal/driver). cohere-swift reads one part of it: the Swift files the root's `ignorePatterns` match, which a
  scripts-only root's walk leaves out before it reads any, so none is checked or named (#75p367n). Discovery matches
  the patterns, with the matcher it counts them by, from the settings file it reads, so no second matcher here can
  drift from it, and the walk keeps reading only the tree's ignore files.
@@ -19,7 +19,7 @@ enum ProjectYield {
         var description: String
     }
 
-    /* The part of the file cohere-swift reads, the rest left to the front door. */
+    /* The part of the file cohere-swift reads, the rest left to the driver. */
     private struct Encoded: Decodable {
         var ignored: [String]?
     }

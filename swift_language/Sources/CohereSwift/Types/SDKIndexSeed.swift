@@ -87,7 +87,7 @@ struct SDKIndexSeed: Sendable {
 
     /*
      The toolchain as one string, what `swift --version` printed with its words joined by single spaces, as the
-     launcher's own key reads it (`dispatch.swiftToolchain`): the front door hands its children the text it read, and a
+     launcher's own key reads it (`dispatch.swiftToolchain`): the driver hands its children the text it read, and a
      cohere-swift run alone asks for its own, and the two must name one seed (cache's note on #f6pqraj).
      */
     static func toolchainIdentity(_ versionOutput: String) -> String {

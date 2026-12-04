@@ -30,7 +30,7 @@ public struct LintRecord: Codable, Equatable, Sendable {
     public var configurationNote: String
     /*
      Of `filesWalked`, the files whose every rule's verdict was read from `LintVerdictCache` rather than computed this
-     run, and that the compiler did not examine this run either (`TypesPhase.Result.checked`), since the front door
+     run, and that the compiler did not examine this run either (`TypesPhase.Result.checked`), since the driver
      counts them cached. Every file is still counted in `filesWalked` and its findings written, so the coverage line
      reads the same.
      Additive within contract 3 (Contract.md): cohere-swift always writes it, and a stream from a cohere-swift that predates it
@@ -38,7 +38,7 @@ public struct LintRecord: Codable, Equatable, Sendable {
      */
     public var filesReplayed: Int?
 
-    /* The contract spells this field `configNote`, which the Go front door reads; the Swift name is a full word and the wire name stays the contract's. */
+    /* The contract spells this field `configNote`, which the Go driver reads; the Swift name is a full word and the wire name stays the contract's. */
     enum CodingKeys: String, CodingKey {
         case kind, findings, rulesRun, filesWalked, nodesVisited, elapsedMilliseconds, reusedFrom, rulesSilent,
             rulesWatchedAndQuiet, crashes, rulesScopedOff, rulesNotConfigured, filesReplayed

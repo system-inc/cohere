@@ -405,7 +405,7 @@ func TestAFolderCheckWhoseSettingsDoNotLoadFailsTheRun(test *testing.T) {
 
 // A run discovery does not apply to still judges its project's folders when it lints the project whole: `--directory`
 // into one language's project and `--tsconfig` each read red over a docs/ of Markdown, naming the folder, and green
-// once it is renamed, as the discovery path does (#zyq63kk, front door's review). Before, both printed green.
+// once it is renamed, as the discovery path does (#zyq63kk, driver's review). Before, both printed green.
 //
 // In process; a root of several projects starts each one's run as a child, the built cohere.
 func TestANarrowedRunJudgesItsProjectsFolders(test *testing.T) {

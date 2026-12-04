@@ -1203,7 +1203,7 @@ func millisecondsRoundedUp(duration time.Duration) int {
 // on (#ytnvt8k). A file of ours in scope that only one build compiles is that build's alone, counted when a rule ran
 // on it. A file the host's build leaves out that no build analyzed was compiled and never linted, as a build whose
 // load found a type error analyzes no package, so it is named under the first build that compiles it, with why,
-// and the front door names it as not checked rather than as checked by that build.
+// and the driver names it as not checked rather than as checked by that build.
 //
 // Mutates: records gain each build's FilesAlone, NotLinted and NotLintedReason
 func (pipeline *pipeline) recordBuildCoverage(runs []buildRun, records []contract.BuildRecord) {

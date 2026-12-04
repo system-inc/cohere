@@ -30,7 +30,7 @@ type contractLanguage struct {
 	CompilerLabel string
 
 	// VersionLines are what `--version` prints about the child under cohere's own report, from its
-	// provenance record and the commit whose sources the front door vouches for, or empty when it vouches
+	// provenance record and the commit whose sources the driver vouches for, or empty when it vouches
 	// for none.
 	VersionLines func(provenance *contractProvenanceRecord, swiftSourceCommit string) []string
 
@@ -179,7 +179,7 @@ func goLanguage(container string) contractLanguage {
 }
 
 // goVersionLines is cohere-go's `--version` lines. cohere-go has no source-commit line: nothing
-// builds it from a commit's sources on the front door's behalf, so the front door has no commit to vouch
+// builds it from a commit's sources on the driver's behalf, so the driver has no commit to vouch
 // for, and its own provenance record names what it was built from.
 //
 // The line names the contract the child's record says it speaks. The `swift contract` line above it is

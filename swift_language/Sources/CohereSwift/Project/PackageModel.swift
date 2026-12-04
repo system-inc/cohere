@@ -161,7 +161,7 @@ public struct PackageModel: Equatable, Sendable {
     }
 
     /*
-     A root holding no Package.swift and no Xcode project, which the front door runs for the Swift files no project
+     A root holding no Package.swift and no Xcode project, which the driver runs for the Swift files no project
      claims (#wpd36zj): no target, so its files are its standalone scripts alone, each checked as `swift <file>` runs
      it, and every other Swift file there is named as not checked (`FileSet`).
      */

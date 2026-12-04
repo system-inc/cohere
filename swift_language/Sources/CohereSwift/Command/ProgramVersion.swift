@@ -42,7 +42,7 @@ public enum ProgramVersion {
 
     /*
      The environment value a caller sets to what `swift --version` printed, so a process tree that already asked
-     does not ask again: the front door asks once and every child below it reads the answer. cohere-swift reads it
+     does not ask again: the driver asks once and every child below it reads the answer. cohere-swift reads it
      exactly as it reads its own question's output, so a value given here names the same toolchain, and keys the
      same caches (`PackageDescriptionCache`, `BuildInputSnapshot`), as asking would. A value naming no toolchain
      is not trusted, and cohere-swift asks. It is the caller's own fresh answer, set for the children of one run:
@@ -102,7 +102,7 @@ public enum ProgramVersion {
 
     /*
      What `swift --version` printed on standard output, as the launcher reads it (`dispatch.SwiftVersionOutput`), so a
-     cohere-swift run alone and one the front door started read one toolchain: the driver's own version line goes to standard
+     cohere-swift run alone and one the driver started read one toolchain: the driver's own version line goes to standard
      error, and keyed in, it made the two compute different SDK index seeds (#f6pqraj). Standard error joins only an
      answer whose standard output names no toolchain, so the words for an unknown one say what it printed.
      */

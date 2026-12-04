@@ -18,9 +18,9 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
-// A child's profile sits beside the front door's, the child's name before the extension (#r33n96f), absolute
-// against where the front door created its own.
-func TestAChildProfileIsNamedBesideTheFrontDoorsByItsLanguage(test *testing.T) {
+// A child's profile sits beside the driver's, the child's name before the extension (#r33n96f), absolute
+// against where the driver created its own.
+func TestAChildProfileIsNamedBesideTheDriversByItsLanguage(test *testing.T) {
 	test.Parallel()
 	for _, named := range []struct{ given, want string }{
 		{"run.pprof", "/work/run.go.pprof"},
@@ -92,8 +92,8 @@ func TestTheGoChildRefusesAProfileItCannotCreate(test *testing.T) {
 }
 
 // A profiled run writes one parseable CPU profile for each process that did the work, at a mixed tree's Go module,
-// Swift package and TypeScript program (#r33n96f): the front door's own at the file named, cohere-go's beside it
-// named `go`, the TypeScript program's in the front door's file, since it runs in that process, and cohere-swift's
+// Swift package and TypeScript program (#r33n96f): the driver's own at the file named, cohere-go's beside it
+// named `go`, the TypeScript program's in the driver's file, since it runs in that process, and cohere-swift's
 // not at all, said in a line rather than left as an empty file. A profiled run is never replayed, and the unprofiled
 // run after it replays the one before it, so its key did not move and the profiled run recorded nothing over it.
 //
@@ -135,7 +135,7 @@ func TestAProfiledRunWritesAProfileForEachProcessThatDidTheWork(test *testing.T)
 		// A repository, as the binary's fixture made one with git init.
 		markRepository(test, root)
 	}
-	// The child mark is emptied, since a front door that inherited it would refuse to start the child at all.
+	// The child mark is emptied, since a driver that inherited it would refuse to start the child at all.
 	environment := []string{goChildVariable + "=", "COHERE_SWIFT_BINARY=" + swiftBinary}
 	// The footer's marker, since the account says "not replayed" of a run that was not.
 	replayedMarker := "• replayed"
@@ -156,15 +156,15 @@ func TestAProfiledRunWritesAProfileForEachProcessThatDidTheWork(test *testing.T)
 			test.Fatalf("the first unprofiled run exited %d, want 0, checked rather than replayed:\n%s", exitCode,
 				output)
 		}
-		frontDoor := filepath.Join(profiles, "go-run.pprof")
+		driver := filepath.Join(profiles, "go-run.pprof")
 		if output, exitCode := runCohereWithEnvironment(test, binary, goRoot, environment, "--no-fix", "--profile",
-			frontDoor); exitCode != 0 || strings.Contains(output, replayedMarker) {
+			driver); exitCode != 0 || strings.Contains(output, replayedMarker) {
 			test.Fatalf("the profiled run exited %d, want 0, checked rather than replayed:\n%s", exitCode, output)
 		}
 		// In the glob's order, which is sorted.
-		both := []string{filepath.Join(profiles, "go-run.go.pprof"), frontDoor}
+		both := []string{filepath.Join(profiles, "go-run.go.pprof"), driver}
 		if found := written(test, "go-run"); !slices.Equal(found, both) {
-			test.Errorf("the profiled run wrote %q, want the front door's and the child's, %q", found, both)
+			test.Errorf("the profiled run wrote %q, want the driver's and the child's, %q", found, both)
 		}
 		for _, path := range both {
 			requireCpuProfile(test, path)
@@ -178,31 +178,31 @@ func TestAProfiledRunWritesAProfileForEachProcessThatDidTheWork(test *testing.T)
 
 	test.Run("the Swift package", func(test *testing.T) {
 		test.Parallel()
-		frontDoor := filepath.Join(profiles, "swift-run.pprof")
+		driver := filepath.Join(profiles, "swift-run.pprof")
 		output, exitCode := runCohereWithEnvironment(test, binary, swiftRoot, environment, "--no-fix", "--profile",
-			frontDoor)
-		if exitCode != 0 || !strings.Contains(output, "cohere-swift takes no --profile, so "+frontDoor+
-			" profiles the front door's process alone, and no Swift profile was written") {
+			driver)
+		if exitCode != 0 || !strings.Contains(output, "cohere-swift takes no --profile, so "+driver+
+			" profiles the driver's process alone, and no Swift profile was written") {
 			test.Errorf("the profiled Swift run exited %d, want 0 and the missing profile said:\n%s", exitCode, output)
 		}
-		if found := written(test, "swift-run"); !slices.Equal(found, []string{frontDoor}) {
-			test.Errorf("the profiled Swift run wrote %q, want the front door's alone", found)
+		if found := written(test, "swift-run"); !slices.Equal(found, []string{driver}) {
+			test.Errorf("the profiled Swift run wrote %q, want the driver's alone", found)
 		}
-		requireCpuProfile(test, frontDoor)
+		requireCpuProfile(test, driver)
 	})
 
 	test.Run("the TypeScript program", func(test *testing.T) {
 		test.Parallel()
-		frontDoor := filepath.Join(profiles, "web-run.pprof")
+		driver := filepath.Join(profiles, "web-run.pprof")
 		if output, exitCode := runCohereWithEnvironment(test, binary, typeScriptRoot, environment, "--no-fix",
-			"--profile", frontDoor); exitCode != 0 {
+			"--profile", driver); exitCode != 0 {
 			test.Errorf("the profiled TypeScript run exited %d, want 0:\n%s", exitCode, output)
 		}
-		if found := written(test, "web-run"); !slices.Equal(found, []string{frontDoor}) {
-			test.Errorf("the profiled TypeScript run wrote %q, want the front door's alone, which ran the program",
+		if found := written(test, "web-run"); !slices.Equal(found, []string{driver}) {
+			test.Errorf("the profiled TypeScript run wrote %q, want the driver's alone, which ran the program",
 				found)
 		}
-		requireCpuProfile(test, frontDoor)
+		requireCpuProfile(test, driver)
 	})
 }
 
@@ -226,13 +226,13 @@ func TestAProfiledRunsProjectRunProfilesToAFileOfItsOwn(test *testing.T) {
 		"apps/web/docs/README.md": "# Documentation\n",
 	})
 	profiles := test.TempDir()
-	frontDoor := filepath.Join(profiles, "run.pprof")
-	output, exit := runCohere(test, binary, root, "--no-fix", "--directory", "apps/web", "--profile", frontDoor)
+	driver := filepath.Join(profiles, "run.pprof")
+	output, exit := runCohere(test, binary, root, "--no-fix", "--directory", "apps/web", "--profile", driver)
 	if exit != 1 || !strings.Contains(output, "1 folder finding") {
 		test.Fatalf("over docs/ the profiled run exited %d, want 1 counting the folder:\n%s", exit, output)
 	}
 	project := filepath.Join(profiles, "run.project.pprof")
-	for _, path := range []string{frontDoor, project} {
+	for _, path := range []string{driver, project} {
 		requireCpuProfile(test, path)
 	}
 }

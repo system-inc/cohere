@@ -1328,7 +1328,7 @@ func formatted(relative string) func(test *testing.T, root string) {
 	}
 }
 
-// checkStream holds a stream to what the front door refuses (internal/front_door/swift_records.go), restated here
+// checkStream holds a stream to what the driver refuses (internal/driver/swift_records.go), restated here
 // because the renderer is package main and no test outside it can feed it a stream: exit 2 leaves stdout empty;
 // provenance comes first and speaks this contract; a checking stream has every phase once and in order, the
 // unreadable records before the first, counts that agree with the finding records, and a summary that calls
@@ -1395,7 +1395,7 @@ func checkStream(test *testing.T, stream string, exitCode int) {
 		case "lint":
 			gap = gap || len(record.Crashes) > 0
 			// Another build's type errors come as finding records of the phase beside the findings it counts, as
-			// the front door adds them (#rw6tg3a).
+			// the driver adds them (#rw6tg3a).
 			if record.Findings+record.TypeErrors != findingsInPhase {
 				test.Errorf("the lint record counts %d findings and %d type errors of other builds, and %d finding "+
 					"records came with it", record.Findings, record.TypeErrors, findingsInPhase)

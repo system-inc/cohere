@@ -6,7 +6,7 @@ import Foundation
  matches the summary.
 
  Exit 2 means cohere-swift could not run (a refused flag, a missing package, a toolchain that would not
- answer), and in that case no summary is written, so the front door can only say that nothing was
+ answer), and in that case no summary is written, so the driver can only say that nothing was
  checked. Nothing here prints to stdout except through the contract writer.
  */
 @main

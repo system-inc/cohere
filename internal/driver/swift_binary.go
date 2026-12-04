@@ -15,20 +15,20 @@ import (
 )
 
 // swiftFlags are the flags a Swift run takes. The pass-through switches are the ones cohere-swift reads
-// with the meaning the contract gives them. The front door answers the rest itself, forwarding the lint
+// with the meaning the contract gives them. The driver answers the rest itself, forwarding the lint
 // config and fix passes with their values. Any flag given that is in neither list is refused by name (see
 // contractArguments). It used to be dropped, and `--format-only` dropped meant a format gate that type-checked
 // and linted the whole package, minutes of compiling under a verdict that said formatting (#nqb3mjv). The
 // child has read `--format-only` and `--no-format` with TypeScript's meaning since c024df4b, so both pass
 // through. The child reads `--no-cache` since 9def2dc1: every phase from source, in a scratch of its own that
 // it removes. `--no-system-cache` is cohere-go's, whose system cache the child has no counterpart of, so the
-// front door accepts it and forwards nothing, until the child keeps one.
+// driver accepts it and forwards nothing, until the child keeps one.
 var swiftFlags = contractFlags{
 	PassThroughSwitches: []string{
 		"no-fix", "fix", "types", "lint", "format", "format-all", "format-only", "no-format", "single-threaded",
 		"rules", "rules-enabled", "version", "unused", "unused-all", "unused-deep", "timing", "no-cache",
 	},
-	FrontDoorFlags: []string{
+	DriverFlags: []string{
 		"directory", "lint-config", "fix-passes", "verbose", "json", "phases", "coverage", "profile", "open",
 		"duplicates", "no-system-cache", "languages", "formats",
 	},
@@ -63,12 +63,12 @@ func runSwiftProject(
 	if contractArgumentsError != nil {
 		return runEnd{exitCode: 1}, contractArgumentsError
 	}
-	// The front door profiles its own process to the file, and cohere-swift takes no `--profile` (swiftFlags has
+	// The driver profiles its own process to the file, and cohere-swift takes no `--profile` (swiftFlags has
 	// no ProfileName), so the run says no Swift profile was written rather than leave the caller to find none, or an
 	// empty file that reads as a profile of nothing (#r33n96f).
 	if given["profile"] && flagValue("profile") != "" {
 		fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", sentence.Of(fmt.Sprintf(
-			"cohere-swift takes no --profile, so %s profiles the front door's process alone, and no Swift "+
+			"cohere-swift takes no --profile, so %s profiles the driver's process alone, and no Swift "+
 				"profile was written", flagValue("profile"))))
 	}
 
@@ -101,7 +101,7 @@ func runSwiftProject(
 	run.details = given["coverage"] && flagValue("coverage") == "true"
 	run.swiftSourceCommit = sourceCommit
 	run.requested = contractRequestedPhases(given, flagValue)
-	// The front door answers --duplicates for Swift, whose child has no report of it: the run checks as it would, and
+	// The driver answers --duplicates for Swift, whose child has no report of it: the run checks as it would, and
 	// its report says it did not run, so a root holding Swift beside TypeScript or Go still reports theirs.
 	if given["duplicates"] && flagValue("duplicates") == "true" {
 		run.duplicatesUnanswered = "cohere-swift has no duplicates report; it reads TypeScript and Go functions"

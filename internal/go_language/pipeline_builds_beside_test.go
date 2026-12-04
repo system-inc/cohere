@@ -258,7 +258,7 @@ func TestAFailingMiddleBuildWritesWhatOneAtATimeWrites(test *testing.T) {
 }
 
 // The width reaches no key (#b2t9xmf): a run at width 3 over the tree a run at width 1 just checked, with the findings
-// cache on, writes the inputs record the front door's run cache replays by, byte for byte, and restores every package
+// cache on, writes the inputs record the driver's run cache replays by, byte for byte, and restores every package
 // of every build from the findings cache the first run wrote, with the same verdict. The builds check every package
 // themselves, so the counts are each build's own store's alone.
 func TestTheBuildsWidthReachesNoKey(test *testing.T) {

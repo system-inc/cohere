@@ -38,10 +38,10 @@ const boxShardTable = "github.com/system-inc/cohere/internal/go_language 0\n" +
 	// shards put each near 20 to 30 s, and no test is slow alone, so none is pinned.
 	"github.com/system-inc/cohere/internal/go_language/check 4\n" +
 	"github.com/system-inc/cohere/internal/go_language/load 4\n" +
-	// The front door's row (#9b9d4x3): 3 shards on 2 threads each ran 30.9, 32.5 and 20.7 s on Sun1 with Swift warm,
+	// The driver's row (#9b9d4x3): 3 shards on 2 threads each ran 30.9, 32.5 and 20.7 s on Sun1 with Swift warm,
 	// and no test is slow alone. It holds only once every serial test puts the package's run state back (#76). The
 	// three real Swift tests, darwin's alone, share one shard, so one cohere-swift build serves them (#9b9d4x3).
-	"github.com/system-inc/cohere/internal/front_door 3 darwin:TestARealSwiftRunThatExcludedEveryFileFails+" +
+	"github.com/system-inc/cohere/internal/driver 3 darwin:TestARealSwiftRunThatExcludedEveryFileFails+" +
 	"TestASwiftRunReplaysThroughAGitStatusAndNotThroughAGitAddForce+" +
 	"TestASwiftRunInAWorktreeMissesOnAGitAddForceOfAFileOnlyItsSharedExcludeIgnores"
 

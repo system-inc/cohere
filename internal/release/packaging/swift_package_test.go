@@ -326,7 +326,7 @@ const stampedVersion = "0.2.0"
 func speaksContract(contract string) string {
 	return `if [ "$1" != --contract ] || [ "$3" != --version ]; then exit 9; fi
 if [ "$2" != ` + contract + ` ]; then ` +
-		`echo "cohere-swift speaks contract ` + contract + `, and the front door asked for $2" >&2; exit 2; fi
+		`echo "cohere-swift speaks contract ` + contract + `, and the driver asked for $2" >&2; exit 2; fi
 echo '{"kind":"provenance","contract":` + contract +
 		`,"program":"cohere-swift","version":"` + stampedVersion +
 		`","commit":"` + stampedCommit + `"}'`

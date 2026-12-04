@@ -158,7 +158,7 @@ func TestRunContractBinaryEndings(test *testing.T) {
 	// Not parallel: it drives a check run through contractRun, whose record acceptors set testInvocation's
 	// summary
 	test.Run("a broken record kills the child rather than waiting on it", func(test *testing.T) {
-		// The child sleeps until this test ends, so a front door that waited on it hangs, a hang go test's -timeout
+		// The child sleeps until this test ends, so a driver that waited on it hangs, a hang go test's -timeout
 		// fails. The sleep is this test binary's own child (own_child_test.go), and ends with the test.
 		_, _, exitCode, runFakeSwiftBinaryError := runFakeSwiftBinary(
 			test,
@@ -174,8 +174,8 @@ func TestRunContractBinaryEndings(test *testing.T) {
 	})
 
 	// The child is started before the broken record, so it is always alive when the child is killed.
-	// Killing only the child left it holding the pipes, and the front door waited on it. It sleeps until this
-	// test ends, so a front door that waits on it again hangs, a hang go test's -timeout fails, and the test's
+	// Killing only the child left it holding the pipes, and the driver waited on it. It sleeps until this
+	// test ends, so a driver that waits on it again hangs, a hang go test's -timeout fails, and the test's
 	// lifeline ends it however the test went.
 	// Not parallel: it drives a check run through contractRun, whose record acceptors set testInvocation's
 	// summary

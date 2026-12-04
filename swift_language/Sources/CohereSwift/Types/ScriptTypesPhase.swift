@@ -10,7 +10,7 @@ import Foundation
  unit for the script. Both go under the scripts' own scratch, `<scratch>/scripts`, laid out as a package's check lays
  its out, so `CompilerRecords` reads the records, and the typed rules and `--unused` read the index and the compile
  arguments (`CompileCommands`) as they read a package's (`Pipeline.symbolLayouts`). Nothing is reused from an earlier
- run: a script is one job, checked again every run, and the front door replays a whole verdict while nothing the run
+ run: a script is one job, checked again every run, and the driver replays a whole verdict while nothing the run
  read has moved.
 
  An error in a script says it was checked alone, since a script that needs companion files fails exactly that way and

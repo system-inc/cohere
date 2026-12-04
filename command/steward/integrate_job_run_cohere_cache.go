@@ -75,7 +75,7 @@ func (job *integrateJobRun) linkCohereCache() int {
 
 // The self-check runs before the tests (#1j7qd09), and a run of cohere makes its caches in the tree it checks: the run
 // root's `.cache`, where linkCohereCache lays the runner's link or the tree's own cache, and a nested repository's
-// own, since a run makes the cache of every submodule the root declares (front_door's prepareNestedCacheDirectories),
+// own, since a run makes the cache of every submodule the root declares (driver's prepareNestedCacheDirectories),
 // the compiler's at `libraries/typescript_go/.cache/cohere` though the run never reads it. A cold cohere --no-fix on
 // cohere's tree wrote nothing else: every path's time read the same before and after it, the compiler's among them.
 // Left in, each folder is a path the stamp doesn't hold, and the tree off its stamp before the tests refuses the job

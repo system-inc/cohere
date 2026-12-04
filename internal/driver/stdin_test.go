@@ -161,7 +161,7 @@ func TestStdinNeedsFix(test *testing.T) {
 // reads as source (runGoStdin). A file type left off would never be fixed or formatted on save, and one added
 // that cohere does nothing with would be handed to it for nothing.
 //
-// The refusal is the start of what the front door says when the project a file is in has no stdin path, a
+// The refusal is the start of what the driver says when the project a file is in has no stdin path, a
 // Swift package's, which the extension takes as a decline rather than an error, so it must begin the
 // sentence every language without one prints.
 //

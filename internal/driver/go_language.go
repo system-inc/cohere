@@ -10,22 +10,22 @@ import (
 	"github.com/system-inc/cohere/internal/go_language"
 )
 
-// GoLanguageVerb is the hidden first argument that runs this binary as cohere-go rather than as the front
-// door. Hidden because nobody types it: the front door runs it as a child, the way it runs cohere-swift.
+// GoLanguageVerb is the hidden first argument that runs this binary as cohere-go rather than as the driver
+// . Hidden because nobody types it: the driver runs it as a child, the way it runs cohere-swift.
 const GoLanguageVerb = "go-language"
 
-// goChildVariable marks a process the front door started as its cohere-go.
+// goChildVariable marks a process the driver started as its cohere-go.
 //
 // The child is this same binary, so a child that missed the `go-language` dispatch would read its command
-// line as a front door's, find the same Go root, and start another child, without end: each generation a
-// new process in a process group of its own, out of reach of any kill aimed at the first. So the front door
-// marks its child, and a front door that finds the mark refuses to start a child, which makes the
+// line as a driver's, find the same Go root, and start another child, without end: each generation a
+// new process in a process group of its own, out of reach of any kill aimed at the first. So the driver
+// marks its child, and a driver that finds the mark refuses to start a child, which makes the
 // recursion impossible however the dispatch is broken.
 const goChildVariable = "COHERE_GO_CHILD"
 
 // RunGoLanguageVerb is the hidden `go-language` mode, matched by main before anything else reads the command
-// line: cohere-go, given everything after the verb, writing contract 4 to standardOutput for the front
-// door that started it, or for the editor's save the file's text, from the buffer on standardInput (runGoStdin). The
+// line: cohere-go, given everything after the verb, writing contract 4 to standardOutput for the driver
+// that started it, or for the editor's save the file's text, from the buffer on standardInput (runGoStdin). The
 // memory available is this process's own policy's reading, taken at init, which the child's limit is half of, divided
 // by the projects it shares that half with (memoryShareVariable; go_language's decideMemory).
 func RunGoLanguageVerb(
@@ -43,7 +43,7 @@ func RunGoLanguageVerb(
 // flag in neither list is refused by name, among them the unused report, explain, the tsconfig and fix
 // passes, none of which cohere-go implements yet.
 //
-// `no-cache` is the front door's as much as the child's: the run neither replays nor records (see
+// `no-cache` is the driver's as much as the child's: the run neither replays nor records (see
 // beginGoRunCache), and it is forwarded so a cache the child keeps of its own is off too.
 //
 // `no-system-cache` is the child's alone (#syscache): it neither reads nor writes its system cache, the standard
@@ -56,18 +56,18 @@ func RunGoLanguageVerb(
 // holds every argument, and a run without it is replayed only while every build's inputs are unchanged, since the
 // child's inputs record names every build's load (#e4b08k7).
 //
-// `timing` asks the child for its timing record, what the run's CPU went to, which the front door prints as
+// `timing` asks the child for its timing record, what the run's CPU went to, which the driver prints as
 // TypeScript's timing table (#3apgjer). The run cache never admits it (see runCacheAdmits).
 //
 // `timeline` is Go's alone too: the child's timeline record, when each phase and each build began and ended on the
-// run's clock, which the front door prints as a table (#3v2zp7g). It changes nothing of the run, but a replay would
+// run's clock, which the driver prints as a table (#3v2zp7g). It changes nothing of the run, but a replay would
 // print another run's clock, so the run cache never admits it either.
 //
 // `stdin-filepath` is the editor's save (#qtna8m4), forwarded with its absolute path, and run by runGoStdin rather
 // than as a check: the child reads the buffer on stdin and writes the file's text where a check writes records.
 //
-// `profile` is the front door's CPU profile of its own process, and the child writes its own beside it, named `go`
-// (contractProfilePath), since the run's work is the child's and a profile of the front door alone shows it waiting
+// `profile` is the driver's CPU profile of its own process, and the child writes its own beside it, named `go`
+// (contractProfilePath), since the run's work is the child's and a profile of the driver alone shows it waiting
 // (#r33n96f). The run cache never admits it, so a profiled run is always one the child ran.
 var goFlags = contractFlags{
 	PassThroughSwitches: []string{
@@ -75,7 +75,7 @@ var goFlags = contractFlags{
 		"rules", "rules-enabled", "version", "no-cache", "no-system-cache", "host-build-only", "timing", "timeline",
 		"duplicates",
 	},
-	FrontDoorFlags: []string{
+	DriverFlags: []string{
 		"directory", "lint-config", "verbose", "json", "phases", "coverage", "profile", "open", "stdin-filepath",
 		"languages", "formats",
 	},
@@ -86,7 +86,7 @@ var goFlags = contractFlags{
 // its records.
 //
 // A child of this same executable rather than a call in process, for the reason cohere-swift is a
-// child: a panic or an out-of-memory in a full-syntax load ends the child, and the front door is left to
+// child: a panic or an out-of-memory in a full-syntax load ends the child, and the driver is left to
 // say that nothing was checked. And not a separate binary, because one shipped beside cohere would need its
 // own resolution and packaging path, where `os.Executable()` already names a child whose provenance is
 // this cohere's own.
@@ -98,7 +98,7 @@ func runGoProject(
 	positionals []string,
 ) (runEnd, error) {
 	if invocation.environmentValue(goChildVariable) != "" {
-		// Exit 2, the contract's "did not run", so the front door above reports nothing checked.
+		// Exit 2, the contract's "did not run", so the driver above reports nothing checked.
 		fmt.Fprintf(invocation.streams.errors, "cohere: %s\n", sentence.Of(fmt.Sprintf(
 			"this process was started as cohere-go (%s is set) and was about to start another, "+
 				"so it refused, and nothing was checked", goChildVariable)))

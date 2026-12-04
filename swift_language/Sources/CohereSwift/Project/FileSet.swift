@@ -77,7 +77,7 @@ public struct FileSet: Equatable, Sendable {
     }
 
     /*
-     `ignored` are the Swift files the root's `ignorePatterns` match, as the front door hands a scripts-only root them
+     `ignored` are the Swift files the root's `ignorePatterns` match, as the driver hands a scripts-only root them
      (`ProjectYield`), each absolute with symbolic links resolved. The walk leaves them out before it reads any.
      */
     public static func build(package: PackageModel, ignored: Set<String> = []) throws -> FileSet {
@@ -252,7 +252,7 @@ public struct FileSet: Equatable, Sendable {
     }
 
     /*
-     Why a file no target compiles is not checked, in the words the project record gives. The front door expects none
+     Why a file no target compiles is not checked, in the words the project record gives. The driver expects none
      of them (`ExpectedExclusionReasons` in command/cohere), so each is the run's gap but the first, which only a file
      below a project of its own is given, and that project's run accounts for it.
      */
@@ -313,14 +313,14 @@ public struct FileSet: Equatable, Sendable {
      directory's name:
 
      - the package's own cache directory, `.cache/cohere` (`CacheDirectory.own(root:)`), which holds cohere-swift's
-       scratch, `Pipeline.scratchPath(for:)`, beside the front door's table, for a run handed no folder: a person's run
+       scratch, `Pipeline.scratchPath(for:)`, beside the driver's table, for a run handed no folder: a person's run
        inside the package, and a run at a repository's root, whose folder is the root's own. A project below a run's
        root keeps its cache in the root's folder, outside its walk (#f2dnhaz); a nested project's own `.cache/cohere`,
        written by a run inside it or left from before, is skipped by `isCohereCache`. A repository whose `.gitignore`
        does not list `.cache` otherwise had every run after
        the first build name the build's generated sources as Swift files nothing checked (ahraos-macos, 2026-11-06:
        six under `DerivedSources`) and walk some 9,800 entries of the scratch for them. The whole directory rather than
-       the scratch alone, since the walk's listings are inputs of the run (`RunInputs`), and the table the front door
+       the scratch alone, since the walk's listings are inputs of the run (`RunInputs`), and the table the driver
        writes there after every run would make the next one miss;
      - SwiftPM's own default scratch, the root's `.build`, only when it holds the cache directory tag SwiftPM
        writes into every scratch (`CACHEDIR.TAG`, with the signature the tag's specification fixes), so a

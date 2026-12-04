@@ -119,7 +119,7 @@ struct StandaloneScriptTests {
 
     /*
      A script below a project of its own is that project's to check, never this run's: a file below a Package.swift or a
-     project.yml keeps the reason the front door leaves to that project's run. Two scripts of one name each get a module.
+     project.yml keeps the reason the driver leaves to that project's run. Two scripts of one name each get a module.
      */
     @Test func onlyTheScriptsWhoseNearestProjectIsThisRunsAreOurs() throws {
         let root = try Self.package(files: [
@@ -308,7 +308,7 @@ struct StandaloneScriptTests {
 
     /*
      A scripts-only root's walk reads only the tree's ignore files, so a script the root's `ignorePatterns` match was
-     checked there though discovery never counted it (#75p367n). The front door now hands the run the files the patterns
+     checked there though discovery never counted it (#75p367n). The driver now hands the run the files the patterns
      match, in the file `COHERE_PROJECT_YIELD` names: the one handed is neither checked nor named, its force unwrap
      unreported, and the script beside it is checked as before.
      */
@@ -379,7 +379,7 @@ struct StandaloneScriptTests {
     }
 
     /*
-     What a scripts-only root's verdict is decided from, which its inputs record names so the front door replays it only
+     What a scripts-only root's verdict is decided from, which its inputs record names so the driver replays it only
      while none has moved (#wpd36zj): each script, each Swift file it read to tell whether it is one (a file of
      declarations becomes a script by an edit), and each directory its walk listed, so a script added beside the others
      moves a listing. It walks no root, so nothing under `node_modules`, which discovery never enters, is named, and a

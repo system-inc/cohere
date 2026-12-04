@@ -69,7 +69,7 @@ func TestTheFactAloneFailsARunThatCheckedNothing(test *testing.T) {
 
 // TestAContractRunThatDroppedEveryFileUncountedFails is a child's project record of three files in the package,
 // none in scope, and no file excluded: the child left every file out and said nothing of why. The child's own
-// summary exits 0, and the front door fails it, naming the three as unrecorded.
+// summary exits 0, and the driver fails it, naming the three as unrecorded.
 // Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's summary.
 func TestAContractRunThatDroppedEveryFileUncountedFails(test *testing.T) {
 	restorePackageStateAfter(test)

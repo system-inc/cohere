@@ -14,7 +14,7 @@ var nameOverrides = map[string]string{
 	"internal/release/packaging/swift_package_test.go:TestMinimumMacOSIsReadFromTheBinary":        "TestMinimumMacOsIsReadFromTheBinary",
 	// Here an article runs into the initialism after it: a CRLF file. A JSDoc edit drops its article, since AJs
 	// would read as a plural again.
-	"internal/front_door/line_endings_test.go:TestACRLFFilesWouldChangeFindingSaysWhy":                    "TestACrlfFilesWouldChangeFindingSaysWhy",
+	"internal/driver/line_endings_test.go:TestACRLFFilesWouldChangeFindingSaysWhy":                        "TestACrlfFilesWouldChangeFindingSaysWhy",
 	"internal/typescript_language/program/signatures_test.go:TestAJSDocEditOnAnExportChangesTheSignature": "TestJsDocEditOnAnExportChangesTheSignature",
 	// ECMAScript's <LS> and <PS>, U+2028 and U+2029, read as what they are rather than as two letters each.
 	"internal/typescript_language/ecmascript/regexp/regexp_test.go:LS": "lineSeparator",
@@ -71,10 +71,10 @@ var reviewedLiterals = map[string]map[string]string{
 		"internal/release/dispatch/hash.go":  "a variable handed to `go env`",
 	},
 	"GOFLAGS": {
-		"internal/goengine/load/excluded.go":               goEnvironmentArgument,
-		"internal/goengine/load/load.go":                   "a variable handed to `go env`",
-		"command/steward/pool.go":                          "an environment variable's name, matched in a switch",
-		"internal/front_door/run_cache_end_to_end_test.go": "a variable handed to `go env -json`, decoded into a map",
-		"internal/testing/guard/guard_overlay_test.go":     "an environment variable read with os.Getenv",
+		"internal/goengine/load/excluded.go":           goEnvironmentArgument,
+		"internal/goengine/load/load.go":               "a variable handed to `go env`",
+		"command/steward/pool.go":                      "an environment variable's name, matched in a switch",
+		"internal/driver/run_cache_end_to_end_test.go": "a variable handed to `go env -json`, decoded into a map",
+		"internal/testing/guard/guard_overlay_test.go": "an environment variable read with os.Getenv",
 	},
 }

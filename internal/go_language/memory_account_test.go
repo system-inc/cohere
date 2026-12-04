@@ -14,7 +14,7 @@ import (
 )
 
 // monkeeAvailableBytes is the memory Monkee, 16 GB, read as available in #jrr6a5x's rows, and monkeeLimitBytes the half
-// of it the front door's policy sets as the limit.
+// of it the driver's policy sets as the limit.
 const (
 	monkeeAvailableBytes uint64 = 11_500_000_000
 	monkeeLimitBytes     int64  = 5_750_000_000
@@ -137,7 +137,7 @@ func TestDecideMemory(test *testing.T) {
 const runtimeDebugPath = "runtime/debug"
 
 // The limit is set once, in Main, before the run starts, and nothing in cohere-go sets it after: the limit is the
-// ceiling the front door's policy set, half the memory available, and a raise past it is never allowed (#jrr6a5x).
+// ceiling the driver's policy set, half the memory available, and a raise past it is never allowed (#jrr6a5x).
 // decideMemory, which Main hands debug.SetMemoryLimit, sets one only where the policy set none (TestDecideMemory).
 // Read from the package's source, not its tests.
 func TestOnlyMainSetsTheMemoryLimit(test *testing.T) {

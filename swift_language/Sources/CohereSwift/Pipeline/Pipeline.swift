@@ -55,7 +55,7 @@ public struct Pipeline {
      */
     var overlapsPhases = true
 
-    /* The run's environment, where the front door names what the run yields (`ProjectYield`). A test hands its own. */
+    /* The run's environment, where the driver names what the run yields (`ProjectYield`). A test hands its own. */
     var environment = ProcessInfo.processInfo.environment
 
     /*
@@ -80,7 +80,7 @@ public struct Pipeline {
         var symbolProvider: SymbolProvider
     }
 
-    /* A run that could not happen at all. Exit 2, no summary: the front door says nothing was checked. */
+    /* A run that could not happen at all. Exit 2, no summary: the driver says nothing was checked. */
     public struct RunFailure: Error, CustomStringConvertible {
         public var description: String
     }
@@ -316,15 +316,15 @@ public struct Pipeline {
                 elapsed: Self.milliseconds(since: describeStart),
             )
         )
-        /* Before the fix phase's record, so the front door counts them with the findings that phase wrote. */
+        /* Before the fix phase's record, so the driver counts them with the findings that phase wrote. */
         for leftover in leftovers {
             try writer.write(HouseSwiftFormat.finding(for: leftover))
         }
 
         /*
          Every ending of a run that described the project: what its verdict was read from, then the summary, so the
-         front door can replay the verdict while nothing named has moved (`RunInputs`). Taken as the run ends, so a
-         package a build first linked is named, and the front door refuses the record when anything named moved
+         driver can replay the verdict while nothing named has moved (`RunInputs`). Taken as the run ends, so a
+         package a build first linked is named, and the driver refuses the record when anything named moved
          after the run began.
          */
         func inputsRecord() -> InputsRecord {
@@ -372,7 +372,7 @@ public struct Pipeline {
         for error in parsed.parseErrors {
             try writer.write(error)
         }
-        /* After `project` and before the first `phase`, as the contract places them, so the front door can name every file nothing checked. */
+        /* After `project` and before the first `phase`, as the contract places them, so the driver can name every file nothing checked. */
         for crash in parsed.unreadable {
             complete = false
             try writer.write(UnreadableRecord(file: crash.file, error: crash.error))
@@ -1001,7 +1001,7 @@ public struct Pipeline {
             }
             /*
              Reported as reused only when every file's findings came from the fix phase and nothing was rewritten,
-             because that is what the front door's line says. A run that reused some files and walked others
+             because that is what the driver's line says. A run that reused some files and walked others
              still saves the walk, and says it ran.
              */
             let reusedEverything =
@@ -1012,7 +1012,7 @@ public struct Pipeline {
             record.reusedFrom = reusedEverything ? "fix" : ""
             /*
              Counted replayed only when no phase examined the file this run: a file the compiler checked again is
-             checked, whatever lint replayed for it, since the front door's footer reads this count as the files the
+             checked, whatever lint replayed for it, since the driver's footer reads this count as the files the
              cache answered for (#se9msvb).
              */
             record.filesReplayed =
@@ -1383,7 +1383,7 @@ public struct Pipeline {
 
     /*
      Where SwiftPM writes when cohere-swift runs it: `swift` in the project's cache directory (`CacheDirectory.of`),
-     beside the dispatcher's table (#wb3xz1h). That is the project's folder below the run root's when the front door
+     beside the dispatcher's table (#wb3xz1h). That is the project's folder below the run root's when the driver
      handed one, so a run's every scratch is in one folder that deleting is always a correct answer for (#f2dnhaz), and
      the package's own `.cache/cohere` for a run handed none; a worktree gets its own either way. It is never `.build`,
      so a run never takes the developer's lock. A handed folder is outside the package below the root, and the package's

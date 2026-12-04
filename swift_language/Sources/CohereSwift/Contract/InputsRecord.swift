@@ -1,7 +1,7 @@
 /*
  What a check run's verdict was read from, written once just before the summary (contract 3, additive), so the
- front door can replay the verdict with no child started when nothing named here has moved (#nkk91tv). cohere-go
- writes the same record; the front door reads both alike.
+ driver can replay the verdict with no child started when nothing named here has moved (#nkk91tv). cohere-go
+ writes the same record; the driver reads both alike.
 
  The standing rule is cohere-go's: anything a run reads to decide its verdict must be named here, since a read
  left out is a replay that goes stale without a word, and a superset only costs a miss. `RunInputs` says what
@@ -19,7 +19,7 @@ public struct InputsRecord: Codable, Equatable, Sendable {
     public var absent: [String]
     /*
      Each git index among `files` the run read only for what it decides of its walk, which tracked paths the ignore
-     rules exclude, so the front door keys it on `gitignore.TrackedIgnoredDigest` over `scope` rather than on bytes
+     rules exclude, so the driver keys it on `gitignore.TrackedIgnoredDigest` over `scope` rather than on bytes
      git rewrites on every `git status` (#jem2gsa). An index not named here is keyed on its bytes.
      */
     public var trackedIgnored: [TrackedIgnored]

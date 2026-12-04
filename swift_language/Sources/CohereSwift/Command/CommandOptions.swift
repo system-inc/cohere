@@ -1,13 +1,13 @@
 import Foundation
 
 /*
- The command line, as the front door passes it: `cohere-swift --contract <version> --root <dir> [flags] [paths]`.
+ The command line, as the driver passes it: `cohere-swift --contract <version> --root <dir> [flags] [paths]`.
 
  Parsing refuses rather than guesses. An unknown flag, a flag with no Swift meaning yet, or a contract
  version cohere-swift does not speak stops the run before any record is written. A flag accepted and
  ignored produces a run that reads as though it did what was asked.
 
- Flags are accepted with one dash or two, because Go's flag package (the front door's) treats them
+ Flags are accepted with one dash or two, because Go's flag package (the driver's) treats them
  the same and a user may have typed either.
  */
 public struct CommandOptions: Equatable, Sendable {
@@ -38,7 +38,7 @@ public struct CommandOptions: Equatable, Sendable {
     public var listRules = false
     public var listRulesEnabled = false
     public var showVersion = false
-    /* Print which packages inside the root a run there checks, and exit: the front door's answer to which nested packages it may skip. */
+    /* Print which packages inside the root a run there checks, and exit: the driver's answer to which nested packages it may skip. */
     public var listCoveredPackages = false
     public var unused = false
     public var paths: [String] = []
@@ -156,10 +156,10 @@ public struct CommandOptions: Equatable, Sendable {
         if let contract = options.contract, contract != ProgramVersion.contract {
             throw UsageFailure(
                 description:
-                    "the front door speaks contract \(contract) and cohere-swift speaks contract \(ProgramVersion.contract), so nothing was checked"
+                    "the driver speaks contract \(contract) and cohere-swift speaks contract \(ProgramVersion.contract), so nothing was checked"
             )
         }
-        /* The folder the front door hands in the environment is no flag, but a bad one is refused here too, before any record. */
+        /* The folder the driver hands in the environment is no flag, but a bad one is refused here too, before any record. */
         if let refusal = CacheDirectory.refusal() {
             throw UsageFailure(description: refusal)
         }

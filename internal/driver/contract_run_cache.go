@@ -11,7 +11,7 @@ import (
 )
 
 // The run cache's half every language that declares its inputs shares, Go's (go_run_cache.go) and Swift's
-// (swift_run_cache.go): the child names what its verdict was read from in its inputs record, and the front door
+// (swift_run_cache.go): the child names what its verdict was read from in its inputs record, and the driver
 // declares that, refuses a record that could never replay, and declines an exit that is no verdict.
 
 // declareContractRunCacheInputs declares a finished child run's inputs to the run cache, when its exit is a verdict a
@@ -21,7 +21,7 @@ import (
 // A run whose child wrote no inputs record is never declared, so never recorded, the way a TypeScript run that never
 // built its graph is not: with no inputs there is nothing to prove a later tree unchanged against. What is declared is
 // the child's files, the directories it listed as extra directories, its absent paths as absent, and the settings
-// file this front door handed it, present or absent. Where a file's holding directory is recorded is the caller's to
+// file this driver handed it, present or absent. Where a file's holding directory is recorded is the caller's to
 // say (runCacheSession.recordedWithin), since the children name their listings differently.
 //
 // unnameable is why the child's run read what its record cannot name, empty when it did not: a Go load that
@@ -92,7 +92,7 @@ func declareFileOrAbsent(invocation *cohereInvocation, path string) {
 // than kept, and the child's record is what needs mending. program names it in the reason, "cohere-go".
 //
 // scratch, when not empty, is the directory in the cache directory where the child keeps a scratch of its own whose
-// files its record may name (contractLanguage.NamedScratch): the front door writes nothing there, and the child writes
+// files its record may name (contractLanguage.NamedScratch): the driver writes nothing there, and the child writes
 // such a file only while a run of it reads it anew, a run the clock then keeps from being recorded.
 func contractInputsUnreplayable(
 	program string,

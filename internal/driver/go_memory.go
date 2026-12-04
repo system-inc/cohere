@@ -14,7 +14,7 @@ type goMemory struct {
 // line says the limit and where it came from, and with buildsAtOnce over 0 how many builds beside the host's ran side
 // by side under it, as `memory limit 5.4 GiB, half of the 11.5 GB available: 3 builds at once`, so nobody wonders why a
 // run collected when it did, or why its builds ran as wide as they did (#jrr6a5x). The limit is in GiB, as Go's
-// runtime takes it, and the memory available in GB to a tenth, as the front door's policy read it, so the half reads
+// runtime takes it, and the memory available in GB to a tenth, as the driver's policy read it, so the half reads
 // at a glance even on a machine with 11.5 GB.
 func (memory goMemory) line(buildsAtOnce int) string {
 	limit := fmt.Sprintf("%.1f GiB", float64(max(memory.LimitBytes, 0))/(1<<30))
@@ -36,7 +36,7 @@ func (memory goMemory) line(buildsAtOnce int) string {
 		said = fmt.Sprintf("memory limit %s as a bound alone, with the collector at Go's default, since available "+
 			"memory could not be read", limit)
 	default:
-		said = fmt.Sprintf("memory limit %s, from a source this front door does not know (%q)", limit, memory.Source)
+		said = fmt.Sprintf("memory limit %s, from a source this driver does not know (%q)", limit, memory.Source)
 	}
 	if buildsAtOnce > 0 {
 		said += ": " + counted(buildsAtOnce, "build at once", "builds at once")

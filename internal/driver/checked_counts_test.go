@@ -6,7 +6,7 @@ import (
 )
 
 // A Swift project whose every file lacked a compiler record, so the type check examined none and lint never ran,
-// reads no checked count in its footer: before, the front door preset checked to the files in scope, and the line
+// reads no checked count in its footer: before, the driver preset checked to the files in scope, and the line
 // read `1 type error (2 checked) • ⚠ 2 files nothing checked` (#1hva1ya). Checked is what a phase examined.
 // Not parallel: it renders a check run through contractRun, whose record acceptors set testInvocation's summary.
 func TestAFooterCountsOnlyTheFilesAPhaseExamined(test *testing.T) {

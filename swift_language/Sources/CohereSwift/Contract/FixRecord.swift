@@ -1,5 +1,5 @@
 /*
- What the fix and format phase did. The front door fills an `edit.Summary` from it and prints that
+ What the fix and format phase did. The driver fills an `edit.Summary` from it and prints that
  summary's own line, so the Swift and TypeScript fix lines cannot drift apart.
 
  Formatting keeps its own counts, separate from fixes, because a formatter that declined every file and
@@ -54,7 +54,7 @@ public struct FixRecord: Codable, Equatable, Sendable {
     /*
      Why the run formatted no file and reported none unformatted: a `.swift-format` at or above the files (#bj5egnw),
      or `--no-format` turning formatting off (#tv49q78). Absent when formatting ran, so a run that formats writes the
-     bytes it always did. Additive within contract 3: the front door names it on the footer as formatting not checked,
+     bytes it always did. Additive within contract 3: the driver names it on the footer as formatting not checked,
      and reads a stream without it as nothing skipped.
      */
     public var formattingNotChecked: String?

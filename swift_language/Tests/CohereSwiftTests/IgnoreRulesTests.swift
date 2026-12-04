@@ -141,7 +141,7 @@ struct IgnoreRulesTests {
     /*
      cohere-swift's own scratch is never the project's source, so after a build a package whose `.gitignore` does not
      list `.cache` names none of the build's generated sources as a file nothing checked, as ahraos-macos named six
-     under `DerivedSources` on every run. Nor is anything else in cohere's cache directory beside it, the front door's
+     under `DerivedSources` on every run. Nor is anything else in cohere's cache directory beside it, the driver's
      table among it, whose listing would otherwise be an input every run moves. A nested project's run from the root
      keeps its cache in the root's folder (#f2dnhaz), but a run inside the project still writes the project's own, and
      the walk skips that too. SwiftPM's `.build` is skipped the same way when SwiftPM's cache tag is in it.
@@ -401,7 +401,7 @@ struct IgnoreRulesTests {
 
     /*
      A worktree's shared `info/exclude`, in its common directory, is the repository's own and excludes, named absolute
-     as a file outside the work tree. The front door's digest reads it as well (`gitignore.ExcludeFileOf`), so a path it
+     as a file outside the work tree. The driver's digest reads it as well (`gitignore.ExcludeFileOf`), so a path it
      excluded leaves the worktree's own index named under `trackedIgnored`, where a `git add -f` of that path moves the
      digest, as a path a `.gitignore` excluded does.
      */
@@ -625,7 +625,7 @@ struct IgnoreRulesTests {
 
     /*
      Each file git ignores is excluded with the line that decided (#08cv2mp), counted from 1 past comments and blank
-     lines, so the front door can quote it: the nearest `.gitignore`'s, `info/exclude`'s, and for a file inside an
+     lines, so the driver can quote it: the nearest `.gitignore`'s, `info/exclude`'s, and for a file inside an
      ignored directory, the directory's. A file a `!` line re-includes is ours, and a reason no rule decided, a package
      manifest, has no source.
      */

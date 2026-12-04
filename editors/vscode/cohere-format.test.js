@@ -158,7 +158,7 @@ NodeTest.test(
     async function() {
         const root = temporaryDirectory();
         const refusing = NodePath.join(root, 'cohere');
-        // The sentence cohere's front door prints for a file in a Swift package, as the release build says it.
+        // The sentence cohere's driver prints for a file in a Swift package, as the release build says it.
         NodeFileSystem.writeFileSync(
             refusing,
             '#!/bin/sh\ncat > /dev/null\necho "cohere: --stdin-filepath is not implemented for Swift yet, so the run was refused rather than run without it, and nothing was checked." >&2\nexit 1\n',

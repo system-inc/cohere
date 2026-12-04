@@ -378,7 +378,7 @@ struct XcodeProjectPipelineTests {
         )
     }
 
-    /* A run of cohere-swift at `root`, in this process, given `environment` as the front door would give it. */
+    /* A run of cohere-swift at `root`, in this process, given `environment` as the driver would give it. */
     static func run(
         root: URL,
         arguments: [String],
@@ -1121,7 +1121,7 @@ struct XcodeProjectPipelineTests {
      naming that package its next replay: on ahraos-presence, an app's builds cost the package beside it its
      replays. Here the first run builds and makes them, the second reads that build and is the record, and a
      third builds again into a scratch of its own, as a `--no-cache` run does. Every path the record names must read
-     as the front door's replay compares it, unmoved. An edit to the linked package's source still moves one.
+     as the driver's replay compares it, unmoved. An edit to the linked package's source still moves one.
      */
     @Test func aBuildMovesNothingTheLastRunsRecordNames() async throws {
         try Self.requireXcodegen()

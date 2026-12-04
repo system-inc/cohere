@@ -8,7 +8,7 @@ import (
 )
 
 // unreadableMemoryBound is the memory limit cohere-go sets when available memory could not be read, as a bound alone:
-// the front door's policy then leaves Go's defaults, no limit and the collector at its default percent, and nothing
+// the driver's policy then leaves Go's defaults, no limit and the collector at its default percent, and nothing
 // else would stop a load that holds more than expected short of the machine. It is 8 GiB, Kirk's on #4thngsd
 // (2026-11-07, "I have 128 GB unified"). It was 5 GiB, and near it the runtime spends CPU returning memory to the
 // system and taking it back. Measured as a cap under the policy on a cold run of cohere's root, cohere-go alone, three
@@ -18,14 +18,14 @@ import (
 //	policy and an 8 GiB cap: 34.2 to 35.5s user, 5.37 to 5.57s wall, 8.5 GB peak
 const unreadableMemoryBound int64 = 8 << 30
 
-// collectorVariables are the environment variables that set Go's collector, the ones the front door's memory
-// policy reads (internal/front_door/memory.go).
+// collectorVariables are the environment variables that set Go's collector, the ones the driver's memory
+// policy reads (internal/driver/memory.go).
 var collectorVariables = []string{"GOGC", "GOMEMLIMIT"}
 
 // decideMemory says what memory limit cohere-go runs under and where it came from, for the types record, and sets a
-// limit only when the front door's policy set none for want of a reading.
+// limit only when the driver's policy set none for want of a reading.
 //
-// cohere-go is the cohere binary run as a child, so it inherits the front door's policy (#nvv3bjy): collection off,
+// cohere-go is the cohere binary run as a child, so it inherits the driver's policy (#nvv3bjy): collection off,
 // under a ceiling at half the memory available when the run started. That ceiling is the limit from the first
 // allocation, and nothing sets it again: collection is limit-driven, nothing collected until the heap nears it, and the
 // extra builds run side by side as far as the width's budget holds them under it (buildsWidth). Half of what is
@@ -50,11 +50,11 @@ var collectorVariables = []string{"GOGC", "GOMEMLIMIT"}
 // When available memory could not be read the policy leaves Go's defaults: no limit, and the collector at its default
 // percent. unreadableMemoryBound is set then as a bound alone, and the collector keeps running as it would.
 //
-// `GOGC` or `GOMEMLIMIT` in the environment wins, read exactly as the front door's policy reads it, by presence:
+// `GOGC` or `GOMEMLIMIT` in the environment wins, read exactly as the driver's policy reads it, by presence:
 // whoever set either has decided about the collector, and cohere-go steps aside.
 //
 // lookupEnvironment is os.LookupEnv and setMemoryLimit is debug.SetMemoryLimit outside a test. availableBytes is
-// the memory the front door's policy read as available in this process, 0 when it could not, and share how many
+// the memory the driver's policy read as available in this process, 0 when it could not, and share how many
 // project children of one cohere run divide its half, which the policy has already divided the limit by, 1 for a run
 // of one project (command/cohere's memoryShareVariable).
 func decideMemory(

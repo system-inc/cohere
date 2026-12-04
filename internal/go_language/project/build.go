@@ -62,7 +62,7 @@ func (target Build) String() string {
 }
 
 // CheckedByBuildPrefix begins the reason the project record gives a file the host's build leaves out and another
-// build of the run checks (CheckedByBuild). The front door reads a reason that begins with it as a file checked, and
+// build of the run checks (CheckedByBuild). The driver reads a reason that begins with it as a file checked, and
 // every other constraint reason as a gap.
 const CheckedByBuildPrefix = "checked by the "
 

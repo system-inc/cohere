@@ -72,7 +72,7 @@ type linkedRun struct {
 }
 
 // runLinked runs cohere-go over root with extra after its contract and root, and reads back what it wrote, holding
-// the stream to what the front door refuses.
+// the stream to what the driver refuses.
 func runLinked(test *testing.T, root string, extra ...string) linkedRun {
 	test.Helper()
 	var standardOutput bytes.Buffer

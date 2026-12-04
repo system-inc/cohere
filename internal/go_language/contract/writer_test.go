@@ -33,7 +33,7 @@ func TestWriterRefusesARecordBeforeProvenance(test *testing.T) {
 	}
 }
 
-// TestWriterRefusesASecondProvenance holds a stream to one provenance, as the front door does.
+// TestWriterRefusesASecondProvenance holds a stream to one provenance, as the driver does.
 func TestWriterRefusesASecondProvenance(test *testing.T) {
 	test.Parallel()
 	var output bytes.Buffer
@@ -80,7 +80,7 @@ func TestWriterRefusesEveryRecordAfterTheSummary(test *testing.T) {
 	}
 }
 
-// TestWriterWritesOneLinePerRecordWithKindFirst is the line shape the front door reads: one object per
+// TestWriterWritesOneLinePerRecordWithKindFirst is the line shape the driver reads: one object per
 // line, its kind first, a message's newline escaped rather than splitting the line, and nothing escaped
 // that JSON outside HTML leaves alone.
 func TestWriterWritesOneLinePerRecordWithKindFirst(test *testing.T) {
@@ -124,7 +124,7 @@ func TestWriterWritesOneLinePerRecordWithKindFirst(test *testing.T) {
 }
 
 // TestFixRecordListsNoChangedFilesAsAnEmptyList keeps a child that wrote nothing from reading, at the
-// front door, as one that did not say what it wrote.
+// driver, as one that did not say what it wrote.
 func TestFixRecordListsNoChangedFilesAsAnEmptyList(test *testing.T) {
 	test.Parallel()
 	var output bytes.Buffer

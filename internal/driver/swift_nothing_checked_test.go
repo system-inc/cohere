@@ -170,7 +170,7 @@ type swiftJsonSummary struct {
 	} `json:"gaps"`
 }
 
-// A Swift package whose every source file git ignores fails through the front door, with the real cohere-swift built
+// A Swift package whose every source file git ignores fails through the driver, with the real cohere-swift built
 // from this checkout and no git on PATH: exit 1, `--json`'s verdict "fail", and the footer and `gaps.excluded` naming
 // the
 // `.gitignore` line that ignored the file, which only the child's excluded record carries. The same package with the

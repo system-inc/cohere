@@ -13,7 +13,7 @@ import (
 // file list: since #cxeq6jw a file an ignore matched stays in that list and is dropped by the type check and by
 // lint, so a project whose every file an ignore matched read `0 checked`, passed, and said nothing of it. A file
 // the type check alone reads, under an entry naming `"check": "Types"`, is checked. Each file kept out is counted
-// by what kept it out, a narrowing to named paths or the ignore entry that matched it, and the front door fails the
+// by what kept it out, a narrowing to named paths or the ignore entry that matched it, and the driver fails the
 // run and says why (runGaps.nothingChecked). It fails on the program's own files having been there, never on a
 // reason having been counted, so a file a path dropped without counting it is named as cohere's bug. A program with
 // no file of its own has nothing kept out, and keeps the warning alone.

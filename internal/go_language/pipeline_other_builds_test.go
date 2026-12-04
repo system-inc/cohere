@@ -261,7 +261,7 @@ func TestOtherBuildsHandTheMergeARunPerBuild(test *testing.T) {
 
 // The project record is written before any build runs, so in a run of every build describeProject reads the builds
 // and names each file the host's build constraints leave out and an extra build compiles as checked by that build, in
-// the build's own words, which the front door counts as checked (#72n9mq0): the windows file by windows's build, the
+// the build's own words, which the driver counts as checked (#72n9mq0): the windows file by windows's build, the
 // tagged file by the cohere_extra one, each the build the lint phase ran. A file no build compiles, one whose
 // constraint names `ignore`, stays a gap for the selection's reason, that no build sets `ignore` (#ntamp9e), and adds
 // no build. Under `--host-build-only` every one of the three keeps the constraint's reason.
@@ -603,7 +603,7 @@ func TestOtherBuildsHonorADirectiveInAFileOnlyAnotherBuildCompiles(test *testing
 }
 
 // In a run of every build the inputs record names what every build's load read, not the host's alone (#e4b08k7), so
-// the front door's replay misses when a file only another build reads moves. A windows-only file of the fixture's
+// the driver's replay misses when a file only another build reads moves. A windows-only file of the fixture's
 // imports os, which nothing the host's build compiles imports, so the standard library's os/file_windows.go is read
 // by windows's load alone, and the record must name it.
 func TestOtherBuildsNameEveryBuildsInputs(test *testing.T) {
@@ -641,7 +641,7 @@ func sortedKeys(set map[string]bool) string {
 
 // A type error only another build finds is a finding of the run, written in the lint phase as a compiler finding, and
 // the lint record counts it in typeErrors beside its findings, so the phase's finding records are what its record
-// says (#rw6tg3a): before, the record counted the rule findings alone, and the front door refused the run as an
+// says (#rw6tg3a): before, the record counted the rule findings alone, and the driver refused the run as an
 // child that broke its contract. The fixture's windows-only file names a constant no build declares.
 func TestAnOtherBuildsTypeErrorIsCountedInTheLintRecord(test *testing.T) {
 	test.Parallel()

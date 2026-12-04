@@ -370,7 +370,7 @@ func TestOpenSwiftArguments(test *testing.T) {
 	)
 	if contractArgumentsError != nil || mode != openMode || !reflect.DeepEqual(arguments, baseline) {
 		test.Fatalf(
-			"--open must be handled by the Go front door: %v, %v, %v",
+			"--open must be handled by the Go driver: %v, %v, %v",
 			arguments,
 			openMode,
 			contractArgumentsError,

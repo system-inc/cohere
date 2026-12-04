@@ -1108,7 +1108,7 @@ var ignoredTopLevelKeys = map[string]string{
 		"native printers replaced Prettier, so the linter leaves them alone on purpose: they are the " +
 		"formatter's, not a rule's.",
 
-	"output": "how a run prints, read by the command (internal/front_door/output_settings.go) from the file cohere " +
+	"output": "how a run prints, read by the command (internal/driver/output_settings.go) from the file cohere " +
 		"reads first. It decides nothing a rule does, so the linter leaves it alone on purpose.",
 
 	"go": "cohere-go's rules, read by internal/go_language/settings. A repository that holds both a tsconfig and " +
@@ -1134,7 +1134,7 @@ var ignoredTopLevelKeys = map[string]string{
 // rules ran on zero files; the other two surfaced only because that investigation prompted a read of
 // the whole file. Nothing would have surfaced the next one.
 //
-// That is the same defect as a rule offered no files, sitting in this tool's own front door: the
+// That is the same defect as a rule offered no files, sitting in this tool's own driver: the
 // author believes something is configured, every check is green, and nothing runs. Refusing is the
 // shape the rest of the tool already takes -- `Load` errors rather than returning an empty config for
 // exactly this reason, and its comment says three configurations in the gate cohere replaces "ran

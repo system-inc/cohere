@@ -100,7 +100,7 @@ func measure(checked preflight, base builtBinary, branch builtBinary, rounds int
 }
 
 // runGoChild runs one side's Go child over a corpus and returns its record, the corpus's commit and the files it
-// changed left for the caller. The Go child is run as the front door runs it, marked as its child, from the corpus, in
+// changed left for the caller. The Go child is run as the driver runs it, marked as its child, from the corpus, in
 // goChildEnvironment, with systemCache the side's own; in a process group of its own, which the deadline stops whole;
 // its stdout and stderr go to the raw directory, and it is timed from here: the wall by the clock, user, sys and the
 // peak resident set from its rusage.
@@ -235,7 +235,7 @@ func moveCachesAside(corpusRoot string, trash string, already int) (int, error) 
 }
 
 // goChildEnvironment is the environment a Go child run gets: goEnvironment, which holds the go list it starts off the
-// network (offlineGoEnvironment), less `GOFLAGS`, which a developer's run does not have; marked as the front door's
+// network (offlineGoEnvironment), less `GOFLAGS`, which a developer's run does not have; marked as the driver's
 // child; `PWD` the corpus's, as a shell's would be in it, where the inherited one names where this command was
 // started; and `COHERE_SYSTEM_CACHE` the side's own system cache (#syscache), so a pair controls what the Go child's
 // system cache holds rather than inherit the person's, and neither side reads the other's tables.

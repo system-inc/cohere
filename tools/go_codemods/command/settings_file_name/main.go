@@ -54,7 +54,7 @@ var skippedPrefixes = []string{
 	"swift_language/",
 	"tools/go_codemods/command/settings_file_name/",
 	"internal/settings/settings_file/",
-	"internal/front_door/retired_settings_test.go",
+	"internal/driver/retired_settings_test.go",
 	"internal/format/format_options/resolve_test.go",
 	"internal/go_language/settings/settings_test.go",
 	"README.md",

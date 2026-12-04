@@ -24,7 +24,7 @@ type IgnoreReads struct {
 }
 
 // IgnoresFor is the ignore entries that govern the Go root at root, for TakeCensus, and every path it read to decide
-// them: those of the settings file explicitPath names when the front door named one, or else of the nearest
+// them: those of the settings file explicitPath names when the driver named one, or else of the nearest
 // Cohere.jsonc at root or above it, never above the repository root lies in. That is how the format walk finds the
 // settings governing a directory (format_options.Resolver, and format_files' repository boundary), so a module nested
 // in a larger project, adamic's bench/game with a go.mod of its own, is governed by the project's file, and the two

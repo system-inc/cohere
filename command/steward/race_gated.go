@@ -127,7 +127,7 @@ var raceGated = []raceEntry{
 		reason:    "TestCopiesAskedAtOnceAgree asks for one copy from several goroutines",
 	},
 	{
-		directory: "internal/front_door",
+		directory: "internal/driver",
 		reason:    "TestFormatInParallelLeavesTheRulesToTheSerialPath formats files at once (fix_parallel_test.go)",
 	},
 	{

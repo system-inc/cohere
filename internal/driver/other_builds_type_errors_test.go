@@ -37,9 +37,9 @@ func goStreamWithOtherBuildTypeError(test *testing.T, typeErrors string) []strin
 }
 
 // A type error only another build finds is a finding of the run (#rw6tg3a): the lint record counts it in typeErrors
-// beside its findings, the front door accepts the record as the stream it came with, and the run reports the type
+// beside its findings, the driver accepts the record as the stream it came with, and the run reports the type
 // error, counted as one, fails on it, and names the builds it checked. Before, the record counted the rule findings
-// alone, and the front door refused every such run as a child that broke its contract. A record that leaves the
+// alone, and the driver refused every such run as a child that broke its contract. A record that leaves the
 // type error out of its counts is still refused, so a finding record no count holds never passes unnoticed.
 // Not parallel: it swaps testInvocation's output and summary, which the record acceptors set
 func TestATypeErrorOnlyAnotherBuildFindsIsAFindingOfTheRun(test *testing.T) {
@@ -49,7 +49,7 @@ func TestATypeErrorOnlyAnotherBuildFindsIsAFindingOfTheRun(test *testing.T) {
 	output, exitCode, renderError := renderRecordsStartedAt(test, goLanguage("module"), contractModeCheck,
 		goStreamWithOtherBuildTypeError(test, "1"), 1, nil, time.Now())
 	if renderError != nil {
-		test.Fatalf("the front door refused the run: %v\n%s", renderError, output)
+		test.Fatalf("the driver refused the run: %v\n%s", renderError, output)
 	}
 	if exitCode == 0 {
 		test.Errorf("a run with a type error exited 0:\n%s", output)

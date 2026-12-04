@@ -1,5 +1,5 @@
 /*
- The last record of every run. The front door cross-checks it against everything it received (the
+ The last record of every run. The driver cross-checks it against everything it received (the
  findings it counted, the phases it saw, the exit code the process returned), so a child that stopped
  early or miscounted cannot end a run that reads as clean.
  */

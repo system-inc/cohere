@@ -22,8 +22,8 @@
 #           -pgo=off, so the profile describes a binary no profile shaped
 #   recipe  B2's, on each tree: a --no-cache run that fills the system store, then two profiled --no-cache runs over
 #           every build (the bar row), then one profiled run over an empty project store (a cold run). Each is the
-#           front door, `cohere --directory <tree>` narrowed to the Go project, checking without fixing, with
-#           `--profile <run>/front-door.pprof`: the front door writes its own profile there and each binary child's
+#           driver, `cohere --directory <tree>` narrowed to the Go project, checking without fixing, with
+#           `--profile <run>/driver.pprof`: the driver writes its own profile there and each binary child's
 #           beside it, named by the cohere binary. Only cohere-go's is kept, since its work is what the profile guides
 #   merge   `go tool pprof -proto` over the six cohere-go profiles into command/cohere/default.pgo in this checkout,
 #           then what it merged: each profile's samples, and the result's sha256, whose prefix `cohere --version`
@@ -139,18 +139,18 @@ for tree in adamic loom; do
     fail "go mod verify failed at $tree: $(echo "$verified" | tail -n 1)"
 done
 
-# goProfile prints cohere-go's profile among the files the run whose directory is $1 wrote beside the front
-# door's: the one whose name holds "go" as a word of its own, as the front door names each child's file for its
+# goProfile prints cohere-go's profile among the files the run whose directory is $1 wrote beside the driver's
+# : the one whose name holds "go" as a word of its own, as the driver names each child's file for its
 # binary. None, or more than one, prints nothing.
 goProfile() {
-  goProfileFound=$(ls -A "$1" | grep -v '^front-door\.pprof$' | grep -E -i '(^|[^a-z])go([^a-z]|$)')
+  goProfileFound=$(ls -A "$1" | grep -v '^driver\.pprof$' | grep -E -i '(^|[^a-z])go([^a-z]|$)')
   [ "$(echo "$goProfileFound" | grep -c .)" = 1 ] && echo "$1/$goProfileFound"
 }
 
-# run runs the front door once at the tree $1 as the run named $2, narrowed to the Go project, with --profile in a
+# run runs the driver once at the tree $1 as the run named $2, narrowed to the Go project, with --profile in a
 # directory of its own and the flags after, and keeps cohere-go's profile when $3 is "keep". A run that exits 2 or
 # more checked nothing, so it refuses: a profile of that is a profile of a run nobody makes. So does a run whose
-# directory holds no cohere-go profile, which is every run until the front door forwards --profile to its children.
+# directory holds no cohere-go profile, which is every run until the driver forwards --profile to its children.
 run() {
   runTree=$1
   runName=$2
@@ -161,13 +161,13 @@ run() {
   mkdir -p "$runDirectory" || fail "making $runDirectory"
   (cd "$runWhere" && "${clean[@]}" GOPROXY=off PWD="$runWhere" COHERE_SYSTEM_CACHE="$work/system" \
     COHERE_PROJECT_KIND=GoModule "$work/cohere" --directory "$runWhere" --no-fix --json \
-    --profile "$runDirectory/front-door.pprof" "$@" > "$runDirectory.json" 2> "$runDirectory.err")
+    --profile "$runDirectory/driver.pprof" "$@" > "$runDirectory.json" 2> "$runDirectory.err")
   runCode=$?
   [ "$runCode" -le 1 ] || fail "the $runName run at $runTree exited $runCode: $(tail -n 1 "$runDirectory.err")"
   runProfile=$(goProfile "$runDirectory")
   [ -n "$runProfile" ] && [ -s "$runProfile" ] ||
-    fail "the $runName run at $runTree left no cohere-go profile beside the front door's in $runDirectory (it holds:" \
-      "$(ls -A "$runDirectory" | tr '\n' ' ')). The front door doesn't forward --profile to its binary children" \
+    fail "the $runName run at $runTree left no cohere-go profile beside the driver's in $runDirectory (it holds:" \
+      "$(ls -A "$runDirectory" | tr '\n' ' ')). The driver doesn't forward --profile to its binary children" \
       "yet, one file per child named by its binary, and this trains on cohere-go's alone (#r6sqd2c)"
   if [ "$runKeep" = keep ]; then
     kept+=("$runProfile")

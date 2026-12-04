@@ -538,7 +538,7 @@ func TestBothKeysHoldTheProcesssGodebug(test *testing.T) {
 	}
 }
 
-// The inputs record, which the front door's replay keys on, is byte for byte the same whether the load asked go list
+// The inputs record, which the driver's replay keys on, is byte for byte the same whether the load asked go list
 // or kept its answer from an earlier run: the cached run that keeps it writes the record a --no-cache run writes.
 func TestTheInputsRecordIsTheSameWithAKeptListing(test *testing.T) {
 	test.Parallel()
