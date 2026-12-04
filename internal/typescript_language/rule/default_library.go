@@ -1,11 +1,57 @@
 package rule
 
 import (
+	"sync"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/bundled"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/parser"
 	"github.com/microsoft/TypeScript/tsc/shim/tsoptions"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/microsoft/TypeScript/tsc/shim/vfs/osvfs"
 )
+
+// bundledLibraryInterfaceMembers is every global interface the compiler's bundled lib files declare,
+// by name, with the member names (libraryMemberName) of all its declarations, merged across every lib
+// file that declares it, `lib.dom.d.ts` and `lib.webworker.d.ts` alike.
+//
+// The files are read from the compiler's embedded copies (bundled.WrapFS answers bundled.LibPath()
+// without touching the disk beneath it) and parsed as programs parse them, as scripts. They are
+// compiled into the binary and cannot change while it runs, so the table is built once per process,
+// on the first global interface that asks. A file that cannot be read adds no names, which errs toward
+// reporting.
+var bundledLibraryInterfaceMembers = sync.OnceValue(func() map[string]map[string]bool {
+	interfaces := map[string]map[string]bool{}
+	fileSystem := bundled.WrapFS(osvfs.FS())
+	for _, libraryName := range bundled.LibNames {
+		fileName := bundled.LibPath().ResolveFile(libraryName)
+		text, read := fileSystem.ReadFile(fileName)
+		if !read {
+			continue
+		}
+		file := parser.ParseSourceFile(ast.SourceFileParseOptions{
+			FileName: fileName,
+			PathKey:  tspath.PathKey(fileName.AsString()),
+		}, text, core.ScriptKindTS)
+		for _, statement := range file.Statements.Nodes {
+			if !isGlobalInterface(statement) {
+				continue
+			}
+			name := statement.AsInterfaceDeclaration().Name().Text()
+			if interfaces[name] == nil {
+				interfaces[name] = map[string]bool{}
+			}
+			for _, member := range statement.Members() {
+				if memberName, named := libraryMemberName(member); named {
+					interfaces[name][memberName] = true
+				}
+			}
+		}
+	}
+	return interfaces
+})
 
 // IsSourceFileDefaultLibrary checks declaration-file kind and the program's exact default-library
 // identity, including configured-library path fallback. It reads no source text or declaration syntax.
@@ -100,6 +146,133 @@ func MergesWithLibrary(ruleContext Context, declaration *ast.Node) bool {
 	}
 	return isDeclaredByLibrary(ruleContext.Program,
 		ruleContext.TypeChecker.GetSymbolAtLocation(declaration.Name()))
+}
+
+// RestatesBundledLibraryInterface reports whether declaration is a global interface restating one of
+// TypeScript's own lib interfaces ahead of the lib that will declare it: a program whose lib setting
+// stops at es2024 declaring `interface ReadonlySetLike<T> { readonly size: number; ... }` so its own
+// additions to `Set` can name it, when only a newer collection lib declares that interface. Nothing
+// merges, so MergesWithLibrary answers false, yet the name is still TypeScript's and not the program's.
+// Renaming it would end the merge on the day the program's lib catches up, and whatever the program
+// declared under lib's name would stop meeting lib's.
+//
+// Placement comes first, the one MergesWithLibrary describes: an interface at a script's top level or
+// directly inside `declare global`. A module's own interface, or one inside a namespace, is no global
+// name and answers false, since nothing of lib's could ever merge with it.
+//
+// Then two guards, which together tell a restatement from a program's own global that only shares a
+// name:
+//
+//   - The name guard: a bundled lib file, loaded by this program or not, declares a global interface of
+//     the same name. The names come from the compiler's embedded lib files, parsed once per process
+//     (bundledLibraryInterfaceMembers), never from a list, so `Order` and every other name of the
+//     program's own still answer false.
+//   - The member guard: the declaration declares at least one member, extends nothing, and lib's
+//     interface, merged across every lib file that declares it, names every one of its members. It is
+//     what keeps a global `Request` with a member of the program's own, or a `ReadonlySetLike` that adds
+//     `extra`, reported: those say something lib does not. A heritage clause would bring members its body
+//     does not name, so a declaration with one answers false. Members are compared by name, never type:
+//     a property, method or accessor by its property name (`size`, `'size'` and `['size']` are one
+//     name) or by a computed name's dotted entity name (`[Symbol.iterator]`). A nameless signature
+//     matches lib's of the same form: a call signature when lib's interface declares a call signature,
+//     a construct signature likewise, and an index signature when lib's has one keyed by the same
+//     `string`, `number` or `symbol`. A member with any other name or key matches nothing.
+//
+// It reads nothing of the program or the checker: the declaration's syntax and its file's module
+// indicator, which the parse set under the program's options, and the embedded libs, which are fixed
+// by the binary, the same binary the findings cache keys on. So it takes no context and adds no
+// ProgramReads.
+func RestatesBundledLibraryInterface(declaration *ast.Node) bool {
+	if !isGlobalInterface(declaration) {
+		return false
+	}
+	interfaceDeclaration := declaration.AsInterfaceDeclaration()
+	if interfaceDeclaration.Name() == nil ||
+		interfaceDeclaration.HeritageClauses != nil && len(interfaceDeclaration.HeritageClauses.Nodes) != 0 {
+		return false
+	}
+	libraryMembers, declared := bundledLibraryInterfaceMembers()[interfaceDeclaration.Name().Text()]
+	members := declaration.Members()
+	if !declared || len(members) == 0 {
+		return false
+	}
+	for _, member := range members {
+		memberName, named := libraryMemberName(member)
+		if !named || !libraryMembers[memberName] {
+			return false
+		}
+	}
+	return true
+}
+
+// isGlobalInterface reports whether declaration is an interface whose name is global: at the top level
+// of a file that is not a module, or directly inside `declare global`.
+func isGlobalInterface(declaration *ast.Node) bool {
+	if declaration.Kind != ast.KindInterfaceDeclaration || declaration.Parent == nil {
+		return false
+	}
+	switch declaration.Parent.Kind {
+	case ast.KindSourceFile:
+		return !ast.IsExternalOrCommonJSModule(declaration.Parent.AsSourceFile())
+	case ast.KindModuleBlock:
+		return declaration.Parent.Parent != nil && ast.IsGlobalScopeAugmentation(declaration.Parent.Parent)
+	}
+	return false
+}
+
+// libraryMemberName is the name RestatesBundledLibraryInterface matches an interface member by, and
+// false for a member it cannot name. Each form has its own prefix, so a property spelled
+// `'[Symbol.iterator]'` never matches the computed `[Symbol.iterator]`.
+func libraryMemberName(member *ast.Node) (string, bool) {
+	switch member.Kind {
+	case ast.KindPropertySignature, ast.KindMethodSignature, ast.KindGetAccessor, ast.KindSetAccessor:
+		if text, named := ast.TryGetTextOfPropertyName(member.Name()); named {
+			return "property " + text, true
+		}
+		if member.Name().Kind == ast.KindComputedPropertyName {
+			if text, named := dottedEntityName(member.Name().Expression()); named {
+				return "computed " + text, true
+			}
+		}
+	case ast.KindCallSignature:
+		return "call signature", true
+	case ast.KindConstructSignature:
+		return "construct signature", true
+	case ast.KindIndexSignature:
+		parameters := member.Parameters()
+		if len(parameters) != 1 || parameters[0].Type() == nil {
+			return "", false
+		}
+		switch parameters[0].Type().Kind {
+		case ast.KindStringKeyword:
+			return "index signature string", true
+		case ast.KindNumberKeyword:
+			return "index signature number", true
+		case ast.KindSymbolKeyword:
+			return "index signature symbol", true
+		}
+	}
+	return "", false
+}
+
+// dottedEntityName spells an identifier or a chain of property accesses on one, `Symbol.iterator`, and
+// answers false for any other expression.
+func dottedEntityName(expression *ast.Node) (string, bool) {
+	switch expression.Kind {
+	case ast.KindIdentifier:
+		return expression.Text(), true
+	case ast.KindPropertyAccessExpression:
+		access := expression.AsPropertyAccessExpression()
+		if access.Name().Kind != ast.KindIdentifier {
+			return "", false
+		}
+		left, named := dottedEntityName(access.Expression)
+		if !named {
+			return "", false
+		}
+		return left + "." + access.Name().Text(), true
+	}
+	return "", false
 }
 
 // InsideMemberMergingWithLibrary reports whether node is, or sits in the signature of, a declaration

@@ -76,6 +76,14 @@ func messageNoConstEnumSuffix(name string) rule.Message {
 // The checker decides whether it merges (rule.MergesWithLibrary), and only for an interface whose
 // name has no suffix, so a tree that follows the convention asks it nothing.
 //
+// So is a global interface restating one of TypeScript's own lib interfaces ahead of the lib that will
+// declare it, as `interface ReadonlySetLike<T> { readonly size: number; ... }` does in a program whose
+// lib stops before the collection lib that declares it. Nothing merges yet, but the name is still
+// TypeScript's, and a rename would end the merge on the day the program's lib catches up. It has to
+// carry a name some bundled lib file declares and declare only members that lib interface names
+// (rule.RestatesBundledLibraryInterface), so a program's own global that only shares lib's name, or
+// adds a member of its own, still reports.
+//
 // So is a type or interface exported from `declare module 'shop/http' { ... }` when the program does not
 // implement that module: a runtime, a host or a package does, and programs import the name from it, so
 // the name is the module's API (rule.IsExportOfModuleImplementedElsewhere). A helper the module does not
@@ -101,6 +109,7 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 				name := node.AsInterfaceDeclaration().Name()
 				if name == nil || hasAnySuffix(name.Text(), interfaceSuffixes) ||
 					rule.MergesWithLibrary(ruleContext, node) ||
+					rule.RestatesBundledLibraryInterface(node) ||
 					rule.IsExportOfModuleImplementedElsewhere(ruleContext, node) {
 					return
 				}
