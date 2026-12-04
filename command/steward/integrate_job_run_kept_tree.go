@@ -343,7 +343,7 @@ func moveEntries(root *os.Root, from string, to string, passed []string) error {
 // nothing.
 func settleWorkingFiles(git gitReader, times *layTimes, checkout keptCheckout) string {
 	if indexError := times.timed(checkout.label+"index", func() error {
-		return writeCheckoutIndex(git, checkout)
+		return writeCheckoutIndex(git, checkout, time.Now)
 	}); indexError != nil {
 		return fmt.Sprintf("its %sindex failed: %v", checkout.label, indexError)
 	}
