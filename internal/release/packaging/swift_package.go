@@ -166,6 +166,24 @@ func buildSwiftBinary(
 		)
 	}
 
+	// The same build once more, which compiles nothing new, so the scratch a release runner keeps for the next one is
+	// one it can build from. Measured on the release runners (#mxz9vcb): a scratch kept right after a build that
+	// compiled everything rebuilt everything when the next release restored it on another runner, release after
+	// release, while one kept after a further pass in the same job restored with 5 steps to compile (probe runs
+	// 47230847393 and 47234505374). Why SwiftPM's state after the first pass doesn't carry to another runner isn't
+	// known; the pass costs seconds.
+	settle := swiftCommand(os.Environ(), modified, arguments...)
+	settle.Stdout = os.Stderr
+	settle.Stderr = os.Stderr
+	if runError := settle.Run(); runError != nil {
+		return fmt.Errorf(
+			"building cohere-swift for %s a second time, to settle its scratch (swift %s): %w",
+			target,
+			strings.Join(arguments, " "),
+			runError,
+		)
+	}
+
 	binPath, outputError := swiftCommand(os.Environ(), modified, append(arguments, "--show-bin-path")...).Output()
 	if outputError != nil {
 		return fmt.Errorf("asking SwiftPM where it put cohere-swift for %s: %w", target, outputError)
