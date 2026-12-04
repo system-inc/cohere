@@ -144,6 +144,11 @@ func moveSubmitTree(worktree string, tree string, head string) error {
 	if dirtyError != nil {
 		return dirtyError
 	}
+	ignored, ignoredError := submitTreeIgnoredPaths(tree)
+	if ignoredError != nil {
+		return ignoredError
+	}
+	dirty = append(dirty, ignored...)
 	if len(dirty) > 0 {
 		return fmt.Errorf("submit's tree at %s holds %s, which no commit put there: a test wrote into the tree it "+
 			"tested, which a test must never do, so submit is not testing in it; remove them by name and find the "+
@@ -157,4 +162,31 @@ func moveSubmitTree(worktree string, tree string, head string) error {
 	}
 	fmt.Fprintf(streams.Errors, "steward: moved submit's tree at %s to %s\n", tree, shortCommit(head))
 	return nil
+}
+
+// submitTreeIgnoredPaths are the paths of tree git ignores, a `.cache` or a build's product a test left, as `git
+// status --ignored` names them. An author's worktree keeps what it ignores, but in the kept tree nothing does: a later
+// submit's tests that read that directory would judge another run's leftovers, and Go keys those reads, so one could
+// replay a pass, or pass, on a file no commit holds (the Go Square's review of #711). Submodules are left out, as the
+// status submitDirtyPaths reads leaves them.
+func submitTreeIgnoredPaths(tree string) ([]string, error) {
+	listing, statusError := gitOutput(
+		tree,
+		"status",
+		"--porcelain",
+		"-z",
+		"--ignored=matching",
+		"--untracked-files=all",
+		"--ignore-submodules=all",
+	)
+	if statusError != nil {
+		return nil, fmt.Errorf("reading what submit's tree at %s ignores: %w", tree, statusError)
+	}
+	ignored := []string{}
+	for _, entry := range strings.Split(listing, "\x00") {
+		if path, isIgnored := strings.CutPrefix(entry, "!! "); isIgnored {
+			ignored = append(ignored, path)
+		}
+	}
+	return ignored, nil
 }

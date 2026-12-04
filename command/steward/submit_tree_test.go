@@ -204,3 +204,30 @@ func TestSubmitRefusesAKeptTreeLinkedToAMembersWorktree(test *testing.T) {
 		test.Errorf("the tests ran in %q, want never", contents)
 	}
 }
+
+// A file a test left under a path git ignores is refused too: in the kept tree nothing is the author's, and a later
+// submit's tests reading that directory would judge another run's leftovers.
+func TestSubmitRefusesAKeptTreeHoldingAnIgnoredLeftover(test *testing.T) {
+	test.Parallel()
+	fixture := newSubmitFixture(test)
+	standIn, places := placesStandIn(test)
+	fixture.commitOn(fixture.worktree("a"), map[string]string{".gitignore": "*.out\n"}, fixtureSubject("an ignore"))
+	arguments := []string{"--task", fixtureTask, "--title", submitFixtureTitle, "--dry-run"}
+	if first := fixture.submit([]string{submitTestsVariable + "=" + standIn}, arguments...); first.exit != 0 {
+		test.Fatalf("the first submit exited %d:\n%s", first.exit, first.errors)
+	}
+	leftover := filepath.Join(fixture.submitTree(), "alpha", "run.out")
+	if writeError := os.WriteFile(leftover, []byte("a run's output\n"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	ran := fixture.submit([]string{submitTestsVariable + "=" + standIn}, arguments...)
+	if ran.exit != 1 || !strings.Contains(ran.errors, "alpha/run.out") {
+		test.Errorf("submit exited %d, want 1 naming alpha/run.out:\n%s", ran.exit, ran.errors)
+	}
+	if lines := strings.Split(strings.TrimSpace(string(readMaybeMissing(test, places))), "\n"); len(lines) != 1 {
+		test.Errorf("the tests ran %d times, want once, never beside an ignored leftover: %q", len(lines), lines)
+	}
+	if _, statError := os.Stat(leftover); statError != nil {
+		test.Errorf("the ignored leftover is gone, want it left as the finding: %v", statError)
+	}
+}
