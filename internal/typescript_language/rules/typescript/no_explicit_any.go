@@ -118,25 +118,27 @@ type NoExplicitAnyOptions struct {
 // fixtures asserting a finding, with the upstream behavior noted at the line, so the next reader
 // does not discover the mismatch by grepping the snapshot and quietly "fix" it.
 //
-// # A member merging with a library's under its own name is left alone, where upstream reports it
+// # A member restating a library's is left alone, where upstream reports it
 //
-// `interface PropertyDescriptor { value?: any; }` at a script's top level, or a `has(value: any)`
-// added to `Set<T>` inside `declare global`, declares a member lib also declares under that name. A
-// property must match lib's type exactly, so `value?: unknown` is TS2717, and a method is an overload
-// of lib's own, whose shape lib sets. Neither is ours to rewrite. This rule reports no `any` in the
-// signature of a member whose merged symbol has a declaration in a default library or in a file the
-// compiler found searching node_modules, and of a global function lib or a package also declares
-// (rule.InsideMemberMergingWithLibrary). A member the program adds to the same interface under a name
-// no library declares is ours and still reports, as does a module's own interface of a lib name.
-// Upstream reads syntax only and reports every one. Zero false positives is the reason cohere differs
-// from upstream here.
+// `interface PropertyDescriptor { value?: any; }` at a script's top level declares a property lib also
+// declares, whose type must match lib's exactly, so `value?: unknown` is TS2717. `interface
+// ArrayConstructor { isArray(arg: any): arg is any[]; }` restates lib's own overload word for word, so
+// its `any` is lib's. Neither is ours to rewrite, and this rule reports neither: no `any` in a property
+// or index signature under a name a default library or an installed package also declares, nor in a
+// method, call or construct signature or global function whose signature is identical to one of the
+// library's own overloads (rule.InsideMemberRestatingLibrary). An overload the program adds under lib's
+// name, `has(value: any)` beside lib's `has(value: T)`, says something lib does not and still reports,
+// as do a member under a name no library declares and a module's own interface of a lib name. Upstream
+// reads syntax only and reports every one. Zero false positives is the reason cohere differs from
+// upstream here.
 var NoExplicitAny = rule.Rule[NoExplicitAnyOptions]{
 	Name: "@typescript-eslint/no-explicit-any",
 	// The checker and the library reads answer one question, whether the member an `any` sits in
-	// merges with a library's under its own name (rule.InsideMemberMergingWithLibrary).
+	// restates a library's (rule.InsideMemberRestatingLibrary).
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
-	// The checker answers only which files declare a member, never what an imported body holds, so an
+	// The checker reads which files declare a member and the signatures of a library's declarations,
+	// which sit in the type fingerprint's global component, never what an imported body holds, so an
 	// edit inside an imported function leaves every verdict here alone.
 	TypeReach: rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[NoExplicitAnyOptions]) rule.Listeners {
@@ -158,9 +160,8 @@ var NoExplicitAny = rule.Rule[NoExplicitAnyOptions]{
 					return
 				}
 
-				// A member merging with a library's keeps the library's shape; see the rule's doc
-				// comment.
-				if rule.InsideMemberMergingWithLibrary(ruleContext, node) {
+				// A member restating a library's keeps the library's shape; see the rule's doc comment.
+				if rule.InsideMemberRestatingLibrary(ruleContext, node) {
 					return
 				}
 

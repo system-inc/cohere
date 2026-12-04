@@ -83,18 +83,24 @@ func TestNoTypePredicateStaysCleanOnAdamicsPrograms(test *testing.T) {
 // TestNoTypePredicateLeavesAMemberMergingWithALibraryAlone pins the rule's one exemption, per member and
 // in both directions.
 //
-// A predicate in a member lib or an installed package also declares under that name is silent: Adamic's
-// prelude's overload of lib's `isArray`, in a script and inside `declare global`, and an overload of a
-// stand-in @types/node's `NodeJS.Process` method. A member added to the same merging `ArrayConstructor`
-// under a name no library declares is ours and reports, as does a module's own `ArrayConstructor`, which
-// merges with nothing. Each source is type-checked, so a silent row is a member that really merges in a
-// program that compiles.
+// A predicate in a member lib or an installed package also declares under that name is silent, whether
+// it restates lib's own overload or adds one, since removing the predicate defeats either: lib's
+// `isArray` copied exactly, Adamic's prelude's overload of it in a script and inside `declare global`,
+// and an overload of a stand-in @types/node's `NodeJS.Process` method. A member added to the same
+// merging `ArrayConstructor` under a name no library declares is ours and reports, as does a module's own
+// `ArrayConstructor`, which merges with nothing. Each source is type-checked, so a silent row is a member
+// that really merges in a program that compiles.
 func TestNoTypePredicateLeavesAMemberMergingWithALibraryAlone(test *testing.T) {
 	test.Parallel()
 
 	for _, row := range []predicateMergeRow{
 		{
-			reason:     "a script's global interface adds an overload to lib's ArrayConstructor isArray",
+			reason:     "a script restates lib's own ArrayConstructor isArray overload",
+			script:     true,
+			sourceText: "interface ArrayConstructor {\n    isArray(arg: any): arg is any[];\n}\n",
+		},
+		{
+			reason:     "a script's global interface adds an overload of its own to lib's ArrayConstructor isArray",
 			script:     true,
 			sourceText: "interface ArrayConstructor {\n    isArray(arg: unknown): arg is readonly unknown[];\n}\n",
 		},

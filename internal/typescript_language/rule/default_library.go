@@ -2,6 +2,7 @@ package rule
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/tsoptions"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 )
@@ -107,25 +108,76 @@ func MergesWithLibrary(ruleContext Context, declaration *ast.Node) bool {
 // library file, or a global function that is also a library's (`parseInt` inside `declare global`).
 // The library is the one MergesWithLibrary means, a default library file or an installed package.
 //
-// The question is per member, where MergesWithLibrary's is per interface. A rule judging a member's
-// signature (an `any`, a type predicate, a type parameter) judges a shape that, under lib's name, is an
-// overload of lib's own or a property TypeScript requires to match lib's exactly (TS2717). That shape
-// is set by the library, which is not ours to rewrite. A member the program adds under a name the
-// library does not declare (`extra` in a merging `Set<T>`) is ours alone and answers false, as does a
-// module's own interface or function, which merges with nothing.
-//
-// The walk goes up from node to the first interface member or function declaration and asks the
-// checker about that one. It answers false at a body, whose contents are the program's, and for a
-// member of a type literal it keeps going, since a type literal merges with nothing and its member is
-// part of the enclosing member's shape. A call, construct or index signature has no name, so its symbol
-// is the interface's `__call`, `__new` or `__index` member, which merges with the library's the same
-// way.
+// The question is per member, where MergesWithLibrary's is per interface, and it is asked by name: any
+// overload the program adds under lib's name answers true. That is right for a rule whose finding
+// would defeat the overload's reason for being, as no-type-predicate's would on an `isArray` overload,
+// which has to be a predicate because lib's is. A rule judging what the overload itself says asks
+// InsideMemberRestatingLibrary instead. A member the program adds under a name the library does not
+// declare (`extra` in a merging `Set<T>`) is ours alone and answers false, as does a module's own
+// interface or function, which merges with nothing.
 //
 // The rule declares what MergesWithLibrary's does: NeedsTypeChecker and ReadsCompilerOptions |
 // ReadsDefaultLibrary | ReadsModuleResolution. With no checker or program it answers false.
 func InsideMemberMergingWithLibrary(ruleContext Context, node *ast.Node) bool {
-	if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
+	member, _ := memberMergingWithLibrary(ruleContext, node)
+	return member != nil
+}
+
+// InsideMemberRestatingLibrary reports whether node is, or sits in the signature of, a member whose
+// shape the library sets, so a rule judging that shape has nothing of ours to judge.
+//
+// A property or index signature under a name the library also declares answers true: TypeScript
+// requires its type to match the library's exactly (TS2717), so it can only restate it. A method, call
+// or construct signature, or a global function, answers true only when it restates one of the
+// library's own overloads, a declaration the merged symbol has in a library file whose signature is
+// identical to this one. An overload the program adds under lib's name, `JSON.parse<T>(text: string):
+// T` beside lib's `parse`, says something lib does not, so it answers false and is judged like any
+// other code.
+//
+// Identical is the checker's question, never text: the same count of parameters, required parameters
+// and rest, the same count of type parameters with this one's mapped onto the library's, and then the
+// same constraint and default for each, the same `this` type, the same type at every parameter
+// position, and the same type predicate or, without one, the same return type, each compared by type
+// identity. It is compareSignaturesIdentical's recipe, built from what the shim exposes, since that
+// function itself is not exposed.
+//
+// The rule declares what MergesWithLibrary's does. With no checker or program it answers false.
+func InsideMemberRestatingLibrary(ruleContext Context, node *ast.Node) bool {
+	member, symbol := memberMergingWithLibrary(ruleContext, node)
+	if member == nil {
 		return false
+	}
+	if member.Kind == ast.KindPropertySignature || member.Kind == ast.KindIndexSignature {
+		return true
+	}
+	signature := ruleContext.TypeChecker.GetSignatureFromDeclaration(member)
+	if signature == nil {
+		return false
+	}
+	for _, merged := range symbol.Declarations() {
+		file := ast.GetSourceFileOfNode(merged)
+		if file == nil || !isLibraryFile(ruleContext.Program, file) || !ast.IsFunctionLike(merged) {
+			continue
+		}
+		library := ruleContext.TypeChecker.GetSignatureFromDeclaration(merged)
+		if library != nil && isSignatureIdenticalTo(ruleContext.TypeChecker, signature, library) {
+			return true
+		}
+	}
+	return false
+}
+
+// memberMergingWithLibrary is the member node is or sits in the signature of, with its merged symbol,
+// when that symbol has a declaration in a library file, and nil otherwise.
+//
+// The walk goes up from node to the first interface member or function declaration and asks the
+// checker about that one. It stops at a body, whose contents are the program's, and for a member of a
+// type literal it keeps going, since a type literal merges with nothing and its member is part of the
+// enclosing member's shape. A call, construct or index signature has no name, so its symbol is the
+// interface's `__call`, `__new` or `__index` member, which merges with the library's the same way.
+func memberMergingWithLibrary(ruleContext Context, node *ast.Node) (*ast.Node, *ast.Symbol) {
+	if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
+		return nil, nil
 	}
 	for current := node; current != nil; current = current.Parent {
 		switch current.Kind {
@@ -134,33 +186,95 @@ func InsideMemberMergingWithLibrary(ruleContext Context, node *ast.Node) bool {
 			if current.Parent == nil || current.Parent.Kind != ast.KindInterfaceDeclaration {
 				continue
 			}
-			return isDeclaredByLibrary(ruleContext.Program,
-				ruleContext.TypeChecker.GetSymbolOfDeclaration(current))
 		case ast.KindFunctionDeclaration:
-			return isDeclaredByLibrary(ruleContext.Program,
-				ruleContext.TypeChecker.GetSymbolOfDeclaration(current))
 		case ast.KindBlock:
+			return nil, nil
+		default:
+			continue
+		}
+		symbol := ruleContext.TypeChecker.GetSymbolOfDeclaration(current)
+		if !isDeclaredByLibrary(ruleContext.Program, symbol) {
+			return nil, nil
+		}
+		return current, symbol
+	}
+	return nil, nil
+}
+
+// isSignatureIdenticalTo reports whether source restates target exactly; see InsideMemberRestatingLibrary.
+func isSignatureIdenticalTo(typeChecker *checker.Checker, source *checker.Signature, target *checker.Signature) bool {
+	if len(source.Parameters()) != len(target.Parameters()) ||
+		source.MinArgumentCount() != target.MinArgumentCount() ||
+		typeChecker.HasEffectiveRestParameter(source) != typeChecker.HasEffectiveRestParameter(target) ||
+		len(source.TypeParameters()) != len(target.TypeParameters()) {
+		return false
+	}
+	// Each type of source's is read with its type parameters standing for target's, so `<U>(value: U)`
+	// restates `<V>(value: V)`.
+	var mapper *checker.TypeMapper
+	if len(target.TypeParameters()) != 0 {
+		mapper = checker.NewTypeMapper(source.TypeParameters(), target.TypeParameters())
+	}
+	identical := func(sourceType *checker.Type, targetType *checker.Type) bool {
+		if sourceType == nil || targetType == nil {
+			return sourceType == nil && targetType == nil
+		}
+		if mapper == nil {
+			return checker.CheckerIsTypeIdenticalTo(typeChecker, sourceType, targetType)
+		}
+		return checker.CheckerIsTypeIdenticalTo(typeChecker,
+			checker.CheckerInstantiateType(typeChecker, sourceType, mapper), targetType)
+	}
+	for index, targetParameter := range target.TypeParameters() {
+		sourceParameter := source.TypeParameters()[index]
+		if !identical(typeChecker.GetConstraintOfTypeParameter(sourceParameter),
+			typeChecker.GetConstraintOfTypeParameter(targetParameter)) ||
+			!identical(typeChecker.GetDefaultFromTypeParameter(sourceParameter),
+				typeChecker.GetDefaultFromTypeParameter(targetParameter)) {
 			return false
 		}
 	}
-	return false
+	if (source.ThisParameter() == nil) != (target.ThisParameter() == nil) ||
+		source.ThisParameter() != nil && !identical(typeChecker.GetTypeOfSymbol(source.ThisParameter()),
+			typeChecker.GetTypeOfSymbol(target.ThisParameter())) {
+		return false
+	}
+	for index := range target.Parameters() {
+		if !identical(typeChecker.GetTypeAtPosition(source, index), typeChecker.GetTypeAtPosition(target, index)) {
+			return false
+		}
+	}
+	sourcePredicate := typeChecker.GetTypePredicateOfSignature(source)
+	targetPredicate := typeChecker.GetTypePredicateOfSignature(target)
+	if sourcePredicate != nil || targetPredicate != nil {
+		return sourcePredicate != nil && targetPredicate != nil &&
+			sourcePredicate.Kind() == targetPredicate.Kind() &&
+			sourcePredicate.ParameterIndex() == targetPredicate.ParameterIndex() &&
+			identical(sourcePredicate.Type(), targetPredicate.Type())
+	}
+	return identical(typeChecker.GetReturnTypeOfSignature(source), typeChecker.GetReturnTypeOfSignature(target))
 }
 
 // isDeclaredByLibrary reports whether a merged symbol has a declaration in a library's file rather than
-// the program's: a default library file, or a file the compiler found by searching node_modules. Both
-// answers are the program's own, never a path test (see MergesWithLibrary).
+// the program's.
 func isDeclaredByLibrary(program Program, symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
 	for _, merged := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(merged)
-		if file != nil && (IsSourceFileDefaultLibrary(program, file) ||
-			program.IsSourceFileFromExternalLibrary(file)) {
+		if file != nil && isLibraryFile(program, file) {
 			return true
 		}
 	}
 	return false
+}
+
+// isLibraryFile reports whether file is a library's rather than the program's: a default library file,
+// or a file the compiler found by searching node_modules. Both answers are the program's own, never a
+// path test (see MergesWithLibrary).
+func isLibraryFile(program Program, file *ast.SourceFile) bool {
+	return IsSourceFileDefaultLibrary(program, file) || program.IsSourceFileFromExternalLibrary(file)
 }
 
 // IsDeclaredOnlyInDefaultLibraries reports whether every declaration with a source file is in a

@@ -97,23 +97,24 @@ import (
 // changes what the signature means to every caller. A human chooses it; the fix pass does not apply
 // it unattended.
 //
-// # A member merging with a library's under its own name is left alone, where upstream reports it
+// # A member restating a library's is left alone, where upstream reports it
 //
-// `interface Set<T> { isSubsetOf<U>(other: ReadonlySetLike<U>): boolean; }` inside `declare global`,
-// under a lib that declares `isSubsetOf` (ES2025's), is an overload of lib's own method, which writes
-// the same `<U>`. Its shape is the library's, which is not ours to rewrite. This rule reports no type parameter of a
-// member whose merged symbol has a declaration in a default library or in a file the compiler found
-// searching node_modules, nor of a function type inside one, nor of a global function a library also
-// declares (rule.InsideMemberMergingWithLibrary). A member the program adds to the same interface
-// under a name no library declares is ours and still reports, as does a module's own interface of a
-// lib name. Upstream reads syntax only and reports every one. Zero false positives is the reason
-// cohere differs from upstream here.
+// `interface BooleanConstructor { <T>(value?: T): boolean; }` at a script's top level restates lib's
+// own call signature word for word, so its `T` is lib's, which is not ours to rewrite. This
+// rule reports no type parameter of a method, call or construct signature or global function whose
+// signature is identical to one of a default library's or an installed package's own overloads, nor of
+// a function type inside one, nor of a property or index signature under a library's name, whose type
+// must match the library's exactly (rule.InsideMemberRestatingLibrary). An overload the program adds
+// under lib's name, `JSON.parse<T>(text: string): T` beside lib's `parse`, is the unchecked cast this
+// rule exists for and still reports, as do a member under a name no library declares and a module's
+// own interface of a lib name. Upstream reads syntax only and reports every one. Zero false positives
+// is the reason cohere differs from upstream here.
 var NoUnnecessaryTypeParameters = rule.Rule[rule.NoOptions]{
 	Name: "@typescript-eslint/no-unnecessary-type-parameters",
 
 	// The type phase resolves declarations and walks the resulting type graph, so the checker is
-	// required rather than merely convenient. The library reads answer whether a member merges with a
-	// library's under its own name.
+	// required rather than merely convenient. The library reads answer whether a member restates a
+	// library's.
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 
@@ -165,9 +166,8 @@ func checkTypeParameterOwner(ruleContext rule.Context, node *ast.Node, descripto
 		return
 	}
 
-	// Deliberately quieter than upstream. See the rule's doc comment on a member merging with a
-	// library's.
-	if rule.InsideMemberMergingWithLibrary(ruleContext, node) {
+	// Deliberately quieter than upstream. See the rule's doc comment on a member restating a library's.
+	if rule.InsideMemberRestatingLibrary(ruleContext, node) {
 		return
 	}
 
