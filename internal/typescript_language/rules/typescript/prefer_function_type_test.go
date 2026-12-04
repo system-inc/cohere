@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -562,5 +563,54 @@ func TestPreferFunctionTypeKeepsATypeParameterListWrittenOnePerLine(test *testin
 		result := rule_testing.Run(test, PreferFunctionType, preferFunctionTypeFile, testCase.sourceText)
 		rule_testing.ExpectFindings(test, result, "functionTypeOverCallableType")
 		rule_testing.ExpectFixedSource(test, result, testCase.want)
+	}
+}
+
+// TestPreferFunctionTypeLeavesAnInterfaceMergingWithTheLibraryAlone pins cohere's one difference
+// from upstream, in both directions.
+//
+// A call-only or construct-only interface merging with lib's is silent, and the row carries the type
+// alias upstream's repair writes with the duplicate identifier, TS2300, TypeScript gives it. A
+// module's own interface of a lib name and a global interface of a name no lib declares still report
+// and repair, and their aliases compile. Upstream reads syntax only, so it reports every row here.
+func TestPreferFunctionTypeLeavesAnInterfaceMergingWithTheLibraryAlone(test *testing.T) {
+	test.Parallel()
+
+	cases := []libraryMergeCase{
+		{
+			reason:         "a script's global interface adds a call signature to lib's StringConstructor",
+			script:         true,
+			sourceText:     "interface StringConstructor {\n    (value?: unknown): string;\n}\n",
+			repaired:       "type StringConstructor = (value?: unknown) => string;\n",
+			repairedErrors: []string{"TS2300"},
+		},
+		{
+			reason: "an interface inside declare global adds a construct signature to lib's MapConstructor",
+			sourceText: "export {};\n\ndeclare global {\n    interface MapConstructor {\n" +
+				"        new <K, V>(): Map<K, V>;\n    }\n}\n",
+			repaired:       "export {};\n\ndeclare global {\n    type MapConstructor = new <K, V>() => Map<K, V>;\n}\n",
+			repairedErrors: []string{"TS2300"},
+		},
+		{
+			reason:      "a module's own interface of a lib name merges with nothing",
+			sourceText:  "export interface MapConstructor {\n    new <K, V>(): Map<K, V>;\n}\n",
+			wantIds:     []string{"functionTypeOverCallableType"},
+			repaired:    "export type MapConstructor = new <K, V>() => Map<K, V>;\n",
+			ruleRepairs: true,
+		},
+		{
+			reason:      "a script's global interface of a name no lib declares",
+			script:      true,
+			sourceText:  "interface Formatter {\n    (value: unknown): string;\n}\n",
+			wantIds:     []string{"functionTypeOverCallableType"},
+			repaired:    "type Formatter = (value: unknown) => string;\n",
+			ruleRepairs: true,
+		},
+	}
+	for index, testCase := range cases {
+		test.Run(preferFunctionTypeCaseName(index), func(test *testing.T) {
+			test.Parallel()
+			expectLibraryMergeCase(test, rule.Bind(PreferFunctionType, rule.Given[rule.NoOptions]{}), testCase)
+		})
 	}
 }

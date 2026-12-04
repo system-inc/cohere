@@ -69,8 +69,24 @@ import (
 // installed 8.67.0 build and then handed to the TypeScript parser, which rejects it with
 // "';' expected". The finding is reproduced and the repair is withheld, because a fix is applied
 // unattended and this one turns working code into a syntax error.
+//
+// # An interface merging with the TypeScript library is left alone, where upstream reports it
+//
+// `interface StringConstructor { (value?: unknown): string; }` at a script's top level, or
+// `interface MapConstructor { new <K, V>(): Map<K, V>; }` inside `declare global`, adds a signature
+// to lib's own interface. A type alias cannot share a name with an interface, so the repair turns a
+// program that compiles into TS2300 against every lib file declaring the name, and lib cannot be
+// rewritten to match. Upstream reads syntax only and reports it. This rule neither reports nor
+// repairs an interface whose merged symbol has a declaration in a default library, which is a
+// question for the checker rather than for a list of names, and a module's own interface of a lib
+// name, which merges with nothing, still reports. Zero false positives is the reason cohere differs
+// from upstream here.
 var PreferFunctionType = rule.Rule[rule.NoOptions]{
 	Name: "@typescript-eslint/prefer-function-type",
+	// The checker and the lib reads answer one question, whether an interface merges with lib's
+	// (rule.MergesWithDefaultLibrary).
+	NeedsTypeChecker: true,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
@@ -80,6 +96,11 @@ var PreferFunctionType = rule.Rule[rule.NoOptions]{
 					return
 				}
 				if interfaceHasOneSupertype(declaration) {
+					return
+				}
+				// After the syntax has made it a candidate, so the checker is asked about a handful
+				// of interfaces rather than every one.
+				if rule.MergesWithDefaultLibrary(ruleContext, node) {
 					return
 				}
 				checkPreferFunctionTypeMember(ruleContext, declaration.Members.Nodes[0], node,

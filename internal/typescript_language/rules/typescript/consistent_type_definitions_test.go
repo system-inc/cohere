@@ -2,8 +2,10 @@ package typescript
 
 import (
 	"encoding/json"
+	"strconv"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -313,6 +315,61 @@ func TestConsistentTypeDefinitionsDeclinesInsideDeclareGlobal(test *testing.T) {
 	}
 	if proposed == 0 {
 		test.Fatal("the control proposed no fix, so the decline above proves nothing")
+	}
+}
+
+// TestConsistentTypeDefinitionsLeavesAnInterfaceMergingWithTheLibraryAlone pins cohere's one
+// difference from upstream, in both directions, under `type`.
+//
+// An interface merging with lib's is silent, and the row carries the type alias upstream's repair
+// writes (or, inside `declare global`, where upstream reports without one, the alias a reader
+// following the finding would write) with the duplicate identifier, TS2300, TypeScript gives it. A
+// module's own interface of a lib name and a global interface of a name no lib declares still report
+// and repair, and their aliases compile. Upstream reads syntax only, so it reports every row here.
+func TestConsistentTypeDefinitionsLeavesAnInterfaceMergingWithTheLibraryAlone(test *testing.T) {
+	test.Parallel()
+
+	cases := []libraryMergeCase{
+		{
+			reason:         "a script's global interface adds an overload to lib's ArrayConstructor",
+			script:         true,
+			sourceText:     "interface ArrayConstructor {\n    isArray(arg: unknown): arg is readonly unknown[];\n}\n",
+			repaired:       "type ArrayConstructor = {\n    isArray(arg: unknown): arg is readonly unknown[];\n}\n",
+			repairedErrors: []string{"TS2300"},
+		},
+		{
+			reason: "an interface inside declare global adds an overload to lib's JSON",
+			sourceText: "export {};\n\ndeclare global {\n    interface JSON {\n" +
+				"        stringify(value: unknown): string;\n    }\n}\n",
+			repaired: "export {};\n\ndeclare global {\n    type JSON = {\n" +
+				"        stringify(value: unknown): string;\n    }\n}\n",
+			repairedErrors: []string{"TS2300"},
+		},
+		{
+			reason:      "a module's own interface of a lib name merges with nothing",
+			sourceText:  "export interface ArrayConstructor {\n    isArray(arg: unknown): arg is readonly unknown[];\n}\n",
+			wantIds:     []string{"typeOverInterface"},
+			repaired:    "export type ArrayConstructor = {\n    isArray(arg: unknown): arg is readonly unknown[];\n}\n",
+			ruleRepairs: true,
+		},
+		{
+			reason:      "a script's global interface of a name no lib declares",
+			script:      true,
+			sourceText:  "interface Widget {\n    draw(scale: number): void;\n}\n",
+			wantIds:     []string{"typeOverInterface"},
+			repaired:    "type Widget = {\n    draw(scale: number): void;\n}\n",
+			ruleRepairs: true,
+		},
+	}
+	decoded, decodeConsistentTypeDefinitionsOptionsError := DecodeConsistentTypeDefinitionsOptions([]byte(`"type"`))
+	if decodeConsistentTypeDefinitionsOptionsError != nil {
+		test.Fatal(decodeConsistentTypeDefinitionsOptionsError)
+	}
+	for index, testCase := range cases {
+		test.Run("case"+strconv.Itoa(index), func(test *testing.T) {
+			test.Parallel()
+			expectLibraryMergeCase(test, rule.Bind(ConsistentTypeDefinitions, rule.Configured(decoded)), testCase)
+		})
 	}
 }
 
