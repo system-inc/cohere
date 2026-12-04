@@ -70,23 +70,25 @@ import (
 // "';' expected". The finding is reproduced and the repair is withheld, because a fix is applied
 // unattended and this one turns working code into a syntax error.
 //
-// # An interface merging with the TypeScript library is left alone, where upstream reports it
+// # An interface merging with a library's is left alone, where upstream reports it
 //
 // `interface StringConstructor { (value?: unknown): string; }` at a script's top level, or
 // `interface MapConstructor { new <K, V>(): Map<K, V>; }` inside `declare global`, adds a signature
 // to lib's own interface. A type alias cannot share a name with an interface, so the repair turns a
 // program that compiles into TS2300 against every lib file declaring the name, and lib cannot be
-// rewritten to match. Upstream reads syntax only and reports it. This rule neither reports nor
-// repairs an interface whose merged symbol has a declaration in a default library, which is a
-// question for the checker rather than for a list of names, and a module's own interface of a lib
-// name, which merges with nothing, still reports. Zero false positives is the reason cohere differs
-// from upstream here.
+// rewritten to match. An installed package's global interface, like one @types/node declares in its
+// `NodeJS` namespace, is no more ours to rewrite than lib's. Upstream reads syntax only and reports
+// it. This rule neither reports nor repairs an interface whose merged symbol has a declaration in a
+// default library or in a file the compiler found searching node_modules (rule.MergesWithLibrary),
+// which is a question for the checker rather than for a list of names, and a module's own interface
+// of a lib name, which merges with nothing, still reports. Zero false positives is the reason cohere
+// differs from upstream here.
 var PreferFunctionType = rule.Rule[rule.NoOptions]{
 	Name: "@typescript-eslint/prefer-function-type",
-	// The checker and the lib reads answer one question, whether an interface merges with lib's
-	// (rule.MergesWithDefaultLibrary).
+	// The checker and the library reads answer one question, whether an interface merges with a
+	// library's (rule.MergesWithLibrary).
 	NeedsTypeChecker: true,
-	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
@@ -100,7 +102,7 @@ var PreferFunctionType = rule.Rule[rule.NoOptions]{
 				}
 				// After the syntax has made it a candidate, so the checker is asked about a handful
 				// of interfaces rather than every one.
-				if rule.MergesWithDefaultLibrary(ruleContext, node) {
+				if rule.MergesWithLibrary(ruleContext, node) {
 					return
 				}
 				checkPreferFunctionTypeMember(ruleContext, declaration.Members.Nodes[0], node,

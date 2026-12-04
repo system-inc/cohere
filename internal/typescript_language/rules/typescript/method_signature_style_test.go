@@ -829,9 +829,10 @@ func TestMethodSignatureStyleSurvivesMalformedSignatures(test *testing.T) {
 // TestMethodSignatureStyleLeavesAnInterfaceMergingWithTheLibraryAlone pins cohere's one difference
 // from upstream, in both directions.
 //
-// A merging interface's members are silent, and the row carries the rewrite upstream's repair writes
-// (or, inside `declare global`, where upstream reports without one, the property a reader following
-// the finding would write) with the error TypeScript gives it. This checker files a function
+// A merging interface's members are silent, lib's or an installed package's, and the row carries the
+// rewrite upstream's repair writes (or, inside `declare global`, where upstream reports without one,
+// the property a reader following the finding would write) with the error TypeScript gives it. This
+// checker files a function
 // property beside lib's method as TS2300, a duplicate identifier; stock tsc, merging lib's declaration
 // in the other order, files the same rewrite as TS2717. Either way the program stops compiling. A
 // module's own interface of a lib name and a global interface of a name no lib declares still report
@@ -871,6 +872,18 @@ func TestMethodSignatureStyleLeavesAnInterfaceMergingWithTheLibraryAlone(test *t
 				script:         true,
 				sourceText:     "interface TypedPropertyDescriptor<T> {\n    get?: () => T;\n}\n",
 				repaired:       "interface TypedPropertyDescriptor<T> {\n    get?(): T;\n}\n",
+				repairedErrors: []string{"TS2300"},
+			},
+		},
+		{
+			configuration: "",
+			libraryMergeCase: libraryMergeCase{
+				reason:    "an interface inside declare global adds an overload to an installed package's NodeJS.Process",
+				installed: true,
+				sourceText: "export {};\n\ndeclare global {\n    namespace NodeJS {\n        interface Process {\n" +
+					"            cwd(directory: string): string;\n        }\n    }\n}\n",
+				repaired: "export {};\n\ndeclare global {\n    namespace NodeJS {\n        interface Process {\n" +
+					"            cwd: (directory: string) => string;\n        }\n    }\n}\n",
 				repairedErrors: []string{"TS2300"},
 			},
 		},
@@ -919,15 +932,40 @@ func TestMethodSignatureStyleLeavesAnInterfaceMergingWithTheLibraryAlone(test *t
 // libraryMergeFile is where a library-merge row's source is written.
 const libraryMergeFile = "/repository/source/Globals.ts"
 
+// libraryMergeInstalledFile is where an installed row's source is written, under the fixture's root.
+const libraryMergeInstalledFile = "source/Globals.ts"
+
+// libraryMergeInstalledFiles is the program an installed row runs in: its source, and an installed
+// package standing in for @types/node, whose global `NodeJS` namespace a program's `declare global`
+// merges into. The tsconfig names the package in `types`, as a project using Node's types does, so the
+// compiler finds it searching node_modules, and its `include` reaches only the source.
+func libraryMergeInstalledFiles(sourceText string) map[string]string {
+	return map[string]string{
+		libraryMergeInstalledFile: sourceText,
+		"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+			`"moduleDetection": "force", "types": ["node"] }, "include": ["source/**/*.ts"] }`,
+		"node_modules/@types/node/index.d.ts": "declare namespace NodeJS {\n" +
+			"    interface Process {\n        cwd(): string;\n    }\n" +
+			"    interface ProcessEnv {\n        TZ?: string;\n    }\n" +
+			"    interface Hook {\n        name: string;\n    }\n" +
+			"}\n\ndeclare var process: NodeJS.Process;\n",
+	}
+}
+
 // libraryMergeCase is one row pinning how a rule that rewrites an interface treats one that may merge
-// with a TypeScript library declaration (rule.MergesWithDefaultLibrary). method-signature-style,
-// prefer-function-type and consistent-type-definitions share it, since the question and its proof
-// are the same for each.
+// with a library's declaration, the TypeScript library's or an installed package's
+// (rule.MergesWithLibrary). method-signature-style, prefer-function-type, consistent-type-definitions
+// and consistent-indexed-object-style share it, since the question and its proof are the same for
+// each.
 type libraryMergeCase struct {
 	reason string
 
 	// script is whether TypeScript reads the file as a script, whose top-level interfaces are global.
-	script     bool
+	script bool
+
+	// installed is whether the source runs beside an installed package (libraryMergeInstalledFiles),
+	// as a module.
+	installed  bool
 	sourceText string
 	wantIds    []string
 
@@ -945,7 +983,7 @@ type libraryMergeCase struct {
 func expectLibraryMergeCase(test *testing.T, bound rule.Bound, testCase libraryMergeCase) {
 	test.Helper()
 
-	result := runLibraryMergeSource(test, bound, testCase.sourceText, testCase.script)
+	result := runLibraryMergeSource(test, bound, testCase, testCase.sourceText)
 	rule_testing.ExpectFindings(test, result, testCase.wantIds...)
 	if testCase.ruleRepairs {
 		rule_testing.ExpectFixedSource(test, result, testCase.repaired)
@@ -958,33 +996,45 @@ func expectLibraryMergeCase(test *testing.T, bound rule.Bound, testCase libraryM
 		}
 	}
 
-	if sourceErrors := libraryMergeTypeErrors(test, testCase.sourceText, testCase.script); len(sourceErrors) != 0 {
+	if sourceErrors := libraryMergeTypeErrors(test, testCase, testCase.sourceText); len(sourceErrors) != 0 {
 		test.Errorf("the source carries %v, want a program that compiles (%s)", sourceErrors, testCase.reason)
 	}
-	repairedErrors := libraryMergeTypeErrors(test, testCase.repaired, testCase.script)
+	repairedErrors := libraryMergeTypeErrors(test, testCase, testCase.repaired)
 	if !slices.Equal(repairedErrors, testCase.repairedErrors) {
 		test.Errorf("the rewrite carries %v, want %v (%s):\n%s",
 			repairedErrors, testCase.repairedErrors, testCase.reason, testCase.repaired)
 	}
 }
 
-// runLibraryMergeSource runs a bound rule over one source as a script or as a module.
+// runLibraryMergeSource runs a bound rule over one source, the row's or its rewrite, in the program
+// the row names: a script, a module, or a module beside an installed package.
 //
 // Verbatim, since a row's text is exactly what is checked, and bound, since a script fixture has no
 // other entry point taking options.
-func runLibraryMergeSource(test *testing.T, bound rule.Bound, sourceText string, script bool) rule_testing.Result {
+func runLibraryMergeSource(
+	test *testing.T,
+	bound rule.Bound,
+	testCase libraryMergeCase,
+	sourceText string,
+) rule_testing.Result {
 	test.Helper()
-	if script {
+	switch {
+	case testCase.installed && testCase.script:
+		test.Fatalf("an installed row runs as a module, so it cannot also be a script (%s)", testCase.reason)
+	case testCase.installed:
+		return rule_testing.RunTypedVerbatimFilesBound(test, bound, libraryMergeInstalledFiles(sourceText),
+			libraryMergeInstalledFile)
+	case testCase.script:
 		return rule_testing.RunTypedVerbatimScriptBound(test, bound, libraryMergeFile, sourceText)
 	}
 	return rule_testing.RunTypedVerbatimBound(test, bound, libraryMergeFile, sourceText)
 }
 
-// libraryMergeTypeErrors type-checks one source under the fixture's lib and answers each error's
-// code, `TS2717` and the like, in the checker's order.
+// libraryMergeTypeErrors type-checks one source in the row's program and answers each error's code,
+// `TS2717` and the like, in the checker's order.
 //
 // Read through the checker the harness hands a rule, so the program is the one the rule ran in.
-func libraryMergeTypeErrors(test *testing.T, sourceText string, script bool) []string {
+func libraryMergeTypeErrors(test *testing.T, testCase libraryMergeCase, sourceText string) []string {
 	test.Helper()
 	probe := rule.Rule[rule.NoOptions]{
 		Name:             "test/type-check",
@@ -1002,5 +1052,6 @@ func libraryMergeTypeErrors(test *testing.T, sourceText string, script bool) []s
 			}
 		},
 	}
-	return runLibraryMergeSource(test, rule.Bind(probe, rule.Given[rule.NoOptions]{}), sourceText, script).MessageIds()
+	probed := runLibraryMergeSource(test, rule.Bind(probe, rule.Given[rule.NoOptions]{}), testCase, sourceText)
+	return probed.MessageIds()
 }

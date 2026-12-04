@@ -92,6 +92,14 @@ func (view *programView) ResolveModule(file ast.HasFileName, specifier *ast.Stri
 	}
 }
 
+func (view *programView) IsSourceFileFromExternalLibrary(file *ast.SourceFile) bool {
+	// Any file, not only this one. A file the tsconfig names is a root and always answers false, and every
+	// other file is in the type fingerprint's global component with its answer folded in
+	// (Graph.TypeFingerprints), so the key a type-aware rule is cached on already covers the read.
+	view.require(ReadsModuleResolution, "IsSourceFileFromExternalLibrary")
+	return view.program.IsSourceFileFromExternalLibrary(file)
+}
+
 func (view *programView) GetSourceFileForResolvedModule(fileName string) *ast.SourceFile {
 	view.require(ReadsOtherFiles, "GetSourceFileForResolvedModule")
 	// Upstream's own takes the compiler's resolved module, which a rule never holds (it holds this

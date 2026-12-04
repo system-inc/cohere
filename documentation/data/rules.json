@@ -9393,7 +9393,7 @@
             "namespace": "nexus",
             "origin": "house",
             "category": "consistency",
-            "typeAware": false,
+            "typeAware": true,
             "messageIds": ["noConstEnumSuffix", "noInterfaceSuffix", "noTypeAliasSuffix"],
             "sets": [
                 {

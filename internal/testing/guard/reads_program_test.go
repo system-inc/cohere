@@ -267,18 +267,19 @@ var programReadsByConstant = map[string]programRead{
 // TestProgramReadsNameEveryProgramMethod holds the table to the interface's whole method set; a
 // method missing from it anyway is refused as unseen rather than counted as reading nothing.
 var programReadsByMethod = map[string]programRead{
-	programMethodName(rule.Program.Options):                        readsCompilerOptions,
-	programMethodName(rule.Program.GetCurrentDirectory):            readsCompilerOptions,
-	programMethodName(rule.Program.UseCaseSensitiveFileNames):      readsCompilerOptions,
-	programMethodName(rule.Program.IsSourceFileDefaultLibrary):     readsDefaultLibrary,
-	programMethodName(rule.Program.DefaultLibraryPath):             readsDefaultLibrary,
-	programMethodName(rule.Program.ResolveModule):                  readsModuleResolution,
-	programMethodName(rule.Program.GetSourceFileForResolvedModule): readsOtherFiles,
-	programMethodName(rule.Program.SourceFiles):                    readsOtherFiles,
-	programMethodName(rule.Program.GetSourceFile):                  readsOtherFiles,
-	programMethodName(rule.Program.FileSystem):                     readsOtherFiles,
-	programMethodName(rule.Program.DesignSystemFileSystem):         readsDesignSystem,
-	programMethodName(rule.Program.Identity):                       0,
+	programMethodName(rule.Program.Options):                         readsCompilerOptions,
+	programMethodName(rule.Program.GetCurrentDirectory):             readsCompilerOptions,
+	programMethodName(rule.Program.UseCaseSensitiveFileNames):       readsCompilerOptions,
+	programMethodName(rule.Program.IsSourceFileDefaultLibrary):      readsDefaultLibrary,
+	programMethodName(rule.Program.DefaultLibraryPath):              readsDefaultLibrary,
+	programMethodName(rule.Program.ResolveModule):                   readsModuleResolution,
+	programMethodName(rule.Program.IsSourceFileFromExternalLibrary): readsModuleResolution,
+	programMethodName(rule.Program.GetSourceFileForResolvedModule):  readsOtherFiles,
+	programMethodName(rule.Program.SourceFiles):                     readsOtherFiles,
+	programMethodName(rule.Program.GetSourceFile):                   readsOtherFiles,
+	programMethodName(rule.Program.FileSystem):                      readsOtherFiles,
+	programMethodName(rule.Program.DesignSystemFileSystem):          readsDesignSystem,
+	programMethodName(rule.Program.Identity):                        0,
 }
 
 // programMethodName is the name of the rule.Program method a method expression names, as the

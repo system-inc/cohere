@@ -321,11 +321,12 @@ func TestConsistentTypeDefinitionsDeclinesInsideDeclareGlobal(test *testing.T) {
 // TestConsistentTypeDefinitionsLeavesAnInterfaceMergingWithTheLibraryAlone pins cohere's one
 // difference from upstream, in both directions, under `type`.
 //
-// An interface merging with lib's is silent, and the row carries the type alias upstream's repair
-// writes (or, inside `declare global`, where upstream reports without one, the alias a reader
-// following the finding would write) with the duplicate identifier, TS2300, TypeScript gives it. A
-// module's own interface of a lib name and a global interface of a name no lib declares still report
-// and repair, and their aliases compile. Upstream reads syntax only, so it reports every row here.
+// An interface merging with lib's, or with an installed package's, is silent, and the row carries the
+// type alias upstream's repair writes (or, inside `declare global`, where upstream reports without
+// one, the alias a reader following the finding would write) with the duplicate identifier, TS2300,
+// TypeScript gives it. A module's own interface of a lib name and a global interface of a name no lib
+// declares still report and repair, and their aliases compile. Upstream reads syntax only, so it
+// reports every row here.
 func TestConsistentTypeDefinitionsLeavesAnInterfaceMergingWithTheLibraryAlone(test *testing.T) {
 	test.Parallel()
 
@@ -343,6 +344,15 @@ func TestConsistentTypeDefinitionsLeavesAnInterfaceMergingWithTheLibraryAlone(te
 				"        stringify(value: unknown): string;\n    }\n}\n",
 			repaired: "export {};\n\ndeclare global {\n    type JSON = {\n" +
 				"        stringify(value: unknown): string;\n    }\n}\n",
+			repairedErrors: []string{"TS2300"},
+		},
+		{
+			reason:    "an interface inside declare global adds a member to an installed package's NodeJS.Process",
+			installed: true,
+			sourceText: "export {};\n\ndeclare global {\n    namespace NodeJS {\n        interface Process {\n" +
+				"            title: string;\n        }\n    }\n}\n",
+			repaired: "export {};\n\ndeclare global {\n    namespace NodeJS {\n        type Process = {\n" +
+				"            title: string;\n        }\n    }\n}\n",
 			repairedErrors: []string{"TS2300"},
 		},
 		{

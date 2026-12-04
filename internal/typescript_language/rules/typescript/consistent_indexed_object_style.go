@@ -105,15 +105,17 @@ func DecodeConsistentIndexedObjectStyleOptions(raw []byte) (ConsistentIndexedObj
 // match: `namespace A { export type Foo = 1 }` beside `type Foo = { [k: string]: A.Foo }` is not
 // circular, because `A.Foo` resolves to a different symbol, and upstream reports it.
 //
-// # An interface merging with the TypeScript library is left alone, where upstream reports it
+// # An interface merging with a library's is left alone, where upstream reports it
 //
 // `interface ImportMeta { [key: string]: unknown; }` at a script's top level, or inside `declare
 // global`, adds an index signature to lib's own `ImportMeta`. A type alias cannot share a name with
 // an interface, so the repair turns a program that compiles into TS2300, and lib cannot be rewritten
-// to match. Upstream reads syntax only and reports it. This rule neither reports nor repairs an
-// interface whose merged symbol has a declaration in a default library
-// (rule.MergesWithDefaultLibrary), and a module's own interface of a lib name, which merges with
-// nothing, still reports. Zero false positives is the reason cohere differs from upstream here.
+// to match. An installed package's global interface, like one @types/node declares in its `NodeJS`
+// namespace, is no more ours to rewrite. Upstream reads syntax only and reports it. This rule
+// neither reports nor repairs an interface whose merged symbol has a declaration in a default
+// library or in a file the compiler found searching node_modules (rule.MergesWithLibrary), and a
+// module's own interface of a lib name, which merges with nothing, still reports. Zero false
+// positives is the reason cohere differs from upstream here.
 //
 // # Cost
 //
@@ -123,10 +125,10 @@ func DecodeConsistentIndexedObjectStyleOptions(raw []byte) (ConsistentIndexedObj
 var ConsistentIndexedObjectStyle = rule.Rule[ConsistentIndexedObjectStyleOptions]{
 	Name: "@typescript-eslint/consistent-indexed-object-style",
 
-	// The circularity test resolves an identifier to its declaration, and the lib-merge test asks
-	// whether an interface's merged symbol has a declaration in a lib file.
+	// The circularity test resolves an identifier to its declaration, and the library-merge test asks
+	// whether an interface's merged symbol has a declaration in a lib file or an installed package.
 	NeedsTypeChecker: true,
-	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 
 	Run: func(ruleContext rule.Context, options rule.Given[ConsistentIndexedObjectStyleOptions]) rule.Listeners {
 		settings, isSettings := options.Read()
@@ -394,8 +396,8 @@ var ConsistentIndexedObjectStyle = rule.Rule[ConsistentIndexedObjectStyleOptions
 				return
 			}
 
-			// An interface merging with lib's cannot become a type alias; see the rule's doc comment.
-			if node.Kind == ast.KindInterfaceDeclaration && rule.MergesWithDefaultLibrary(ruleContext, node) {
+			// An interface merging with a library's cannot become a type alias; see the rule's doc comment.
+			if node.Kind == ast.KindInterfaceDeclaration && rule.MergesWithLibrary(ruleContext, node) {
 				return
 			}
 

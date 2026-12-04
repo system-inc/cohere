@@ -68,8 +68,19 @@ func messageNoConstEnumSuffix(name string) rule.Message {
 //
 // No fix. The new name is a judgment about what the value represents, and the rule offers four
 // suffixes precisely because it cannot tell which one is right.
+//
+// An interface merging with a library's is left alone: one at a script's top level or inside
+// `declare global` that adds members to lib's `ArrayConstructor`, or to @types/node's
+// `NodeJS.Process` inside `declare global { namespace NodeJS { ... } }`. Its name is the library's,
+// which takes no suffix of ours, and renaming it ends the merge, so the members it adds go missing.
+// The checker decides whether it merges (rule.MergesWithLibrary), and only for an interface whose
+// name has no suffix, so a tree that follows the convention asks it nothing.
 var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 	Name: "nexus/consistency-require-type-suffix",
+	// The checker and the library reads answer one question, whether an interface merges with a
+	// library's.
+	NeedsTypeChecker: true,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
 			ast.KindTypeAliasDeclaration: func(node *ast.Node) {
@@ -82,7 +93,8 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 
 			ast.KindInterfaceDeclaration: func(node *ast.Node) {
 				name := node.AsInterfaceDeclaration().Name()
-				if name == nil || hasAnySuffix(name.Text(), interfaceSuffixes) {
+				if name == nil || hasAnySuffix(name.Text(), interfaceSuffixes) ||
+					rule.MergesWithLibrary(ruleContext, node) {
 					return
 				}
 				ruleContext.ReportNode(name, messageNoInterfaceSuffix(name.Text()))

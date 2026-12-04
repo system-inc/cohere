@@ -569,10 +569,11 @@ func TestPreferFunctionTypeKeepsATypeParameterListWrittenOnePerLine(test *testin
 // TestPreferFunctionTypeLeavesAnInterfaceMergingWithTheLibraryAlone pins cohere's one difference
 // from upstream, in both directions.
 //
-// A call-only or construct-only interface merging with lib's is silent, and the row carries the type
-// alias upstream's repair writes with the duplicate identifier, TS2300, TypeScript gives it. A
-// module's own interface of a lib name and a global interface of a name no lib declares still report
-// and repair, and their aliases compile. Upstream reads syntax only, so it reports every row here.
+// A call-only or construct-only interface merging with lib's, or with an installed package's, is
+// silent, and the row carries the type alias upstream's repair writes with the duplicate identifier,
+// TS2300, TypeScript gives it. A module's own interface of a lib name and a global interface of a
+// name no lib declares still report and repair, and their aliases compile. Upstream reads syntax
+// only, so it reports every row here.
 func TestPreferFunctionTypeLeavesAnInterfaceMergingWithTheLibraryAlone(test *testing.T) {
 	test.Parallel()
 
@@ -589,6 +590,15 @@ func TestPreferFunctionTypeLeavesAnInterfaceMergingWithTheLibraryAlone(test *tes
 			sourceText: "export {};\n\ndeclare global {\n    interface MapConstructor {\n" +
 				"        new <K, V>(): Map<K, V>;\n    }\n}\n",
 			repaired:       "export {};\n\ndeclare global {\n    type MapConstructor = new <K, V>() => Map<K, V>;\n}\n",
+			repairedErrors: []string{"TS2300"},
+		},
+		{
+			reason:    "an interface inside declare global adds a call signature to an installed package's NodeJS.Hook",
+			installed: true,
+			sourceText: "export {};\n\ndeclare global {\n    namespace NodeJS {\n        interface Hook {\n" +
+				"            (name: string): void;\n        }\n    }\n}\n",
+			repaired: "export {};\n\ndeclare global {\n    namespace NodeJS {\n" +
+				"        type Hook = (name: string) => void;\n    }\n}\n",
 			repairedErrors: []string{"TS2300"},
 		},
 		{

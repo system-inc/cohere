@@ -48,6 +48,10 @@ type Program interface {
 	// ReadsModuleResolution for the file the rule was handed, ReadsOtherFiles for any other.
 	ResolveModule(file ast.HasFileName, specifier *ast.StringLiteralLike) ResolvedModule
 
+	// ReadsModuleResolution: whether the compiler found file by searching node_modules, an installed
+	// package's rather than one the program names or reaches by path.
+	IsSourceFileFromExternalLibrary(file *ast.SourceFile) bool
+
 	// ReadsOtherFiles.
 	GetSourceFileForResolvedModule(fileName string) *ast.SourceFile
 	SourceFiles() []*ast.SourceFile
