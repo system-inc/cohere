@@ -62,10 +62,12 @@ type runGaps struct {
 	// MissingGenerated is each generated file the program asks for that does not exist yet, relative to the
 	// project root (#wxsqavy). It fails the run: what the missing file declares was never checked.
 	MissingGenerated []string `json:"missingGenerated,omitempty"`
-	// FixesHeld is a run whose lint fixes were held because an input the program was told to load is missing
-	// (#46ern7e, #4jxsbzr): a generated file, or an import, reference or types entry that resolves to nothing.
-	// None was proposed or written, and formatting ran alone.
-	FixesHeld bool `json:"fixesHeld,omitempty"`
+	// Held is a run that held its lint fixes, and lint when the type check stopped it, because an input the program
+	// was told to load is missing (#46ern7e, #4jxsbzr): a generated file, or an import, reference or types entry
+	// that resolves to nothing. It is one gap kind for every engine, which fails the run, and says how much it holds,
+	// so the findings the run did count are never read as the project's whole count (#zhgt22a). Nil when nothing is
+	// held.
+	Held *heldGap `json:"held,omitempty"`
 	// Unchecked is the files a child's run listed as not checked for a reason other than the ones its language
 	// says nobody expects checked (contractLanguage.ExpectedExclusionReasons). In a Swift run that today means no
 	// target of the package compiles them and they are no standalone script the run checks alone (#13nbb1s), less
@@ -177,3 +179,19 @@ const patternTimeoutsSentence = "the notes above name the patterns that ran out 
 // changedDuringRunSentence is the run's account when every phase ran and a file changed under it.
 const changedDuringRunSentence = "the notes above name the files that changed during the run, whose findings " +
 	"describe text they no longer hold"
+
+// heldGap is what a hold kept uncounted (runGaps.Held): Files are the files in scope none of whose fixes was
+// proposed, Lint says lint did not run while it held, so none of their lint findings is counted either, and By is
+// every input that holds them, with the file that asks for each. Formatting reads no names and is checked as ever.
+type heldGap struct {
+	Files int         `json:"files"`
+	Lint  bool        `json:"lint"`
+	By    []heldInput `json:"by"`
+}
+
+// heldInput is one input that holds a run's fixes: the name or path it asks for, and the file that asks, relative to
+// the project's root, a tsconfig for a types entry.
+type heldInput struct {
+	Input    string `json:"input"`
+	Importer string `json:"importer"`
+}
