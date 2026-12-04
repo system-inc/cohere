@@ -743,3 +743,53 @@ func TestTheProofRefusesAWrongDeclarationOutsideTheWorkspace(test *testing.T) {
 		test.Errorf("%d mismatches, want the planted one", mismatches)
 	}
 }
+
+// compilerModule holds the compiler submodule as cohere's tree does: a module at typescript_submodule.Path, under the
+// root but left out of every load's patterns, whose package plainpkg's reader also reads. The load reads it from
+// export data, which a trimmed build names by import path, so its declarations are never under the root.
+var compilerModule = map[string]string{
+	"go.work":                            "go 1.27\n\nuse (\n\t.\n\t./libraries/typescript_go/tsc\n)\n",
+	"go.mod":                             "module fixture\n\ngo 1.27\n",
+	"libraries/typescript_go/tsc/go.mod": "module github.com/microsoft/TypeScript/tsc\n\ngo 1.27\n",
+	"libraries/typescript_go/tsc/core/version.go": `// Package core holds the compiler's version.
+package core
+
+// Version is the compiler's version.
+var Version = "7.0"
+`,
+	"plainpkg/plain.go": `// Package plainpkg adds one.
+package plainpkg
+
+// AddOne adds one.
+func AddOne(value int) int { return value + 1 }
+`,
+	"user/user.go": `// Package user reads both.
+package user
+
+import (
+	"fixture/plainpkg"
+
+	"github.com/microsoft/TypeScript/tsc/core"
+)
+
+// Use reads them.
+func Use() string { return core.Version + string(rune(plainpkg.AddOne(0))) }
+`,
+}
+
+// A move proves beside the compiler submodule: a declaration in upstream's tree, under the root but read from export
+// data, is keyed by its package, kind and name, as one outside the root is, never by the file a load names it by.
+func TestFolderNamesProveBesideTheCompilerSubmodule(test *testing.T) {
+	test.Parallel()
+	root := writeTree(test, compilerModule)
+	moves := []folderMove{{OldFolder: "plainpkg", NewFolder: "plain_package", NewPackage: "plain_package"}}
+	recorder := &recordingMover{}
+	var output bytes.Buffer
+	if exitCode := run(root, moves, false, recorder.move, &output); exitCode != 0 {
+		test.Fatalf("exit %d:\n%s", exitCode, output.String())
+	}
+	if exists(root, "plainpkg") ||
+		!strings.Contains(readFile(test, root, "user/user.go"), `"fixture/plain_package"`) {
+		test.Errorf("the package did not move or its reader did not follow:\n%s", output.String())
+	}
+}
