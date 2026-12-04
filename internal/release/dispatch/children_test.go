@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
 // testChildVariable makes this test binary one of the children a test here starts, in the role it names, so the
@@ -19,16 +21,26 @@ const testChildVariable = "COHERE_DISPATCH_TEST_CHILD"
 const compilerLifetime = 45 * time.Second
 
 // TestMain runs the tests, or, run by the name git, the replayed git (recorded_git_test.go), or, started with
-// testChildVariable set, the child that role names.
+// testChildVariable set, the child that role names. The tests run with none of the machine's Go configuration, which
+// every go command the launcher's builds start inherits: a Go cache of the process's own with no cache program, no
+// `GOFLAGS` and no go env file (own_go_cache).
 func TestMain(suite *testing.M) {
 	if playsRecordedGit() {
 		os.Exit(playGit(os.Args[1:]))
 	}
 	role := os.Getenv(testChildVariable)
-	if role == "" {
-		os.Exit(suite.Run())
+	if role != "" {
+		os.Exit(runTestChild(role, os.Args[1:]))
 	}
-	os.Exit(runTestChild(role, os.Args[1:]))
+	removeGoCache, goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		// Ignored: standard error is the last place left to say it, and the exit code says it again.
+		fmt.Fprintln(os.Stderr, goCacheError)
+		os.Exit(2)
+	}
+	code := suite.Run()
+	removeGoCache()
+	os.Exit(code)
 }
 
 // playGit is the replayed git's whole life, printing its answer and returning the code git would exit with.

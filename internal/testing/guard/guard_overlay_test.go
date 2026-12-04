@@ -14,8 +14,8 @@ import (
 	"testing"
 )
 
-// guardOverlay is the overlay the guards here read the rule packages through: the one `GOFLAGS` names, as
-// file path to contents, or nil when `GOFLAGS` names none.
+// guardOverlay is the overlay the guards here read the rule packages through: the one the run's `GOFLAGS` names
+// (runGoFlags, read before TestMain sealed the process), as file path to contents, or nil when it names none.
 //
 // The guards load the rule packages with internal/testing/go_types, which runs `go list` and then parses every
 // file itself, from disk. `go test -overlay x.json` reaches neither: the flag builds the test binary and
@@ -30,10 +30,10 @@ import (
 // an -overlay on its command line into `GOFLAGS` (command/steward/overlay.go), so the guard reads it here.
 func guardOverlay(test *testing.T) map[string][]byte {
 	test.Helper()
-	return guardOverlayFrom(test, os.Getenv("GOFLAGS"))
+	return guardOverlayFrom(test, runGoFlags)
 }
 
-// guardOverlayFrom is guardOverlay reading goFlags in place of the environment's `GOFLAGS`, so the tests
+// guardOverlayFrom is guardOverlay reading goFlags in place of the run's `GOFLAGS`, so the tests
 // that prove a named overlay is what the guards read can name one without test.Setenv, and run in parallel
 // (#nxgt2ca).
 func guardOverlayFrom(test *testing.T, goFlags string) map[string][]byte {

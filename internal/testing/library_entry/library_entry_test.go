@@ -16,6 +16,7 @@ import (
 
 	"github.com/system-inc/cohere"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 )
 
@@ -47,7 +48,16 @@ func TestMain(main *testing.M) {
 		_, _ = fmt.Fprintln(os.Stderr, sealError)
 		os.Exit(1)
 	}
+	// And every go it starts, the builds of the programs the tests run, reads none of the machine's Go configuration:
+	// a cache of the process's own with no cache program, no `GOFLAGS` and no go env file.
+	removeGoCache, goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		// Ignored: the process exits failed whether or not the reason reaches standard error.
+		_, _ = fmt.Fprintln(os.Stderr, goCacheError)
+		os.Exit(1)
+	}
 	code := main.Run()
+	removeGoCache()
 	for _, built := range builtPrograms {
 		if built.directory == "" {
 			continue
@@ -74,7 +84,10 @@ func (built *builtProgram) build(test *testing.T, packagePath string, name strin
 			return
 		}
 		built.path = filepath.Join(built.directory, name)
-		build := exec.Command("go", append([]string{"build"}, append(flags, "-o", built.path, packagePath)...)...)
+		// Unstamped, as this test binary is, since go test stamps none: a build stamped from a modified tree says so
+		// in its report, which the run in this process never would.
+		build := exec.Command("go", append([]string{"build", "-buildvcs=false"},
+			append(flags, "-o", built.path, packagePath)...)...)
 		built.output, built.buildError = build.CombinedOutput()
 	})
 	if built.buildError != nil {

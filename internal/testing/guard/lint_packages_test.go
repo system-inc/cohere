@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/go_types"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
 // lintTree is a tree of rule packages the guards load and scan: pattern names its packages from the module root, and
@@ -45,15 +46,31 @@ var lintTypes = go_types.Product{
 	Patterns:  []string{rulesTree.pattern},
 }
 
-// TestMain removes the lint types product once the tests have run, since a plain `go test` has a temporary
-// directory that outlives the process.
+// runGoFlags is the `GOFLAGS` this run was handed, which TestMain reads before it seals the process, so the overlay
+// steward names there still reaches the guards (guardOverlay).
+var runGoFlags string
+
+// TestMain keeps the machine's Go configuration from every go command the tests start, the lint types product's build
+// and every load's go list among them: a Go cache of the process's own with no cache program, no `GOFLAGS` and no go
+// env file (own_go_cache). The run's `GOFLAGS` is read first, since the overlay the guards check is named there. And
+// it removes the lint types product once the tests have run, since a plain `go test` has a temporary directory that
+// outlives the process.
 func TestMain(suite *testing.M) {
+	runGoFlags = os.Getenv("GOFLAGS")
+	removeGoCache, goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere
+		// else to go.
+		_, _ = fmt.Fprintln(os.Stderr, goCacheError)
+		os.Exit(2)
+	}
 	code := suite.Run()
 	if removeProductsError := go_types.RemoveProducts(); removeProductsError != nil {
 		// Ignored: the exit code below says the run failed whether or not this line reaches standard error.
 		fmt.Fprintln(os.Stderr, removeProductsError)
 		code = max(code, 1)
 	}
+	removeGoCache()
 	os.Exit(code)
 }
 

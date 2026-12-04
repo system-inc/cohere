@@ -4,19 +4,27 @@ import (
 	"os"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/system_cache_testing"
 )
 
 // TestMain gives cohere every test here starts, through the dispatcher, a system cache of this test binary's
-// own, which it inherits, so no run reads, trims or writes the person's (#syscache). It removes the binaries the tests
-// shared (buildBinary) once they are done.
+// own, which it inherits, so no run reads, trims or writes the person's (#syscache). Every go command the tests start,
+// the shared binaries' builds among them, reads none of the machine's Go configuration either: a Go cache of the
+// process's own with no cache program, no `GOFLAGS` and no go env file (own_go_cache). It removes the binaries the
+// tests shared (buildBinary) once they are done.
 func TestMain(suite *testing.M) {
 	removeSystemCache, isolateError := system_cache_testing.Isolate()
 	if isolateError != nil {
 		panic(isolateError)
 	}
+	removeGoCache, goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		panic(goCacheError)
+	}
 	code := suite.Run()
 	removeSystemCache()
+	removeGoCache()
 	removeSharedBinaries()
 	os.Exit(code)
 }
