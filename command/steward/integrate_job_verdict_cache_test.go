@@ -36,6 +36,8 @@ func TestTheRunnersVerdictCacheProgramJoinsTheSharedRoad(test *testing.T) {
 		{name: "a stranger's program", program: "loom-job-runner gocacheprog shared layer", shared: folder,
 			declared: true},
 	} {
+		// Not parallel: each row sets the job's Go cache variables, which the roads read from the process's
+		// environment.
 		test.Run(row.name, func(test *testing.T) {
 			test.Setenv("GOCACHE", folder)
 			test.Setenv("GOCACHEPROG", row.program)

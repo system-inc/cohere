@@ -1425,8 +1425,8 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 			if strings.Contains(string(output), boxEnvironmentMarker+"GATE_LOG "+log) {
 				test.Errorf("the run says a variable's value that isn't a path:\n%s", output)
 			}
-			// Every program an integrate job's runner hands stays in force over its folder: the declared road's, and the
-			// verdict-cache program, on the shared road when it owns that folder and the declared road when not.
+			// Every program an integrate job's runner hands stays in force over its folder: the declared road's, and
+			// the verdict-cache program, on the shared road when it owns that folder and the declared road when not.
 			if program != "" && row.integrateJob {
 				if strings.Contains(asked[2], "-count") || !strings.Contains(asked[2], "| cache "+layer+" empty yes "+
 					"| cache program "+program+" |") {
