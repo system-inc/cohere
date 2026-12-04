@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -23,12 +24,21 @@ import (
 //     file is proven only when they agree in size, both times and inode, the bytes read are the size the first said,
 //     and the hash is blob's id. A stat taken once, after the read, could match bytes that changed before it (the Go
 //     Square's condition on #qwm3wc2).
+//   - Its change time must be at least keptRecentChange before the clock, now, read just before the first of the two
+//     stats: a write in the read's own tick of a coarse clock leaves both stats alike. A file the stamp above just
+//     stamped is unproven by this too, so the checkout writes it and the stamp step stamps it again.
 //   - Its owner's executable bit must be the one blob's mode says, as git's core.filemode reads it.
 //
 // The stat returned is the one after the read: the stamp moves a file's change time, which git compares too
 // (core.trustctime). between, nil in a run, is called after the read and before that stat, so a test can change the
 // file there. The file is read through buffer, a worker's own.
-func verifyKeptFile(path string, blob keptBlob, buffer []byte, between func(path string)) (keptStat, bool) {
+func verifyKeptFile(
+	path string,
+	blob keptBlob,
+	buffer []byte,
+	between func(path string),
+	now func() time.Time,
+) (keptStat, bool) {
 	var seen unix.Stat_t
 	if statError := unix.Lstat(path, &seen); statError != nil || seen.Mode&unix.S_IFMT != unix.S_IFREG {
 		return keptStat{}, false
@@ -60,6 +70,7 @@ func verifyKeptFile(path string, blob keptBlob, buffer []byte, between func(path
 			return keptStat{}, false
 		}
 	}
+	looked := now()
 	before, beforeError := keptFileStat(file)
 	if beforeError != nil {
 		return keptStat{}, false
@@ -76,6 +87,9 @@ func verifyKeptFile(path string, blob keptBlob, buffer []byte, between func(path
 		after.modifiedSeconds != before.modifiedSeconds || after.modifiedNanoseconds != before.modifiedNanoseconds ||
 		after.changedSeconds != before.changedSeconds || after.changedNanoseconds != before.changedNanoseconds ||
 		after.inode != before.inode || [sha1.Size]byte(hash.Sum(nil)) != blob.object {
+		return keptStat{}, false
+	}
+	if !time.Unix(after.changedSeconds, after.changedNanoseconds).Before(looked.Add(-keptRecentChange)) {
 		return keptStat{}, false
 	}
 	if executable := after.mode&0o100 != 0; executable != (blob.mode == 0o100755) {

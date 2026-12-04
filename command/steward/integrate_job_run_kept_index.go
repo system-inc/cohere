@@ -33,6 +33,14 @@ const keptIndexVersion = 2
 // git reads the path to its NUL.
 const keptIndexFlagsNameLength = 0xFFF
 
+// keptRecentChange is how long before its bytes are read a file's change time must be for the file to be proven
+// (verifyKeptFile). Two stats taken around a read tell a write between them only when the clock that stamps change
+// times moves between them, and Linux stamps them from a coarse kernel clock, a few milliseconds a tick, while some
+// file systems keep whole seconds: a same-size write in the read's own tick, its modification time put back, leaves
+// both stats alike (#7dc333b, J-wac74g8 on Pupa). A change that recent is never trusted, so the checkout writes the
+// file.
+const keptRecentChange = time.Second
+
 // keptBlob is one entry of a checkout's commit as `git ls-tree -r` lists it: its path from the checkout's root, its
 // mode as the index holds it (100644, 100755, 120000 or 160000), and its id, in hex and as bytes.
 type keptBlob struct {
@@ -72,8 +80,9 @@ type keptIndexEntry struct {
 
 // writeCheckoutIndex writes checkout's index for its commit, every file proven or not (proveKeptEntries), each run of
 // git through git: the commit's entries listed, and the index's path read, both in its place. Its objects must be named
-// by sha1, the only format the index is written in here, which cohere's and TypeScript's repositories are.
-func writeCheckoutIndex(git gitReader, checkout keptCheckout) error {
+// by sha1, the only format the index is written in here, which cohere's and TypeScript's repositories are. now is the
+// clock the proof and the write read, time.Now in a run.
+func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Time) error {
 	format, formatError := git(checkout.place, "rev-parse", "--show-object-format")
 	if formatError != nil {
 		return fmt.Errorf("%w: %s", formatError, format)
@@ -89,7 +98,7 @@ func writeCheckoutIndex(git gitReader, checkout keptCheckout) error {
 	if entriesError != nil {
 		return entriesError
 	}
-	proveKeptEntries(checkout.place, entries, nil)
+	proveKeptEntries(checkout.place, entries, nil, now)
 	index, pathError := git(checkout.place, "rev-parse", "--git-path", "index")
 	if pathError != nil {
 		return fmt.Errorf("%w: %s", pathError, index)
@@ -97,7 +106,7 @@ func writeCheckoutIndex(git gitReader, checkout keptCheckout) error {
 	if !filepath.IsAbs(index) {
 		index = filepath.Join(checkout.place, index)
 	}
-	return writeKeptIndex(index, entries, time.Now)
+	return writeKeptIndex(index, entries, now)
 }
 
 // keptIndexEntries is the entries of listing, `git ls-tree -r -z --full-tree` output: a blob, a link or a gitlink each,
@@ -154,8 +163,8 @@ func keptIndexEntries(listing string) ([]keptIndexEntry, error) {
 // proveKeptEntries proves each of entries, a file or a link at its path beneath place, across runtime.NumCPU() workers
 // (verifyKeptFile, verifyKeptLink), and marks proven each one whose bytes are its blob's, with the stat to record. A
 // gitlink is never proven: its entry holds no stat, as `read-tree` writes one. between is verifyKeptFile's, nil in a
-// run.
-func proveKeptEntries(place string, entries []keptIndexEntry, between func(path string)) {
+// run, and now its clock.
+func proveKeptEntries(place string, entries []keptIndexEntry, between func(path string), now func() time.Time) {
 	var next atomic.Int64
 	var proving sync.WaitGroup
 	for range runtime.NumCPU() {
@@ -173,7 +182,7 @@ func proveKeptEntries(place string, entries []keptIndexEntry, between func(path 
 				case 0o120000:
 					entry.stat, entry.proven = verifyKeptLink(path, entry.blob)
 				default:
-					entry.stat, entry.proven = verifyKeptFile(path, entry.blob, buffer, between)
+					entry.stat, entry.proven = verifyKeptFile(path, entry.blob, buffer, between, now)
 				}
 			}
 		})

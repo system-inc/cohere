@@ -58,7 +58,8 @@ func (fixture *keptTreeFixture) keptTree() string {
 // keptJob runs an integrate job on merge keeping its tree, with during, when it isn't nil, run while the job's tests
 // run, handed the tree they test, failing the test unless the job integrates; and then wipes the job's scratch as
 // Shackler's runner wipes every name of the job's home but its caches at each job's end (#w3hhsw3), so only the tree
-// the job kept outlives it.
+// the job kept outlives it. It returns once keptRecentChange has passed since the job ended, so the next job's lay
+// can prove what this one stamped, as a real job's can, the jobs minutes apart.
 func (fixture *keptTreeFixture) keptJob(merge string, during func(tree string)) integrateJobRan {
 	fixture.test.Helper()
 	ran := integrateJobRan{}
@@ -73,6 +74,7 @@ func (fixture *keptTreeFixture) keptJob(merge string, during func(tree string)) 
 	if removeError := os.RemoveAll(filepath.Join(fixture.home, "scratch")); removeError != nil {
 		fixture.test.Fatal(removeError)
 	}
+	time.Sleep(keptRecentChange + 100*time.Millisecond)
 	return ran
 }
 

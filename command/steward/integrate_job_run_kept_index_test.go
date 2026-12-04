@@ -81,7 +81,8 @@ func keptIndexBlob(test *testing.T, repository string, git func(string, ...strin
 func TestGitReadsTheKeptIndexBack(test *testing.T) {
 	test.Parallel()
 	repository, git, reader := keptIndexRepository(test)
-	if indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"}); indexError != nil {
+	if indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"},
+		keptIndexLater); indexError != nil {
 		test.Fatal(indexError)
 	}
 	listing := git(repository, "ls-tree", "-r", "--full-tree", "HEAD")
@@ -149,26 +150,66 @@ func TestAPlantedDifferingFileIsWrittenByTheSettle(test *testing.T) {
 	checkTreeIsCommit(test, keptIndexEnvironment(), repository, repository, "HEAD")
 }
 
+// keptIndexLater is a clock an hour ahead, for a test whose fixture files were written moments ago and must still be
+// proven: keptRecentChange refuses any file changed within a second of the clock, and no test can move a change time
+// back.
+func keptIndexLater() time.Time {
+	return time.Now().Add(time.Hour)
+}
+
+// keptRewrite rewrites the file at path with bytes of its own size that aren't its own, and puts its modification time
+// back, so only its change time can say it moved.
+func keptRewrite(test *testing.T, path string) {
+	test.Helper()
+	stamped := statusOf(test, path)
+	writeFixtureFile(test, path, "sane\n")
+	if changeError := unix.UtimesNano(path, []unix.Timespec{stamped.modified, stamped.modified}); changeError != nil {
+		test.Fatal(changeError)
+	}
+}
+
 // A file rewritten while it is verified, after its bytes are read and before the stat after the read, the same size
 // and its time put back, is unproven, since the stats before and after the read disagree; left alone, it is proven.
+// The clock is an hour on, so keptRecentChange never decides, and the rewrite waits 20 ms first, longer than any tick
+// of the clock Linux stamps change times from, so the two stats can tell it.
 func TestAFileChangedAsItIsHashedIsUnproven(test *testing.T) {
 	test.Parallel()
 	repository, git, _ := keptIndexRepository(test)
 	blob := keptIndexBlob(test, repository, git, "same.txt")
 	path := filepath.Join(repository, "same.txt")
 	buffer := make([]byte, 64*1024)
-	if _, proven := verifyKeptFile(path, blob, buffer, nil); !proven {
+	if _, proven := verifyKeptFile(path, blob, buffer, nil, keptIndexLater); !proven {
 		test.Fatal("same.txt, left alone, is unproven")
 	}
 	rewrite := func(path string) {
-		stamped := statusOf(test, path)
-		writeFixtureFile(test, path, "sane\n")
-		if changeError := unix.UtimesNano(path, []unix.Timespec{stamped.modified,
-			stamped.modified}); changeError != nil {
-			test.Fatal(changeError)
-		}
+		time.Sleep(20 * time.Millisecond)
+		keptRewrite(test, path)
 	}
-	if stat, proven := verifyKeptFile(path, blob, buffer, rewrite); proven {
+	if stat, proven := verifyKeptFile(path, blob, buffer, rewrite, keptIndexLater); proven {
+		test.Errorf("same.txt, rewritten as it was hashed, is proven with %+v", stat)
+	}
+}
+
+// A file whose change time is within keptRecentChange of the clock is unproven, whatever its two stats say: on Linux a
+// rewrite in the read's own tick, its time put back, leaves them alike (#7dc333b). Here same.txt is stamped and proven
+// under a clock an hour on, then verified twice under the real clock: left alone, its stamp a moment ago is too recent;
+// rewritten as it is hashed, with no wait, so the stats may well agree, it is unproven all the same.
+func TestARecentlyChangedKeptFileIsUnproven(test *testing.T) {
+	test.Parallel()
+	repository, git, _ := keptIndexRepository(test)
+	blob := keptIndexBlob(test, repository, git, "same.txt")
+	path := filepath.Join(repository, "same.txt")
+	buffer := make([]byte, 64*1024)
+	if _, proven := verifyKeptFile(path, blob, buffer, nil, keptIndexLater); !proven {
+		test.Fatal("same.txt, left alone under a clock an hour on, is unproven")
+	}
+	if stat, proven := verifyKeptFile(path, blob, buffer, nil, time.Now); proven {
+		test.Errorf("same.txt, stamped a moment ago, is proven with %+v", stat)
+	}
+	rewrite := func(path string) {
+		keptRewrite(test, path)
+	}
+	if stat, proven := verifyKeptFile(path, blob, buffer, rewrite, time.Now); proven {
 		test.Errorf("same.txt, rewritten as it was hashed, is proven with %+v", stat)
 	}
 }
@@ -185,7 +226,7 @@ func TestAKeptFilesStatIsTheOneAfterItsStamp(test *testing.T) {
 		test.Fatal(timeError)
 	}
 	before := statusOf(test, path)
-	stat, proven := verifyKeptFile(path, blob, make([]byte, 64*1024), nil)
+	stat, proven := verifyKeptFile(path, blob, make([]byte, 64*1024), nil, keptIndexLater)
 	after := statusOf(test, path)
 	if changedSeconds, changedNanoseconds := after.changed.Unix(); !proven || after.changed == before.changed ||
 		stat.changedSeconds != changedSeconds || stat.changedNanoseconds != changedNanoseconds ||
@@ -237,7 +278,8 @@ func readKeptIndex(test *testing.T, contents []byte) []keptIndexRead {
 func TestTheKeptIndexsFlagsHoldOnlyThePathsLength(test *testing.T) {
 	test.Parallel()
 	repository, _, reader := keptIndexRepository(test)
-	if indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"}); indexError != nil {
+	if indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"},
+		keptIndexLater); indexError != nil {
 		test.Fatal(indexError)
 	}
 	contents, readError := os.ReadFile(filepath.Join(repository, ".git", "index"))
@@ -266,7 +308,7 @@ func TestARacyKeptEntryIsWrittenWithNoStat(test *testing.T) {
 	if entriesError != nil {
 		test.Fatal(entriesError)
 	}
-	proveKeptEntries(repository, entries, nil)
+	proveKeptEntries(repository, entries, nil, keptIndexLater)
 	latest := ""
 	written := time.Time{}
 	for _, entry := range entries {
