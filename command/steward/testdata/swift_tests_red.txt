@@ -1,0 +1,73 @@
+✘ Test aScriptsVerdictIsKeptAndMissesAfterAnEdit() recorded an issue at LintVerdictCacheTests.swift:466:9: Expectation failed: !edited.typesBuild.contains(TypesPhase.reusedWords)
+↳ /* The package's check walks every file under its root, the script among them, so the edit checks the target's file again too. */
+↳ the control: no input changed since the last successful check, so its compiler records were read without checking; 1 script checked alone with -emit-sib, each in a module of its own, as `swift <file>` runs it (1 for macOS)
+↳ !edited.typesBuild.contains(TypesPhase.reusedWords) → true
+↳   edited.typesBuild.contains(TypesPhase.reusedWords) → false
+↳     edited.typesBuild → "no input changed since the last successful check, so its compiler records were read without checking; 1 script checked alone with -emit-sib, each in a module of its own, as `swift <file>` runs it (1 for macOS)"
+↳     TypesPhase.reusedWords → "no input changed since the last successful check"
+✘ Test aScriptsVerdictIsKeptAndMissesAfterAnEdit() recorded an issue at LintVerdictCacheTests.swift:467:9: Expectation failed: edited.filesReplayed == 0
+↳ a file the compiler checked again after the script's edit was counted replayed
+↳ edited.filesReplayed == 0 → false
+↳   edited.filesReplayed → 1
+↳     some → 1
+↳     some → 0
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-3AB5B42C-0917-4B70-908D-5D8CB0091E49/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+note: not a git repository, so every file a target compiles was treated as ours, and the Swift files no target compiles were found by the package's own ignore files
+✔ Test aNoFixRunResolvesACommittedProjectsPackagesIntoTheScratch() passed after 5.126 seconds.
+◇ Test aCommittedResolutionHoldsANoFixBuild() started.
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-F42BE2A2-CE49-4E98-AE56-75F1A70AD5AD/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+note: not a git repository, so every file a target compiles was treated as ours, and the Swift files no target compiles were found by the package's own ignore files
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-F42BE2A2-CE49-4E98-AE56-75F1A70AD5AD/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+note: not a git repository, so every file a target compiles was treated as ours, and the Swift files no target compiles were found by the package's own ignore files
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-F42BE2A2-CE49-4E98-AE56-75F1A70AD5AD/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+note: not a git repository, so every file a target compiles was treated as ours, and the Swift files no target compiles were found by the package's own ignore files
+✔ Test aCommittedResolutionHoldsANoFixBuild() passed after 11.385 seconds.
+◇ Test aCommittedProjectIsReadWhereItStands() started.
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-C182559A-CBC8-4070-9836-7255EA1EB2C7/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+✔ Test aLocalPackageSessionIsSkippedOnlyWhenNoEditCouldChangeIt() passed after 20.633 seconds.
+◇ Test thePluginsCompiledAreReadFromThePluginCache() started.
+✔ Test thePluginsCompiledAreReadFromThePluginCache() passed after 0.001 seconds.
+◇ Test everyDiagnosticKindMatchesTheBuild() started.
+✔ Test aCommittedProjectIsReadWhereItStands() passed after 3.564 seconds.
+◇ Test theConfigNoteNamesTheXcodeProjectsDefinition() started.
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-F997A91D-6487-4B3E-98BF-A8CF3E142DC6/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-F997A91D-6487-4B3E-98BF-A8CF3E142DC6/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+✔ Test theConfigNoteNamesTheXcodeProjectsDefinition() passed after 3.699 seconds.
+◇ Test twoProjectsAtOneRootAreRefusedByName() started.
+✔ Test twoProjectsAtOneRootAreRefusedByName() passed after 0.005 seconds.
+◇ Test coveredPackagesAtAnXcodeRootNamesTheRootAlone() started.
+✔ Test coveredPackagesAtAnXcodeRootNamesTheRootAlone() passed after 0.040 seconds.
+◇ Test anXcodeTargetWithItsToolchainSettingsOffIsFlaggedAtItsLineInTheSpec() started.
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-FC15501C-C748-4843-A14A-62387B4A775B/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+✔ Test anXcodeTargetWithItsToolchainSettingsOffIsFlaggedAtItsLineInTheSpec() passed after 3.552 seconds.
+◇ Test anXcodeTargetWithItsToolchainSettingsOnIsClean(spelling:) started.
+◇ Test case passing 1 argument spelling → "build settings" to anXcodeTargetWithItsToolchainSettingsOnIsClean(spelling:) started.
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-E15FC1AF-2019-4FB3-808B-612A1AA58C13/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+◇ Test case passing 1 argument spelling → "flags" to anXcodeTargetWithItsToolchainSettingsOnIsClean(spelling:) started.
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-35CDA03F-B312-4BA8-9633-752EC1319C36/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+✔ Test anXcodeTargetWithItsToolchainSettingsOnIsClean(spelling:) with 2 test cases passed after 7.128 seconds.
+◇ Test aToolchainSettingOnInDebugOnlyIsFlagged() started.
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-C056E222-1364-49BC-8E23-66C8D825CAE7/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+✔ Test aToolchainSettingOnInDebugOnlyIsFlagged() passed after 3.549 seconds.
+◇ Test aPlainRunLeavesTheSpecAsItIsAndEachFindingCarriesASuggestion() started.
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-3F46A1C6-2DD7-4DE0-BE76-D6D1ED51685E/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+✔ Test everyDiagnosticKindMatchesTheBuild() passed after 21.037 seconds.
+✔ Suite CheckProofTests passed after 224.797 seconds.
+✔ Test aPlainRunLeavesTheSpecAsItIsAndEachFindingCarriesASuggestion() passed after 3.530 seconds.
+◇ Test theSuggestedEditsTurnTheSettingsOn() started.
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-F9F07C15-940B-48C4-98C1-0E083ADFB5E3/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-F9F07C15-940B-48C4-98C1-0E083ADFB5E3/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-F9F07C15-940B-48C4-98C1-0E083ADFB5E3/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-F9F07C15-940B-48C4-98C1-0E083ADFB5E3/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+✔ Test theSuggestedEditsTurnTheSettingsOn() passed after 12.656 seconds.
+◇ Test noSuggestionIsOfferedWhereAConfigurationWouldOverrideIt() started.
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-30869496-6AA1-4AF5-B686-EBE540C8E07C/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+✔ Test noSuggestionIsOfferedWhereAConfigurationWouldOverrideIt() passed after 3.399 seconds.
+◇ Test aCommittedProjectsFindingsPointAtItsTargetAndAreNeverFixed() started.
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-2B1CF997-7742-4551-A2C4-3516F8E7D87F/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+note: git's index was not read, since there is no index at /var/folders/k1/hrwkbhvx5vzgq2frydykqc2c000ll7/T/cohere-swift-xcode-2B1CF997-7742-4551-A2C4-3516F8E7D87F/.git/index, so a tracked file an ignore pattern matches was taken as ignored by git
+✔ Test aCommittedProjectsFindingsPointAtItsTargetAndAreNeverFixed() passed after 6.737 seconds.
+✔ Suite XcodeProjectPipelineTests passed after 248.567 seconds.
+✘ Test run with 1289 tests in 112 suites failed after 248.568 seconds with 2 issues.
+Note: Some test targets reported failures:
+  - CohereSwiftTests (Swift Testing)

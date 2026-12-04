@@ -709,6 +709,9 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 			for _, failing := range slices.Concat(partFailures, checks.failing) {
 				failedPackages[failing.importPath] = true
 			}
+			for _, unnamed := range checks.unnamedPackages {
+				failedPackages[unnamed] = true
+			}
 			report.Packages.Failed = len(failedPackages)
 		}
 		// Each test once across both runs and the checks' go tests, failed when any run of it failed.
@@ -781,6 +784,13 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	if schema >= 7 && code != 0 {
 		report.FailedStep = job.failedStepOf()
 		report.Failures, report.FailuresMore = job.reportFailures(append(partFailures, checks.failing...))
+		// A package that failed where no part names it, the Swift tests, is counted rather than named: Loom's reader
+		// refuses the whole report for a part it has no word for.
+		if len(checks.unnamedPackages) > 0 {
+			report.FailuresMore += len(checks.unnamedPackages)
+			job.say("failures count %s without naming it: Loom's reader has no part for the Swift tests",
+				strings.Join(checks.unnamedPackages, ", "))
+		}
 	}
 	if schema >= 2 {
 		for _, step := range reportSteps {
