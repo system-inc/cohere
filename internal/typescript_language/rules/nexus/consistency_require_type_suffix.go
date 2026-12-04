@@ -75,17 +75,23 @@ func messageNoConstEnumSuffix(name string) rule.Message {
 // which takes no suffix of ours, and renaming it ends the merge, so the members it adds go missing.
 // The checker decides whether it merges (rule.MergesWithLibrary), and only for an interface whose
 // name has no suffix, so a tree that follows the convention asks it nothing.
+//
+// So is a type or interface exported from `declare module 'shop/http' { ... }` when the program does not
+// implement that module: a runtime, a host or a package does, and programs import the name from it, so
+// the name is the module's API (rule.IsExportOfModuleImplementedElsewhere). A helper the module does not
+// export, and an export of a module whose file is the program's own, are still judged.
 var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 	Name: "nexus/consistency-require-type-suffix",
-	// The checker and the library reads answer one question, whether an interface merges with a
-	// library's.
+	// The checker and the library reads answer one question, whether a name is someone else's: an
+	// interface merging with a library's, or an export of a module the program does not implement.
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
 			ast.KindTypeAliasDeclaration: func(node *ast.Node) {
 				name := node.AsTypeAliasDeclaration().Name()
-				if name == nil || hasAnySuffix(name.Text(), typeAliasSuffixes) {
+				if name == nil || hasAnySuffix(name.Text(), typeAliasSuffixes) ||
+					rule.IsExportOfModuleImplementedElsewhere(ruleContext, node) {
 					return
 				}
 				ruleContext.ReportNode(name, messageNoTypeAliasSuffix(name.Text()))
@@ -94,7 +100,8 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 			ast.KindInterfaceDeclaration: func(node *ast.Node) {
 				name := node.AsInterfaceDeclaration().Name()
 				if name == nil || hasAnySuffix(name.Text(), interfaceSuffixes) ||
-					rule.MergesWithLibrary(ruleContext, node) {
+					rule.MergesWithLibrary(ruleContext, node) ||
+					rule.IsExportOfModuleImplementedElsewhere(ruleContext, node) {
 					return
 				}
 				ruleContext.ReportNode(name, messageNoInterfaceSuffix(name.Text()))
