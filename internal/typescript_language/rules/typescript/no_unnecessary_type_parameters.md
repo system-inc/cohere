@@ -70,28 +70,38 @@ object = object>` is the same shape with a constrained parameter. An ordinary pr
 ambient `declare class` (which carries no `declare` modifier of its own), and a brand naming some other
 type still report, as fixtures in `TestNoUnnecessaryTypeParametersPhantomBrands`.
 
-### A member merging with a library's under its own name
+### A member restating a library's
 
-A type parameter of a member that a library also declares under that name is silent here and reported
-by ESLint. Inside `declare global`, under a lib that declares `isSubsetOf` (ES2025's), this is an
-overload of lib's own method, which writes the same `<U>`:
+A type parameter of a member that restates one of a library's own overloads is silent here and
+reported by ESLint. At a script's top level this copies lib's own call signature exactly:
+
+```ts
+interface BooleanConstructor {
+    <T>(value?: T): boolean;
+}
+```
+
+Its `T` is lib's, which is not ours to rewrite. Whether a member restates the library is the
+checker's answer, never text: the member's merged symbol has a declaration in one of the program's
+default library files, or in a file the compiler found by searching node_modules, like @types/node's
+`NodeJS.Process`, whose signature is identical to this one, type parameters mapped by position
+(`rule.InsideMemberRestatingLibrary`). A global function is judged the same way, and a property under
+a library's name, whose type TypeScript requires to match the library's exactly, is left alone.
+
+An overload the program adds under lib's name still reports, since it says something lib does not:
 
 ```ts
 declare global {
-    interface Set<T> {
-        isSubsetOf<U>(other: ReadonlySetLike<U>): boolean;
+    interface JSON {
+        parse<T>(text: string): T;
     }
 }
 ```
 
-Its shape is the library's, which is not ours to rewrite. Whether a member merges is the checker's
-answer, never a list of names: the member's merged symbol has a declaration in one of the program's
-default library files, or in a file the compiler found by searching node_modules, like @types/node's
-`NodeJS.Process` (`rule.InsideMemberMergingWithLibrary`). A global function a library also declares is
-judged the same way. The question is per member: a member the program adds to the same interface under
-a name no library declares is ours and still reports, as does a module's own `interface Set<T>`, which
-merges with nothing. The rule adds `ReadsCompilerOptions | ReadsDefaultLibrary | ReadsModuleResolution`
-for this check. Fixtures: `TestNoUnnecessaryTypeParametersLeavesAMemberMergingWithALibraryAlone`.
+is the unchecked cast this rule exists for. So do a member under a name no library declares and a
+module's own `interface BooleanConstructor`, which merges with nothing. The rule adds
+`ReadsCompilerOptions | ReadsDefaultLibrary | ReadsModuleResolution` for this check. Fixtures:
+`TestNoUnnecessaryTypeParametersLeavesAMemberRestatingALibraryAlone`.
 
 ## Why this recommendation
 

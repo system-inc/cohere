@@ -39,8 +39,10 @@ var noTypePredicateText = policy.MessageOf("adamic/no-type-predicate", "typePred
  * library sets that shape and the overload has to keep it, or a call narrows by lib's `arg is any[]`
  * alone. A predicate in the signature of a member whose merged symbol has a declaration in a default
  * library or an installed package, or of a global function one also declares, is not reported
- * (rule.InsideMemberMergingWithLibrary). A member the program adds under a name no library declares is
- * ours and still reports, as does a module's own interface of a lib name.
+ * (rule.InsideMemberMergingWithLibrary). That holds for an overload the program adds under lib's name as
+ * much as for one restating lib's, since removing the predicate defeats either. A member the program
+ * adds under a name no library declares is ours and still reports, as does a module's own interface of a
+ * lib name.
  *
  * # No fix
  *
