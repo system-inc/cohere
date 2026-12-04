@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+)
 
 // The runner's verdict-cache program over the shared folder joins the shared road (#dbtrzt6, Verdicts' D1): its exact
 // form, its `--owned` folder `GOCACHE` and runnerSharedCacheVariable all one path. Every other program, Linux's form,
@@ -39,7 +43,8 @@ func TestTheRunnersVerdictCacheProgramJoinsTheSharedRoad(test *testing.T) {
 		// Not parallel: each row sets the job's Go cache variables, which the roads read from the process's
 		// environment.
 		test.Run(row.name, func(test *testing.T) {
-			test.Setenv("GOCACHE", folder)
+			// The folder named, then the row's program over it; no go command runs here.
+			own_go_cache.Set(test, folder)
 			test.Setenv("GOCACHEPROG", row.program)
 			test.Setenv(runnerSharedCacheVariable, row.shared)
 			if verdict := runnerVerdictCache(); verdict != row.verdict {
