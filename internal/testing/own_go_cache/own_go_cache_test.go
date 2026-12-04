@@ -55,28 +55,60 @@ func TestTheEnvironmentHoldsOneCacheOfItsOwn(test *testing.T) {
 	}
 }
 
-// Once Isolate has run, a go command started with this process's environment, which every child inherits, reads the
-// new directory as its cache and names no cache program, though the process was handed one: here a program that
-// doesn't exist, which go would fail to start. Red with the program left as the process was handed it.
+// Once Seal has run, a go command started with this process's environment, which every child inherits, reads the new
+// directory as its cache, names no cache program and reads no `GOFLAGS`, though the process was handed all three, the
+// flags both in the environment and in a go env file: here a program that doesn't exist, which go would fail to start,
+// and flags go would refuse. The directory isn't made until
+// go needs it, a build makes it, and the remove takes it away. Red with the program or the flags left as the process
+// was handed them, or with the go env file read.
 //
-// Not parallel: Isolate sets the process's own `GOCACHE` and `GOCACHEPROG`, which test.Setenv puts back after.
-func TestAnIsolatedProcessHandsItsChildrenACacheOfItsOwn(test *testing.T) {
+// Not parallel: Seal sets the process's own environment, which test.Setenv puts back after.
+func TestASealedProcessHandsItsChildrenNoneOfTheMachinesGoConfiguration(test *testing.T) {
 	test.Setenv("GOCACHE", test.TempDir())
 	test.Setenv("GOCACHEPROG", filepath.Join(test.TempDir(), "no cache program here"))
-	remove, isolateError := Isolate()
-	if isolateError != nil {
-		test.Fatal(isolateError)
+	test.Setenv("GOFLAGS", "-no-such-flag")
+	environmentFile := filepath.Join(test.TempDir(), "env")
+	if writeError := os.WriteFile(environmentFile, []byte("GOFLAGS=-also-no-such-flag\n"), 0o644); writeError != nil {
+		test.Fatal(writeError)
 	}
-	isolated := os.Getenv("GOCACHE")
-	output, environmentError := exec.Command("go", "env", "GOCACHE", "GOCACHEPROG").CombinedOutput()
+	test.Setenv("GOENV", environmentFile)
+	remove, sealError := Seal()
+	if sealError != nil {
+		test.Fatal(sealError)
+	}
+	sealed := os.Getenv("GOCACHE")
+	if _, statError := os.Stat(sealed); !os.IsNotExist(statError) {
+		test.Errorf("Seal made its cache %s before any go needed it: %v", sealed, statError)
+	}
+	output, environmentError := exec.Command("go", "env", "GOCACHE", "GOCACHEPROG", "GOFLAGS").CombinedOutput()
 	if environmentError != nil {
-		test.Fatalf("go env with the isolated environment: %v\n%s", environmentError, output)
+		test.Fatalf("go env with the sealed environment: %v\n%s", environmentError, output)
 	}
-	if want := isolated + "\n\n"; string(output) != want {
-		test.Errorf("go env read the cache and program %q, want %q, the isolated cache and none", output, want)
+	if want := sealed + "\n\n\n"; string(output) != want {
+		test.Errorf("go env read the cache, program and flags %q, want %q, the sealed cache and nothing else", output,
+			want)
+	}
+	module := test.TempDir()
+	for name, contents := range map[string]string{
+		"go.mod":  "module example.com/sealed\n\ngo 1.27\n",
+		"main.go": "package main\n\nfunc main() {}\n",
+	} {
+		if writeError := os.WriteFile(filepath.Join(module, name), []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	build := exec.Command("go", "build", "-o", filepath.Join(test.TempDir(), "sealed"), ".")
+	build.Dir = build_inputs.OutsideModule(test, module)
+	build.Env = append(os.Environ(), "GOWORK=off")
+	if buildOutput, buildError := build.CombinedOutput(); buildError != nil {
+		test.Fatalf("go build with the sealed environment: %v\n%s", buildError, buildOutput)
+	}
+	if entries, readError := os.ReadDir(sealed); readError != nil || len(entries) == 0 {
+		test.Errorf("the build left the sealed cache %s empty or unmade (%v), so it wrote somewhere else", sealed,
+			readError)
 	}
 	remove()
-	if _, statError := os.Stat(isolated); !os.IsNotExist(statError) {
-		test.Errorf("the isolated cache %s outlived its remove: %v", isolated, statError)
+	if _, statError := os.Stat(sealed); !os.IsNotExist(statError) {
+		test.Errorf("the sealed cache %s outlived its remove: %v", sealed, statError)
 	}
 }
