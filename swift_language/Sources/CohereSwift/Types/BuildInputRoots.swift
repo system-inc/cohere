@@ -15,13 +15,19 @@ import Foundation
 
  It fails closed. A package whose build may read a file its description cannot bound keeps the whole walk of its
  folder, and `wholeWalks` says which and why, which the run prints in one line:
- - a target applying a plugin, which runs code that can read any file;
+ - a target applying a build tool or prebuild plugin, which runs code that can read any file;
  - a target whose compile flags may read a file (`firstFlagThatMayRead(_:)`);
  - a path dependency outside the package, which nothing here describes, since `PackageModel` loads only those inside.
- A remote dependency's plugin, as mlx-swift's `CudaBuild`, is bounded by its pins: it is applied to its own package's
- targets, whose checkout lives in cohere-swift's scratch, which no walk of the package ever covered, and
- `Package.resolved` names its revision. An Xcode root keeps the whole walk of its folder, as before: its project can
- read any file, and its description is not SwiftPM's.
+ The plugins that count are those a target of the root, of a local package or of a path dependency applies, wherever
+ the plugin itself comes from: run for one of those targets, it is handed that package's folder. A remote dependency's
+ plugin, applied to its own package's targets as mlx-swift's `CudaBuild` is to `Cmlx`, is bounded by its pins, as that
+ package's sources already are: its checkout lives in cohere-swift's hidden scratch, which no walk of the package ever
+ covered, and `Package.resolved` names its revision. So leaving it out narrows nothing a walk ever guarded. The gap it
+ leaves is the one there always was: a remote plugin that reads the root's files by absolute path was never covered by
+ any walk, and still is not.
+
+ An Xcode root keeps the whole walk of its folder, as before: its project can read any file, and its description is
+ not SwiftPM's.
  */
 struct BuildInputRoots: Equatable {
     /* The folders walked whole and the files named alone, absolute, none inside another. */
