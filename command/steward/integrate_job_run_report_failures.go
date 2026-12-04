@@ -139,6 +139,9 @@ type checkRead struct {
 	first            *reportFailure
 	firstLines       []string
 	firstLinesHoused int
+	// unnamedPackages are packages that failed in a check no part of failures can name, the Swift tests', counted in
+	// packages and failuresMore.
+	unnamedPackages []string
 }
 
 // reportCheckNames are the checks that run a go test, by their names in verify, in the order the checks step runs
@@ -158,6 +161,15 @@ func (job *integrateJobRun) readChecks() checkRead {
 		read.failedTests = append(read.failedTests, one.failedTests...)
 		if read.first == nil {
 			read.first, read.firstLines, read.firstLinesHoused = one.first, one.firstLines, one.firstLinesHoused
+		}
+	}
+	// The Swift tests run last among the checks, and print Swift Testing's and XCTest's lines, not go test's.
+	if output, ran := job.checkOutputs["swiftTests"]; ran {
+		swift := readSwiftCheckFailures(output, job.tree)
+		read.failedTests = append(read.failedTests, swift.failedTests...)
+		read.unnamedPackages = append(read.unnamedPackages, swift.unnamedPackages...)
+		if read.first == nil {
+			read.first, read.firstLines, read.firstLinesHoused = swift.first, swift.firstLines, swift.firstLinesHoused
 		}
 	}
 	return read

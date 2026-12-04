@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -99,4 +100,99 @@ func swiftTestsIssues(output string) []string {
 		issues = append(issues, fmt.Sprintf("and %d lines more", left))
 	}
 	return issues
+}
+
+// Swift Testing's issue, `✘ Test <name> recorded an issue at <file>:<line>:<column>: <what>`, its name a function's
+// own or a display name in quotes, and its plain failure, `✘ Test <name> failed`; XCTest's failure,
+// `<file>:<line>: error: -[<Suite> <test>] : <what>`, its place left out when XCTest has none.
+var (
+	swiftTestingIssue  = regexp.MustCompile(`^✘ Test ("[^"]*"|\S+) recorded an issue at (\S+?):(\d+):(?:\d+:)? (.*)$`)
+	swiftTestingFailed = regexp.MustCompile(`^✘ Test ("[^"]*"|\S+) failed`)
+	xcTestFailure      = regexp.MustCompile(`^(?:(\S+?):(\d+): )?error: -\[(\S+) (\S+)\] :\s?(.*)$`)
+)
+
+// swiftReportTestName is a Swift test's name as the report names a test: its quotes taken off a display name, and its
+// spaces `_`, as Go's own subtest names spell them.
+func swiftReportTestName(name string) string {
+	return strings.ReplaceAll(strings.Trim(name, `"`), " ", "_")
+}
+
+// readSwiftCheckFailures reads output, what the Swift tests check printed (its refusal, the issues swift test recorded
+// and its last lines, swiftTests), for the report (#20xf3gz): each failing test once, in the order its first line
+// names it, by swiftTestsPackage and its name, as the report's counts key a test; swiftTestsPackage as a package that
+// failed, which no part of failures names, since Loom's reader has no word for the Swift tests; and the first issue as
+// the first failure, its file, line and message, with its lines, the issue's own and those that carry it on, each one
+// holding a house path left out and counted. J-jnqnqh5's two issues in aScriptsVerdictIsKeptAndMissesAfterAnEdit()
+// were said as "0 tests failed", since the report read only the checks' go tests. A Swift check that printed no issue
+// gives nothing, and the red is said by its step's own lines (stepFailure).
+//
+// Every path is said relative to tree, the job's tree: XCTest names a failure's file by its absolute path, Swift
+// Testing by its base name, and a comment is public, so a path under tree loses tree's part, and a first failure's file
+// outside it, or holding a house path, is left out of its file and counted with the lines left out (the Go Square's
+// review of #720).
+func readSwiftCheckFailures(output []byte, tree string) checkRead {
+	read := checkRead{}
+	seen := map[string]bool{}
+	carrying := false
+	for _, said := range strings.Split(string(output), "\n") {
+		line := said
+		if tree != "" {
+			line = strings.ReplaceAll(said, filepath.Clean(tree)+string(filepath.Separator), "")
+		}
+		name, file, number, message := "", "", "", ""
+		if found := swiftTestingIssue.FindStringSubmatch(line); found != nil {
+			name, file, number, message = found[1], found[2], found[3], found[4]
+		} else if found := xcTestFailure.FindStringSubmatch(line); found != nil {
+			name, file, number, message = found[3]+"."+found[4], found[1], found[2], found[5]
+		} else if found := swiftTestingFailed.FindStringSubmatch(line); found != nil {
+			name = found[1]
+		}
+		if name == "" {
+			// The lines after an issue that carry it on belong to the first failure while it is the one being read.
+			if carrying && (strings.HasPrefix(line, "↳") || strings.HasPrefix(line, " ")) {
+				read.firstLines, read.firstLinesHoused = appendFailureLine(read.firstLines, read.firstLinesHoused, line)
+				read.first.Message += "\n" + strings.TrimSpace(line)
+				continue
+			}
+			carrying = false
+			continue
+		}
+		carrying = false
+		test := swiftReportTestName(name)
+		if !seen[test] {
+			seen[test] = true
+			read.failedTests = append(read.failedTests, swiftTestsPackage+" "+test)
+		}
+		if read.first != nil || message == "" {
+			continue
+		}
+		read.first = &reportFailure{Package: swiftTestsPackage, Test: test, File: file, Message: message}
+		// Ignored: the pattern holds digits alone, and a line number past an int names no line.
+		if lineNumber, _ := strconv.Atoi(number); lineNumber >= 1 {
+			read.first.Line = lineNumber
+		}
+		if filepath.IsAbs(file) || holdsHousePath(file) {
+			// Its line names the same path, so it goes with it.
+			read.first.File, read.firstLinesHoused = "", 1
+		} else {
+			read.firstLines, read.firstLinesHoused = appendFailureLine(nil, 0, line)
+		}
+		carrying = true
+	}
+	if len(read.failedTests) > 0 {
+		read.unnamedPackages = []string{swiftTestsPackage}
+	}
+	return read
+}
+
+// appendFailureLine adds line to a failure's lines, trimmed of its end, unless it holds a house path, which is counted
+// in housed instead, or the lines already hold reportFailureLinesMost.
+func appendFailureLine(lines []string, housed int, line string) ([]string, int) {
+	if holdsHousePath(line) {
+		return lines, housed + 1
+	}
+	if len(lines) == reportFailureLinesMost {
+		return lines, housed
+	}
+	return append(lines, strings.TrimRight(line, " \t")), housed
 }
