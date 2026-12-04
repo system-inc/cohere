@@ -39,6 +39,27 @@ merges with nothing, and a global interface of a name no library declares still 
 declares `NeedsTypeChecker` and `ReadsCompilerOptions | ReadsDefaultLibrary | ReadsModuleResolution`
 for this check alone.
 
+The same holds inside such a member. Merged into String, this adds an overload to lib's `replace`:
+
+```ts
+interface String {
+    replace(
+        searchValue: {
+            [Symbol.replace](string: string, replacer: (substring: string, ...args: any[]) => unknown): string;
+        },
+        replacer: (substring: string, ...args: any[]) => unknown,
+    ): string;
+}
+```
+
+The method signature in the type literal decides which arguments that overload accepts. TypeScript
+checks a method's parameters bivariantly and a function property's strictly, so a call that compiles
+against the method fails against ESLint's property rewrite (TS2769), and the other direction lets
+through a call that failed. The form is meaning there, not style, so a method signature or function
+property in a type literal anywhere inside a member that merges by name with a library's is left
+alone (`rule.InsideMemberMergingWithLibrary`). One inside a member the program adds under a name the
+library does not declare, or inside a module's own interface, still reports.
+
 Fixtures: `TestMethodSignatureStyleLeavesAnInterfaceMergingWithTheLibraryAlone` in
 `method_signature_style_test.go`, which type-checks each row's source and the rewrite it would take.
 
