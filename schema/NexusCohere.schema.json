@@ -1693,6 +1693,49 @@
                     "description": "For each cohere-go/<rule> whose options loosen it past the house's value, why, in a sentence. The language refuses a loosening option with no departure, and a departure for a rule whose options loosen nothing.",
                     "type": "object"
                 },
+                "placedPackages": {
+                    "description": "Packages whose files compile only in another module, as a package placed there through an overlay: cohere-go loads them in that module under their tags and checks the files of ours among them at their own paths, with this file's settings. A file a pattern names that is not ours, under testdata or a dot directory, is placed for the package to compile and never judged.",
+                    "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                            "as": {
+                                "description": "The package's directory below the module, which must not be on the disk.",
+                                "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+                                "type": "string"
+                            },
+                            "files": {
+                                "description": "The package's files, each a slash path from this file's directory, where a segment may hold path.Match's wildcards.",
+                                "items": {
+                                    "minLength": 1,
+                                    "type": "string"
+                                },
+                                "minItems": 1,
+                                "type": "array"
+                            },
+                            "module": {
+                                "description": "The directory of the module the package compiles in, from this file's directory.",
+                                "minLength": 1,
+                                "type": "string"
+                            },
+                            "reason": {
+                                "description": "Why the files compile only in the other module, in a sentence.",
+                                "pattern": "[^\\t-\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]",
+                                "type": "string"
+                            },
+                            "tags": {
+                                "description": "The build tags the package loads under.",
+                                "items": {
+                                    "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+                                    "type": "string"
+                                },
+                                "type": "array"
+                            }
+                        },
+                        "required": ["files", "module", "as", "reason"],
+                        "type": "object"
+                    },
+                    "type": "array"
+                },
                 "reasons": {
                     "additionalProperties": {
                         "pattern": "[^\\t-\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]",

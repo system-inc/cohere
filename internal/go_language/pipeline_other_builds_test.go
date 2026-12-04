@@ -132,9 +132,9 @@ func runOverRequest(
 	if optionsError := configureRules(ruleSettings, registered); optionsError != nil {
 		test.Fatal(optionsError)
 	}
-	// The settings' targets are builds the census checks, handed to the description as cohere-go hands them, so
-	// a tree whose settings name a target is checked under it here too (runOverlapping).
-	request.targets = ruleSettings.Targets
+	// What the description reads of the settings, its targets and placed packages, handed to it as cohere-go hands
+	// them, so a tree whose settings name either is checked under them here too (runOverlapping).
+	request.takeSettings(ruleSettings)
 	// The system cache of the run's own, unless the request names one, given before the description opens it, so its
 	// early start keeps each build context where the run's own builds read it (isolatedSource).
 	request.standardLibrary = isolatedSource(test, request.standardLibrary)

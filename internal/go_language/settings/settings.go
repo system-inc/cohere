@@ -99,6 +99,11 @@ type Settings struct {
 	// project's files name (#ntamp9e), in the order written, and empty when it gives none.
 	Targets []string
 
+	// PlacedPackages are the go block's placed packages (#hkd0np1), in the order written, and empty when it gives none:
+	// files of the project that compile only as a package of another module, which cohere-go loads there under an
+	// overlay and checks at their own paths.
+	PlacedPackages []PlacedPackage
+
 	// Note is empty when a go block was read. Otherwise it is the sentence the lint record carries as
 	// `configNote`, naming the defaults in force and where a config would go.
 	Note string
@@ -234,15 +239,15 @@ func parse(contents []byte, path string, knownRules []string, modulePaths []stri
 	}
 	var unknownKeys []string
 	for key := range block {
-		if key != "rules" && key != "departures" && key != "reasons" && key != "targets" {
+		if key != "rules" && key != "departures" && key != "reasons" && key != "targets" && key != "placedPackages" {
 			unknownKeys = append(unknownKeys, fmt.Sprintf("%q", key))
 		}
 	}
 	if len(unknownKeys) > 0 {
 		sort.Strings(unknownKeys)
 		return Settings{}, fmt.Errorf("reading %s: the go block declares %s, which cohere-go does not read, so "+
-			"the key would configure nothing. The go block takes \"rules\", \"departures\", \"reasons\" and "+
-			"\"targets\"", path,
+			"the key would configure nothing. The go block takes \"rules\", \"departures\", \"reasons\", "+
+			"\"targets\" and \"placedPackages\"", path,
 			strings.Join(unknownKeys, ", "))
 	}
 	rawRules, hasRules := block["rules"]
@@ -298,6 +303,13 @@ func parse(contents []byte, path string, knownRules []string, modulePaths []stri
 			return Settings{}, fmt.Errorf("reading %s: %w", path, targetsError)
 		}
 		settings.Targets = targets
+	}
+	if rawPlaced, hasPlaced := block["placedPackages"]; hasPlaced {
+		placed, placedError := parsePlacedPackages(rawPlaced)
+		if placedError != nil {
+			return Settings{}, fmt.Errorf("reading %s: %w", path, placedError)
+		}
+		settings.PlacedPackages = placed
 	}
 	if unreasonedError := refuseUnreasonedOffs(settings, names, modulePaths); unreasonedError != nil {
 		return Settings{}, fmt.Errorf("reading %s: %w", path, unreasonedError)

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"maps"
 	"runtime"
 	"slices"
 	"strings"
@@ -117,6 +118,29 @@ func (pipeline *pipeline) runLint(loaded *load.Loaded, loadError error, earlier 
 	if verdict == nil {
 		outcome = pass.outcome()
 	}
+	// Each placed package's build checks its files where they compile, and its findings join the phase's (#hkd0np1).
+	var placed placedOutcome
+	if len(pipeline.described.placed) > 0 {
+		ran := make([]string, 0, len(pass.enabled))
+		for _, enabledRule := range pass.enabled {
+			ran = append(ran, enabledRule.Name)
+		}
+		placed = pipeline.lintPlaced(ran)
+		outcome.kept = append(slices.Clone(outcome.kept), placed.suppressed.kept...)
+		outcome.directiveFindings = append(slices.Clone(outcome.directiveFindings),
+			placed.suppressed.directiveFindings...)
+		withheld := maps.Clone(outcome.withheldByRule)
+		if withheld == nil {
+			withheld = map[string]int{}
+		}
+		for name, count := range placed.suppressed.withheldByRule {
+			withheld[name] += count
+		}
+		outcome.withheldByRule = withheld
+		for _, compiler := range placed.compiler {
+			pipeline.write(compiler)
+		}
+	}
 
 	findings := make([]contract.FindingRecord, 0, len(outcome.kept)+len(outcome.directiveFindings))
 	for _, kept := range outcome.kept {
@@ -168,8 +192,10 @@ func (pipeline *pipeline) runLint(loaded *load.Loaded, loadError error, earlier 
 		record.TypeErrors = len(verdict.merged.typeErrors)
 	}
 	record.WithheldBySuppression = outcome.withheldByRule
-	record.WithheldAsGenerated = result.WithheldAsGenerated
-	record.WithheldAsCopied = result.WithheldAsCopied
+	record.WithheldAsGenerated = withPlacedCounts(result.WithheldAsGenerated, placed.withheldAsGenerated)
+	record.WithheldAsCopied = withPlacedCounts(result.WithheldAsCopied, placed.withheldAsCopied)
+	// The placed builds' compiler findings were written above, so the record counts every finding record of the phase.
+	record.TypeErrors += len(placed.compiler)
 	record.Cache = contract.LintCache{
 		On:              result.Cache.On,
 		Hit:             result.Cache.Hit,
@@ -241,6 +267,10 @@ func (pipeline *pipeline) runLint(loaded *load.Loaded, loadError error, earlier 
 		record.BuildsWidthSlack = pipeline.buildsWidthSlack
 		record.BuildsWidthFromHostLive = pipeline.buildsWidthFromHostLive
 		pipeline.recordBuildsPeakProblems(&record)
+	}
+	// A rule that did not finish on a placed package leaves it unchecked, as one on the host's does.
+	for _, crash := range placed.crashes {
+		record.Crashes = append(record.Crashes, contract.Crash{File: crash.File, Error: crash.Error})
 	}
 	if len(record.Crashes) > 0 {
 		pipeline.incomplete = true
@@ -690,4 +720,19 @@ func (pipeline *pipeline) lintCoverage(
 		record.Crashes = append(record.Crashes, contract.Crash{File: crash.File, Error: crash.Error})
 	}
 	return record
+}
+
+// withPlacedCounts is counts with the placed builds' added by rule, counts itself when the placed builds withheld none.
+func withPlacedCounts(counts map[string]int, placed map[string]int) map[string]int {
+	if len(placed) == 0 {
+		return counts
+	}
+	summed := maps.Clone(counts)
+	if summed == nil {
+		summed = map[string]int{}
+	}
+	for name, count := range placed {
+		summed[name] += count
+	}
+	return summed
 }

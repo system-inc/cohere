@@ -191,7 +191,7 @@ func runOverlapping(
 	if optionsError := configureRules(ruleSettings, registered); optionsError != nil {
 		return refuse(standardError, optionsError)
 	}
-	request.targets = ruleSettings.Targets
+	request.takeSettings(ruleSettings)
 	described, describeError := describeProject(request)
 	if describeError != nil {
 		return refuse(standardError, describeError)

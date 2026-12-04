@@ -138,7 +138,8 @@ func pathWithin(path string, directory string) bool {
 // the child's word. And a run whose fix phase rewrote a file is declined, as a TypeScript run that rewrote one
 // is: its verdict describes the tree it read, and the record would sign the tree it wrote. So is a run whose go list
 // ran beside a go.work.sum with no side copy (#34r3v1y): go may have rewritten that file after the run read it, and a
-// replay would print the gap again over a run in which no go command ran.
+// replay would print the gap again over a run in which no go command ran. And so is a run that checked a placed
+// package (#hkd0np1), whose load in its module read what no inputs record names.
 func contractRunUnrecordable(run *contractRun, exitCode int) string {
 	switch {
 	case exitCode != 0 && exitCode != 1:
@@ -153,6 +154,10 @@ func contractRunUnrecordable(run *contractRun, exitCode int) string {
 	case len(run.summary.UnguardedWorkspaceSums) > 0:
 		return fmt.Sprintf("go list may have rewritten %s of the tree, so the next run checks again",
 			counted(len(run.summary.UnguardedWorkspaceSums), "go.work.sum", "go.work.sum files"))
+	case len(run.summary.PlacedPackages) > 0:
+		return fmt.Sprintf("it checked %s placed in another module (%s), whose reads there no record names, "+
+			"so the next run checks again", counted(len(run.summary.PlacedPackages), "package", "packages"),
+			strings.Join(run.summary.PlacedPackages, ", "))
 	}
 	return ""
 }
