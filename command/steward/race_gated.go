@@ -20,9 +20,106 @@ import (
 // entry runs its whole package unless it names a run, which TestEveryRaceRunSelectsItsPackagesConcurrencyTests holds
 // to every test of its package the guard calls concurrent.
 var raceGated = []raceEntry{
-	{directory: "command/steward", reason: "the pool's tokens, its line, borrowing and the bounded run's watchdog " +
-		"run side by side, and its tests call code that writes the package-wide streams, which raced on Home " +
-		"(#bnabymg)"},
+	{
+		directory: "command/steward",
+		reason: "the bounded run's wait and watchdog, the scope holds' readers, the kept index's proving and the " +
+			"leftovers' removals run side by side. Its -race run keeps the tests the guard calls concurrent and two " +
+			"for each place the package's own code starts goroutines, each driving it at least two goroutines wide, " +
+			"by the census's count (#fk3108s): the whole package took about 185 s under -race on Shackler. The " +
+			"package-wide streams, which two parallel tests raced on Home (#bnabymg), are held by " +
+			"TestNoParallelTestReachesThePackageWideStreams: no test that runs in parallel reaches them. The " +
+			"integrate job's own goroutine is recorded rather than claimed, since only the built binary reaches it. " +
+			"The pool's token, borrowing and quiet-window tests it leaves out are left out on purpose: those that " +
+			"run the steward binary, as most do, run it as a child built without -race, which no -race leg sees " +
+			"into, and the rest drive the pool's files from the test's own goroutine, beside no goroutine of the " +
+			"package's own",
+		kept: &raceKept{
+			census: "J-ktjzb16",
+			concurrent: []raceKeptTest{
+				{
+					test:   "TestABoundedRunsDeadlineStopsOnlyItsOwnGroupBesideAnotherRun",
+					reason: "it starts goroutines itself (bound_unix_test.go)",
+				},
+				{
+					test: "TestAListingAnswersItsReadersAtOnce",
+					reason: "its name or file says it runs code at once and it starts goroutines itself " +
+						"(tree_listing_concurrency_test.go)",
+				},
+				{
+					test:   "TestAQuietWindowOpenedWhileTheTrimWaitsHoldsToo",
+					reason: "it starts goroutines itself (quiet_test.go)",
+				},
+				{
+					test:   "TestASecondWholeModuleRunWaitsAndSaysForWhom",
+					reason: "it starts goroutines itself (main_test.go)",
+				},
+				{
+					test:   "TestAnInterruptReachesABoundedRunsGroup",
+					reason: "it starts goroutines itself (bound_unix_test.go)",
+				},
+				{
+					test:   "TestConcurrencySitesAndBodyConcurrentTestsAreReadFromTheCode",
+					reason: "its name or file says it runs code at once (race_gated_test.go)",
+				},
+				{
+					test:   "TestTheCacheTrimWaitsItsTurnWhenEveryTokenIsHeld",
+					reason: "it starts goroutines itself (main_test.go)",
+				},
+				{
+					test: "TestTwoBoundedRunsAtOnceKeepTheirOwnCommandsCodeAndOutput",
+					reason: "its name or file says it runs code at once and it starts goroutines itself " +
+						"(bound_unix_test.go)",
+				},
+				{
+					test:   "TestTwoJobsSetAsideReadOnlyLeftoversAtOnceAndEachRemoveTheirsWhole",
+					reason: "its name or file says it runs code at once (integrate_job_run_leftovers_test.go)",
+				},
+				{
+					test:   "TestTwoJobsSettingTheirLeftoversAsideAtOnceEachRemoveTheirOwn",
+					reason: "its name or file says it runs code at once (integrate_job_run_leftovers_test.go)",
+				},
+				{
+					test:   "TestTwoScopesHeldAtOnceEachReadTheirOwnReport",
+					reason: "its name or file says it runs code at once (scope_hold_test.go)",
+				},
+			},
+			sites: []raceSite{
+				{site: "bound.go:bound.run#1", digest: "0a185c82",
+					claims: []raceClaim{
+						{test: "TestTwoBoundedRunsAtOnceKeepTheirOwnCommandsCodeAndOutput", width: 2},
+						{test: "TestABoundedRunsDeadlineStopsOnlyItsOwnGroupBesideAnotherRun", width: 2},
+					}},
+				{site: "bound.go:bound.run#2", digest: "c9622f41",
+					claims: []raceClaim{
+						{test: "TestTwoBoundedRunsAtOnceKeepTheirOwnCommandsCodeAndOutput", width: 2},
+						{test: "TestABoundedRunsDeadlineStopsOnlyItsOwnGroupBesideAnotherRun", width: 2},
+					}},
+				{site: "integrate_job_run_kept_index.go:proveKeptEntries#1", digest: "f0c1ba81",
+					claims: []raceClaim{
+						{test: "TestEveryFileOfABulkCheckoutIsProvenInItsIndex", width: 8},
+						{test: "TestAChangedFileAmongABulkCheckoutsIsUnproven", width: 8},
+					}},
+				{site: "integrate_job_run_leftovers.go:integrateJobRun.setAsideLeftovers#1", digest: "0a185c82",
+					claims: []raceClaim{
+						{test: "TestTwoJobsSettingTheirLeftoversAsideAtOnceEachRemoveTheirOwn", width: 2},
+						{test: "TestTwoJobsSetAsideReadOnlyLeftoversAtOnceAndEachRemoveTheirsWhole", width: 2},
+					}},
+				{site: "scope_hold.go:scopeHold.started#1", digest: "0a185c82",
+					claims: []raceClaim{
+						{test: "TestTwoScopesHeldAtOnceEachReadTheirOwnReport", width: 2},
+						{test: "TestAScopeThatReportsNothingIsSaidUnreadBesideOneThatReports", width: 2},
+					}},
+			},
+			childOnly: []raceChildSite{
+				{
+					site:   "integrate_job_run.go:integrateJob#1",
+					digest: "0a185c82",
+					reason: "reached only in a child built without -race: every integrate-job test runs the built " +
+						"steward binary",
+				},
+			},
+		},
+	},
 	{directory: "internal/edit", reason: "TestConcurrentReadersNeverSeeAPartialFile reads while a write replaces " +
 		"the file"},
 	{
