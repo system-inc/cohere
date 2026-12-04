@@ -223,8 +223,10 @@ func TestNoExplicitAnyStaysSilent(test *testing.T) {
 // Forty-five inputs, every one of them an `any` inside a rest parameter, across every construct
 // that can hold one: function declarations, function expressions, arrow functions, call and
 // construct signatures, method signatures, function and constructor types, and ambient
-// declarations. All forty-five are exempt only because the option is on, which the companion test
-// below pins by running the same inputs with the option off.
+// declarations. Forty-one are exempt only because the option is on, which the companion test below
+// pins by running the same inputs with the option off. The other four, `quux1` through `quux4`, are a
+// callback's rest arguments, which cohere leaves alone with the option off too
+// (TestNoExplicitAnyLeavesACallbacksRestArgumentsAlone).
 func TestNoExplicitAnyIgnoreRestArgsStaysSilent(test *testing.T) {
 	test.Parallel()
 
@@ -327,8 +329,9 @@ func TestNoExplicitAnyIgnoreRestArgsStaysSilent(test *testing.T) {
 	}
 }
 
-// TestNoExplicitAnyIgnoreRestArgsIsWhatSilencesThem runs the same forty-five inputs with the option
-// off and requires every one of them to report.
+// TestNoExplicitAnyIgnoreRestArgsIsWhatSilencesThem runs the same inputs with the option off and
+// requires every one of them to report, all but the four callback rows, `quux1` through `quux4`, which
+// are silent either way and are pinned by TestNoExplicitAnyLeavesACallbacksRestArgumentsAlone.
 //
 // Without this the clean test above passes vacuously under any rule that reports nothing, and more
 // subtly it passes under a rule whose rest detection is broken in the always-exempt direction. A
@@ -355,10 +358,6 @@ func TestNoExplicitAnyIgnoreRestArgsIsWhatSilencesThem(test *testing.T) {
 		"\n                interface Qux2 {\n                  (...args: readonly any[]): void;\n                }\n                      ",
 		"\n                interface Qux3 {\n                  (...args: Array<any>): void;\n                }\n                      ",
 		"\n                interface Qux4 {\n                  (...args: ReadonlyArray<any>): void;\n                }\n                      ",
-		"function quux1(fn: (...args: any[]) => void): void {}",
-		"function quux2(fn: (...args: readonly any[]) => void): void {}",
-		"function quux3(fn: (...args: Array<any>) => void): void {}",
-		"function quux4(fn: (...args: ReadonlyArray<any>) => void): void {}",
 		"function quuz1(): (...args: any[]) => void {}",
 		"function quuz2(): (...args: readonly any[]) => void {}",
 		"function quuz3(): (...args: Array<any>) => void {}",
@@ -652,6 +651,70 @@ func TestNoExplicitAnyIgnoreRestArgsExemptsByContainmentNotByShape(test *testing
 				return
 			}
 			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+		})
+	}
+}
+
+// TestNoExplicitAnyLeavesACallbacksRestArgumentsAlone pins cohere's difference from upstream for a
+// callback's rest arguments, with default options and in both directions.
+//
+// lib's replacer shape is silent in an exported interface of its own, which merges with no library, so
+// only this exemption can silence it, and so are upstream's four `quux` rows and the callback reached
+// through parentheses and a union or spelled as a type literal's call signature. Still reported, each at
+// the column of the one `any` that reports: the same rest parameter on an outer function, on a type
+// alias, on a return type and on a variable's type; a non-rest parameter and a return type beside an
+// exempt rest; a rest typed `any` or `any[][]`, whose element is no `any`; a method signature's rest,
+// which strictFunctionTypes compares bivariantly so `unknown[]` serves; and a constructor type's rest,
+// which is no callback. Upstream reports every row.
+func TestNoExplicitAnyLeavesACallbacksRestArgumentsAlone(test *testing.T) {
+	test.Parallel()
+
+	testCases := []struct {
+		name       string
+		sourceText string
+		wantStarts []int
+	}{
+		{"lib's replacer shape in an interface merging with nothing",
+			"export interface Template {\n    replace(searchValue: string | RegExp, " +
+				"replacer: (substring: string, ...args: any[]) => string): string;\n}\n", nil},
+		{"a function's parameter typed as a callback",
+			"function replaceAll(text: string, replacer: (...args: any[]) => string) {}", nil},
+		{"upstream rest 18 with the option off", "function quux1(fn: (...args: any[]) => void): void {}", nil},
+		{"upstream rest 19 with the option off", "function quux2(fn: (...args: readonly any[]) => void): void {}", nil},
+		{"upstream rest 20 with the option off", "function quux3(fn: (...args: Array<any>) => void): void {}", nil},
+		{"upstream rest 21 with the option off",
+			"function quux4(fn: (...args: ReadonlyArray<any>) => void): void {}", nil},
+		{"an optional callback in parentheses within a union",
+			"function f(replacer?: ((...args: any[]) => string) | undefined) {}", nil},
+		{"a callback spelled as a type literal's call signature",
+			"function f(replacer: { (...args: any[]): string }) {}", nil},
+		{"an arrow function's callback parameter", "const f = (listener: (...args: any[]) => void) => listener;", nil},
+		{"an outer function's own rest", "function f(...args: any[]) {}", []int{20}},
+		{"a type alias's rest", "type F = (...args: any[]) => void;", []int{19}},
+		{"a return type's rest", "function f(): (...args: any[]) => void {}", []int{24}},
+		{"a variable type's rest", "let f: (...args: any[]) => void;", []int{17}},
+		{"a callback's non-rest parameter", "function f(cb: (a: any, ...rest: any[]) => void) {}", []int{19}},
+		{"a callback's return type", "function f(cb: (...args: any[]) => any) {}", []int{35}},
+		{"a callback's rest typed any", "function f(cb: (...args: any) => void) {}", []int{25}},
+		{"a callback's rest nested two arrays deep", "function f(cb: (...args: any[][]) => void) {}", []int{25}},
+		{"a method signature's rest in a parameter's type literal",
+			"function f(handler: { replace(...args: any[]): string }) {}", []int{39}},
+		{"a constructor type's rest", "function f(Base: new (...args: any[]) => object) {}", []int{31}},
+	}
+
+	for _, testCase := range testCases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, NoExplicitAny, explicitAnyFile, testCase.sourceText)
+			if len(result.Diagnostics) != len(testCase.wantStarts) {
+				test.Fatalf("wanted %d findings, got %d", len(testCase.wantStarts), len(result.Diagnostics))
+			}
+			for index, diagnostic := range result.Diagnostics {
+				if diagnostic.Range.Pos() != testCase.wantStarts[index] {
+					test.Errorf("finding %d started at %d, wanted %d", index, diagnostic.Range.Pos(),
+						testCase.wantStarts[index])
+				}
+			}
 		})
 	}
 }
