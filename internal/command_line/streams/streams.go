@@ -80,7 +80,7 @@ func FinishOver(
 }
 
 // finish is Finish with its streams and its record handed in, so a test can make one fail. lastResort is where
-// a failure of output is said, the unbuffered stderr, under program's name, since cohere, cohere-dev and
+// a failure of output is said, the unbuffered stderr, under program's name, since cohere, steward and
 // cohere-dispatch all finish here.
 func finish(
 	exitCode int,

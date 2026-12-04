@@ -45,5 +45,5 @@ echo "    \$COHERE_BINARY (unset)" >&2
 echo "    ${installed}" >&2
 echo "    ${dispatcher}" >&2
 echo "  Install it from ${module} with:" >&2
-echo "    go run ./command/cohere-dev build -o .build/cohere-dispatch ./command/cohere-dispatch" >&2
+echo "    go run ./command/steward build -o .build/cohere-dispatch ./command/cohere-dispatch" >&2
 exit 1

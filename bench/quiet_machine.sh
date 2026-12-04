@@ -3,7 +3,7 @@
 # and after a one-file edit, measured so that the number means what it says.
 #
 # It runs at the priority it is started with, never niced as the house's test and build runs are
-# (cohere-dev test, #2qc6j8g): it measures, and a niced run's times say how busy the machine was rather
+# (steward test, #2qc6j8g): it measures, and a niced run's times say how busy the machine was rather
 # than how fast cohere is. Run it only in a quiet window, where nothing else is competing.
 #
 # It measures a copy of the project pinned to its commits, never the project itself, with one cohere
@@ -233,7 +233,7 @@ runs_table=$logs/runs.tsv
 pin_cohere $logs
 first_table=$logs/first.tsv
 run_output_reader=$logs/run_output
-# Built without a version stamp, which nothing reads, so it builds in a cohere-dev worktree too (#268j573).
+# Built without a version stamp, which nothing reads, so it builds in a steward worktree too (#268j573).
 (cd ${0:A:h:h} && go build -buildvcs=false -o $run_output_reader ./internal/bench_results/tools/run_output) ||
   fail "could not build the run output reader"
 

@@ -16,7 +16,7 @@
 // the tree generated beside it, both written in cohere, from the repository root. $R is any
 // directory whose node_modules holds tailwindcss 4.3.3:
 //
-//	go run ./command/cohere-dev exec -- \
+//	go run ./command/steward exec -- \
 //	    go run ./internal/typescript_language/rules/tailwind/tools/generate_candidate \
 //	    -package-root $R/node_modules/tailwindcss \
 //	    -corpus-root internal/typescript_language/rules/tailwind/collapse/testdata/planted_repository/source \

@@ -1,0 +1,277 @@
+package main
+
+import (
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/system-inc/cohere/internal/go_language/load/build"
+	"github.com/system-inc/cohere/internal/typescript_submodule"
+)
+
+// wholeTreeReader is a test package that reads cohere's whole tree on purpose (#best3w6, #zwaj870): a census that
+// judges every Go file of the repository, which go's test cache can only key on every directory it lists, each
+// entry's size, mode and modification time among it (cmd/go's hashOpen), so an edit to a script or a document reruns
+// it. A reader that is keyed runs in the integrate job only when what it judges moved: steward keys it by the
+// names and modes of every path in the tree, which a walk's listings judge, and the contents of the files it judges
+// (wholeTreeKey), and holds the reads its test makes to that key whenever it runs (wholeTreeReadsOutside), since a key
+// that misses a read is a green that can lie. A reader that is not keyed stays in Tests under go's own key, and says
+// why.
+type wholeTreeReader struct {
+	// directory is the test package's directory, slash separated from the repository's root.
+	directory string
+	// keyed is whether the integrate job keys it by what it judges; false keeps it in Tests under go's own key.
+	keyed bool
+	// judges are the paths whose contents its test reads as it runs, each a pattern of slash-separated segments
+	// path.Match reads, `**` standing for any number of them, and each matching some path of the tree. What its build
+	// reads, an embedded file among it, the key holds through the test binary's hash (wholeTreeKey). A pattern that
+	// matches a submodule's gitlink judges the submodule whole, by the commit its gitlink pins.
+	judges []string
+	// judgesBuildLineKinds is whether it judges, by content, every file whose extension go/build reads a `//go:build`
+	// line of (build.BuildLineExtensions), each kind only when the tree holds one, as judges' patterns judge theirs.
+	// The kinds come from go/build's own switch, which a test of load/build holds the list to, so none can be
+	// mistyped, and a kind the tree holds no file of names nothing a reader could read: unlike a judges pattern, one
+	// matching no path is no error (wholeTreeKey).
+	judgesBuildLineKinds bool
+	// judgesGoHeaders are the Go files, patterns as judges' are, that its test, and its go child, read only for their
+	// go/build header (#11p0bcc), so its key holds each one's header span, less the comments and spaces skipped after
+	// its last import but for the error the header's parse reports there (build.HeaderKeyed, #24pasb6), and
+	// build.HeaderSpanVersion instead of its whole content, and an edit to a function's body, or to a comment below
+	// the imports, leaves the key. For the go child this stands on go list reading a Go file through cmd/go's own copy
+	// of readGoInfo, which load's truncation differential holds to ours. A Go file under a `testdata` segment is always
+	// keyed whole, since tests read their fixtures whole, and so is one in the reader's own directory or below it,
+	// since a comment-only edit there leaves its test binary byte-identical and a test of its own sources would read
+	// it unkeyed (#7b9japd). Each pattern must match some Go file the key holds by its header.
+	judgesGoHeaders []string
+	// statedByName are the paths, patterns as judges' are, whose stat the names part covers: a test that asks only
+	// whether one exists and of what kind, never its size or time, which the reader's reason says, since a test log
+	// can't show which fields a stat's reader used. Never a default: a stat of any other file is judged by content.
+	statedByName []string
+	// environment is every variable its test reads, each keyed by its value: `PWD` by the package's directory, `TMPDIR`
+	// and `GOTMPDIR` by the temporary root the wrapper makes, `PATH` by what the wrapper sets it to, and any other by
+	// the value the build of the readers found in the environment the run will have (wholeTreeGo).
+	environment []string
+	// startsGo is why its test starts go, empty when it starts no child. Then the wrapper's `PATH` is the `bin` of the
+	// toolchain that built its keyed binary and nothing else, its key holds that go's root, settings and `GO` and
+	// `CGO_` variables, and its test may read under that go's root, its build cache, and the module versions a go.sum
+	// it judges pins (wholeTreeOutside). What the go child reads in the tree, which no test log shows, its key holds by
+	// construction (goChildReads): the one place a key stands on our reading of go rather than on what a log proves.
+	startsGo string
+	// startsCc is why its go child runs cc, empty when it runs none (#tbhxvrw): cgo fixtures that compile C. Only a
+	// reader that starts go may say it, since cc runs as go's child under go's `CGO_` settings, which the go part keys.
+	// Then the wrapper's `PATH` adds a directory of the job's own holding one script, named as `go env CC` answers,
+	// that runs the cc the build of the readers found (wholeTreeCc), and its key holds that cc's real path, the sha256
+	// of its bytes, the script, and on darwin the developer directory and the SDK's version. The headers cc reads are
+	// its own and the SDK's, which no test log shows, so the key stands on cc, the SDK and the `CGO_` settings there,
+	// and the reader's reason says so.
+	startsCc string
+	// startsGit is why its test starts git, empty when it starts none (#tbhxvrw). Then the wrapper's `PATH` adds a
+	// directory of the job's own holding one script, git, that runs the git the build of the readers found
+	// (wholeTreeGit) with its system and user configuration sealed, after go's `bin` when it starts go too, and only as
+	// gitArguments allow; its key holds that git's real path, its `git --version`, its digest and the script; and its
+	// test may stat that script, as finding it on `PATH` does. What git reads, the laid worktree's index and `.git`, no
+	// test log shows, and the key stands on it only because project.ReadWorkspace reads each gitlink's path and mode
+	// and never its pin (project.Gitlink.Pin, the commit), which TestNoKeyedWholeTreeReaderReadsAGitlinksPin holds, and
+	// its script runs no git but `ls-files --stage -z` (gitArguments). A skip is decided only over a laid tree that is
+	// its `HEAD` alone (integrateJobRun.wholeTree), so its index lists each gitlink at the path and mode `HEAD`'s tree
+	// does, and the names part holds every path of that tree by its mode, a gitlink's 160000 among them (wholeTreeKey).
+	// The names part holds no object. A gitlink's commit is in the contents part when the reader judges that gitlink,
+	// and for a reader that starts go always, since its go child reads a submodule's modules through go.work and the
+	// key holds every gitlink's commit for it (#a7n5308). So for a reader that starts git and also go, a pin its test
+	// read would be keyed; for one that starts git without go and judges no gitlink, it would not, and the Pin guard
+	// and the script's allowlist are what keep its key whole.
+	startsGit string
+	// readsRepository is why its test reads the laid tree's repository through internal/gitignore, empty when it reads
+	// none (#tbhxvrw). Then its key holds the content of the repository's config and info/exclude, and its proof
+	// vouches exactly the reads gitignore makes there and refuses every other (whole_tree_repository.go).
+	readsRepository string
+	// gitArguments are the git invocations a reader that starts git may make, each the exact arguments after git,
+	// which project.gitOutput passes as it lists a worktree's gitlinks: `ls-files --stage -z`, run in the worktree,
+	// with no -C and no pathspec. Its git script refuses every other (wholeTreeGit.script), since `rev-parse HEAD`,
+	// `ls-tree` or `log` answer from objects and refs no part of the key holds, and a reader that starts git and
+	// allows none gets no key.
+	gitArguments [][]string
+	// raceTree is why its -race run reads no file of the tree but raceJudges, empty when its -race run reads as its
+	// plain one does (#8036dsv). Then that run is keyed by forRace's reader: its contents part holds raceJudges alone
+	// and no Go file by its header, and its go child is held to read nothing of the tree, so a header edit anywhere
+	// leaves the -race key, and the read proof refuses any other read of the tree that run makes. The reason says what
+	// holds the test to it, since the go child's reads are the one part no log shows.
+	raceTree string
+	// raceJudges are the paths, patterns as judges' are, whose contents its -race run reads, for a reader with raceTree
+	// set; none when that run reads no file of the tree at all.
+	raceJudges []string
+	// racedApart is set on forRace's reader alone, the one its -race run is keyed, run and proven as when raceTree is
+	// set: its go child is then held out of the tree by a witness on its `PATH` (wholeTreeGoOutside), whose script its
+	// key holds, and its key and proof read no go child's reads in the tree (raceChildReads).
+	racedApart bool
+	// verdictStore is why its test keeps per-file verdicts in the job's verdict store (internal/testing/verdict_store),
+	// empty when it keeps none (#8036dsv). Then the wrapper hands it its own folder of the store, named by every input
+	// of its key but the tree's files (readerVerdictStore), to read verdicts from, and a pending folder to write them
+	// to, which the job keeps only once its proof has passed (keepWholeTreeVerdicts). Its key holds that it keeps
+	// verdicts and never where or what the store holds, since a verdict replayed from it is one its test judged under
+	// the same key's inputs and the same content, and a fresh store judges as no store does; and its read proof vouches
+	// the two variables' reads and, in the store, only its own folder's files of its own binary (verdictsVouched).
+	verdictStore string
+	// reason is why it reads the whole tree, and for a reader that is not keyed, why it stays in Tests.
+	reason string
+}
+
+// forRace is the reader its -race run is keyed and proven as: itself, or for a reader with raceTree set, itself judging
+// raceJudges alone and no Go file by its header, so neither its key nor its proof stands on the tree's Go files.
+func (reader wholeTreeReader) forRace() wholeTreeReader {
+	if reader.raceTree == "" {
+		return reader
+	}
+	raced := reader
+	raced.judges = reader.raceJudges
+	raced.judgesBuildLineKinds = false
+	raced.judgesGoHeaders = nil
+	raced.statedByName = nil
+	raced.racedApart = true
+	return raced
+}
+
+// wholeTreeReaders is every test package that walks cohere's tree from its root, which the integrate job holds to the
+// tests' logs (wholeTreeWalkersUnlisted) and cohere's own test to the tree
+// (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy). Each keyed one reads `PWD` because filepath.Abs does, its
+// walk's root being a path relative to the package's directory.
+var wholeTreeReaders = []wholeTreeReader{
+	{
+		directory:   "internal/go_language/format/repository_corpus",
+		keyed:       true,
+		judges:      []string{"**/*.go", "**/go.work"},
+		environment: []string{"PWD"},
+		reason: "the repository is gofmt's corpus: every Go file is formatted and held to go/format.Source, and the " +
+			"workspace's go.work, with each directory's own go.work probed, decides how a file is read",
+	},
+	{
+		directory:   "internal/go_language/generated_markers_repository",
+		keyed:       true,
+		judges:      []string{"**/*.go"},
+		environment: []string{"PWD"},
+		reason:      "every Go file's generated marker is read as staticcheck reads it, the repository being the corpus",
+	},
+	{
+		directory:   "internal/go_language/fact_resolver/hold_answers_callers",
+		keyed:       true,
+		judges:      []string{"**/*.go"},
+		environment: []string{"PWD"},
+		reason:      "it holds that no Go file but a test calls the fact resolver's answer holder, which only every file shows",
+	},
+	{
+		directory:   "internal/go_language/copied/every_copy",
+		keyed:       true,
+		judges:      []string{"**/*.go", "internal/go_language/copied/upstream_text/testdata/upstream/**"},
+		environment: []string{"GOTMPDIR", "PWD", "TMPDIR"},
+		verdictStore: "it keeps a verdict per Go file, a copy keyed by its bytes and the recorded text it names, so " +
+			"a run after an edit holds only the copies that moved to their text and replays the rest (#hzckpge)",
+		reason: "every Go file is read for the copy marker, and each marked copy is held to upstream's recorded text " +
+			"outside its marked changes",
+	},
+	{
+		directory: "internal/go_language/project/own_census",
+		reason: "cohere's own census, which starts git for a go.work root's gitlinks and go for the ports, and " +
+			"looks cc up on PATH for cgo, so its test log can't show what decides its verdict and no key could be " +
+			"proven to cover it; it stays in Tests under go's own key (#zwaj870)",
+	},
+	{
+		directory: "internal/go_language/load",
+		keyed:     true,
+		judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum", "Cohere.jsonc",
+			"**/.gitignore", typescript_submodule.Path},
+		judgesBuildLineKinds: true,
+		judgesGoHeaders:      []string{"**/*.go"},
+		environment:          []string{"COHERE_TEST_POOL_NESTED", "GOTMPDIR", "PATH", "PWD", "TMPDIR"},
+		startsGo: "its listing tests run go list and go env over cohere's workspace and its fixtures, and hold the " +
+			"in-process lister to go's answer",
+		startsCc: "its cgo fixtures compile C through go, and its -race doubt turns on cgo; the key stands on cc, " +
+			"the SDK and the CGO_ settings, since the headers cc reads are the child's and no test log shows them",
+		startsGit: "project.ReadWorkspace at a go.work root lists the gitlinks with git ls-files --stage -z, reading " +
+			"each one's path and mode and never its pin, which TestNoKeyedWholeTreeReaderReadsAGitlinksPin holds",
+		gitArguments: [][]string{{"ls-files", "--stage", "-z"}},
+		readsRepository: "project's census reads the tree as a run does, through internal/gitignore, which reads the " +
+			"`.git` marker, the index's tracked paths, the config's object format and info/exclude",
+		raceTree: "under -race its tests reach no file of cohere's tree: coheresRoot, the one way load's tests reach " +
+			"it (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders), fails the test under the race build " +
+			"tag, and the two lister tests that read the tree in its plain run read the toolchain's src and cmd " +
+			"there, so each go child it starts runs outside the tree too, which the go witness holds",
+		verdictStore: "its header differential keeps a verdict per Go file, and its two lister tests one per " +
+			"directory, so a run after an edit judges the files and directories that moved and replays the rest",
+		reason: "the in-process lister and the census over cohere's own workspace, as a run reads them: every " +
+			"directory's entries by name and type, the header of every file go/build reads one of, every file of a " +
+			"kind go/build reads a build line of, cgo's sources and assembly among them, the module files, " +
+			"Cohere.jsonc and every ignore file, the census's walk, and the TypeScript submodule go.work uses, by " +
+			"its gitlink's commit. The embedded files in_process_embed.go stats by name and type " +
+			"are each below a package that embeds, so its go child's reads key them by content (goChildReads) " +
+			"(#tbhxvrw). Its tests and its go child read a Go file only for its go/build header, which the " +
+			"truncation differential holds, so a body edit leaves it skipped (#11p0bcc)",
+	},
+	{
+		directory: "internal/testing/guard",
+		keyed:     true,
+		judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum",
+			typescript_submodule.Path},
+		statedByName: []string{typescript_submodule.Path},
+		environment: []string{"PWD", "TMPDIR", "GOTMPDIR", "PATH", "GOFLAGS", "GOOS", "GOARCH", "GOAMD64",
+			"GOARM64", "GOEXPERIMENT", "GOTOOLCHAIN", "GOWORK", "CGO_ENABLED", "COHERE_LISTED_DIRECTORIES_CHILD"},
+		startsGo: "its guards run go list and go build to read what the module's packages and binaries link",
+		reason: "source guards over the whole module, each reading the Go files and module files it guards, and the " +
+			"packages it loads in its own process through go.work, the TypeScript submodule's among them, which its " +
+			"gitlink keys (#a7n5308)",
+	},
+	{
+		directory: "internal/testing/guard/file_size",
+		reason: "the size guard (#ch4b1dj) reads the size of every file the repository holds, since any data file " +
+			"past 50 KB must be listed with its ceiling, and reads the contents of every test file past 2,000 lines " +
+			"and of every file past 50 KB to tell a hand-written one. That is the whole tree's sizes, which a key " +
+			"by what it judges would hold only by holding every file, so it stays in Tests under go's own key, " +
+			"which holds every file it stats, and a walk of the tree takes it seconds",
+	},
+	{
+		directory:   "internal/testing/guard/environment_variables",
+		keyed:       true,
+		judges:      []string{"**/*.go", "**/*.swift", "**/*.sh", "**/*.zsh", "**/*.js", "**/*.mjs", "go.mod"},
+		environment: []string{"PWD"},
+		reason: "every `COHERE_` variable a test sets must be read by a source of ours, so every Go file and every " +
+			"script, Swift file and editor extension its walk reads is the corpus; an extension its walk comes to " +
+			"read that no pattern judges is refused by the proof (#a7n5308)",
+	},
+}
+
+// judgedBy is the first of reader's judges that matches entryPath, a slash-separated path from the repository's root,
+// or for a reader that judges the build line kinds the pattern of entryPath's kind among them, `**/*` and its
+// extension, and whether one does: a path whose content its test reads as it runs.
+func (reader wholeTreeReader) judgedBy(entryPath string) (string, bool) {
+	for _, pattern := range reader.judges {
+		if matchesTreePattern(pattern, entryPath) {
+			return pattern, true
+		}
+	}
+	// go/build takes a file's kind from its name's last dot on, as path.Ext does, and tells `.S` from `.s`.
+	if extension := path.Ext(entryPath); reader.judgesBuildLineKinds &&
+		slices.Contains(build.BuildLineExtensions, extension) {
+		return "**/*" + extension, true
+	}
+	return "", false
+}
+
+// goHeaderJudgedBy is the first of reader's judgesGoHeaders that matches entryPath, a slash-separated path from the
+// repository's root, and whether one does: a Go file its test and its go child read only for its go/build header. A
+// path with a `testdata` segment is never one, since tests read their fixtures whole, nor is one in the reader's own
+// directory or below it (#7b9japd).
+func (reader wholeTreeReader) goHeaderJudgedBy(entryPath string) (string, bool) {
+	if !strings.HasSuffix(entryPath, ".go") || slices.Contains(strings.Split(entryPath, "/"), "testdata") {
+		return "", false
+	}
+	// The reader's own sources are its test binary's, but cmd/go keys a link by each dependency's content ID, which an
+	// edit to a comment, or within a line, doesn't move: keyed whole, such an edit still reruns a test that reads them.
+	if entryPath == reader.directory || strings.HasPrefix(entryPath, reader.directory+"/") {
+		return "", false
+	}
+	for _, pattern := range reader.judgesGoHeaders {
+		if matchesTreePattern(pattern, entryPath) {
+			return pattern, true
+		}
+	}
+	return "", false
+}

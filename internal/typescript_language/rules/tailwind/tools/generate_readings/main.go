@@ -3,7 +3,7 @@
 //
 // Usage, from the repository root:
 //
-//	go run ./command/cohere-dev exec -- go run ./internal/typescript_language/rules/tailwind/tools/generate_readings \
+//	go run ./command/steward exec -- go run ./internal/typescript_language/rules/tailwind/tools/generate_readings \
 //	    -resolve-root $R [-themes <themes.json>] [-output <directory>] [-check]
 //
 // R is any directory whose node_modules holds tailwindcss 4.3.3, which records nothing of its own in the

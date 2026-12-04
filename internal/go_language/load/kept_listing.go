@@ -158,7 +158,7 @@ func listingKey(goEnvironment *GoEnvironment, patterns []string) [sha256.Size]by
 	writeParts(digest, []string{listingFormatVersion, goEnvironment.workspace})
 	for _, name := range listingEnvironment {
 		value := goEnvironment.value(name)
-		// What go list answers never depends on the flags VerdictFlags leaves out, -p among them, which cohere-dev's
+		// What go list answers never depends on the flags VerdictFlags leaves out, -p among them, which steward's
 		// pool sets to each token's share: with them in the key, a run under another share missed every listing.
 		if name == "GOFLAGS" {
 			value = VerdictFlags(value)

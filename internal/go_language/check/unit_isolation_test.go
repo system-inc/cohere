@@ -685,7 +685,7 @@ func fixtureOwn(fixture isolationFixture, roots []*packages.Package) []*packages
 // unitIsolationVariable names the environment variable that widens the isolation past the test's own fixture: set to
 // fixtures, it isolates every rule's, about 140 s on three threads (#h350vqr), seven times what the module's tests can
 // give it, so it runs only when asked; set to rules, it isolates the fixtures of the rule directories
-// unitIsolationRulesVariable names, which cohere-dev integrate-job sets to the rule directories a merge touches.
+// unitIsolationRulesVariable names, which steward verify sets to the rule directories a merge touches.
 const unitIsolationVariable = "COHERE_UNIT_ISOLATION"
 
 // unitIsolationRulesVariable names the rule directories COHERE_UNIT_ISOLATION=rules isolates the fixtures of,
@@ -1191,7 +1191,7 @@ func treeSampleGap(sample treeSample, floor int, seed uint64) string {
 // isolated as the fixtures are, each package under that one seed, so a failure is reproduced by running the test again
 // with the seed it logs. A sample that compares fewer than treeSampleFloor findings in kept units samples on, batch by
 // batch in the seed's order, and a tree that runs out first is a gap, never a pass (#d047gwa). It logs what it
-// compared on one line cohere-dev integrate-job reads for its account. The fixtures' test runs in the module's tests;
+// compared on one line steward verify reads for its account. The fixtures' test runs in the module's tests;
 // this one only when asked, since each package loads its dependencies from source twice.
 func TestASampleOfCoheresTreeFindsTheSameInTheUnitsAVariantKeeps(test *testing.T) {
 	test.Parallel()
@@ -1350,7 +1350,7 @@ func TestTheTreeLoadsAShimCallerWithNoTypeError(test *testing.T) {
 	}
 }
 
-// The isolation reads its fixtures from COHERE_UNIT_ISOLATION as cohere-dev integrate-job and a run by hand set it:
+// The isolation reads its fixtures from COHERE_UNIT_ISOLATION as steward verify and a run by hand set it:
 // the test's own alone when unset, every fixture for fixtures, and for rules the test's own and each fixture under a
 // rule directory COHERE_UNIT_ISOLATION_RULES names, a `GOPATH` root and a module alike, never a sibling's. A named
 // directory with no fixture is refused.

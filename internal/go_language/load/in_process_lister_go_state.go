@@ -36,7 +36,7 @@ var internallyLinkedPieTargets = []string{"android/arm64", "darwin/amd64", "darw
 
 // listerFlags are the flags in `GOFLAGS` that change nothing go list prints of a package the lister reads: the
 // build tags, which the build context it asks go for holds, and those that only a build or a download reads, the
-// parallelism cohere-dev's pool sets among them. `-mod` is among them only as readonly, its default without a vendor
+// parallelism steward's pool sets among them. `-mod` is among them only as readonly, its default without a vendor
 // directory. Any other flag is go list's to answer.
 var listerFlags = []string{"tags", "pgo", "trimpath", "buildvcs", "p", "modcacherw"}
 

@@ -81,8 +81,8 @@ require (
 	// asks (internal/go_language/rules/typed_nil_interface_comparison).
 	golang.org/x/exp/typeparams v0.0.0-20231108232855-2478ac86f678
 
-	// cohere-dev reads go.work and each module's go.mod with the parser go itself uses, to gate every
-	// module the repository builds (command/cohere-dev/workspace.go).
+	// steward reads go.work and each module's go.mod with the parser go itself uses, to gate every
+	// module the repository builds (command/steward/workspace.go).
 	golang.org/x/mod v0.43.0
 	golang.org/x/sys v0.50.0
 

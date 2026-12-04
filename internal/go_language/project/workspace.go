@@ -1,5 +1,5 @@
 // Package project reads which modules a Go root owns and which `.go` files are ours, before anything is
-// loaded. cohere-dev's landing gate and cohere-go both read it, so the two can never disagree about which
+// loaded. steward's landing gate and cohere-go both read it, so the two can never disagree about which
 // modules a repository builds.
 //
 // A root is the directory of a go.work or of a go.mod. A go.work's modules are its use directives, read with

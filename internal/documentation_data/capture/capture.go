@@ -31,7 +31,7 @@ const OutputPrefix = "cohere-docs-capture: "
 
 // Root is the tree, from the module's root, whose tests assert rule cases through the harness, and so the tests the
 // generator reruns to recapture the examples: every package under it. Its one home, since the generator runs it and
-// cohere-dev's replay key reads it, and a copy of it in either went stale when the tree moved (#0g9pbgt).
+// steward's replay key reads it, and a copy of it in either went stale when the tree moved (#0g9pbgt).
 const Root = "internal/typescript_language"
 
 // The outcomes a record can carry: the assertion that passed.

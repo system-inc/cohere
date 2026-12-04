@@ -26,8 +26,8 @@ import (
 // contents to the loader's own parser, which keeps the flag out of the go commands it runs, since go list
 // only answers for the files the loader reads anyway and a runner of prebuilt tests refuses it.
 //
-// The spelling that cannot work is not left to fail quietly: `cohere-dev test`, the road a test run takes, moves
-// an -overlay on its command line into `GOFLAGS` (command/cohere-dev/overlay.go), so the guard reads it here.
+// The spelling that cannot work is not left to fail quietly: `steward test`, the road a test run takes, moves
+// an -overlay on its command line into `GOFLAGS` (command/steward/overlay.go), so the guard reads it here.
 func guardOverlay(test *testing.T) map[string][]byte {
 	test.Helper()
 	return guardOverlayFrom(test, os.Getenv("GOFLAGS"))

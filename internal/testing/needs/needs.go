@@ -66,14 +66,14 @@ func Platform(test testing.TB, operatingSystem string, why string) {
 // answers only through the `swift --version` a test starts, which go never sees, and its files lie outside the module,
 // where go reads no open or stat (search.InDir in cmd/go's computeTestInputsID). So after an Xcode or Swift update go
 // replayed passes the old toolchain earned (#z31hzmy). The runners set it from SwiftToolchainCommand or the function
-// behind it, cohere-dev's pool (budgetEnvironment), the integrate job's tests and release.yml, and SwiftToolchain reads
+// behind it, steward's pool (budgetEnvironment), the integrate job's tests and release.yml, and SwiftToolchain reads
 // it, which puts its value in the key.
 const SwiftToolchainVariable = "COHERE_TEST_SWIFT_TOOLCHAIN"
 
 // SwiftToolchainCommand prints the value SwiftToolchainVariable carries, as InstalledSwiftToolchain names it on the
 // path, run from the module's root: every runner reaches the one definition through it or its function, so none
 // spells the value its own way.
-const SwiftToolchainCommand = "go run ./command/cohere-dev swift-toolchain"
+const SwiftToolchainCommand = "go run ./command/steward swift-toolchain"
 
 // InstalledSwiftToolchain is the Swift toolchain the tools on path name, a list of directories as `PATH` holds them, as
 // SwiftToolchainVariable carries it: what `swift --version` prints, its words joined by single spaces as dispatch reads
@@ -89,7 +89,7 @@ const SwiftToolchainCommand = "go run ./command/cohere-dev swift-toolchain"
 // Each tool is found on path and run with it as its `PATH`, so a runner asks of the path its tests run with, and with a
 // `TMPDIR` of its own, removed after: the driver leaves a TemporaryDirectory.XXXXXX in the one it is handed on every
 // `--version` (Swift 6.4.2, Nov 29), which a gate's test that holds its temporary directory empty read as left
-// behind, and cohere-dev, asking once a process, would leave one in the account's for every run. xcrun keeps its
+// behind, and steward, asking once a process, would leave one in the account's for every run. xcrun keeps its
 // cache there too.
 func InstalledSwiftToolchain(path string) (string, error) {
 	swift := toolOn(path, "swift")
@@ -171,7 +171,7 @@ func SwiftToolchain(test testing.TB) {
 		test.Fatalf("this test builds with the Swift toolchain, and %v", installedError)
 	}
 	// setIt is how a run sets the variable for itself, every time it runs.
-	setIt := fmt.Sprintf("Run it through cohere-dev, which sets it, or set it for the one run: %s=\"$(%s)\" go test "+
+	setIt := fmt.Sprintf("Run it through steward, which sets it, or set it for the one run: %s=\"$(%s)\" go test "+
 		"<packages>", SwiftToolchainVariable, SwiftToolchainCommand)
 	if carried == "" {
 		test.Fatalf("%s is unset, so the Swift toolchain this test builds with is not in its cache key, and go "+

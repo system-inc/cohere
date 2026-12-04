@@ -80,7 +80,7 @@ var allowedRuleImports = map[string]bool{
 	// shared judgment does. Measured on 2026-11-09, three rounds of `go build -v
 	// ./internal/typescript_language/registry` after a one-comment edit, under a load average of about 39: `go build
 	// -v` names it as the only package rebuilt each time, and the build itself took 0.49s to under a second once
-	// cohere-dev's queue for a token was taken out.
+	// steward's queue for a token was taken out.
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words": true,
 }
 
