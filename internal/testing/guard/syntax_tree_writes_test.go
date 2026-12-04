@@ -61,7 +61,7 @@ func TestRulesNeverWriteTheSyntaxTree(test *testing.T) {
 		test.Fatal(absolutePathError)
 	}
 	scan := syntaxTreeWriteScan{root: root}
-	for _, lintPackage := range lintPackages(test, guardOverlay(test)) {
+	for _, lintPackage := range lintPackages(test, rulesTree, guardOverlay(test)) {
 		if len(lintPackage.Errors) > 0 {
 			test.Fatalf("loading %s: %v", lintPackage.ImportPath, lintPackage.Errors[0])
 		}
@@ -98,7 +98,7 @@ func TestTheSyntaxTreeWriteScanNamesTheFixturesWrites(test *testing.T) {
 	}
 
 	var loadedTypes []*types.Package
-	for _, lintPackage := range lintPackages(test, guardOverlay(test)) {
+	for _, lintPackage := range lintPackages(test, rulesTree, guardOverlay(test)) {
 		loadedTypes = append(loadedTypes, lintPackage.Types)
 	}
 	imported := importsOf(loadedTypes)
