@@ -157,10 +157,13 @@ var wholeTreeReaders = []wholeTreeReader{
 		reason: "every Go file's generated marker is read as staticcheck reads it, the repository being the corpus",
 	},
 	{
-		directory:   "internal/go_language/fact_resolver/hold_answers_callers",
-		keyed:       true,
-		judges:      []string{"**/*.go"},
-		environment: []string{"PWD"},
+		directory: "internal/go_language/fact_resolver/hold_answers_callers",
+		keyed:     true,
+		judges:    []string{"**/*.go"},
+		// t.TempDir reads `GOTMPDIR`, and `TMPDIR` through os.TempDir when that is empty, so both are declared for any
+		// test of its that makes a temporary directory
+		// (TestAKeyedReaderWhoseTestsMakeATemporaryDirectoryDeclaresItsVariables).
+		environment: []string{"GOTMPDIR", "PWD", "TMPDIR"},
 		reason:      "it holds that no Go file but a test calls the fact resolver's answer holder, which only every file shows",
 	},
 	{
@@ -251,7 +254,8 @@ var wholeTreeReaders = []wholeTreeReader{
 		directory: "internal/release/cross_compile/windows_tests",
 		keyed:     true,
 		judges:    []string{"**"},
-		environment: []string{"PWD", "GOTMPDIR", "PATH", "GOFLAGS", "GOOS", "GOARCH", "GOAMD64", "GOARM64",
+		// `TMPDIR` is read by its tests' t.TempDir when `GOTMPDIR` is empty, as on a run with no runner setting it.
+		environment: []string{"PWD", "GOTMPDIR", "TMPDIR", "PATH", "GOFLAGS", "GOOS", "GOARCH", "GOAMD64", "GOARM64",
 			"GOEXPERIMENT", "GOTOOLCHAIN", "GOWORK", "CGO_ENABLED"},
 		startsGo: "its test runs go list over the module to hold its walk to go's packages for windows, go env for " +
 			"the toolchain its verdicts turn on, and the module's type-check for windows, which loads through go list",
@@ -261,10 +265,13 @@ var wholeTreeReaders = []wholeTreeReader{
 			"its package directory and of the directories it imports, so every path of the tree is judged by content",
 	},
 	{
-		directory:   "internal/testing/guard/environment_variables",
-		keyed:       true,
-		judges:      []string{"**/*.go", "**/*.swift", "**/*.sh", "**/*.zsh", "**/*.js", "**/*.mjs", "go.mod"},
-		environment: []string{"PWD"},
+		directory: "internal/testing/guard/environment_variables",
+		keyed:     true,
+		judges:    []string{"**/*.go", "**/*.swift", "**/*.sh", "**/*.zsh", "**/*.js", "**/*.mjs", "go.mod"},
+		// t.TempDir reads `GOTMPDIR`, and `TMPDIR` through os.TempDir when that is empty, so both are declared for any
+		// test of its that makes a temporary directory
+		// (TestAKeyedReaderWhoseTestsMakeATemporaryDirectoryDeclaresItsVariables).
+		environment: []string{"GOTMPDIR", "PWD", "TMPDIR"},
 		reason: "every `COHERE_` variable a test sets must be read by a source of ours, so every Go file and every " +
 			"script, Swift file and editor extension its walk reads is the corpus; an extension its walk comes to " +
 			"read that no pattern judges is refused by the proof (#a7n5308)",
