@@ -141,6 +141,9 @@ var wholeTreeReaders = []wholeTreeReader{
 		keyed:       true,
 		judges:      []string{"**/*.go", "**/go.work"},
 		environment: []string{"PWD"},
+		verdictStore: "it keeps a verdict per Go file, keyed by its bytes alone, since gofmt and go/format.Source " +
+			"read nothing else, so a run after an edit formats only the files that moved and replays the rest " +
+			"(#ng6e9wr)",
 		reason: "the repository is gofmt's corpus: every Go file is formatted and held to go/format.Source, and the " +
 			"workspace's go.work, with each directory's own go.work probed, decides how a file is read",
 	},
