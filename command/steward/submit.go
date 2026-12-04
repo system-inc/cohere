@@ -4,29 +4,37 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 )
 
 // steward submit: the one way a cohere pull request opens (#xg8w9hk). Every change reaches main through GitHub's
 // merge queue, and each queue cycle is judged on Shackler in 10 to 40 minutes, so a red a few seconds here could have
-// said costs a whole cycle. It runs from the author's own worktree, the pull request's head being its `HEAD`:
+// said costs a whole cycle. Its job is to refuse in seconds what would waste one, never to be a second gate: the
+// integrate job runs every package and the full self-check on Shackler's warm cache (#3ckdkby, Kirk). It runs from the
+// author's own worktree, the pull request's head being its `HEAD`:
 //
 //  1. Clean: a worktree with a change, staged or not, or a file git doesn't ignore and the head doesn't track, is
 //     refused naming its paths (submitDirtyPaths). A pull request carries commits, never the working tree, while
-//     cohere's check and the fast tier read the working tree: a file left out of the commit would pass them here and
+//     cohere's check and the tests read the working tree: a file left out of the commit would pass them here and
 //     fail the job.
 //  2. Fetch: what the preflight merges onto, origin's main and the queue's merge groups (submitFetchArguments), and a
 //     fetch git refuses is refused in git's words. Then the branch is read on origin, and one origin already has is
 //     refused naming it, before any check runs, since a push never overwrites one.
-//  3. Checks: every one, each run whatever the one before it said, each said on a line of its own, and any that failed
-//     exits 1 with nothing pushed (submitChecks): the preflight on the merge it makes onto the queue
-//     (integrateJobPreflightOnly), cohere on the head (checkCohere) and the fast tier (submitFastTier).
+//  3. Checks, cheapest first, stopping at the first that fails, each said on a line of its own with its seconds, and
+//     the whole run's seconds last; one that failed exits 1 with nothing pushed (submitChecks): the preflight on the
+//     merge it makes onto the queue (integrateJobPreflightOnly), which itself stops at its first refusal, so a bad
+//     subject answers in seconds with nothing else run; cohere on the packages and files the change touches
+//     (submitCohere); and go test of every package but the job's own (submitTests), which Go's cache replays where
+//     nothing they read moved (submit_selection.go).
 //  4. Green: the head the checks read is pushed to the branch on origin, never forced, and the pull request opened onto
 //     main with gh, its body each check's line, so its reviewer reads what was checked. Its address is the last line
 //     said. With --dry-run it says what it would push and open, and pushes and opens nothing.
@@ -59,20 +67,21 @@ var submitBranchUnworded = regexp.MustCompile(`[^a-z0-9]+`)
 // submitTask is a task as a title's `(#<task>)` names it (pullRequestTaskSuffix).
 var submitTask = regexp.MustCompile(`^[0-9a-z]+$`)
 
-// submitFastTierVariable names a command run in place of the fast tier, for a test: it runs at the worktree's root in
-// the pool token's environment, and its exit is the tier's. Unset, the fast tier runs (fastTest).
-const submitFastTierVariable = "COHERE_DEV_SUBMIT_FAST_TIER"
+// submitTestsVariable names a command run in place of the tests check's listing and go test, for a test: it runs at
+// the worktree's root, and its exit is the check's. Unset, the module's packages are tested (submitTests).
+const submitTestsVariable = "COHERE_DEV_SUBMIT_TESTS"
 
-// submitCohereSaid names the cohere check on its verdict line, in system_cohere's words: it reads the head's tree,
-// which the author's warm cache answers in seconds, and the integrate job's own cohere reads the merge's.
-const submitCohereSaid = "cohere on the head, not the merge; the job checks the merge"
+// submitCohereSaid names the cohere check on its verdict line: it reads the head's packages and files the change
+// touches, which the author's warm cache answers in seconds, and the integrate job's own cohere reads the whole merge.
+const submitCohereSaid = "cohere on the packages and files the change touches, on the head; the job checks the " +
+	"whole merge"
 
 // submitPreflightSaid names the preflight on its verdict line by what it checks.
 const submitPreflightSaid = "the preflight: the merge onto the queue, the title, subjects and task, the commit " +
 	"messages, module sums, go vet and the documentation"
 
-// submitFastTierSaid names the fast tier on its verdict line.
-const submitFastTierSaid = "the fast tier, as `steward verify --fast` runs it"
+// submitTestsSaid names the tests check on its verdict line.
+const submitTestsSaid = "go test of every package but the job's own, Go's cache replaying what didn't move"
 
 // submitOptions are what submit is told: the task the pull request finishes, its title, the branch it is pushed to,
 // empty for the one submitBranch makes of the title, and whether it is a dry run, pushing and opening nothing.
@@ -151,7 +160,7 @@ func submitBranch(title string, task string) string {
 	return branch
 }
 
-// submit runs every quick check on the worktree's head and, only when every one passes, pushes it and opens its pull
+// submit runs the quick checks on the worktree's head and, only when every one passes, pushes it and opens its pull
 // request, returning its exit code: 2 for a command line it refused, 1 for a refusal or a check that failed, and 0
 // once the pull request is open, or a dry run's checks all passed.
 func submit(arguments []string) int {
@@ -198,7 +207,7 @@ func submit(arguments []string) int {
 	}
 	if len(dirty) > 0 {
 		fmt.Fprintf(streams.Errors, "steward: submit refuses a worktree whose files aren't its head's, since a "+
-			"pull request carries commits, never the working tree, and cohere's check and the fast tier read the "+
+			"pull request carries commits, never the working tree, and cohere's check and the tests read the "+
 			"working tree, so a file left out of the commit would pass here and fail the job: commit, ignore or set "+
 			"aside %s\n", strings.Join(dirty, ", "))
 		return 1
@@ -226,13 +235,20 @@ func submit(arguments []string) int {
 			shortCommit(strings.Fields(held)[0]))
 		return 1
 	}
-	verdicts, failed := submitChecks(worktree, head, options.Task, title)
+	changed, changedError := submitChangedFiles(worktree, head)
+	if changedError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v, so no check ran\n", changedError)
+		return 1
+	}
+	started := time.Now()
+	verdicts, failed := submitChecks(worktree, head, options.Task, title, changed)
 	for _, verdict := range verdicts {
 		fmt.Fprintf(streams.Output, "submit: %s\n", verdict)
 	}
-	if failed > 0 {
-		fmt.Fprintf(streams.Errors, "steward: %d of %d checks failed, each in its words above, so nothing was "+
-			"pushed and no pull request opened\n", failed, len(verdicts))
+	fmt.Fprintf(streams.Output, "submit: the checks took %s\n", submitSeconds(time.Since(started)))
+	if failed != "" {
+		fmt.Fprintf(streams.Errors, "steward: %s failed, in its words above, and no check after it ran, so "+
+			"nothing was pushed and no pull request opened\n", failed)
 		return 1
 	}
 	if options.DryRun {
@@ -316,45 +332,40 @@ type submitCheck struct {
 	run  func() (int, string)
 }
 
-// submitChecks runs every check on head, at worktree, its pull request titled title for task, each whatever the one
-// before it said, so one run says every failure. It returns each check's verdict, `<what it checks>: passed` or
-// `failed (exit <code>), in its words above`, and how many failed.
-func submitChecks(worktree string, head string, task string, title string) ([]string, int) {
+// submitChecks runs the checks on head, at worktree, its pull request titled title for task and changed the files it
+// touches, cheapest first, and stops at the first that fails, so a refusal a check says in seconds is never kept
+// waiting on the ones after it. It returns each check's verdict, `<what it checks>: passed in <seconds>`, `failed
+// (exit <code>) in <seconds>, in its words above` or, after a failure, `not run`, and what failed, empty when nothing
+// did.
+func submitChecks(worktree string, head string, task string, title string, changed []string) ([]string, string) {
 	checks := []submitCheck{
 		{submitPreflightSaid, func() (int, string) {
 			return integrateJobPreflightOnly(integrateJobOptions{PreflightOnly: true, PullRequestHead: head,
 				Task: task, Title: title}), ""
 		}},
 		{submitCohereSaid, func() (int, string) {
-			ran := false
-			code := withToken("submit's cohere on the head "+shortCommit(head), func(environment []string) int {
-				checkCode, checked, _ := checkCohere(worktree, gateCohereArguments,
-					func() []string { return gateEnvironment(environment) },
-					func() []string { return gateEnvironment(environment) }, nil)
-				ran = checked
-				return checkCode
-			})
-			if code == 0 && !ran {
-				return 0, "not run, since the worktree holds no " + cohereSource
-			}
-			return code, ""
+			return submitCohere(worktree, head, changed)
 		}},
-		{submitFastTierSaid, func() (int, string) {
-			return withToken("submit's fast tier at "+shortCommit(head), func(environment []string) int {
-				return submitFastTier(worktree, environment)
-			}), ""
+		{submitTestsSaid, func() (int, string) {
+			return submitTests(worktree, head)
 		}},
 	}
 	verdicts := []string{}
-	failed := 0
+	failed := ""
 	for _, check := range checks {
+		if failed != "" {
+			verdicts = append(verdicts, check.said+": not run")
+			continue
+		}
+		started := time.Now()
 		code, note := check.run()
 		streams.Show(streams.Output)
 		streams.Show(streams.Errors)
-		verdict := check.said + ": passed"
+		verdict := check.said + ": passed in " + submitSeconds(time.Since(started))
 		if code != 0 {
-			verdict = fmt.Sprintf("%s: failed (exit %d), in its words above", check.said, code)
-			failed++
+			verdict = fmt.Sprintf("%s: failed (exit %d) in %s, in its words above", check.said, code,
+				submitSeconds(time.Since(started)))
+			failed = check.said
 		}
 		if note != "" {
 			verdict += ", " + note
@@ -364,14 +375,91 @@ func submitChecks(worktree string, head string, task string, title string) ([]st
 	return verdicts, failed
 }
 
-// submitFastTier runs the fast tier at worktree, as `steward verify --fast` runs it there, in environment, the pool
-// token's, or the command submitFastTierVariable names in its place, and returns its exit code.
-func submitFastTier(worktree string, environment []string) int {
-	base := withoutVcsStamping(environment)
-	if standIn := os.Getenv(submitFastTierVariable); standIn != "" {
-		return runAttached(nil, worktree, base, standIn, nil)
+// submitSeconds is a check's time as its verdict line says it, to the tenth of a second.
+func submitSeconds(took time.Duration) string {
+	return took.Round(100 * time.Millisecond).String()
+}
+
+// submitCohere runs cohere --no-fix on what of changed it checks (submitCohereTargets), on the head, through a pool
+// token, and returns its exit code and its note: what it left to the job, or that nothing of the change was for it.
+// cohere is the one gateCohereVariable names, else built at the worktree's tree. A run narrowed to some files says the
+// narrowing among its gaps, so it refuses on a finding, a type error, an error or a failed verdict, never a gap.
+func submitCohere(worktree string, head string, changed []string) (int, string) {
+	files, swift := submitCohereTargets(worktree, changed)
+	note := ""
+	if len(swift) > 0 {
+		note = "its Swift files left to the job: " + strings.Join(swift, ", ")
 	}
-	return fastTest(worktree, base, withEveryVetCheck(nil), nil)
+	if len(files) == 0 {
+		return 0, strings.TrimPrefix(note+", nothing else of the change is cohere's to check here", ", ")
+	}
+	code := withToken("submit's cohere on "+shortCommit(head), func(environment []string) int {
+		binary := os.Getenv(gateCohereVariable)
+		if binary == "" {
+			directory, temporaryDirectoryError := os.MkdirTemp("", "steward-submit-")
+			if temporaryDirectoryError != nil {
+				fmt.Fprintf(streams.Errors, "steward: making a place to build cohere: %v\n", temporaryDirectoryError)
+				return 1
+			}
+			// Ignored: a temporary directory left behind costs a binary's worth of disk, and the verdict is decided.
+			defer os.RemoveAll(directory)
+			binary = filepath.Join(directory, "cohere")
+			building := exec.Command("go", "build", "-o", binary, cohereSource)
+			building.Dir, building.Env = worktree, gateEnvironment(environment)
+			building.Stdout, building.Stderr = streams.Errors, streams.Errors
+			if buildError := building.Run(); buildError != nil {
+				fmt.Fprintf(streams.Errors, "steward: cohere did not build at the head: %v\n", buildError)
+				return 1
+			}
+		}
+		var output bytes.Buffer
+		checking := exec.Command(binary, append(slices.Clone(gateCohereArguments), files...)...)
+		checking.Dir, checking.Env = worktree, gateEnvironment(environment)
+		checking.Stdout, checking.Stderr = &output, streams.Errors
+		runError := checking.Run()
+		problems := cohereProblemsJudging(output.Bytes(), false)
+		if runError != nil && len(problems) == 0 {
+			problems = append(problems, fmt.Sprintf("cohere exited with %v and its records name no reason", runError))
+		}
+		if len(problems) > 0 {
+			fmt.Fprintf(streams.Errors, "steward: cohere on what the change touches (%s) did not read 0:\n",
+				strings.Join(files, ", "))
+			for _, problem := range problems {
+				fmt.Fprintf(streams.Errors, "  %s\n", problem)
+			}
+			return 1
+		}
+		fmt.Fprintf(streams.Errors, "steward: cohere on what the change touches (%s) reads 0\n",
+			strings.Join(files, ", "))
+		return 0
+	})
+	return code, note
+}
+
+// submitTests runs go test of the module's packages but those it leaves to the job (submitTested), at worktree
+// through a pool token, as the fast tier runs them, and returns its exit code and its note, what it left to the job;
+// or the command submitTestsVariable names in their place.
+func submitTests(worktree string, head string) (int, string) {
+	if standIn := os.Getenv(submitTestsVariable); standIn != "" {
+		return runAttached(nil, worktree, os.Environ(), standIn, nil), ""
+	}
+	note := ""
+	code := withToken("submit's tests at "+shortCommit(head), func(environment []string) int {
+		base := withoutVcsStamping(environment)
+		packages, listError := modulePackagesIn(worktree, base, []string{"./..."})
+		if listError != nil {
+			fmt.Fprintf(streams.Errors, "steward: %v\n", listError)
+			return 1
+		}
+		tested, left := submitTested(slices.Sorted(maps.Keys(packages)))
+		note = "left to the job: " + strings.Join(left, ", ")
+		fmt.Fprintf(streams.Errors, "steward: submit tests %d packages, Go's cache replaying what nothing they read "+
+			"moved, and leaves %d to the job\n", len(tested), len(left))
+		streams.Show(streams.Errors)
+		return runAttached(nil, worktree, append(slices.Clone(base), fastTierVariable+"=1"), "go",
+			fastTierArguments(nil, tested))
+	})
+	return code, note
 }
 
 // submitBody is the pull request's body: what opened it, the head its checks read, and each check's verdict, so its
