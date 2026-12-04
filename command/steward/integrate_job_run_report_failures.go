@@ -165,7 +165,7 @@ func (job *integrateJobRun) readChecks() checkRead {
 	}
 	// The Swift tests run last among the checks, and print Swift Testing's and XCTest's lines, not go test's.
 	if output, ran := job.checkOutputs["swiftTests"]; ran {
-		swift := readSwiftCheckFailures(output)
+		swift := readSwiftCheckFailures(output, job.tree)
 		read.failedTests = append(read.failedTests, swift.failedTests...)
 		read.unnamedPackages = append(read.unnamedPackages, swift.unnamedPackages...)
 		if read.first == nil {

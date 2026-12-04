@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -124,11 +125,20 @@ func swiftReportTestName(name string) string {
 // holding a house path left out and counted. J-jnqnqh5's two issues in aScriptsVerdictIsKeptAndMissesAfterAnEdit()
 // were said as "0 tests failed", since the report read only the checks' go tests. A Swift check that printed no issue
 // gives nothing, and the red is said by its step's own lines (stepFailure).
-func readSwiftCheckFailures(output []byte) checkRead {
+//
+// Every path is said relative to tree, the job's tree: XCTest names a failure's file by its absolute path, Swift
+// Testing by its base name, and a comment is public, so a path under tree loses tree's part, and a first failure's file
+// outside it, or holding a house path, is left out of its file and counted with the lines left out (the Go Square's
+// review of #720).
+func readSwiftCheckFailures(output []byte, tree string) checkRead {
 	read := checkRead{}
 	seen := map[string]bool{}
 	carrying := false
-	for _, line := range strings.Split(string(output), "\n") {
+	for _, said := range strings.Split(string(output), "\n") {
+		line := said
+		if tree != "" {
+			line = strings.ReplaceAll(said, filepath.Clean(tree)+string(filepath.Separator), "")
+		}
 		name, file, number, message := "", "", "", ""
 		if found := swiftTestingIssue.FindStringSubmatch(line); found != nil {
 			name, file, number, message = found[1], found[2], found[3], found[4]
@@ -158,10 +168,15 @@ func readSwiftCheckFailures(output []byte) checkRead {
 		}
 		read.first = &reportFailure{Package: swiftTestsPackage, Test: test, File: file, Message: message}
 		// Ignored: the pattern holds digits alone, and a line number past an int names no line.
-		if line, _ := strconv.Atoi(number); line >= 1 {
-			read.first.Line = line
+		if lineNumber, _ := strconv.Atoi(number); lineNumber >= 1 {
+			read.first.Line = lineNumber
 		}
-		read.firstLines, read.firstLinesHoused = appendFailureLine(nil, 0, line)
+		if filepath.IsAbs(file) || holdsHousePath(file) {
+			// Its line names the same path, so it goes with it.
+			read.first.File, read.firstLinesHoused = "", 1
+		} else {
+			read.firstLines, read.firstLinesHoused = appendFailureLine(nil, 0, line)
+		}
 		carrying = true
 	}
 	if len(read.failedTests) > 0 {
