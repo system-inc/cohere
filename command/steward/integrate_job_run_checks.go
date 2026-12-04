@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"slices"
@@ -158,4 +159,15 @@ func (job *integrateJobRun) checks(share func(string) []string, beforeTests bool
 	}
 	job.ran = append(job.ran, checked...)
 	return strings.Join(checked, ", "), 0
+}
+
+// keepingJobErrors runs work with the job's errorStream teed into kept (keepingErrors), and gives the job its own
+// stream back once work returns. A step (step) and each of the checks keep what they said this way.
+func (job *integrateJobRun) keepingJobErrors(kept *checkOutput, work func()) {
+	saying := job.errorStream
+	keepingErrors(kept, saying, func(teed *bufio.Writer) {
+		job.errorStream = teed
+		defer func() { job.errorStream = saying }()
+		work()
+	})
 }

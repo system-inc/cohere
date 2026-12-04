@@ -702,17 +702,6 @@ func (job *integrateJobRun) integrate() int {
 	return 0
 }
 
-// keepingJobErrors runs work with the job's errorStream teed into kept (keepingErrors), and gives the job its own
-// stream back once work returns.
-func (job *integrateJobRun) keepingJobErrors(kept *checkOutput, work func()) {
-	saying := job.errorStream
-	keepingErrors(kept, saying, func(teed *bufio.Writer) {
-		job.errorStream = teed
-		defer func() { job.errorStream = saying }()
-		work()
-	})
-}
-
 // step runs work, the step named name, and says one line of it with its seconds: what work said when it passed, or
 // that it refused, work having said why. It returns work's exit code, any refusal 1 but the quiet window's 75, which
 // says try again later.
