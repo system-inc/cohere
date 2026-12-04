@@ -468,9 +468,9 @@ func Render(version string, date string, changed map[string]SetChanges, first ma
 // written for the release it leads to.
 //
 // Below 1.0.0 the version is Kirk's numbering, not semver's (#4dhh2hn): 0.2.N, N the highest pull request merged
-// into main when it was cut, and the minor moves only when Kirk says. The number says nothing about the size of a
-// change, so any version after the last is allowed, whatever the rule sets did. Leaving 0.x for 1.0.0 is always
-// allowed.
+// into main when it was cut, or the next above the last release when that is no higher (#bk1rvy9), and the minor
+// moves only when Kirk says. The number says nothing about the size of a change, so any version after the last is
+// allowed, whatever the rule sets did. Leaving 0.x for 1.0.0 is always allowed.
 func RequireBump(previous string, next string, bump Bump) error {
 	from, parseVersionError := parseVersion(previous)
 	if parseVersionError != nil {
