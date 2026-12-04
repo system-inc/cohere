@@ -9,6 +9,20 @@ struct DescribeOutput: Decodable {
         var type: String
         var path: String
         var sources: [String]?
+        /* The target's resources, each `{"path": "/absolute/Models", "rule": {"copy": {}}}`; absent when it has none. */
+        var resources: [Resource]?
+        /* What compiles it: `SwiftTarget`, `ClangTarget` for C, C++ and Objective-C, `BinaryTarget`, `SystemLibraryTarget`, `PluginTarget`. */
+        var moduleType: String?
+
+        enum CodingKeys: String, CodingKey {
+            case name, type, path, sources, resources
+            case moduleType = "module_type"
+        }
+    }
+
+    /* One resource of a target. `describe` writes its path absolute, measured on Swift 6.4. */
+    struct Resource: Decodable {
+        var path: String
     }
 
     /* A dependency. `fileSystem` ones carry an absolute `path`; `sourceControl` ones carry a URL cohere-swift never reads. */

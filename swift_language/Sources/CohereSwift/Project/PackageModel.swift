@@ -32,6 +32,18 @@ public struct PackageModel: Equatable, Sendable {
         public var upcomingFeatures: Set<String>
         /* Whether its settings turn on strict memory safety (SE-0458). */
         public var strictMemorySafety: Bool
+        /* Its resources, files or folders, absolute as `describe` names them. */
+        public var resources: [URL]
+        /* The plugins it applies, by name: each may read any file when it runs (`BuildInputRoots`). */
+        public var plugins: [String]
+        /* The unsafe flags its compile settings pass, Swift's, C's and C++'s, never the linker's, in order. */
+        public var unsafeCompileFlags: [String]
+        /* The header search paths its settings name, resolved against its folder. */
+        public var headerSearchPaths: [URL]
+        /* What compiles it, as `describe` says: `SwiftTarget`, `ClangTarget` for C, C++ and Objective-C, `BinaryTarget`. */
+        public var moduleType: String
+        /* The macros its C and C++ settings define, by name. */
+        public var defines: [String]
 
         public init(
             name: String,
@@ -41,6 +53,12 @@ public struct PackageModel: Equatable, Sendable {
             languageMode: String,
             upcomingFeatures: Set<String> = [],
             strictMemorySafety: Bool = false,
+            resources: [URL] = [],
+            plugins: [String] = [],
+            unsafeCompileFlags: [String] = [],
+            headerSearchPaths: [URL] = [],
+            moduleType: String = "SwiftTarget",
+            defines: [String] = [],
         ) {
             self.name = name
             self.kind = kind
@@ -49,6 +67,12 @@ public struct PackageModel: Equatable, Sendable {
             self.languageMode = languageMode
             self.upcomingFeatures = upcomingFeatures
             self.strictMemorySafety = strictMemorySafety
+            self.resources = resources
+            self.plugins = plugins
+            self.unsafeCompileFlags = unsafeCompileFlags
+            self.headerSearchPaths = headerSearchPaths
+            self.moduleType = moduleType
+            self.defines = defines
         }
     }
 
@@ -89,6 +113,12 @@ public struct PackageModel: Equatable, Sendable {
     public var pathDependencyRoots: [URL] = []
     /* Those packages, loaded. Filled by `load`; empty when built from output alone. */
     public var localPackages: [PackageModel]
+    /*
+     The path dependencies outside the root, and theirs, described only so their builds' inputs can be bounded
+     (`BuildInputRoots`): never checked, formatted or linted as ours. One SwiftPM could not describe is left out, and is
+     walked whole. Filled by `load`; empty when built from output alone.
+     */
+    public var outsidePackages: [PackageModel] = []
     /*
      Each single-target product's name, to its target's. The build names an executable's directory for its
      product (`cohere-swift-p.build` for target `CohereSwiftCommand`), so this is how its records are found.
@@ -240,7 +270,31 @@ public struct PackageModel: Equatable, Sendable {
             pending.append(contentsOf: dependency.localDependencyRoots.filter { isInside($0, root) })
             model.localPackages.append(dependency)
         }
-        model.localPackages.sort { $0.root.path < $1.root.path }
+        /*
+         Every other path dependency, outside the root, described for its inputs alone: ahraos-presence's tools each
+         depend on `../../Libraries`, and walked whole for want of a description, each run said so (#5ssmnpm). A cache
+         without one describes cold. One SwiftPM cannot describe is left out, and walked whole, rather than failing a
+         run that would have checked without it; since the cache then never holds it, each run describes cold.
+         */
+        var outside = model.allPackages.flatMap(\.pathDependencyRoots)
+        while let next = outside.popLast() {
+            guard seen.insert(next.resolvingSymlinksInPath().path).inserted else { continue }
+            do {
+                let dependency = try loadOne(
+                    next,
+                    scratchPath.appendingPathComponent("outside/\(next.lastPathComponent)"),
+                )
+                outside.append(contentsOf: dependency.pathDependencyRoots)
+                model.outsidePackages.append(dependency)
+            }
+            catch let miss as CacheMiss {
+                throw miss
+            }
+            catch {
+                /* Left out: `BuildInputRoots` walks it whole and says so. */
+            }
+        }
+        model.outsidePackages.sort { $0.root.path < $1.root.path }
         return (model, answers)
     }
 
@@ -276,8 +330,23 @@ public struct PackageModel: Equatable, Sendable {
         var modesByTarget: [String: String] = [:]
         var featuresByTarget: [String: Set<String>] = [:]
         var strictMemorySafetyTargets: Set<String> = []
+        var pluginsByTarget: [String: [String]] = [:]
+        var unsafeFlagsByTarget: [String: [String]] = [:]
+        var headerSearchPathsByTarget: [String: [String]] = [:]
+        var definesByTarget: [String: [String]] = [:]
         for target in manifest.targets {
+            pluginsByTarget[target.name] = (target.pluginUsages ?? []).map(\.name)
             for setting in target.settings ?? [] {
+                /* A check compiles and never links, so the linker's flags read nothing it does. */
+                if let flags = setting.kind.unsafeFlags?.flags, setting.tool != "linker" {
+                    unsafeFlagsByTarget[target.name, default: []].append(contentsOf: flags)
+                }
+                if let path = setting.kind.headerSearchPath?.path {
+                    headerSearchPathsByTarget[target.name, default: []].append(path)
+                }
+                if let define = setting.kind.define?.name {
+                    definesByTarget[target.name, default: []].append(String(define.prefix { $0 != "=" }))
+                }
                 if let mode = setting.kind.swiftLanguageMode?.mode {
                     modesByTarget[target.name] = mode
                 }
@@ -307,6 +376,16 @@ public struct PackageModel: Equatable, Sendable {
                 languageMode: modesByTarget[target.name] ?? packageDefault,
                 upcomingFeatures: featuresByTarget[target.name] ?? [],
                 strictMemorySafety: strictMemorySafetyTargets.contains(target.name),
+                resources: (target.resources ?? []).map {
+                    URL(fileURLWithPath: $0.path, relativeTo: directory).absoluteURL.standardizedFileURL
+                },
+                plugins: pluginsByTarget[target.name] ?? [],
+                unsafeCompileFlags: unsafeFlagsByTarget[target.name] ?? [],
+                headerSearchPaths: (headerSearchPathsByTarget[target.name] ?? []).map {
+                    directory.appendingPathComponent($0).standardizedFileURL
+                },
+                moduleType: target.moduleType ?? "SwiftTarget",
+                defines: definesByTarget[target.name] ?? [],
             )
         }
         .sorted { $0.name < $1.name }

@@ -5,14 +5,17 @@ import Foundation
  A fingerprint of everything a `swift build` reads, so the types phase can tell that nothing changed since the
  last build that succeeded and read that build's compiler records instead of building again. The no-op build
  costs 5.1s on ahraos-macos and 7.0s on ahraos-presence warm, most of a warm run; the walk below costs 7ms
- and 39ms.
+ and 39ms on their sources. Walking each package's whole folder cost 8.9s on presence once its git-ignored
+ `Local/` held 442,653 files no build reads, which is why the roots are what the package's description names.
 
  What goes in, and why each is enough:
 
- - every file under each package root and each path dependency, by path, size and modification time, hidden
-   directories and `.build` left out. That is the signal SwiftPM's own incremental build trusts, so this is
-   exactly as safe as the build it replaces, and it catches what a source-only walk would miss: a header
-   outside a target, a resource, `Packages/` from `swift package edit`;
+ - every file under each root a build reads (`BuildInputRoots`: each target's folder, resource and header search
+   path, each package's manifests and `Packages/` from `swift package edit`, or a package's whole folder when its
+   description cannot bound what its build reads), by path, size and modification time, hidden directories and
+   `.build` left out, and a root that is not there as absent. That is the signal SwiftPM's own incremental build
+   trusts, so this is exactly as safe as the build it replaces, and it catches what a source-only walk would miss:
+   a header beside the sources, a resource, a dependency being edited;
  - the root's `Package.resolved` by content, which pins every remote dependency's checkout;
  - any other file a build reads that is rewritten whatever it says, by content, since its time would change on
    every run: an Xcode project xcodegen generates into the scratch afresh each run (`XcodeTypesPhase`);
@@ -67,8 +70,21 @@ struct BuildInputSnapshot: Equatable, Codable {
         var files: [String: String] = [:]
         let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
         for root in roots {
+            /* A root that is a link, a resource folder kept elsewhere, is walked where it points: the walker never follows one. */
+            let linked = (try? root.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
+            let start = linked ? root.resolvingSymlinksInPath() : root
+            guard let values = try? start.resourceValues(forKeys: Set(keys)) else {
+                files[start.path] = "absent"
+                continue
+            }
+            /* A manifest is a root named alone. */
+            if values.isDirectory != true {
+                let modified = values.contentModificationDate?.timeIntervalSinceReferenceDate ?? -1
+                files[start.path] = "\(values.fileSize ?? -1)\t\(modified)"
+                continue
+            }
             let walker = FileManager.default.enumerator(
-                at: root,
+                at: start,
                 includingPropertiesForKeys: keys,
                 options: [.skipsHiddenFiles],
             )
