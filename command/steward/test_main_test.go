@@ -38,8 +38,8 @@ func TestMain(suite *testing.M) {
 		exit, _ := strconv.Atoi(code)
 		os.Exit(exit)
 	}
-	if len(os.Args) == 3 && os.Args[1] == standInVerdictCacheArgument {
-		os.Exit(serveStandInVerdictCache(os.Args[2]))
+	if len(os.Args) == 4 && os.Args[1] == standInVerdictCacheArgument {
+		os.Exit(serveStandInVerdictCache(os.Args[2], os.Args[3]))
 	}
 	poolHome, poolHomeError := sealedPoolHome()
 	if poolHomeError != nil {

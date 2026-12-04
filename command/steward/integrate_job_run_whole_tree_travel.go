@@ -21,9 +21,18 @@ import (
 // Only the runner's own program over the shared folder carries them (verdictCacheProgram): with any other program, or
 // none, nothing travels and the replay store is the folder alone, as before. Nothing about a pass that doesn't travel
 // fails the job, since a reader with no pass runs: each failure is said on the account.
+//
+// A body is a claim, not a proof, so a pass is only as safe as who can put one. The job puts only passes it kept, and
+// no test can put one: #v0ncj77's seal unsets the machine's cache program in every test process, so test code the job
+// runs never reaches `GOCACHEPROG`, and Loom records only puts from a program no `.test` started.
 
 // wholeTreePassMost is the most bytes a pass's body may be, Loom's own bound on a body (verdicts.BodyMost).
 const wholeTreePassMost = 32 << 20
+
+// wholeTreePassRecorder is a record's second line as recordContents writes it for a job: `recorded by` and the
+// eight hex digits shortCommit names the job's merge by, a full commit. A fetched record's recorder is held to it, so
+// a body can't put text of its own, a forged name or a terminal's escapes, into every later skip's line.
+var wholeTreePassRecorder = regexp.MustCompile(`^recorded by [0-9a-f]{8}$`)
 
 // wholeTreePassField is each field of a pass's first line: a reader's directory, its kind or its key, of the
 // characters Loom's framing allows in a field, so no field holds a space or a newline.
@@ -83,8 +92,8 @@ func readWholeTreePass(body []byte, directory string, race bool, key string) (st
 		return "", errors.New("its record holds no inputs")
 	case lines[0] != wholeTreePassSaid(directory, race):
 		return "", fmt.Errorf("its record says %q, not %q", lines[0], wholeTreePassSaid(directory, race))
-	case !strings.HasPrefix(lines[1], "recorded by "):
-		return "", fmt.Errorf("its record's second line is %q, naming no recorder", lines[1])
+	case !wholeTreePassRecorder.MatchString(lines[1]):
+		return "", fmt.Errorf("its record's second line is %q, naming no commit as its recorder", lines[1])
 	}
 	if digest := sha256.Sum256([]byte(strings.Join(lines[2:], "\n"))); hex.EncodeToString(digest[:]) != key {
 		return "", fmt.Errorf("its record's inputs digest to %x, not its key", digest)

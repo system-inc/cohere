@@ -16,10 +16,11 @@ func verdictCacheProgram() string {
 }
 
 // verdictCacheSession is one stretch of the job's asks of its verdict-cache program, the program started at the first
-// ask and stopped at the stretch's end (stop), so a stretch that asks nothing starts nothing. A program that
-// didn't start is said once and asked no more in the stretch.
+// ask and stopped at the stretch's end (stop), so a stretch that asks nothing starts nothing, and held to waits, the
+// whole stretch to one deadline. A program that didn't start is said once and asked no more in the stretch.
 type verdictCacheSession struct {
 	program string
+	waits   verdictCacheWaits
 	client  *verdictCacheClient
 	// unstarted is set once the program failed to start, so no later ask starts it again.
 	unstarted bool
@@ -32,7 +33,7 @@ func (session *verdictCacheSession) started(job *integrateJobRun) *verdictCacheC
 		return nil
 	}
 	if session.client == nil {
-		client, startError := startVerdictCache(session.program)
+		client, startError := startVerdictCache(session.program, session.waits)
 		if startError != nil {
 			session.unstarted = true
 			job.say("the runner's verdict-cache program didn't start, so no whole tree pass travels: %v", startError)

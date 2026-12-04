@@ -292,7 +292,7 @@ func (job *integrateJobRun) wholeTree(
 	store := integrateJobReplay{directory: job.replayDirectory(), by: job.merge}
 	// A pass the replay store lacks is asked of the runner's verdict-cache program before each reader's record is
 	// looked for, so one kept on another layer replays here (getWholeTreePass, #treeshare).
-	passes := &verdictCacheSession{program: job.verdictProgram}
+	passes := &verdictCacheSession{program: job.verdictProgram, waits: job.verdictWaits}
 	kept, due := []string{}, []dueWholeTreeReader{}
 	for _, importPath := range packages {
 		reader, isCandidate := candidates[importPath]
@@ -850,7 +850,7 @@ func (job *integrateJobRun) proveDueReader(listing *treeListing, each dueWholeTr
 // verdict-cache program too (putWholeTreePass, #treeshare), so no pass travels but one kept here.
 func (job *integrateJobRun) keepWholeTreePasses() {
 	store := integrateJobReplay{directory: job.replayDirectory(), by: job.merge}
-	passes := &verdictCacheSession{program: job.verdictProgram}
+	passes := &verdictCacheSession{program: job.verdictProgram, waits: job.verdictWaits}
 	for _, each := range job.wholeTreePasses {
 		said := wholeTreePassSaid(each.reader.directory, each.race)
 		if recordError := store.record(wholeTreeStep, each.key, said, each.inputs); recordError != nil {

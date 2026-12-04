@@ -325,6 +325,8 @@ type integrateJobRun struct {
 	// verdictProgram is the command line of the runner's verdict-cache program the keyed whole tree readers' passes
 	// travel through (verdictCacheProgram, #treeshare), empty when `GOCACHEPROG` is no such program and none travel.
 	verdictProgram string
+	// verdictWaits are the bounds on each session with that program, each 0 for its default, which a test shortens.
+	verdictWaits verdictCacheWaits
 	// git is the git every git the job starts runs (integrateJobGit), first on its own path and on its scripts'.
 	git string
 	// steps is each step that ended, `<step> <seconds>`, for the landing's body, in the order they ran, the checks

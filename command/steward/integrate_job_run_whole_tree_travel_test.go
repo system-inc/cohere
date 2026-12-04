@@ -7,23 +7,26 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
-// standInVerdictCache is the command line of a stand-in verdict-cache program keeping its bodies in a fresh folder of
-// test's, and that folder.
-func standInVerdictCache(test *testing.T) (string, string) {
+// standInVerdictCache is the command line of a stand-in verdict-cache program in mode, keeping its bodies in a fresh
+// folder of test's, and that folder.
+func standInVerdictCache(test *testing.T, mode string) (string, string) {
 	test.Helper()
 	binary, executableError := os.Executable()
 	if executableError != nil {
 		test.Fatal(executableError)
 	}
 	folder := resolvedTemporary(test)
-	return binary + " " + standInVerdictCacheArgument + " " + folder, folder
+	return binary + " " + standInVerdictCacheArgument + " " + folder + " " + mode, folder
 }
 
 // keptBodies is each body folder, a stand-in verdict-cache program's, holds, by the hex of its action ID.
@@ -97,7 +100,7 @@ func wholeTreeOf(test *testing.T, fixture *wholeTreeJobFixture, job *integrateJo
 func TestAKeptPassPutsItsBodyAndAnEmptyReplayStoreReplaysIt(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
-	program, bodies := standInVerdictCache(test)
+	program, bodies := standInVerdictCache(test, standInBehaves)
 	var account bytes.Buffer
 	first := travelJob(test, fixture, program, &account)
 	// The job lays the reader's folders beside its keyed binary, in a folder the build of the readers would have made.
@@ -182,8 +185,8 @@ func TestAKeptPassPutsItsBodyAndAnEmptyReplayStoreReplaysIt(test *testing.T) {
 
 // A body the verdict-cache program answers for a reader's pass is filed only when it is the pass asked for
 // (#treeshare): a first line naming another reader, kind or key, or a record of another reader's pass, of the -race
-// run, naming no recorder, holding no inputs, or of inputs that don't digest to the key, refuses the whole body, files
-// no record, and the reader runs.
+// run, naming no commit as its recorder, holding no inputs, or of inputs that don't digest to the key, refuses the
+// whole body, files no record, and the reader runs.
 func TestAPassBodyNotTheOneAskedForIsRefused(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
@@ -194,24 +197,26 @@ func TestAPassBodyNotTheOneAskedForIsRefused(test *testing.T) {
 		return "cohere-whole-tree-pass 1 " + directory + " " + kind + " " + key + "\n"
 	}
 	asked := header("internal/corpus", "plain", key)
-	record := "whole tree internal/corpus passed\nrecorded by 1111111\n" + inputs
+	record := "whole tree internal/corpus passed\nrecorded by 11111111\n" + inputs
 	for _, row := range []struct {
 		name, body, why string
 	}{
 		{"another reader", header("internal/census", "plain", key) + record, "its first line is"},
 		{"another kind", header("internal/corpus", "race", key) + record, "its first line is"},
 		{"another key", header("internal/corpus", "plain", other) + record, "its first line is"},
-		{"another reader's record", asked + "whole tree internal/census passed\nrecorded by 1111111\n" + inputs,
+		{"another reader's record", asked + "whole tree internal/census passed\nrecorded by 11111111\n" + inputs,
 			"its record says"},
-		{"the -race run's record", asked + "whole tree internal/corpus -race passed\nrecorded by 1111111\n" + inputs,
+		{"the -race run's record", asked + "whole tree internal/corpus -race passed\nrecorded by 11111111\n" + inputs,
 			"its record says"},
-		{"a record naming no recorder", asked + "whole tree internal/corpus passed\nby 1111111\n" + inputs,
-			"naming no recorder"},
-		{"a record holding no inputs", asked + "whole tree internal/corpus passed\nrecorded by 1111111\n",
+		{"a record naming no recorder", asked + "whole tree internal/corpus passed\nby 11111111\n" + inputs,
+			"naming no commit as its recorder"},
+		{"a recorder that is no commit", asked + "whole tree internal/corpus passed\nrecorded by \x1b[31mforged\n" +
+			inputs, "naming no commit as its recorder"},
+		{"a record holding no inputs", asked + "whole tree internal/corpus passed\nrecorded by 11111111\n",
 			"holds no inputs"},
 		{"a record of other inputs", asked + record + "binary " + other + "\n", "not its key"},
 	} {
-		program, bodies := standInVerdictCache(test)
+		program, bodies := standInVerdictCache(test, standInBehaves)
 		seedBody(test, bodies, passAction("internal/corpus", "plain", key), row.body)
 		var account bytes.Buffer
 		job := travelJob(test, fixture, program, &account)
@@ -244,7 +249,7 @@ func TestARefusedOrFailedRunPutsNoPass(test *testing.T) {
 		{name: "a read its key can't vouch for", log: reading},
 		{name: "a failed test", log: fixture.walked(), failed: true},
 	} {
-		program, bodies := standInVerdictCache(test)
+		program, bodies := standInVerdictCache(test, standInBehaves)
 		var account bytes.Buffer
 		job := travelJob(test, fixture, program, &account)
 		_, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
@@ -256,6 +261,72 @@ func TestARefusedOrFailedRunPutsNoPass(test *testing.T) {
 		job.keepWholeTreePasses()
 		if put := keptBodies(test, bodies); len(put) != 0 {
 			test.Errorf("%s put %q to the program", row.name, put)
+		}
+	}
+}
+
+// A verdict-cache program that misbehaves never hangs the job nor files a pass (#treeshare): its misbehavior is said,
+// and the reader simply runs. Each row is one of the stand-in's modes and the refusal it must draw, so dropping the
+// check a row covers reads red in it: an answer to a request never made or not yet made (the id check); a hit's file
+// short of its size (the size check); a body under another body's digest (the digest check); a FIFO or a link as the
+// hit's file (the regular-file check); a hit past the bound on a body (the size bound); answers each inside an
+// exchange's bound but together past the session's (the session deadline); and a program that lingers after its close
+// with its output closed (the bounded wait, which kills it by its own pid). Each mode that misbehaves on a hit answers
+// with an honest pass otherwise, so a dropped check files it; the slow and lingering ones answer misses. The waits are
+// the test's own, short ones.
+func TestAMisbehavingProgramFilesNoPassAndHangsNothing(test *testing.T) {
+	test.Parallel()
+	fixture := newWholeTreeJobFixture(test)
+	due := wholeTreeOf(test, fixture, travelJob(test, fixture, "", &bytes.Buffer{}))
+	key := due[0].key
+	honest := "cohere-whole-tree-pass 1 internal/corpus plain " + key + "\nwhole tree internal/corpus passed\n" +
+		"recorded by 11111111\n" + strings.Join(due[0].inputs, "\n") + "\n"
+	for _, row := range []struct {
+		mode    string
+		why     string
+		seeded  bool
+		session time.Duration
+	}{
+		{mode: standInWrongId, why: "it answered request 8, waiting for 1", seeded: true},
+		{mode: standInOutOfOrder, why: "it answered request 2, waiting for 1", seeded: true},
+		{mode: standInShortBody, why: fmt.Sprintf("bytes, not the %d its hit said", len(honest)), seeded: true},
+		{mode: standInWrongDigest, why: "doesn't digest to its output ID", seeded: true},
+		{mode: standInFifo, why: "is no regular file", seeded: true},
+		{mode: standInLink, why: "is no regular file", seeded: true},
+		{mode: standInHuge, why: fmt.Sprintf("past the %d a body may be", wholeTreePassMost), seeded: true},
+		{mode: standInSlow, why: "the session's 600ms ran out", session: 600 * time.Millisecond},
+		{mode: standInLingers, why: "hadn't ended within 200ms of its input closing, so it was killed by its pid"},
+	} {
+		program, bodies := standInVerdictCache(test, row.mode)
+		if row.seeded {
+			seedBody(test, bodies, passAction("internal/corpus", "plain", key), honest)
+		}
+		switch row.mode {
+		case standInFifo:
+			if fifoError := syscall.Mkfifo(filepath.Join(bodies, "fifo"), 0o600); fifoError != nil {
+				test.Fatal(fifoError)
+			}
+		case standInHuge:
+			// Sparse, so the file past the bound costs no disk, and honest in its first bytes, so only the bound
+			// refuses it.
+			writeFixtureFile(test, filepath.Join(bodies, "huge"), honest)
+			if truncateError := os.Truncate(filepath.Join(bodies, "huge"), wholeTreePassMost+1); truncateError != nil {
+				test.Fatal(truncateError)
+			}
+		}
+		var account bytes.Buffer
+		job := travelJob(test, fixture, program, &account)
+		job.verdictWaits = verdictCacheWaits{session: row.session, stop: 200 * time.Millisecond}
+		ran := wholeTreeOf(test, fixture, job)
+		if len(ran) != 2 {
+			test.Errorf("%s: the job ran %v apart, want the corpus's runs", row.mode, ran)
+		}
+		if _, _, found := (integrateJobReplay{directory: job.replayDirectory()}).recorded(wholeTreeStep,
+			key); found {
+			test.Errorf("%s: a pass was filed", row.mode)
+		}
+		if !strings.Contains(account.String(), row.why) {
+			test.Errorf("%s: the account doesn't say %q:\n%s", row.mode, row.why, account.String())
 		}
 	}
 }
