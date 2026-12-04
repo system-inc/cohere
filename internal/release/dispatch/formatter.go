@@ -26,8 +26,9 @@ import (
 //
 //   - every Go source the native printers compile from, transitively, which includes the typescript-go
 //     parser they parse with, so a compiler pin moving counts;
-//   - the pass loop, format.go in command/cohere, or in internal/front_door in a tree where the run has moved
-//     there (FormatterPassLoops, #kvxzwaa), which decides what "formatted" means;
+//   - the pass loop, format.go in internal/driver, in internal/front_door in a tree from before that rename
+//     (#sbty59e), or in command/cohere in a tree from before the run moved out of the binary's package
+//     (FormatterPassLoops, #kvxzwaa), which decides what "formatted" means;
 //   - the toolchain.
 //
 // Each file is named by its import path and its own name rather than by where it sits on disk, so a
@@ -38,13 +39,14 @@ import (
 const formatterPackage = "./internal/format/native"
 
 // FormatterPassLoops are the places the one file outside it that decides what the formatter's output means stands,
-// newest first: internal/front_door, where the run moves out of the binary's package (#kvxzwaa), and command/cohere,
-// where it is before. A launcher is compiled once and builds every commit afresh, so it meets trees on both sides of
-// the move, and names the pass loop by whichever of these the tree holds, keying the identity on which one that was.
-// A tree holding none is refused. A launcher built before this list knows only command/cohere, so it can't build a
-// tree after the move: this lands, and launchers are rebuilt from it, before the move does.
+// newest first: internal/driver, the run's package once internal/front_door is renamed (#sbty59e), internal/front_door,
+// where the run moved out of the binary's package (#kvxzwaa), and command/cohere, where it was before. A launcher is
+// compiled once and builds every commit afresh, so it meets trees from every one of these layouts, and names the pass
+// loop by whichever of these the tree holds, keying the identity on which one that was. A tree holding none is
+// refused. A launcher built before a path joins this list can't build a tree laid out by it: the path lands, and
+// launchers are rebuilt from it, before the move that needs it does.
 func FormatterPassLoops() []string {
-	return []string{"internal/front_door/format.go", "command/cohere/format.go"}
+	return []string{"internal/driver/format.go", "internal/front_door/format.go", "command/cohere/format.go"}
 }
 
 // formatterPassLoopIn is the pass loop's input in moduleDirectory: the first of FormatterPassLoops the tree holds,
