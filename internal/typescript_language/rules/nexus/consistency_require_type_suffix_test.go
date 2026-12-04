@@ -150,3 +150,95 @@ func TestConsistencyRequireTypeSuffixLeavesAnInterfaceMergingWithALibraryAlone(t
 		})
 	}
 }
+
+// suffixAmbientFiles is the program an ambient-module row runs in: its subject, written at fileName, a
+// module of the program's own, and an installed package. The package is reached only by the name a row
+// augments, so the compiler finds it searching node_modules, and the tsconfig's `include` reaches only
+// the source directory.
+func suffixAmbientFiles(fileName string, sourceText string) map[string]string {
+	return map[string]string{
+		fileName: sourceText,
+		"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+			`"moduleDetection": "force", "types": [] }, "include": ["source/**/*.ts"] }`,
+		"source/Store.ts":                      "export const storeName = 'store';\n",
+		"node_modules/shop-runtime/index.d.ts": "export declare function serve(): void;\n",
+	}
+}
+
+// TestConsistencyRequireTypeSuffixLeavesAModuleImplementedElsewhereAlone pins the rule's exemption for
+// the exports of an ambient module the program declares and does not implement, in both directions.
+//
+// Programs import such a name from the module, so it is the module's API and keeps its spelling. A
+// helper the module does not export is the declaration file's own, an ordinary module's export is the
+// program's, and an ambient module that augments one of the program's own files is a second spelling of
+// the program's module, so each still reports. A declaration without `export` in a module body with no
+// export list is exported all the same, which is TypeScript's rule for ambient modules, so it is silent.
+func TestConsistencyRequireTypeSuffixLeavesAModuleImplementedElsewhereAlone(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name       string
+		fileName   string
+		sourceText string
+		wantIds    []string
+	}{
+		{
+			"an interface a runtime-provided module exports",
+			"source/Shop.d.ts",
+			"declare module 'shop/http' {\n    export interface HttpRequest {\n        readonly url: string;\n    }\n}\n",
+			nil,
+		},
+		{
+			"a type alias a runtime-provided module exports",
+			"source/Shop.d.ts",
+			"declare module 'shop/http' {\n    export type HttpMethod = 'Get' | 'Post';\n}\n",
+			nil,
+		},
+		{
+			"a declaration without export in a module body with no export list",
+			"source/Shop.d.ts",
+			"declare module 'shop/http' {\n    interface HttpField {\n        readonly name: string;\n    }\n" +
+				"    export interface HttpRequest {\n        readonly fields: readonly HttpField[];\n    }\n}\n",
+			nil,
+		},
+		{
+			"an interface added to an installed package's module",
+			"source/Augment.ts",
+			"import 'shop-runtime';\n\ndeclare module 'shop-runtime' {\n    export interface Session {\n" +
+				"        readonly id: string;\n    }\n}\n",
+			nil,
+		},
+		{
+			"a helper the module does not export",
+			"source/Shop.d.ts",
+			"declare module 'shop/http' {\n    interface HttpField {\n        readonly name: string;\n    }\n" +
+				"    export interface HttpRequest {\n        readonly fields: readonly HttpField[];\n    }\n" +
+				"    export {};\n}\n",
+			[]string{"noInterfaceSuffix"},
+		},
+		{
+			"an ordinary module's exported interface",
+			"source/Shop.ts",
+			"export interface HttpRequest {\n    readonly url: string;\n}\n",
+			[]string{"noInterfaceSuffix"},
+		},
+		{
+			"an interface added to the program's own module",
+			"source/Augment.ts",
+			"export {};\n\ndeclare module './Store' {\n    export interface Shelf {\n        readonly id: string;\n    }\n}\n",
+			[]string{"noInterfaceSuffix"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, ConsistencyRequireTypeSuffix,
+				suffixAmbientFiles(testCase.fileName, testCase.sourceText), testCase.fileName)
+			if len(testCase.wantIds) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+		})
+	}
+}
