@@ -51,6 +51,8 @@ const nodeModulesFolder = "node_modules"
 //     private folder's underscore is Next's, and the name after it is the project's, so `_components` is judged,
 //     and passes.
 //
+// The go tool's own fixture folder, testdata, passes in every engine (folder_words.Separated, #4ppk9h8).
+//
 // The finding is one per file, at the file's start, for the outermost folder that runs its words together, as
 // nexus/consistency-no-utils-folder's is: a TypeScript rule sees one file, and a per-file cache keeps one file's
 // findings, so a finding that sat once per folder would move to another file whenever the first was renamed or

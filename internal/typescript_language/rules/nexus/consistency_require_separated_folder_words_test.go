@@ -96,6 +96,9 @@ func TestConsistencyRequireSeparatedFolderWordsStaysSilent(test *testing.T) {
 		// A file's own name is not a folder.
 		"/project/source/FormatOptions.ts",
 		"/project/formatoptions.ts",
+		// The go tool's fixture folder, whose name is the go tool's, in a tree with a Go module or without one.
+		"/project/pkg/testdata/x.ts",
+		"/project/testdata/Thing.ts",
 	}
 	for _, fileName := range cases {
 		test.Run(fileName, func(test *testing.T) {
