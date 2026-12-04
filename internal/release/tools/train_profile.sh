@@ -45,7 +45,7 @@ fail() {
 # it, since it changes every profile made after it.
 adamicCommit=217863c10426a4a9e03f74cefb9d789721d45d3f
 loomCommit=9510c6baddda7b04f1ac4fa5f927d627f9a01cb3
-# The reference tag, whose commit every landing's performance record times (command/cohere-dev/performance.go), is
+# The reference tag, whose commit every landing's performance record times (command/steward/performance.go), is
 # refused as the commit trained, since cohere at that commit would be the tree the record times. Its commit is read
 # from the tag, which a ruleset keeps from ever moving, so it is never written down here, and a checkout without the
 # tag refuses rather than train unchecked.

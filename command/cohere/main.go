@@ -29,7 +29,7 @@ func main() {
 	_ = os.Unsetenv(front_door.VerdictVariable)
 	// cohere-go is this binary in a hidden mode, matched before anything reads the command line or starts
 	// a run cache, since a child is neither a front door nor a run of its own. So it is handed the process's own
-	// streams, never a run's, and finishes package streams' pair, as cohere-dev and cohere-dispatch do.
+	// streams, never a run's, and finishes package streams' pair, as steward and cohere-dispatch do.
 	if len(os.Args) > 1 && os.Args[1] == front_door.GoLanguageVerb {
 		os.Exit(streams.Finish(front_door.RunGoLanguageVerb(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)))
 	}

@@ -1,6 +1,6 @@
 // Package go_cache is Go's build cache as its layout stands on disk, and how to delete from it by
 // size safely, written once for the programs that trim a cache Go itself bounds only by age. In
-// cohere: command/cohere-dev's cache.go, which trims the machine's cache while it holds every token of
+// cohere: command/steward's cache.go, which trims the machine's cache while it holds every token of
 // its pool. In Loom: builder's disk.go (trimGoCache, under TrimGoCache at a build-tree's start and
 // MakeRoom when a build is short of room). Adamic trims no cache by size.
 //

@@ -242,7 +242,7 @@ type swiftTreeReader func(moduleDirectory string) (bool, error)
 // readSwiftTreeState asks git whether cohere-swift's own inputs in the checkout at moduleDirectory differ from its
 // commit, and judges what git answered with judgeSwiftTreeState.
 //
-// Measured on 2026-11-29, in a cohere-dev worktree whose TypeScript is a symbolic link: git answers this question
+// Measured on 2026-11-29, in a steward worktree whose TypeScript is a symbolic link: git answers this question
 // there, clean and modified alike, where a plain `git status --porcelain` of the whole tree, the kind of question
 // the manifest's fallback rests on, exits 128 refusing the link.
 func readSwiftTreeState(moduleDirectory string) (bool, error) {

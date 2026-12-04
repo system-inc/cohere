@@ -5,7 +5,7 @@
 // that binary depends on every source file the subprocess reads, and Go sees none of them. An edit that only the
 // built binary reaches is code the test binary's linker drops as dead, so the test binary is byte-identical, and
 // Go replays the last pass without running the test: on 2026-11-07 a mutant of command/cohere's json_output.go
-// read `ok (cached)` under `go test` and cohere-dev test alike, and so would the landing gate.
+// read `ok (cached)` under `go test` and steward test alike, and so would the landing gate.
 //
 // Record, called before the build, opens in the test's own process every file the build reads and reads every
 // environment variable that shapes it, so each one joins the cache key: an edit to any of them is a miss.
@@ -82,7 +82,7 @@ var recordings sync.Map
 //
 // Statted is every non-standard package's directory, whose size, mode and modification time Go hashes, and whose time
 // moves when an entry is added, removed or renamed in it: a file system moves it so, and an integrate job's laid tree
-// is stamped so (command/cohere-dev's directoryTimes). So a file added to a package is a miss, while an edit to a file
+// is stamped so (command/steward's directoryTimes). So a file added to a package is a miss, while an edit to a file
 // the build doesn't read, a test file of a package only built, is not. Opening the directory instead would key on the
 // time of every entry in it, so such an edit reran every test that recorded the package (#pp8rm6e). Opened are each of
 // its Go, cgo, assembly, embedded and build-ignored files, the last so no build tag leaves a file out, and the go.mod,

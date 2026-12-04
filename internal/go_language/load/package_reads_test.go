@@ -180,7 +180,7 @@ func readEvery(lister *inProcessLister, directories []string) {
 }
 
 // requireReadsApartFromCoheresTree fails unless every one of directories is below one of corpora, the toolchain's
-// root and the test's own fixtures, as a test's reads under -race must be: cohere-dev keys load's -race run on no file
+// root and the test's own fixtures, as a test's reads under -race must be: steward keys load's -race run on no file
 // of cohere's tree, so a read of one there would pass green over an edit nothing reran (#8036dsv). coheresRoot fails
 // a test that spells the tree's root; this fails one that reaches the tree another way.
 func requireReadsApartFromCoheresTree(test *testing.T, directories []string, corpora ...string) {

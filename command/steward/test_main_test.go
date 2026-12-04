@@ -1,0 +1,107 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/system-inc/cohere/internal/testing/sealed_git"
+)
+
+// exitCodeVariable, set in a child of this package's test binary, makes the child exit with the code it holds before
+// any test runs, so a test has a real *exec.ExitError of its own process's making and starts no other program
+// (exitedWith).
+const exitCodeVariable = "COHERE_DEV_TEST_EXIT_CODE"
+
+// TestMain seals git's configuration before any test runs: the test binary links cohere-go, whose `git ls-files` at a
+// go.work's root sets no environment of its own, so without this it reads the machine's global and system git
+// configuration (sealed_git). A child exitedWith starts exits at once, after the seal, with the code it is handed,
+// running no test. Then it hangs the process's pool from a home of its own (sealedPoolHome). Once every test has run,
+// it removes that home and the wrapper the tests share (sharedWrapper).
+//
+// It seals the Swift toolchain too: swiftPathVariable names an empty directory of its own, so every budget this
+// process and the steward it builds hand a test, and every integrate job they run, asks swift, xcode-select and
+// xcrun on a path holding none and starts no toolchain of the machine's (the Go Square's review of #248). A test that
+// asks a toolchain asks stand-ins on a path of its own.
+func TestMain(suite *testing.M) {
+	if sealError := sealed_git.Seal(); sealError != nil {
+		panic(sealError)
+	}
+	if code, set := os.LookupEnv(exitCodeVariable); set {
+		// Ignored: the parent writes the code with strconv.Itoa, so it is a number, and a 0 from a bad one fails the
+		// parent's check of the error it gets.
+		exit, _ := strconv.Atoi(code)
+		os.Exit(exit)
+	}
+	poolHome, poolHomeError := sealedPoolHome()
+	if poolHomeError != nil {
+		panic(poolHomeError)
+	}
+	noSwift, temporaryError := os.MkdirTemp("", "steward-no-swift-")
+	if temporaryError != nil {
+		panic(temporaryError)
+	}
+	if setError := os.Setenv(swiftPathVariable, noSwift); setError != nil {
+		panic(setError)
+	}
+	code := suite.Run()
+	// Ignored: a temporary directory of this test binary's own, as the wrapper's below is.
+	_ = os.RemoveAll(poolHome)
+	if sharedWrapper.directory != "" {
+		// Ignored: a temporary directory of this test binary's own, which costs only its space if it outlives the
+		// run, and the run's verdict is already decided.
+		_ = os.RemoveAll(sharedWrapper.directory)
+	}
+	// Ignored: an empty directory left behind costs a stray folder, never a verdict, and os.Exit runs no deferral.
+	_ = os.Remove(noSwift)
+	os.Exit(code)
+}
+
+// sealedPoolHome makes a home of this test process's own, in a fresh temporary directory, and hangs the pool from it
+// (homeVariable), whatever the run that started the process named, so a test that reaches the pool in its own process,
+// as run does before it refuses an argument, reads and writes no pool but this one, never the person's live pool under
+// their user cache directory, nor an integrate job's (#nxycmsy). A test about the machine's pool reaches it on
+// purpose, and a child started with outsideThePool's environment finds the account's home as any run does.
+//
+// The pool it makes has just looked at the Go cache: a fresh pool is due a trim, and the first in-process run to reach
+// the end of its token would start os.Executable(), this test binary, as the trim, which reads no flag and so runs
+// every test in the background with its output nowhere. claimCacheLook stamps the look, so none is due for the
+// interval, longer than any run of this package.
+func sealedPoolHome() (string, error) {
+	home, temporaryError := os.MkdirTemp("", "steward-test-pool-")
+	if temporaryError != nil {
+		return "", temporaryError
+	}
+	if setError := os.Setenv(homeVariable, home); setError != nil {
+		return home, setError
+	}
+	directory, poolDirectoryError := poolDirectory()
+	if poolDirectoryError != nil {
+		return home, poolDirectoryError
+	}
+	if !claimCacheLook(directory, time.Now()) {
+		return home, fmt.Errorf("the sealed pool %s couldn't stamp its look at the Go cache", directory)
+	}
+	return home, nil
+}
+
+// exitedWith is the error a program that exited with code returns from Run: this test binary run again as a child
+// that exits with it at once (TestMain).
+func exitedWith(test *testing.T, code int) error {
+	test.Helper()
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
+	child := exec.Command(executable)
+	child.Env = append(os.Environ(), exitCodeVariable+"="+strconv.Itoa(code))
+	runError := child.Run()
+	if exited := (*exec.ExitError)(nil); !errors.As(runError, &exited) || exited.ExitCode() != code {
+		test.Fatalf("the test binary asked to exit %d ended %v", code, runError)
+	}
+	return runError
+}

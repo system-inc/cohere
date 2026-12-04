@@ -94,13 +94,13 @@ var noGoEnvironmentFile = []string{"GOENV=off"}
 
 // coheresRoot is cohere's own root, the one way load's tests reach cohere's tree: the guard holds every function that
 // reaches it to the readers the header differential runs (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders).
-// Under -race it fails the test instead: cohere-dev keys load's -race run on no file of the tree, so a test there that
+// Under -race it fails the test instead: steward keys load's -race run on no file of the tree, so a test there that
 // read one would pass green over an edit nothing reran (#8036dsv). The guard makes this the one way to the tree, so
 // this is the claim's catch at run time.
 func coheresRoot(test *testing.T) string {
 	test.Helper()
 	if raceDetector {
-		test.Fatal("under -race no load test reads cohere's tree, since cohere-dev keys load's -race run on none of " +
+		test.Fatal("under -race no load test reads cohere's tree, since steward keys load's -race run on none of " +
 			"its files (#8036dsv): this test reads it, so it belongs off load's -race list or on a corpus apart")
 	}
 	root, absoluteError := filepath.Abs(filepath.Join("..", "..", ".."))

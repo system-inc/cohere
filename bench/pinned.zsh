@@ -265,7 +265,7 @@ pin_swift_binary() {
     local contract=$(print -- "$cohere_version" | awk '$1 == "swift" && $2 == "contract:" { print $3; exit }')
     swift_commit=$(git -C $module rev-parse --verify "$commit^{commit}") ||
       fail "the cohere binary's commit $commit is not in $module"
-    # Built without a version stamp, which nothing reads, so it builds in a cohere-dev worktree too (#268j573).
+    # Built without a version stamp, which nothing reads, so it builds in a steward worktree too (#268j573).
     (cd ${bench_directory:h} && go build -buildvcs=false -o $logs/swift_binary_resolver \
       ./internal/bench_results/tools/swift_binary) ||
       fail "could not build the cohere-swift resolver"

@@ -223,7 +223,7 @@ func processVariable(name string) string {
 // besides. -buildvcs decides whether go stamps version control into a main package of the main module, which can refuse
 // that package's build where go cannot read the tree's version control, and no standard-library package is one, so it
 // changes nothing of one either way; with it in the key, a run under `GOFLAGS=-buildvcs=false`, as every cohere
-// worktree and cohere-dev set, would key the standard library apart from a run without it (#30kzgj1). cohere-go's own
+// worktree and steward set, would key the standard library apart from a run without it (#30kzgj1). cohere-go's own
 // key keeps it (load.VerdictFlags). Every other flag stays, as in cohere-go's key (#s5h4q2t): -tags and -race choose
 // which files a package holds, and -n can decide whether a load succeeds at all.
 var flagsNoStandardLibraryReads = []string{"trimpath", "mod", "modfile", "modcacherw", "buildvcs"}

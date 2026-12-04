@@ -11,7 +11,7 @@
 // in "/".
 //
 // It is pure: it runs no git, opens no store and keys no cache. Each consumer brings its own git runner
-// and its own words for an error, and calls this for the arithmetic. Only cohere imports it: cohere-dev's
+// and its own words for an error, and calls this for the arithmetic. Only cohere imports it: steward's
 // landing commit and tree listing, and the Go project's gitlinks (internal/go_language/project).
 package git_tree
 

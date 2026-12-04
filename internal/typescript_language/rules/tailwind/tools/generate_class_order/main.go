@@ -20,7 +20,7 @@
 // tailwindcss of its own here, so -resolve-root names any directory whose node_modules holds tailwindcss
 // 4.3.3, which records nothing of its own in the output:
 //
-//	go run ./command/cohere-dev exec -- \
+//	go run ./command/steward exec -- \
 //	    go run ./internal/typescript_language/rules/tailwind/tools/generate_class_order \
 //	    -resolve-root $R
 //

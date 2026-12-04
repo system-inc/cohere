@@ -54,7 +54,7 @@ func requireCCompiler(test *testing.T) {
 	}
 	if !found {
 		test.Skipf("no C compiler is found here (CC names %q), and this test loads a cgo package with cgo on, "+
-			"which runs one: put a C compiler on the path, or name one in CC, and run `go run ./command/cohere-dev "+
+			"which runs one: put a C compiler on the path, or name one in CC, and run `go run ./command/steward "+
 			"test ./internal/go_language/build_dependence -run %s`", named, test.Name())
 	}
 	cgo_testing.RequireTranslation(test)

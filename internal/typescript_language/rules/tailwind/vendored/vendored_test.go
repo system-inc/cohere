@@ -43,7 +43,7 @@ func TestTheSnapshotIsWholeAndTheVersionItSays(test *testing.T) {
 }
 
 // The source directory is found whether runtime.Caller names a path on disk or, built with -trimpath as
-// cohere-dev builds everything, an import path, which is resolved under cohere's module root. A runtime.Caller
+// steward builds everything, an import path, which is resolved under cohere's module root. A runtime.Caller
 // path used as it came made the snapshot unavailable to every Tailwind test under -trimpath.
 func TestTheSourceDirectoryIsFoundUnderEitherBuild(test *testing.T) {
 	test.Parallel()

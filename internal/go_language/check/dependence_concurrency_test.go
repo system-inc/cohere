@@ -129,7 +129,7 @@ func genericRestoringInto(
 // Every extra build computes its candidates' dependence sets at once over the one host memo they share (#pkn84vs),
 // walking the host's types after its check, generic instances among them, which go/types expands lazily. Here eight
 // goroutines per user, each user's twice over, ask a fresh memo for the same packages' sets and different ones at
-// once, and every set of one package is the same set: run under -race through cohere-dev, a walk that writes what
+// once, and every set of one package is the same set: run under -race through steward, a walk that writes what
 // another reads without the memo's lock is a failure.
 func TestDependenceSetsComputedAtOnceOverOneHostAgree(test *testing.T) {
 	test.Parallel()

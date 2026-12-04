@@ -42,7 +42,7 @@ func RequireTranslation(test *testing.T) {
 // saying so on standard error, and Loom fails a unit over a refused command only when a test failed too, so asking
 // for one compiled package is a safe probe: go list -compiled is what the load runs that such a runner refuses.
 // Both commands run in the temporary directory, never the test's package directory, since neither reads a module and
-// a run that keys a package's tests on no file of the tree, as cohere-dev keys load's -race run (#8036dsv, #bd31yd3),
+// a run that keys a package's tests on no file of the tree, as steward keys load's -race run (#8036dsv, #bd31yd3),
 // refuses a go started inside it.
 func translationUnavailable() (string, error) {
 	environment := exec.Command("go", "env", "CGO_ENABLED")

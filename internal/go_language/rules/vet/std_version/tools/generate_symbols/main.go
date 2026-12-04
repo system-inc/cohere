@@ -6,7 +6,7 @@
 //
 //	go run ./internal/go_language/rules/vet/std_version/tools/generate_symbols
 //
-// (an agent runs that line through `go run ./command/cohere-dev exec -- `). It writes the table whole into
+// (an agent runs that line through `go run ./command/steward exec -- `). It writes the table whole into
 // internal/go_language/rules/vet/std_version: its packages in parts, symbols_part_<n>_generated.go, each under the
 // house's 2,000-line limit for a file, and symbols_generated.go, which joins them into standardSymbols. A part an
 // earlier run wrote and this one does not is removed.

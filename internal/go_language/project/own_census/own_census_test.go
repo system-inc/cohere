@@ -99,7 +99,7 @@ func TestBuildsForCoheresOwnCensus(test *testing.T) {
 // hostAt is the host's build as cohere-go's loader reads it from go env (load's constraintContext), read in this
 // process: the target go/build.Default reads, as go env does from the environment or the binary's own, cgo as
 // go_root decides it, and `GOFLAGS`, with its `-tags` as the context's tags. `GOFLAGS` is the environment's,
-// which cohere-dev's test sets whole, so go env would read no go env file's in its place.
+// which steward's test sets whole, so go env would read no go env file's in its place.
 func hostAt(test *testing.T) project.Build {
 	test.Helper()
 	goFlags := strings.Fields(os.Getenv("GOFLAGS"))
