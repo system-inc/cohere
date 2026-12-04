@@ -1,8 +1,10 @@
 package front_door
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -214,4 +216,25 @@ func missingGeneratedTargets(missing []program.MissingInput, root string) []stri
 		}
 	}
 	return targets
+}
+
+// heldBy is every input of missing that holds the fixes, with the file that asks for it relative to root, sorted
+// and each pair once.
+func heldBy(missing []program.MissingInput, root string) []heldInput {
+	var inputs []heldInput
+	for _, input := range missing {
+		importer := input.Importer
+		if relative, relativeError := filepath.Rel(root, input.Importer); relativeError == nil &&
+			!strings.HasPrefix(relative, "..") {
+			importer = filepath.ToSlash(relative)
+		}
+		held := heldInput{Input: input.Target, Importer: importer}
+		if !slices.Contains(inputs, held) {
+			inputs = append(inputs, held)
+		}
+	}
+	slices.SortFunc(inputs, func(left heldInput, right heldInput) int {
+		return cmp.Or(cmp.Compare(left.Input, right.Input), cmp.Compare(left.Importer, right.Importer))
+	})
+	return inputs
 }
