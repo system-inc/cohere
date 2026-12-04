@@ -243,6 +243,17 @@ func (workspace Workspace) Environment() []string {
 	return []string{"GOWORK=off"}
 }
 
+// ModuleDirectories are the directory of every module the workspace holds, relative to the root and slash separated:
+// those it owns, those it uses in a submodule, and those it replaces a module with.
+func (workspace Workspace) ModuleDirectories() []string {
+	directories := make([]string, 0, len(workspace.Modules)+len(workspace.InSubmodule)+len(workspace.Replaced))
+	for _, module := range workspace.Modules {
+		directories = append(directories, module.Directory)
+	}
+	directories = append(directories, workspace.InSubmodule...)
+	return append(directories, workspace.Replaced...)
+}
+
 // insideAny reports whether directory is one of paths or inside one.
 func insideAny(directory string, paths []string) bool {
 	for _, path := range paths {
