@@ -9,6 +9,7 @@ import (
 	"sort"
 
 	"github.com/system-inc/cohere/internal/go_language/rename/local_rename"
+	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
 
 	"golang.org/x/tools/go/packages"
 )
@@ -41,7 +42,9 @@ func identity(value string) string { return value }
 // standard library or the module cache, may be read from export data on one load and from source on the other, and
 // a cgo package's source is cgo's translation in the build cache, named by a hash of the build's inputs: runtime/cgo's
 // Incomplete read as `cgo.go` on one load and as that hash on the other (#6kv8azn). Its package path, kind, owner and
-// name are the same on every load, and a move changes none of them, so they key it alone.
+// name are the same on every load, and a move changes none of them, so they key it alone. The compiler submodule
+// sits under root but is upstream's tree, which Patterns leaves out of every load, so its declarations are read from
+// export data, whose positions a trimmed build names by import path, never under root: they are keyed alone too.
 func fingerprint(goPackage *packages.Package, translate translation, root string) map[string][]record {
 	ordinals := map[token.Pos]string{}
 	identifiersByFile := map[string][]*ast.Ident{}
@@ -86,7 +89,7 @@ func fingerprint(goPackage *packages.Package, translate translation, root string
 			}
 		}
 		declared := ""
-		if position := goPackage.Fset.PositionFor(object.Pos(), false); local_rename.Under(root, position.Filename) {
+		if position := goPackage.Fset.PositionFor(object.Pos(), false); declaredInWorkspace(root, position.Filename) {
 			declared = " @" + filepath.Base(position.Filename)
 		}
 		return fmt.Sprintf(
@@ -180,4 +183,14 @@ func sortedKeys[Value any](values map[string]Value) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// declaredInWorkspace reports whether filename is a file the proof reads from source on every load: under root and
+// outside the compiler submodule, which no load reads whole (workspace.UnderCompiler).
+func declaredInWorkspace(root string, filename string) bool {
+	if !local_rename.Under(root, filename) {
+		return false
+	}
+	relative, relativeError := filepath.Rel(root, filename)
+	return relativeError == nil && !workspace.UnderCompiler(filepath.ToSlash(relative))
 }
