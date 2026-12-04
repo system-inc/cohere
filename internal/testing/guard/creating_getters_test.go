@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/go_types"
 )
 
 // creatingGetters are the compiler's getters that write: each creates the symbol table it is asked for
@@ -33,18 +35,19 @@ var creatingGetters = map[string]bool{"GetLocals": true, "GetMembers": true, "Ge
 func TestRulesCallNoCompilerGetterThatWrites(test *testing.T) {
 	test.Parallel()
 
-	for _, call := range creatingGetterCalls(test, rulesTree, guardOverlay(test)) {
+	loaded := lintPackages(test, rulesTree, guardOverlay(test))
+	requireEveryRulePackage(test, loaded)
+	for _, call := range creatingGetterCalls(test, loaded) {
 		test.Errorf("%s, which creates the table when it is missing and so writes to a node or symbol other "+
 			"workers read; read it without creating it (node.Locals(), symbol.Members(), symbol.Exports())", call)
 	}
 }
 
-// creatingGetterCalls lists every call to a creating getter in tree's packages, read with overlay in
-// place of the files it names. The loader reads files itself, so `go test -overlay` never reaches
-// this scan; the guard hands in the overlay `GOFLAGS` names (guardOverlay), and a probe hands in its own.
-func creatingGetterCalls(test *testing.T, tree lintTree, overlay map[string][]byte) []string {
+// creatingGetterCalls lists every call to a creating getter in loaded, packages lintPackages read with an overlay
+// in place of the files it names. The loader reads files itself, so `go test -overlay` never reaches this scan;
+// the guard loads with the overlay `GOFLAGS` names (guardOverlay), and a probe loads with its own.
+func creatingGetterCalls(test *testing.T, loaded []*go_types.Package) []string {
 	test.Helper()
-	loaded := lintPackages(test, tree, overlay)
 
 	found := map[string]bool{}
 	calls := []string{}
@@ -122,7 +125,7 @@ func TestTheCreatingGetterScanSeesAPlantedCall(test *testing.T) {
 	if planted == string(original) {
 		test.Fatal("the fixture no longer ranges over node.Locals(), so the plant missed; update the probe")
 	}
-	calls := creatingGetterCalls(test, overlayFixtureTree, map[string][]byte{path: []byte(planted)})
+	calls := creatingGetterCalls(test, lintPackages(test, overlayFixtureTree, map[string][]byte{path: []byte(planted)}))
 	if len(calls) != 1 || !strings.Contains(calls[0], "locals.go") || !strings.HasSuffix(calls[0], "GetLocals") {
 		test.Fatalf("a GetLocals call planted in the fixture was not seen: %v", calls)
 	}

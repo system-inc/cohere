@@ -40,7 +40,9 @@ import (
 func TestRulesClaimShapesOnlyWhereTheScanAllowsIt(test *testing.T) {
 	test.Parallel()
 
-	scan := scanTypeReach(test, rulesTree, guardOverlay(test))
+	loaded := lintPackages(test, rulesTree, guardOverlay(test))
+	requireEveryRulePackage(test, loaded)
+	scan := scanTypeReach(test, rulesTree, loaded)
 	if len(scan.claims) == 0 && len(scan.mayReadImportedBodies) == 0 {
 		test.Fatal("the scan found no rules at all, so this test proved nothing")
 	}
@@ -310,10 +312,10 @@ func isOwnSourceFile(expression ast.Expr, info *types.Info) bool {
 		strings.HasSuffix(named.Obj().Pkg().Path(), "/internal/typescript_language/rule")
 }
 
-// scanTypeReach reads tree's rule packages with overlay in place of the files it names.
-func scanTypeReach(test *testing.T, tree lintTree, overlay map[string][]byte) typeReachScan {
+// scanTypeReach reads the rule files of loaded, the packages lintPackages read of tree with an overlay in place of
+// the files it names, a rule file being one below tree's rules directory.
+func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) typeReachScan {
 	test.Helper()
-	loaded := lintPackages(test, tree, overlay)
 
 	type body struct {
 		node ast.Node

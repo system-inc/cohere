@@ -142,11 +142,11 @@ func TestTheCreatingGetterGuardReadsTheGoFlagsOverlay(test *testing.T) {
 	if planted == string(original) {
 		test.Fatal("the fixture no longer ranges over node.Locals(), so the plant missed; update the probe")
 	}
-	calls := creatingGetterCalls(
+	calls := creatingGetterCalls(test, lintPackages(
 		test,
 		overlayFixtureTree,
 		guardOverlayFrom(test, "-overlay="+writeOverlay(test, path, planted)),
-	)
+	))
 	if len(calls) != 1 || !strings.Contains(calls[0], "locals.go") || !strings.HasSuffix(calls[0], "GetLocals") {
 		test.Fatalf("a GetLocals call that exists only in the GOFLAGS overlay was not caught: %v", calls)
 	}
@@ -170,11 +170,11 @@ func TestTheTypeReachGuardReadsTheGoFlagsOverlay(test *testing.T) {
 	if string(planted) == string(original) {
 		test.Fatalf("%s already claims Shapes on disk, so the overlay would plant nothing; update the fixture", file)
 	}
-	scan := scanTypeReach(
+	scan := scanTypeReach(test, overlayFixtureTree, lintPackages(
 		test,
 		overlayFixtureTree,
 		guardOverlayFrom(test, "-overlay="+writeOverlay(test, file, string(planted))),
-	)
+	))
 	target := "guard-overlay/reads-imported-bodies"
 	caught := false
 	for _, name := range scan.claims {
@@ -311,14 +311,15 @@ func TestPragmaReaderTrustRequiresTheRulesOwnSourceFile(test *testing.T) {
 		strings.Replace(string(original), matches[0], "rule.IsReactPragmaBinding(ast.GetSourceFileOfNode(callee),", 1),
 	)}
 	name := "guard-overlay/pragma-binding"
-	baseline := scanTypeReach(test, overlayFixtureTree, nil)
+	baseline := scanTypeReach(test, overlayFixtureTree, lintPackages(test, overlayFixtureTree, nil))
 	if !slices.Contains(baseline.claims, name) {
 		test.Fatalf("the scan found no Shapes claim on %s, so it proved nothing: %v", name, baseline.claims)
 	}
 	if baseline.mayReadImportedBodies[name] {
 		test.Errorf("%s: own-file pragma call refused", name)
 	}
-	if !scanTypeReach(test, overlayFixtureTree, planted).mayReadImportedBodies[name] {
+	if !scanTypeReach(test, overlayFixtureTree,
+		lintPackages(test, overlayFixtureTree, planted)).mayReadImportedBodies[name] {
 		test.Errorf("%s: arbitrary-home pragma call trusted", name)
 	}
 }
