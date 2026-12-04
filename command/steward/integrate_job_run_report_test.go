@@ -316,7 +316,8 @@ func TestTheReportCountsBothRunsAsTheSchemaMeansThem(test *testing.T) {
 		`{"Action":"fail","Package":"c","Elapsed":0.2}`,
 	)
 	job := &integrateJobRun{testOutput: append(append(plain, []byte(boxRaceMarker+"\n")...), race...),
-		stepSeconds: map[string]float64{"preflight": 1.2, "tests": 30.5}, measuredAs: "MainsBinary"}
+		stepSeconds: map[string]float64{"preflight": 1.2, "tests": 30.5}, measuredAs: "MainsBinary",
+		errorStream: discarded()}
 	report := job.report(1, 1)
 	if report.Packages == nil || *report.Packages != (reportPackages{Run: 4, Replayed: 1, Failed: 2}) {
 		test.Errorf("the report's packages are %+v, want 4 run, 1 replayed, 2 failed", report.Packages)
@@ -351,7 +352,7 @@ func TestTheReportCountsBothRunsAsTheSchemaMeansThem(test *testing.T) {
 		`{"Action":"output","Package":"d","Output":"d.go:3:2: undefined: missing\n"}`,
 		`{"Action":"output","Package":"d","Output":"FAIL\td [build failed]\n"}`,
 		`{"Action":"fail","Package":"d","Elapsed":0}`,
-	)}
+	), errorStream: discarded()}
 	wantBuild := reportFailure{Package: "d", Message: "# d\nd.go:3:2: undefined: missing"}
 	if failure := built.report(1, 1).FirstFailure.Failure; failure == nil || *failure != wantBuild {
 		test.Errorf("a build that failed is %#v, want %#v", failure, wantBuild)
@@ -365,7 +366,7 @@ func TestTheReportFitsWhatZachTakes(test *testing.T) {
 	message := strings.Repeat("\x01", 4*reportBytesMost(integrateJobReportSchema))
 	output := `{"Action":"output","Package":"a","Test":"TestBig","Output":` + jsonText(message) + `}`
 	job := &integrateJobRun{testOutput: reportStream(output, `{"Action":"fail","Package":"a","Test":"TestBig"}`,
-		`{"Action":"fail","Package":"a","Elapsed":1}`)}
+		`{"Action":"fail","Package":"a","Elapsed":1}`), errorStream: discarded()}
 	// Verify at its widest, every part and as many projects as it holds, each name as long as Zach takes.
 	widest := 1234567.8
 	job.verify = reportVerify{Vet: &widest, RuleCpu: &widest, Documentation: &widest, Build: &widest,
@@ -630,6 +631,7 @@ func TestTheReportSaysTheMachineFromSchemaThree(test *testing.T) {
 	job := &integrateJobRun{
 		machine:     readReportMachine("darwin", machineStandIn(machineAnswers()), ""),
 		stepSeconds: map[string]float64{"preflight": 1.2},
+		errorStream: discarded(),
 	}
 	for _, schema := range []int{1, 2} {
 		contents, marshalError := json.Marshal(job.report(0, schema))
@@ -834,7 +836,7 @@ func jsonObject(test *testing.T, values map[string]float64) string {
 func verifyReadOf(test *testing.T, ran cohereRan) (reportVerify, string) {
 	test.Helper()
 	var account bytes.Buffer
-	job := &integrateJobRun{account: bufio.NewWriter(&account)}
+	job := &integrateJobRun{account: bufio.NewWriter(&account), errorStream: discarded()}
 	job.verifySelfCheck(ran)
 	if flushError := job.account.Flush(); flushError != nil {
 		test.Fatal(flushError)
@@ -885,14 +887,14 @@ func TestVerifyReadsEachProjectFromCoheresSummaries(test *testing.T) {
 	if strings.Contains(account, `"documentation"`) || strings.Contains(account, `"swift_language"`) {
 		test.Errorf("the account says a run that was kept was left out:\n%s", account)
 	}
-	job := &integrateJobRun{verify: verify}
+	job := &integrateJobRun{verify: verify, errorStream: discarded()}
 	if job.report(0, 4).Verify != nil {
 		test.Error("a schema 4 report says schema 5's verify")
 	}
 	if said := job.report(0, 5).Verify; said == nil || said.SelfCheck != verify.SelfCheck {
 		test.Errorf("a schema 5 report says the verify %+v, want %+v", said, verify)
 	}
-	if (&integrateJobRun{}).report(0, 5).Verify != nil {
+	if (&integrateJobRun{errorStream: discarded()}).report(0, 5).Verify != nil {
 		test.Error("a job that timed no part says a verify")
 	}
 	if never, _ := verifyReadOf(test, cohereRan{}); verifyTimed(never) {

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
-	"github.com/system-inc/cohere/internal/command_line/streams"
 )
 
 // runnerCohereCacheVariable is Loom's runner's name for the folder it keeps cohere's own cache in across integrate jobs
@@ -37,7 +36,7 @@ func (job *integrateJobRun) linkCohereCache() int {
 		return 0
 	}
 	if !filepath.IsAbs(declared) {
-		fmt.Fprintf(streams.Errors, "steward: %s=%q is no folder's whole path, so the self-check has no cohere "+
+		fmt.Fprintf(job.errorStream, "steward: %s=%q is no folder's whole path, so the self-check has no cohere "+
 			"cache to keep\n", runnerCohereCacheVariable, declared)
 		return 1
 	}
@@ -45,27 +44,27 @@ func (job *integrateJobRun) linkCohereCache() int {
 	switch {
 	case statError == nil && information.Mode()&fs.ModeSymlink != 0:
 		if removeError := os.Remove(place); removeError != nil {
-			fmt.Fprintf(streams.Errors, "steward: removing an earlier job's link at %s: %v\n", place, removeError)
+			fmt.Fprintf(job.errorStream, "steward: removing an earlier job's link at %s: %v\n", place, removeError)
 			return 1
 		}
 	case statError == nil:
-		fmt.Fprintf(streams.Errors, "steward: %s is the tree's own, not a link, so the self-check won't replace it "+
-			"with the runner's cohere cache %s (%s)\n", place, declared, runnerCohereCacheVariable)
+		fmt.Fprintf(job.errorStream, "steward: %s is the tree's own, not a link, so the self-check won't "+
+			"replace it with the runner's cohere cache %s (%s)\n", place, declared, runnerCohereCacheVariable)
 		return 1
 	case !errors.Is(statError, fs.ErrNotExist):
-		fmt.Fprintf(streams.Errors, "steward: reading %s before linking the runner's cohere cache: %v\n", place,
+		fmt.Fprintf(job.errorStream, "steward: reading %s before linking the runner's cohere cache: %v\n", place,
 			statError)
 		return 1
 	}
 	for _, directory := range []string{declared, filepath.Dir(place)} {
 		if makeError := os.MkdirAll(directory, 0o755); makeError != nil {
-			fmt.Fprintf(streams.Errors, "steward: making %s for the self-check's cohere cache: %v\n", directory,
+			fmt.Fprintf(job.errorStream, "steward: making %s for the self-check's cohere cache: %v\n", directory,
 				makeError)
 			return 1
 		}
 	}
 	if linkError := os.Symlink(declared, place); linkError != nil {
-		fmt.Fprintf(streams.Errors, "steward: linking %s to the runner's cohere cache %s: %v\n", place, declared,
+		fmt.Fprintf(job.errorStream, "steward: linking %s to the runner's cohere cache %s: %v\n", place, declared,
 			linkError)
 		return 1
 	}
@@ -115,7 +114,7 @@ func (job *integrateJobRun) withdrawCohereCaches(absent []string) int {
 		// os.RemoveAll removes a symbolic link inside it as the link, so the runner's kept cache it names stays whole.
 		if removeError := os.RemoveAll(folder); removeError != nil {
 			fmt.Fprintf(
-				streams.Errors,
+				job.errorStream,
 				"steward: removing the self-check's cohere cache folder %s before the tests: %v\n",
 				folder,
 				removeError,
@@ -124,7 +123,7 @@ func (job *integrateJobRun) withdrawCohereCaches(absent []string) int {
 		}
 		if stampError := stampTreeRoot(filepath.Dir(folder)); stampError != nil {
 			fmt.Fprintf(
-				streams.Errors,
+				job.errorStream,
 				"steward: giving %s its stamp back once the self-check's cache left it: %v\n",
 				filepath.Dir(folder),
 				stampError,

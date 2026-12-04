@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -11,7 +12,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/documentation_data/capture"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
@@ -107,8 +107,10 @@ var replayKeyPattern = regexp.MustCompile(`^[0-9A-Za-z_][0-9A-Za-z_.-]{0,127}$`)
 
 // run runs work, the step named step, at root, or replays a pass of it whose key, key's of root, matches, and returns
 // its exit code and what the account says of it, empty when it checked nothing. A pass that checked something is
-// recorded under its key; a failure never is.
+// recorded under its key; a failure never is. What it replayed, and what it couldn't key or record, it says on
+// errorStream.
 func (store integrateJobReplay) run(
+	errorStream *bufio.Writer,
 	step string,
 	key func(root string) (string, []string, error),
 	root string,
@@ -119,18 +121,18 @@ func (store integrateJobReplay) run(
 	}
 	keyed, inputs, keyError := key(root)
 	if keyError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %s's inputs couldn't be keyed, so it runs: %v\n", step, keyError)
+		fmt.Fprintf(errorStream, "steward: %s's inputs couldn't be keyed, so it runs: %v\n", step, keyError)
 		return work()
 	}
 	if keyed == "" {
 		return work()
 	}
 	if !replayKeyPattern.MatchString(keyed) {
-		fmt.Fprintf(streams.Errors, "steward: %s's key %q names no record, so it runs\n", step, keyed)
+		fmt.Fprintf(errorStream, "steward: %s's key %q names no record, so it runs\n", step, keyed)
 		return work()
 	}
 	if said, by, found := store.recorded(step, keyed); found {
-		fmt.Fprintf(streams.Errors, "steward: %s replayed: its inputs are a pass's, key %s (%s)\n", step, keyed,
+		fmt.Fprintf(errorStream, "steward: %s replayed: its inputs are a pass's, key %s (%s)\n", step, keyed,
 			store.recordPath(step, keyed))
 		if store.say != nil {
 			store.say(fmt.Sprintf("skipped %s: replayed, key %s, %s", step, keyed[:min(12, len(keyed))], by))
@@ -143,7 +145,7 @@ func (store integrateJobReplay) run(
 	}
 	if recordError := store.record(step, keyed, said, inputs); recordError != nil {
 		// The step passed, which is the landing's verdict; a record left unwritten only means the next job runs it.
-		fmt.Fprintf(streams.Errors, "steward: %s passed, and its record couldn't be written: %v\n", step,
+		fmt.Fprintf(errorStream, "steward: %s passed, and its record couldn't be written: %v\n", step,
 			recordError)
 	}
 	return code, said

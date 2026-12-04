@@ -192,7 +192,8 @@ func TestTheReportSaysTheTestPartsAndRunsFromSchemaSix(test *testing.T) {
 	var account bytes.Buffer
 	job := &integrateJobRun{tree: tree, account: bufio.NewWriter(&account), rerunCauses: causes,
 		stepSeconds: map[string]float64{"tests": 30},
-		testOutput:  append(testPartsSteps("tests 20 beside", "beside 21"), testRunsOutput...)}
+		testOutput:  append(testPartsSteps("tests 20 beside", "beside 21"), testRunsOutput...),
+		errorStream: discarded()}
 	report := job.report(0, 6)
 	said, marshalError := json.Marshal(report.TestRuns)
 	if marshalError != nil {

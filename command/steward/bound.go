@@ -319,7 +319,7 @@ func (limit *bound) run(name string, command *exec.Cmd, hold *scopeHold) error {
 		waitError = &deadlinePassed{name: name, deadline: limit.deadline}
 	}
 	// What the command left in its group, children it started and did not wait for, is stopped with it.
-	if groupAlive(group) {
+	if groupAlive(group, streams.Errors) {
 		fmt.Fprintf(streams.Errors, "steward: %s left processes in its group; stopping them\n", name)
 		sendGroup(syscall.SIGKILL)
 	}

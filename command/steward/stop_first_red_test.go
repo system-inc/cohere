@@ -91,12 +91,12 @@ func TestAnIntegrateJobsStageStopsAtItsFirstRed(test *testing.T) {
 			}
 			group := gate.Process.Pid
 			gateError := gate.Wait()
-			stopLeftInGroup(group)
+			stopLeftInGroup(group, discarded())
 			said := output.String()
 			if gateError == nil {
 				test.Fatalf("the gate passed a red run:\n%s", said)
 			}
-			if groupAlive(group) {
+			if groupAlive(group, discarded()) {
 				test.Errorf("the script's group still runs after the integrate job stopped what it left")
 			}
 			// Off an integrate job every job is waited for: the stage stops nothing, and the module's red ends it.

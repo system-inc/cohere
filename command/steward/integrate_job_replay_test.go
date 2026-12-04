@@ -37,7 +37,7 @@ func TestTheIntegrateJobsReplayStoreReplaysOnlyAPass(test *testing.T) {
 		{"a key that is a path runs", "../1111", store, passing, 6, 0, "the documentation"},
 	} {
 		key = row.key
-		code, said := row.store.run("documentation", keyed, "root", row.work)
+		code, said := row.store.run(discarded(), "documentation", keyed, "root", row.work)
 		if runs != row.wantRuns || code != row.wantCode || said != row.wantSaid {
 			test.Errorf("%s: ran %d times in all, exit %d, said %q; want %d, %d, %q", row.name, runs, code, said,
 				row.wantRuns, row.wantCode, row.wantSaid)

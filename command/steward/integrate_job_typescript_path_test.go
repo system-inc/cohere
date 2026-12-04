@@ -461,7 +461,8 @@ func TestAKeptTreesTypeScriptSettlesOnlyOnceCoheresCheckoutIsProven(test *testin
 	tree, outside := filepath.Join(test.TempDir(), "tree"), test.TempDir()
 	writeFixtureFile(test, filepath.Join(tree, "fix", "X", "index.ts"), "export {}\n")
 	writeFixtureFile(test, filepath.Join(outside, "X", "sentinel"), "outside every tree\n")
-	job := &integrateJobRun{tree: tree, typeScript: "fix/X", account: bufio.NewWriter(io.Discard)}
+	job := &integrateJobRun{tree: tree, typeScript: "fix/X", account: bufio.NewWriter(io.Discard),
+		errorStream: discarded()}
 	checkouts := []keptCheckout{{label: "", place: tree}, {label: "TypeScript ", place: job.typeScriptPlace()}}
 	settled := []string{}
 	doubt := job.settleInTurn(&layTimes{}, checkouts, func(_ *layTimes, checkout keptCheckout) string {

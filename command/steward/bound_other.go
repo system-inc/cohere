@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"syscall"
 )
@@ -54,6 +55,6 @@ func signalGroup(group int, _ syscall.Signal) error {
 	return groupRefusal(group)
 }
 
-func groupAlive(int) bool {
+func groupAlive(int, *bufio.Writer) bool {
 	return false
 }

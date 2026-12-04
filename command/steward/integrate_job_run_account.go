@@ -30,12 +30,12 @@ import (
 // on (linkCohereCache); and the volume's free space and the integrate path's size before and after. A line that reads
 // the disk says its own seconds beside it, since `du` of a big cache is what may cost.
 
-// say prints one account line, integrateJobMarker and what follows, to the job's account stream as it happens: its log,
-// unless the run was handed a stream of its own.
+// say prints one account line, integrateJobMarker and what follows, to the job's account stream as it happens: its
+// errorStream, its log, unless the run was handed an account of its own.
 func (job *integrateJobRun) say(format string, arguments ...any) {
 	account := job.account
 	if account == nil {
-		account = streams.Errors
+		account = job.errorStream
 	}
 	fmt.Fprintf(account, integrateJobMarker+format+"\n", arguments...)
 	streams.Show(account)
