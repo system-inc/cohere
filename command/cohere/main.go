@@ -9,7 +9,7 @@ import (
 	"os"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
-	"github.com/system-inc/cohere/internal/front_door"
+	"github.com/system-inc/cohere/internal/driver"
 	"github.com/system-inc/cohere/internal/release/packaging"
 )
 
@@ -18,25 +18,25 @@ import (
 // RunRequest returns, which went through the run's own finishing, since os.Exit runs no deferred call.
 func main() {
 	// The collector and memory limit are the process's, set here as the binary starts and never by importing a run.
-	front_door.ApplyMemoryPolicy()
+	driver.ApplyMemoryPolicy()
 	// The dispatcher's verdict descriptor, taken first, whatever this process goes on to be: marked close-on-exec, and
 	// its variable unset in the process's environment, so no process this one starts, cohere-go's children and the
 	// tools dispatch runs among them, holds the descriptor or finds the variable naming it. main is the process's
 	// boundary, and this is the one write of the process's environment it makes, before anything runs; a run never
 	// writes it.
-	verdictFile := front_door.TakeVerdictFile(os.Getenv(front_door.VerdictVariable))
+	verdictFile := driver.TakeVerdictFile(os.Getenv(driver.VerdictVariable))
 	// Ignored: Unsetenv fails only for a name holding "=" or a NUL, and VerdictVariable holds neither.
-	_ = os.Unsetenv(front_door.VerdictVariable)
+	_ = os.Unsetenv(driver.VerdictVariable)
 	// cohere-go is this binary in a hidden mode, matched before anything reads the command line or starts
 	// a run cache, since a child is neither a front door nor a run of its own. So it is handed the process's own
 	// streams, never a run's, and finishes package streams' pair, as steward and cohere-dispatch do.
-	if len(os.Args) > 1 && os.Args[1] == front_door.GoLanguageVerb {
-		os.Exit(streams.Finish(front_door.RunGoLanguageVerb(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)))
+	if len(os.Args) > 1 && os.Args[1] == driver.GoLanguageVerb {
+		os.Exit(streams.Finish(driver.RunGoLanguageVerb(os.Args[2:], os.Stdin, os.Stdout, os.Stderr)))
 	}
 	// Everything else is a run, handed what it reads of the process here and nowhere beneath (see front_door.Request).
 	workingDirectory, workingDirectoryError := os.Getwd()
 	executable, executableError := os.Executable()
-	os.Exit(front_door.RunRequest(front_door.Request{
+	os.Exit(driver.RunRequest(driver.Request{
 		Arguments:              os.Args,
 		Environment:            os.Environ(),
 		WorkingDirectory:       workingDirectory,
@@ -50,7 +50,7 @@ func main() {
 		Output:                 os.Stdout,
 		Errors:                 os.Stderr,
 		VerdictFile:            verdictFile,
-		Started:                front_door.ProcessStart(),
+		Started:                driver.ProcessStart(),
 		Provenance:             release.Current(),
 	}))
 }
