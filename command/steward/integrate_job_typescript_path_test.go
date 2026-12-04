@@ -352,8 +352,9 @@ func TestTheMeasurementsLayActsOnlyInsideItsTree(test *testing.T) {
 	script = strings.Replace(script, `goroot="`+macBoxGoroot+`"`, `goroot="`+noGo+`"`, 1)
 	home := filepath.Join(directory, "home")
 	root := filepath.Join(home, strings.TrimPrefix(performanceScratch, "~/"), "root")
-	// run lays commit with its compiler at typeScript, deeafbf4's place taken by atLib at lib/ts, and returns what the
-	// script said: every run here ends refused, at the toolchain or before it, so its words are what the test holds.
+	// run lays commit with its compiler at typeScript, the reference's place taken by atLib at lib/ts, and returns what
+	// the script said: every run here ends refused, at the toolchain or before it, so its words are what the test
+	// holds.
 	run := func(commit string, typeScript string) string {
 		test.Helper()
 		bash := exec.Command("bash", "-s", "--", commit, atLib, "1", "1", "1", "1", typeScript, "lib/ts")

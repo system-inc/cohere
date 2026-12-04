@@ -79,17 +79,27 @@ const performanceGapBound = "30m"
 // performanceScratch is the directory the measurement works in on Shackler, under the gate's scratch in loom's home.
 const performanceScratch = macBoxScratch + "/performance"
 
-// performanceReference is the older cohere every landing also times, deeafbf4, Kirk's bar row's second tree, laid once
-// on Shackler and kept; performanceReferenceTree is its name in the script's rows and in the record; and
-// performanceReferenceTypeScript where its own .gitmodules holds its compiler. That is a fact of one fixed commit,
-// which no later commit moves, so it is named here rather than read: the integrate job's tests, whose repositories
-// can't hold deeafbf4, measure through the same arguments, and the script still refuses unless deeafbf4 holds a
-// gitlink there.
+// performanceReferenceTag is the fixed tree every landing also times beside the root, so the binary's speed reads apart
+// from the tree changing (#0ng5wyx): an annotated tag, which a GitHub ruleset keeps from being moved or deleted, and
+// whose date is its version, so a refresh is a new tag that starts a new series, and every record names the tag it was
+// timed at (Kirk's ruling on #9kjfv3w). performanceReference is the commit it peels to, which the tag is resolved
+// against and never trusted for (performanceReferenceIn), and performanceReferenceTree its name in the script's rows
+// and its directory under the script's scratch, laid once on Shackler and kept. Where it holds TypeScript is read from
+// its own `.gitmodules`, as the merge's is.
 const (
-	performanceReference           = "deeafbf43e5dfb39c7bacdcdc3f165b571b97276"
-	performanceReferenceTree       = "deeafbf4"
-	performanceReferenceTypeScript = "TypeScript"
+	performanceReferenceTag  = "performance/2026-12-03"
+	performanceReference     = "7a88e3e86d49c6fc0a9db33c9ceb2cad9ce8f663"
+	performanceReferenceTree = "reference"
 )
+
+// performanceReferenceVariable names another commit in performanceReference's place, for a test: no test's repository
+// can hold the tag's own commit, so the integrate job's tests tag one of their own and name it here.
+const performanceReferenceVariable = "COHERE_DEV_PERFORMANCE_REFERENCE"
+
+// performanceRetiredTree is the name of the directory the script laid its reference tree in before
+// performanceReferenceTag, under its scratch, with its two marks beside it, which the script removes by their fixed
+// paths. It names a directory and is never read as a commit.
+const performanceRetiredTree = "deeafbf4"
 
 // performanceMarker opens every line the measurement's script prints for steward to read,
 // performanceRefusedMarker the line it prints when it refuses to measure, its reason after it, and
@@ -106,7 +116,7 @@ const (
 const performancePathLine = `export PATH="$goroot/bin:` + sharedBoxSystemPath + `"`
 
 // The runs the script makes: performanceFills untimed runs before each cold row's rounds fill the binary's system
-// store, the cold rows at the root and at deeafbf4 are timed performanceColdRounds and performanceReferenceRounds
+// store, the cold rows at the root and at the reference are timed performanceColdRounds and performanceReferenceRounds
 // times, and the warm row, after one untimed run fills the project store, performanceWarmRounds times. Every row has
 // more than one round, since a row of one is a range of one point, which any change moves.
 const (
@@ -122,12 +132,14 @@ const performanceBuild = "CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldfl
 
 // performanceSchema is the record's schema (#hed1mkb). Schema 2 spells each key whole, minimum, maximum and system
 // where schema 1 wrote min, max and sys (Kirk, Nov 23, #cc5ftw6), and schema 3 names the measurement checks where
-// schema 2 named it engine (#9gjmwgs), so a record of an older schema is another shape of measurement, its note's own
-// line, never compared, and a renamed key is never read as a zero. The keys #6v8r4nn added, parent, against, measured
-// and skipped, and the machine's unsettled (#x9a988v), keep schema 3, since a record without them reads as it did: a
-// record from before the settle said its give-up reads as settled, and is judged as it was measured. Adamic's
+// schema 2 named it engine (#9gjmwgs), and schema 4 times the reference at performanceReferenceTag, names its row
+// reference where schema 3 named it by the bare commit it timed, and adds the top-level reference, the tag and the
+// commit it peels to (#9kjfv3w), so a record of an older schema is another shape of measurement, its note's own line,
+// never compared, and a renamed key is never read as a zero. The keys #6v8r4nn added, parent, against, measured and
+// skipped, and the machine's unsettled (#x9a988v), raise no schema, since a record without them reads as it did:
+// a record from before the settle said its give-up reads as settled, and is judged as it was measured. Adamic's
 // Performance.jsonc still writes schema 2.
-const performanceSchema = 3
+const performanceSchema = 4
 
 // performanceSettleBlock waits, before the measurement's runs, for Shackler's busy cores to settle at or under a
 // quarter of her cores (performanceQuietShare, which TestTheMeasurementWaitsForItsOwnBuildToSettle holds it to), for at
@@ -171,15 +183,18 @@ const performanceCpuSampleLine = `cpuSample() {
 }`
 
 // performanceScript is what Shackler runs, from the steward that runs it rather than from the tree it measures, so
-// no branch can change how it is measured. Its arguments are the commit, deeafbf4's commit, the counts of fills, cold
-// rounds, deeafbf4's rounds and warm rounds, where the commit and deeafbf4 each hold TypeScript, read and checked in Go
-// (compilerPin), so the script reads no path of its own, and, from the integrate job alone, main's binary's sha256
-// (performanceArguments). It works only under performanceScratch:
+// no branch can change how it is measured. Its arguments are the commit, the commit performanceReferenceTag peels to,
+// resolved in Go (performanceReferenceIn), the counts of fills, cold rounds, the reference's rounds and warm rounds,
+// where the commit and the reference each hold TypeScript, read and checked in Go (compilerPin), so the script reads no
+// path of its own, and, from the integrate job alone, main's binary's sha256 (performanceArguments). It works only
+// under performanceScratch:
 //
 //   - It waits for her mirror to hold the commit (macBoxMirrorReads).
-//   - It lays the root at the commit and deeafbf4 once, each with its TypeScript at its pin, as #h38e6y7's kit lays
-//     them: clones sharing the mirrors' objects, kept across landings. A tree whose compiler was laid at another path
-//     is cloned afresh rather than moved, and each act at the compiler's place is held inside the tree (insideTree).
+//   - It lays the root at the commit, and the reference once, at performanceReferenceTree, each with its TypeScript
+//     at its pin, as #h38e6y7's kit lays them: clones sharing the mirrors' objects, kept across landings. A tree whose
+//     compiler was laid at another path is cloned afresh rather than moved, and each act at the compiler's place is
+//     held inside the tree (insideTree). The tree an older reference was laid at, performanceRetiredTree, and its
+//     marks are removed by their fixed paths.
 //   - It checks the Go toolchain against its digest (sharedBoxToolchainCheck) and the module cache against go.sum, and
 //     builds the binary with them on a Go cache it keeps under the scratch across landings, so a build compiles only
 //     what changed. The module cache is, in an integrate job (integrateJobLine), the set the box laid for it when
@@ -187,17 +202,17 @@ const performanceCpuSampleLine = `cpuSample() {
 //     own, filled from the proxy. A binary that is main's, by the sha256 it was handed, says
 //     performanceSameBinaryMarker and stops.
 //   - It waits for her CPU to settle (performanceSettleBlock), saying when it gave up on her, says her load before,
-//     makes an empty system store for this binary, and runs cohere each time with the
-//     kit's clean environment under /usr/bin/time -l: at the root two untimed fills and the cold rounds, at deeafbf4
-//     two fills and its rounds, at the root one untimed warm run and the warm rounds, and one timeline run. Each run
-//     says what it checked in cohere's own words, its lint record's files walked and its summary's findings, and
-//     refuses without them. Then it says the timeline's record, her idle share sampled across the runs, and her load
-//     after.
+//     makes an empty system store for this binary, and runs cohere each time with the kit's clean environment under
+//     /usr/bin/time -l: at the root two untimed fills and the cold rounds, at the reference two fills and its rounds,
+//     at the root one untimed warm run and the warm rounds, and one timeline run. Each run says what it checked in
+//     cohere's own words, its lint record's files walked and its summary's findings, and refuses without them. Then
+//     it says the timeline's record, her idle share sampled across the runs, and her load after.
 //
 // Each phase says its milliseconds, so what costs what can be read.
 const performanceScript = `set -euo pipefail
 commit="$1"; reference="$2"; fills="$3"; coldRounds="$4"; referenceRounds="$5"; warmRounds="$6"; typeScript="$7"
 referenceTypeScript="$8"; mainBinary="${9:-}"
+referenceTag="` + performanceReferenceTag + `"
 ` + integrateJobLine + `
 ` + macBoxMirrorLine + `
 base=` + performanceScratch + `
@@ -209,6 +224,8 @@ say() { echo "` + performanceMarker + `$*"; }
 now() { /usr/bin/perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
 phaseStarted=$(now)
 phase() { phaseEnded=$(now); say "phase $1 $((phaseEnded - phaseStarted))"; phaseStarted=$phaseEnded; }
+# named is the tree $1 as a person reads it: the reference by its tag, any other by its own name.
+named() { if [ "$1" = ` + performanceReferenceTree + ` ]; then echo "$referenceTag"; else echo "$1"; fi; }
 ` + macBoxMirrorReads + `export GIT_CONFIG_GLOBAL="$safe"
 held cohere.git "$commit" || refuse "` + macBoxMirrorLacks + `$commit"
 phase mirror
@@ -259,12 +276,18 @@ lay() {
   echo "$3" > "$mark" || return 1
 }
 lay root "$commit" "$typeScript" || refuse "the root didn't lay at $commit"
-# deeafbf4 is laid once and kept: its mark names the commit it was laid at, and is written only once the lay is whole.
-if [ "$(cat deeafbf4.laid 2>/dev/null || true)" != "$reference" ]; then
+# The reference is laid once and kept: its mark names the commit it was laid at, and is written only once the lay is
+# whole.
+if [ "$(cat ` + performanceReferenceTree + `.laid 2>/dev/null || true)" != "$reference" ]; then
   held cohere.git "$reference" || refuse "` + macBoxMirrorLacks + `$reference"
-  lay deeafbf4 "$reference" "$referenceTypeScript" || refuse "deeafbf4 didn't lay at $reference"
-  echo "$reference" > deeafbf4.laid
+  lay ` + performanceReferenceTree + ` "$reference" "$referenceTypeScript" ||
+    refuse "$referenceTag didn't lay at $reference"
+  echo "$reference" > ` + performanceReferenceTree + `.laid
 fi
+# The tree an older reference was laid at, and its marks, by their fixed paths under $base.
+retired="$base/` + performanceRetiredTree + `"
+rm -rf "${retired:?}" || refuse "the retired reference at $retired couldn't be removed"
+rm -f "$retired.typescript" "$retired.laid" || refuse "the retired reference's marks couldn't be removed"
 rm -f "$safe"; trap - EXIT; unset GIT_CONFIG_GLOBAL
 phase lay
 goroot="` + macBoxGoroot + `"; digest="` + macBoxToolchainDigest + `"
@@ -278,12 +301,12 @@ unset GOINSECURE GOSUMDB
 export GOROOT="$goroot" GOTOOLCHAIN=local GOENV=off
 phase toolchain
 # Every module of both trees' workspaces is confirmed and verified here, before any run, and the runs then go offline:
-# a cache that held only some of them left deeafbf4's modules missing, and its runs stopped at type errors, which read
-# as a fast row (Nov 21). An integrate job has no network, by design, so Loom lays the module set it needs and names it
-# in GOMODCACHE, and an integrate job's runs read that set with the proxy and the checksum database off: go mod download
-# only confirms each module is there, and offline it fails naming the one that isn't. The checksum database is off
-# because offline it can't answer, and go asks it for a module whose zip hash go.sum doesn't hold, as deeafbf4's older
-# sums can't be made to (J-r0b69ca). A module go.sum holds is held to it, and go mod verify fails one whose bytes
+# a cache that held only some of them left the reference's modules missing, and its runs stopped at type errors, which
+# read as a fast row (Nov 21). An integrate job has no network, by design, so Loom lays the module set it needs and
+# names it in GOMODCACHE, and an integrate job's runs read that set with the proxy and the checksum database off: go mod
+# download only confirms each module is there, and offline it fails naming the one that isn't. The checksum database
+# is off because offline it can't answer, and go asks it for a module whose zip hash go.sum doesn't hold, as an older
+# tree's sums can't be made to (J-r0b69ca). A module go.sum holds is held to it, and go mod verify fails one whose bytes
 # changed since the box laid it; one go.sum doesn't hold is trusted as the box laid it. Outside an integrate job, as on
 # the house Macs and for steward measure over a gap, or with no set named, the modules come from the proxy into a
 # cache of the measurement's own under the scratch.
@@ -294,10 +317,11 @@ else
   export GOMODCACHE="$base/gomodcache"
   say "modules this measurement's own cache at $GOMODCACHE, from the proxy"
 fi
-for tree in root deeafbf4; do
+for tree in root ` + performanceReferenceTree + `; do
   downloaded=$(cd "$tree" && go mod download 2>&1) ||
-    refuse "go mod download failed at $tree: $(echo "$downloaded" | tail -n 1)"
-  verified=$(cd "$tree" && go mod verify 2>&1) || refuse "go mod verify failed at $tree: $(echo "$verified" | tail -n 1)"
+    refuse "go mod download failed at $(named "$tree"): $(echo "$downloaded" | tail -n 1)"
+  verified=$(cd "$tree" && go mod verify 2>&1) ||
+    refuse "go mod verify failed at $(named "$tree"): $(echo "$verified" | tail -n 1)"
 done
 cd root
 phase modules
@@ -336,8 +360,8 @@ loadNow() {
 say "top before $(LC_ALL=C ps -Ao pid,user,pcpu,comm -r 2>/dev/null </dev/null | awk 'NR > 1 && NR <= 6 {
   name = $4; sub(/.*\//, "", name); top = top (top == "" ? "" : "; ") $1 " " $2 " " $3 " " name } END { print top }' |
   cut -b 1-400)"
-# The binary's own system store, empty, which the fills fill; deeafbf4's project store goes with it.
-rm -rf system deeafbf4/.cache; mkdir system
+# The binary's own system store, empty, which the fills fill; the reference's project store goes with it.
+rm -rf system ` + performanceReferenceTree + `/.cache; mkdir system
 clean=(env -u GOFLAGS -u PWD -u GOGC -u GOMEMLIMIT -u COHERE_SCRATCH_BUILDS_WIDTH -u COHERE_SYSTEM_CACHE -u GOARM64
   GOPROXY=off GOSUMDB=sum.golang.org GONOSUMDB='*')
 # recorded is the number the field $2 holds in run.jsonl's first record of the kind $1, the first it names, or nothing
@@ -368,7 +392,7 @@ unrecordedSaid() {
 # checked less reads faster, so a run with no record of what it checked measures nothing and refuses.
 run() {
   runMode=$1; runTree=$2; runRound=$3; shift 3
-  where="$base/$runTree"
+  where="$base/$runTree"; runNamed=$(named "$runTree")
   rm -f run.jsonl run.err
   if (cd "$where" && "${clean[@]}" PWD="$where" COHERE_SYSTEM_CACHE="$base/system" COHERE_GO_CHILD=1 \
     /usr/bin/time -l "$base/cohere" go-language --contract 4 --root "$where" --no-fix "$@" > "$base/run.jsonl" \
@@ -379,20 +403,21 @@ run() {
   fi
   times=$(grep -E ' real +[0-9.]+ user +[0-9.]+ sys' run.err | tail -n 1 |
     awk '{ printf "%d %d %d", $1 * 1000 + 0.5, $3 * 1000 + 0.5, $5 * 1000 + 0.5 }' || true)
-  [ -n "$times" ] || refuse "the $runMode run at $runTree printed no times: $(tail -n 1 run.err)"
+  [ -n "$times" ] || refuse "the $runMode run at $runNamed printed no times: $(tail -n 1 run.err)"
   findings=$(grep -c '"kind":"finding"' run.jsonl || true)
   walked=$(recorded lint filesWalked)
   [ -n "$walked" ] ||
-    refuse "the $runMode run at $runTree, round $runRound, printed no lint record: $(unrecordedSaid)"
+    refuse "the $runMode run at $runNamed, round $runRound, printed no lint record: $(unrecordedSaid)"
   summarized=$(recorded summary findings)
   [ -n "$summarized" ] ||
-    refuse "the $runMode run at $runTree, round $runRound, printed no summary record: $(unrecordedSaid)"
+    refuse "the $runMode run at $runNamed, round $runRound, printed no summary record: $(unrecordedSaid)"
   say "run $runMode $runTree $runRound $times $runCode $findings $walked $summarized"
   # A measured run at the root ends as the gate's did, with nothing found, so a finding there refuses the measurement,
   # and the refusal names what it saw (#4s7cnhq): the run's finding records, at most 20, each whole, the rest counted
-  # from the run's own total. deeafbf4's findings at its exit 1 are that older tree's honest run, and are never said.
+  # from the run's own total. The reference's findings at its exit 1 are that older tree's honest run, and are never
+  # said.
   # awk rather than grep and head, which pipefail would end on head's early close.
-  if [ "$findings" -gt 0 ] && { [ "$runTree" != deeafbf4 ] || [ "$runCode" -ne 1 ]; }; then
+  if [ "$findings" -gt 0 ] && { [ "$runTree" != ` + performanceReferenceTree + ` ] || [ "$runCode" -ne 1 ]; }; then
     awk '/"kind":"finding"/ && said < 20 { said++; print }' run.jsonl |
       while IFS= read -r record; do say "finding $runMode $runTree $runRound $record"; done
   fi
@@ -404,7 +429,7 @@ rounds() {
   while [ "$round" -le "$roundsFills" ]; do run "$roundsMode" "$roundsTree" fill "$@"; round=$((round + 1)); done
   round=1
   while [ "$round" -le "$roundsTimed" ]; do run "$roundsMode" "$roundsTree" "$round" "$@"; round=$((round + 1)); done
-  phase "$roundsMode-$roundsTree"
+  phase "$roundsMode-$(named "$roundsTree")"
 }
 # The whole box's idle share over the runs, from cpuSample every cpuInterval seconds, 2 unless set, so the record can
 # say what other processes used while cohere ran (#s7esk3t): the runs' own CPU is /usr/bin/time's, and the rest of her
@@ -419,7 +444,7 @@ rm -f cpu.samples cpu.stop
 sampler=$!
 trap ': > "$base/cpu.stop"' EXIT
 rounds cold root "$fills" "$coldRounds" --no-cache
-rounds cold deeafbf4 "$fills" "$referenceRounds" --no-cache
+rounds cold ` + performanceReferenceTree + ` "$fills" "$referenceRounds" --no-cache
 rounds warm root 1 "$warmRounds"
 rounds timeline root 0 1 --no-cache --timeline
 say "timeline $(grep -m 1 '"kind":"timeline"' run.jsonl || true)"
@@ -469,15 +494,15 @@ var performanceTimelineStamps = []string{"host.listing.end", "handover.end", "bu
 
 // performanceRounds is how many timed rounds each row took.
 type performanceRounds struct {
-	Cold     int `json:"cold"`
-	Deeafbf4 int `json:"deeafbf4"`
-	Warm     int `json:"warm"`
+	Cold      int `json:"cold"`
+	Reference int `json:"reference"`
+	Warm      int `json:"warm"`
 }
 
 // performanceColdRows are the cold rows: every build's run with no project store, over a warm system store.
 type performanceColdRows struct {
-	Root     performanceRow `json:"root"`
-	Deeafbf4 performanceRow `json:"deeafbf4"`
+	Root      performanceRow `json:"root"`
+	Reference performanceRow `json:"reference"`
 }
 
 // performanceWarmRows is the warm row: a run over the project store the run before it filled.
@@ -539,22 +564,31 @@ type performanceTools struct {
 // sha256Pattern is a sha256 as sha256sum prints it, which the measurement says its binary's digest as.
 var sha256Pattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
+// performanceReferenceRecord is the reference a record's script ran at: the tag, and the commit it peeled to.
+type performanceReferenceRecord struct {
+	Tag    string `json:"tag"`
+	Commit string `json:"commit"`
+}
+
 // performanceFile is a measurement's record (#hed1mkb's schema, with #6v8r4nn's keys): the commit measured and its
 // first parent, main when it was measured; when; whether numbers were taken, and when they weren't, why; the machine
-// and the tools; the commit of the baseline it was read against, whenever a baseline read; the note; and the numbers.
-// Checks is a pointer since a record that measured nothing carries none, and leaves the key out.
+// and the tools; the reference its script ran at; the commit of the baseline it was read against, whenever a baseline
+// read; the note; and the numbers. Checks is a pointer since a record that measured nothing carries none, and leaves
+// the key out, and Reference one since a record whose script ran no row, as one of main's binary built again, names
+// none.
 type performanceFile struct {
-	Schema     int                `json:"schema"`
-	Commit     string             `json:"commit"`
-	Parent     string             `json:"parent,omitempty"`
-	MeasuredAt string             `json:"measuredAt"`
-	Measured   bool               `json:"measured"`
-	Skipped    string             `json:"skipped,omitempty"`
-	Machine    performanceMachine `json:"machine"`
-	Tools      performanceTools   `json:"tools"`
-	Against    string             `json:"against,omitempty"`
-	Note       string             `json:"note,omitempty"`
-	Checks     *performanceChecks `json:"checks,omitempty"`
+	Schema     int                         `json:"schema"`
+	Commit     string                      `json:"commit"`
+	Parent     string                      `json:"parent,omitempty"`
+	MeasuredAt string                      `json:"measuredAt"`
+	Measured   bool                        `json:"measured"`
+	Skipped    string                      `json:"skipped,omitempty"`
+	Machine    performanceMachine          `json:"machine"`
+	Tools      performanceTools            `json:"tools"`
+	Reference  *performanceReferenceRecord `json:"reference,omitempty"`
+	Against    string                      `json:"against,omitempty"`
+	Note       string                      `json:"note,omitempty"`
+	Checks     *performanceChecks          `json:"checks,omitempty"`
 }
 
 // performanceRun is one run of cohere the script said: its row's mode and tree, its round, "fill" for an untimed one,
@@ -624,7 +658,9 @@ var performanceRows = []struct {
 	row  func(checks *performanceChecks) performanceRow
 }{
 	{"cold root", func(checks *performanceChecks) performanceRow { return checks.Cold.Root }},
-	{"cold deeafbf4", func(checks *performanceChecks) performanceRow { return checks.Cold.Deeafbf4 }},
+	{"cold " + performanceReferenceTag, func(checks *performanceChecks) performanceRow {
+		return checks.Cold.Reference
+	}},
 	{"warm root", func(checks *performanceChecks) performanceRow { return checks.Warm.Root }},
 }
 
@@ -649,13 +685,15 @@ func cohereToMeasure(git gitReader, worktree string, gating string) (string, boo
 
 // performanceTaken is what a measurement's road brought back, the gap to Shackler (measureOnShackler) or the integrate
 // job's own bash (integrate_job_run.go): everything the script printed and how it ended, or why it never ran, when it
-// started, and main's binary's sha256 the script was handed, empty when it was handed none.
+// started, main's binary's sha256 the script was handed, empty when it was handed none, and the commit it was handed
+// for the reference.
 type performanceTaken struct {
 	output      []byte
 	unavailable string
 	runError    error
 	started     time.Time
 	mainBinary  string
+	reference   string
 }
 
 // landMeasurement is the landing's measurement once a road has measured gating, whose first parent is parent: the
@@ -707,7 +745,7 @@ func landMeasurement(
 	if problem != "" {
 		return refused(problem)
 	}
-	record := performanceFileOf(measurement, gating, parent, time.Now())
+	record := performanceFileOf(measurement, gating, parent, taken.reference, time.Now())
 	record.Against = baselineAgainst(baseline)
 	if busy := performanceBusy(record.Machine); busy != "" {
 		// A loaded box's numbers are its load's as much as cohere's, so the record keeps her machine and her load,
@@ -764,10 +802,10 @@ func sameBinaryAsMain(output []byte, commit string, mainBinary string, runError 
 
 // performanceQuietShare is the share of a box's cores other processes may use while the measurement runs, with the box
 // still read as quiet, the share her busy cores settle to before it, and, in a record with no samples, the share her
-// one-minute load may reach before and after: a quarter. Held means only that the
-// box was claimed for the measurement, never that she was quiet: on Nov 26 Shackler measured main's record at a
-// one-minute load of 12.6 and J-ge4cc9w's at 8.8 (17 over fifteen minutes), both held, and J-ge4cc9w's cold deeafbf4
-// read 3280 ms against the record's 2050.
+// one-minute load may reach before and after: a quarter. Held means only that the box was claimed for the
+// measurement, never that she was quiet: on Nov 26 Shackler measured main's record at a one-minute load of 12.6 and
+// J-ge4cc9w's at 8.8 (17 over fifteen minutes), both held, and J-ge4cc9w's cold reference row read 3280 ms against the
+// record's 2050.
 const performanceQuietShare = 0.25
 
 // performanceBusy is why machine wasn't quiet, empty when she was. A loaded box's numbers are its load's as much as
@@ -904,13 +942,21 @@ func measure(arguments []string) int {
 		fmt.Fprintf(streams.Errors, "steward: where %s holds TypeScript: %v\n", shortCommit(commit), pathError)
 		return 2
 	}
+	// The reference is resolved from the repository the commit was read in, before Shackler is asked.
+	reference, refusal := performanceReferenceIn(gitOutput, worktree, []performanceStore{
+		{name: "this worktree's repository", repository: worktree},
+	}, "`git fetch origin tag "+performanceReferenceTag+"` brings it")
+	if refusal != "" {
+		fmt.Fprintf(streams.Errors, "steward: %s\n", refusal)
+		return 1
+	}
 	wait, waitError := waitSetting(performanceWaitVariable, os.Getenv(performanceWaitVariable), performanceWaitDefault)
 	if waitError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", waitError)
 		return 2
 	}
 	started := time.Now()
-	output, unavailable, runError := measureOnShackler(worktree, commit, typeScript, wait)
+	output, unavailable, runError := measureOnShackler(worktree, commit, typeScript, reference, wait)
 	if unavailable != "" {
 		fmt.Fprintf(streams.Errors, "steward: no measurement from %s: %s\n", performanceBox, unavailable)
 		return 1
@@ -925,7 +971,7 @@ func measure(arguments []string) int {
 		time.Since(started).Round(time.Second), strings.Join(measurement.phases, ", "))
 	// Ignored: a root commit has no first parent, and its record names none.
 	parent, _ := gitOutput(worktree, "rev-parse", "--verify", "--quiet", commit+"^1")
-	current := performanceFileOf(measurement, commit, parent, time.Now())
+	current := performanceFileOf(measurement, commit, parent, reference.commit, time.Now())
 	baseline := readPerformanceBaseline()
 	current.Against = baselineAgainst(baseline)
 	current.Note = performanceNote(current, baseline)
@@ -952,14 +998,20 @@ func waitSetting(variable string, setting string, fallback time.Duration) (time.
 }
 
 // measureOnShackler puts commit in Loom's feed and runs performanceScript on Shackler in her gap, its compiler laid at
-// typeScript, waiting in line while
+// typeScript and the reference at reference, waiting in line while
 // another holds her, and returns everything the gap printed and how it ended. It returns why she never measured it
 // instead, which refuses the landing: the feed didn't take it, or she stayed held through wait.
 //
 // A Mac's gap waits on another org's claim for as long as a claim may stand rather than refusing, so her claim is read
 // first, `gap --box Shackler`, which exits 0 only while she is free and otherwise says whose claim holds her and since
 // when. A claim taken between that read and the gap is waited on too, once gap says she stayed held.
-func measureOnShackler(worktree string, commit string, typeScript string, wait time.Duration) ([]byte, string, error) {
+func measureOnShackler(
+	worktree string,
+	commit string,
+	typeScript string,
+	reference performanceReferenceResolved,
+	wait time.Duration,
+) ([]byte, string, error) {
 	pushed, pushError := loomCombined(worktree, "loom", "push", "--feed", commit, "--repository", "cohere")
 	if pushError != nil {
 		return nil, fmt.Sprintf("Loom's feed didn't take %s (%s)", shortCommit(commit),
@@ -967,7 +1019,7 @@ func measureOnShackler(worktree string, commit string, typeScript string, wait t
 	}
 	// Encoded, so nothing in the script is read by a shell before the box's bash: gap's command is one argument to ssh.
 	remote := "echo " + base64.StdEncoding.EncodeToString([]byte(performanceScript)) + " | base64 -d | bash -s -- " +
-		strings.Join(performanceArguments(commit, typeScript, ""), " ")
+		strings.Join(performanceArguments(commit, typeScript, reference, ""), " ")
 	started := time.Now()
 	// asked is how many times her claim has been read. A measurement always reads it twice before it refuses, so a
 	// wait shorter than one read still reads it again.
@@ -1001,15 +1053,78 @@ func measureOnShackler(worktree string, commit string, typeScript string, wait t
 	}
 }
 
-// performanceArguments are performanceScript's arguments for a measurement of commit: deeafbf4's commit, the counts of
-// fills and of each row's rounds, where commit holds TypeScript, typeScript, and deeafbf4 its own, and mainBinary,
-// main's binary's sha256, when it is one: the integrate job hands it, so a binary that is main's is never timed again,
-// and `steward measure` never does. Every path is one a shell reads back as one word: typescript_submodule holds
-// it to letters, digits, dots, underscores and dashes.
-func performanceArguments(commit string, typeScript string, mainBinary string) []string {
-	arguments := []string{commit, performanceReference, strconv.Itoa(performanceFills),
+// performanceReferenceResolved is the reference as performanceReferenceIn resolved it: the commit its tag peels to,
+// and where that commit holds TypeScript, read from its own `.gitmodules`.
+type performanceReferenceResolved struct {
+	commit     string
+	typeScript string
+}
+
+// performanceStore is a repository performanceReferenceIn reads the reference's tag in, and what it is called in a
+// refusal.
+type performanceStore struct {
+	name       string
+	repository string
+}
+
+// performanceReferenceIn resolves performanceReferenceTag, `refs/tags/<tag>^{commit}`, in the first of stores that
+// holds it, read through git, and reads where the commit it peels to holds TypeScript, from that commit's own
+// `.gitmodules` in repository, which holds every store's objects, held to its gitlink as the merge's is (compilerPin).
+// The tag is never trusted: one that peels to any commit but performanceReference, or the one
+// performanceReferenceVariable names in its place, is refused, naming both. When no store holds it, the refusal names
+// each store and whether it exists, and ends on owed, who owes the tag and whose red it isn't.
+func performanceReferenceIn(
+	git gitReader,
+	repository string,
+	stores []performanceStore,
+	owed string,
+) (performanceReferenceResolved, string) {
+	expected := settingOr(performanceReferenceVariable, performanceReference)
+	looked := []string{}
+	for _, store := range stores {
+		peeled, peelError := git(store.repository, "rev-parse", "--verify", "--quiet",
+			"refs/tags/"+performanceReferenceTag+"^{commit}")
+		if peelError != nil || peeled == "" {
+			exists := "which doesn't exist"
+			if _, statError := os.Stat(store.repository); statError == nil {
+				exists = "which exists and doesn't hold it"
+			}
+			looked = append(looked, fmt.Sprintf("%s at %s, %s", store.name, store.repository, exists))
+			continue
+		}
+		if peeled != expected {
+			return performanceReferenceResolved{}, fmt.Sprintf("the tag %s in %s at %s peels to %s, where it peels to "+
+				"%s, so nothing is timed against another tree", performanceReferenceTag, store.name, store.repository,
+				peeled, expected)
+		}
+		typeScript, pathError := typescript_submodule.PathAt(repository, peeled)
+		if pathError == nil {
+			_, pathError = compilerPin(repository, peeled, typeScript)
+		}
+		if pathError != nil {
+			return performanceReferenceResolved{}, fmt.Sprintf("where %s, at %s, holds TypeScript: %v",
+				performanceReferenceTag, shortCommit(peeled), pathError)
+		}
+		return performanceReferenceResolved{commit: peeled, typeScript: typeScript}, ""
+	}
+	return performanceReferenceResolved{}, fmt.Sprintf("no store holds the tag %s, which every measurement also "+
+		"times: %s; %s", performanceReferenceTag, strings.Join(looked, "; "), owed)
+}
+
+// performanceArguments are performanceScript's arguments for a measurement of commit: the reference's commit, the
+// counts of fills and of each row's rounds, where commit holds TypeScript, typeScript, and the reference its own, and
+// mainBinary, main's binary's sha256, when it is one: the integrate job hands it, so a binary that is main's is never
+// timed again, and `steward measure` never does. Every path is one a shell reads back as one word:
+// typescript_submodule holds it to letters, digits, dots, underscores and dashes.
+func performanceArguments(
+	commit string,
+	typeScript string,
+	reference performanceReferenceResolved,
+	mainBinary string,
+) []string {
+	arguments := []string{commit, reference.commit, strconv.Itoa(performanceFills),
 		strconv.Itoa(performanceColdRounds), strconv.Itoa(performanceReferenceRounds),
-		strconv.Itoa(performanceWarmRounds), typeScript, performanceReferenceTypeScript}
+		strconv.Itoa(performanceWarmRounds), typeScript, reference.typeScript}
 	if mainBinary != "" {
 		arguments = append(arguments, mainBinary)
 	}
@@ -1142,12 +1257,12 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 		// stream was cut or read wrong, and what the run checked can't be said.
 		if run.findingsPrinted != run.findingsSummarized {
 			return performanceMeasurement{}, fmt.Sprintf("%s's %s run at %s, round %s, printed %d findings and its "+
-				"summary counts %d", performanceBox, run.mode, run.tree, run.round, run.findingsPrinted,
-				run.findingsSummarized)
+				"summary counts %d", performanceBox, run.mode, performanceTreeNamed(run.tree), run.round,
+				run.findingsPrinted, run.findingsSummarized)
 		}
 		clean := run.exit == 0 && run.findingsPrinted == 0
-		// deeafbf4 is an older tree, in which today's rules may find something: cohere then exits 1 with what it
-		// found printed, which is that tree's honest run. Any other end there, and anything found at the root, where
+		// The reference is an older tree, in which today's rules may find something: cohere then exits 1 with what
+		// it found printed, which is that tree's honest run. Any other end there, and anything found at the root, where
 		// the gate found nothing, refuses.
 		if run.tree == performanceReferenceTree {
 			clean = clean || (run.exit == 1 && run.findingsPrinted > 0)
@@ -1155,7 +1270,7 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 		if !clean {
 			return performanceMeasurement{}, fmt.Sprintf("%s's %s run at %s, round %s, exited %d with %d findings, "+
 				"and a measured run at the root ends 0 with none, as the gate's did%s", performanceBox, run.mode,
-				run.tree, run.round, run.exit, run.findingsPrinted,
+				performanceTreeNamed(run.tree), run.round, run.exit, run.findingsPrinted,
 				performanceFindingsSaidOf(run, measurement.findings[performanceRunKey(run.mode, run.tree, run.round)]))
 		}
 	}
@@ -1171,7 +1286,7 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 		timed := timedRuns(measurement.runs, row.mode, row.tree)
 		if len(timed) != row.rounds {
 			return performanceMeasurement{}, fmt.Sprintf("%s's measurement timed the %s row at %s %d times, not %d",
-				performanceBox, row.mode, row.tree, len(timed), row.rounds)
+				performanceBox, row.mode, performanceTreeNamed(row.tree), len(timed), row.rounds)
 		}
 		// The gate decides what is correct, but a row whose rounds checked different things measures nothing: its
 		// median is of runs that did different work.
@@ -1179,12 +1294,21 @@ func readPerformance(output []byte, commit string, runError error) (performanceM
 			if run.filesWalked != timed[0].filesWalked || run.findingsPrinted != timed[0].findingsPrinted {
 				return performanceMeasurement{}, fmt.Sprintf("%s's %s row at %s checked %d files and %d findings in "+
 					"round %s, and %d files and %d findings in round %s, so its rounds measured different things",
-					performanceBox, row.mode, row.tree, timed[0].filesWalked, timed[0].findingsPrinted, timed[0].round,
-					run.filesWalked, run.findingsPrinted, run.round)
+					performanceBox, row.mode, performanceTreeNamed(row.tree), timed[0].filesWalked,
+					timed[0].findingsPrinted, timed[0].round, run.filesWalked, run.findingsPrinted, run.round)
 			}
 		}
 	}
 	return measurement, ""
+}
+
+// performanceTreeNamed is a tree of the script's rows as a person reads it: the reference by its tag,
+// performanceReferenceTag, and any other by its own name.
+func performanceTreeNamed(tree string) string {
+	if tree == performanceReferenceTree {
+		return performanceReferenceTag
+	}
+	return tree
 }
 
 // performanceRunOf reads a run's line after its kind, `<mode> <tree> <round> <wall> <user> <system> <exit> <findings>
@@ -1303,12 +1427,13 @@ func spreadOf(values []int64) performanceSpread {
 	return performanceSpread{Median: median, Minimum: sorted[0], Maximum: sorted[len(sorted)-1]}
 }
 
-// performanceFileOf is the record a measurement of commit, whose first parent is parent, makes, measured at
-// measuredAt, its note and the baseline it is read against not yet written.
+// performanceFileOf is the record a measurement of commit, whose first parent is parent, makes, its reference laid at
+// the commit reference, measured at measuredAt, its note and the baseline it is read against not yet written.
 func performanceFileOf(
 	measurement performanceMeasurement,
 	commit string,
 	parent string,
+	reference string,
 	measuredAt time.Time,
 ) performanceFile {
 	areas := map[string]int64{}
@@ -1341,15 +1466,16 @@ func performanceFileOf(
 			Go:     measurement.goVersion,
 			Binary: measurement.binary,
 		},
+		Reference: &performanceReferenceRecord{Tag: performanceReferenceTag, Commit: reference},
 		Checks: &performanceChecks{
 			Rounds: performanceRounds{
-				Cold:     performanceColdRounds,
-				Deeafbf4: performanceReferenceRounds,
-				Warm:     performanceWarmRounds,
+				Cold:      performanceColdRounds,
+				Reference: performanceReferenceRounds,
+				Warm:      performanceWarmRounds,
 			},
 			Cold: performanceColdRows{
-				Root:     rowOf(measurement.runs, "cold", "root"),
-				Deeafbf4: rowOf(measurement.runs, "cold", performanceReferenceTree),
+				Root:      rowOf(measurement.runs, "cold", "root"),
+				Reference: rowOf(measurement.runs, "cold", performanceReferenceTree),
 			},
 			Warm: performanceWarmRows{Root: rowOf(measurement.runs, "warm", "root")},
 			Timeline: performanceTimelineRows{Root: performanceTimeline{
@@ -1397,8 +1523,8 @@ func readPerformanceBaseline() performanceBaseline {
 		return performanceBaseline{found: true, unread: "it names no commit"}
 	}
 	if record.Schema != performanceSchema {
-		return performanceBaseline{found: true, unread: fmt.Sprintf("it is schema %d, not %d",
-			record.Schema, performanceSchema)}
+		return performanceBaseline{found: true, unread: fmt.Sprintf("it is schema %d, not %d, which times its "+
+			"reference row at the tag %s", record.Schema, performanceSchema, performanceReferenceTag)}
 	}
 	return performanceBaseline{record: record, found: true}
 }
@@ -1450,7 +1576,7 @@ func performanceNote(current performanceFile, baseline performanceBaseline) stri
 		(previous.Checks != nil && previous.Checks.Rounds != current.Checks.Rounds) {
 		shape := fmt.Sprintf("schema %d", previous.Schema)
 		if previous.Checks != nil {
-			shape += fmt.Sprintf(", rounds %d/%d/%d", previous.Checks.Rounds.Cold, previous.Checks.Rounds.Deeafbf4,
+			shape += fmt.Sprintf(", rounds %d/%d/%d", previous.Checks.Rounds.Cold, previous.Checks.Rounds.Reference,
 				previous.Checks.Rounds.Warm)
 		}
 		return fmt.Sprintf("main's at %s was measured in another shape (%s), so not compared", against, shape)
