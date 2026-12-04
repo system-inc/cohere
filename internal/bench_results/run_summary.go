@@ -40,7 +40,9 @@ type runSummary struct {
 		Unread               string   `json:"unread"`
 		PhasesNotRun         []string `json:"phasesNotRun"`
 		MissingGenerated     []string `json:"missingGenerated"`
-		FixesHeld            bool     `json:"fixesHeld"`
+		Held                 *struct {
+			Files int `json:"files"`
+		} `json:"held"`
 	} `json:"gaps"`
 }
 
@@ -67,8 +69,8 @@ func (summary runSummary) checkedLess() string {
 		return summary.Error
 	case len(gaps.MissingGenerated) > 0:
 		return fmt.Sprintf("generated files it asks for are missing (%s)", strings.Join(gaps.MissingGenerated, ", "))
-	case gaps.FixesHeld:
-		return "its fixes were held, so no rule ran"
+	case gaps.Held != nil:
+		return fmt.Sprintf("it held %d files' fixes, so no rule's fix ran", gaps.Held.Files)
 	case len(gaps.PhasesNotRun) > 0:
 		return fmt.Sprintf("its run has no record of %s", strings.Join(gaps.PhasesNotRun, ", "))
 	case gaps.CrashedFiles > 0 || gaps.RuleCrashes > 0:
