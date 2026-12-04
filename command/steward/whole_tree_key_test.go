@@ -729,9 +729,14 @@ func TestAWalkerThatOpensTheRootsRealPathWalks(test *testing.T) {
 	}
 }
 
+// dotDirectoryGuard is the test a reader that says its walks skip dot directories holds in its package, which plants
+// files in dot directories and shows its walks pass them by (wholeTreeReader.skipsDotDirectories).
+const dotDirectoryGuard = "TestItsWalkEntersNoDotDirectory"
+
 // Every entry of the list is a test package of the repository that says why it reads the whole tree, once, and a
 // keyed one's patterns, its raceJudges among them, are each one path.Match can read. A reader naming raceJudges says
-// why its -race run reads apart from the tree (raceTree), since forRace reads them for no other.
+// why its -race run reads apart from the tree (raceTree), since forRace reads them for no other, and one that says its
+// walks skip dot directories holds the test that shows they do (dotDirectoryGuard).
 func TestEveryWholeTreeReaderIsATestPackageThatSaysWhy(test *testing.T) {
 	test.Parallel()
 	seen := map[string]bool{}
@@ -743,6 +748,13 @@ func TestEveryWholeTreeReaderIsATestPackageThatSaysWhy(test *testing.T) {
 		tests, globError := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(reader.directory), "*_test.go"))
 		if globError != nil || len(tests) == 0 {
 			test.Errorf("%s holds no test: %v", reader.directory, globError)
+		}
+		if reader.skipsDotDirectories && !slices.ContainsFunc(tests, func(file string) bool {
+			contents, readError := os.ReadFile(file)
+			return readError == nil && strings.Contains(string(contents), "func "+dotDirectoryGuard+"(")
+		}) {
+			test.Errorf("%s: says its walks skip dot directories, and none of its tests is %s, which shows they do",
+				reader.directory, dotDirectoryGuard)
 		}
 		if len(reader.raceJudges) > 0 && strings.TrimSpace(reader.raceTree) == "" {
 			test.Errorf("%s: names raceJudges and says no raceTree, so its -race run never reads by them",

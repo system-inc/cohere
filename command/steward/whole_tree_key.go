@@ -27,7 +27,8 @@ import (
 //   - run: how the binary is run, runner, its flags and its wrapper, so a change to either reruns it.
 //   - names: every path of the tree and its mode, so a file added, removed, renamed or made another kind moves it,
 //     and an edit to one doesn't. This is what a walk's directory listings judge, read from git rather than from each
-//     entry's size and time as go's test cache reads a listing.
+//     entry's size and time as go's test cache reads a listing. For a reader whose walks skip dot directories
+//     (wholeTreeReader.skipsDotDirectories), every path but those below one, whose listings it never reads.
 //   - contents: the object of every path the reader judges by content, which its test reads as it runs, a judged
 //     gitlink's commit among them, which holds all its submodule holds; and for a reader that starts go every path its
 //     go child reads (goChildReads) and every gitlink's commit, since its go child reads a submodule's modules
@@ -87,7 +88,10 @@ func wholeTreeKey(
 		if entryPath == "" {
 			continue
 		}
-		fmt.Fprintf(names, "%s %s\x00", listing.modes[entryPath], entryPath)
+		// A path below a directory the reader's walks never enter is no name any listing it reads shows.
+		if !reader.belowSkipped(entryPath) {
+			fmt.Fprintf(names, "%s %s\x00", listing.modes[entryPath], entryPath)
+		}
 		pattern, isJudged := reader.judgedBy(entryPath)
 		if isJudged {
 			matched[pattern] = true
@@ -259,6 +263,9 @@ func matchesTreeSegments(pattern []string, segments []string) bool {
 //   - of a path reader judges by content, or a stat of one it states by name (statedByName);
 //   - inside a submodule whose gitlink reader judges, whose commit the contents part keys.
 //
+// For a reader whose walks skip dot directories none of these vouches for a read of a dot directory of the tree or of
+// a path below one, which its key leaves out.
+//
 // Outside root, a read is vouched for only under the roots outside names (wholeTreeOutside): the test's own temporary
 // root, for a reader that starts go, that go's root, its build cache and the module versions a judged go.sum pins,
 // and for a reader that starts git or runs cc, the scripts its `PATH` finds them as; or by the names it allows, the
@@ -333,6 +340,12 @@ func treeReadUnvouched(
 		return outside.vouched(absolute, stat)
 	}
 	entryPath := filepath.ToSlash(relative)
+	// A reader whose walks skip dot directories has no path below one keyed, nor the listing of one, so its key
+	// vouches for no read of one or below it, and a walk that comes to enter one is refused here (#wk51swm).
+	if reader.belowSkipped(entryPath) || (reader.skipsDotDirectories && entryPath != "." &&
+		strings.HasPrefix(path.Base(entryPath), ".") && listing.modes[entryPath] == git_tree.ModeTree) {
+		return "in a dot directory, which its walks declare they skip and so its key leaves out"
+	}
 	if entryPath == "." || listing.holdsBelow(entryPath) || listing.modes[entryPath] == git_tree.ModeTree {
 		return ""
 	}

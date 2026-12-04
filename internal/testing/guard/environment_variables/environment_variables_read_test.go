@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/testing/dot_directories"
 	"github.com/system-inc/cohere/internal/testing/go_syntax"
 	"github.com/system-inc/cohere/internal/testing/repository"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
@@ -287,6 +288,35 @@ func constantsOf(file *ast.File) map[string]string {
 var sourceExtensions = map[string]bool{
 	".go": true, ".swift": true, ".sh": true, ".zsh": true, ".bash": true,
 	".js": true, ".mjs": true, ".cjs": true, ".ts": true, ".py": true,
+}
+
+// Both walks enter no directory whose name starts with a dot, at the root or below, which this reader's whole tree
+// key leaves out on its word (command/steward's skipsDotDirectories, #wk51swm): each dot directory planted is sealed,
+// so a walk that lists one fails; the test files found are the one beside them alone; and a script in each mentioning
+// a name is no mention once the one beside them stops mentioning it.
+func TestItsWalkEntersNoDotDirectory(test *testing.T) {
+	test.Parallel()
+	tests := test.TempDir()
+	kept := dot_directories.Plant(test, tests, "planted_test.go", "package planted\n")
+	if found := repository.OurTestFiles(test, tests); len(found) != 1 || found[0] != filepath.Join(tests,
+		filepath.FromSlash(kept)) {
+		test.Errorf("the test files found are %q, want %s alone", found, kept)
+	}
+	sources := test.TempDir()
+	const planted = "COHERE_DOT_DIRECTORY_PLANTED"
+	kept = dot_directories.Plant(test, sources, "planted.sh", "echo \"$"+planted+"\"\n")
+	names := map[string][]string{planted: nil}
+	if !mentionedOutsideTests(test, sources, names)[planted] {
+		test.Fatalf("the script beside the dot directories, %s, mentions %s and the walk didn't find it", kept,
+			planted)
+	}
+	if writeError := os.WriteFile(filepath.Join(sources, filepath.FromSlash(kept)), []byte("echo\n"),
+		0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	if mentionedOutsideTests(test, sources, names)[planted] {
+		test.Errorf("%s is mentioned with the script beside the dot directories silent, so the walk read one", planted)
+	}
 }
 
 // mentionedOutsideTests reports, of the names given, the ones a source of ours that is not a test mentions.
