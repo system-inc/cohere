@@ -431,8 +431,23 @@ enum PolicyShouting {
                     ]
                 },
                 {
-                    "reason": "Added through `ahra shouting`, which adds a token to this file and to Nexus's list at once: `GFCI`, a ground-fault circuit interrupter outlet; `ZAP`, a Zigbee access point; `RMA`, a returned-merchandise authorization. Each was refused as shouting in hardware prose, Nov 17. `ETF`, `NYSE`, `OLED`, `CIDR`, `KVO`, `IME`, `RGA` and `YATA`, established initialisms written as their owners spell them: ETF (exchange-traded fund), NYSE (the New York Stock Exchange), OLED (organic light-emitting diode), CIDR (classless inter-domain routing), KVO (Apple's Key-Value Observing), IME (input method editor), and RGA and YATA, the names of two published sequence CRDT algorithms (Roh et al. 2011; the Yjs paper), ruled by system_cohere for Scratchpad's comments (#csb7ts9). `EDU`, Unitree's product name for its developer edition robots (R1 EDU, G1 EDU), spelled in capitals by the maker.",
-                    "tokens": ["CIDR", "EDU", "ETF", "GFCI", "IME", "KVO", "NYSE", "OLED", "RGA", "RMA", "YATA", "ZAP"]
+                    "reason": "Added through `ahra shouting`, which adds a token to this file and to Nexus's list at once: `GFCI`, a ground-fault circuit interrupter outlet; `ZAP`, a Zigbee access point; `RMA`, a returned-merchandise authorization. Each was refused as shouting in hardware prose, Nov 17. `ETF`, `NYSE`, `OLED`, `CIDR`, `KVO`, `IME`, `RGA` and `YATA`, established initialisms written as their owners spell them: ETF (exchange-traded fund), NYSE (the New York Stock Exchange), OLED (organic light-emitting diode), CIDR (classless inter-domain routing), KVO (Apple's Key-Value Observing), IME (input method editor), and RGA and YATA, the names of two published sequence CRDT algorithms (Roh et al. 2011; the Yjs paper), ruled by system_cohere for Scratchpad's comments (#csb7ts9). `EDU`, Unitree's product name for its developer edition robots (R1 EDU, G1 EDU), spelled in capitals by the maker. `WASI` and `CGO`, WASI is the WebAssembly System Interface and CGO is Go's C bridge (cgo); each is an acronym read letter by letter, so names like AsciiWasi, WasiCwd and CgoCppFlags split at them.",
+                    "tokens": [
+                        "CGO",
+                        "CIDR",
+                        "EDU",
+                        "ETF",
+                        "GFCI",
+                        "IME",
+                        "KVO",
+                        "NYSE",
+                        "OLED",
+                        "RGA",
+                        "RMA",
+                        "WASI",
+                        "YATA",
+                        "ZAP"
+                    ]
                 }
             ],
             "shoutedTwoLetterWords": {
