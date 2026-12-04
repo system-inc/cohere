@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// formerPath is where commits before the move under libraries/typescript hold the compiler, the layout a tree read
+// formerPath is where commits before the move under libraries/typescript_go hold the compiler, the layout a tree read
 // from one of them holds beside Path.
 const formerPath = "TypeScript"
 
@@ -258,7 +258,7 @@ func TestInDirectoryReadsTheCheckoutsOwnFile(test *testing.T) {
 }
 
 // PathAt reads each commit's own .gitmodules, so a repository whose history moves the compiler answers TypeScript at
-// the commit before the move and libraries/typescript at the commit of it; a commit with no .gitmodules reads Path,
+// the commit before the move and libraries/typescript_go at the commit of it; a commit with no .gitmodules reads Path,
 // and one whose .gitmodules names no compiler, or a commit the repository lacks, is refused.
 func TestPathAtReadsEachCommitsOwnLayout(test *testing.T) {
 	test.Parallel()
@@ -412,7 +412,7 @@ func TestCheckPlaceRefusesALinkOnTheWay(test *testing.T) {
 
 	root := test.TempDir()
 	outside := test.TempDir()
-	for _, directory := range []string{filepath.Join(root, "libraries", "typescript"), filepath.Join(outside, "X")} {
+	for _, directory := range []string{filepath.Join(root, "libraries", "typescript_go"), filepath.Join(outside, "X")} {
 		if makeError := os.MkdirAll(directory, 0o755); makeError != nil {
 			test.Fatal(makeError)
 		}
@@ -429,7 +429,7 @@ func TestCheckPlaceRefusesALinkOnTheWay(test *testing.T) {
 		path    string
 		refusal string
 	}{
-		{"libraries/typescript", ""},
+		{"libraries/typescript_go", ""},
 		{"libraries/missing/deeper", ""},
 		{"evil/X", "is a symbolic link"},
 		{"place", "is a symbolic link"},

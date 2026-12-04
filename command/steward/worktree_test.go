@@ -508,7 +508,7 @@ func TestAMovedWorktreesSubmoduleFollowsItsPin(test *testing.T) {
 }
 
 // A worktree's submodule is found by its name, not by its path: origin's main moves the library from library to
-// libraries/library, as main moved the compiler from TypeScript to libraries/typescript, while the checkout of main,
+// libraries/library, as main moved the compiler from TypeScript to libraries/typescript_go, while the checkout of main,
 // at its older main, still holds it at library. The worktree is laid at origin/main with the library at its new
 // path, at its pin, a worktree of the checkout of main's library repository, which stays where it was, and remove
 // retires it from that repository.

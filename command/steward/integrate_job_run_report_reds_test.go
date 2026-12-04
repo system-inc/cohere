@@ -337,7 +337,7 @@ func TestAStepsRefusalUnderAHouseSaysItsSentence(test *testing.T) {
 	mirrors := zachHousePaths[2] + "-mirrors"
 	job := &integrateJobRun{account: bufio.NewWriter(&account), failedStep: &reportFailedStep{Step: "lay"},
 		stepOutputs: map[string][]byte{"lay": []byte(
-			"steward: the merge holds TypeScript at libraries/typescript\n" +
+			"steward: the merge holds TypeScript at libraries/typescript_go\n" +
 				"steward: " + fmt.Sprintf(refusal, mirrors, mirrors) + "\n")}, errorStream: discarded()}
 	wantFirstFailure(test, job.report(1, integrateJobReportSchema), reportFailedStep{Step: "lay"},
 		reportFailure{Message: "(left out for holding a house path: 1 of its lines naming where it failed)\n" +
@@ -345,7 +345,7 @@ func TestAStepsRefusalUnderAHouseSaysItsSentence(test *testing.T) {
 			"is in none of the object stores the job's TypeScript.git borrows: …/objects (missing), …/objects " +
 			"(present) (cat-file: exit status 128). Loom's runner lays the pin there at the job's start (#qt2bbyx), " +
 			"so this is the road's to fix and never a red of this merge"},
-		[]string{"steward: the merge holds TypeScript at libraries/typescript"})
+		[]string{"steward: the merge holds TypeScript at libraries/typescript_go"})
 }
 
 // whoseRepository is a repository whose main holds p.go, three lines, gone.go and m.go, and a merge onto main of a

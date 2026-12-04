@@ -459,7 +459,7 @@ func sameResolvedPath(listed string, resolved string) bool {
 // sits at: the submodule's repository in the checkout of main's git directory, `<common directory>/modules/<name>`,
 // the name read for that path from the worktree's own `.gitmodules`. The repository is found by the submodule's
 // name and never by its path in the checkout of main, since the worktree's commit may hold a submodule at a path
-// the checkout of main, at an older main, doesn't: the compiler at libraries/typescript where the checkout of main
+// the checkout of main, at an older main, doesn't: the compiler at libraries/typescript_go where the checkout of main
 // holds it at TypeScript. A worktree with no `.gitmodules` has none. A name git would refuse as a submodule's,
 // one that could climb out of modules/, is refused, as is a path two sections name.
 func submoduleRepositories(mainCheckout string, worktree string) (map[string]string, error) {

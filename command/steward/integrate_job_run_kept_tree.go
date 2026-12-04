@@ -297,7 +297,7 @@ func (job *integrateJobRun) placeWorkingFiles(times *layTimes, checkout keptChec
 
 // moveEntries renames every entry of from into to, both beneath root, but a `.git` and the paths passed,
 // slash-separated from from. An entry holding a passed path is made in to and its own entries moved in turn, so
-// TypeScript's files nested at libraries/typescript stay aside for their own checkout while the rest of libraries
+// TypeScript's files nested at libraries/typescript_go stay aside for their own checkout while the rest of libraries
 // moves.
 func moveEntries(root *os.Root, from string, to string, passed []string) error {
 	directory, openError := root.Open(from)

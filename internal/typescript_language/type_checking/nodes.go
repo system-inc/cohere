@@ -98,7 +98,7 @@ func GetHeritageClauses(node *ast.Node) *ast.NodeList {
 	return nil
 }
 
-// Source: libraries/typescript/tsc/internal/core/core.go
+// Source: libraries/typescript_go/tsc/internal/core/core.go
 func Filter[T any](slice []T, predicate func(T) bool) []T {
 	for index, value := range slice {
 		if !predicate(value) {
@@ -115,7 +115,7 @@ func Filter[T any](slice []T, predicate func(T) bool) []T {
 	return slice
 }
 
-// Source: libraries/typescript/tsc/internal/core/core.go
+// Source: libraries/typescript_go/tsc/internal/core/core.go
 func FilterIndex[T any](slice []T, predicate func(T, int, []T) bool) []T {
 	for index, value := range slice {
 		if !predicate(value, index, slice) {
@@ -132,7 +132,7 @@ func FilterIndex[T any](slice []T, predicate func(T, int, []T) bool) []T {
 	return slice
 }
 
-// Source: libraries/typescript/tsc/internal/core/core.go
+// Source: libraries/typescript_go/tsc/internal/core/core.go
 func Map[T, U any](slice []T, transform func(T) U) []U {
 	if len(slice) == 0 {
 		return nil
@@ -144,7 +144,7 @@ func Map[T, U any](slice []T, transform func(T) U) []U {
 	return result
 }
 
-// Source: libraries/typescript/tsc/internal/core/core.go
+// Source: libraries/typescript_go/tsc/internal/core/core.go
 func Some[T any](slice []T, predicate func(T) bool) bool {
 	for _, value := range slice {
 		if predicate(value) {
@@ -154,7 +154,7 @@ func Some[T any](slice []T, predicate func(T) bool) bool {
 	return false
 }
 
-// Source: libraries/typescript/tsc/internal/core/core.go
+// Source: libraries/typescript_go/tsc/internal/core/core.go
 func Every[T any](slice []T, predicate func(T) bool) bool {
 	for _, value := range slice {
 		if !predicate(value) {
@@ -164,7 +164,7 @@ func Every[T any](slice []T, predicate func(T) bool) bool {
 	return true
 }
 
-// Source: libraries/typescript/tsc/internal/core/core.go
+// Source: libraries/typescript_go/tsc/internal/core/core.go
 func Flatten[T any](array [][]T) []T {
 	var result []T
 	for _, subArray := range array {

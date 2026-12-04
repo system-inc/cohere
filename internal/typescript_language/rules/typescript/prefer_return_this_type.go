@@ -61,7 +61,7 @@ import (
 // `ast.ForEachReturnStatement` descends through statement containers only: blocks, `if`, loops,
 // `switch`, `try`, labels. It does not enter a nested function or arrow, and neither does
 // upstream's `forEachReturnStatement`, whose case list this matches statement for statement.
-// Verified by reading both: `libraries/typescript/tsc/internal/ast/utilities.go:1157` and
+// Verified by reading both: `libraries/typescript_go/tsc/internal/ast/utilities.go:1157` and
 // `typescript-eslint/packages/eslint-plugin/src/util/astUtils.ts:52` carry the same fifteen kinds,
 // because both descend from the TypeScript compiler's own helper.
 //

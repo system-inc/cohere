@@ -39,7 +39,7 @@ import (
 const snapshotTag = "committed-tree"
 
 // compilerSubdirectory is the part of the vendored compiler the build reads. `go.work` uses only the
-// compiler's `tsc`, `./libraries/typescript/tsc` in this tree, so the rest of the submodule (another few hundred
+// compiler's `tsc`, `./libraries/typescript_go/tsc` in this tree, so the rest of the submodule (another few hundred
 // files of tooling) is left out of the snapshot.
 const compilerSubdirectory = "tsc"
 

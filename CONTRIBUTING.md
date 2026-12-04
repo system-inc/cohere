@@ -64,7 +64,7 @@ they live here, in `internal/typescript_language/rules/tools/` and beside the ru
 ## Development
 
 ```sh
-git submodule update --init libraries/typescript
+git submodule update --init libraries/typescript_go
 go build ./...
 go run ./command/cohere
 ```

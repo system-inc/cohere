@@ -1245,7 +1245,7 @@ func TestASampleOfCoheresTreeFindsTheSameInTheUnitsAVariantKeeps(test *testing.T
 // rule finds anything in, quiet_one, quiet_two and quiet_three, and two, found_one and found_two, each of four
 // functions holding one finding of S1008 apiece, so whichever two a seed keeps compare two findings; found_nested, as
 // found_one, in a module of its own its go.work uses; unused, a module it does not; and
-// libraries/typescript/forked, standing for the third-party fork. It loads as cohere's tree does, through its
+// libraries/typescript_go/forked, standing for the third-party fork. It loads as cohere's tree does, through its
 // workspace.
 func treeSampleFixture(test *testing.T) isolationFixture {
 	test.Helper()
@@ -1310,7 +1310,7 @@ func TestATreesNestedModuleIsSampledThroughItsWorkspace(test *testing.T) {
 	directories, leftOut := treePackageDirectories(test, fixture.directory)
 	wantDirectories := []string{"./found_one", "./found_two", "./nested/found_nested", "./quiet_one", "./quiet_three",
 		"./quiet_two"}
-	wantLeftOut := []string{"./libraries/typescript: third-party Go, which cohere's rules do not hold",
+	wantLeftOut := []string{"./libraries/typescript_go: third-party Go, which cohere's rules do not hold",
 		"./unused: a module the tree's go.work does not use, which no gate builds"}
 	if !slices.Equal(directories, wantDirectories) || !slices.Equal(leftOut, wantLeftOut) {
 		test.Errorf("want packages %q, left out %q; got %q, left out %q", wantDirectories, wantLeftOut, directories,
