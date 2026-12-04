@@ -36,7 +36,13 @@ func identity(value string) string { return value }
 // declaring identifier's ordinal in its file, a moved file keeping its ordinals since only names change and import
 // specs are not counted; an import's name by the path it imports; anything else by its package path and its
 // description. Import specs are compared on their own, by importsOf, since gofmt re-sorts them.
-func fingerprint(goPackage *packages.Package, translate translation) map[string][]record {
+//
+// The description names the declaring file only for a file under root. A declaration outside the workspace, in the
+// standard library or the module cache, may be read from export data on one load and from source on the other, and
+// a cgo package's source is cgo's translation in the build cache, named by a hash of the build's inputs: runtime/cgo's
+// Incomplete read as `cgo.go` on one load and as that hash on the other (#6kv8azn). Its package path, kind, owner and
+// name are the same on every load, and a move changes none of them, so they key it alone.
+func fingerprint(goPackage *packages.Package, translate translation, root string) map[string][]record {
 	ordinals := map[token.Pos]string{}
 	identifiersByFile := map[string][]*ast.Ident{}
 	for _, file := range goPackage.Syntax {
@@ -79,14 +85,17 @@ func fingerprint(goPackage *packages.Package, translate translation) map[string]
 				owner = types.TypeString(signature.Recv().Type(), func(*types.Package) string { return "" }) + "."
 			}
 		}
-		position := goPackage.Fset.PositionFor(object.Pos(), false)
+		declared := ""
+		if position := goPackage.Fset.PositionFor(object.Pos(), false); local_rename.Under(root, position.Filename) {
+			declared = " @" + filepath.Base(position.Filename)
+		}
 		return fmt.Sprintf(
-			"there:%s:%T %s%s @%s",
+			"there:%s:%T %s%s%s",
 			translate.packagePath(object.Pkg().Path()),
 			object,
 			owner,
 			name,
-			filepath.Base(position.Filename),
+			declared,
 		)
 	}
 	result := map[string][]record{}
@@ -142,17 +151,23 @@ func importsOf(
 	return result
 }
 
-// expect takes a load's fingerprints before the moves and translates them.
+// expect takes a load's fingerprints before the moves and translates them. root is the workspace's, which a load
+// after the moves is fingerprinted under too.
 func expect(
 	roots []*packages.Package,
 	translate translation,
 	dropped map[local_rename.EditKey]bool,
 	mapping *mapping,
+	root string,
 ) *expectation {
-	result := &expectation{identifiers: map[string]map[string][]record{}, imports: map[string]map[string][]string{}}
+	result := &expectation{
+		identifiers: map[string]map[string][]record{},
+		imports:     map[string]map[string][]string{},
+		root:        root,
+	}
 	for _, rootsPackage := range roots {
 		id := mapping.NewPackageId(rootsPackage.ID)
-		result.identifiers[id] = fingerprint(rootsPackage, translate)
+		result.identifiers[id] = fingerprint(rootsPackage, translate, root)
 		result.imports[id] = importsOf(rootsPackage, translate, dropped)
 	}
 	return result

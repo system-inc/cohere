@@ -15,6 +15,8 @@ type expectation struct {
 	// files limits the comparison to these translated files when set: a platform's load is compared only on the
 	// files no earlier load read.
 	files map[string]bool
+	// root is the workspace's, under which the expectation's fingerprints were taken and a load after the moves is.
+	root string
 }
 
 // compare checks a load taken after the moves against the expectation, writing each mismatch to output, and returns
@@ -36,7 +38,7 @@ func (expected *expectation) compare(roots []*packages.Package, mapping *mapping
 			}
 			continue
 		}
-		gotIdentifiers := fingerprint(rootsPackage, translation{file: identity, packagePath: identity})
+		gotIdentifiers := fingerprint(rootsPackage, translation{file: identity, packagePath: identity}, expected.root)
 		gotImports := importsOf(rootsPackage, translation{file: identity, packagePath: identity}, nil)
 		for _, filename := range sortedKeys(wantIdentifiers) {
 			if expected.files != nil && !expected.files[filename] {

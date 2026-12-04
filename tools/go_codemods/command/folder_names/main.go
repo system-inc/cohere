@@ -194,13 +194,14 @@ func moveFolders(root string, moves []folderMove, dryRun bool, mover folderMover
 		names:          plan.names,
 		renamedObjects: plan.renamedObjects,
 	}
-	expected := expect(loaded.Roots, translate, plan.droppedAliases, mapping)
+	expected := expect(loaded.Roots, translate, plan.droppedAliases, mapping, loaded.Root)
 	for index := range platformLoads {
 		platformLoads[index].expected = expect(
 			platformLoads[index].load.Clean.Roots,
 			translate,
 			plan.droppedAliases,
 			mapping,
+			loaded.Root,
 		)
 		platformLoads[index].expected.files = platformLoads[index].files
 	}

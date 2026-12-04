@@ -30,7 +30,7 @@ type IdentifierRecord struct {
 // with a check of the same files.
 func FileKey(fileSet *token.FileSet, file *ast.File, root string, sources []string) (string, bool) {
 	filename := fileSet.PositionFor(file.Pos(), false).Filename
-	if root == "" || under(root, filename) {
+	if root == "" || Under(root, filename) {
 		return filename, true
 	}
 	named := fileSet.PositionFor(file.Package, true).Filename
@@ -39,15 +39,15 @@ func FileKey(fileSet *token.FileSet, file *ast.File, root string, sources []stri
 	}
 	// A package's files are in one directory, so a base name names at most one of them.
 	for _, source := range sources {
-		if under(root, source) && filepath.Base(source) == filepath.Base(named) {
+		if Under(root, source) && filepath.Base(source) == filepath.Base(named) {
 			return filepath.Clean(source), true
 		}
 	}
 	return "", false
 }
 
-// under reports whether path is in directory or below it.
-func under(directory string, path string) bool {
+// Under reports whether path is in directory or below it.
+func Under(directory string, path string) bool {
 	return strings.HasPrefix(filepath.Clean(path), filepath.Clean(directory)+string(filepath.Separator))
 }
 

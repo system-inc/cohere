@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
 )
 
 // writeTree writes files under a new root. It is no git repository: the tests move with a recordingMover, never
@@ -639,5 +642,104 @@ var Decode settings.Decoder = func() rule.Bound { return rule.Bound{Name: "one"}
 	if exists(root, "lint/rule") || !exists(root, "shelf/registry/registry.go") ||
 		!strings.Contains(readFile(test, root, "settings/settings.go"), `import "fixture/shelf/rule"`) {
 		test.Errorf("the folders did not move or settings did not follow:\n%s", output.String())
+	}
+}
+
+// cgoModule holds a cgo package, cnative, which stays, and plainpkg, which moves. cgo's translation of cnative lives in
+// the build cache and names runtime/cgo's declarations, which the load before the moves reads from export data and
+// the load after them from cgo's own translation of runtime/cgo, named by a hash of the build's inputs. The proof loads
+// the whole workspace, so cnative is fingerprinted on both sides though nothing of it moves.
+var cgoModule = map[string]string{
+	"go.work": "go 1.27\n\nuse .\n",
+	"go.mod":  "module fixture\n\ngo 1.27\n",
+	"cnative/native.go": `// Package cnative answers from C.
+package cnative
+
+/*
+static int answer(void) { return 42; }
+*/
+import "C"
+
+// Answer is C's answer.
+func Answer() int { return int(C.answer()) }
+`,
+	"plainpkg/plain.go": `// Package plainpkg adds one.
+package plainpkg
+
+// AddOne adds one.
+func AddOne(value int) int { return value + 1 }
+`,
+	"user/user.go": `// Package user reads both.
+package user
+
+import (
+	"fixture/cnative"
+	"fixture/plainpkg"
+)
+
+// Use reads them.
+func Use() int { return plainpkg.AddOne(cnative.Answer()) }
+`,
+}
+
+// A move proves beside a cgo package: a declaration outside the workspace, runtime/cgo's among them, is keyed by its
+// package, kind and name, never by the file one load or the other reads it from (#6kv8azn).
+func TestFolderNamesProveBesideACgoPackage(test *testing.T) {
+	test.Parallel()
+	root := writeTree(test, cgoModule)
+	moves := []folderMove{{OldFolder: "plainpkg", NewFolder: "plain_package", NewPackage: "plain_package"}}
+	recorder := &recordingMover{}
+	var output bytes.Buffer
+	if exitCode := run(root, moves, false, recorder.move, &output); exitCode != 0 {
+		test.Fatalf("exit %d:\n%s", exitCode, output.String())
+	}
+	if exists(root, "plainpkg") ||
+		!strings.Contains(readFile(test, root, "user/user.go"), `"fixture/plain_package"`) {
+		test.Errorf("the package did not move or its reader did not follow:\n%s", output.String())
+	}
+}
+
+// A declaration outside the workspace keyed without its file still refuses a real mismatch (#6kv8azn): beside the
+// cgo package the proof reads the same keys from the same load, and an expectation planted with another runtime/cgo
+// declaration where the load resolves Incomplete is one mismatch.
+func TestTheProofRefusesAWrongDeclarationOutsideTheWorkspace(test *testing.T) {
+	test.Parallel()
+	root := writeTree(test, cgoModule)
+	loaded, loadError := workspace.Load(root, nil)
+	if loadError != nil {
+		test.Fatal(loadError)
+	}
+	mapping, mappingError := newMapping("fixture", nil)
+	if mappingError != nil {
+		test.Fatal(mappingError)
+	}
+	unchanged := translation{file: identity, packagePath: identity}
+	var output bytes.Buffer
+	writer := bufio.NewWriter(&output)
+	if _, mismatches := expect(loaded.Roots, unchanged, nil, mapping, loaded.Root).compare(
+		loaded.Roots,
+		mapping,
+		writer,
+	); mismatches != 0 {
+		test.Fatalf("%d mismatches of a load against itself", mismatches)
+	}
+	planted := expect(loaded.Roots, unchanged, nil, mapping, loaded.Root)
+	plantedAt := 0
+	for _, files := range planted.identifiers {
+		for _, records := range files {
+			for index := range records {
+				if plantedAt == 0 &&
+					strings.HasSuffix(records[index].Key, "there:runtime/cgo:*types.TypeName Incomplete") {
+					records[index].Key = strings.Replace(records[index].Key, " Incomplete", " Incompletes", 1)
+					plantedAt++
+				}
+			}
+		}
+	}
+	if plantedAt != 1 {
+		test.Fatal("no identifier resolves to runtime/cgo's Incomplete, so nothing was planted")
+	}
+	if _, mismatches := planted.compare(loaded.Roots, mapping, writer); mismatches != 1 {
+		test.Errorf("%d mismatches, want the planted one", mismatches)
 	}
 }
