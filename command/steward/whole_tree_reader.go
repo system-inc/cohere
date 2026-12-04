@@ -228,6 +228,19 @@ var wholeTreeReaders = []wholeTreeReader{
 			"which holds every file it stats, and a walk of the tree takes it seconds",
 	},
 	{
+		directory: "internal/release/cross_compile/windows_tests",
+		keyed:     true,
+		judges:    []string{"**"},
+		environment: []string{"PWD", "GOTMPDIR", "PATH", "GOFLAGS", "GOOS", "GOARCH", "GOAMD64", "GOARM64",
+			"GOEXPERIMENT", "GOTOOLCHAIN", "GOWORK", "CGO_ENABLED"},
+		startsGo: "its test runs go list over the module to hold its walk to go's packages for windows, go env for " +
+			"the toolchain its verdicts turn on, and the module's type-check for windows, which loads through go list",
+		verdictStore: "it keeps a verdict per package directory, keyed by everything in it and in each directory it " +
+			"imports, so a run after an edit type-checks only the packages the edit reaches (#hrk1t4h)",
+		reason: "every package of the module is type-checked for windows with its tests, each keyed by every file of " +
+			"its package directory and of the directories it imports, so every path of the tree is judged by content",
+	},
+	{
 		directory:   "internal/testing/guard/environment_variables",
 		keyed:       true,
 		judges:      []string{"**/*.go", "**/*.swift", "**/*.sh", "**/*.zsh", "**/*.js", "**/*.mjs", "go.mod"},
