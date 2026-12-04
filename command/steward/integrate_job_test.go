@@ -1326,8 +1326,9 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 	for _, row := range []struct {
 		name                       string
 		kept, integrateJob, runner bool
-		// shared is what runnerSharedCacheVariable names: the cache's own path, another or none.
-		shared string
+		// shared is what runnerSharedCacheVariable names: the cache's own path, another or none; and verdict the
+		// runner's verdict-cache program over a folder (#dbtrzt6): the cache's own, another, or Linux's form, or none.
+		shared, verdict string
 	}{
 		{name: "unset"},
 		{name: "set", kept: true, integrateJob: true},
@@ -1337,6 +1338,12 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 		{name: "an integrate job on the runner's shared cache", integrateJob: true, shared: "the cache"},
 		{name: "an integrate job whose shared name isn't its cache", integrateJob: true, shared: "elsewhere"},
 		{name: "a gate box whose account names a shared cache", shared: "the cache"},
+		{name: "an integrate job on the shared cache through the verdict-cache program", integrateJob: true,
+			shared: "the cache", verdict: "the cache"},
+		{name: "an integrate job whose verdict-cache program owns another folder", integrateJob: true,
+			shared: "the cache", verdict: "elsewhere"},
+		{name: "an integrate job on Linux's verdict-cache form", integrateJob: true, shared: "the cache",
+			verdict: "linux"},
 	} {
 		kept := row.kept
 		test.Run(row.name, func(test *testing.T) {
@@ -1364,8 +1371,19 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 			// rows that are the runner's name a stand-in.
 			gate.Env = append(own_go_cache.Environment(os.Environ(), layer), "GATE_LOG="+log, "TMPDIR="+temporary,
 				"GOMODCACHE="+laid, "GOPROXY=https://proxy.example.com")
-			if row.runner {
-				gate.Env = append(gate.Env, "GOCACHEPROG=loom-job-runner gocacheprog shared layer")
+			program := ""
+			switch {
+			case row.runner:
+				program = "loom-job-runner gocacheprog shared layer"
+			case row.verdict == "the cache":
+				program = "/usr/local/sbin/loom-job-runner verdict-cache - --owned " + layer + " /notes"
+			case row.verdict == "elsewhere":
+				program = "/usr/local/sbin/loom-job-runner verdict-cache - --owned /elsewhere /notes"
+			case row.verdict == "linux":
+				program = "/usr/local/sbin/loom-job-runner verdict-cache - " + layer
+			}
+			if program != "" {
+				gate.Env = append(gate.Env, "GOCACHEPROG="+program)
 			}
 			switch row.shared {
 			case "the cache":
@@ -1407,11 +1425,13 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 			if strings.Contains(string(output), boxEnvironmentMarker+"GATE_LOG "+log) {
 				test.Errorf("the run says a variable's value that isn't a path:\n%s", output)
 			}
-			if row.runner && row.integrateJob {
+			// Every program an integrate job's runner hands stays in force over its folder: the declared road's, and the
+			// verdict-cache program, on the shared road when it owns that folder and the declared road when not.
+			if program != "" && row.integrateJob {
 				if strings.Contains(asked[2], "-count") || !strings.Contains(asked[2], "| cache "+layer+" empty yes "+
-					"| cache program loom-job-runner gocacheprog shared layer |") {
-					test.Errorf("the tests ran %q, want no -count on the runner's layer %s and its program", asked[2],
-						layer)
+					"| cache program "+program+" |") {
+					test.Errorf("the tests ran %q, want no -count on the runner's folder %s and its program %q",
+						asked[2], layer, program)
 				}
 				if information, statError := os.Stat(layer); statError != nil || !information.IsDir() {
 					test.Errorf("the gate removed the runner's layer %s: %v", layer, statError)
@@ -1718,12 +1738,17 @@ func TestAnIntegrateJobsAccountNamesTheSharedCache(test *testing.T) {
 		name     string
 		figures  []string
 		wantSize string
+		// verdictCache serves the folder through the runner's verdict-cache program (#dbtrzt6), which the account
+		// names on a line of its own.
+		verdictCache bool
 	}{
 		{"its size read", []string{runnerSharedCacheBytesBeforeVariable + "=549755813888",
 			runnerSharedCacheBytesVariable + "=412316860416", runnerSharedCacheRemovedVariable + "=81234"},
-			"549755813888 bytes found, 412316860416 bytes after the runner's trim, 81234 entries removed"},
+			"549755813888 bytes found, 412316860416 bytes after the runner's trim, 81234 entries removed", false},
 		{"its walk stopped at its bound", nil,
-			"not read: the runner's trim set " + runnerSharedCacheBytesBeforeVariable + `=""`},
+			"not read: the runner's trim set " + runnerSharedCacheBytesBeforeVariable + `=""`, false},
+		{"through the verdict-cache program", nil,
+			"not read: the runner's trim set " + runnerSharedCacheBytesBeforeVariable + `=""`, true},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -1732,6 +1757,10 @@ func TestAnIntegrateJobsAccountNamesTheSharedCache(test *testing.T) {
 			shared := test.TempDir()
 			writeFixtureFile(test, filepath.Join(shared, "kept-entry"), "entry\n")
 			environment := append(own_go_cache.Environment(nil, shared), runnerSharedCacheVariable+"="+shared)
+			program := "/usr/local/sbin/loom-job-runner verdict-cache - --owned " + shared + " /notes"
+			if row.verdictCache {
+				environment = append(environment, "GOCACHEPROG="+program)
+			}
 			ran := fixture.integrateJob(fixture.merged(), append(environment, row.figures...)...)
 			if ran.exit != 0 {
 				test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
@@ -1750,6 +1779,10 @@ func TestAnIntegrateJobsAccountNamesTheSharedCache(test *testing.T) {
 				if strings.Contains(ran.errors, refused) {
 					test.Errorf("the account on the shared cache says %q:\n%s", refused, ran.errors)
 				}
+			}
+			programSaid := integrateJobMarker + "build cache program the runner's verdict-cache program, " + program
+			if said := strings.Contains(ran.errors, programSaid); said != row.verdictCache {
+				test.Errorf("the account says %q %v, want %v:\n%s", programSaid, said, row.verdictCache, ran.errors)
 			}
 		})
 	}
