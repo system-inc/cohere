@@ -402,7 +402,8 @@ func keptIndexBulkPath(repository string, index int) string {
 func TestEveryFileOfABulkCheckoutIsProvenInItsIndex(test *testing.T) {
 	test.Parallel()
 	repository, git, reader := keptIndexBulkRepository(test)
-	if indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"}); indexError != nil {
+	if indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"},
+		keptIndexLater); indexError != nil {
 		test.Fatal(indexError)
 	}
 	contents, readError := os.ReadFile(filepath.Join(repository, ".git", "index"))
@@ -446,7 +447,7 @@ func TestAChangedFileAmongABulkCheckoutsIsUnproven(test *testing.T) {
 	if entriesError != nil {
 		test.Fatal(entriesError)
 	}
-	proveKeptEntries(repository, entries, nil)
+	proveKeptEntries(repository, entries, nil, keptIndexLater)
 	unproven := map[string]bool{"bulk/17.txt": true, "bulk/42.txt": true}
 	for _, entry := range entries {
 		if entry.proven == unproven[entry.blob.path] || (!entry.proven && entry.stat != keptStat{}) {
