@@ -332,7 +332,7 @@ func checkMeasuredRecord(test *testing.T, record performanceFile, commit string,
 		{"warm root checked", warm.Root.Checked, &performanceChecked{Files: 120, Findings: 0}},
 		{"rounds", record.Checks.Rounds, performanceRounds{Cold: performanceColdRounds,
 			Reference: performanceReferenceRounds, Warm: performanceWarmRounds}},
-		{"reference", record.Reference, &performanceReferenceRecord{Tag: "performance/2026-12-03", Commit: reference}},
+		{"reference", record.Reference, &performanceReferenceRecord{Tag: "performance/2026-12-04", Commit: reference}},
 		{"timeline", record.Checks.Timeline.Root,
 			performanceTimeline{Listing: 812, Handover: 5100, Builds: 6201, Run: 9700}},
 		{"machine", fmt.Sprint(machine), fmt.Sprint(performanceMachine{Name: "Shackler",
@@ -386,14 +386,14 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			name:     "overlapping ranges read level",
 			previous: &level,
 			note: "against 11111111: cold root wall level (9800 ms, was 9850), user level (39200 ms, was 39000); " +
-				"cold performance/2026-12-03 wall level (4100 ms, was 4100), user level (16400 ms, was 16400); " +
+				"cold performance/2026-12-04 wall level (4100 ms, was 4100), user level (16400 ms, was 16400); " +
 				"warm root wall level (800 ms, was 800), user level (3200 ms, was 3200)",
 		},
 		{
 			name:     "disjoint ranges read moved",
 			previous: &moved,
 			note: "against 11111111: cold root wall faster by 2200 ms, 18%, ranges apart (9800 ms, was 12000), " +
-				"user faster by 8800 ms, 18%, ranges apart (39200 ms, was 48000); cold performance/2026-12-03 wall " +
+				"user faster by 8800 ms, 18%, ranges apart (39200 ms, was 48000); cold performance/2026-12-04 wall " +
 				"level",
 		},
 		{
@@ -402,7 +402,7 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			note: "against 11111111, the same binary (sha256 5f0c3a9e1d2b), so no change to cohere and any " +
 				"difference is the box's: cold root wall drifted down by 2200 ms, 18%, the box's ranges apart " +
 				"(9800 ms, was 12000), user drifted down by 8800 ms, 18%, the box's ranges apart (39200 ms, was " +
-				"48000); cold performance/2026-12-03 wall level",
+				"48000); cold performance/2026-12-04 wall level",
 		},
 		{
 			name:     "another machine reads as its own line",
@@ -414,7 +414,7 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			name:     "a record with no checked counts says so and compares",
 			previous: &uncounted,
 			note: "against 11111111: main's record holds no checked counts; cold root wall level (9800 ms, was " +
-				"9850), user level (39200 ms, was 39000); cold performance/2026-12-03 wall level",
+				"9850), user level (39200 ms, was 39000); cold performance/2026-12-04 wall level",
 		},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -448,7 +448,7 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 			}
 			if !strings.Contains(output, "Shackler measured "+shortCommit(commit)+" in ") ||
 				!strings.Contains(output, ": mirror 0.3s, lay 4.1s, toolchain 3.0s, modules 0.6s, build 11.9s, "+
-					"cold-root 54.8s, cold-performance/2026-12-03 17.1s, warm-root 9.8s, timeline-root 9.9s") {
+					"cold-root 54.8s, cold-performance/2026-12-04 17.1s, warm-root 9.8s, timeline-root 9.9s") {
 				test.Errorf("the measurement does not say what each phase cost:\n%s", output)
 			}
 			for _, want := range []string{
@@ -582,7 +582,7 @@ func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 			name: "the reference crashed",
 			run: strings.Replace(passing, "run cold reference 1 4200 16800 420 1 7 95 7\n",
 				"run cold reference 1 4200 16800 420 3 0 95 0\n", 1),
-			said: "Shackler's cold run at performance/2026-12-03, round 1, exited 3 with 0 findings",
+			said: "Shackler's cold run at performance/2026-12-04, round 1, exited 3 with 0 findings",
 		},
 		{
 			name: "rounds that walked different files",
@@ -595,7 +595,7 @@ func TestAMeasurementThatFailsIsRefused(test *testing.T) {
 			name: "rounds that found different things",
 			run: strings.Replace(passing, "run cold reference 2 4000 16000 400 1 7 95 7\n",
 				"run cold reference 2 4000 16000 400 1 6 95 6\n", 1),
-			said: "Shackler's cold row at performance/2026-12-03 checked 95 files and 7 findings in round 1, and 95 " +
+			said: "Shackler's cold row at performance/2026-12-04 checked 95 files and 7 findings in round 1, and 95 " +
 				"files and 6 findings in round 2, so its rounds measured different things",
 		},
 		{
@@ -754,16 +754,16 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 		{"a baseline that measured nothing", skipped, "", "main's record at 11111111 measured nothing (Shackler " +
 			"wasn't quiet), so nothing is compared"},
 		{"a row that checked otherwise", otherChecked, "", "against 11111111: cold root wall level (9800 ms, was " +
-			"9800), user level (39200 ms, was 39200); cold performance/2026-12-03 checked 95 files and 7 findings, " +
+			"9800), user level (39200 ms, was 39200); cold performance/2026-12-04 checked 95 files and 7 findings, " +
 			"and main's 2210 and 1100, so not compared; warm root wall level (800 ms, was 800), user level (3200 ms, " +
 			"was 3200)"},
 		{"the same binary", sameBinary, "", "against 11111111, the same binary (sha256 5f0c3a9e1d2b), so no change " +
 			"to cohere and any difference is the box's: cold root wall drifted up by 300 ms, 3%, the box's " +
-			"ranges apart (9800 ms, was 9500), user level (39200 ms, was 39200); cold performance/2026-12-03 wall " +
+			"ranges apart (9800 ms, was 9500), user level (39200 ms, was 39200); cold performance/2026-12-04 wall " +
 			"level (4100 ms, was 4100), user level (16400 ms, was 16400); warm root wall level (800 ms, was 800), " +
 			"user level (3200 ms, was 3200)"},
 		{"another binary", otherBinary, "", "against 11111111: cold root wall slower by 300 ms, 3%, ranges apart " +
-			"(9800 ms, was 9500), user level (39200 ms, was 39200); cold performance/2026-12-03 wall level " +
+			"(9800 ms, was 9500), user level (39200 ms, was 39200); cold performance/2026-12-04 wall level " +
 			"(4100 ms, was 4100), user level (16400 ms, was 16400); warm root wall level (800 ms, was 800), user " +
 			"level (3200 ms, was 3200)"},
 	} {

@@ -90,8 +90,8 @@ func TestAMissingReferenceTagIsRefusedByName(test *testing.T) {
 	test.Parallel()
 	revParseError := errors.New("fatal: Needed a single revision")
 	refusal := missingReferenceRefusal("/copies/cohere.git", revParseError)
-	for _, words := range []string{"/copies/cohere.git holds no tag performance/2026-12-03",
-		"git fetch origin tag performance/2026-12-03"} {
+	for _, words := range []string{"/copies/cohere.git holds no tag performance/2026-12-04",
+		"git fetch origin tag performance/2026-12-04"} {
 		if !strings.Contains(refusal.Error(), words) {
 			test.Errorf("the refusal does not say %q: %v", words, refusal)
 		}

@@ -10,7 +10,7 @@ const (
 	// referenceTag is the annotated tag of cohere the reference corpus is laid at, and its name. A ruleset on GitHub
 	// keeps every `performance/` tag from moving or going, so its commit is read from the tag as the pair runs
 	// (referenceCommitOf), never written down.
-	referenceTag = "performance/2026-12-03"
+	referenceTag = "performance/2026-12-04"
 	// adamicCommit is adamic, which pins cohere at cohere/, and cohere its compiler at cohere/TypeScript/: adamic's
 	// go.work uses ./cohere/TypeScript/tsc, so a corpus without both checks a workspace that does not build.
 	adamicCommit = "217863c10426a4a9e03f74cefb9d789721d45d3f"
