@@ -175,9 +175,24 @@ var wholeTreeReaders = []wholeTreeReader{
 	},
 	{
 		directory: "internal/go_language/project/own_census",
-		reason: "cohere's own census, which starts git for a go.work root's gitlinks and go for the ports, and " +
-			"looks cc up on PATH for cgo, so its test log can't show what decides its verdict and no key could be " +
-			"proven to cover it; it stays in Tests under go's own key (#zwaj870)",
+		keyed:     true,
+		judges: []string{"**/*.go", "**/go.mod", "**/go.work", "**/go.work.sum", "**/.gitignore",
+			typescript_submodule.Path},
+		environment: []string{"CC", "CGO_ENABLED", "GOFLAGS", "PATH", "PWD"},
+		startsGo: "project.ReadPorts lists the toolchain's targets with go tool dist list -json, and the host's " +
+			"cgo is decided from the toolchain's own default C compiler, read under its root",
+		startsCc: "go_root.CgoEnabled looks the toolchain's default C compiler up on PATH, as go does, so the host " +
+			"build is a cgo one only where a cc is found; it runs none, and the key holds the one it would find",
+		startsGit: "project.ReadWorkspace at a go.work root lists the gitlinks with git ls-files --stage -z, reading " +
+			"each one's path and mode and never its pin, which TestNoKeyedWholeTreeReaderReadsAGitlinksPin holds",
+		gitArguments: [][]string{{"ls-files", "--stage", "-z"}},
+		readsRepository: "project's census reads the tree as a run does, through internal/gitignore, which reads the " +
+			"`.git` marker, the index's tracked paths, the config's object format and info/exclude",
+		reason: "cohere's own census and the builds it needs: the census walks every directory, the TypeScript " +
+			"submodule's laid tree among them, whose go.mod and `.git` markers it probes, so that gitlink is " +
+			"judged by its commit; it reads each go.mod and go.work and every ignore file, and every Go file of " +
+			"ours whole to choose the builds and show some build compiles it, under the host the toolchain and " +
+			"`GOFLAGS` decide (#8epv594)",
 	},
 	{
 		directory: "internal/go_language/load",
