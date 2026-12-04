@@ -136,6 +136,45 @@ struct PackageDescriptionCacheTests {
         #expect(try Self.targetNames(root, scratch).contains("FromTheCache"))
     }
 
+    /*
+     A path dependency outside the root is described for its inputs alone (#5ssmnpm): never a local package of ours, and
+     kept in the cache with the rest, so a warm run reads it without asking SwiftPM again.
+     */
+    @Test func aPathDependencyOutsideTheRootIsDescribedForItsInputs() throws {
+        let (root, scratch) = try Self.package()
+        let shared = root.deletingLastPathComponent().appendingPathComponent(
+            "\(root.lastPathComponent)-Shared",
+            isDirectory: true,
+        )
+        try FileManager.default.createDirectory(
+            at: shared.appendingPathComponent("Sources/Shared"),
+            withIntermediateDirectories: true,
+        )
+        try
+            "// swift-tools-version:6.0\nimport PackageDescription\nlet package = Package(name: \"Shared\", products: [.library(name: \"Shared\", targets: [\"Shared\"])], targets: [.target(name: \"Shared\")])\n"
+            .write(to: shared.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
+        try "public struct Shared {}\n".write(
+            to: shared.appendingPathComponent("Sources/Shared/Shared.swift"),
+            atomically: true,
+            encoding: .utf8,
+        )
+        try
+            "// swift-tools-version:6.0\nimport PackageDescription\nlet package = Package(name: \"Control\", dependencies: [.package(path: \"../\(shared.lastPathComponent)\")], targets: [.target(name: \"Control\", dependencies: [.product(name: \"Shared\", package: \"\(shared.lastPathComponent)\")])])\n"
+            .write(to: root.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
+        let cold = try PackageModel.load(root: root, scratchPath: scratch, toolchain: Self.toolchain)
+        #expect(cold.localPackages.isEmpty, "a package outside the root was taken as ours")
+        #expect(cold.outsidePackages.map(\.name) == ["Shared"])
+        #expect(cold.outsidePackages.first?.targets.map(\.name) == ["Shared"])
+        let entry = try JSONDecoder().decode(
+            PackageDescriptionCache.Entry.self,
+            from: Data(contentsOf: PackageDescriptionCache(scratchPath: scratch).file),
+        )
+        #expect(
+            entry.members.map { URL(fileURLWithPath: $0.root).lastPathComponent }.contains(shared.lastPathComponent)
+        )
+        #expect(try PackageModel.load(root: root, scratchPath: scratch, toolchain: Self.toolchain) == cold)
+    }
+
     /* Without a known toolchain nothing is cached, so nothing can outlive a toolchain change. */
     @Test func anUnknownToolchainNeverCaches() throws {
         let (root, scratch) = try Self.package()
