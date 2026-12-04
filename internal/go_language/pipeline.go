@@ -641,6 +641,7 @@ func (pipeline *pipeline) finish(loaded *load.Loaded) int {
 		Findings: pipeline.findingsWritten, Complete: !pipeline.incomplete, ExitCode: exitCode,
 		UnguardedWorkspaceSums: pipeline.unguardedWorkspaceSums(),
 		GoVersionsDiffer:       pipeline.goVersionsDifferRecord(),
+		PlacedPackages:         pipeline.placedLabels(),
 	})
 	if pipeline.writeError != nil {
 		return broken(pipeline.standardError, pipeline.writeError)

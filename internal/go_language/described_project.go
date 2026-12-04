@@ -74,6 +74,12 @@ type describedProject struct {
 	// may write it.
 	constrainedInScope map[string]bool
 
+	// placed are the settings' placed packages, resolved (#hkd0np1), and placedFiles each placed file's package by its
+	// path on the disk. A placed file is ours and checked by its placed package's build alone: no build of the
+	// workspace's is read from it (project.BuildsFor), and the project record says so (project.CheckedByPlaced).
+	placed      []project.Placed
+	placedFiles map[string]project.Placed
+
 	// contents are the in-scope files that could be read, as they were read, the build constraints' too
 	// (constrainedInScope), for the other builds that compile them. A writer replaces a file's bytes here and never
 	// writes into the ones held: the run's suppression indexes (suppressionIndexes) take the same slice to mean the

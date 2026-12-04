@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"maps"
 	"runtime"
 	"slices"
 	"strings"
@@ -116,6 +117,28 @@ func (pipeline *pipeline) runLint(loaded *load.Loaded, loadError error, earlier 
 	// With no builds merged, none ran or they failed, the host's own suppression is the phase's.
 	if verdict == nil {
 		outcome = pass.outcome()
+	}
+	// Each placed package's build checks its files where they compile, and its findings join the phase's (#hkd0np1).
+	if len(pipeline.described.placed) > 0 {
+		ran := make([]string, 0, len(pass.enabled))
+		for _, enabledRule := range pass.enabled {
+			ran = append(ran, enabledRule.Name)
+		}
+		placed := pipeline.lintPlaced(ran)
+		outcome.kept = append(slices.Clone(outcome.kept), placed.suppressed.kept...)
+		outcome.directiveFindings = append(slices.Clone(outcome.directiveFindings),
+			placed.suppressed.directiveFindings...)
+		withheld := maps.Clone(outcome.withheldByRule)
+		if withheld == nil {
+			withheld = map[string]int{}
+		}
+		for name, count := range placed.suppressed.withheldByRule {
+			withheld[name] += count
+		}
+		outcome.withheldByRule = withheld
+		for _, compiler := range placed.compiler {
+			pipeline.write(compiler)
+		}
 	}
 
 	findings := make([]contract.FindingRecord, 0, len(outcome.kept)+len(outcome.directiveFindings))
