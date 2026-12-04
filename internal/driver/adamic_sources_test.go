@@ -143,10 +143,10 @@ func TestTheScopeClaimsTheAdamicFilesTheProgramHolds(test *testing.T) {
 	}
 
 	walked := formatScope{
-		FileNames:   []string{"/repo/a.ts"},
-		index:       map[string]struct{}{"/repo/a.ts": {}},
-		adamic:      admitted,
-		adamicJoins: true,
+		FileNames:    []string{"/repo/a.ts"},
+		index:        map[string]struct{}{"/repo/a.ts": {}},
+		adamic:       admitted,
+		joinsClaimed: true,
 	}
 	claimedScope, claimed := walked.claimAdamic(held)
 	if got := scopeOf(claimedScope); got != "/repo/a.ts /repo/geometry.a /repo/messy.a" {
@@ -156,7 +156,7 @@ func TestTheScopeClaimsTheAdamicFilesTheProgramHolds(test *testing.T) {
 		test.Errorf("claimed %v, want the held files the walk admitted", claimed)
 	}
 
-	walked.adamicUnrecorded = func(files []string) []string { return files[1:] }
+	walked.unrecordedOf = func(files []string) []string { return files[1:] }
 	if got := scopeOf(
 		func() formatScope { scope, _ := walked.claimAdamic(held); return scope }(),
 	); got != "/repo/a.ts /repo/messy.a" {

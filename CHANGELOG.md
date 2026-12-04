@@ -68,6 +68,11 @@ run, so a small count is never read as the project's whole one (#zhgt22a).
 
 ### Added
 
+- A file the TypeScript program compiles under a `testdata` directory is format-checked (#rsq6txd). The format walk
+  still never enters testdata, and a fixture no program claims is never judged, but a file a project's program
+  compiles is in format scope wherever it sits, under the walk's other rules (git's ignore rules, `ignorePatterns`,
+  nested projects). The format scope line says how many joined (`· and 3 program files under testdata`), and
+  `--json`'s summary carries `formatJoinedFromTestdata`, absent when none.
 - A folder's name spells its words out (#zyq63kk): `consistency-no-abbreviated-folder-name`, a check discovery makes
   on every folder its walk enters, so a `docs/` of Markdown is judged, for TypeScript, Go and Swift projects alike.
   Its words are policy/NameWords.json's, today `docs` as documentation, which file names are judged by too and

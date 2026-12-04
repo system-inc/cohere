@@ -477,11 +477,12 @@ func unformattedScopeOf(formatter fileFormatter, record *formatRecord, universe 
 		recorded: func(fileName string, text string) bool {
 			return record.vouches(fileName, text, formatter.OptionsFingerprint)
 		},
-		adamic:      universe.root.Adamic,
-		adamicJoins: true,
-		adamicUnrecorded: func(files []string) []string {
+		adamic:       universe.root.Adamic,
+		joinsClaimed: true,
+		unrecordedOf: func(files []string) []string {
 			return record.unformatted(files, formatter.OptionsFingerprint)
 		},
+		fixtures: &universe.root,
 	}
 }
 

@@ -78,8 +78,9 @@ func ignoreAccountsOf(entries []settings.IgnoreEntry, matched []int, root string
 // an ignore like any other, with its kind and its reason (#cxeq6jw). Each holds only where its tree is already
 // skipped: Go's testdata by cohere-go, which never enters one, and by the format walk and discovery, and
 // Vendor by the format walk and cohere-swift. Neither is a glob any check matches a file against, so a file a
-// tsconfig includes under either is type-checked and linted as any other, and neither is ever a dead ignore,
-// since no settings file wrote it. Matched counts the directories by that name the walk's listings held.
+// tsconfig includes under either is type-checked and linted as any other, and one under testdata is formatted
+// too. Neither is ever a dead ignore, since no settings file wrote it. Matched counts the directories by that
+// name the walk's listings held.
 var defaultIgnores = []struct {
 	directory string
 	kind      settings.IgnoreKind
@@ -89,7 +90,7 @@ var defaultIgnores = []struct {
 		format_files.FixturesLayer,
 		settings.IgnoreKindInput,
 		"Go's test fixtures, read by their tests byte for byte: cohere-go and the format walk never enter " +
-			"a testdata directory, and a file a tsconfig includes there is still type-checked and linted.",
+			"a testdata directory, and a file a tsconfig includes there is still type-checked, linted and formatted.",
 	},
 	{
 		format_files.VendoredLayer,

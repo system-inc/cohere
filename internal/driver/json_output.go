@@ -155,6 +155,9 @@ type summaryJson struct {
 	// TypesOnly is the files an ignore naming the type check matched, beside FilesInScope: type-checked, never
 	// linted or formatted. Absent when there were none.
 	TypesOnly int `json:"typesOnly,omitempty"`
+	// FormatJoinedFromTestdata is how many of the program's files under testdata the format scope took, files the
+	// format walk never enters. Absent when none.
+	FormatJoinedFromTestdata int `json:"formatJoinedFromTestdata,omitempty"`
 	// LintedByRulesFrom is the checked files an override's `rulesFrom` narrowed, each entry the sets one narrowing
 	// named and how many files it held, linted by those sets' rules alone. Absent when nothing was narrowed.
 	LintedByRulesFrom []rulesFromFiles `json:"lintedByRulesFrom,omitempty"`
@@ -253,6 +256,7 @@ func summaryAsJson(summary runSummary) summaryJson {
 		Checked:                     summary.FilesChecked,
 		Cached:                      summary.FilesCached,
 		TypesOnly:                   summary.FilesTypesOnly,
+		FormatJoinedFromTestdata:    summary.FormatJoinedFromTestdata,
 		LintedByRulesFrom:           summary.LintedByRulesFrom,
 		ExcludedByIgnorePatterns:    summary.ExcludedByIgnorePatterns,
 		Nodes:                       summary.Nodes,

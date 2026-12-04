@@ -11,10 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/gitignore"
-	"github.com/system-inc/cohere/internal/settings"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
 // Enumeration is what a walk found, and why each file did not survive it.
@@ -93,6 +90,10 @@ type Enumeration struct {
 	// source from a libfoo.a: only a program whose tsconfig lists ".a" in its sourceExtensions can. A run
 	// offers one to the formatter once the program holds it, and never before the graph is built.
 	Adamic []string
+
+	// SkippedFixtures is every testdata directory the walk did not enter, absolute paths: the same directories
+	// IgnoredByLayer[FixturesLayer] counts. A program can claim files in one, which JoinFixtures admits.
+	SkippedFixtures []string
 }
 
 // The names the walk's layers are counted under. GitignoreLayer counts every git ignore source together:
@@ -147,249 +148,89 @@ func Enumerate(root string, handles func(fileName string) bool) (Enumeration, er
 // program's loaders, so it finished about 370ms into a cold ahra run and the early format pass began there.
 // Read from the listings it finishes in tens of milliseconds.
 func EnumerateListed(root string, handles func(fileName string) bool, listing gitignore.Listing) (Enumeration, error) {
-	enumeration := Enumeration{
-		Root:               root,
-		IgnoredByLayer:     map[string]int{},
-		DeclinedExtensions: map[string]int{},
+	treeWalker, newWalkerError := newWalker(root, handles, listing)
+	if newWalkerError != nil {
+		return *treeWalker.enumeration, newWalkerError
 	}
+	if walkError := treeWalker.walk(root); walkError != nil {
+		return *treeWalker.enumeration, fmt.Errorf("walking %s: %w", root, walkError)
+	}
+	return *treeWalker.enumeration, nil
+}
 
-	resolution, resolveError := format_options.Resolve(root)
-	if resolveError != nil {
-		return enumeration, resolveError
-	}
-	leftover := filepath.Join(root, ".prettierignore")
-	if _, statError := os.Lstat(leftover); statError == nil {
-		return enumeration, fmt.Errorf(
-			"%s: %w; delete it, since the format block's \"ignore\" in the Nexus tier (%s) and the ignorePatterns of Cohere.jsonc say what the walk skips",
-			leftover,
-			format_options.ErrPrettierConfigRemains,
-			format_options.NexusTierFileName,
-		)
-	}
-
-	// The matcher is the repository's, entered into root, as discovery's is (#14skmqy): at a project below its
-	// repository's root, the `.gitignore` files between the two and the repository's index decide too, as they do
-	// for git check-ignore run there. A root in no repository is its own.
-	repository := gitignore.RepositoryOf(root)
-	if repository == "" {
-		repository = root
-	}
-	prefix, prefixError := filepath.Rel(repository, root)
-	if prefixError != nil {
-		return enumeration, fmt.Errorf("placing %s in its repository at %s: %w", root, repository, prefixError)
-	}
-	prefix = filepath.ToSlash(prefix)
-	if prefix == "." {
-		prefix = ""
-	}
-	// inRepository is a path relative to root, slash separated, as the matcher keys it, relative to the repository.
-	inRepository := func(relative string) string {
-		if relative == "." || relative == "" {
-			return prefix
+// JoinFixtures admits the files of the program that sit under a testdata directory the walk skipped, and returns
+// them (Adamic `.a` files among them, which join enumeration.Adamic).
+//
+// The walk never enters testdata, since a Go fixture's bytes are what a test reads. A TypeScript program can claim
+// files there as source, and those are type-checked and linted, so they are formatted too: a file a project's
+// program compiles is in format scope wherever it sits. Each skipped directory that holds a program file is walked
+// with the main walk's own rules (walker.visit): git's ignore rules, the house list, ignorePatterns, the directories
+// cohere never enters, vendored code, nested repositories and symbolic links all apply, and a testdata directory
+// inside is entered the same way, when it holds a program file. Of what survives, only the program's files that
+// handles accepts are admitted, so a fixture the program does not claim is never judged.
+//
+// The entered directories and their ignore files join enumeration's, for a run cache to declare, and the admitted
+// files join its Files or its Adamic. The counts (Walked, the ignore layers, Unhandled) are the main walk's alone:
+// the join walk counts into a scratch enumeration, so the arithmetic Enumeration promises still holds. listing is
+// read as the main walk's is.
+//
+// Mutates: enumeration the directories, ignore files and files the join admits are added to it
+//
+// The join builds its own walker for the root, as the walk did, and enters each skipped directory's parents from the
+// root down, rather than resuming the walk's: an Enumeration that held the walker and its matchers would no longer
+// be plain data, which callers copy and compare. The cost is reading the ignore files once more, paid only by a run
+// whose program claims a file under testdata.
+func JoinFixtures(
+	enumeration *Enumeration,
+	program map[string]struct{},
+	handles func(fileName string) bool,
+	listing gitignore.Listing,
+) ([]string, error) {
+	var admitted []string
+	var joining *walker
+	for _, fixtures := range enumeration.SkippedFixtures {
+		if !holdsProgramFile(program, fixtures) {
+			continue
 		}
-		if prefix == "" {
-			return relative
-		}
-		return prefix + "/" + relative
-	}
-	repositoryMatcher, newGitignoreError := gitignore.New(repository)
-	if newGitignoreError != nil {
-		return enumeration, newGitignoreError
-	}
-	if listing != nil {
-		repositoryMatcher = repositoryMatcher.WithListing(listing)
-	}
-	matcher, enterError := repositoryMatcher.Enter(prefix)
-	if enterError != nil {
-		return enumeration, enterError
-	}
-	// Every `.gitignore` from the repository's root down to the walk's: the matcher read each one on its way in.
-	for directory := filepath.Clean(root); ; directory = filepath.Dir(directory) {
-		enumeration.IgnoreFiles = append(enumeration.IgnoreFiles, filepath.Join(directory, gitignore.IgnoreFileName))
-		if directory == filepath.Clean(repository) || filepath.Dir(directory) == directory {
-			break
-		}
-	}
-	marker := filepath.Join(repository, ".git")
-	if information, statError := os.Stat(marker); statError == nil {
-		if excludePath, _ := gitignore.ExcludeFileOf(marker, information.IsDir()); excludePath != "" {
-			enumeration.IgnoreFiles = append(enumeration.IgnoreFiles, excludePath)
-		}
-	}
-	if repositoryMatcher.IndexFile() != "" {
-		enumeration.IgnoreFiles = append(enumeration.IgnoreFiles, repositoryMatcher.IndexFile())
-		if fallback := repositoryMatcher.IndexFallback(); fallback != nil {
-			enumeration.IndexFallback = fallback.Error()
-		} else {
-			enumeration.Index, enumeration.IndexRoot = repositoryMatcher.IndexFile(), repositoryMatcher.Root()
-			enumeration.IndexScope = prefix
-		}
-	}
-	enumeration.IgnoredByLayer[GitignoreLayer] = 0
-	var layers []ignoreLayer
-	if resolution.HouseIgnoreDeclared {
-		house, compilePatternsError := gitignore.CompilePatterns(resolution.HouseIgnore, HouseIgnoreLayer)
-		if compilePatternsError != nil {
-			return enumeration, compilePatternsError
-		}
-		layers = append(layers, ignoreLayer{name: HouseIgnoreLayer, lines: house})
-	}
-	if resolution.Source != "" && !repositoryBoundaryBetween(root, filepath.Dir(resolution.Source)) {
-		entries := make([]settings.IgnoreEntry, 0, len(resolution.IgnorePatterns))
-		for _, pattern := range resolution.IgnorePatterns {
-			entries = append(entries, settings.IgnoreEntry{Pattern: pattern})
-		}
-		layers = append(layers, ignoreLayer{
-			name: IgnorePatternsLayer,
-			scope: settings.IgnoreScope{
-				File:    resolution.Source,
-				From:    filepath.Dir(resolution.Source),
-				Entries: entries,
-			},
-		})
-	}
-	for _, layer := range layers {
-		enumeration.IgnoredByLayer[layer.name] = 0
-	}
-
-	// The matcher for each directory entered, by its path relative to root: an entry is asked about
-	// through its directory's matcher, which holds every ignore file from the root down to it.
-	scopes := map[string]*gitignore.Matcher{"": matcher}
-
-	walk := filepath.Walk
-	if listing != nil {
-		walk = func(root string, walkVisit filepath.WalkFunc) error { return walkListed(root, listing, walkVisit) }
-	}
-	walkError := walk(root, func(path string, info os.FileInfo, pathError error) error {
-		if pathError != nil {
-			return nil
-		}
-		relative, relativeError := filepath.Rel(root, path)
-		if relativeError != nil {
-			return nil
-		}
-		// Every ignore pattern is written with `/`, and the matchers read `/` as the separator. On
-		// Windows Rel answers with `\`, which no nested pattern would match: `dist`, `.next/` and
-		// `modules/*/data/` covered only the top level, and the walk formatted what they name.
-		relative = filepath.ToSlash(relative)
-		scope := scopes[parentOf(relative)]
-		if info.IsDir() {
-			// .git is never formatted and walking it is pure cost on a large repo.
-			if info.Name() == ".git" {
-				return filepath.SkipDir
+		if joining == nil {
+			var newWalkerError error
+			joining, newWalkerError = newWalker(enumeration.Root, handles, listing)
+			if newWalkerError != nil {
+				return admitted, newWalkerError
 			}
-			// A directory with its own .git is somebody else's tree, and the ignore layers do not
-			// exclude it: a submodule is tracked by the parent as a gitlink rather than as ignored
-			// paths, so nothing in .gitignore or the ignore lists mentions it. Tonight a whole-tree
-			// run wrote a line into libraries/structure, and the change was correct and still
-			// unrequested. A formatter should not edit a repository nobody asked it to touch.
-			if relative != "." && hasOwnRepositoryListed(path, listing) {
-				enumeration.NestedRepositories = append(enumeration.NestedRepositories, relative)
-				return filepath.SkipDir
-			}
-
-			// Go's testdata holds fixtures, whose bytes are what a test reads: a fixture formatted is a fixture
-			// changed, and the tests around cohere's printers keep upstream's unformatted inputs there on purpose.
-			// Never entered, as discovery never enters it, and counted, so the skip shows (#4wjhppw).
-			if info.Name() == FixturesLayer {
-				enumeration.IgnoredByLayer[FixturesLayer]++
-				return filepath.SkipDir
-			}
-
-			// Prune an ignored directory rather than descending and filtering its contents. This is
-			// the difference between walking the tree and walking node_modules: measured on the real
-			// repository, filtering after the fact walked 317,258 files in 8.7s, of which .gitignore
-			// removed 148,279 that had already been stat'd. Pruning never enters them.
-			if relative == "." {
-				enumeration.Directories = append(enumeration.Directories, path)
-				return nil
-			}
-			if ignored, _ := scope.Ignored(inRepository(relative), true); ignored {
-				enumeration.IgnoredByLayer[GitignoreLayer]++
-				return filepath.SkipDir
-			}
-			for _, layer := range layers {
-				if layer.covers(root, relative, true) {
-					enumeration.IgnoredByLayer[layer.name]++
-					return filepath.SkipDir
-				}
-			}
-			// What no ignore layer named and cohere never enters, as cohere's own `.cache` in a repository whose
-			// .gitignore leaves it out (#fe4vr5s).
-			if NeverEntered[info.Name()] {
-				enumeration.IgnoredByLayer[info.Name()]++
-				return filepath.SkipDir
-			}
-			// A directory named Vendor at any depth holds someone else's code, as cohere-swift reads it
-			// (swift_language/Sources/CohereSwift/Project/FileSet.swift, "vendored under Vendor/"), so the Format
-			// project at the same root never judges what the Swift run there calls not ours (#fe4vr5s).
-			if info.Name() == VendoredLayer {
-				enumeration.IgnoredByLayer[VendoredLayer]++
-				return filepath.SkipDir
-			}
-			// A vendor directory beside a go.mod or go.work is what `go mod vendor` or `go work vendor` copied in
-			// byte for byte, third-party code cohere-go never checks, so the walk never formats it either: Loom's
-			// run read vendor/golang.org/x/sys/unix/README.md as a file --fix would rewrite (#366nf1f). A vendor
-			// directory with no Go module beside it is entered, since a JavaScript project may keep its own code
-			// in one.
-			if info.Name() == GoVendoredLayer && holdsGoModuleListed(filepath.Dir(path), listing) {
-				enumeration.IgnoredByLayer[GoVendoredLayer]++
-				return filepath.SkipDir
-			}
-			entered, enterError := scope.Enter(inRepository(relative))
-			if enterError != nil {
-				return enterError
-			}
-			scopes[relative] = entered
-			enumeration.Directories = append(enumeration.Directories, path)
-			enumeration.IgnoreFiles = append(enumeration.IgnoreFiles, filepath.Join(path, gitignore.IgnoreFileName))
-			return nil
+			joining.program = program
 		}
-
-		// A symbolic link is never a directory to filepath.Walk, which does not follow it, so a link to a
-		// directory arrives here as a file. Whatever it points at, it is skipped, after the ignore layers
-		// have had their say about its name.
-		enumeration.Walked++
-
-		if ignored, _ := scope.Ignored(inRepository(relative), false); ignored {
-			enumeration.IgnoredByLayer[GitignoreLayer]++
-			return nil
+		scratch := &Enumeration{
+			Root:               enumeration.Root,
+			IgnoredByLayer:     map[string]int{},
+			DeclinedExtensions: map[string]int{},
 		}
-		for _, layer := range layers {
-			if layer.covers(root, relative, false) {
-				enumeration.IgnoredByLayer[layer.name]++
-				return nil
-			}
+		joining.enumeration, joining.start = scratch, fixtures
+		if enterError := joining.enterParentsOf(fixtures); enterError != nil {
+			return admitted, enterError
 		}
-
-		if info.Mode()&os.ModeSymlink != 0 {
-			enumeration.SymbolicLinks++
-			return nil
+		if walkError := joining.walk(fixtures); walkError != nil {
+			return admitted, fmt.Errorf("walking %s for the program's files: %w", fixtures, walkError)
 		}
-
-		if source_name.IsAdamic(path) {
-			enumeration.Adamic = append(enumeration.Adamic, path)
-			return nil
-		}
-
-		if !handles(path) {
-			enumeration.Unhandled++
-			extension := strings.ToLower(filepath.Ext(path))
-			if extension == "" {
-				extension = "(none)"
-			}
-			enumeration.DeclinedExtensions[extension]++
-			return nil
-		}
-
-		enumeration.Files = append(enumeration.Files, path)
-		return nil
-	})
-	if walkError != nil {
-		return enumeration, fmt.Errorf("walking %s: %w", root, walkError)
+		enumeration.Directories = append(enumeration.Directories, scratch.Directories...)
+		enumeration.IgnoreFiles = append(enumeration.IgnoreFiles, scratch.IgnoreFiles...)
+		enumeration.Files = append(enumeration.Files, scratch.Files...)
+		enumeration.Adamic = append(enumeration.Adamic, scratch.Adamic...)
+		admitted = append(admitted, scratch.Files...)
+		admitted = append(admitted, scratch.Adamic...)
 	}
+	return admitted, nil
+}
 
-	return enumeration, nil
+// holdsProgramFile reports whether the program holds a file at or below directory.
+func holdsProgramFile(program map[string]struct{}, directory string) bool {
+	below := filepath.Clean(directory) + string(filepath.Separator)
+	for fileName := range program {
+		if strings.HasPrefix(fileName, below) {
+			return true
+		}
+	}
+	return false
 }
 
 // walkListed is filepath.Walk reading each directory from listing where it holds one, and from the disk

@@ -3,6 +3,7 @@ package driver
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -68,13 +69,21 @@ type formatScope struct {
 	// extension (#6mhafvb). See claimAdamic.
 	adamic []string
 
-	// adamicJoins is whether a claimed `.a` file joins the scope: true for a scope drawn from the walk, the
-	// default and `--format-all`, and false for named paths, which already hold the `.a` files named.
-	adamicJoins bool
+	// joinsClaimed is whether a file the program claims that the walk held back joins the scope: a `.a` file
+	// (claimAdamic) or a file under testdata (takeFixtures). True for a scope drawn from the walk, the default and
+	// `--format-all`, and false for named paths, which already hold the files named.
+	joinsClaimed bool
 
-	// adamicUnrecorded, when set, is the default scope's own filter: of the `.a` files given, those whose
-	// bytes are not on record as formatted.
-	adamicUnrecorded func(files []string) []string
+	// unrecordedOf, when set, is the default scope's own filter: of the files given, those whose bytes are not on
+	// record as formatted.
+	unrecordedOf func(files []string) []string
+
+	// fixtures is the enumeration the scope was drawn from, whose skipped testdata directories a program may claim
+	// files in (takeFixtures). Nil for a scope no walk drew.
+	fixtures *format_files.Enumeration
+
+	// fixturesJoined is how many of the program's files under testdata the scope took.
+	fixturesJoined int
 }
 
 // claimAdamic is the scope once the program is built, and the `.a` files it claims (#6mhafvb). An Adamic file
@@ -106,10 +115,10 @@ func (scope formatScope) claimAdamic(held map[string]struct{}) (formatScope, []s
 		fileNames = append(fileNames, fileName)
 	}
 	joining := 0
-	if scope.adamicJoins {
+	if scope.joinsClaimed {
 		joiners := claimed
-		if scope.adamicUnrecorded != nil {
-			joiners = scope.adamicUnrecorded(claimed)
+		if scope.unrecordedOf != nil {
+			joiners = scope.unrecordedOf(claimed)
 		}
 		fileNames = append(fileNames, joiners...)
 		joining = len(joiners)
@@ -132,6 +141,36 @@ func (scope formatScope) claimAdamic(held map[string]struct{}) (formatScope, []s
 		)
 	}
 	return scope, claimed
+}
+
+// takeFixtures is the scope once the program's files under testdata are joined (format_files.JoinFixtures): a scope
+// drawn from the walk takes each one, the default scope those not on record as formatted, as claimAdamic takes `.a`
+// files. Named paths are not widened. joined is every file the join admitted.
+func (scope formatScope) takeFixtures(joined []string) formatScope {
+	if scope.Everything || !scope.joinsClaimed || len(joined) == 0 {
+		return scope
+	}
+	joiners := joined
+	if scope.unrecordedOf != nil {
+		joiners = scope.unrecordedOf(joined)
+	}
+	if len(joiners) == 0 {
+		return scope
+	}
+	fileNames := slices.Concat(scope.FileNames, joiners)
+	sort.Strings(fileNames)
+	index := make(map[string]struct{}, len(fileNames))
+	for _, fileName := range fileNames {
+		index[fileName] = struct{}{}
+	}
+	scope.FileNames, scope.index = fileNames, index
+	scope.fixturesJoined = len(joiners)
+	scope.Description = fmt.Sprintf(
+		"%s · and %s under testdata",
+		scope.Description,
+		counted(len(joiners), "program file", "program files"),
+	)
+	return scope
 }
 
 // narrowTo reports how many of the scope's files are in a given population, and re-describes the
@@ -223,12 +262,14 @@ func (scope formatScope) narrowToEnumeration(enumeration format_files.Enumeratio
 		for _, fileName := range enumeration.Files {
 			index[fileName] = struct{}{}
 		}
+		drawnFrom := enumeration
 		return formatScope{
-			FileNames:   enumeration.Files,
-			index:       index,
-			Description: describeEnumeration(enumeration, len(enumeration.Files)),
-			adamic:      enumeration.Adamic,
-			adamicJoins: true,
+			FileNames:    enumeration.Files,
+			index:        index,
+			Description:  describeEnumeration(enumeration, len(enumeration.Files)),
+			adamic:       enumeration.Adamic,
+			joinsClaimed: true,
+			fixtures:     &drawnFrom,
 		}
 	}
 
