@@ -112,6 +112,10 @@ type runSummary struct {
 	// type-checked, and never linted or formatted, so a reader sees how much of the program only the type check
 	// reads (#cxeq6jw). A file a plain ignore matched is in neither, since it is never checked at all.
 	FilesTypesOnly int
+	// LintedByRulesFrom is the files among those checked that an override's `rulesFrom` narrowed, by the sets each
+	// narrowing named: linted by those sets' rules alone, so a reader never takes them for fully linted (#xm60qr6).
+	// Nil when nothing was narrowed. A replay keeps it, since the verdict it repeats was reached with those rules.
+	LintedByRulesFrom []rulesFromFiles
 	// ExcludedByIgnorePatterns is how many files a Go project record left out by the settings file's ignorePatterns,
 	// by the kind each entry named, "none" for one that named no kind (#en9z6vh). Nil when it left out none.
 	ExcludedByIgnorePatterns map[string]int

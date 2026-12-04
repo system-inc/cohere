@@ -166,7 +166,8 @@ Each block takes:
 
 - `files`: The paths the block applies to, as globs relative to the directory of the settings file cohere reads first. A pattern that matches no file is refused, so a misspelled glob cannot pass as a no-op.
 - `rules`: Rule settings for the matched paths, in the same shape as the top-level rules.
-- `reason`: Why the block exists. cohere prints every reason on every run, so a block standing in for unfinished work stays visible until that work lands.
+- `reason`: Why the block exists. cohere prints every reason on every run, so a block standing in for unfinished work stays visible until that work lands. Required for a block that names rulesFrom.
+- `rulesFrom`: House rule sets, each named cohere:<name>, that the matched paths are linted by alone: the rules each set configures, as it configures them on its own, overrides included, and every other rule off. The block's own rules apply after. The type check and format are untouched. cohere counts the narrowed files on every run.
 
 ```json
 {

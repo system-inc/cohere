@@ -61,6 +61,19 @@ type Override struct {
 	// matches every file is a top-level rule and answers under `departures` instead.
 	Reason string
 	File   string
+
+	// RulesFrom is the house sets the block narrows its files' lint to, as written, nil for a block that names
+	// none. See narrowingOf.
+	RulesFrom []string
+
+	// narrowing is the rules RulesFrom's sets configure, each as its set configures it on its own: for the
+	// block's files every rule in force is replaced by these, before the block's own Rules apply.
+	narrowing map[string]RuleSetting
+
+	// within is one more than the index of the narrowing block this block came from, 0 for a block written at
+	// its own place. A named set's own overrides apply to the narrowed files alone, as they would to a project
+	// extending the set, so such a block applies only where the block that named the set also matched.
+	within int
 }
 
 // Departure is one rule a configuration sets differently from the file it extends, and why.
@@ -220,6 +233,8 @@ func RulesFromPlugins(plugins []string, named map[string]RuleSetting) map[string
 //     inherited ruling, where the departure's reason already does. A `reasons` entry for a rule the file
 //     does not turn off at top level is refused, so that list cannot rot either. The reason follows the
 //     rule up the chain until a later file turns it back on.
+//   - An override's `rulesFrom` narrows its files' lint to the rules the named house sets configure, each set
+//     loaded on its own, and its own `rules` apply after (narrowingOf, Configuration.resolveMatch).
 //   - Under LoadFor, a rule key in any file of the chain, at top level or in an override, that reaches no
 //     registered rule is refused, so a ruling cannot load and apply to nothing (refuseKeysReachingNoRule).
 //
@@ -440,7 +455,28 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 				}
 				loaded.Departures[name] = Departure{File: layer.path, Reason: reason}
 			}
+			if rawOverride.RulesFrom == nil {
+				loaded.Overrides = append(loaded.Overrides, override)
+				continue
+			}
+			narrowing, setOverrides, narrowingOfError := narrowingOf(
+				layer.path,
+				overrideIndex,
+				rawOverride,
+				root,
+				registeredNames,
+			)
+			if narrowingOfError != nil {
+				return nil, narrowingOfError
+			}
+			override.RulesFrom = rawOverride.RulesFrom
+			override.narrowing = narrowing
 			loaded.Overrides = append(loaded.Overrides, override)
+			narrowingPosition := len(loaded.Overrides)
+			for _, setOverride := range setOverrides {
+				setOverride.within = narrowingPosition
+				loaded.Overrides = append(loaded.Overrides, setOverride)
+			}
 		}
 
 		for name := range layer.raw.Departures {
@@ -495,7 +531,88 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 	for index := len(layers) - 1; index >= 0; index-- {
 		loaded.Sources = append(loaded.Sources, layers[index].path)
 	}
+	loaded.reach = reach
 	return loaded, nil
+}
+
+// narrowingOf is what an override's `rulesFrom` narrows its files' lint to: the rules each named set configures,
+// and the set's own overrides, which then apply within the block's files as they would to a project extending the
+// set. Each set is loaded on its own, through its own extends chain, as `extends` reads it.
+//
+// The rules taken are the ones a file of the set's chain wrote or turned on by declaring a plugin. The core
+// correctness rules every load contributes with no file naming them (PluginDefaultRules' `eslint`) are the
+// binary's rather than the set's, so a file narrowed to cohere:adamic runs cohere:adamic's rules and those alone.
+//
+// Refused at load: a block with no reason, since a narrowing turns off every ruling but the named sets' for its
+// files and a reader must be told why; a list naming nothing; a name that is not a house set, which is all the
+// field reads; a set cohere does not carry; two sets ruling one rule differently, since which one won would be
+// decided by the order of a list; and a narrowing written in a set, which composes through `extends` instead.
+func narrowingOf(
+	path string,
+	overrideIndex int,
+	rawOverride rawOverride,
+	root string,
+	registeredNames []string,
+) (map[string]RuleSetting, []Override, error) {
+	where := fmt.Sprintf("lint config %s: override %d", path, overrideIndex)
+	if IsSet(path) {
+		return nil, nil, fmt.Errorf("%s names \"rulesFrom\", and a rule set composes other sets through "+
+			"\"extends\": remove it", where)
+	}
+	if len(rawOverride.RulesFrom) == 0 {
+		return nil, nil, fmt.Errorf("%s names no set under \"rulesFrom\", which would turn every rule off for its "+
+			"files: name the house sets whose rules they keep, or remove the key", where)
+	}
+	for _, name := range rawOverride.RulesFrom {
+		if !IsSet(name) {
+			return nil, nil, fmt.Errorf("%s names %q under \"rulesFrom\", which takes only the rule sets cohere "+
+				"carries, each named %s<name>: %s", where, name, SetPrefix, strings.Join(SetNames(), ", "))
+		}
+	}
+	// Go whitespace: a reason in cohere's own lint config, which no JavaScript tool reads.
+	if strings.TrimSpace(rawOverride.Reason) == "" {
+		return nil, nil, fmt.Errorf("%s narrows its files to %s under \"rulesFrom\" and gives no reason: every "+
+			"other rule is off for them, so say why under \"reason\", in a sentence", where,
+			strings.Join(rawOverride.RulesFrom, ", "))
+	}
+	narrowing := map[string]RuleSetting{}
+	writtenBy := map[string]string{}
+	var setOverrides []Override
+	for _, name := range rawOverride.RulesFrom {
+		setLayers, readConfigurationLayersError := readConfigLayers(name, nil)
+		if readConfigurationLayersError != nil {
+			return nil, nil, fmt.Errorf("%s names %q under \"rulesFrom\": %w", where, name,
+				readConfigurationLayersError)
+		}
+		setLayerPaths := map[string]bool{}
+		for _, setLayer := range setLayers {
+			setLayerPaths[setLayer.path] = true
+		}
+		set, loadLayersError := loadLayers(setLayers, root, registeredNames)
+		if loadLayersError != nil {
+			return nil, nil, fmt.Errorf("%s names %q under \"rulesFrom\": %w", where, name, loadLayersError)
+		}
+		ruleNames := make([]string, 0, len(set.Rules))
+		for ruleName := range set.Rules {
+			ruleNames = append(ruleNames, ruleName)
+		}
+		sort.Strings(ruleNames)
+		for _, ruleName := range ruleNames {
+			if !setLayerPaths[set.ruleWriters[ruleName]] {
+				continue
+			}
+			setting := set.Rules[ruleName]
+			if earlier, named := writtenBy[ruleName]; named && !sameRuleSetting(narrowing[ruleName], setting) {
+				return nil, nil, fmt.Errorf("%s names %s and %s under \"rulesFrom\", and they configure %q "+
+					"differently: which one applied would be decided by the order of the list, so name one",
+					where, earlier, name, ruleName)
+			}
+			narrowing[ruleName] = setting
+			writtenBy[ruleName] = name
+		}
+		setOverrides = append(setOverrides, set.Overrides...)
+	}
+	return narrowing, setOverrides, nil
 }
 
 // settingsOf is the chain's `settings`, merged by plugin namespace, the outermost base first: a file's
@@ -1076,16 +1193,17 @@ func quoteEach(names []string) []string {
 }
 
 type rawOverride struct {
-	Files  []string                   `json:"files"`
-	Rules  map[string]json.RawMessage `json:"rules"`
-	Reason string                     `json:"reason"`
+	Files     []string                   `json:"files"`
+	Rules     map[string]json.RawMessage `json:"rules"`
+	Reason    string                     `json:"reason"`
+	RulesFrom []string                   `json:"rulesFrom"`
 }
 
 // overrideKeys are the keys an override block may carry. Anything else is refused for the reason
 // checkTopLevelKeys gives, one level down: `encoding/json` drops an unknown key without a word. The
 // likeliest one is ESLint's `excludedFiles`, and dropping it widens the block to files its author
 // meant to leave out.
-var overrideKeys = map[string]bool{"files": true, "rules": true, "reason": true}
+var overrideKeys = map[string]bool{"files": true, "rules": true, "reason": true, "rulesFrom": true}
 
 // checkOverrideKeys refuses an override block carrying a key the loader does not read.
 func checkOverrideKeys(contents []byte, path string) error {
@@ -1109,7 +1227,7 @@ func checkOverrideKeys(contents []byte, path string) error {
 		sort.Strings(unknown)
 		return fmt.Errorf(
 			"lint config %s: override %d declares %s, which this loader does not read: the key would be "+
-				"discarded silently. An override takes \"files\", \"rules\" and \"reason\"",
+				"discarded silently. An override takes \"files\", \"rules\", \"reason\" and \"rulesFrom\"",
 			path, index, strings.Join(quoteEach(unknown), ", "))
 	}
 	return nil

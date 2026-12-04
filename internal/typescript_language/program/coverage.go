@@ -121,6 +121,11 @@ type Coverage struct {
 	// still type-checked, so a reader can tell them from the files never checked at all (#cxeq6jw).
 	FilesTypesOnly int
 
+	// FilesNarrowed is how many walked files an override's `rulesFrom` narrowed, keyed by the sets it named, joined
+	// with ", ": linted by those sets' rules alone, every other rule off for them, so a reader can tell them from
+	// the files every rule in force read (#xm60qr6). They are linted files, counted as walked like any other.
+	FilesNarrowed map[string]int
+
 	// RulesScopedOff counts, per rule name, how many files the config turned that rule off for.
 	//
 	// This is the narrower half of the same accounting. A rule can be enabled in the config, run on

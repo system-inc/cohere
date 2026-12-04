@@ -158,6 +158,11 @@ func footer(summary runSummary, style textStyle, options footerOptions) string {
 	if segment := summary.Withheld.segment(); segment != "" {
 		line += " • " + segment
 	}
+	// The checked files an override narrowed to some house sets' rules, said in every view so a narrowed file is
+	// never read as fully linted (#xm60qr6). Not a marker of what went unchecked: the narrowing is a ruling.
+	for _, segment := range rulesFromSegments(summary.LintedByRulesFrom) {
+		line += " • " + segment
+	}
 	// A Go run whose findings cache could not be read or written, which stderr says one by one, says how many where
 	// people look (#27r8r24). Marked as a warning, since the next run pays for it, but apart from the markers of what
 	// went unchecked: a problem never changes a finding.

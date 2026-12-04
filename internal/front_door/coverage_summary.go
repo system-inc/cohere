@@ -26,7 +26,9 @@ type coverageSummary struct {
 	FilesIgnored int
 	// FilesTypesOnly is how many of FilesIgnored an ignore naming the type check matched, which it still reads.
 	FilesTypesOnly int
-	Suppression    *suppressionCoverage
+	// LintedByRulesFrom is the walked files an override's `rulesFrom` narrowed, by the sets each narrowing named.
+	LintedByRulesFrom []rulesFromFiles
+	Suppression       *suppressionCoverage
 	// Notes is what rules counted rather than reported (rule.Context.Note), summed across files: rule
 	// name to note key to count. Listed under `--coverage`, so an exemption reads as a number.
 	Notes map[string]map[string]int
@@ -105,6 +107,7 @@ func (summary coverageSummary) coverageFilesLine(details bool) string {
 		}
 		terms = append(terms, excluded)
 	}
+	terms = append(terms, rulesFromSegments(summary.LintedByRulesFrom)...)
 	if summary.Suppression != nil {
 		terms = append(terms, fmt.Sprintf("%d findings suppressed, %d without a reason",
 			summary.Suppression.Suppressed, summary.Suppression.SuppressedWithoutReason))

@@ -141,6 +141,10 @@ func TestOutputSchemaMatchesTheTypes(test *testing.T) {
 		"summary.gaps.crashes": {*summary.Properties["gaps"].Properties["crashes"].Items, runCrash{}},
 		"summary.swift":        {summary.Properties["swift"], swiftSummary{}},
 		"summary.withheld":     {summary.Properties["withheld"], withheldFindings{}},
+		"summary.lintedByRulesFrom": {
+			*summary.Properties["lintedByRulesFrom"].Items,
+			rulesFromFiles{},
+		},
 		"summary.swift.sdkIndexSeed": {
 			summary.Properties["swift"].Properties["sdkIndexSeed"],
 			sdkIndexSeedUse{},

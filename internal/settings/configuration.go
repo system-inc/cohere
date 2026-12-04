@@ -70,6 +70,12 @@ type Configuration struct {
 	// house is the per-file dispatch of a zero-config configuration, nil for one that names its sets.
 	house *houseSets
 
+	// reach is which registered rules each key configures, the load's own, so a narrowing can tell a key in
+	// force that rules what a narrowed key rules from one that rules something else (see resolveMatch). Nil
+	// for a configuration built by hand, which then compares keys exactly. Asked only under the resolution
+	// memo's lock, since it fills its map as it is asked.
+	reach *ruleReach
+
 	// resolutionMemo is Resolve's results by match, created on first use. See resolutionMemo.
 	resolutionMemo atomic.Pointer[resolutionMemo]
 
@@ -127,6 +133,9 @@ func (configuration *Configuration) RuleKeys() []string {
 	}
 	for _, override := range configuration.Overrides {
 		for key := range override.Rules {
+			keys = append(keys, key)
+		}
+		for key := range override.narrowing {
 			keys = append(keys, key)
 		}
 	}
@@ -215,7 +224,8 @@ func (configuration *Configuration) Resolve(path string) Resolved {
 	var matchStorage [64]byte
 	match := matchStorage[:0]
 	for index, files := range globs.overrides {
-		if matchesAny(files, segments) {
+		within := configuration.Overrides[index].within
+		if matchesAny(files, segments) && (within == 0 || matchHolds(match, within-1)) {
 			match = binary.AppendUvarint(match, uint64(index))
 		}
 	}
@@ -231,6 +241,18 @@ func (configuration *Configuration) Resolve(path string) Resolved {
 	return resolved
 }
 
+// matchHolds reports whether a match, as Resolve builds it, names the override at index.
+func matchHolds(match []byte, index int) bool {
+	for remaining := match; len(remaining) > 0; {
+		held, width := binary.Uvarint(remaining)
+		remaining = remaining[width:]
+		if int(held) == index {
+			return true
+		}
+	}
+	return false
+}
+
 // resolveMatch builds the resolution for one match: the base rules, then each override the match names,
 // in order.
 func (configuration *Configuration) resolveMatch(match []byte) Resolved {
@@ -241,10 +263,15 @@ func (configuration *Configuration) resolveMatch(match []byte) Resolved {
 		effective[name] = setting
 	}
 
+	var narrowedBy []string
 	for remaining := match; len(remaining) > 0; {
 		index, width := binary.Uvarint(remaining)
 		remaining = remaining[width:]
 		override := configuration.Overrides[index]
+		if override.narrowing != nil {
+			effective = configuration.narrowed(effective, override.narrowing)
+			narrowedBy = override.RulesFrom
+		}
 		for name, setting := range override.Rules {
 			// A bare severity re-states the rule's level and keeps its options, as ESLint does and as a
 			// bare severity across `extends` already does. Dropping them changed what a rule checked on
@@ -258,7 +285,48 @@ func (configuration *Configuration) resolveMatch(match []byte) Resolved {
 		}
 	}
 
-	return Resolved{Rules: effective, identity: &ResolutionIdentity{match: string(match)}}
+	return Resolved{Rules: effective, NarrowedBy: narrowedBy, identity: &ResolutionIdentity{match: string(match)}}
+}
+
+// narrowed is the rules in force once an override's `rulesFrom` applies: the named sets' rules, and every other
+// rule off, so coverage reads each as turned off by a ruling rather than as one nobody configured.
+//
+// A key in force that rules what a narrowed key rules, `nexus/x` beside `x`, is dropped rather than turned off:
+// left off beside the narrowed key, the two would reach one rule with no key naming it exactly, and the resolver
+// reads that as unconfigured (Resolved.keyFor), so the rule the set turns on would not run. The linter's own
+// checks (IsLinterCheck) are no rules and keep their settings: a narrowed file's directives are still accounted.
+func (configuration *Configuration) narrowed(
+	inForce map[string]RuleSetting,
+	narrowing map[string]RuleSetting,
+) map[string]RuleSetting {
+	result := make(map[string]RuleSetting, len(inForce)+len(narrowing))
+	for name, setting := range inForce {
+		if IsLinterCheck(name) {
+			result[name] = setting
+			continue
+		}
+		if _, kept := narrowing[name]; kept || configuration.sharesRulingWithAny(name, narrowing) {
+			continue
+		}
+		result[name] = RuleSetting{Severity: SeverityOff}
+	}
+	for name, setting := range narrowing {
+		result[name] = setting
+	}
+	return result
+}
+
+// sharesRulingWithAny reports whether key configures a registered rule some key of narrowing configures too.
+func (configuration *Configuration) sharesRulingWithAny(key string, narrowing map[string]RuleSetting) bool {
+	if configuration.reach == nil {
+		return false
+	}
+	for narrowedKey := range narrowing {
+		if configuration.reach.sameRuling(key, narrowedKey) {
+			return true
+		}
+	}
+	return false
 }
 
 // relativePath expresses a path the way the config's patterns are written: relative to the config
