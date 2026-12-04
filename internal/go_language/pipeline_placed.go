@@ -155,6 +155,8 @@ func (pipeline *pipeline) lintOnePlaced(placed project.Placed, ours map[string]b
 		failed(fmt.Sprintf("loading it in %s: %v", placed.Entry.Module, loadError))
 		return run
 	}
+	// Collected here, while the overlay is still on the disk, and kept for the inputs record at the paths on the disk.
+	pipeline.placedLoads = append(pipeline.placedLoads, placedLoadInputs(loaded.Inputs(), placed, temporary))
 	if pipeline.placedLoaded != nil {
 		pipeline.placedLoaded(loaded)
 	}
@@ -262,9 +264,125 @@ func placedEnvironment(placed project.Placed, overlayFile string) []string {
 	return []string{"GOFLAGS=" + strings.Join(flags, " ")}
 }
 
-// placedLabels are the labels of every placed package the settings name, sorted, which the summary carries so the
-// front door never records a run with one, whatever it found: its verdict turns on another module's tree, which no
-// inputs record names, so a type error there that is fixed, or a missing module that is laid, never replays stale.
+// placedLoadInputs is inputs, what placed's load read, as the inputs record names it. Each virtual name is the file's
+// path on the disk, since no disk holds a virtual name and a replay would read it as missing. Nothing in temporary is
+// named, the directory the load's overlay was written to and the run removes, so a replay would always miss it; the
+// overlay follows from the settings file and the placed files, named already. Nothing at or below the package's
+// directory is named but the directory itself, as absent: no disk holds it, ResolvePlaced refuses a run once one
+// does, and a directory created there misses.
+func placedLoadInputs(inputs load.Inputs, placed project.Placed, temporary string) load.Inputs {
+	reals := make(map[string]string, len(placed.Files))
+	for _, file := range placed.Files {
+		reals[file.Virtual] = file.Real
+	}
+	// The temporary directory as the overlay's flag spells it and with its links resolved, as go may report either.
+	unnamed := []string{filepath.Clean(temporary), placed.Directory}
+	if resolved, resolveError := filepath.EvalSymlinks(temporary); resolveError == nil {
+		unnamed = append(unnamed, resolved)
+	}
+	kept := func(paths []string) []string {
+		var kept []string
+		for _, path := range paths {
+			if real, isVirtual := reals[path]; isVirtual {
+				path = real
+			}
+			if !insideScope(path, unnamed) {
+				kept = append(kept, path)
+			}
+		}
+		return kept
+	}
+	return load.Inputs{
+		Files:       kept(inputs.Files),
+		Directories: kept(inputs.Directories),
+		Absent:      append(kept(inputs.Absent), placed.Directory),
+	}
+}
+
+// placedInputs are what the placed packages read beyond the workspace's loads, for the inputs record: each placed
+// load's (placedLoads), and for every placed package, loaded or not, what resolving it read (placedResolved).
+func (pipeline *pipeline) placedInputs() []load.Inputs {
+	inputs := slices.Clone(pipeline.placedLoads)
+	for _, placed := range pipeline.described.placed {
+		inputs = append(inputs, placedResolved(placed, pipeline.request.placedFrom))
+	}
+	return inputs
+}
+
+// placedResolved is what ResolvePlaced read for placed at from, the settings file's directory: each of its files; its
+// module's go.mod, absent for a module that is Missing, so laying the module misses; its directory, absent; and what
+// each pattern of its files read (placedPatternReads).
+func placedResolved(placed project.Placed, from string) load.Inputs {
+	resolved := load.Inputs{Absent: []string{placed.Directory}}
+	for _, file := range placed.Files {
+		resolved.Files = append(resolved.Files, file.Real)
+	}
+	moduleFile := filepath.Join(placed.ModuleDirectory, "go.mod")
+	if _, statError := os.Stat(moduleFile); statError == nil {
+		resolved.Files = append(resolved.Files, moduleFile)
+	} else {
+		resolved.Absent = append(resolved.Absent, moduleFile)
+	}
+	for _, pattern := range placed.Entry.Files {
+		directories, absent := placedPatternReads(from, pattern)
+		resolved.Directories = append(resolved.Directories, directories...)
+		resolved.Absent = append(resolved.Absent, absent...)
+	}
+	return resolved
+}
+
+// placedPatternReads are the directories whose listing decides what pattern matched from directory, as filepath.Glob
+// reads them, and the paths whose absence does. Glob joins the segments before the first that holds a glob character
+// and reads nothing there; from that segment on it lists its directory for each segment, and each match that is a
+// directory is listed in turn for the next. A pattern with no glob character is one path, there or absent. A match
+// that is a file is named by the caller, as a placed file.
+func placedPatternReads(directory string, pattern string) ([]string, []string) {
+	segments := strings.Split(pattern, "/")
+	first := slices.IndexFunc(segments, func(segment string) bool { return strings.ContainsAny(segment, `*?[\`) })
+	if first < 0 {
+		path := filepath.Join(directory, filepath.FromSlash(pattern))
+		if _, statError := os.Lstat(path); statError != nil {
+			return nil, []string{path}
+		}
+		return nil, nil
+	}
+	prefix := filepath.Join(append([]string{directory}, segments[:first]...)...)
+	if _, statError := os.Stat(prefix); statError != nil {
+		return nil, []string{prefix}
+	}
+	var directories []string
+	current := []string{prefix}
+	for index, segment := range segments[first:] {
+		var next []string
+		for _, listed := range current {
+			directories = append(directories, listed)
+			if first+index == len(segments)-1 {
+				continue
+			}
+			// Ignored: a directory that cannot be listed is named, and the front door, which cannot list it either,
+			// counts it as moved.
+			entries, _ := os.ReadDir(listed)
+			for _, entry := range entries {
+				// Ignored: the segment's pattern was read by path.Match when the settings were, so it is well formed.
+				if matched, _ := filepath.Match(segment, entry.Name()); !matched {
+					continue
+				}
+				// As Glob reads it, a match that is neither a directory nor a link to one holds nothing for the next
+				// segment.
+				match := filepath.Join(listed, entry.Name())
+				if information, statError := os.Stat(match); statError == nil && information.IsDir() {
+					next = append(next, match)
+				}
+			}
+		}
+		current = next
+	}
+	return directories, nil
+}
+
+// placedLabels are the labels of every placed package the settings name, sorted, which the summary carries to say
+// which packages the run checked in another module. The inputs record names what each read there (placedInputs), so
+// the front door records and replays such a run as any other.
 func (pipeline *pipeline) placedLabels() []string {
 	var labels []string
 	for _, placed := range pipeline.described.placed {

@@ -65,11 +65,22 @@ func TestAPlacedPackageIsCheckedAtItsOwnPathsAndItsModuleIsNeverWritten(test *te
 		test.Errorf("the planted initialism is not reported at its own path, %s:\n%s", finding, ran.stream)
 	}
 	// The harness is placed for the package to compile and is not ours, so its planted initialism is never written; and
-	// gamma's one type is judged against oracle.go, its own name.
+	// gamma's one type is judged against oracle.go, its own name. The inputs record names the harness, which the
+	// placed load read, and is held to its own reads in TestTheInputsRecordOfAPlacedRunNamesWhatItsLoadRead.
+	var records strings.Builder
+	for line := range strings.Lines(ran.stream) {
+		if !strings.HasPrefix(line, `{"kind":"inputs"`) {
+			records.WriteString(line)
+		}
+	}
 	for _, absent := range []string{"harnessURL", "/placed_oracle/", filepath.Join(root, "oracles", "testdata")} {
-		if strings.Contains(ran.stream, absent) {
+		if strings.Contains(records.String(), absent) {
 			test.Errorf("the stream names %q, which no record of a placed package's should:\n%s", absent, ran.stream)
 		}
+	}
+	if strings.Contains(ran.stream, "/placed_oracle/") {
+		test.Errorf("the inputs record names a path below the package's directory, which no disk holds:\n%s",
+			ran.stream)
 	}
 	if after := treeBytes(test, module); !maps.Equal(before, after) {
 		test.Errorf("the module's tree moved under the run:\nbefore %v\nafter  %v", before, after)
@@ -107,10 +118,9 @@ func TestAPlacedPackageWhoseModuleFailsToTypeCheckFailsInWords(test *testing.T) 
 	if strings.Contains(ran.stream, "alphaURL") {
 		test.Errorf("a placed package that never type-checked was linted:\n%s", ran.stream)
 	}
-	// Its type error is in another module's tree, which no inputs record names, so the run is never recorded: a replay
-	// would serve the stale error after the module is fixed.
+	// The summary names the placed package the run checked, though its build failed.
 	if !strings.Contains(ran.stream, `"placedPackages":["tool/placed_oracle"]`) {
-		test.Errorf("the summary names no placed package, so the run would be recorded:\n%s", ran.stream)
+		test.Errorf("the summary names no placed package:\n%s", ran.stream)
 	}
 }
 
@@ -129,13 +139,12 @@ func TestAPlacedPackageWhoseModuleIsMissingIsANamedGap(test *testing.T) {
 		test.Errorf("the project record holds no %s:\n%s", reason, ran.stream)
 	}
 	if !strings.Contains(ran.stream, `"placedPackages":["tool/placed_oracle"]`) {
-		test.Errorf("the summary names no placed package, so the run would be recorded and replay the gap after the "+
-			"module is laid:\n%s", ran.stream)
+		test.Errorf("the summary names no placed package:\n%s", ran.stream)
 	}
 }
 
 // A run that lints nothing never loads a placed package, so it never calls a placed file checked: under --types the
-// placed files are a gap that says why, and the summary names no placed package (#hkd0np1).
+// placed files are a gap that says why, and the summary still names the placed package (#hkd0np1).
 func TestARunThatLintsNothingCallsNoPlacedFileChecked(test *testing.T) {
 	test.Parallel()
 	root := copyFixture(test, placedFixture)
@@ -157,7 +166,7 @@ func TestARunThatLintsNothingCallsNoPlacedFileChecked(test *testing.T) {
 		test.Errorf("a run that linted nothing calls a placed file checked:\n%s", ran.stream)
 	}
 	if !strings.Contains(ran.stream, `"placedPackages":["tool/placed_oracle"]`) {
-		test.Errorf("the summary names no placed package, so the run would be recorded:\n%s", ran.stream)
+		test.Errorf("the summary names no placed package:\n%s", ran.stream)
 	}
 }
 
