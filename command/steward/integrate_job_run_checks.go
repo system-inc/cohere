@@ -1,13 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/system-inc/cohere/internal/command_line/streams"
 )
 
 // fillIsolatesNothing is why a fill skips the unit isolation, which isolates the rules a merge changes against main,
@@ -32,7 +31,7 @@ const fillIsolatesNothing = "a fill judges main's own tip, which changes nothing
 func (job *integrateJobRun) checks(share func(string) []string, beforeTests bool) (string, int) {
 	covered, readGatedWorkspaceError := readGatedWorkspace(job.tree)
 	if readGatedWorkspaceError != nil {
-		fmt.Fprintf(streams.Errors, "steward: reading the modules to vet: %v\n", readGatedWorkspaceError)
+		fmt.Fprintf(job.errorStream, "steward: reading the modules to vet: %v\n", readGatedWorkspaceError)
 		return "", 1
 	}
 	// timed runs one check, the account saying its seconds, and returns its exit code and what the gate's account
@@ -42,7 +41,7 @@ func (job *integrateJobRun) checks(share func(string) []string, beforeTests bool
 	timed := func(name string, part **float64, output *checkOutput, check func() (int, string, bool)) (int, string) {
 		started := time.Now()
 		code, said, ranHere := 0, "", false
-		keepingErrors(output, func() { code, said, ranHere = check() })
+		job.keepingJobErrors(output, func() { code, said, ranHere = check() })
 		elapsed := time.Since(started)
 		job.say("step %s %s", name, integrateJobSeconds(elapsed))
 		if part != nil && ranHere {
@@ -92,7 +91,7 @@ func (job *integrateJobRun) checks(share func(string) []string, beforeTests bool
 			// nothing.
 			documentationRan := false
 			code, said := integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run(
-				"documentation", documentationKey, job.tree, func() (int, string) {
+				job.errorStream, "documentation", documentationKey, job.tree, func() (int, string) {
 					documentationCode, documentationChecked := checkDocumentation(job.tree,
 						func() []string { return gateEnvironment(share("the documentation check")) },
 						kept["documentation"])
@@ -125,7 +124,7 @@ func (job *integrateJobRun) checks(share func(string) []string, beforeTests bool
 			// nothing.
 			swiftRan := false
 			code, said := integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run(
-				"swift-tests", job.swiftTestsKey, job.tree, func() (int, string) {
+				job.errorStream, "swift-tests", job.swiftTestsKey, job.tree, func() (int, string) {
 					swiftCode, swiftSaid, swiftChecked := job.swiftTests()
 					swiftRan = swiftChecked
 					return swiftCode, swiftSaid
@@ -160,4 +159,15 @@ func (job *integrateJobRun) checks(share func(string) []string, beforeTests bool
 	}
 	job.ran = append(job.ran, checked...)
 	return strings.Join(checked, ", "), 0
+}
+
+// keepingJobErrors runs work with the job's errorStream teed into kept (keepingErrors), and gives the job its own
+// stream back once work returns. A step (step) and each of the checks keep what they said this way.
+func (job *integrateJobRun) keepingJobErrors(kept *checkOutput, work func()) {
+	saying := job.errorStream
+	keepingErrors(kept, saying, func(teed *bufio.Writer) {
+		job.errorStream = teed
+		defer func() { job.errorStream = saying }()
+		work()
+	})
 }

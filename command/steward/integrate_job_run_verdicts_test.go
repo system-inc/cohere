@@ -134,7 +134,7 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 // A reader that keeps none is handed no folder.
 func TestAReadersStoreFolderIsNamedByItsKeyButTheFiles(test *testing.T) {
 	test.Parallel()
-	job := &integrateJobRun{cache: resolvedTemporary(test)}
+	job := &integrateJobRun{cache: resolvedTemporary(test), errorStream: discarded()}
 	keeping := wholeTreeReader{directory: "internal/load", verdictStore: "a fixture that keeps a verdict per file"}
 	base := []string{"reader internal/load", "binary " + strings.Repeat("b", 64), "run r", "names n1",
 		"contents c1, 9 files", "go headers version 3, 4 files", "environment PWD=/tree/internal/load",
@@ -240,7 +240,8 @@ func TestTheWrapperHandsAReaderItsVerdictStore(test *testing.T) {
 // still holding one, and a file in the store beside the folders.
 func TestTheVerdictStoreSweepKeepsWhatIsInUseOrYoung(test *testing.T) {
 	test.Parallel()
-	job := &integrateJobRun{cache: resolvedTemporary(test), account: bufio.NewWriter(io.Discard)}
+	job := &integrateJobRun{cache: resolvedTemporary(test), account: bufio.NewWriter(io.Discard),
+		errorStream: discarded()}
 	store := job.verdictStoreDirectory()
 	kept, emptied, young := filepath.Join(store, strings.Repeat("1", 64)), filepath.Join(store,
 		strings.Repeat("2", 64)), filepath.Join(store, strings.Repeat("3", 64))
@@ -297,7 +298,7 @@ func TestTheVerdictCountsAreSaidOnTheReadersLine(test *testing.T) {
 	test.Parallel()
 	var account bytes.Buffer
 	job := &integrateJobRun{tree: resolvedTemporary(test), scratch: resolvedTemporary(test),
-		account: bufio.NewWriter(&account)}
+		account: bufio.NewWriter(&account), errorStream: discarded()}
 	keeping := wholeTreeReader{directory: "internal/load", verdictStore: "a fixture that keeps a verdict per file"}
 	folder := filepath.Join(resolvedTemporary(test), verdictStoreName, strings.Repeat("1", 64))
 	binary, other := strings.Repeat("a", 64), strings.Repeat("f", 64)
@@ -344,7 +345,8 @@ func TestTheVerdictCountsAreSaidOnTheReadersLine(test *testing.T) {
 func TestOnlyAPassedReadersOwnVerdictsAreKept(test *testing.T) {
 	test.Parallel()
 	job := &integrateJobRun{tree: resolvedTemporary(test), scratch: resolvedTemporary(test),
-		cache: resolvedTemporary(test), merge: strings.Repeat("1", 40), account: bufio.NewWriter(io.Discard)}
+		cache: resolvedTemporary(test), merge: strings.Repeat("1", 40), account: bufio.NewWriter(io.Discard),
+		errorStream: discarded()}
 	binary, other := strings.Repeat("a", 64), strings.Repeat("f", 64)
 	// verdictsOf is a due reader of directory under binary, its key and its store folder each named by digit.
 	verdictsOf := func(directory string, digit string) dueWholeTreeReader {

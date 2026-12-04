@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -707,7 +708,7 @@ func checkUnitIsolation(worktree string, commit string, environment func() []str
 			"COHERE_UNIT_ISOLATION=tree COHERE_UNIT_ISOLATION_SEED=%d runs it again\n", seed)
 		return code, true, ""
 	}
-	passed, account := treeSamplePassed(output, seed, time.Since(started))
+	passed, account := treeSamplePassed(output, seed, time.Since(started), streams.Errors)
 	if passed != 0 {
 		return passed, true, ""
 	}
@@ -717,15 +718,16 @@ func checkUnitIsolation(worktree string, commit string, environment func() []str
 
 // treeSamplePassed is the exit code, and what the job's account says, of a tree pass under seed whose test passed in
 // took, its -v output output: 0 and what it compared when its line says that (treeSampleCompared), and otherwise 1,
-// since a pass that can't say what it compared may have compared nothing, which is no pass.
-func treeSamplePassed(output string, seed uint64, took time.Duration) (int, string) {
+// since a pass that can't say what it compared may have compared nothing, which is no pass. Either is said on
+// errorStream.
+func treeSamplePassed(output string, seed uint64, took time.Duration, errorStream *bufio.Writer) (int, string) {
 	sample, sampleError := treeSampleCompared(output, seed)
 	if sampleError != nil {
-		fmt.Fprintf(streams.Errors, "steward: the tree's sampled isolation passed without saying what it "+
+		fmt.Fprintf(errorStream, "steward: the tree's sampled isolation passed without saying what it "+
 			"compared under seed %d, so nothing landed: %v\n", seed, sampleError)
 		return 1, ""
 	}
-	fmt.Fprintf(streams.Errors, "steward: the tree's sampled isolation passed (%s): %d packages in %d batches, "+
+	fmt.Fprintf(errorStream, "steward: the tree's sampled isolation passed (%s): %d packages in %d batches, "+
 		"%d findings compared\n", took.Round(time.Second), sample.packages, sample.batches, sample.findings)
 	return 0, treeSampleAccount(sample, seed)
 }

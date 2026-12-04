@@ -58,7 +58,7 @@ func raceJob(race []byte) (*integrateJobRun, *bytes.Buffer) {
 	)
 	var account bytes.Buffer
 	return &integrateJobRun{testOutput: append(append(plain, []byte(boxRaceMarker+"\n")...), race...),
-		account: bufio.NewWriter(&account)}, &account
+		account: bufio.NewWriter(&account), errorStream: discarded()}, &account
 }
 
 // sayReportOf is what job says of its report, having exited code: its account, flushed.

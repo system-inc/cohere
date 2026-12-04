@@ -262,11 +262,15 @@ func parseIntegrateJobOptions(arguments []string) (integrateJobOptions, error) {
 // integrateJobRun is one integrate job as its steps carry it.
 type integrateJobRun struct {
 	options integrateJobOptions
-	// account is the stream the job's account lines are said on (say), the job's log, streams.Errors, when nil. A test
-	// hands its run one of its own, since a bufio.Writer is safe from one goroutine alone, and parallel tests that
-	// said through the one stream raced on it (#nxycmsy, J-ek1r1wf).
+	// account is the stream the job's account lines are said on (say), its errorStream when nil. A test hands its run
+	// one of its own, since a bufio.Writer is safe from one goroutine alone, and parallel tests that said through the
+	// one stream raced on it (#nxycmsy, J-ek1r1wf).
 	account *bufio.Writer
-	started time.Time
+	// errorStream is where the job says what a person reads on stderr, its log: streams.Errors, set where integrateJob
+	// makes the job, and a stream of a test's own in a test, since parallel tests that reached the package-wide one
+	// raced on it (#bnabymg, #fk3108s).
+	errorStream *bufio.Writer
+	started     time.Time
 	// running is the commit the job runs at, main as the merge's first parent must be, and candidate its second. A fill
 	// judges running itself, so merge is running and there is no candidate.
 	running   string
@@ -402,9 +406,10 @@ func integrateJob(arguments []string) int {
 	}
 	fmt.Fprintf(streams.Errors, "steward: verify runs the git at %s\n", git)
 	job := &integrateJobRun{options: options, started: time.Now(), merge: options.Merge, git: git,
-		cache:   strings.TrimSpace(os.Getenv(integrateJobCacheVariable)),
-		steward: strings.TrimSpace(os.Getenv(runnerStewardCacheVariable)),
-		history: strings.TrimSpace(os.Getenv(integrateJobHistoryVariable))}
+		errorStream: streams.Errors,
+		cache:       strings.TrimSpace(os.Getenv(integrateJobCacheVariable)),
+		steward:     strings.TrimSpace(os.Getenv(runnerStewardCacheVariable)),
+		history:     strings.TrimSpace(os.Getenv(integrateJobHistoryVariable))}
 	for variable, value := range map[string]string{
 		integrateJobCacheVariable:  job.cache,
 		runnerStewardCacheVariable: job.steward,
@@ -671,7 +676,7 @@ func (job *integrateJobRun) integrate() int {
 	}
 	if job.options.Fill {
 		job.keepPassedSkips()
-		streams.Show(streams.Errors)
+		streams.Show(job.errorStream)
 		fmt.Fprintf(streams.Output, "filled %s\n", job.mergeTree)
 		return 0
 	}
@@ -684,7 +689,7 @@ func (job *integrateJobRun) integrate() int {
 	// hands Loom none, whatever its exit.
 	lines, linesError := job.landingLines()
 	if linesError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", linesError)
+		fmt.Fprintf(job.errorStream, "steward: %v\n", linesError)
 		return 1
 	}
 	// Kept only now, once the landing's lines are made, so a job refused even here keeps no count.
@@ -692,7 +697,7 @@ func (job *integrateJobRun) integrate() int {
 	// Only now, every check passed, so a job that refuses keeps no whole tree reader's pass (#zwaj870).
 	job.keepWholeTreePasses()
 	// What was said first is delivered first, so the landing's lines are the last of everything printed.
-	streams.Show(streams.Errors)
+	streams.Show(job.errorStream)
 	fmt.Fprint(streams.Output, lines)
 	return 0
 }
@@ -707,7 +712,7 @@ func (job *integrateJobRun) step(name string, work func() (string, int)) int {
 	// What the step says of itself is kept, so a red that names no failure says the step's own last lines (stepTail).
 	stepOutput := &checkOutput{}
 	said, code := "", 0
-	keepingErrors(stepOutput, func() { said, code = work() })
+	job.keepingJobErrors(stepOutput, func() { said, code = work() })
 	if job.stepOutputs == nil {
 		job.stepOutputs = map[string][]byte{}
 	}
@@ -726,16 +731,16 @@ func (job *integrateJobRun) step(name string, work func() (string, int)) int {
 		if job.failedStep == nil {
 			job.failedStep = &reportFailedStep{Step: name}
 		}
-		fmt.Fprintf(streams.Errors, "steward: verify step %s refused in %s\n", name, spent)
-		streams.Show(streams.Errors)
+		fmt.Fprintf(job.errorStream, "steward: verify step %s refused in %s\n", name, spent)
+		streams.Show(job.errorStream)
 		if code == quietRefusedExitCode {
 			return code
 		}
 		return 1
 	}
 	job.steps = append(job.steps, name+" "+spent)
-	fmt.Fprintf(streams.Errors, "steward: verify step %s %s: %s\n", name, spent, said)
-	streams.Show(streams.Errors)
+	fmt.Fprintf(job.errorStream, "steward: verify step %s %s: %s\n", name, spent, said)
+	streams.Show(job.errorStream)
 	return 0
 }
 
@@ -755,12 +760,12 @@ func (job *integrateJobRun) preflight() (string, int) {
 	parents, parentsError := job.historyGit("rev-list", "--parents", "-n", "1", job.merge)
 	fields := strings.Fields(parents)
 	if parentsError != nil || len(fields) != 3 {
-		fmt.Fprintf(streams.Errors, "steward: %s holds no merge %s of two parents (%v)\n", history,
+		fmt.Fprintf(job.errorStream, "steward: %s holds no merge %s of two parents (%v)\n", history,
 			job.merge, parentsError)
 		return "", 1
 	}
 	if fields[1] != job.running {
-		fmt.Fprintf(streams.Errors, "steward: the merge %s is onto %s, and this job runs at %s, so its code "+
+		fmt.Fprintf(job.errorStream, "steward: the merge %s is onto %s, and this job runs at %s, so its code "+
 			"wouldn't be the main it judges\n", shortCommit(job.merge), shortCommit(fields[1]),
 			shortCommit(job.running))
 		return "", 1
@@ -772,12 +777,12 @@ func (job *integrateJobRun) preflight() (string, int) {
 		// On the PR road no --message is given, and GitHub's merge group commit carries the pull request's title.
 		mergeMessage, messageError := gitOutput(job.repository, "log", "-1", "--format=%B", job.merge)
 		if messageError != nil {
-			fmt.Fprintf(streams.Errors, "steward: reading the merge's message: %v\n", messageError)
+			fmt.Fprintf(job.errorStream, "steward: reading the merge's message: %v\n", messageError)
 			return "", 1
 		}
 		title, refusal := pullRequestTitle(mergeMessage, job.options.Task)
 		if refusal != "" {
-			fmt.Fprintf(streams.Errors, "steward: %s\n", refusal)
+			fmt.Fprintf(job.errorStream, "steward: %s\n", refusal)
 			return "", 1
 		}
 		message = title
@@ -785,11 +790,11 @@ func (job *integrateJobRun) preflight() (string, int) {
 	commits, subject, refusal, preflightError := integrateJobPreflight(job.repository, job.running, job.candidate,
 		job.merge, landingOptions{Task: job.options.Task, Message: message})
 	if preflightError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", preflightError)
+		fmt.Fprintf(job.errorStream, "steward: %v\n", preflightError)
 		return "", 1
 	}
 	if refusal != "" {
-		fmt.Fprintf(streams.Errors, "steward: %s\n", refusal)
+		fmt.Fprintf(job.errorStream, "steward: %s\n", refusal)
 		return "", 1
 	}
 	if code := job.nameSwiftResolved(); code != 0 {
@@ -810,7 +815,7 @@ func (job *integrateJobRun) fillPreflight() (string, int) {
 		return "", code
 	}
 	if checkGitlinksError := checkGitlinks(job.repository, job.merge); checkGitlinksError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", checkGitlinksError)
+		fmt.Fprintf(job.errorStream, "steward: %v\n", checkGitlinksError)
 		return "", 1
 	}
 	if code := job.nameSwiftResolved(); code != 0 {
@@ -834,7 +839,7 @@ func (job *integrateJobRun) nameSwiftResolved() int {
 	judged := map[bool]string{false: "merge", true: "commit"}[job.options.Fill]
 	sha, readError := swiftResolvedSha(job.repository, job.merge)
 	if readError != nil {
-		fmt.Fprintf(streams.Errors, "steward: reading the %s's %s: %v\n", judged, swiftResolvedFile, readError)
+		fmt.Fprintf(job.errorStream, "steward: reading the %s's %s: %v\n", judged, swiftResolvedFile, readError)
 		return 1
 	}
 	if sha == "" {
@@ -842,15 +847,15 @@ func (job *integrateJobRun) nameSwiftResolved() int {
 	}
 	set, refusal := laidSwiftSet(sha, judged)
 	if refusal != "" {
-		fmt.Fprintf(streams.Errors, "steward: %s\n", refusal)
+		fmt.Fprintf(job.errorStream, "steward: %s\n", refusal)
 		return 1
 	}
 	if setError := os.Setenv(release.SwiftResolvedVariable, set); setError != nil {
-		fmt.Fprintf(streams.Errors, "steward: naming the laid set %s in %s for the integrate job's children: %v\n",
+		fmt.Fprintf(job.errorStream, "steward: naming the laid set %s in %s for the integrate job's children: %v\n",
 			set, release.SwiftResolvedVariable, setError)
 		return 1
 	}
-	fmt.Fprintf(streams.Errors, "steward: verify builds cohere-swift from the laid set %s\n", set)
+	fmt.Fprintf(job.errorStream, "steward: verify builds cohere-swift from the laid set %s\n", set)
 	return 0
 }
 
@@ -899,7 +904,7 @@ func (job *integrateJobRun) reachMerge() int {
 	typeScriptObjects := []string{filepath.Join(job.history, "TypeScript.git", "objects")}
 	laid, laidError := laidTypeScriptObjects(job.directory)
 	if laidError != nil {
-		fmt.Fprintf(streams.Errors, "steward: reading the job's own laid TypeScript: %v\n", laidError)
+		fmt.Fprintf(job.errorStream, "steward: reading the job's own laid TypeScript: %v\n", laidError)
 		return 1
 	}
 	if laid == "" {
@@ -909,12 +914,13 @@ func (job *integrateJobRun) reachMerge() int {
 	job.typeScriptStores = typeScriptObjects
 	if layError := layIntegrateJobMirrors(job.mirrors, []string{filepath.Join(job.history, "cohere.git", "objects"),
 		filepath.Join(house, "cohere.git", "objects")}, typeScriptObjects); layError != nil {
-		fmt.Fprintf(streams.Errors, "steward: laying the integrate job's mirrors in %s: %v\n", job.mirrors, layError)
+		fmt.Fprintf(job.errorStream, "steward: laying the integrate job's mirrors in %s: %v\n", job.mirrors,
+			layError)
 		return 1
 	}
 	if shallowError := carryShallow(filepath.Join(job.history, "cohere.git"), filepath.Join(job.mirrors,
 		"cohere.git")); shallowError != nil {
-		fmt.Fprintf(streams.Errors, "steward: carrying the history's shallow file: %v\n", shallowError)
+		fmt.Fprintf(job.errorStream, "steward: carrying the history's shallow file: %v\n", shallowError)
 		return 1
 	}
 	// What it judges is checked in the history itself, never through the job's repository, whose house objects could
@@ -925,7 +931,7 @@ func (job *integrateJobRun) reachMerge() int {
 		if job.options.Fill {
 			judged = "commit " + job.merge
 		}
-		fmt.Fprintf(streams.Errors, "steward: %s holds no %s (%v)\n", filepath.Join(job.history, "cohere.git"),
+		fmt.Fprintf(job.errorStream, "steward: %s holds no %s (%v)\n", filepath.Join(job.history, "cohere.git"),
 			judged, lookError)
 		return 1
 	}
@@ -935,12 +941,12 @@ func (job *integrateJobRun) reachMerge() int {
 		"refs/integrate-job/merge",
 		job.merge,
 	); updateError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", updateError)
+		fmt.Fprintf(job.errorStream, "steward: %v\n", updateError)
 		return 1
 	}
 	mergeTree, treeError := gitOutput(job.repository, "rev-parse", job.merge+"^{tree}")
 	if treeError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", treeError)
+		fmt.Fprintf(job.errorStream, "steward: %v\n", treeError)
 		return 1
 	}
 	job.mergeTree = mergeTree
@@ -1105,14 +1111,14 @@ func (job *integrateJobRun) sayHistoryCount() {
 func (job *integrateJobRun) lay() (string, int) {
 	typeScript, pathError := typescript_submodule.PathAt(job.repository, job.merge)
 	if pathError != nil {
-		fmt.Fprintf(streams.Errors, "steward: reading where the merge holds TypeScript: %v\n", pathError)
+		fmt.Fprintf(job.errorStream, "steward: reading where the merge holds TypeScript: %v\n", pathError)
 		return "", 1
 	}
 	// Checked in the merge's tree before anything is laid, or kept at the job's end (laid): the path must name a
 	// gitlink through real directories, none beside a name it collides with in case (compilerPin).
 	pin, placeError := compilerPin(job.repository, job.merge, typeScript)
 	if placeError != nil {
-		fmt.Fprintf(streams.Errors, "steward: the merge's TypeScript at %s can't be laid: %v\n", typeScript,
+		fmt.Fprintf(job.errorStream, "steward: the merge's TypeScript at %s can't be laid: %v\n", typeScript,
 			placeError)
 		return "", 1
 	}
@@ -1121,7 +1127,7 @@ func (job *integrateJobRun) lay() (string, int) {
 	// as its gap, never as git's refusal of a reference midway through a lay.
 	if pin != "" {
 		if gap := job.typeScriptPinGap(pin); gap != "" {
-			fmt.Fprintf(streams.Errors, "steward: %s\n", gap)
+			fmt.Fprintf(job.errorStream, "steward: %s\n", gap)
 			return "", 1
 		}
 	}
@@ -1138,7 +1144,7 @@ func (job *integrateJobRun) lay() (string, int) {
 	}
 	job.say("lay afresh: %s", doubt)
 	if discardError := times.timed("discard", job.discardTree); discardError != nil {
-		fmt.Fprintf(streams.Errors, "steward: laying the merge's tree at %s: %v\n", job.tree, discardError)
+		fmt.Fprintf(job.errorStream, "steward: laying the merge's tree at %s: %v\n", job.tree, discardError)
 		return "", 1
 	}
 	if addError := times.timed("worktree", func() error {
@@ -1148,21 +1154,21 @@ func (job *integrateJobRun) lay() (string, int) {
 		}
 		return nil
 	}); addError != nil {
-		fmt.Fprintf(streams.Errors, "steward: laying the merge's tree at %s: %v\n", job.tree, addError)
+		fmt.Fprintf(job.errorStream, "steward: laying the merge's tree at %s: %v\n", job.tree, addError)
 		return "", 1
 	}
 	if pin != "" {
 		if layError := times.timed("TypeScript", func() error {
 			return layTypeScript(filepath.Join(job.mirrors, "TypeScript.git"), job.tree, job.typeScript, pin)
 		}); layError != nil {
-			fmt.Fprintf(streams.Errors, "steward: laying TypeScript at %s: %v\n", shortCommit(pin), layError)
+			fmt.Fprintf(job.errorStream, "steward: laying TypeScript at %s: %v\n", shortCommit(pin), layError)
 			return "", 1
 		}
 	}
 	if checkSubmodulesError := times.timed("submodules", func() error {
 		return checkSubmodules(job.tree)
 	}); checkSubmodulesError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", checkSubmodulesError)
+		fmt.Fprintf(job.errorStream, "steward: %v\n", checkSubmodulesError)
 		return "", 1
 	}
 	// Every tracked file's time is its content's (stampTreeTimes), so a test whose inputs this merge didn't change
@@ -1172,7 +1178,7 @@ func (job *integrateJobRun) lay() (string, int) {
 		left, stampError = job.stampLaidTrees(pin)
 		return stampError
 	}); stampError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", stampError)
+		fmt.Fprintf(job.errorStream, "steward: %v\n", stampError)
 		return "", 1
 	}
 	job.say("lay parts %s", times)
@@ -1381,12 +1387,12 @@ func (job *integrateJobRun) measure() (string, int) {
 		script, scriptError = withIntegrateJobGit(script, performancePathLine, job.git)
 	}
 	if scriptError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", scriptError)
+		fmt.Fprintf(job.errorStream, "steward: %v\n", scriptError)
 		return "", 1
 	}
 	started := time.Now()
 	output, runError := runIntegrateJobScript(job.scratch, script, performanceArguments(job.merge, job.typeScript,
-		mainBinary), os.Environ())
+		mainBinary), os.Environ(), job.errorStream)
 	record, measured, measureCode := landMeasurement(job.merge, job.running, baseline,
 		performanceTaken{output: output, runError: runError, started: started, mainBinary: mainBinary})
 	if measureCode != 0 {
@@ -1421,18 +1427,18 @@ type gatedPackages struct {
 func (job *integrateJobRun) gatePackages(environment []string, nothing string) (gatedPackages, int) {
 	covered, readGatedWorkspaceError := readGatedWorkspace(job.tree)
 	if readGatedWorkspaceError != nil {
-		fmt.Fprintf(streams.Errors, "steward: reading the modules to gate: %v\n", readGatedWorkspaceError)
+		fmt.Fprintf(job.errorStream, "steward: reading the modules to gate: %v\n", readGatedWorkspaceError)
 		return gatedPackages{}, 1
 	}
 	races := racePatterns(job.tree)
 	listing, listError := listGatePackages(job.tree, covered.Patterns(), races, environment)
 	if listError != nil {
-		fmt.Fprintf(streams.Errors, "steward: the gate's packages couldn't be listed, %s: %v\n", nothing,
+		fmt.Fprintf(job.errorStream, "steward: the gate's packages couldn't be listed, %s: %v\n", nothing,
 			listError)
 		return gatedPackages{}, 1
 	}
 	if len(listing.packages) == 0 {
-		fmt.Fprintf(streams.Errors, "steward: the gate's patterns list no package, %s\n", nothing)
+		fmt.Fprintf(job.errorStream, "steward: the gate's patterns list no package, %s\n", nothing)
 		return gatedPackages{}, 1
 	}
 	return gatedPackages{covered: covered, races: races, listing: listing}, 0
@@ -1512,16 +1518,16 @@ func (job *integrateJobRun) build() (string, int) {
 	}
 	script, scriptError := job.buildScript()
 	if scriptError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", scriptError)
+		fmt.Fprintf(job.errorStream, "steward: %v\n", scriptError)
 		return "", 1
 	}
-	fmt.Fprintf(streams.Errors, "steward: building %s here, %d packages, %s\n", shortCommit(job.merge),
+	fmt.Fprintf(job.errorStream, "steward: building %s here, %d packages, %s\n", shortCommit(job.merge),
 		len(gated.listing.packages), job.cacheSaid())
-	streams.Show(streams.Errors)
+	streams.Show(job.errorStream)
 	// The job's own environment: the build compiles every test binary and runs none, so it reads no toolchain of the
 	// tests' (withTestsSwiftToolchain).
 	output, runError := runIntegrateJobScript(job.scratch, script, job.gateArguments(gated, job.typeScriptPin()),
-		os.Environ())
+		os.Environ(), job.errorStream)
 	built, refused := "", ""
 	goSaid := []string{}
 	for _, line := range strings.Split(strings.TrimRight(string(output), "\n"), "\n") {
@@ -1542,10 +1548,10 @@ func (job *integrateJobRun) build() (string, int) {
 		if refused == "" {
 			refused = "it ended (" + describeEnd(runError) + ") and never said what it built"
 		}
-		fmt.Fprintf(streams.Errors, "steward: the build of %s refused, so no test ran: %s\n",
+		fmt.Fprintf(job.errorStream, "steward: the build of %s refused, so no test ran: %s\n",
 			shortCommit(job.merge), refused)
 		if len(goSaid) > 0 {
-			fmt.Fprintf(streams.Errors, "%s\n", strings.Join(goSaid, "\n"))
+			fmt.Fprintf(job.errorStream, "%s\n", strings.Join(goSaid, "\n"))
 		}
 		return "", 1
 	}
@@ -1562,7 +1568,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	if code != 0 {
 		return "", code
 	}
-	reportWorkspace(gated.covered, streams.Errors)
+	reportWorkspace(gated.covered, job.errorStream)
 	// Each go test's work directory, its test log among it, kept in one folder emptied before and set aside after
 	// (testReads, setAsideLeftovers), and what a job killed before its end left aside removed first.
 	testWork := job.testWork()
@@ -1572,7 +1578,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		scriptError = errors.Join(os.RemoveAll(testWork), os.MkdirAll(testWork, 0o755))
 	}
 	if scriptError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", scriptError)
+		fmt.Fprintf(job.errorStream, "steward: %v\n", scriptError)
 		return "", 1
 	}
 	pin := job.typeScriptPin()
@@ -1584,7 +1590,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			return job.buildWholeTreeReaders(script, pin, importPaths, raceImportPaths)
 		})
 	if wholeTreeError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v, so no test ran\n", wholeTreeError)
+		fmt.Fprintf(job.errorStream, "steward: %v, so no test ran\n", wholeTreeError)
 		return "", 1
 	}
 	gated.listing.packages = packages
@@ -1609,19 +1615,19 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		script, scriptError = replacedOnce(script, macBoxWholeTreeLine, wholeTreeLine)
 	}
 	if scriptError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", scriptError)
+		fmt.Fprintf(job.errorStream, "steward: %v\n", scriptError)
 		return "", 1
 	}
 	arguments := job.gateArguments(gated, pin)
-	fmt.Fprintf(streams.Errors, "steward: testing %s here, %d packages, %s\n", shortCommit(job.merge),
+	fmt.Fprintf(job.errorStream, "steward: testing %s here, %d packages, %s\n", shortCommit(job.merge),
 		len(gated.listing.packages), job.cacheSaid())
-	streams.Show(streams.Errors)
+	streams.Show(job.errorStream)
 	trees := job.laidTrees(pin)
 	// A tree off its stamp before any test runs is refused after them in any case, since the walk after the tests names
 	// every path off it, so no test runs on it (#1j7qd09): J-wxzwxgr's build wrote module sums its merge lacked into
 	// go.work.sum, and its tests ran 16 minutes to be refused for it.
 	if off := job.sayTree("before tests", trees); len(off) > 0 {
-		fmt.Fprintf(streams.Errors, "steward: the laid tree was off its stamp before any test ran, so no test "+
+		fmt.Fprintf(job.errorStream, "steward: the laid tree was off its stamp before any test ran, so no test "+
 			"ran and nothing integrates: %s. A step before the tests wrote it%s\n", strings.Join(off, ", "),
 			offBeforeTestsHint(off))
 		return "", 1
@@ -1630,20 +1636,20 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	// run, and given back its own mode on every way out.
 	releaseTree, holdError := holdTreeStill(job.tree)
 	if holdError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v, so no test ran\n", holdError)
+		fmt.Fprintf(job.errorStream, "steward: %v, so no test ran\n", holdError)
 		return "", 1
 	}
 	defer func() {
 		if releaseError := releaseTree(); releaseError != nil {
-			fmt.Fprintf(streams.Errors, "steward: giving the laid tree back its modes: %v\n", releaseError)
+			fmt.Fprintf(job.errorStream, "steward: giving the laid tree back its modes: %v\n", releaseError)
 		}
 	}()
 	before := job.readCache()
 	swiftBefore, testsStarted := job.swiftEngineLayerBefore(), time.Now()
 	output, runError := runIntegrateJobScript(job.scratch, script, arguments,
-		withTestsSwiftToolchain(os.Environ(), job.testsSwiftToolchain()))
+		withTestsSwiftToolchain(os.Environ(), job.testsSwiftToolchain()), job.errorStream)
 	if releaseError := releaseTree(); releaseError != nil {
-		fmt.Fprintf(streams.Errors, "steward: giving the laid tree back its modes after the tests: %v, so nothing "+
+		fmt.Fprintf(job.errorStream, "steward: giving the laid tree back its modes after the tests: %v, so nothing "+
 			"integrates\n", releaseError)
 		return "", 1
 	}
@@ -1673,7 +1679,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		job.say("why tests the test logs at %s are unread: %v", testWork, readsError)
 		// A due whole tree reader's log is its proof, so with none read nothing integrates (#zwaj870).
 		if len(dueReaders) > 0 {
-			fmt.Fprintf(streams.Errors, "steward: the test logs couldn't be read, so the whole tree readers that "+
+			fmt.Fprintf(job.errorStream, "steward: the test logs couldn't be read, so the whole tree readers that "+
 				"ran can't be proven and nothing integrates: %v\n", readsError)
 			return "", 1
 		}
@@ -1716,7 +1722,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		job.say("whole tree logs unread: %v", logsError)
 		// As with the test logs unread: a due whole tree reader's log is its proof, so nothing integrates.
 		if len(dueReaders) > 0 {
-			fmt.Fprintf(streams.Errors, "steward: the tests' output couldn't be read whole, so the whole tree "+
+			fmt.Fprintf(job.errorStream, "steward: the tests' output couldn't be read whole, so the whole tree "+
 				"readers that ran can't be proven and nothing integrates: %v\n", logsError)
 			return "", 1
 		}
@@ -1726,12 +1732,12 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	proveError := errors.Join(job.proveWholeTree(wholeTreeReaders, dueReaders, logs, failed),
 		job.proveWholeTreeRaces(dueReaders, raceLogsRead, raceFailed))
 	if proveError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", proveError)
+		fmt.Fprintf(job.errorStream, "steward: %v\n", proveError)
 		return "", 1
 	}
 	if unavailable != "" {
 		fmt.Fprintf(
-			streams.Errors,
+			job.errorStream,
 			"steward: no verdict from %s's own run, so nothing integrates: %s\n",
 			integrateJobBox,
 			unavailable,
@@ -1746,7 +1752,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	// Asked once the verdict is green, so a red test, or a job stopped at one, which leaves a reader no log, is said as
 	// itself rather than as the log it left none of.
 	if unprovenError := job.wholeTreeUnprovenError(); unprovenError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", unprovenError)
+		fmt.Fprintf(job.errorStream, "steward: %v\n", unprovenError)
 		return "", 1
 	}
 	// Kept for the next job only once the whole job passes (keepPassedSkips): a job whose checks then refuse never
@@ -1755,7 +1761,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	// A test that wrote into the laid tree saved its key with an input the next job's fresh tree won't have, so every
 	// package reading what it moved reruns on every landing after (#d49qcjg): the landing is refused, naming the paths.
 	if len(moved) > 0 {
-		fmt.Fprintf(streams.Errors, "steward: the tests moved %d path(s) of the laid tree off its stamp, so "+
+		fmt.Fprintf(job.errorStream, "steward: the tests moved %d path(s) of the laid tree off its stamp, so "+
 			"nothing integrates: %s\n", len(moved), strings.Join(moved, ", "))
 		return "", 1
 	}
@@ -1909,11 +1915,11 @@ func shellQuoted(value string) string {
 // account's unread.
 //
 // The script runs in a process group of its own, and what it leaves running in that group when it ends is stopped
-// before this returns (stopLeftInGroup): the tests' stage stops waiting at its first red and exits, leaving the jobs
-// it stopped still running (#1j7qd09, lever 3), and nothing of them may outlive the step, since the tree they read is
-// given back its modes right after.
-func runIntegrateJobScript(directory string, script string, arguments []string, environment []string) ([]byte,
-	error) {
+// before this returns (stopLeftInGroup), saying on errorStream what it couldn't stop: the tests' stage stops waiting
+// at its first red and exits, leaving the jobs it stopped still running (#1j7qd09, lever 3), and nothing of them may
+// outlive the step, since the tree they read is given back its modes right after.
+func runIntegrateJobScript(directory string, script string, arguments []string, environment []string,
+	errorStream *bufio.Writer) ([]byte, error) {
 	shell := "bash"
 	if standIn := os.Getenv(integrateJobShellVariable); standIn != "" {
 		shell = standIn
@@ -1930,7 +1936,7 @@ func runIntegrateJobScript(directory string, script string, arguments []string, 
 	// a refused start could leave at 0.
 	group := command.Process.Pid
 	waitError := command.Wait()
-	stopLeftInGroup(group)
+	stopLeftInGroup(group, errorStream)
 	return output.Bytes(), waitError
 }
 
@@ -1939,27 +1945,28 @@ const integrateJobLeftGrace = 10 * time.Second
 
 // stopLeftInGroup stops what a script left running in its process group, group, once the script itself has ended:
 // asked to end, then killed after integrateJobLeftGrace, then waited for until the group is empty or as long again. A
-// signal the helpers refuse, for a group they won't signal, is said, and the group is left as it is.
-func stopLeftInGroup(group int) {
-	if !groupAlive(group) {
+// signal the helpers refuse, for a group they won't signal, is said on errorStream, as is a group still running, and
+// the group is left as it is.
+func stopLeftInGroup(group int, errorStream *bufio.Writer) {
+	if !groupAlive(group, errorStream) {
 		return
 	}
 	stopped := func(signal syscall.Signal) bool {
 		if signalError := signalGroup(group, signal); signalError != nil {
-			fmt.Fprintf(streams.Errors, "steward: what the script left in its group wasn't stopped: %v\n",
+			fmt.Fprintf(errorStream, "steward: what the script left in its group wasn't stopped: %v\n",
 				signalError)
 			return true
 		}
 		for deadline := time.Now().Add(integrateJobLeftGrace); time.Now().Before(deadline); {
-			if !groupAlive(group) {
+			if !groupAlive(group, errorStream) {
 				return true
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
-		return !groupAlive(group)
+		return !groupAlive(group, errorStream)
 	}
 	if !stopped(syscall.SIGTERM) && !stopped(syscall.SIGKILL) {
-		fmt.Fprintf(streams.Errors, "steward: what the script left in its group was still running %s after it was "+
+		fmt.Fprintf(errorStream, "steward: what the script left in its group was still running %s after it was "+
 			"killed\n", integrateJobLeftGrace)
 	}
 }

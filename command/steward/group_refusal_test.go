@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"strconv"
 	"strings"
 	"syscall"
@@ -36,12 +37,17 @@ func TestAGroupSignalRefusesTheAccountAndItsOwnGroup(test *testing.T) {
 }
 
 // Asking whether a refused group is alive asks nothing, reads it as empty, so no caller goes on to signal it, and
-// says why.
-// Not parallel: it reads what groupAlive says on streams.Errors, which is the package's.
+// says why on the stream it is handed.
 func TestAskingWhetherARefusedGroupIsAliveSaysWhyAndReadsItEmpty(test *testing.T) {
+	test.Parallel()
 	for _, group := range refusedGroups() {
-		alive := true
-		said := capturedErrors(func() { alive = groupAlive(group) })
+		written := &strings.Builder{}
+		errorStream := bufio.NewWriter(written)
+		alive := groupAlive(group, errorStream)
+		if flushError := errorStream.Flush(); flushError != nil {
+			test.Fatal(flushError)
+		}
+		said := written.String()
 		if alive {
 			test.Errorf("groupAlive(%d) is true, want a refused group read as empty", group)
 		}

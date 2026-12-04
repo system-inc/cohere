@@ -194,7 +194,8 @@ func isolationRedJob(test *testing.T) *integrateJobRun {
 		stepSeconds: map[string]float64{"tests": 3, "checks": 52.7},
 		failedStep:  &reportFailedStep{Step: "checks", Check: "isolation"},
 		checkOutputs: map[string][]byte{"ruleCpu": []byte("ok  \tgithub.com/system-inc/cohere/internal/" +
-			"typescript_language/registry\t1.010s\n"), "isolation": []byte(isolationRedOutput)}}
+			"typescript_language/registry\t1.010s\n"), "isolation": []byte(isolationRedOutput)},
+		errorStream: discarded()}
 }
 
 // J-z0z413p's red, read as schema 7: the checks step's isolation refused, which failedStep names; failures names the
@@ -280,7 +281,7 @@ func TestSchemaSevensKeysWaitForSchemaSeven(test *testing.T) {
 		`{"Action":"output","Package":"a","Test":"TestTwo","Output":"    a_test.go:12: want 3, got 4\n"}`,
 		`{"Action":"fail","Package":"a","Test":"TestTwo"}`,
 		`{"Action":"fail","Package":"a","Elapsed":0.1}`,
-	)}
+	), errorStream: discarded()}
 	if lines := red.report(1, 6).FirstFailure.Lines; lines != nil {
 		test.Errorf("a schema 6 first failure says lines %q", lines)
 	}
@@ -337,7 +338,7 @@ func TestEachPartsFailureIsCountedAndNamed(test *testing.T) {
 	} {
 		var account bytes.Buffer
 		job := &integrateJobRun{tree: failuresModule(test, "example.com/m"), account: bufio.NewWriter(&account),
-			testOutput: reportStream(row.output...), checkOutputs: row.checks}
+			testOutput: reportStream(row.output...), checkOutputs: row.checks, errorStream: discarded()}
 		report := job.report(1, 7)
 		if report.Tests == nil || report.Tests.Failed != 1 || report.Packages == nil ||
 			report.Packages.Failed != row.packagesFailed {
@@ -385,7 +386,8 @@ func TestAFailuresTestsAndLinesAreHeldToTheirBounds(test *testing.T) {
 			reportFailureLinesMost, reportTextBounds.line)
 	}
 	var account bytes.Buffer
-	job := &integrateJobRun{tree: failuresModule(test, "example.com/m"), account: bufio.NewWriter(&account)}
+	job := &integrateJobRun{tree: failuresModule(test, "example.com/m"), account: bufio.NewWriter(&account),
+		errorStream: discarded()}
 	failures, more := job.reportFailures(read.failing)
 	if more != 0 ||
 		len(failures) != 1 ||
@@ -451,7 +453,7 @@ func TestTheFailuresAreLeftOutLastToFit(test *testing.T) {
 func TestARedThatNamesNoFailureIsSaidSo(test *testing.T) {
 	test.Parallel()
 	var account bytes.Buffer
-	job := &integrateJobRun{account: bufio.NewWriter(&account)}
+	job := &integrateJobRun{account: bufio.NewWriter(&account), errorStream: discarded()}
 	if report := job.report(1, 7); report.FailedStep == nil || *report.FailedStep !=
 		(reportFailedStep{Step: "none"}) {
 		test.Errorf("a red that recorded no step says failedStep %+v, want none", report.FailedStep)
@@ -469,7 +471,7 @@ func TestARedThatNamesNoFailureIsSaidSo(test *testing.T) {
 		test.Errorf("the account doesn't say the step that refused:\n%s", said)
 	}
 	account.Reset()
-	green := &integrateJobRun{account: bufio.NewWriter(&account)}
+	green := &integrateJobRun{account: bufio.NewWriter(&account), errorStream: discarded()}
 	green.sayReport(0)
 	if report := green.report(0, 7); report.FailedStep != nil || report.Failures != nil ||
 		strings.Contains(account.String(), "failed step") {

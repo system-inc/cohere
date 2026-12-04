@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/system-inc/cohere/internal/command_line/streams"
 	release "github.com/system-inc/cohere/internal/release/packaging"
 )
 
@@ -100,16 +99,16 @@ func (job *integrateJobRun) swiftTestsScratch() string {
 func (job *integrateJobRun) swiftTests() (int, string, bool) {
 	if _, statError := os.Stat(filepath.Join(job.tree, filepath.FromSlash(swiftTestsManifest))); statError != nil {
 		if !errors.Is(statError, os.ErrNotExist) {
-			fmt.Fprintf(streams.Errors, "steward: reading the Swift package's manifest: %v\n", statError)
+			fmt.Fprintf(job.errorStream, "steward: reading the Swift package's manifest: %v\n", statError)
 			return 1, "", false
 		}
-		fmt.Fprintf(streams.Errors, "steward: no %s here, so no Swift tests to run\n", swiftTestsManifest)
+		fmt.Fprintf(job.errorStream, "steward: no %s here, so no Swift tests to run\n", swiftTestsManifest)
 		return 0, "", false
 	}
 	scratch := job.swiftTestsScratch()
 	flags, flagsError := release.SwiftResolvedArguments(scratch)
 	if flagsError != nil {
-		fmt.Fprintf(streams.Errors, "steward: the Swift tests can't build offline, so none ran: %v\n", flagsError)
+		fmt.Fprintf(job.errorStream, "steward: the Swift tests can't build offline, so none ran: %v\n", flagsError)
 		return 1, "", true
 	}
 	environment := os.Environ()
@@ -154,7 +153,7 @@ func (job *integrateJobRun) swiftTests() (int, string, bool) {
 		if recorded := swiftTestsIssues(string(output)); len(recorded) > 0 {
 			issues = fmt.Sprintf(" The issues it recorded:\n%s\n", strings.Join(recorded, "\n"))
 		}
-		fmt.Fprintf(streams.Errors, "steward: %s, so nothing integrates.%s Its last %d lines, of `swift %s`:\n%s\n",
+		fmt.Fprintf(job.errorStream, "steward: %s, so nothing integrates.%s Its last %d lines, of `swift %s`:\n%s\n",
 			refusal, issues, swiftTestsShownLines, strings.Join(arguments, " "),
 			lastLines(output, swiftTestsShownLines))
 		return 1, "", true

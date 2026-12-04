@@ -3,11 +3,11 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"syscall"
 
-	"github.com/system-inc/cohere/internal/command_line/streams"
 	"golang.org/x/sys/unix"
 )
 
@@ -33,10 +33,10 @@ func signalGroup(group int, signal syscall.Signal) error {
 }
 
 // groupAlive reports whether any process is still in a group. A group groupRefusal refuses is not asked, and reads
-// as empty, saying why, so no caller goes on to signal it.
-func groupAlive(group int) bool {
+// as empty, saying why on errorStream, so no caller goes on to signal it.
+func groupAlive(group int, errorStream *bufio.Writer) bool {
 	if refusal := groupRefusal(group); refusal != nil {
-		fmt.Fprintf(streams.Errors, "steward: not asking whether a group is alive: %v\n", refusal)
+		fmt.Fprintf(errorStream, "steward: not asking whether a group is alive: %v\n", refusal)
 		return false
 	}
 	killError := syscall.Kill(-group, 0)

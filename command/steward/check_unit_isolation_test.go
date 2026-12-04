@@ -282,7 +282,7 @@ func TestTheTreeSampleSaysWhatItCompared(test *testing.T) {
 	if want := (treeSample{packages: 11, batches: 2, findings: 143}); sampleError != nil || sample != want {
 		test.Errorf("want %+v read, got %+v (%v)", want, sample, sampleError)
 	}
-	if code, account := treeSamplePassed(output, seed, time.Second); code != 0 || account != fmt.Sprintf(
+	if code, account := treeSamplePassed(output, seed, time.Second, discarded()); code != 0 || account != fmt.Sprintf(
 		"the tree's sampled isolation, seed %d: 11 packages, 143 findings compared (sampled on past the first "+
 			"batch to reach the floor)", seed) {
 		test.Errorf("a pass that says what it compared: got %d and the account %q", code, account)
@@ -307,7 +307,8 @@ func TestTheTreeSampleSaysWhatItCompared(test *testing.T) {
 		if sample, sampleError := treeSampleCompared(refused.output, seed); sampleError == nil {
 			test.Errorf("%s: want it refused, got %+v read", refused.name, sample)
 		}
-		if code, account := treeSamplePassed(refused.output, seed, time.Second); code == 0 || account != "" {
+		if code, account := treeSamplePassed(refused.output, seed, time.Second, discarded()); code == 0 ||
+			account != "" {
 			test.Errorf("%s: want the pass refused, got %d and the account %q", refused.name, code, account)
 		}
 	}

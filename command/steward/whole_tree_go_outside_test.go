@@ -105,7 +105,7 @@ func TestARacedApartReaderFindsGoAsItsWitness(test *testing.T) {
 			test.Errorf("%s's key holds %q %t, want %t: %q", row.name, held, holds, row.holds, inputs)
 		}
 	}
-	job := &integrateJobRun{tree: root, scratch: resolvedTemporary(test), wholeTreeGo: child}
+	job := &integrateJobRun{tree: root, scratch: resolvedTemporary(test), wholeTreeGo: child, errorStream: discarded()}
 	witness := job.keyedBinaryOf(raced, true) + wholeTreeGoOutsideName
 	if racePath := job.wholeTreePath(raced, true); racePath != witness {
 		test.Errorf("its -race run's PATH is %q, want the witness's folder %s alone", racePath, witness)
