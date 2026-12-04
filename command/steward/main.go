@@ -42,6 +42,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
+	"github.com/system-inc/cohere/internal/testing/guard"
 )
 
 // fastFlag, first after verify, runs the fast tier (fast.go) rather than the integrate job.
@@ -256,7 +257,7 @@ func run(verb string, arguments []string) int {
 	// Ignored: a directory that cannot be read is "", which overlayIntoGoFlags refuses for a relative path and needs
 	// for no other.
 	workingDirectory, _ := os.Getwd()
-	commandArguments, goFlags, overlayError := overlayIntoGoFlags(
+	commandArguments, goFlags, overlay, overlayError := overlayIntoGoFlags(
 		commandArguments,
 		os.Getenv("GOFLAGS"),
 		workingDirectory,
@@ -268,6 +269,12 @@ func run(verb string, arguments []string) int {
 	if goFlags != os.Getenv("GOFLAGS") {
 		if setError := os.Setenv("GOFLAGS", goFlags); setError != nil {
 			fmt.Fprintf(streams.Errors, "steward: carrying the overlay in GOFLAGS: %v\n", setError)
+			return 1
+		}
+	}
+	if overlay != "" {
+		if setError := os.Setenv(guard.OverlayVariable, overlay); setError != nil {
+			fmt.Fprintf(streams.Errors, "steward: naming the overlay for the guards: %v\n", setError)
 			return 1
 		}
 	}
