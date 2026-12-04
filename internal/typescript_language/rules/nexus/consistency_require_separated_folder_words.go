@@ -62,10 +62,25 @@ const nodeModulesFolder = "node_modules"
 // it as one word. The rule offers no per-folder exemption, and a per-file finding would need a directive in every
 // file of the folder.
 //
-// The rule reads only the path, so it decides on a string and declines the file before any node is visited.
+// A folder that is a Go package, or sits inside one, is left to cohere-go/consistency-require-separated-folder-words
+// (#4ppk9h8). A folder's name belongs to the language whose build owns it, and Go's build owns a package's folder, so
+// the Go rule judges it alone, in Go's spelling: no folder can be both format-options and format_options. The folders
+// below the package are its tree, its fixtures and sources. A package is told from the tree, never from a name: a
+// folder holding a file go reads as source, inside the module of the nearest go.mod above it, through no directory
+// go's walk leaves out, as internal/go_language/go_directories decides it for the Go side's census too
+// (goPackageFolders). The same folder name in a TypeScript tree with no Go module is still judged. The project root is
+// never among the folders, so a root that is a Go package leaves its tree judged.
+//
+// The rule decides before any node is visited and declines the file there. It reads the path, and for a path with a
+// folder that runs together, the directories above that folder through the program's file system, which is
+// ReadsOtherFiles, and those directories' Go packages are its program fingerprint, so the findings cache replays a
+// file's verdict while its bytes and that set hold, and walks the file again once a go.mod or a Go file there comes or
+// goes. Naming them relative to the run's directory is ReadsCompilerOptions.
 var ConsistencyRequireSeparatedFolderWords = rule.Rule[ProjectRootOptions]{
-	Name:       "nexus/consistency-require-separated-folder-words",
-	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
+	Name:               "nexus/consistency-require-separated-folder-words",
+	NoListener:         rule.NoListenerDeclinesIrrelevantFiles,
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: separatedFolderWordsFingerprint,
 	Run: func(
 		ruleContext rule.Context,
 		options rule.Given[ProjectRootOptions],
@@ -80,7 +95,7 @@ var ConsistencyRequireSeparatedFolderWords = rule.Rule[ProjectRootOptions]{
 			return nil
 		}
 
-		folder, replacement, runTogether := outermostRunTogetherFolder(
+		folders, index, replacement, runTogether := outermostRunTogetherFolder(
 			settings.ProjectRoot,
 			ruleContext.SourceFile.FileName().AsString(),
 		)
@@ -89,13 +104,22 @@ var ConsistencyRequireSeparatedFolderWords = rule.Rule[ProjectRootOptions]{
 			// same thing.
 			return nil
 		}
+		// A harness that parses a file alone hands no program, and so no tree a Go module could stand in.
+		if ruleContext.Program != nil {
+			goPackages := goPackageFoldersOf(ruleContext.Program)
+			for _, directory := range enclosingDirectories(settings.ProjectRoot, folders[:index+1]) {
+				if goPackages.isPackage(directory) {
+					return nil
+				}
+			}
+		}
 
 		return rule.Listeners{
 			ast.KindSourceFile: func(node *ast.Node) {
 				ruleContext.ReportRange(node.Loc.WithEnd(node.Loc.Pos()), rule.Message{
 					Id: consistencyRequireSeparatedFolderWordsText.Id,
 					Description: consistencyRequireSeparatedFolderWordsText.Render(map[string]string{
-						"folder":      folder,
+						"folder":      folders[index],
 						"replacement": replacement,
 					}),
 				})
@@ -104,21 +128,22 @@ var ConsistencyRequireSeparatedFolderWords = rule.Rule[ProjectRootOptions]{
 	},
 }
 
-// outermostRunTogetherFolder is the first folder between the project root and the file, outermost first, whose
-// name runs its words together, with the name it asks for, and false when there is none, when the file is not under
-// the root, or when the file sits below node_modules.
-func outermostRunTogetherFolder(projectRoot string, fileName string) (string, string, bool) {
+// outermostRunTogetherFolder is the folders between the project root and the file, outermost first, and the index of
+// the first whose name runs its words together, with the name it asks for, and false when there is none, when the
+// file is not under the root, or when the file sits below node_modules. Whether that folder or one above it is a Go
+// package is the caller's to ask, since only a file that would be reported needs the tree read.
+func outermostRunTogetherFolder(projectRoot string, fileName string) ([]string, int, string, bool) {
 	folders, under := foldersInProject(projectRoot, fileName)
 	if !under || slices.Contains(folders, nodeModulesFolder) {
-		return "", "", false
+		return nil, 0, "", false
 	}
-	for _, folder := range folders {
+	for index, folder := range folders {
 		if next_js.IsRoutingFolder(folder) {
 			continue
 		}
 		if replacement, runTogether := folder_words.Separated(folder, typeScriptFolderSpelling); runTogether {
-			return folder, replacement, true
+			return folders, index, replacement, true
 		}
 	}
-	return "", "", false
+	return nil, 0, "", false
 }
