@@ -102,13 +102,73 @@ func MergesWithLibrary(ruleContext Context, declaration *ast.Node) bool {
 		return false
 	}
 	for _, merged := range symbol.Declarations() {
-		file := ast.GetSourceFileOfNode(merged)
-		if file != nil && (IsSourceFileDefaultLibrary(ruleContext.Program, file) ||
-			ruleContext.Program.IsSourceFileFromExternalLibrary(file)) {
+		if isLibraryFile(ruleContext.Program, ast.GetSourceFileOfNode(merged)) {
 			return true
 		}
 	}
 	return false
+}
+
+// IsExportOfModuleImplementedElsewhere reports whether a declaration is exported from an ambient module
+// declaration, `declare module 'shop/http' { export interface HttpRequest {} }`, whose module no source
+// file of this program implements: a runtime, a host or a package provides it. Programs import its
+// exports by that module's name, so their spelling is the module's API, and a house convention for the
+// repository's own types does not reach it.
+//
+// It is the third case of one question, whether a name is someone else's surface. A lib file declares
+// it, or an installed package does (MergesWithLibrary), or a module the program declares but does not
+// implement exports it (this). The first two ask where the name's declarations live; this asks where the
+// module's do.
+//
+// Both halves are the compiler's answers, never a name pattern. Exported is the binder's: the declaration's
+// symbol has the module for its parent, which also holds a declaration with no `export` in a module
+// body with no export list, since TypeScript exports every declaration there. Implemented is the
+// checker's: its symbol for the module name is the one every import of that name binds to, and when the
+// declaration augments a module the program resolves (`declare module './Store'` inside a module, or a
+// package's name), that symbol is merged with the module's file. A file of the program among its
+// declarations means the program implements the module, so its exports are judged like any other; a lib
+// or node_modules file there is the package's, which leaves the exports someone else's.
+//
+// A name the program would also reach through a path alias still answers true: the checker binds every
+// import of a name a global `declare module` declares to that declaration, ahead of resolution, and the
+// program never resolves the declaration's own name, so no answer here reaches the aliased file. That
+// errs toward silence. Only a direct member of the module's body is asked about.
+//
+// The rule declares NeedsTypeChecker and ReadsCompilerOptions | ReadsDefaultLibrary |
+// ReadsModuleResolution, as for MergesWithLibrary, and with no checker or program it answers false.
+func IsExportOfModuleImplementedElsewhere(ruleContext Context, declaration *ast.Node) bool {
+	if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
+		return false
+	}
+	body := declaration.Parent
+	if body == nil || body.Kind != ast.KindModuleBlock {
+		return false
+	}
+	moduleDeclaration := body.Parent
+	if !ast.IsModuleDeclaration(moduleDeclaration) ||
+		moduleDeclaration.AsModuleDeclaration().Name().Kind != ast.KindStringLiteral {
+		return false
+	}
+	if declaration.Symbol() == nil || declaration.Symbol().Parent() == nil {
+		return false
+	}
+	module := ruleContext.TypeChecker.GetSymbolAtLocation(moduleDeclaration.Name())
+	if module == nil {
+		return false
+	}
+	for _, implementation := range module.Declarations() {
+		if ast.IsSourceFile(implementation) &&
+			!isLibraryFile(ruleContext.Program, implementation.AsSourceFile()) {
+			return false
+		}
+	}
+	return true
+}
+
+// isLibraryFile reports whether a library declares file rather than this program: a default library
+// file, or a file the compiler found by searching node_modules.
+func isLibraryFile(program Program, file *ast.SourceFile) bool {
+	return file != nil && (IsSourceFileDefaultLibrary(program, file) || program.IsSourceFileFromExternalLibrary(file))
 }
 
 // IsDeclaredOnlyInDefaultLibraries reports whether every declaration with a source file is in a
