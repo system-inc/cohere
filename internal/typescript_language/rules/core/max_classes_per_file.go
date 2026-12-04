@@ -30,14 +30,14 @@ func maximumClassesPerFileMessage(classCount int, maximum int) rule.Message {
 	}
 }
 
-// MaxClassesPerFileOptions carries upstream's one positional option, which has two shapes.
+// MaximumClassesPerFileOptions carries upstream's one positional option, which has two shapes.
 //
 // Upstream's schema is a `oneOf` over an integer and an object, so `[2]` and `[{max: 2}]` are both
 // legal and mean the same thing. Both are kept as pointers rather than plain values, because the
 // zero value of `Maximum` is 0 and upstream's schema forbids 0 outright: a config that reached the
 // rule with a zero maximum would report every file holding a single class, which is the loudest
 // possible way for a decode to fail silently.
-type MaxClassesPerFileOptions struct {
+type MaximumClassesPerFileOptions struct {
 	// Maximum is how many classes a file may hold. Upstream defaults it to 1.
 	Maximum *int
 
@@ -46,10 +46,10 @@ type MaxClassesPerFileOptions struct {
 }
 
 // DefaultMaxClassesPerFileSettings is upstream's `defaultOptions: [1]`.
-func DefaultMaxClassesPerFileSettings() MaxClassesPerFileOptions {
+func DefaultMaxClassesPerFileSettings() MaximumClassesPerFileOptions {
 	maximum := 1
 	ignoreExpressions := false
-	return MaxClassesPerFileOptions{Maximum: &maximum, IgnoreExpressions: &ignoreExpressions}
+	return MaximumClassesPerFileOptions{Maximum: &maximum, IgnoreExpressions: &ignoreExpressions}
 }
 
 // maximumClassesPerFileObjectShape is the object arm of upstream's `oneOf`, named so the decoder can try
@@ -80,7 +80,7 @@ type maximumClassesPerFileObjectShape struct {
 // A maximum below 1 is refused, which is upstream's `minimum: 1` in the schema. Measured: eslint
 // rejects both `0` and `{max: 0}` at configuration load rather than at lint time, so refusing here
 // is the same decision arriving through the only surface this port has.
-func DecodeMaxClassesPerFileOptions(raw []byte) (MaxClassesPerFileOptions, error) {
+func DecodeMaxClassesPerFileOptions(raw []byte) (MaximumClassesPerFileOptions, error) {
 	if len(raw) == 0 {
 		return DefaultMaxClassesPerFileSettings(), nil
 	}
@@ -117,7 +117,7 @@ func DecodeMaxClassesPerFileOptions(raw []byte) (MaxClassesPerFileOptions, error
 	return settings, nil
 }
 
-// MaxClassesPerFile flags a file declaring more classes than the configured limit.
+// MaximumClassesPerFile flags a file declaring more classes than the configured limit.
 //
 //	valid:   class Foo {}
 //	valid:   var x = class {};
@@ -164,9 +164,9 @@ func DecodeMaxClassesPerFileOptions(raw []byte) (MaxClassesPerFileOptions, error
 //
 // Upstream declares none, and the repair is a human decision: which class moves, to which file, and
 // what the new file is called. The audit measured 18 sites in this tree for exactly that reason.
-var MaxClassesPerFile = rule.Rule[MaxClassesPerFileOptions]{
+var MaximumClassesPerFile = rule.Rule[MaximumClassesPerFileOptions]{
 	Name: "max-classes-per-file",
-	Run: func(ruleContext rule.Context, options rule.Given[MaxClassesPerFileOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[MaximumClassesPerFileOptions]) rule.Listeners {
 		// A rule configured as a bare severity is handed nil, which the assertion turns into a zero
 		// struct whose pointers are nil. Falling back matters more here than usual: a nil Maximum
 		// read as 0 would report every file holding one class.

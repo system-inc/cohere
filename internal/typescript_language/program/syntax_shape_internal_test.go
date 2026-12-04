@@ -21,7 +21,7 @@ func syntaxOf(test *testing.T, text string) string {
 	if writeError := os.WriteFile(filepath.Join(root, "lib.ts"), []byte(text), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	graph, buildError := Build(Options{ConfigFileName: filepath.Join(root, "tsconfig.json")})
+	graph, buildError := Build(Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
 	if buildError != nil {
 		test.Fatal(buildError)
 	}

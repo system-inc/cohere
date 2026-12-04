@@ -35,9 +35,9 @@ func TestExplainNamedPathsOutsideProgramSaysWhy(test *testing.T) {
 	write("NOTES.md", "# notes\n")
 
 	location := projectLocation{
-		Root:           root,
-		ConfigFileName: filepath.Join(root, "tsconfig.json"),
-		ArgumentBase:   root,
+		Root:                  root,
+		ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+		ArgumentBase:          root,
 	}
 
 	for _, testCase := range []struct {

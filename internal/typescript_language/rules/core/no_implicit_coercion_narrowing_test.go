@@ -57,7 +57,9 @@ func compileErrors(test *testing.T, source string) []string {
 	if writeError := os.WriteFile(fileName, []byte(source), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building the program: %v", buildError)
 	}

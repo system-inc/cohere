@@ -22,7 +22,7 @@ type stdinRequest struct {
 	WorkingDirectory string
 	FilePath         string
 	NoFormat         bool
-	MaxPasses        int
+	MaximumPasses    int
 	SingleThreaded   bool
 }
 
@@ -80,7 +80,7 @@ func runStdin(
 		return stdinTransformError
 	}
 
-	result, fixAndTransformTextError := edit.FixAndTransformText(path, text, propose, transform, request.MaxPasses)
+	result, fixAndTransformTextError := edit.FixAndTransformText(path, text, propose, transform, request.MaximumPasses)
 	if fixAndTransformTextError != nil {
 		// FixText refuses a buffer that does not parse before anything is applied, and that is a
 		// decline rather than a failure: the gate leaves such a file alone too.
@@ -148,10 +148,10 @@ func stdinProposals(
 	}
 
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   request.Location.ConfigFileName,
-		CurrentDirectory: request.Location.Root,
-		SingleThreaded:   request.SingleThreaded,
-		Overlay:          map[string]string{path: text},
+		ConfigurationFileName: request.Location.ConfigurationFileName,
+		CurrentDirectory:      request.Location.Root,
+		SingleThreaded:        request.SingleThreaded,
+		Overlay:               map[string]string{path: text},
 	})
 	if buildError != nil {
 		return nil, nil, fmt.Errorf("building the type graph: %w", buildError)

@@ -38,9 +38,9 @@ func mentionFixture(test *testing.T) (*program.Graph, string) {
 		}
 	}
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   filepath.Join(root, "tsconfig.json"),
-		CurrentDirectory: root,
-		SingleThreaded:   true,
+		ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+		CurrentDirectory:      root,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatal(buildError)

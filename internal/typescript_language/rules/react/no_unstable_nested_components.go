@@ -18,9 +18,9 @@ type NoUnstableNestedComponentsOptions struct {
 	// AllowAsProperties permits a component defined inside a prop. Absent means false.
 	AllowAsProperties bool `json:"allowAsProps"`
 
-	// PropNamePattern is the glob a prop name is matched against to be treated as a render prop.
+	// PropertyNamePattern is the glob a prop name is matched against to be treated as a render prop.
 	// Absent means `render*`, which is upstream's default.
-	PropNamePattern string `json:"propNamePattern"`
+	PropertyNamePattern string `json:"propNamePattern"`
 
 	// CustomValidators is in upstream's schema and is read by its prop-types machinery rather than
 	// by this rule. It is accepted so a configuration carrying it decodes instead of erroring, and
@@ -46,8 +46,8 @@ type NoUnstableNestedComponentsOptions struct {
 // not one.
 func DefaultNoUnstableNestedComponentsOptions() NoUnstableNestedComponentsOptions {
 	return NoUnstableNestedComponentsOptions{
-		AllowAsProperties: false,
-		PropNamePattern:   "render*",
+		AllowAsProperties:   false,
+		PropertyNamePattern: "render*",
 	}
 }
 
@@ -71,8 +71,8 @@ func DecodeNoUnstableNestedComponentsOptions(raw []byte) (NoUnstableNestedCompon
 	}
 	options.AllowAsProperties = wire.AllowAsProperties
 	options.CustomValidators = wire.CustomValidators
-	if wire.PropNamePattern != "" {
-		options.PropNamePattern = wire.PropNamePattern
+	if wire.PropertyNamePattern != "" {
+		options.PropertyNamePattern = wire.PropertyNamePattern
 	}
 	return options, nil
 }
@@ -149,10 +149,10 @@ var NoUnstableNestedComponents = rule.Rule[NoUnstableNestedComponentsOptions]{
 			// Without this the zero value would apply and the empty pattern would match nothing.
 			settings = DefaultNoUnstableNestedComponentsOptions()
 		}
-		if settings.PropNamePattern == "" {
-			settings.PropNamePattern = "render*"
+		if settings.PropertyNamePattern == "" {
+			settings.PropertyNamePattern = "render*"
 		}
-		propertyNameMatches := compilePropNamePattern(settings.PropNamePattern)
+		propertyNameMatches := compilePropNamePattern(settings.PropertyNamePattern)
 
 		return rule.Listeners{
 			ast.KindSourceFile: func(sourceFile *ast.Node) {

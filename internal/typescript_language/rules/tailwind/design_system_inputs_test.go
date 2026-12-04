@@ -58,10 +58,10 @@ func TestDesignSystemReadsAreRunCacheInputs(test *testing.T) {
 
 	recorder := program.NewInputRecorder()
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   filepath.Join(directory, "tsconfig.json"),
-		CurrentDirectory: directory,
-		SingleThreaded:   true,
-		Inputs:           recorder,
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
+		Inputs:                recorder,
 	})
 	if buildError != nil {
 		test.Fatalf("building the program: %v", buildError)

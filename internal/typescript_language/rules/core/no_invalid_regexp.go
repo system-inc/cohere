@@ -269,8 +269,8 @@ func invalidPatternMessage(pattern string, flags string) string {
 		// already says. Trimming to the first ": " drops it. Our parser's own refusals put the
 		// refused construct after that same separator, so trimming there would keep the construct
 		// and throw away the explanation, which is why they are excluded.
-		if !errors.Is(compileError, esregexp.ErrUnsupportedSyntax) &&
-			!errors.Is(compileError, esregexp.ErrUnsupportedFlag) {
+		if !errors.Is(compileError, esregexp.ErrorUnsupportedSyntax) &&
+			!errors.Is(compileError, esregexp.ErrorUnsupportedFlag) {
 			if separator := strings.Index(text, ": "); separator != -1 {
 				text = text[separator+2:]
 			}

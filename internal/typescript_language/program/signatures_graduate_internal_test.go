@@ -29,7 +29,7 @@ func graduationProject(test *testing.T, names ...string) (*Graph, []*ast.SourceF
 			test.Fatal(writeError)
 		}
 	}
-	graph, buildError := Build(Options{ConfigFileName: filepath.Join(root, "tsconfig.json")})
+	graph, buildError := Build(Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
 	if buildError != nil {
 		test.Fatal(buildError)
 	}

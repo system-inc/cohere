@@ -60,7 +60,7 @@ func TestTailwindForwardSamplesLoadOncePorted(test *testing.T) {
 		test.Fatal(decodeError)
 	}
 
-	options := OptionsAt(rule.OptionsBase{ConfigDirectory: test.TempDir(), ProjectRoot: test.TempDir()})
+	options := OptionsAt(rule.OptionsBase{ConfigurationDirectory: test.TempDir(), ProjectRoot: test.TempDir()})
 	loaded, refused := 0, 0
 	for ruleName, rows := range file.Rules {
 		if !strings.HasPrefix(ruleName, "better-tailwindcss/") {

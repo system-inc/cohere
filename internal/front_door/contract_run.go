@@ -197,7 +197,7 @@ type contractLintRecord struct {
 	RulesWatchedAndQuiet int            `json:"rulesWatchedAndQuiet"`
 	RulesScopedOff       map[string]int `json:"rulesScopedOff"`
 	RulesNotConfigured   []string       `json:"rulesNotConfigured"`
-	ConfigNote           string         `json:"configNote"`
+	ConfigurationNote    string         `json:"configNote"`
 	// FilesReplayed is, of FilesWalked, the files the child's cache answered for, additive within contract 3: always
 	// sent by cohere-swift and cohere-go since #q5bqgkx, and nil from a child before them, which says nothing of it.
 	FilesReplayed *int `json:"filesReplayed"`
@@ -1150,8 +1150,8 @@ func (run *contractRun) acceptLint(record *contractLintRecord) error {
 	run.invocation.summary.Gaps.Crashes = append(run.invocation.summary.Gaps.Crashes, summary.Crashes...)
 	printCrashGroups(run.invocation, run.out, summary.Crashes)
 
-	if record.ConfigNote != "" {
-		fmt.Fprintf(accountOutput(run.invocation, run.out), "  %s\n", record.ConfigNote)
+	if record.ConfigurationNote != "" {
+		fmt.Fprintf(accountOutput(run.invocation, run.out), "  %s\n", record.ConfigurationNote)
 	}
 	// What a house rule found in a file it does not judge, said so a withheld finding is never invisible
 	// (#gqy2c8a): counted in the footer, by rule here and in `--json`. A child that sends neither count says nothing.

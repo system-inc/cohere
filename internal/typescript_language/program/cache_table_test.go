@@ -236,7 +236,7 @@ func TestCacheTableDiscardsWhatItCannotTrust(test *testing.T) {
 				test.Fatalf("read without discarding into %d entries; the reader cannot detect this and every "+
 					"clean read from it is vacuous", len(read.Findings.Entries))
 			}
-			if !errors.Is(readCacheTableError, program.ErrCacheTableUnreadable) {
+			if !errors.Is(readCacheTableError, program.ErrorCacheTableUnreadable) {
 				test.Errorf(
 					"error should be ErrCacheTableUnreadable so a caller runs without it rather than failing: %v",
 					readCacheTableError,
@@ -264,10 +264,10 @@ func TestCacheTableFromAnotherCohereCommitKeepsOnlyTheFormatRecord(test *testing
 	}
 
 	table, readEverySectionError := readEverySection(test, directory, testIdentity)
-	if !errors.Is(readEverySectionError, program.ErrCacheTablePartlyKept) {
+	if !errors.Is(readEverySectionError, program.ErrorCacheTablePartlyKept) {
 		test.Fatalf("a table from another cohere commit should be partly kept, got %v", readEverySectionError)
 	}
-	if errors.Is(readEverySectionError, program.ErrCacheTableUnreadable) {
+	if errors.Is(readEverySectionError, program.ErrorCacheTableUnreadable) {
 		test.Error("a partly kept table was reported as wholly discarded")
 	}
 	if table.Formatted == nil || table.Formatted.Key != "format-key" || len(table.Formatted.Entries) != 1 {
@@ -293,7 +293,7 @@ func TestReadCacheTableAlwaysReturnsATable(test *testing.T) {
 		if !errors.Is(readEverySectionError, os.ErrNotExist) {
 			test.Errorf("a missing table should say it is missing, got %v", readEverySectionError)
 		}
-		if errors.Is(readEverySectionError, program.ErrCacheTableUnreadable) {
+		if errors.Is(readEverySectionError, program.ErrorCacheTableUnreadable) {
 			test.Error("a missing table was reported as a discard, so every first run would print a warning")
 		}
 		if table == nil || table.Runs == nil || table.Findings != nil {
@@ -313,7 +313,7 @@ func TestReadCacheTableAlwaysReturnsATable(test *testing.T) {
 			test.Fatal(writeError)
 		}
 		table, readEverySectionError := readEverySection(test, directory, testIdentity)
-		if !errors.Is(readEverySectionError, program.ErrCacheTableUnreadable) {
+		if !errors.Is(readEverySectionError, program.ErrorCacheTableUnreadable) {
 			test.Errorf("a corrupt file should be a discard, got %v", readEverySectionError)
 		}
 		if table == nil || len(table.Runs) != 0 || table.Findings != nil {

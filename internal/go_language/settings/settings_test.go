@@ -496,7 +496,7 @@ func TestARetiredSettingsFileAloneIsRefused(test *testing.T) {
 		}
 	}
 	_, loadError := Load(root, "", knownRules, nil)
-	if !errors.Is(loadError, settings_file.ErrRetired) ||
+	if !errors.Is(loadError, settings_file.ErrorRetired) ||
 		!strings.Contains(loadError.Error(), "CohereSettings.json is no longer read; rename it Cohere.jsonc") {
 		test.Fatalf("loading beside a lone CohereSettings.json gave %v, want its refusal", loadError)
 	}

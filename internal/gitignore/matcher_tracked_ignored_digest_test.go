@@ -77,14 +77,17 @@ func TestTheGoReaderAgreesWithTheSwiftReaderOnItsSamples(test *testing.T) {
 		}
 	}
 
-	for name, reason := range map[string]error{"sha1-split.index": ErrSplitIndex, "sha1-sparse.index": ErrSparseIndex} {
+	for name, reason := range map[string]error{
+		"sha1-split.index":  ErrorSplitIndex,
+		"sha1-sparse.index": ErrorSparseIndex,
+	} {
 		root := sampleRepository(test, readSwiftSample(test, name), "sha1", swiftSampleIgnore)
 		matcher, newError := New(root)
 		if newError != nil {
 			test.Fatal(newError)
 		}
 		_, digestError := matcher.TrackedIgnoredDigest("")
-		if !errors.Is(digestError, ErrNoTrackedIgnoredDigest) || !errors.Is(digestError, reason) {
+		if !errors.Is(digestError, ErrorNoTrackedIgnoredDigest) || !errors.Is(digestError, reason) {
 			test.Errorf("%s takes a digest, or refuses it for another reason than %v: %v", name, reason, digestError)
 		}
 	}

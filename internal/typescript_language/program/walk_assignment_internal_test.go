@@ -43,7 +43,7 @@ func TestTheWalkGivesEachWorkerTheFilesOfOneChecker(test *testing.T) {
 			test.Fatal(writeError)
 		}
 	}
-	graph, buildError := Build(Options{ConfigFileName: filepath.Join(root, "tsconfig.json"), Checkers: 4})
+	graph, buildError := Build(Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json"), Checkers: 4})
 	if buildError != nil {
 		test.Fatal(buildError)
 	}

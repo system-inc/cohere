@@ -336,7 +336,7 @@ func populatedRecords() []Record {
 			Crashes:               []Crash{{File: "/project/a.go", Error: "a panic"}},
 			RulesScopedOff:        map[string]int{"cohere-go/printf": 1},
 			RulesNotConfigured:    []string{"cohere-go/SA4006"},
-			ConfigNote:            "a note",
+			ConfigurationNote:     "a note",
 			WithheldBySuppression: map[string]int{"cohere-go/printf": 1},
 			WithheldAsGenerated:   map[string]int{"cohere-go/x": 2},
 			WithheldAsCopied:      map[string]int{"cohere-go/y": 3},

@@ -303,7 +303,7 @@ func rewrite(source string, options rewriteOptions) (string, bool, error) {
 }
 
 func nothingToRepeatError(quantifier string) error {
-	return fmt.Errorf("%w: %s repeats an assertion", ErrUnsupportedSyntax, quantifier[:quantifierWidth(quantifier)])
+	return fmt.Errorf("%w: %s repeats an assertion", ErrorUnsupportedSyntax, quantifier[:quantifierWidth(quantifier)])
 }
 
 // quantifierWidth reports how many bytes of source a quantifier spans, or none
@@ -473,5 +473,5 @@ func checkGroupConstruct(source string) error {
 	if strings.HasPrefix(rest, "<!") {
 		return nil
 	}
-	return fmt.Errorf("%w: (?%.1s", ErrUnsupportedSyntax, rest)
+	return fmt.Errorf("%w: (?%.1s", ErrorUnsupportedSyntax, rest)
 }

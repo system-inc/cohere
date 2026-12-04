@@ -32,7 +32,7 @@ func buildProject(test *testing.T, files map[string]string) (string, *program.Gr
 		}
 	}
 	graph, buildError := program.Build(
-		program.Options{ConfigFileName: filepath.Join(root, "tsconfig.json"), CurrentDirectory: root},
+		program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json"), CurrentDirectory: root},
 	)
 	if buildError != nil {
 		test.Fatal(buildError)

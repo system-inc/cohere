@@ -69,8 +69,8 @@ func TestIncrementalProgramSkipsUnchangedFiles(test *testing.T) {
 	build := func() *program.Graph {
 		test.Helper()
 		graph, buildError := program.Build(program.Options{
-			ConfigFileName:   "tsconfig.json",
-			CurrentDirectory: directory,
+			ConfigurationFileName: "tsconfig.json",
+			CurrentDirectory:      directory,
 		})
 		if buildError != nil {
 			test.Fatalf("building: %v", buildError)
@@ -154,8 +154,8 @@ func TestBuildInfoReaderReturnsNilBeforeAnyBuild(test *testing.T) {
 	})
 
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   "tsconfig.json",
-		CurrentDirectory: directory,
+		ConfigurationFileName: "tsconfig.json",
+		CurrentDirectory:      directory,
 	})
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
@@ -193,8 +193,8 @@ func TestIncrementalDiagnosticsSurvivesAChange(test *testing.T) {
 	build := func() *program.Graph {
 		test.Helper()
 		graph, buildError := program.Build(program.Options{
-			ConfigFileName:   "tsconfig.json",
-			CurrentDirectory: directory,
+			ConfigurationFileName: "tsconfig.json",
+			CurrentDirectory:      directory,
 		})
 		if buildError != nil {
 			test.Fatalf("building: %v", buildError)
@@ -288,8 +288,8 @@ func TestIncrementalMatchesFullPass(test *testing.T) {
 	build := func() *program.Graph {
 		test.Helper()
 		graph, buildError := program.Build(program.Options{
-			ConfigFileName:   "tsconfig.json",
-			CurrentDirectory: directory,
+			ConfigurationFileName: "tsconfig.json",
+			CurrentDirectory:      directory,
 		})
 		if buildError != nil {
 			test.Fatalf("building: %v", buildError)

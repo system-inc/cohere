@@ -697,7 +697,7 @@ func (pipeline *pipeline) lintCoverage(
 		Crashes:            []contract.Crash{},
 		RulesScopedOff:     map[string]int{},
 		RulesNotConfigured: unconfigured,
-		ConfigNote:         pipeline.settings.Note,
+		ConfigurationNote:  pipeline.settings.Note,
 		OffReasons:         pipeline.settings.OffReasons,
 	}
 	// Always written for a Go run, 0 included, so a reader tells a run that replayed none from a child that never says.

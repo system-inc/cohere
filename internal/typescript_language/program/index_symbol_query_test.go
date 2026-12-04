@@ -38,7 +38,7 @@ func indexSymbolDiagnostics(test *testing.T, ask bool) []int32 {
 		"tsconfig.json":  indexSymbolConfiguration,
 		"Environment.ts": indexSymbolFixture,
 	})
-	graph, buildError := Build(Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := Build(Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory})
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}

@@ -25,8 +25,8 @@ type BooleanPropNamingOptions struct {
 	// Rule is the pattern a boolean prop's name must match.
 	Rule string `json:"rule"`
 
-	// PropTypeNames are the prop-type member names treated as boolean. Absent means `bool`.
-	PropTypeNames []string `json:"propTypeNames"`
+	// PropertyTypeNames are the prop-type member names treated as boolean. Absent means `bool`.
+	PropertyTypeNames []string `json:"propTypeNames"`
 
 	// ValidateNested descends into `PropTypes.shape({...})` arguments. Absent means false.
 	ValidateNested bool `json:"validateNested"`
@@ -51,9 +51,9 @@ const defaultBooleanPropTypeName = "bool"
 // anything at all. See the type's doc comment for why the no-options shape is refused instead.
 func DefaultBooleanPropNamingOptions() BooleanPropNamingOptions {
 	return BooleanPropNamingOptions{
-		Rule:           DefaultBooleanPropNamingRulePattern,
-		PropTypeNames:  []string{defaultBooleanPropTypeName},
-		ValidateNested: false,
+		Rule:              DefaultBooleanPropNamingRulePattern,
+		PropertyTypeNames: []string{defaultBooleanPropTypeName},
+		ValidateNested:    false,
 	}
 }
 
@@ -94,8 +94,8 @@ func DecodeBooleanPropNamingOptions(raw []byte) (BooleanPropNamingOptions, error
 	if wire.Rule != "" {
 		options.Rule = wire.Rule
 	}
-	if len(wire.PropTypeNames) > 0 {
-		options.PropTypeNames = wire.PropTypeNames
+	if len(wire.PropertyTypeNames) > 0 {
+		options.PropertyTypeNames = wire.PropertyTypeNames
 	}
 	options.ValidateNested = wire.ValidateNested
 	options.Message = wire.Message
@@ -369,7 +369,7 @@ func runBooleanPropCheck(
 			continue
 		}
 
-		if !isBooleanPropTypeValue(assignment.Initializer, settings.PropTypeNames) {
+		if !isBooleanPropTypeValue(assignment.Initializer, settings.PropertyTypeNames) {
 			continue
 		}
 		name, hasName := propertyTypesKeyName(assignment.Name())

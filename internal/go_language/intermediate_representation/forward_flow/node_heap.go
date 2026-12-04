@@ -18,7 +18,7 @@ type nodeHeap struct {
 
 // initialize prepares the heap for graph's nodes, each prioritized by its place in reverse postorder.
 func (nodes *nodeHeap) initialize(graph Graph) {
-	nodeCount := graph.NumNodes()
+	nodeCount := graph.NodeCount()
 	*nodes = nodeHeap{
 		inQueue:         make([]int64, (nodeCount+63)/64),
 		priority:        make([]int, nodeCount),

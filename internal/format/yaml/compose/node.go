@@ -57,8 +57,8 @@ type Node struct {
 	Type string
 	// Format is a Scalar's number format from its tag: `EXP`, `OCT`, HEX, `BIN` or `TIME`.
 	Format string
-	// MinFractionDigits is set by the float tags for a value written with trailing zeros, 1.50.
-	MinFractionDigits int
+	// MinimumFractionDigits is set by the float tags for a value written with trailing zeros, 1.50.
+	MinimumFractionDigits int
 	// ScalarValue is a Scalar's resolved value: nil (null), a ScalarBoolean, ScalarNumber, ScalarString
 	// (WTF-8), *MergeKey, Date or Binary.
 	ScalarValue ScalarValue

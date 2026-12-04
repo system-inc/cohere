@@ -234,8 +234,8 @@ type Options struct {
 	DependenceJoining func()
 }
 
-// ErrAbandoned is Run's error when Options.Abandon closed before every rule had run, so the result would be partial.
-var ErrAbandoned = errors.New("the rules were abandoned before they finished")
+// ErrorAbandoned is Run's error when Options.Abandon closed before every rule had run, so the result would be partial.
+var ErrorAbandoned = errors.New("the rules were abandoned before they finished")
 
 // Finding is one diagnostic of one rule. Positions are of the file as cohere-go read it, not as a `//line`
 // directive renames it, so they agree with the edits' offsets and with the suppression comments in that file.
@@ -603,7 +603,7 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 		return nil, fmt.Errorf("analyzing %d packages: %w", len(toAnalyze), analyzeError)
 	}
 	if abandoned(options.Abandon) {
-		return nil, ErrAbandoned
+		return nil, ErrorAbandoned
 	}
 	graphs = append(graphs, graph)
 	if options.analyzedGraphs != nil {
@@ -775,7 +775,7 @@ func Run(analyzed []*packages.Package, rules []rule.Rule, options Options) (*Res
 	// all once the pass is abandoned (awaitLoaded): a restored package's facts and answers read its types, which the
 	// load sets from export data on its own goroutine (#641hyrh).
 	if session != nil && options.Ready != nil && !session.awaitLoaded(options.Ready, options.Abandon) {
-		return nil, ErrAbandoned
+		return nil, ErrorAbandoned
 	}
 	// A restored package's facts by path and its answers are read before the run keeps its packages for the extra
 	// builds, which lets the session's answers go.

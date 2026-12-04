@@ -550,20 +550,20 @@ const (
 type refsAccessType struct {
 	Kind refsAccessKind
 
-	// RefId identifies which ref this came from. Meaningful for refsGuard, refsRef and refsRefValue.
+	// ReferenceId identifies which ref this came from. Meaningful for refsGuard, refsRef and refsRefValue.
 	//
 	// A join mints a fresh one, which is the whole reason `refsTypeEqual` must ignore it for
 	// refsRef and refsRefValue. See the rule comment.
-	RefId int
+	ReferenceId int
 	// HasRefId separates "no ref id" from ref id zero, which a bare int cannot express.
 	HasRefId bool
 
 	// Span is where the ref value was accessed, carried so a finding can point at the access rather
 	// than at the operand that happened to reach the check.
-	Span       static_single_assignment.IdentifierId
-	HasSpan    bool
-	RefSpan    static_single_assignment.IdentifierId
-	HasRefSpan bool
+	Span          static_single_assignment.IdentifierId
+	HasSpan       bool
+	ReferenceSpan static_single_assignment.IdentifierId
+	HasRefSpan    bool
 
 	// Value is what a structure carries inside it, nil when it carries nothing.
 	Value *refsAccessType
@@ -577,9 +577,9 @@ type refsFunctionType struct {
 	// ReadRefEffect is true when analysing the function's body produced a ref finding, so calling it
 	// during render commits that finding at the call site rather than inside the function.
 	ReadRefEffect bool
-	// RefAccessSpan is where inside the function the ref was touched.
-	RefAccessSpan    static_single_assignment.IdentifierId
-	HasRefAccessSpan bool
+	// ReferenceAccessSpan is where inside the function the ref was touched.
+	ReferenceAccessSpan static_single_assignment.IdentifierId
+	HasRefAccessSpan    bool
 	// ReturnType is what the function yields.
 	ReturnType *refsAccessType
 }
@@ -611,7 +611,7 @@ func refsTypeEqual(left, right *refsAccessType) bool {
 	case refsNone, refsNullable:
 		return true
 	case refsGuard:
-		return left.RefId == right.RefId && left.HasRefId == right.HasRefId
+		return left.ReferenceId == right.ReferenceId && left.HasRefId == right.HasRefId
 	case refsReference:
 		// Ref identity deliberately ignored. See the doc comment.
 		return true
@@ -655,7 +655,7 @@ func refsJoin(leftElement, rightElement *refsAccessType, nextRefId func() int) *
 		return left
 	}
 	if left.Kind == refsGuard && right.Kind == refsGuard {
-		if left.RefId == right.RefId && left.HasRefId == right.HasRefId {
+		if left.ReferenceId == right.ReferenceId && left.HasRefId == right.HasRefId {
 			return left
 		}
 		return &refsAccessType{Kind: refsNone}
@@ -689,7 +689,7 @@ func refsJoin(leftElement, rightElement *refsAccessType, nextRefId func() int) *
 // are not the same ref produce a fresh id, which is the mint the convergence equality ignores.
 func refsJoinRefCarrying(left, right *refsAccessType, nextRefId func() int) *refsAccessType {
 	if left.Kind == refsRefValue && right.Kind == refsRefValue {
-		if left.HasRefId && right.HasRefId && left.RefId == right.RefId {
+		if left.HasRefId && right.HasRefId && left.ReferenceId == right.ReferenceId {
 			return left
 		}
 		return &refsAccessType{Kind: refsRefValue}
@@ -698,13 +698,13 @@ func refsJoinRefCarrying(left, right *refsAccessType, nextRefId func() int) *ref
 		return &refsAccessType{Kind: refsRefValue}
 	}
 	if left.Kind == refsReference && right.Kind == refsReference {
-		if left.HasRefId && right.HasRefId && left.RefId == right.RefId {
+		if left.HasRefId && right.HasRefId && left.ReferenceId == right.ReferenceId {
 			return left
 		}
-		return &refsAccessType{Kind: refsReference, RefId: nextRefId(), HasRefId: true}
+		return &refsAccessType{Kind: refsReference, ReferenceId: nextRefId(), HasRefId: true}
 	}
 	if left.Kind == refsReference || right.Kind == refsReference {
-		return &refsAccessType{Kind: refsReference, RefId: nextRefId(), HasRefId: true}
+		return &refsAccessType{Kind: refsReference, ReferenceId: nextRefId(), HasRefId: true}
 	}
 	// Both structures.
 	joined := &refsAccessType{Kind: refsStructure}
@@ -720,9 +720,9 @@ func refsJoinRefCarrying(left, right *refsAccessType, nextRefId func() int) *ref
 			ReturnType:    returnType,
 		}
 		if left.Function.HasRefAccessSpan {
-			merged.RefAccessSpan, merged.HasRefAccessSpan = left.Function.RefAccessSpan, true
+			merged.ReferenceAccessSpan, merged.HasRefAccessSpan = left.Function.ReferenceAccessSpan, true
 		} else if right.Function.HasRefAccessSpan {
-			merged.RefAccessSpan, merged.HasRefAccessSpan = right.Function.RefAccessSpan, true
+			merged.ReferenceAccessSpan, merged.HasRefAccessSpan = right.Function.ReferenceAccessSpan, true
 		}
 		joined.Function = merged
 	}

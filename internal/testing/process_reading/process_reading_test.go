@@ -86,14 +86,14 @@ func TestAnIdNoProcessHoldsIsAnError(test *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		test.Skip("the command line is read only on macOS and Linux")
 	}
-	if command, commandError := Command(unheldProcess); !errors.Is(commandError, ErrNoProcess) {
+	if command, commandError := Command(unheldProcess); !errors.Is(commandError, ErrorNoProcess) {
 		test.Errorf("an id no process holds read the command line %q with %v, want ErrNoProcess", command,
 			commandError)
 	}
 	if nice, niceError := Niceness(unheldProcess); niceError == nil {
 		test.Errorf("an id no process holds read nice %d with no error", nice)
 	}
-	if description, describeError := Describe(unheldProcess); !errors.Is(describeError, ErrNoProcess) {
+	if description, describeError := Describe(unheldProcess); !errors.Is(describeError, ErrorNoProcess) {
 		test.Errorf("an id no process holds was described as %+v with %v, want ErrNoProcess", description,
 			describeError)
 	}

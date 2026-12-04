@@ -50,7 +50,7 @@ func TestImportRequirePathAliasRootIsAnchored(test *testing.T) {
 			test.Fatal(createDirectoryError)
 		}
 	}
-	base := rule.OptionsBase{ConfigDirectory: configurationDirectory, ProjectRoot: projectRoot}
+	base := rule.OptionsBase{ConfigurationDirectory: configurationDirectory, ProjectRoot: projectRoot}
 
 	accepted := []struct {
 		name string
@@ -100,7 +100,7 @@ func TestImportRequirePathAliasRootIsAnchored(test *testing.T) {
 		// checks is under it.
 		{"an existing absolute root beside the project", test.TempDir(), base},
 		{"a relative root beside the project", "beside", base},
-		{"absent with no project root known", "", rule.OptionsBase{ConfigDirectory: configurationDirectory}},
+		{"absent with no project root known", "", rule.OptionsBase{ConfigurationDirectory: configurationDirectory}},
 		{"relative with no config directory known", ".", rule.OptionsBase{ProjectRoot: projectRoot}},
 	}
 	for _, testCase := range refused {

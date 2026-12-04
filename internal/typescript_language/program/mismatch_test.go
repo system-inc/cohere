@@ -52,7 +52,7 @@ func TestProjectFilesGuardFiresOnMismatch(test *testing.T) {
 		"Beta.ts":       "export const beta = 2;\n",
 	})
 
-	graph, buildError := Build(Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := Build(Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory})
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}

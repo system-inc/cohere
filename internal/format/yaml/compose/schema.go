@@ -242,7 +242,7 @@ var coreFloatTag = &Tag{
 		node := newScalar(ScalarNumber(parseFloat(value)))
 		dot := indexOfUnit(value, '.')
 		if dot != -1 && characterAt(value, len(value)-1) == '0' {
-			node.MinFractionDigits = len(value) - dot - 1
+			node.MinimumFractionDigits = len(value) - dot - 1
 		}
 		return node, nil, nil
 	},

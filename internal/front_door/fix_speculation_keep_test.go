@@ -44,9 +44,9 @@ func TestANoFixRunFormatsAChangedFileWithNoRulesOnce(test *testing.T) {
 		test.Helper()
 		graph, directory := buildNarrowFixtureGraph(test, files)
 		location := projectLocation{
-			Root:               directory,
-			ConfigFileName:     filepath.Join(directory, "tsconfig.json"),
-			LintConfigFileName: filepath.Join(directory, "Cohere.jsonc"),
+			Root:                  directory,
+			ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+			LintConfigFileName:    filepath.Join(directory, "Cohere.jsonc"),
 		}
 		if _, configureLintError := configureLint(testInvocation, graph, location, nil); configureLintError != nil {
 			test.Fatal(configureLintError)

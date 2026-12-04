@@ -556,7 +556,7 @@ func printGraphTiming(
 		builds,
 	)
 	fmt.Fprintf(out, "  tsconfig, its include patterns enumerated: disk %s summed over %s\n",
-		formatMilliseconds(timing.ConfigDisk.Summed()), describeDiskCalls(timing.ConfigDisk))
+		formatMilliseconds(timing.ConfigurationDisk.Summed()), describeDiskCalls(timing.ConfigurationDisk))
 	pack := "no content pack"
 	if timing.PackServed+timing.PackRead > 0 {
 		pack = fmt.Sprintf(

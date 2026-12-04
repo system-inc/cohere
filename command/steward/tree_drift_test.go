@@ -228,5 +228,5 @@ func waitForTheKilledJobsTests(test *testing.T, replies string) int {
 // processGone says whether no process holds pid, as the process table reads it.
 func processGone(pid int) bool {
 	_, describeError := process_reading.Describe(pid)
-	return errors.Is(describeError, process_reading.ErrNoProcess)
+	return errors.Is(describeError, process_reading.ErrorNoProcess)
 }

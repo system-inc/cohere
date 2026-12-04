@@ -84,8 +84,8 @@ func TestDesignSystemIsBuiltOnceUnderTheRealWalk(test *testing.T) {
 	resetDesignSystemCacheForTest()
 
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   "tsconfig.json",
-		CurrentDirectory: liveWalkRepository,
+		ConfigurationFileName: "tsconfig.json",
+		CurrentDirectory:      liveWalkRepository,
 	})
 	if buildError != nil {
 		test.Fatalf("building a program over %s: %v", liveWalkRepository, buildError)

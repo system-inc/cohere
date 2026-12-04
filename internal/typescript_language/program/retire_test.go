@@ -26,7 +26,7 @@ func TestARetiredGraphRecordsNothing(test *testing.T) {
 	build := func() *program.Graph {
 		test.Helper()
 		graph, buildError := program.Build(
-			program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory},
+			program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
 		)
 		if buildError != nil {
 			test.Fatalf("building: %v", buildError)

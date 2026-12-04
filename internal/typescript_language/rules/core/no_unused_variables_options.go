@@ -32,8 +32,8 @@ type NoUnusedVariablesOptions struct {
 	VariablesIgnorePattern string `json:"varsIgnorePattern"`
 	// Arguments is `all`, `after-used`, or `none`. Default `after-used`.
 	Arguments string `json:"args"`
-	// ArgsIgnorePattern is a regular expression naming parameters to skip.
-	ArgsIgnorePattern string `json:"argsIgnorePattern"`
+	// ArgumentsIgnorePattern is a regular expression naming parameters to skip.
+	ArgumentsIgnorePattern string `json:"argsIgnorePattern"`
 	// CaughtErrors is `all` or `none`. Default `all`, which is oxc's answer and differs from older
 	// ESLint releases where it defaulted to `none`. `none` skips every caught error, including each
 	// name destructured out of one.

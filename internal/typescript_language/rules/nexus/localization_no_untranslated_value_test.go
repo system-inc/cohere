@@ -89,7 +89,9 @@ func buildTranslations(test *testing.T, files map[string]string) (*program.Graph
 		}
 	}
 
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building the program: %v", buildError)
 	}

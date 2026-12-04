@@ -111,9 +111,9 @@ type Bound struct {
 // Either path may be empty, which means the caller does not know it. A decoder that needs one it
 // was not given fails rather than guessing, because guessing is how a root ends up matching nothing.
 type OptionsBase struct {
-	// ConfigDirectory is the absolute directory of the config file the options were written in. A
+	// ConfigurationDirectory is the absolute directory of the config file the options were written in. A
 	// relative path in an option resolves against it, the way a relative path in a tsconfig does.
-	ConfigDirectory string
+	ConfigurationDirectory string
 
 	// ProjectRoot is the absolute root of the project being checked, as cohere discovered it.
 	ProjectRoot string

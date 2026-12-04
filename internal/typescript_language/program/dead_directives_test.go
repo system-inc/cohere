@@ -32,7 +32,7 @@ func deadDirectiveRules() []rule.Rule[rule.NoOptions] {
 func deadDirectiveGraph(test *testing.T, root, source string) *program.Graph {
 	test.Helper()
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName: "tsconfig.json", CurrentDirectory: root,
+		ConfigurationFileName: "tsconfig.json", CurrentDirectory: root,
 		FileSystem: program.NewMemoryFileSystem(map[string]string{
 			filepath.Join(root, "tsconfig.json"): minimalConfiguration,
 			filepath.Join(root, "main.ts"):       source,

@@ -78,7 +78,7 @@ func namedPathsMayLeaveTheLocatedProject(location projectLocation, arguments []s
 			return isFormattedFile(absoluteFrom(location.ArgumentBase, name))
 		})
 	}
-	if mentionsReferences(location.ConfigFileName) {
+	if mentionsReferences(location.ConfigurationFileName) {
 		return true
 	}
 	root := filepath.Clean(location.Root)

@@ -306,7 +306,7 @@ func TestALeftoverPrettierignoreIsRefused(test *testing.T) {
 			test.Parallel()
 			root := testCase.root()
 			_, enumerateError := Enumerate(root, handlesEveryLanguage)
-			if !errors.Is(enumerateError, format_options.ErrPrettierConfigRemains) {
+			if !errors.Is(enumerateError, format_options.ErrorPrettierConfigRemains) {
 				test.Fatalf("a leftover .prettierignore was not refused as Prettier config: %v", enumerateError)
 			}
 			for _, want := range []string{filepath.Join(root, ".prettierignore"), "delete it"} {

@@ -163,13 +163,13 @@ func TestAnIndexKeyedOnWhatItDecidesReplaysThroughAGitStatus(test *testing.T) {
 		test.Errorf("a `git status` that rewrote the index keeps a keyed run from replaying: %v", checkError)
 	}
 	// The same record keyed on the index's bytes misses, so the key is what replays it.
-	if checkError := unkeyed.Check("key"); !errors.Is(checkError, program.ErrRunCacheMiss) {
+	if checkError := unkeyed.Check("key"); !errors.Is(checkError, program.ErrorRunCacheMiss) {
 		test.Errorf("a run keyed on the index's bytes replays after `git status` rewrote them: %v", checkError)
 	}
 
 	tree.lay("tracks-ignored.index")
 	checkError := keyed.Check("key")
-	if !errors.Is(checkError, program.ErrRunCacheMiss) || !strings.Contains(checkError.Error(), "are tracked") {
+	if !errors.Is(checkError, program.ErrorRunCacheMiss) || !strings.Contains(checkError.Error(), "are tracked") {
 		test.Errorf("a run replays over an index that newly tracks an ignored file: %v", checkError)
 	}
 }
@@ -187,7 +187,8 @@ func TestAKeyedIndexThatCannotBeReadAgainMisses(test *testing.T) {
 	contents[len(contents)-1] ^= 0xff
 	tree.layBytes(contents)
 	checkError := keyed.Check("key")
-	if !errors.Is(checkError, program.ErrRunCacheMiss) || !errors.Is(checkError, gitignore.ErrNoTrackedIgnoredDigest) {
+	if !errors.Is(checkError, program.ErrorRunCacheMiss) ||
+		!errors.Is(checkError, gitignore.ErrorNoTrackedIgnoredDigest) {
 		test.Errorf("a keyed run replays, or misses for another reason, over an index the reader refuses: %v",
 			checkError)
 	}

@@ -60,9 +60,9 @@ func TestEveryRuleWalksBesideReadersOfTheSameTreeAtOnce(test *testing.T) {
 		"Total.ts":      ruleWalkReaderSource,
 	})
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   "tsconfig.json",
-		CurrentDirectory: directory,
-		Checkers:         2,
+		ConfigurationFileName: "tsconfig.json",
+		CurrentDirectory:      directory,
+		Checkers:              2,
 	})
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)

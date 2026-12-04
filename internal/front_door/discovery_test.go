@@ -300,7 +300,9 @@ func TestDiscoveryRootIsTheRepositoryTheCallerStandsIn(test *testing.T) {
 		"docs/readme.md":               "docs\n",
 	})
 	start := filepath.Join(repository, "docs")
-	location, locateError := locateProject(locationRequest{WorkingDirectory: start, ConfigFileName: projectMarker})
+	location, locateError := locateProject(
+		locationRequest{WorkingDirectory: start, ConfigurationFileName: projectMarker},
+	)
 	if locateError == nil {
 		test.Fatalf(
 			"the walk up found %s, so this does not test a repository with no project above the caller",
@@ -321,7 +323,9 @@ func TestDiscoveryRootIsTheRepositoryTheCallerStandsIn(test *testing.T) {
 	if createDirectoryError := os.Mkdir(filepath.Join(inner, ".git"), 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}
-	location, locateError = locateProject(locationRequest{WorkingDirectory: inner, ConfigFileName: projectMarker})
+	location, locateError = locateProject(
+		locationRequest{WorkingDirectory: inner, ConfigurationFileName: projectMarker},
+	)
 	if locateError != nil || location.Root != outer {
 		test.Fatalf("the walk up should find the outer project, got %s, %v", location.Root, locateError)
 	}
@@ -332,7 +336,9 @@ func TestDiscoveryRootIsTheRepositoryTheCallerStandsIn(test *testing.T) {
 	project := test.TempDir()
 	writeTree(test, project, map[string]string{"tsconfig.json": discoveryTsconfig, "sub/file.ts": "export {};\n"})
 	start = filepath.Join(project, "sub")
-	location, locateError = locateProject(locationRequest{WorkingDirectory: start, ConfigFileName: projectMarker})
+	location, locateError = locateProject(
+		locationRequest{WorkingDirectory: start, ConfigurationFileName: projectMarker},
+	)
 	if root := discoveryRoot(location, locateError, start); root != project {
 		test.Errorf("discovery starts at %s, want the project the walk up found, %s", root, project)
 	}

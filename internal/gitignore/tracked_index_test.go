@@ -104,15 +104,15 @@ func TestTrackedPathsReadsTheIndexAndNothingElse(test *testing.T) {
 	if trackedError != nil || !slices.Equal(tracked, []string{"go.mod", "kept/kept.go"}) {
 		test.Errorf("TrackedPaths read %q and %v, want go.mod and kept/kept.go", tracked, trackedError)
 	}
-	if _, noRepositoryError := TrackedPaths(test.TempDir()); !errors.Is(noRepositoryError, ErrNoIndex) {
-		test.Errorf("a root with no .git reads %v, want %v", noRepositoryError, ErrNoIndex)
+	if _, noRepositoryError := TrackedPaths(test.TempDir()); !errors.Is(noRepositoryError, ErrorNoIndex) {
+		test.Errorf("a root with no .git reads %v, want %v", noRepositoryError, ErrorNoIndex)
 	}
 	fresh := test.TempDir()
 	if makeError := os.MkdirAll(filepath.Join(fresh, ".git"), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	if _, noIndexError := TrackedPaths(fresh); !errors.Is(noIndexError, ErrNoIndex) {
-		test.Errorf("a repository with no index reads %v, want %v", noIndexError, ErrNoIndex)
+	if _, noIndexError := TrackedPaths(fresh); !errors.Is(noIndexError, ErrorNoIndex) {
+		test.Errorf("a repository with no index reads %v, want %v", noIndexError, ErrorNoIndex)
 	}
 }
 
@@ -253,16 +253,16 @@ func TestWithoutAReadableIndexTheMatcherFallsBackAndSaysWhy(test *testing.T) {
 	}{
 		"no .git": {build: func(*testing.T, string) {
 			// The tree holds no `.git`, which is the case.
-		}, want: ErrNoIndex, wantNoFile: true},
+		}, want: ErrorNoIndex, wantNoFile: true},
 		"no index yet": {build: func(test *testing.T, root string) {
 			writeTree(test, root, map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
-		}, want: ErrNoIndex},
+		}, want: ErrorNoIndex},
 		"a split index": {build: func(test *testing.T, root string) {
 			placeIndex(test, filepath.Join(root, ".git"), readSwiftSample(test, "sha1-split.index"))
-		}, want: ErrSplitIndex},
+		}, want: ErrorSplitIndex},
 		"a sparse index": {build: func(test *testing.T, root string) {
 			placeIndex(test, filepath.Join(root, ".git"), readSwiftSample(test, "sha1-sparse.index"))
-		}, want: ErrSparseIndex},
+		}, want: ErrorSparseIndex},
 		"a checksum that does not match": {build: func(test *testing.T, root string) {
 			writeIndex(test, filepath.Join(root, ".git"), swiftSampleTracked...)
 			indexPath := filepath.Join(root, ".git", "index")
@@ -274,7 +274,7 @@ func TestWithoutAReadableIndexTheMatcherFallsBackAndSaysWhy(test *testing.T) {
 			if writeError := os.WriteFile(indexPath, contents, 0o644); writeError != nil {
 				test.Fatal(writeError)
 			}
-		}, want: ErrMalformedIndex},
+		}, want: ErrorMalformedIndex},
 	}
 	for name, testCase := range cases {
 		test.Run(name, func(test *testing.T) {
@@ -449,7 +449,7 @@ func TestTheObjectFormatIsTheCommonConfigurationsAlone(test *testing.T) {
 	if makeError := os.Mkdir(filepath.Join(unreadable, "config"), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	if got, formatError := ObjectFormat(unreadable); !errors.Is(formatError, ErrNoIndex) {
+	if got, formatError := ObjectFormat(unreadable); !errors.Is(formatError, ErrorNoIndex) {
 		test.Errorf("a config that can't be read gave %q (%v), want an error wrapping ErrNoIndex", got, formatError)
 	}
 }

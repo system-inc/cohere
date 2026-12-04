@@ -27,11 +27,11 @@ const BinaryOverrideVariable = "COHERE_BINARY"
 // say whose binary it is, and a second tool shipping binaries the same way would collide with it.
 const PlatformPackagePrefix = DispatcherPackageName + "-"
 
-// ErrNoBinary reports that no cohere binary could be found for this platform.
+// ErrorNoBinary reports that no cohere binary could be found for this platform.
 //
 // It is a distinct error so that a caller can tell "we looked and there is nothing for this
 // platform" apart from "we could not look". Both are failures; only one is a packaging bug.
-var ErrNoBinary = errors.New("no cohere binary for this platform")
+var ErrorNoBinary = errors.New("no cohere binary for this platform")
 
 // PlatformPackageName is the npm package holding the binary for a Go `GOOS` and `GOARCH`, like
 // "@system-inc/cohere-darwin-arm64".
@@ -134,7 +134,7 @@ func Resolve(searchRoots []string) (string, error) {
 
 	return "", fmt.Errorf(
 		"%w: %s/%s wants %s, and it is not installed.\nLooked in:\n  %s\nInstall %s without skipping optional dependencies, which brings it in, or point %s at a local build",
-		ErrNoBinary, runtime.GOOS, runtime.GOARCH, packageName,
+		ErrorNoBinary, runtime.GOOS, runtime.GOARCH, packageName,
 		strings.Join(attempted, "\n  "), DispatcherPackageName, BinaryOverrideVariable,
 	)
 }

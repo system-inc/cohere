@@ -100,7 +100,7 @@ func TestAnUnhandledFileTypeIsSkippedWithItsReason(test *testing.T) {
 		test.Run(fileName, func(test *testing.T) {
 			test.Parallel()
 			_, transformError := transform(fileName, "anything at all\n", nil)
-			if !errors.Is(transformError, edit.ErrSkipped) {
+			if !errors.Is(transformError, edit.ErrorSkipped) {
 				test.Fatalf("expected a skip for %s, got %v", fileName, transformError)
 			}
 			if !strings.Contains(transformError.Error(), "not a file type the formatter handles") {
@@ -145,7 +145,7 @@ func TestHandledFileTypesAreNotSkipped(test *testing.T) {
 		test.Run(fileName, func(test *testing.T) {
 			test.Parallel()
 			_, transformError := transform(fileName, "const a = 1;\n", nil)
-			if errors.Is(transformError, edit.ErrSkipped) {
+			if errors.Is(transformError, edit.ErrorSkipped) {
 				test.Fatalf("%s was skipped but should be formatted: %v", fileName, transformError)
 			}
 		})
@@ -159,7 +159,7 @@ func TestAnUnparseableFileIsSkippedNotFailed(test *testing.T) {
 	test.Parallel()
 	_, formatTransformError := formatTransform(parseFailingFormatter())("broken.ts", "function alpha( {\n", nil)
 
-	if !errors.Is(formatTransformError, edit.ErrSkipped) {
+	if !errors.Is(formatTransformError, edit.ErrorSkipped) {
 		test.Fatalf("an unparseable file should skip, not fail: %v", formatTransformError)
 	}
 	if !strings.Contains(formatTransformError.Error(), "does not parse") {
@@ -262,7 +262,7 @@ func TestAFormatFailureIsNotDowngradedToASkip(test *testing.T) {
 	if formatTransformError == nil {
 		test.Fatalf("a failing formatter reported success")
 	}
-	if errors.Is(formatTransformError, edit.ErrSkipped) {
+	if errors.Is(formatTransformError, edit.ErrorSkipped) {
 		test.Fatalf("a real failure was downgraded to a skip: %v", formatTransformError)
 	}
 	if !strings.Contains(formatTransformError.Error(), "ran out of memory") {
@@ -278,7 +278,7 @@ func TestAnUnhandledFileIsNeverHandedToTheFormatter(test *testing.T) {
 	formatter := prettierLike()
 	transform := formatTransform(formatter)
 
-	if _, transformError := transform("Makefile", "all:\n", nil); !errors.Is(transformError, edit.ErrSkipped) {
+	if _, transformError := transform("Makefile", "all:\n", nil); !errors.Is(transformError, edit.ErrorSkipped) {
 		test.Fatalf("expected a skip, got %v", transformError)
 	}
 	if len(formatter.askedFor) != 0 {
@@ -303,7 +303,7 @@ func TestAnUnrequestedFormatSkipsWithAReason(test *testing.T) {
 	test.Parallel()
 	_, formatTransformError := formatTransform(nil)("a.ts", "const a = 1;\n", nil)
 
-	if !errors.Is(formatTransformError, edit.ErrSkipped) {
+	if !errors.Is(formatTransformError, edit.ErrorSkipped) {
 		test.Fatalf("a run that did not ask to format should skip, got %v", formatTransformError)
 	}
 	if !strings.HasSuffix(formatTransformError.Error(), ": not requested") {
@@ -494,7 +494,7 @@ func TestTheFormatFixpointIsBoundedAndStopsWhenStable(test *testing.T) {
 		format:  func(_ string, text string) (string, error) { return text + "x", nil },
 	}
 	_, formatTransformError := formatTransform(growing)("Drifting.ts", "const a = 1;\n", nil)
-	if formatTransformError == nil || errors.Is(formatTransformError, edit.ErrSkipped) {
+	if formatTransformError == nil || errors.Is(formatTransformError, edit.ErrorSkipped) {
 		test.Fatalf("a file still changing at the bound was not a failure: %v", formatTransformError)
 	}
 	if !strings.Contains(formatTransformError.Error(), "Drifting.ts") ||

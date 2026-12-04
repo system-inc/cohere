@@ -38,7 +38,7 @@ func Forward[Lattice dfa.Semilattice[Fact], Fact any](
 	entry map[int]Fact,
 	transfer func(from int, to int, fact Fact) Fact,
 ) *Analysis[Fact] {
-	nodeCount := graph.NumNodes()
+	nodeCount := graph.NodeCount()
 	builder := &forwardBuilder[Lattice, Fact]{
 		graph:    graph,
 		transfer: transfer,

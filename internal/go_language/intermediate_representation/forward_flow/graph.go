@@ -10,8 +10,8 @@ import (
 // part of the original's graph.Graph that Forward reads, once the original's compaction has mapped a function's blocks
 // to themselves. A function is one; the tests hand Forward graphs of their own.
 type Graph interface {
-	// NumNodes is how many nodes the graph holds, numbered from zero.
-	NumNodes() int
+	// NodeCount is how many nodes the graph holds, numbered from zero.
+	NodeCount() int
 	// Out yields the nodes node has an edge to, the same order every time.
 	Out(node int) iter.Seq[int]
 }

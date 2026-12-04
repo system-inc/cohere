@@ -58,7 +58,9 @@ func TestBuildProducesAProgramAndAChecker(test *testing.T) {
 		"main.ts":       "export const greeting: string = 'hello';\n",
 	})
 
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
@@ -98,7 +100,9 @@ func TestProjectFilesExcludesDeclarations(test *testing.T) {
 		"Beta.ts":       "export const beta = 2;\n",
 	})
 
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
@@ -125,7 +129,9 @@ func TestWalkDispatchesRulesWithALiveChecker(test *testing.T) {
 		"main.ts":       "const counted: number = 41 + 1;\nconst named = 'ahra';\n",
 	})
 
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
@@ -197,7 +203,9 @@ func TestWalkReportsCoverage(test *testing.T) {
 		"main.ts":       "export const value = 1;\n",
 	})
 
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
@@ -263,8 +271,8 @@ func TestBuildFailsLoudly(test *testing.T) {
 	test.Run("config does not exist", func(test *testing.T) {
 		test.Parallel()
 		_, buildError := program.Build(program.Options{
-			ConfigFileName:   "absent.json",
-			CurrentDirectory: test.TempDir(),
+			ConfigurationFileName: "absent.json",
+			CurrentDirectory:      test.TempDir(),
 		})
 		if buildError == nil {
 			test.Fatal("a missing tsconfig returned no error")
@@ -276,7 +284,9 @@ func TestBuildFailsLoudly(test *testing.T) {
 		directory := writeProject(test, map[string]string{
 			"tsconfig.json": `{"include":["./nothing-here/**/*.ts"]}`,
 		})
-		_, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+		_, buildError := program.Build(
+			program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+		)
 		if buildError == nil {
 			test.Fatal("a config matching zero files built a program instead of failing")
 		}
@@ -289,7 +299,7 @@ func TestBuildFailsLoudly(test *testing.T) {
 			"main.ts":       "export const value = 1;\n",
 		})
 		if _, buildError := program.Build(
-			program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory},
+			program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
 		); buildError == nil {
 			test.Fatal("a tsconfig with a JSON syntax error built a program instead of failing")
 		}
@@ -305,13 +315,13 @@ func TestBuildFailsLoudly(test *testing.T) {
 			"main.ts":       "export const value = 1;\n",
 		})
 		graph, buildError := program.Build(
-			program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory},
+			program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
 		)
 		if buildError != nil {
 			test.Fatalf("an invalid option value refused the build: %v", buildError)
 		}
 		reported := false
-		for _, diagnostic := range graph.ConfigDiagnostics(context.Background()) {
+		for _, diagnostic := range graph.ConfigurationDiagnostics(context.Background()) {
 			reported = reported || (diagnostic.Code() == 6046 && graph.IsOptionsDiagnostic(diagnostic))
 		}
 		if !reported {
@@ -331,7 +341,9 @@ func TestWalkRefusesAnEmptyRun(test *testing.T) {
 		"main.ts":       "export const value = 1;\n",
 	})
 
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
@@ -360,7 +372,7 @@ func TestDiagnosticsReportsRealTypeErrors(test *testing.T) {
 		})
 
 		graph, buildError := program.Build(
-			program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory},
+			program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
 		)
 		if buildError != nil {
 			test.Fatalf("building: %v", buildError)
@@ -392,7 +404,7 @@ func TestDiagnosticsReportsRealTypeErrors(test *testing.T) {
 		})
 
 		graph, buildError := program.Build(
-			program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory},
+			program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
 		)
 		if buildError != nil {
 			test.Fatalf("building: %v", buildError)
@@ -415,7 +427,9 @@ func TestCheckerResolvesAcrossFiles(test *testing.T) {
 		"main.ts":       "import type { Shape } from './Shape.ts';\nconst square: Shape = { sides: 'four' };\nexport default square;\n",
 	})
 
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
@@ -461,7 +475,9 @@ func TestAPanickingRuleLosesOnlyItsOwnVerdictOnTheFile(test *testing.T) {
 		"other.ts":      "const named = 'ahra';\n",
 	})
 
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
@@ -553,7 +569,9 @@ func TestAProgramARuleKeepsPastItsFileIsEnded(test *testing.T) {
 		"other.ts":      "const other: number = 2;\n",
 	})
 
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
@@ -616,7 +634,9 @@ func TestAWalkWithoutAPanicReportsNoCrashedFile(test *testing.T) {
 		"main.ts":       "const counted: number = 41 + 1;\n",
 	})
 
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
@@ -663,7 +683,9 @@ func TestACompilerDiagnosticRendersThroughLocalize(test *testing.T) {
 		"main.ts":       "export const counted: string = 41 + 1;\n",
 	})
 
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}

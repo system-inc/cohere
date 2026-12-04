@@ -156,14 +156,14 @@ const cacheTableVersion = 18
 // cacheTableMagic opens every file of the table, so a file that is not one is refused on its first field.
 const cacheTableMagic = "cohere cache table"
 
-// ErrCacheTableUnreadable means one or more of the table's files are not ones this build may use. Never a
+// ErrorCacheTableUnreadable means one or more of the table's files are not ones this build may use. Never a
 // reason to fail a run: the answer is to run without those sections and write them anew.
-var ErrCacheTableUnreadable = errors.New("cache table discarded")
+var ErrorCacheTableUnreadable = errors.New("cache table discarded")
 
-// ErrCacheTablePartlyKept means the table's files were written by another cohere commit: its format record
+// ErrorCacheTablePartlyKept means the table's files were written by another cohere commit: its format record
 // is kept, for its own key to decide, and every other file is dropped. Reported like a discard, since most
 // of what the table held is gone.
-var ErrCacheTablePartlyKept = errors.New("cache table written by another cohere commit")
+var ErrorCacheTablePartlyKept = errors.New("cache table written by another cohere commit")
 
 // cacheTableHeader opens every file of the table. Section names what the body holds, so a file renamed
 // into another section's place is refused rather than decoded as it.
@@ -533,9 +533,9 @@ func readCacheTable(directory string, identity CacheTableIdentity, sections Cach
 		return table, nil
 	case read.onlyAnotherCommit:
 		return table, fmt.Errorf("%w %s: %s dropped, and its format record is kept for its own key to decide",
-			ErrCacheTablePartlyKept, read.anotherCommit, strings.Join(read.dropped, ", "))
+			ErrorCacheTablePartlyKept, read.anotherCommit, strings.Join(read.dropped, ", "))
 	default:
-		return table, fmt.Errorf("%w: %s", ErrCacheTableUnreadable, strings.Join(read.dropped, ", "))
+		return table, fmt.Errorf("%w: %s", ErrorCacheTableUnreadable, strings.Join(read.dropped, ", "))
 	}
 }
 
