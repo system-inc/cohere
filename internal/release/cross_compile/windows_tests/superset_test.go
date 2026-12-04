@@ -102,9 +102,6 @@ func TestTheWalkHoldsEveryWindowsPackageOfAFixture(test *testing.T) {
 			test.Fatal(writeError)
 		}
 	}
-	if linkError := os.Symlink(filepath.Join(root, "a"), filepath.Join(root, "linked")); linkError != nil {
-		test.Fatal(linkError)
-	}
 	walked, listed := requireSuperset(test, root)
 	beyond := []string{}
 	for _, directory := range walked {

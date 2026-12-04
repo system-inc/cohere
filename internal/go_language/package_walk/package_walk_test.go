@@ -69,10 +69,14 @@ func TestSkipsLeavesOutWhatGoLeavesOut(test *testing.T) {
 }
 
 // Directories walks the root and its ordinary directories, every depth of them, and leaves out a dot directory, an
-// underscore directory, testdata and a nested module, each with everything below it.
+// underscore directory, testdata and a nested module, each with everything below it, and never follows a symbolic
+// link to a directory, as go's walk doesn't.
 func TestDirectoriesWalksWhatGoWalks(test *testing.T) {
 	test.Parallel()
 	root := layWalked(test)
+	if linkError := os.Symlink(filepath.Join(root, "ordinary"), filepath.Join(root, "linked")); linkError != nil {
+		test.Fatal(linkError)
+	}
 	walked, whole := package_walk.Directories(root)
 	if !whole {
 		test.Fatalf("%s was not walked whole", root)
