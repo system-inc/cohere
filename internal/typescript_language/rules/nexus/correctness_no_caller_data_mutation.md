@@ -101,18 +101,37 @@ protected abstract run(entity: JobRecordInterface, context: ContextInterface): P
 ```
 
 A write through that parameter is then exempt in the tagged method and in every method that overrides or
-implements it, at any depth. The tag goes on a method declaration or an interface's method signature.
+implements it, at any depth. The tag goes on a method declaration, an interface's method signature or
+a function declaration (below).
 
 - **Overrides are found through the checker**, from the class's and interface's base types and its
   implemented interfaces, never by name. A method that shares the tagged method's name, or its
   parameter's name, without overriding it still reports.
 - **The parameter is matched by position** in the tagged declaration, since an override may rename it.
-  Every other parameter of the method still reports, and so does a plain function.
+  Every other parameter of the method still reports, and so does a plain function's, since a method's
+  tag reaches only methods.
 - **The tag has to be usable.** One without a reason (`mutatesWithoutReason`), or whose first word names
-  none of its method's parameters (`mutatesUnknownParameter`), is reported where it is written and
-  exempts nothing.
-- Each write a contract excuses is counted in `--coverage`, under the tagged method, its parameter and
-  the file declaring them.
+  none of its method's or function's parameters (`mutatesUnknownParameter`), is reported where it is
+  written and exempts nothing.
+- Each write a contract excuses is counted in `--coverage`, under the tagged method or function, its
+  parameter and the file declaring them.
+
+### On a function declaration
+
+A function declaration declares its own parameters and overrides nothing, so its own doc may carry the
+tag too, as a kernel handed a buffer to fill does:
+
+```ts
+/** @mutates into the caller reuses the buffer */
+function times(into: number[], vector: number[]): void { ... }
+```
+
+That exempts writes through the named parameter in that function alone: every other parameter of it
+still reports, and so does every other function in the file. It is the same contract
+`cohere-go/correctness-no-caller-data-mutation` reads from a Go function's doc comment,
+`// Mutates: <parameter> <why>`, so the two languages say an out-parameter the same way. A function
+expression or an arrow bound to a variable is not read: its doc belongs to the variable's statement,
+not to the function.
 
 ## What it declines
 

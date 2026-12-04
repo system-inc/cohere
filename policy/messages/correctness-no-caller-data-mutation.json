@@ -19,7 +19,7 @@
                     "Go": "`Mutates:` comment"
                 },
                 "exempts": {
-                    "TypeScript": "The tag exempts every write through that parameter, in this method and in every method that overrides or implements it,",
+                    "TypeScript": "The tag exempts every write through that parameter in this function or method, and in every method that overrides or implements a tagged method,",
                     "Go": "The comment exempts every write through that parameter in this function"
                 },
                 "rule": {
@@ -40,7 +40,7 @@
                     "Go": "`Mutates:` comment"
                 },
                 "function": {
-                    "TypeScript": "method",
+                    "TypeScript": "declaration",
                     "Go": "function"
                 },
                 "form": {
