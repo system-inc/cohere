@@ -1,0 +1,24 @@
+package staticcheck_call
+
+import (
+	"fmt"
+	"os"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+)
+
+// TestMain seals every go command this package's tests start away from the machine's Go configuration, its cache
+// program, flags and go env file (own_go_cache.Seal), since a test never reads the machine's configuration.
+func TestMain(suite *testing.M) {
+	removeGoCache, sealError := own_go_cache.Seal()
+	if sealError != nil {
+		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere
+		// else to go.
+		_, _ = fmt.Fprintln(os.Stderr, sealError)
+		os.Exit(2)
+	}
+	code := suite.Run()
+	removeGoCache()
+	os.Exit(code)
+}
