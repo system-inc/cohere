@@ -49,6 +49,23 @@ func PackageKeys(root string, directories []string) ([]verdict_store.Covered, er
 	return covered, nil
 }
 
+// ModuleDirectories are the directories of every module whose source is in the workspace at root, slash separated
+// and relative to root, sorted, each once: every module its go.work uses, or root's own module without one, and every
+// module a directory replace in any of their go.mod files points into (workspaceModules). It reads go.work and the
+// go.mod files alone, and runs no git.
+func ModuleDirectories(root string) ([]string, error) {
+	modules, modulesError := workspaceModules(root)
+	if modulesError != nil {
+		return nil, modulesError
+	}
+	directories := make([]string, 0, len(modules))
+	for _, module := range modules {
+		directories = append(directories, module.directory)
+	}
+	slices.Sort(directories)
+	return slices.Compact(directories), nil
+}
+
 // workspaceModule is a module whose source is in the workspace: its module path, and its directory, slash separated
 // and relative to the root.
 type workspaceModule struct {
@@ -203,10 +220,14 @@ func (keys *packageKeys) directory(directory string) (directoryRead, error) {
 
 // directoryContents digests everything in directory a type-check could read: each entry by its name and type, a
 // subdirectory by those alone, a symbolic link by its target too, and every other entry's bytes whole, Go or not, so a
-// `.s` or `.syso` file or a file a build constraint leaves out moves the key as a Go file does. A directory with a
-// `//go:embed` line has its whole subtree digested the same way, since a pattern can reach below it and go list
-// refuses one that matches nothing. A directory that isn't there digests as absent, so an import of one keys on its
-// absence. The imports are those of every Go file's import block, read even from a file that doesn't parse whole.
+// `.s` or `.syso` file or a file a build constraint leaves out moves the key as a Go file does. A file whose name
+// starts with a dot or an underscore is digested by its name and type alone, as a subdirectory is, since go/build
+// ignores it, and its bytes are never read: a worktree's `.git` is such a file at the module root, and an integrate
+// job's read proof refuses a test that opens it. A directory with a `//go:embed` line has its whole subtree digested
+// with every file's bytes (digestSubtree), since a pattern can reach below it, an `all:` pattern embeds dot and
+// underscore files, and go list refuses one that matches nothing. A directory that isn't there digests as absent, so
+// an import of one keys on its absence. The imports are those of every Go file's import block go/build reads, read
+// even from a file that doesn't parse whole.
 func (keys *packageKeys) directoryContents(directory string) (directoryRead, error) {
 	absolute := filepath.Join(keys.root, filepath.FromSlash(directory))
 	entries, readError := os.ReadDir(absolute)
@@ -223,7 +244,7 @@ func (keys *packageKeys) directoryContents(directory string) (directoryRead, err
 	for _, entry := range entries {
 		name := entry.Name()
 		writeParts(digest, name, entry.Type().String())
-		if entry.IsDir() {
+		if entry.IsDir() || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
 			continue
 		}
 		contents, embedding, entryError := entryBytes(digest, filepath.Join(absolute, name), entry)
@@ -289,7 +310,8 @@ func entryBytes(digest hash.Hash, file string, entry fs.DirEntry) ([]byte, bool,
 }
 
 // digestSubtree digests every entry below directory into digest, by its slash path below directory, its type and, for
-// an entry that isn't a directory, its bytes (entryBytes), never following a symbolic link.
+// an entry that isn't a directory, its bytes (entryBytes), never following a symbolic link. A file whose name starts
+// with a dot or an underscore is read too, since an `all:` pattern embeds it.
 func digestSubtree(digest hash.Hash, directory string) error {
 	return filepath.WalkDir(directory, func(walked string, entry fs.DirEntry, walkError error) error {
 		if walkError != nil {

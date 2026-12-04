@@ -29,8 +29,9 @@ func writeFixture(test *testing.T, root string, pairs ...string) {
 	}
 }
 
-// fixtureModule writes a module at a new directory whose p imports q and whose r imports nothing, r embedding
-// data/x.txt, and returns the directory.
+// fixtureModule writes a module at a new directory whose p imports q and whose r imports nothing, q holding a dot
+// file and an underscore file go/build ignores, and r embedding all of data, a dot file included, and returns the
+// directory.
 func fixtureModule(test *testing.T) string {
 	test.Helper()
 	root := test.TempDir()
@@ -38,9 +39,12 @@ func fixtureModule(test *testing.T) string {
 		"go.mod", "module example.com/fixture\n\ngo 1.21\n",
 		"q/q.go", "package q\n\nfunc Q() int { return 1 }\n",
 		"q/notes.txt", "notes\n",
+		"q/.settings", "settings\n",
+		"q/_draft.go", "package q\n",
 		"p/p.go", "package p\n\nimport \"example.com/fixture/q\"\n\nvar P = q.Q()\n",
-		"r/r.go", "package r\n\nimport _ \"embed\"\n\n//go:embed data/x.txt\nvar R string\n",
+		"r/r.go", "package r\n\nimport \"embed\"\n\n//go:embed all:data\nvar R embed.FS\n",
 		"r/data/x.txt", "data\n",
+		"r/data/.hidden", "hidden\n",
 	)
 	return root
 }
@@ -82,7 +86,9 @@ func moved(before map[string]string, after map[string]string) []string {
 
 // A package's key moves with anything its type-check could read in the workspace, and only with that: a Go file of
 // its own or of a package it imports, a file of another kind in its directory, a file its `//go:embed` reaches below
-// it. A directory that goes away drops out of what is covered, so its verdict goes with it (#hrk1t4h).
+// it, a dot file an `all:` pattern embeds included. The bytes of a file in its directory whose name starts with a dot
+// or an underscore, which go/build ignores, move nothing, so a worktree's `.git` file is never read. A directory that
+// goes away drops out of what is covered, so its verdict goes with it (#hrk1t4h).
 func TestPackageKeysMoveWithWhatTheCheckReads(test *testing.T) {
 	test.Parallel()
 	for _, step := range []struct {
@@ -98,6 +104,11 @@ func TestPackageKeysMoveWithWhatTheCheckReads(test *testing.T) {
 		{"a file of another kind edited in a directory moves it", []string{"q/notes.txt", "other notes\n"}, "",
 			[]string{"p", "q"}},
 		{"a file its embed reaches below it moves it", []string{"r/data/x.txt", "other\n"}, "", []string{"r"}},
+		{"a dot file its all: embed reaches moves it", []string{"r/data/.hidden", "other\n"}, "", []string{"r"}},
+		{"a dot file's bytes edited in a directory move nothing", []string{"q/.settings", "other settings\n"}, "",
+			[]string{}},
+		{"an underscore file's bytes edited in a directory move nothing",
+			[]string{"q/_draft.go", "package q\n\nimport \"example.com/fixture/p\"\n"}, "", []string{}},
 		{"a deleted directory drops out", nil, "r", []string{"r"}},
 	} {
 		test.Run(step.name, func(test *testing.T) {
@@ -140,6 +151,28 @@ func TestAModuleReachedOnlyThroughAReplaceMovesItsImporters(test *testing.T) {
 	writeFixture(test, root, "dependency/inner/inner.go", "package inner\n\nvar Value = 2\n")
 	if got := moved(before, keysOf(test, root)); !slices.Equal(got, []string{"p"}) {
 		test.Errorf("an edit inside the replaced module moved %v, want p", got)
+	}
+}
+
+// ModuleDirectories are the directories of every module go.work uses and every module a directory replace in one of
+// their go.mod files points into, sorted, each once, read from the module files alone (#hrk1t4h).
+func TestModuleDirectoriesAreEveryModuleTheWorkspaceHolds(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	replace := "require example.com/shared v0.0.0\n\nreplace example.com/shared => "
+	writeFixture(test, root,
+		"go.work", "go 1.21\n\nuse (\n\t.\n\t./used\n)\n",
+		"go.mod", "module example.com/fixture\n\ngo 1.21\n\n"+replace+"./shared\n",
+		"used/go.mod", "module example.com/used\n\ngo 1.21\n\n"+replace+"../shared\n",
+		"shared/go.mod", "module example.com/shared\n\ngo 1.21\n",
+		"unused/go.mod", "module example.com/unused\n\ngo 1.21\n",
+	)
+	directories, directoriesError := windows_tests.ModuleDirectories(root)
+	if directoriesError != nil {
+		test.Fatal(directoriesError)
+	}
+	if want := []string{".", "shared", "used"}; !slices.Equal(directories, want) {
+		test.Errorf("module directories %v, want %v", directories, want)
 	}
 }
 
@@ -191,34 +224,42 @@ func TestADirectoryWindowsLeavesOutPassesReadByNoReader(test *testing.T) {
 	}
 }
 
-// A fresh store gives the same verdicts as no store: every covered package judged, none replayed (#hrk1t4h).
+// A fresh store judges a fixture as the path without a store does: both pass a clean fixture, and both fail one with a
+// planted Windows-only break, naming its file. The fresh store judges every package it covers and replays none
+// (#hrk1t4h).
 //
 // Not parallel: it sets the store's variables, which test.Setenv refuses in a parallel test.
 func TestAFreshStoreJudgesAsNoStore(test *testing.T) {
-	root := fixtureModule(test)
-	directories, directoriesError := windows_tests.PackageDirectories(root)
-	if directoriesError != nil {
-		test.Fatal(directoriesError)
-	}
-	covered, keysError := windows_tests.PackageKeys(root, directories)
-	if keysError != nil {
-		test.Fatal(keysError)
-	}
-	judge := func(test *testing.T, fresh []verdict_store.Covered) verdict_store.Verdicts {
-		verdicts, problems := judgeForWindows(root, fixtureWindows, fresh)
-		if len(problems) > 0 {
-			test.Errorf("problems %q", problems)
-		}
-		return verdicts
-	}
-	context := []string{"target " + fixtureWindows.String() + " fixture " + root}
-	test.Setenv(verdict_store.StoreVariable, "")
-	test.Setenv(verdict_store.PendingVariable, "")
-	none := verdict_store.Judge(test, "windows_tests fixture without a store", context, covered, judge)
-	test.Setenv(verdict_store.StoreVariable, test.TempDir())
-	fresh := verdict_store.Judge(test, "windows_tests fixture with a fresh store", context, covered, judge)
-	if none != fresh || fresh.Judged != len(covered) || fresh.Replayed != 0 {
-		test.Errorf("without a store %+v, with a fresh one %+v, want both to judge all %d", none, fresh,
-			len(covered))
+	for _, step := range []struct {
+		name   string
+		plant  []string
+		broken string
+	}{
+		{"a clean fixture", nil, ""},
+		{"a planted Windows-only break", []string{"q/broken_windows.go", "package q\n\nvar broken int = \"text\"\n"},
+			"broken_windows.go"},
+	} {
+		// Not parallel: each step sets the store's variables, which test.Setenv refuses in a parallel test.
+		test.Run(step.name, func(test *testing.T) {
+			root := fixtureModule(test)
+			writeFixture(test, root, step.plant...)
+			without := judgeWithoutStore(root, fixtureWindows)
+			test.Setenv(verdict_store.StoreVariable, test.TempDir())
+			test.Setenv(verdict_store.PendingVariable, "")
+			count, with := judgeWithStore(test, "windows_tests fixture, "+step.name, root, fixtureWindows)
+			for _, path := range []struct {
+				name     string
+				problems []string
+			}{{"without a store", without}, {"with a fresh store", with}} {
+				named := strings.Contains(strings.Join(path.problems, "\n"), "broken_windows.go")
+				if (step.broken == "" && len(path.problems) > 0) || (step.broken != "" && !named) {
+					test.Errorf("%s the fixture's problems are %q, want them to name %q", path.name, path.problems,
+						step.broken)
+				}
+			}
+			if count.Judged != count.Covered || count.Covered != 3 || count.Replayed != 0 {
+				test.Errorf("a fresh store counted %+v, want all three packages judged and none replayed", count)
+			}
+		})
 	}
 }
