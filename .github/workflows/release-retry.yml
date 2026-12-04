@@ -1,0 +1,43 @@
+# Runs a release again when GitHub gave one of its jobs no runner (#sre66t7).
+#
+# GitHub ends a job no runner takes after 15 minutes, before any step, and its macOS arm64 runners are short of
+# capacity: four releases ended that way on Dec 3 and 4, each with build-mac never started and its merge's change left
+# for the next release. No setting makes GitHub wait longer, so when a release on main fails, this reads why, and
+# re-runs its failed jobs only when every one of them got no runner and no newer release has started. The script says
+# each condition and why it holds the line where it does.
+#
+# A re-run started with this workflow's token may not start this workflow again when it ends, since GitHub starts no
+# workflow from most events its token causes, so expect one retry from here; the script also stops at the third
+# attempt either way.
+name: release-retry
+
+on:
+    workflow_run:
+        workflows: [release]
+        types: [completed]
+
+permissions:
+    contents: read
+
+jobs:
+    retry:
+        if: >-
+            github.event.workflow_run.conclusion == 'failure' &&
+            github.event.workflow_run.head_branch == 'main' &&
+            github.event.workflow_run.event == 'push'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        # actions: write to run the failed jobs again; checks: read for GitHub's notice on a job no runner took.
+        permissions:
+            actions: write
+            checks: read
+            contents: read
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  sparse-checkout: .github/scripts
+
+            - name: Run the release again if no runner was the only failure
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: bash .github/scripts/release-retry.sh "${{ github.event.workflow_run.id }}"
