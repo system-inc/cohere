@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/system-inc/cohere/internal/go_language/package_walk"
 	"github.com/system-inc/cohere/internal/go_language/timing"
 )
 
@@ -413,49 +414,13 @@ func hashModuleFile(
 	return true
 }
 
-// packageDirectories is every directory below root that go would look in for a package matching root's `/...`: it
-// leaves out what go leaves out, a directory whose name starts with a dot or an underscore, testdata, and one that
-// holds a module of its own, and, as go does, it never follows a symbolic link, which its directory's entries name.
-// It reports whether it walked all of it.
-func packageDirectories(root string) ([]string, bool) {
-	var directories []string
-	whole := true
-	walkError := filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {
-		if pathError != nil {
-			whole = false
-			return nil
-		}
-		if !entry.IsDir() {
-			return nil
-		}
-		if path != root {
-			if walkSkips(entry.Name()) {
-				return filepath.SkipDir
-			}
-			if _, moduleError := os.Stat(filepath.Join(path, "go.mod")); moduleError == nil {
-				return filepath.SkipDir
-			}
-		}
-		directories = append(directories, path)
-		return nil
-	})
-	return directories, whole && walkError == nil
-}
-
-// walkSkips reports whether go's walk for a pattern's packages leaves out a directory named name, and everything below
-// it: a name that starts with a dot or an underscore, and testdata. It is go's own rule, read in go1.27.0's
-// cmd/go/internal/modload/search.go:105 (walkPkgs) and :234 (walkFromIndex), and cmd/go/internal/search/search.go:151.
-func walkSkips(name string) bool {
-	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "testdata"
-}
-
 // directoryFingerprint is the sha256 of one directory's entries, each by name and kind, and of each Go file's header.
 // A directory with a `//go:embed` line has every entry below it hashed too, since the files a pattern embeds are
 // listed, and a pattern can reach into a subdirectory and into testdata. It reports whether it read all of it. A Go
 // file held holds is read from its held bytes.
 //
-// A subdirectory go's walk leaves out (walkSkips) is left out of the entries: no pattern's walk reaches it, and a
-// package's own listing never reads a subdirectory, since go/build's Import passes over every entry that is a
+// A subdirectory go's walk leaves out (package_walk.Skips) is left out of the entries: no pattern's walk reaches it,
+// and a package's own listing never reads a subdirectory, since go/build's Import passes over every entry that is a
 // directory (go1.27.0's go/build/build.go:887). So the findings store's `.cache`, which the store's first write makes
 // in the root after the first run's fingerprint was read, moves no kept listing (#78whs52). The embed walk below still
 // hashes it, since `//go:embed` can name a dot directory and `all:` reaches one.
@@ -468,7 +433,7 @@ func directoryFingerprint(directory string, held Held) ([sha256.Size]byte, bool)
 	whole := true
 	embeds := false
 	for _, entry := range entries {
-		if entry.IsDir() && walkSkips(entry.Name()) {
+		if entry.IsDir() && package_walk.Skips(entry.Name()) {
 			continue
 		}
 		writeParts(digest, []string{entry.Name(), entry.Type().String()})

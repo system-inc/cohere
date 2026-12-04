@@ -43,9 +43,9 @@ var packageReadFiles = map[string]string{
 
 // A build that takes the host's read of a directory, where it selects every file as the host's build did, reads the
 // Package and the error go/build's own ImportDir reads under it, field for field (#y8cf1wf): every directory of the
-// toolchain's two modules, as go's walk finds them (packageDirectories), testdata left out, and of the fixture, under
-// four ports, cgo off and on, and a tag. The host reads every directory first, with cgo on, and each build after it
-// takes what it can from the reads kept before it, so each takes some and reads some itself, or the test proves
+// toolchain's two modules, as go's walk finds them (package_walk.Directories), testdata left out, and of the fixture,
+// under four ports, cgo off and on, and a tag. The host reads every directory first, with cgo on, and each build after
+// it takes what it can from the reads kept before it, so each takes some and reads some itself, or the test proves
 // nothing. The toolchain's modules are read directory by directory, never listed, since each vendors its
 // dependencies, which the lister doubts, so this test's corpus holds the commands' module, which
 // TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds' listing can't.
