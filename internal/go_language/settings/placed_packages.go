@@ -4,14 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"path"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
-
-	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // PlacedPackage is one entry of the go block's placedPackages (#hkd0np1): files of the project that compile only as a
@@ -53,33 +50,6 @@ var placedSegmentPattern = regexp.MustCompile(PlacedSegmentPattern)
 
 // placedPackageKeys are the keys a placedPackages entry takes.
 var placedPackageKeys = []string{"as", "files", "module", "reason", "tags"}
-
-// ReadPlacedPackages is the go block's placedPackages in the file Path names, as Load reads them (parsePlacedPackages),
-// and none when the file or its go block gives none, for the census, which reads them before the rules are known, as
-// ReadTargets is for build selection.
-func ReadPlacedPackages(root string, explicitPath string) ([]PlacedPackage, error) {
-	path := Path(root, explicitPath)
-	contents, readError := settings_file.Read(path)
-	if errors.Is(readError, fs.ErrNotExist) && explicitPath == "" {
-		return nil, nil
-	}
-	if readError != nil {
-		return nil, fmt.Errorf("reading %s: %w", path, readError)
-	}
-	block, hasBlock, blockError := goBlock(contents, path)
-	if blockError != nil || !hasBlock {
-		return nil, blockError
-	}
-	rawPlaced, hasPlaced := block["placedPackages"]
-	if !hasPlaced {
-		return nil, nil
-	}
-	placed, placedError := parsePlacedPackages(rawPlaced)
-	if placedError != nil {
-		return nil, fmt.Errorf("reading %s: %w", path, placedError)
-	}
-	return placed, nil
-}
 
 // parsePlacedPackages reads the go block's placedPackages. Every entry names its files, its module, the package
 // directory it is placed as and why, and an entry that would place nothing or place it somewhere ambiguous is refused:

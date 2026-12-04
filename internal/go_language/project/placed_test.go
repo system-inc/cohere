@@ -119,7 +119,7 @@ func TestAPlacedPackageWhoseModuleIsMissingSaysWhy(test *testing.T) {
 	if want := "compiles in absent, which holds no go.mod"; resolved[0].Missing != want || len(resolved[0].Files) != 3 {
 		test.Errorf("resolved %+v, want its three files and %q", resolved[0], want)
 	}
-	if reason := NotCheckedPlaced(resolved[0]); strings.HasPrefix(reason, CheckedByBuildPrefix) {
+	if reason := NotCheckedPlaced(resolved[0], resolved[0].Missing); strings.HasPrefix(reason, CheckedByBuildPrefix) {
 		test.Errorf("a missing module's files read as checked: %q", reason)
 	}
 }

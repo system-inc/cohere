@@ -18,9 +18,11 @@
 package load
 
 import (
+	"bytes"
 	"fmt"
 	"go/build"
 	"go/types"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -185,6 +187,20 @@ func PackagesWithOverlay(
 	return loadWorkspace(directory, patterns, environment, census, true, Caching{}, overlay)
 }
 
+// PackagesPlaced is PackagesWithOverlay for a placed package (#hkd0np1), whose files go list reads at virtual names
+// through go's own `-overlay`, which environment's `GOFLAGS` names: overlay holds each virtual name's bytes, and names
+// the path on the disk each file's syntax and positions carry in place of its virtual name, so a finding, a type error,
+// and a rule that reads a file's name or folder see the file where it is, never a name no disk holds. It has no census.
+func PackagesPlaced(
+	directory string,
+	patterns []string,
+	environment []string,
+	overlay map[string][]byte,
+	names map[string]string,
+) (*Loaded, error) {
+	return loadWorkspace(directory, patterns, environment, nil, true, Caching{FileNames: names}, overlay)
+}
+
 // PackagesWithRootSyntax is PackagesWithOverlay keeping syntax and type information for the roots alone, for a
 // reader of Roots and Packages that reads a dependency's types and never its syntax, as the rename does. A dependency,
 // any package not among Roots, is type-checked into a types.Info with no maps, so the checker records nothing of it,
@@ -243,6 +259,10 @@ type Caching struct {
 	// parse, and the build constraints of the files no package holds. go list, when the in-process lister doubts, and
 	// the cgo tool still read the disk, which the held bytes are. Nil reads every file from disk.
 	Held Held
+
+	// FileNames, when set, is the name each listed file's syntax carries in its positions in place of its path, for a
+	// placed package's load (PackagesPlaced), whose files go list lists at virtual names.
+	FileNames map[string]string
 
 	// Begin, when set, is called once the graph is built and the Restorer has decided, before any package is
 	// type-checked, on the load's goroutine, so the caller can start analyzing beside the load (see Overlap). Only a
@@ -490,7 +510,8 @@ func loadUnder(
 	loaded.Roots = roots
 	loaded.Diagnostics = diagnostics(workspace, roots, loaded.testFunctions)
 	packages.Visit(roots, nil, func(*packages.Package) { loaded.PackagesLoaded++ })
-	excluded, unseen, excludedError := excludedAndUnseen(workspace, buildContext, roots, census)
+	excluded, unseen, excludedError := excludedAndUnseen(workspace, overlaidContext(buildContext, overlay), roots,
+		census)
 	if excludedError != nil {
 		return nil, excludedError
 	}
@@ -571,6 +592,7 @@ func fromSource(
 	}
 	withheld := newWithheldErrors()
 	typeChecker := newLoader(built, sizes, withheld, overlay, caching.Held, caching.Timing)
+	typeChecker.fileNames = caching.FileNames
 	if caching.Pool != nil {
 		typeChecker.slots = caching.Pool
 	}
@@ -788,4 +810,26 @@ func exists(file string) bool {
 func inside(workspace, path string) bool {
 	return len(path) > len(workspace) && path[len(workspace)] == filepath.Separator &&
 		strings.HasPrefix(path, workspace)
+}
+
+// overlaidContext is buildContext reading each file overlay holds from its bytes there, and any other as buildContext
+// reads it, so the constraints of a file go list read only through an overlay, as a placed package's virtual files are
+// (#hkd0np1), are judged from the bytes go read rather than from a disk that holds no such file. With no overlay it is
+// buildContext itself.
+func overlaidContext(buildContext *build.Context, overlay map[string][]byte) *build.Context {
+	if len(overlay) == 0 {
+		return buildContext
+	}
+	overlaid := *buildContext
+	underlying := buildContext.OpenFile
+	overlaid.OpenFile = func(path string) (io.ReadCloser, error) {
+		if contents, isOverlaid := overlay[path]; isOverlaid {
+			return io.NopCloser(bytes.NewReader(contents)), nil
+		}
+		if underlying != nil {
+			return underlying(path)
+		}
+		return os.Open(path)
+	}
+	return &overlaid
 }

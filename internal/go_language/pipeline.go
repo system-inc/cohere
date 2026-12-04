@@ -65,6 +65,10 @@ type pipeline struct {
 	// compiler record, a file the formatter could not format, a rule that crashed.
 	incomplete bool
 
+	// placedChecked are the placed packages whose rules ran over their files (lintPlaced, #hkd0np1), sorted, which the
+	// summary names so the front door never records the run for replay.
+	placedChecked []string
+
 	// censusMissed is each file the load reached that the census never counted (missedByCensus), read once after the
 	// load, for the types record and the run's completeness alike.
 	censusMissed []contract.CensusMissedFile

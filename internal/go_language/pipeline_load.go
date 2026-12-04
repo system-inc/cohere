@@ -25,8 +25,10 @@ type loadRequest struct {
 	// other packages than the workspace's: the standard library's side load under `--build-dependence` (#ss4t5g6).
 	patterns []string
 	// root, when set, is the directory loaded in place of the workspace's root, with patterns and no census of ours,
-	// for a placed package's load in its module (lintPlaced, #hkd0np1).
-	root string
+	// for a placed package's load in its module (lintPlaced, #hkd0np1), and fileNames the path on the disk each of its
+	// virtual files' syntax carries (load.PackagesPlaced).
+	root      string
+	fileNames map[string]string
 }
 
 // loadPackages is every load of the workspace cohere-go makes, the only caller of package load's loads in it (a test
@@ -52,12 +54,11 @@ func (pipeline *pipeline) loadPackages(request loadRequest) (*load.Loaded, error
 	case request.rootSyntaxOnly:
 		loaded, loadError = load.PackagesWithRootSyntax(workspace.Root, workspace.Patterns(), request.environment,
 			pipeline.described.readableOurs, request.overlay)
+	case request.fileNames != nil:
+		loaded, loadError = load.PackagesPlaced(request.root, patterns, request.environment, request.overlay,
+			request.fileNames)
 	case request.withOverlay:
-		directory := workspace.Root
-		if request.root != "" {
-			directory = request.root
-		}
-		loaded, loadError = load.PackagesWithOverlay(directory, patterns, request.environment, census,
+		loaded, loadError = load.PackagesWithOverlay(workspace.Root, patterns, request.environment, census,
 			request.overlay)
 	case request.caching != nil:
 		loaded, loadError = load.PackagesCached(workspace.Root, patterns, request.environment, census,

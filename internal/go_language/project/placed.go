@@ -51,10 +51,10 @@ func CheckedByPlaced(placed Placed) string {
 	return CheckedByBuildPrefix + "placed package " + placed.Label() + " build"
 }
 
-// NotCheckedPlaced is the project record's reason for a file of a placed package whose module is missing, a gap the
-// front door names, since no build checked it.
-func NotCheckedPlaced(placed Placed) string {
-	return "not checked: its placed package " + placed.Label() + " " + placed.Missing
+// NotCheckedPlaced is the project record's reason for a file of a placed package that no build checks, why saying
+// what kept it out (its module missing, a run that lints nothing, its own constraints), a gap the front door names.
+func NotCheckedPlaced(placed Placed, why string) string {
+	return "not checked: its placed package " + placed.Label() + " " + why
 }
 
 // Overlay is go's `-overlay` file for the package: each virtual name replaced by the file on the disk.

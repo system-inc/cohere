@@ -1,7 +1,9 @@
 package go_language
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -9,6 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/tools/go/analysis"
+
+	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules"
 )
 
@@ -45,7 +51,7 @@ func TestAPlacedPackageIsCheckedAtItsOwnPathsAndItsModuleIsNeverWritten(test *te
 	if standardError != "" {
 		test.Errorf("the run said on stderr:\n%s", standardError)
 	}
-	for _, oracle := range []string{"alpha", "beta"} {
+	for _, oracle := range []string{"alpha", "beta", "gamma"} {
 		reason := `{"file":"` + filepath.Join(root, "oracles", "rules", oracle, "oracle.go") +
 			`","reason":"checked by the placed package tool/placed_oracle build"}`
 		if !strings.Contains(ran.stream, reason) {
@@ -55,6 +61,13 @@ func TestAPlacedPackageIsCheckedAtItsOwnPathsAndItsModuleIsNeverWritten(test *te
 	finding := `"file":"` + filepath.Join(root, "oracles", "rules", "alpha", "oracle.go") + `","line":8`
 	if !strings.Contains(ran.stream, finding) {
 		test.Errorf("the planted initialism is not reported at its own path, %s:\n%s", finding, ran.stream)
+	}
+	// The harness is placed for the package to compile and is not ours, so its planted initialism is never written; and
+	// gamma's one type is judged against oracle.go, its own name.
+	for _, absent := range []string{"harnessURL", "/placed_oracle/", filepath.Join(root, "oracles", "testdata")} {
+		if strings.Contains(ran.stream, absent) {
+			test.Errorf("the stream names %q, which no record of a placed package's should:\n%s", absent, ran.stream)
+		}
 	}
 	if after := treeBytes(test, module); !maps.Equal(before, after) {
 		test.Errorf("the module's tree moved under the run:\nbefore %v\nafter  %v", before, after)
@@ -110,5 +123,84 @@ func TestAPlacedPackageWhoseModuleIsMissingIsANamedGap(test *testing.T) {
 	}
 	if strings.Contains(ran.stream, "placedPackages") {
 		test.Errorf("a placed package that never loaded is named as checked:\n%s", ran.stream)
+	}
+}
+
+// A run that lints nothing never loads a placed package, so it never calls a placed file checked: under --types the
+// placed files are a gap that says why, and the summary names no placed package (#hkd0np1).
+func TestARunThatLintsNothingCallsNoPlacedFileChecked(test *testing.T) {
+	test.Parallel()
+	root := copyFixture(test, placedFixture)
+	arguments := []string{"--contract", fmt.Sprint(contract.Version), "--root", root, "--types"}
+	var standardOutput bytes.Buffer
+	var standardError bytes.Buffer
+	if exitCode := runOverlapping(arguments, nil, &standardOutput, &standardError, rules.All(), nil,
+		isolatedSource(test, standardLibrarySource{}), true, nil); exitCode != exitClean && exitCode != exitFindings {
+		test.Fatalf("exit %d; stderr:\n%s", exitCode, standardError.String())
+	}
+	ran := cachedRun{stream: standardOutput.String()}
+	reason := `{"file":"` + filepath.Join(root, "oracles", "rules", "alpha", "oracle.go") +
+		`","reason":"not checked: its placed package tool/placed_oracle is checked only by the lint phase, which ` +
+		`this run does not run"}`
+	if !strings.Contains(ran.stream, reason) {
+		test.Errorf("the project record holds no %s:\n%s", reason, ran.stream)
+	}
+	if strings.Contains(ran.stream, "checked by the placed package") || strings.Contains(ran.stream, "placedPackages") {
+		test.Errorf("a run that linted nothing calls a placed file checked:\n%s", ran.stream)
+	}
+}
+
+// A placed file its own build constraints leave out under the package's tags, as a mistyped tag would, is a gap that
+// says so, never counted as checked by a build that never compiled it (#hkd0np1).
+func TestAPlacedFileItsConstraintsLeaveOutIsAGap(test *testing.T) {
+	test.Parallel()
+	root := copyFixture(test, placedFixture)
+	mistyped := filepath.Join(root, "oracles", "rules", "delta", "oracle.go")
+	if makeError := os.MkdirAll(filepath.Dir(mistyped), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if writeError := os.WriteFile(mistyped, []byte("//go:build placedoraclee\n\npackage main\n"),
+		0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	ran, _ := runNoting(test, root, standardLibrarySource{}, rules.All(), nil)
+	reason := `{"file":"` + mistyped + `","reason":"not checked: its placed package tool/placed_oracle leaves it ` +
+		`out by its build constraints under `
+	if !strings.Contains(ran.stream, reason) {
+		test.Errorf("the project record holds no %s...:\n%s", reason, ran.stream)
+	}
+	if !strings.Contains(ran.stream, `"file":"`+filepath.Join(root, "oracles", "rules", "alpha", "oracle.go")+
+		`","line":8`) {
+		test.Errorf("the placed package's other files were not checked:\n%s", ran.stream)
+	}
+}
+
+// mainPanicRule is a planted rule that panics on a package named main alone, which in the placed fixture is the placed
+// package and never the workspace's own.
+var mainPanicRule = rule.Rule{
+	Name:   rule.Namespace + "correctness-panics-on-main",
+	Origin: rule.OriginHouse,
+	Analyzer: &analysis.Analyzer{
+		Name: "panicsonmain",
+		Doc:  "panicsonmain panics on a package named main, so a placed package's crash has a rule to come from.",
+		Run: func(pass *analysis.Pass) (any, error) {
+			if pass.Pkg.Name() == "main" {
+				// Invariant: this rule exists to panic on the placed package; cohere-go must turn it into a crash.
+				panic("planted")
+			}
+			return nil, nil
+		},
+	},
+}
+
+// A rule that crashes on a placed package is a crash the lint record names, and the run is incomplete, as one on the
+// workspace's own packages is: the placed files never read as clean under a rule that never finished (#hkd0np1).
+func TestARuleThatCrashesOnAPlacedPackageLeavesTheRunIncomplete(test *testing.T) {
+	test.Parallel()
+	root := copyFixture(test, placedFixture)
+	ran, _ := runNoting(test, root, standardLibrarySource{}, []rule.Rule{mainPanicRule}, nil)
+	if !strings.Contains(ran.stream, `"crashes":[{"file":"`+filepath.Join(root, "oracles", "rules")) ||
+		!strings.Contains(ran.stream, `"complete":false`) {
+		test.Errorf("the placed package's crash is not on the lint record, or the run reads complete:\n%s", ran.stream)
 	}
 }

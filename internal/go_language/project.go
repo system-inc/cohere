@@ -217,13 +217,17 @@ func describeProject(request invocation) (described *describedProject, describeE
 			}
 			// Checked by its placed package's build, whatever the workspace's constraints make of it, and kept for its
 			// //cohere:ignore comments, which the placed build's findings are suppressed by (lintPlaced).
+			why, whyError := placedNotChecked(placedBy, request, goEnvironment, file, contents[file])
+			if whyError != nil {
+				return nil, fmt.Errorf("describing %s: %w", root, whyError)
+			}
 			reason := project.CheckedByPlaced(placedBy)
-			if placedBy.Missing != "" {
-				reason = project.NotCheckedPlaced(placedBy)
+			if why != "" {
+				reason = project.NotCheckedPlaced(placedBy, why)
 			}
 			described.record.Excluded = append(described.record.Excluded,
 				contract.ExcludedFile{File: file, Reason: reason})
-			if placedBy.Missing == "" && insideScope(file, scope) {
+			if why == "" && insideScope(file, scope) {
 				described.constrainedInScope[file] = true
 				described.contents[file] = contents[file]
 			}
@@ -427,4 +431,36 @@ func withoutPlaced(census project.Census, placedFiles map[string]project.Placed)
 		return isPlaced
 	})
 	return kept
+}
+
+// placedNotChecked is why the run won't check file, a file placedBy places, holding contents, empty when it will
+// (#hkd0np1): its module is missing, the run asks for no lint, the one phase that loads a placed package, so no
+// run that lints nothing calls it checked, or its own constraints leave it out of the placed build, read as go reads
+// them under the host's target and the package's tags.
+func placedNotChecked(
+	placedBy project.Placed,
+	request invocation,
+	goEnvironment *load.GoEnvironment,
+	file string,
+	contents []byte,
+) (string, error) {
+	switch {
+	case placedBy.Missing != "":
+		return placedBy.Missing, nil
+	case !request.requests(contract.PhaseLint):
+		return "is checked only by the lint phase, which this run does not run", nil
+	case goEnvironment == nil:
+		return "is not judged, since go env gave no target to judge its constraints under", nil
+	}
+	buildContext, goFlags := goEnvironment.Target()
+	target := project.HostBuild(buildContext, goFlags)
+	target.Tags = placedBy.Entry.Tags
+	compiled, compileError := target.Compiles(file, contents)
+	if compileError != nil {
+		return "", compileError
+	}
+	if !compiled {
+		return fmt.Sprintf("leaves it out by its build constraints under %s", target), nil
+	}
+	return "", nil
 }
