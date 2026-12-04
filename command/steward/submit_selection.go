@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
@@ -16,10 +16,10 @@ import (
 // integration cycle, and no second gate, since the integrate job runs every package and the full self-check on
 // Shackler's warm cache.
 //
-// cohere checks the packages that hold a changed Go file, whole, and the changed TypeScript files with their program's
-// type-check: a finding can land in a file the change never touched, as a declaration whose last use was deleted or a
-// file whose name a renamed type no longer matches, and a package is the grain Go's findings are made at. A finding
-// across packages stays the job's.
+// cohere checks the packages that hold a changed Go file, whole, the changed TypeScript files with their program's
+// type-check, and every other changed file cohere formats, Markdown, JSON, YAML, CSS and GraphQL: a finding can land
+// in a file the change never touched, as a declaration whose last use was deleted or a file whose name a renamed type
+// no longer matches, and a package is the grain Go's findings are made at. A finding across packages stays the job's.
 //
 // The tests are every package of the module but the ones left to the job, and Go's test cache, which knows each test's
 // imports and every file it reads, reruns only what the change moved. A reach of our own by imports would miss a test
@@ -33,11 +33,6 @@ var submitLightReaders = []string{
 	"internal/testing/guard/file_size",
 	"internal/testing/guard/environment_variables",
 }
-
-// submitCohereExtensions are the files submit's cohere checks on the head, by the extension each is treated as
-// (source_name.TreatedAs, so Adamic's `.a` is TypeScript's): Go, by its package, and TypeScript, which cohere checks in
-// seconds on a warm cache. A Swift file is said as left to the job, since checking it builds cohere-swift.
-var submitCohereExtensions = []string{".go", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"}
 
 // submitChangedFiles are the files head changes against where it leaves origin's main, which submit fetched, as
 // `git diff --name-only` names them, deleted ones among them.
@@ -85,9 +80,17 @@ func submitTested(packages []string) ([]string, []string) {
 }
 
 // submitCohereTargets are what submit's cohere checks of changed, in order: the folder of each changed Go file, its
-// package, `.` for the root's, and each changed TypeScript file; and the Swift files it leaves to the job. A file the
-// change deleted is left out, and so is one in a testdata folder or the compiler's submodule, which cohere never checks
-// as ours, though a deleted Go file's package is still checked, since its siblings may have lost their last use.
+// package, `.` for the root's, and each changed file the house formatter formats; and the Swift files it leaves to the
+// job, since checking one builds cohere-swift. A file the change deleted is left out, and so is one in a testdata
+// folder or the compiler's submodule, which cohere never checks as ours, though a deleted Go file's package is still
+// checked, since its siblings may have lost their last use.
+//
+// What the formatter formats is asked of it (native.Formatter.Handles), the question cohere's own format walk keeps a
+// file by, so submit checks every kind the job's cohere does, TypeScript, JavaScript and Adamic's `.a` with Markdown,
+// JSON, YAML, CSS and GraphQL, and a kind the formatter takes on is checked here the day it is. A list of submit's own
+// held only the code: pull request #715 changed only README.md, submit said nothing of it was cohere's to check, and
+// the integration refused it 33 seconds in, a queue cycle spent on `README.md:1:1 fix --fix would rewrite this file:
+// format`.
 func submitCohereTargets(root string, changed []string) ([]string, []string) {
 	targets, swift := []string{}, []string{}
 	for _, changedPath := range changed {
@@ -95,7 +98,7 @@ func submitCohereTargets(root string, changed []string) ([]string, []string) {
 			slices.Contains(strings.Split(changedPath, "/"), "testdata") {
 			continue
 		}
-		extension := filepath.Ext(source_name.TreatedAs(changedPath))
+		extension := filepath.Ext(changedPath)
 		if extension == ".go" {
 			if directory := path.Dir(changedPath); submitIsDirectory(root, directory) &&
 				!slices.Contains(targets, directory) {
@@ -110,7 +113,7 @@ func submitCohereTargets(root string, changed []string) ([]string, []string) {
 		switch {
 		case extension == ".swift":
 			swift = append(swift, changedPath)
-		case slices.Contains(submitCohereExtensions, extension):
+		case native.Formatter{}.Handles(changedPath):
 			targets = append(targets, changedPath)
 		}
 	}

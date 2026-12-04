@@ -22,8 +22,6 @@ import (
 var tsDecisionsAllowed = map[string]string{
 	// A table keyed by extension, which its one reader looks up with the name source_name.TreatedAs gives.
 	"internal/edit/write.go: .ts": "TypeScriptParsable reads its list with source_name.TreatedAs(fileName)",
-	"command/steward/submit_selection.go: .ts": "submitCohereTargets reads its list with " +
-		"source_name.TreatedAs(changedPath)",
 
 	// A tool's disk walk with no program to ask, so it cannot tell Adamic source from a static library.
 	"internal/typescript_language/rules/tailwind/collapse/readings_population.go: .ts":  "the readings oracle's corpus walk of a test tree, which readings.mjs repeats in Node and refuses unless the two agree, so it reads what that walk reads",
