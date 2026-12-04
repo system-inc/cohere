@@ -80,6 +80,11 @@ type describedProject struct {
 	placed      []project.Placed
 	placedFiles map[string]project.Placed
 
+	// placedInScope are the placed files of ours inside the paths that a placed package's build checks
+	// (project.CheckedByPlaced). No build of the workspace reads them, and no writer of the run writes one: they are
+	// apart from constrainedInScope, which the workspace's builds, their merge and the rename read.
+	placedInScope map[string]bool
+
 	// contents are the in-scope files that could be read, as they were read, the build constraints' too
 	// (constrainedInScope), for the other builds that compile them. A writer replaces a file's bytes here and never
 	// writes into the ones held: the run's suppression indexes (suppressionIndexes) take the same slice to mean the

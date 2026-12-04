@@ -39,8 +39,8 @@ var placedOracles = settings.PlacedPackage{
 	Reason: "a fixture",
 }
 
-// A placed package resolves to its Go files, sorted, each with a virtual name below its directory that keeps its own
-// name's end and is unique where two files share a name, and its overlay replaces each virtual name with the file on
+// A placed package resolves to its Go files, sorted, each with a virtual name below its directory that is unique where
+// two files share a name and means nothing to go/build, and its overlay replaces each virtual name with the file on
 // the disk (#hkd0np1).
 func TestAPlacedPackageResolvesToUniqueVirtualNames(test *testing.T) {
 	test.Parallel()
@@ -51,9 +51,9 @@ func TestAPlacedPackageResolvesToUniqueVirtualNames(test *testing.T) {
 	}
 	placed := resolved[0]
 	want := map[string]string{
-		"oracles/rules/a/oracle.go":   "placed_0_oracle.go",
-		"oracles/rules/b/oracle.go":   "placed_1_oracle.go",
-		"oracles/testdata/harness.go": "placed_2_harness.go",
+		"oracles/rules/a/oracle.go":   "placed0_oracle_placed.go",
+		"oracles/rules/b/oracle.go":   "placed1_oracle_placed.go",
+		"oracles/testdata/harness.go": "placed2_harness_placed.go",
 	}
 	if len(placed.Files) != len(want) {
 		test.Fatalf("resolved %+v, want %d files", placed.Files, len(want))

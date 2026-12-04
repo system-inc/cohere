@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"sync/atomic"
@@ -26,7 +25,6 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/format"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules"
-	"github.com/system-inc/cohere/internal/go_language/settings"
 	"github.com/system-inc/cohere/internal/go_language/suppression"
 )
 
@@ -193,9 +191,7 @@ func runOverlapping(
 	if optionsError := configureRules(ruleSettings, registered); optionsError != nil {
 		return refuse(standardError, optionsError)
 	}
-	request.targets = ruleSettings.Targets
-	request.placedPackages = ruleSettings.PlacedPackages
-	request.placedFrom = filepath.Dir(settings.Path(request.root, request.lintConfiguration))
+	request.takeSettings(ruleSettings)
 	described, describeError := describeProject(request)
 	if describeError != nil {
 		return refuse(standardError, describeError)

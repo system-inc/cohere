@@ -19,15 +19,13 @@ import (
 // placedOutcome is what the placed packages' builds found (#hkd0np1), at the paths of the files on the disk: the
 // findings the //cohere:ignore comments left, their directives' own findings, what they withheld, the compiler's
 // findings (each placed file's type errors and a sentence for a build that could not check its files), the crashes
-// of every rule that did not finish, the findings withheld in generated or copied files, and the placed packages whose
-// rules ran.
+// of every rule that did not finish, and the findings withheld in generated or copied files.
 type placedOutcome struct {
 	suppressed          suppressedFindings
 	compiler            []contract.FindingRecord
 	crashes             []check.Crash
 	withheldAsGenerated map[string]int
 	withheldAsCopied    map[string]int
-	checked             []string
 }
 
 // placedRun is what one placed package's build found: its findings in its files of ours, at their paths, the
@@ -57,7 +55,7 @@ func (pipeline *pipeline) lintPlaced(ran []string) placedOutcome {
 		// missing module's files, and those its constraints leave out, are gaps the project record names.
 		ours := map[string]bool{}
 		for _, file := range placed.Files {
-			if pipeline.described.constrainedInScope[file.Real] {
+			if pipeline.described.placedInScope[file.Real] {
 				ours[file.Real] = true
 			}
 		}
@@ -78,13 +76,10 @@ func (pipeline *pipeline) lintPlaced(ran []string) placedOutcome {
 		if !run.ran {
 			continue
 		}
-		outcome.checked = append(outcome.checked, placed.Label())
 		found = append(found, run.found...)
 		files = append(files, slices.Collect(maps.Keys(ours))...)
 	}
 	slices.Sort(files)
-	slices.Sort(outcome.checked)
-	pipeline.placedChecked = outcome.checked
 	outcome.suppressed = pipeline.suppress(ran, found, files)
 	// A run that fixes writes no placed file: its fix phase fixed the workspace's files before any placed load, so a
 	// fix in a placed file is reported as a finding and its suggestion, and said here, never left silent.
@@ -160,6 +155,9 @@ func (pipeline *pipeline) lintOnePlaced(placed project.Placed, ours map[string]b
 		failed(fmt.Sprintf("loading it in %s: %v", placed.Entry.Module, loadError))
 		return run
 	}
+	if pipeline.placedLoaded != nil {
+		pipeline.placedLoaded(loaded)
+	}
 	// Every file of ours must be one the build compiled: one its constraints left out under the package's tags was
 	// never type-checked, so it fails the build by name rather than read as checked.
 	compiled := map[string]bool{}
@@ -183,6 +181,13 @@ func (pipeline *pipeline) lintOnePlaced(placed project.Placed, ours map[string]b
 	}
 	var moduleErrors []string
 	for _, diagnostic := range loaded.Diagnostics {
+		// go list's own errors name a placed file at its virtual name, which the record names at the file's path.
+		if real, isVirtual := names[diagnostic.File]; isVirtual {
+			diagnostic.File = real
+		}
+		for virtual, real := range names {
+			diagnostic.Message = strings.ReplaceAll(diagnostic.Message, virtual, real)
+		}
 		if ours[diagnostic.File] {
 			run.compiler = append(run.compiler, pipeline.compilerFinding(diagnostic))
 			continue
@@ -257,8 +262,14 @@ func placedEnvironment(placed project.Placed, overlayFile string) []string {
 	return []string{"GOFLAGS=" + strings.Join(flags, " ")}
 }
 
-// placedLabels are the labels of the placed packages whose rules ran over their files, sorted, which the summary
-// carries so the front door never records the run for replay (lintPlaced).
+// placedLabels are the labels of every placed package the settings name, sorted, which the summary carries so the
+// front door never records a run with one, whatever it found: its verdict turns on another module's tree, which no
+// inputs record names, so a type error there that is fixed, or a missing module that is laid, never replays stale.
 func (pipeline *pipeline) placedLabels() []string {
-	return pipeline.placedChecked
+	var labels []string
+	for _, placed := range pipeline.described.placed {
+		labels = append(labels, placed.Label())
+	}
+	slices.Sort(labels)
+	return labels
 }

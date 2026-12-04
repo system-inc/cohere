@@ -69,9 +69,10 @@ func (placed Placed) Overlay() ([]byte, error) {
 // ResolvePlaced resolves each of entries at directory, the settings file's directory: every pattern of its files must
 // match some Go file, two entries may not place the same file, and the package's directory must not be on the disk,
 // since cohere-go places the files there through an overlay alone and never writes the module's tree. Each file's
-// virtual name opens with `placed_` and its place in the sorted list, so two files with one name, every oracle.go,
-// stay apart, and ends with its own name, so a `_test.go` or a platform suffix keeps its meaning to go. A module with
-// no go.mod is no refusal: the package says why it is Missing.
+// virtual name opens with `placed` and its place in the sorted list, so two files with one name, every oracle.go,
+// stay apart, and ends with `_placed`, so its name means nothing to go/build: its constraints are its build lines
+// alone, judged alike by the description and by go list. A module with no go.mod is no refusal: the package says why
+// it is Missing.
 func ResolvePlaced(directory string, entries []settings.PlacedPackage) ([]Placed, error) {
 	resolved := make([]Placed, 0, len(entries))
 	owner := map[string]string{}
@@ -119,8 +120,11 @@ func ResolvePlaced(directory string, entries []settings.PlacedPackage) ([]Placed
 				return nil, fmt.Errorf("%s is placed twice, in %s and in %s", real, other, placed.Label())
 			}
 			owner[real] = placed.Label()
-			virtual := filepath.Join(placed.Directory,
-				fmt.Sprintf("placed_%0*d_%s", width, index, filepath.Base(real)))
+			// Opening with a word and ending with `_placed`, the name carries no meaning to go/build: none of
+			// go's suffixes (a platform, an architecture, `_test`) and no `_` or `.` go ignores a file by, so a placed
+			// linux.go or test.go is compiled as any file is, and the description judges the same name go list does.
+			stem := strings.TrimSuffix(filepath.Base(real), ".go")
+			virtual := filepath.Join(placed.Directory, fmt.Sprintf("placed%0*d_%s_placed.go", width, index, stem))
 			placed.Files = append(placed.Files, PlacedFile{Real: real, Virtual: virtual})
 		}
 		resolved = append(resolved, placed)

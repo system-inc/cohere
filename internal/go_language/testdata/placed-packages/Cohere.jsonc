@@ -3,7 +3,7 @@
 		"rules": {},
 		"placedPackages": [
 			{
-				"files": ["oracles/testdata/main.go", "oracles/rules/*/oracle.go"],
+				"files": ["oracles/testdata/main.go", "oracles/rules/*/oracle.go", "oracles/rules/delta/*.go"],
 				"module": "tool",
 				"as": "placed_oracle",
 				"tags": ["placedoracle"],

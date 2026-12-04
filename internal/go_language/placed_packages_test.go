@@ -8,12 +8,14 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
 
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules"
 )
@@ -105,6 +107,11 @@ func TestAPlacedPackageWhoseModuleFailsToTypeCheckFailsInWords(test *testing.T) 
 	if strings.Contains(ran.stream, "alphaURL") {
 		test.Errorf("a placed package that never type-checked was linted:\n%s", ran.stream)
 	}
+	// Its type error is in another module's tree, which no inputs record names, so the run is never recorded: a replay
+	// would serve the stale error after the module is fixed.
+	if !strings.Contains(ran.stream, `"placedPackages":["tool/placed_oracle"]`) {
+		test.Errorf("the summary names no placed package, so the run would be recorded:\n%s", ran.stream)
+	}
 }
 
 // A placed package whose module is missing, as a submodule not checked out, leaves its files a gap the project record
@@ -121,8 +128,9 @@ func TestAPlacedPackageWhoseModuleIsMissingIsANamedGap(test *testing.T) {
 	if !strings.Contains(ran.stream, reason) {
 		test.Errorf("the project record holds no %s:\n%s", reason, ran.stream)
 	}
-	if strings.Contains(ran.stream, "placedPackages") {
-		test.Errorf("a placed package that never loaded is named as checked:\n%s", ran.stream)
+	if !strings.Contains(ran.stream, `"placedPackages":["tool/placed_oracle"]`) {
+		test.Errorf("the summary names no placed package, so the run would be recorded and replay the gap after the "+
+			"module is laid:\n%s", ran.stream)
 	}
 }
 
@@ -145,8 +153,11 @@ func TestARunThatLintsNothingCallsNoPlacedFileChecked(test *testing.T) {
 	if !strings.Contains(ran.stream, reason) {
 		test.Errorf("the project record holds no %s:\n%s", reason, ran.stream)
 	}
-	if strings.Contains(ran.stream, "checked by the placed package") || strings.Contains(ran.stream, "placedPackages") {
+	if strings.Contains(ran.stream, "checked by the placed package") {
 		test.Errorf("a run that linted nothing calls a placed file checked:\n%s", ran.stream)
+	}
+	if !strings.Contains(ran.stream, `"placedPackages":["tool/placed_oracle"]`) {
+		test.Errorf("the summary names no placed package, so the run would be recorded:\n%s", ran.stream)
 	}
 }
 
@@ -202,5 +213,32 @@ func TestARuleThatCrashesOnAPlacedPackageLeavesTheRunIncomplete(test *testing.T)
 	if !strings.Contains(ran.stream, `"crashes":[{"file":"`+filepath.Join(root, "oracles", "rules")) ||
 		!strings.Contains(ran.stream, `"complete":false`) {
 		test.Errorf("the placed package's crash is not on the lint record, or the run reads complete:\n%s", ran.stream)
+	}
+}
+
+// A file of ours the placed build never compiled fails the build by name, though the description judged it built: the
+// run is incomplete, no rule runs, and nothing reads as checked by a build that never saw it (#hkd0np1). The seam
+// drops alpha from what go list compiled, as a disagreement between the two judgments would.
+func TestAPlacedFileTheBuildNeverCompiledFailsItByName(test *testing.T) {
+	test.Parallel()
+	root := copyFixture(test, placedFixture)
+	alpha := filepath.Join(root, "oracles", "rules", "alpha", "oracle.go")
+	arguments := []string{"--contract", fmt.Sprint(contract.Version), "--root", root, "--no-fix"}
+	request, parseError := parseInvocation(arguments)
+	if parseError != nil {
+		test.Fatal(parseError)
+	}
+	_, ran, _, _ := runOverRequest(test, request, rules.All(), func(pipeline *pipeline) {
+		pipeline.placedLoaded = func(loaded *load.Loaded) {
+			for _, each := range loaded.Packages {
+				each.GoFiles = slices.DeleteFunc(slices.Clone(each.GoFiles), func(file string) bool {
+					return strings.HasPrefix(filepath.Base(file), "placed0_")
+				})
+			}
+		}
+	})
+	if !strings.Contains(ran, alpha+" is placed in it, and its build never compiled it") ||
+		!strings.Contains(ran, `"complete":false`) || strings.Contains(ran, "alphaUrl") {
+		test.Errorf("a file the placed build never compiled did not fail it by name:\n%s", ran)
 	}
 }

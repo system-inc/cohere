@@ -269,3 +269,11 @@ func (request invocation) keysByIdentity() bool {
 	return request.requests(contract.PhaseTypes) || request.requests(contract.PhaseLint) ||
 		request.requests(contract.PhaseFix)
 }
+
+// takeSettings is what the description reads of ruleSettings, set once they are read: the targets build selection
+// checks, and the placed packages with the settings file's directory their paths are read from (#hkd0np1).
+func (request *invocation) takeSettings(ruleSettings settings.Settings) {
+	request.targets = ruleSettings.Targets
+	request.placedPackages = ruleSettings.PlacedPackages
+	request.placedFrom = filepath.Dir(settings.Path(request.root, request.lintConfiguration))
+}

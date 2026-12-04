@@ -135,6 +135,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 		manifest:           manifest,
 		inScopeSet:         map[string]bool{},
 		constrainedInScope: map[string]bool{},
+		placedInScope:      map[string]bool{},
 		contents:           map[string][]byte{},
 		children:           children,
 		started:            early,
@@ -228,7 +229,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 			described.record.Excluded = append(described.record.Excluded,
 				contract.ExcludedFile{File: file, Reason: reason})
 			if why == "" && insideScope(file, scope) {
-				described.constrainedInScope[file] = true
+				described.placedInScope[file] = true
 				described.contents[file] = contents[file]
 			}
 			continue
@@ -455,7 +456,14 @@ func placedNotChecked(
 	buildContext, goFlags := goEnvironment.Target()
 	target := project.HostBuild(buildContext, goFlags)
 	target.Tags = placedBy.Entry.Tags
-	compiled, compileError := target.Compiles(file, contents)
+	// Judged under the name go list reads it at, whose name carries no constraint, so the two agree.
+	virtual := file
+	for _, each := range placedBy.Files {
+		if each.Real == file {
+			virtual = each.Virtual
+		}
+	}
+	compiled, compileError := target.Compiles(virtual, contents)
 	if compileError != nil {
 		return "", compileError
 	}

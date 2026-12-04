@@ -65,10 +65,6 @@ type pipeline struct {
 	// compiler record, a file the formatter could not format, a rule that crashed.
 	incomplete bool
 
-	// placedChecked are the placed packages whose rules ran over their files (lintPlaced, #hkd0np1), sorted, which the
-	// summary names so the front door never records the run for replay.
-	placedChecked []string
-
 	// censusMissed is each file the load reached that the census never counted (missedByCensus), read once after the
 	// load, for the types record and the run's completeness alike.
 	censusMissed []contract.CensusMissedFile
@@ -188,10 +184,13 @@ type pipeline struct {
 	buildsWidthAtGateForced int
 	buildsWidthUnguarded    bool
 	extraBuildStarts        func(extra project.Build)
-	extraBuildEnds          func(extra project.Build, notes io.Writer) error
-	lintSteps               func(extra project.Build, step lintStep, weight int)
-	shareGateSteps          func(extra project.Build, position int, step shareGateStep)
-	buildLoadTimes          func(extra project.Build, loadWall time.Duration, shareGateWait time.Duration)
+	// placedLoaded is a test's hold on each placed package's load before its files are held to what it compiled
+	// (lintOnePlaced), nil in every run but a test's.
+	placedLoaded   func(loaded *load.Loaded)
+	extraBuildEnds func(extra project.Build, notes io.Writer) error
+	lintSteps      func(extra project.Build, step lintStep, weight int)
+	shareGateSteps func(extra project.Build, position int, step shareGateStep)
+	buildLoadTimes func(extra project.Build, loadWall time.Duration, shareGateWait time.Duration)
 
 	// timedHostLiveBytes is the host's live heap as the extra builds start under `--timing`, measured by a forced
 	// collection, which each build's holdings are measured beyond (extraBuildRun), 0 in any other run.
