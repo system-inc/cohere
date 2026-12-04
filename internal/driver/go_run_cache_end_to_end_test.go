@@ -628,7 +628,7 @@ func TestAGoRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 			fixture.writeParent("Base.jsonc", `{"ignorePatterns":["sub/**"]}`)
 		}},
 		{"GOFLAGS changed", nil, func(fixture *goReplayFixture) {
-			fixture.setVariable("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -tags=replaytest"))
+			fixture.setVariable("GOFLAGS", "-tags=replaytest")
 		}},
 		// A target other than the host, so only_linux.go joins the load or leaves it.
 		{"GOOS changed", nil, func(fixture *goReplayFixture) {
@@ -1201,7 +1201,7 @@ func TestAGoRunTheRecordCannotNameIsNeverRecorded(test *testing.T) {
 			if writeError := os.WriteFile(overlay, []byte(`{"Replace":{}}`), 0o644); writeError != nil {
 				fixture.test.Fatal(writeError)
 			}
-			fixture.setVariable("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -overlay="+overlay))
+			fixture.setVariable("GOFLAGS", "-overlay="+overlay)
 		}, "the run cache does not record this run: GOFLAGS carries -overlay"},
 	} {
 		test.Run(shape.name, func(test *testing.T) {

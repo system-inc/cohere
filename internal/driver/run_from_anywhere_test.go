@@ -134,7 +134,9 @@ func buildCohere(test *testing.T) string {
 			return
 		}
 		sharedBinary.path = filepath.Join(sharedBinary.directory, "cohere")
-		build := exec.Command("go", "build", "-o", sharedBinary.path, binaryPackage)
+		// Unstamped, as this test binary is, since go test stamps none: a build stamped from a modified tree says so
+		// in its report, which a run in this process never would.
+		build := exec.Command("go", "build", "-buildvcs=false", "-o", sharedBinary.path, binaryPackage)
 		sharedBinary.output, sharedBinary.buildError = build.CombinedOutput()
 	})
 	if sharedBinary.buildError != nil {

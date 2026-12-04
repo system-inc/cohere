@@ -67,7 +67,8 @@ func stampedCohere(test *testing.T, version string) string {
 			return
 		}
 		stamped.path = filepath.Join(stamped.directory, "cohere")
-		build := exec.Command("go", "build", "-o", stamped.path,
+		// Unstamped by git, as buildCohere's is.
+		build := exec.Command("go", "build", "-buildvcs=false", "-o", stamped.path,
 			"-ldflags=-X github.com/system-inc/cohere/internal/release/packaging.version="+version, binaryPackage)
 		stamped.output, stamped.buildError = build.CombinedOutput()
 	})

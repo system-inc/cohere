@@ -14,6 +14,7 @@ import (
 	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 	"github.com/system-inc/cohere/internal/testing/go_root"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 	"github.com/system-inc/cohere/internal/testing/system_cache_testing"
 	"github.com/system-inc/cohere/internal/testing/test_log"
@@ -29,7 +30,8 @@ var usersCacheDirectory string
 var testInvocation *cohereInvocation
 
 // TestMain gives every binary this package's tests launch a user cache of its own, cohere-go a system cache of its
-// own, and every git a configuration of none but a repository's own (sealed_git).
+// own, every git a configuration of none but a repository's own (sealed_git), and every go none of the machine's Go
+// configuration (own_go_cache).
 //
 // Child processes inherit the test process's environment, so without this every test that runs the
 // binary would read and write the developer's real cache table and system cache. Each fixture is a fresh directory and
@@ -49,6 +51,14 @@ func TestMain(suite *testing.M) {
 	// A child a test started from this binary plays its role and runs no test (own_child_test.go).
 	if role, isOwnChild := os.LookupEnv(ownChildVariable); isOwnChild {
 		os.Exit(playOwnChild(ownChildRole(role), os.Args[1:]))
+	}
+	// Every go this process starts, the builds of the binaries the tests run and cohere-go's go commands among them,
+	// builds into a Go cache of the process's own with no cache program, and reads none of the machine's `GOFLAGS`
+	// and no go env file: a box's cache program would serve them through itself, and a person's flags would change
+	// what they answer (#v0ncj77). Sealed before the module cache is pinned, so the pin reads no go env file either.
+	removeGoCache, goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		panic(goCacheError)
 	}
 	pinGoEnvironment()
 	// Ignored: a machine with no user cache directory has none a test could reach, which the guard's test reads as
@@ -89,6 +99,7 @@ func TestMain(suite *testing.M) {
 	code := test_log.Trim(suite.Run(), os.Stderr)
 	stopWatching()
 	removeSystemCache()
+	removeGoCache()
 	// Ignored: a temporary directory of this test binary's own, which costs only its space if it outlives the
 	// run, and the run's verdict is already decided. So for each removal below.
 	_ = os.RemoveAll(home)
@@ -806,18 +817,17 @@ func (fixture *runCacheFixture) establishHit(arguments ...string) {
 // isRunCacheReplay reports a run the cache answered: a replay says so on its first line.
 func isRunCacheReplay(output string) bool { return strings.HasPrefix(output, "cached: ") }
 
-// pinGoEnvironment sets the go command's caches and settings in the environment as the caller has them, before
-// TestMain moves `HOME`. The go command finds its build cache, its module cache and its settings file under
-// `HOME`, so every test that built this command under the fake home compiled the whole module cold and lost
-// the house's -trimpath: about a minute per package run, the most of this package's wall (#nxgt2ca). A
-// variable the caller already set is left as it is. They are read in this process, as go env answers them
-// (go_root.Settings), so the test binary starts no go to learn them.
+// pinGoEnvironment sets the go command's module cache and path in the environment as the caller has them, before
+// TestMain moves `HOME`. The go command finds both under `HOME`, so under the fake home a build of this command
+// would find none of the modules it needs, and a sealed test fetches none. The build cache, `GOFLAGS` and the go env
+// file are the seal's (own_go_cache), set before this runs. A variable the caller already set is left as it is. They
+// are read in this process, as go env answers them (go_root.Settings), so the test binary starts no go to learn them.
 func pinGoEnvironment() {
 	settings, settingsError := go_root.Settings()
 	if settingsError != nil {
 		panic(fmt.Sprintf("reading the go environment: %v", settingsError))
 	}
-	for _, name := range []string{"GOCACHE", "GOMODCACHE", "GOPATH", "GOFLAGS"} {
+	for _, name := range []string{"GOMODCACHE", "GOPATH"} {
 		if _, set := os.LookupEnv(name); !set && settings[name] != "" {
 			// Ignored: Setenv fails only for a name holding "=" or a NUL, and none of these does.
 			_ = os.Setenv(name, settings[name])

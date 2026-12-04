@@ -18,10 +18,10 @@ var SettingNames = []string{"GOCACHE", "GOENV", "GOFLAGS", "GOMODCACHE", "GOPATH
 // neither absolute nor `off` is off, as cmd/go refuses it, and a `GOPATH` whose first entry is empty gives no module
 // cache.
 //
-// Unlike CCompiler and CgoEnabled, it reads the go env file, the machine's go configuration, because these settings
-// are there to be pinned as the go commands a test starts read them: TestMain pins them before it moves `HOME`, under
-// which go finds the file and both caches, so every go command a test starts keeps the caches and flags its person's
-// go has, and is not a cold build with no -trimpath.
+// Unlike CCompiler and CgoEnabled, it reads the go env file when `GOENV` names one, because these settings are there to
+// be pinned as the go commands a test starts read them: a TestMain that moves `HOME`, under which go finds the module
+// cache and its path, pins them first. Under own_go_cache's seal, which every TestMain calls before, `GOENV` is off and
+// `GOCACHE` and `GOFLAGS` are the seal's, so what is pinned is the module cache and its path.
 func Settings() (map[string]string, error) {
 	root, findError := Find()
 	if findError != nil {
