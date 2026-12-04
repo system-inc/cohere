@@ -1,0 +1,172 @@
+//go:build unix
+
+package main
+
+import (
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_submodule"
+)
+
+// performanceOtherCommit is a commit the reference's tag may peel to that isn't performanceReference.
+const performanceOtherCommit = "4444444444444444444444444444444444444444"
+
+// `steward measure` resolves performanceReferenceTag in the repository it read its commit from, before Shackler is
+// asked, and never trusts it: a tag that peels to another commit than performanceReference refuses, naming both, and a
+// repository without the tag refuses, naming it, whether it exists, and how the tag is brought. Neither runs a gap.
+func TestTheMeasureVerbResolvesTheReferenceTag(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name string
+		tag  gitAnswer
+		said string
+	}{
+		{name: "a tag that peels to another commit", tag: gitAnswer{output: performanceOtherCommit},
+			said: "the tag performance/2026-12-03 in this worktree's repository at WORKTREE peels to " +
+				performanceOtherCommit + ", where it peels to " + performanceReference + ", so nothing is timed " +
+				"against another tree"},
+		{name: "no tag", tag: gitAnswer{exit: 1},
+			said: "no store holds the tag performance/2026-12-03, which every measurement also times: this " +
+				"worktree's repository at WORKTREE, which exists and doesn't hold it; `git fetch origin tag " +
+				"performance/2026-12-03` brings it"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newPerformanceFixtureTagged(test, false, row.tag)
+			writeFixtureFile(test, filepath.Join(fixture.replies, performanceBox+".run"),
+				shacklerSays([]int64{9900, 9700, 9800}))
+			_, output, calls, measureError := fixture.measuring()
+			if measureError == nil {
+				test.Fatalf("a measurement with %s ended cleanly:\n%s", row.name, output)
+			}
+			if want := "steward: " + strings.ReplaceAll(row.said, "WORKTREE", fixture.worktree) + "\n"; !strings.
+				Contains(output, want) {
+				test.Errorf("the measurement doesn't refuse saying %q:\n%s", want, output)
+			}
+			if calls != "" {
+				test.Errorf("a measurement that refused its reference asked ahra:\n%s", calls)
+			}
+		})
+	}
+}
+
+// The integrate job resolves performanceReferenceTag before its measurement's script runs, in the history Loom's runner
+// laid alone (#kc2fw7y), and never trusts it. A tag that peels to another commit refuses, naming both; one the history
+// doesn't hold refuses as the road's gap, naming the history and whether it exists, and never as a red of the merge,
+// even when the house's mirror holds it. With performanceReferenceVariable unset, as in production, a missing tag
+// refuses in the same words. Each refusal runs no script.
+func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name string
+		// lay moves the tag, returning what the job says when it refuses, empty when it measures.
+		lay func(fixture *integrateJobFixture) string
+	}{
+		{name: "a tag that peels to another commit", lay: func(fixture *integrateJobFixture) string {
+			candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
+			fixture.tagReference(fixture.historyRepository(), candidate)
+			return "the tag performance/2026-12-03 in the job's history at " + fixture.historyRepository() +
+				" peels to " + candidate + ", where it peels to " + fixture.reference + ", so nothing is timed " +
+				"against another tree"
+		}},
+		{name: "no store holds the tag", lay: func(fixture *integrateJobFixture) string {
+			fixture.git(fixture.historyRepository(), "update-ref", "-d", "refs/tags/"+performanceReferenceTag)
+			return "no store holds the tag performance/2026-12-03, which every measurement also times: the job's " +
+				"history at " + fixture.historyRepository() + ", which exists and doesn't hold it; Loom's runner " +
+				"owes laying it there (#kc2fw7y), which is the road's to fix and never a red of this merge"
+		}},
+		{name: "no store holds the tag and no commit stands in", lay: func(fixture *integrateJobFixture) string {
+			fixture.git(fixture.historyRepository(), "update-ref", "-d", "refs/tags/"+performanceReferenceTag)
+			fixture.environment = slices.DeleteFunc(slices.Clone(fixture.environment), func(variable string) bool {
+				return strings.HasPrefix(variable, performanceReferenceVariable+"=")
+			})
+			return "no store holds the tag performance/2026-12-03, which every measurement also times: the job's " +
+				"history at " + fixture.historyRepository() + ", which exists and doesn't hold it; Loom's runner " +
+				"owes laying it there (#kc2fw7y), which is the road's to fix and never a red of this merge"
+		}},
+		{name: "the house's mirror alone holds the tag", lay: func(fixture *integrateJobFixture) string {
+			fixture.git(fixture.historyRepository(), "update-ref", "-d", "refs/tags/"+performanceReferenceTag)
+			house := filepath.Join(fixture.house, "cohere.git")
+			fixture.git(fixture.repository, "init", "-q", "--bare", house)
+			fixture.tagReference(house, fixture.reference)
+			return "no store holds the tag performance/2026-12-03, which every measurement also times: the job's " +
+				"history at " + fixture.historyRepository() + ", which exists and doesn't hold it; Loom's runner " +
+				"owes laying it there (#kc2fw7y), which is the road's to fix and never a red of this merge"
+		}},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newIntegrateJobFixture(test)
+			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+			merge := fixture.merged()
+			refusal := row.lay(fixture)
+			ran := fixture.integrateJob(merge)
+			if refusal == "" {
+				if ran.exit != 0 || ran.integrated == "" {
+					test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine,
+						ran.errors)
+				}
+				if measured := fixture.arguments("measure"); len(measured) != 8 || measured[1] != fixture.reference {
+					test.Errorf("the measurement was handed %q, want the reference at %s", measured, fixture.reference)
+				}
+				return
+			}
+			if ran.exit != 1 || ran.integrated != "" {
+				test.Fatalf("the integrate job exited %d, its last line %q, want 1 and no landing:\n%s", ran.exit,
+					ran.lastLine, ran.errors)
+			}
+			for _, want := range []string{"steward: " + refusal + "\n", "verify step measure refused in "} {
+				if !strings.Contains(ran.errors, want) {
+					test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
+				}
+			}
+			if measured := fixture.arguments("measure"); measured != nil {
+				test.Errorf("a reference the job refused was measured, handed %q", measured)
+			}
+		})
+	}
+}
+
+// The reference's TypeScript is laid where the commit its tag peels to holds it, read from that commit's own
+// `.gitmodules`, never where this tree holds its own: a reference whose `.gitmodules` names the compiler at lib/ts,
+// where its tree holds the gitlink, is handed to the script at lib/ts.
+func TestAReferenceIsLaidWhereItsOwnGitmodulesHoldsTypeScript(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	merge := fixture.merged()
+	pin := strings.Repeat("5", 40)
+	gitmodules := fixture.gitWithInput(fixture.repository, "[submodule \"TypeScript\"]\n\tpath = lib/ts\n\t"+
+		"url = https://github.com/system-inc/TypeScript.git\n", "hash-object", "-w", "--stdin")
+	lib := fixture.gitWithInput(fixture.repository, "160000 commit "+pin+"\tts\n", "mktree")
+	tree := fixture.gitWithInput(fixture.repository, "100644 blob "+gitmodules+"\t.gitmodules\n040000 tree "+lib+
+		"\tlib\n", "mktree")
+	reference := fixture.git(fixture.repository, "commit-tree", tree, "-m", "a reference holding TypeScript at lib/ts")
+	fixture.tagReference(fixture.historyRepository(), reference)
+	ran := fixture.integrateJob(merge, performanceReferenceVariable+"="+reference)
+	if ran.exit != 0 || ran.integrated == "" {
+		test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
+	}
+	if measured := fixture.arguments("measure"); len(measured) != 8 || measured[1] != reference ||
+		measured[6] != typescript_submodule.Path || measured[7] != "lib/ts" {
+		test.Errorf("the measurement was handed %q, want the reference %s with its TypeScript at lib/ts", measured,
+			reference)
+	}
+}
+
+// gitWithInput runs git in directory, as the fixture's git does, handed input on its standard input, and returns what
+// it printed.
+func (fixture *repositoryFixture) gitWithInput(directory string, input string, arguments ...string) string {
+	fixture.test.Helper()
+	command := exec.Command("git", arguments...)
+	command.Dir, command.Env, command.Stdin = directory, fixture.environment, strings.NewReader(input)
+	output, outputError := command.CombinedOutput()
+	if outputError != nil {
+		fixture.test.Fatalf("git %v in %s: %v\n%s", arguments, directory, outputError, output)
+	}
+	return strings.TrimSpace(string(output))
+}

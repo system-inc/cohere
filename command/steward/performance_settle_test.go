@@ -223,7 +223,7 @@ func TestASettleThatGaveUpMarksTheRecordUnsettled(test *testing.T) {
 		if problem != "" {
 			test.Fatalf("%s: %s", row.name, problem)
 		}
-		record := performanceFileOf(measurement, performancePreviousCommit, "", time.Unix(0, 0))
+		record := performanceFileOf(measurement, performancePreviousCommit, "", performanceReference, time.Unix(0, 0))
 		if got, want := settleNamed(record.Machine.Unsettled), settleNamed(row.unsettled); got != want {
 			test.Errorf("%s: the record's settle reads %s, want %s", row.name, got, want)
 		}
