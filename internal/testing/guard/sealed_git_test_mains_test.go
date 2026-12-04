@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -124,27 +123,21 @@ func TestSomething(test *testing.T) { _ = sealed_git.Seal() }`},
 }
 
 // testPackagesLinking is every package of the module at root whose test binary links target, as go list's plain
-// listing of it, with its directory and test files, from one go list run whose inputs are recorded so Go's test cache
-// keys the result on every file the listing reads.
+// listing of it, with its directory and test files, from the listing build_inputs records the module's tests from, so
+// Go's test cache keys the result on every file the listing reads. That listing names every dependency too (-deps),
+// which leaves each test main's Deps, the plain packages and their test files as a listing of the patterns alone has
+// them.
 func testPackagesLinking(test *testing.T, root string, target string) []go_listing.Package {
 	test.Helper()
-	build_inputs.Record(test, root, "-test", "./...")
-	arguments, argumentsError := go_listing.Arguments(go_listing.Request{
-		Tests: true,
+	listed := build_inputs.Listing(
+		test,
+		root,
+		[]string{"ImportPath", "Name", "ForTest", "Dir", "TestGoFiles", "XTestGoFiles", "Deps"},
 		// A worktree's VCS state can't be read in every checkout, and listing what links needs none of it.
-		WithoutVersionControl: true,
-		Fields:                []string{"ImportPath", "Name", "ForTest", "Dir", "TestGoFiles", "XTestGoFiles", "Deps"},
-		Patterns:              []string{"./..."},
-	})
-	if argumentsError != nil {
-		test.Fatal(argumentsError)
-	}
-	command := exec.Command("go", arguments...)
-	command.Dir = root
-	listed, listError := go_listing.Run(command)
-	if listError != nil {
-		test.Fatal(listError)
-	}
+		"-buildvcs=false",
+		"-test",
+		"./...",
+	)
 	// A test main's Deps are everything its binary links, the package's own tests and their imports included, and
 	// target among them may be its test variant, "target [p.test]", when the tests are target's own or import it.
 	isTarget := func(dependency string) bool {
