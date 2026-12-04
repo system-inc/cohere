@@ -9,6 +9,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/go_language/settings"
 	"github.com/system-inc/cohere/internal/go_language/timeline"
 )
 
@@ -35,6 +36,11 @@ type invocation struct {
 	// targets are the settings' `targets`, each `GOOS/GOARCH`, which build selection checks beside the platforms the
 	// files name (#ntamp9e), set once the settings are read.
 	targets []string
+
+	// placedPackages are the settings' placedPackages (#hkd0np1), and placedFrom the settings file's directory their
+	// paths are read from, set once the settings are read.
+	placedPackages []settings.PlacedPackage
+	placedFrom     string
 
 	// stdinPath is the file `--stdin-filepath` names, absolute and clean, or empty for a run over the tree. buffer is
 	// its bytes as the editor holds them, read from standard input, never from the command line, which stand in for the
@@ -262,4 +268,12 @@ func (request invocation) keysByIdentity() bool {
 	}
 	return request.requests(contract.PhaseTypes) || request.requests(contract.PhaseLint) ||
 		request.requests(contract.PhaseFix)
+}
+
+// takeSettings is what the description reads of ruleSettings, set once they are read: the targets build selection
+// checks, and the placed packages with the settings file's directory their paths are read from (#hkd0np1).
+func (request *invocation) takeSettings(ruleSettings settings.Settings) {
+	request.targets = ruleSettings.Targets
+	request.placedPackages = ruleSettings.PlacedPackages
+	request.placedFrom = filepath.Dir(settings.Path(request.root, request.lintConfiguration))
 }

@@ -111,6 +111,16 @@ func describeProject(request invocation) (described *describedProject, describeE
 	if censusError != nil {
 		return nil, fmt.Errorf("taking the census of %s: %w", root, censusError)
 	}
+	placed, placedError := project.ResolvePlaced(request.placedFrom, request.placedPackages)
+	if placedError != nil {
+		return nil, fmt.Errorf("describing %s: %w", root, placedError)
+	}
+	placedFiles := map[string]project.Placed{}
+	for _, each := range placed {
+		for _, file := range each.Files {
+			placedFiles[file.Real] = each
+		}
+	}
 	modules, modulesError := describeModules(workspace)
 	if modulesError != nil {
 		return nil, modulesError
@@ -133,11 +143,14 @@ func describeProject(request invocation) (described *describedProject, describeE
 		manifest:           manifest,
 		inScopeSet:         map[string]bool{},
 		constrainedInScope: map[string]bool{},
+		placedInScope:      map[string]bool{},
 		contents:           map[string][]byte{},
 		children:           children,
 		started:            early,
 		systemCache:        system,
 		shardStamps:        shardStamps,
+		placed:             placed,
+		placedFiles:        placedFiles,
 	}
 	described.record = contract.ProjectRecord{
 		Root:             root,
@@ -162,7 +175,9 @@ func describeProject(request invocation) (described *describedProject, describeE
 		defer reads.abandon()
 		// Started here, beside the reads, rather than beside the census: nothing between them refuses the run, and it
 		// waits on go env and the ports first all the same.
-		early.startReadingBuilds(workspace, census, request.targets, !timed, children, reads.read)
+		// A placed file is its placed package's build's alone, so no build of the workspace is chosen for it.
+		early.startReadingBuilds(workspace, withoutPlaced(census, placedFiles), request.targets, !timed, children,
+			reads.read)
 	}
 	var readable []string
 	var unread []unreadFile
@@ -202,6 +217,31 @@ func describeProject(request invocation) (described *describedProject, describeE
 		// A generated file stays ours: format.Run skips it, and the driver keeps vet's findings there and withholds
 		// a house rule's, so excluding it here would hide the bugs a generator ships.
 		reason, excluded := constraintReasons[file]
+		if placedBy, isPlaced := placedFiles[file]; isPlaced {
+			// A file the host's build compiles would be judged twice, once in each module, so it is never placed.
+			if !excluded {
+				return nil, fmt.Errorf("describing %s: %s is placed in %s, and the host's build compiles it where it "+
+					"stands, so it would be judged twice: give it a build constraint no build of the workspace sets",
+					root, file, placedBy.Label())
+			}
+			// Checked by its placed package's build, whatever the workspace's constraints make of it, and kept for its
+			// //cohere:ignore comments, which the placed build's findings are suppressed by (lintPlaced).
+			why, whyError := placedNotChecked(placedBy, request, goEnvironment, file, contents[file])
+			if whyError != nil {
+				return nil, fmt.Errorf("describing %s: %w", root, whyError)
+			}
+			reason := project.CheckedByPlaced(placedBy)
+			if why != "" {
+				reason = project.NotCheckedPlaced(placedBy, why)
+			}
+			described.record.Excluded = append(described.record.Excluded,
+				contract.ExcludedFile{File: file, Reason: reason})
+			if why == "" && insideScope(file, scope) {
+				described.placedInScope[file] = true
+				described.contents[file] = contents[file]
+			}
+			continue
+		}
 		if excluded {
 			// In a run of every build a file an extra build compiles is checked by it, and said so; one no build
 			// compiles keeps the constraint's reason, a gap, as every such file does under `--host-build-only`.
@@ -382,4 +422,61 @@ func unreadableSentence(readError error) string {
 		return pathError.Err.Error()
 	}
 	return readError.Error()
+}
+
+// withoutPlaced is census with every placed file left out of its files and its own, for build selection, which never
+// chooses a build of the workspace for a file its placed package's build checks (#hkd0np1).
+func withoutPlaced(census project.Census, placedFiles map[string]project.Placed) project.Census {
+	if len(placedFiles) == 0 {
+		return census
+	}
+	kept := census
+	kept.Files = slices.DeleteFunc(slices.Clone(census.Files), func(file string) bool {
+		_, isPlaced := placedFiles[file]
+		return isPlaced
+	})
+	kept.Ours = slices.DeleteFunc(slices.Clone(census.Ours), func(file string) bool {
+		_, isPlaced := placedFiles[file]
+		return isPlaced
+	})
+	return kept
+}
+
+// placedNotChecked is why the run won't check file, a file placedBy places, holding contents, empty when it will
+// (#hkd0np1): its module is missing, the run asks for no lint, the one phase that loads a placed package, so no
+// run that lints nothing calls it checked, or its own constraints leave it out of the placed build, read as go reads
+// them under the host's target and the package's tags.
+func placedNotChecked(
+	placedBy project.Placed,
+	request invocation,
+	goEnvironment *load.GoEnvironment,
+	file string,
+	contents []byte,
+) (string, error) {
+	switch {
+	case placedBy.Missing != "":
+		return placedBy.Missing, nil
+	case !request.requests(contract.PhaseLint):
+		return "is checked only by the lint phase, which this run does not run", nil
+	case goEnvironment == nil:
+		return "is not judged, since go env gave no target to judge its constraints under", nil
+	}
+	buildContext, goFlags := goEnvironment.Target()
+	target := project.HostBuild(buildContext, goFlags)
+	target.Tags = placedBy.Entry.Tags
+	// Judged under the name go list reads it at, whose name carries no constraint, so the two agree.
+	virtual := file
+	for _, each := range placedBy.Files {
+		if each.Real == file {
+			virtual = each.Virtual
+		}
+	}
+	compiled, compileError := target.Compiles(virtual, contents)
+	if compileError != nil {
+		return "", compileError
+	}
+	if !compiled {
+		return fmt.Sprintf("leaves it out by its build constraints under %s", target), nil
+	}
+	return "", nil
 }

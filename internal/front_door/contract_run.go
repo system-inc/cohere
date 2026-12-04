@@ -276,6 +276,9 @@ type contractSummaryRecord struct {
 	// GoVersionsDiffer is cohere-go's, additive within contract 3 (#10jd42n): the go command's version and the one
 	// cohere-go was built with, when a load listed its packages through go list because the two differ.
 	GoVersionsDiffer *goVersionsDiffer `json:"goVersionsDiffer"`
+	// PlacedPackages is cohere-go's, additive within contract 3 (#hkd0np1): each placed package the run checked in its
+	// module, whose reads there no inputs record names, so the run is never recorded for replay.
+	PlacedPackages []string `json:"placedPackages"`
 }
 
 // contractOutcomes maps the contract's camelCase outcomes onto the ones pipeline_report.go prints.

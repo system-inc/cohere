@@ -21,6 +21,12 @@ type SummaryRecord struct {
 	// differ, and left out otherwise. Neither a gap nor a failure: go list's listing is the exact one, so every
 	// finding stands, and only the time moves. The front door says it in the footer.
 	GoVersionsDiffer *GoVersionsDiffer `json:"goVersionsDiffer,omitempty"`
+
+	// PlacedPackages is additive within contract 3 (#hkd0np1), cohere-go's alone: each placed package the run checked,
+	// as `<module>/<package>` from the settings file's directory, sorted, and left out when there is none. A run that
+	// checked one is never replayed, since its inputs record names nothing of what the package's load read in its
+	// module, so the front door declines to record it and says why.
+	PlacedPackages []string `json:"placedPackages,omitempty"`
 }
 
 // GoVersionsDiffer is the go command's `GOVERSION` beside the Go release cohere-go was built with.

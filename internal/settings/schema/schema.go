@@ -339,6 +339,47 @@ func goShape() *schemaNode {
 					"refused at load.",
 				Items: &schemaNode{Type: "string", Pattern: go_settings.TargetPattern},
 			},
+			"placedPackages": {
+				Type: "array",
+				Description: "Packages whose files compile only in another module, as a package placed there through " +
+					"an overlay: cohere-go loads them in that module under their tags and checks the files of ours " +
+					"among them at their own paths, with this file's settings. A file a pattern names that is not " +
+					"ours, under testdata or a dot directory, is placed for the package to compile and never judged.",
+				Items: &schemaNode{
+					Type:                 "object",
+					AdditionalProperties: noAdditionalProperties,
+					Required:             []string{"files", "module", "as", "reason"},
+					Properties: map[string]*schemaNode{
+						"files": {
+							Type:     "array",
+							MinItems: 1,
+							Description: "The package's files, each a slash path from this file's directory, where a " +
+								"segment may hold path.Match's wildcards.",
+							Items: &schemaNode{Type: "string", MinLength: 1},
+						},
+						"module": {
+							Type:        "string",
+							MinLength:   1,
+							Description: "The directory of the module the package compiles in, from this file's directory.",
+						},
+						"as": {
+							Type:        "string",
+							Pattern:     go_settings.PlacedSegmentPattern,
+							Description: "The package's directory below the module, which must not be on the disk.",
+						},
+						"tags": {
+							Type:        "array",
+							Description: "The build tags the package loads under.",
+							Items:       &schemaNode{Type: "string", Pattern: go_settings.PlacedSegmentPattern},
+						},
+						"reason": {
+							Type:        "string",
+							Pattern:     goReasonPattern,
+							Description: "Why the files compile only in the other module, in a sentence.",
+						},
+					},
+				},
+			},
 		},
 	}
 }

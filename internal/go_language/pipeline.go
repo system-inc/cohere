@@ -184,10 +184,13 @@ type pipeline struct {
 	buildsWidthAtGateForced int
 	buildsWidthUnguarded    bool
 	extraBuildStarts        func(extra project.Build)
-	extraBuildEnds          func(extra project.Build, notes io.Writer) error
-	lintSteps               func(extra project.Build, step lintStep, weight int)
-	shareGateSteps          func(extra project.Build, position int, step shareGateStep)
-	buildLoadTimes          func(extra project.Build, loadWall time.Duration, shareGateWait time.Duration)
+	// placedLoaded is a test's hold on each placed package's load before its files are held to what it compiled
+	// (lintOnePlaced), nil in every run but a test's.
+	placedLoaded   func(loaded *load.Loaded)
+	extraBuildEnds func(extra project.Build, notes io.Writer) error
+	lintSteps      func(extra project.Build, step lintStep, weight int)
+	shareGateSteps func(extra project.Build, position int, step shareGateStep)
+	buildLoadTimes func(extra project.Build, loadWall time.Duration, shareGateWait time.Duration)
 
 	// timedHostLiveBytes is the host's live heap as the extra builds start under `--timing`, measured by a forced
 	// collection, which each build's holdings are measured beyond (extraBuildRun), 0 in any other run.
@@ -641,6 +644,7 @@ func (pipeline *pipeline) finish(loaded *load.Loaded) int {
 		Findings: pipeline.findingsWritten, Complete: !pipeline.incomplete, ExitCode: exitCode,
 		UnguardedWorkspaceSums: pipeline.unguardedWorkspaceSums(),
 		GoVersionsDiffer:       pipeline.goVersionsDifferRecord(),
+		PlacedPackages:         pipeline.placedLabels(),
 	})
 	if pipeline.writeError != nil {
 		return broken(pipeline.standardError, pipeline.writeError)

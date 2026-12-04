@@ -475,6 +475,13 @@ var endToEndCases = []endToEndCase{
 	{name: "suppression", exitCode: 1},
 	{name: "configured", exitCode: 1},
 	{name: "lint-only", fixture: "clean", extra: []string{"--lint"}, exitCode: 0},
+	// Oracles placed in the tool module (#hkd0np1): their files compile only as a package of that module, under its
+	// tag and an overlay, and are judged at their own paths with the project's settings. The alpha oracle's planted
+	// initialism is reported at oracles/rules/alpha/oracle.go, the beta oracle's is withheld by its own directive,
+	// gamma's one type is judged against its own file name, the harness's planted initialism is never written, since
+	// it is placed under testdata and not ours, and the tool's own package, read only to type-check the oracles, is
+	// never ours.
+	{name: "placed-packages", exitCode: 1},
 	// The duplicates report (#jfvhbj7): one computation written three times, one copy kept by a suppression with its
 	// reason, and a suppression that keeps nothing, listed and never a finding. The record follows the unused phase's.
 	{name: "duplicates", extra: []string{"--lint", "--duplicates"}, exitCode: 0},
