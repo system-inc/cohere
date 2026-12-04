@@ -99,6 +99,8 @@ var treeCallees = map[string]string{
 	// Compared while the differential listed the whole workspace; it lists the batch's directories now (readSideBuild).
 	"(" + projectPackagePath + ".Workspace).Patterns": "no Go file: it spells each owned module's pattern from the " +
 		"workspace it is handed",
+	"(" + projectPackagePath + ".Workspace).ModuleDirectories": "no Go file: it lists each module's directory from " +
+		"the workspace it is handed",
 	"(*" + loadPackagePath + ".GoEnvironment).value": "no Go file: it reads an answer of go env",
 	"github.com/system-inc/cohere/internal/testing/verdict_store.Judge": "no Go file: it reads and writes only its " +
 		"store, outside the tree, and the test binary itself, and judges through the judge it is handed, which the " +
@@ -305,7 +307,7 @@ func headerDifferentialContext(test *testing.T, root string) []string {
 	for _, each := range read.builds {
 		context = append(context, "build "+each.String())
 	}
-	membership, membershipError := package_walk.MembershipLines(read.workspace)
+	membership, membershipError := package_walk.MembershipLines(read.workspace.Root, read.workspace.ModuleDirectories())
 	if membershipError != nil {
 		test.Fatalf("the header differential's context: %v", membershipError)
 	}

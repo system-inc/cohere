@@ -15,8 +15,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/system-inc/cohere/internal/go_language/project"
 )
 
 // Skips reports whether go's walk for a pattern's packages leaves out a directory named name, and everything below
@@ -80,25 +78,22 @@ func ModulesBelow(root string) ([]string, error) {
 	return modules, nil
 }
 
-// MembershipLines are a line for each file that decides which of workspace's Go files a reader reads, and under which
-// module versions: go.work and go.work.sum at its root, the go.mod and go.sum of every module it holds, its own, those
-// it uses in a submodule and those it replaces a module with, every other go.mod below its root that go's walk reaches
-// (ModulesBelow), since a module of its own is where that walk stops, and Cohere.jsonc at its root, whose targets the
+// MembershipLines are a line for each file that decides which of the Go files of the workspace at root a reader reads,
+// and under which module versions: go.work and go.work.sum at root, the go.mod and go.sum of each of moduleDirectories,
+// every module it holds (project.Workspace.ModuleDirectories), every other go.mod below root that go's walk reaches
+// (ModulesBelow), since a module of its own is where that walk stops, and Cohere.jsonc at root, whose targets the
 // builds read. Each is `membership `, the file's slash path below the root, and the sha256 of its bytes in lowercase
-// hex, or `absent`, so a verdict judged under one membership never replays under another: a go.work that comes to use
-// a module, or a nested go.mod deleted, judges the files it brings in afresh, never replaying a pass from when no
-// reader read them (#8036dsv). Named below the root, so a tree laid at another path keys alike. A file that is there
-// and cannot be read is an error.
-func MembershipLines(workspace project.Workspace) ([]string, error) {
+// hex, or `absent`, so a verdict judged under one membership never replays under another: a go.work that comes to use a
+// module, or a nested go.mod deleted, judges the files it brings in afresh, never replaying a pass from when no reader
+// read them (#8036dsv). Named below the root, so a tree laid at another path keys alike. A file that is there and
+// cannot be read is an error. It takes the directories rather than a project.Workspace so it links nothing that runs
+// git, since load links it and every test binary that links load would then need git sealed.
+func MembershipLines(root string, moduleDirectories []string) ([]string, error) {
 	files := []string{"go.work", "go.work.sum", "Cohere.jsonc"}
-	moduleDirectories := []string{}
-	for _, module := range workspace.Modules {
-		moduleDirectories = append(moduleDirectories, module.Directory)
-	}
-	for _, directory := range slices.Concat(moduleDirectories, workspace.InSubmodule, workspace.Replaced) {
+	for _, directory := range moduleDirectories {
 		files = append(files, path.Join(directory, "go.mod"), path.Join(directory, "go.sum"))
 	}
-	modules, modulesError := ModulesBelow(workspace.Root)
+	modules, modulesError := ModulesBelow(root)
 	if modulesError != nil {
 		return nil, modulesError
 	}
@@ -110,7 +105,7 @@ func MembershipLines(workspace project.Workspace) ([]string, error) {
 	}
 	lines := make([]string, 0, len(files))
 	for _, file := range files {
-		digest, absent, digestError := fileDigest(filepath.Join(workspace.Root, filepath.FromSlash(file)))
+		digest, absent, digestError := fileDigest(filepath.Join(root, filepath.FromSlash(file)))
 		switch {
 		case digestError != nil:
 			return nil, fmt.Errorf("reading %s for its membership line: %w", file, digestError)

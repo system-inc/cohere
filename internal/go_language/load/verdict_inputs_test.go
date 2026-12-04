@@ -79,7 +79,7 @@ func verdictContext(
 	settings []string,
 ) []string {
 	test.Helper()
-	membership, membershipError := package_walk.MembershipLines(workspace)
+	membership, membershipError := package_walk.MembershipLines(workspace.Root, workspace.ModuleDirectories())
 	if membershipError != nil {
 		test.Fatalf("the verdict store's context: %v", membershipError)
 	}

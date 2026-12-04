@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/package_walk"
-	"github.com/system-inc/cohere/internal/go_language/project"
 )
 
 // walkedFiles are a module's files below its root, each by its slash path, laid so each directory go's walk leaves
@@ -111,8 +110,7 @@ func TestModulesBelowListsNestedModules(test *testing.T) {
 func TestMembershipLinesNameEachModuleFile(test *testing.T) {
 	test.Parallel()
 	root := layWalked(test)
-	lines, linesError := package_walk.MembershipLines(project.Workspace{Root: root,
-		Modules: []project.Module{{Directory: "."}}})
+	lines, linesError := package_walk.MembershipLines(root, []string{"."})
 	if linesError != nil {
 		test.Fatal(linesError)
 	}

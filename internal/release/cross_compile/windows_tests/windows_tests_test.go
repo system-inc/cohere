@@ -93,7 +93,7 @@ func windowsContext(test *testing.T, root string, windows release.Target) []stri
 	if workspaceError != nil {
 		test.Fatal(workspaceError)
 	}
-	membership, membershipError := package_walk.MembershipLines(workspace)
+	membership, membershipError := package_walk.MembershipLines(workspace.Root, workspace.ModuleDirectories())
 	if membershipError != nil {
 		test.Fatal(membershipError)
 	}
