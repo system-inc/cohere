@@ -1,0 +1,261 @@
+//go:build unix
+
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// standInVerdictCache is the command line of a stand-in verdict-cache program keeping its bodies in a fresh folder of
+// test's, and that folder.
+func standInVerdictCache(test *testing.T) (string, string) {
+	test.Helper()
+	binary, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
+	folder := resolvedTemporary(test)
+	return binary + " " + standInVerdictCacheArgument + " " + folder, folder
+}
+
+// keptBodies is each body folder, a stand-in verdict-cache program's, holds, by the hex of its action ID.
+func keptBodies(test *testing.T, folder string) map[string]string {
+	test.Helper()
+	entries, readError := os.ReadDir(folder)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	bodies := map[string]string{}
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".output") {
+			continue
+		}
+		body, bodyError := os.ReadFile(filepath.Join(folder, entry.Name()))
+		if bodyError != nil {
+			test.Fatal(bodyError)
+		}
+		bodies[entry.Name()] = string(body)
+	}
+	return bodies
+}
+
+// seedBody keeps body in folder, a stand-in verdict-cache program's, under action, as a put of it would.
+func seedBody(test *testing.T, folder string, action [sha256.Size]byte, body string) {
+	test.Helper()
+	named := filepath.Join(folder, hex.EncodeToString(action[:]))
+	output := sha256.Sum256([]byte(body))
+	writeFixtureFile(test, named, body)
+	writeFixtureFile(test, named+".output", hex.EncodeToString(output[:]))
+}
+
+// passAction is the action ID of a pass of the reader of directory, of kind, at key, spelled out here rather than
+// through wholeTreePassAction, so a change to either reads red.
+func passAction(directory string, kind string, key string) [sha256.Size]byte {
+	return sha256.Sum256([]byte("cohere-whole-tree-pass\x00" + directory + "\x00" + kind + "\x00" + key))
+}
+
+// travelJob is a job over fixture's tree with a replay store of its own, empty, its account said into account, and
+// its passes travelling through program, none when it is empty.
+func travelJob(test *testing.T, fixture *wholeTreeJobFixture, program string, account *bytes.Buffer) *integrateJobRun {
+	test.Helper()
+	job := fixture.job(test)
+	job.cache, job.verdictProgram, job.account = resolvedTemporary(test), program, bufio.NewWriter(account)
+	return job
+}
+
+// travelRaceToken is the corpus's race token, so its -race run is keyed beside its plain one.
+const travelRaceToken = "./internal/corpus" + raceRunSeparator + "^TestAWalk$"
+
+// wholeTreeOf runs job's whole tree step over fixture's readers, the corpus's -race run among them, and returns what
+// ran apart, its account flushed.
+func wholeTreeOf(test *testing.T, fixture *wholeTreeJobFixture, job *integrateJobRun) []dueWholeTreeReader {
+	test.Helper()
+	_, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), []string{travelRaceToken},
+		fixture.build)
+	if wholeTreeError != nil {
+		test.Fatal(wholeTreeError)
+	}
+	if flushError := job.account.Flush(); flushError != nil {
+		test.Fatal(flushError)
+	}
+	return due
+}
+
+// A kept pass is put to the verdict-cache program as one body a run (#treeshare): under the sha256 of
+// `cohere-whole-tree-pass`, the reader's directory, `plain` or `race`, and its key, zero-separated, a first line naming
+// the same, then the replay record exactly as the store kept it. A later job whose replay store is empty gets each
+// before deciding the reader is due, files it, and skips the reader's runs, saying so; one whose store already holds a
+// record at the key keeps its own. A job with no program gets nothing, and a program that doesn't start is said once.
+func TestAKeptPassPutsItsBodyAndAnEmptyReplayStoreReplaysIt(test *testing.T) {
+	test.Parallel()
+	fixture := newWholeTreeJobFixture(test)
+	program, bodies := standInVerdictCache(test)
+	var account bytes.Buffer
+	first := travelJob(test, fixture, program, &account)
+	// The job lays the reader's folders beside its keyed binary, in a folder the build of the readers would have made.
+	if makeError := os.MkdirAll(first.wholeTreeBinaries(), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	due := wholeTreeOf(test, fixture, first)
+	if len(due) != 2 || due[0].race || !due[1].race {
+		test.Fatalf("the first job ran %v apart, want the corpus's plain run and its -race run", due)
+	}
+	if !strings.Contains(account.String(), "whole tree internal/corpus: the runner's verdict-cache program keeps no "+
+		"pass of it at key "+due[0].key[:12]) {
+		test.Errorf("the first job's ask of an empty program said:\n%s", account.String())
+	}
+	notFailed := func(string) bool { return false }
+	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(), notFailed); proveError != nil {
+		test.Fatal(proveError)
+	}
+	if proveError := first.proveWholeTreeRaces(due, fixture.walked(), notFailed); proveError != nil {
+		test.Fatal(proveError)
+	}
+	first.keepWholeTreePasses()
+	want := map[string]string{}
+	for _, each := range due {
+		kind, said := "plain", "whole tree internal/corpus passed"
+		if each.race {
+			kind, said = "race", "whole tree internal/corpus -race passed"
+		}
+		action := passAction("internal/corpus", kind, each.key)
+		want[hex.EncodeToString(action[:])] = "cohere-whole-tree-pass 1 internal/corpus " + kind + " " + each.key +
+			"\n" + said + "\nrecorded by " + shortCommit(first.merge) + "\n" + strings.Join(each.inputs, "\n") + "\n"
+	}
+	if put := keptBodies(test, bodies); !maps.Equal(put, want) {
+		test.Fatalf("the program was put\n%q\nwant\n%q", put, want)
+	}
+
+	account.Reset()
+	if replayed := wholeTreeOf(test, fixture, travelJob(test, fixture, program, &account)); len(replayed) != 0 {
+		test.Errorf("a job with an empty replay store ran %v apart, want each run replayed from the program", replayed)
+	}
+	for _, line := range []string{
+		"whole tree internal/corpus: its pass at key " + due[0].key[:12] + " came from the runner's verdict-cache " +
+			"program",
+		"whole tree internal/corpus -race: its pass at key " + due[1].key[:12] + " came from the runner's " +
+			"verdict-cache program",
+		"skipped internal/corpus: unchanged since " + shortCommit(first.merge),
+		"skipped internal/corpus -race: unchanged since " + shortCommit(first.merge),
+	} {
+		if !strings.Contains(account.String(), line) {
+			test.Errorf("the job with an empty replay store doesn't say %q:\n%s", line, account.String())
+		}
+	}
+
+	holding := travelJob(test, fixture, program, &account)
+	own := integrateJobReplay{directory: holding.replayDirectory(), by: strings.Repeat("2", 40)}
+	if recordError := own.record(wholeTreeStep, due[0].key, "whole tree internal/corpus passed",
+		due[0].inputs); recordError != nil {
+		test.Fatal(recordError)
+	}
+	ownRecord, ownError := os.ReadFile(own.recordPath(wholeTreeStep, due[0].key))
+	if ownError != nil {
+		test.Fatal(ownError)
+	}
+	wholeTreeOf(test, fixture, holding)
+	if after, readError := os.ReadFile(own.recordPath(wholeTreeStep, due[0].key)); readError != nil ||
+		!bytes.Equal(after, ownRecord) {
+		test.Errorf("a replay store holding the pass's record reads %q (%v) after the get, want its own %q", after,
+			readError, ownRecord)
+	}
+
+	for name, unstarted := range map[string]string{"no program": "", "a program that isn't there": filepath.Join(
+		resolvedTemporary(test), "nowhere")} {
+		account.Reset()
+		if ran := wholeTreeOf(test, fixture, travelJob(test, fixture, unstarted, &account)); len(ran) != 2 {
+			test.Errorf("with %s the job ran %v apart, want both runs", name, ran)
+		}
+		if said := strings.Count(account.String(), "didn't start"); said != map[bool]int{true: 1}[unstarted != ""] {
+			test.Errorf("with %s the account said it didn't start %d times:\n%s", name, said, account.String())
+		}
+	}
+}
+
+// A body the verdict-cache program answers for a reader's pass is filed only when it is the pass asked for
+// (#treeshare): a first line naming another reader, kind or key, or a record of another reader's pass, of the -race
+// run, naming no recorder, holding no inputs, or of inputs that don't digest to the key, refuses the whole body, files
+// no record, and the reader runs.
+func TestAPassBodyNotTheOneAskedForIsRefused(test *testing.T) {
+	test.Parallel()
+	fixture := newWholeTreeJobFixture(test)
+	due := wholeTreeOf(test, fixture, travelJob(test, fixture, "", &bytes.Buffer{}))
+	key, inputs := due[0].key, strings.Join(due[0].inputs, "\n")+"\n"
+	other := strings.Repeat("e", 64)
+	header := func(directory string, kind string, key string) string {
+		return "cohere-whole-tree-pass 1 " + directory + " " + kind + " " + key + "\n"
+	}
+	asked := header("internal/corpus", "plain", key)
+	record := "whole tree internal/corpus passed\nrecorded by 1111111\n" + inputs
+	for _, row := range []struct {
+		name, body, why string
+	}{
+		{"another reader", header("internal/census", "plain", key) + record, "its first line is"},
+		{"another kind", header("internal/corpus", "race", key) + record, "its first line is"},
+		{"another key", header("internal/corpus", "plain", other) + record, "its first line is"},
+		{"another reader's record", asked + "whole tree internal/census passed\nrecorded by 1111111\n" + inputs,
+			"its record says"},
+		{"the -race run's record", asked + "whole tree internal/corpus -race passed\nrecorded by 1111111\n" + inputs,
+			"its record says"},
+		{"a record naming no recorder", asked + "whole tree internal/corpus passed\nby 1111111\n" + inputs,
+			"naming no recorder"},
+		{"a record holding no inputs", asked + "whole tree internal/corpus passed\nrecorded by 1111111\n",
+			"holds no inputs"},
+		{"a record of other inputs", asked + record + "binary " + other + "\n", "not its key"},
+	} {
+		program, bodies := standInVerdictCache(test)
+		seedBody(test, bodies, passAction("internal/corpus", "plain", key), row.body)
+		var account bytes.Buffer
+		job := travelJob(test, fixture, program, &account)
+		ran := wholeTreeOf(test, fixture, job)
+		if len(ran) != 2 {
+			test.Errorf("%s: the job ran %v apart, want the corpus's runs", row.name, ran)
+		}
+		if _, _, found := (integrateJobReplay{directory: job.replayDirectory()}).recorded(wholeTreeStep,
+			key); found {
+			test.Errorf("%s: the body was filed as the pass", row.name)
+		}
+		if !strings.Contains(account.String(), "is refused, since") || !strings.Contains(account.String(), row.why) {
+			test.Errorf("%s: the get said, want a refusal saying %q:\n%s", row.name, row.why, account.String())
+		}
+	}
+}
+
+// A reader whose run was refused for a read its key can't vouch for, or whose test failed, keeps no pass, and so puts
+// nothing to the verdict-cache program even once the job keeps its passes (#treeshare).
+func TestARefusedOrFailedRunPutsNoPass(test *testing.T) {
+	test.Parallel()
+	fixture := newWholeTreeJobFixture(test)
+	reading := fixture.walked()
+	reading[fixture.corpus] = append(reading[fixture.corpus], "open ../../documentation/guide.md")
+	for _, row := range []struct {
+		name   string
+		log    map[string][]string
+		failed bool
+	}{
+		{name: "a read its key can't vouch for", log: reading},
+		{name: "a failed test", log: fixture.walked(), failed: true},
+	} {
+		program, bodies := standInVerdictCache(test)
+		var account bytes.Buffer
+		job := travelJob(test, fixture, program, &account)
+		_, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
+		if wholeTreeError != nil || len(due) != 1 {
+			test.Fatalf("%s: the job ran %v apart (%v), want the corpus", row.name, due, wholeTreeError)
+		}
+		// Ignored: the refusal is the point, and no pass kept is what's held below.
+		_ = job.proveWholeTree(fixture.readers, due, row.log, func(string) bool { return row.failed })
+		job.keepWholeTreePasses()
+		if put := keptBodies(test, bodies); len(put) != 0 {
+			test.Errorf("%s put %q to the program", row.name, put)
+		}
+	}
+}

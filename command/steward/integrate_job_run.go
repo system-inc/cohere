@@ -322,6 +322,9 @@ type integrateJobRun struct {
 	// folder runnerStewardCacheVariable names, empty when the runner declares none.
 	cache   string
 	steward string
+	// verdictProgram is the command line of the runner's verdict-cache program the keyed whole tree readers' passes
+	// travel through (verdictCacheProgram, #treeshare), empty when `GOCACHEPROG` is no such program and none travel.
+	verdictProgram string
 	// git is the git every git the job starts runs (integrateJobGit), first on its own path and on its scripts'.
 	git string
 	// steps is each step that ended, `<step> <seconds>`, for the landing's body, in the order they ran, the checks
@@ -416,10 +419,11 @@ func integrateJob(arguments []string) int {
 	}
 	fmt.Fprintf(streams.Errors, "steward: verify runs the git at %s\n", git)
 	job := &integrateJobRun{options: options, started: time.Now(), merge: options.Merge, git: git,
-		errorStream: streams.Errors,
-		cache:       strings.TrimSpace(os.Getenv(integrateJobCacheVariable)),
-		steward:     strings.TrimSpace(os.Getenv(runnerStewardCacheVariable)),
-		history:     strings.TrimSpace(os.Getenv(integrateJobHistoryVariable))}
+		errorStream:    streams.Errors,
+		cache:          strings.TrimSpace(os.Getenv(integrateJobCacheVariable)),
+		steward:        strings.TrimSpace(os.Getenv(runnerStewardCacheVariable)),
+		verdictProgram: verdictCacheProgram(),
+		history:        strings.TrimSpace(os.Getenv(integrateJobHistoryVariable))}
 	for variable, value := range map[string]string{
 		integrateJobCacheVariable:  job.cache,
 		runnerStewardCacheVariable: job.steward,

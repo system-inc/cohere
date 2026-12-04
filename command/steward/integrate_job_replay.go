@@ -176,8 +176,13 @@ func (store integrateJobReplay) record(step string, key string, said string, inp
 	if store.directory == "" || !replayKeyPattern.MatchString(key) {
 		return fmt.Errorf("the replay store keeps no record of %s at key %q", step, key)
 	}
-	contents := said + "\nrecorded by " + shortCommit(store.by) + "\n" + strings.Join(inputs, "\n") + "\n"
-	return writeReplayRecord(store.recordPath(step, key), contents)
+	return writeReplayRecord(store.recordPath(step, key), store.recordContents(said, inputs))
+}
+
+// recordContents is a record as record writes it, a line each: what was said of the pass, who recorded it, then each
+// input its key read.
+func (store integrateJobReplay) recordContents(said string, inputs []string) string {
+	return said + "\nrecorded by " + shortCommit(store.by) + "\n" + strings.Join(inputs, "\n") + "\n"
 }
 
 // writeReplayRecord writes contents to record whole: to a file of its own beside it first, renamed over it, so a

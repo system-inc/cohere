@@ -20,8 +20,9 @@ const exitCodeVariable = "COHERE_DEV_TEST_EXIT_CODE"
 // TestMain seals git's configuration before any test runs: the test binary links cohere-go, whose `git ls-files` at a
 // go.work's root sets no environment of its own, so without this it reads the machine's global and system git
 // configuration (sealed_git). A child exitedWith starts exits at once, after the seal, with the code it is handed,
-// running no test. Then it hangs the process's pool from a home of its own (sealedPoolHome). Once every test has run,
-// it removes that home and the wrapper the tests share (sharedWrapper).
+// running no test, and a child started as a stand-in verdict-cache program serves as one and runs no test either
+// (serveStandInVerdictCache). Then it hangs the process's pool from a home of its own (sealedPoolHome). Once every
+// test has run, it removes that home and the wrapper the tests share (sharedWrapper).
 //
 // It seals the Swift toolchain too: swiftPathVariable names an empty directory of its own, so every budget this
 // process and the steward it builds hand a test, and every integrate job they run, asks swift, xcode-select and
@@ -36,6 +37,9 @@ func TestMain(suite *testing.M) {
 		// parent's check of the error it gets.
 		exit, _ := strconv.Atoi(code)
 		os.Exit(exit)
+	}
+	if len(os.Args) == 3 && os.Args[1] == standInVerdictCacheArgument {
+		os.Exit(serveStandInVerdictCache(os.Args[2]))
 	}
 	poolHome, poolHomeError := sealedPoolHome()
 	if poolHomeError != nil {
