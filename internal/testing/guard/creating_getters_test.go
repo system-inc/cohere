@@ -107,25 +107,23 @@ func calledFunction(object types.Object) (*types.Signature, bool) {
 	return nil, false
 }
 
-// The scan sees a creating getter where one is called: planted into no-shadow, it is named.
+// The scan sees a creating getter where one is called: planted into overlayFixtureTree, it is named. The
+// plant is the creating-getter overlay probe's, handed in directly rather than through `GOFLAGS`, so the two
+// share one load of a few files, and a red overlay probe beside a green one here says the overlay was missed.
 func TestTheCreatingGetterScanSeesAPlantedCall(test *testing.T) {
 	test.Parallel()
 
-	root, absolutePathError := filepath.Abs("../../..")
-	if absolutePathError != nil {
-		test.Fatal(absolutePathError)
-	}
-	path := filepath.Join(root, "internal/typescript_language/rules/typescript/no_shadow.go")
+	path := overlayFixturePath(test, "locals.go")
 	original, readError := os.ReadFile(path)
 	if readError != nil {
 		test.Fatal(readError)
 	}
 	planted := strings.Replace(string(original), "range node.Locals()", "range ast.GetLocals(node)", 1)
 	if planted == string(original) {
-		test.Fatal("no-shadow no longer ranges over node.Locals(), so the plant missed; update the probe")
+		test.Fatal("the fixture no longer ranges over node.Locals(), so the plant missed; update the probe")
 	}
-	calls := creatingGetterCalls(test, rulesTree, map[string][]byte{path: []byte(planted)})
-	if len(calls) != 1 || !strings.Contains(calls[0], "no_shadow.go") || !strings.HasSuffix(calls[0], "GetLocals") {
-		test.Fatalf("a GetLocals call planted in no-shadow was not seen: %v", calls)
+	calls := creatingGetterCalls(test, overlayFixtureTree, map[string][]byte{path: []byte(planted)})
+	if len(calls) != 1 || !strings.Contains(calls[0], "locals.go") || !strings.HasSuffix(calls[0], "GetLocals") {
+		test.Fatalf("a GetLocals call planted in the fixture was not seen: %v", calls)
 	}
 }
