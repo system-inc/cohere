@@ -20,16 +20,16 @@ import (
 
 // submitFixture is an integrate job's fixture as an author submits from it: worktree a is the author's, origin a bare
 // repository of the test's own holding main, gh a stand-in on the path that keeps its arguments and prints
-// submitAddress, and the fast tier a stand-in (submitFastTierVariable) that keeps where it ran.
+// submitAddress, and the tests check a stand-in (submitTestsVariable) that keeps where it ran.
 type submitFixture struct {
 	*integrateJobFixture
 	origin string
-	// ghArguments is what gh was handed, each argument ended by a zero byte, missing when gh never ran; fastTierRuns
-	// each directory the fast tier ran in, one a line, missing when it never ran.
-	ghArguments  string
-	fastTierRuns string
-	fastTier     string
-	path         string
+	// ghArguments is what gh was handed, each argument ended by a zero byte, missing when gh never ran; testsRuns each
+	// directory the tests check ran in, one a line, missing when it never ran.
+	ghArguments string
+	testsRuns   string
+	tests       string
+	path        string
 }
 
 // submitAddress is the pull request's address the stand-in gh prints.
@@ -48,7 +48,7 @@ func newSubmitFixture(test *testing.T) *submitFixture {
 		origin: filepath.Join(test.TempDir(), "origin.git")}
 	stand := test.TempDir()
 	fixture.ghArguments = filepath.Join(stand, "gh-arguments")
-	fixture.fastTierRuns = filepath.Join(stand, "fast-tier-runs")
+	fixture.testsRuns = filepath.Join(stand, "tests-runs")
 	ghDirectory := filepath.Join(stand, "bin")
 	if makeError := os.MkdirAll(ghDirectory, 0o755); makeError != nil {
 		test.Fatal(makeError)
@@ -58,9 +58,9 @@ func newSubmitFixture(test *testing.T) *submitFixture {
 		0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
-	fixture.fastTier = filepath.Join(stand, "fast-tier")
-	if writeError := executable_testing.WriteFile(fixture.fastTier, []byte("#!/bin/sh\npwd -P >> "+
-		shellQuoted(fixture.fastTierRuns)+"\n"), 0o755); writeError != nil {
+	fixture.tests = filepath.Join(stand, "tests")
+	if writeError := executable_testing.WriteFile(fixture.tests, []byte("#!/bin/sh\npwd -P >> "+
+		shellQuoted(fixture.testsRuns)+"\n"), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
 	// The fixture's own path, its stand-in go first, the last of the name being the one a child reads.
@@ -79,14 +79,14 @@ func newSubmitFixture(test *testing.T) *submitFixture {
 
 // submit runs steward submit with arguments in worktree a, as its author runs it, environment added to the
 // fixture's: the documentation's replay store under the fixture's home, the door's text scan passing every text, the
-// fast tier and gh the fixture's stand-ins.
+// tests check and gh the fixture's stand-ins.
 func (fixture *submitFixture) submit(environment []string, arguments ...string) preflightOnlyRan {
 	fixture.test.Helper()
 	run := exec.Command(fixture.wrapper, append([]string{"submit"}, arguments...)...)
 	run.Dir, run.Env = fixture.worktree("a"), append(append(slices.Clip(fixture.environment),
 		"XDG_CACHE_HOME="+filepath.Join(fixture.home, ".cache"),
 		preflightOnlyDoorScanVariable+"="+writeDoorStandIn(fixture.test, preflightOnlyDoorPasses),
-		submitFastTierVariable+"="+fixture.fastTier, "PATH="+fixture.path), environment...)
+		submitTestsVariable+"="+fixture.tests, "PATH="+fixture.path), environment...)
 	var output bytes.Buffer
 	var errorOutput bytes.Buffer
 	run.Stdout, run.Stderr = &output, &errorOutput
@@ -118,15 +118,15 @@ func (fixture *submitFixture) ghCalled() []string {
 	return strings.Split(strings.TrimSuffix(called, "\x00"), "\x00")
 }
 
-// fastTierRan is each directory the fast tier ran in.
-func (fixture *submitFixture) fastTierRan() []string {
+// testsRan is each directory the tests check ran in.
+func (fixture *submitFixture) testsRan() []string {
 	fixture.test.Helper()
-	return strings.Fields(string(readMaybeMissing(fixture.test, fixture.fastTierRuns)))
+	return strings.Fields(string(readMaybeMissing(fixture.test, fixture.testsRuns)))
 }
 
 // A worktree with a change, staged or not, or a file the head doesn't track and git doesn't ignore, is refused naming
 // its path, before anything is fetched, checked or pushed: a pull request carries commits, while cohere's check and
-// the fast tier read the working tree, so a file left out of the commit would pass here and fail the job.
+// the tests read the working tree, so a file left out of the commit would pass here and fail the job.
 func TestSubmitRefusesADirtyWorktree(test *testing.T) {
 	test.Parallel()
 	for _, dirtied := range []struct {
@@ -160,64 +160,111 @@ func TestSubmitRefusesADirtyWorktree(test *testing.T) {
 			if after := fixture.originBranches(); after != before {
 				test.Errorf("a refused submit pushed:\n%s\nfrom\n%s", after, before)
 			}
-			if called, tiers := fixture.ghCalled(), fixture.fastTierRan(); called != nil || len(tiers) != 0 {
-				test.Errorf("a refused submit ran gh %q and the fast tier in %q", called, tiers)
+			if called, tiers := fixture.ghCalled(), fixture.testsRan(); called != nil || len(tiers) != 0 {
+				test.Errorf("a refused submit ran gh %q and the tests in %q", called, tiers)
 			}
 		})
 	}
 }
 
-// Every check runs whatever the one before it said, so one run says every failure (#xg8w9hk): the preflight refuses
-// the merge's stale documentation, which main holds and the head never saw, and cohere on the head refuses its finding,
-// each in its words and each on its verdict line, the fast tier still running and passing. It exits 1, nothing pushed
-// and no pull request opened.
-func TestSubmitSaysEveryFailureInOneRun(test *testing.T) {
+// The checks run cheapest first and stop at the first that fails, so a refusal a check says in seconds never waits on
+// the ones after it (#3ckdkby): the preflight refusing the merge's stale documentation, which main holds and the head
+// never saw, runs neither cohere nor the tests; cohere refusing its finding on a file the change touches runs no tests.
+// Each says its words and its verdict line, the checks not run say so, and the run's seconds come last. It exits 1,
+// nothing pushed and no pull request opened.
+func TestSubmitStopsAtTheFirstFailure(test *testing.T) {
 	test.Parallel()
-	fixture := newSubmitFixture(test)
-	fixture.documented()
-	fixture.commitOn(fixture.repository, map[string]string{"documentation/stale": "main's documentation moved\n"},
-		"base: main's documentation moves on")
-	fixture.git(fixture.repository, "push", "-q", "origin", "main")
-	before := fixture.originBranches()
-	cohere := filepath.Join(test.TempDir(), "cohere")
-	if writeError := executable_testing.WriteFile(cohere, []byte("#!/bin/sh\n"+
-		"echo '{\"kind\":\"finding\",\"path\":\"alpha/alpha.go\",\"line\":3,\"column\":1,\"rule\":\"planted-rule\","+
-		"\"message\":\"a planted finding\"}'\n"+
-		"echo '{\"kind\":\"summary\",\"schemaVersion\":1,\"label\":\".\",\"verdict\":\"fail\",\"findings\":1,"+
-		"\"typeErrors\":0,\"gaps\":{}}'\nexit 1\n"), 0o755); writeError != nil {
-		test.Fatal(writeError)
-	}
-	ran := fixture.submit([]string{gateCohereVariable + "=" + cohere}, "--task", fixtureTask, "--title",
-		submitFixtureTitle)
-	if ran.exit != 1 {
-		test.Fatalf("submit exited %d, want 1:\n%s\n%s", ran.exit, ran.output, ran.errors)
-	}
-	for _, want := range []string{
-		"steward: the integrate job would refuse the merge at its documentation check, which exited 1 ",
-		"alpha/alpha.go:3:1 planted-rule a planted finding",
-		"steward: 2 of 3 checks failed, each in its words above, so nothing was pushed and no pull request opened",
+	for _, failing := range []struct {
+		name     string
+		said     string
+		words    string
+		verdicts []string
+	}{
+		{"the preflight", submitPreflightSaid,
+			"steward: the integrate job would refuse the merge at its documentation check, which exited 1 ",
+			[]string{submitPreflightSaid + ": failed (exit 1) in ", submitCohereSaid + ": not run",
+				submitTestsSaid + ": not run"}},
+		{"cohere", submitCohereSaid, "alpha/alpha.go:3:1 planted-rule a planted finding",
+			[]string{submitPreflightSaid + ": passed in ", submitCohereSaid + ": failed (exit 1) in ",
+				submitTestsSaid + ": not run"}},
 	} {
-		if !strings.Contains(ran.errors, want) {
-			test.Errorf("submit doesn't say %q:\n%s", want, ran.errors)
+		test.Run(failing.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newSubmitFixture(test)
+			worktree := fixture.worktree("a")
+			if failing.said == submitPreflightSaid {
+				fixture.documented()
+				fixture.commitOn(fixture.repository, map[string]string{
+					"documentation/stale": "main's documentation moved\n"}, "base: main's documentation moves on")
+				fixture.git(fixture.repository, "push", "-q", "origin", "main")
+			} else {
+				fixture.commitOn(worktree, map[string]string{"alpha/third.go": "package alpha\n"},
+					fixtureSubject("a third file"))
+			}
+			before := fixture.originBranches()
+			cohere := filepath.Join(test.TempDir(), "cohere")
+			if writeError := executable_testing.WriteFile(cohere, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > "+
+				shellQuoted(fixture.cohereArguments)+"\n"+
+				"echo '{\"kind\":\"finding\",\"path\":\"alpha/alpha.go\",\"line\":3,\"column\":1,"+
+				"\"rule\":\"planted-rule\",\"message\":\"a planted finding\"}'\n"+
+				"echo '{\"kind\":\"summary\",\"schemaVersion\":1,\"label\":\".\",\"verdict\":\"fail\","+
+				"\"findings\":1,\"typeErrors\":0,\"gaps\":{}}'\nexit 1\n"), 0o755); writeError != nil {
+				test.Fatal(writeError)
+			}
+			ran := fixture.submit([]string{gateCohereVariable + "=" + cohere}, "--task", fixtureTask, "--title",
+				submitFixtureTitle)
+			if ran.exit != 1 {
+				test.Fatalf("submit exited %d, want 1:\n%s\n%s", ran.exit, ran.output, ran.errors)
+			}
+			for _, want := range []string{failing.words, "steward: " + failing.said + " failed, in its words " +
+				"above, and no check after it ran, so nothing was pushed and no pull request opened"} {
+				if !strings.Contains(ran.errors, want) {
+					test.Errorf("submit doesn't say %q:\n%s", want, ran.errors)
+				}
+			}
+			verdicts := submitVerdicts(ran.output)
+			if len(verdicts) != len(failing.verdicts)+1 ||
+				!strings.HasPrefix(verdicts[len(verdicts)-1], "the checks took ") {
+				test.Fatalf("submit's verdicts read %q, want %d and the checks' time last", verdicts,
+					len(failing.verdicts))
+			}
+			for index, want := range failing.verdicts {
+				if !strings.HasPrefix(verdicts[index], want) {
+					test.Errorf("verdict %d reads %q, want it to begin %q", index, verdicts[index], want)
+				}
+			}
+			if ranCohere := readMaybeMissing(test, fixture.cohereArguments) != nil; ranCohere !=
+				(failing.said == submitCohereSaid) {
+				test.Errorf("cohere ran is %v with %s failing", ranCohere, failing.name)
+			}
+			if tests := fixture.testsRan(); len(tests) != 0 {
+				test.Errorf("the tests ran in %q after %s failed", tests, failing.name)
+			}
+			if after := fixture.originBranches(); after != before {
+				test.Errorf("a failed submit pushed:\n%s\nfrom\n%s", after, before)
+			}
+			if called := fixture.ghCalled(); called != nil {
+				test.Errorf("a failed submit ran gh %q", called)
+			}
+		})
+	}
+}
+
+// submitVerdicts are submit's `submit: ` lines in output, each without it.
+func submitVerdicts(output string) []string {
+	verdicts := []string{}
+	for _, line := range strings.Split(output, "\n") {
+		if verdict, found := strings.CutPrefix(line, "submit: "); found {
+			verdicts = append(verdicts, verdict)
 		}
 	}
-	verdicts := "submit: " + submitPreflightSaid + ": failed (exit 1), in its words above\n" +
-		"submit: " + submitCohereSaid + ": failed (exit 1), in its words above\n" +
-		"submit: " + submitFastTierSaid + ": passed\n"
-	if !strings.HasSuffix(ran.output, verdicts) {
-		test.Errorf("submit's verdicts read %q, want them to end %q", ran.output, verdicts)
-	}
-	if after := fixture.originBranches(); after != before {
-		test.Errorf("a failed submit pushed:\n%s\nfrom\n%s", after, before)
-	}
-	if called := fixture.ghCalled(); called != nil {
-		test.Errorf("a failed submit ran gh %q", called)
-	}
+	return verdicts
 }
 
 // Every check passing, the head is pushed to the branch made of the title on origin and the pull request opened onto
 // main with gh, titled with its task, a title that lacks one having ` (#<task>)` added and one that has it kept as it
-// is, its body each check's verdict; cohere ran on the worktree and the fast tier in it, and the pull request's
+// is, its body each check's verdict; cohere ran on the packages the change touches and the tests check in the worktree,
+// and the pull request's
 // address is the last line.
 func TestSubmitPushesAndOpensWhenEveryCheckPasses(test *testing.T) {
 	test.Parallel()
@@ -229,6 +276,9 @@ func TestSubmitPushesAndOpensWhenEveryCheckPasses(test *testing.T) {
 			test.Parallel()
 			fixture := newSubmitFixture(test)
 			worktree := fixture.worktree("a")
+			fixture.commitOn(worktree, map[string]string{"alpha/third.go": "package alpha\n",
+				"alpha/testdata/fixture.go": "package fixture\n", "notes.txt": "a note\n"},
+				fixtureSubject("a third file"))
 			head := fixture.git(worktree, "rev-parse", "HEAD")
 			ran := fixture.submit(nil, "--task", fixtureTask, "--title", titled.title)
 			lines := strings.Split(strings.TrimSuffix(ran.output, "\n"), "\n")
@@ -247,21 +297,24 @@ func TestSubmitPushesAndOpensWhenEveryCheckPasses(test *testing.T) {
 			if len(called) != len(want)+1 || !slices.Equal(called[:len(want)], want) {
 				test.Fatalf("gh was handed %q, want %q and a body", called, want)
 			}
-			for _, said := range []string{shortCommit(head), "- " + submitPreflightSaid + ": passed\n",
-				"- " + submitCohereSaid + ": passed\n", "- " + submitFastTierSaid + ": passed\n"} {
+			for _, said := range []string{shortCommit(head), "- " + submitPreflightSaid + ": passed in ",
+				"- " + submitCohereSaid + ": passed in ", "- " + submitTestsSaid + ": passed in "} {
 				if !strings.Contains(called[len(want)], said) {
 					test.Errorf("the pull request's body doesn't say %q:\n%s", said, called[len(want)])
 				}
 			}
-			if arguments := string(readMaybeMissing(test, fixture.cohereArguments)); arguments != "--no-fix\n--json\n" {
-				test.Errorf("cohere on the head was handed %q, want the gate's run", arguments)
+			// The packages of the Go files the change touches, never a testdata folder nor a file cohere has no
+			// language for.
+			if arguments, want := string(readMaybeMissing(test, fixture.cohereArguments)),
+				"--no-fix\n--json\nalpha\ncommand/cohere\ninternal/front_door\n"; arguments != want {
+				test.Errorf("cohere on the head was handed %q, want %q", arguments, want)
 			}
 			resolved, resolveError := filepath.EvalSymlinks(worktree)
 			if resolveError != nil {
 				test.Fatal(resolveError)
 			}
-			if tiers := fixture.fastTierRan(); !slices.Equal(tiers, []string{resolved}) {
-				test.Errorf("the fast tier ran in %q, want once in %s", tiers, resolved)
+			if tiers := fixture.testsRan(); !slices.Equal(tiers, []string{resolved}) {
+				test.Errorf("the tests check ran in %q, want once in %s", tiers, resolved)
 			}
 		})
 	}
@@ -285,8 +338,8 @@ func TestSubmitsDryRunPushesAndOpensNothing(test *testing.T) {
 	if called := fixture.ghCalled(); called != nil {
 		test.Errorf("a dry run ran gh %q", called)
 	}
-	if tiers := fixture.fastTierRan(); len(tiers) != 1 {
-		test.Errorf("a dry run ran the fast tier in %q, want once", tiers)
+	if tiers := fixture.testsRan(); len(tiers) != 1 {
+		test.Errorf("a dry run ran the tests check in %q, want once", tiers)
 	}
 }
 
@@ -305,8 +358,8 @@ func TestSubmitRefusesABranchOriginHas(test *testing.T) {
 	if after := fixture.originBranches(); after != before {
 		test.Errorf("submit moved origin's branches:\n%s\nfrom\n%s", after, before)
 	}
-	if called, tiers := fixture.ghCalled(), fixture.fastTierRan(); called != nil || len(tiers) != 0 {
-		test.Errorf("a refused submit ran gh %q and the fast tier in %q", called, tiers)
+	if called, tiers := fixture.ghCalled(), fixture.testsRan(); called != nil || len(tiers) != 0 {
+		test.Errorf("a refused submit ran gh %q and the tests in %q", called, tiers)
 	}
 }
 

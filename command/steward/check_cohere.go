@@ -183,6 +183,13 @@ func checkCohere(
 // at all is one, since every run ends on one, and so is output read only in part. A gap is any field of a summary's
 // gaps that is not zero, false or empty, so a gap added later is refused without this changing.
 func cohereProblems(output []byte) []string {
+	return cohereProblemsJudging(output, true)
+}
+
+// cohereProblemsJudging is cohereProblems, a summary's gaps among its reasons only when judgeGaps is set: a run
+// narrowed to the files a change touches, as submit's (submitCohere), names the run's narrowing among its gaps, which
+// says what it left unchecked and never that what it checked failed.
+func cohereProblemsJudging(output []byte, judgeGaps bool) []string {
 	var problems []string
 	summaries := 0
 	scanner := bufio.NewScanner(bytes.NewReader(output))
@@ -216,7 +223,7 @@ func cohereProblems(output []byte) []string {
 			if record.Error != "" {
 				why = append(why, record.Error)
 			}
-			if gaps := namedGaps(record.Gaps); len(gaps) > 0 {
+			if gaps := namedGaps(record.Gaps); judgeGaps && len(gaps) > 0 {
 				why = append(why, "gaps: "+strings.Join(gaps, ", "))
 			}
 			if len(why) > 0 {
