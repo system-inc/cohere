@@ -10,8 +10,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/system-inc/cohere/internal/go_language/copied/upstream_text"
+	"github.com/system-inc/cohere/internal/testing/dot_directories"
 	"github.com/system-inc/cohere/internal/testing/verdict_store"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
@@ -79,6 +81,19 @@ func walkTree(test *testing.T, root string, recorded fs.FS) walkedTree {
 	}
 	slices.Sort(walked.copies)
 	return walked
+}
+
+// The walk enters no directory whose name starts with a dot, at the root or below, which this reader's whole tree key
+// leaves out on its word (command/steward's skipsDotDirectories, #wk51swm): a Go file planted in each is never covered,
+// and each is sealed, so a walk that lists one fails, while the file beside them is covered.
+func TestItsWalkEntersNoDotDirectory(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	kept := dot_directories.Plant(test, root, "planted.go", "package planted\n")
+	walked := walkTree(test, root, fstest.MapFS{})
+	if len(walked.covered) != 1 || walked.covered[0].Path != kept {
+		test.Errorf("the walk covered %v, want %s alone", walked.covered, kept)
+	}
 }
 
 // everyCopyContext is what every verdict of this reader turns on beyond the files it covers: the recorded tree's
