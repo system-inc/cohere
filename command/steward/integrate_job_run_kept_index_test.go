@@ -214,6 +214,35 @@ func TestARecentlyChangedKeptFileIsUnproven(test *testing.T) {
 	}
 }
 
+// The margin itself is a second, not a clock's tick: a file changed half a second before the clock is unproven, and one
+// changed a second and a half before it is proven. Both clocks are read from the file's own change time, so a margin
+// cut to zero, or to the few milliseconds of Linux's tick, fails the first, and one widened past a second and a half
+// fails the second.
+func TestTheRecentChangeMarginIsASecond(test *testing.T) {
+	test.Parallel()
+	repository, git, _ := keptIndexRepository(test)
+	blob := keptIndexBlob(test, repository, git, "same.txt")
+	path := filepath.Join(repository, "same.txt")
+	buffer := make([]byte, 64*1024)
+	if _, proven := verifyKeptFile(path, blob, buffer, nil, keptIndexLater); !proven {
+		test.Fatal("same.txt, left alone under a clock an hour on, is unproven")
+	}
+	status := statusOf(test, path)
+	changed := time.Unix(status.changed.Unix())
+	for _, row := range []struct {
+		after  time.Duration
+		proven bool
+	}{
+		{500 * time.Millisecond, false},
+		{1500 * time.Millisecond, true},
+	} {
+		clock := func() time.Time { return changed.Add(row.after) }
+		if _, proven := verifyKeptFile(path, blob, buffer, nil, clock); proven != row.proven {
+			test.Errorf("same.txt, changed %v before the clock, is proven %t, not %t", row.after, proven, row.proven)
+		}
+	}
+}
+
 // The stat a proven file's entry holds is the one after its stamp: the stamp moves its change time, which git
 // compares, so a stat from before it would have git read every stamped file as changed.
 func TestAKeptFilesStatIsTheOneAfterItsStamp(test *testing.T) {
