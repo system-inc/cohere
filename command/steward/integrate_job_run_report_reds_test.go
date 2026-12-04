@@ -348,9 +348,10 @@ func TestAStepsRefusalUnderAHouseSaysItsSentence(test *testing.T) {
 		[]string{"steward: the merge holds TypeScript at libraries/typescript_go"})
 }
 
-// whoseRepository is a repository whose main holds p.go, three lines, gone.go and m.go, and a merge onto main of a
-// change that adds p.go's fourth line, adds q.go, deletes gone.go and moves m.go to n.go unchanged. It returns the
-// repository and the merge. Its git and the job's diff read the config the test seals in this process's own
+// whoseRepository is a repository whose main holds p.go, three lines, gone.go, m.go, README.md, d.go and u.go, and a
+// merge onto main of a change that adds p.go's fourth line, adds q.go, deletes gone.go, moves m.go to n.go unchanged,
+// rewrites README.md's last paragraph, only deletes a line of d.go and leaves u.go alone. It returns the repository and
+// the merge. Its git and the job's diff read the config the test seals in this process's own
 // environment, so its caller is never parallel.
 func whoseRepository(test *testing.T) (string, string) {
 	test.Helper()
@@ -374,6 +375,9 @@ func whoseRepository(test *testing.T) (string, string) {
 	writeFixtureFile(test, filepath.Join(repository, "p.go"), "package p\n\nconst a = \"x\" + \"y\"\n")
 	writeFixtureFile(test, filepath.Join(repository, "gone.go"), "package p\n")
 	writeFixtureFile(test, filepath.Join(repository, "m.go"), "package p\n\n// m is moved whole.\nconst m = 1\n")
+	writeFixtureFile(test, filepath.Join(repository, "README.md"), "# Cohere\n\nThe old words.\n")
+	writeFixtureFile(test, filepath.Join(repository, "d.go"), "package p\n\n// d loses this line.\nconst d = 1\n")
+	writeFixtureFile(test, filepath.Join(repository, "u.go"), "package p\n\nconst u = 1\n")
 	git("add", "-A")
 	git("commit", "-q", "-m", "main")
 	git("switch", "-q", "-c", "change")
@@ -386,6 +390,8 @@ func whoseRepository(test *testing.T) (string, string) {
 		}
 	}
 	writeFixtureFile(test, filepath.Join(repository, "n.go"), "package p\n\n// m is moved whole.\nconst m = 1\n")
+	writeFixtureFile(test, filepath.Join(repository, "README.md"), "# Cohere\n\nThe new words.\n")
+	writeFixtureFile(test, filepath.Join(repository, "d.go"), "package p\n\nconst d = 1\n")
 	git("add", "-A")
 	git("commit", "-q", "-m", "change")
 	return repository, git("commit-tree", "change^{tree}", "-p", "main", "-p", "change", "-m", "Merge change")
@@ -456,6 +462,45 @@ func TestARedSelfCheckSaysWhoseEachLineIs(test *testing.T) {
 			)
 		})
 	}
+}
+
+// A red self-check judges a finding about a file whole, cohere's `fix` and `format`, placed at 1:1 by convention, by
+// its file alone, as #715's red should have read when its README.md's rewrite was refused for its formatting: the
+// merge's own in a file it changed on any line, README.md's last or a file it only shortened, and a line it didn't
+// change in a file it left alone or only moved. A finding of a line's own rule at the same 1:1 of a changed file still
+// reads as the line it names.
+// Not parallel: as TestARedSelfCheckSaysWhoseEachLineIs.
+func TestARedSelfCheckSaysAWholeFileFindingIsItsFiles(test *testing.T) {
+	repository, merge := whoseRepository(test)
+	job, _ := selfCheckRedJob(test)
+	job.repository, job.merge = repository, merge
+	const rewrite = "--fix would rewrite this file: format"
+	records := []string{}
+	for _, finding := range []struct{ file, rule, message string }{
+		{"README.md", "fix", rewrite}, {"d.go", "fix", rewrite}, {"q.go", "format", "the formatter could not check"},
+		{"u.go", "fix", rewrite}, {"n.go", "fix", rewrite}, {"p.go", "fix", rewrite},
+		{"p.go", "cohere-go/consistency-no-useless-concatenation", "joined"},
+	} {
+		records = append(records, cohereFinding(test, filepath.Join(job.tree, finding.file), 1, 1, finding.rule,
+			finding.message))
+	}
+	job.selfCheckRecords = reportStream(append(records, cohereFailedSummary)...)
+	wantFirstFailure(
+		test,
+		job.report(1, integrateJobReportSchema),
+		reportFailedStep{Step: "checks", Check: "selfCheck"},
+		reportFailure{File: "README.md", Line: 1, Message: "cohere on the tree found 7 findings; the first is fix: " +
+			rewrite + ", on a line this pull request changed"},
+		[]string{
+			"README.md:1:1: fix: " + rewrite + " (this change)",
+			"d.go:1:1: fix: " + rewrite + " (this change)",
+			"q.go:1:1: format: the formatter could not check (this change)",
+			"u.go:1:1: fix: " + rewrite + whoseUnchanged,
+			"n.go:1:1: fix: " + rewrite + whoseUnchanged,
+			"p.go:1:1: fix: " + rewrite + " (this change)",
+			"p.go:1:1: cohere-go/consistency-no-useless-concatenation: joined" + whoseUnchanged,
+		},
+	)
 }
 
 // A fill judges main's own tip and changes nothing of its own, so its lines say neither whose they are.
