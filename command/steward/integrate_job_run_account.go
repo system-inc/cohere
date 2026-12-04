@@ -130,6 +130,10 @@ func (job *integrateJobRun) sayCache(before cacheReading, after cacheReading) {
 			"build cache the runner's shared Go cache, %s, read and written in place by every integrate job",
 			shared,
 		)
+		if runnerVerdictCache() {
+			job.say("build cache program the runner's verdict-cache program, %s",
+				strings.TrimSpace(os.Getenv("GOCACHEPROG")))
+		}
 		job.say("build cache at start %s", sharedCacheSize())
 		return
 	}

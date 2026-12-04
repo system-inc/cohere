@@ -51,10 +51,11 @@ const (
 // every put to the layer alone. Either way it is a cache no candidate shares, so countFlag is empty and Go's honest
 // keys replay every package whose inputs didn't change as "(cached)", and keepCache says the cache stays. Empty, in an
 // integrate job whose runner shares one Go cache across every job (#ntrewm3), `GOCACHE` alone and the same path in
-// runnerSharedCacheVariable, with no program, the cache is that folder, read and written in place, and kept as well.
-// Otherwise
-// the cache is made empty for this job and removed after it, and countFlag is -count=1, which every go test the gate
-// runs carries: the cold, correct run of a shared box.
+// runnerSharedCacheVariable, with no program or with the runner's verdict-cache program over that folder
+// (runnerVerdictCacheForm, #dbtrzt6), which stays in force to record the job's verdicts and replay main's snapshot, the
+// cache is that folder, read and written in place, and kept as well. Otherwise the cache is made empty for this job
+// and removed after it, and countFlag is -count=1, which every go test the gate runs carries: the cold, correct run of
+// a shared box.
 const sharedBoxCacheBlock = `# The Go cache: the integrate job's kept one, the runner's declared one, or this job's own.
 countFlag=-count=1
 keepCache=""
@@ -68,6 +69,7 @@ elif [ -n "$runnerCacheProgram" ]; then
   countFlag=""; keepCache=1
 elif [ -n "$runnerSharedCache" ]; then
   gocache="$runnerSharedCache"
+  [ -z "$runnerSharedCacheProgram" ] || export GOCACHEPROG="$runnerSharedCacheProgram"
   countFlag=""; keepCache=1
 else
   gocache=$(mktemp -d "${TMPDIR:-/tmp}/cohere-gate-gocache.XXXXXX")
@@ -333,8 +335,14 @@ laidModules=""
 # The Go cache the runner declared for an integrate job, its layer and its program, both or neither, or the one
 # folder it shares across every job, GOCACHE with no program and the same path in the runner's own name for it,
 # kept before the account's Go settings go (sharedBoxCacheBlock). Anywhere else they are never read.
-runnerCache=""; runnerCacheProgram=""; runnerSharedCache=""
-if [ -n "${integrateJob:-}" ] && [ -n "${GOCACHEPROG:-}" ] && [ -n "${GOCACHE:-}" ]; then
+# The shared folder may be served through the runner's verdict-cache program (runnerVerdictCacheProgram), its --owned
+# folder the same path, which then stays in force over the folder.
+runnerCache=""; runnerCacheProgram=""; runnerSharedCache=""; runnerSharedCacheProgram=""
+verdictCacheForm='` + runnerVerdictCacheForm + `'
+if [ -n "${integrateJob:-}" ] && [ -n "${GOCACHE:-}" ] && [ "${` + runnerSharedCacheVariable + `:-}" = "$GOCACHE" ] &&
+  [[ "${GOCACHEPROG:-}" =~ $verdictCacheForm ]] && [ "${BASH_REMATCH[2]}" = "$GOCACHE" ]; then
+  runnerSharedCache="$GOCACHE"; runnerSharedCacheProgram="$GOCACHEPROG"
+elif [ -n "${integrateJob:-}" ] && [ -n "${GOCACHEPROG:-}" ] && [ -n "${GOCACHE:-}" ]; then
   runnerCache="$GOCACHE"; runnerCacheProgram="$GOCACHEPROG"
 elif [ -n "${integrateJob:-}" ] && [ -z "${GOCACHEPROG:-}" ] && [ -n "${GOCACHE:-}" ] &&
   [ "${` + runnerSharedCacheVariable + `:-}" = "$GOCACHE" ]; then
