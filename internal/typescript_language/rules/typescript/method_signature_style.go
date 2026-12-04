@@ -115,6 +115,15 @@ const (
 // merges with nothing, still reports. Zero false positives is the reason cohere differs from upstream
 // here.
 //
+// The same holds at depth. `replace(searchValue: { [Symbol.replace](string: string, ...): string },
+// ...)` merged into String is an overload of lib's `replace`, and the method signature in its
+// parameter's type literal decides which arguments that overload accepts: a method's parameters are
+// checked bivariantly and a function property's strictly, so a call that compiles against one spelling
+// fails against the other. The form is meaning there, not style, so a member of a type literal
+// anywhere inside a member that merges by name with a library's (rule.InsideMemberMergingWithLibrary)
+// is left alone in both directions. One inside a member the program adds under a name the library does
+// not declare, or inside a module's own interface, still reports.
+//
 // # Overloads merge into an intersection
 //
 // Two method signatures sharing a key cannot become two properties, so the repair writes one
@@ -124,7 +133,8 @@ const (
 var MethodSignatureStyle = rule.Rule[MethodSignatureStyleOptions]{
 	Name: "@typescript-eslint/method-signature-style",
 	// The checker and the library reads answer one question, whether the member's interface merges
-	// with a library's (rule.MergesWithLibrary).
+	// with a library's (rule.MergesWithLibrary), or the member it sits in, for a member of a type
+	// literal (rule.InsideMemberMergingWithLibrary).
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[MethodSignatureStyleOptions]) rule.Listeners {
@@ -546,13 +556,25 @@ func methodSignatureIsInsideModule(node *ast.Node) bool {
 	return false
 }
 
-// methodSignatureMergesWithLibrary answers whether a member belongs to an interface that merges with
-// one a lib file or an installed package declares, whose members neither spelling may be rewritten
-// into. See the rule's doc comment. A type literal merges with nothing, so only an interface asks the
-// checker.
+// methodSignatureMergesWithLibrary answers whether a member's spelling is a library's business rather
+// than this rule's: a member of an interface that merges with one a lib file or an installed package
+// declares, whose members neither spelling may be rewritten into, or a member of a type literal
+// anywhere inside a member that merges by name with a library's, whose spelling sets which arguments
+// that overload accepts. See the rule's doc comment.
 func methodSignatureMergesWithLibrary(ruleContext rule.Context, member *ast.Node) bool {
-	return member.Parent != nil && member.Parent.Kind == ast.KindInterfaceDeclaration &&
-		rule.MergesWithLibrary(ruleContext, member.Parent)
+	if member.Parent == nil {
+		return false
+	}
+	switch member.Parent.Kind {
+	case ast.KindInterfaceDeclaration:
+		return rule.MergesWithLibrary(ruleContext, member.Parent)
+	case ast.KindTypeLiteral:
+		// A type literal merges with nothing, so the question is the enclosing member's. It is asked
+		// from the literal rather than from this member, so the walk starts above it and the member
+		// whose name is asked about is the one the literal sits in.
+		return rule.InsideMemberMergingWithLibrary(ruleContext, member.Parent)
+	}
+	return false
 }
 
 // methodSignatureSiblingsOf returns the members of the interface or type literal holding a member.

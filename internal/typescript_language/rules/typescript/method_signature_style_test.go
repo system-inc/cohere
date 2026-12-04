@@ -837,8 +837,24 @@ func TestMethodSignatureStyleSurvivesMalformedSignatures(test *testing.T) {
 // in the other order, files the same rewrite as TS2717. Either way the program stops compiling. A
 // module's own interface of a lib name and a global interface of a name no lib declares still report
 // and repair, and their repairs compile. Upstream reads syntax only, so it reports every row here.
+//
+// A type literal inside a member merging by name with lib's, the pattern parameter of a String.replace
+// overload, is silent too, in both directions. Its rewrite compiles, but it changes which calls the
+// overload accepts, so the property direction's rows carry a call that compiles against the method and
+// fails against the property (TS2769). The same literal inside a module's own interface, or inside a
+// member under a name lib does not declare, still reports and repairs.
 func TestMethodSignatureStyleLeavesAnInterfaceMergingWithTheLibraryAlone(test *testing.T) {
 	test.Parallel()
+
+	// The parameters of the pattern's `[Symbol.replace]`, and of the overload's replacer, in a
+	// String.replace overload whose replacer may return anything, where lib's must return a string.
+	const replacerType = "(substring: string, ...args: any[]) => unknown"
+	const replaceParameters = "string: string, replacer: " + replacerType
+
+	// A pattern whose `[Symbol.replace]` takes only `'x'`, which a method's bivariant check accepts in
+	// place of the overload's `string` and a function property's strict check refuses.
+	const narrowPattern = "declare const pattern: { [Symbol.replace]: (string: 'x', replacer: " + replacerType +
+		") => string };\n"
 
 	cases := []struct {
 		configuration string
@@ -917,6 +933,78 @@ func TestMethodSignatureStyleLeavesAnInterfaceMergingWithTheLibraryAlone(test *t
 				wantIds: []string{"errorMethod"},
 				repaired: "export {};\n\ndeclare global {\n    interface Widget {\n" +
 					"        draw: (scale: number) => void;\n    }\n}\n",
+			},
+		},
+		{
+			configuration: "",
+			libraryMergeCase: libraryMergeCase{
+				reason: "a method signature in a type literal inside a script's overload of lib's String.replace",
+				script: true,
+				sourceText: "interface String {\n    replace(\n        searchValue: { [Symbol.replace](" +
+					replaceParameters + "): string },\n        replacer: " + replacerType + ",\n    ): string;\n}\n\n" +
+					narrowPattern +
+					"const replaced: string = 'x'.replace(pattern, () => 1);\n",
+				repaired: "interface String {\n    replace(\n        searchValue: { [Symbol.replace]: (" +
+					replaceParameters + ") => string },\n" +
+					"        replacer: " + replacerType + ",\n    ): string;\n}\n\n" +
+					narrowPattern +
+					"const replaced: string = 'x'.replace(pattern, () => 1);\n",
+				repairedErrors: []string{"TS2769"},
+			},
+		},
+		{
+			configuration: "",
+			libraryMergeCase: libraryMergeCase{
+				reason: "a method signature in a type literal inside a declare global overload of lib's String.replace",
+				sourceText: "export {};\n\ndeclare global {\n    interface String {\n        replace(\n" +
+					"            searchValue: { [Symbol.replace](" + replaceParameters + "): string },\n" +
+					"            replacer: " + replacerType + ",\n        ): string;\n    }\n}\n\n" +
+					narrowPattern +
+					"export const replaced: string = 'x'.replace(pattern, () => 1);\n",
+				repaired: "export {};\n\ndeclare global {\n    interface String {\n        replace(\n" +
+					"            searchValue: { [Symbol.replace]: (" + replaceParameters + ") => string },\n" +
+					"            replacer: " + replacerType + ",\n        ): string;\n    }\n}\n\n" +
+					narrowPattern +
+					"export const replaced: string = 'x'.replace(pattern, () => 1);\n",
+				repairedErrors: []string{"TS2769"},
+			},
+		},
+		{
+			configuration: "\"method\"",
+			libraryMergeCase: libraryMergeCase{
+				// The rewrite compiles and only widens what the overload accepts, which this harness's
+				// checker cannot show as an error, since it does not read `@ts-expect-error`.
+				reason: "the method direction would let a script's String.replace overload accept a narrower pattern",
+				script: true,
+				sourceText: "interface String {\n    replace(\n        searchValue: { [Symbol.replace]: (" +
+					replaceParameters + ") => string },\n        replacer: " + replacerType + ",\n    ): string;\n}\n",
+				repaired: "interface String {\n    replace(\n        searchValue: { [Symbol.replace](" +
+					replaceParameters + "): string },\n        replacer: " + replacerType + ",\n    ): string;\n}\n",
+			},
+		},
+		{
+			configuration: "",
+			libraryMergeCase: libraryMergeCase{
+				// The outer method returns `this`, so its own finding carries no repair (upstream's
+				// skipFix) and the one repair applied is the type literal's.
+				reason: "the same type literal inside a module's own interface method merges with nothing",
+				sourceText: "export interface Text {\n    replace(\n        searchValue: { [Symbol.replace](" +
+					replaceParameters + "): string },\n        replacer: " + replacerType + ",\n    ): this;\n}\n",
+				wantIds: []string{"errorMethod", "errorMethod"},
+				repaired: "export interface Text {\n    replace(\n        searchValue: { [Symbol.replace]: (" +
+					replaceParameters + ") => string },\n        replacer: " + replacerType + ",\n    ): this;\n}\n",
+				ruleRepairs: true,
+			},
+		},
+		{
+			configuration: "",
+			libraryMergeCase: libraryMergeCase{
+				reason:      "a type literal inside a member the program adds to String under a name lib does not declare",
+				script:      true,
+				sourceText:  "interface String {\n    replaceLater(searchValue: { m(x: string): string }): string;\n}\n",
+				wantIds:     []string{"errorMethod"},
+				repaired:    "interface String {\n    replaceLater(searchValue: { m: (x: string) => string }): string;\n}\n",
+				ruleRepairs: true,
 			},
 		},
 	}
