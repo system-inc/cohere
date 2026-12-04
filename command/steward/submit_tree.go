@@ -21,38 +21,44 @@ import (
 // tree at one path, moved to each head and stamped (stampTreeTimes) so the same content reads the same whoever laid
 // it, a submit replays what any member's submit already ran.
 //
-// The tree is a detached worktree of the repository, under the pool's home (submitTreePlaces), held by one submit at a
-// time through a line of one slot, so a second waits and is told who holds it. It is reused only when it is exactly a
-// worktree git lists for this repository, no symbolic link, and holds nothing but its head: tests write nothing into
-// the tree they test, so a file one left, or a change, is refused naming its paths, and the tree is never cleaned or
-// reset, since what a test wrote there is the finding.
+// The tree is a detached worktree of the repository beside the checkout of main (submitTreePlaces), held by one submit
+// at a time through a line of one slot, so a second waits and is told who holds it. It is reused only when it is
+// exactly a worktree git lists for this repository, no symbolic link, and holds nothing but its head: tests write
+// nothing into the tree they test, so a file one left, or a change, is refused naming its paths, and the tree is never
+// cleaned or reset, since what a test wrote there is the finding.
 
-// submitTreeName is the kept tree's directory under the user cache's cohere folder, and submitTreeLineName the
-// directory of the line that holds it.
+// submitTreeName is the kept tree's directory beside the checkout of main, and submitTreeLineName the directory of the
+// line that holds it, under the user cache's cohere folder.
 const (
-	submitTreeName     = "submit-tree"
+	submitTreeName     = "cohere-submit-tree"
 	submitTreeLineName = "submit-tree-line"
 )
 
-// submitTreePlaces are the kept tree's path and its line's directory, made, under the pool's home (poolHome), so a
-// test's pool of its own has a tree of its own.
-func submitTreePlaces() (string, string, error) {
+// submitTreePlaces are the kept tree's path, beside the checkout of main of worktree's repository, and its line's
+// directory, made, under the pool's home (poolHome). The tree is never under the user cache directory, as the line is:
+// staticcheck reads no configuration file there (honnef.co/go/tools' config.Dir skips every path under
+// os.UserCacheDir, taking it for Go's build cache), so its rules' parity tests, which read one, failed in a tree there
+// and pass in any worktree (#sc5qmy7 met the same skip under a keeper's `TMPDIR`).
+func submitTreePlaces(worktree string) (string, string, error) {
+	mainCheckout, checkoutOfMainError := checkoutOfMain(worktree)
+	if checkoutOfMainError != nil {
+		return "", "", checkoutOfMainError
+	}
 	home, poolHomeError := poolHome()
 	if poolHomeError != nil {
 		return "", "", poolHomeError
 	}
-	base := filepath.Join(userCacheDirectoryIn(home), "cohere")
-	line := filepath.Join(base, submitTreeLineName)
+	line := filepath.Join(userCacheDirectoryIn(home), "cohere", submitTreeLineName)
 	if makeError := os.MkdirAll(line, 0o755); makeError != nil {
 		return "", "", fmt.Errorf("making the line for submit's tree: %w", makeError)
 	}
-	return filepath.Join(base, submitTreeName), line, nil
+	return filepath.Join(filepath.Dir(mainCheckout), submitTreeName), line, nil
 }
 
 // holdSubmitTree takes submit's kept tree, waiting its turn behind another submit, lays it at head from worktree's
 // repository (placeSubmitTree), and returns it with the hold its caller releases once the tests are done.
 func holdSubmitTree(worktree string, head string) (string, *heldSlot, error) {
-	tree, line, placesError := submitTreePlaces()
+	tree, line, placesError := submitTreePlaces(worktree)
 	if placesError != nil {
 		return "", nil, placesError
 	}

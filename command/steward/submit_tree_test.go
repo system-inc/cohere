@@ -14,16 +14,16 @@ import (
 // submit's tests run in one kept tree (submit_tree.go, #3ckdkby): every member's submit tests at one path, stamped, so
 // one member's run is what the next replays, where each testing in their own worktree evicted the others' results.
 
-// submitTree is the fixture's kept tree, under the pool home its environment names.
+// submitTree is the fixture's kept tree, beside its checkout of main, the first worktree git lists.
 func (fixture *submitFixture) submitTree() string {
 	fixture.test.Helper()
-	for _, variable := range fixture.environment {
-		if home, named := strings.CutPrefix(variable, homeVariable+"="); named {
-			return filepath.Join(userCacheDirectoryIn(home), "cohere", submitTreeName)
-		}
+	listing := fixture.git(fixture.worktree("a"), "worktree", "list", "--porcelain")
+	first, _, _ := strings.Cut(listing, "\n")
+	mainCheckout, listed := strings.CutPrefix(first, "worktree ")
+	if !listed {
+		fixture.test.Fatalf("git lists no worktree first: %q", listing)
 	}
-	fixture.test.Fatal("the fixture names no pool home")
-	return ""
+	return filepath.Join(filepath.Dir(mainCheckout), submitTreeName)
 }
 
 // resolvedSubmitTree is submitTree with its symbolic links resolved, as `pwd -P` says it.
@@ -36,14 +36,16 @@ func (fixture *submitFixture) resolvedSubmitTree() string {
 	return resolved
 }
 
-// placesStandIn is a tests check that keeps, a line a run, the directory it ran in and the `PWD` it was handed.
+// placesStandIn is a tests check that keeps, a line a run, the directory it ran in and the `PWD` it was handed. It is
+// awk, not a shell: a shell resets a `PWD` that doesn't name its directory as it starts, so it never says what it was
+// handed, while go keys a test on the value it was handed.
 func placesStandIn(test *testing.T) (string, string) {
 	test.Helper()
 	directory := test.TempDir()
 	places := filepath.Join(directory, "places")
 	standIn := filepath.Join(directory, "tests")
-	if writeError := executable_testing.WriteFile(standIn, []byte("#!/bin/sh\necho \"$(pwd -P) $PWD\" >> "+
-		shellQuoted(places)+"\n"), 0o755); writeError != nil {
+	if writeError := executable_testing.WriteFile(standIn, []byte("#!/usr/bin/awk -f\nBEGIN { \"pwd -P\" | "+
+		"getline here; print here \" \" ENVIRON[\"PWD\"] >> \""+places+"\"; exit }\n"), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
 	return standIn, places
@@ -69,6 +71,14 @@ func TestSubmitTestsInOneKeptTreeFromEveryWorktree(test *testing.T) {
 		test.Fatalf("the second submit exited %d:\n%s", ran.exit, ran.errors)
 	}
 	tree, resolved := fixture.submitTree(), fixture.resolvedSubmitTree()
+	// staticcheck reads no configuration under the user cache directory, so a tree there fails its rules' tests.
+	for _, variable := range fixture.environment {
+		if home, named := strings.CutPrefix(variable, homeVariable+"="); named {
+			if cache := userCacheDirectoryIn(home); strings.HasPrefix(tree, cache) {
+				test.Errorf("submit's tree %s is under the user cache directory %s", tree, cache)
+			}
+		}
+	}
 	want := resolved + " " + tree
 	if lines := strings.Split(strings.TrimSpace(string(readMaybeMissing(test, places))), "\n"); len(lines) != 2 ||
 		lines[0] != want || lines[1] != want {
