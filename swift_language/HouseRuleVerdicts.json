@@ -270,6 +270,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/consistency-require-sorted-named-imports",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "A Swift import names one module, or one declaration of it, so it holds no list of names to put in order."
+    },
+    {
         "typeScriptRule": "nexus/consistency-require-test-beside-subject",
         "verdict": "NotApplicable",
         "swiftRule": null,

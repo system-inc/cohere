@@ -1,0 +1,25 @@
+{
+    "rule": "nexus/consistency-require-sorted-named-imports",
+    "firing": {
+        "file": "/repository/source/Thing.ts",
+        "source": "import { ab, Ab, AB } from 'm';\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 8,
+                "endLine": 1,
+                "endColumn": 22,
+                "messageId": "namesNotSorted",
+                "message": "`Ab` sorts before `ab`. The names in an import or re-export list run in alphabetical order, ignoring case and `type`, and an alias sorts by the name the module exports, so a reader finds a name where they expect it and every file lists one module's names in the same order.",
+                "fix": true
+            }
+        ],
+        "fixedSource": "import { AB, Ab, ab } from 'm';\n"
+    },
+    "clean": {
+        "file": "/repository/source/Thing.ts",
+        "source": "import 'm';\n"
+    },
+    "assertedMessageIds": ["namesNotSorted"],
+    "assertsFix": true
+}
