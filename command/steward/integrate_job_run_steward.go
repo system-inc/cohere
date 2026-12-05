@@ -177,9 +177,16 @@ func (job *integrateJobRun) runVerify(arguments []string) int {
 		fmt.Fprintf(streams.Output, "proved %s\n", job.mergeTree)
 		return 0
 	}
-	// A pass whose measure step made no lines, as a STEWARD_EVENT of Fill would leave it, skipped by the library
-	// itself, has nothing to land, and a green exit with no landing's lines would read to Loom as an integration.
+	// A pass whose measure step made no lines has nothing to land, and a green exit with no landing's lines would read
+	// to Loom as an integration. The library passes a measurement that failed, writing it a MeasurementFailed finding
+	// and the step Skipped, so the step's own reason says why nothing integrates; else the library skipped the step
+	// itself, as a STEWARD_EVENT of Fill would leave it.
 	if job.landing == "" {
+		if job.measurementFailure != "" {
+			fmt.Fprintf(job.errorStream, "steward: the measurement failed, so nothing integrates: %s\n",
+				job.measurementFailure)
+			return 1
+		}
 		fmt.Fprintf(job.errorStream, "steward: verify passed, but its measure step made no landing's lines, so "+
 			"nothing integrates\n")
 		return 1
@@ -288,9 +295,11 @@ func (job *integrateJobRun) releaseToken() {
 }
 
 // measureStep measures the merge last, once every test and check has passed, so a red pays nothing for a number it
-// never needs, and a refused measurement still ends the job red. It then makes the landing's lines, which carry the
-// record, only now, so a job that refuses hands Loom none, whatever its exit. A fill and a proof measure nothing, their
-// account saying so once, and the step is skipped.
+// never needs. It then makes the landing's lines, which carry the record, only now, so a job that refuses hands Loom
+// none, whatever its exit. A refused measurement, or lines that couldn't be made, the library passes as a measurement
+// that failed, so the step keeps its error as one line (failedMeasurement) and runVerify's guard ends the job red
+// saying it; a quiet window's NotNow is the library's own 75. A fill and a proof measure nothing, their account saying
+// so once, and the step is skipped.
 func (job *integrateJobRun) measureStep() error {
 	skipped := ""
 	switch {
@@ -304,13 +313,22 @@ func (job *integrateJobRun) measureStep() error {
 		return steward.Skip(skipped)
 	}
 	if code := job.step("measure", job.measure); code != 0 {
-		return verifyOutcome("measure", code)
+		if code == quietRefusedExitCode {
+			return verifyOutcome("measure", code)
+		}
+		return job.failedMeasurement(verifyOutcome("measure", code))
 	}
 	lines, linesError := job.landingLines()
 	if linesError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", linesError)
-		return fmt.Errorf("the landing's lines couldn't be made: %w", linesError)
+		return job.failedMeasurement(fmt.Errorf("the landing's lines couldn't be made: %w", linesError))
 	}
 	job.landing = lines
 	return nil
+}
+
+// failedMeasurement keeps failure, the measure step's, as the one line runVerify's guard says, and returns it.
+func (job *integrateJobRun) failedMeasurement(failure error) error {
+	job.measurementFailure = report.OneLine(failure.Error())
+	return failure
 }

@@ -329,6 +329,10 @@ type integrateJobRun struct {
 	// landing is the landing's lines (landingLines), made by the measure step once it passed, printed once every step
 	// has, and empty until then, and for a fill or a proof, which make none.
 	landing string
+	// measurementFailure is why the measure step failed, as one line of its error (measureStep), which the library
+	// writes as a failed measurement that fails nothing, so runVerify's guard says it; empty when it passed, skipped
+	// or met a quiet window.
+	measurementFailure string
 	// token is the pool token the checks and the tests run through, taken by the checks before the tests and given back
 	// by the checks after them (releaseToken), nil while none was taken.
 	token *steppedToken

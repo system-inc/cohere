@@ -24,9 +24,9 @@ import (
 // verifySteps are cohere's verify's steps, in the order they run.
 var verifySteps = []string{"Preflight", "Lay", "Build", "ChecksBeforeTests", "Tests", "Checks", "Measure"}
 
-// stepEnds reads the report an integrate job wrote in its scratch, handed exit, its exit code, and returns the
-// report's outcome and each step's end, in order, failing the test when it doesn't read.
-func (fixture *integrateJobFixture) stepEnds(exit int) (report.Outcome, []report.StepEnded) {
+// readReport reads the report an integrate job wrote in its scratch, handed exit, the library's exit code, failing the
+// test when it doesn't read.
+func (fixture *integrateJobFixture) readReport(exit int) report.Result {
 	fixture.test.Helper()
 	exited := exit
 	path := filepath.Join(fixture.home, integrateJobScratch, verifyReportName)
@@ -38,6 +38,14 @@ func (fixture *integrateJobFixture) stepEnds(exit int) (report.Outcome, []report
 	if readFileError != nil || result.Answer != report.AnswerRead {
 		fixture.test.Fatalf("the report doesn't read (%v, %v):\n%s", readFileError, result.Refusal, contents)
 	}
+	return result
+}
+
+// stepEnds reads the report an integrate job wrote in its scratch, handed exit, its exit code, and returns the
+// report's outcome and each step's end, in order, failing the test when it doesn't read.
+func (fixture *integrateJobFixture) stepEnds(exit int) (report.Outcome, []report.StepEnded) {
+	fixture.test.Helper()
+	result := fixture.readReport(exit)
 	ends := []report.StepEnded{}
 	for _, object := range result.Objects {
 		if ended, isEnded := object.Object.(report.StepEnded); isEnded {
@@ -405,6 +413,68 @@ func TestAPassWithNoLandingsLinesIntegratesNothing(test *testing.T) {
 	if strings.Contains(ran.output, integrateJobMarker) || ran.integrated != "" {
 		test.Errorf("a job with no landing's lines printed a landing:\n%s", ran.output)
 	}
+}
+
+// A measurement that fails on an integration integrates nothing (cohere#779): the library writes it a MeasurementFailed
+// finding, ends Measure Skipped and passes, and the job's guard exits 1 saying the measurement failed and why, with no
+// landing's line and no `integrated <tree>`, since a green exit with none would read to Loom as an integration. The
+// stand-in for Shackler's measurement exits 1, as a measurement that couldn't run does.
+func TestAFailedMeasurementIntegratesNothing(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	fixture.reply("measure.exit", "1")
+	ran := fixture.integrateJob(fixture.merged())
+	if ran.exit != 1 {
+		test.Fatalf("the integrate job exited %d, want 1:\n%s%s", ran.exit, ran.output, ran.errors)
+	}
+	reason := "the measure step refused, as its lines say"
+	for _, said := range []string{
+		"steward: " + performanceBox + "'s measurement refused the landing, and nothing lands unmeasured: ",
+		"steward: the measurement failed, so nothing integrates: " + reason + "\n",
+	} {
+		if !strings.Contains(ran.errors, said) {
+			test.Errorf("the integrate job doesn't say %q:\n%s", said, ran.errors)
+		}
+	}
+	if strings.Contains(ran.output, integrateJobMarker) || ran.integrated != "" {
+		test.Errorf("a job whose measurement failed printed a landing:\n%s", ran.output)
+	}
+	// The library's own exit, 0, is what its report answers to: the job's 1 is the guard's, after the library returned.
+	result := fixture.readReport(0)
+	ends := []report.StepEnded{}
+	findings := []report.Finding{}
+	for _, object := range result.Objects {
+		switch read := object.Object.(type) {
+		case report.StepEnded:
+			ends = append(ends, read)
+		case report.Finding:
+			findings = append(findings, read)
+		}
+	}
+	if result.Outcome != report.OutcomePassed || !slices.Equal(stepNames(ends), verifySteps) {
+		test.Fatalf("the report reads %s with the steps %q, want Passed with %q", result.Outcome, stepNames(ends),
+			verifySteps)
+	}
+	for _, ended := range ends {
+		want, because := report.StepPassed, ""
+		if ended.Name == "Measure" {
+			want, because = report.StepSkipped, "measurement failed: "+reason
+		}
+		saidReason := ""
+		if ended.Reason != nil {
+			saidReason = *ended.Reason
+		}
+		if ended.Outcome != want || saidReason != because {
+			test.Errorf("the report's %s step ended %s, saying %q, want %s, saying %q", ended.Name, ended.Outcome,
+				saidReason, want, because)
+		}
+	}
+	if len(findings) != 1 || findings[0].Step != "Measure" || findings[0].Rule != "MeasurementFailed" ||
+		findings[0].Message != reason {
+		test.Errorf("the report's findings are %+v, want Measure's one MeasurementFailed saying %q", findings, reason)
+	}
+	fixture.checkTokenGivenBack()
 }
 
 // A job whose checks before the tests refuse gives the pool token they took back before it ends: its report reads
