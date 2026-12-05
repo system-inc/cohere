@@ -340,8 +340,12 @@ func uncheckedMarkers(summary runSummary) []string {
 		)
 	}
 	if gaps.EngineUnavailable != nil {
-		markers = append(markers, "⚠ "+counted(gaps.EngineUnavailable.Files, "Swift file", "Swift files")+
-			" not checked: "+gaps.EngineUnavailable.Reason)
+		marker := "⚠ " + counted(gaps.EngineUnavailable.Files, "Swift file", "Swift files") +
+			" not checked: " + gaps.EngineUnavailable.Reason
+		if gaps.EngineUnavailable.UnderTestdata > 0 {
+			marker += " (" + strconv.Itoa(gaps.EngineUnavailable.UnderTestdata) + " more under testdata, not counted)"
+		}
+		markers = append(markers, marker)
 	}
 	if gaps.Unread != "" {
 		markers = append(markers, "⚠ "+gaps.Unread)

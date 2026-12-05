@@ -199,3 +199,25 @@ func TestARootOfAnExtensionTheCompilerDoesNotTakeIsNamedForIt(test *testing.T) {
 		})
 	}
 }
+
+// A config naming a file that was never there is a config error, told in tsc's words (TS6053), and not the
+// race a file deleted mid-run would be: the file is absent at the first read as well as the second.
+func TestARootThatWasNeverThereIsAConfigErrorNotARace(test *testing.T) {
+	test.Parallel()
+	directory := writeMismatchFixture(test, map[string]string{
+		"tsconfig.json": `{"compilerOptions":{"strict":true},"files":["main.ts"]}`,
+		"main.a":        "x\n",
+	})
+	_, buildError := Build(Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	if buildError == nil {
+		test.Fatal("a config naming a file that does not exist built")
+	}
+	for _, want := range []string{"main.ts", "which is not there", "TS6053"} {
+		if !strings.Contains(buildError.Error(), want) {
+			test.Errorf("the refusal lacks %q: %v", want, buildError)
+		}
+	}
+	if strings.Contains(buildError.Error(), "disappeared") {
+		test.Errorf("the refusal reads as a race: %v", buildError)
+	}
+}
