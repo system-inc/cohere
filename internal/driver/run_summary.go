@@ -127,6 +127,10 @@ type runSummary struct {
 	// file's, the cached ones' included, from what their caches kept (#q5bqgkx).
 	Nodes int
 
+	// FormatJoinedFromTestdata is how many of the program's files under a testdata directory the format scope took:
+	// the format walk never enters testdata, so these are the files a program compiles there.
+	FormatJoinedFromTestdata int
+
 	// Adamic is the run's readiness, nil for a run that did not lint or did not ask. See readiness.go.
 	Adamic *readinessSummary
 

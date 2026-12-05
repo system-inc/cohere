@@ -146,7 +146,7 @@
                 },
                 "default": {
                     "type": "boolean",
-                    "description": "One of cohere's defaults, written by no settings file: testdata, which cohere-go and the format walk never enter, and Vendor, which the format walk and cohere-swift never enter. Each holds only there, so a file a tsconfig includes under either is still type-checked and linted, and neither is ever a finding. Absent for an entry a settings file or set wrote."
+                    "description": "One of cohere's defaults, written by no settings file: testdata, which cohere-go and the format walk never enter, and Vendor, which the format walk and cohere-swift never enter. Each holds only there, so a file a tsconfig includes under either is still type-checked and linted, and one under testdata is formatted too, and neither is ever a finding. Absent for an entry a settings file or set wrote."
                 },
                 "matched": {
                     "type": "integer",
@@ -1018,6 +1018,10 @@
                 "typesOnly": {
                     "type": "integer",
                     "description": "The files an ignorePatterns entry naming \"check\": \"Types\" matched, beside filesInScope and not in it: type-checked, their type errors reported, and never linted or formatted. Absent when there were none. A file only plain entries match is in no count, since it is never checked at all."
+                },
+                "formatJoinedFromTestdata": {
+                    "type": "integer",
+                    "description": "How many files the program compiles under a testdata directory that the format scope counts, whether or not they are on record as formatted. The format walk never enters testdata, so these joined it from the program. Absent when none."
                 },
                 "lintedByRulesFrom": {
                     "type": "array",
