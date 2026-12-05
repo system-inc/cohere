@@ -94,7 +94,8 @@ func (outside wholeTreeOutside) vouched(absolute string, stat bool) string {
 	if outside.child == nil {
 		return "outside the tree"
 	}
-	if withinDirectory(absolute, outside.child.root) || withinDirectory(absolute, outside.child.cache) {
+	if withinDirectory(absolute, outside.child.root) || slices.ContainsFunc(outside.child.buildCaches(),
+		func(cache string) bool { return withinDirectory(absolute, cache) }) {
 		return ""
 	}
 	if stat && onTheWayTo(absolute, outside.child.root) {

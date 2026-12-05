@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -44,6 +45,18 @@ type wholeTreeGo struct {
 	// verdictCacheProgram is the build's `GOCACHEPROG` when it is the runner's own verdict-cache program over its
 	// shared folder (runnerVerdictCache), which a key names by its role, empty for any other (wholeTreeRoles).
 	verdictCacheProgram string
+}
+
+// buildCaches are the directories a reader that starts go may read under as go's build cache (goBuildCaches): the one
+// go env answered, and each other variable of goBuildCaches the build said a value of, by its absolute path.
+func (child *wholeTreeGo) buildCaches() []string {
+	caches := []string{child.cache}
+	for _, name := range slices.Sorted(maps.Keys(goBuildCaches)) {
+		if value := child.variables[name]; filepath.IsAbs(value) && !slices.Contains(caches, value) {
+			caches = append(caches, value)
+		}
+	}
+	return caches
 }
 
 // poolMovedVariables are what moves between two runs of one toolchain over one tree, so no part of a key or a digest

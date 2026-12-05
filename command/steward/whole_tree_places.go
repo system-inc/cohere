@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
 // A whole tree reader's key holds what each of its inputs is, never where it lies on this machine (#zbaxvhs), so the
@@ -41,6 +43,23 @@ const (
 // keyedVerdictCacheProgram is what a key names the runner's own verdict-cache program by (wholeTreeRoles).
 const keyedVerdictCacheProgram = "<the runner's verdict-cache program>"
 
+// goBuildCaches are the variables whose value is go's content-addressed build cache, by the role a key names each by:
+// `GOCACHE`, and `COHERE_TESTS_GO_CACHE`, the build cache a sealed test hands every go command it starts
+// (own_go_cache.Seal), which the integrate job keeps beside its own between jobs. No answer turns on where either lies
+// or what it holds besides, so a key names each by its role (wholeTreeRoles) and a reader that starts go may read
+// under each (wholeTreeGo.buildCaches). One definition both read: the tests' cache once had a role and no reads, so a
+// keyed reader whose tests opened entries there was refused (J-7xshaa7), and before that neither (J-5bfy113).
+var goBuildCaches = map[string]string{
+	"GOCACHE":                         "<the build cache>",
+	own_go_cache.TestsGoCacheVariable: "<the tests' Go cache>",
+}
+
+// withGoBuildCaches is roles with each of goBuildCaches added.
+func withGoBuildCaches(roles map[string]string) map[string]string {
+	maps.Copy(roles, goBuildCaches)
+	return roles
+}
+
 // wholeTreeRoles are the go settings and variables whose value is a place no answer of a reader's turns on, each keyed
 // by its role when its value is one absolute path, and literally otherwise, so `GOENV=off` or a `GOPATH` list keys
 // apart from a file there, its paths named or refused as any value's are (keyed). The roles are: go's build cache and
@@ -55,20 +74,15 @@ const keyedVerdictCacheProgram = "<the runner's verdict-cache program>"
 // cache, content-addressed as `GOCACHE` is, its snapshot, owned folder and notes folder only where this job keeps
 // them. Any other program is keyed literally, so one named by its whole path gives no key.
 //
-// `COHERE_TESTS_GO_CACHE` is the build cache a sealed test hands every go command it starts (own_go_cache.Seal), which
-// the integrate job keeps beside its own between jobs: go's build cache under another name, content-addressed as
-// `GOCACHE` is, so no answer turns on where it lies. Keyed by its path, it gave every reader that declares it no key,
-// and each ran in Tests without its verdict store (J-5bfy113).
-var wholeTreeRoles = map[string]string{
-	"COHERE_TESTS_GO_CACHE": "<the tests' Go cache>",
-	"GOCACHE":               "<the build cache>",
-	"GOMODCACHE":            "<the module cache>",
-	"GOPATH":                "<the go path>",
-	"GOBIN":                 "<the go path's bin>",
-	"GOENV":                 "<the go env file>",
-	"GOTELEMETRYDIR":        "<telemetry's directory>",
-	"GOTMPDIR":              "<the temporary root>",
-}
+// Go's build caches take their roles from goBuildCaches, the one definition the read proof reads too.
+var wholeTreeRoles = withGoBuildCaches(map[string]string{
+	"GOMODCACHE":     "<the module cache>",
+	"GOPATH":         "<the go path>",
+	"GOBIN":          "<the go path's bin>",
+	"GOENV":          "<the go env file>",
+	"GOTELEMETRYDIR": "<telemetry's directory>",
+	"GOTMPDIR":       "<the temporary root>",
+})
 
 // wholeTreePathPattern is an absolute path in a value: a slash, then no second slash, at the value's start, after a
 // space, `=`, `:` or `,`, or after a flag's dash and letters, up to the next space, `=`, `:` or `,`, so
