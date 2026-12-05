@@ -250,7 +250,7 @@ func TestWalkReportsCoverage(test *testing.T) {
 }
 
 // TestBuildFailsLoudly is the guard the whole package exists for: every way of ending up with no
-// files is an error, never an empty success.
+// files is an error, never an empty success, except a config the compiler says matched no input at all.
 func TestBuildFailsLoudly(test *testing.T) {
 	test.Parallel()
 	test.Run("no config named", func(test *testing.T) {
@@ -271,14 +271,37 @@ func TestBuildFailsLoudly(test *testing.T) {
 		}
 	})
 
-	test.Run("config matches no files", func(test *testing.T) {
+	// The compiler's TS18003 alone is a project with no file of its language: it builds a graph that holds none
+	// and says so (EmptyProject), which the driver reads as nothing to check. Beside any other error it is a
+	// failure as every other broken config is.
+	test.Run("config matches no files builds an empty project", func(test *testing.T) {
 		test.Parallel()
 		directory := writeProject(test, map[string]string{
 			"tsconfig.json": `{"include":["./nothing-here/**/*.ts"]}`,
 		})
+		graph, buildError := program.Build(
+			program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory},
+		)
+		if buildError != nil {
+			test.Fatalf("a config matching zero files failed to build: %v", buildError)
+		}
+		if !graph.EmptyProject() || len(graph.ProjectFiles()) != 0 {
+			test.Errorf("the graph of a config matching zero files is not an empty project: empty %v, files %d",
+				graph.EmptyProject(), len(graph.ProjectFiles()))
+		}
+		for _, diagnostic := range graph.ConfigDiagnostics(context.Background()) {
+			test.Errorf("an empty project reports its own emptiness as a diagnostic: TS%d", diagnostic.Code())
+		}
+	})
+
+	test.Run("config matches no files and extends a missing one", func(test *testing.T) {
+		test.Parallel()
+		directory := writeProject(test, map[string]string{
+			"tsconfig.json": `{"extends":"./missing.json","include":["./nothing-here/**/*.ts"]}`,
+		})
 		_, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
 		if buildError == nil {
-			test.Fatal("a config matching zero files built a program instead of failing")
+			test.Fatal("a config matching zero files beside another error built a program instead of failing")
 		}
 	})
 

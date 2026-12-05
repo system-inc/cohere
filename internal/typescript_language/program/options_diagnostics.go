@@ -85,3 +85,25 @@ func onlyOptionValueDiagnostics(diagnostics []*ast.Diagnostic) bool {
 	}
 	return true
 }
+
+// noInputsCode is TS18003, "No inputs were found in config file": the compiler's word for a config whose include,
+// files and exclude name no file at all.
+const noInputsCode = 18003
+
+// withoutNoInputs is diagnostics less every TS18003, and whether there was one. It is recognized here, where the
+// config is read, because this is the one place that sees the compiler's own diagnostic: past it the config has
+// become a program with no root, and an empty project can no longer be told from a broken one. Matched by code,
+// never by message, which is localized and may be reworded. A caller that gets no other diagnostic back may read
+// the config as one with no file of its language.
+func withoutNoInputs(diagnostics []*ast.Diagnostic) ([]*ast.Diagnostic, bool) {
+	var rest []*ast.Diagnostic
+	found := false
+	for _, diagnostic := range diagnostics {
+		if diagnostic.Code() == noInputsCode {
+			found = true
+			continue
+		}
+		rest = append(rest, diagnostic)
+	}
+	return rest, found
+}

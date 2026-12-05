@@ -124,6 +124,10 @@ type discovery struct {
 	IgnoredSwift    []string
 	ScriptsOnlyRoot bool
 
+	// SwiftFiles counts the .swift files each directory holds that nothing ignores, by directory relative to Root,
+	// the census the Swift projects are claimed from.
+	SwiftFiles map[string]int
+
 	// IgnoreMatched is how many paths each of the root's ignorePatterns matched, by the pattern's index: every
 	// entry of every directory the walk read, asked before .gitignore or any other ignore applies, a directory
 	// counted only by a pattern that takes it whole (#cxeq6jw). Inside a repository of its own too (see
@@ -519,6 +523,7 @@ func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
 	}
 	found.IgnoreMatched = ignoreTally.Matched
 	found.Folders = outermostFolders(keptFolders(folders, covered))
+	found.SwiftFiles = swiftFiles
 	xcodeProjects, anyUnclaimed := claimSwiftFiles(swiftFiles, found.Projects, xcodeCandidates)
 	found.Projects = append(found.Projects, xcodeProjects...)
 	// No Swift project is at the root, or it would have claimed every file, so the scripts-only root is the only
@@ -536,6 +541,15 @@ func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
 		return discovery{}, skipError
 	}
 	return found, nil
+}
+
+// swiftFileTotal is how many .swift files the walk counted under Root, each directory's count once.
+func (found discovery) swiftFileTotal() int {
+	total := 0
+	for _, count := range found.SwiftFiles {
+		total += count
+	}
+	return total
 }
 
 // skipWhollyIgnoredGoModules takes out of Projects each Go module whose ignorePatterns leave out every Go file it

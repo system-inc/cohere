@@ -37,6 +37,11 @@ type runGaps struct {
 	// the ignore files alone, so a file git tracks under a pattern that matches it went unformatted, counted ignored.
 	// A gap, not a failure: which files those are is the index's to say, and it could not be read.
 	IndexFallback string `json:"indexFallback,omitempty"`
+	// EngineUnavailable is a language's files the run could not check because the engine that reads them does not
+	// run here, as cohere-swift on a platform it does not ship for. The run fails, and this says what went
+	// unchecked and why, so a root whose files nothing read never reads like a root with no file of its language.
+	// Nil when every engine the run needed ran.
+	EngineUnavailable *engineUnavailableGap `json:"engineUnavailable,omitempty"`
 	// FolderCheckSkipped is why the folder check judged no folder on a run that named paths below its project's root
 	// (#xd2q11d): it judges a whole project's folders, so a narrowed run skips it, and says so rather than pass
 	// quietly. Empty on every other run, and on one whose project turns the check off.
@@ -108,6 +113,14 @@ type runGaps struct {
 	// copy could answer exactly as the tree's go.work, as beside a vendor directory, go list ran in the tree, so go may
 	// have rewritten it. A gap, not a failure: every file was checked. Each is named.
 	UnguardedWorkspaceSums []string `json:"unguardedWorkspaceSums,omitempty"`
+}
+
+// engineUnavailableGap is the files of one root that no engine read: the reason as the refusal gave it, and how many
+// files of the engine's language the root holds, by the census discovery keeps for it. Never zero for a root that
+// holds any.
+type engineUnavailableGap struct {
+	Reason string `json:"reason"`
+	Files  int    `json:"files"`
 }
 
 // excludedReason is one reason a run that checked nothing left files out: the words the footer prints, how many
