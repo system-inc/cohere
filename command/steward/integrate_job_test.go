@@ -1486,10 +1486,13 @@ func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 	}
 	temporary, kept := test.TempDir(), filepath.Join(test.TempDir(), "integrate cache")
 	base := filepath.Join(test.TempDir(), "scratch base")
+	// testsCaches is the tests' Go cache each run named, by the temporary directory it made.
+	testsCaches := map[string]string{}
 	run := func(integrateCache string, integrateJob string) string {
 		test.Helper()
 		bash := exec.Command("bash", "-s")
-		bash.Env = append(os.Environ(), "TMPDIR="+temporary)
+		// A tests' cache the box's environment names is never the one an integrate job keeps, nor kept elsewhere.
+		bash.Env = append(os.Environ(), "TMPDIR="+temporary, own_go_cache.TestsGoCacheVariable+"=/a/box/setting")
 		bash.Stdin = strings.NewReader("set -euo pipefail\nrefuse() { echo \"refused $*\"; exit 1; }\nintegrateCache=" +
 			shellQuoted(integrateCache) +
 			"\nintegrateJob=" +
@@ -1498,12 +1501,15 @@ func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 			shellQuoted(base) +
 			"\n" +
 			macBoxTemporaryBlock +
-			"touch \"$gatetemp/left\"\necho \"$gatetemp\"\n")
+			"touch \"$gatetemp/left\"\necho \"$gatetemp\"\necho \"${" + own_go_cache.TestsGoCacheVariable +
+			":-unset}\"\n")
 		output, bashError := bash.CombinedOutput()
 		if bashError != nil {
 			test.Fatalf("the block failed: %v\n%s", bashError, output)
 		}
-		return strings.TrimSpace(string(output))
+		temporaryDirectory, testsCache, _ := strings.Cut(strings.TrimSpace(string(output)), "\n")
+		testsCaches[temporaryDirectory] = testsCache
+		return temporaryDirectory
 	}
 	first, second := run(kept, "1"), run(kept, "1")
 	if first != second || first != filepath.Join(kept, "temporary") {
@@ -1523,6 +1529,18 @@ func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 	if cold, again := run("", ""), run("", ""); cold == again || !strings.HasPrefix(cold, temporary+"/cohere-gate.") {
 		test.Errorf("without a kept cache the runs' temporary directories are %s and %s, want a new one each under %s",
 			cold, again, temporary)
+	}
+	// The tests' Go cache an integrate job names sits beside its temporary directory, never in the one each job
+	// empties, so the next job's tests read what this one's compiled; a gate box's run names none.
+	for temporaryDirectory, testsCache := range testsCaches {
+		want := "unset"
+		if !strings.HasPrefix(filepath.Base(temporaryDirectory), "cohere-gate.") {
+			want = filepath.Join(filepath.Dir(temporaryDirectory), macBoxTestsGoCache)
+		}
+		if testsCache != want {
+			test.Errorf("the run whose temporary directory is %s named the tests' Go cache %s, want %s",
+				temporaryDirectory, testsCache, want)
+		}
 	}
 }
 

@@ -1,5 +1,7 @@
 package main
 
+import "github.com/system-inc/cohere/internal/testing/own_go_cache"
+
 // A shared box is one where every job runs as one account and writes one Go cache: the house Macs, every org there
 // running as loom, Shackler among them, where the integrate job runs. There a candidate's tests could leave a test
 // result, a module or a toolchain file that a later landing's gate trusts, and Go's test cache would answer "ok" for a
@@ -303,8 +305,9 @@ const boxWholeTreeBinaryMarker = "steward-gate: whole tree binary "
 const boxWholeTreeRaceBinaryMarker = "steward-gate: whole tree race binary "
 
 // boxEnvironmentPaths are the variables boxEnvironmentMarker's lines say the value of: paths, which hold no secret
-// and are what moves when a job is laid somewhere else.
-const boxEnvironmentPaths = "PATH|HOME|TMPDIR|PWD|GOROOT|GOFLAGS|GOCACHE|GOMODCACHE"
+// and are what moves when a job is laid somewhere else, the tests' kept Go cache among them (macBoxTemporaryBlock).
+const boxEnvironmentPaths = "PATH|HOME|TMPDIR|PWD|GOROOT|GOFLAGS|GOCACHE|GOMODCACHE|" +
+	own_go_cache.TestsGoCacheVariable
 
 // sharedBoxGate is the gate's run inside a tree checked out at the commit being landed, on a shared box. It takes
 // goroot, digest, node, nodeDigest, races (racePatterns' tokens, comma-separated), integrateCache

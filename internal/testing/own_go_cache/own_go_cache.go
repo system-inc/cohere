@@ -32,6 +32,15 @@ func Environment(environment []string, cache string) []string {
 	return append(own, "GOCACHE="+cache, "GOCACHEPROG=")
 }
 
+// TestsGoCacheVariable names the directory the tests share as their Go cache when a run keeps one between runs, an
+// absolute path. Steward's integrate job sets it to a directory in the cache it keeps across jobs, beside its own Go
+// cache (macBoxTemporaryBlock), since the temporary directory testsGoCache otherwise names is emptied at every job's
+// start, and every integration would then compile cohere into a cold cache in each package that builds it: about
+// 140 s more wall a run on an F16 (J-0h136by against J-p0q4vmr). Unset or empty, the tests' cache is the one under the
+// temporary directory. A name of cohere's own, never an inherited `GOCACHE`, which is the machine's configuration
+// the seal keeps out.
+const TestsGoCacheVariable = "COHERE_TESTS_GO_CACHE"
+
 // Seal keeps the machine's Go configuration away from every go command this process starts, for this process and
 // every process it starts, which inherit it: `GOCACHE` names the tests' own cache (testsGoCache), `GOCACHEPROG` is
 // empty, `GOFLAGS` is unset and `GOENV` is off. Every test package's TestMain calls it before its tests run, as the
@@ -39,7 +48,11 @@ func Environment(environment []string, cache string) []string {
 // program inherited, every go command a test starts is served through it, writing its own lines on go's stderr, or
 // fails when it can't start (#kapk3mn, #v0ncj77), and a person's flags would change what go answers.
 func Seal() error {
-	if setError := os.Setenv("GOCACHE", testsGoCache()); setError != nil {
+	cache, cacheError := testsGoCache(os.Getenv(TestsGoCacheVariable))
+	if cacheError != nil {
+		return cacheError
+	}
+	if setError := os.Setenv("GOCACHE", cache); setError != nil {
 		return fmt.Errorf("pointing `GOCACHE` at the tests' Go cache: %w", setError)
 	}
 	if setError := os.Setenv("GOCACHEPROG", ""); setError != nil {
@@ -56,14 +69,22 @@ func Seal() error {
 	return nil
 }
 
-// testsGoCache is the Go cache every sealed test process shares: one directory under the temporary directory, the
-// run's own scratch on a Loom box and the account's on a Mac, named for the toolchain this binary was built with. A
-// cache of each process's own compiled cohere cold in every package that builds it, and on Golem the run's wall
-// doubled with packages killed at go's ten-minute timeout (J-bsf48mt). go's build cache is content-addressed and safe
-// for many go commands at once, so sharing it reads nothing of the machine's and serves only what a build would make.
-// The directory is named, never made: go makes it the first time it needs it, and trims what goes unused itself.
-func testsGoCache() string {
-	return filepath.Join(os.TempDir(), "cohere-test-go-cache", runtime.Version())
+// testsGoCache is the Go cache every sealed test process shares, given kept, TestsGoCacheVariable's value: kept when
+// it names one, else one directory under the temporary directory, the run's own scratch on a Loom box and the
+// account's on a Mac, named for the toolchain this binary was built with. A cache of each process's own compiled
+// cohere cold in every package that builds it, and on Golem the run's wall doubled with packages killed at go's
+// ten-minute timeout (J-bsf48mt). go's build cache is content-addressed and safe for many go commands at once, so
+// sharing it reads nothing of the machine's and serves only what a build would make. The directory is named, never
+// made: go makes it the first time it needs it, and trims what goes unused itself. A kept directory that isn't an
+// absolute path is refused, since go refuses a `GOCACHE` that isn't, and every test would fail in go's words instead.
+func testsGoCache(kept string) (string, error) {
+	if kept == "" {
+		return filepath.Join(os.TempDir(), "cohere-test-go-cache", runtime.Version()), nil
+	}
+	if !filepath.IsAbs(kept) {
+		return "", fmt.Errorf("`%s` is %q, not an absolute path", TestsGoCacheVariable, kept)
+	}
+	return kept, nil
 }
 
 // Set sets the test process's Go cache to cache alone for the rest of the test, `GOCACHE` naming it and `GOCACHEPROG`

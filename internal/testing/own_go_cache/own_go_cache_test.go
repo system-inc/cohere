@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
@@ -68,6 +69,7 @@ func TestTheEnvironmentHoldsOneCacheOfItsOwn(test *testing.T) {
 func TestASealedProcessHandsItsChildrenNoneOfTheMachinesGoConfiguration(test *testing.T) {
 	temporary := test.TempDir()
 	test.Setenv("TMPDIR", temporary)
+	test.Setenv(TestsGoCacheVariable, "")
 	test.Setenv("GOCACHE", test.TempDir())
 	test.Setenv("GOCACHEPROG", filepath.Join(test.TempDir(), "no cache program here"))
 	test.Setenv("GOFLAGS", "-no-such-flag")
@@ -112,5 +114,39 @@ func TestASealedProcessHandsItsChildrenNoneOfTheMachinesGoConfiguration(test *te
 	if entries, readError := os.ReadDir(sealed); readError != nil || len(entries) == 0 {
 		test.Errorf("the build left the sealed cache %s empty or unmade (%v), so it wrote somewhere else", sealed,
 			readError)
+	}
+}
+
+// A run that keeps the tests' Go cache between runs names it in TestsGoCacheVariable, and Seal points `GOCACHE` there
+// rather than under the temporary directory, which an integrate job empties at its start: the second job then reads
+// what the first compiled. Red with the variable unread. A value that isn't an absolute path is refused in words
+// naming the variable, and `GOCACHE` is left as it was.
+//
+// Not parallel: Seal sets the process's own environment, which test.Setenv puts back after.
+func TestASealedProcessUsesTheKeptTestsCacheWhenOneIsNamed(test *testing.T) {
+	kept := filepath.Join(test.TempDir(), "tests-go-cache")
+	test.Setenv("TMPDIR", test.TempDir())
+	test.Setenv(TestsGoCacheVariable, kept)
+	test.Setenv("GOCACHE", test.TempDir())
+	test.Setenv("GOCACHEPROG", "")
+	test.Setenv("GOFLAGS", "")
+	test.Setenv("GOENV", "off")
+	if sealError := Seal(); sealError != nil {
+		test.Fatal(sealError)
+	}
+	if sealed := os.Getenv("GOCACHE"); sealed != kept {
+		test.Errorf("Seal named the cache %s, want the kept one %s", sealed, kept)
+	}
+
+	handed := test.TempDir()
+	test.Setenv("GOCACHE", handed)
+	test.Setenv(TestsGoCacheVariable, "tests-go-cache")
+	sealError := Seal()
+	if sealError == nil || !strings.Contains(sealError.Error(), TestsGoCacheVariable) {
+		test.Errorf("Seal with a relative kept cache said %v, want a refusal naming %s", sealError,
+			TestsGoCacheVariable)
+	}
+	if sealed := os.Getenv("GOCACHE"); sealed != handed {
+		test.Errorf("a refused Seal left `GOCACHE` at %s, want it as it was, %s", sealed, handed)
 	}
 }
