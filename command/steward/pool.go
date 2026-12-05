@@ -172,20 +172,34 @@ func withToken(what string, work func(environment []string) int) int {
 // share with the pool as it is now (tokenRun.step), so a run that started on a busy pool widens once the
 // pool goes idle, and one that borrowed gives its tokens back to anyone who has arrived since.
 func withSteppedToken(what string, steps func(step func(name string) []string) int) int {
+	token, code := takeSteppedToken(what)
+	if token == nil {
+		return code
+	}
+	code = steps(token.share)
+	token.release()
+	return code
+}
+
+// takeSteppedToken takes a token from the pool, in arrival order, for work described by what, the line other waiters
+// read. It returns the token held, or nil and the exit code of why none was taken, having said why: 2 for a pool shape
+// that doesn't read, 1 for a pool that couldn't be read or waited in, and the quiet window's 75. Inside a parent's
+// share it takes none and returns a token that steps none.
+func takeSteppedToken(what string) (*steppedToken, int) {
 	if held := os.Getenv(heldTokenVariable); held != "" {
 		// Inside a parent's share, which the parent rebalances: a nested run never steps.
-		return steps(func(string) []string { return os.Environ() })
+		return &steppedToken{}, 0
 	}
 	shape, readPoolShapeError := readPoolShape()
 	if readPoolShapeError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", readPoolShapeError)
-		return 2
+		return nil, 2
 	}
 	tokens := shape.tokens
 	directory, poolDirectoryError := poolDirectory()
 	if poolDirectoryError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", poolDirectoryError)
-		return 1
+		return nil, 1
 	}
 
 	held, waitInLineError := waitInLine(directory, tokens, what, "token", func() {
@@ -200,7 +214,7 @@ func withSteppedToken(what string, steps func(step func(name string) []string) i
 	})
 	if waitInLineError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", waitInLineError)
-		return 1
+		return nil, 1
 	}
 	// A window opened while this job waited in line is met again here: waiting is not running (quiet.go).
 	// The held token is this job's own now, so only the name it passed lets it through.
@@ -213,15 +227,9 @@ func withSteppedToken(what string, steps func(step func(name string) []string) i
 	); refusal != "" {
 		held.release()
 		fmt.Fprintf(streams.Errors, "steward: %s\n", refusal)
-		return quietRefusedExitCode
+		return nil, quietRefusedExitCode
 	}
-	run := &tokenRun{directory: directory, shape: shape, held: held, what: what}
-	code := steps(run.step)
-	run.giveBack()
-	held.release()
-	// The run is over and its token free, so this is when the cache is looked at (cache.go).
-	startCacheTrim(directory)
-	return code
+	return &steppedToken{run: &tokenRun{directory: directory, shape: shape, held: held, what: what}}, 0
 }
 
 // borrowTokens takes, for a run that holds token own, every other free token but one, when no one waits in

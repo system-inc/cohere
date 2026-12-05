@@ -112,7 +112,7 @@ var raceGated = []raceEntry{
 			},
 			childOnly: []raceChildSite{
 				{
-					site:   "integrate_job_run.go:integrateJob#1",
+					site:   "integrate_job_run.go:startIntegrateJob#1",
 					digest: "0a185c82",
 					reason: "reached only in a child built without -race: every integrate-job test runs the built " +
 						"steward binary",

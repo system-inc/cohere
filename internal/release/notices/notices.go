@@ -261,8 +261,10 @@ func sortedModules(byPath map[string]Module) []Module {
 	return modules
 }
 
-// moduleLicenseFileNames are the names a Go module's license is found under, in the order they are tried.
-var moduleLicenseFileNames = []string{"LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "COPYING"}
+// moduleLicenseFileNames are the names a Go module's license is found under, in the order they are tried. The last
+// is for a module licensed as cohere is, MIT or Apache-2.0 at the user's option, which ships each text in a file of
+// its own, as github.com/system-inc/steward-go does: its MIT text is the one credited.
+var moduleLicenseFileNames = []string{"LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "COPYING", "LICENSE-MIT"}
 
 // readModuleLicense reads a module's license from its directory, refusing one that has none: a module
 // with no license file can't be credited, and that is a question for a person, not something to skip.

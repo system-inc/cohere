@@ -1,0 +1,38 @@
+package main
+
+import "os"
+
+// steppedToken is a token taken for work that runs several go commands one after another, held from
+// takeSteppedToken until release, so work that spans steps of its own, steward verify's checks and tests, holds one
+// token across them.
+type steppedToken struct {
+	// run is the token's run, nil for a run inside a parent's share, which takes no token of its own and steps none.
+	run *tokenRun
+	// released is whether release has run, so a second release, on a way out that can't tell, does nothing.
+	released bool
+}
+
+// share is the environment a command of the work runs in: the run's share rebalanced with the pool as it is now
+// (tokenRun.step), or the process's own inside a parent's share. name names the command in what it says.
+func (token *steppedToken) share(name string) []string {
+	if token.run == nil {
+		return os.Environ()
+	}
+	return token.run.step(name)
+}
+
+// release gives back what the run borrowed and its token, then looks at the cache, the token being free (cache.go).
+// Inside a parent's share it gives back nothing, and a second release does nothing.
+func (token *steppedToken) release() {
+	if token.released {
+		return
+	}
+	token.released = true
+	if token.run == nil {
+		return
+	}
+	token.run.giveBack()
+	token.run.held.release()
+	// The run is over and its token free, so this is when the cache is looked at (cache.go).
+	startCacheTrim(token.run.directory)
+}

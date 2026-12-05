@@ -366,6 +366,13 @@ type landingSaid struct {
 func readLanding(test *testing.T, output string) landingSaid {
 	test.Helper()
 	lines := strings.Split(strings.TrimSuffix(output, "\n"), "\n")
+	// The steward library's lines for a person, each step's and the verb's, come before the landing's, which the
+	// finisher reads by their marker.
+	if first := slices.IndexFunc(lines, func(line string) bool {
+		return strings.HasPrefix(line, integrateJobMarker)
+	}); first > 0 {
+		lines = lines[first:]
+	}
 	begin := slices.Index(lines, integrateJobMarker+"message begin")
 	end := slices.Index(lines, integrateJobMarker+"message end")
 	if begin != 2 || end <= begin || end != len(lines)-2 {

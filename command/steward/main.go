@@ -8,6 +8,7 @@
 //	go run ./command/steward test --bounded <pkg>  under a process limit and a deadline, for a mutant (bound.go)
 //	go run ./command/steward verify --merge <sha>  Loom's job on Shackler: a merge measured and gated
 //	go run ./command/steward verify --fill         Loom's cold fill: main's tip gated as laid, measuring nothing
+//	go run ./command/steward explain [<record>]    what cohere checks and needs, or a record in plain words
 //	go run ./command/steward verify --preflight-only --pull-request-head <sha> --task <id> --title <title>
 //	                                               a pull request's preflight and type-check, before it's queued
 //	go run ./command/steward submit --task <id> --title <title>
@@ -19,10 +20,10 @@
 //	go run ./command/steward swift-toolchain       the Swift toolchain, as the Swift-building tests are keyed on it
 //	go run ./command/steward lay-only              what an integrate job's runner lays for steward (lay_only.go)
 //
-// Every one of them but status, quiet, worktree, swift-toolchain and lay-only takes a token from the machine's pool, in
-// arrival order, and runs with Go held to the token's share of the cores (pool.go). A dozen members each running go
-// on all sixteen cores held the machine at load 110 to 180, and made every run slower, not only later. When a
-// token's run ends, the Go build cache is looked at, and trimmed under its cap with the pool held (cache.go).
+// Every one of them but explain, status, quiet, worktree, swift-toolchain and lay-only takes a token from the machine's
+// pool, in arrival order, and runs with Go held to the token's share of the cores (pool.go). A dozen members each
+// running go on all sixteen cores held the machine at load 110 to 180, and made every run slower, not only later. When
+// a token's run ends, the Go build cache is looked at, and trimmed under its cap with the pool held (cache.go).
 //
 // A whole-module run never passes -count=1. Go's test cache skips every package whose inputs did not
 // change, which on a one-file change is most of the module, and -count=1 throws that away. A flaky test
@@ -44,6 +45,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/testing/guard"
+	"github.com/system-inc/steward-go/steward"
 )
 
 // fastFlag, first after verify, runs the fast tier (fast.go) rather than the integrate job.
@@ -95,8 +97,13 @@ func runCommandLine() int {
 		if len(os.Args) > 2 && os.Args[2] == fastFlag {
 			return run("verify", os.Args[3:])
 		}
-		// At the priority it was started with, never niced: its measurement is Shackler's numbers of record.
+		// At the priority it was started with, never niced: its measurement is Shackler's numbers of record. Its steps
+		// run through the steward library (integrate_job_run_steward.go).
 		return integrateJob(os.Args[2:])
+	case "explain":
+		// What cohere checks and needs, or a record in plain words, as the house's steward contract says it. It runs no
+		// step, so it needs no job.
+		return steward.Run(cohereProject(nil), os.Args[1:], stewardEnvironment())
 	case "submit":
 		return submit(os.Args[2:])
 	case "test", "build", "vet", "exec":
@@ -125,6 +132,9 @@ func usage() int {
 		"       steward verify --merge <sha> --task <id> [--message <what it integrates>]\n"+
 		"       steward verify --fill --task <id>   main's tip judged as laid, filling the cache, measuring "+
 		"nothing\n"+
+		"         either writes its record to verify-record.jsonl in its scratch, or where --record <path> says\n"+
+		"       steward verify --help   what verify takes and the steps it runs, running nothing\n"+
+		"       steward explain [<record>]   what cohere checks and needs, or a record in plain words\n"+
 		"       steward verify --preflight-only --pull-request-head <sha> --task <id> --title <title> "+
 		"[--onto <sha>] [--pull-request <number>]\n"+
 		"         a pull request's preflight and a type-check of its merge, run before it is queued\n"+
