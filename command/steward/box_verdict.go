@@ -52,6 +52,12 @@ const boxRaceMarker = "steward-gate: race"
 // what its gate's time went to (#bc8nf0r).
 const boxStepMarker = "steward-gate: step "
 
+// boxApartMarker is the line a gate box's run prints before the whole tree readers' own plain run, whose
+// events then run to the next step line (#unexpl1). A gated reader's package runs in Tests too, in shards when it is a
+// row of boxShardTable, so its keyed run's events, which follow its shards, would read as its last shard ending again
+// and its gated tests ending twice: none of them is any shard's.
+const boxApartMarker = "steward-gate: apart"
+
 // boxStepBeside ends a step's line when the step ran beside others (#df7s7ej): its seconds are its own, said so the
 // account shows where each job's time went, and never added to the run's wall, which the step named beside, the
 // stage's own wall, counts once.
@@ -150,6 +156,9 @@ func readTestJson(output []byte) boxVerdict {
 	// shardPackage and shardIndex are the sharded package and the shard whose output the stream is in, from its
 	// marker on, empty and 0 before any.
 	shardPackage, shardIndex := "", 0
+	// apart is whether the stream is inside the whole tree readers' own run, from boxApartMarker to the step line that
+	// ends it, where no event is a shard's.
+	apart := false
 	for scanner.Scan() {
 		line := scanner.Text()
 		if why, isRefusal := strings.CutPrefix(line, sharedBoxRefusedMarker); isRefusal {
@@ -164,7 +173,12 @@ func readTestJson(output []byte) boxVerdict {
 			verdict.budget = strings.TrimSpace(budget)
 			continue
 		}
+		if line == boxApartMarker {
+			apart = true
+			continue
+		}
 		if step, isStep := strings.CutPrefix(line, boxStepMarker); isStep {
+			apart = false
 			name, rest, _ := strings.Cut(strings.TrimSpace(step), " ")
 			seconds, mark, _ := strings.Cut(rest, " ")
 			// Ignored: a step whose seconds don't read is said as 0s, since steps only say where the time went and no
@@ -200,7 +214,7 @@ func readTestJson(output []byte) boxVerdict {
 		key := event.Package + " " + event.Test
 		// A sharded package's test binary ends once a shard, so its one result is read from them all once the stream
 		// ends (finishShardedRuns), and every top-level test's end is kept for the shards' coverage.
-		if run := verdict.shardedRuns[event.Package]; run != nil {
+		if run := verdict.shardedRuns[event.Package]; run != nil && !apart {
 			index := 0
 			if event.Package == shardPackage {
 				index = shardIndex
@@ -228,6 +242,8 @@ func readTestJson(output []byte) boxVerdict {
 			case reading:
 				verdict.raceReports[len(verdict.raceReports)-1] += event.Output
 			}
+		// A gated whole tree reader's package passes twice when its keyed run ran, in Tests and in the whole-tree job
+		// (#unexpl1), and is counted twice: the count says how many runs passed, and nothing is judged by it.
 		case event.Test == "" && event.Action == "pass":
 			timedOut[event.Package] = false
 			verdict.packageSeconds[event.Package] = event.Elapsed
