@@ -794,6 +794,11 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			// print green over zero files for days.
 			return runEnd{}, fmt.Errorf("building the type graph: %w", buildError)
 		}
+		if built.EmptyProject() {
+			if emptyProjectError := checkEmptyProject(invocation, location); emptyProjectError != nil {
+				return runEnd{}, fmt.Errorf("building the type graph: %w", emptyProjectError)
+			}
+		}
 		graph = built
 		buildDuration = time.Since(buildStart)
 		if early != nil {

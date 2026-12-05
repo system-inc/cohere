@@ -2,6 +2,7 @@ package driver
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -105,5 +106,116 @@ func TestASwiftRootWhereCohereSwiftDoesNotShipNamesItsUncheckedFiles(test *testi
 	wantMarker := "⚠ 3 Swift files not checked: " + want.Reason
 	if len(marker) != 1 || marker[0] != wantMarker {
 		test.Errorf("the footer's markers are %q, want %q", marker, wantMarker)
+	}
+}
+
+// An empty project passes only when the census finds no TypeScript or JavaScript file the config could have meant:
+// TS18003 says the config's include, files and exclude matched nothing, never that nothing is there.
+func TestAnEmptyProjectPassesOnlyWhereNoFileOfItsLanguageIsLeftOut(test *testing.T) {
+	test.Parallel()
+	quiet := []string{"--no-fix", "--no-format", "--no-cache", "--json"}
+	for _, testCase := range []struct {
+		name  string
+		files map[string]string
+		paths []string
+		// leftOut is the count the error names, zero for a run that passes.
+		leftOut string
+	}{
+		{name: "an include with a typo beside a source file",
+			files:   map[string]string{"tsconfig.json": `{"include": ["scr"]}`, "src/a.ts": "export const a = 1;\n"},
+			leftOut: "1 TypeScript file is"},
+		{name: "an exclude that takes every file",
+			files: map[string]string{"tsconfig.json": `{"include": ["src"], "exclude": ["src"]}`,
+				"src/a.ts": "export const a = 1;\n", "src/b.js": "export const b = 1;\n"},
+			leftOut: "2 TypeScript files are"},
+		{name: "a js file with allowJs off",
+			files:   map[string]string{"tsconfig.json": `{"include": ["lib"]}`, "src/a.js": "export const a = 1;\n"},
+			leftOut: "1 TypeScript file is"},
+		{name: "an Adamic source no sourceExtensions names",
+			files: map[string]string{
+				"tsconfig.json": `{"include": ["lib"]}`, "src/geometry.a": "export const area = 1;\n",
+			},
+			leftOut: "1 TypeScript file is"},
+		{name: "a static library beside an empty include",
+			files: map[string]string{
+				"tsconfig.json": `{"include": ["lib"]}`, "lib/libfoo.a": "!<arch>\nrest of the archive",
+			}},
+		{name: "no file at all", files: map[string]string{"tsconfig.json": `{"include": ["src"]}`, "src/.keep": ""}},
+		{name: "files nothing counts",
+			files: map[string]string{"tsconfig.json": `{"include": ["src"]}`, ".gitignore": "dist/\n",
+				"node_modules/x/index.ts": "export const x = 1;\n", "dist/a.js": "export const a = 1;\n"}},
+		// The Square's pin: a narrowed run under an empty root fails rather than passing as nothing to check.
+		{name: "a path named under an empty root", files: map[string]string{"tsconfig.json": `{"include": ["src"]}`,
+			"src/.keep": ""}, paths: []string{"src"}, leftOut: "Nothing to check"},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			root := test.TempDir()
+			writeTree(test, root, testCase.files)
+			output, exitCode := runInProcess(test, root, nil, append(slices.Clone(quiet), testCase.paths...)...)
+			summary := summaryOfRun(test, output)
+			if testCase.leftOut == "" {
+				if summary.Verdict != "pass" || exitCode != 0 || !summary.Gaps.NothingToCheck {
+					test.Errorf("verdict %q, exit %d, nothingToCheck %v:\n%s", summary.Verdict, exitCode,
+						summary.Gaps.NothingToCheck, output)
+				}
+				return
+			}
+			if summary.Verdict != "fail" || exitCode == 0 || summary.Gaps.NothingToCheck ||
+				!strings.Contains(summary.Error, testCase.leftOut) {
+				test.Errorf("want a failure naming %q, got verdict %q, exit %d, nothingToCheck %v, error %q",
+					testCase.leftOut, summary.Verdict, exitCode, summary.Gaps.NothingToCheck, summary.Error)
+			}
+		})
+	}
+}
+
+// The census leaves out the files a nested program's tsconfig owns, which that program checks.
+func TestTheEmptyProjectCensusLeavesOutNestedPrograms(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{
+		"tsconfig.json":       `{"include": ["src"]}`,
+		"inner/tsconfig.json": `{"include": ["*.ts"]}`,
+		"inner/a.ts":          "export const a = 1;\n",
+		"inner/deep/b.ts":     "export const b = 1;\n",
+		"loose/c.ts":          "export const c = 1;\n",
+	})
+	found, discoverProjectsError := discoverProjects(root, nil)
+	if discoverProjectsError != nil {
+		test.Fatal(discoverProjectsError)
+	}
+	if owned := found.typeScriptFilesOwnedByRoot(); owned != 1 {
+		test.Errorf("the root owns %d files, want the one in loose/", owned)
+	}
+}
+
+// An empty project that passed never replays green once a file of its language appears: the second run reads the
+// census again and fails with the count, whatever the first recorded.
+func TestAnEmptyProjectDoesNotReplayOnceAFileAppears(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{"tsconfig.json": `{"include": ["scr"]}`, "src/.keep": ""})
+	arguments := []string{"--no-fix", "--no-format", "--json"}
+
+	first, firstCode := runInProcess(test, root, nil, arguments...)
+	if summary := summaryOfRun(test, first); summary.Verdict != "pass" || firstCode != 0 {
+		test.Fatalf("the empty root did not pass, verdict %q, exit %d:\n%s", summary.Verdict, firstCode, first)
+	}
+
+	// The control: with nothing changed the same run replays, so the recording is in play.
+	again, againCode := runInProcess(test, root, nil, arguments...)
+	if summary := summaryOfRun(test, again); !summary.Cache.Replayed || againCode != 0 {
+		test.Fatalf("an unchanged empty root did not replay, replayed %v, exit %d:\n%s",
+			summary.Cache.Replayed, againCode, again)
+	}
+
+	writeTree(test, root, map[string]string{"src/a.ts": "export const a = 1;\n"})
+	second, secondCode := runInProcess(test, root, nil, arguments...)
+	summary := summaryOfRun(test, second)
+	if summary.Verdict != "fail" || secondCode == 0 || summary.Cache.Replayed ||
+		!strings.Contains(summary.Error, "1 TypeScript file is") {
+		test.Errorf("after a file appeared: verdict %q, exit %d, replayed %v, error %q:\n%s",
+			summary.Verdict, secondCode, summary.Cache.Replayed, summary.Error, second)
 	}
 }
