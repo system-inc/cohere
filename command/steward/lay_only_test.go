@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
 // layOnlyFixture is a tree at a temporary top with the files layOnlyPaths stats: the root module's, a workspace module
@@ -58,6 +61,119 @@ func TestTheLayOnlyListLaysEachPackageDirectoryOnceAndEveryModulesFiles(test *te
 		"internal/format", "modules/kept", "modules/unused/go.mod"}
 	if !slices.Equal(paths, want) {
 		test.Fatalf("the list is %q, want %q", paths, want)
+	}
+}
+
+// lastValue is the value of name in environment as a child reads it, the last one named, or "".
+func lastValue(environment []string, name string) string {
+	value := ""
+	for _, variable := range environment {
+		if named, isNamed := strings.CutPrefix(variable, name+"="); isNamed {
+			value = named
+		}
+	}
+	return value
+}
+
+func TestTheLayOnlyListIsTheUnionOverEveryPlatformARunnerBuildsOn(test *testing.T) {
+	test.Parallel()
+	top := layOnlyFixture(test)
+	var asked []string
+	paths, pathsError := layOnlyPaths(top, []string{"GOOS=windows", "GOARCH=386"},
+		func(_ string, environment []string, arguments ...string) ([]byte, error) {
+			if slices.Contains(arguments, "-m") {
+				return []byte(top + "\n"), nil
+			}
+			platform := lastValue(environment, "GOOS") + "/" + lastValue(environment, "GOARCH") + " cgo " +
+				lastValue(environment, "CGO_ENABLED")
+			asked = append(asked, platform)
+			packages := []string{filepath.Join(top, "command", "steward")}
+			// Imported only from a file of linux's build, so darwin's listing never names it.
+			if strings.HasPrefix(platform, "linux/amd64 ") {
+				packages = append(packages, filepath.Join(top, "internal", "process_linux"))
+			}
+			// Imported only from a file of a cgo build.
+			if strings.HasSuffix(platform, " cgo 1") {
+				packages = append(packages, filepath.Join(top, "internal", "native_calls"))
+			}
+			return []byte(strings.Join(packages, "\n") + "\n"), nil
+		})
+	if pathsError != nil {
+		test.Fatal(pathsError)
+	}
+	want := []string{".gitmodules", "command/steward", "go.mod", "go.sum", "go.work", "go.work.sum",
+		"internal/native_calls", "internal/process_linux"}
+	if !slices.Equal(paths, want) {
+		test.Fatalf("the list is %q, want %q", paths, want)
+	}
+	wantAsked := []string{"darwin/arm64 cgo 0", "darwin/arm64 cgo 1", "linux/amd64 cgo 0", "linux/amd64 cgo 1"}
+	if !slices.Equal(asked, wantAsked) {
+		test.Fatalf("go was asked for %q, want %q", asked, wantAsked)
+	}
+}
+
+func TestTheFactsFilesLayOnlyCoversTheListStewardGenerates(test *testing.T) {
+	test.Parallel()
+	root, rootError := repository.Root()
+	if rootError != nil {
+		test.Fatal(rootError)
+	}
+	// go list reads what the build reads in its own process, which Go's test cache never sees; recording it here
+	// keys this result on them, so an import added to steward's build reruns the test. A file of another platform's
+	// build is among those recorded, so an import added there reruns it too.
+	build_inputs.Record(test, root, layOnlyBuilt)
+	laid, factsError := factsLayOnly(root)
+	if factsError != nil {
+		test.Fatal(factsError)
+	}
+	generated, generatedError := layOnlyPaths(root, os.Environ(), runGoListed)
+	if generatedError != nil {
+		test.Fatal(generatedError)
+	}
+	// Loom lays the list the base's file holds, so a pull request that adds an import outside it can't build steward
+	// on its own integration: the path goes in first, in a pull request of its own (lay_only.go's opening comment).
+	if uncovered := layOnlyUncovered(laid, generated); len(uncovered) != 0 {
+		test.Fatalf("%s's layOnly leaves out %q, which steward's build reads on a runner, so this change can't "+
+			"build steward on its own integration, which lays the base's list. Add the paths to the file in a pull "+
+			"request of its own, and land this change after it", integrateFactsPath, uncovered)
+	}
+	if unneeded := layOnlyUnneeded(laid, generated); len(unneeded) != 0 {
+		test.Logf("%s's layOnly holds %q, which nothing generates now: trim it once no open pull request needs it",
+			integrateFactsPath, unneeded)
+	}
+}
+
+func TestAFactsListCoversTheGeneratedListWhenEachGeneratedPathIsLaid(test *testing.T) {
+	test.Parallel()
+	generated := []string{".gitmodules", "command/steward", "go.mod", "internal/format/css"}
+	for _, row := range []struct {
+		name      string
+		laid      []string
+		uncovered []string
+		unneeded  []string
+	}{
+		{"the generated list itself", generated, nil, nil},
+		// The first of the two pull requests: the path added before the import that needs it.
+		{"one path more", append(slices.Clone(generated), "internal/next"), nil, []string{"internal/next"}},
+		{"a directory holding a generated one", []string{".gitmodules", "command/steward", "go.mod", "internal/format"},
+			nil, nil},
+		// The second pull request on a base without the first: the import's directory isn't laid.
+		{"a generated path left out", []string{".gitmodules", "command/steward", "go.mod"},
+			[]string{"internal/format/css"}, nil},
+		{"a directory inside a generated one", []string{".gitmodules", "command/steward", "go.mod",
+			"internal/format/css/parse"}, []string{"internal/format/css"}, []string{"internal/format/css/parse"}},
+		{"a name that only begins like a generated one", []string{".gitmodules", "command/steward", "go.mod",
+			"internal/format/cs"}, []string{"internal/format/css"}, []string{"internal/format/cs"}},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			if uncovered := layOnlyUncovered(row.laid, generated); !slices.Equal(uncovered, row.uncovered) {
+				test.Fatalf("left out %q, want %q", uncovered, row.uncovered)
+			}
+			if unneeded := layOnlyUnneeded(row.laid, generated); !slices.Equal(unneeded, row.unneeded) {
+				test.Fatalf("unneeded %q, want %q", unneeded, row.unneeded)
+			}
+		})
 	}
 }
 

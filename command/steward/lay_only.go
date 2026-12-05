@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // An integrate job's tests never read the tree Loom's runner lays: they run in a kept tree the job lays from the
@@ -24,12 +25,36 @@ import (
 // The list is generated, never written by hand: go names steward's import closure and the workspace's modules, and a
 // path is added for each. Every directory of a package steward builds is laid whole, so a file added to a package
 // already built needs no new line; a package newly imported from outside them does, and the list moves with it.
+//
+// The list lives in the facts file, `.loom/workflows/Integrate.jsonc`'s layOnly, which Loom reads at the base an
+// integration judges against (loom source/IntegrateLayOnly.ts), so a pull request never widens its own lay. So a test
+// holds the file to cover the generated list, never to equal it: a pull request that makes steward import a package
+// outside the list can't pass its own integration, since its runner lays the base's list and steward's build fails.
+// The road is two pull requests. The first adds the package's directory to the file, which covers the list still and
+// lands; the second adds the import, on a base whose list lays it. The list never shrinks under steward's build, and
+// a path the file holds that nothing generates now is said by `steward lay-only` and by the test's log, to be trimmed
+// on purpose once no open pull request needs it.
 
 // layOnlyVerb prints the paths an integrate job's runner lays for steward to build and start, as a JSON list.
 const layOnlyVerb = "lay-only"
 
 // layOnlyBuilt is what the list is generated for: the package the integrate row builds before it runs verify.
 const layOnlyBuilt = "./command/steward"
+
+// layOnlyPlatform is one platform an integrate job's runner builds steward on, as go names it.
+type layOnlyPlatform struct {
+	system       string
+	architecture string
+}
+
+// layOnlyPlatforms are the platforms an integrate job's runner builds steward on: darwin/arm64 (Shackler and the Macs)
+// and linux/amd64 (the Linux boxes). go names a package's imports for one platform, so a package steward imports only
+// from a file of another platform's build would be missing from a list generated on this one. The list is their union,
+// each listed with cgo off and on, since whether a runner's build uses cgo is the runner's own.
+var layOnlyPlatforms = []layOnlyPlatform{{"darwin", "arm64"}, {"linux", "amd64"}}
+
+// layOnlyCgo are the two settings of `CGO_ENABLED` each platform is listed under.
+var layOnlyCgo = []string{"0", "1"}
 
 // layOnlyRootFiles are the files at the tree's top that steward's build and verify's start read: go's workspace and
 // the root module's files, and `.gitmodules`, where verify reads the compiler's path (typescript_submodule.InDirectory,
@@ -72,7 +97,8 @@ func runGoListed(directory string, environment []string, arguments ...string) ([
 }
 
 // layOnlyPaths is the list for the tree at root: layOnlyRootFiles, each workspace module's go.mod and the go.sum beside
-// it where the tree holds one, and the directory of every package of steward's import closure inside root. A directory
+// it where the tree holds one, and the directory of every package of steward's import closure inside root, on any of
+// layOnlyPlatforms. A directory
 // inside another listed one, and a file inside a listed directory, are left out, since the directory is laid whole.
 // The list is sorted, and held to the runner's grammar.
 func layOnlyPaths(root string, environment []string, listed goListed) ([]string, error) {
@@ -101,22 +127,31 @@ func layOnlyPaths(root string, environment []string, listed goListed) ([]string,
 			}
 		}
 	}
-	// Every package the build compiles but the standard library's; a package whose directory is outside the tree, in
-	// the module cache, is the laid module set's and not the runner's to lay.
-	packages, packagesError := listed(top, environment, "list", "-deps", "-f",
-		"{{if not .Standard}}{{.Dir}}{{end}}", layOnlyBuilt)
-	if packagesError != nil {
-		return nil, packagesError
-	}
-	for _, directory := range strings.Fields(string(packages)) {
-		inside, insideError := layOnlyInside(top, directory)
-		if errors.Is(insideError, errorLayOnlyOutside) {
-			continue
+	// Every package the build compiles but the standard library's, on every platform a runner builds it on; a package
+	// whose directory is outside the tree, in the module cache, is the laid module set's and not the runner's to lay.
+	for _, platform := range layOnlyPlatforms {
+		for _, cgo := range layOnlyCgo {
+			// Clipped, so each listing appends to a copy and never to the caller's backing array. The last value of
+			// a variable named twice is the one a child reads.
+			platformEnvironment := append(slices.Clip(environment), "GOOS="+platform.system,
+				"GOARCH="+platform.architecture, "CGO_ENABLED="+cgo)
+			packages, packagesError := listed(top, platformEnvironment, "list", "-deps", "-f",
+				"{{if not .Standard}}{{.Dir}}{{end}}", layOnlyBuilt)
+			if packagesError != nil {
+				return nil, fmt.Errorf("listing steward's packages for %s/%s with cgo %s: %w", platform.system,
+					platform.architecture, cgo, packagesError)
+			}
+			for _, directory := range strings.Fields(string(packages)) {
+				inside, insideError := layOnlyInside(top, directory)
+				if errors.Is(insideError, errorLayOnlyOutside) {
+					continue
+				}
+				if insideError != nil {
+					return nil, fmt.Errorf("steward's package in %s: %w", directory, insideError)
+				}
+				paths = append(paths, inside)
+			}
 		}
-		if insideError != nil {
-			return nil, fmt.Errorf("steward's package in %s: %w", directory, insideError)
-		}
-		paths = append(paths, inside)
 	}
 	paths = layOnlyCollapsed(paths)
 	if refusal := layOnlyRefusal(paths); refusal != nil {
@@ -193,7 +228,56 @@ func layOnlyRefusal(paths []string) error {
 	return nil
 }
 
+// integrateFactsPath is the facts file Loom reads an integrate job's facts from, layOnly among them.
+const integrateFactsPath = ".loom/workflows/Integrate.jsonc"
+
+// factsLayOnly is the layOnly of the facts file in the tree at root, nil where the file names none.
+func factsLayOnly(root string) ([]string, error) {
+	contents, readError := settings_file.Read(filepath.Join(root, filepath.FromSlash(integrateFactsPath)))
+	if readError != nil {
+		return nil, readError
+	}
+	var facts struct {
+		LayOnly []string `json:"layOnly"`
+	}
+	if decodeError := json.Unmarshal(contents, &facts); decodeError != nil {
+		return nil, fmt.Errorf("reading %s: %w", integrateFactsPath, decodeError)
+	}
+	return facts.LayOnly, nil
+}
+
+// layOnlyCovers is whether laid, a path the runner lays whole, lays needed: the same path, or a directory holding it.
+func layOnlyCovers(laid string, needed string) bool {
+	return laid == needed || strings.HasPrefix(needed, laid+"/")
+}
+
+// layOnlyUncovered is every path of needed that no path of laid lays: what a runner laying laid would leave out of
+// steward's build.
+func layOnlyUncovered(laid []string, needed []string) []string {
+	var uncovered []string
+	for _, path := range needed {
+		if !slices.ContainsFunc(laid, func(laidPath string) bool { return layOnlyCovers(laidPath, path) }) {
+			uncovered = append(uncovered, path)
+		}
+	}
+	return uncovered
+}
+
+// layOnlyUnneeded is every path of laid that lays no path of needed: what a runner lays that steward's build no longer
+// reads, nor anything inside it.
+func layOnlyUnneeded(laid []string, needed []string) []string {
+	var unneeded []string
+	for _, path := range laid {
+		if !slices.ContainsFunc(needed, func(neededPath string) bool { return layOnlyCovers(path, neededPath) }) {
+			unneeded = append(unneeded, path)
+		}
+	}
+	return unneeded
+}
+
 // printLayOnly is the verb: the list for the working directory's tree, as a JSON list on output, one path a line.
+// Where the tree's facts file names a layOnly, it says on the error stream what that list leaves out of the generated
+// one, to add in a pull request of its own, and what it holds that nothing generates now, to trim.
 func printLayOnly(arguments []string, output io.Writer) int {
 	if len(arguments) != 0 {
 		fmt.Fprintf(streams.Errors, "usage: steward %s   the paths an integrate job's runner lays for steward to "+
@@ -213,6 +297,26 @@ func printLayOnly(arguments []string, output io.Writer) int {
 	if _, writeError := fmt.Fprintln(output, string(encoded)); writeError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %s: %v\n", layOnlyVerb, writeError)
 		return 1
+	}
+	laid, factsError := factsLayOnly(".")
+	switch {
+	case errors.Is(factsError, os.ErrNotExist):
+	case factsError != nil:
+		fmt.Fprintf(streams.Errors, "steward: %s: %v\n", layOnlyVerb, factsError)
+		return 1
+	case len(laid) == 0:
+		fmt.Fprintf(streams.Errors, "steward: %s: %s names no layOnly, so a runner lays the whole tree\n",
+			layOnlyVerb, integrateFactsPath)
+	default:
+		if uncovered := layOnlyUncovered(laid, paths); len(uncovered) != 0 {
+			fmt.Fprintf(streams.Errors, "steward: %s: %s leaves out %s, which steward's build reads: add it in a "+
+				"pull request of its own, ahead of the change that needs it\n", layOnlyVerb, integrateFactsPath,
+				strings.Join(uncovered, ", "))
+		}
+		if unneeded := layOnlyUnneeded(laid, paths); len(unneeded) != 0 {
+			fmt.Fprintf(streams.Errors, "steward: %s: %s holds %s, which nothing generates now: trim it once no "+
+				"open pull request needs it\n", layOnlyVerb, integrateFactsPath, strings.Join(unneeded, ", "))
+		}
 	}
 	return 0
 }
