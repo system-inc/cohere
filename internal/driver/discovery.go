@@ -101,10 +101,13 @@ func isStaticArchive(fileName string) bool {
 	return string(opening) == staticArchiveMagic
 }
 
-// typeScriptExtensions are the extensions of the files the house formatter claims as TypeScript or JavaScript, which
-// cohere counts as that language whatever a tsconfig's allowJs or sourceExtensions say; `.a` is counted apart.
+// typeScriptExtensions are the extensions of the files cohere counts as TypeScript or JavaScript, whatever a
+// tsconfig's allowJs or sourceExtensions say: the house formatter's set, and Adamic's `.a`, which is TypeScript to
+// cohere. The walk holds a `.a` apart as a candidate rather than counting it, since a static library shares its
+// extension and only its first bytes tell them apart (isStaticArchive).
 var typeScriptExtensions = map[string]bool{
 	".ts": true, ".tsx": true, ".mts": true, ".cts": true, ".js": true, ".jsx": true, ".mjs": true, ".cjs": true,
+	source_name.AdamicExtension: true,
 }
 
 // discoveryParallelism is how many directories discovery reads at once.
@@ -476,11 +479,10 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 					continue
 				}
 			}
-			if isTypeScript {
-				typeScriptFileCount++
-			}
 			if extension == source_name.AdamicExtension {
 				adamicFiles = append(adamicFiles, filePath)
+			} else if isTypeScript {
+				typeScriptFileCount++
 			}
 			if ignoredByPatterns {
 				// Counted for the census alone: the type check reads it, and nothing else here does.
