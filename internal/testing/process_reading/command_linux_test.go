@@ -15,7 +15,7 @@ const zombieAnswered = 2 * time.Second
 // A child that has exited and was never waited for is a zombie, whose command line reads empty as a child still
 // finishing its exec does, and Command says at once that it has exited rather than reading again for a command line it
 // will never lay out.
-func TestAZombieReadsAsExitedAtOnce(test *testing.T) {
+func TestAZombieReadsAsExitedWithoutWaiting(test *testing.T) {
 	test.Parallel()
 	exited := exec.Command("true")
 	if startError := exited.Start(); startError != nil {
