@@ -190,7 +190,7 @@ func wholeTreeKey(
 		places.goRoot = child.root
 	}
 	for _, name := range reader.environment {
-		keyedValue, elsewhere := places.keyed(value(name))
+		keyedValue, elsewhere := places.keyedVariable(name, value(name))
 		if left := unnamedPathLeft(keyedValue); left != "" {
 			elsewhere = append(elsewhere, left)
 		}

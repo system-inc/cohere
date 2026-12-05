@@ -54,14 +54,20 @@ const keyedVerdictCacheProgram = "<the runner's verdict-cache program>"
 // verdict-cache program over its shared folder (runnerVerdictCache), since what that program serves is go's build
 // cache, content-addressed as `GOCACHE` is, its snapshot, owned folder and notes folder only where this job keeps
 // them. Any other program is keyed literally, so one named by its whole path gives no key.
+//
+// `COHERE_TESTS_GO_CACHE` is the build cache a sealed test hands every go command it starts (own_go_cache.Seal), which
+// the integrate job keeps beside its own between jobs: go's build cache under another name, content-addressed as
+// `GOCACHE` is, so no answer turns on where it lies. Keyed by its path, it gave every reader that declares it no key,
+// and each ran in Tests without its verdict store (J-5bfy113).
 var wholeTreeRoles = map[string]string{
-	"GOCACHE":        "<the build cache>",
-	"GOMODCACHE":     "<the module cache>",
-	"GOPATH":         "<the go path>",
-	"GOBIN":          "<the go path's bin>",
-	"GOENV":          "<the go env file>",
-	"GOTELEMETRYDIR": "<telemetry's directory>",
-	"GOTMPDIR":       "<the temporary root>",
+	"COHERE_TESTS_GO_CACHE": "<the tests' Go cache>",
+	"GOCACHE":               "<the build cache>",
+	"GOMODCACHE":            "<the module cache>",
+	"GOPATH":                "<the go path>",
+	"GOBIN":                 "<the go path's bin>",
+	"GOENV":                 "<the go env file>",
+	"GOTELEMETRYDIR":        "<telemetry's directory>",
+	"GOTMPDIR":              "<the temporary root>",
 }
 
 // wholeTreePathPattern is an absolute path in a value: a slash, then no second slash, at the value's start, after a
@@ -114,6 +120,17 @@ func (places wholeTreePlaces) keyed(value string) (string, []string) {
 	return written.String(), elsewhere
 }
 
+// keyedVariable is value, the variable name's, as a key holds it: its role when name has one and value is one absolute
+// path (wholeTreeRoles), else value with its paths named from the tree or go's root (keyed), with every path it holds
+// anywhere else. A reader's declared variables and a go's settings are keyed by it alike.
+func (places wholeTreePlaces) keyedVariable(name string, value string) (string, []string) {
+	if role, isRole := wholeTreeRoles[name]; isRole && filepath.IsAbs(value) &&
+		!strings.ContainsRune(value, filepath.ListSeparator) {
+		return role, nil
+	}
+	return places.keyed(value)
+}
+
 // keyedDigest is the digest of values, a go's settings or variables by name, as variablesDigest takes them, the
 // pool's own out, with each role's value its role (wholeTreeRoles) and every other's paths named from the tree or go's
 // root (keyed); or why one names a path anywhere else.
@@ -132,12 +149,7 @@ func (places wholeTreePlaces) keyedDigest(values map[string]string) (string, err
 			written[name] = keyedVerdictCacheProgram
 			continue
 		}
-		if role, isRole := wholeTreeRoles[name]; isRole && filepath.IsAbs(value) &&
-			!strings.ContainsRune(value, filepath.ListSeparator) {
-			written[name] = role
-			continue
-		}
-		keyedValue, elsewhere := places.keyed(value)
+		keyedValue, elsewhere := places.keyedVariable(name, value)
 		for _, path := range elsewhere {
 			refused = append(refused, name+" names "+path)
 		}
