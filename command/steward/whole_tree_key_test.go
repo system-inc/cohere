@@ -15,6 +15,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/git_tree"
 	"github.com/system-inc/cohere/internal/go_language/load/build"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/temporary_links"
 )
 
@@ -834,5 +835,40 @@ func TestAGoHeaderKeyIsRefusedOverATreeAtAnotherRule(test *testing.T) {
 		if keyError := keyOver(test, files); keyError == nil {
 			test.Errorf("%s gave a key", name)
 		}
+	}
+}
+
+// A reader that declares the tests' Go cache (own_go_cache.TestsGoCacheVariable) is keyed by its role wherever the job
+// keeps that cache, as `GOCACHE` is, since a content-addressed build cache moves no answer of its test's: the integrate
+// job's at a scratch path outside the tree gives it a key whose inputs name the role, another path the same key. Red
+// with the role taken out of wholeTreeRoles, when each reader that declared it ran in Tests without its verdict store
+// (J-5bfy113).
+func TestATestsGoCacheOutsideTheTreeKeysByItsRole(test *testing.T) {
+	test.Parallel()
+	root, listing := committedTree(test, keyedTree)
+	reader := keyedReader
+	reader.environment = []string{"PWD", own_go_cache.TestsGoCacheVariable}
+	keyAt := func(cache string) (string, []string) {
+		test.Helper()
+		value := func(name string) string {
+			if name == own_go_cache.TestsGoCacheVariable {
+				return cache
+			}
+			return "the " + name
+		}
+		key, inputs, keyError := wholeTreeKey(root, listing, reader, value, "b1", "r1", nil, nil, nil, nil, nil,
+			"26B131")
+		if keyError != nil {
+			test.Fatalf("a tests' Go cache at %s gave no key: %v", cache, keyError)
+		}
+		return key, inputs
+	}
+	shackler, inputs := keyAt("/var/lib/loom/jobs/integrate/home/scratch/system_cohere_tools/tests-go-cache")
+	if want := "environment " + own_go_cache.TestsGoCacheVariable + "=" +
+		wholeTreeRoles[own_go_cache.TestsGoCacheVariable]; !slices.Contains(inputs, want) {
+		test.Errorf("the key's inputs %q don't hold %q", inputs, want)
+	}
+	if mac, _ := keyAt("/elsewhere/scratch/system_cohere_tools/tests-go-cache"); mac != shackler {
+		test.Errorf("the tests' Go cache at two places keyed %s and %s, want one key", shackler, mac)
 	}
 }
