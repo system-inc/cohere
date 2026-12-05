@@ -911,6 +911,8 @@ func TestAnIntegrateJobNamesTheLaidSwiftSetToItsChildren(test *testing.T) {
 			if fill {
 				fixture.landedMain()
 				ran = fixture.fill()
+				// A fill runs no cohere on the tree (goVerdictsOnly), so that child is an integration's alone.
+				delete(children, "cohere on the tree")
 			} else {
 				ran = fixture.integrateJob(fixture.merged())
 				children["the measurement"] = filepath.Join(fixture.replies, "measure.swift")
