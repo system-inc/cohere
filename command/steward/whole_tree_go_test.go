@@ -331,20 +331,14 @@ func TestTheWrapperGivesAReaderItsGoAndATemporaryRootOfItsOwn(test *testing.T) {
 		"\"${GIT_CONFIG_COUNT-unset}\" \"${GIT_CONFIG_PARAMETERS-unset}\" \"${GITHUB_ACTIONS-unset}\" >> '" + report +
 		"'\n" +
 		"[ -d \"$TMPDIR\" ] && : > \"$TMPDIR/left\" || exit 9\nexit 3\n"
-	writeFixtureFile(test, keyed, body)
-	if chmodError := os.Chmod(keyed, 0o755); chmodError != nil {
-		test.Fatal(chmodError)
-	}
+	writeExecutableFixture(test, keyed, body)
 	sum, sumError := exec.Command("sha256sum", keyed).Output()
 	if sumError != nil {
 		test.Fatal(sumError)
 	}
 	writeFixtureFile(test, keyed+".sum", strings.Fields(string(sum))[0]+"\n")
 	wrapper := filepath.Join(resolvedTemporary(test), "wrapper")
-	writeFixtureFile(test, wrapper, strings.ReplaceAll(wholeTreeWrapper, "BINARIES", binaries))
-	if chmodError := os.Chmod(wrapper, 0o755); chmodError != nil {
-		test.Fatal(chmodError)
-	}
+	writeExecutableFixture(test, wrapper, strings.ReplaceAll(wholeTreeWrapper, "BINARIES", binaries))
 	for _, row := range []struct {
 		name, path, cgo string
 	}{
@@ -490,10 +484,7 @@ func TestTheBuildSaysItsGoAsTheJobReadsIt(test *testing.T) {
 		"CGO_ENABLED) echo 0 ;;\n" +
 		"-json) printf '{\\n\\t\"GOOS\": \"darwin\",\\n\\t\"GOFLAGS\": \"-trimpath -p=4\"\\n}\\n' ;;\n" +
 		"*) exit 2 ;;\nesac\n"
-	writeFixtureFile(test, filepath.Join(root, "bin", "go"), stand)
-	if chmodError := os.Chmod(filepath.Join(root, "bin", "go"), 0o755); chmodError != nil {
-		test.Fatal(chmodError)
-	}
+	writeExecutableFixture(test, filepath.Join(root, "bin", "go"), stand)
 	run := func(pathFirst string) ([]byte, error) {
 		block := exec.Command("sh", "-c", "set -eu\nrefuse() { echo \"refused: $*\"; exit 1; }\n"+wholeTreeGoFound+
 			"\n"+wholeTreeGoBlock)
@@ -521,10 +512,7 @@ func TestTheBuildSaysItsGoAsTheJobReadsIt(test *testing.T) {
 	}
 	// Another go found first, whose root's bin holds a different one.
 	other := resolvedTemporary(test)
-	writeFixtureFile(test, filepath.Join(other, "go"), stand+"# another go\n")
-	if chmodError := os.Chmod(filepath.Join(other, "go"), 0o755); chmodError != nil {
-		test.Fatal(chmodError)
-	}
+	writeExecutableFixture(test, filepath.Join(other, "go"), stand+"# another go\n")
 	if output, runError := run(other); runError == nil || !strings.Contains(string(output), "isn't its root's own") {
 		test.Errorf("a go its root's bin doesn't hold built the readers (%v):\n%s", runError, output)
 	}
