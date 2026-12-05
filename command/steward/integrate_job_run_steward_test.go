@@ -11,8 +11,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/system-inc/steward-go/record"
+	"github.com/system-inc/steward-go/steward"
 	"golang.org/x/mod/modfile"
 )
 
@@ -182,16 +184,32 @@ func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 			test.Errorf("the record's %s step ended %s, want %s", ended.Name, ended.Outcome, want)
 		}
 	}
-	// A token's holder line is removed only by its release, and a job that exits holding one leaves it behind.
+	fixture.checkTokenGivenBack()
+}
+
+// pool is the pool directory the fixture's jobs take their tokens in, under the private pool's home its environment
+// names, failing the test when it names none.
+func (fixture *integrateJobFixture) pool() string {
+	fixture.test.Helper()
 	home := ""
 	for _, variable := range fixture.environment {
 		if value, found := strings.CutPrefix(variable, homeVariable+"="); found {
 			home = value
 		}
 	}
-	held, globError := filepath.Glob(filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots", "slot-*.holder"))
-	if home == "" || globError != nil || len(held) > 0 {
-		test.Errorf("the job's pool at %q still names a holder, or couldn't be read (%v): %q", home, globError, held)
+	if home == "" {
+		fixture.test.Fatalf("the fixture's environment names no %s, so its pool can't be found", homeVariable)
+	}
+	return filepath.Join(userCacheDirectoryIn(home), "cohere", "test-slots")
+}
+
+// checkTokenGivenBack fails the test when the fixture's pool still names a holder: a token's holder line is removed
+// only by its release, and a job that exits holding one leaves it behind.
+func (fixture *integrateJobFixture) checkTokenGivenBack() {
+	fixture.test.Helper()
+	held, globError := filepath.Glob(filepath.Join(fixture.pool(), "slot-*.holder"))
+	if globError != nil || len(held) > 0 {
+		fixture.test.Errorf("the job's pool still names a holder, or couldn't be read (%v): %q", globError, held)
 	}
 }
 
@@ -262,6 +280,14 @@ func TestStewardExplainSaysCoheresVerify(test *testing.T) {
 	}
 }
 
+// outsideAnyJob is the process's environment with no runner's STEWARD_ variable, no pool of its own, no job's history,
+// and home as its `HOME`, for a verify that must run nothing of a job.
+func outsideAnyJob(home string) []string {
+	return append(slices.DeleteFunc(outsideTheRunner(outsideThePool(os.Environ())), func(variable string) bool {
+		return strings.HasPrefix(variable, integrateJobHistoryVariable+"=") || strings.HasPrefix(variable, "HOME=")
+	}), "HOME="+home)
+}
+
 // steward verify --help says what verify takes and the steps it runs, and runs nothing: it needs none of a job's
 // history, and finds no git, says nothing of a job and writes no record.
 func TestStewardVerifyHelpRunsNothing(test *testing.T) {
@@ -269,9 +295,7 @@ func TestStewardVerifyHelpRunsNothing(test *testing.T) {
 	home := scratchHome(test)
 	help := exec.Command(cohereDevBinary(test), "verify", "--help")
 	help.Dir = test.TempDir()
-	help.Env = append(slices.DeleteFunc(outsideTheRunner(outsideThePool(os.Environ())), func(variable string) bool {
-		return strings.HasPrefix(variable, integrateJobHistoryVariable+"=") || strings.HasPrefix(variable, "HOME=")
-	}), "HOME="+home)
+	help.Env = outsideAnyJob(home)
 	var output bytes.Buffer
 	var errorOutput bytes.Buffer
 	help.Stdout, help.Stderr = &output, &errorOutput
@@ -292,5 +316,280 @@ func TestStewardVerifyHelpRunsNothing(test *testing.T) {
 	}
 	if _, statError := os.Stat(filepath.Join(home, integrateJobScratch)); !errors.Is(statError, os.ErrNotExist) {
 		test.Errorf("steward verify --help made the job's scratch, or it couldn't be read: %v", statError)
+	}
+}
+
+// steward verify takes --help only as its one argument (#dpv4qx5). `--message --help` is a message, which verify's
+// parser reads and refuses for the merge and task it lacks, never help and never a run of the steps on no job, and a
+// --help beside any other argument is refused, saying it stands alone. Each exits 2, prints no help and lays nothing.
+func TestStewardVerifyTakesHelpOnlyAlone(test *testing.T) {
+	test.Parallel()
+	needsMergeAndTask := "verify needs --merge <the merge's whole sha> and --task <id>"
+	standsAlone := "verify takes --help only as its one argument"
+	for _, row := range []struct {
+		arguments []string
+		refusal   string
+	}{
+		{arguments: []string{"--message", "--help"}, refusal: needsMergeAndTask},
+		{arguments: []string{"--message=--help"}, refusal: needsMergeAndTask},
+		{
+			arguments: []string{"--merge", strings.Repeat("a", 40), "--task", fixtureTask, "--help"},
+			refusal:   standsAlone,
+		},
+		{arguments: []string{"--help", "--fill"}, refusal: standsAlone},
+	} {
+		test.Run(strings.Join(row.arguments, " "), func(test *testing.T) {
+			test.Parallel()
+			home := scratchHome(test)
+			verify := exec.Command(cohereDevBinary(test), append([]string{"verify"}, row.arguments...)...)
+			verify.Dir = test.TempDir()
+			verify.Env = outsideAnyJob(home)
+			var output bytes.Buffer
+			var errorOutput bytes.Buffer
+			verify.Stdout, verify.Stderr = &output, &errorOutput
+			runError := verify.Run()
+			var exited *exec.ExitError
+			if !errors.As(runError, &exited) || exited.ExitCode() != 2 {
+				test.Fatalf("steward verify %q ended with %v, want exit 2:\n%s%s", row.arguments, runError,
+					output.String(), errorOutput.String())
+			}
+			if !strings.Contains(errorOutput.String(), "steward: "+row.refusal) {
+				test.Errorf("steward verify %q doesn't refuse saying %q:\n%s", row.arguments, row.refusal,
+					errorOutput.String())
+			}
+			if strings.Contains(output.String(), "Steps, in order:") ||
+				strings.Contains(errorOutput.String(), "panic") {
+				test.Errorf("steward verify %q said help or panicked:\n%s%s", row.arguments, output.String(),
+					errorOutput.String())
+			}
+			_, statError := os.Stat(filepath.Join(home, integrateJobScratch))
+			if !errors.Is(statError, os.ErrNotExist) {
+				test.Errorf("steward verify %q made the job's scratch, or it couldn't be read: %v", row.arguments,
+					statError)
+			}
+		})
+	}
+}
+
+// A STEWARD_ variable the tests themselves run under, as a runner hands its steward, never reaches a job the
+// integrate-job fixture runs (#dpv4qx5): the library reads each strictly before any step, so a STEWARD_BASELINE that
+// isn't base64 would refuse every fixture's job, and the fixture's job passes beneath one.
+//
+// Not parallel: it sets the variable in the process's own environment, which the fixture reads.
+func TestTheIntegrateJobFixtureHandsItsJobNoStewardVariable(test *testing.T) {
+	test.Setenv(steward.VariableBaseline, "not base64")
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	ran := fixture.integrateJob(fixture.merged())
+	if ran.exit != 0 || ran.integrated == "" {
+		test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
+	}
+}
+
+// A pass whose measure step made no landing's lines integrates nothing: a STEWARD_EVENT of Fill on an integration has
+// the library skip its Measure itself, so the steps pass with no landing made, and the job exits 1 saying so, with
+// no landing's line and no `integrated <tree>`, since a green exit with none would read to Loom as an integration.
+func TestAPassWithNoLandingsLinesIntegratesNothing(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	ran := fixture.integrateJob(fixture.merged(), steward.VariableEvent+"="+string(steward.EventFill))
+	if ran.exit != 1 {
+		test.Fatalf("the integrate job exited %d, want 1:\n%s%s", ran.exit, ran.output, ran.errors)
+	}
+	said := "steward: verify passed, but its measure step made no landing's lines, so nothing integrates\n"
+	if !strings.Contains(ran.errors, said) {
+		test.Errorf("the integrate job doesn't say %q:\n%s", said, ran.errors)
+	}
+	if strings.Contains(ran.output, integrateJobMarker) || ran.integrated != "" {
+		test.Errorf("a job with no landing's lines printed a landing:\n%s", ran.output)
+	}
+}
+
+// A job whose checks before the tests refuse gives the pool token they took back before it ends: its record reads
+// ChecksBeforeTests Failed and every step after it Skipped, and its pool names no holder.
+func TestAJobWhoseChecksBeforeTheTestsRefuseGivesItsTokenBack(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	finding := `{"kind":"finding","path":"command/long.go","line":3,"column":121,"rule":"max-line-length",` +
+		`"message":"a line over 120 columns"}`
+	ran := fixture.integrateJob(fixture.merged(), "INTEGRATE_JOB_COHERE_FINDING="+finding)
+	if ran.exit != 1 {
+		test.Fatalf("the integrate job exited %d, want 1:\n%s", ran.exit, ran.errors)
+	}
+	outcome, ends := fixture.stepEnds(ran.exit)
+	if outcome != record.OutcomeFailed || !slices.Equal(stepNames(ends), verifySteps) {
+		test.Fatalf("the record reads %s with the steps %q, want Failed with %q", outcome, stepNames(ends), verifySteps)
+	}
+	for _, ended := range ends {
+		want := map[string]record.StepOutcome{"ChecksBeforeTests": record.StepFailed, "Tests": record.StepSkipped,
+			"Checks": record.StepSkipped, "Measure": record.StepSkipped}[ended.Name]
+		if want == "" {
+			want = record.StepPassed
+		}
+		if ended.Outcome != want {
+			test.Errorf("the record's %s step ended %s, want %s", ended.Name, ended.Outcome, want)
+		}
+	}
+	fixture.checkTokenGivenBack()
+}
+
+// A step that panics, which the library catches and records Failed, still leaves the pool token given back: the job
+// gives back what a step took once the library returns, whatever road the steps ended on.
+//
+// Not parallel: giving the token back reaches the code that may start the cache's trim, which a parallel test may not
+// (TestNoParallelTestReachesThePackageWideStreams).
+func TestAStepThatPanicsLeavesTheTokenGivenBack(test *testing.T) {
+	job := &integrateJobRun{}
+	project := steward.Project{
+		Name: "cohere",
+		Verify: &steward.Verb{Steps: []steward.Step{
+			{Name: "Takes", Phase: record.PhaseCheck, Run: func(*steward.Context) error {
+				job.token = &steppedToken{}
+				return nil
+			}},
+			{Name: "Panics", Phase: record.PhaseTest, Run: func(*steward.Context) error {
+				panic("a step's own bug")
+			}},
+		}},
+	}
+	var output bytes.Buffer
+	environment := steward.Environment{StandardOutput: &output, StandardError: &output, Variables: map[string]string{},
+		WorkingDirectory: test.TempDir(), Now: time.Now}
+	recorded := filepath.Join(test.TempDir(), "record.jsonl")
+	if code := job.runSteps(project, []string{"verify", "--record", recorded}, environment); code != 1 {
+		test.Fatalf("the steps exited %d, want 1:\n%s", code, output.String())
+	}
+	if !strings.Contains(output.String(), "the step panicked: a step's own bug") {
+		test.Errorf("the library doesn't say the step panicked:\n%s", output.String())
+	}
+	if job.token == nil || !job.token.released {
+		test.Errorf("the token the steps took wasn't given back after a step panicked")
+	}
+}
+
+// A quiet window the job meets where its checks take their pool token ends it NotNow, and its 75, try again later,
+// reaches Loom through the library: the record reads NotNow, ChecksBeforeTests Skipped and every step after it, the
+// tests never run, and the pool names no holder.
+func TestAnIntegrateJobInAQuietWindowExitsNotNow(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	writeFixtureFile(test, quietPath(fixture.pool()), time.Now().Add(time.Hour).Format(time.RFC3339)+
+		"\na test's quiet window\n")
+	ran := fixture.integrateJob(fixture.merged())
+	if ran.exit != quietRefusedExitCode {
+		test.Fatalf("the integrate job exited %d, want %d:\n%s", ran.exit, quietRefusedExitCode, ran.errors)
+	}
+	outcome, ends := fixture.stepEnds(ran.exit)
+	if outcome != record.OutcomeNotNow || !slices.Equal(stepNames(ends), verifySteps) {
+		test.Fatalf("the record reads %s with the steps %q, want NotNow with %q", outcome, stepNames(ends), verifySteps)
+	}
+	for _, ended := range ends {
+		want := record.StepSkipped
+		if slices.Contains([]string{"Preflight", "Lay", "Build"}, ended.Name) {
+			want = record.StepPassed
+		}
+		if ended.Outcome != want {
+			test.Errorf("the record's %s step ended %s, want %s", ended.Name, ended.Outcome, want)
+		}
+	}
+	if calls := string(readMaybeMissing(test, filepath.Join(fixture.replies, "calls"))); strings.Contains(calls,
+		"tests") {
+		test.Errorf("the tests ran inside a quiet window: the script was called for %q", calls)
+	}
+	fixture.checkTokenGivenBack()
+}
+
+// A step's own code reaches the library as its outcome (verifyOutcome), and the library's exit code as the step's: 0
+// passes, the quiet window's 75 is NotNow, 75 again, and any other refusal Fails, 1.
+func TestAStepsCodeReachesTheLibraryAsItsOutcome(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		code int
+		exit int
+	}{
+		{code: 0, exit: 0},
+		{code: quietRefusedExitCode, exit: quietRefusedExitCode},
+		{code: 1, exit: 1},
+		{code: 2, exit: 1},
+	} {
+		project := steward.Project{Name: "cohere", Verify: &steward.Verb{Steps: []steward.Step{{Name: "Says",
+			Phase: record.PhaseCheck, Run: func(*steward.Context) error { return verifyOutcome("says", row.code) }}}}}
+		var output bytes.Buffer
+		environment := steward.Environment{StandardOutput: &output, StandardError: &output,
+			Variables: map[string]string{}, WorkingDirectory: test.TempDir(), Now: time.Now}
+		recorded := filepath.Join(test.TempDir(), "record.jsonl")
+		if exit := steward.Run(project, []string{"verify", "--record", recorded}, environment); exit != row.exit {
+			test.Errorf("a step whose code was %d exited %d, want %d:\n%s", row.code, exit, row.exit, output.String())
+		}
+	}
+}
+
+// The library's own refusals reach Loom as their exit code, 2, through the integrate job: a --record given twice,
+// which cohere's own options never see, and a STEWARD_EVENT the contract doesn't name. Each is refused before any
+// step runs, and the job says it refused.
+func TestAnIntegrateJobExitsWithTheLibrarysRefusal(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name        string
+		record      bool
+		environment []string
+		refusal     string
+	}{
+		{name: "record twice", record: true, refusal: "steward verify: refused: --record was given twice\n"},
+		{name: "unknown event", environment: []string{steward.VariableEvent + "=Someday"},
+			refusal: "steward verify: refused: " + steward.VariableEvent + ` is "Someday", and an event is Land, ` +
+				"Fill, Push or Ask\n"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newIntegrateJobFixture(test)
+			arguments := []string{"--merge", fixture.merged(), "--task", fixtureTask, "--message", "a refused run"}
+			if row.record {
+				arguments = append(arguments, "--record", filepath.Join(test.TempDir(), "first.jsonl"),
+					"--record="+filepath.Join(test.TempDir(), "second.jsonl"))
+			}
+			ran := fixture.runJob(arguments, row.environment...)
+			if ran.exit != 2 {
+				test.Fatalf("the integrate job exited %d, want 2:\n%s", ran.exit, ran.errors)
+			}
+			for _, want := range []string{row.refusal, "steward: verify refused after "} {
+				if !strings.Contains(ran.errors, want) {
+					test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
+				}
+			}
+			if strings.Contains(ran.errors, "steward: verify step ") {
+				test.Errorf("a step ran in a run the library refused:\n%s", ran.errors)
+			}
+		})
+	}
+}
+
+// withoutRecordFlag takes the library's --record and its value out of verify's arguments, whether given as `--record
+// <destination>` or `--record=<destination>`, and a --record with no value after it, which the library refuses, and
+// says whether one was named; arguments with none come back as they were.
+func TestWithoutRecordFlagTakesOutTheLibrarysRecord(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		arguments []string
+		kept      []string
+		named     bool
+	}{
+		{arguments: []string{"--merge", "m", "--record", "x", "--task", "t"}, kept: []string{"--merge", "m", "--task",
+			"t"}, named: true},
+		{arguments: []string{"--record=x", "--fill", "--task", "t"}, kept: []string{"--fill", "--task", "t"},
+			named: true},
+		{arguments: []string{"--fill", "--task", "t", "--record"}, kept: []string{"--fill", "--task", "t"},
+			named: true},
+		{arguments: []string{"--merge", "m", "--task", "t", "--message", "--recorded"}, kept: []string{"--merge", "m",
+			"--task", "t", "--message", "--recorded"}},
+		{arguments: []string{}, kept: []string{}},
+	} {
+		kept, named := withoutRecordFlag(row.arguments)
+		if !slices.Equal(kept, row.kept) || named != row.named {
+			test.Errorf("withoutRecordFlag(%q) is %q, %t, want %q, %t", row.arguments, kept, named, row.kept, row.named)
+		}
 	}
 }

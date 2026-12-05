@@ -148,8 +148,9 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	}
 	// The runner's cache bindings the test itself runs under, on Shackler inside an integrate job, are never the
 	// fixture's: each test names its own. Read, Shackler's `LOOM_CACHE_GO_BYTES_BEFORE` gave a test the real cache's
-	// size where it planted none (J-t6q02y9).
-	fixture.environment = slices.DeleteFunc(slices.Clone(fixture.environment), func(variable string) bool {
+	// size where it planted none (J-t6q02y9). Nor are the runner's STEWARD_ variables (outsideTheRunner), which the
+	// library under verify reads strictly before any step: one the job can't read would refuse every fixture's job.
+	fixture.environment = slices.DeleteFunc(outsideTheRunner(fixture.environment), func(variable string) bool {
 		return strings.HasPrefix(variable, "LOOM_CACHE_")
 	})
 	stand := test.TempDir()
