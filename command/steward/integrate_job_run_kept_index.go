@@ -92,11 +92,11 @@ func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Ti
 }
 
 // proveCheckoutIndex proves every file of checkout against its commit (proveKeptEntries), each read and stamped through
-// root, an os.Root of its place, and the commit's entries listed in its place through git. Its objects must be named by
-// sha1, the only format the index is written in here, which cohere's and TypeScript's repositories are. now is the
-// clock the proof reads, time.Now in a run. It writes no index, and returns the checkout with the entries as the proof
-// left them and the listing, its directories among it, which the stamp after every checkout draws their times from, so
-// the commit is listed once; its written time is unset.
+// its directory's root opened from root, an os.Root of its place, and the commit's entries listed in its place through
+// git. Its objects must be named by sha1, the only format the index is written in here, which cohere's and
+// TypeScript's repositories are. now is the clock the proof reads, time.Now in a run. It writes no index, and returns
+// the checkout with the entries as the proof left them and the listing, its directories among it, which the stamp after
+// every checkout draws their times from, so the commit is listed once; its written time is unset.
 func proveCheckoutIndex(
 	git gitReader,
 	checkout keptCheckout,
@@ -119,7 +119,9 @@ func proveCheckoutIndex(
 	if entriesError != nil {
 		return keptSettled{}, entriesError
 	}
-	proveKeptEntries(root, entries, nil, now)
+	if closeError := proveKeptEntries(root, entries, nil, now); closeError != nil {
+		return keptSettled{}, closeError
+	}
 	return keptSettled{checkout: checkout, entries: entries, listing: listing}, nil
 }
 
@@ -198,11 +200,19 @@ func keptIndexEntries(listing string) ([]keptIndexEntry, error) {
 
 // proveKeptEntries proves each of entries, a file or a link at its path beneath root, the checkout's place, across
 // every core (acrossCores, verifyKeptFile, verifyKeptLink), and marks proven each one whose bytes are its blob's, with
-// the stat to record. A file is read and stamped through root, so nothing swapped above the place once root is open
-// can take the proof outside it. A link is only read, never stamped, by its path from root's name. A gitlink is never
-// proven: its entry holds no stat, as `read-tree` writes one. between is verifyKeptFile's, nil in a run, and now its
-// clock.
-func proveKeptEntries(root *os.Root, entries []keptIndexEntry, between func(path string), now func() time.Time) {
+// the stat to record. A file is read and stamped through its own directory's root, opened from root a directory at a
+// time (keptRoots), so nothing swapped above the place once root is open, nor any directory beneath it swapped for a
+// link, can take the proof outside it; a file whose directory can't be opened so is unproven. A link is only read,
+// never stamped, by its path from root's name. A gitlink is never proven: its entry holds no stat, as `read-tree`
+// writes one. between is verifyKeptFile's, nil in a run, and now its clock. It returns the error closing the
+// directories' roots gave, once every entry is proven or not.
+func proveKeptEntries(
+	root *os.Root,
+	entries []keptIndexEntry,
+	between func(path string),
+	now func() time.Time,
+) error {
+	roots := &keptRoots{place: root}
 	acrossCores(len(entries), func(index int, buffer []byte) {
 		entry := &entries[index]
 		name := filepath.FromSlash(entry.blob.path)
@@ -211,9 +221,13 @@ func proveKeptEntries(root *os.Root, entries []keptIndexEntry, between func(path
 		case 0o120000:
 			entry.stat, entry.proven = verifyKeptLink(filepath.Join(root.Name(), name), entry.blob)
 		default:
-			entry.stat, entry.proven = verifyKeptFile(root, name, entry.blob, buffer, between, now)
+			directory, base, rootError := roots.fileRoot(name)
+			if rootError == nil {
+				entry.stat, entry.proven = verifyKeptFile(directory, base, entry.blob, buffer, between, now)
+			}
 		}
 	})
+	return roots.close()
 }
 
 // gitBlobHash is the id git gives a blob of contents: the sha1 of `blob`, its size, a NUL and the contents.

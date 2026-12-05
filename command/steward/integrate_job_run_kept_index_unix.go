@@ -14,10 +14,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// verifyKeptFile proves the file at name beneath root, the checkout's place, holds blob's bytes, and returns the stat
-// its index entry holds, or false when it can't (writeCheckoutIndex). Every step is on one handle, opened through
-// root, so every stat it takes is of the bytes it read, and nothing it reads or stamps can be outside the place root
-// held when the proof began, whatever is swapped above it since:
+// verifyKeptFile proves the file named name in root, its directory's root (keptRoots), holds blob's bytes, and returns
+// the stat its index entry holds, or false when it can't (writeCheckoutIndex). Every step is on one handle, opened
+// through root, so every stat it takes is of the bytes it read, and nothing it reads or stamps can be outside the
+// directory root held when the proof began, whatever is swapped above it since:
 //
 //   - The name must be a regular file, and the handle opened on it, never through a link, the one its lstat saw
 //     (openKeptFile).
@@ -61,12 +61,12 @@ func verifyKeptFile(
 	return hashKeptHandle(file, blob, buffer, between, now, false)
 }
 
-// confirmKeptFile proves the file at name beneath root, one the checkout wrote, holds blob's bytes, and stamps it only
-// then: the stamp after the checkout (stampSettledFiles) records no stat in an index, so it needs no stamp before its
-// hash, and a file that differs is never stamped. Its handle is opened as verifyKeptFile opens one (openKeptFile) and
-// hashed as it hashes one (hashKeptHandle), the recency refusal passed over when recentWaived says so, and a proven
-// file off its stamp is stamped through the handle (stampKeptHandle), which must then read the stamp, at the size and
-// inode it was hashed at.
+// confirmKeptFile proves the file named name in root, its directory's root, one the checkout wrote, holds blob's bytes,
+// and stamps it only then: the stamp after the checkout (stampSettledFiles) records no stat in an index, so it needs
+// no stamp before its hash, and a file that differs is never stamped. Its handle is opened as verifyKeptFile opens one
+// (openKeptFile) and hashed as it hashes one (hashKeptHandle), the recency refusal passed over when recentWaived says
+// so, and a proven file off its stamp is stamped through the handle (stampKeptHandle), which must then read the stamp,
+// at the size and inode it was hashed at.
 func confirmKeptFile(
 	root *os.Root,
 	name string,
@@ -98,12 +98,12 @@ func confirmKeptFile(
 		stamped.inode == hashed.inode
 }
 
-// openKeptFile opens the regular file at name beneath root to be proven, never through a link, and returns its handle
-// and the handle's stat, or false when name is no regular file or the handle isn't the file the lstat before it saw.
-// Both go through root, which walks name a step at a time and refuses any step out of it, so neither can reach past
-// the directory root holds. Root's open adds `O_NOFOLLOW` to every step itself, the flag here only saying so, and a
-// link at the last step it reads and follows while it stays inside root; what refuses a link swapped in after the
-// lstat is the handle's device and inode, which must be the lstat's.
+// openKeptFile opens the regular file named name in root, its directory's root, to be proven, never through a link,
+// and returns its handle and the handle's stat, or false when name is no regular file or the handle isn't the file
+// the lstat before it saw. Both go through root by name alone, one element, so neither can reach past the directory
+// root holds. Root's open adds `O_NOFOLLOW` itself, the flag here only saying so, and a link at name it reads and
+// follows while it stays inside root; what refuses a link swapped in after the lstat is the handle's device and inode,
+// which must be the lstat's.
 func openKeptFile(root *os.Root, name string) (*os.File, keptStat, bool) {
 	information, statError := root.Lstat(name)
 	if statError != nil || !information.Mode().IsRegular() {
