@@ -46,6 +46,7 @@ func identity(value string) string { return value }
 // sits under root but is upstream's tree, which Patterns leaves out of every load, so its declarations are read from
 // export data, whose positions a trimmed build names by import path, never under root: they are keyed alone too.
 func fingerprint(goPackage *packages.Package, translate translation, root string) map[string][]record {
+	fileKey := fileKeys(goPackage, translate, root)
 	ordinals := map[token.Pos]string{}
 	identifiersByFile := map[string][]*ast.Ident{}
 	for _, file := range goPackage.Syntax {
@@ -56,7 +57,7 @@ func fingerprint(goPackage *packages.Package, translate translation, root string
 				return false
 			}
 			if identifier, isIdentifier := node.(*ast.Ident); isIdentifier {
-				ordinals[identifier.Pos()] = fmt.Sprintf("%s#%d", translate.file(filename), ordinal)
+				ordinals[identifier.Pos()] = fmt.Sprintf("%s#%d", fileKey(filename), ordinal)
 				identifiersByFile[filename] = append(identifiersByFile[filename], identifier)
 				ordinal++
 			}
@@ -115,7 +116,7 @@ func fingerprint(goPackage *packages.Package, translate translation, root string
 				Key:  key(goPackage.TypesInfo.Defs[identifier]) + "|" + key(goPackage.TypesInfo.Uses[identifier]),
 			})
 		}
-		result[translate.file(filename)] = records
+		result[fileKey(filename)] = records
 	}
 	return result
 }
@@ -126,7 +127,9 @@ func importsOf(
 	goPackage *packages.Package,
 	translate translation,
 	dropped map[local_rename.EditKey]bool,
+	root string,
 ) map[string][]string {
+	fileKey := fileKeys(goPackage, translate, root)
 	result := map[string][]string{}
 	for _, file := range goPackage.Syntax {
 		filename := goPackage.Fset.PositionFor(file.Pos(), false).Filename
@@ -149,7 +152,7 @@ func importsOf(
 			imports = append(imports, name+" "+path)
 		}
 		sort.Strings(imports)
-		result[translate.file(filename)] = imports
+		result[fileKey(filename)] = imports
 	}
 	return result
 }
@@ -171,9 +174,30 @@ func expect(
 	for _, rootsPackage := range roots {
 		id := mapping.NewPackageId(rootsPackage.ID)
 		result.identifiers[id] = fingerprint(rootsPackage, translate, root)
-		result.imports[id] = importsOf(rootsPackage, translate, dropped)
+		result.imports[id] = importsOf(rootsPackage, translate, dropped, root)
 	}
 	return result
+}
+
+// fileKeys returns how goPackage's fingerprints name each of its files: a file the proof reads from source by its
+// translated path, and a compiled file outside the workspace, cgo's translation in the Go cache, by its place among
+// the package's compiled files. The cache names that file by a hash of its output, which isn't the same on every
+// load: a test beside another building the same cgo package into one cache found one of three translations under
+// another name on its second load and read it as missing after the moves (J-s8hte11, #749's integration). A move
+// changes neither the package's compiled files nor their order, so the place keys it on every load.
+func fileKeys(goPackage *packages.Package, translate translation, root string) func(string) string {
+	places := map[string]int{}
+	for place, filename := range goPackage.CompiledGoFiles {
+		if !declaredInWorkspace(root, filename) {
+			places[filename] = place
+		}
+	}
+	return func(filename string) string {
+		if place, compiled := places[filename]; compiled {
+			return fmt.Sprintf("compiled file %d", place)
+		}
+		return translate.file(filename)
+	}
 }
 
 func sortedKeys[Value any](values map[string]Value) []string {

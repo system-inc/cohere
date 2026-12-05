@@ -747,6 +747,52 @@ func TestTheProofRefusesAWrongDeclarationOutsideTheWorkspace(test *testing.T) {
 	}
 }
 
+// A cgo package's compiled files, cgo's translation in the Go cache, are named by a hash of each output, and a build
+// into another cache may name one differently (J-s8hte11, #749's integration on Shackler): the proof keys them by
+// their place among the compiled files, so a load against a fingerprint taken in another cache has no mismatch. Red
+// when they are keyed by their cache path and the two caches name any of them differently.
+//
+// Not parallel: each load reads the process's `GOCACHE`, which test.Setenv sets.
+func TestACgoPackagesCompiledFilesAreKeyedWhereverTheCacheNamesThem(test *testing.T) {
+	root := writeTree(test, cgoModule)
+	test.Setenv("GOCACHE", test.TempDir())
+	before, beforeError := workspace.Load(root, nil)
+	if beforeError != nil {
+		test.Fatal(beforeError)
+	}
+	test.Setenv("GOCACHE", test.TempDir())
+	after, afterError := workspace.Load(root, nil)
+	if afterError != nil {
+		test.Fatal(afterError)
+	}
+	mapping, mappingError := newMapping("fixture", nil)
+	if mappingError != nil {
+		test.Fatal(mappingError)
+	}
+	compiledOutside := 0
+	for _, rootsPackage := range before.Roots {
+		for _, filename := range rootsPackage.CompiledGoFiles {
+			if !declaredInWorkspace(root, filename) {
+				compiledOutside++
+			}
+		}
+	}
+	if compiledOutside == 0 {
+		test.Fatal("no root package compiled a file outside the workspace, so cgo's translation was never read")
+	}
+	var output bytes.Buffer
+	writer := bufio.NewWriter(&output)
+	_, mismatches := expect(before.Roots, translation{file: identity, packagePath: identity}, nil, mapping,
+		before.Root).compare(after.Roots, mapping, writer)
+	if flushError := writer.Flush(); flushError != nil {
+		test.Fatal(flushError)
+	}
+	if mismatches != 0 {
+		test.Errorf("%d mismatches of a load against the same tree loaded into another cache:\n%s", mismatches,
+			output.String())
+	}
+}
+
 // compilerModule holds the compiler submodule as cohere's tree does: a module at typescript_submodule.Path, under the
 // root but left out of every load's patterns, whose package plainpkg's reader also reads. The load reads it from
 // export data, which a trimmed build names by import path, so its declarations are never under the root.

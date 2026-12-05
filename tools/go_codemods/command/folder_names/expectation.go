@@ -39,7 +39,7 @@ func (expected *expectation) compare(roots []*packages.Package, mapping *mapping
 			continue
 		}
 		gotIdentifiers := fingerprint(rootsPackage, translation{file: identity, packagePath: identity}, expected.root)
-		gotImports := importsOf(rootsPackage, translation{file: identity, packagePath: identity}, nil)
+		gotImports := importsOf(rootsPackage, translation{file: identity, packagePath: identity}, nil, expected.root)
 		for _, filename := range sortedKeys(wantIdentifiers) {
 			if expected.files != nil && !expected.files[filename] {
 				continue
