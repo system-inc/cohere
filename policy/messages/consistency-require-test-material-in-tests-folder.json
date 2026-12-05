@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-require-test-material-in-tests-folder"
+    },
+    "messages": {
+        "testMaterialOutsideTestsFolder": {
+            "text": "Folder \"{{folder}}\" holds only what tests read, so it is test material and moves into a `tests/` folder beside the module. A reader looks for a test's fixtures and helpers in one place, under one name, and a crowded `tests/` takes a subfolder named for its contents in kebab-case, like `tests/recorded-streams/`."
+        }
+    }
+}
