@@ -819,3 +819,31 @@ func TestFolderNamesRefuseAMovedCgoPackage(test *testing.T) {
 		test.Error("a refused pass changed the tree")
 	}
 }
+
+// A line whose folder its parent's move already carries to its destination is folded into the parent's move
+// (#y413e8c): goengine moves to go_engine and carries goengine/load with it, so a line moving goengine/load to
+// go_engine/load has nothing left to move, and handing it to the mover would ask git mv to move a folder into itself.
+// The mover is asked for goengine alone, and the run says the line was carried.
+func TestFolderNamesFoldALineItsParentCarries(test *testing.T) {
+	test.Parallel()
+	root := writeTree(test, fixtureModule)
+	moves := []folderMove{
+		{OldFolder: "goengine", NewFolder: "go_engine", NewPackage: "go_engine"},
+		{OldFolder: "goengine/load", NewFolder: "go_engine/load", NewPackage: "load"},
+	}
+	recorder := &recordingMover{}
+	var output bytes.Buffer
+	if exitCode := run(root, moves, false, recorder.move, &output); exitCode != 0 {
+		test.Fatalf("exit %d:\n%s", exitCode, output.String())
+	}
+	if wantMoves := []movedFolder{{source: "goengine", destination: "go_engine"}}; !slices.Equal(
+		recorder.moves,
+		wantMoves,
+	) {
+		test.Errorf("moved %v, want %v", recorder.moves, wantMoves)
+	}
+	if !strings.Contains(output.String(), "moved 1 folders, 1 carried by a parent's move") ||
+		!exists(root, "go_engine/load/load.go") {
+		test.Errorf("the carried line was not reported, or load did not arrive:\n%s", output.String())
+	}
+}

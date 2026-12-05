@@ -231,8 +231,17 @@ func moveFolders(root string, moves []folderMove, dryRun bool, mover folderMover
 		return 0
 	}
 
+	carried := 0
 	for _, move := range mapping.moves {
 		source := path.Join(mapping.NewFolder(path.Dir(move.OldFolder)), path.Base(move.OldFolder))
+		// A line whose folder its parent's move already carried to its destination, internal/buildcache/location
+		// under internal/buildcache's move to internal/build_cache, has nothing left to move: git mv would refuse to
+		// move a folder into itself (#y413e8c). Its package clause and its importers were planned and proven with the
+		// rest.
+		if source == move.NewFolder {
+			carried++
+			continue
+		}
 		// A mover needs the new folder's parent, which a move to a new shelf is the first to fill.
 		if makeError := os.MkdirAll(
 			filepath.Join(loaded.Root, filepath.FromSlash(path.Dir(move.NewFolder))),
@@ -246,7 +255,7 @@ func moveFolders(root string, moves []folderMove, dryRun bool, mover folderMover
 			return 1
 		}
 	}
-	fmt.Fprintf(output, "moved %d folders\n", len(mapping.moves))
+	fmt.Fprintf(output, "moved %d folders, %d carried by a parent's move\n", len(mapping.moves)-carried, carried)
 	for _, filename := range sortedKeys(rewritten) {
 		information, statError := os.Stat(filename)
 		if statError != nil {
