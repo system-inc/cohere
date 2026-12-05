@@ -1143,6 +1143,23 @@
                             "type": "boolean",
                             "description": "The binary was built from a modified tree, so no commit reproduces these findings."
                         },
+                        "engineUnavailable": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": ["reason", "files"],
+                            "description": "Files of a root that no engine read, because the engine for their language does not run here: cohere-swift on a platform it does not ship for. The run fails. Absent when every engine the run needed ran.",
+                            "properties": {
+                                "reason": {
+                                    "type": "string",
+                                    "description": "Why the engine is unavailable, as the refusal said it."
+                                },
+                                "files": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "How many files of the engine's language the root holds that nothing read."
+                                }
+                            }
+                        },
                         "unread": {
                             "type": "string",
                             "description": "Files the run could not check for any other reason, as the run said it."

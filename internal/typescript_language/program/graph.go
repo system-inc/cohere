@@ -64,6 +64,9 @@ type Graph struct {
 	// namedRoots are the files the tsconfig named, without the declarations an embedder handed the program
 	// (Options.ExtraRoots), which the program's roots hold too. The guard and ProjectFiles read these.
 	namedRoots []tspath.RootedFilePath
+	// emptyProject is a config whose include matched no file, the compiler's TS18003 its only diagnostic: a project
+	// with no file of its language, whose graph holds no file and says nothing of that as a diagnostic.
+	emptyProject bool
 
 	// LintConfiguration decides which rules apply to which files, and which files are not linted at all.
 	//
@@ -361,6 +364,11 @@ func (graph *Graph) AllDiagnosticParts(callerContext context.Context) TypeDiagno
 	}
 }
 
+// EmptyProject is whether the config matched no file at all, a project with no file of its language. See emptyProject.
+func (graph *Graph) EmptyProject() bool {
+	return graph.emptyProject
+}
+
 // ConfigDiagnostics returns findings about the configuration itself rather than about any file:
 // contradictory options, an unreachable lib, a target that does not exist.
 func (graph *Graph) ConfigDiagnostics(callerContext context.Context) []*ast.Diagnostic {
@@ -368,6 +376,9 @@ func (graph *Graph) ConfigDiagnostics(callerContext context.Context) []*ast.Diag
 	// another is now reported with the rest of the program's own findings rather than through its own
 	// accessor. The set is the same; only the door changed.
 	diagnostics := graph.Program.GetConfigFileParsingDiagnostics()
+	if graph.emptyProject {
+		diagnostics, _ = withoutNoInputs(diagnostics)
+	}
 	diagnostics = append(diagnostics, graph.Program.GetProgramDiagnostics()...)
 	diagnostics = append(diagnostics, graph.Program.GetGlobalDiagnostics(callerContext)...)
 	return diagnostics

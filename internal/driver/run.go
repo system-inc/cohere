@@ -794,6 +794,11 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			// print green over zero files for days.
 			return runEnd{}, fmt.Errorf("building the type graph: %w", buildError)
 		}
+		if built.EmptyProject() {
+			if emptyProjectError := checkEmptyProject(invocation, location); emptyProjectError != nil {
+				return runEnd{}, fmt.Errorf("building the type graph: %w", emptyProjectError)
+			}
+		}
 		graph = built
 		buildDuration = time.Since(buildStart)
 		if early != nil {
@@ -1578,13 +1583,17 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			if len(projectFiles) == 0 && !lintScope.Everything && len(commandLine.Args()) > 0 {
 				return runEnd{}, namedPathsOutsideProgramError(location, commandLine.Args())
 			}
-			walked, walkError := graph.Walk(backgroundContext, projectFiles, rules)
-			if walkError != nil {
-				return runEnd{}, fmt.Errorf("running rules: %w", walkError)
+			// A config that matched no file leaves lint nothing to ask, as the fix phase does for no file in scope,
+			// and the walk refuses an empty set; the run reads as the project with no file of its language it is.
+			if !graph.EmptyProject() {
+				walked, walkError := graph.Walk(backgroundContext, projectFiles, rules)
+				if walkError != nil {
+					return runEnd{}, fmt.Errorf("running rules: %w", walkError)
+				}
+				result = walked
+				reportForeignCheckers(invocation, graph, walked, len(projectFiles))
+				reportTestCheckers(invocation, graph)
 			}
-			result = walked
-			reportForeignCheckers(invocation, graph, walked, len(projectFiles))
-			reportTestCheckers(invocation, graph)
 		}
 		lintDuration := time.Since(lintStart)
 

@@ -369,6 +369,7 @@ func buildOnce(options Options) (*Graph, error) {
 		tsoptions.NewDefaultParseConfigHost(fileSystem),
 		nil,
 	)
+	configurationErrors, noInputsInErrors := withoutNoInputs(configurationErrors)
 	if len(configurationErrors) > 0 {
 		return nil, fmt.Errorf("reading %s: %w", configurationFileName, joinDiagnostics(configurationErrors))
 	}
@@ -385,16 +386,19 @@ func buildOnce(options Options) (*Graph, error) {
 	// Except a diagnostic about one option's name or value, an option TypeScript 7 no longer knows above
 	// all: the graph builds over it, and it is reported with the program's own diagnostics (they include
 	// the config's), so the options are never silently wrong. See configurationParsingOptionCodes.
-	if configurationFileDiagnostics := parsedCommandLine.GetConfigFileParsingDiagnostics(); len(
-		configurationFileDiagnostics,
-	) > 0 && !onlyOptionValueDiagnostics(configurationFileDiagnostics) {
+	configurationFileDiagnostics, noInputsInDiagnostics := withoutNoInputs(
+		parsedCommandLine.GetConfigFileParsingDiagnostics(),
+	)
+	if len(configurationFileDiagnostics) > 0 && !onlyOptionValueDiagnostics(configurationFileDiagnostics) {
 		return nil, fmt.Errorf("reading %s: %w", configurationFileName, joinDiagnostics(configurationFileDiagnostics))
 	}
 
-	// The config resolving to zero files is a configuration error, not a clean tree. Catching it here
-	// means the caller never has to distinguish "nothing to check" from "nothing was checked", which
-	// is the distinction every silent-green failure in this project's history collapsed.
-	if len(parsedCommandLine.FileNames()) == 0 {
+	// The config resolving to zero files is a configuration error, not a clean tree, unless the compiler's own
+	// word for it is the only thing it said: TS18003 is how the compiler says a config's include matched no
+	// file, which is a project with no file of its language and reads as one (see withoutNoInputs). Any file
+	// the config did match, or any other diagnostic beside it, keeps this a failure.
+	emptyProject := (noInputsInErrors || noInputsInDiagnostics) && len(parsedCommandLine.FileNames()) == 0
+	if len(parsedCommandLine.FileNames()) == 0 && !emptyProject {
 		return nil, fmt.Errorf("%s matched no files: check its include, files, and exclude", configurationFileName)
 	}
 	// The config's own files, kept apart before the embedder's declarations join the program's roots, so the
@@ -493,8 +497,9 @@ func buildOnce(options Options) (*Graph, error) {
 	}
 
 	// The same guard one layer down, and it is not redundant with the one above: the config can match
-	// files that the program then fails to load. Both are loud, and neither is an empty success.
-	if len(builtProgram.GetSourceFiles()) == 0 {
+	// files that the program then fails to load. Both are loud, and neither is an empty success. A config that
+	// named no file at all has no root to load, and its program holds none, as emptyProject says.
+	if len(builtProgram.GetSourceFiles()) == 0 && !emptyProject {
 		return nil, fmt.Errorf("the program built from %s contains no source files", configurationFileName)
 	}
 
@@ -505,6 +510,7 @@ func buildOnce(options Options) (*Graph, error) {
 		CompilerHost:   compilerHost,
 		Anchor:         NewPathAnchor(currentDirectory),
 		namedRoots:     namedRoots,
+		emptyProject:   emptyProject,
 		contentPack:    options.ContentPack,
 		readIdentities: identities,
 	}, nil

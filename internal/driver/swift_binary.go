@@ -94,7 +94,7 @@ func runSwiftProject(
 	binaryPath, sourceCommit, resolveSwiftBinaryError := resolvedSwiftBinary(invocation, location)
 	invocation.progress.Clear()
 	if resolveSwiftBinaryError != nil {
-		return runEnd{exitCode: 1}, resolveSwiftBinaryError
+		return runEnd{exitCode: 1}, noteSwiftUnavailable(invocation, location, resolveSwiftBinaryError)
 	}
 
 	run := swiftContractRun(invocation, invocation.streams.output, mode, location)
@@ -205,12 +205,14 @@ func resolveSwiftBinary(
 	}
 
 	if !release.ShipsSwiftBinary(swiftBinaryPlatform.GoOperatingSystem) {
-		return "", "", fmt.Errorf(
-			"Swift is not available on this platform (%s): %s ships only for macOS, so nothing in %s was checked",
-			swiftBinaryPlatform,
-			release.SwiftBinaryFileName,
-			location.Root,
-		)
+		return "", "", &swiftUnavailableError{
+			reason: fmt.Sprintf(
+				"Swift is not available on this platform (%s): %s ships only for macOS",
+				swiftBinaryPlatform,
+				release.SwiftBinaryFileName,
+			),
+			root: location.Root,
+		}
 	}
 
 	if !provenance.IsDevelopment() {

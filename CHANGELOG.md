@@ -31,6 +31,14 @@ nothing (apple/appkit/view, …)`, or `fixes held` when lint ran, and `--json`'s
 whether lint was, and each input with the file that asks for it, in place of `gaps.fixesHeld`. A hold fails the
 run, so a small count is never read as the project's whole one (#zhgt22a).
 
+A TypeScript config whose `include` matches no file, which the compiler refuses with TS18003, reads as a project with
+no file of its language: `gaps.nothingToCheck`, the footer's `⚠ no files to check`, and a pass, where it once failed
+before any phase ran. It passes only when no TypeScript, JavaScript or Adamic `.a` source (a static library, opening
+with `!<arch>`, is none) is under the config's directory after cohere's own ignores, whatever `allowJs` says; otherwise it fails naming how many files the config left out. Any other config error, or TS18003 beside one, still fails. A Swift root on a platform
+cohere-swift does not ship for still fails, and its summary says so in `gaps.engineUnavailable`, with the reason and
+how many Swift files went unchecked, and the footer reads `⚠ 3 Swift files not checked: Swift is not available on
+this platform (linux/amd64): cohere-swift ships only for macOS` (#k4qd3fx).
+
 ### `cohere:next`
 
 - Setting changed: `ignorePatterns`

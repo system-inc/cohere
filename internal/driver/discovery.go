@@ -2,6 +2,7 @@ package driver
 
 import (
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
 // Discovery is how one cohere checks a repository that holds more than one project: TypeScript programs,
@@ -80,6 +82,34 @@ var formattableExtensions = func() map[string]bool {
 	return extensions
 }()
 
+// staticArchiveMagic opens every static library, the `.a` files that are no Adamic source.
+const staticArchiveMagic = "!<arch>\n"
+
+// isStaticArchive is whether the file opens with the archive magic. A file that cannot be read is no archive, so it
+// counts as source: a count is never lowered by a guess.
+func isStaticArchive(fileName string) bool {
+	file, openError := os.Open(fileName)
+	if openError != nil {
+		return false
+	}
+	// Ignored: the file was opened only to read its first bytes, so closing it loses nothing.
+	defer file.Close()
+	opening := make([]byte, len(staticArchiveMagic))
+	if _, readError := io.ReadFull(file, opening); readError != nil {
+		return false
+	}
+	return string(opening) == staticArchiveMagic
+}
+
+// typeScriptExtensions are the extensions of the files cohere counts as TypeScript or JavaScript, whatever a
+// tsconfig's allowJs or sourceExtensions say: the house formatter's set, and Adamic's `.a`, which is TypeScript to
+// cohere. The walk holds a `.a` apart as a candidate rather than counting it, since a static library shares its
+// extension and only its first bytes tell them apart (isStaticArchive).
+var typeScriptExtensions = map[string]bool{
+	".ts": true, ".tsx": true, ".mts": true, ".cts": true, ".js": true, ".jsx": true, ".mjs": true, ".cjs": true,
+	source_name.AdamicExtension: true,
+}
+
 // discoveryParallelism is how many directories discovery reads at once.
 const discoveryParallelism = 16
 
@@ -123,6 +153,20 @@ type discovery struct {
 	// (see the header).
 	IgnoredSwift    []string
 	ScriptsOnlyRoot bool
+
+	// SwiftFiles counts the .swift files each directory holds that nothing ignores, by directory relative to Root,
+	// the census the Swift projects are claimed from.
+	SwiftFiles map[string]int
+
+	// TypeScriptFiles counts the files a TypeScript program would take, by extension (typeScriptExtensions), that
+	// nothing ignores in each directory that holds any, by directory relative to Root.
+	TypeScriptFiles map[string]int
+	// Walked is every directory the walk read, absolute, in the order the reads finished.
+	Walked []string
+	// AdamicCandidates are the `.a` files nothing ignores in each directory that holds any, by directory relative to
+	// Root, each relative to Root. Discovery opens none: a `.a` is Adamic source or a static library, and only its
+	// first bytes say which (see checkEmptyProject).
+	AdamicCandidates map[string][]string
 
 	// IgnoreMatched is how many paths each of the root's ignorePatterns matched, by the pattern's index: every
 	// entry of every directory the walk read, asked before .gitignore or any other ignore applies, a directory
@@ -267,6 +311,13 @@ func enclosingRepository(start string) string {
 // discoverProjects walks root and returns every project it finds. ignorePatterns are the root's, as lint
 // globs relative to root.
 func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
+	return walkProjects(root, ignorePatterns, nil)
+}
+
+// walkProjects is discoverProjects, told which ignored files the type check still reads: keptForTypes answers, for a
+// path relative to root that ignorePatterns match, whether no entry leaves it wholly unchecked. Such a TypeScript or
+// Adamic file is counted in the census as any other, since it is type-checked by design. Nil keeps none.
+func walkProjects(root string, ignorePatterns []string, keptForTypes func(string) bool) (discovery, error) {
 	found := discovery{
 		Root:             root,
 		Listings:         program.NewDirectoryListings(),
@@ -313,6 +364,8 @@ func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
 	var workspaces []string
 	// swiftFiles counts the .swift files in each directory that holds any, by directory relative to root.
 	swiftFiles := map[string]int{}
+	typeScriptFiles := map[string]int{}
+	adamicCandidates := map[string][]string{}
 	// xcodeCandidates are the directories that could be an Xcode project's root, relative to root. The claim
 	// after the walk decides which are projects.
 	xcodeCandidates := map[string]bool{}
@@ -393,6 +446,8 @@ func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
 		// file .gitignore or the root's ignorePatterns match is no more expected checked than an ignored
 		// directory is.
 		swiftFileCount := 0
+		typeScriptFileCount := 0
+		var adamicFiles []string
 		var ignoredSwift []string
 		formattableCount := 0
 		formattableKinds := map[string]int{}
@@ -406,22 +461,36 @@ func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
 			}
 			isSwift := strings.HasSuffix(entry.Name(), ".swift")
 			isFormattable := formattableExtensions[strings.ToLower(path.Ext(entry.Name()))]
-			if entry.IsDir() || (!isSwift && !isFormattable) {
+			extension := strings.ToLower(path.Ext(entry.Name()))
+			isTypeScript := typeScriptExtensions[extension]
+			if entry.IsDir() || (!isSwift && !isFormattable && !isTypeScript) {
 				continue
 			}
 			filePath := path.Join(relative, entry.Name())
 			if directoryScope.Ignored(fromRepository(filePath), false) {
 				continue
 			}
-			if settings.MatchAny(ignorePatterns, filePath) {
+			ignoredByPatterns := settings.MatchAny(ignorePatterns, filePath)
+			if ignoredByPatterns {
 				if isSwift {
 					ignoredSwift = append(ignoredSwift, filePath)
 				}
+				if keptForTypes == nil || !keptForTypes(filePath) {
+					continue
+				}
+			}
+			if extension == source_name.AdamicExtension {
+				adamicFiles = append(adamicFiles, filePath)
+			} else if isTypeScript {
+				typeScriptFileCount++
+			}
+			if ignoredByPatterns {
+				// Counted for the census alone: the type check reads it, and nothing else here does.
 				continue
 			}
 			if isSwift {
 				swiftFileCount++
-			} else {
+			} else if isFormattable {
 				formattableCount++
 				formattableKinds[strings.ToLower(path.Ext(entry.Name()))]++
 			}
@@ -431,8 +500,15 @@ func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
 		for name, count := range directoryDefaults {
 			found.DefaultMatched[name] += count
 		}
+		found.Walked = append(found.Walked, filepath.Join(root, relative))
 		if swiftFileCount > 0 {
 			swiftFiles[relative] = swiftFileCount
+		}
+		if typeScriptFileCount > 0 {
+			typeScriptFiles[relative] = typeScriptFileCount
+		}
+		if len(adamicFiles) > 0 {
+			adamicCandidates[relative] = adamicFiles
 		}
 		found.IgnoredSwift = append(found.IgnoredSwift, ignoredSwift...)
 		if formattableCount > 0 {
@@ -519,6 +595,9 @@ func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
 	}
 	found.IgnoreMatched = ignoreTally.Matched
 	found.Folders = outermostFolders(keptFolders(folders, covered))
+	found.SwiftFiles = swiftFiles
+	found.TypeScriptFiles = typeScriptFiles
+	found.AdamicCandidates = adamicCandidates
 	xcodeProjects, anyUnclaimed := claimSwiftFiles(swiftFiles, found.Projects, xcodeCandidates)
 	found.Projects = append(found.Projects, xcodeProjects...)
 	// No Swift project is at the root, or it would have claimed every file, so the scripts-only root is the only
@@ -536,6 +615,55 @@ func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
 		return discovery{}, skipError
 	}
 	return found, nil
+}
+
+// swiftFileTotal is how many .swift files the walk counted under Root, each directory's count once.
+func (found discovery) swiftFileTotal() int {
+	total := 0
+	for _, count := range found.SwiftFiles {
+		total += count
+	}
+	return total
+}
+
+// ownedByRoot is whether a directory belongs to the project at Root: no other TypeScript program's tsconfig sits at
+// or above it, since a nested program checks its own.
+func (found discovery) ownedByRoot(directory string) bool {
+	for _, project := range found.Projects {
+		if project.Kind != projectKindTypeScriptProgram || project.Directory == "." {
+			continue
+		}
+		if directory == project.Directory || isBelow(directory, project.Directory) {
+			return false
+		}
+	}
+	return true
+}
+
+// typeScriptFilesOwnedByRoot is how many TypeScript or JavaScript files the walk counted that belong to the project
+// at Root (see ownedByRoot).
+func (found discovery) typeScriptFilesOwnedByRoot() int {
+	total := 0
+	for directory, count := range found.TypeScriptFiles {
+		if found.ownedByRoot(directory) {
+			total += count
+		}
+	}
+	return total
+}
+
+// adamicCandidatesOwnedByRoot is the `.a` files the walk found that belong to the project at Root, absolute.
+func (found discovery) adamicCandidatesOwnedByRoot() []string {
+	var owned []string
+	for directory, files := range found.AdamicCandidates {
+		if !found.ownedByRoot(directory) {
+			continue
+		}
+		for _, file := range files {
+			owned = append(owned, filepath.Join(found.Root, filepath.FromSlash(file)))
+		}
+	}
+	return owned
 }
 
 // skipWhollyIgnoredGoModules takes out of Projects each Go module whose ignorePatterns leave out every Go file it
