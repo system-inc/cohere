@@ -4176,8 +4176,8 @@ Used by tests and tools, or kept for them. None of these ship in any package.
 
 ### github.com/system-inc/steward-go
 
-- Source: https://pkg.go.dev/github.com/system-inc/steward-go@v0.3.0
-- Version: v0.3.0
+- Source: https://pkg.go.dev/github.com/system-inc/steward-go@v0.4.0
+- Version: v0.4.0
 - License: `MIT OR Apache-2.0`
 - In cohere: A Go module that tests and tools import.
 
