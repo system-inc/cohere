@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // testReader is the reader every test judges as.
@@ -368,7 +369,7 @@ func TestTheCountFileHoldsTheLoggedCountLine(test *testing.T) {
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	want := "verdict store header differential: judged 1, replayed 2, of 3 covered\n"
+	want := "verdict store header differential: judged 1, replayed 2, of 3 covered" + judgingSaid(count) + "\n"
 	if logged := countLine(testReader, count) + "\n"; logged != want {
 		test.Errorf("the run logged %q, want %q", logged, want)
 	}
@@ -394,12 +395,46 @@ func TestTheCountLineSaysTheFilesReadByNoReader(test *testing.T) {
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	want := "verdict store header differential: judged 3 (1 read by no reader), replayed 0, of 3 covered\n"
+	want := "verdict store header differential: judged 3 (1 read by no reader), replayed 0, of 3 covered" +
+		judgingSaid(count) + "\n"
 	if string(contents) != want {
 		test.Errorf("the count file holds %q, want %q", contents, want)
 	}
 	if kept := keptPaths(test, directory, testContext); !slices.Equal(kept, paths(threeFiles)) {
 		test.Errorf("after b/b.go passed read by no reader the store keeps %q, want every file", kept)
+	}
+}
+
+// The count line ends with how long the judge took, at least as long as the judge spent, and a judging that replayed
+// every file says no time, since no judge ran. Red with the time left out of the count line, or measured around
+// nothing.
+func TestTheCountLineSaysHowLongTheJudgeTook(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	const spent = 50 * time.Millisecond
+	count, _ := judgeIn(test, &claims{}, directory, directory, testBinary, testReader, testContext, threeFiles,
+		func(_ *testing.T, fresh []Covered) Verdicts {
+			time.Sleep(spent)
+			return Verdicts{Passed: paths(fresh)}
+		})
+	if count.Judging < spent {
+		test.Errorf("the judge slept %s and the count says it took %s", spent, count.Judging)
+	}
+	if line := countLine(testReader, count); !strings.HasSuffix(line, judgingSaid(count)) ||
+		!strings.Contains(line, ", the judge took ") {
+		test.Errorf("the count line %q doesn't end with how long the judge took", line)
+	}
+	if said := countLine(
+		testReader,
+		Count{Judged: 2, Replayed: 1, Covered: 3, Judging: 1234 * time.Millisecond},
+	); said !=
+		"verdict store header differential: judged 2, replayed 1, of 3 covered, the judge took 1.2s" {
+		test.Errorf("a judging of 1.234s says %q", said)
+	}
+	replayed, _ := judgeIn(test, &claims{}, directory, directory, testBinary, testReader, testContext, threeFiles,
+		recordingJudge(&[]string{}))
+	if line := countLine(testReader, replayed); strings.Contains(line, "the judge took") {
+		test.Errorf("a judging that replayed every file says %q, want no time", line)
 	}
 }
 

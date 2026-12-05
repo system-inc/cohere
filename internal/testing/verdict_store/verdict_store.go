@@ -32,6 +32,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // StoreVariable names the directory verdicts are read from.
@@ -42,12 +43,15 @@ const StoreVariable = "COHERE_VERDICT_STORE"
 const PendingVariable = "COHERE_VERDICT_PENDING"
 
 // Count is what one Judge did: how many covered files it handed the judge, how many of those the judge passed read by
-// no reader, how many it replayed, and how many were covered, Judged and Replayed together.
+// no reader, how many it replayed, how many were covered, Judged and Replayed together, and how long the judge took,
+// none when it was handed nothing. The judge's time is said beside the counts, so a reader whose run was long tells
+// the judging apart from what the test did around it.
 type Count struct {
 	Judged   int
 	Unread   int
 	Replayed int
 	Covered  int
+	Judging  time.Duration
 }
 
 // Verdicts are what a judge returns of the batch it was handed: the paths that passed, and among them the paths no
@@ -177,13 +181,16 @@ func judgeIn(
 		}
 	}
 	passed, unread := map[string]bool{}, map[string]bool{}
+	var judging time.Duration
 	if len(fresh) > 0 {
 		handed := map[string]bool{}
 		for _, file := range fresh {
 			handed[file.Path] = true
 		}
 		// The judge gets a copy, so a judge that sorts or edits its batch can't move what is written back.
+		judgingStarted := time.Now()
 		verdicts := judge(test, slices.Clone(fresh))
+		judging = time.Since(judgingStarted)
 		for _, path := range verdicts.Passed {
 			if !handed[path] {
 				test.Errorf("verdict store %s: the judge returned %q as passed, a path it wasn't handed", reader, path)
@@ -201,7 +208,8 @@ func judgeIn(
 		}
 	}
 
-	count := Count{Judged: len(fresh), Unread: len(unread), Replayed: len(replayed), Covered: len(covered)}
+	count := Count{Judged: len(fresh), Unread: len(unread), Replayed: len(replayed), Covered: len(covered),
+		Judging: judging}
 	line := countLine(reader, count)
 	test.Logf("%s", line)
 	if count.Judged+count.Replayed != count.Covered {
@@ -230,15 +238,24 @@ func judgeIn(
 }
 
 // countLine is the line a judging logs and writes beside its verdicts: `verdict store <reader>: judged N (K read by no
-// reader), replayed M, of T covered`, the part in parentheses only when K, the judged files that passed read by no
-// reader, is more than none.
+// reader), replayed M, of T covered, the judge took S`, the part in parentheses only when K, the judged files that
+// passed read by no reader, is more than none, and the judge's time only when it judged any.
 func countLine(reader string, count Count) string {
 	unread := ""
 	if count.Unread > 0 {
 		unread = fmt.Sprintf(" (%d read by no reader)", count.Unread)
 	}
-	return fmt.Sprintf("verdict store %s: judged %d%s, replayed %d, of %d covered", reader, count.Judged, unread,
-		count.Replayed, count.Covered)
+	return fmt.Sprintf("verdict store %s: judged %d%s, replayed %d, of %d covered%s", reader, count.Judged, unread,
+		count.Replayed, count.Covered, judgingSaid(count))
+}
+
+// judgingSaid is how long count's judge took, in seconds to a tenth, as the count line ends with it, or nothing when
+// the judge was handed no file.
+func judgingSaid(count Count) string {
+	if count.Judged == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", the judge took %.1fs", count.Judging.Seconds())
 }
 
 // coveredProblem is why covered can't be kept in a store file, or empty when it can: a path named twice, which would
