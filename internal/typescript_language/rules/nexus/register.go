@@ -63,7 +63,6 @@ func init() {
 			Rule:   ImportRequireModuleAlias,
 			Decode: rule.DecodeOptionsInto[ImportRequireModuleAliasOptions](),
 		},
-		rule.Registration[rule.NoOptions]{Rule: ImportRequireNodeNamespace},
 		rule.Registration[ImportRequirePathAliasOptions]{
 			Rule:            ImportRequirePathAlias,
 			DecodeAt:        decodeImportRequirePathAliasOptions,

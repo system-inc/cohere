@@ -45,7 +45,12 @@
         "consistency-no-abbreviated-folder-name": "error",
         "nexus/consistency-require-type-suffix": "error",
         "nexus/import-require-module-alias": "error",
-        "nexus/import-require-node-namespace": "error",
+        "nexus/import-require-node-namespace": [
+            "error",
+            {
+                "everyNodeImport": false
+            }
+        ],
         "nexus/localization-no-untranslated-value": "error",
         "nexus/consistency-no-iso-string-date-cut": "error",
         "unicode-bom": "error",
