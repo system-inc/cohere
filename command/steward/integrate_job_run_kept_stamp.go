@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -133,32 +134,47 @@ func (job *integrateJobRun) stampMovedTrees(
 	return nil
 }
 
-// keptUnproven is one entry a settle's hash left unproven, which its checkout wrote: its blob, and the path it stands
-// at.
+// keptUnproven is one entry a settle's hash left unproven, which its checkout wrote: its blob, the path it stands at,
+// and its name beneath root, an os.Root of its checkout's place, which its file is read and stamped through.
 type keptUnproven struct {
 	blob keptBlob
 	path string
+	root *os.Root
+	name string
 }
 
 // stampSettledFiles hashes every entry of settled whose index holds no stat (keptIndexHoldsStat), which its checkout
 // wrote, against the merge's own blob, across every core, and stamps it only on a match, and returns the paths of
-// those that miss, none of them stamped, or the doubt the tree is laid afresh for before any is hashed. A file
-// goes through confirmKeptFile, one handle and two stats, its hash first and its stamp only after; a link goes through
-// verifyKeptLink and is never stamped, as stampTreeTimes never stamps a link; a gitlink is passed over, a tree of its
-// own. A proven entry's file was stamped by the hash before the checkout, and the checkout left it.
+// those that miss, none of them stamped, or the doubt the tree is laid afresh for before any is hashed. A file goes
+// through confirmKeptFile, through an os.Root of its checkout's place, one handle and two stats, its hash first and its
+// stamp only after; a link goes through verifyKeptLink and is never stamped, as stampTreeTimes never stamps a link; a
+// gitlink is passed over, a tree of its own. A proven entry's file was stamped by the hash before the checkout, and
+// the checkout left it.
 //
 // The recency refusal is passed over when waived says so (keptStampWaiverFor). When not, the pass first waits, through
 // seams.sleep, until the newest change time among the set's files, as the checkout left them, is keptRecentChange
 // old, and then hashes them with the refusal on. A newest change time ahead of the clock is a doubt instead: the
 // refusal compares change times with that clock, which then disagrees with the one that stamped them, and the wait
 // would last as long as the gap. So the wait never exceeds keptRecentChange and keptRecentWaitMargin.
-func stampSettledFiles(settled []keptSettled, waived bool, seams keptStampSeams) ([]string, error) {
+func stampSettledFiles(settled []keptSettled, waived bool, seams keptStampSeams) (paths []string, stampError error) {
 	set := []keptUnproven{}
+	roots := []*os.Root{}
+	defer func() {
+		for _, root := range roots {
+			stampError = errors.Join(stampError, root.Close())
+		}
+	}()
 	for _, checkout := range settled {
+		root, openError := os.OpenRoot(checkout.checkout.place)
+		if openError != nil {
+			return nil, openError
+		}
+		roots = append(roots, root)
 		for _, entry := range checkout.entries {
 			if entry.blob.mode != 0o160000 && !keptIndexHoldsStat(entry, checkout.written) {
-				set = append(set, keptUnproven{blob: entry.blob, path: filepath.Join(checkout.checkout.place,
-					filepath.FromSlash(entry.blob.path))})
+				name := filepath.FromSlash(entry.blob.path)
+				set = append(set, keptUnproven{blob: entry.blob, path: filepath.Join(checkout.checkout.place, name),
+					root: root, name: name})
 			}
 		}
 	}
@@ -188,11 +204,11 @@ func stampSettledFiles(settled []keptSettled, waived bool, seams keptStampSeams)
 		if entry.blob.mode == 0o120000 {
 			_, proven = verifyKeptLink(entry.path, entry.blob)
 		} else {
-			proven = confirmKeptFile(entry.path, entry.blob, buffer, seams.between, seams.now, waived)
+			proven = confirmKeptFile(entry.root, entry.name, entry.blob, buffer, seams.between, seams.now, waived)
 		}
 		missed[index] = !proven
 	})
-	paths := []string{}
+	paths = []string{}
 	for index, entry := range set {
 		if missed[index] {
 			paths = append(paths, entry.path)

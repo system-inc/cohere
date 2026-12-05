@@ -14,29 +14,32 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// verifyKeptFile proves the file at path holds blob's bytes, and returns the stat its index entry holds, or false
-// when it can't (writeCheckoutIndex). Every step is on one handle, so every stat it takes is of the bytes it read:
+// verifyKeptFile proves the file at name beneath root, the checkout's place, holds blob's bytes, and returns the stat
+// its index entry holds, or false when it can't (writeCheckoutIndex). Every step is on one handle, opened through
+// root, so every stat it takes is of the bytes it read, and nothing it reads or stamps can be outside the place root
+// held when the proof began, whatever is swapped above it since:
 //
-//   - The path must be a regular file, and the handle opened on it, never through a link, the one its lstat saw
+//   - The name must be a regular file, and the handle opened on it, never through a link, the one its lstat saw
 //     (openKeptFile).
-//   - A file off its blob's stamp (objectTime) is stamped by path first, as stampTreeTimes stamps one, and its handle
-//     must then read the stamp, or the path names another file now. Stamped before its bytes are proven, a file that
-//     turns out to differ is unproven, so the checkout writes it, and the stamp is gone with it.
+//   - A file off its blob's stamp (objectTime) is stamped through its handle first (stampKeptHandle), and the handle
+//     must then read the stamp. Stamped before its bytes are proven, a file that turns out to differ is unproven, so
+//     the checkout writes it, and the stamp is gone with it.
 //   - Its bytes are hashed, its change time must not be recent and its executable bit must be blob's (hashKeptHandle).
 //
 // The stat returned is the one after the read: the stamp moves a file's change time, which git compares too
 // (core.trustctime), so the stamp comes before the hash here. A file the stamp just stamped is unproven by the recency
 // refusal, so the checkout writes it and the stamp after the checkout stamps it (confirmKeptFile). between, nil in a
-// run, is called after the read and before the stat after it, so a test can change the file there. The file is read
-// through buffer, a worker's own.
+// run, is called with the file's path after the read and before the stat after it, so a test can change the file
+// there. The file is read through buffer, a worker's own.
 func verifyKeptFile(
-	path string,
+	root *os.Root,
+	name string,
 	blob keptBlob,
 	buffer []byte,
 	between func(path string),
 	now func() time.Time,
 ) (keptStat, bool) {
-	file, opened, openedSame := openKeptFile(path)
+	file, opened, openedSame := openKeptFile(root, name)
 	if !openedSame {
 		return keptStat{}, false
 	}
@@ -47,7 +50,7 @@ func verifyKeptFile(
 		return keptStat{}, false
 	}
 	if !keptModifiedAt(opened, stamp) {
-		if changeError := stampKeptPath(path, stamp); changeError != nil {
+		if changeError := stampKeptHandle(file, stamp); changeError != nil {
 			return keptStat{}, false
 		}
 		if restamped, restampedError := keptFileStat(file); restampedError != nil ||
@@ -58,21 +61,22 @@ func verifyKeptFile(
 	return hashKeptHandle(file, blob, buffer, between, now, false)
 }
 
-// confirmKeptFile proves the file at path, one the checkout wrote, holds blob's bytes, and stamps it only then: the
-// stamp after the checkout (stampSettledFiles) records no stat in an index, so it needs no stamp before its hash, and a
-// file that differs is never stamped. Its handle is opened as verifyKeptFile opens one (openKeptFile) and hashed as it
-// hashes one (hashKeptHandle), the recency refusal passed over when recentWaived says so, and a proven file off its
-// stamp is stamped through the handle (stampKeptHandle), which must then read the stamp, at the size and inode it was
-// hashed at.
+// confirmKeptFile proves the file at name beneath root, one the checkout wrote, holds blob's bytes, and stamps it only
+// then: the stamp after the checkout (stampSettledFiles) records no stat in an index, so it needs no stamp before its
+// hash, and a file that differs is never stamped. Its handle is opened as verifyKeptFile opens one (openKeptFile) and
+// hashed as it hashes one (hashKeptHandle), the recency refusal passed over when recentWaived says so, and a proven
+// file off its stamp is stamped through the handle (stampKeptHandle), which must then read the stamp, at the size and
+// inode it was hashed at.
 func confirmKeptFile(
-	path string,
+	root *os.Root,
+	name string,
 	blob keptBlob,
 	buffer []byte,
 	between func(path string),
 	now func() time.Time,
 	recentWaived bool,
 ) bool {
-	file, _, openedSame := openKeptFile(path)
+	file, _, openedSame := openKeptFile(root, name)
 	if !openedSame {
 		return false
 	}
@@ -94,21 +98,29 @@ func confirmKeptFile(
 		stamped.inode == hashed.inode
 }
 
-// openKeptFile opens the regular file at path to be proven, never through a link, and returns its handle and the
-// handle's stat, or false when path is no regular file or the handle isn't the file the lstat before it saw.
-func openKeptFile(path string) (*os.File, keptStat, bool) {
-	var seen unix.Stat_t
-	if statError := unix.Lstat(path, &seen); statError != nil || seen.Mode&unix.S_IFMT != unix.S_IFREG {
+// openKeptFile opens the regular file at name beneath root to be proven, never through a link, and returns its handle
+// and the handle's stat, or false when name is no regular file or the handle isn't the file the lstat before it saw.
+// Both go through root, which walks name a step at a time and refuses any step out of it, so neither can reach past
+// the directory root holds. Root's open adds `O_NOFOLLOW` to every step itself, the flag here only saying so, and a
+// link at the last step it reads and follows while it stays inside root; what refuses a link swapped in after the
+// lstat is the handle's device and inode, which must be the lstat's.
+func openKeptFile(root *os.Root, name string) (*os.File, keptStat, bool) {
+	information, statError := root.Lstat(name)
+	if statError != nil || !information.Mode().IsRegular() {
+		return nil, keptStat{}, false
+	}
+	seen, isStat := information.Sys().(*syscall.Stat_t)
+	if !isStat {
 		return nil, keptStat{}, false
 	}
 	// Not blocking, so a fifo swapped in after the lstat can't hold the worker; a regular file reads the same.
-	file, openError := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	file, openError := root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if openError != nil {
 		return nil, keptStat{}, false
 	}
 	opened, openedError := keptFileStat(file)
-	if lstat := keptStatOf(&seen); openedError != nil || opened.mode&unix.S_IFMT != unix.S_IFREG ||
-		opened.device != lstat.device || opened.inode != lstat.inode {
+	if openedError != nil || opened.mode&unix.S_IFMT != unix.S_IFREG || opened.device != uint64(seen.Dev) ||
+		opened.inode != uint64(seen.Ino) {
 		// Ignored: the file was only opened.
 		_ = file.Close()
 		return nil, keptStat{}, false
@@ -164,12 +176,6 @@ func hashKeptHandle(
 		return keptStat{}, false
 	}
 	return after, true
-}
-
-// stampKeptPath gives the path its stamp as its modification and access times, by path and never through a link.
-func stampKeptPath(path string, stamp time.Time) error {
-	stamped := unix.NsecToTimespec(stamp.UnixNano())
-	return unix.UtimesNanoAt(unix.AT_FDCWD, path, []unix.Timespec{stamped, stamped}, unix.AT_SYMLINK_NOFOLLOW)
 }
 
 // stampKeptHandle gives the file file's handle holds its stamp as its modification and access times, to the

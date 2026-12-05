@@ -140,19 +140,26 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 		checkouts = append(checkouts, keptCheckout{label: "TypeScript ", repository: filepath.Join(job.mirrors,
 			"TypeScript.git"), aside: keptTypeScript, place: job.typeScriptPlace(), commit: pin})
 	}
-	// Placed in turn, since TypeScript's checkout is made inside cohere's, and settled in turn (settleInTurn), each
-	// settle's entries and listing carried to the stamp after both.
+	// Placed in turn, since TypeScript's checkout is made inside cohere's, then settled, TypeScript's proof beside
+	// cohere's settle (settleCheckouts), each settle's entries and listing carried to the stamp after both.
 	for _, checkout := range checkouts {
 		if doubt := job.placeWorkingFiles(times, checkout); doubt != "" {
 			return "", doubt
 		}
 	}
-	settled := []keptSettled{}
-	if doubt := job.settleInTurn(times, checkouts, func(times *layTimes, checkout keptCheckout) string {
-		result, doubt := settleWorkingFiles(gitCombined, times, checkout, time.Now)
-		settled = append(settled, result)
-		return doubt
-	}); doubt != "" {
+	settled, doubt := job.settleCheckouts(times, checkouts, keptSettleSeams{
+		settle: func(times *layTimes, checkout keptCheckout) (keptSettled, string) {
+			return settleWorkingFiles(gitCombined, times, checkout, time.Now)
+		},
+		prove: func(root *os.Root, checkout keptCheckout) (keptSettled, error) {
+			return proveCheckoutIndex(gitCombined, checkout, root, time.Now)
+		},
+		finish: func(times *layTimes, proven keptSettled) (keptSettled, string) {
+			return settleProvenFiles(gitCombined, times, proven, time.Now)
+		},
+		git: gitOutput,
+	})
+	if doubt != "" {
 		return "", doubt
 	}
 	typeScriptSaid := ""
@@ -224,28 +231,191 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 		", every file hashed, only what changed written and stamped by content, its recency " + waiver.said, ""
 }
 
-// settleInTurn settles each of checkouts with settle, one after another, cohere's first, and proves TypeScript's place
-// again (typescript_submodule.CheckPlace) before each one after it. Cohere's forced checkout lays the merge's tree
-// around TypeScript's place, any link the merge holds among it, so a check made before it proves nothing after it.
-// Settled at once, as they once were, cohere's checkout could swap an ancestor for a link while TypeScript's settle
-// still ran, and TypeScript's checkout and clean would have acted wherever the link points (#603's Must 4). The cost is
-// the overlap of the two hashes. It returns the doubt the tree is laid afresh for, or nothing.
-func (job *integrateJobRun) settleInTurn(
+// keptSettleSeams are what settleCheckouts runs: settle, a checkout's whole settle (settleWorkingFiles); prove,
+// TypeScript's proof alone through an os.Root of its place (proveCheckoutIndex); finish, the rest of TypeScript's
+// settle once its proof is made (settleProvenFiles); and git, what the pin cohere's settled tree names is read through
+// (settledPin). A run hands it those, through gitCombined and gitOutput; a test hands it its own, to act during them.
+type keptSettleSeams struct {
+	settle func(times *layTimes, checkout keptCheckout) (keptSettled, string)
+	prove  func(root *os.Root, checkout keptCheckout) (keptSettled, error)
+	finish func(times *layTimes, proven keptSettled) (keptSettled, string)
+	git    gitReader
+}
+
+// settleCheckouts settles checkouts, placed (placeWorkingFiles): cohere's alone when the merge moves no TypeScript of
+// the kept files, and otherwise TypeScript's proof, its index's 1.8 s of a warm lay's 4.1 (J-dj90dha, #qwm3wc2), beside
+// cohere's whole settle, and the rest of TypeScript's settle only once both have ended and its place is proven again.
+//
+// Cohere's forced checkout lays the merge's tree around TypeScript's place, any link the merge holds among it, so a
+// check of the place made before it proves nothing after it; TypeScript's checkout and clean acting through an
+// ancestor swapped for a link would act wherever the link points (#603's Must 4). They run only after cohere's settle
+// and a check of the place (typescript_submodule.CheckPlace), as before. The proof can run beside it because what it
+// leaves is only ever trusted through the index:
+//
+//   - The proof writes no file's bytes, and git trusts an index entry's stat only when the path then holds a file of
+//     that same inode and change time, so an entry proven of a file the checkout then wrote is never trusted.
+//   - Cohere's checkout never writes beneath the gitlink, and its clean spares TypeScript's place (`-e`).
+//   - So cohere's settle can move what the proof read only by swapping the place or an ancestor of it, for a link or
+//     for another directory. Each directory from the tree down to the place (directoriesToPlace), the place itself
+//     among them, is read by lstat before the proof, each a real directory, and again after the check of the place:
+//     one no longer the same device and inode, or no longer a real directory, is a doubt, even one put back as a real
+//     directory before the check. The merge's tree holds no link on that way anyway (compilerPin), so the two reads
+//     are what proves it stood.
+//   - The proof is of TypeScript's checkout at its place and on its commit, so both must be the merge's: its place
+//     the one the merge's `.gitmodules` names, which the check after cohere's settle confirms (job.typeScriptPlace),
+//     checked before the proof starts, and its commit the pin cohere's settled tree names there (settledPin), read
+//     after. A merge that moves TypeScript is never a proof of the old place: the move takes TypeScript's files only
+//     from the place the merge names, and with none kept there TypeScript is laid afresh (moveKeptTree). The pin is
+//     read from the merge before either settle starts (compilerPin), and cohere's checkout is of the merge, so neither
+//     check can find another today; each holds the proof to what it was made of should either come apart.
+//
+// The proof reads and stamps every file through an os.Root of the place (verifyKeptFile), opened before it starts and
+// proven the directory the first lstat read (openPlaceRoot). The root's descriptor holds that directory, and its walk
+// refuses any step out of it, so an ancestor swapped while the proof runs can't take a read or a stamp outside the
+// tree; the lstat passes still decide the doubt. What still goes by path only reads: a link's target (verifyKeptLink)
+// and git's listing of the pin.
+//
+// Each part's seconds are kept in times: `TypeScript index` the proof's own, and `side by side` the wall of the proof
+// and cohere's settle together, so the lay line says whether the two hashes contend for the cores. It returns each
+// settle's keptSettled, cohere's first, or the doubt the tree is laid afresh for.
+func (job *integrateJobRun) settleCheckouts(
 	times *layTimes,
 	checkouts []keptCheckout,
-	settle func(*layTimes, keptCheckout) string,
-) string {
-	for index, checkout := range checkouts {
-		if index > 0 {
-			if checkError := typescript_submodule.CheckPlace(job.tree, job.typeScript); checkError != nil {
-				return fmt.Sprintf("its TypeScript's place after cohere's checkout: %v", checkError)
-			}
+	seams keptSettleSeams,
+) ([]keptSettled, string) {
+	if len(checkouts) == 1 {
+		settled, doubt := seams.settle(times, checkouts[0])
+		if doubt != "" {
+			return nil, doubt
 		}
-		if doubt := settle(times, checkout); doubt != "" {
-			return doubt
+		return []keptSettled{settled}, ""
+	}
+	coheres, typeScripts := checkouts[0], checkouts[1]
+	if typeScripts.place != job.typeScriptPlace() {
+		return nil, fmt.Sprintf("its TypeScript's files were placed at %s, and the merge holds TypeScript at %s",
+			typeScripts.place, job.typeScriptPlace())
+	}
+	places := directoriesToPlace(job.tree, job.typeScript)
+	before, readError := readDirectoriesToPlace(places)
+	if readError != nil {
+		return nil, fmt.Sprintf("its TypeScript's place before its proof: %v", readError)
+	}
+	root, openError := openPlaceRoot(typeScripts.place, before[len(before)-1])
+	if openError != nil {
+		return nil, fmt.Sprintf("its TypeScript's place couldn't be opened for its proof: %v", openError)
+	}
+	started := time.Now()
+	settled, doubt := keptSettled{}, ""
+	proven, proofSpent := keptSettled{}, time.Duration(0)
+	var proofError error
+	// On the one worker pool steward's own code runs (acrossCores), cohere's settle on one worker and TypeScript's
+	// proof on another, so the -race list's claims of the pool hold here too; it returns once both have. The proof's
+	// seconds are kept after, since times is cohere's settle's while both run.
+	acrossCores(2, func(index int, _ []byte) {
+		if index == 0 {
+			settled, doubt = seams.settle(times, coheres)
+			return
+		}
+		proofStarted := time.Now()
+		proven, proofError = seams.prove(root, typeScripts)
+		proofSpent = time.Since(proofStarted)
+	})
+	proofError = errors.Join(proofError, root.Close())
+	times.took(typeScripts.label+"index", proofSpent)
+	times.took("side by side", time.Since(started))
+	if doubt != "" {
+		return nil, doubt
+	}
+	if proofError != nil {
+		return nil, fmt.Sprintf("its %sindex failed: %v", typeScripts.label, proofError)
+	}
+	if checkError := typescript_submodule.CheckPlace(job.tree, job.typeScript); checkError != nil {
+		return nil, fmt.Sprintf("its TypeScript's place after cohere's checkout: %v", checkError)
+	}
+	after, readError := readDirectoriesToPlace(places)
+	if readError != nil {
+		return nil, fmt.Sprintf("its TypeScript's place after cohere's checkout: %v", readError)
+	}
+	for index, place := range places {
+		if !os.SameFile(before[index], after[index]) {
+			return nil, fmt.Sprintf("its TypeScript's place after cohere's checkout: %s, on the way to it, is no "+
+				"longer the directory TypeScript's proof read through", place)
 		}
 	}
-	return ""
+	pin, pinError := job.settledPin(seams.git)
+	if pinError != nil {
+		return nil, fmt.Sprintf("its TypeScript's pin after cohere's checkout couldn't be read: %v", pinError)
+	}
+	if pin != typeScripts.commit {
+		return nil, fmt.Sprintf("its TypeScript's proof was made at the pin %s, and cohere's settled tree names %s",
+			shortCommit(typeScripts.commit), shortCommit(pin))
+	}
+	typeScriptSettled, doubt := seams.finish(times, proven)
+	if doubt != "" {
+		return nil, doubt
+	}
+	return []keptSettled{settled, typeScriptSettled}, ""
+}
+
+// openPlaceRoot opens an os.Root of place, refused unless the directory it holds is seen, what an lstat of place
+// read before (os.SameFile), so a place swapped between that lstat and the open is never the one a proof reads.
+func openPlaceRoot(place string, seen fs.FileInfo) (*os.Root, error) {
+	root, openError := os.OpenRoot(place)
+	if openError != nil {
+		return nil, openError
+	}
+	opened, statError := root.Stat(".")
+	if statError == nil && !os.SameFile(opened, seen) {
+		statError = fmt.Errorf("%s is no longer the directory its lstat read", place)
+	}
+	if statError != nil {
+		return nil, errors.Join(statError, root.Close())
+	}
+	return root, nil
+}
+
+// settledPin is the pin cohere's settled tree names at TypeScript's place, the gitlink its `HEAD` holds there, read
+// through git.
+func (job *integrateJobRun) settledPin(git gitReader) (string, error) {
+	listing, listError := git(job.tree, "ls-tree", "-z", "--full-tree", "HEAD", "--", job.typeScript)
+	if listError != nil {
+		return "", listError
+	}
+	header, path, found := strings.Cut(strings.TrimSuffix(listing, "\x00"), "\t")
+	fields := strings.Fields(header)
+	if !found || path != job.typeScript || len(fields) != 3 || fields[0] != "160000" {
+		return "", fmt.Errorf("its HEAD holds %q at %s, no gitlink", listing, job.typeScript)
+	}
+	return fields[2], nil
+}
+
+// directoriesToPlace is every directory from tree down to path beneath it, slash-separated, the tree and the place
+// among them.
+func directoriesToPlace(tree string, path string) []string {
+	places := []string{tree}
+	for element := range strings.SplitSeq(path, "/") {
+		places = append(places, filepath.Join(places[len(places)-1], element))
+	}
+	return places
+}
+
+// readDirectoriesToPlace is what an lstat of each of places reads, in order, whose device and inode os.SameFile
+// compares, or the error naming the first that isn't a real directory: a link is refused, never followed.
+func readDirectoriesToPlace(places []string) ([]fs.FileInfo, error) {
+	read := []fs.FileInfo{}
+	for _, place := range places {
+		information, statError := os.Lstat(place)
+		switch {
+		case statError != nil:
+			return nil, statError
+		case information.Mode()&fs.ModeSymlink != 0:
+			return nil, fmt.Errorf("%s, on the way to it, is a symbolic link", place)
+		case !information.IsDir():
+			return nil, fmt.Errorf("%s, on the way to it, is no directory", place)
+		}
+		read = append(read, information)
+	}
+	return read, nil
 }
 
 // keptCheckout is one checkout the kept working files move into: label opening its parts' names, the mirror whose
@@ -357,6 +527,39 @@ func settleWorkingFiles(
 	}); indexError != nil {
 		return keptSettled{}, fmt.Sprintf("its %sindex failed: %v", checkout.label, indexError)
 	}
+	if doubt := checkOutAndClean(git, times, checkout); doubt != "" {
+		return keptSettled{}, doubt
+	}
+	return settled, ""
+}
+
+// settleProvenFiles settles proven's checkout as settleWorkingFiles settles one, its proof already made
+// (proveCheckoutIndex): its index written from the proof (writeProvenIndex), then the checkout forced and everything
+// untracked cleaned (checkOutAndClean), each part's seconds kept in times. It returns what the stamp after every
+// checkout reads, and the doubt the tree is laid afresh for, or nothing.
+func settleProvenFiles(
+	git gitReader,
+	times *layTimes,
+	proven keptSettled,
+	now func() time.Time,
+) (keptSettled, string) {
+	settled := keptSettled{}
+	if writeError := times.timed(proven.checkout.label+"index write", func() (writeError error) {
+		settled, writeError = writeProvenIndex(git, proven, now)
+		return writeError
+	}); writeError != nil {
+		return keptSettled{}, fmt.Sprintf("its %sindex write failed: %v", proven.checkout.label, writeError)
+	}
+	if doubt := checkOutAndClean(git, times, proven.checkout); doubt != "" {
+		return keptSettled{}, doubt
+	}
+	return settled, ""
+}
+
+// checkOutAndClean forces checkout's commit out over its index, which writes every file the index holds no stat of,
+// and cleans everything untracked, what it passes over spared, each run of git through git and each part's seconds
+// kept in times. It returns the doubt the tree is laid afresh for, or nothing.
+func checkOutAndClean(git gitReader, times *layTimes, checkout keptCheckout) string {
 	cleaned := []string{"clean", "-q", "-f", "-f", "-d", "-x"}
 	for _, spared := range checkout.passed {
 		cleaned = append(cleaned, "-e", spared)
@@ -375,10 +578,10 @@ func settleWorkingFiles(
 			}
 			return nil
 		}); partError != nil {
-			return keptSettled{}, fmt.Sprintf("its %s%s failed: %v", checkout.label, part.name, partError)
+			return fmt.Sprintf("its %s%s failed: %v", checkout.label, part.name, partError)
 		}
 	}
-	return settled, ""
+	return ""
 }
 
 // stampLaidTrees stamps each laid tree by content (stampTreeTimes) and returns the tracked paths that differed from

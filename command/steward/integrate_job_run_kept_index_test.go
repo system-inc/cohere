@@ -150,6 +150,21 @@ func TestAPlantedDifferingFileIsWrittenByTheSettle(test *testing.T) {
 	checkTreeIsCommit(test, keptIndexEnvironment(), repository, repository, "HEAD")
 }
 
+// keptIndexRoot is an os.Root of repository's checkout, as the proof reads one, closed once the test is done.
+func keptIndexRoot(test *testing.T, repository string) *os.Root {
+	test.Helper()
+	root, openError := os.OpenRoot(repository)
+	if openError != nil {
+		test.Fatal(openError)
+	}
+	test.Cleanup(func() {
+		if closeError := root.Close(); closeError != nil {
+			test.Error(closeError)
+		}
+	})
+	return root
+}
+
 // keptIndexLater is a clock an hour ahead, for a test whose fixture files were written moments ago and must still be
 // proven: keptRecentChange refuses any file changed within a second of the clock, and no test can move a change time
 // back.
@@ -176,16 +191,16 @@ func TestAFileChangedAsItIsHashedIsUnproven(test *testing.T) {
 	test.Parallel()
 	repository, git, _ := keptIndexRepository(test)
 	blob := keptIndexBlob(test, repository, git, "same.txt")
-	path := filepath.Join(repository, "same.txt")
+	root := keptIndexRoot(test, repository)
 	buffer := make([]byte, 64*1024)
-	if _, proven := verifyKeptFile(path, blob, buffer, nil, keptIndexLater); !proven {
+	if _, proven := verifyKeptFile(root, "same.txt", blob, buffer, nil, keptIndexLater); !proven {
 		test.Fatal("same.txt, left alone, is unproven")
 	}
 	rewrite := func(path string) {
 		time.Sleep(20 * time.Millisecond)
 		keptRewrite(test, path)
 	}
-	if stat, proven := verifyKeptFile(path, blob, buffer, rewrite, keptIndexLater); proven {
+	if stat, proven := verifyKeptFile(root, "same.txt", blob, buffer, rewrite, keptIndexLater); proven {
 		test.Errorf("same.txt, rewritten as it was hashed, is proven with %+v", stat)
 	}
 }
@@ -198,18 +213,18 @@ func TestARecentlyChangedKeptFileIsUnproven(test *testing.T) {
 	test.Parallel()
 	repository, git, _ := keptIndexRepository(test)
 	blob := keptIndexBlob(test, repository, git, "same.txt")
-	path := filepath.Join(repository, "same.txt")
+	root := keptIndexRoot(test, repository)
 	buffer := make([]byte, 64*1024)
-	if _, proven := verifyKeptFile(path, blob, buffer, nil, keptIndexLater); !proven {
+	if _, proven := verifyKeptFile(root, "same.txt", blob, buffer, nil, keptIndexLater); !proven {
 		test.Fatal("same.txt, left alone under a clock an hour on, is unproven")
 	}
-	if stat, proven := verifyKeptFile(path, blob, buffer, nil, time.Now); proven {
+	if stat, proven := verifyKeptFile(root, "same.txt", blob, buffer, nil, time.Now); proven {
 		test.Errorf("same.txt, stamped a moment ago, is proven with %+v", stat)
 	}
 	rewrite := func(path string) {
 		keptRewrite(test, path)
 	}
-	if stat, proven := verifyKeptFile(path, blob, buffer, rewrite, time.Now); proven {
+	if stat, proven := verifyKeptFile(root, "same.txt", blob, buffer, rewrite, time.Now); proven {
 		test.Errorf("same.txt, rewritten as it was hashed, is proven with %+v", stat)
 	}
 }
@@ -223,8 +238,9 @@ func TestTheRecentChangeMarginIsASecond(test *testing.T) {
 	repository, git, _ := keptIndexRepository(test)
 	blob := keptIndexBlob(test, repository, git, "same.txt")
 	path := filepath.Join(repository, "same.txt")
+	root := keptIndexRoot(test, repository)
 	buffer := make([]byte, 64*1024)
-	if _, proven := verifyKeptFile(path, blob, buffer, nil, keptIndexLater); !proven {
+	if _, proven := verifyKeptFile(root, "same.txt", blob, buffer, nil, keptIndexLater); !proven {
 		test.Fatal("same.txt, left alone under a clock an hour on, is unproven")
 	}
 	status := statusOf(test, path)
@@ -237,7 +253,7 @@ func TestTheRecentChangeMarginIsASecond(test *testing.T) {
 		{1500 * time.Millisecond, true},
 	} {
 		clock := func() time.Time { return changed.Add(row.after) }
-		if _, proven := verifyKeptFile(path, blob, buffer, nil, clock); proven != row.proven {
+		if _, proven := verifyKeptFile(root, "same.txt", blob, buffer, nil, clock); proven != row.proven {
 			test.Errorf("same.txt, changed %v before the clock, is proven %t, not %t", row.after, proven, row.proven)
 		}
 	}
@@ -250,12 +266,13 @@ func TestAKeptFilesStatIsTheOneAfterItsStamp(test *testing.T) {
 	repository, git, _ := keptIndexRepository(test)
 	blob := keptIndexBlob(test, repository, git, "same.txt")
 	path := filepath.Join(repository, "same.txt")
+	root := keptIndexRoot(test, repository)
 	stamp, timeError := objectTime(blob.id)
 	if timeError != nil {
 		test.Fatal(timeError)
 	}
 	before := statusOf(test, path)
-	stat, proven := verifyKeptFile(path, blob, make([]byte, 64*1024), nil, keptIndexLater)
+	stat, proven := verifyKeptFile(root, "same.txt", blob, make([]byte, 64*1024), nil, keptIndexLater)
 	after := statusOf(test, path)
 	if changedSeconds, changedNanoseconds := after.changed.Unix(); !proven || after.changed == before.changed ||
 		stat.changedSeconds != changedSeconds || stat.changedNanoseconds != changedNanoseconds ||
@@ -337,7 +354,7 @@ func TestARacyKeptEntryIsWrittenWithNoStat(test *testing.T) {
 	if entriesError != nil {
 		test.Fatal(entriesError)
 	}
-	proveKeptEntries(repository, entries, nil, keptIndexLater)
+	proveKeptEntries(keptIndexRoot(test, repository), entries, nil, keptIndexLater)
 	latest := ""
 	written := time.Time{}
 	for _, entry := range entries {
@@ -447,7 +464,7 @@ func TestAChangedFileAmongABulkCheckoutsIsUnproven(test *testing.T) {
 	if entriesError != nil {
 		test.Fatal(entriesError)
 	}
-	proveKeptEntries(repository, entries, nil, keptIndexLater)
+	proveKeptEntries(keptIndexRoot(test, repository), entries, nil, keptIndexLater)
 	unproven := map[string]bool{"bulk/17.txt": true, "bulk/42.txt": true}
 	for _, entry := range entries {
 		if entry.proven == unproven[entry.blob.path] || (!entry.proven && entry.stat != keptStat{}) {
