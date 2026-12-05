@@ -81,7 +81,7 @@ func keptIndexBlob(test *testing.T, repository string, git func(string, ...strin
 func TestGitReadsTheKeptIndexBack(test *testing.T) {
 	test.Parallel()
 	repository, git, reader := keptIndexRepository(test)
-	if indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"},
+	if _, indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"},
 		keptIndexLater); indexError != nil {
 		test.Fatal(indexError)
 	}
@@ -143,8 +143,8 @@ func TestAPlantedDifferingFileIsWrittenByTheSettle(test *testing.T) {
 	if changeError := os.Chtimes(same, stamp, stamp); changeError != nil {
 		test.Fatal(changeError)
 	}
-	if doubt := settleWorkingFiles(reader, &layTimes{}, keptCheckout{place: repository,
-		commit: "HEAD"}); doubt != "" {
+	if _, doubt := settleWorkingFiles(reader, &layTimes{}, keptCheckout{place: repository,
+		commit: "HEAD"}, time.Now); doubt != "" {
 		test.Fatalf("the settle doubted: %s", doubt)
 	}
 	checkTreeIsCommit(test, keptIndexEnvironment(), repository, repository, "HEAD")
@@ -307,7 +307,7 @@ func readKeptIndex(test *testing.T, contents []byte) []keptIndexRead {
 func TestTheKeptIndexsFlagsHoldOnlyThePathsLength(test *testing.T) {
 	test.Parallel()
 	repository, _, reader := keptIndexRepository(test)
-	if indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"},
+	if _, indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"},
 		keptIndexLater); indexError != nil {
 		test.Fatal(indexError)
 	}
@@ -347,7 +347,7 @@ func TestARacyKeptEntryIsWrittenWithNoStat(test *testing.T) {
 		}
 	}
 	index := filepath.Join(test.TempDir(), "index")
-	if writeError := writeKeptIndex(index, entries, func() time.Time { return written }); writeError != nil {
+	if _, writeError := writeKeptIndex(index, entries, func() time.Time { return written }); writeError != nil {
 		test.Fatal(writeError)
 	}
 	contents, readError := os.ReadFile(index)
@@ -402,7 +402,7 @@ func keptIndexBulkPath(repository string, index int) string {
 func TestEveryFileOfABulkCheckoutIsProvenInItsIndex(test *testing.T) {
 	test.Parallel()
 	repository, git, reader := keptIndexBulkRepository(test)
-	if indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"},
+	if _, indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"},
 		keptIndexLater); indexError != nil {
 		test.Fatal(indexError)
 	}

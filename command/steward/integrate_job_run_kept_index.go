@@ -78,38 +78,46 @@ type keptIndexEntry struct {
 // writeCheckoutIndex writes checkout's index for its commit, every file proven or not (proveKeptEntries), each run of
 // git through git: the commit's entries listed, and the index's path read, both in its place. Its objects must be named
 // by sha1, the only format the index is written in here, which cohere's and TypeScript's repositories are. now is the
-// clock the proof and the write read, time.Now in a run.
-func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Time) error {
+// clock the proof and the write read, time.Now in a run. It returns what the stamp after every checkout reads
+// (keptSettled): the entries as the proof left them, and the listing, its directories among it, which the stamp draws
+// their times from, so the commit is listed once.
+func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Time) (keptSettled, error) {
 	format, formatError := git(checkout.place, "rev-parse", "--show-object-format")
 	if formatError != nil {
-		return fmt.Errorf("%w: %s", formatError, format)
+		return keptSettled{}, fmt.Errorf("%w: %s", formatError, format)
 	}
 	if format != "sha1" {
-		return fmt.Errorf("its objects are named by %q, and the lay writes an index only for sha1", format)
+		return keptSettled{}, fmt.Errorf("its objects are named by %q, and the lay writes an index only for sha1",
+			format)
 	}
-	listing, listError := git(checkout.place, "ls-tree", "-r", "-z", "--full-tree", checkout.commit)
+	listing, listError := git(checkout.place, "ls-tree", "-r", "-t", "-z", "--full-tree", checkout.commit)
 	if listError != nil {
-		return fmt.Errorf("%w: %s", listError, listing)
+		return keptSettled{}, fmt.Errorf("%w: %s", listError, listing)
 	}
 	entries, entriesError := keptIndexEntries(listing)
 	if entriesError != nil {
-		return entriesError
+		return keptSettled{}, entriesError
 	}
 	proveKeptEntries(checkout.place, entries, nil, now)
 	index, pathError := git(checkout.place, "rev-parse", "--git-path", "index")
 	if pathError != nil {
-		return fmt.Errorf("%w: %s", pathError, index)
+		return keptSettled{}, fmt.Errorf("%w: %s", pathError, index)
 	}
 	if !filepath.IsAbs(index) {
 		index = filepath.Join(checkout.place, index)
 	}
-	return writeKeptIndex(index, entries, now)
+	written, writeError := writeKeptIndex(index, entries, now)
+	if writeError != nil {
+		return keptSettled{}, writeError
+	}
+	return keptSettled{checkout: checkout, entries: entries, listing: listing, written: written}, nil
 }
 
-// keptIndexEntries is the entries of listing, `git ls-tree -r -z --full-tree` output: a blob, a link or a gitlink each,
-// none proven yet, sorted by their paths' bytes as git's index holds them. A path git's own `read-tree` refuses, one
-// with an empty, `.`, `..` or `.git` part, is refused here too, so no path read from the commit can name a file outside
-// the checkout or inside its `.git`.
+// keptIndexEntries is the entries of listing, `git ls-tree -r -t -z --full-tree` output: a blob, a link or a gitlink
+// each, none proven yet, sorted by their paths' bytes as git's index holds them, every directory passed over, since an
+// index holds none. A path git's own `read-tree` refuses, one with an empty, `.`, `..` or `.git` part, is refused here
+// too, a directory's among them, so no path read from the commit can name a file outside the checkout or inside its
+// `.git`, nor a directory the stamp after the checkout stamps (stampMovedTrees).
 func keptIndexEntries(listing string) ([]keptIndexEntry, error) {
 	entries := []keptIndexEntry{}
 	for _, line := range strings.Split(listing, "\x00") {
@@ -131,6 +139,8 @@ func keptIndexEntries(listing string) ([]keptIndexEntry, error) {
 			return nil, fmt.Errorf("git ls-tree said the mode %q for %s: %w", fields[0], path, parseError)
 		}
 		switch {
+		case fields[1] == "tree" && mode == 0o040000:
+			continue
 		case fields[1] == "commit" && mode == 0o160000, fields[1] == "blob" && mode == 0o120000:
 		case fields[1] == "blob" && mode&0o170000 == 0o100000:
 			// A blob's mode is one of two in the index, whatever an old tree wrote, as git's create_ce_mode reads it:
@@ -186,31 +196,40 @@ func gitBlobHash(contents []byte) [sha1.Size]byte {
 // writeKeptIndex writes entries, sorted, as the git index at index, the way git writes one: to `index.lock` beside it,
 // created only if no lock is there, then renamed over it. A lock already there is another git's, or one a failed
 // write left, so the write fails and leaves it. now is the clock, time.Now in a run, read just before the index is
-// encoded (encodeKeptIndex).
-func writeKeptIndex(index string, entries []keptIndexEntry, now func() time.Time) error {
+// encoded (encodeKeptIndex), and returned as the time it was written at, which says which entries hold their stat
+// (keptIndexHoldsStat).
+func writeKeptIndex(index string, entries []keptIndexEntry, now func() time.Time) (time.Time, error) {
 	lock := index + ".lock"
 	file, createError := os.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	if createError != nil {
-		return createError
+		return time.Time{}, createError
 	}
-	_, writeError := file.Write(encodeKeptIndex(entries, now()))
+	written := now()
+	_, writeError := file.Write(encodeKeptIndex(entries, written))
 	if writeError = errors.Join(writeError, file.Close()); writeError == nil {
 		writeError = os.Rename(lock, index)
 	}
 	if writeError != nil {
 		// The lock is the one this write created, so it is removed, and the next git to lock the index can.
-		return errors.Join(writeError, os.Remove(lock))
+		return time.Time{}, errors.Join(writeError, os.Remove(lock))
 	}
-	return nil
+	return written, nil
+}
+
+// keptIndexHoldsStat says whether the index written at written holds entry's stat: only a proven entry does, and only
+// when its modification time is before the second written was taken in, since git reads an entry that new as racy,
+// its stat unable to tell a write in the same second. Every other entry holds the zero stat, so the forced checkout
+// writes it, and the stamp after the checkout hashes it again (stampSettledFiles): one predicate, so what the index
+// leaves for the checkout and what the stamp reads again can't drift apart.
+func keptIndexHoldsStat(entry keptIndexEntry, written time.Time) bool {
+	return entry.proven && entry.stat.modifiedSeconds < written.Unix()
 }
 
 // encodeKeptIndex is entries as git's index format version 2: a header, each entry at stage 0, and a sha1 of it all
 // after, no extension between. An entry's flags hold only its path's length, so none is marked assume-valid,
-// skip-worktree or extended, and git checks every one. A proven entry holds its stat, every field cut to 32 bits as
-// git cuts it, unless its modification time is in the second written was taken in or after it: git reads an entry
-// that new as racy, its stat unable to tell a write in the same second, so it holds the zero stat, as every unproven
-// entry does, and the checkout writes it. Seconds, not nanoseconds, since a git built without nanosecond times reads
-// only those.
+// skip-worktree or extended, and git checks every one. An entry the index holds the stat of (keptIndexHoldsStat) has
+// every field cut to 32 bits as git cuts it; every other holds the zero stat, and the checkout writes it. Seconds, not
+// nanoseconds, since a git built without nanosecond times reads only those.
 func encodeKeptIndex(entries []keptIndexEntry, written time.Time) []byte {
 	var encoded bytes.Buffer
 	encoded.WriteString("DIRC")
@@ -218,7 +237,7 @@ func encodeKeptIndex(entries []keptIndexEntry, written time.Time) []byte {
 	encoded.Write(binary.BigEndian.AppendUint32(nil, uint32(len(entries))))
 	for _, entry := range entries {
 		stat := keptStat{}
-		if entry.proven && entry.stat.modifiedSeconds < written.Unix() {
+		if keptIndexHoldsStat(entry, written) {
 			stat = entry.stat
 		}
 		start := encoded.Len()

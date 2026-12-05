@@ -597,12 +597,12 @@ func TestAKeptTreeWhoseIndexCantBeWrittenIsLaidAfresh(test *testing.T) {
 				gitCallKey(place, "rev-parse", "--show-object-format"): {output: row.format},
 			}
 			if row.format == "sha1" {
-				answers[gitCallKey(place, "ls-tree", "-r", "-z", "--full-tree", checkout.commit)] = gitAnswer{
+				answers[gitCallKey(place, "ls-tree", "-r", "-t", "-z", "--full-tree", checkout.commit)] = gitAnswer{
 					output: fmt.Sprintf("100644 blob %x\ta.txt\x00", id)}
 				answers[gitCallKey(place, "rev-parse", "--git-path", "index")] = gitAnswer{output: index}
 			}
 			times := layTimes{}
-			doubt := settleWorkingFiles(recordedGit(test, answers), &times, checkout)
+			_, doubt := settleWorkingFiles(recordedGit(test, answers), &times, checkout, time.Now)
 			if want := strings.ReplaceAll(row.doubt, "%s", index); doubt != want {
 				test.Errorf("the settle doubted %q, not %q", doubt, want)
 			}
