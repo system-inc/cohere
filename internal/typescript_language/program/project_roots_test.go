@@ -208,7 +208,7 @@ func TestARootThatWasNeverThereIsAConfigErrorNotARace(test *testing.T) {
 		"tsconfig.json": `{"compilerOptions":{"strict":true},"files":["main.ts"]}`,
 		"main.a":        "x\n",
 	})
-	_, buildError := Build(Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	_, buildError := Build(Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory})
 	if buildError == nil {
 		test.Fatal("a config naming a file that does not exist built")
 	}

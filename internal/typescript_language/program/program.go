@@ -190,7 +190,7 @@ func Build(options Options) (*Graph, error) {
 			neverThere := filesIn(missing, firstMissing)
 			if len(neverThere) > 0 {
 				return nil, fmt.Errorf("program: the config %s names %s, which is not there (TS6053): File "+
-					"not found", graph.ConfigFileName, describeRoots(neverThere))
+					"not found", graph.ConfigurationFileName, describeRoots(neverThere))
 			}
 			return nil, fmt.Errorf("program: files %s named disappeared before they could be read, in two "+
 				"builds in a row: %s. Something is rewriting the tree faster than a build; run again once "+
