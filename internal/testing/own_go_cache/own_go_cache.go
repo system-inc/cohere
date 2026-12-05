@@ -12,11 +12,10 @@
 package own_go_cache
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -34,39 +33,37 @@ func Environment(environment []string, cache string) []string {
 }
 
 // Seal keeps the machine's Go configuration away from every go command this process starts, for this process and
-// every process it starts, which inherit it: `GOCACHE` names a directory of the process's own, `GOCACHEPROG` is empty,
-// `GOFLAGS` is unset and `GOENV` is off. Every test package's TestMain calls it before its tests run, as the guard in
-// internal/testing/guard holds, since a test never reads the machine's configuration: with a runner's cache program
-// inherited, every go command a test starts is served through it, writing its own lines on go's stderr, or fails when
-// it can't start (#kapk3mn, #v0ncj77), and a person's flags would change what go answers.
-//
-// The directory is named, never made: go makes its cache directory the first time it needs one, so a test process
-// that starts no go pays nothing. It returns the function that removes the directory once the tests have run, if go
-// made it.
-func Seal() (func(), error) {
-	var suffix [8]byte
-	// Ignored: crypto/rand's Read never returns an error, and always fills the slice.
-	_, _ = rand.Read(suffix[:])
-	directory := filepath.Join(os.TempDir(), "cohere-test-go-cache-"+hex.EncodeToString(suffix[:]))
-	if setError := os.Setenv("GOCACHE", directory); setError != nil {
-		return nil, fmt.Errorf("pointing `GOCACHE` at the tests' Go cache: %w", setError)
+// every process it starts, which inherit it: `GOCACHE` names the tests' own cache (testsGoCache), `GOCACHEPROG` is
+// empty, `GOFLAGS` is unset and `GOENV` is off. Every test package's TestMain calls it before its tests run, as the
+// guard in internal/testing/guard holds, since a test never reads the machine's configuration: with a runner's cache
+// program inherited, every go command a test starts is served through it, writing its own lines on go's stderr, or
+// fails when it can't start (#kapk3mn, #v0ncj77), and a person's flags would change what go answers.
+func Seal() error {
+	if setError := os.Setenv("GOCACHE", testsGoCache()); setError != nil {
+		return fmt.Errorf("pointing `GOCACHE` at the tests' Go cache: %w", setError)
 	}
 	if setError := os.Setenv("GOCACHEPROG", ""); setError != nil {
-		return nil, fmt.Errorf("emptying `GOCACHEPROG` beside the tests' Go cache: %w", setError)
+		return fmt.Errorf("emptying `GOCACHEPROG` beside the tests' Go cache: %w", setError)
 	}
 	if unsetError := os.Unsetenv("GOFLAGS"); unsetError != nil {
-		return nil, fmt.Errorf("unsetting `GOFLAGS` for the tests: %w", unsetError)
+		return fmt.Errorf("unsetting `GOFLAGS` for the tests: %w", unsetError)
 	}
 	// A go env file names `GOFLAGS`, `GOCACHEPROG` and the rest just as the environment does, and steward's runs hand
 	// tests one whose `GOFLAGS` is `-trimpath`, so go reads none: a test about the file sets one of its own.
 	if setError := os.Setenv("GOENV", "off"); setError != nil {
-		return nil, fmt.Errorf("turning off the go env file for the tests: %w", setError)
+		return fmt.Errorf("turning off the go env file for the tests: %w", setError)
 	}
-	return func() {
-		// Ignored: a temporary directory of this test binary's own, which costs only its space if it outlives the
-		// run, and the run's verdict is already decided. A directory go never made is nothing to remove.
-		_ = os.RemoveAll(directory)
-	}, nil
+	return nil
+}
+
+// testsGoCache is the Go cache every sealed test process shares: one directory under the temporary directory, the
+// run's own scratch on a Loom box and the account's on a Mac, named for the toolchain this binary was built with. A
+// cache of each process's own compiled cohere cold in every package that builds it, and on Golem the run's wall
+// doubled with packages killed at go's ten-minute timeout (J-bsf48mt). go's build cache is content-addressed and safe
+// for many go commands at once, so sharing it reads nothing of the machine's and serves only what a build would make.
+// The directory is named, never made: go makes it the first time it needs it, and trims what goes unused itself.
+func testsGoCache() string {
+	return filepath.Join(os.TempDir(), "cohere-test-go-cache", runtime.Version())
 }
 
 // Set sets the test process's Go cache to cache alone for the rest of the test, `GOCACHE` naming it and `GOCACHEPROG`

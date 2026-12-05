@@ -56,12 +56,12 @@ func TestMain(suite *testing.M) {
 	}
 	// Nor the machine's Go configuration: the census and workspace tests start go to hold project's reading to go's
 	// own, and that go would read a runner's cache program, its flags and its go env file (#v0ncj77).
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		panic(goCacheError)
 	}
 	code := suite.Run()
-	removeGoCache()
+
 	if fixtureBase != "" {
 		// Ignored: a leftover temporary directory fails nothing, and the exit code is the run's.
 		_ = os.RemoveAll(fixtureBase)

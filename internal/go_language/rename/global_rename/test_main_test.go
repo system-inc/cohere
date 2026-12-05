@@ -13,7 +13,7 @@ import (
 // process's environment, and a box's cache program serves those through itself, printing its own line on their stderr
 // (#mebtakg), as a person's flags would change what they answer.
 func TestMain(suite *testing.M) {
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere
 		// else to go.
@@ -21,6 +21,6 @@ func TestMain(suite *testing.M) {
 		os.Exit(2)
 	}
 	code := suite.Run()
-	removeGoCache()
+
 	os.Exit(code)
 }

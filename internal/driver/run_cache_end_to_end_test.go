@@ -56,7 +56,7 @@ func TestMain(suite *testing.M) {
 	// builds into a Go cache of the process's own with no cache program, and reads none of the machine's `GOFLAGS`
 	// and no go env file: a box's cache program would serve them through itself, and a person's flags would change
 	// what they answer (#v0ncj77). Sealed before the module cache is pinned, so the pin reads no go env file either.
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		panic(goCacheError)
 	}
@@ -99,7 +99,7 @@ func TestMain(suite *testing.M) {
 	code := test_log.Trim(suite.Run(), os.Stderr)
 	stopWatching()
 	removeSystemCache()
-	removeGoCache()
+
 	// Ignored: a temporary directory of this test binary's own, which costs only its space if it outlives the
 	// run, and the run's verdict is already decided. So for each removal below.
 	_ = os.RemoveAll(home)

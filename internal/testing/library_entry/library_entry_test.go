@@ -50,14 +50,14 @@ func TestMain(main *testing.M) {
 	}
 	// And every go it starts, the builds of the programs the tests run, reads none of the machine's Go configuration:
 	// a cache of the process's own with no cache program, no `GOFLAGS` and no go env file.
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		// Ignored: the process exits failed whether or not the reason reaches standard error.
 		_, _ = fmt.Fprintln(os.Stderr, goCacheError)
 		os.Exit(1)
 	}
 	code := main.Run()
-	removeGoCache()
+
 	for _, built := range builtPrograms {
 		if built.directory == "" {
 			continue

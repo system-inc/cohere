@@ -116,7 +116,7 @@ var fileFixtures = map[string]string{
 // as every test package's does, so a go any test here starts reads no runner's cache program, flags or go env file
 // (#v0ncj77). It writes the fixtures once, and removes them once every test is done with them.
 func TestMain(suite *testing.M) {
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		// Ignored: standard error is the only place left to say it, and the test binary exits next.
 		fmt.Fprintf(os.Stderr, "sealing the Go configuration: %v\n", goCacheError)
@@ -137,7 +137,7 @@ func TestMain(suite *testing.M) {
 	} else {
 		code = suite.Run()
 	}
-	removeGoCache()
+
 	if removeError := os.RemoveAll(root); removeError != nil {
 		// Ignored: standard error is the only place left to say it, and the test binary exits next.
 		fmt.Fprintf(os.Stderr, "removing the fixture directory %s: %v\n", root, removeError)

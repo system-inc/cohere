@@ -43,7 +43,7 @@ func TestMain(suite *testing.M) {
 		exit, _ := strconv.Atoi(code)
 		os.Exit(exit)
 	}
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		panic(goCacheError)
 	}
@@ -68,7 +68,7 @@ func TestMain(suite *testing.M) {
 	}
 	// Ignored: an empty directory left behind costs a stray folder, never a verdict, and os.Exit runs no deferral.
 	_ = os.Remove(noSwift)
-	removeGoCache()
+
 	os.Exit(code)
 }
 

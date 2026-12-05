@@ -32,14 +32,14 @@ func TestMain(suite *testing.M) {
 	if role != "" {
 		os.Exit(runTestChild(role, os.Args[1:]))
 	}
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		// Ignored: standard error is the last place left to say it, and the exit code says it again.
 		fmt.Fprintln(os.Stderr, goCacheError)
 		os.Exit(2)
 	}
 	code := suite.Run()
-	removeGoCache()
+
 	os.Exit(code)
 }
 

@@ -16,11 +16,11 @@ func TestMain(suite *testing.M) {
 	if sealError := sealed_git.Seal(); sealError != nil {
 		panic(sealError)
 	}
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		panic(goCacheError)
 	}
 	code := suite.Run()
-	removeGoCache()
+
 	os.Exit(code)
 }

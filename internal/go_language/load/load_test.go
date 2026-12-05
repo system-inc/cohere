@@ -39,13 +39,13 @@ func TestMain(tests *testing.M) {
 	}
 	// Nor the machine's Go configuration: every load starts go, which would read a runner's cache program, its flags
 	// and its go env file (#v0ncj77).
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		panic(goCacheError)
 	}
 	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
 	code := test_log.Trim(tests.Run(), os.Stderr)
-	removeGoCache()
+
 	for _, root := range []string{fixtures.root, cgoFixtures.root, inputsFixture.root} {
 		if root != "" {
 			// Ignored: a temporary directory left behind fails nothing.

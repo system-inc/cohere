@@ -76,15 +76,14 @@ func TestMain(tests *testing.M) {
 	}
 	// And every go this process starts reads none of the machine's Go configuration: every load starts go, which
 	// would read a runner's cache program, its flags and its go env file (#v0ncj77). A session's child is started by
-	// a sealed test and inherits its seal, so only the process that runs the tests seals, and removes the cache once
-	// they are done.
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	// a sealed test and inherits its seal, so only the process that runs the tests seals.
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		panic(goCacheError)
 	}
 	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
 	code := test_log.Trim(tests.Run(), os.Stderr)
-	removeGoCache()
+
 	if fixtures.root != "" {
 		// Ignored: a temporary directory left behind fails nothing.
 		_ = os.RemoveAll(fixtures.root)
