@@ -133,7 +133,8 @@ func TestAFillsReportSkipsItsMeasurement(test *testing.T) {
 // A job whose tests fail exits 1, and every line Loom reads of its log is the job's own as it was (#38xq1ba): each
 // step's account line, each step's line on the error stream, the tests' refusal among them, and its report line; it
 // frames none of the library's report on standard output, and that report reads Failed, the tests Failed and the
-// checks after them and the measurement Skipped. The pool token it took is given back, its holder's line removed, before the job ends.
+// checks after them and the measurement Skipped. The pool token it took is given back, its holder's line removed,
+// before the job ends.
 func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
