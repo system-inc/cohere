@@ -162,7 +162,7 @@ var wholeTreeReaders = []wholeTreeReader{
 		directory:   "internal/go_language/format/repository_corpus",
 		keyed:       true,
 		judges:      []string{"**/*.go", "**/go.work"},
-		environment: []string{"PWD"},
+		environment: []string{"PWD", "COHERE_TESTS_GO_CACHE", "TMPDIR"},
 		verdictStore: "it keeps a verdict per Go file, keyed by its bytes alone, since gofmt and go/format.Source " +
 			"read nothing else, so a run after an edit formats only the files that moved and replays the rest " +
 			"(#ng6e9wr)",
@@ -174,7 +174,7 @@ var wholeTreeReaders = []wholeTreeReader{
 		keyed:               true,
 		skipsDotDirectories: true,
 		judges:              []string{"**/*.go"},
-		environment:         []string{"GOTMPDIR", "PWD", "TMPDIR"},
+		environment:         []string{"GOTMPDIR", "PWD", "TMPDIR", "COHERE_TESTS_GO_CACHE"},
 		verdictStore: "it keeps a verdict per Go file, keyed by the file's bytes, all either scanner reads of it, so " +
 			"a run after an edit judges the files that moved and replays the rest (#mzcpwa1)",
 		reason: "every Go file's generated marker is read as staticcheck reads it, the repository being the corpus",
@@ -187,7 +187,7 @@ var wholeTreeReaders = []wholeTreeReader{
 		// t.TempDir reads `GOTMPDIR`, and `TMPDIR` through os.TempDir when that is empty, so both are declared for any
 		// test of its that makes a temporary directory
 		// (TestAKeyedReaderWhoseTestsMakeATemporaryDirectoryDeclaresItsVariables).
-		environment: []string{"GOTMPDIR", "PWD", "TMPDIR"},
+		environment: []string{"GOTMPDIR", "PWD", "TMPDIR", "COHERE_TESTS_GO_CACHE"},
 		reason:      "it holds that no Go file but a test calls the fact resolver's answer holder, which only every file shows",
 	},
 	{
@@ -195,7 +195,7 @@ var wholeTreeReaders = []wholeTreeReader{
 		keyed:               true,
 		skipsDotDirectories: true,
 		judges:              []string{"**/*.go", "internal/go_language/copied/upstream_text/testdata/upstream/**"},
-		environment:         []string{"GOTMPDIR", "PWD", "TMPDIR"},
+		environment:         []string{"GOTMPDIR", "PWD", "TMPDIR", "COHERE_TESTS_GO_CACHE"},
 		verdictStore: "it keeps a verdict per Go file, a copy keyed by its bytes and the recorded text it names, so " +
 			"a run after an edit holds only the copies that moved to their text and replays the rest (#hzckpge)",
 		reason: "every Go file is read for the copy marker, and each marked copy is held to upstream's recorded text " +
@@ -206,7 +206,7 @@ var wholeTreeReaders = []wholeTreeReader{
 		keyed:     true,
 		judges: []string{"**/*.go", "**/go.mod", "**/go.work", "**/go.work.sum", "**/.gitignore",
 			typescript_submodule.Path},
-		environment: []string{"CC", "CGO_ENABLED", "GOFLAGS", "PATH", "PWD"},
+		environment: []string{"CC", "CGO_ENABLED", "GOFLAGS", "PATH", "PWD", "COHERE_TESTS_GO_CACHE", "TMPDIR"},
 		startsGo: "project.ReadPorts lists the toolchain's targets with go tool dist list -json, and the host's " +
 			"cgo is decided from the toolchain's own default C compiler, read under its root",
 		startsCc: "go_root.CgoEnabled looks the toolchain's default C compiler up on PATH, as go does, so the host " +
@@ -229,7 +229,8 @@ var wholeTreeReaders = []wholeTreeReader{
 			"**/.gitignore", typescript_submodule.Path},
 		judgesBuildLineKinds: true,
 		judgesGoHeaders:      []string{"**/*.go"},
-		environment:          []string{"COHERE_TEST_POOL_NESTED", "GOTMPDIR", "PATH", "PWD", "TMPDIR"},
+		environment: []string{"COHERE_TEST_POOL_NESTED", "GOTMPDIR", "PATH", "PWD", "TMPDIR",
+			"COHERE_TESTS_GO_CACHE"},
 		startsGo: "its listing tests run go list and go env over cohere's workspace and its fixtures, and hold the " +
 			"in-process lister to go's answer",
 		startsCc: "its cgo fixtures compile C through go, and its -race doubt turns on cgo; the key stands on cc, " +
@@ -260,8 +261,9 @@ var wholeTreeReaders = []wholeTreeReader{
 		judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum",
 			typescript_submodule.Path},
 		statedByName: []string{typescript_submodule.Path},
-		environment: []string{"PWD", "TMPDIR", "GOTMPDIR", "PATH", "GOFLAGS", "GOOS", "GOARCH", "GOAMD64",
-			"GOARM64", "GOEXPERIMENT", "GOTOOLCHAIN", "GOWORK", "CGO_ENABLED", "COHERE_LISTED_DIRECTORIES_CHILD"},
+		environment: []string{"PWD", "TMPDIR", "GOTMPDIR", "PATH", "GOFLAGS", "GOOS", "GOARCH", "GOAMD64", "GOARM64",
+			"GOEXPERIMENT", "GOTOOLCHAIN", "GOWORK", "CGO_ENABLED", "COHERE_LISTED_DIRECTORIES_CHILD",
+			"COHERE_TESTS_GO_CACHE", "COHERE_GUARD_OVERLAY"},
 		startsGo: "its guards run go list and go build to read what the module's packages and binaries link",
 		reason: "source guards over the whole module, each reading the Go files and module files it guards, and the " +
 			"packages it loads in its own process through go.work, the TypeScript submodule's among them, which its " +
@@ -281,7 +283,7 @@ var wholeTreeReaders = []wholeTreeReader{
 		judges:    []string{"**"},
 		// `TMPDIR` is read by its tests' t.TempDir when `GOTMPDIR` is empty, as on a run with no runner setting it.
 		environment: []string{"PWD", "GOTMPDIR", "TMPDIR", "PATH", "GOFLAGS", "GOOS", "GOARCH", "GOAMD64", "GOARM64",
-			"GOEXPERIMENT", "GOTOOLCHAIN", "GOWORK", "CGO_ENABLED"},
+			"GOEXPERIMENT", "GOTOOLCHAIN", "GOWORK", "CGO_ENABLED", "COHERE_TESTS_GO_CACHE"},
 		startsGo: "its test runs go list over the module to hold its walk to go's packages for windows, go env for " +
 			"the toolchain its verdicts turn on, and the module's type-check for windows, which loads through go list",
 		verdictStore: "it keeps a verdict per package directory, keyed by everything in it and in each directory it " +
@@ -297,7 +299,7 @@ var wholeTreeReaders = []wholeTreeReader{
 		// t.TempDir reads `GOTMPDIR`, and `TMPDIR` through os.TempDir when that is empty, so both are declared for any
 		// test of its that makes a temporary directory
 		// (TestAKeyedReaderWhoseTestsMakeATemporaryDirectoryDeclaresItsVariables).
-		environment: []string{"GOTMPDIR", "PWD", "TMPDIR"},
+		environment: []string{"GOTMPDIR", "PWD", "TMPDIR", "COHERE_TESTS_GO_CACHE"},
 		reason: "every `COHERE_` variable a test sets must be read by a source of ours, so every Go file and every " +
 			"script, Swift file and editor extension its walk reads is the corpus; an extension its walk comes to " +
 			"read that no pattern judges is refused by the proof (#a7n5308)",
