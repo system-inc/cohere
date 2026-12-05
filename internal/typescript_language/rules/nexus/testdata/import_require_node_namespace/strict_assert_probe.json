@@ -1,0 +1,73 @@
+{
+    "node": "v24.14.1",
+    "command": "node internal/typescript_language/rules/nexus/testdata/import_require_node_namespace/strict_assert_probe.mjs",
+    "defaultIsNamespaceOk": false,
+    "members": {
+        "Assert": {
+            "identical": true
+        },
+        "AssertionError": {
+            "identical": true
+        },
+        "CallTracker": {
+            "identical": true
+        },
+        "deepEqual": {
+            "identical": true
+        },
+        "deepStrictEqual": {
+            "identical": true
+        },
+        "doesNotMatch": {
+            "identical": true
+        },
+        "doesNotReject": {
+            "identical": true
+        },
+        "doesNotThrow": {
+            "identical": true
+        },
+        "equal": {
+            "identical": true
+        },
+        "fail": {
+            "identical": true
+        },
+        "ifError": {
+            "identical": true
+        },
+        "match": {
+            "identical": true
+        },
+        "notDeepEqual": {
+            "identical": true
+        },
+        "notDeepStrictEqual": {
+            "identical": true
+        },
+        "notEqual": {
+            "identical": true
+        },
+        "notStrictEqual": {
+            "identical": true
+        },
+        "ok": {
+            "identical": true
+        },
+        "partialDeepStrictEqual": {
+            "identical": true
+        },
+        "rejects": {
+            "identical": true
+        },
+        "strict": {
+            "identical": true
+        },
+        "strictEqual": {
+            "identical": true
+        },
+        "throws": {
+            "identical": true
+        }
+    }
+}

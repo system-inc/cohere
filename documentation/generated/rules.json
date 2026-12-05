@@ -10289,6 +10289,9 @@
             "origin": "house",
             "category": "import",
             "typeAware": false,
+            "options": {
+                "elements": "one"
+            },
             "messageIds": ["requireCorrectAlias", "requireNamespaceImport", "requireNodePrefix"],
             "fixKind": "fix",
             "sets": [

@@ -1069,7 +1069,12 @@
             },
             {
                 "name": "nexus/import-require-node-namespace",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "everyNodeImport": false
+                    }
+                ]
             },
             {
                 "name": "nexus/localization-no-untranslated-value",
@@ -2548,7 +2553,12 @@
             },
             {
                 "name": "nexus/import-require-node-namespace",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "everyNodeImport": false
+                    }
+                ]
             },
             {
                 "name": "nexus/localization-no-untranslated-value",
@@ -4010,7 +4020,12 @@
             },
             {
                 "name": "nexus/import-require-node-namespace",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "everyNodeImport": false
+                    }
+                ]
             },
             {
                 "name": "nexus/localization-no-untranslated-value",
@@ -5400,7 +5415,12 @@
             },
             {
                 "name": "nexus/import-require-node-namespace",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "everyNodeImport": false
+                    }
+                ]
             },
             {
                 "name": "nexus/localization-no-untranslated-value",
@@ -7132,7 +7152,12 @@
             },
             {
                 "name": "nexus/import-require-node-namespace",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "everyNodeImport": false
+                    }
+                ]
             },
             {
                 "name": "nexus/import-require-path-alias",
@@ -8891,7 +8916,12 @@
             },
             {
                 "name": "nexus/import-require-node-namespace",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "everyNodeImport": false
+                    }
+                ]
             },
             {
                 "name": "nexus/localization-no-untranslated-value",
@@ -10358,7 +10388,12 @@
             },
             {
                 "name": "nexus/import-require-node-namespace",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "everyNodeImport": false
+                    }
+                ]
             },
             {
                 "name": "nexus/localization-no-untranslated-value",
