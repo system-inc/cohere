@@ -1507,7 +1507,7 @@ func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 	base := filepath.Join(test.TempDir(), "scratch base")
 	// testsCaches is the tests' Go cache each run named, by the temporary directory it made.
 	testsCaches := map[string]string{}
-	run := func(integrateCache string, integrateJob string) string {
+	run := func(integrateCache string, integrateJob string, testsGoCacheHome string) string {
 		test.Helper()
 		bash := exec.Command("bash", "-s")
 		// A tests' cache the box's environment names is never the one an integrate job keeps, nor kept elsewhere.
@@ -1516,6 +1516,8 @@ func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 			shellQuoted(integrateCache) +
 			"\nintegrateJob=" +
 			integrateJob +
+			"\ntestsGoCacheHome=" +
+			shellQuoted(testsGoCacheHome) +
 			"\nbase=" +
 			shellQuoted(base) +
 			"\n" +
@@ -1530,7 +1532,7 @@ func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 		testsCaches[temporaryDirectory] = testsCache
 		return temporaryDirectory
 	}
-	first, second := run(kept, "1"), run(kept, "1")
+	first, second := run(kept, "1", ""), run(kept, "1", "")
 	if first != second || first != filepath.Join(kept, "temporary") {
 		test.Errorf("with a kept cache the runs' temporary directories are %s and %s, want %s", first, second,
 			filepath.Join(kept, "temporary"))
@@ -1538,14 +1540,16 @@ func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 	if entries := listMaybeMissing(test, second); len(entries) != 1 {
 		test.Errorf("the second run found %d entries in its temporary directory, want only its own", len(entries))
 	}
-	if runner, again := run("", "1"), run("", "1"); runner != again || runner != filepath.Join(base, "temporary") {
+	if runner, again := run("", "1", ""), run("", "1", ""); runner != again ||
+		runner != filepath.Join(base, "temporary") {
 		test.Errorf("on the runner's cache the integrate jobs' temporary directories are %s and %s, want %s", runner,
 			again, filepath.Join(base, "temporary"))
 	} else if entries := listMaybeMissing(test, again); len(entries) != 1 {
 		test.Errorf("on the runner's cache the second job found %d entries in its temporary directory, want only its"+
 			" own", len(entries))
 	}
-	if cold, again := run("", ""), run("", ""); cold == again || !strings.HasPrefix(cold, temporary+"/cohere-gate.") {
+	if cold, again := run("", "", ""), run("", "", ""); cold == again ||
+		!strings.HasPrefix(cold, temporary+"/cohere-gate.") {
 		test.Errorf("without a kept cache the runs' temporary directories are %s and %s, want a new one each under %s",
 			cold, again, temporary)
 	}
@@ -1560,6 +1564,16 @@ func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 			test.Errorf("the run whose temporary directory is %s named the tests' Go cache %s, want %s",
 				temporaryDirectory, testsCache, want)
 		}
+	}
+	// Handed the runner's steward folder, an integrate job keeps the tests' Go cache there, since the runner empties
+	// the script's base before every job, and its temporary directory stays the one path under the base.
+	steward := filepath.Join(test.TempDir(), "steward folder")
+	if runner := run("", "1", steward); runner != filepath.Join(base, "temporary") {
+		test.Errorf("with the steward folder the temporary directory is %s, want %s", runner,
+			filepath.Join(base, "temporary"))
+	} else if testsCache := testsCaches[runner]; testsCache != filepath.Join(steward, macBoxTestsGoCache) {
+		test.Errorf("with the steward folder the tests' Go cache is %s, want %s", testsCache,
+			filepath.Join(steward, macBoxTestsGoCache))
 	}
 }
 

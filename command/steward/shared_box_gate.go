@@ -62,7 +62,7 @@ const (
 // The tests share it, named in own_go_cache.TestsGoCacheVariable, wherever it is a plain directory, and build with the
 // flags go test does (own_go_cache.TestsGoFlags), so a package go test compiled is found there: a second copy of the
 // tests' own filled an F16's 31.4 GiB disk (#m47c5vb). Where a program serves it, which no test may inherit, the tests
-// keep the folder macBoxTemporaryBlock names beside it.
+// keep the folder macBoxTemporaryBlock names.
 const sharedBoxCacheBlock = `# The Go cache: the integrate job's kept one, the runner's declared one, or this job's own.
 countFlag=-count=1
 keepCache=""
