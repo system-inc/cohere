@@ -27,7 +27,8 @@ type testMaterialReach struct {
 // from itself ends rather than recursing.
 const testMaterialPathDepth = 8
 
-// testMaterialReachesOf is every reach a file makes, in source order.
+// testMaterialReachesOf is every reach a file makes, in source order, from its resolved imports
+// (testMaterialImportReachesOf) and the paths it writes.
 //
 // An import is the program's own module resolution, never a guess at extensions or aliases: `import()`, `require`,
 // and `export from` are in the binder's list as an `import` is, and an import that lands in node_modules is a
@@ -43,9 +44,22 @@ const testMaterialPathDepth = 8
 // A glob, `./fixtures/*.json`, reaches the folder before its first wildcard. A path the file computes from anything
 // else, a variable or a call, reaches nothing, so a folder read only that way has files no reach names. A path held in
 // a `const` that is only built on is marked baseOnly, since the longer paths are the reaches.
-func testMaterialReachesOf(program rule.Program, sourceFile *ast.SourceFile) []testMaterialReach {
+func testMaterialReachesOf(sourceFile *ast.SourceFile, importReaches []testMaterialReach) []testMaterialReach {
+	resolvedSpecifiers := make(map[*ast.Node]bool, len(importReaches))
+	for _, reach := range importReaches {
+		resolvedSpecifiers[reach.node] = true
+	}
+	reaches := append(slices.Clone(importReaches), testMaterialPathReachesOf(sourceFile, resolvedSpecifiers)...)
+	slices.SortStableFunc(reaches, func(left testMaterialReach, right testMaterialReach) int {
+		return left.node.Pos() - right.node.Pos()
+	})
+	return reaches
+}
+
+// testMaterialImportReachesOf is a file's imports the program resolved into the project, as reaches: the half of
+// testMaterialReachesOf the build reads for every file, since it is what tells test support from the product.
+func testMaterialImportReachesOf(program rule.Program, sourceFile *ast.SourceFile) []testMaterialReach {
 	var reaches []testMaterialReach
-	resolvedSpecifiers := map[*ast.Node]bool{}
 	for _, specifier := range sourceFile.Imports() {
 		if specifier == nil || !ast.IsStringLiteralLike(specifier) {
 			continue
@@ -55,17 +69,13 @@ func testMaterialReachesOf(program rule.Program, sourceFile *ast.SourceFile) []t
 			strings.Contains(resolved.ResolvedFileName, "/node_modules/") {
 			continue
 		}
-		resolvedSpecifiers[specifier] = true
 		reaches = append(reaches, testMaterialReach{
-			node:           specifier,
-			target:         tspath.NormalizePath(resolved.ResolvedFileName),
+			node: specifier,
+			// The compiler names a resolved file by its normalized absolute path already.
+			target:         resolved.ResolvedFileName,
 			resolvedImport: true,
 		})
 	}
-	reaches = append(reaches, testMaterialPathReachesOf(sourceFile, resolvedSpecifiers)...)
-	slices.SortStableFunc(reaches, func(left testMaterialReach, right testMaterialReach) int {
-		return left.node.Pos() - right.node.Pos()
-	})
 	return reaches
 }
 

@@ -24,6 +24,8 @@ type testMaterialSurvey struct {
 	// materialTests are the tests with no file of their stem beside them: a test kept away from its subject, or one
 	// of no single file, which is test material as a helper is.
 	materialTests map[string]bool
+	// stemsByFolder are the stems of the files in each folder hasSubjectBeside has read.
+	stemsByFolder map[string]map[string]bool
 }
 
 // isInsideProject reports whether a directory is strictly below the project root.
@@ -38,11 +40,22 @@ func (survey *testMaterialSurvey) contains(folder string, path string) bool {
 
 // hasSubjectBeside reports whether a file of one of a test's stems sits in the test's folder: `Run.ts` beside
 // `Run.test.ts`, whatever its extension, a program file or not. A test's stems end before its marker, so another test
-// is never one: `Run.spec.ts` has the stem `Run.spec`.
+// is never one: `Run.spec.ts` has the stem `Run.spec`. Each folder's stems are read once, since a folder of tests is
+// asked once for each of them.
 func (survey *testMaterialSurvey) hasSubjectBeside(testFile string, stems []string) bool {
-	entries := survey.fileSystem.GetAccessibleEntries(tspath.RootedDirectoryPath(tspath.GetDirectoryPath(testFile)))
-	for _, name := range entries.Files {
-		if !strings.HasPrefix(name, ".") && slices.Contains(stems, subjectFileStem(name)) {
+	directory := tspath.GetDirectoryPath(testFile)
+	besideStems, read := survey.stemsByFolder[directory]
+	if !read {
+		besideStems = map[string]bool{}
+		for _, name := range survey.fileSystem.GetAccessibleEntries(tspath.RootedDirectoryPath(directory)).Files {
+			if !strings.HasPrefix(name, ".") {
+				besideStems[subjectFileStem(name)] = true
+			}
+		}
+		survey.stemsByFolder[directory] = besideStems
+	}
+	for _, stem := range stems {
+		if besideStems[stem] {
 			return true
 		}
 	}
@@ -92,14 +105,17 @@ func (survey *testMaterialSurvey) isTestMaterialName(folder string) bool {
 	return true
 }
 
-// holdsASubject reports whether any file of the program in folder is a test's subject.
-func (survey *testMaterialSurvey) holdsASubject(folder string) bool {
+// subjectFolders are the folders holding a test's subject at any depth, indexed once, so a candidate is asked in one
+// lookup rather than against every subject.
+func (survey *testMaterialSurvey) subjectFolders() map[string]bool {
+	folders := map[string]bool{}
 	for fileName := range survey.ownTested {
-		if survey.contains(folder, fileName) {
-			return true
+		for directory := tspath.GetDirectoryPath(fileName); survey.isInsideProject(directory) &&
+			!folders[directory]; directory = tspath.GetDirectoryPath(directory) {
+			folders[directory] = true
 		}
 	}
-	return false
+	return folders
 }
 
 // everyFileReached reports whether folder holds a file and a test or test support reaches every file in it, at any

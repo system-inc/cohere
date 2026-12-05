@@ -225,10 +225,10 @@ export const scripts = run('scan') + readFileSync(path.join(import.meta.dirname,
 `
 	// The folder inside it is the product's too: a folder read by a computed name is read at any depth.
 	scripts := map[string]string{
-		"loom/clearance/scan.py":       `print("scan")`,
-		"loom/clearance/end.py":        `print("end")`,
-		"loom/clearance/held/plant.py": `print("plant")`,
-		"loom/Verbs.test.ts":           tested,
+		"modules/loom/clearance/scan.py":       `print("scan")`,
+		"modules/loom/clearance/end.py":        `print("end")`,
+		"modules/loom/clearance/held/plant.py": `print("plant")`,
+		"modules/loom/Verbs.test.ts":           tested,
 	}
 	for name, product := range map[string]string{
 		"by a join":         `import path from 'node:path'; export function run(name: string): string { return path.join(import.meta.dirname, 'clearance', name + '.py'); }`,
@@ -237,25 +237,25 @@ export const scripts = run('scan') + readFileSync(path.join(import.meta.dirname,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			files := map[string]string{"loom/Verbs.ts": product}
+			files := map[string]string{"modules/loom/Verbs.ts": product}
 			for file, contents := range scripts {
 				files[file] = contents
 			}
-			rule_testing.ExpectClean(test, runTestMaterial(test, files, "loom/Verbs.test.ts"))
+			rule_testing.ExpectClean(test, runTestMaterial(test, files, "modules/loom/Verbs.test.ts"))
 		})
 	}
 
 	// A product that names the folder in no path, only in a message, leaves it to the tests, and so does one that
-	// names its own folder, or the project's, to find its neighbours.
+	// names its own folder, or the one above it, to find its neighbours.
 	files := map[string]string{
-		"loom/Verbs.ts": `import path from 'node:path'; export const here = path.join(import.meta.dirname, '..'); export function run(name: string): string { console.log('clearance'); return name; }`,
+		"modules/loom/Verbs.ts": `import path from 'node:path'; export const here = path.join(import.meta.dirname, '..'); export function run(name: string): string { console.log('clearance'); return name; }`,
 	}
 	for file, contents := range scripts {
 		files[file] = contents
 	}
-	result := runTestMaterial(test, files, "loom/Verbs.test.ts")
+	result := runTestMaterial(test, files, "modules/loom/Verbs.test.ts")
 	expectTestMaterialFindings(test, result,
-		[2]string{"path.join(import.meta.dirname, 'clearance', 'scan.py')", "loom/clearance"})
+		[2]string{"path.join(import.meta.dirname, 'clearance', 'scan.py')", "modules/loom/clearance"})
 }
 
 // A product `data/` a product file imports stays silent when a test reads it too.
@@ -288,6 +288,23 @@ export const same = prices === readFileSync('./data/rates.txt', 'utf8');
 `
 	delete(files, "prices/data/Rates.ts")
 	rule_testing.ExpectClean(test, runTestMaterial(test, files, "prices/Prices.test.ts"))
+
+	// And from another module, whose product reads the folder as surely as one beside it.
+	far := map[string]string{
+		"prices/Prices.ts":      `export const prices = 1;`,
+		"prices/data/rates.txt": `usd 1`,
+		"prices/Prices.test.ts": `
+import { readFileSync } from 'node:fs';
+import { prices } from './Prices';
+export const same = prices === readFileSync('./data/rates.txt', 'utf8').length;
+`,
+		"tools/inspect/Inspect.ts": `
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+export const rates = readFileSync(path.join(__dirname, '..', '..', 'prices', 'data', 'rates.txt'), 'utf8');
+`,
+	}
+	rule_testing.ExpectClean(test, runTestMaterial(test, far, "prices/Prices.test.ts"))
 
 	// And by an alias, which only the program's module resolution can follow into the folder.
 	aliased := map[string]string{
@@ -339,9 +356,10 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAProductTestFolderAlon
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesASubjectsFolderAlone(test *testing.T) {
 	test.Parallel()
 
+	// The subject sits below the folder, so every folder above it is the module's too.
 	subject := map[string]string{
-		"cli/Run.ts":       `export function run(): number { return 1; }`,
-		"spec/Run.test.ts": `import { run } from '../cli/Run'; export const ran = run();`,
+		"cli/commands/Run.ts": `export function run(): number { return 1; }`,
+		"spec/Run.test.ts":    `import { run } from '../cli/commands/Run'; export const ran = run();`,
 	}
 	expectTestMaterialFindings(test, runTestMaterial(test, subject, "spec/Run.test.ts"), [2]string{"", "spec"})
 	reported := testMaterialReportedOf(test, subject, "spec/Run.test.ts")
@@ -470,13 +488,17 @@ export const ran = run() + helper;`,
 	rule_testing.ExpectClean(test, runTestMaterial(test, files, "run/Run.test.ts"))
 
 	// A subject that is no program file, `rates.json` beside the `rates.test.ts` that checks it, is the module's as
-	// well, though nothing marks it a subject but the test's name.
+	// well, though nothing marks it a subject but the test's name. Two such folders, so each test is answered from
+	// its own folder's files, never another's.
 	rates := map[string]string{
 		"pricing/Pricing.ts":          `export const pricing = 1;`,
 		"pricing/rates/rates.json":    `{ "usd": 1 }`,
 		"pricing/rates/rates.test.ts": `import { readFileSync } from 'node:fs'; export const rates = readFileSync('./rates.json', 'utf8');`,
+		"pricing/taxes/taxes.json":    `{ "vat": 1 }`,
+		"pricing/taxes/taxes.test.ts": `import { readFileSync } from 'node:fs'; export const taxes = readFileSync('./taxes.json', 'utf8');`,
 	}
 	rule_testing.ExpectClean(test, runTestMaterial(test, rates, "pricing/rates/rates.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, rates, "pricing/taxes/taxes.test.ts"))
 }
 
 // Only a test is reported, and only with a project root.
@@ -582,4 +604,49 @@ export const read = other + readFileSync('./samples/a.txt', 'utf8');`
 			test.Error("nothing the verdict reads changed and the fingerprint moved")
 		}
 	})
+}
+
+// A product file is read for the candidates' names as whole path segments, one name at a time when there are few and
+// in one pass over the text's segments when there are many, and both ways find the same.
+func TestTestMaterialCandidateNamesFindWholeSegments(test *testing.T) {
+	test.Parallel()
+
+	few := testMaterialCandidateNamesOf(map[string]bool{"/p/codec/fixtures": true})
+	// Four names of different lengths, so the pass's bounds are both a name's own: `data` the shortest, `recordings`
+	// the longest.
+	many := testMaterialCandidateNamesOf(map[string]bool{
+		"/p/codec/fixtures": true, "/p/a/vectors": true, "/p/b/data": true, "/p/c/recordings": true,
+	})
+	if len(many.list) <= testMaterialNamesSearchedAlone {
+		test.Fatalf("%d names are searched one by one, so the pass is not what this reads", len(many.list))
+	}
+	for _, index := range []testMaterialCandidateNames{few, many} {
+		for _, text := range []string{
+			`readFileSync('./fixtures/a.json')`,
+			"join(__dirname, 'fixtures')",
+			"`${root}/fixtures/${name}`",
+			`load("x/fixtures")`,
+		} {
+			if !index.holdsAny(text) {
+				test.Errorf("%d names: %q holds fixtures as a segment, and was not found", len(index.list), text)
+			}
+		}
+		for _, text := range []string{
+			`const fixturesFound = 1;`,
+			`// the fixtures are read elsewhere`,
+			`'myfixtures/a'`,
+			`'fixtures-old/a'`,
+		} {
+			if index.holdsAny(text) {
+				test.Errorf("%d names: %q holds no segment named fixtures, and was found", len(index.list), text)
+			}
+		}
+	}
+
+	// In the pass, the longest name and the shortest are each found alone: the length bounds include both ends.
+	for _, text := range []string{`readFileSync('./recordings/a.json')`, "join(__dirname, 'data')"} {
+		if !many.holdsAny(text) {
+			test.Errorf("%q holds a candidate's name as a segment, and the pass did not find it", text)
+		}
+	}
 }

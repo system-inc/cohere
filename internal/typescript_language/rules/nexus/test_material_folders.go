@@ -29,6 +29,9 @@ const (
 type testMaterialFolders struct {
 	reported []string
 	set      map[string]bool
+	// reaches are each test's reaches, kept from the build so a test's walk reads them rather than finding them
+	// again: the build read every test's whole tree for them.
+	reaches map[string][]testMaterialReach
 }
 
 // folderOf is the reported folder a path sits in or is, and false when it is in none.
@@ -83,6 +86,7 @@ func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMat
 		directoriesRead: map[string]bool{},
 		ownTested:       map[string]bool{},
 		materialTests:   map[string]bool{},
+		stemsByFolder:   map[string]map[string]bool{},
 	}
 	for _, sourceFile := range program.SourceFiles() {
 		if sourceFile == nil || sourceFile.IsDeclarationFile ||
@@ -100,21 +104,14 @@ func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMat
 	}
 
 	importers := map[string][]string{}
+	importReaches := map[string][]testMaterialReach{}
 	besideStems := map[string]bool{}
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
-		for _, specifier := range sourceFile.Imports() {
-			if specifier == nil || !ast.IsStringLiteralLike(specifier) {
-				continue
-			}
-			resolved := program.ResolveModule(sourceFile, specifier)
-			if !resolved.IsResolved() || resolved.IsExternalLibraryImport ||
-				strings.Contains(resolved.ResolvedFileName, "/node_modules/") {
-				continue
-			}
-			target := tspath.NormalizePath(resolved.ResolvedFileName)
-			survey.imports[fileName] = append(survey.imports[fileName], target)
-			importers[target] = append(importers[target], fileName)
+		importReaches[fileName] = testMaterialImportReachesOf(program, sourceFile)
+		for _, reach := range importReaches[fileName] {
+			survey.imports[fileName] = append(survey.imports[fileName], reach.target)
+			importers[reach.target] = append(importers[reach.target], fileName)
 		}
 		if stems, isTest := testFileStems(fileName); isTest {
 			for _, stem := range stems {
@@ -161,6 +158,7 @@ func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMat
 	// What tests and their support reach, and the folders a test reaches, each a candidate. A test with no file of
 	// its stem beside it is material itself, so the folders holding it are candidates too.
 	candidates := map[string]bool{}
+	testReaches := map[string][]testMaterialReach{}
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
 		stems, isTest := testFileStems(fileName)
@@ -168,8 +166,8 @@ func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMat
 			continue
 		}
 		survey.materialTests[fileName] = true
-		for directory := tspath.GetDirectoryPath(fileName); survey.isInsideProject(directory); directory =
-			tspath.GetDirectoryPath(directory) {
+		for directory := tspath.GetDirectoryPath(fileName); survey.isInsideProject(directory) &&
+			!candidates[directory]; directory = tspath.GetDirectoryPath(directory) {
 			candidates[directory] = true
 		}
 	}
@@ -179,7 +177,16 @@ func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMat
 		if kind != testMaterialTest && kind != testMaterialTestSupport {
 			continue
 		}
-		for _, reach := range testMaterialReachesOf(program, sourceFile) {
+		reaches := testMaterialReachesOf(sourceFile, importReaches[fileName])
+		if kind == testMaterialTest {
+			testReaches[fileName] = reaches
+		}
+		for _, reach := range reaches {
+			if !survey.isInsideProject(reach.target) {
+				// Only the project's folders are judged, and a path outside it, `/home/ahra/runs` in a test of a
+				// runner, can name a mount that costs tens of milliseconds to ask about.
+				continue
+			}
 			start := tspath.GetDirectoryPath(reach.target)
 			if !reach.resolvedImport && survey.fileSystem.DirectoryExists(tspath.RootedDirectoryPath(reach.target)) {
 				if reach.baseOnly || survey.contains(reach.target, fileName) {
@@ -195,22 +202,30 @@ func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMat
 			if kind != testMaterialTest {
 				continue
 			}
-			for directory := start; survey.isInsideProject(directory); directory = tspath.GetDirectoryPath(directory) {
+			// A folder is marked with every folder above it, so the climb stops at the first one marked.
+			for directory := start; survey.isInsideProject(directory) && !candidates[directory]; directory =
+				tspath.GetDirectoryPath(directory) {
 				candidates[directory] = true
 			}
 		}
 	}
 
-	// A folder holding a file no test reaches, a test beside its subject among them, holds something else.
+	// A folder holding a file no test reaches, a test beside its subject among them, holds something else. A folder
+	// is blocked with every folder above it, so the climb stops at the first one blocked.
+	blocked := map[string]bool{}
+	block := func(target string) {
+		for directory := target; survey.isInsideProject(directory) && !blocked[directory]; directory =
+			tspath.GetDirectoryPath(directory) {
+			blocked[directory] = true
+			delete(candidates, directory)
+		}
+	}
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
 		if survey.kinds[fileName] == testMaterialConfiguration || survey.reached(fileName) {
 			continue
 		}
-		for directory := tspath.GetDirectoryPath(fileName); survey.isInsideProject(directory); directory =
-			tspath.GetDirectoryPath(directory) {
-			delete(candidates, directory)
-		}
+		block(tspath.GetDirectoryPath(fileName))
 	}
 	for candidate := range candidates {
 		if !survey.isTestMaterialName(candidate) {
@@ -218,14 +233,19 @@ func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMat
 		}
 	}
 
-	// A folder the product reaches holds the product's, and so does every folder inside one it reads whole.
-	productReach := func(target string) {
-		for directory := target; survey.isInsideProject(directory); directory = tspath.GetDirectoryPath(directory) {
-			delete(candidates, directory)
+	// A folder holding a test's subject is a module's; a folder whose every file is test material is material. Both
+	// are asked before the product is read, since they leave a handful of folders where the program holds thousands
+	// of files, and the product's reads are then looked for only by those folders' names.
+	subjectFolders := survey.subjectFolders()
+	for candidate := range candidates {
+		if subjectFolders[candidate] || !survey.everyFileReached(candidate) {
+			delete(candidates, candidate)
 		}
 	}
+
+	// A folder the product reaches holds the product's, and so does every folder inside one it reads whole.
 	productReadsFolder := func(folder string) {
-		productReach(folder)
+		block(folder)
 		for candidate := range candidates {
 			if strings.HasPrefix(candidate, folder+"/") {
 				delete(candidates, candidate)
@@ -238,39 +258,54 @@ func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMat
 			continue
 		}
 		for _, target := range survey.imports[fileName] {
-			productReach(target)
+			block(target)
 		}
 	}
-	if len(candidates) > 0 {
-		for _, sourceFile := range survey.files {
-			fileName := sourceFile.FileName().AsString()
-			if survey.kinds[fileName] != testMaterialProduct || !testMaterialMayName(sourceFile, candidates) {
+	readsOf := func(sourceFile *ast.SourceFile, names testMaterialCandidateNames) {
+		fileName := sourceFile.FileName().AsString()
+		if !names.mayName(sourceFile, candidates) {
+			return
+		}
+		for _, reach := range testMaterialPathReachesOf(sourceFile, nil) {
+			if !survey.isInsideProject(reach.target) {
 				continue
 			}
-			for _, reach := range testMaterialPathReachesOf(sourceFile, nil) {
-				// A folder read whole is read at any depth, unless it holds the reader, the folder a file names
-				// to find its neighbours, or is only built on, as for a test.
-				if !reach.baseOnly && !survey.contains(reach.target, fileName) &&
-					survey.fileSystem.DirectoryExists(tspath.RootedDirectoryPath(reach.target)) {
-					productReadsFolder(reach.target)
-				} else {
-					productReach(reach.target)
+			// A folder read whole is read at any depth, unless it holds the reader, the folder a file names to
+			// find its neighbours, or is only built on, as for a test.
+			if !reach.baseOnly && !survey.contains(reach.target, fileName) &&
+				survey.fileSystem.DirectoryExists(tspath.RootedDirectoryPath(reach.target)) {
+				productReadsFolder(reach.target)
+			} else {
+				block(reach.target)
+			}
+		}
+		for _, folder := range testMaterialFoldersNamedBy(sourceFile, candidates, survey.projectRoot) {
+			productReadsFolder(folder)
+		}
+	}
+	// The product files near a candidate are read first, those in its parent's tree or above it, since a folder the
+	// product reads is nearly always read from beside it; the rest of the product is then read only for the
+	// candidates still standing, most often none. Each file silences a candidate by itself alone, so the order
+	// changes nothing but the cost.
+	if len(candidates) > 0 {
+		near := testMaterialNearCandidates(candidates)
+		names := testMaterialCandidateNamesOf(candidates)
+		for _, sourceFile := range survey.files {
+			if survey.kinds[sourceFile.FileName().AsString()] == testMaterialProduct && near.holds(sourceFile) {
+				readsOf(sourceFile, names)
+			}
+		}
+		if len(candidates) > 0 {
+			names = testMaterialCandidateNamesOf(candidates)
+			for _, sourceFile := range survey.files {
+				if survey.kinds[sourceFile.FileName().AsString()] == testMaterialProduct && !near.holds(sourceFile) {
+					readsOf(sourceFile, names)
 				}
 			}
-			for _, folder := range testMaterialFoldersNamedBy(sourceFile, candidates, survey.projectRoot) {
-				productReadsFolder(folder)
-			}
 		}
 	}
 
-	// A folder holding a test's subject is a module's; a folder whose every file a test reaches is material.
-	for candidate := range candidates {
-		if survey.holdsASubject(candidate) || !survey.everyFileReached(candidate) {
-			delete(candidates, candidate)
-		}
-	}
-
-	folders := &testMaterialFolders{set: map[string]bool{}}
+	folders := &testMaterialFolders{set: map[string]bool{}, reaches: testReaches}
 	for _, candidate := range slices.Sorted(maps.Keys(candidates)) {
 		if _, inside := folders.folderOf(candidate); inside {
 			continue
@@ -279,20 +314,6 @@ func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMat
 		folders.set[candidate] = true
 	}
 	return folders
-}
-
-// testMaterialMayName reports whether a product file could name a path into a candidate folder: it sits inside one,
-// or its text holds one's name, since a path from outside a folder passes through its name. Reading every
-// product file's every literal would cost the rule a walk of the whole program to learn nothing for most.
-func testMaterialMayName(sourceFile *ast.SourceFile, candidates map[string]bool) bool {
-	fileName := sourceFile.FileName().AsString()
-	text := sourceFile.Text()
-	for candidate := range candidates {
-		if strings.HasPrefix(fileName, candidate+"/") || strings.Contains(text, tspath.GetBaseFileName(candidate)) {
-			return true
-		}
-	}
-	return false
 }
 
 // testMaterialPathCallWords are the words a call's name holds when it takes a path: `join`, `projectPath`,

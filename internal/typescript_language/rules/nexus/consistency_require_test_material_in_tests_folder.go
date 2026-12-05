@@ -52,12 +52,20 @@ var consistencyRequireTestMaterialInTestsFolderText = policy.MessageOf(
 // per folder, since moving F is what clears them all, and each test names it where it reads it. A test inside F that
 // never reaches into it is reported once, at its start.
 //
-// The verdict is a fact about the whole program, built once per run (test_material_folders.go). It reads every
-// file's imports and their resolutions, the files of the folders it judges through the program's file system, and
-// this file's own imports, which is ReadsModuleResolution and ReadsOtherFiles; its fingerprint names the reported
-// folders relative to the run's directory, which is ReadsCompilerOptions. A file's verdict is its own reaches, from
-// its bytes and its own resolution, against the reported folders, so the findings cache replays it while its bytes
-// and that set hold, and walks it again once a folder joins or leaves the set.
+// The verdict is a fact about the whole program, built once per run (test_material_folders.go), and each test's reaches
+// are kept from it, so a test's walk only looks them up. It reads every file's imports and their resolutions, this
+// file's among them, and the files of the folders it judges through the program's file system, which is
+// ReadsModuleResolution and ReadsOtherFiles; its fingerprint names the reported folders relative to the run's
+// directory, which is ReadsCompilerOptions. A file's verdict is its own reaches, from its bytes and its own
+// resolution, against the reported folders, so the findings cache replays it while its bytes and that set hold, and
+// walks it again once a folder joins or leaves the set.
+//
+// The fingerprint is the verdict, so a run that replays every file still builds it once. The build reads what the
+// judgment needs and no more: every file's resolved imports, which tell test support from the product and the
+// product's imports from none; every test's paths, by a walk of its tree; and the product's text, once, for the names
+// of the folders still standing. On ahra that is about 75 ms of the walk's CPU, against about 300 ms before two
+// costs were found: a test's absolute path outside the project was asked about on disk, `/home/ahra/...` an automount
+// that answered in tens of milliseconds, and every product file was searched once per candidate folder.
 var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[ProjectRootOptions]{
 	Name:               "nexus/consistency-require-test-material-in-tests-folder",
 	NoListener:         rule.NoListenerAnswersInRun,
@@ -93,7 +101,7 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[ProjectRootOptions]{
 			}
 		}
 		reported := map[string]bool{}
-		for _, reach := range testMaterialReachesOf(ruleContext.Program, ruleContext.SourceFile) {
+		for _, reach := range folders.reaches[fileName] {
 			folder, inside := folders.folderOf(reach.target)
 			if !inside || reported[folder] {
 				continue
