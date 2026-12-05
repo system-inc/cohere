@@ -6,6 +6,7 @@ import (
 	"crypto/sha1"
 	"io"
 	"os"
+	"runtime"
 	"strconv"
 	"syscall"
 	"time"
@@ -16,22 +17,18 @@ import (
 // verifyKeptFile proves the file at path holds blob's bytes, and returns the stat its index entry holds, or false
 // when it can't (writeCheckoutIndex). Every step is on one handle, so every stat it takes is of the bytes it read:
 //
-//   - The path must be a regular file, and the handle opened on it, never through a link, the one its lstat saw.
+//   - The path must be a regular file, and the handle opened on it, never through a link, the one its lstat saw
+//     (openKeptFile).
 //   - A file off its blob's stamp (objectTime) is stamped by path first, as stampTreeTimes stamps one, and its handle
 //     must then read the stamp, or the path names another file now. Stamped before its bytes are proven, a file that
 //     turns out to differ is unproven, so the checkout writes it, and the stamp is gone with it.
-//   - Its bytes are hashed as git hashes a blob between two stats of the handle, before and after the read, and the
-//     file is proven only when they agree in size, both times and inode, the bytes read are the size the first said,
-//     and the hash is blob's id. A stat taken once, after the read, could match bytes that changed before it (the Go
-//     Square's condition on #qwm3wc2).
-//   - Its change time must be at least keptRecentChange before the clock, now, read just before the first of the two
-//     stats: a write in the read's own tick of a coarse clock leaves both stats alike. A file the stamp above just
-//     stamped is unproven by this too, so the checkout writes it and the stamp step stamps it again.
-//   - Its owner's executable bit must be the one blob's mode says, as git's core.filemode reads it.
+//   - Its bytes are hashed, its change time must not be recent and its executable bit must be blob's (hashKeptHandle).
 //
 // The stat returned is the one after the read: the stamp moves a file's change time, which git compares too
-// (core.trustctime). between, nil in a run, is called after the read and before that stat, so a test can change the
-// file there. The file is read through buffer, a worker's own.
+// (core.trustctime), so the stamp comes before the hash here. A file the stamp just stamped is unproven by the recency
+// refusal, so the checkout writes it and the stamp after the checkout stamps it (confirmKeptFile). between, nil in a
+// run, is called after the read and before the stat after it, so a test can change the file there. The file is read
+// through buffer, a worker's own.
 func verifyKeptFile(
 	path string,
 	blob keptBlob,
@@ -39,30 +36,18 @@ func verifyKeptFile(
 	between func(path string),
 	now func() time.Time,
 ) (keptStat, bool) {
-	var seen unix.Stat_t
-	if statError := unix.Lstat(path, &seen); statError != nil || seen.Mode&unix.S_IFMT != unix.S_IFREG {
+	file, opened, openedSame := openKeptFile(path)
+	if !openedSame {
 		return keptStat{}, false
 	}
-	// Not blocking, so a fifo swapped in after the lstat can't hold the worker; a regular file reads the same.
-	file, openError := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if openError != nil {
-		return keptStat{}, false
-	}
-	// Ignored: the file is only read.
+	// Ignored: the file is only read and stamped.
 	defer file.Close()
-	opened, openedError := keptFileStat(file)
-	if lstat := keptStatOf(&seen); openedError != nil || opened.mode&unix.S_IFMT != unix.S_IFREG ||
-		opened.device != lstat.device || opened.inode != lstat.inode {
-		return keptStat{}, false
-	}
 	stamp, timeError := objectTime(blob.id)
 	if timeError != nil {
 		return keptStat{}, false
 	}
 	if !keptModifiedAt(opened, stamp) {
-		stamped := unix.NsecToTimespec(stamp.UnixNano())
-		if changeError := unix.UtimesNanoAt(unix.AT_FDCWD, path, []unix.Timespec{stamped, stamped},
-			unix.AT_SYMLINK_NOFOLLOW); changeError != nil {
+		if changeError := stampKeptPath(path, stamp); changeError != nil {
 			return keptStat{}, false
 		}
 		if restamped, restampedError := keptFileStat(file); restampedError != nil ||
@@ -70,6 +55,88 @@ func verifyKeptFile(
 			return keptStat{}, false
 		}
 	}
+	return hashKeptHandle(file, blob, buffer, between, now, false)
+}
+
+// confirmKeptFile proves the file at path, one the checkout wrote, holds blob's bytes, and stamps it only then: the
+// stamp after the checkout (stampSettledFiles) records no stat in an index, so it needs no stamp before its hash, and a
+// file that differs is never stamped. Its handle is opened as verifyKeptFile opens one (openKeptFile) and hashed as it
+// hashes one (hashKeptHandle), the recency refusal passed over when recentWaived says so, and a proven file off its
+// stamp is stamped through the handle (stampKeptHandle), which must then read the stamp, at the size and inode it was
+// hashed at.
+func confirmKeptFile(
+	path string,
+	blob keptBlob,
+	buffer []byte,
+	between func(path string),
+	now func() time.Time,
+	recentWaived bool,
+) bool {
+	file, _, openedSame := openKeptFile(path)
+	if !openedSame {
+		return false
+	}
+	// Ignored: the file is only read and stamped.
+	defer file.Close()
+	hashed, proven := hashKeptHandle(file, blob, buffer, between, now, recentWaived)
+	stamp, timeError := objectTime(blob.id)
+	if !proven || timeError != nil {
+		return false
+	}
+	if keptModifiedAt(hashed, stamp) {
+		return true
+	}
+	if stampError := stampKeptHandle(file, stamp); stampError != nil {
+		return false
+	}
+	stamped, statError := keptFileStat(file)
+	return statError == nil && keptModifiedAt(stamped, stamp) && stamped.size == hashed.size &&
+		stamped.inode == hashed.inode
+}
+
+// openKeptFile opens the regular file at path to be proven, never through a link, and returns its handle and the
+// handle's stat, or false when path is no regular file or the handle isn't the file the lstat before it saw.
+func openKeptFile(path string) (*os.File, keptStat, bool) {
+	var seen unix.Stat_t
+	if statError := unix.Lstat(path, &seen); statError != nil || seen.Mode&unix.S_IFMT != unix.S_IFREG {
+		return nil, keptStat{}, false
+	}
+	// Not blocking, so a fifo swapped in after the lstat can't hold the worker; a regular file reads the same.
+	file, openError := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if openError != nil {
+		return nil, keptStat{}, false
+	}
+	opened, openedError := keptFileStat(file)
+	if lstat := keptStatOf(&seen); openedError != nil || opened.mode&unix.S_IFMT != unix.S_IFREG ||
+		opened.device != lstat.device || opened.inode != lstat.inode {
+		// Ignored: the file was only opened.
+		_ = file.Close()
+		return nil, keptStat{}, false
+	}
+	return file, opened, true
+}
+
+// hashKeptHandle proves file, a handle openKeptFile opened, holds blob's bytes, and returns its stat after the read,
+// or false:
+//
+//   - Its bytes are hashed as git hashes a blob between two stats of the handle, before and after the read, and the
+//     file is proven only when they agree in size, both times and inode, the bytes read are the size the first said,
+//     and the hash is blob's id. A stat taken once, after the read, could match bytes that changed before it (the Go
+//     Square's condition on #qwm3wc2).
+//   - Its change time must be at least keptRecentChange before the clock, now, read just before the first of the two
+//     stats: a write in the read's own tick of a coarse clock leaves both stats alike. recentWaived passes over this
+//     alone, true only in the stamp after the checkout when no writer could have landed (keptStampWaiverFor).
+//   - Its owner's executable bit must be the one blob's mode says, as git's core.filemode reads it.
+//
+// between, nil in a run, is called with the file's path after the read and before the stat after it.
+func hashKeptHandle(
+	file *os.File,
+	blob keptBlob,
+	buffer []byte,
+	between func(path string),
+	now func() time.Time,
+	recentWaived bool,
+) (keptStat, bool) {
 	looked := now()
 	before, beforeError := keptFileStat(file)
 	if beforeError != nil {
@@ -80,7 +147,7 @@ func verifyKeptFile(
 	// Wrapped, so the copy reads through buffer rather than the file's own WriteTo, which allocates for every file.
 	read, readError := io.CopyBuffer(hash, struct{ io.Reader }{file}, buffer)
 	if between != nil {
-		between(path)
+		between(file.Name())
 	}
 	after, afterError := keptFileStat(file)
 	if readError != nil || afterError != nil || read != before.size || after.size != before.size ||
@@ -89,13 +156,59 @@ func verifyKeptFile(
 		after.inode != before.inode || [sha1.Size]byte(hash.Sum(nil)) != blob.object {
 		return keptStat{}, false
 	}
-	if !time.Unix(after.changedSeconds, after.changedNanoseconds).Before(looked.Add(-keptRecentChange)) {
+	if !recentWaived && !time.Unix(after.changedSeconds, after.changedNanoseconds).Before(
+		looked.Add(-keptRecentChange)) {
 		return keptStat{}, false
 	}
 	if executable := after.mode&0o100 != 0; executable != (blob.mode == 0o100755) {
 		return keptStat{}, false
 	}
 	return after, true
+}
+
+// stampKeptPath gives the path its stamp as its modification and access times, by path and never through a link.
+func stampKeptPath(path string, stamp time.Time) error {
+	stamped := unix.NsecToTimespec(stamp.UnixNano())
+	return unix.UtimesNanoAt(unix.AT_FDCWD, path, []unix.Timespec{stamped, stamped}, unix.AT_SYMLINK_NOFOLLOW)
+}
+
+// stampKeptHandle gives the file file's handle holds its stamp as its modification and access times, to the
+// nanosecond, through the handle's own name in the kernel's descriptor directory (keptDescriptorDirectory), which
+// names the open file whatever now stands at its path. Futimes takes only microseconds, and a stamp is nanoseconds.
+func stampKeptHandle(file *os.File, stamp time.Time) error {
+	connection, connectionError := file.SyscallConn()
+	if connectionError != nil {
+		return connectionError
+	}
+	stamped := unix.NsecToTimespec(stamp.UnixNano())
+	var stampError error
+	if controlError := connection.Control(func(descriptor uintptr) {
+		stampError = unix.UtimesNano(keptDescriptorDirectory()+strconv.FormatUint(uint64(descriptor), 10),
+			[]unix.Timespec{stamped, stamped})
+	}); controlError != nil {
+		return controlError
+	}
+	return stampError
+}
+
+// keptDescriptorDirectory is where the kernel names this process's open descriptors: Linux's /proc/self/fd, whose
+// entries resolve to the open file as x/sys's own Futimes there uses them, and /dev/fd on the Mac and the BSDs.
+func keptDescriptorDirectory() string {
+	if runtime.GOOS == "linux" {
+		return "/proc/self/fd/"
+	}
+	return "/dev/fd/"
+}
+
+// keptChangedAt is the change time of the path, by lstat, or false when it can't be read: what the stamp after the
+// checkout waits on before it hashes with the recency refusal on (stampSettledFiles).
+func keptChangedAt(path string) (time.Time, bool) {
+	var status unix.Stat_t
+	if statError := unix.Lstat(path, &status); statError != nil {
+		return time.Time{}, false
+	}
+	kept := keptStatOf(&status)
+	return time.Unix(kept.changedSeconds, kept.changedNanoseconds), true
 }
 
 // verifyKeptLink proves the symbolic link at path names blob's bytes exactly, and returns the stat its index entry

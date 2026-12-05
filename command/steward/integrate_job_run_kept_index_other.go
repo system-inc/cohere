@@ -10,6 +10,17 @@ func verifyKeptFile(string, keptBlob, []byte, func(path string), func() time.Tim
 	return keptStat{}, false
 }
 
+// confirmKeptFile proves nothing here, as verifyKeptFile proves nothing, so the stamp after the checkout reads every
+// file it wrote as differing, and a kept tree is laid afresh.
+func confirmKeptFile(string, keptBlob, []byte, func(path string), func() time.Time, bool) bool {
+	return false
+}
+
+// keptChangedAt reads nothing here, so the stamp after the checkout has no change time to wait on.
+func keptChangedAt(string) (time.Time, bool) {
+	return time.Time{}, false
+}
+
 // verifyKeptLink proves nothing here, as verifyKeptFile proves nothing.
 func verifyKeptLink(string, keptBlob) (keptStat, bool) {
 	return keptStat{}, false

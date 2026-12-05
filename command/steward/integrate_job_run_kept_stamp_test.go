@@ -1,0 +1,184 @@
+//go:build unix
+
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// keptStampSettled settles repository's checkout onto its `HEAD` as a kept tree's move settles one, the hash under a
+// clock an hour on, so every file the fixture wrote moments ago that holds its blob's bytes is proven and only what
+// the test changed before it is left for the checkout to write, and returns what the settle carries to the stamp.
+func keptStampSettled(test *testing.T, reader gitReader, repository string) keptSettled {
+	test.Helper()
+	settled, doubt := settleWorkingFiles(reader, &layTimes{}, keptCheckout{place: repository, commit: "HEAD"},
+		keptIndexLater)
+	if doubt != "" {
+		test.Fatalf("the settle doubted: %s", doubt)
+	}
+	return settled
+}
+
+// keptStampNoSleep is the stamp's sleep for a pass whose recency refusal is waived, which must never wait.
+func keptStampNoSleep(test *testing.T) func(time.Duration) {
+	return func(wait time.Duration) {
+		test.Errorf("the stamp with its recency refusal waived asked to sleep %v", wait)
+	}
+}
+
+// A file the checkout wrote, rewritten before the stamp with bytes of its own size that aren't the merge's and its
+// modification time put back, so only a hash can tell, has the stamp doubt the tree, naming it, so the move lays it
+// afresh, and is never stamped: its modification time is the one the checkout wrote, never its blob's. The stamp's
+// clock is real, its recency refusal waived, so only the hash decides. Left alone, the same file is stamped with its
+// blob's time, the root with its names' and `.git` with gitEntryTime.
+func TestAFileRewrittenAfterTheCheckoutHasTheMoveLaidAfresh(test *testing.T) {
+	test.Parallel()
+	for _, rewritten := range []bool{false, true} {
+		repository, git, reader := keptIndexRepository(test)
+		same := filepath.Join(repository, "same.txt")
+		writeFixtureFile(test, same, "sane\n")
+		settled := keptStampSettled(test, reader, repository)
+		written := statusOf(test, same)
+		if rewritten {
+			keptRewrite(test, same)
+		}
+		job := &integrateJobRun{tree: repository}
+		stampError := job.stampMovedTrees("", []keptSettled{settled}, true, keptStampSeams{now: time.Now,
+			sleep: keptStampNoSleep(test)})
+		if rewritten {
+			want := "1 tracked file(s) differ from the merge's after its checkout: same.txt"
+			if stampError == nil || stampError.Error() != want {
+				test.Errorf("the stamp of a tree whose same.txt was rewritten after its checkout said %v, not %q",
+					stampError, want)
+			}
+			if after := statusOf(test, same); after.modified != written.modified {
+				test.Errorf("the rewritten same.txt was stamped: its time was %+v as the checkout wrote it, and is %+v",
+					written.modified, after.modified)
+			}
+			continue
+		}
+		if stampError != nil {
+			test.Fatalf("the stamp of a tree left alone doubted it: %v", stampError)
+		}
+		stamp, timeError := objectTime(keptIndexBlob(test, repository, git, "same.txt").id)
+		if timeError != nil {
+			test.Fatal(timeError)
+		}
+		stamps, directoriesError := directoryTimes(settled.listing)
+		if directoriesError != nil {
+			test.Fatal(directoriesError)
+		}
+		for path, want := range map[string]time.Time{"same.txt": stamp, ".": stamps["."], ".git": gitEntryTime} {
+			if information, statError := os.Lstat(filepath.Join(repository, path)); statError != nil ||
+				!information.ModTime().Equal(want) {
+				test.Errorf("%s isn't at its stamp %v after the stamp: %v", path, want, statError)
+			}
+		}
+	}
+}
+
+// The stamp hashes only what the settle's hash left unproven, the files its checkout wrote: here three of 65, each
+// hashed once, and every file it hashes is one of them.
+func TestTheStampHashesOnlyWhatTheCheckoutWrote(test *testing.T) {
+	test.Parallel()
+	repository, _, reader := keptIndexBulkRepository(test)
+	for _, index := range []int{3, 31, 60} {
+		path := keptIndexBulkPath(repository, index)
+		contents, readError := os.ReadFile(path)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		contents[0] = 'B'
+		writeFixtureFile(test, path, string(contents))
+	}
+	settled := keptStampSettled(test, reader, repository)
+	unproven := map[string]bool{}
+	for _, entry := range settled.entries {
+		if !entry.proven && entry.blob.mode != 0o160000 && entry.blob.mode != 0o120000 {
+			unproven[filepath.Join(repository, filepath.FromSlash(entry.blob.path))] = true
+		}
+	}
+	var hashed atomic.Int64
+	var stray atomic.Value
+	between := func(path string) {
+		hashed.Add(1)
+		if !unproven[path] {
+			stray.Store(path)
+		}
+	}
+	job := &integrateJobRun{tree: repository}
+	if stampError := job.stampMovedTrees("", []keptSettled{settled}, true, keptStampSeams{between: between,
+		now: time.Now, sleep: keptStampNoSleep(test)}); stampError != nil {
+		test.Fatalf("the stamp doubted: %v", stampError)
+	}
+	if len(unproven) != 3 || hashed.Load() != int64(len(unproven)) || stray.Load() != nil {
+		test.Errorf("the stamp hashed %d files, one of them %v outside the set, and the settle left %d unproven, not 3",
+			hashed.Load(), stray.Load(), len(unproven))
+	}
+}
+
+// With its recency refusal standing, the stamp stamps what the checkout wrote and asks to sleep until its newest change
+// time is the refusal's second old, before it hashes any file, then proves them all; with the refusal waived it never
+// sleeps, and proves them all the same.
+func TestTheStampWaitsTheSecondOnlyWhenItsRefusalStands(test *testing.T) {
+	test.Parallel()
+	for _, waived := range []bool{false, true} {
+		repository, _, reader := keptIndexRepository(test)
+		writeFixtureFile(test, filepath.Join(repository, "same.txt"), "sane\n")
+		settled := keptStampSettled(test, reader, repository)
+		var hashed atomic.Int64
+		waits, hashedBefore := []time.Duration{}, []int64{}
+		sleep := func(wait time.Duration) {
+			waits, hashedBefore = append(waits, wait), append(hashedBefore, hashed.Load())
+			time.Sleep(wait)
+		}
+		job := &integrateJobRun{tree: repository}
+		if stampError := job.stampMovedTrees("", []keptSettled{settled}, waived, keptStampSeams{
+			between: func(string) { hashed.Add(1) }, now: time.Now, sleep: sleep}); stampError != nil {
+			test.Fatalf("the stamp, its refusal waived %t, doubted: %v", waived, stampError)
+		}
+		if waived {
+			if len(waits) != 0 {
+				test.Errorf("the stamp with its refusal waived asked to sleep %v", waits)
+			}
+			continue
+		}
+		if len(waits) != 1 || waits[0] <= 0 || waits[0] > keptRecentChange+keptRecentWaitMargin ||
+			hashedBefore[0] != 0 || hashed.Load() != 1 {
+			test.Errorf("the stamp with its refusal standing asked to sleep %v, having hashed %v files before, and "+
+				"hashed %d in all, not once for at most %v before hashing its one file", waits, hashedBefore,
+				hashed.Load(), keptRecentChange+keptRecentWaitMargin)
+		}
+	}
+}
+
+// The waiver is on only when the job's start is given and the account read quiet since it, and the lay says which
+// way it went, naming the start or the reason.
+func TestTheStampsWaiverNeedsTheJobsStartAndAQuietAccount(test *testing.T) {
+	test.Parallel()
+	start := "2026-12-05T10:00:00.123456789Z"
+	quiet := func(time.Time) (bool, string) { return true, "" }
+	busy := func(time.Time) (bool, string) { return false, "process 7 (zsh) of the account started before" }
+	for _, row := range []struct {
+		started    string
+		quietSince func(time.Time) (bool, string)
+		waived     bool
+		said       string
+	}{
+		{start, quiet, true, "waived, the account quiet since " + start},
+		{start, busy, false, "waited the second: process 7 (zsh) of the account started before"},
+		{"", quiet, false, "waited the second: " + jobStartedVariable + " is unset"},
+		{"yesterday", quiet, false, "waited the second: " + jobStartedVariable + ` is "yesterday"`},
+	} {
+		waiver := keptStampWaiverFor(row.started, row.quietSince)
+		if waiver.waived != row.waived || !strings.HasPrefix(waiver.said, row.said) {
+			test.Errorf("a start of %q reads as waived %t, saying %q, not waived %t saying %q", row.started,
+				waiver.waived, waiver.said, row.waived, row.said)
+		}
+	}
+}

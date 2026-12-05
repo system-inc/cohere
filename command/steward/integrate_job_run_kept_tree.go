@@ -31,11 +31,13 @@ import (
 // trusts only what was proven and hashes nothing, and every other entry holds no stat, as a fresh index's do; the
 // forced checkout then writes every file not proven, a file a test rewrote with its stat put back among them, and the
 // clean removes everything untracked, ignored files among them, whatever `.git` the kept files held among them.
-// TypeScript is moved the same way onto the merge's pin. Then the proof: no tracked file may differ from the merge's,
-// its TypeScript must be at the pin, no index entry may be one git is told not to check, nothing untracked may be
-// left, and the tree must be the merge's. The stamp reads every tracked path's time, so the tree is then on its stamp,
-// which the tests step's walk (treeOffTheStamp) says again before its tests, and refuses the landing on after them, as
-// on every job. Any doubt has the lay discard the kept files and lay the tree afresh, saying why.
+// TypeScript is moved the same way onto the merge's pin. Then the stamp: the hash stamped every file it proved, so
+// only what it couldn't, the files the checkout wrote, is hashed again against the merge's blobs and stamped on a match
+// (stampMovedTrees), and every directory, `.git` and the root are stamped from the same listing. Then the proof: no
+// tracked file may differ from the merge's, its TypeScript must be at the pin, no index entry may be one git is told
+// not to check, nothing untracked may be left, and the tree must be the merge's. Every tracked file is then on its
+// stamp, which the tests step's walk (treeOffTheStamp) says again before its tests, and refuses the landing on after
+// them, as on every job. Any doubt has the lay discard the kept files and lay the tree afresh, saying why.
 
 // keptTreeName is the folder under the integrate job's kept directory (replayDirectory) holding the working files kept
 // between jobs, TypeScript's among them, and keptTreeAside where the lay puts them while it makes their fresh `.git`
@@ -138,14 +140,18 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 		checkouts = append(checkouts, keptCheckout{label: "TypeScript ", repository: filepath.Join(job.mirrors,
 			"TypeScript.git"), aside: keptTypeScript, place: job.typeScriptPlace(), commit: pin})
 	}
-	// Placed in turn, since TypeScript's checkout is made inside cohere's, and settled in turn (settleInTurn).
+	// Placed in turn, since TypeScript's checkout is made inside cohere's, and settled in turn (settleInTurn), each
+	// settle's entries and listing carried to the stamp after both.
 	for _, checkout := range checkouts {
 		if doubt := job.placeWorkingFiles(times, checkout); doubt != "" {
 			return "", doubt
 		}
 	}
+	settled := []keptSettled{}
 	if doubt := job.settleInTurn(times, checkouts, func(times *layTimes, checkout keptCheckout) string {
-		return settleWorkingFiles(gitCombined, times, checkout)
+		result, doubt := settleWorkingFiles(gitCombined, times, checkout, time.Now)
+		settled = append(settled, result)
+		return doubt
 	}); doubt != "" {
 		return "", doubt
 	}
@@ -172,25 +178,21 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 	}); checkSubmodulesError != nil {
 		return "", checkSubmodulesError.Error()
 	}
-	left := []string{}
-	if stampError := times.timed("stamp", func() (stampError error) {
-		left, stampError = job.stampLaidTrees(pin)
-		return stampError
+	waiver := keptStampWaiver{}
+	if stampError := times.timed("stamp", func() error {
+		waiver = keptStampWaiverFor(os.Getenv(jobStartedVariable), accountQuietSince)
+		return job.stampMovedTrees(pin, settled, waiver.waived, keptStampSeams{now: time.Now, sleep: time.Sleep})
 	}); stampError != nil {
 		return "", stampError.Error()
-	}
-	if len(left) > 0 {
-		return "", fmt.Sprintf("%d tracked file(s) differ from the merge's after its checkout: %s", len(left),
-			strings.Join(firstOf(left, keptTreeDoubtsSaid), ", "))
 	}
 	off := []string{}
 	if proofError := times.timed("proof", func() error {
 		for _, tree := range job.laidTrees(pin) {
 			// Every entry of the index and every path it doesn't track, ignored ones among them, each tagged: `H` is a
 			// tracked file git checks, and every other tag is a doubt. `?` is a path the clean left; any other is an
-			// entry marked assume-unchanged or skip-worktree, which the checkout, the refresh and the diff above all
-			// pass over, whatever bytes stand at its path. The stamp above read every tracked path's time and set the
-			// ones off it, so what is untracked is all the walk before the tests could still find off the stamp.
+			// entry marked assume-unchanged or skip-worktree, which the checkout passes over, whatever bytes stand at
+			// its path. The hash and the stamp above stamped every tracked file and directory, so what is untracked is
+			// all the walk before the tests could still find off the stamp.
 			entries, listError := gitOutput(tree, "ls-files", "-v", "--cached", "--others", "--directory", "-z")
 			if listError != nil {
 				return listError
@@ -219,7 +221,7 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *layTimes) (string, s
 			job.mergeTree)
 	}
 	return shortCommit(job.merge) + " at " + job.tree + ", the last job's files moved onto it" + typeScriptSaid +
-		", every file hashed, only what changed written and stamped by content", ""
+		", every file hashed, only what changed written and stamped by content, its recency " + waiver.said, ""
 }
 
 // settleInTurn settles each of checkouts with settle, one after another, cohere's first, and proves TypeScript's place
@@ -338,14 +340,22 @@ func moveEntries(root *os.Root, from string, to string, passed []string) error {
 // settleWorkingFiles moves the files placed in checkout onto its commit: its index written for the commit, every file
 // hashed against it and only the proven ones given their stat (writeCheckoutIndex), then the checkout forced, which
 // writes every file not proven, and everything untracked cleaned, what it passes over spared. Each run of git is
-// through git: gitCombined in a run, and recorded answers in a test (recordedGit), starting none. Each part's seconds
-// are kept in times, named so a job's lay line reads them. It returns the doubt the tree is laid afresh for, or
+// through git: gitCombined in a run, and recorded answers in a test (recordedGit), starting none. now is the clock the
+// hash reads, time.Now in a run. Each part's seconds are kept in times, named so a job's lay line reads them. It
+// returns what the stamp after every checkout reads (keptSettled), and the doubt the tree is laid afresh for, or
 // nothing.
-func settleWorkingFiles(git gitReader, times *layTimes, checkout keptCheckout) string {
-	if indexError := times.timed(checkout.label+"index", func() error {
-		return writeCheckoutIndex(git, checkout, time.Now)
+func settleWorkingFiles(
+	git gitReader,
+	times *layTimes,
+	checkout keptCheckout,
+	now func() time.Time,
+) (keptSettled, string) {
+	settled := keptSettled{}
+	if indexError := times.timed(checkout.label+"index", func() (indexError error) {
+		settled, indexError = writeCheckoutIndex(git, checkout, now)
+		return indexError
 	}); indexError != nil {
-		return fmt.Sprintf("its %sindex failed: %v", checkout.label, indexError)
+		return keptSettled{}, fmt.Sprintf("its %sindex failed: %v", checkout.label, indexError)
 	}
 	cleaned := []string{"clean", "-q", "-f", "-f", "-d", "-x"}
 	for _, spared := range checkout.passed {
@@ -365,14 +375,15 @@ func settleWorkingFiles(git gitReader, times *layTimes, checkout keptCheckout) s
 			}
 			return nil
 		}); partError != nil {
-			return fmt.Sprintf("its %s%s failed: %v", checkout.label, part.name, partError)
+			return keptSettled{}, fmt.Sprintf("its %s%s failed: %v", checkout.label, part.name, partError)
 		}
 	}
-	return ""
+	return settled, ""
 }
 
 // stampLaidTrees stamps each laid tree by content (stampTreeTimes) and returns the tracked paths that differed from
-// its `HEAD`, left their own times, named from the laid tree's root.
+// its `HEAD`, left their own times, named from the laid tree's root: the fresh lay's stamp, where nothing was hashed
+// before its checkout.
 func (job *integrateJobRun) stampLaidTrees(pin string) ([]string, error) {
 	if pin != "" {
 		if checkError := typescript_submodule.CheckPlace(job.tree, job.typeScript); checkError != nil {

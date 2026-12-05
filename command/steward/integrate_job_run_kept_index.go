@@ -78,38 +78,45 @@ type keptIndexEntry struct {
 // writeCheckoutIndex writes checkout's index for its commit, every file proven or not (proveKeptEntries), each run of
 // git through git: the commit's entries listed, and the index's path read, both in its place. Its objects must be named
 // by sha1, the only format the index is written in here, which cohere's and TypeScript's repositories are. now is the
-// clock the proof and the write read, time.Now in a run.
-func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Time) error {
+// clock the proof and the write read, time.Now in a run. It returns what the stamp after every checkout reads
+// (keptSettled): the entries as the proof left them, and the listing, its directories among it, which the stamp draws
+// their times from, so the commit is listed once.
+func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Time) (keptSettled, error) {
 	format, formatError := git(checkout.place, "rev-parse", "--show-object-format")
 	if formatError != nil {
-		return fmt.Errorf("%w: %s", formatError, format)
+		return keptSettled{}, fmt.Errorf("%w: %s", formatError, format)
 	}
 	if format != "sha1" {
-		return fmt.Errorf("its objects are named by %q, and the lay writes an index only for sha1", format)
+		return keptSettled{}, fmt.Errorf("its objects are named by %q, and the lay writes an index only for sha1",
+			format)
 	}
-	listing, listError := git(checkout.place, "ls-tree", "-r", "-z", "--full-tree", checkout.commit)
+	listing, listError := git(checkout.place, "ls-tree", "-r", "-t", "-z", "--full-tree", checkout.commit)
 	if listError != nil {
-		return fmt.Errorf("%w: %s", listError, listing)
+		return keptSettled{}, fmt.Errorf("%w: %s", listError, listing)
 	}
 	entries, entriesError := keptIndexEntries(listing)
 	if entriesError != nil {
-		return entriesError
+		return keptSettled{}, entriesError
 	}
 	proveKeptEntries(checkout.place, entries, nil, now)
 	index, pathError := git(checkout.place, "rev-parse", "--git-path", "index")
 	if pathError != nil {
-		return fmt.Errorf("%w: %s", pathError, index)
+		return keptSettled{}, fmt.Errorf("%w: %s", pathError, index)
 	}
 	if !filepath.IsAbs(index) {
 		index = filepath.Join(checkout.place, index)
 	}
-	return writeKeptIndex(index, entries, now)
+	if writeError := writeKeptIndex(index, entries, now); writeError != nil {
+		return keptSettled{}, writeError
+	}
+	return keptSettled{checkout: checkout, entries: entries, listing: listing}, nil
 }
 
-// keptIndexEntries is the entries of listing, `git ls-tree -r -z --full-tree` output: a blob, a link or a gitlink each,
-// none proven yet, sorted by their paths' bytes as git's index holds them. A path git's own `read-tree` refuses, one
-// with an empty, `.`, `..` or `.git` part, is refused here too, so no path read from the commit can name a file outside
-// the checkout or inside its `.git`.
+// keptIndexEntries is the entries of listing, `git ls-tree -r -t -z --full-tree` output: a blob, a link or a gitlink
+// each, none proven yet, sorted by their paths' bytes as git's index holds them, every directory passed over, since an
+// index holds none. A path git's own `read-tree` refuses, one with an empty, `.`, `..` or `.git` part, is refused here
+// too, a directory's among them, so no path read from the commit can name a file outside the checkout or inside its
+// `.git`, nor a directory the stamp after the checkout stamps (stampMovedTrees).
 func keptIndexEntries(listing string) ([]keptIndexEntry, error) {
 	entries := []keptIndexEntry{}
 	for _, line := range strings.Split(listing, "\x00") {
@@ -131,6 +138,8 @@ func keptIndexEntries(listing string) ([]keptIndexEntry, error) {
 			return nil, fmt.Errorf("git ls-tree said the mode %q for %s: %w", fields[0], path, parseError)
 		}
 		switch {
+		case fields[1] == "tree" && mode == 0o040000:
+			continue
 		case fields[1] == "commit" && mode == 0o160000, fields[1] == "blob" && mode == 0o120000:
 		case fields[1] == "blob" && mode&0o170000 == 0o100000:
 			// A blob's mode is one of two in the index, whatever an old tree wrote, as git's create_ce_mode reads it:

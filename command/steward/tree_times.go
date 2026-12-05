@@ -189,7 +189,7 @@ func stampTreeTimes(tree string) ([]string, error) {
 	if directoriesError != nil {
 		return nil, directoriesError
 	}
-	files, directories := []treeEntry{}, []treeEntry{}
+	files := []treeEntry{}
 	for _, line := range strings.Split(listing, "\x00") {
 		if line == "" {
 			continue
@@ -200,55 +200,78 @@ func stampTreeTimes(tree string) ([]string, error) {
 			return nil, fmt.Errorf("git ls-tree said %q, not a mode, a type, an id and a path", line)
 		}
 		mode, kind, id := fields[0], fields[1], fields[2]
-		switch {
-		case kind == "blob" && mode != "120000" && !slices.Contains(unstamped, path):
+		if kind == "blob" && mode != "120000" && !slices.Contains(unstamped, path) {
 			files = append(files, treeEntry{kind: kind, id: id, path: path})
-		case kind == "tree":
-			directories = append(directories, treeEntry{kind: kind, id: id, path: path})
 		}
 	}
-	// Deepest first, so a directory is stamped after every directory inside it.
-	slices.SortStableFunc(directories, func(first treeEntry, second treeEntry) int {
-		return strings.Count(second.path, "/") - strings.Count(first.path, "/")
+	for _, entry := range files {
+		stamp, timeError := objectTime(entry.id)
+		if timeError != nil {
+			return nil, fmt.Errorf("stamping %s: %w", entry.path, timeError)
+		}
+		if stampError := stampTreePath(tree, entry, stamp); stampError != nil {
+			return nil, stampError
+		}
+	}
+	if stampError := stampDirectoryTimes(tree, directoryStamps); stampError != nil {
+		return nil, stampError
+	}
+	return unstamped, nil
+}
+
+// stampDirectoryTimes stamps tree's directories at stamps, directoryTimes of its listing, the directories last and
+// deepest first, then its own .git, then its root, as stampTreeTimes stamps them once its files are stamped, and as a
+// kept tree's stamp does once it has stamped what its checkout wrote (stampMovedTrees).
+func stampDirectoryTimes(tree string, stamps map[string]time.Time) error {
+	directories := []treeEntry{}
+	for path := range stamps {
+		if path != "." {
+			directories = append(directories, treeEntry{kind: "tree", path: path})
+		}
+	}
+	// Deepest first, so a directory is stamped after every directory inside it, and by path beside, so two runs over
+	// one tree stamp in one order.
+	slices.SortFunc(directories, func(first treeEntry, second treeEntry) int {
+		if depth := strings.Count(second.path, "/") - strings.Count(first.path, "/"); depth != 0 {
+			return depth
+		}
+		return strings.Compare(first.path, second.path)
 	})
 	// The tree's own .git, a worktree's file naming its git directory, is written whenever the tree is laid, and git
 	// never tracks it, so it is stamped at gitEntryTime, before the root: a test that lists the root reads its
 	// stat, and one that finds the repository opens it (#ntrewm3). Shackler lays each job's tree afresh, and a .git
 	// written anew each job reran every package whose tests read the root, 48 of 441 on an identical tree (J-pn426fv).
 	gitEntry := treeEntry{kind: "git", path: ".git"}
-	for _, entry := range slices.Concat(
-		files,
-		directories,
-		[]treeEntry{gitEntry, {kind: "tree", path: "."}},
-	) {
+	for _, entry := range slices.Concat(directories, []treeEntry{gitEntry, {kind: "tree", path: "."}}) {
 		when := gitEntryTime
-		switch entry.kind {
-		case "tree":
-			when = directoryStamps[entry.path]
-		case "blob":
-			stamp, timeError := objectTime(entry.id)
-			if timeError != nil {
-				return nil, fmt.Errorf("stamping %s: %w", entry.path, timeError)
-			}
-			when = stamp
+		if entry.kind == "tree" {
+			when = stamps[entry.path]
 		}
-		place := filepath.Join(tree, filepath.FromSlash(entry.path))
-		// A path already at its stamp is left as it is, so a kept tree moved to the next merge restamps only what the
-		// move changed: stamped again, a file keeps its time but its change time moves, and git's index then reads
-		// it as a file to hash again, and its checkout as one to write again (moveKeptTree).
-		if information, statError := os.Lstat(place); statError == nil && information.ModTime().Equal(when) {
-			continue
-		}
-		if changeError := os.Chtimes(place, when, when); changeError != nil {
-			if entry.kind != "blob" && errors.Is(changeError, os.ErrNotExist) {
-				// A directory git tracks only through files that aren't checked out has nothing on disk to stamp, and a
-				// tree laid without a .git of its own has none.
-				continue
-			}
-			return nil, fmt.Errorf("stamping %s: %w", entry.path, changeError)
+		if stampError := stampTreePath(tree, entry, when); stampError != nil {
+			return stampError
 		}
 	}
-	return unstamped, nil
+	return nil
+}
+
+// stampTreePath gives entry, a path of tree, the time when, unless it holds it already. A directory or .git that isn't
+// on disk is passed over: a directory git tracks only through files that aren't checked out has nothing on disk to
+// stamp, and a tree laid without a .git of its own has none.
+func stampTreePath(tree string, entry treeEntry, when time.Time) error {
+	place := filepath.Join(tree, filepath.FromSlash(entry.path))
+	// A path already at its stamp is left as it is, so a kept tree moved to the next merge restamps only what the
+	// move changed: stamped again, a file keeps its time but its change time moves, and git's index then reads it as
+	// a file to hash again, and its checkout as one to write again (moveKeptTree).
+	if information, statError := os.Lstat(place); statError == nil && information.ModTime().Equal(when) {
+		return nil
+	}
+	if changeError := os.Chtimes(place, when, when); changeError != nil {
+		if entry.kind != "blob" && errors.Is(changeError, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("stamping %s: %w", entry.path, changeError)
+	}
+	return nil
 }
 
 // stampTreeRoot gives tree's root, a laid tree stampTreeTimes stamped, its stamp again, the time drawn from the names
