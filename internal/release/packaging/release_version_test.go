@@ -22,7 +22,7 @@ func TestReleaseVersionFloor(test *testing.T) {
 		"12.0.0",
 		"2.10.31-beta.2",
 	} {
-		if requireReleaseVersionError := requireReleaseVersion(version); requireReleaseVersionError != nil {
+		if requireReleaseVersionError := RequireReleaseVersion(version); requireReleaseVersionError != nil {
 			test.Errorf("%s was refused: %v", version, requireReleaseVersionError)
 		}
 	}
@@ -39,7 +39,7 @@ func TestReleaseVersionFloor(test *testing.T) {
 		" 1.0.0":      "not a semantic version",
 	}
 	for version, reason := range refused {
-		requireReleaseVersionError := requireReleaseVersion(version)
+		requireReleaseVersionError := RequireReleaseVersion(version)
 		if requireReleaseVersionError == nil {
 			test.Errorf("%q was accepted", version)
 			continue

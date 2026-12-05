@@ -63,7 +63,7 @@ func checkOutSide(checked preflight, side string, say progress) error {
 }
 
 // buildSide builds one side's cohere as a release builds it, from the side's source checkOutSide laid out, with that
-// commit's own cohere-release, held off the network.
+// commit's own release driver (sideReleaseArguments), held off the network.
 func buildSide(checked preflight, side string, say progress) (builtBinary, error) {
 	source := sideDirectory(checked.output, side)
 	commit := sideLayers(checked, side)[0].commit
@@ -76,10 +76,8 @@ func buildSide(checked preflight, side string, say progress) (builtBinary, error
 	// Ignored: the log is only ever read by a person after a failed build, which the error below already names.
 	defer func() { _ = log.Close() }()
 	platform := checked.goOperatingSystem + "/" + checked.goArchitecture
-	command := exec.Command(checked.goBinary, "run", "./command/cohere-release",
-		"--version", "0.2.0-measure."+shortCommit(commit),
-		"--only", platform,
-		"--output", release)
+	command := exec.Command(checked.goBinary,
+		sideReleaseArguments(source, "0.2.0-measure."+shortCommit(commit), platform, release)...)
 	command.Dir = source
 	// Go's version control stamp is left out of this build alone: a release stamps its provenance itself, and the
 	// source is a fresh clone with another repository nested at TypeScript. `PWD` is the source's, since go names its
@@ -87,9 +85,9 @@ func buildSide(checked preflight, side string, say progress) (builtBinary, error
 	command.Env = append(environmentWithout(checked.goEnvironment, "GOFLAGS", "PWD"), "GOFLAGS=-buildvcs=false",
 		"PWD="+source)
 	command.Stdout, command.Stderr = log, log
-	say.say("%s: building cohere for %s with cohere-release, logged to %s\n", side, platform, logPath)
+	say.say("%s: building cohere for %s with %s, logged to %s\n", side, platform, command.Args[2], logPath)
 	if runError := command.Run(); runError != nil {
-		return builtBinary{}, fmt.Errorf("cohere-release failed (%w); its output is in %s", runError, logPath)
+		return builtBinary{}, fmt.Errorf("%s failed (%w); its output is in %s", command.Args[2], runError, logPath)
 	}
 
 	binaryPath, findBinaryError := stagedBinary(release)
@@ -164,4 +162,17 @@ func environmentWithout(environment []string, names ...string) []string {
 		}
 	}
 	return kept
+}
+
+// sideReleaseArguments are go's arguments for staging the side's platform package at source with the release driver
+// that commit holds: command/cohere-release up to the commit that folded it into `steward release --stage build`
+// (#dypwb4p), and steward release after it. A side is any commit a person measures, older ones included, so which
+// driver it has is read from its own tree.
+func sideReleaseArguments(source string, version string, platform string, output string) []string {
+	flags := []string{"--version", version, "--only", platform, "--output", output}
+	if information, statError := os.Stat(filepath.Join(source, "command", "cohere-release")); statError == nil &&
+		information.IsDir() {
+		return append([]string{"run", "./command/cohere-release"}, flags...)
+	}
+	return append([]string{"run", "./command/steward", "release", "--stage", "build"}, flags...)
 }

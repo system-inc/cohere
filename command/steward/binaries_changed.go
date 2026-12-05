@@ -67,8 +67,13 @@ var releaseBuildJobs = []string{"build-mac", "build-other", "assemble"}
 var releaseJobPin = releasePin{file: ".github/workflows/release.yml",
 	what: "release.yml's build jobs (" + strings.Join(releaseBuildJobs, ", ") + ")", read: releaseJob}
 
-// releaseDriver is the command that builds every binary a release ships, cohere-release, whose options shape them.
-const releaseDriver = "command/cohere-release"
+// releaseDriver is what builds every binary a release ships: the packages `steward release` stages them with, whose
+// options shape them, and releaseVerbFile, the verb's own steps and flags (#dypwb4p). Not the rest of command/steward,
+// which ships nothing, so a change to steward's other verbs releases nothing.
+const releaseDriver = "internal/release/packaging"
+
+// releaseVerbFile is `steward release`'s declaration, compared whole: the stages and flags it hands releaseDriver.
+const releaseVerbFile = "command/steward/release.go"
 
 // releasedBinaries are the binaries a release ships, in the order the answer names them: cohere, which links
 // TypeScript's shims through the workspace and stamps the compiler's upstream from `.gitmodules`; and cohere-swift,
@@ -81,9 +86,9 @@ const releaseDriver = "command/cohere-release"
 // script that packages it, which names the packager's version and writes what the .vsix carries beside them.
 var releasedBinaries = []releasedBinary{
 	{name: "cohere", starts: []string{"command/cohere", releaseDriver},
-		also: []string{typescript_submodule.Path, ".gitmodules", ".github/scripts/release-go-version.sh"},
+		also: []string{typescript_submodule.Path, ".gitmodules", ".github/scripts/release-go-version.sh", releaseVerbFile},
 		pins: []releasePin{releaseGoPin, releaseJobPin}},
-	{name: "cohere-swift", starts: []string{releaseDriver}, also: []string{"swift_language"},
+	{name: "cohere-swift", starts: []string{releaseDriver}, also: []string{"swift_language", releaseVerbFile},
 		pins: []releasePin{releaseJobPin}},
 	{name: "schemas", also: shippedSchemas(), pins: []releasePin{releaseJobPin}},
 	{name: "notices", also: release.LegalFileNames, pins: []releasePin{releaseJobPin}},

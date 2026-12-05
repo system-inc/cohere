@@ -152,7 +152,7 @@ func build(options Options, contains containsCommit) (Result, error) {
 		return Result{}, fmt.Errorf("a release needs a version")
 	}
 
-	if requireReleaseVersionError := requireReleaseVersion(options.Version); requireReleaseVersionError != nil {
+	if requireReleaseVersionError := RequireReleaseVersion(options.Version); requireReleaseVersionError != nil {
 		return Result{}, requireReleaseVersionError
 	}
 
@@ -285,7 +285,7 @@ func Assemble(options Options) (Result, error) {
 	if options.Version == "" {
 		return Result{}, fmt.Errorf("a release needs a version")
 	}
-	if requireReleaseVersionError := requireReleaseVersion(options.Version); requireReleaseVersionError != nil {
+	if requireReleaseVersionError := RequireReleaseVersion(options.Version); requireReleaseVersionError != nil {
 		return Result{}, requireReleaseVersionError
 	}
 	if len(options.Targets) != 0 || options.PlatformsOnly {
@@ -380,14 +380,14 @@ var releaseVersionPattern = regexp.MustCompile(
 	`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`,
 )
 
-// requireReleaseVersion refuses a version that is not semver, or that is below 0.1.0.
+// RequireReleaseVersion refuses a version that is not semver, or that is below 0.1.0.
 //
 // cohere's versions start at 0.1.0, by Kirk's ruling of 2026-11-03, which replaced the 1.0.0 of #ed2dp27:
 // a 0.x says the configuration and the rule sets are still settling, and semver gives 0.x its own
 // contract for that (`CONTRIBUTING.md`, "Versioning and the changelog"). A 0.0.x would read as a toy, so it
 // stays refused. The version is typed by hand into the release workflow, so the floor is enforced here
 // rather than left to an example someone has to remember, and npm cannot take a published version back.
-func requireReleaseVersion(version string) error {
+func RequireReleaseVersion(version string) error {
 	match := releaseVersionPattern.FindStringSubmatch(version)
 	if match == nil {
 		return fmt.Errorf("%q is not a semantic version like 0.1.0 or 0.1.0-rc.1, so it cannot be published", version)

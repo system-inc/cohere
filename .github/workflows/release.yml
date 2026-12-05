@@ -64,6 +64,7 @@ jobs:
             contents: read
         outputs:
             changed: ${{ steps.gate.outputs.changed }}
+            steward-fingerprint: ${{ steps.fingerprint.outputs.fingerprint }}
         steps:
             # The whole history and the tags, which the gate compares with, blobless. `binaries-changed` answers from
             # git alone, so this is all a kept steward needs.
@@ -163,6 +164,13 @@ jobs:
               with:
                   path: ~/steward-gate
                   key: steward-gate-${{ steps.built.outputs.fingerprint }}
+
+            # What the kept steward was built from, whether restored or built here: its cache key, by which the Linux
+            # jobs below restore this same binary and steward-darwin-x64 keys its own (#dypwb4p).
+            - name: Name the kept steward's fingerprint
+              id: fingerprint
+              if: vars.RELEASE_ON_MERGE == 'true'
+              run: echo "fingerprint=$(cat "$HOME/steward-gate/fingerprint")" >> "$GITHUB_OUTPUT"
 
             - id: gate
               env:
@@ -421,16 +429,19 @@ jobs:
                       notary_profile="cohere-notary"
                   fi
 
-                  go run ./command/cohere-release \
+                  # steward is built here, with the compiler and the Go cache this job holds for cohere; its record
+                  # goes beside the job, out of the checkout the provenance proof below reads as clean.
+                  go run ./command/steward release \
+                      --stage build \
                       --version "${{ needs.plan.outputs.version }}" \
                       --output dist \
                       --only ${{ matrix.target }} \
-                      --platforms-only \
                       --swift-scratch "$HOME/cohere-swift-scratch" \
                       ${{ matrix.defer-swift-contract }} \
                       --signing-identity "$MACOS_SIGNING_IDENTITY" \
                       --notary-profile "$notary_profile" \
-                      --notary-keychain "$HOME/Library/Keychains/build.keychain-db"
+                      --notary-keychain "$HOME/Library/Keychains/build.keychain-db" \
+                      --record "$RUNNER_TEMP/steward-release.json"
 
             - name: Prove each cohere-swift names this commit, from a clean tree, with its stamp gone
               # This workspace is the tree both cohere-swift binaries were just built in. The script prints `PASS`
@@ -577,7 +588,7 @@ jobs:
     # target, since four profile-guided builds on one runner took 12.5 minutes cold (rehearsal 46933220097). They carry
     # no cohere-swift and no signature, and Go cross-compiles each target the same from any host.
     build-other:
-        needs: plan
+        needs: [changed, plan]
         strategy:
             fail-fast: true
             matrix:
@@ -651,15 +662,24 @@ jobs:
             - name: Mark the restored Go cache
               run: bash .github/scripts/go-cache-prune.sh mark
 
+            # The steward the gate kept for this commit, restored by its fingerprint rather than compiled again: the
+            # same Linux binary, proven fresh against what this commit holds (steward-gate.sh, #dypwb4p).
+            - uses: actions/cache/restore@v4
+              with:
+                  path: ~/steward-gate
+                  key: steward-gate-${{ needs.changed.outputs.steward-fingerprint }}
+                  fail-on-cache-miss: true
+
             - name: Stage this target's platform package
               # Platform packages alone: the checksums and the dispatcher are written once every platform is
               # staged, by the assemble job, from these bytes (#4arwt2s).
               run: |
-                  go run ./command/cohere-release \
+                  "$HOME/steward-gate/steward" release \
+                      --stage build \
                       --version "${{ needs.plan.outputs.version }}" \
                       --output dist \
                       --only ${{ matrix.target }} \
-                      --platforms-only
+                      --record "$RUNNER_TEMP/steward-release.json"
 
             # A tar keeps the binaries' executable bits, which an artifact directory loses.
             - name: Pack this job's platform packages
@@ -677,12 +697,12 @@ jobs:
               run: bash .github/scripts/go-cache-prune.sh prune
 
     # The release, assembled from every platform package once all six are staged (#4arwt2s): the checksums and the
-    # dispatcher, written by `cohere-release assemble` from the bytes the build jobs signed, which refuses a missing
+    # dispatcher, written by `steward release --stage assemble` from the bytes the build jobs signed, which refuses a missing
     # platform; then the quick proofs that read the whole release, the extension, the notes, the attestations and the
     # provenance proof. Its tar is what every proof after it and the publish read. The attestations' own proof is a
     # job of its own beside the other proofs, since it asks GitHub about each file for most of a minute (#9e10pa8).
     assemble:
-        needs: [plan, build-mac, build-other]
+        needs: [changed, plan, build-mac, build-other]
         runs-on: ubuntu-latest
         timeout-minutes: 20
 
@@ -696,10 +716,10 @@ jobs:
             artifact-metadata: write
 
         steps:
-            # The whole history and the tags, which the release notes diff against. Not the compiler: neither
-            # cohere-release nor the changelog tool imports it, so they build with the workspace off (`GOWORK`
-            # below), from go.mod alone, which links the same module versions as the workspace does (#9e10pa8). A
-            # tool that came to import the compiler would fail to build here, by name, rather than build without it.
+            # The whole history and the tags, which the release notes diff against. Not the compiler: assembling runs
+            # the gate's kept steward, and the changelog tool doesn't import it, so it builds with the workspace off
+            # (`GOWORK` below), from go.mod alone, which links the same module versions as the workspace does
+            # (#9e10pa8). A tool that came to import the compiler would fail to build here, by name.
             - uses: actions/checkout@v4
               with:
                   fetch-depth: 0
@@ -736,14 +756,23 @@ jobs:
                   pattern: platform-*
                   merge-multiple: true
 
+            # The steward the gate kept for this commit, as build-other restores it (#dypwb4p).
+            - uses: actions/cache/restore@v4
+              with:
+                  path: ~/steward-gate
+                  key: steward-gate-${{ needs.changed.outputs.steward-fingerprint }}
+                  fail-on-cache-miss: true
+
             - name: Assemble the checksums and the dispatcher from every platform package
               run: |
                   for tar in platform-*.tar; do
                       tar -xf "$tar"
                   done
-                  GOWORK=off go run ./command/cohere-release assemble \
+                  "$HOME/steward-gate/steward" release \
+                      --stage assemble \
                       --version "${{ needs.plan.outputs.version }}" \
-                      --output dist
+                      --output dist \
+                      --record "$RUNNER_TEMP/steward-release.json"
 
             - name: Prove a missing platform binary fails loudly
               # The rule this whole package exists to hold, checked on every release rather than
@@ -905,6 +934,72 @@ jobs:
                   fi
                   echo "a flipped byte correctly has no attestation"
 
+    # steward for the Intel Mac, whose darwin-x64 job runs `steward release --stage swift-contract` (#dypwb4p). steward
+    # links the compiler, so it isn't built on that Mac, where checking the compiler out cost 47 s (0.2.646): it's
+    # cross-built here on Ubuntu with cgo off, which none of its packages use, beside the platform builds rather than
+    # before them, so it finishes while they run. It's kept under the gate's fingerprint of what steward is built from,
+    # read across every platform a release runs it on (steward-gate.sh record), so an unchanged steward is restored and
+    # a changed one is built from this commit.
+    steward-darwin-x64:
+        needs: [changed, plan]
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/cache/restore@v4
+              id: kept
+              with:
+                  path: ~/steward-darwin-x64
+                  key: steward-darwin-x64-${{ needs.changed.outputs.steward-fingerprint }}
+
+            - name: Check out the compiler at its pin
+              if: steps.kept.outputs.cache-hit != 'true'
+              run: git submodule update --init --depth 1 libraries/typescript_go
+
+            # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
+            # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s). go.mod's Go,
+            # as the gate builds steward with.
+            - uses: actions/setup-go@v5
+              id: setup-go-first
+              if: steps.kept.outputs.cache-hit != 'true'
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version-file: go.mod
+                  cache: false
+
+            - uses: actions/setup-go@v5
+              if: steps.kept.outputs.cache-hit != 'true' && steps.setup-go-first.outcome != 'success'
+              timeout-minutes: 5
+              with:
+                  go-version-file: go.mod
+                  cache: false
+
+            - name: Cross-build steward for darwin/amd64
+              if: steps.kept.outputs.cache-hit != 'true'
+              run: |
+                  mkdir -p "$HOME/steward-darwin-x64"
+                  GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build -o "$HOME/steward-darwin-x64/steward" ./command/steward
+
+            - uses: actions/cache/save@v4
+              if: steps.kept.outputs.cache-hit != 'true'
+              with:
+                  path: ~/steward-darwin-x64
+                  key: steward-darwin-x64-${{ needs.changed.outputs.steward-fingerprint }}
+
+            # A tar keeps the binary's executable bit, which an artifact directory loses.
+            - name: Pack steward for the Intel Mac
+              run: tar -cf steward-darwin-x64.tar -C "$HOME/steward-darwin-x64" steward
+
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: steward-darwin-x64
+                  path: steward-darwin-x64.tar
+                  retention-days: 1
+
     # The darwin-x64 package's proofs, run natively on an Intel Mac, in one job (#2416z7n). Each Mac job holds one of
     # the organization's five macOS slots for its whole run, so the x64 checks that once ran under Rosetta on Apple
     # silicon (#kgd0447) share this machine with the ones only an Intel Mac can run: Xcode on Apple silicon ships
@@ -921,7 +1016,7 @@ jobs:
     # assemble before the install and launcher checks, the two that need it. The wait reads this run's jobs, hence
     # actions: read.
     darwin-x64:
-        needs: [plan, build-mac]
+        needs: [plan, build-mac, steward-darwin-x64]
         runs-on: macos-26-intel
         timeout-minutes: 45
         permissions:
@@ -929,8 +1024,8 @@ jobs:
             contents: read
         steps:
             # The commit the provenance and contract proofs judge is this checkout's `HEAD`. Not the compiler, which
-            # took 47 s here (0.2.646): cohere-release doesn't import it, so it builds with the workspace off, from
-            # go.mod alone, as assemble builds it.
+            # took 47 s here (0.2.646): the contract proof runs steward cross-built by steward-darwin-x64, so nothing
+            # here compiles it.
             - uses: actions/checkout@v4
 
             - uses: actions/setup-node@v4
@@ -998,12 +1093,21 @@ jobs:
               # removes it for both.
               run: bash .github/scripts/check-swift-provenance.sh "$GITHUB_WORKSPACE" darwin-x64
 
+            # steward for this Mac, cross-built from this commit by steward-darwin-x64 beside the builds.
+            - uses: actions/download-artifact@v4
+              with:
+                  name: steward-darwin-x64
+                  path: ${{ runner.temp }}
+
             - name: Prove the staged x64 pair speaks one Swift contract
               run: |
-                  GOWORK=off go run ./command/cohere-release check-swift-contract \
+                  tar -xf "$RUNNER_TEMP/steward-darwin-x64.tar" -C "$RUNNER_TEMP"
+                  "$RUNNER_TEMP/steward" release \
+                      --stage swift-contract \
                       --version "${{ needs.plan.outputs.version }}" \
                       --output dist \
-                      --only darwin/amd64
+                      --only darwin/amd64 \
+                      --record "$RUNNER_TEMP/steward-release.json"
 
             - name: Prove the x64 package's Go engine natively, and its system store
               # The only run of the darwin-x64 binary's Go engine (#8xwq8px). The script says what each run must show.
