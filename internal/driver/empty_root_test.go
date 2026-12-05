@@ -2,6 +2,8 @@ package driver
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -125,6 +127,9 @@ func TestABlindSwiftRootSaysHowManyFilesUnderTestdataItDidNotCount(test *testing
 		// in neither number.
 		"Cohere.jsonc":                      `{"ignorePatterns": ["vendored/**"], "rules": {}}`,
 		"vendored/Kit/testdata/Three.swift": "let three = 3\n",
+		// A repository of its own, as adamic's cohere submodule is: stepped past, never a count that fails.
+		"Library/.git":                "gitdir: elsewhere\n",
+		"Library/testdata/Four.swift": "let four = 4\n",
 	})
 
 	// Run as discovery runs the Swift project's child, since the settings file makes the root a format project too.
@@ -317,5 +322,43 @@ func TestAnEmptyRootBesideANestedProgramPassesAsEmpty(test *testing.T) {
 	if summary.Verdict != "pass" || exitCode != 0 || !summary.Gaps.NothingToCheck {
 		test.Errorf("verdict %q, exit %d, nothingToCheck %v:\n%s", summary.Verdict, exitCode,
 			summary.Gaps.NothingToCheck, output)
+	}
+}
+
+// A count that can't be taken never takes the gap with it: the gap still says the root went unread, and names why its
+// counts are not whole (#k4qd3fx). A directory the walk can't read stands in for whatever stops a count on a real tree.
+// Not parallel: it sets the package-level swiftBinaryPlatform, as the tests above do.
+func TestABlindSwiftRootKeepsItsGapWhenACountFails(test *testing.T) {
+	if os.Geteuid() == 0 {
+		test.Skip("root reads a directory whatever its mode, so no count fails here")
+	}
+	original := swiftBinaryPlatform
+	test.Cleanup(func() { swiftBinaryPlatform = original })
+	swiftBinaryPlatform = release.Target{GoOperatingSystem: "linux", GoArchitecture: "amd64"}
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{
+		"Package.swift":          swiftToyManifest,
+		"Sources/Toy/Toy.swift":  "let toy = 1\n",
+		"Closed/testdata/a.json": "{}\n",
+	})
+	closed := filepath.Join(root, "Closed")
+	if changeModeError := os.Chmod(closed, 0o000); changeModeError != nil {
+		test.Fatal(changeModeError)
+	}
+	// Opened again so the test's temporary directory can be removed; a failure says why that removal will fail.
+	test.Cleanup(func() {
+		if changeModeError := os.Chmod(closed, 0o755); changeModeError != nil {
+			test.Error(changeModeError)
+		}
+	})
+
+	// Run as discovery runs the Swift project's child, so the run reaches the refusal before any census of its own.
+	output, exitCode := runInProcess(test, root,
+		[]string{"COHERE_SWIFT_BINARY=", projectKindVariable + "=" + string(projectKindSwiftPackage)},
+		"--directory", ".", "--no-fix", "--no-cache", "--json")
+	summary := summaryOfRun(test, output)
+	gap := summary.Gaps.EngineUnavailable
+	if exitCode == 0 || gap == nil || gap.Reason == "" || gap.CountError == "" {
+		test.Errorf("a failed count dropped or blanked the gap: %+v (exit %d):\n%s", gap, exitCode, output)
 	}
 }

@@ -43,7 +43,9 @@ this platform (linux/amd64): cohere-swift ships only for macOS` (#k4qd3fx).
 (left out when there are none), which discovery never enters, so `files` is not the root's whole count: the footer reads
 `⚠ 1 Swift file not checked: <reason> (5 more under testdata, not counted)`. The count is
 taken only on that refusal, and leaves out what the root's `ignorePatterns` leave out, as `files` does. The refusal
-says no Swift in the root was checked, not nothing, since the root's other projects still are (#k4qd3fx).
+says no Swift in the root was checked, not nothing, since the root's other projects still are. The testdata count
+steps past a repository of its own, as discovery does, and the gap is written whatever its counts do: a count that
+can't be taken is named in `countError`, never left to make the gap vanish (#k4qd3fx).
 
 A tsconfig whose `files` names a file that is not there, absent at both reads of the build, fails as the config's
 error, in the compiler's words: `the config names main.ts, which is not there (TS6053)`. Only a file that was there

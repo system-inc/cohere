@@ -3,6 +3,7 @@ package driver
 import (
 	"errors"
 
+	"github.com/system-inc/cohere/internal/command_line/sentence"
 	"github.com/system-inc/cohere/internal/settings"
 )
 
@@ -21,8 +22,9 @@ func (refusal *swiftUnavailableError) Error() string {
 // noteSwiftUnavailable records, when resolveError is the platform refusal, the gap the failed run's summary carries:
 // the reason and how many Swift files the root holds that nothing read, counted by discovery's census of the root,
 // so a root with Swift reads as blind and never as empty, and how many more sit under testdata directories, which
-// the census never enters and no engine checks. The error comes back as it was, the run fails. A census
-// that cannot be taken is joined to it, since a gap with no count would read as none.
+// the census never enters. The error comes back as it was, the run fails. The gap is written whatever the counts
+// do: a count that can't be taken is named in it (CountError), never left out, since a gap that vanished would read
+// as a root with nothing in it.
 //
 // Mutates: invocation the summary's EngineUnavailable gap
 func noteSwiftUnavailable(invocation *cohereInvocation, location projectLocation, resolveError error) error {
@@ -30,25 +32,27 @@ func noteSwiftUnavailable(invocation *cohereInvocation, location projectLocation
 	if !errors.As(resolveError, &refusal) {
 		return resolveError
 	}
+	gap := &engineUnavailableGap{Reason: refusal.reason}
+	invocation.summary.Gaps.EngineUnavailable = gap
 	ignoreEntries, ignoreEntriesError := rootIgnoreEntries(location.Root)
 	if ignoreEntriesError != nil {
-		return errors.Join(resolveError, ignoreEntriesError)
+		gap.CountError = sentence.FromError(ignoreEntriesError)
+		return resolveError
 	}
 	census, discoverProjectsError := discoverProjects(location.Root, settings.IgnorePatternsFrom(ignoreEntries))
 	if discoverProjectsError != nil {
-		return errors.Join(resolveError, discoverProjectsError)
+		gap.CountError = sentence.FromError(discoverProjectsError)
+		return resolveError
 	}
+	gap.Files = census.swiftFileTotal()
 	underTestdata, countUnderTestdataError := countSwiftUnderTestdata(
 		location.Root,
 		settings.IgnorePatternsFrom(ignoreEntries),
 	)
 	if countUnderTestdataError != nil {
-		return errors.Join(resolveError, countUnderTestdataError)
+		gap.CountError = sentence.FromError(countUnderTestdataError)
+		return resolveError
 	}
-	invocation.summary.Gaps.EngineUnavailable = &engineUnavailableGap{
-		Reason:        refusal.reason,
-		Files:         census.swiftFileTotal(),
-		UnderTestdata: underTestdata,
-	}
+	gap.UnderTestdata = underTestdata
 	return resolveError
 }

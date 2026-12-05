@@ -119,11 +119,14 @@ type runGaps struct {
 // files of the engine's language the root holds, by the census discovery keeps for it. Never zero for a root that
 // holds any. UnderTestdata is how many more files of the language sit below testdata directories, which the census
 // never enters, so Files is not the root's whole count of them; omitted when there are none. They are said rather
-// than called unchecked: a package target that compiles one checks it where cohere-swift runs.
+// than called unchecked: a package target that compiles one checks it where cohere-swift runs. CountError is why a
+// count could not be taken, so the gap still says the root went unread and says its counts are not whole, rather
+// than vanish; omitted when every count was taken.
 type engineUnavailableGap struct {
 	Reason        string `json:"reason"`
 	Files         int    `json:"files"`
 	UnderTestdata int    `json:"underTestdata,omitempty"`
+	CountError    string `json:"countError,omitempty"`
 }
 
 // excludedReason is one reason a run that checked nothing left files out: the words the footer prints, how many
