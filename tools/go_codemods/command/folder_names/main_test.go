@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
 // writeTree writes files under a new root. It is no git repository: the tests move with a recordingMover, never
@@ -744,6 +745,52 @@ func TestTheProofRefusesAWrongDeclarationOutsideTheWorkspace(test *testing.T) {
 	}
 	if _, mismatches := planted.compare(loaded.Roots, mapping, writer); mismatches != 1 {
 		test.Errorf("%d mismatches, want the planted one", mismatches)
+	}
+}
+
+// A cgo package's compiled files, cgo's translation in the Go cache, are named by a hash of each output, and a build
+// into another cache may name one differently (J-s8hte11, #749's integration on Shackler): the proof keys them by
+// their place among the compiled files, so a load against a fingerprint taken in another cache has no mismatch. Red
+// when they are keyed by their cache path and the two caches name any of them differently.
+//
+// Not parallel: each load reads the process's `GOCACHE`, which own_go_cache.Set sets for the test.
+func TestACgoPackagesCompiledFilesAreKeyedWhereverTheCacheNamesThem(test *testing.T) {
+	root := writeTree(test, cgoModule)
+	own_go_cache.Set(test, test.TempDir())
+	before, beforeError := workspace.Load(root, nil)
+	if beforeError != nil {
+		test.Fatal(beforeError)
+	}
+	own_go_cache.Set(test, test.TempDir())
+	after, afterError := workspace.Load(root, nil)
+	if afterError != nil {
+		test.Fatal(afterError)
+	}
+	mapping, mappingError := newMapping("fixture", nil)
+	if mappingError != nil {
+		test.Fatal(mappingError)
+	}
+	compiledOutside := 0
+	for _, rootsPackage := range before.Roots {
+		for _, filename := range rootsPackage.CompiledGoFiles {
+			if !declaredInWorkspace(root, filename) {
+				compiledOutside++
+			}
+		}
+	}
+	if compiledOutside == 0 {
+		test.Fatal("no root package compiled a file outside the workspace, so cgo's translation was never read")
+	}
+	var output bytes.Buffer
+	writer := bufio.NewWriter(&output)
+	_, mismatches := expect(before.Roots, translation{file: identity, packagePath: identity}, nil, mapping,
+		before.Root).compare(after.Roots, mapping, writer)
+	if flushError := writer.Flush(); flushError != nil {
+		test.Fatal(flushError)
+	}
+	if mismatches != 0 {
+		test.Errorf("%d mismatches of a load against the same tree loaded into another cache:\n%s", mismatches,
+			output.String())
 	}
 }
 

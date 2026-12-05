@@ -114,6 +114,12 @@ type listingEdit struct {
 	embedded string
 }
 
+// listingFlags are the flags every load of TestGoListsAnswerIsKeptUntilWhatItReadsMoves names, steward's pool's but
+// its -p, so each case reads the same flags whatever the process was handed: TestMain seals the process's own away
+// (own_go_cache.Seal), and a load that names no `GOFLAGS` reads its go env file's by another road, which a load that
+// names some never keeps an answer across.
+const listingFlags = "-buildvcs=false -trimpath"
+
 // listingEdits are one edit of each kind go list reads, and one it does not.
 var listingEdits = []listingEdit{
 	{name: "a body edited", kept: true, files: map[string]string{
@@ -174,14 +180,14 @@ var listingEdits = []listingEdit{
 	{name: "another target", environment: anotherTarget(runtime.GOOS, runtime.GOARCH)},
 	// Flags that change only what go prints, or how many packages it builds at once, keep the answer, as steward's
 	// pool sets -p to each token's share; a flag that changes what it lists, a build tag, does not. Each keeps the
-	// process's other flags, -buildvcs among them, so it changes only what it names.
+	// base's flags (listingFlags), so it changes only what it names.
 	{
 		name: "another pool share", kept: true,
-		environment: []string{"GOFLAGS=" + VerdictFlags(os.Getenv("GOFLAGS")) + " -p=7 -v -x"},
+		environment: []string{"GOFLAGS=" + listingFlags + " -p=7 -v -x"},
 	},
 	{
 		name:        "another build tag",
-		environment: []string{"GOFLAGS=" + VerdictFlags(os.Getenv("GOFLAGS")) + " -tags=probe"},
+		environment: []string{"GOFLAGS=" + listingFlags + " -tags=probe"},
 	},
 }
 
@@ -203,10 +209,10 @@ func TestGoListsAnswerIsKeptUntilWhatItReadsMoves(test *testing.T) {
 			}
 			writeListingFiles(test, root, listingFiles)
 			project := filepath.Join(root, "project")
-			environment := []string{"GOWORK=off"}
+			environment := []string{"GOWORK=off", "GOFLAGS=" + listingFlags}
 			if edit.workspace {
 				writeListingFiles(test, root, map[string]string{"project/go.work": "go 1.24\n\nuse .\n"})
-				environment = nil
+				environment = []string{"GOFLAGS=" + listingFlags}
 			}
 			listings := &listingMap{listings: map[[sha256.Size]byte][]byte{}}
 			if _, kept := loadSummary(test, project, environment, listings); kept {

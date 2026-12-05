@@ -66,12 +66,9 @@ func TestMain(suite *testing.M) {
 	// (#kapk3mn). So this process builds into a cache of its own, with no program, and every child inherits it. And
 	// none of the machine's `GOFLAGS`, which would change what cohere-go's go commands answer as the go env file's
 	// would; a test about the flags sets its own.
-	removeGoCache, goCacheError := own_go_cache.Isolate()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		os.Exit(refuse(os.Stderr, goCacheError))
-	}
-	if unsetError := os.Unsetenv("GOFLAGS"); unsetError != nil {
-		os.Exit(refuse(os.Stderr, unsetError))
 	}
 	// No test here starts git, but cohere-go does: its `git ls-files` at a go.work's root (project/gitlink.go) is
 	// this process's one git child, sealed here so it reads none of the machine's git configuration (#2htryg8), which
@@ -84,7 +81,7 @@ func TestMain(suite *testing.M) {
 	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
 	code := test_log.Trim(suite.Run(), os.Stderr)
 	removeSystemCache()
-	removeGoCache()
+
 	os.Exit(code)
 }
 

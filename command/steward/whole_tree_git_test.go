@@ -20,6 +20,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
 )
 
@@ -134,12 +135,16 @@ func TestTheBuildSaysItsGitAsTheJobReadsIt(test *testing.T) {
 	}
 }
 
-// writeExecutableFixture writes contents at path, its directories made, and makes it executable: a stand-in tool.
+// writeExecutableFixture writes contents at path as an executable, its directories made: a stand-in tool. It writes
+// through executable_testing.WriteFile, since a file written and then made executable can be held open by a parallel
+// test's fork when it is run, and Linux refuses to start it (`text file busy`, J-m5bfdva).
 func writeExecutableFixture(test *testing.T, path string, contents string) {
 	test.Helper()
-	writeFixtureFile(test, path, contents)
-	if chmodError := os.Chmod(path, 0o755); chmodError != nil {
-		test.Fatal(chmodError)
+	if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if writeError := executable_testing.WriteFile(path, []byte(contents), 0o755); writeError != nil {
+		test.Fatal(writeError)
 	}
 }
 

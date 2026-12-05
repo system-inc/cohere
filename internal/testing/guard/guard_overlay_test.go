@@ -14,47 +14,49 @@ import (
 	"testing"
 )
 
-// guardOverlay is the overlay the guards here read the rule packages through: the one `GOFLAGS` names, as
-// file path to contents, or nil when `GOFLAGS` names none.
+// guardOverlay is the overlay the guards here read the rule packages through: the file OverlayVariable names, as file
+// path to contents, or nil when it names none.
 //
 // The guards load the rule packages with internal/testing/go_types, which runs `go list` and then parses every
 // file itself, from disk. `go test -overlay x.json` reaches neither: the flag builds the test binary and
 // stops there, and nothing in the binary can see it (measured: no build setting records it, and the
 // environment is untouched). So a guard run that way checked the working tree while the command line
-// said it checked the overlay, and two wrong "dispatch green" claims went through on it. `GOFLAGS` is
-// inherited by the test binary, so `GOFLAGS=-overlay=x.json` is the spelling it can read; this hands its
-// contents to the loader's own parser, which keeps the flag out of the go commands it runs, since go list
-// only answers for the files the loader reads anyway and a runner of prebuilt tests refuses it.
-//
-// The spelling that cannot work is not left to fail quietly: `steward test`, the road a test run takes, moves
-// an -overlay on its command line into `GOFLAGS` (command/steward/overlay.go), so the guard reads it here.
+// said it checked the overlay, and two wrong "dispatch green" claims went through on it. `steward test`, the road a
+// test run takes, carries an -overlay on its command line in `GOFLAGS` for the build and names it in
+// OverlayVariable for the guards (command/steward/overlay.go); this hands its contents to the loader's own parser,
+// which keeps the flag out of the go commands it runs, since go list only answers for the files the loader reads
+// anyway and a runner of prebuilt tests refuses it. A run whose `GOFLAGS` names an overlay the variable doesn't is
+// refused in TestMain (overlayNamedOnlyInGoFlags), so the spelling that can't reach the guards never fails quietly.
 func guardOverlay(test *testing.T) map[string][]byte {
 	test.Helper()
-	return guardOverlayFrom(test, os.Getenv("GOFLAGS"))
+	return guardOverlayFrom(test, os.Getenv(OverlayVariable))
 }
 
-// guardOverlayFrom is guardOverlay reading goFlags in place of the environment's `GOFLAGS`, so the tests
-// that prove a named overlay is what the guards read can name one without test.Setenv, and run in parallel
-// (#nxgt2ca).
-func guardOverlayFrom(test *testing.T, goFlags string) map[string][]byte {
+// guardOverlayFrom is guardOverlay reading overlayFile in place of OverlayVariable, so the tests that prove a named
+// overlay is what the guards read can name one without test.Setenv, and run in parallel (#nxgt2ca).
+func guardOverlayFrom(test *testing.T, overlayFile string) map[string][]byte {
 	test.Helper()
-
-	overlayFile := ""
-	for _, flag := range strings.Fields(goFlags) {
-		if value, found := strings.CutPrefix(flag, "-overlay="); found {
-			overlayFile = value
-		} else if value, found := strings.CutPrefix(flag, "--overlay="); found {
-			overlayFile = value
-		}
-	}
 	if overlayFile == "" {
 		return nil
 	}
 	overlay, readOverlayError := readOverlay(overlayFile)
 	if readOverlayError != nil {
-		test.Fatalf("GOFLAGS names the overlay %s, and the guards cannot read it: %v", overlayFile, readOverlayError)
+		test.Fatalf("%s names the overlay %s, and the guards cannot read it: %v", OverlayVariable, overlayFile,
+			readOverlayError)
 	}
 	return overlay
+}
+
+// overlayNamedOnlyInGoFlags is the overlay goFlags, a run's `GOFLAGS`, names when overlay, what OverlayVariable
+// names, isn't it, or nothing: such a run built its test binary through an overlay its guards would never read.
+func overlayNamedOnlyInGoFlags(goFlags string, overlay string) string {
+	for _, flag := range strings.Fields(goFlags) {
+		name, value, _ := strings.Cut(flag, "=")
+		if (name == "-overlay" || name == "--overlay") && value != overlay {
+			return value
+		}
+	}
+	return ""
 }
 
 // readOverlay reads a `go build -overlay` file into file path to contents.
@@ -127,10 +129,10 @@ func overlayFixturePath(test *testing.T, name string) string {
 	return path
 }
 
-// The creating-getter guard reads an overlay `GOFLAGS` names: a GetLocals call that exists only in the
+// The creating-getter guard reads the overlay its run names: a GetLocals call that exists only in the
 // overlay is caught, and the working tree, which has none, is not what was read. The overlay plants into
 // overlayFixtureTree, loaded as the guard loads the rule packages, so the probe pays for a load of a few files.
-func TestTheCreatingGetterGuardReadsTheGoFlagsOverlay(test *testing.T) {
+func TestTheCreatingGetterGuardReadsTheNamedOverlay(test *testing.T) {
 	test.Parallel()
 
 	path := overlayFixturePath(test, "locals.go")
@@ -145,17 +147,17 @@ func TestTheCreatingGetterGuardReadsTheGoFlagsOverlay(test *testing.T) {
 	calls := creatingGetterCalls(test, lintPackages(
 		test,
 		overlayFixtureTree,
-		guardOverlayFrom(test, "-overlay="+writeOverlay(test, path, planted)),
+		guardOverlayFrom(test, writeOverlay(test, path, planted)),
 	))
 	if len(calls) != 1 || !strings.Contains(calls[0], "locals.go") || !strings.HasSuffix(calls[0], "GetLocals") {
-		test.Fatalf("a GetLocals call that exists only in the GOFLAGS overlay was not caught: %v", calls)
+		test.Fatalf("a GetLocals call that exists only in the named overlay was not caught: %v", calls)
 	}
 }
 
-// The TypeReach guard reads an overlay `GOFLAGS` names: a Shapes claim added only in the overlay, to a rule
+// The TypeReach guard reads the overlay its run names: a Shapes claim added only in the overlay, to a rule
 // the scan finds reading imported bodies, is caught. The rule is overlayFixtureTree's, loaded as the guard
 // loads the rule packages, so the probe pays for a load of a few files.
-func TestTheTypeReachGuardReadsTheGoFlagsOverlay(test *testing.T) {
+func TestTheTypeReachGuardReadsTheNamedOverlay(test *testing.T) {
 	test.Parallel()
 
 	file := overlayFixturePath(test, "reads_imported_bodies.go")
@@ -173,7 +175,7 @@ func TestTheTypeReachGuardReadsTheGoFlagsOverlay(test *testing.T) {
 	scan := scanTypeReach(test, overlayFixtureTree, lintPackages(
 		test,
 		overlayFixtureTree,
-		guardOverlayFrom(test, "-overlay="+writeOverlay(test, file, string(planted))),
+		guardOverlayFrom(test, writeOverlay(test, file, string(planted))),
 	))
 	target := "guard-overlay/reads-imported-bodies"
 	caught := false
@@ -181,7 +183,7 @@ func TestTheTypeReachGuardReadsTheGoFlagsOverlay(test *testing.T) {
 		caught = caught || (name == target && scan.mayReadImportedBodies[name])
 	}
 	if !caught {
-		test.Fatalf("a Shapes claim on %s that exists only in the GOFLAGS overlay was not caught", target)
+		test.Fatalf("a Shapes claim on %s that exists only in the named overlay was not caught", target)
 	}
 }
 
@@ -321,5 +323,28 @@ func TestPragmaReaderTrustRequiresTheRulesOwnSourceFile(test *testing.T) {
 	if !scanTypeReach(test, overlayFixtureTree,
 		lintPackages(test, overlayFixtureTree, planted)).mayReadImportedBodies[name] {
 		test.Errorf("%s: arbitrary-home pragma call trusted", name)
+	}
+}
+
+// A run whose `GOFLAGS` names an overlay OverlayVariable doesn't is told so, in every spelling, since the seal drops
+// `GOFLAGS` and the guards would check the working tree; one the variable names too, or a run with no overlay, isn't.
+func TestAnOverlayNamedOnlyInGoFlagsIsFound(test *testing.T) {
+	test.Parallel()
+	for _, testCase := range []struct {
+		goFlags string
+		overlay string
+		want    string
+	}{
+		{"-overlay=/tmp/x.json", "", "/tmp/x.json"},
+		{"-trimpath --overlay=/tmp/x.json", "", "/tmp/x.json"},
+		{"-overlay=/tmp/x.json", "/tmp/y.json", "/tmp/x.json"},
+		{"-overlay=/tmp/x.json", "/tmp/x.json", ""},
+		{"-trimpath -buildvcs=false", "", ""},
+		{"", "/tmp/x.json", ""},
+	} {
+		if got := overlayNamedOnlyInGoFlags(testCase.goFlags, testCase.overlay); got != testCase.want {
+			test.Errorf("GOFLAGS %q with %s=%q: found %q, want %q", testCase.goFlags, OverlayVariable,
+				testCase.overlay, got, testCase.want)
+		}
 	}
 }

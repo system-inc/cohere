@@ -33,10 +33,11 @@ func cgoEnvironment(tags string) []string {
 	return append(environment, "CGO_ENABLED=1")
 }
 
-// The cgoseed fixture's two builds, cgo on in both and nothing but the tag `wide` between them.
+// The cgoseed fixture's two builds, cgo on in both and nothing but the tag `wide` between them, made once the process
+// is sealed (makeFixtureBuilds).
 var (
-	cgoHostBuild = fixtureBuild{name: "cgo on", environment: cgoEnvironment("")}
-	cgoWideBuild = fixtureBuild{name: "cgo on tags wide", environment: cgoEnvironment("wide")}
+	cgoHostBuild fixtureBuild
+	cgoWideBuild fixtureBuild
 )
 
 // requireCCompiler skips test where the machine has no C compiler for the cgo tool to run, saying how to run it, and

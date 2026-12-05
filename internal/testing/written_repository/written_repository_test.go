@@ -11,19 +11,28 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 )
 
 // TestMain seals every git child of the process from the machine's git configuration (sealed_git), as
 // internal/go_language's does: the person's global config sets hooks, the default branch and what is ignored, which the
-// oracle must never read.
+// oracle must never read. And it keeps the machine's Go configuration from every go child the same way (own_go_cache).
 func TestMain(suite *testing.M) {
 	if sealError := sealed_git.Seal(); sealError != nil {
 		// Ignored: the process exits failed whether or not the reason reaches standard error.
 		_, _ = fmt.Fprintln(os.Stderr, sealError)
 		os.Exit(1)
 	}
-	os.Exit(suite.Run())
+	goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		// Ignored: the process exits failed whether or not the reason reaches standard error.
+		_, _ = fmt.Fprintln(os.Stderr, goCacheError)
+		os.Exit(1)
+	}
+	code := suite.Run()
+
+	os.Exit(code)
 }
 
 // oracleFiles are the files each repository of the oracle holds, by slash-separated path.

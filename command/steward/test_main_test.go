@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 )
 
@@ -27,6 +28,11 @@ const exitCodeVariable = "COHERE_DEV_TEST_EXIT_CODE"
 // process and the steward it builds hand a test, and every integrate job they run, asks swift, xcode-select and
 // xcrun on a path holding none and starts no toolchain of the machine's (the Go Square's review of #248). A test that
 // asks a toolchain asks stand-ins on a path of its own.
+//
+// And it seals Go's: every go this process and its children start, the steward it builds among them, builds into a
+// Go cache of the process's own with no cache program, and reads none of the machine's `GOFLAGS` and no go env file
+// (own_go_cache). A box's cache program would serve them through itself, and a person's flags would change what they
+// answer. A test about the runner's cache, the flags or the file sets its own.
 func TestMain(suite *testing.M) {
 	if sealError := sealed_git.Seal(); sealError != nil {
 		panic(sealError)
@@ -36,6 +42,10 @@ func TestMain(suite *testing.M) {
 		// parent's check of the error it gets.
 		exit, _ := strconv.Atoi(code)
 		os.Exit(exit)
+	}
+	goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		panic(goCacheError)
 	}
 	poolHome, poolHomeError := sealedPoolHome()
 	if poolHomeError != nil {
@@ -58,6 +68,7 @@ func TestMain(suite *testing.M) {
 	}
 	// Ignored: an empty directory left behind costs a stray folder, never a verdict, and os.Exit runs no deferral.
 	_ = os.Remove(noSwift)
+
 	os.Exit(code)
 }
 

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
 // gitIn runs git in a test repository and returns its trimmed output.
@@ -63,13 +65,20 @@ var compilerTemplate struct {
 	buildError error
 }
 
-// TestMain removes the compiler template once every test is done with it.
+// TestMain keeps the machine's Go configuration from every go command the tests start, the builds the packaging runs
+// among them: a Go cache of the process's own with no cache program, no `GOFLAGS` and no go env file (own_go_cache).
+// It removes the compiler template once every test is done with it.
 func TestMain(suite *testing.M) {
+	goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		panic(goCacheError)
+	}
 	code := suite.Run()
 	if compilerTemplate.root != "" {
 		// Ignored: the template is under the system's temporary directory, and one left there decides no test.
 		os.RemoveAll(compilerTemplate.root)
 	}
+
 	os.Exit(code)
 }
 

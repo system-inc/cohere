@@ -141,14 +141,15 @@ func TestTheFixturesJudgmentReportsABuildTheFixtureIsBrokenUnder(test *testing.T
 
 	var report recordedReport
 	judged := judgeFixture(test, &report, filepath.Join("testdata", "broken_build"))
+	builds := objectFixtureBuilds()
 	var wantJudged []string
-	for _, build := range objectFixtureBuilds {
+	for _, build := range builds {
 		wantJudged = append(wantJudged, build.name)
 	}
 	if !slices.Equal(judged, wantJudged) {
 		test.Errorf("want every build judged, %q, got %q", wantJudged, judged)
 	}
-	if len(report.logged) != len(objectFixtureBuilds) {
+	if len(report.logged) != len(builds) {
 		test.Errorf("want each build's counts logged, got %q", report.logged)
 	}
 	if len(report.failed) != 1 || !strings.HasPrefix(report.failed[0], "linux: 3 packages loaded with errors") {

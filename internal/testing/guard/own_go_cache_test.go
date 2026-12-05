@@ -21,7 +21,7 @@ const ownGoCachePackage = "own_go_cache"
 // Loom's runner names one for every integrate job, which each test it runs inherits: the first integration under it
 // went red on two go_cache tests that trimmed an empty directory, and on a verify test that read the runner's
 // pair as its own. The seal is own_go_cache.Environment or own_go_cache.Set, or in a module that can't import cohere,
-// a function of its own that names both. own_go_cache.Isolate seals a whole process, its TestMain's (#kapk3mn).
+// a function of its own that names both. own_go_cache.Seal seals a whole process, its TestMain's (#kapk3mn).
 //
 // Read from the syntax alone: an environment entry is a string literal starting `GOCACHE=` (or that literal plus
 // something) that is an element of a composite literal or an argument of append, and a `Setenv` call whose first
@@ -87,7 +87,7 @@ func TestAGoCacheOfItsOwnEmptiesTheCacheProgram(test *testing.T) {
 		test.Errorf(
 			"%s hands a go command a GOCACHE of its own without emptying GOCACHEPROG: under a cache program, "+
 				"as Loom's runner names one, go writes through the program and the directory stays empty; use "+
-				"own_go_cache.Environment, own_go_cache.Set or own_go_cache.Isolate",
+				"own_go_cache.Environment, own_go_cache.Set or own_go_cache.Seal",
 			hand,
 		)
 	}
@@ -95,7 +95,7 @@ func TestAGoCacheOfItsOwnEmptiesTheCacheProgram(test *testing.T) {
 
 // cacheHandsAndSeals reads one declaration: where it hands a go command a `GOCACHE`, and whether it seals it, an entry
 // that is exactly `GOCACHEPROG=`, a `Setenv` of `GOCACHEPROG` to the empty literal, or a call of own_go_cache's
-// Environment, Set or Isolate, named bare inside that package (inOwnGoCache). A `GOCACHEPROG` naming a program seals
+// Environment, Set or Seal, named bare inside that package (inOwnGoCache). A `GOCACHEPROG` naming a program seals
 // nothing.
 func cacheHandsAndSeals(declaration ast.Decl, inOwnGoCache bool) ([]token.Pos, bool) {
 	hands := []token.Pos{}
@@ -109,7 +109,7 @@ func cacheHandsAndSeals(declaration ast.Decl, inOwnGoCache bool) ([]token.Pos, b
 			hands = append(hands, expression.Pos())
 		}
 	}
-	sealing := map[string]bool{"Environment": true, "Set": true, "Isolate": true}
+	sealing := map[string]bool{"Environment": true, "Set": true, "Seal": true}
 	ast.Inspect(declaration, func(node ast.Node) bool {
 		switch typed := node.(type) {
 		case *ast.CompositeLit:

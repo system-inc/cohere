@@ -18,6 +18,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/system-inc/cohere/internal/go_language/load"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
 // The chain fixture's packages: top imports middle, which imports bottom, and top has in-package and external
@@ -54,7 +55,10 @@ var fixture struct {
 	failure error
 }
 
-// TestMain prints the chain's keys instead of running the tests when printKeysVariable is set.
+// TestMain prints the chain's keys instead of running the tests when printKeysVariable is set. Otherwise it seals
+// the machine's Go configuration (own_go_cache.Seal) before the tests run: every load of the chain starts go, which
+// would read a runner's cache program, its flags and its go env file (#v0ncj77). The child that prints the keys is
+// started by a sealed test and inherits its seal.
 func TestMain(tests *testing.M) {
 	if os.Getenv(printKeysVariable) != "" {
 		if printError := printKeys(); printError != nil {
@@ -65,7 +69,16 @@ func TestMain(tests *testing.M) {
 		}
 		os.Exit(0)
 	}
-	os.Exit(tests.Run())
+	goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has
+		// nowhere else to go.
+		_, _ = fmt.Fprintln(os.Stderr, goCacheError)
+		os.Exit(2)
+	}
+	code := tests.Run()
+
+	os.Exit(code)
 }
 
 // printKeys loads the chain and prints each package's ID and key, a line each.

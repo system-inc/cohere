@@ -1,5 +1,7 @@
 package main
 
+import "github.com/system-inc/cohere/internal/testing/own_go_cache"
+
 // A shared box is one where every job runs as one account and writes one Go cache: the house Macs, every org there
 // running as loom, Shackler among them, where the integrate job runs. There a candidate's tests could leave a test
 // result, a module or a toolchain file that a later landing's gate trusts, and Go's test cache would answer "ok" for a
@@ -56,6 +58,11 @@ const (
 // cache is that folder, read and written in place, and kept as well. Otherwise the cache is made empty for this job
 // and removed after it, and countFlag is -count=1, which every go test the gate runs carries: the cold, correct run of
 // a shared box.
+//
+// The tests share it, named in own_go_cache.TestsGoCacheVariable, wherever it is a plain directory, and build with the
+// flags go test does (own_go_cache.TestsGoFlags), so a package go test compiled is found there: a second copy of the
+// tests' own filled an F16's 31.4 GiB disk (#m47c5vb). Where a program serves it, which no test may inherit, the tests
+// keep the folder macBoxTemporaryBlock names beside it.
 const sharedBoxCacheBlock = `# The Go cache: the integrate job's kept one, the runner's declared one, or this job's own.
 countFlag=-count=1
 keepCache=""
@@ -74,6 +81,9 @@ elif [ -n "$runnerSharedCache" ]; then
 else
   gocache=$(mktemp -d "${TMPDIR:-/tmp}/cohere-gate-gocache.XXXXXX")
 fi
+# The tests' Go cache (own_go_cache.Seal): this one wherever no program serves it, so what go test compiled the tests'
+# builds find, and else the folder the temporary block kept beside it, or none.
+[ -n "${GOCACHEPROG:-}" ] || export ` + own_go_cache.TestsGoCacheVariable + `="$gocache"
 `
 
 // sharedBoxRefusedMarker opens the line a shared box's gate prints when it refuses to run the tests at all, for a
@@ -322,8 +332,9 @@ const boxWholeTreeBinaryMarker = "steward-gate: whole tree binary "
 const boxWholeTreeRaceBinaryMarker = "steward-gate: whole tree race binary "
 
 // boxEnvironmentPaths are the variables boxEnvironmentMarker's lines say the value of: paths, which hold no secret
-// and are what moves when a job is laid somewhere else.
-const boxEnvironmentPaths = "PATH|HOME|TMPDIR|PWD|GOROOT|GOFLAGS|GOCACHE|GOMODCACHE"
+// and are what moves when a job is laid somewhere else, the tests' kept Go cache among them (macBoxTemporaryBlock).
+const boxEnvironmentPaths = "PATH|HOME|TMPDIR|PWD|GOROOT|GOFLAGS|GOCACHE|GOMODCACHE|" +
+	own_go_cache.TestsGoCacheVariable
 
 // sharedBoxGate is the gate's run inside a tree checked out at the commit being landed, on a shared box. It takes
 // goroot, digest, node, nodeDigest, races (racePatterns' tokens, comma-separated), integrateCache
@@ -369,7 +380,7 @@ elif [ -n "${integrateJob:-}" ] && [ -z "${GOCACHEPROG:-}" ] && [ -n "${GOCACHE:
 fi
 unset GOFLAGS GOCACHEPROG GOCACHE GOMODCACHE GOPATH GOWORK GOPROXY GONOSUMDB GONOSUMCHECK GOPRIVATE GOINSECURE GOSUMDB
 ` + sharedBoxPathLine + `
-export GOROOT="$goroot" GOTOOLCHAIN=local GOENV=off GOFLAGS="-buildvcs=false -trimpath"
+export GOROOT="$goroot" GOTOOLCHAIN=local GOENV=off GOFLAGS="` + own_go_cache.TestsGoFlags + `"
 # An integrate job has no network, so the set the box laid is read with the proxy and the checksum database off, go.sum
 # holding what it names and go mod verify below what the box laid. With none laid, the modules come from the proxy
 # into Go's default cache.

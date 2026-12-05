@@ -1,5 +1,7 @@
 package main
 
+import "github.com/system-inc/cohere/internal/testing/own_go_cache"
+
 // macBoxScript is what the integrate job runs on Shackler to test a merge (integrate_job_run.go). It was the script a
 // gate box ran when a landing's tests went to a house Mac through Loom's gap (#rr818c8): the commit went into Loom's
 // feed, Operations' bridge carried it to each house Mac's root-owned /opt/loom-mirrors/cohere.git, and the box fetched
@@ -73,6 +75,10 @@ const (
 const macBoxWholeTreeLine = `wholeTreeDue=""; wholeTreeExec=""; wholeTreeRaceDue=""; wholeTreeRaceExec=""; ` +
 	`wholeTreeBuild=""; wholeTreeRaceBuild=""`
 
+// macBoxTestsGoCache is the tests' Go cache an integrate job keeps across jobs, in the kept cache beside its own Go
+// cache, or in the script's base on the runner's cache, as macBoxTemporaryBlock names it.
+const macBoxTestsGoCache = "tests-go-cache"
+
 // macBoxTemporaryBlock makes gatetemp, the tests' temporary directory: a new one each run on a gate box, under the
 // account's `TMPDIR`, and in an integrate job one path every job, made empty first: inside the kept cache when one is
 // kept, else under the script's base, which the integrate kind's fixed home holds at one path (#e94a6r4). go test's
@@ -80,13 +86,20 @@ const macBoxWholeTreeLine = `wholeTreeDue=""; wholeTreeExec=""; wholeTreeRaceDue
 // package that makes one: J-5j0jbp5, on the runner's cache with no kept one, replayed 73 of 438. Never a fixed /tmp:
 // an integrate job in Shackler's sandbox may write its own tmp and its kept cache, and /tmp refused it (J-7dhfcty). The
 // integrate job is serial (integrate_job_run.go), so no two runs share the path.
+//
+// The tests share one Go cache (own_go_cache.Seal). An integrate job names macBoxTestsGoCache beside the temporary
+// directory, never in it, so what one job's tests compiled the next job's read, and sharedBoxCacheBlock then names the
+// gate's own cache in its place wherever no program serves that. Anywhere else the variable is unset, so a box's own
+// environment never names the tests' cache.
 const macBoxTemporaryBlock = `if [ -n "$integrateCache" ] || [ -n "$integrateJob" ]; then
   gatehome="${integrateCache:-$base}"
   gatetemp="$gatehome/temporary"
   { chmod -R u+w "$gatetemp" 2>/dev/null || true; rm -rf "$gatetemp"; } || refuse "$gatetemp couldn't be emptied"
   mkdir -p "$gatehome" && mkdir -m 700 "$gatetemp" || refuse "$gatetemp couldn't be made"
+  export ` + own_go_cache.TestsGoCacheVariable + `="$gatehome/` + macBoxTestsGoCache + `"
 else
   gatetemp=$(mktemp -d "${TMPDIR:-/tmp}/cohere-gate.XXXXXX") || refuse "no temporary directory could be made"
+  unset ` + own_go_cache.TestsGoCacheVariable + `
 fi
 `
 

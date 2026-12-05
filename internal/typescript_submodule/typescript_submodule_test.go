@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
 // formerPath is where commits before the move under libraries/typescript_go hold the compiler, the layout a tree read
@@ -14,14 +16,22 @@ import (
 const formerPath = "TypeScript"
 
 // TestMain gives every git this package's tests start, PathAt's among them, a configuration of its own: none of the
-// machine's, so the tests read only the repositories they make.
+// machine's, so the tests read only the repositories they make. Nor does any go child read the machine's Go
+// configuration: it builds into a cache of the process's own with no cache program, no `GOFLAGS` and no go env file
+// (own_go_cache).
 func TestMain(suite *testing.M) {
 	for _, setting := range [][2]string{{"GIT_CONFIG_GLOBAL", os.DevNull}, {"GIT_CONFIG_NOSYSTEM", "1"}} {
 		if setError := os.Setenv(setting[0], setting[1]); setError != nil {
 			panic(setError)
 		}
 	}
-	os.Exit(suite.Run())
+	goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		panic(goCacheError)
+	}
+	code := suite.Run()
+
+	os.Exit(code)
 }
 
 // gitmodules is a `.gitmodules` naming the compiler at path, cloned from url.

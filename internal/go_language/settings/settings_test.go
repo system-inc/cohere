@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
 const (
@@ -111,7 +112,16 @@ var fileFixtures = map[string]string{
 		"departures": {"cohere-go/performance-require-paralel-test": "x"}}}`,
 }
 
+// TestMain seals the machine's Go configuration (own_go_cache.Seal) before the fixtures are written and the tests run,
+// as every test package's does, so a go any test here starts reads no runner's cache program, flags or go env file
+// (#v0ncj77). It writes the fixtures once, and removes them once every test is done with them.
 func TestMain(suite *testing.M) {
+	goCacheError := own_go_cache.Seal()
+	if goCacheError != nil {
+		// Ignored: standard error is the only place left to say it, and the test binary exits next.
+		fmt.Fprintf(os.Stderr, "sealing the Go configuration: %v\n", goCacheError)
+		os.Exit(1)
+	}
 	root, createError := os.MkdirTemp("", "go-language-settings-")
 	if createError != nil {
 		// Ignored: standard error is the only place left to say it, and the test binary exits next.
@@ -127,6 +137,7 @@ func TestMain(suite *testing.M) {
 	} else {
 		code = suite.Run()
 	}
+
 	if removeError := os.RemoveAll(root); removeError != nil {
 		// Ignored: standard error is the only place left to say it, and the test binary exits next.
 		fmt.Fprintf(os.Stderr, "removing the fixture directory %s: %v\n", root, removeError)
