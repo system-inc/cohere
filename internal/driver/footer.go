@@ -345,6 +345,9 @@ func uncheckedMarkers(summary runSummary) []string {
 		if gaps.EngineUnavailable.UnderTestdata > 0 {
 			marker += " (" + strconv.Itoa(gaps.EngineUnavailable.UnderTestdata) + " more under testdata, not counted)"
 		}
+		if gaps.EngineUnavailable.CountError != "" {
+			marker += " (not every file was counted: " + gaps.EngineUnavailable.CountError + ")"
+		}
 		markers = append(markers, marker)
 	}
 	if gaps.Unread != "" {

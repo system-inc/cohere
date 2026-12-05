@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/settings"
 )
@@ -60,11 +61,6 @@ func countSwiftIn(
 	}
 	total := 0
 	for _, entry := range entries {
-		if entry.Name() == ".git" && directory != "." {
-			return 0, nil
-		}
-	}
-	for _, entry := range entries {
 		childInRepository := path.Join(inRepository, entry.Name())
 		if inRepository == "." {
 			childInRepository = entry.Name()
@@ -77,8 +73,11 @@ func countSwiftIn(
 			}
 			continue
 		}
+		// A directory holding its own `.git` is a repository of its own, a submodule as often as not, whose ignore
+		// rules the scope cannot enter: it is stepped past before entering, as discovery's walk steps past it.
 		if entry.Name() == ".git" || (neverDescended[entry.Name()] && entry.Name() != "testdata") ||
-			scope.Ignored(childInRepository, true) {
+			scope.Ignored(childInRepository, true) ||
+			format_files.HasOwnRepository(filepath.Join(root, directory, entry.Name())) {
 			continue
 		}
 		entered, enterError := scope.Enter(childInRepository)
