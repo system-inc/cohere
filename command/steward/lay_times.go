@@ -14,8 +14,14 @@ type layTimes struct {
 func (times *layTimes) timed(name string, part func() error) error {
 	started := time.Now()
 	partError := part()
-	times.parts = append(times.parts, name+" "+integrateJobSeconds(time.Since(started)))
+	times.took(name, time.Since(started))
 	return partError
+}
+
+// took keeps spent as the seconds of the part named name, measured by its caller: a part run beside another on
+// another goroutine, which can't keep its seconds in times while the other keeps its own.
+func (times *layTimes) took(name string, spent time.Duration) {
+	times.parts = append(times.parts, name+" "+integrateJobSeconds(spent))
 }
 
 // String is the parts as the account line says them.

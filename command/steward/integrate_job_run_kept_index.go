@@ -75,13 +75,34 @@ type keptIndexEntry struct {
 	proven bool
 }
 
-// writeCheckoutIndex writes checkout's index for its commit, every file proven or not (proveKeptEntries), each run of
-// git through git: the commit's entries listed, and the index's path read, both in its place. Its objects must be named
-// by sha1, the only format the index is written in here, which cohere's and TypeScript's repositories are. now is the
-// clock the proof and the write read, time.Now in a run. It returns what the stamp after every checkout reads
-// (keptSettled): the entries as the proof left them, and the listing, its directories among it, which the stamp draws
-// their times from, so the commit is listed once.
+// writeCheckoutIndex writes checkout's index for its commit, its two halves in turn: every file proven or not
+// (proveCheckoutIndex), through an os.Root of its place opened before any file is read, then the index written
+// (writeProvenIndex). It returns what the stamp after every checkout reads (keptSettled). TypeScript's halves run
+// apart, its proof beside cohere's settle (settleCheckouts).
 func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Time) (keptSettled, error) {
+	root, openError := os.OpenRoot(checkout.place)
+	if openError != nil {
+		return keptSettled{}, openError
+	}
+	proven, proofError := proveCheckoutIndex(git, checkout, root, now)
+	if proofError = errors.Join(proofError, root.Close()); proofError != nil {
+		return keptSettled{}, proofError
+	}
+	return writeProvenIndex(git, proven, now)
+}
+
+// proveCheckoutIndex proves every file of checkout against its commit (proveKeptEntries), each read and stamped through
+// root, an os.Root of its place, and the commit's entries listed in its place through git. Its objects must be named by
+// sha1, the only format the index is written in here, which cohere's and TypeScript's repositories are. now is the
+// clock the proof reads, time.Now in a run. It writes no index, and returns the checkout with the entries as the proof
+// left them and the listing, its directories among it, which the stamp after every checkout draws their times from, so
+// the commit is listed once; its written time is unset.
+func proveCheckoutIndex(
+	git gitReader,
+	checkout keptCheckout,
+	root *os.Root,
+	now func() time.Time,
+) (keptSettled, error) {
 	format, formatError := git(checkout.place, "rev-parse", "--show-object-format")
 	if formatError != nil {
 		return keptSettled{}, fmt.Errorf("%w: %s", formatError, format)
@@ -98,19 +119,27 @@ func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Ti
 	if entriesError != nil {
 		return keptSettled{}, entriesError
 	}
-	proveKeptEntries(checkout.place, entries, nil, now)
-	index, pathError := git(checkout.place, "rev-parse", "--git-path", "index")
+	proveKeptEntries(root, entries, nil, now)
+	return keptSettled{checkout: checkout, entries: entries, listing: listing}, nil
+}
+
+// writeProvenIndex writes the index of proven's checkout from the entries its proof left (proveCheckoutIndex), the
+// index's path read in its place through git. now is the clock the write reads, time.Now in a run. It returns proven
+// with the time the index was written at, which says the entries it holds no stat of (keptIndexHoldsStat).
+func writeProvenIndex(git gitReader, proven keptSettled, now func() time.Time) (keptSettled, error) {
+	index, pathError := git(proven.checkout.place, "rev-parse", "--git-path", "index")
 	if pathError != nil {
 		return keptSettled{}, fmt.Errorf("%w: %s", pathError, index)
 	}
 	if !filepath.IsAbs(index) {
-		index = filepath.Join(checkout.place, index)
+		index = filepath.Join(proven.checkout.place, index)
 	}
-	written, writeError := writeKeptIndex(index, entries, now)
+	written, writeError := writeKeptIndex(index, proven.entries, now)
 	if writeError != nil {
 		return keptSettled{}, writeError
 	}
-	return keptSettled{checkout: checkout, entries: entries, listing: listing, written: written}, nil
+	proven.written = written
+	return proven, nil
 }
 
 // keptIndexEntries is the entries of listing, `git ls-tree -r -t -z --full-tree` output: a blob, a link or a gitlink
@@ -167,20 +196,22 @@ func keptIndexEntries(listing string) ([]keptIndexEntry, error) {
 	return entries, nil
 }
 
-// proveKeptEntries proves each of entries, a file or a link at its path beneath place, across every core
-// (acrossCores, verifyKeptFile, verifyKeptLink), and marks proven each one whose bytes are its blob's, with the stat to
-// record. A gitlink is never proven: its entry holds no stat, as `read-tree` writes one. between is verifyKeptFile's,
-// nil in a run, and now its clock.
-func proveKeptEntries(place string, entries []keptIndexEntry, between func(path string), now func() time.Time) {
+// proveKeptEntries proves each of entries, a file or a link at its path beneath root, the checkout's place, across
+// every core (acrossCores, verifyKeptFile, verifyKeptLink), and marks proven each one whose bytes are its blob's, with
+// the stat to record. A file is read and stamped through root, so nothing swapped above the place once root is open
+// can take the proof outside it. A link is only read, never stamped, by its path from root's name. A gitlink is never
+// proven: its entry holds no stat, as `read-tree` writes one. between is verifyKeptFile's, nil in a run, and now its
+// clock.
+func proveKeptEntries(root *os.Root, entries []keptIndexEntry, between func(path string), now func() time.Time) {
 	acrossCores(len(entries), func(index int, buffer []byte) {
 		entry := &entries[index]
-		path := filepath.Join(place, filepath.FromSlash(entry.blob.path))
+		name := filepath.FromSlash(entry.blob.path)
 		switch entry.blob.mode {
 		case 0o160000:
 		case 0o120000:
-			entry.stat, entry.proven = verifyKeptLink(path, entry.blob)
+			entry.stat, entry.proven = verifyKeptLink(filepath.Join(root.Name(), name), entry.blob)
 		default:
-			entry.stat, entry.proven = verifyKeptFile(path, entry.blob, buffer, between, now)
+			entry.stat, entry.proven = verifyKeptFile(root, name, entry.blob, buffer, between, now)
 		}
 	})
 }
