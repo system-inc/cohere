@@ -72,6 +72,13 @@ func findAbbreviation(name string, binds bool) (abbreviationFinding, bool) {
 	}, true
 }
 
+// isCapitalizedPrefix reports whether a finding is the prefix of a name that opens with a capital,
+// `CharCodeAt`, which the vocabulary reports only where no other form does, so a rule that leaves it
+// out reads exactly what it read before the vocabulary judged those names.
+func isCapitalizedPrefix(finding abbreviationFinding, name string) bool {
+	return finding.form == string(abbreviation.FormPrefix) && name != "" && isUppercaseAsciiLetter(name[0])
+}
+
 // isUnbindableInStrictCode reports whether strict code refuses a name as a binding: a reserved word, a
 // word strict mode reserves for the future (`package`, `interface`, `static`), or `arguments` and
 // `eval`, which the binder refuses by their text. Modules and classes are always strict.

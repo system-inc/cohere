@@ -21,10 +21,10 @@ import (
 //
 // The names are every word of cohere-go rule's fixtures, the names find_equivalence_test.go reads for the
 // vocabulary (this repository's words, the ahra tree's identifiers, and every abbreviation in every form), and each
-// prefix entry's abbreviation followed by each allowed segment, as in `dbInnoDbRows`, the one shape that reaches an
-// early prefix's allowed-segment exemption, which no code in this repository holds. A word is a run of letters,
-// digits, underscores and dollar signs, so every identifier is one, and a word in a comment or a string is a name
-// someone could write.
+// prefix entry's abbreviation, in either case, followed by each allowed segment, as in `dbInnoDbRows` and
+// `DbInnoDbRows`, the one shape that reaches an early prefix's allowed-segment exemption, which no code in this
+// repository holds. A word is a run of letters, digits, underscores and dollar signs, so every identifier is one, and
+// a word in a comment or a string is a name someone could write.
 func TestFindAgreesWithThePrefixWalk(test *testing.T) {
 	test.Parallel()
 	root, rootError := repository.Root()
@@ -48,6 +48,7 @@ func TestFindAgreesWithThePrefixWalk(test *testing.T) {
 			for _, entry := range slices.Concat(vocabulary.EarlyPrefixes, vocabulary.LatePrefixes) {
 				for _, segment := range vocabulary.AllowedSegments {
 					names[entry.Abbreviation+segment+"Rows"] = true
+					names[Capitalize(entry.Abbreviation)+segment+"Rows"] = true
 				}
 			}
 			requireAgreement(test, vocabulary, names)
@@ -194,7 +195,7 @@ func walkingFind(vocabulary *Vocabulary, name string) (Finding, bool) {
 	}
 
 	if vocabulary.ContainsAllowedSegment(name) {
-		return Finding{}, false
+		return walkingCapitalizedPrefix(vocabulary, name)
 	}
 
 	for index, entry := range vocabulary.Segments {
@@ -234,5 +235,26 @@ func walkingFind(vocabulary *Vocabulary, name string) (Finding, bool) {
 		}, true
 	}
 
+	return walkingCapitalizedPrefix(vocabulary, name)
+}
+
+// walkingCapitalizedPrefix is the prefix finding of a name that opens with a capital, asked last, walked over both
+// phases as its lowercase spelling's prefix is walked above, with the early phase's allowed-segment guard.
+func walkingCapitalizedPrefix(vocabulary *Vocabulary, name string) (Finding, bool) {
+	if name == "" || !isAsciiUppercase(name[0]) {
+		return Finding{}, false
+	}
+	lowercaseSpelling := strings.ToLower(name[:1]) + name[1:]
+	for _, entry := range vocabulary.EarlyPrefixes {
+		if beginsWithPrefix(lowercaseSpelling, entry.Abbreviation) &&
+			!vocabulary.allowedSegmentHolds(name, entry.Abbreviation) {
+			return prefixFinding(entry, name), true
+		}
+	}
+	for _, entry := range vocabulary.LatePrefixes {
+		if beginsWithPrefix(lowercaseSpelling, entry.Abbreviation) {
+			return prefixFinding(entry, name), true
+		}
+	}
 	return Finding{}, false
 }

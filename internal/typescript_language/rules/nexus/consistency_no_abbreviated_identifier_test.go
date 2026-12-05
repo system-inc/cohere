@@ -319,6 +319,23 @@ func TestConsistencyNoAbbreviatedIdentifierRunsWithoutOptions(test *testing.T) {
 	rule_testing.ExpectFindings(test, result, "abbreviatedIdentifier")
 }
 
+// A name that opens with a capital meets its prefix only with capitalizedPrefixes on (#1t86wcj): off by
+// default, it reads exactly what it read before, and on, `class CharCodeAt` is judged as `charCodeAt` is,
+// with the replacement in its case. A capitalized name another form already reports keeps that finding
+// either way, since the vocabulary asks the prefix last.
+func TestConsistencyNoAbbreviatedIdentifierJudgesCapitalizedPrefixesWhenAsked(test *testing.T) {
+	test.Parallel()
+	source := "class CharCodeAt {}\nclass ParseCfg {}\n"
+	off := rule_testing.Run(test, ConsistencyNoAbbreviatedIdentifier, abbreviatedFile, source)
+	rule_testing.ExpectFindings(test, off, "abbreviatedWordSegment")
+	on := rule_testing.RunWithOptions(test, ConsistencyNoAbbreviatedIdentifier, abbreviatedFile, source,
+		ConsistencyNoAbbreviatedIdentifierOptions{CapitalizedPrefixes: true})
+	rule_testing.ExpectFindings(test, on, "abbreviatedIdentifier", "abbreviatedWordSegment")
+	if !strings.Contains(on.Diagnostics[0].Message.Description, `Use "CharacterCodeAt"`) {
+		test.Errorf("got %q, want it to name CharacterCodeAt", on.Diagnostics[0].Message.Description)
+	}
+}
+
 // The suggested name travels in the message, since there is no fix to carry it. A message naming
 // the wrong replacement is worse than no message, so the text is asserted rather than just the id.
 func TestConsistencyNoAbbreviatedIdentifierNamesTheReplacement(test *testing.T) {
