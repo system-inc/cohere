@@ -178,12 +178,20 @@ func Build(options Options) (*Graph, error) {
 	// panicked and blamed path casing.
 	verdict, missing := graph.timedVerify(options)
 	if verdict == rootsMoved {
+		firstMissing := missing
 		graph, buildOnceError = buildOnce(options)
 		if buildOnceError != nil {
 			return nil, buildOnceError
 		}
 		verdict, missing = graph.timedVerify(options)
 		if verdict == rootsMoved {
+			// A file absent at the first read as well was never there for the build to lose: the config
+			// names a file that does not exist, which tsc reports as TS6053, and no rerun will change it.
+			neverThere := filesIn(missing, firstMissing)
+			if len(neverThere) > 0 {
+				return nil, fmt.Errorf("program: the config %s names %s, which is not there (TS6053): File "+
+					"not found", graph.ConfigurationFileName, describeRoots(neverThere))
+			}
 			return nil, fmt.Errorf("program: files %s named disappeared before they could be read, in two "+
 				"builds in a row: %s. Something is rewriting the tree faster than a build; run again once "+
 				"it settles", graph.ConfigurationFileName, describeRoots(missing))
@@ -263,6 +271,13 @@ func checkExtraRoots(roots []RootDeclaration) ([]tspath.RootedFilePath, error) {
 		names = append(names, tspath.RootedFilePath(normalized))
 	}
 	return names, nil
+}
+
+// filesIn is the names in candidates that are also in present, in candidates' order.
+func filesIn(candidates []string, present []string) []string {
+	return slices.DeleteFunc(slices.Clone(candidates), func(fileName string) bool {
+		return !slices.Contains(present, fileName)
+	})
 }
 
 // describeRoots names the first few missing roots, so an error points at files rather than a count.

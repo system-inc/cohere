@@ -109,6 +109,65 @@ func TestASwiftRootWhereCohereSwiftDoesNotShipNamesItsUncheckedFiles(test *testi
 	}
 }
 
+// Not parallel: it sets the package-level swiftBinaryPlatform, as the test above does.
+func TestABlindSwiftRootSaysHowManyFilesUnderTestdataItDidNotCount(test *testing.T) {
+	original := swiftBinaryPlatform
+	test.Cleanup(func() { swiftBinaryPlatform = original })
+	swiftBinaryPlatform = release.Target{GoOperatingSystem: "linux", GoArchitecture: "amd64"}
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{
+		"Package.swift":                  swiftToyManifest,
+		"Sources/Toy/Toy.swift":          "let toy = 1\n",
+		"testdata/One.swift":             "let one = 1\n",
+		"Sources/Toy/testdata/Two.swift": "let two = 2\n",
+		"Sources/Toy/testdata/notes.txt": "not swift\n",
+	})
+
+	output, exitCode := runInProcess(test, root, []string{"COHERE_SWIFT_BINARY="},
+		"--no-fix", "--no-cache", "--json")
+	summary := summaryOfRun(test, output)
+	// The census counts the manifest and the one source, and never enters testdata, which the walk counts apart.
+	want := &engineUnavailableGap{
+		Reason:        "Swift is not available on this platform (linux/amd64): cohere-swift ships only for macOS",
+		Files:         2,
+		UnderTestdata: 2,
+	}
+	if summary.Gaps.EngineUnavailable == nil || *summary.Gaps.EngineUnavailable != *want {
+		test.Errorf("the gap is %+v, want %+v (exit %d):\n%s", summary.Gaps.EngineUnavailable, want, exitCode, output)
+	}
+
+	marker := uncheckedMarkers(runSummary{Gaps: runGaps{EngineUnavailable: want}})
+	wantMarker := "⚠ 2 Swift files not checked: " + want.Reason + " (2 more under testdata, not counted)"
+	if len(marker) != 1 || marker[0] != wantMarker {
+		test.Errorf("the footer's markers are %q, want %q", marker, wantMarker)
+	}
+}
+
+// A tsconfig naming a file that is not there fails in tsc's words, TS6053, and is a failed run rather than an
+// empty one: the file was never there to disappear.
+func TestATsconfigNamingAMissingFileFailsAsAConfigError(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{
+		"tsconfig.json": `{"compilerOptions": {"strict": true}, "files": ["main.ts"]}`,
+		"main.a":        "x\n",
+	})
+
+	output, exitCode := runInProcess(test, root, nil, "--no-fix", "--no-format", "--no-cache", "--json")
+	summary := summaryOfRun(test, output)
+	if summary.Verdict != "fail" || exitCode == 0 || summary.Gaps.NothingToCheck {
+		test.Errorf("verdict %q, exit %d, nothingToCheck %v", summary.Verdict, exitCode, summary.Gaps.NothingToCheck)
+	}
+	for _, want := range []string{"main.ts", "which is not there", "TS6053"} {
+		if !strings.Contains(summary.Error, want) {
+			test.Errorf("the error lacks %q: %q", want, summary.Error)
+		}
+	}
+	if strings.Contains(summary.Error, "disappeared") {
+		test.Errorf("the error reads as a race: %q", summary.Error)
+	}
+}
+
 // An empty project passes only when the census finds no TypeScript or JavaScript file the config could have meant:
 // TS18003 says the config's include, files and exclude matched nothing, never that nothing is there.
 func TestAnEmptyProjectPassesOnlyWhereNoFileOfItsLanguageIsLeftOut(test *testing.T) {

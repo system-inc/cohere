@@ -20,7 +20,8 @@ func (refusal *swiftUnavailableError) Error() string {
 
 // noteSwiftUnavailable records, when resolveError is the platform refusal, the gap the failed run's summary carries:
 // the reason and how many Swift files the root holds that nothing read, counted by discovery's census of the root,
-// so a root with Swift reads as blind and never as empty. The error comes back as it was, the run fails. A census
+// so a root with Swift reads as blind and never as empty, and how many more sit under testdata directories, which
+// the census never enters and no engine checks. The error comes back as it was, the run fails. A census
 // that cannot be taken is joined to it, since a gap with no count would read as none.
 //
 // Mutates: invocation the summary's EngineUnavailable gap
@@ -37,9 +38,14 @@ func noteSwiftUnavailable(invocation *cohereInvocation, location projectLocation
 	if discoverProjectsError != nil {
 		return errors.Join(resolveError, discoverProjectsError)
 	}
+	underTestdata, countUnderTestdataError := countSwiftUnderTestdata(location.Root)
+	if countUnderTestdataError != nil {
+		return errors.Join(resolveError, countUnderTestdataError)
+	}
 	invocation.summary.Gaps.EngineUnavailable = &engineUnavailableGap{
-		Reason: refusal.reason,
-		Files:  census.swiftFileTotal(),
+		Reason:        refusal.reason,
+		Files:         census.swiftFileTotal(),
+		UnderTestdata: underTestdata,
 	}
 	return resolveError
 }

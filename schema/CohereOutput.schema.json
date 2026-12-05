@@ -1157,6 +1157,11 @@
                                     "type": "integer",
                                     "minimum": 0,
                                     "description": "How many files of the engine's language the root holds that nothing read."
+                                },
+                                "underTestdata": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "description": "How many more files of the engine's language sit below directories named testdata, which discovery never enters, so files is not the root's whole count of them. Absent when there are none."
                                 }
                             }
                         },
