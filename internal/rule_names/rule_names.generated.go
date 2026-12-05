@@ -523,6 +523,7 @@ var names = []string{
 	"nexus/consistency-require-identifier-casing",
 	"nexus/consistency-require-matching-return-type",
 	"nexus/consistency-require-separated-folder-words",
+	"nexus/consistency-require-sorted-named-imports",
 	"nexus/consistency-require-test-beside-subject",
 	"nexus/consistency-require-test-material-in-tests-folder",
 	"nexus/consistency-require-type-suffix",

@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-require-sorted-named-imports"
+    },
+    "messages": {
+        "namesNotSorted": {
+            "text": "`{{name}}` sorts before `{{previous}}`. The names in an import or re-export list run in alphabetical order, ignoring case and `type`, and an alias sorts by the name the module exports, so a reader finds a name where they expect it and every file lists one module's names in the same order."
+        }
+    }
+}

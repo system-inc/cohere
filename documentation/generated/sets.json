@@ -972,6 +972,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-sorted-named-imports",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/consistency-require-test-beside-subject",
                 "severity": "off"
             },
@@ -2458,6 +2462,10 @@
             {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-sorted-named-imports",
+                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-test-beside-subject",
@@ -4003,6 +4011,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-sorted-named-imports",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/consistency-require-test-beside-subject",
                 "severity": "off"
             },
@@ -5316,6 +5328,10 @@
             {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-sorted-named-imports",
+                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-test-beside-subject",
@@ -7049,6 +7065,10 @@
             {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-sorted-named-imports",
+                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-test-beside-subject",
@@ -8823,6 +8843,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-sorted-named-imports",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/consistency-require-test-beside-subject",
                 "severity": "off"
             },
@@ -10293,6 +10317,10 @@
             {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-sorted-named-imports",
+                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-test-beside-subject",
