@@ -26,6 +26,12 @@ var vendoredListingFiles = map[string]string{
 		"func TestJoined(test *testing.T) {\n\tif Joined() != helper.Helper() {\n\t\ttest.Error(\"no\")\n\t}\n}\n",
 }
 
+// vendorMode is the environment every load of a vendored fixture runs under: `GOFLAGS` naming vendor mode, so a -mod
+// the runner's own `GOFLAGS` holds never reaches the fixture. The sealed boxes' environment exports -mod=readonly,
+// which turns vendor mode off, so go list reads no vendor directory, never refuses an inconsistent one, and lists the
+// vendored imports as missing modules.
+var vendorMode = []string{"GOFLAGS=-mod=vendor"}
+
 // vendoredWorkspace writes vendoredListingFiles into a directory of its own and returns it.
 func vendoredWorkspace(test *testing.T) string {
 	test.Helper()
@@ -37,7 +43,7 @@ func vendoredWorkspace(test *testing.T) string {
 // listedEarlyIn is the answer for root under children, its go list run early over patterns (ListEarly), with no store.
 func listedEarlyIn(test *testing.T, root string, children *Children, patterns []string) *GoEnvironment {
 	test.Helper()
-	goEnvironment, environmentError := ReadGoEnvironment(root, nil, nil, children)
+	goEnvironment, environmentError := ReadGoEnvironment(root, vendorMode, nil, children)
 	if environmentError != nil {
 		test.Fatal(environmentError)
 	}
@@ -62,7 +68,7 @@ func TestEveryLoadUnderTheAnswerTakesTheEarlyListing(test *testing.T) {
 	goEnvironment := listedEarlyIn(test, root, children, []string{"./..."})
 	children.LoadBegins()
 	for _, load := range []string{"the first load", "the reload"} {
-		loaded, loadError := PackagesCached(root, []string{"./..."}, nil, nil,
+		loaded, loadError := PackagesCached(root, []string{"./..."}, vendorMode, nil,
 			Caching{GoEnvironment: goEnvironment, Children: children})
 		if loadError != nil {
 			test.Fatalf("%s: %v", load, loadError)
@@ -129,7 +135,7 @@ func TestOnlyTheSameAnswerAndPatternsTakeTheEarlyListing(test *testing.T) {
 	listings, stop := WatchPackageListings(workspace)
 	defer stop()
 	goEnvironment := listedEarlyIn(test, root, nil, []string{"./..."})
-	other, otherError := ReadGoEnvironment(root, nil, nil, nil)
+	other, otherError := ReadGoEnvironment(root, vendorMode, nil, nil)
 	if otherError != nil {
 		test.Fatal(otherError)
 	}
@@ -227,7 +233,7 @@ func TestAFileAddedAfterTheEarlyListingIsListedByTheLoad(test *testing.T) {
 		"added.go": "package vendored\n\n// Added is one.\nconst Added = 1\n",
 	})
 	children.LoadBegins()
-	loaded, loadError := PackagesCached(root, []string{"./..."}, nil, nil,
+	loaded, loadError := PackagesCached(root, []string{"./..."}, vendorMode, nil,
 		Caching{GoEnvironment: goEnvironment, Children: children, Listings: store})
 	if loadError != nil {
 		test.Fatal(loadError)
@@ -238,7 +244,7 @@ func TestAFileAddedAfterTheEarlyListingIsListedByTheLoad(test *testing.T) {
 	if late := children.Late(); len(late) == 0 {
 		test.Error("the load started no go command after it began, so it took the batch's listing from before the add")
 	}
-	next, nextError := PackagesCached(root, []string{"./..."}, nil, nil, Caching{Listings: store})
+	next, nextError := PackagesCached(root, []string{"./..."}, vendorMode, nil, Caching{Listings: store})
 	if nextError != nil {
 		test.Fatal(nextError)
 	}

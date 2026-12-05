@@ -229,7 +229,7 @@ func TestAContradictedBuildContextRunsItsCommand(test *testing.T) {
 }
 
 // inconsistentVendorFiles are a module whose vendor directory does not hold what its go.mod requires: go env answers
-// there, and every go list fails.
+// there, and every go list under vendorMode fails.
 var inconsistentVendorFiles = map[string]string{
 	"go.mod":             "module example.com/vendored\n\ngo 1.24\n\nrequire example.com/nowhere v1.0.0\n",
 	"vendored.go":        "package vendored\n",
@@ -240,7 +240,7 @@ var inconsistentVendorFiles = map[string]string{
 func TestAFailedBuildContextIsNeverKept(test *testing.T) {
 	test.Parallel()
 	workspace, environment := writeSharedBuildList(test, inconsistentVendorFiles)
-	environment = append(environment, "GOWORK=off")
+	environment = slices.Concat(environment, []string{"GOWORK=off"}, vendorMode)
 	store := newMemoryStore()
 	contexts, stop := WatchBuildContexts(workspace)
 	defer stop()

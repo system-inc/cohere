@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/system-inc/cohere/internal/testing/needs"
 )
@@ -76,6 +77,10 @@ func TestAnIntegrateJobLaysTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	if removeError := os.RemoveAll(filepath.Join(fixture.home, "scratch")); removeError != nil {
 		test.Fatal(removeError)
 	}
+	// Waits as keptJob does, so the next job's lay can prove the files this one stamped: a file changed within
+	// keptRecentChange of the lay's read is unproven and written again, so a next job started inside that second, as a
+	// fast box starts it, would write index.ts again.
+	time.Sleep(time.Until(keptTreeSettled(test, fixture.keptTree())))
 
 	index := statusOf(test, filepath.Join(kept, "library", "index.ts"))
 	next := fixture.nextMerge()
