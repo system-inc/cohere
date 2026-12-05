@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
 // writeTree writes files under a new root. It is no git repository: the tests move with a recordingMover, never
@@ -752,15 +753,15 @@ func TestTheProofRefusesAWrongDeclarationOutsideTheWorkspace(test *testing.T) {
 // their place among the compiled files, so a load against a fingerprint taken in another cache has no mismatch. Red
 // when they are keyed by their cache path and the two caches name any of them differently.
 //
-// Not parallel: each load reads the process's `GOCACHE`, which test.Setenv sets.
+// Not parallel: each load reads the process's `GOCACHE`, which own_go_cache.Set sets for the test.
 func TestACgoPackagesCompiledFilesAreKeyedWhereverTheCacheNamesThem(test *testing.T) {
 	root := writeTree(test, cgoModule)
-	test.Setenv("GOCACHE", test.TempDir())
+	own_go_cache.Set(test, test.TempDir())
 	before, beforeError := workspace.Load(root, nil)
 	if beforeError != nil {
 		test.Fatal(beforeError)
 	}
-	test.Setenv("GOCACHE", test.TempDir())
+	own_go_cache.Set(test, test.TempDir())
 	after, afterError := workspace.Load(root, nil)
 	if afterError != nil {
 		test.Fatal(afterError)
