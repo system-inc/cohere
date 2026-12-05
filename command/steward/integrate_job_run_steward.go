@@ -5,15 +5,15 @@ import (
 	"fmt"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
-	"github.com/system-inc/steward-go/record"
+	"github.com/system-inc/steward-go/report"
 	"github.com/system-inc/steward-go/steward"
 )
 
 // cohere's steward as the house's steward contract declares it (#1tbvfes, #38xq1ba): every project's steward follows
-// one contract, its verbs, their steps, their record and their exit codes, on a library per language, and cohere's
+// one contract, its commands, their steps, their report and their exit codes, on a library per language, and cohere's
 // verify, the integrate job Loom's runner runs on every pull request, is the Go library's first user. Its steps are the
 // integrate job's own, each one job.step of today's name and work, so every line Loom reads of the job's log is the
-// job's as it was; the library orders them, writes their record and says what cohere checks to `steward explain`.
+// job's as it was; the library orders them, writes their report and says what cohere checks to `steward explain`.
 
 // goModVersion is the Go cohere's go.mod names, the toolchain its declaration says it needs.
 const goModVersion = "1.27"
@@ -58,20 +58,20 @@ var verifyInputs = []string{
 
 // verifyMetrics are what the measure step's record holds of each row (performanceChecks), each a median in
 // milliseconds, named by its place in the record.
-var verifyMetrics = []record.DeclaredMetric{
-	{Name: "cold.root.wall", Unit: "ms", Better: record.BetterLower},
-	{Name: "cold.root.user", Unit: "ms", Better: record.BetterLower},
-	{Name: "cold.root.system", Unit: "ms", Better: record.BetterLower},
-	{Name: "cold.reference.wall", Unit: "ms", Better: record.BetterLower},
-	{Name: "cold.reference.user", Unit: "ms", Better: record.BetterLower},
-	{Name: "cold.reference.system", Unit: "ms", Better: record.BetterLower},
-	{Name: "warm.root.wall", Unit: "ms", Better: record.BetterLower},
-	{Name: "warm.root.user", Unit: "ms", Better: record.BetterLower},
-	{Name: "warm.root.system", Unit: "ms", Better: record.BetterLower},
-	{Name: "timeline.root.listing", Unit: "ms", Better: record.BetterLower},
-	{Name: "timeline.root.handover", Unit: "ms", Better: record.BetterLower},
-	{Name: "timeline.root.builds", Unit: "ms", Better: record.BetterLower},
-	{Name: "timeline.root.run", Unit: "ms", Better: record.BetterLower},
+var verifyMetrics = []report.DeclaredMetric{
+	{Name: "cold.root.wall", Unit: "ms", Better: report.BetterLower},
+	{Name: "cold.root.user", Unit: "ms", Better: report.BetterLower},
+	{Name: "cold.root.system", Unit: "ms", Better: report.BetterLower},
+	{Name: "cold.reference.wall", Unit: "ms", Better: report.BetterLower},
+	{Name: "cold.reference.user", Unit: "ms", Better: report.BetterLower},
+	{Name: "cold.reference.system", Unit: "ms", Better: report.BetterLower},
+	{Name: "warm.root.wall", Unit: "ms", Better: report.BetterLower},
+	{Name: "warm.root.user", Unit: "ms", Better: report.BetterLower},
+	{Name: "warm.root.system", Unit: "ms", Better: report.BetterLower},
+	{Name: "timeline.root.listing", Unit: "ms", Better: report.BetterLower},
+	{Name: "timeline.root.handover", Unit: "ms", Better: report.BetterLower},
+	{Name: "timeline.root.builds", Unit: "ms", Better: report.BetterLower},
+	{Name: "timeline.root.run", Unit: "ms", Better: report.BetterLower},
 }
 
 // cohereProject is cohere's steward: its verify, the integrate job's steps run on job, and what explain says of it. A
@@ -82,11 +82,11 @@ func cohereProject(job *integrateJobRun) steward.Project {
 		Toolchains: map[string]string{"go": goModVersion},
 		Inputs:     verifyInputs,
 		Metrics:    verifyMetrics,
-		Verify: &steward.Verb{
+		Verify: &steward.Command{
 			Steps: []steward.Step{
 				{
 					Name:  "Preflight",
-					Phase: record.PhasePreflight,
+					Phase: report.PhasePreflight,
 					Description: "the job's mirrors laid from the history, and in seconds, before any gate, a " +
 						"merge refused whose first parent isn't main, which main holds, or whose subjects, task " +
 						"or gitlinks break the house's",
@@ -94,7 +94,7 @@ func cohereProject(job *integrateJobRun) steward.Project {
 				},
 				{
 					Name:  "Lay",
-					Phase: record.PhasePreflight,
+					Phase: report.PhasePreflight,
 					Description: "the merge's tree and its TypeScript pin laid under the scratch, the tree the job " +
 						"before kept moved onto the merge when it proves the merge's, and laid afresh when it doesn't",
 					Run: func(*steward.Context) error {
@@ -103,7 +103,7 @@ func cohereProject(job *integrateJobRun) steward.Project {
 				},
 				{
 					Name:  "Build",
-					Phase: record.PhaseBuild,
+					Phase: report.PhaseBuild,
 					Description: "every package and test variant the tests run compiled into their Go cache, so the " +
 						"job's compiling shows apart from its testing",
 					Run: func(*steward.Context) error {
@@ -112,14 +112,14 @@ func cohereProject(job *integrateJobRun) steward.Project {
 				},
 				{
 					Name:  "ChecksBeforeTests",
-					Phase: record.PhaseCheck,
+					Phase: report.PhaseCheck,
 					Description: "the pool token taken, then go vet, the rule CPU budget, the unit isolation and " +
 						"cohere on the tree, which read nothing the tests leave, so a refusal there costs seconds",
 					Run: func(*steward.Context) error { return job.checksBeforeTestsStep() },
 				},
 				{
 					Name:  "Tests",
-					Phase: record.PhaseTest,
+					Phase: report.PhaseTest,
 					Description: "the module's tests as a gate box runs them, then the packages race_gated.go names " +
 						"under -race, on the job's kept Go cache",
 					Run: func(*steward.Context) error { return job.testsStep() },
@@ -127,14 +127,14 @@ func cohereProject(job *integrateJobRun) steward.Project {
 				{
 					Name: "Checks",
 					// Test, though it checks, since it runs after the tests, and a step's phase sets its place.
-					Phase: record.PhaseTest,
+					Phase: report.PhaseTest,
 					Description: "the documentation and the Swift package's tests, which wait behind the Go tests, " +
 						"then the pool token given back",
 					Run: func(*steward.Context) error { return job.checksStep() },
 				},
 				{
 					Name:  "Measure",
-					Phase: record.PhaseMeasure,
+					Phase: report.PhaseMeasure,
 					Description: "cohere measured on Shackler against main's last landed record, last, so a red pays " +
 						"nothing for a number, and the landing's lines made",
 					Run: func(*steward.Context) error { return job.measureStep() },
@@ -194,7 +194,7 @@ func (job *integrateJobRun) runVerify(arguments []string) int {
 	return 0
 }
 
-// runSteps runs project's verb, handed arguments, through the library in environment, and returns its exit code. A
+// runSteps runs project's command, handed arguments, through the library in environment, and returns its exit code. A
 // step that held the token gives it back on its way out, and on a way out none could take, a panic the library caught,
 // it is given back here, so no road leaves it held.
 func (job *integrateJobRun) runSteps(project steward.Project, arguments []string, environment steward.Environment) int {

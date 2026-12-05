@@ -13,34 +13,34 @@ import (
 	"testing"
 	"time"
 
-	"github.com/system-inc/steward-go/record"
+	"github.com/system-inc/steward-go/report"
 	"github.com/system-inc/steward-go/steward"
 	"golang.org/x/mod/modfile"
 )
 
-// The tests of cohere's verify as the steward library runs it (integrate_job_run_steward.go, #1tbvfes): its record,
+// The tests of cohere's verify as the steward library runs it (integrate_job_run_steward.go, #1tbvfes): its report,
 // what it says of itself, and that every line Loom reads of an integrate job's log is the job's as it was.
 
 // verifySteps are cohere's verify's steps, in the order they run.
 var verifySteps = []string{"Preflight", "Lay", "Build", "ChecksBeforeTests", "Tests", "Checks", "Measure"}
 
-// stepEnds reads the record an integrate job wrote in its scratch, handed exit, its exit code, and returns the
-// record's outcome and each step's end, in order, failing the test when it doesn't read.
-func (fixture *integrateJobFixture) stepEnds(exit int) (record.Outcome, []record.StepEnded) {
+// stepEnds reads the report an integrate job wrote in its scratch, handed exit, its exit code, and returns the
+// report's outcome and each step's end, in order, failing the test when it doesn't read.
+func (fixture *integrateJobFixture) stepEnds(exit int) (report.Outcome, []report.StepEnded) {
 	fixture.test.Helper()
 	exited := exit
-	path := filepath.Join(fixture.home, integrateJobScratch, verifyRecordName)
+	path := filepath.Join(fixture.home, integrateJobScratch, verifyReportName)
 	contents, readError := os.ReadFile(path)
 	if readError != nil {
-		fixture.test.Fatalf("the integrate job wrote no record at %s: %v", path, readError)
+		fixture.test.Fatalf("the integrate job wrote no report at %s: %v", path, readError)
 	}
-	result, readFileError := record.ReadFile(bytes.NewReader(contents), record.ReadOptions{Exit: &exited})
-	if readFileError != nil || result.Answer != record.AnswerRead {
-		fixture.test.Fatalf("the record doesn't read (%v, %v):\n%s", readFileError, result.Refusal, contents)
+	result, readFileError := report.ReadFile(bytes.NewReader(contents), report.ReadOptions{Exit: &exited})
+	if readFileError != nil || result.Answer != report.AnswerRead {
+		fixture.test.Fatalf("the report doesn't read (%v, %v):\n%s", readFileError, result.Refusal, contents)
 	}
-	ends := []record.StepEnded{}
+	ends := []report.StepEnded{}
 	for _, object := range result.Objects {
-		if ended, isEnded := object.Object.(record.StepEnded); isEnded {
+		if ended, isEnded := object.Object.(report.StepEnded); isEnded {
 			ends = append(ends, ended)
 		}
 	}
@@ -48,7 +48,7 @@ func (fixture *integrateJobFixture) stepEnds(exit int) (record.Outcome, []record
 }
 
 // stepNames are the names of ends, in order.
-func stepNames(ends []record.StepEnded) []string {
+func stepNames(ends []report.StepEnded) []string {
 	names := make([]string, 0, len(ends))
 	for _, ended := range ends {
 		names = append(names, ended.Name)
@@ -56,22 +56,22 @@ func stepNames(ends []record.StepEnded) []string {
 	return names
 }
 
-// noRecordFrames fails the test when output holds a line of the record framed, which the integrate job writes to its
+// noReportFrames fails the test when output holds a line of the report framed, which the integrate job writes to its
 // scratch instead.
-func noRecordFrames(test *testing.T, output string) {
+func noReportFrames(test *testing.T, output string) {
 	test.Helper()
 	for line := range strings.SplitSeq(output, "\n") {
-		if strings.HasPrefix(line, "steward-record") {
-			test.Errorf("the integrate job framed its record on standard output:\n%s", output)
+		if strings.HasPrefix(line, "steward-report") {
+			test.Errorf("the integrate job framed its report on standard output:\n%s", output)
 			return
 		}
 	}
 }
 
-// A passing integrate job writes its record to verify-record.jsonl in its scratch, which reads Passed, its seven steps
+// A passing integrate job writes its report to verify-report.jsonl in its scratch, which reads Passed, its seven steps
 // in order and each Passed, the measurement among them, and frames none of it on standard output, where the landing's
 // lines still read as Loom's finisher reads them.
-func TestAPassingIntegrateJobWritesItsRecord(test *testing.T) {
+func TestAPassingIntegrateJobWritesItsReport(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
@@ -80,22 +80,22 @@ func TestAPassingIntegrateJobWritesItsRecord(test *testing.T) {
 	if ran.exit != 0 || ran.integrated == "" {
 		test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
-	noRecordFrames(test, ran.output)
+	noReportFrames(test, ran.output)
 	fixture.checkMergesOwnTree(merge, readLanding(test, ran.output))
 	outcome, ends := fixture.stepEnds(ran.exit)
-	if outcome != record.OutcomePassed || !slices.Equal(stepNames(ends), verifySteps) {
-		test.Fatalf("the record reads %s with the steps %q, want Passed with %q", outcome, stepNames(ends), verifySteps)
+	if outcome != report.OutcomePassed || !slices.Equal(stepNames(ends), verifySteps) {
+		test.Fatalf("the report reads %s with the steps %q, want Passed with %q", outcome, stepNames(ends), verifySteps)
 	}
 	for _, ended := range ends {
-		if ended.Outcome != record.StepPassed {
-			test.Errorf("the record's %s step ended %s, want Passed", ended.Name, ended.Outcome)
+		if ended.Outcome != report.StepPassed {
+			test.Errorf("the report's %s step ended %s, want Passed", ended.Name, ended.Outcome)
 		}
 	}
 }
 
-// A fill's record has its Measure step Skipped, saying a fill measures nothing, as its account says it once, and still
+// A fill's report has its Measure step Skipped, saying a fill measures nothing, as its account says it once, and still
 // reads Passed, every other step Passed, and the fill's one line of its own is still its last, `filled <tree>`.
-func TestAFillsRecordSkipsItsMeasurement(test *testing.T) {
+func TestAFillsReportSkipsItsMeasurement(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	tip := fixture.landedMain()
@@ -106,34 +106,34 @@ func TestAFillsRecordSkipsItsMeasurement(test *testing.T) {
 	if tree := fixture.git(fixture.repository, "rev-parse", tip+"^{tree}"); ran.lastLine != "filled "+tree {
 		test.Errorf("the fill's last line is %q, want %q", ran.lastLine, "filled "+tree)
 	}
-	noRecordFrames(test, ran.output)
+	noReportFrames(test, ran.output)
 	if said := integrateJobMarker + "measure skipped: a fill measures nothing\n"; strings.Count(ran.errors, said) != 1 {
 		test.Errorf("the fill's account doesn't say %q once:\n%s", said, ran.errors)
 	}
 	outcome, ends := fixture.stepEnds(ran.exit)
-	if outcome != record.OutcomePassed || !slices.Equal(stepNames(ends), verifySteps) {
-		test.Fatalf("the record reads %s with the steps %q, want Passed with %q", outcome, stepNames(ends), verifySteps)
+	if outcome != report.OutcomePassed || !slices.Equal(stepNames(ends), verifySteps) {
+		test.Fatalf("the report reads %s with the steps %q, want Passed with %q", outcome, stepNames(ends), verifySteps)
 	}
 	for _, ended := range ends {
-		want, reason := record.StepPassed, ""
+		want, reason := report.StepPassed, ""
 		if ended.Name == "Measure" {
-			want, reason = record.StepSkipped, "a fill measures nothing"
+			want, reason = report.StepSkipped, "a fill measures nothing"
 		}
 		said := ""
 		if ended.Reason != nil {
 			said = *ended.Reason
 		}
 		if ended.Outcome != want || said != reason {
-			test.Errorf("the record's %s step ended %s, saying %q, want %s, saying %q", ended.Name, ended.Outcome,
+			test.Errorf("the report's %s step ended %s, saying %q, want %s, saying %q", ended.Name, ended.Outcome,
 				said, want, reason)
 		}
 	}
 }
 
 // A job whose tests fail exits 1, and every line Loom reads of its log is the job's own as it was (#38xq1ba): each
-// step's account line, each step's line on the error stream, the tests' refusal among them, and its report; it frames
-// no record on standard output, and its record reads Failed, the tests Failed and the checks after them and the
-// measurement Skipped. The pool token it took is given back, its holder's line removed, before the job ends.
+// step's account line, each step's line on the error stream, the tests' refusal among them, and its report line; it
+// frames none of the library's report on standard output, and that report reads Failed, the tests Failed and the
+// checks after them and the measurement Skipped. The pool token it took is given back, its holder's line removed, before the job ends.
 func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -143,7 +143,7 @@ func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 	if ran.exit != 1 {
 		test.Fatalf("the integrate job exited %d, want 1:\n%s", ran.exit, ran.errors)
 	}
-	noRecordFrames(test, ran.output)
+	noReportFrames(test, ran.output)
 	stepLines := []string{}
 	for line := range strings.SplitSeq(ran.errors, "\n") {
 		if name, found := strings.CutPrefix(line, "steward: verify step "); found {
@@ -171,17 +171,17 @@ func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 		test.Errorf("a red job printed a landing's line:\n%s", ran.output)
 	}
 	outcome, ends := fixture.stepEnds(ran.exit)
-	if outcome != record.OutcomeFailed || !slices.Equal(stepNames(ends), verifySteps) {
-		test.Fatalf("the record reads %s with the steps %q, want Failed with %q", outcome, stepNames(ends), verifySteps)
+	if outcome != report.OutcomeFailed || !slices.Equal(stepNames(ends), verifySteps) {
+		test.Fatalf("the report reads %s with the steps %q, want Failed with %q", outcome, stepNames(ends), verifySteps)
 	}
 	for _, ended := range ends {
-		want := map[string]record.StepOutcome{"Tests": record.StepFailed, "Checks": record.StepSkipped,
-			"Measure": record.StepSkipped}[ended.Name]
+		want := map[string]report.StepOutcome{"Tests": report.StepFailed, "Checks": report.StepSkipped,
+			"Measure": report.StepSkipped}[ended.Name]
 		if want == "" {
-			want = record.StepPassed
+			want = report.StepPassed
 		}
 		if ended.Outcome != want {
-			test.Errorf("the record's %s step ended %s, want %s", ended.Name, ended.Outcome, want)
+			test.Errorf("the report's %s step ended %s, want %s", ended.Name, ended.Outcome, want)
 		}
 	}
 	fixture.checkTokenGivenBack()
@@ -214,7 +214,7 @@ func (fixture *integrateJobFixture) checkTokenGivenBack() {
 }
 
 // outsideTheRunner is environment with no STEWARD_ variable, which a runner hands a steward, and which the library
-// reads strictly before any verb, so a test run inside such a runner doesn't hand them to its own.
+// reads strictly before any command, so a test run inside such a runner doesn't hand them to its own.
 func outsideTheRunner(environment []string) []string {
 	return slices.DeleteFunc(slices.Clone(environment), func(variable string) bool {
 		return strings.HasPrefix(variable, "STEWARD_")
@@ -222,11 +222,11 @@ func outsideTheRunner(environment []string) []string {
 }
 
 // steward explain says what cohere checks and needs: verify's seven steps in order, after the library's own
-// FirstParent, the Go of cohere's go.mod, and its record holds the same declaration.
+// FirstParent, the Go of cohere's go.mod, and its report holds the same declaration.
 func TestStewardExplainSaysCoheresVerify(test *testing.T) {
 	test.Parallel()
-	recorded := filepath.Join(test.TempDir(), "explain.jsonl")
-	explain := exec.Command(cohereDevBinary(test), "explain", "--record", recorded)
+	reported := filepath.Join(test.TempDir(), "explain.jsonl")
+	explain := exec.Command(cohereDevBinary(test), "explain", "--report", reported)
 	explain.Dir = test.TempDir()
 	explain.Env = outsideTheRunner(outsideThePool(os.Environ()))
 	output, runError := explain.CombinedOutput()
@@ -256,27 +256,27 @@ func TestStewardExplainSaysCoheresVerify(test *testing.T) {
 	if want := "  go " + parsed.Go.Version + "\n"; !strings.Contains(said, want) {
 		test.Errorf("steward explain doesn't say the Go cohere's go.mod names, %q:\n%s", want, said)
 	}
-	contents, recordError := os.ReadFile(recorded)
-	if recordError != nil {
-		test.Fatal(recordError)
+	contents, reportError := os.ReadFile(reported)
+	if reportError != nil {
+		test.Fatal(reportError)
 	}
 	exit := 0
-	result, readFileError := record.ReadFile(bytes.NewReader(contents), record.ReadOptions{Exit: &exit})
-	if readFileError != nil || result.Answer != record.AnswerRead || result.Outcome != record.OutcomePassed {
-		test.Fatalf("explain's record doesn't read Passed (%v, %v):\n%s", readFileError, result.Refusal, contents)
+	result, readFileError := report.ReadFile(bytes.NewReader(contents), report.ReadOptions{Exit: &exit})
+	if readFileError != nil || result.Answer != report.AnswerRead || result.Outcome != report.OutcomePassed {
+		test.Fatalf("explain's report doesn't read Passed (%v, %v):\n%s", readFileError, result.Refusal, contents)
 	}
 	declared := []string{}
 	for _, object := range result.Objects {
-		if declaration, isDeclaration := object.Object.(record.Declaration); isDeclaration {
-			for _, verb := range declaration.Verbs {
-				for _, step := range verb.Steps {
+		if declaration, isDeclaration := object.Object.(report.Declaration); isDeclaration {
+			for _, command := range declaration.Commands {
+				for _, step := range command.Steps {
 					declared = append(declared, step.Name)
 				}
 			}
 		}
 	}
 	if want := append([]string{"FirstParent"}, verifySteps...); !slices.Equal(declared, want) {
-		test.Errorf("explain's record declares the steps %q, want %q", declared, want)
+		test.Errorf("explain's report declares the steps %q, want %q", declared, want)
 	}
 }
 
@@ -289,7 +289,7 @@ func outsideAnyJob(home string) []string {
 }
 
 // steward verify --help says what verify takes and the steps it runs, and runs nothing: it needs none of a job's
-// history, and finds no git, says nothing of a job and writes no record.
+// history, and finds no git, says nothing of a job and writes no report.
 func TestStewardVerifyHelpRunsNothing(test *testing.T) {
 	test.Parallel()
 	home := scratchHome(test)
@@ -406,7 +406,7 @@ func TestAPassWithNoLandingsLinesIntegratesNothing(test *testing.T) {
 	}
 }
 
-// A job whose checks before the tests refuse gives the pool token they took back before it ends: its record reads
+// A job whose checks before the tests refuse gives the pool token they took back before it ends: its report reads
 // ChecksBeforeTests Failed and every step after it Skipped, and its pool names no holder.
 func TestAJobWhoseChecksBeforeTheTestsRefuseGivesItsTokenBack(test *testing.T) {
 	test.Parallel()
@@ -419,17 +419,17 @@ func TestAJobWhoseChecksBeforeTheTestsRefuseGivesItsTokenBack(test *testing.T) {
 		test.Fatalf("the integrate job exited %d, want 1:\n%s", ran.exit, ran.errors)
 	}
 	outcome, ends := fixture.stepEnds(ran.exit)
-	if outcome != record.OutcomeFailed || !slices.Equal(stepNames(ends), verifySteps) {
-		test.Fatalf("the record reads %s with the steps %q, want Failed with %q", outcome, stepNames(ends), verifySteps)
+	if outcome != report.OutcomeFailed || !slices.Equal(stepNames(ends), verifySteps) {
+		test.Fatalf("the report reads %s with the steps %q, want Failed with %q", outcome, stepNames(ends), verifySteps)
 	}
 	for _, ended := range ends {
-		want := map[string]record.StepOutcome{"ChecksBeforeTests": record.StepFailed, "Tests": record.StepSkipped,
-			"Checks": record.StepSkipped, "Measure": record.StepSkipped}[ended.Name]
+		want := map[string]report.StepOutcome{"ChecksBeforeTests": report.StepFailed, "Tests": report.StepSkipped,
+			"Checks": report.StepSkipped, "Measure": report.StepSkipped}[ended.Name]
 		if want == "" {
-			want = record.StepPassed
+			want = report.StepPassed
 		}
 		if ended.Outcome != want {
-			test.Errorf("the record's %s step ended %s, want %s", ended.Name, ended.Outcome, want)
+			test.Errorf("the report's %s step ended %s, want %s", ended.Name, ended.Outcome, want)
 		}
 	}
 	fixture.checkTokenGivenBack()
@@ -444,12 +444,12 @@ func TestAStepThatPanicsLeavesTheTokenGivenBack(test *testing.T) {
 	job := &integrateJobRun{}
 	project := steward.Project{
 		Name: "cohere",
-		Verify: &steward.Verb{Steps: []steward.Step{
-			{Name: "Takes", Phase: record.PhaseCheck, Run: func(*steward.Context) error {
+		Verify: &steward.Command{Steps: []steward.Step{
+			{Name: "Takes", Phase: report.PhaseCheck, Run: func(*steward.Context) error {
 				job.token = &steppedToken{}
 				return nil
 			}},
-			{Name: "Panics", Phase: record.PhaseTest, Run: func(*steward.Context) error {
+			{Name: "Panics", Phase: report.PhaseTest, Run: func(*steward.Context) error {
 				panic("a step's own bug")
 			}},
 		}},
@@ -457,8 +457,8 @@ func TestAStepThatPanicsLeavesTheTokenGivenBack(test *testing.T) {
 	var output bytes.Buffer
 	environment := steward.Environment{StandardOutput: &output, StandardError: &output, Variables: map[string]string{},
 		WorkingDirectory: test.TempDir(), Now: time.Now}
-	recorded := filepath.Join(test.TempDir(), "record.jsonl")
-	if code := job.runSteps(project, []string{"verify", "--record", recorded}, environment); code != 1 {
+	reported := filepath.Join(test.TempDir(), "report.jsonl")
+	if code := job.runSteps(project, []string{"verify", "--report", reported}, environment); code != 1 {
 		test.Fatalf("the steps exited %d, want 1:\n%s", code, output.String())
 	}
 	if !strings.Contains(output.String(), "the step panicked: a step's own bug") {
@@ -470,7 +470,7 @@ func TestAStepThatPanicsLeavesTheTokenGivenBack(test *testing.T) {
 }
 
 // A quiet window the job meets where its checks take their pool token ends it NotNow, and its 75, try again later,
-// reaches Loom through the library: the record reads NotNow, ChecksBeforeTests Skipped and every step after it, the
+// reaches Loom through the library: the report reads NotNow, ChecksBeforeTests Skipped and every step after it, the
 // tests never run, and the pool names no holder.
 func TestAnIntegrateJobInAQuietWindowExitsNotNow(test *testing.T) {
 	test.Parallel()
@@ -483,16 +483,16 @@ func TestAnIntegrateJobInAQuietWindowExitsNotNow(test *testing.T) {
 		test.Fatalf("the integrate job exited %d, want %d:\n%s", ran.exit, quietRefusedExitCode, ran.errors)
 	}
 	outcome, ends := fixture.stepEnds(ran.exit)
-	if outcome != record.OutcomeNotNow || !slices.Equal(stepNames(ends), verifySteps) {
-		test.Fatalf("the record reads %s with the steps %q, want NotNow with %q", outcome, stepNames(ends), verifySteps)
+	if outcome != report.OutcomeNotNow || !slices.Equal(stepNames(ends), verifySteps) {
+		test.Fatalf("the report reads %s with the steps %q, want NotNow with %q", outcome, stepNames(ends), verifySteps)
 	}
 	for _, ended := range ends {
-		want := record.StepSkipped
+		want := report.StepSkipped
 		if slices.Contains([]string{"Preflight", "Lay", "Build"}, ended.Name) {
-			want = record.StepPassed
+			want = report.StepPassed
 		}
 		if ended.Outcome != want {
-			test.Errorf("the record's %s step ended %s, want %s", ended.Name, ended.Outcome, want)
+			test.Errorf("the report's %s step ended %s, want %s", ended.Name, ended.Outcome, want)
 		}
 	}
 	if calls := string(readMaybeMissing(test, filepath.Join(fixture.replies, "calls"))); strings.Contains(calls,
@@ -515,30 +515,30 @@ func TestAStepsCodeReachesTheLibraryAsItsOutcome(test *testing.T) {
 		{code: 1, exit: 1},
 		{code: 2, exit: 1},
 	} {
-		project := steward.Project{Name: "cohere", Verify: &steward.Verb{Steps: []steward.Step{{Name: "Says",
-			Phase: record.PhaseCheck, Run: func(*steward.Context) error { return verifyOutcome("says", row.code) }}}}}
+		project := steward.Project{Name: "cohere", Verify: &steward.Command{Steps: []steward.Step{{Name: "Says",
+			Phase: report.PhaseCheck, Run: func(*steward.Context) error { return verifyOutcome("says", row.code) }}}}}
 		var output bytes.Buffer
 		environment := steward.Environment{StandardOutput: &output, StandardError: &output,
 			Variables: map[string]string{}, WorkingDirectory: test.TempDir(), Now: time.Now}
-		recorded := filepath.Join(test.TempDir(), "record.jsonl")
-		if exit := steward.Run(project, []string{"verify", "--record", recorded}, environment); exit != row.exit {
+		reported := filepath.Join(test.TempDir(), "report.jsonl")
+		if exit := steward.Run(project, []string{"verify", "--report", reported}, environment); exit != row.exit {
 			test.Errorf("a step whose code was %d exited %d, want %d:\n%s", row.code, exit, row.exit, output.String())
 		}
 	}
 }
 
-// The library's own refusals reach Loom as their exit code, 2, through the integrate job: a --record given twice,
+// The library's own refusals reach Loom as their exit code, 2, through the integrate job: a --report given twice,
 // which cohere's own options never see, and a STEWARD_EVENT the contract doesn't name. Each is refused before any
 // step runs, and the job says it refused.
 func TestAnIntegrateJobExitsWithTheLibrarysRefusal(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name        string
-		record      bool
+		report      bool
 		environment []string
 		refusal     string
 	}{
-		{name: "record twice", record: true, refusal: "steward verify: refused: --record was given twice\n"},
+		{name: "report twice", report: true, refusal: "steward verify: refused: --report was given twice\n"},
 		{name: "unknown event", environment: []string{steward.VariableEvent + "=Someday"},
 			refusal: "steward verify: refused: " + steward.VariableEvent + ` is "Someday", and an event is Land, ` +
 				"Fill, Push or Ask\n"},
@@ -547,9 +547,9 @@ func TestAnIntegrateJobExitsWithTheLibrarysRefusal(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
 			arguments := []string{"--merge", fixture.merged(), "--task", fixtureTask, "--message", "a refused run"}
-			if row.record {
-				arguments = append(arguments, "--record", filepath.Join(test.TempDir(), "first.jsonl"),
-					"--record="+filepath.Join(test.TempDir(), "second.jsonl"))
+			if row.report {
+				arguments = append(arguments, "--report", filepath.Join(test.TempDir(), "first.jsonl"),
+					"--report="+filepath.Join(test.TempDir(), "second.jsonl"))
 			}
 			ran := fixture.runJob(arguments, row.environment...)
 			if ran.exit != 2 {
@@ -567,29 +567,29 @@ func TestAnIntegrateJobExitsWithTheLibrarysRefusal(test *testing.T) {
 	}
 }
 
-// withoutRecordFlag takes the library's --record and its value out of verify's arguments, whether given as `--record
-// <destination>` or `--record=<destination>`, and a --record with no value after it, which the library refuses, and
+// withoutReportFlag takes the library's --report and its value out of verify's arguments, whether given as `--report
+// <destination>` or `--report=<destination>`, and a --report with no value after it, which the library refuses, and
 // says whether one was named; arguments with none come back as they were.
-func TestWithoutRecordFlagTakesOutTheLibrarysRecord(test *testing.T) {
+func TestWithoutReportFlagTakesOutTheLibrarysReport(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		arguments []string
 		kept      []string
 		named     bool
 	}{
-		{arguments: []string{"--merge", "m", "--record", "x", "--task", "t"}, kept: []string{"--merge", "m", "--task",
+		{arguments: []string{"--merge", "m", "--report", "x", "--task", "t"}, kept: []string{"--merge", "m", "--task",
 			"t"}, named: true},
-		{arguments: []string{"--record=x", "--fill", "--task", "t"}, kept: []string{"--fill", "--task", "t"},
+		{arguments: []string{"--report=x", "--fill", "--task", "t"}, kept: []string{"--fill", "--task", "t"},
 			named: true},
-		{arguments: []string{"--fill", "--task", "t", "--record"}, kept: []string{"--fill", "--task", "t"},
+		{arguments: []string{"--fill", "--task", "t", "--report"}, kept: []string{"--fill", "--task", "t"},
 			named: true},
-		{arguments: []string{"--merge", "m", "--task", "t", "--message", "--recorded"}, kept: []string{"--merge", "m",
-			"--task", "t", "--message", "--recorded"}},
+		{arguments: []string{"--merge", "m", "--task", "t", "--message", "--reported"}, kept: []string{"--merge", "m",
+			"--task", "t", "--message", "--reported"}},
 		{arguments: []string{}, kept: []string{}},
 	} {
-		kept, named := withoutRecordFlag(row.arguments)
+		kept, named := withoutReportFlag(row.arguments)
 		if !slices.Equal(kept, row.kept) || named != row.named {
-			test.Errorf("withoutRecordFlag(%q) is %q, %t, want %q, %t", row.arguments, kept, named, row.kept, row.named)
+			test.Errorf("withoutReportFlag(%q) is %q, %t, want %q, %t", row.arguments, kept, named, row.kept, row.named)
 		}
 	}
 }

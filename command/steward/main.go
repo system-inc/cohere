@@ -101,7 +101,7 @@ func runCommandLine() int {
 		// run through the steward library (integrate_job_run_steward.go).
 		return integrateJob(os.Args[2:])
 	case "explain":
-		// What cohere checks and needs, or a record in plain words, as the house's steward contract says it. It runs no
+		// What cohere checks and needs, or a report in plain words, as the house's steward contract says it. It runs no
 		// step, so it needs no job.
 		return steward.Run(cohereProject(nil), os.Args[1:], stewardEnvironment())
 	case "submit":
@@ -132,9 +132,9 @@ func usage() int {
 		"       steward verify --merge <sha> --task <id> [--message <what it integrates>]\n"+
 		"       steward verify --fill --task <id>   main's tip judged as laid, filling the cache, measuring "+
 		"nothing\n"+
-		"         either writes its record to verify-record.jsonl in its scratch, or where --record <path> says\n"+
+		"         either writes its report to verify-report.jsonl in its scratch, or where --report <path> says\n"+
 		"       steward verify --help   what verify takes and the steps it runs, running nothing\n"+
-		"       steward explain [<record>]   what cohere checks and needs, or a record in plain words\n"+
+		"       steward explain [<report>]   what cohere checks and needs, or a report in plain words\n"+
 		"       steward verify --preflight-only --pull-request-head <sha> --task <id> --title <title> "+
 		"[--onto <sha>] [--pull-request <number>]\n"+
 		"         a pull request's preflight and a type-check of its merge, run before it is queued\n"+

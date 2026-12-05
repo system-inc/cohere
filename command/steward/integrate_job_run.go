@@ -34,7 +34,7 @@ import (
 // macOS's shim. It reads the merge from the history Loom's runner lays for the job, which integrateJobHistoryVariable
 // names, refuses one whose first parent isn't the commit it runs at, and lays the merge's tree under its scratch. Its
 // steps are cohere's verify as the house's steward contract declares it (cohereProject,
-// integrate_job_run_steward.go), run in order by the steward library, which writes their record. Each step says one
+// integrate_job_run_steward.go), run in order by the steward library, which writes their report. Each step says one
 // line with its seconds, and the first refusal stops it:
 //
 //  1. Preflight: the job's own mirrors laid, borrowing the history, and what no gate needs to run for, refused in
@@ -131,8 +131,9 @@ var integrateJobScratch = filepath.Join(strings.TrimPrefix(macBoxScratch, "~/"),
 // log, never a mix, so every line takes this one constant (#je6yfxt).
 const integrateJobMarker = "integrate-job: "
 
-// verifyRecordName is the file in the integrate job's scratch its record is written to, when --record names no other.
-const verifyRecordName = "verify-record.jsonl"
+// verifyReportName is the file in the integrate job's scratch the library's report is written to, when --report names
+// no other.
+const verifyReportName = "verify-report.jsonl"
 
 // fullCommit is a commit as `--merge` names it, whole.
 var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -425,7 +426,7 @@ type integrateJobRun struct {
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
 // needs and the very last `integrated <tree>`, 1 when a step refused, the reason in its last lines, and the quiet
 // window's 75 when one held the machine. Its steps run through the steward library, as cohere's verify declares them
-// (cohereProject), which writes their record to the scratch's verify-record.jsonl unless --record names another place.
+// (cohereProject), which writes their report to the scratch's verify-report.jsonl unless --report names another place.
 // With --help as its one argument the library says what verify takes and nothing runs. Beside any other, --help is
 // read as every argument is: the value of a flag that takes one, as in --message --help, and refused otherwise
 // (parseIntegrateJobOptions), so no argument reaches the library's help with no job to run its steps on. With
@@ -434,7 +435,7 @@ func integrateJob(arguments []string) int {
 	if len(arguments) == 1 && arguments[0] == "--help" {
 		return steward.Run(cohereProject(nil), append([]string{"verify"}, arguments...), stewardEnvironment())
 	}
-	optionArguments, recordNamed := withoutRecordFlag(arguments)
+	optionArguments, reportNamed := withoutReportFlag(arguments)
 	options, parseError := parseIntegrateJobOptions(optionArguments)
 	if parseError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", parseError)
@@ -448,8 +449,8 @@ func integrateJob(arguments []string) int {
 		return code
 	}
 	stewardArguments := []string{"verify"}
-	if !recordNamed {
-		stewardArguments = append(stewardArguments, "--record", filepath.Join(job.scratch, verifyRecordName))
+	if !reportNamed {
+		stewardArguments = append(stewardArguments, "--report", filepath.Join(job.scratch, verifyReportName))
 	}
 	code = job.runVerify(append(stewardArguments, arguments...))
 	job.keepTree()
@@ -464,17 +465,17 @@ func integrateJob(arguments []string) int {
 	return 0
 }
 
-// withoutRecordFlag is arguments without the library's --record and its value, `--record <destination>` or
-// `--record=<destination>`, which cohere's own options don't take, and whether they named one.
-func withoutRecordFlag(arguments []string) ([]string, bool) {
+// withoutReportFlag is arguments without the library's --report and its value, `--report <destination>` or
+// `--report=<destination>`, which cohere's own options don't take, and whether they named one.
+func withoutReportFlag(arguments []string) ([]string, bool) {
 	kept := make([]string, 0, len(arguments))
 	named := false
 	for index := 0; index < len(arguments); index++ {
 		switch {
-		case arguments[index] == "--record":
+		case arguments[index] == "--report":
 			named = true
 			index++
-		case strings.HasPrefix(arguments[index], "--record="):
+		case strings.HasPrefix(arguments[index], "--report="):
 			named = true
 		default:
 			kept = append(kept, arguments[index])
