@@ -24,6 +24,7 @@ import (
 	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
+	"github.com/system-inc/steward-go/steward"
 )
 
 // steward verify: the one command a Loom integrate job runs on Shackler to judge a merge Loom made for main
@@ -31,8 +32,10 @@ import (
 // #hnbb5vr). It runs in the job's own tree, main's tip laid with no history, so its code is main's, and Loom runs one
 // at a time. It runs one git throughout, the developer tools' own (integrateJobGit), never
 // macOS's shim. It reads the merge from the history Loom's runner lays for the job, which integrateJobHistoryVariable
-// names, refuses one whose first parent isn't the commit it runs at, and lays the merge's tree under its scratch. Each
-// step says one line with its seconds, and the first refusal stops it:
+// names, refuses one whose first parent isn't the commit it runs at, and lays the merge's tree under its scratch. Its
+// steps are cohere's verify as the house's steward contract declares it (cohereProject,
+// integrate_job_run_steward.go), run in order by the steward library, which writes their record. Each step says one
+// line with its seconds, and the first refusal stops it:
 //
 //  1. Preflight: the job's own mirrors laid, borrowing the history, and what no gate needs to run for, refused in
 //     seconds (integrateJobPreflight), and the laid resolved set of cohere-swift's packages named for every child
@@ -127,6 +130,9 @@ var integrateJobScratch = filepath.Join(strings.TrimPrefix(macBoxScratch, "~/"),
 // (IntegrateJobMarkers.ts in loom), which reads this word and the old `land-job: `, one of them through a whole job's
 // log, never a mix, so every line takes this one constant (#je6yfxt).
 const integrateJobMarker = "integrate-job: "
+
+// verifyRecordName is the file in the integrate job's scratch its record is written to, when --record names no other.
+const verifyRecordName = "verify-record.jsonl"
 
 // fullCommit is a commit as `--merge` names it, whole.
 var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -313,6 +319,12 @@ type integrateJobRun struct {
 	// record is the record the measure step made, nil when it made none, printed on the landing's lines only once the
 	// checks pass, so a job that refuses hands Loom no record.
 	record *performanceFile
+	// landing is the landing's lines (landingLines), made by the measure step once it passed, printed once every step
+	// has, and empty until then, and for a fill or a proof, which make none.
+	landing string
+	// token is the pool token the checks and the tests run through, taken by the checks before the tests and given back
+	// by the checks after them (releaseToken), nil while none was taken.
+	token *steppedToken
 	// passedSkips is what the tests step's gate skipped, kept for the next job by keepPassedSkips only once every step
 	// has passed, nil when the tests never passed.
 	passedSkips *gateSkips
@@ -405,10 +417,17 @@ type integrateJobRun struct {
 }
 
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
-// needs and the very last `integrated <tree>`, and 1 when a step refused, the reason in its last lines. With
-// --preflight-only it is integrateJobPreflightOnly's, which needs none of a job's history, scratch or git.
+// needs and the very last `integrated <tree>`, 1 when a step refused, the reason in its last lines, and the quiet
+// window's 75 when one held the machine. Its steps run through the steward library, as cohere's verify declares them
+// (cohereProject), which writes their record to the scratch's verify-record.jsonl unless --record names another place.
+// With --help the library says what verify takes and nothing runs; with --preflight-only it is
+// integrateJobPreflightOnly's, which needs none of a job's history, scratch or git.
 func integrateJob(arguments []string) int {
-	options, parseError := parseIntegrateJobOptions(arguments)
+	if slices.Contains(arguments, "--help") {
+		return steward.Run(cohereProject(nil), append([]string{"verify"}, arguments...), stewardEnvironment())
+	}
+	optionArguments, recordNamed := withoutRecordFlag(arguments)
+	options, parseError := parseIntegrateJobOptions(optionArguments)
 	if parseError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", parseError)
 		return 2
@@ -416,18 +435,63 @@ func integrateJob(arguments []string) int {
 	if options.PreflightOnly {
 		return integrateJobPreflightOnly(options)
 	}
+	job, code := startIntegrateJob(options)
+	if job == nil {
+		return code
+	}
+	stewardArguments := []string{"verify"}
+	if !recordNamed {
+		stewardArguments = append(stewardArguments, "--record", filepath.Join(job.scratch, verifyRecordName))
+	}
+	code = job.runVerify(append(stewardArguments, arguments...))
+	job.keepTree()
+	job.say("step total %s", integrateJobSeconds(time.Since(job.started)))
+	job.sayReport(code)
+	job.sayDisk("after")
+	if code != 0 {
+		fmt.Fprintf(streams.Errors, "steward: verify refused after %s, so nothing %s\n",
+			integrateJobSeconds(time.Since(job.started)), job.doing())
+		return code
+	}
+	return 0
+}
+
+// withoutRecordFlag is arguments without the library's --record and its value, `--record <destination>` or
+// `--record=<destination>`, which cohere's own options don't take, and whether they named one.
+func withoutRecordFlag(arguments []string) ([]string, bool) {
+	kept := make([]string, 0, len(arguments))
+	named := false
+	for index := 0; index < len(arguments); index++ {
+		switch {
+		case arguments[index] == "--record":
+			named = true
+			index++
+		case strings.HasPrefix(arguments[index], "--record="):
+			named = true
+		default:
+			kept = append(kept, arguments[index])
+		}
+	}
+	return kept, named
+}
+
+// startIntegrateJob makes the integrate job of options, before any of its steps runs: its git found and first on its
+// path, its history, working directory, commit, home, module settings and scratch read and checked, its machine read
+// begun beside the steps, and the disk said before. It returns the job, or nil and the exit code of why it can't start,
+// having said why.
+func startIntegrateJob(options integrateJobOptions) (*integrateJobRun, int) {
 	// The git is found before anything runs one, and its directory goes first on the job's own path, so every git it
 	// starts, its own, its packages' and its children's, is that one, and the account's path is otherwise as it was.
 	git, integrateJobGitError := integrateJobGit()
 	if integrateJobGitError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", integrateJobGitError)
-		return 1
+		return nil, 1
 	}
 	path := filepath.Dir(git) + string(os.PathListSeparator) + os.Getenv("PATH")
 	if setError := os.Setenv("PATH", path); setError != nil {
 		fmt.Fprintf(streams.Errors, "steward: putting %s first on the integrate job's path: %v\n", filepath.Dir(git),
 			setError)
-		return 1
+		return nil, 1
 	}
 	fmt.Fprintf(streams.Errors, "steward: verify runs the git at %s\n", git)
 	job := &integrateJobRun{options: options, started: time.Now(), merge: options.Merge, git: git,
@@ -442,7 +506,7 @@ func integrateJob(arguments []string) int {
 	} {
 		if value != "" && !filepath.IsAbs(value) {
 			fmt.Fprintf(streams.Errors, "steward: %s=%q is no directory's whole path\n", variable, value)
-			return 2
+			return nil, 2
 		}
 	}
 	if job.cache == "" && job.steward != "" {
@@ -453,24 +517,24 @@ func integrateJob(arguments []string) int {
 	if job.history == "" {
 		fmt.Fprintf(streams.Errors, "steward: verify reads its merge from the history Loom's runner lays "+
 			"for the job, and %s is unset, so nothing is laid\n", integrateJobHistoryVariable)
-		return 1
+		return nil, 1
 	}
 	if information, statError := os.Stat(filepath.Join(job.history, "cohere.git", "objects")); !filepath.IsAbs(
 		job.history) || statError != nil || !information.IsDir() {
 		fmt.Fprintf(streams.Errors, "steward: %s=%q is no directory's whole path holding cohere.git, so "+
 			"verify has no history to read its merge from, and nothing is laid\n", integrateJobHistoryVariable,
 			job.history)
-		return 1
+		return nil, 1
 	}
 	directory, directoryError := os.Getwd()
 	if directoryError != nil {
 		fmt.Fprintf(streams.Errors, "steward: reading the integrate job's working directory: %v\n", directoryError)
-		return 1
+		return nil, 1
 	}
 	job.directory = directory
 	if refusal := unlaidReadRefusal(os.Getenv(layOnlyUnlaidVariable)); refusal != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", refusal)
-		return 1
+		return nil, 1
 	}
 	job.running = strings.TrimSpace(os.Getenv(integrateJobCommitVariable))
 	if job.running == "" {
@@ -480,7 +544,7 @@ func integrateJob(arguments []string) int {
 	if job.running == "" {
 		fmt.Fprintf(streams.Errors, "steward: verify can't tell the commit it runs at: %s is unset, and the "+
 			"working directory has no HEAD\n", integrateJobCommitVariable)
-		return 1
+		return nil, 1
 	}
 	if options.Fill {
 		job.merge = job.running
@@ -491,7 +555,7 @@ func integrateJob(arguments []string) int {
 	home, homeError := os.UserHomeDir()
 	if homeError != nil {
 		fmt.Fprintf(streams.Errors, "steward: finding the integrate job's home for its scratch: %v\n", homeError)
-		return 1
+		return nil, 1
 	}
 	// The pool hangs from the account's home in the system's user database, never `HOME` (poolHome), so that a gate
 	// with a scratch `HOME` still shares the machine's pool. An integrate job runs alone in an account of its own,
@@ -501,7 +565,7 @@ func integrateJob(arguments []string) int {
 		if setError := os.Setenv(homeVariable, home); setError != nil {
 			fmt.Fprintf(streams.Errors, "steward: hanging the integrate job's pool from its home %s: %v\n", home,
 				setError)
-			return 1
+			return nil, 1
 		}
 	}
 	// An integrate job has no network, so when Loom hands it a laid module set in `GOMODCACHE`, its own go commands
@@ -513,7 +577,7 @@ func integrateJob(arguments []string) int {
 			if setError := os.Setenv(setting[0], setting[1]); setError != nil {
 				fmt.Fprintf(streams.Errors, "steward: setting %s=%s for the integrate job's laid modules: %v\n",
 					setting[0], setting[1], setError)
-				return 1
+				return nil, 1
 			}
 		}
 	}
@@ -523,7 +587,7 @@ func integrateJob(arguments []string) int {
 	job.tree = filepath.Join(job.scratch, "tree")
 	if makeError := os.MkdirAll(job.scratch, 0o755); makeError != nil {
 		fmt.Fprintf(streams.Errors, "steward: making the integrate job's scratch: %v\n", makeError)
-		return 1
+		return nil, 1
 	}
 	// Read beside the steps, so its commands, each bounded, swift's among them, are off the job's critical path
 	// (#x9a988v); the report waits for it at the end (machineOf).
@@ -533,17 +597,7 @@ func integrateJob(arguments []string) int {
 		machineRead <- readReportMachine(runtime.GOOS, integrateJobMachineRunner(), machineSwift(filepath.Dir(git)))
 	}()
 	job.sayDisk("before")
-	code := job.integrate()
-	job.keepTree()
-	job.say("step total %s", integrateJobSeconds(time.Since(job.started)))
-	job.sayReport(code)
-	job.sayDisk("after")
-	if code != 0 {
-		fmt.Fprintf(streams.Errors, "steward: verify refused after %s, so nothing %s\n",
-			integrateJobSeconds(time.Since(job.started)), job.doing())
-		return code
-	}
-	return 0
+	return job, 0
 }
 
 // integrateJobMachineRunner runs the integrate job's reads of its machine, each bounded by machineReadBound: through
@@ -565,96 +619,6 @@ func settingOr(variable string, fallback string) string {
 		return setting
 	}
 	return fallback
-}
-
-// integrate runs the job's steps in order and returns the exit code. A fill runs them but the measurement, which its
-// account says once it skipped, and ends on `filled <tree>`, the laid tree, never the finisher's lines.
-func (job *integrateJobRun) integrate() int {
-	steps := []struct {
-		name string
-		work func() (string, int)
-	}{
-		{"preflight", job.preflight},
-		{"lay", job.lay},
-		{"build", job.build},
-	}
-	if job.options.Fill {
-		steps[0].work = job.fillPreflight
-	}
-	if job.options.Proof != "" {
-		steps[0].work = job.proofPreflight
-	}
-	for _, step := range steps {
-		if code := job.step(step.name, step.work); code != 0 {
-			return code
-		}
-	}
-	if job.options.Fill {
-		job.say("measure skipped: a fill measures nothing")
-	}
-	if job.options.Proof != "" {
-		job.say("measure skipped: a proof measures nothing")
-	}
-	// The tests and the checks run through one pool token, each taking its share as the pool is when it starts. The
-	// checks that read nothing the tests leave run before them, so a refusal there ends the job in seconds rather than
-	// after the tests' minutes (#1j7qd09): J-424p486 spent 778 s in its tests, then refused in its checks in 17 s on
-	// one long line the self-check found. The rest run after the tests (checks).
-	what := map[bool]string{false: "integrate job of ", true: "fill job at "}[job.options.Fill]
-	if job.options.Proof != "" {
-		what = "proof job of "
-	}
-	code := withSteppedToken(what+shortCommit(job.merge), func(share func(string) []string) int {
-		if code := job.step("checks", func() (string, int) { return job.checks(share, true) }); code != 0 {
-			return code
-		}
-		if code := job.step("tests", func() (string, int) { return job.tests(share) }); code != 0 {
-			return code
-		}
-		return job.step("checks", func() (string, int) { return job.checks(share, false) })
-	})
-	// The tests' leftovers were removed beside the checks, and are waited for once the steps have ended, so nothing of
-	// the job's runs after it.
-	job.awaitLeftovers()
-	// A pool that couldn't be read or waited in refuses as a step does, and the quiet window keeps its 75.
-	if code != 0 && code != quietRefusedExitCode {
-		return 1
-	}
-	if code != 0 {
-		return code
-	}
-	if job.options.Fill {
-		job.keepPassedSkips()
-		streams.Show(job.errorStream)
-		fmt.Fprintf(streams.Output, "filled %s\n", job.mergeTree)
-		return 0
-	}
-	// A proof keeps nothing of its own, no passed skip and no whole tree reader's pass, since what it proved hasn't
-	// landed: Loom keeps a candidate's writes only once it lands (#mqnd074), and its verdict is its exit and this line.
-	if job.options.Proof != "" {
-		streams.Show(job.errorStream)
-		fmt.Fprintf(streams.Output, "proved %s\n", job.mergeTree)
-		return 0
-	}
-	// Measured last, once every test and check has passed, so a red pays nothing for a number it never needs; a refused
-	// measurement still ends the job red.
-	if code := job.step("measure", job.measure); code != 0 {
-		return code
-	}
-	// The record travels on the landing's lines, made only now, once every check has passed, so a job that refuses
-	// hands Loom none, whatever its exit.
-	lines, linesError := job.landingLines()
-	if linesError != nil {
-		fmt.Fprintf(job.errorStream, "steward: %v\n", linesError)
-		return 1
-	}
-	// Kept only now, once the landing's lines are made, so a job refused even here keeps no count.
-	job.keepPassedSkips()
-	// Only now, every check passed, so a job that refuses keeps no whole tree reader's pass (#zwaj870).
-	job.keepWholeTreePasses()
-	// What was said first is delivered first, so the landing's lines are the last of everything printed.
-	streams.Show(job.errorStream)
-	fmt.Fprint(streams.Output, lines)
-	return 0
 }
 
 // step runs work, the step named name, and says one line of it with its seconds: what work said when it passed, or

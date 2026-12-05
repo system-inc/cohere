@@ -51,7 +51,8 @@ func TestAFillPassesMainsTipAndSaysFilled(test *testing.T) {
 		test.Fatalf("the fill exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
 	tree := fixture.git(fixture.repository, "rev-parse", tip+"^{tree}")
-	if ran.output != "filled "+tree+"\n" || ran.integrated != "" {
+	// Its one line of its own is its last, after the steward library's lines for a person.
+	if ran.lastLine != "filled "+tree || strings.Count(ran.output, "filled ") != 1 || ran.integrated != "" {
 		test.Errorf("the fill printed %q, want only `filled %s`", ran.output, tree)
 	}
 	for _, refused := range []string{"integrated ", "landed", integrateJobMarker + "performance ",

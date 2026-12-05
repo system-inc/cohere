@@ -556,19 +556,20 @@ var Upstreams = []Upstream{
 // graph or go.mod. A module missing here stops the generator by name, so a new dependency is read
 // before it is credited.
 var moduleLicenses = map[string]string{
-	"github.com/Microsoft/go-winio": "MIT",
-	"github.com/klauspost/cpuid/v2": "MIT",
-	"github.com/dlclark/regexp2/v2": "MIT",
-	"github.com/zeebo/xxh3":         "BSD-2-Clause",
-	"golang.org/x/sync":             "BSD-3-Clause",
-	"golang.org/x/sys":              "BSD-3-Clause",
-	"golang.org/x/text":             "BSD-3-Clause",
-	"github.com/google/pprof":       "Apache-2.0",
-	"golang.org/x/mod":              "BSD-3-Clause",
-	"golang.org/x/tools":            "BSD-3-Clause",
-	"github.com/BurntSushi/toml":    "MIT",
-	"golang.org/x/exp/typeparams":   "BSD-3-Clause",
-	"honnef.co/go/tools":            "MIT",
+	"github.com/Microsoft/go-winio":    "MIT",
+	"github.com/klauspost/cpuid/v2":    "MIT",
+	"github.com/dlclark/regexp2/v2":    "MIT",
+	"github.com/zeebo/xxh3":            "BSD-2-Clause",
+	"golang.org/x/sync":                "BSD-3-Clause",
+	"golang.org/x/sys":                 "BSD-3-Clause",
+	"golang.org/x/text":                "BSD-3-Clause",
+	"github.com/google/pprof":          "Apache-2.0",
+	"golang.org/x/mod":                 "BSD-3-Clause",
+	"golang.org/x/tools":               "BSD-3-Clause",
+	"github.com/BurntSushi/toml":       "MIT",
+	"golang.org/x/exp/typeparams":      "BSD-3-Clause",
+	"honnef.co/go/tools":               "MIT",
+	"github.com/system-inc/steward-go": "MIT OR Apache-2.0",
 }
 
 // swiftLicense is a Swift package's license expression and its text under licenses/.

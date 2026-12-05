@@ -1,0 +1,310 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/system-inc/cohere/internal/command_line/streams"
+	"github.com/system-inc/steward-go/record"
+	"github.com/system-inc/steward-go/steward"
+)
+
+// cohere's steward as the house's steward contract declares it (#1tbvfes, #38xq1ba): every project's steward follows
+// one contract, its verbs, their steps, their record and their exit codes, on a library per language, and cohere's
+// verify, the integrate job Loom's runner runs on every pull request, is the Go library's first user. Its steps are the
+// integrate job's own, each one job.step of today's name and work, so every line Loom reads of the job's log is the
+// job's as it was; the library orders them, writes their record and says what cohere checks to `steward explain`.
+
+// goModVersion is the Go cohere's go.mod names, the toolchain its declaration says it needs.
+const goModVersion = "1.27"
+
+// verifyFlags are every option parseIntegrateJobOptions takes, so the library takes what cohere's own parser does.
+var verifyFlags = []steward.Flag{
+	{Name: "merge", TakesValue: true, Help: "the merge Loom made of the candidate onto main, its whole sha"},
+	{Name: "proof", TakesValue: true, Help: "GitHub's test merge of a queued pull request, judged, landing nothing"},
+	{Name: "task", TakesValue: true, Help: "the task the merge finishes, which the landing's subject names"},
+	{Name: "message", TakesValue: true, Help: "what the merge integrates, when its commits don't say it in one"},
+	{Name: "fill", Help: "judge main's tip itself, filling the Go cache the runner shares, measuring nothing"},
+	{Name: "preflight-only", Help: "make a pull request's merge here and run its preflight and a type-check alone"},
+	{Name: "pull-request-head", TakesValue: true, Help: "with --preflight-only, the pull request's head"},
+	{Name: "title", TakesValue: true, Help: "with --preflight-only, the pull request's title"},
+	{Name: "onto", TakesValue: true, Help: "with --preflight-only, what to merge onto, else main's or the queue's"},
+	{Name: "pull-request", TakesValue: true, Help: "with --preflight-only, the pull request's number"},
+}
+
+// verifyInputs are the variables verify reads that Loom's runner and the box hand it, in the order it first reads them:
+// in its start, then in its steps, then in its report. The COHERE_DEV_ ones, which stand in for a tool or the pool in a
+// test or on a member's Mac, are left out.
+var verifyInputs = []string{
+	integrateJobCacheVariable,
+	runnerStewardCacheVariable,
+	"GOCACHE",
+	"GOCACHEPROG",
+	integrateJobHistoryVariable,
+	layOnlyUnlaidVariable,
+	integrateJobCommitVariable,
+	"GOMODCACHE",
+	jobStartedVariable,
+	runnerCohereCacheVariable,
+	runnerSharedCacheVariable,
+	swiftEngineSharedVariable,
+	swiftEngineLayerVariable,
+	"TMPDIR",
+	performanceBaselineVariable,
+	runnerSharedCacheBytesBeforeVariable,
+	runnerSharedCacheBytesVariable,
+	runnerSharedCacheRemovedVariable,
+}
+
+// verifyMetrics are what the measure step's record holds of each row (performanceChecks), each a median in
+// milliseconds, named by its place in the record.
+var verifyMetrics = []record.DeclaredMetric{
+	{Name: "cold.root.wall", Unit: "ms", Better: record.BetterLower},
+	{Name: "cold.root.user", Unit: "ms", Better: record.BetterLower},
+	{Name: "cold.root.system", Unit: "ms", Better: record.BetterLower},
+	{Name: "cold.reference.wall", Unit: "ms", Better: record.BetterLower},
+	{Name: "cold.reference.user", Unit: "ms", Better: record.BetterLower},
+	{Name: "cold.reference.system", Unit: "ms", Better: record.BetterLower},
+	{Name: "warm.root.wall", Unit: "ms", Better: record.BetterLower},
+	{Name: "warm.root.user", Unit: "ms", Better: record.BetterLower},
+	{Name: "warm.root.system", Unit: "ms", Better: record.BetterLower},
+	{Name: "timeline.root.listing", Unit: "ms", Better: record.BetterLower},
+	{Name: "timeline.root.handover", Unit: "ms", Better: record.BetterLower},
+	{Name: "timeline.root.builds", Unit: "ms", Better: record.BetterLower},
+	{Name: "timeline.root.run", Unit: "ms", Better: record.BetterLower},
+}
+
+// cohereProject is cohere's steward: its verify, the integrate job's steps run on job, and what explain says of it. A
+// nil job declares the steps without running any, for --help and explain.
+func cohereProject(job *integrateJobRun) steward.Project {
+	return steward.Project{
+		Name:       "cohere",
+		Toolchains: map[string]string{"go": goModVersion},
+		Inputs:     verifyInputs,
+		Metrics:    verifyMetrics,
+		Verify: &steward.Verb{
+			Steps: []steward.Step{
+				{
+					Name:  "Preflight",
+					Phase: record.PhasePreflight,
+					Description: "the job's mirrors laid from the history, and in seconds, before any gate, a " +
+						"merge refused whose first parent isn't main, which main holds, or whose subjects, task " +
+						"or gitlinks break the house's",
+					Run: func(*steward.Context) error { return job.preflightStep() },
+				},
+				{
+					Name:  "Lay",
+					Phase: record.PhasePreflight,
+					Description: "the merge's tree and its TypeScript pin laid under the scratch, the tree the job " +
+						"before kept moved onto the merge when it proves the merge's, and laid afresh when it doesn't",
+					Run: func(*steward.Context) error {
+						return verifyOutcome("lay", job.step("lay", job.lay))
+					},
+				},
+				{
+					Name:  "Build",
+					Phase: record.PhaseBuild,
+					Description: "every package and test variant the tests run compiled into their Go cache, so the " +
+						"job's compiling shows apart from its testing",
+					Run: func(*steward.Context) error {
+						return verifyOutcome("build", job.step("build", job.build))
+					},
+				},
+				{
+					Name:  "ChecksBeforeTests",
+					Phase: record.PhaseCheck,
+					Description: "the pool token taken, then go vet, the rule CPU budget, the unit isolation and " +
+						"cohere on the tree, which read nothing the tests leave, so a refusal there costs seconds",
+					Run: func(*steward.Context) error { return job.checksBeforeTestsStep() },
+				},
+				{
+					Name:  "Tests",
+					Phase: record.PhaseTest,
+					Description: "the module's tests as a gate box runs them, then the packages race_gated.go names " +
+						"under -race, on the job's kept Go cache",
+					Run: func(*steward.Context) error { return job.testsStep() },
+				},
+				{
+					Name: "Checks",
+					// Test, though it checks, since it runs after the tests, and a step's phase sets its place.
+					Phase: record.PhaseTest,
+					Description: "the documentation and the Swift package's tests, which wait behind the Go tests, " +
+						"then the pool token given back",
+					Run: func(*steward.Context) error { return job.checksStep() },
+				},
+				{
+					Name:  "Measure",
+					Phase: record.PhaseMeasure,
+					Description: "cohere measured on Shackler against main's last landed record, last, so a red pays " +
+						"nothing for a number, and the landing's lines made",
+					Run: func(*steward.Context) error { return job.measureStep() },
+				},
+			},
+			Flags: verifyFlags,
+		},
+	}
+}
+
+// stewardEnvironment is the process's own, as the library reads it, but for its streams, which are steward's
+// (streams.Output and streams.Errors), so its lines are delivered in order with the job's, and its machine, which it
+// reads nothing of: the job's report reads the machine already (readReportMachine).
+func stewardEnvironment() steward.Environment {
+	environment := steward.FromProcess()
+	environment.StandardOutput, environment.StandardError = streams.Output, streams.Errors
+	environment.Machine = steward.MachineReader{}
+	return environment
+}
+
+// runVerify runs cohere's verify through the library, handed arguments, `verify` and its flags, and returns its exit
+// code. On a pass it does what follows the steps: a fill keeps its passed skips and ends on `filled <tree>`, a proof on
+// `proved <tree>`, and an integration keeps its passed skips and whole tree readers' passes and ends on the landing's
+// lines, never the finisher's lines on a fill or a proof.
+func (job *integrateJobRun) runVerify(arguments []string) int {
+	code := steward.Run(cohereProject(job), arguments, stewardEnvironment())
+	// A step that held the token gives it back on its way out, and on a way out none could take, a panic the library
+	// caught, it is given back here, so no road leaves it held.
+	job.releaseToken()
+	if code != 0 {
+		return code
+	}
+	if job.options.Fill {
+		job.keepPassedSkips()
+		streams.Show(job.errorStream)
+		fmt.Fprintf(streams.Output, "filled %s\n", job.mergeTree)
+		return 0
+	}
+	// A proof keeps nothing of its own, no passed skip and no whole tree reader's pass, since what it proved hasn't
+	// landed: Loom keeps a candidate's writes only once it lands (#mqnd074), and its verdict is its exit and this line.
+	if job.options.Proof != "" {
+		streams.Show(job.errorStream)
+		fmt.Fprintf(streams.Output, "proved %s\n", job.mergeTree)
+		return 0
+	}
+	// A pass whose measure step made no lines, as a STEWARD_EVENT of Fill would leave it, skipped by the library
+	// itself, has nothing to land, and a green exit with no landing's lines would read to Loom as an integration.
+	if job.landing == "" {
+		fmt.Fprintf(job.errorStream, "steward: verify passed, but its measure step made no landing's lines, so "+
+			"nothing integrates\n")
+		return 1
+	}
+	// Kept only now, once the landing's lines are made, so a job refused even there keeps no count.
+	job.keepPassedSkips()
+	// Only now, every check passed, so a job that refuses keeps no whole tree reader's pass (#zwaj870).
+	job.keepWholeTreePasses()
+	// What was said first is delivered first, so the landing's lines are the last of everything printed.
+	streams.Show(job.errorStream)
+	fmt.Fprint(streams.Output, job.landing)
+	return 0
+}
+
+// verifyOutcome is what a step whose job.step, named name, returned code tells the library: nil for 0, NotNow for the
+// quiet window's 75, which says try again later, and Failed for any other refusal, whose reason the step's own lines
+// said.
+func verifyOutcome(name string, code int) error {
+	switch code {
+	case 0:
+		return nil
+	case quietRefusedExitCode:
+		return steward.NotNow("a quiet window holds the machine, as the " + name + " step's lines say")
+	}
+	return fmt.Errorf("the %s step refused, as its lines say", name)
+}
+
+// preflightStep is the job's first step: preflight, or a fill's (fillPreflight) or a proof's (proofPreflight).
+func (job *integrateJobRun) preflightStep() error {
+	work := job.preflight
+	if job.options.Fill {
+		work = job.fillPreflight
+	}
+	if job.options.Proof != "" {
+		work = job.proofPreflight
+	}
+	return verifyOutcome("preflight", job.step("preflight", work))
+}
+
+// checksBeforeTestsStep takes the pool token the checks and the tests run through, held across their three steps, and
+// runs the checks that read nothing the tests leave. They run before the tests, so a refusal there ends the job in
+// seconds rather than after the tests' minutes (#1j7qd09): J-424p486 spent 778 s in its tests, then refused in its
+// checks in 17 s on one long line the self-check found. The rest run after the tests (checksStep). Each of the three
+// takes its share as the pool is when it starts. A pool that couldn't be read or waited in refuses as a step does, and
+// the quiet window keeps its 75.
+func (job *integrateJobRun) checksBeforeTestsStep() error {
+	what := map[bool]string{false: "integrate job of ", true: "fill job at "}[job.options.Fill]
+	if job.options.Proof != "" {
+		what = "proof job of "
+	}
+	token, code := takeSteppedToken(what + shortCommit(job.merge))
+	if token == nil {
+		job.releaseToken()
+		if code == quietRefusedExitCode {
+			return steward.NotNow("a quiet window holds the machine, so the checks and the tests take no pool token")
+		}
+		return errors.New("the checks and the tests took no pool token, as the lines above say")
+	}
+	job.token = token
+	code = job.step("checks", func() (string, int) { return job.checks(token.share, true) })
+	if code != 0 {
+		job.releaseToken()
+	}
+	return verifyOutcome("checks", code)
+}
+
+// testsStep runs the tests on the token checksBeforeTestsStep took, giving it back when they refuse.
+func (job *integrateJobRun) testsStep() error {
+	if job.token == nil {
+		return errors.New("the tests hold no pool token, since the checks before them took none")
+	}
+	code := job.step("tests", func() (string, int) { return job.tests(job.token.share) })
+	if code != 0 {
+		job.releaseToken()
+	}
+	return verifyOutcome("tests", code)
+}
+
+// checksStep runs the checks after the tests on the token, then gives it back, so the measurement runs with it free.
+func (job *integrateJobRun) checksStep() error {
+	if job.token == nil {
+		return errors.New("the checks after the tests hold no pool token, since the checks before them took none")
+	}
+	code := job.step("checks", func() (string, int) { return job.checks(job.token.share, false) })
+	job.releaseToken()
+	return verifyOutcome("checks", code)
+}
+
+// releaseToken gives back the pool token the checks and the tests ran through, when one is held, and waits for the
+// tests' leftovers, removed beside the checks, so nothing of the job's runs after its steps. Once released, it does
+// nothing again.
+func (job *integrateJobRun) releaseToken() {
+	if job.token != nil {
+		job.token.release()
+	}
+	job.awaitLeftovers()
+}
+
+// measureStep measures the merge last, once every test and check has passed, so a red pays nothing for a number it
+// never needs, and a refused measurement still ends the job red. It then makes the landing's lines, which carry the
+// record, only now, so a job that refuses hands Loom none, whatever its exit. A fill and a proof measure nothing, their
+// account saying so once, and the step is skipped.
+func (job *integrateJobRun) measureStep() error {
+	skipped := ""
+	switch {
+	case job.options.Fill:
+		skipped = "a fill measures nothing"
+	case job.options.Proof != "":
+		skipped = "a proof measures nothing"
+	}
+	if skipped != "" {
+		job.say("measure skipped: %s", skipped)
+		return steward.Skip(skipped)
+	}
+	if code := job.step("measure", job.measure); code != 0 {
+		return verifyOutcome("measure", code)
+	}
+	lines, linesError := job.landingLines()
+	if linesError != nil {
+		fmt.Fprintf(job.errorStream, "steward: %v\n", linesError)
+		return fmt.Errorf("the landing's lines couldn't be made: %w", linesError)
+	}
+	job.landing = lines
+	return nil
+}

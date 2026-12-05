@@ -66,7 +66,8 @@ func TestAProofPassesItsMergeAndSaysProved(test *testing.T) {
 		test.Fatalf("the proof exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
 	tree := fixture.git(fixture.repository, "rev-parse", merge+"^{tree}")
-	if ran.output != "proved "+tree+"\n" || ran.integrated != "" {
+	// Its one line of its own is its last, after the steward library's lines for a person.
+	if ran.lastLine != "proved "+tree || strings.Count(ran.output, "proved ") != 1 || ran.integrated != "" {
 		test.Errorf("the proof printed %q, want only `proved %s`", ran.output, tree)
 	}
 	for _, refused := range []string{"integrated ", "landed", integrateJobMarker + "performance ",
