@@ -1412,7 +1412,7 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 				wantTestsCache = "/the/kept/tests/cache"
 			}
 			if !strings.Contains(asked[2], "| goflags "+own_go_cache.TestsGoFlags+" | ") ||
-				!strings.HasSuffix(asked[2], "| tests cache "+wantTestsCache) {
+				!strings.Contains(asked[2], "| tests cache "+wantTestsCache+" | goenv ") {
 				test.Errorf("the tests ran %q, want the flags %q and the tests' cache %s", asked[2],
 					own_go_cache.TestsGoFlags, wantTestsCache)
 			}
