@@ -15,7 +15,7 @@ type swiftUnavailableError struct {
 }
 
 func (refusal *swiftUnavailableError) Error() string {
-	return refusal.reason + ", so nothing in " + refusal.root + " was checked"
+	return refusal.reason + ", so no Swift in " + refusal.root + " was checked"
 }
 
 // noteSwiftUnavailable records, when resolveError is the platform refusal, the gap the failed run's summary carries:
@@ -38,7 +38,10 @@ func noteSwiftUnavailable(invocation *cohereInvocation, location projectLocation
 	if discoverProjectsError != nil {
 		return errors.Join(resolveError, discoverProjectsError)
 	}
-	underTestdata, countUnderTestdataError := countSwiftUnderTestdata(location.Root)
+	underTestdata, countUnderTestdataError := countSwiftUnderTestdata(
+		location.Root,
+		settings.IgnorePatternsFrom(ignoreEntries),
+	)
 	if countUnderTestdataError != nil {
 		return errors.Join(resolveError, countUnderTestdataError)
 	}

@@ -8,17 +8,20 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/settings"
 )
 
 // countSwiftUnderTestdata is how many `.swift` files sit below a directory named testdata under root, after the
-// ignore rules of the repository root is in: the files discovery never enters, so its census does not count them and
+// ignore rules of the repository root is in and the root's ignorePatterns, the list discovery's census reads, so a
+// file the project calls not its own (a vendored submodule's fixtures) is never counted: the files discovery never
+// enters, so its census does not count them and
 // no engine, cohere-swift included, checks them. It is taken only where a run refuses for want of a Swift engine, to
 // say what the census's count leaves out, and never on a normal run.
 //
 // A directory holding its own `.git` is a repository of its own and is not entered, as in discovery's walk, and the
 // directories no walk of the tree's enters (neverDescended) are skipped, testdata itself being the one this walk is
 // for.
-func countSwiftUnderTestdata(root string) (int, error) {
+func countSwiftUnderTestdata(root string, ignorePatterns []string) (int, error) {
 	repository := gitignore.RepositoryOf(root)
 	if repository == "" {
 		repository = root
@@ -36,17 +39,19 @@ func countSwiftUnderTestdata(root string) (int, error) {
 			return 0, enterError
 		}
 	}
-	return countSwiftIn(root, ".", ".", scope, false)
+	return countSwiftIn(root, ".", ".", scope, ignorePatterns, false)
 }
 
 // countSwiftIn counts the `.swift` files below directory, relative to root, that lie under a testdata directory.
-// inRepository is directory relative to the repository the scope answers for, and withinTestdata is whether
-// directory is already below one, so its Swift files are the ones counted.
+// inRepository is directory relative to the repository the scope answers for, ignorePatterns the root's, matched
+// against a file's path relative to root, and withinTestdata is whether directory is already below one, so its Swift
+// files are the ones counted.
 func countSwiftIn(
 	root string,
 	directory string,
 	inRepository string,
 	scope ignoreScope,
+	ignorePatterns []string,
 	withinTestdata bool,
 ) (int, error) {
 	entries, readDirectoryError := os.ReadDir(filepath.Join(root, directory))
@@ -65,7 +70,9 @@ func countSwiftIn(
 			childInRepository = entry.Name()
 		}
 		if !entry.IsDir() {
-			if withinTestdata && strings.HasSuffix(entry.Name(), ".swift") && !scope.Ignored(childInRepository, false) {
+			if withinTestdata && strings.HasSuffix(entry.Name(), ".swift") &&
+				!scope.Ignored(childInRepository, false) &&
+				!settings.MatchAny(ignorePatterns, path.Join(directory, entry.Name())) {
 				total++
 			}
 			continue
@@ -83,6 +90,7 @@ func countSwiftIn(
 			path.Join(directory, entry.Name()),
 			childInRepository,
 			entered,
+			ignorePatterns,
 			withinTestdata || entry.Name() == "testdata",
 		)
 		if countError != nil {
