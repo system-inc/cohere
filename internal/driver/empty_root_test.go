@@ -140,6 +140,19 @@ func TestAnEmptyProjectPassesOnlyWhereNoFileOfItsLanguageIsLeftOut(test *testing
 			files: map[string]string{
 				"tsconfig.json": `{"include": ["lib"]}`, "lib/libfoo.a": "!<arch>\nrest of the archive",
 			}},
+		// A file only a Types entry matches is type-checked by design, so the config leaving it out counts.
+		{name: "a file only a Types ignore entry matches",
+			files: map[string]string{
+				"tsconfig.json": `{"include": ["scr"]}`, "vendor/Client.ts": "export const client = 1;\n",
+				"Cohere.jsonc": vendorTypesSettings,
+			},
+			leftOut: "1 TypeScript file is"},
+		// A file an entry leaves wholly unchecked is set aside.
+		{name: "a file a plain ignore entry matches",
+			files: map[string]string{
+				"tsconfig.json": `{"include": ["scr"]}`, "legacy/Old.ts": "export const old = 1;\n",
+				"Cohere.jsonc": legacyIgnoredSettings,
+			}},
 		{name: "no file at all", files: map[string]string{"tsconfig.json": `{"include": ["src"]}`, "src/.keep": ""}},
 		{name: "files nothing counts",
 			files: map[string]string{"tsconfig.json": `{"include": ["src"]}`, ".gitignore": "dist/\n",
@@ -217,5 +230,26 @@ func TestAnEmptyProjectDoesNotReplayOnceAFileAppears(test *testing.T) {
 		!strings.Contains(summary.Error, "1 TypeScript file is") {
 		test.Errorf("after a file appeared: verdict %q, exit %d, replayed %v, error %q:\n%s",
 			summary.Verdict, secondCode, summary.Cache.Replayed, summary.Error, second)
+	}
+}
+
+// A root whose own tsconfig matches nothing passes as empty beside a nested program, which is its own project. Run
+// as a discovered child is, by its kind, so the root's check meets the nested program in its census.
+func TestAnEmptyRootBesideANestedProgramPassesAsEmpty(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{
+		"tsconfig.json":              `{"include": ["scr"]}`,
+		"packages/app/tsconfig.json": `{"include": ["*.ts"]}`,
+		"packages/app/a.ts":          "export const a = 1;\n",
+	})
+
+	childKind := []string{projectKindVariable + "=" + string(projectKindTypeScriptProgram)}
+	output, exitCode := runInProcess(test, root, childKind,
+		"--directory", ".", "--no-fix", "--no-format", "--no-cache", "--json")
+	summary := summaryOfRun(test, output)
+	if summary.Verdict != "pass" || exitCode != 0 || !summary.Gaps.NothingToCheck {
+		test.Errorf("verdict %q, exit %d, nothingToCheck %v:\n%s", summary.Verdict, exitCode,
+			summary.Gaps.NothingToCheck, output)
 	}
 }

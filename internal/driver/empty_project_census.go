@@ -17,7 +17,11 @@ func checkEmptyProject(invocation *cohereInvocation, location projectLocation) e
 	if ignoreEntriesError != nil {
 		return ignoreEntriesError
 	}
-	census, discoverProjectsError := discoverProjects(location.Root, settings.IgnorePatternsFrom(ignoreEntries))
+	census, discoverProjectsError := walkProjects(
+		location.Root,
+		settings.IgnorePatternsFrom(ignoreEntries),
+		keptForTypes(ignoreEntries),
+	)
 	if discoverProjectsError != nil {
 		return discoverProjectsError
 	}
@@ -43,4 +47,22 @@ func checkEmptyProject(invocation *cohereInvocation, location projectLocation) e
 		)
 	}
 	return nil
+}
+
+// keptForTypes answers whether a path some ignore entry matches is still type-checked: a `"check": "Types"` entry
+// matches it and no entry that leaves it wholly unchecked does. Such a file is no less a TypeScript file left out by
+// an empty project's config.
+func keptForTypes(entries []settings.IgnoreEntry) func(string) bool {
+	var typesPatterns []string
+	var wholePatterns []string
+	for _, entry := range entries {
+		if entry.Check == settings.IgnoreCheckTypes {
+			typesPatterns = append(typesPatterns, entry.Pattern)
+		} else {
+			wholePatterns = append(wholePatterns, entry.Pattern)
+		}
+	}
+	return func(filePath string) bool {
+		return settings.MatchAny(typesPatterns, filePath) && !settings.MatchAny(wholePatterns, filePath)
+	}
 }

@@ -308,6 +308,13 @@ func enclosingRepository(start string) string {
 // discoverProjects walks root and returns every project it finds. ignorePatterns are the root's, as lint
 // globs relative to root.
 func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
+	return walkProjects(root, ignorePatterns, nil)
+}
+
+// walkProjects is discoverProjects, told which ignored files the type check still reads: keptForTypes answers, for a
+// path relative to root that ignorePatterns match, whether no entry leaves it wholly unchecked. Such a TypeScript or
+// Adamic file is counted in the census as any other, since it is type-checked by design. Nil keeps none.
+func walkProjects(root string, ignorePatterns []string, keptForTypes func(string) bool) (discovery, error) {
 	found := discovery{
 		Root:             root,
 		Listings:         program.NewDirectoryListings(),
@@ -460,17 +467,24 @@ func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
 			if directoryScope.Ignored(fromRepository(filePath), false) {
 				continue
 			}
-			if settings.MatchAny(ignorePatterns, filePath) {
+			ignoredByPatterns := settings.MatchAny(ignorePatterns, filePath)
+			if ignoredByPatterns {
 				if isSwift {
 					ignoredSwift = append(ignoredSwift, filePath)
 				}
-				continue
+				if keptForTypes == nil || !keptForTypes(filePath) {
+					continue
+				}
 			}
 			if isTypeScript {
 				typeScriptFileCount++
 			}
 			if extension == source_name.AdamicExtension {
 				adamicFiles = append(adamicFiles, filePath)
+			}
+			if ignoredByPatterns {
+				// Counted for the census alone: the type check reads it, and nothing else here does.
+				continue
 			}
 			if isSwift {
 				swiftFileCount++
