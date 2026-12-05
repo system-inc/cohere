@@ -106,10 +106,11 @@ func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Ti
 	if !filepath.IsAbs(index) {
 		index = filepath.Join(checkout.place, index)
 	}
-	if writeError := writeKeptIndex(index, entries, now); writeError != nil {
+	written, writeError := writeKeptIndex(index, entries, now)
+	if writeError != nil {
 		return keptSettled{}, writeError
 	}
-	return keptSettled{checkout: checkout, entries: entries, listing: listing}, nil
+	return keptSettled{checkout: checkout, entries: entries, listing: listing, written: written}, nil
 }
 
 // keptIndexEntries is the entries of listing, `git ls-tree -r -t -z --full-tree` output: a blob, a link or a gitlink
@@ -195,31 +196,40 @@ func gitBlobHash(contents []byte) [sha1.Size]byte {
 // writeKeptIndex writes entries, sorted, as the git index at index, the way git writes one: to `index.lock` beside it,
 // created only if no lock is there, then renamed over it. A lock already there is another git's, or one a failed
 // write left, so the write fails and leaves it. now is the clock, time.Now in a run, read just before the index is
-// encoded (encodeKeptIndex).
-func writeKeptIndex(index string, entries []keptIndexEntry, now func() time.Time) error {
+// encoded (encodeKeptIndex), and returned as the time it was written at, which says which entries hold their stat
+// (keptIndexHoldsStat).
+func writeKeptIndex(index string, entries []keptIndexEntry, now func() time.Time) (time.Time, error) {
 	lock := index + ".lock"
 	file, createError := os.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	if createError != nil {
-		return createError
+		return time.Time{}, createError
 	}
-	_, writeError := file.Write(encodeKeptIndex(entries, now()))
+	written := now()
+	_, writeError := file.Write(encodeKeptIndex(entries, written))
 	if writeError = errors.Join(writeError, file.Close()); writeError == nil {
 		writeError = os.Rename(lock, index)
 	}
 	if writeError != nil {
 		// The lock is the one this write created, so it is removed, and the next git to lock the index can.
-		return errors.Join(writeError, os.Remove(lock))
+		return time.Time{}, errors.Join(writeError, os.Remove(lock))
 	}
-	return nil
+	return written, nil
+}
+
+// keptIndexHoldsStat says whether the index written at written holds entry's stat: only a proven entry does, and only
+// when its modification time is before the second written was taken in, since git reads an entry that new as racy,
+// its stat unable to tell a write in the same second. Every other entry holds the zero stat, so the forced checkout
+// writes it, and the stamp after the checkout hashes it again (stampSettledFiles): one predicate, so what the index
+// leaves for the checkout and what the stamp reads again can't drift apart.
+func keptIndexHoldsStat(entry keptIndexEntry, written time.Time) bool {
+	return entry.proven && entry.stat.modifiedSeconds < written.Unix()
 }
 
 // encodeKeptIndex is entries as git's index format version 2: a header, each entry at stage 0, and a sha1 of it all
 // after, no extension between. An entry's flags hold only its path's length, so none is marked assume-valid,
-// skip-worktree or extended, and git checks every one. A proven entry holds its stat, every field cut to 32 bits as
-// git cuts it, unless its modification time is in the second written was taken in or after it: git reads an entry
-// that new as racy, its stat unable to tell a write in the same second, so it holds the zero stat, as every unproven
-// entry does, and the checkout writes it. Seconds, not nanoseconds, since a git built without nanosecond times reads
-// only those.
+// skip-worktree or extended, and git checks every one. An entry the index holds the stat of (keptIndexHoldsStat) has
+// every field cut to 32 bits as git cuts it; every other holds the zero stat, and the checkout writes it. Seconds, not
+// nanoseconds, since a git built without nanosecond times reads only those.
 func encodeKeptIndex(entries []keptIndexEntry, written time.Time) []byte {
 	var encoded bytes.Buffer
 	encoded.WriteString("DIRC")
@@ -227,7 +237,7 @@ func encodeKeptIndex(entries []keptIndexEntry, written time.Time) []byte {
 	encoded.Write(binary.BigEndian.AppendUint32(nil, uint32(len(entries))))
 	for _, entry := range entries {
 		stat := keptStat{}
-		if entry.proven && entry.stat.modifiedSeconds < written.Unix() {
+		if keptIndexHoldsStat(entry, written) {
 			stat = entry.stat
 		}
 		start := encoded.Len()

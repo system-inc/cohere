@@ -347,7 +347,7 @@ func TestARacyKeptEntryIsWrittenWithNoStat(test *testing.T) {
 		}
 	}
 	index := filepath.Join(test.TempDir(), "index")
-	if writeError := writeKeptIndex(index, entries, func() time.Time { return written }); writeError != nil {
+	if _, writeError := writeKeptIndex(index, entries, func() time.Time { return written }); writeError != nil {
 		test.Fatal(writeError)
 	}
 	contents, readError := os.ReadFile(index)

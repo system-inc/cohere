@@ -24,10 +24,11 @@ func keptStampSettled(test *testing.T, reader gitReader, repository string) kept
 	return settled
 }
 
-// keptStampNoSleep is the stamp's sleep for a pass whose recency refusal is waived, which must never wait.
+// keptStampNoSleep is the stamp's sleep for a pass that must never wait: one whose recency refusal is waived, or one
+// that must doubt before it waits.
 func keptStampNoSleep(test *testing.T) func(time.Duration) {
 	return func(wait time.Duration) {
-		test.Errorf("the stamp with its recency refusal waived asked to sleep %v", wait)
+		test.Errorf("the stamp asked to sleep %v, where it must never wait", wait)
 	}
 }
 
@@ -157,8 +158,62 @@ func TestTheStampWaitsTheSecondOnlyWhenItsRefusalStands(test *testing.T) {
 	}
 }
 
-// The waiver is on only when the job's start is given and the account read quiet since it, and the lay says which
-// way it went, naming the start or the reason.
+// With its recency refusal standing, a file the checkout wrote whose change time is made new after the wait and before
+// its hash, its bytes and its modification time left as they are, is missed: the refusal is what holds it, so it is
+// never stamped, keeping the time the checkout wrote, and the stamp doubts the tree, naming it.
+func TestAFileChangedAfterTheStampsWaitIsMissed(test *testing.T) {
+	test.Parallel()
+	repository, _, reader := keptIndexRepository(test)
+	same := filepath.Join(repository, "same.txt")
+	writeFixtureFile(test, same, "sane\n")
+	settled := keptStampSettled(test, reader, repository)
+	written := statusOf(test, same)
+	sleep := func(wait time.Duration) {
+		time.Sleep(wait)
+		// A mode set to the one it has changes nothing but the change time.
+		if changeError := os.Chmod(same, 0o644); changeError != nil {
+			test.Error(changeError)
+		}
+	}
+	job := &integrateJobRun{tree: repository}
+	stampError := job.stampMovedTrees("", []keptSettled{settled}, false, keptStampSeams{now: time.Now, sleep: sleep})
+	if want := "1 tracked file(s) differ from the merge's after its checkout: same.txt"; stampError == nil ||
+		stampError.Error() != want {
+		test.Errorf("the stamp of a tree whose same.txt changed after the wait said %v, not %q", stampError, want)
+	}
+	if after := statusOf(test, same); after.modified != written.modified {
+		test.Errorf("same.txt, changed after the wait, was stamped: its time was %+v as the checkout wrote it, and is "+
+			"%+v", written.modified, after.modified)
+	}
+}
+
+// With its recency refusal standing, a change time among what the checkout wrote that is ahead of the stamp's clock is
+// a doubt before anything is hashed or stamped, saying so, and the stamp never sleeps: the wait read off that clock
+// would last the whole gap.
+func TestAChangeTimeAheadOfTheStampsClockIsADoubt(test *testing.T) {
+	test.Parallel()
+	repository, _, reader := keptIndexRepository(test)
+	same := filepath.Join(repository, "same.txt")
+	writeFixtureFile(test, same, "sane\n")
+	settled := keptStampSettled(test, reader, repository)
+	written := statusOf(test, same)
+	job := &integrateJobRun{tree: repository}
+	behind := func() time.Time { return time.Now().Add(-time.Hour) }
+	stampError := job.stampMovedTrees("", []keptSettled{settled}, false, keptStampSeams{now: behind,
+		sleep: keptStampNoSleep(test)})
+	if want := "the newest change time among the files its checkout wrote, "; stampError == nil ||
+		!strings.HasPrefix(stampError.Error(), want) || !strings.Contains(stampError.Error(), " ahead of the clock") {
+		test.Errorf("the stamp under a clock an hour behind said %v, not %q and ahead of the clock", stampError, want)
+	}
+	if after := statusOf(test, same); after.modified != written.modified {
+		test.Errorf("same.txt was stamped under a clock behind its change time: %+v, then %+v", written.modified,
+			after.modified)
+	}
+}
+
+// The waiver is on only when the job's start is given, in the runner's one shape, UTC with nine digits of nanoseconds
+// even at a round second, and the account read quiet since it; and the lay says which way it went, naming the start
+// or the reason. A time in any shape the runner doesn't write is refused, however readable.
 func TestTheStampsWaiverNeedsTheJobsStartAndAQuietAccount(test *testing.T) {
 	test.Parallel()
 	start := "2026-12-05T10:00:00.123456789Z"
@@ -173,7 +228,15 @@ func TestTheStampsWaiverNeedsTheJobsStartAndAQuietAccount(test *testing.T) {
 		{start, quiet, true, "waived, the account quiet since " + start},
 		{start, busy, false, "waited the second: process 7 (zsh) of the account started before"},
 		{"", quiet, false, "waited the second: " + jobStartedVariable + " is unset"},
-		{"yesterday", quiet, false, "waited the second: " + jobStartedVariable + ` is "yesterday"`},
+		{"2026-12-05T10:00:00.000000000Z", quiet, true,
+			"waived, the account quiet since 2026-12-05T10:00:00.000000000Z"},
+		{"yesterday", quiet, false, "waited the second: " + jobStartedVariable + ` is "yesterday", not the runner's`},
+		{"2026-12-05T10:00:00Z", quiet, false, "waited the second: " + jobStartedVariable +
+			` is "2026-12-05T10:00:00Z"`},
+		{"2026-12-05T10:00:00.123Z", quiet, false, "waited the second: " + jobStartedVariable +
+			` is "2026-12-05T10:00:00.123Z"`},
+		{"2026-12-05T10:00:00.000000000+00:00", quiet, false, "waited the second: " + jobStartedVariable +
+			` is "2026-12-05T10:00:00.000000000+00:00"`},
 	} {
 		waiver := keptStampWaiverFor(row.started, row.quietSince)
 		if waiver.waived != row.waived || !strings.HasPrefix(waiver.said, row.said) {
