@@ -708,6 +708,12 @@
                 "nexus/consistency-require-separated-folder-words": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/consistency-require-test-beside-subject": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
+                "nexus/consistency-require-test-material-in-tests-folder": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/consistency-require-type-suffix": {
                     "$ref": "#/$defs/ruleSetting"
                 },

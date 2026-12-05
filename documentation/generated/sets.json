@@ -972,6 +972,14 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-test-beside-subject",
+                "severity": "off"
+            },
+            {
+                "name": "nexus/consistency-require-test-material-in-tests-folder",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/consistency-require-type-suffix",
                 "severity": "error"
             },
@@ -2445,6 +2453,14 @@
             {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-test-beside-subject",
+                "severity": "off"
+            },
+            {
+                "name": "nexus/consistency-require-test-material-in-tests-folder",
+                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-type-suffix",
@@ -3977,6 +3993,14 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-test-beside-subject",
+                "severity": "off"
+            },
+            {
+                "name": "nexus/consistency-require-test-material-in-tests-folder",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/consistency-require-type-suffix",
                 "severity": "error"
             },
@@ -5277,6 +5301,14 @@
             {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-test-beside-subject",
+                "severity": "off"
+            },
+            {
+                "name": "nexus/consistency-require-test-material-in-tests-folder",
+                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-type-suffix",
@@ -6997,6 +7029,14 @@
             {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-test-beside-subject",
+                "severity": "off"
+            },
+            {
+                "name": "nexus/consistency-require-test-material-in-tests-folder",
+                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-type-suffix",
@@ -8758,6 +8798,14 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-test-beside-subject",
+                "severity": "off"
+            },
+            {
+                "name": "nexus/consistency-require-test-material-in-tests-folder",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/consistency-require-type-suffix",
                 "severity": "error"
             },
@@ -10215,6 +10263,14 @@
             {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-test-beside-subject",
+                "severity": "off"
+            },
+            {
+                "name": "nexus/consistency-require-test-material-in-tests-folder",
+                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-type-suffix",

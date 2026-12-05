@@ -1,0 +1,8 @@
+{
+    "rule": "nexus/consistency-require-test-beside-subject",
+    "clean": {
+        "file": "test/Run.test.ts",
+        "source": "import { run } from '../source/Run'; export const ran = run();\n"
+    },
+    "assertedMessageIds": ["testApartFromSubject"]
+}

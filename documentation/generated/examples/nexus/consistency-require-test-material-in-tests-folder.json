@@ -1,0 +1,8 @@
+{
+    "rule": "nexus/consistency-require-test-material-in-tests-folder",
+    "clean": {
+        "file": "codec/Codec.test.ts",
+        "source": "import { readFileSync } from 'node:fs';\nimport { decode } from './Codec';\nconst vector = readFileSync(new URL('./fixtures/vector.json', import.meta.url), 'utf8');\nconst sample = readFileSync('./fixtures/sample.txt', 'utf8');\nexport const decoded = decode(vector + sample);\n"
+    },
+    "assertedMessageIds": ["testMaterialOutsideTestsFolder"]
+}
