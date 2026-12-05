@@ -11,10 +11,11 @@ import (
 	"testing"
 )
 
-// The integrate job's git (#5wj23dd): on a Mac the first that is an executable file of the Command Line Tools' git and
-// the one in the developer directory `xcode-select -p` names, each laid under a root of the test's own, never
-// /usr/bin/git, the shim whose xcrun can't write its cache in a job's sandbox, even reached through a link; and none
-// of them a refusal naming both. Anywhere else it is the git on the path, whatever the developer tools hold.
+// The integrate job's git (#5wj23dd): on a Mac the git in the developer directory `xcode-select -p` names, and when it
+// names none or that holds no executable git, the Command Line Tools' (#h95x8rs: their directory first on the tests'
+// path put their clang ahead of Xcode's, and cgo found no SDK on Sun2), each laid under a root of the test's own,
+// never /usr/bin/git, the shim whose xcrun can't write its cache in a job's sandbox, even reached through a link; and
+// none of them a refusal naming both. Anywhere else it is the git on the path, whatever the developer tools hold.
 func TestTheIntegrateJobsGitIsTheDeveloperToolsOwn(test *testing.T) {
 	test.Parallel()
 	xcode := "/Applications/Xcode.app/Contents/Developer"
@@ -31,12 +32,21 @@ func TestTheIntegrateJobsGitIsTheDeveloperToolsOwn(test *testing.T) {
 		want      string
 		refusal   []string
 	}{
-		{name: "the Command Line Tools' git comes first", laid: []string{commandLineToolsGit, xcodeGit, shimGit},
-			developer: xcode, want: commandLineToolsGit},
+		{name: "the developer directory's git comes first", laid: []string{commandLineToolsGit, xcodeGit, shimGit},
+			developer: xcode, want: xcodeGit},
 		{name: "Xcode's git without the Command Line Tools'", laid: []string{xcodeGit, shimGit}, developer: xcode,
 			want: xcodeGit},
-		{name: "a Command Line Tools' git that doesn't execute", laid: []string{commandLineToolsGit, xcodeGit},
-			plain: []string{commandLineToolsGit}, developer: xcode, want: xcodeGit},
+		{
+			name: "the Command Line Tools' git when the developer directory holds none",
+			laid: []string{commandLineToolsGit,
+				shimGit},
+			developer: xcode,
+			want:      commandLineToolsGit,
+		},
+		{name: "an Xcode git that doesn't execute", laid: []string{commandLineToolsGit, xcodeGit},
+			plain: []string{xcodeGit}, developer: xcode, want: commandLineToolsGit},
+		{name: "the Command Line Tools' git when no developer directory is named", laid: []string{commandLineToolsGit,
+			shimGit}, want: commandLineToolsGit},
 		{name: "a developer directory whose git is the shim", laid: []string{shimGit}, developer: "/",
 			refusal: []string{commandLineToolsGit, shimGit}},
 		{name: "a Command Line Tools' git linked to the shim", laid: []string{shimGit}, linked: true, developer: xcode,
