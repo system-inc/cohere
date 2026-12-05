@@ -129,4 +129,26 @@
             "libraries/typescript": "4c947079567871c49398ee901979f411e59f1ab6",
         },
     },
+    // What cohere's pull requests say on the merge queue's road, in Loom's comment templates (loom
+    // source/server/CommentTemplates.ts): logic-less, every value escaped, read at the base like every fact here. A
+    // template Loom can't render falls back to its house comment, and Zach's log says why.
+    "comments": {
+        "started": [
+            "🔄 Integrating on {{ machine.name }} ({{ machine.hardware }}), started {{ run.startedAt }}, {{ run.queueWait | compact }} after it was queued · [{{ run.job }}]({{ run.link }}) · [#{{ task.id }}]({{ task.link }})",
+        ],
+        "ending": [
+            "{{#if run.green}}✅ **Integrated in {{ run.duration }}** on {{ machine.name }} ({{ machine.hardware }}){{#if run.queueWait}}, {{ run.queueWait }} after it was queued{{/if}}.{{else}}❌ **Red{{#if run.failedStep}} in {{ run.failedStep }}{{/if}}** on {{ machine.name }} after {{ run.duration }}{{#if run.why}}: {{ run.why }}{{/if}}. Main is unchanged and the pull request left the queue.{{/if}}",
+            "{{#if record.failures}}",
+            "",
+            "**Failures**{{#each record.failures}}",
+            "- {{#if package}}`{{ package }}`{{/if}}{{#if test}} `{{ test }}`{{/if}}{{#if file}} at `{{ file }}{{#if line}}:{{ line }}{{/if}}`{{/if}}{{#if message}}: {{ message }}{{/if}}{{/each}}{{/if}}",
+            "{{#if record.steps}}",
+            "",
+            "| Step | Time | Last landing | Change |",
+            "|---|---:|---:|---|{{#each record.steps}}",
+            "| {{ name }} | {{#if duration}}{{ duration }}{{/if}} | {{#if hasLast}}{{ lastDuration }}{{/if}} | {{#if isFaster}}🟢 {{ percent }}% faster{{/if}}{{#if isSlower}}🔴 {{ percent }}% slower{{/if}}{{#if outcome == \"failed\"}}❌ failed{{/if}}{{#if outcome == \"skipped\"}}⚪ skipped{{/if}} |{{/each}}{{/if}}",
+            "",
+            "[{{ run.job }}]({{ run.link }}) · [#{{ task.id }}]({{ task.link }}){{#if last.hasNone}}{{else}} · last landing [#{{ last.pullRequest.number }}]({{ last.pullRequest.link }}) in {{ last.duration }}{{/if}}",
+        ],
+    },
 }
