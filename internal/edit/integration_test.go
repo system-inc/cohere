@@ -227,14 +227,14 @@ func TestReplaceNodeMustNotEatLeadingTrivia(test *testing.T) {
 }
 
 // A rule that reports without a fix must leave the file alone. Most rules are in this shape
-// deliberately: the namespace case in this very rule declines to fix because rewriting the import
-// without re-rooting its references through scope would leave the file uncompilable.
+// deliberately: this rule declines to turn a named import into a namespace when the name is
+// re-exported, because the fix would have to change what the module exports.
 func TestAFindingWithNoFixChangesNothing(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
 	fileName := filepath.Join(directory, "named.ts")
-	// A named import of a builtin: reported, and deliberately not fixed.
-	source := "import { readFileSync } from 'node:fs';\n\nexport const read = readFileSync;\n"
+	// A re-exported named import of a builtin: reported, and deliberately not fixed.
+	source := "import { readFileSync } from 'node:fs';\n\nexport { readFileSync };\n"
 
 	if writeError := os.WriteFile(fileName, []byte(source), 0o644); writeError != nil {
 		test.Fatal(writeError)

@@ -45,7 +45,7 @@
         "consistency-no-abbreviated-folder-name": "error",
         "nexus/consistency-require-type-suffix": "error",
         "nexus/import-require-module-alias": "error",
-        "nexus/import-require-node-namespace": "error",
+        "nexus/import-require-node-namespace": "off",
         "nexus/localization-no-untranslated-value": "error",
         "nexus/consistency-no-iso-string-date-cut": "error",
         "unicode-bom": "error",
@@ -231,7 +231,8 @@
         "id-denylist": "It does nothing without a list, and the house's name bans live in nexus/ rules (#e4cn6wq Block 4).",
         "id-match": "It does nothing without a pattern, and casing is ruled by nexus/consistency-require-constant-casing (#e4cn6wq Block 4).",
         "no-restricted-exports": "It does nothing without a list, and no export name is banned (#e4cn6wq Block 4).",
-        "no-restricted-imports": "It does nothing without a list: api writes one where it needs one, and ahra and www ban sources through nexus/import-no-forbidden-source (#e4cn6wq Block 4)."
+        "no-restricted-imports": "It does nothing without a list: api writes one where it needs one, and ahra and www ban sources through nexus/import-no-forbidden-source (#e4cn6wq Block 4).",
+        "nexus/import-require-node-namespace": "On after the consumers' wave (#rpwf994): it found about a thousand Node imports in ahra, Structure, nexus and the sites still to move to namespaces, and a rule turned on over standing findings reads as noise and gets disabled."
     },
     "overrides": [
         {

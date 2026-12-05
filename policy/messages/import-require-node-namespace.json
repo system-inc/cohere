@@ -4,7 +4,7 @@
     },
     "messages": {
         "requireCorrectAlias": {
-            "text": "Node namespace alias must be '{{expected}}', got '{{actual}}'. The alias is the Node-prefixed expansion of the module, so a reader forty lines down knows what they are looking at without finding the import. Use: import * as {{expected}} from 'node:{{bare}}'"
+            "text": "Node namespace alias must be '{{expected}}', got '{{actual}}'. The alias is Node followed by each segment of the module's path, expanded and in PascalCase (node:fs is NodeFileSystem, node:path/posix is NodePathPosix, node:assert/strict is NodeAssert), so a reader forty lines down knows what they are looking at without finding the import. Use: import * as {{expected}} from 'node:{{bare}}'"
         },
         "requireNamespaceImport": {
             "text": "Node built-in '{{source}}' must use a namespace import, so every call site says which module it came from. Use: import * as {{expected}} from 'node:{{bare}}'"

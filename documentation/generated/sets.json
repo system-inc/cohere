@@ -178,7 +178,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 308,
+        "rulesOn": 307,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -1069,7 +1069,7 @@
             },
             {
                 "name": "nexus/import-require-node-namespace",
-                "severity": "error"
+                "severity": "off"
             },
             {
                 "name": "nexus/localization-no-untranslated-value",
@@ -1749,7 +1749,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 373,
+        "rulesOn": 372,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -2548,7 +2548,7 @@
             },
             {
                 "name": "nexus/import-require-node-namespace",
-                "severity": "error"
+                "severity": "off"
             },
             {
                 "name": "nexus/localization-no-untranslated-value",
@@ -3575,7 +3575,7 @@
     },
     {
         "name": "cohere:style",
-        "rulesOn": 144,
+        "rulesOn": 143,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4010,7 +4010,7 @@
             },
             {
                 "name": "nexus/import-require-node-namespace",
-                "severity": "error"
+                "severity": "off"
             },
             {
                 "name": "nexus/localization-no-untranslated-value",
@@ -4345,7 +4345,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 300,
+        "rulesOn": 299,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5400,7 +5400,7 @@
             },
             {
                 "name": "nexus/import-require-node-namespace",
-                "severity": "error"
+                "severity": "off"
             },
             {
                 "name": "nexus/localization-no-untranslated-value",
@@ -6187,7 +6187,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 310,
+        "rulesOn": 309,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7132,7 +7132,7 @@
             },
             {
                 "name": "nexus/import-require-node-namespace",
-                "severity": "error"
+                "severity": "off"
             },
             {
                 "name": "nexus/import-require-path-alias",
@@ -8044,7 +8044,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 297,
+        "rulesOn": 296,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -8891,7 +8891,7 @@
             },
             {
                 "name": "nexus/import-require-node-namespace",
-                "severity": "error"
+                "severity": "off"
             },
             {
                 "name": "nexus/localization-no-untranslated-value",
@@ -9559,7 +9559,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 285,
+        "rulesOn": 284,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -10358,7 +10358,7 @@
             },
             {
                 "name": "nexus/import-require-node-namespace",
-                "severity": "error"
+                "severity": "off"
             },
             {
                 "name": "nexus/localization-no-untranslated-value",
