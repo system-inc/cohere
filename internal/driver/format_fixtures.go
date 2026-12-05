@@ -3,6 +3,7 @@ package driver
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -48,10 +49,15 @@ func joinFixtures(
 	invocation *cohereInvocation,
 	scope formatScope,
 	formatter fileFormatter,
-	configurationFileName string,
+	location projectLocation,
 	graph *program.Graph,
 ) (formatScope, []string) {
-	if scope.fixtures == nil || len(scope.fixtures.SkippedFixtures) == 0 || !scope.joinsClaimed {
+	// The format project at a Go or Swift root has no program to ask, and no tsconfig to read for one.
+	if location.Kind == projectKindFolder {
+		return scope, nil
+	}
+	joinable := scope.joinsClaimed || len(scope.unoffered) > 0
+	if scope.fixtures == nil || len(scope.fixtures.SkippedFixtures) == 0 || !joinable {
 		return scope, nil
 	}
 	var held map[string]struct{}
@@ -60,7 +66,7 @@ func joinFixtures(
 	} else {
 		// The tsconfig is an input this run declared it never reads, so it is not replayed.
 		declineRunCache(invocation, "the tsconfig says which files under testdata are source")
-		included, includedError := programIncluded(configurationFileName)
+		included, includedError := programIncluded(location.ConfigFileName)
 		if includedError != nil {
 			fmt.Fprintf(
 				invocation.streams.errors,
@@ -71,11 +77,30 @@ func joinFixtures(
 		}
 		held = included
 	}
-	held = ownedHere(invocation, held)
+	return joinHeld(invocation, scope, formatter, ownedHere(invocation, held))
+}
+
+// joinHeld is joinFixtures once the files the program holds that this run formats are known.
+//
+// Mutates: invocation the run cache's inputs gain what the join read, and a failed join declines the run cache
+func joinHeld(
+	invocation *cohereInvocation,
+	scope formatScope,
+	formatter fileFormatter,
+	held map[string]struct{},
+) (formatScope, []string) {
 	directories, ignoreFiles := len(scope.fixtures.Directories), len(scope.fixtures.IgnoreFiles)
+	// The enumeration is a copy whose slices share backing arrays with the scope's and the early pass's, so the join's
+	// appends are clipped to allocate rather than write into their spare capacity.
+	scope.fixtures.Files = slices.Clip(scope.fixtures.Files)
+	scope.fixtures.Adamic = slices.Clip(scope.fixtures.Adamic)
+	scope.fixtures.Directories = slices.Clip(scope.fixtures.Directories)
+	scope.fixtures.IgnoreFiles = slices.Clip(scope.fixtures.IgnoreFiles)
 	joined, joinError := format_files.JoinFixtures(scope.fixtures, held, formatter.Handles, nil)
 	if joinError != nil {
-		// Said rather than swallowed: the files stay out of the scope, and the reason is the run's.
+		// Said rather than swallowed: the files stay out of the scope, and the reason is the run's. A run that
+		// could not read what the program claims under testdata is not replayed, as a failed walk is not.
+		declineRunCache(invocation, "the walk of testdata for the program's files failed")
 		fmt.Fprintf(
 			invocation.streams.errors,
 			"⚠ the program's files under testdata were not formatted: %v\n",

@@ -1021,7 +1021,7 @@
                 },
                 "formatJoinedFromTestdata": {
                     "type": "integer",
-                    "description": "The files the program compiles under a testdata directory that the format scope took. The format walk never enters testdata, so these joined it from the program. Absent when none."
+                    "description": "How many files the program compiles under a testdata directory that the format scope counts, whether or not they are on record as formatted. The format walk never enters testdata, so these joined it from the program. Absent when none."
                 },
                 "lintedByRulesFrom": {
                     "type": "array",

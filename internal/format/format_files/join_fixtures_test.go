@@ -21,6 +21,8 @@ func TestJoinFixturesAdmitsOnlyTheProgramsFilesUnderTestdata(test *testing.T) {
 		"lib/testdata/deep/testdata/b.ts": "export const b = 1;\n",
 		"lib/testdata/node_modules/c.ts":  "export const c = 1;\n",
 		"other/testdata/unclaimed.ts":     "export const unclaimed = 1;\n",
+		"lib/testdata/geometry.a":         "export const geometry = 1;\n",
+		"lib/testdata/libfoo.a":           "!<arch>\nnot TypeScript\n",
 	})
 	handles := func(fileName string) bool { return strings.HasSuffix(fileName, ".ts") }
 	enumeration, enumerateError := Enumerate(root, handles)
@@ -43,6 +45,7 @@ func TestJoinFixturesAdmitsOnlyTheProgramsFilesUnderTestdata(test *testing.T) {
 		"lib/testdata/skip.ts",
 		"lib/testdata/deep/testdata/b.ts",
 		"lib/testdata/node_modules/c.ts",
+		"lib/testdata/geometry.a",
 	} {
 		program[filepath.Join(root, filepath.FromSlash(name))] = struct{}{}
 	}
@@ -55,11 +58,15 @@ func TestJoinFixturesAdmitsOnlyTheProgramsFilesUnderTestdata(test *testing.T) {
 		filepath.Join(root, "lib/testdata/deep/testdata/b.ts"),
 		filepath.Join(root, "lib/testdata/member.ts"),
 	}
-	if !slices.Equal(joined, want) {
-		test.Errorf("joined %v, want %v", joined, want)
+	geometry, libfoo := filepath.Join(root, "lib/testdata/geometry.a"), filepath.Join(root, "lib/testdata/libfoo.a")
+	if !slices.Equal(joined, append(slices.Clone(want), geometry)) {
+		test.Errorf("joined %v, want %v and the claimed .a file", joined, want)
 	}
 	if !slices.Equal(enumeration.Files, slices.Concat(filesBefore, want)) {
 		test.Errorf("Files is %v", enumeration.Files)
+	}
+	if !slices.Equal(enumeration.Adamic, []string{geometry}) || slices.Contains(joined, libfoo) {
+		test.Errorf("Adamic is %v: the claimed .a file joins it and the unclaimed one never does", enumeration.Adamic)
 	}
 	if enumeration.Walked != walkedBefore || enumeration.IgnoredByLayer[FixturesLayer] != countsBefore {
 		test.Errorf(

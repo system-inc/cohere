@@ -82,7 +82,11 @@ type formatScope struct {
 	// files in (takeFixtures). Nil for a scope no walk drew.
 	fixtures *format_files.Enumeration
 
-	// fixturesJoined is how many of the program's files under testdata the scope took.
+	// unoffered are the files under a named directory that narrowToEnumeration left out because the format walk
+	// does not offer them. A program may claim some under testdata, which takeFixtures gives back.
+	unoffered []string
+
+	// fixturesJoined is how many of the program's files under testdata the scope counts, on record as formatted or not.
 	fixturesJoined int
 }
 
@@ -145,30 +149,67 @@ func (scope formatScope) claimAdamic(held map[string]struct{}) (formatScope, []s
 
 // takeFixtures is the scope once the program's files under testdata are joined (format_files.JoinFixtures): a scope
 // drawn from the walk takes each one, the default scope those not on record as formatted, as claimAdamic takes `.a`
-// files. Named paths are not widened. joined is every file the join admitted.
+// files. Named paths are not widened, but a named directory keeps the joined files under it (restoreUnoffered).
+// joined is every file the join admitted, and the scope counts all of them, the ones on record as formatted too, so a
+// warm run still says how many program files it found under testdata.
 func (scope formatScope) takeFixtures(joined []string) formatScope {
-	if scope.Everything || !scope.joinsClaimed || len(joined) == 0 {
+	if scope.Everything || len(joined) == 0 {
 		return scope
+	}
+	if !scope.joinsClaimed {
+		return scope.restoreUnoffered(joined)
 	}
 	joiners := joined
 	if scope.unrecordedOf != nil {
 		joiners = scope.unrecordedOf(joined)
 	}
-	if len(joiners) == 0 {
+	scope.fixturesJoined = len(joined)
+	if len(joiners) > 0 {
+		fileNames := slices.Concat(scope.FileNames, joiners)
+		sort.Strings(fileNames)
+		index := make(map[string]struct{}, len(fileNames))
+		for _, fileName := range fileNames {
+			index[fileName] = struct{}{}
+		}
+		scope.FileNames, scope.index = fileNames, index
+	}
+	clause := counted(len(joined), "program file", "program files")
+	if len(joiners) != len(joined) {
+		clause = fmt.Sprintf("%d of %s", len(joiners), clause)
+	}
+	scope.Description = fmt.Sprintf("%s · and %s under testdata", scope.Description, clause)
+	return scope
+}
+
+// restoreUnoffered gives a named-directory scope the files under its directories that the program claims under
+// testdata: narrowToEnumeration left them out, since the format walk does not offer testdata, and the join found the
+// program does.
+func (scope formatScope) restoreUnoffered(joined []string) formatScope {
+	claimed := make(map[string]struct{}, len(joined))
+	for _, fileName := range joined {
+		claimed[fileName] = struct{}{}
+	}
+	var restored []string
+	for _, fileName := range scope.unoffered {
+		if _, isJoined := claimed[fileName]; isJoined {
+			restored = append(restored, fileName)
+		}
+	}
+	if len(restored) == 0 {
 		return scope
 	}
-	fileNames := slices.Concat(scope.FileNames, joiners)
+	fileNames := slices.Concat(scope.FileNames, restored)
 	sort.Strings(fileNames)
 	index := make(map[string]struct{}, len(fileNames))
 	for _, fileName := range fileNames {
 		index[fileName] = struct{}{}
 	}
 	scope.FileNames, scope.index = fileNames, index
-	scope.fixturesJoined = len(joiners)
+	scope.fixturesJoined = len(restored)
 	scope.Description = fmt.Sprintf(
 		"%s · and %s under testdata",
 		scope.Description,
-		counted(len(joiners), "program file", "program files"),
+		counted(len(restored), "program file", "program files"),
 	)
 	return scope
 }
@@ -277,6 +318,8 @@ func (scope formatScope) narrowToEnumeration(enumeration format_files.Enumeratio
 	// formatter will actually see. A named `.a` file stays in it only if the walk admitted it and the
 	// program holds it (claimAdamic).
 	scope.adamic = enumeration.Adamic
+	drawnFrom := enumeration
+	scope.fixtures = &drawnFrom
 	handled := make(map[string]struct{}, len(enumeration.Files))
 	for _, fileName := range enumeration.Files {
 		handled[fileName] = struct{}{}
@@ -296,6 +339,7 @@ func (scope formatScope) narrowToEnumeration(enumeration format_files.Enumeratio
 		_, isHandled := handled[fileName]
 		if isWalked && !isHandled && !insideNestedRepository(enumeration, fileName) {
 			leftOut++
+			scope.unoffered = append(scope.unoffered, fileName)
 			continue
 		}
 		offered = append(offered, fileName)

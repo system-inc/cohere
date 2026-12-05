@@ -35,6 +35,9 @@ type walker struct {
 	// in, which is entered as a nested one is.
 	program map[string]struct{}
 	start   string
+
+	// programDirectories is every directory that holds a program file at any depth (directoriesHolding).
+	programDirectories map[string]struct{}
 }
 
 // walk visits every entry under directory, in the order the listing or the disk gives them.
@@ -87,7 +90,7 @@ func (walking *walker) visit(path string, info os.FileInfo, pathError error) err
 				enumeration.IgnoredByLayer[FixturesLayer]++
 				enumeration.SkippedFixtures = append(enumeration.SkippedFixtures, path)
 				return filepath.SkipDir
-			case path != walking.start && !holdsProgramFile(walking.program, path):
+			case path != walking.start && !walking.holdsProgramFile(path):
 				return filepath.SkipDir
 			}
 			entersFixtures = true
@@ -339,4 +342,10 @@ func (walking *walker) enterParentsOf(directory string) error {
 		current = entered
 	}
 	return nil
+}
+
+// holdsProgramFile reports whether the program holds a file at or below directory.
+func (walking *walker) holdsProgramFile(directory string) bool {
+	_, holds := walking.programDirectories[filepath.Clean(directory)]
+	return holds
 }

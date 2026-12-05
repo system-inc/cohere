@@ -188,8 +188,9 @@ func JoinFixtures(
 ) ([]string, error) {
 	var admitted []string
 	var joining *walker
+	programDirectories := directoriesHolding(program)
 	for _, fixtures := range enumeration.SkippedFixtures {
-		if !holdsProgramFile(program, fixtures) {
+		if _, holdsProgramFile := programDirectories[filepath.Clean(fixtures)]; !holdsProgramFile {
 			continue
 		}
 		if joining == nil {
@@ -198,7 +199,7 @@ func JoinFixtures(
 			if newWalkerError != nil {
 				return admitted, newWalkerError
 			}
-			joining.program = program
+			joining.program, joining.programDirectories = program, programDirectories
 		}
 		scratch := &Enumeration{
 			Root:               enumeration.Root,
@@ -222,15 +223,22 @@ func JoinFixtures(
 	return admitted, nil
 }
 
-// holdsProgramFile reports whether the program holds a file at or below directory.
-func holdsProgramFile(program map[string]struct{}, directory string) bool {
-	below := filepath.Clean(directory) + string(filepath.Separator)
+// directoriesHolding is every directory that holds a program file at any depth, cleaned: the ancestors of each file.
+// Asked once per join, so a directory's answer is a lookup rather than a scan of the program.
+func directoriesHolding(program map[string]struct{}) map[string]struct{} {
+	directories := map[string]struct{}{}
 	for fileName := range program {
-		if strings.HasPrefix(fileName, below) {
-			return true
+		for directory := filepath.Dir(fileName); ; directory = filepath.Dir(directory) {
+			if _, seen := directories[directory]; seen {
+				break
+			}
+			directories[directory] = struct{}{}
+			if filepath.Dir(directory) == directory {
+				break
+			}
 		}
 	}
-	return false
+	return directories
 }
 
 // walkListed is filepath.Walk reading each directory from listing where it holds one, and from the disk

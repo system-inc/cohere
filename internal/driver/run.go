@@ -1158,7 +1158,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 				}
 				// The program's files under testdata join as the walk would have offered them, had it entered testdata.
 				var joinedFixtures []string
-				scope, joinedFixtures = joinFixtures(invocation, scope, formatter, location.ConfigFileName, graph)
+				scope, joinedFixtures = joinFixtures(invocation, scope, formatter, location, graph)
 				invocation.summary.FormatJoinedFromTestdata = scope.fixturesJoined
 				if recordUniverse != nil {
 					recordUniverse = slices.Concat(recordUniverse, joinedFixtures)

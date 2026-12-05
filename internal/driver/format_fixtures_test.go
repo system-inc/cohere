@@ -1,10 +1,13 @@
 package driver
 
 import (
+	"bufio"
 	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/format/format_files"
 )
 
 // fixturesTsconfig is the program's: the files under lib/testdata.
@@ -94,11 +97,14 @@ func TestAClaimedTestdataFileGitIgnoresIsNotJoined(test *testing.T) {
 	}
 }
 
-// A replay of a run that joined testdata files ends when the ignore file the join read changes, and when a joined
-// file does.
+// A replay of a run that joined testdata files ends when the ignore file the join read changes, when a settings file
+// in a directory it entered is edited, and when a joined file changes (a program file, so also keyed as one).
 func TestAnEditUnderTestdataEndsTheReplayOfAFormatRun(test *testing.T) {
 	test.Parallel()
-	root := fixturesProject(test, map[string]string{"lib/testdata/.gitignore": "member.ts\n"})
+	root := fixturesProject(test, map[string]string{
+		"lib/testdata/.gitignore":   "member.ts\n",
+		"lib/testdata/Cohere.jsonc": `{"extends":"../../NexusCohere.jsonc","rules":{}}`,
+	})
 	run := func() (string, int) {
 		test.Helper()
 		return runInProcess(test, root, nil, "--verbose", "--no-fix", "--format")
@@ -119,6 +125,13 @@ func TestAnEditUnderTestdataEndsTheReplayOfAFormatRun(test *testing.T) {
 	run()
 	if output, code := run(); !strings.HasPrefix(output, "cached: ") || code != 0 {
 		test.Fatalf("the formatted tree did not replay (exit %d):\n%s", code, output)
+	}
+	// Only the join declares this directory's settings file, and an edit in place moves no directory's stamp.
+	writeTree(test, root, map[string]string{
+		"lib/testdata/Cohere.jsonc": `{"extends":"../../NexusCohere.jsonc","rules":{"x":"off"}}`,
+	})
+	if output, _ := run(); strings.HasPrefix(output, "cached: ") {
+		test.Fatalf("an edit to a settings file under testdata did not end the replay:\n%s", output)
 	}
 	writeTree(test, root, map[string]string{"lib/testdata/member.ts": "export const   member  =  1;\n"})
 	if output, code := run(); strings.HasPrefix(output, "cached: ") || code == 0 {
@@ -167,5 +180,100 @@ func TestAProgramFileUnderANestedProjectsTestdataIsLeftToThatProject(test *testi
 	}
 	if !strings.Contains(output, "member.ts") || !strings.Contains(output, `"formatJoinedFromTestdata":1`) {
 		test.Errorf("the root's own file under testdata was not joined alone:\n%s", output)
+	}
+}
+
+// The format project at a Go root has no program, so nothing under its testdata can join: its run says nothing of
+// testdata and still replays.
+func TestAFormatProjectAtAGoRootJoinsNothingAndStillReplays(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{
+		"go.mod":            "module example.com/formats\n\ngo 1.27\n",
+		".gitignore":        ".cache/\n",
+		"README.md":         "# Title\n\nSome   text.\n",
+		"x/testdata/a.json": "{ \"a\":   1 }\n",
+	})
+	environment := []string{projectKindVariable + "=" + string(projectKindFolder)}
+	run := func() (string, string, int) {
+		test.Helper()
+		return runInProcessApart(test, root, environment, "--directory", ".", "--verbose", "--no-fix")
+	}
+
+	_, stderr, _ := run()
+	if strings.Contains(stderr, "under testdata") {
+		test.Errorf("a project with no program warned about testdata:\n%s", stderr)
+	}
+	stdout, stderr, _ := run()
+	if !strings.HasPrefix(stdout, "cached: ") || strings.Contains(stderr, "under testdata") {
+		test.Errorf("the second run did not replay, or warned:\n%s\n%s", stdout, stderr)
+	}
+}
+
+// Once the joined file is formatted and on record, the scope still counts it: the count is the program's files under
+// testdata, not the ones left to format.
+func TestTheJoinedCountSurvivesAFormattedTree(test *testing.T) {
+	test.Parallel()
+	root := fixturesProject(test, nil)
+
+	runCohereInProcess(test, root, "--format-only")
+	output, _ := runCohereInProcess(test, root, "--no-fix", "--json")
+	if !strings.Contains(output, `"formatJoinedFromTestdata":1`) {
+		test.Errorf("a formatted tree lost the joined count:\n%s", output)
+	}
+	output, _ = runCohereInProcess(test, root, "--no-fix", "--verbose", "--no-cache")
+	if !strings.Contains(output, "· and 1 program file under testdata") {
+		test.Errorf("the scope line lost the joined file:\n%s", output)
+	}
+	output, _ = runCohereInProcess(test, root, "--no-fix", "--verbose")
+	if !strings.Contains(output, "· and 0 of 1 program file under testdata") {
+		test.Errorf("the scope line does not say how many of the joined files are left to format:\n%s", output)
+	}
+}
+
+// A join that fails leaves the files out, says so, and keeps the run from being recorded, so a transient failure is
+// never replayed with its warning.
+func TestAFailedJoinDeclinesTheRunCache(test *testing.T) {
+	test.Parallel()
+	root := fixturesProject(test, map[string]string{"Cohere.jsonc": "{ not json"})
+	invocation := &cohereInvocation{streams: &runStreams{}}
+	invocation.runCache = &runCacheSession{invocation: invocation}
+	var errorsOutput strings.Builder
+	invocation.streams.errors = bufio.NewWriter(&errorsOutput)
+	scope := formatScope{
+		joinsClaimed: true,
+		fixtures: &format_files.Enumeration{
+			Root:            root,
+			SkippedFixtures: []string{filepath.Join(root, "lib", "testdata")},
+		},
+	}
+	held := map[string]struct{}{filepath.Join(root, "lib", "testdata", "member.ts"): {}}
+
+	joined, joinedFiles := joinHeld(invocation, scope, &fakeFormatter{handled: []string{".ts"}}, held)
+	if flushError := invocation.streams.errors.Flush(); flushError != nil {
+		test.Fatal(flushError)
+	}
+	if len(joinedFiles) != 0 || joined.fixturesJoined != 0 {
+		test.Errorf("a failed join joined %v", joinedFiles)
+	}
+	if !strings.Contains(errorsOutput.String(), "were not formatted") {
+		test.Errorf("a failed join said nothing:\n%s", errorsOutput.String())
+	}
+	if invocation.runCache.declined == "" {
+		test.Error("a failed join left the run eligible for the run cache")
+	}
+}
+
+// A run that names a directory keeps the program's files under testdata inside it.
+func TestANamedDirectoryKeepsTheProgramFilesUnderItsTestdata(test *testing.T) {
+	test.Parallel()
+	root := fixturesProject(test, nil)
+
+	output, code := runCohereInProcess(test, root, "--no-fix", "lib/")
+	if code == 0 || !strings.Contains(output, "lib/testdata/member.ts") {
+		test.Errorf("the named directory did not judge the program's testdata file (exit %d):\n%s", code, output)
+	}
+	if strings.Contains(output, "loose.ts") {
+		test.Errorf("a testdata file no program claims was judged:\n%s", output)
 	}
 }
