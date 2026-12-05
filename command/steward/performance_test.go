@@ -794,8 +794,8 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 // keeps there, and runs cohere 2 fills and 3 rounds cold at the root, 2 and 2 at the reference, 1 and 1 warm and one
 // timeline run, each over the binary's own system store under /usr/bin/time -l, saying each in lines readPerformance
 // reads as a whole measurement, with the files walked and findings cohere's own records say. Run again, it keeps
-// the reference as laid, clears what the runs before left in either tree, and removes the tree an older reference was
-// laid at and its marks (performanceRetiredTree). Both runs leave no configuration file behind.
+// the reference as laid and clears what the runs before left in either tree. Both runs leave no configuration file
+// behind.
 // A run whose cohere printed no lint record or no summary refuses, naming its row and cohere's last words.
 func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	test.Parallel()
@@ -1024,18 +1024,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		writeFixtureFile(test, filepath.Join(scratch, tree, ".cache", "left"), "a store a run before left\n")
 	}
 	writeFixtureFile(test, filepath.Join(scratch, performanceReferenceTree, "kept"), "laid once\n")
-	// The tree an older reference was laid at, kept with its marks as the script before this one kept it.
-	retired := []string{performanceRetiredTree, performanceRetiredTree + ".typescript",
-		performanceRetiredTree + ".laid"}
-	writeFixtureFile(test, filepath.Join(scratch, performanceRetiredTree, "go.mod"), "module retired\n")
-	writeFixtureFile(test, filepath.Join(scratch, retired[1]), "TypeScript\n")
-	writeFixtureFile(test, filepath.Join(scratch, retired[2]), "an older reference's commit\n")
 	measure()
-	for _, name := range retired {
-		if _, statError := os.Stat(filepath.Join(scratch, name)); !os.IsNotExist(statError) {
-			test.Errorf("the retired reference's %s is still under the scratch: %v", name, statError)
-		}
-	}
 	for _, tree := range []string{"root", performanceReferenceTree} {
 		if _, statError := os.Stat(filepath.Join(scratch, tree, ".cache")); !os.IsNotExist(statError) {
 			test.Errorf("%s keeps the store the runs before left: %v", tree, statError)
