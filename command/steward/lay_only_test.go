@@ -1,11 +1,16 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
 // layOnlyFixture is a tree at a temporary top with the files layOnlyPaths stats: the root module's, a workspace module
@@ -59,6 +64,104 @@ func TestTheLayOnlyListLaysEachPackageDirectoryOnceAndEveryModulesFiles(test *te
 	if !slices.Equal(paths, want) {
 		test.Fatalf("the list is %q, want %q", paths, want)
 	}
+}
+
+// lastValue is the value of name in environment as a child reads it, the last one named, or "".
+func lastValue(environment []string, name string) string {
+	value := ""
+	for _, variable := range environment {
+		if named, isNamed := strings.CutPrefix(variable, name+"="); isNamed {
+			value = named
+		}
+	}
+	return value
+}
+
+func TestTheLayOnlyListIsTheUnionOverEveryPlatformARunnerBuildsOn(test *testing.T) {
+	test.Parallel()
+	top := layOnlyFixture(test)
+	var asked []string
+	paths, pathsError := layOnlyPaths(top, []string{"GOOS=windows", "GOARCH=386"},
+		func(_ string, environment []string, arguments ...string) ([]byte, error) {
+			if slices.Contains(arguments, "-m") {
+				return []byte(top + "\n"), nil
+			}
+			platform := lastValue(environment, "GOOS") + "/" + lastValue(environment, "GOARCH") + " cgo " +
+				lastValue(environment, "CGO_ENABLED")
+			asked = append(asked, platform)
+			packages := []string{filepath.Join(top, "command", "steward")}
+			// Imported only from a file of linux's build, so darwin's listing never names it.
+			if strings.HasPrefix(platform, "linux/amd64 ") {
+				packages = append(packages, filepath.Join(top, "internal", "process_linux"))
+			}
+			// Imported only from a file of a cgo build.
+			if strings.HasSuffix(platform, " cgo 1") {
+				packages = append(packages, filepath.Join(top, "internal", "native_calls"))
+			}
+			return []byte(strings.Join(packages, "\n") + "\n"), nil
+		})
+	if pathsError != nil {
+		test.Fatal(pathsError)
+	}
+	want := []string{".gitmodules", "command/steward", "go.mod", "go.sum", "go.work", "go.work.sum",
+		"internal/native_calls", "internal/process_linux"}
+	if !slices.Equal(paths, want) {
+		test.Fatalf("the list is %q, want %q", paths, want)
+	}
+	wantAsked := []string{"darwin/arm64 cgo 0", "darwin/arm64 cgo 1", "linux/amd64 cgo 0", "linux/amd64 cgo 1"}
+	if !slices.Equal(asked, wantAsked) {
+		test.Fatalf("go was asked for %q, want %q", asked, wantAsked)
+	}
+}
+
+// integrateFactsPath is the facts file Loom reads an integrate job's facts from, layOnly among them.
+const integrateFactsPath = ".loom/workflows/Integrate.jsonc"
+
+func TestTheFactsFilesLayOnlyIsTheListStewardGenerates(test *testing.T) {
+	test.Parallel()
+	root, rootError := repository.Root()
+	if rootError != nil {
+		test.Fatal(rootError)
+	}
+	// go list reads what the build reads in its own process, which Go's test cache never sees; recording it here
+	// keys this result on them, so an import added to steward's build reruns the test. A file of another platform's
+	// build is among those recorded, so an import added there reruns it too.
+	build_inputs.Record(test, root, layOnlyBuilt)
+	contents, readError := settings_file.Read(repository.Path(test, integrateFactsPath))
+	if readError != nil {
+		test.Fatalf("reading %s: %v", integrateFactsPath, readError)
+	}
+	var facts struct {
+		LayOnly []string `json:"layOnly"`
+	}
+	if decodeError := json.Unmarshal(contents, &facts); decodeError != nil {
+		test.Fatalf("reading %s: %v", integrateFactsPath, decodeError)
+	}
+	generated, generatedError := layOnlyPaths(root, os.Environ(), runGoListed)
+	if generatedError != nil {
+		test.Fatal(generatedError)
+	}
+	if !slices.Equal(facts.LayOnly, generated) {
+		encoded, encodeError := json.MarshalIndent(generated, "    ", "    ")
+		if encodeError != nil {
+			test.Fatal(encodeError)
+		}
+		test.Fatalf("%s's layOnly isn't the list steward generates, so a runner would lay a tree steward can't "+
+			"build or one wider than it needs. Paste `go run ./command/steward %s` into it:\n    \"layOnly\": %s,\n"+
+			"only in the file: %q\nonly generated: %q", integrateFactsPath, layOnlyVerb, encoded,
+			layOnlyMissing(facts.LayOnly, generated), layOnlyMissing(generated, facts.LayOnly))
+	}
+}
+
+// layOnlyMissing is every path of these that others doesn't hold.
+func layOnlyMissing(these []string, others []string) []string {
+	var missing []string
+	for _, path := range these {
+		if !slices.Contains(others, path) {
+			missing = append(missing, path)
+		}
+	}
+	return missing
 }
 
 func TestTheLayOnlyListRefusesAPackageAtTheTopAndAModuleWithoutItsGoMod(test *testing.T) {

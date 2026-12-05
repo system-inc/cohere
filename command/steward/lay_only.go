@@ -24,12 +24,31 @@ import (
 // The list is generated, never written by hand: go names steward's import closure and the workspace's modules, and a
 // path is added for each. Every directory of a package steward builds is laid whole, so a file added to a package
 // already built needs no new line; a package newly imported from outside them does, and the list moves with it.
+//
+// The list lives in the facts file, `.loom/workflows/Integrate.jsonc`'s layOnly, which Loom reads at the base an
+// integration judges against (loom source/IntegrateLayOnly.ts), so a pull request never widens its own lay. A test
+// holds the file's list equal to the one generated here, so a change to what steward imports moves the file with it.
 
 // layOnlyVerb prints the paths an integrate job's runner lays for steward to build and start, as a JSON list.
 const layOnlyVerb = "lay-only"
 
 // layOnlyBuilt is what the list is generated for: the package the integrate row builds before it runs verify.
 const layOnlyBuilt = "./command/steward"
+
+// layOnlyPlatform is one platform an integrate job's runner builds steward on, as go names it.
+type layOnlyPlatform struct {
+	system       string
+	architecture string
+}
+
+// layOnlyPlatforms are the platforms an integrate job's runner builds steward on: darwin/arm64 (Shackler and the Macs)
+// and linux/amd64 (the Linux boxes). go names a package's imports for one platform, so a package steward imports only
+// from a file of another platform's build would be missing from a list generated on this one. The list is their union,
+// each listed with cgo off and on, since whether a runner's build uses cgo is the runner's own.
+var layOnlyPlatforms = []layOnlyPlatform{{"darwin", "arm64"}, {"linux", "amd64"}}
+
+// layOnlyCgo are the two settings of `CGO_ENABLED` each platform is listed under.
+var layOnlyCgo = []string{"0", "1"}
 
 // layOnlyRootFiles are the files at the tree's top that steward's build and verify's start read: go's workspace and
 // the root module's files, and `.gitmodules`, where verify reads the compiler's path (typescript_submodule.InDirectory,
@@ -72,7 +91,8 @@ func runGoListed(directory string, environment []string, arguments ...string) ([
 }
 
 // layOnlyPaths is the list for the tree at root: layOnlyRootFiles, each workspace module's go.mod and the go.sum beside
-// it where the tree holds one, and the directory of every package of steward's import closure inside root. A directory
+// it where the tree holds one, and the directory of every package of steward's import closure inside root, on any of
+// layOnlyPlatforms. A directory
 // inside another listed one, and a file inside a listed directory, are left out, since the directory is laid whole.
 // The list is sorted, and held to the runner's grammar.
 func layOnlyPaths(root string, environment []string, listed goListed) ([]string, error) {
@@ -101,22 +121,31 @@ func layOnlyPaths(root string, environment []string, listed goListed) ([]string,
 			}
 		}
 	}
-	// Every package the build compiles but the standard library's; a package whose directory is outside the tree, in
-	// the module cache, is the laid module set's and not the runner's to lay.
-	packages, packagesError := listed(top, environment, "list", "-deps", "-f",
-		"{{if not .Standard}}{{.Dir}}{{end}}", layOnlyBuilt)
-	if packagesError != nil {
-		return nil, packagesError
-	}
-	for _, directory := range strings.Fields(string(packages)) {
-		inside, insideError := layOnlyInside(top, directory)
-		if errors.Is(insideError, errorLayOnlyOutside) {
-			continue
+	// Every package the build compiles but the standard library's, on every platform a runner builds it on; a package
+	// whose directory is outside the tree, in the module cache, is the laid module set's and not the runner's to lay.
+	for _, platform := range layOnlyPlatforms {
+		for _, cgo := range layOnlyCgo {
+			// Clipped, so each listing appends to a copy and never to the caller's backing array. The last value of
+			// a variable named twice is the one a child reads.
+			platformEnvironment := append(slices.Clip(environment), "GOOS="+platform.system,
+				"GOARCH="+platform.architecture, "CGO_ENABLED="+cgo)
+			packages, packagesError := listed(top, platformEnvironment, "list", "-deps", "-f",
+				"{{if not .Standard}}{{.Dir}}{{end}}", layOnlyBuilt)
+			if packagesError != nil {
+				return nil, fmt.Errorf("listing steward's packages for %s/%s with cgo %s: %w", platform.system,
+					platform.architecture, cgo, packagesError)
+			}
+			for _, directory := range strings.Fields(string(packages)) {
+				inside, insideError := layOnlyInside(top, directory)
+				if errors.Is(insideError, errorLayOnlyOutside) {
+					continue
+				}
+				if insideError != nil {
+					return nil, fmt.Errorf("steward's package in %s: %w", directory, insideError)
+				}
+				paths = append(paths, inside)
+			}
 		}
-		if insideError != nil {
-			return nil, fmt.Errorf("steward's package in %s: %w", directory, insideError)
-		}
-		paths = append(paths, inside)
 	}
 	paths = layOnlyCollapsed(paths)
 	if refusal := layOnlyRefusal(paths); refusal != nil {
