@@ -270,6 +270,18 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/consistency-require-test-beside-subject",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "SwiftPM keeps a package's tests in a test target of their own, apart from the sources they test, so a Swift test has no folder beside its subject to sit in, and Kirk's ruling (#8ky1g33) covers TypeScript and Adamic."
+    },
+    {
+        "typeScriptRule": "nexus/consistency-require-test-material-in-tests-folder",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "SwiftPM keeps a test target's fixtures in that target as its declared resources, so they already sit in one place under the tests, and Kirk's ruling (#8ky1g33) covers TypeScript and Adamic."
+    },
+    {
         "typeScriptRule": "nexus/consistency-require-type-suffix",
         "verdict": "NotApplicable",
         "swiftRule": null,

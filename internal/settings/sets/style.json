@@ -40,6 +40,8 @@
         "nexus/consistency-no-utils-folder": "error",
         "nexus/consistency-no-utils-file-name": "error",
         "nexus/consistency-require-separated-folder-words": "error",
+        "nexus/consistency-require-test-material-in-tests-folder": "off",
+        "nexus/consistency-require-test-beside-subject": "off",
         "consistency-no-abbreviated-folder-name": "error",
         "nexus/consistency-require-type-suffix": "error",
         "nexus/import-require-module-alias": "error",
@@ -195,6 +197,8 @@
         "no-restricted-imports": "off"
     },
     "reasons": {
+        "nexus/consistency-require-test-material-in-tests-folder": "Off until the folders its census found have moved into tests/ beside their modules, each in its owner's tree (#8ky1g33); a rule turned on over standing findings reads as noise and gets disabled.",
+        "nexus/consistency-require-test-beside-subject": "Off until the tests its census found kept in a mirror tree have moved beside their subjects, each in its owner's tree (#8ky1g33); a rule turned on over standing findings reads as noise and gets disabled.",
         "dot-notation": "@typescript-eslint/dot-notation runs in its place: the same check, reading types, so a protected member reached through brackets, which TypeScript allows from a subclass or a test, is not reported (#qv7evaa, #79aqact).",
         "@typescript-eslint/consistent-type-definitions": "Interface or type is a deliberate choice the house's Interface and Type name suffixes already mark, and converting one to the other changes behavior: an interface is not assignable to Record<string, unknown>, and interfaces merge declarations (#79aqact).",
         "guard-for-in": "nexus/consistency-no-for-in bans for...in outright, guarded or not, so there is no loop left for this rule to guard.",
