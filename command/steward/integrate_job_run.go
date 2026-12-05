@@ -1351,7 +1351,8 @@ func (job *integrateJobRun) testWork() string {
 // gateScript is macBoxScript as the integrate job runs it, its build and its tests alike, so the build's compiles are
 // keyed in the tests' own environment and the tests find them (#kyrtfvq): the tree the lay stamped, each go test's
 // work directory kept in testWork, the integrate job's own setting, the cache integrateJobCacheVariable keeps when it
-// is set, and the integrate job's git first on its path.
+// is set, else the tests' Go cache in the runner's steward folder when one is declared, and the integrate job's git
+// first on its path.
 func (job *integrateJobRun) gateScript() (string, error) {
 	// The tree the lay stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
 	script, scriptError := replacedOnce(macBoxScript, macBoxLaidTreeLine, "laidTree="+shellQuoted(job.tree))
@@ -1365,6 +1366,12 @@ func (job *integrateJobRun) gateScript() (string, error) {
 	}
 	if scriptError == nil && job.cache != "" {
 		script, scriptError = withIntegrateJobCache(script, job.cache)
+	}
+	if scriptError == nil && job.cache == "" && job.steward != "" {
+		// The tests' Go cache in the folder the runner keeps, never the scratch it empties
+		// (macBoxTestsGoCacheHomeLine).
+		script, scriptError = replacedOnce(script, macBoxTestsGoCacheHomeLine,
+			"testsGoCacheHome="+shellQuoted(job.steward))
 	}
 	if scriptError == nil {
 		script, scriptError = withIntegrateJobGit(script, sharedBoxPathLine, job.git)

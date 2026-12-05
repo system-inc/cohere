@@ -76,8 +76,17 @@ const macBoxWholeTreeLine = `wholeTreeDue=""; wholeTreeExec=""; wholeTreeRaceDue
 	`wholeTreeBuild=""; wholeTreeRaceBuild=""`
 
 // macBoxTestsGoCache is the tests' Go cache an integrate job keeps across jobs, in the kept cache beside its own Go
-// cache, or in the script's base on the runner's cache, as macBoxTemporaryBlock names it.
+// cache, in the runner's steward folder (macBoxTestsGoCacheHomeLine), or else in the script's base, as
+// macBoxTemporaryBlock names it.
 const macBoxTestsGoCache = "tests-go-cache"
+
+// macBoxTestsGoCacheHomeLine is macBoxScript's line naming the folder the tests' Go cache is kept in when it isn't the
+// script's base: empty on a gate box and wherever the integrate job keeps a cache of its own, and in an integrate job
+// on the runner's cache the runner's steward folder (runnerStewardCacheVariable), which the job alone replaces it with.
+// The runner empties the job's scratch, the script's base, before every job, so a tests' cache there was cold every
+// time: the first test in each of command/steward's plain and -race runs built steward from nothing beside the other,
+// 140 to 340 s apiece, most of the package's 136 to 540 s on Shackler (#stewtest).
+const macBoxTestsGoCacheHomeLine = `testsGoCacheHome=""`
 
 // macBoxTestsGatesLine is macBoxScript's line naming the gates the Tests run opens, each `<gate>=1`: empty on a gate
 // box, and in an integrate job the gate of each gated whole tree reader that failed closed into Tests
@@ -93,16 +102,16 @@ const macBoxTestsGatesLine = `testsGates=""`
 // an integrate job in Shackler's sandbox may write its own tmp and its kept cache, and /tmp refused it (J-7dhfcty). The
 // integrate job is serial (integrate_job_run.go), so no two runs share the path.
 //
-// The tests share one Go cache (own_go_cache.Seal). An integrate job names macBoxTestsGoCache beside the temporary
-// directory, never in it, so what one job's tests compiled the next job's read, and sharedBoxCacheBlock then names the
-// gate's own cache in its place wherever no program serves that. Anywhere else the variable is unset, so a box's own
-// environment never names the tests' cache.
+// The tests share one Go cache (own_go_cache.Seal). An integrate job names macBoxTestsGoCache in the folder
+// macBoxTestsGoCacheHomeLine names, or else beside the temporary directory, never in it, so what one job's tests
+// compiled the next job's read, and sharedBoxCacheBlock then names the gate's own cache in its place wherever no
+// program serves that. Anywhere else the variable is unset, so a box's own environment never names the tests' cache.
 const macBoxTemporaryBlock = `if [ -n "$integrateCache" ] || [ -n "$integrateJob" ]; then
   gatehome="${integrateCache:-$base}"
   gatetemp="$gatehome/temporary"
   { chmod -R u+w "$gatetemp" 2>/dev/null || true; rm -rf "$gatetemp"; } || refuse "$gatetemp couldn't be emptied"
   mkdir -p "$gatehome" && mkdir -m 700 "$gatetemp" || refuse "$gatetemp couldn't be made"
-  export ` + own_go_cache.TestsGoCacheVariable + `="$gatehome/` + macBoxTestsGoCache + `"
+  export ` + own_go_cache.TestsGoCacheVariable + `="${testsGoCacheHome:-$gatehome}/` + macBoxTestsGoCache + `"
 else
   gatetemp=$(mktemp -d "${TMPDIR:-/tmp}/cohere-gate.XXXXXX") || refuse "no temporary directory could be made"
   unset ` + own_go_cache.TestsGoCacheVariable + `
@@ -154,6 +163,7 @@ const macBoxScript = `set -euo pipefail
 commit="$1"; pin="$2"; races="$3"; typeScript="$4"; shift 4
 ` + macBoxIntegrateCacheLine + `
 ` + integrateJobLine + `
+` + macBoxTestsGoCacheHomeLine + `
 ` + macBoxLaidTreeLine + `
 ` + macBoxTestWorkLine + `
 ` + macBoxBesideLine + `
