@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-require-test-beside-subject"
+    },
+    "messages": {
+        "testApartFromSubject": {
+            "text": "`{{test}}` tests `{{subject}}` from another folder, so it moves beside `{{subject}}`. A test sits beside the file it tests, `Run.ts` then `Run.test.ts`, so a reader of one finds the other without a search, and a move of one carries the other."
+        }
+    }
+}
