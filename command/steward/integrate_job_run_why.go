@@ -172,14 +172,17 @@ func readsSaid(changed []string) string {
 	return reads + ", which changed since the last job"
 }
 
-// rerunCauseOf is why ranPackage ran in a part of the tests, race set for a -race part: for a keyed whole tree reader
-// whose run of that kind ran apart, its own key's miss (wholeTreeRerunCause), and for every other package go's cache's
-// miss (rerunCause).
-func (job *integrateJobRun) rerunCauseOf(ranPackage string, race bool, binaries map[string]string, last *rerunRecord,
-	environment []string, changed []string,
+// rerunCauseOf is why ranPackage ran in a part of the tests, race set for a -race part and apart set for the whole
+// tree readers' own run: for a keyed whole tree reader whose run of that kind ran apart, its own key's miss
+// (wholeTreeRerunCause), and for every other package go's cache's miss (rerunCause). A gated reader's package runs in
+// Tests too, its gate unset, under go's own key (#unexpl1), so its run there is go's miss, never its key's: on
+// J-n3txe9q load's Tests shards said its key had missed.
+func (job *integrateJobRun) rerunCauseOf(ranPackage string, race bool, apart bool, binaries map[string]string,
+	last *rerunRecord, environment []string, changed []string,
 ) string {
-	if apart, ranApart := job.wholeTreeRanApart[ranPackage+raceSaid(race)]; ranApart {
-		return wholeTreeRerunCause(apart, changed)
+	_, gated := job.wholeTreeGating.keyed[ranPackage]
+	if missed, ranApart := job.wholeTreeRanApart[ranPackage+raceSaid(race)]; ranApart && (apart || race || !gated) {
+		return wholeTreeRerunCause(missed, changed)
 	}
 	return rerunCause(ranPackage, binaries, last, environment, changed)
 }
@@ -444,8 +447,8 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []str
 			ranPackage, _, _ := strings.Cut(line, " ")
 			log, logged := reads[part.work][ranPackage]
 			changed := readsNamed(log, directories[ranPackage], job.tree, partLast, tree)
-			cause := job.rerunCauseOf(ranPackage, strings.HasPrefix(part.name, "-race"), partBinaries, partLast,
-				environment, changed)
+			cause := job.rerunCauseOf(ranPackage, strings.HasPrefix(part.name, "-race"), part.step == wholeTreeJobStep,
+				partBinaries, partLast, environment, changed)
 			if job.rerunCauses == nil {
 				job.rerunCauses = map[string]string{}
 			}

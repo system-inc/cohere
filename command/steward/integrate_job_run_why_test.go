@@ -313,10 +313,10 @@ func TestAWholeTreeReaderThatRanApartSaysItsKeyMissed(test *testing.T) {
 	want := "its whole tree key missed, and go never replays a whole tree reader's run: no pass at key " +
 		due[0].key[:12] + "; moved since its last pass (key " + firstDue[0].key[:12] + ", " +
 		shortCommit(first.merge) + "): names"
-	if said := second.rerunCauseOf(fixture.corpus, false, binaries, last, nil, nil); said != want {
+	if said := second.rerunCauseOf(fixture.corpus, false, true, binaries, last, nil, nil); said != want {
 		test.Errorf("the reader that ran apart says it ran because %q, want %q", said, want)
 	}
-	if said := second.rerunCauseOf(fixture.corpus, false, binaries, last, nil, []string{"documentation"}); said !=
+	if said := second.rerunCauseOf(fixture.corpus, false, true, binaries, last, nil, []string{"documentation"}); said !=
 		want+"; it reads documentation, which changed since the last job" {
 		test.Errorf("the reader whose log read a path that moved says it ran because %q, want the path after the miss",
 			said)
@@ -329,9 +329,19 @@ func TestAWholeTreeReaderThatRanApartSaysItsKeyMissed(test *testing.T) {
 		{"the reader's -race run, which never ran apart", fixture.corpus, true},
 		{"a package in the module's go test", fixture.other, false},
 	} {
-		if said := second.rerunCauseOf(row.ranPackage, row.race, binaries, last, nil, nil); !strings.HasPrefix(said,
-			"unexplained") {
+		if said := second.rerunCauseOf(row.ranPackage, row.race, false, binaries, last, nil, nil); !strings.HasPrefix(
+			said, "unexplained") {
 			test.Errorf("%s says it ran because %q, want go's miss, unexplained", row.name, said)
 		}
+	}
+	// A gated reader's package runs in Tests too, under go's own key (#unexpl1): its run there is go's miss, and only
+	// its run in the whole tree readers' own job is its key's.
+	second.wholeTreeGating.keyed = map[string]wholeTreeReader{fixture.corpus: {gate: "COHERE_FIXTURE_TREE_TESTS"}}
+	if said := second.rerunCauseOf(fixture.corpus, false, false, binaries, last, nil, nil); !strings.HasPrefix(said,
+		"unexplained") {
+		test.Errorf("a gated reader's run in Tests says it ran because %q, want go's miss, unexplained", said)
+	}
+	if said := second.rerunCauseOf(fixture.corpus, false, true, binaries, last, nil, nil); said != want {
+		test.Errorf("a gated reader's own run says it ran because %q, want its key's miss %q", said, want)
 	}
 }
