@@ -1385,6 +1385,10 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 			if program != "" {
 				gate.Env = append(gate.Env, "GOCACHEPROG="+program)
 			}
+			// An integrate job's script has named the tests' kept folder before this (macBoxTemporaryBlock).
+			if row.integrateJob {
+				gate.Env = append(gate.Env, own_go_cache.TestsGoCacheVariable+"=/the/kept/tests/cache")
+			}
 			switch row.shared {
 			case "the cache":
 				gate.Env = append(gate.Env, runnerSharedCacheVariable+"="+layer)
@@ -1398,6 +1402,19 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 			asked := strings.Split(strings.TrimSpace(string(readMaybeMissing(test, log))), "\n")
 			if len(asked) != 3 || !strings.HasPrefix(asked[2], "test test ") {
 				test.Fatalf("the gate asked for %q, want go mod download, go mod verify and the module's tests", asked)
+			}
+			// The tests build with go test's own flags into go test's own cache wherever no program serves it, and
+			// into the folder the job keeps beside it where one does (#m47c5vb).
+			_, ranCache, _ := strings.Cut(asked[2], "| cache ")
+			ranCache, _, _ = strings.Cut(ranCache, " empty ")
+			wantTestsCache := ranCache
+			if program != "" && row.integrateJob {
+				wantTestsCache = "/the/kept/tests/cache"
+			}
+			if !strings.Contains(asked[2], "| goflags "+own_go_cache.TestsGoFlags+" | ") ||
+				!strings.HasSuffix(asked[2], "| tests cache "+wantTestsCache) {
+				test.Errorf("the tests ran %q, want the flags %q and the tests' cache %s", asked[2],
+					own_go_cache.TestsGoFlags, wantTestsCache)
 			}
 			modules, said := " | modcache  | proxy  | sum database ", boxModulesMarker+
 				"Go's default cache, from the proxy\n"

@@ -32,21 +32,30 @@ func Environment(environment []string, cache string) []string {
 	return append(own, "GOCACHE="+cache, "GOCACHEPROG=")
 }
 
-// TestsGoCacheVariable names the directory the tests share as their Go cache when a run keeps one between runs, an
-// absolute path. Steward's integrate job sets it to a directory in the cache it keeps across jobs, beside its own Go
-// cache (macBoxTemporaryBlock), since the temporary directory testsGoCache otherwise names is emptied at every job's
-// start, and every integration would then compile cohere into a cold cache in each package that builds it: about
-// 140 s more wall a run on an F16 (J-0h136by against J-p0q4vmr). Unset or empty, the tests' cache is the one under the
-// temporary directory. A name of cohere's own, never an inherited `GOCACHE`, which is the machine's configuration
-// the seal keeps out.
+// TestsGoCacheVariable names the directory the tests share as their Go cache when the run that starts them names one,
+// an absolute path. Steward's integrate job names its own Go cache wherever that is a plain directory, so a package
+// the tests build was mostly compiled by go test already, and a folder it keeps beside it where a program serves its
+// cache, which no test may inherit (sharedBoxCacheBlock). A cache of the tests' own under the job's temporary
+// directory, emptied at every job's start, compiled every package again in a second copy: about 9.3 GiB beside go's
+// 10.5 on an F16, its disk full in the first run and about 50 s more wall after (#m47c5vb). Unset or empty, the tests'
+// cache is the one under the temporary directory. A name of cohere's own, never an inherited `GOCACHE`, which is the
+// machine's configuration the seal keeps out.
 const TestsGoCacheVariable = "COHERE_TESTS_GO_CACHE"
+
+// TestsGoFlags is the `GOFLAGS` every sealed test process hands its go commands, and the integrate job hands its go
+// test (sharedBoxGate): one value, so a package a test builds has the action id go test compiled it under and is
+// found in their shared cache. They drifted once, the tests' flags unset beside the gate's -trimpath, and every
+// package the tests built was compiled a second time with nothing red (#m47c5vb). A test that names flags of its own
+// still sets them, after Seal, on its go command.
+const TestsGoFlags = "-buildvcs=false -trimpath"
 
 // Seal keeps the machine's Go configuration away from every go command this process starts, for this process and
 // every process it starts, which inherit it: `GOCACHE` names the tests' own cache (testsGoCache), `GOCACHEPROG` is
-// empty, `GOFLAGS` is unset and `GOENV` is off. Every test package's TestMain calls it before its tests run, as the
-// guard in internal/testing/guard holds, since a test never reads the machine's configuration: with a runner's cache
-// program inherited, every go command a test starts is served through it, writing its own lines on go's stderr, or
-// fails when it can't start (#kapk3mn, #v0ncj77), and a person's flags would change what go answers.
+// empty, `GOFLAGS` is the house's own, TestsGoFlags, and `GOENV` is off. Every test package's TestMain calls it
+// before its tests run, as the guard in internal/testing/guard holds, since a test never reads the machine's
+// configuration: with a runner's cache program inherited, every go command a test starts is served through it,
+// writing its own lines on go's stderr, or fails when it can't start (#kapk3mn, #v0ncj77), and a person's flags would
+// change what go answers.
 func Seal() error {
 	cache, cacheError := testsGoCache(os.Getenv(TestsGoCacheVariable))
 	if cacheError != nil {
@@ -58,8 +67,8 @@ func Seal() error {
 	if setError := os.Setenv("GOCACHEPROG", ""); setError != nil {
 		return fmt.Errorf("emptying `GOCACHEPROG` beside the tests' Go cache: %w", setError)
 	}
-	if unsetError := os.Unsetenv("GOFLAGS"); unsetError != nil {
-		return fmt.Errorf("unsetting `GOFLAGS` for the tests: %w", unsetError)
+	if setError := os.Setenv("GOFLAGS", TestsGoFlags); setError != nil {
+		return fmt.Errorf("setting the tests' `GOFLAGS`: %w", setError)
 	}
 	// A go env file names `GOFLAGS`, `GOCACHEPROG` and the rest just as the environment does, and steward's runs hand
 	// tests one whose `GOFLAGS` is `-trimpath`, so go reads none: a test about the file sets one of its own.
