@@ -1,14 +1,12 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/repository"
 )
@@ -114,10 +112,7 @@ func TestTheLayOnlyListIsTheUnionOverEveryPlatformARunnerBuildsOn(test *testing.
 	}
 }
 
-// integrateFactsPath is the facts file Loom reads an integrate job's facts from, layOnly among them.
-const integrateFactsPath = ".loom/workflows/Integrate.jsonc"
-
-func TestTheFactsFilesLayOnlyIsTheListStewardGenerates(test *testing.T) {
+func TestTheFactsFilesLayOnlyCoversTheListStewardGenerates(test *testing.T) {
 	test.Parallel()
 	root, rootError := repository.Root()
 	if rootError != nil {
@@ -127,41 +122,59 @@ func TestTheFactsFilesLayOnlyIsTheListStewardGenerates(test *testing.T) {
 	// keys this result on them, so an import added to steward's build reruns the test. A file of another platform's
 	// build is among those recorded, so an import added there reruns it too.
 	build_inputs.Record(test, root, layOnlyBuilt)
-	contents, readError := settings_file.Read(repository.Path(test, integrateFactsPath))
-	if readError != nil {
-		test.Fatalf("reading %s: %v", integrateFactsPath, readError)
-	}
-	var facts struct {
-		LayOnly []string `json:"layOnly"`
-	}
-	if decodeError := json.Unmarshal(contents, &facts); decodeError != nil {
-		test.Fatalf("reading %s: %v", integrateFactsPath, decodeError)
+	laid, factsError := factsLayOnly(root)
+	if factsError != nil {
+		test.Fatal(factsError)
 	}
 	generated, generatedError := layOnlyPaths(root, os.Environ(), runGoListed)
 	if generatedError != nil {
 		test.Fatal(generatedError)
 	}
-	if !slices.Equal(facts.LayOnly, generated) {
-		encoded, encodeError := json.MarshalIndent(generated, "    ", "    ")
-		if encodeError != nil {
-			test.Fatal(encodeError)
-		}
-		test.Fatalf("%s's layOnly isn't the list steward generates, so a runner would lay a tree steward can't "+
-			"build or one wider than it needs. Paste `go run ./command/steward %s` into it:\n    \"layOnly\": %s,\n"+
-			"only in the file: %q\nonly generated: %q", integrateFactsPath, layOnlyVerb, encoded,
-			layOnlyMissing(facts.LayOnly, generated), layOnlyMissing(generated, facts.LayOnly))
+	// Loom lays the list the base's file holds, so a pull request that adds an import outside it can't build steward
+	// on its own integration: the path goes in first, in a pull request of its own (lay_only.go's opening comment).
+	if uncovered := layOnlyUncovered(laid, generated); len(uncovered) != 0 {
+		test.Fatalf("%s's layOnly leaves out %q, which steward's build reads on a runner, so this change can't "+
+			"build steward on its own integration, which lays the base's list. Add the paths to the file in a pull "+
+			"request of its own, and land this change after it", integrateFactsPath, uncovered)
+	}
+	if unneeded := layOnlyUnneeded(laid, generated); len(unneeded) != 0 {
+		test.Logf("%s's layOnly holds %q, which nothing generates now: trim it once no open pull request needs it",
+			integrateFactsPath, unneeded)
 	}
 }
 
-// layOnlyMissing is every path of these that others doesn't hold.
-func layOnlyMissing(these []string, others []string) []string {
-	var missing []string
-	for _, path := range these {
-		if !slices.Contains(others, path) {
-			missing = append(missing, path)
-		}
+func TestAFactsListCoversTheGeneratedListWhenEachGeneratedPathIsLaid(test *testing.T) {
+	test.Parallel()
+	generated := []string{".gitmodules", "command/steward", "go.mod", "internal/format/css"}
+	for _, row := range []struct {
+		name      string
+		laid      []string
+		uncovered []string
+		unneeded  []string
+	}{
+		{"the generated list itself", generated, nil, nil},
+		// The first of the two pull requests: the path added before the import that needs it.
+		{"one path more", append(slices.Clone(generated), "internal/next"), nil, []string{"internal/next"}},
+		{"a directory holding a generated one", []string{".gitmodules", "command/steward", "go.mod", "internal/format"},
+			nil, nil},
+		// The second pull request on a base without the first: the import's directory isn't laid.
+		{"a generated path left out", []string{".gitmodules", "command/steward", "go.mod"},
+			[]string{"internal/format/css"}, nil},
+		{"a directory inside a generated one", []string{".gitmodules", "command/steward", "go.mod",
+			"internal/format/css/parse"}, []string{"internal/format/css"}, []string{"internal/format/css/parse"}},
+		{"a name that only begins like a generated one", []string{".gitmodules", "command/steward", "go.mod",
+			"internal/format/cs"}, []string{"internal/format/css"}, []string{"internal/format/cs"}},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			if uncovered := layOnlyUncovered(row.laid, generated); !slices.Equal(uncovered, row.uncovered) {
+				test.Fatalf("left out %q, want %q", uncovered, row.uncovered)
+			}
+			if unneeded := layOnlyUnneeded(row.laid, generated); !slices.Equal(unneeded, row.unneeded) {
+				test.Fatalf("unneeded %q, want %q", unneeded, row.unneeded)
+			}
+		})
 	}
-	return missing
 }
 
 func TestTheLayOnlyListRefusesAPackageAtTheTopAndAModuleWithoutItsGoMod(test *testing.T) {
