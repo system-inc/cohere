@@ -17,20 +17,10 @@ const userTicksPerSecond = 100
 // Describe reads pid's parent and start from /proc/<pid>/stat, the start counted in userTicksPerSecond from the boot
 // time /proc/stat names, and its command line with Command, wrapping ErrNoProcess when no process holds the id.
 func Describe(pid int) (Description, error) {
-	stat, readError := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
-	if errors.Is(readError, fs.ErrNotExist) {
-		return Description{}, fmt.Errorf("reading process %d's status: %w", pid, ErrNoProcess)
+	stat, fields, statError := statusFields(pid)
+	if statError != nil {
+		return Description{}, statError
 	}
-	if readError != nil {
-		return Description{}, fmt.Errorf("reading process %d's status: %w", pid, readError)
-	}
-	// The command name in parentheses may hold spaces and parentheses, so the fields are read after its last one:
-	// the state is the third field of the line, the parent the fourth and the start the twenty-second.
-	index := strings.LastIndex(string(stat), ") ")
-	if index < 0 {
-		return Description{}, fmt.Errorf("process %d's status %q has no parent and start to read", pid, stat)
-	}
-	fields := strings.Fields(string(stat)[index+2:])
 	if len(fields) < 20 {
 		return Description{}, fmt.Errorf("process %d's status %q has no parent and start to read", pid, stat)
 	}
@@ -52,6 +42,25 @@ func Describe(pid int) (Description, error) {
 		Started: booted.Add(time.Duration(ticks) * time.Second / userTicksPerSecond),
 		Command: command,
 	}, nil
+}
+
+// statusFields reads pid's /proc/<pid>/stat and returns it whole, and its fields after the command name, none when it
+// holds no command name to read past, wrapping ErrNoProcess when no process holds the id. The command name in
+// parentheses may hold spaces and parentheses, so the fields are read after its last one: the state is the first of
+// them, the third field of the line, the parent the second and the start the twentieth.
+func statusFields(pid int) (string, []string, error) {
+	stat, readError := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if errors.Is(readError, fs.ErrNotExist) {
+		return "", nil, fmt.Errorf("reading process %d's status: %w", pid, ErrNoProcess)
+	}
+	if readError != nil {
+		return "", nil, fmt.Errorf("reading process %d's status: %w", pid, readError)
+	}
+	index := strings.LastIndex(string(stat), ") ")
+	if index < 0 {
+		return string(stat), nil, nil
+	}
+	return string(stat), strings.Fields(string(stat)[index+2:]), nil
 }
 
 // bootTime is when the machine booted, the btime line of /proc/stat.
