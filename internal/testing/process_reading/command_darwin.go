@@ -18,7 +18,7 @@ func processEntry(pid int) (*unix.KinfoProc, error) {
 		return nil, fmt.Errorf("reading process %d from the process table: %w", pid, sysctlError)
 	}
 	if len(raw) == 0 {
-		return nil, fmt.Errorf("reading process %d from the process table: %w", pid, ErrNoProcess)
+		return nil, fmt.Errorf("reading process %d from the process table: %w", pid, ErrorNoProcess)
 	}
 	process, tableError := unix.SysctlKinfoProc("kern.proc.pid", pid)
 	if tableError != nil {
@@ -33,8 +33,8 @@ func processEntry(pid int) (*unix.KinfoProc, error) {
 func Command(pid int) ([]string, error) {
 	raw, sysctlError := unix.SysctlRaw("kern.procargs2", pid)
 	if sysctlError != nil {
-		if _, entryError := processEntry(pid); errors.Is(entryError, ErrNoProcess) {
-			return nil, fmt.Errorf("reading the command line of process %d: %w", pid, ErrNoProcess)
+		if _, entryError := processEntry(pid); errors.Is(entryError, ErrorNoProcess) {
+			return nil, fmt.Errorf("reading the command line of process %d: %w", pid, ErrorNoProcess)
 		}
 		return nil, fmt.Errorf("reading the command line of process %d: %w", pid, sysctlError)
 	}

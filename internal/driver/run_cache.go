@@ -196,7 +196,7 @@ func beginRunCache(invocation *cohereInvocation, location projectLocation) (*pro
 	walkSections := program.CacheTableSections{Findings: true, Signatures: true, Types: true}
 	session, replay := beginRunCacheSession(invocation, location.Root, anchor, walkSections,
 		"root="+anchor.Resolved(),
-		"tsconfig="+anchor.Stable(location.ConfigFileName),
+		"tsconfig="+anchor.Stable(location.ConfigurationFileName),
 		"lint-config="+anchor.Stable(location.LintConfigFileName),
 		fmt.Sprintf("color=%t", invocation.output.Style.color),
 		// What the run leaves to nearer projects changes what it reports, and it arrives by a variable the
@@ -293,8 +293,8 @@ func beginRunCacheSession(
 	}
 	release()
 	for _, readError := range []error{readCacheTableError, sectionsError} {
-		if errors.Is(readError, program.ErrCacheTableUnreadable) ||
-			errors.Is(readError, program.ErrCacheTablePartlyKept) {
+		if errors.Is(readError, program.ErrorCacheTableUnreadable) ||
+			errors.Is(readError, program.ErrorCacheTablePartlyKept) {
 			// Said once, before the recording starts, so it reaches the terminal and never a replay. A table
 			// thrown away on every run would otherwise look like a cache that is merely cold.
 			fmt.Fprintf(
@@ -592,7 +592,7 @@ func dumpCacheTable(invocation *cohereInvocation, location projectLocation) erro
 			return nil
 		}
 		fmt.Fprintf(invocation.streams.output, "%v\n", readCacheTableError)
-		if !errors.Is(readCacheTableError, program.ErrCacheTablePartlyKept) {
+		if !errors.Is(readCacheTableError, program.ErrorCacheTablePartlyKept) {
 			return nil
 		}
 	}
@@ -620,7 +620,8 @@ func runCacheMiss(stored *program.RunCache, checked error, parts program.RunCach
 		return ""
 	}
 	discarded := ""
-	if errors.Is(readError, program.ErrCacheTableUnreadable) || errors.Is(readError, program.ErrCacheTablePartlyKept) {
+	if errors.Is(readError, program.ErrorCacheTableUnreadable) ||
+		errors.Is(readError, program.ErrorCacheTablePartlyKept) {
 		discarded = firstLine(readError.Error()) + "; "
 	}
 	switch {
@@ -629,7 +630,7 @@ func runCacheMiss(stored *program.RunCache, checked error, parts program.RunCach
 	case stored.Key != parts.Key():
 		return discarded + "the run on record was taken under another key: " + parts.Changed(stored.KeyParts)
 	}
-	return discarded + strings.TrimPrefix(checked.Error(), program.ErrRunCacheMiss.Error()+": ")
+	return discarded + strings.TrimPrefix(checked.Error(), program.ErrorRunCacheMiss.Error()+": ")
 }
 
 // replayRunCache prints a recorded run, framed so its durations cannot be read as this run's, and
@@ -1339,7 +1340,7 @@ func compilerOptionsFacts(graph *program.Graph, location projectLocation) ([]str
 		facts = append(facts, fmt.Sprintf("%s %s=%x", label, anchor.Stable(path), sha256.Sum256(contents)))
 		return nil
 	}
-	if fileFactError := fileFact("tsconfig", location.ConfigFileName); fileFactError != nil {
+	if fileFactError := fileFact("tsconfig", location.ConfigurationFileName); fileFactError != nil {
 		return nil, fileFactError
 	}
 	if graph.Configuration != nil {

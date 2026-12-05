@@ -42,7 +42,7 @@ func scopedTransform(inner edit.Transform, scope formatScope) edit.Transform {
 
 	return func(fileName string, text string, parsed *ast.SourceFile) (string, error) {
 		if !scope.includes(fileName) && (scope.recorded == nil || scope.recorded(fileName, text)) {
-			return "", fmt.Errorf("%w: outside the format scope, %s", edit.ErrSkipped, scope.Description)
+			return "", fmt.Errorf("%w: outside the format scope, %s", edit.ErrorSkipped, scope.Description)
 		}
 		return inner(fileName, text, parsed)
 	}

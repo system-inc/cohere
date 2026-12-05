@@ -15,8 +15,8 @@ import (
 	"path/filepath"
 )
 
-// ErrRetired is the error a refusal wraps, so a caller can tell it from a settings file that fails to read.
-var ErrRetired = errors.New("is no longer read")
+// ErrorRetired is the error a refusal wraps, so a caller can tell it from a settings file that fails to read.
+var ErrorRetired = errors.New("is no longer read")
 
 // Retired is each name a settings file had before, to the name that replaced it, in the order Refuse looks for them.
 var Retired = []struct {
@@ -40,7 +40,7 @@ func Refuse(directory string) error {
 			continue
 		}
 		return fmt.Errorf("%s: %s %w; rename it %s", filepath.Join(directory, retired.OldName), retired.OldName,
-			ErrRetired, retired.NewName)
+			ErrorRetired, retired.NewName)
 	}
 	return nil
 }

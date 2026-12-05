@@ -362,7 +362,7 @@ func TestATransformCanSkipAFileAndTheSkipIsRecorded(test *testing.T) {
 	}
 
 	skipping := func(_ string, _ string, _ *ast.SourceFile) (string, error) {
-		return "", fmt.Errorf("%w: markdown doubles a standalone tilde", ErrSkipped)
+		return "", fmt.Errorf("%w: markdown doubles a standalone tilde", ErrorSkipped)
 	}
 
 	result, fixAndTransformFileError := FixAndTransformFile(
@@ -472,7 +472,7 @@ func TestASkipWithNoReasonIsStillCounted(test *testing.T) {
 		fileName,
 		proposeOnce(),
 		func(_ string, _ string, _ *ast.SourceFile) (string, error) {
-			return "", ErrSkipped
+			return "", ErrorSkipped
 		},
 		DefaultMaxPasses,
 	)

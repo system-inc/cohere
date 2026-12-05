@@ -709,7 +709,7 @@ func TestDependenciesDecodesBothBlocksAndAnchorsTheRoot(test *testing.T) {
 	for _, raw := range []string{almanacPackageOptions, projectModuleOptions} {
 		decoded, decodeDependenciesOptionsError := decodeDependenciesOptions(
 			[]byte(raw),
-			rule.OptionsBase{ConfigDirectory: "/repo", ProjectRoot: "/elsewhere"},
+			rule.OptionsBase{ConfigurationDirectory: "/repo", ProjectRoot: "/elsewhere"},
 		)
 		if decodeDependenciesOptionsError != nil {
 			test.Fatalf("a block of the framework's shape was refused: %v", decodeDependenciesOptionsError)

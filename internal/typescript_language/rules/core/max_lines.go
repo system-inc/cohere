@@ -25,16 +25,16 @@ func maximumLinesMessage(actual int, maximum int) rule.Message {
 	}
 }
 
-// MaxLinesOptions is upstream's one positional option, an integer or an object.
-type MaxLinesOptions struct {
+// MaximumLinesOptions is upstream's one positional option, an integer or an object.
+type MaximumLinesOptions struct {
 	Maximum        int
 	SkipBlankLines bool
 	SkipComments   bool
 }
 
 // DefaultMaxLinesOptions is upstream's `defaultOptions: [300]`.
-func DefaultMaxLinesOptions() MaxLinesOptions {
-	return MaxLinesOptions{Maximum: 300}
+func DefaultMaxLinesOptions() MaximumLinesOptions {
+	return MaximumLinesOptions{Maximum: 300}
 }
 
 type maximumLinesObjectShape struct {
@@ -45,7 +45,7 @@ type maximumLinesObjectShape struct {
 
 // DecodeMaxLinesOptions reads `300`, `{max: 300, skipBlankLines, skipComments}`, or nothing, which is
 // the default of 300. An object without `max` keeps 300, as upstream's `Object.hasOwn` test does.
-func DecodeMaxLinesOptions(raw []byte) (MaxLinesOptions, error) {
+func DecodeMaxLinesOptions(raw []byte) (MaximumLinesOptions, error) {
 	options := DefaultMaxLinesOptions()
 	if len(raw) == 0 {
 		return options, nil
@@ -80,7 +80,7 @@ func DecodeMaxLinesOptions(raw []byte) (MaxLinesOptions, error) {
 	return options, nil
 }
 
-// MaxLines flags a file with more lines than the maximum.
+// MaximumLines flags a file with more lines than the maximum.
 //
 //	valid:   a 300-line file, or a 300-line file ending in a newline, under the default of 300
 //	invalid: a 301-line file under the default of 300
@@ -102,10 +102,10 @@ func DecodeMaxLinesOptions(raw []byte) (MaxLinesOptions, error) {
 //
 // From the first line past the maximum to the end of the file, upstream's location, so a
 // suppression or a reader lands where the excess begins.
-var MaxLines = rule.Rule[MaxLinesOptions]{
+var MaximumLines = rule.Rule[MaximumLinesOptions]{
 	Name:       "max-lines",
 	NoListener: rule.NoListenerAnswersInRun,
-	Run: func(ruleContext rule.Context, options rule.Given[MaxLinesOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[MaximumLinesOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
 		}

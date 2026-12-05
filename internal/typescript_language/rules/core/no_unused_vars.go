@@ -1513,7 +1513,7 @@ func reportUsedIgnoredName(
 func ignorePatternFor(kind unusedBindingKind, settings NoUnusedVariablesOptions) (string, string, string) {
 	switch kind {
 	case bindingParameter:
-		return "argsIgnorePattern", settings.ArgsIgnorePattern, "an argument"
+		return "argsIgnorePattern", settings.ArgumentsIgnorePattern, "an argument"
 	case bindingCaughtError:
 		return "caughtErrorsIgnorePattern", settings.CaughtErrorsIgnorePattern, "a caught error"
 	}
@@ -1575,7 +1575,7 @@ func nameMatchesIgnorePattern(
 	pattern := settings.VariablesIgnorePattern
 	switch kind {
 	case bindingParameter:
-		pattern = settings.ArgsIgnorePattern
+		pattern = settings.ArgumentsIgnorePattern
 	case bindingCaughtError:
 		pattern = settings.CaughtErrorsIgnorePattern
 	}

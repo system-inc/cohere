@@ -97,13 +97,13 @@ func formatTransform(formatter fileFormatter) edit.Transform {
 			// Said as what happened. A nil formatter is a run that did not ask to format, and every repository
 			// cohere gates has a format block, so "no formatter is configured" was false on every plain
 			// --no-fix run: `11 not formatted (11 no formatter is configured)` on ahra, which has one.
-			return "", fmt.Errorf("%w: not requested", edit.ErrSkipped)
+			return "", fmt.Errorf("%w: not requested", edit.ErrorSkipped)
 		}
 
 		if !formatter.Handles(fileName) {
 			return "", fmt.Errorf(
 				"%w: %s is not a file type the formatter handles",
-				edit.ErrSkipped,
+				edit.ErrorSkipped,
 				extensionOf(fileName),
 			)
 		}
@@ -137,7 +137,7 @@ func formatTransform(formatter fileFormatter) edit.Transform {
 				// complaint from the formatter adds noise rather than information. Only on the first
 				// pass, though: the formatter's own output failing to parse is the formatter breaking.
 				if pass == 1 && isUnparseable(formatError) {
-					return "", fmt.Errorf("%w: %s", edit.ErrSkipped, unparseableSkipReason)
+					return "", fmt.Errorf("%w: %s", edit.ErrorSkipped, unparseableSkipReason)
 				}
 				return "", formatError
 			}

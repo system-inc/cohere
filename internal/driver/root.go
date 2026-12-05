@@ -66,8 +66,8 @@ type locationRequest struct {
 	// discovered project names it, since a directory holding both markers is two projects (#f9nftxz).
 	Kind projectKind
 
-	ConfigFileName      string
-	ConfigFileNameGiven bool
+	ConfigurationFileName      string
+	ConfigurationFileNameGiven bool
 
 	LintConfigFileName      string
 	LintConfigFileNameGiven bool
@@ -103,7 +103,7 @@ func locateProject(request locationRequest) (projectLocation, error) {
 	switch {
 	case request.Directory != "":
 		location.Root = base
-		location.ConfigFileName = absoluteFrom(base, request.ConfigFileName)
+		location.ConfigurationFileName = absoluteFrom(base, request.ConfigurationFileName)
 		// A directory with neither marker stays TypeScript, so the graph builder fails naming the
 		// tsconfig it could not find, as it did before Swift existed.
 		location.Kind = projectKindTypeScriptProgram
@@ -114,9 +114,9 @@ func locateProject(request locationRequest) (projectLocation, error) {
 			location.Kind = request.Kind
 		}
 
-	case request.ConfigFileNameGiven:
-		location.ConfigFileName = absoluteFrom(base, request.ConfigFileName)
-		location.Root = filepath.Dir(location.ConfigFileName)
+	case request.ConfigurationFileNameGiven:
+		location.ConfigurationFileName = absoluteFrom(base, request.ConfigurationFileName)
+		location.Root = filepath.Dir(location.ConfigurationFileName)
 		location.Kind = projectKindTypeScriptProgram
 
 	default:
@@ -127,7 +127,7 @@ func locateProject(request locationRequest) (projectLocation, error) {
 		location.Root = root
 		location.Kind = kind
 		if kind == projectKindTypeScriptProgram {
-			location.ConfigFileName = filepath.Join(root, request.ConfigFileName)
+			location.ConfigurationFileName = filepath.Join(root, request.ConfigurationFileName)
 		}
 	}
 

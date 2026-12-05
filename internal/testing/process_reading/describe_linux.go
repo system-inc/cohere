@@ -51,7 +51,7 @@ func Describe(pid int) (Description, error) {
 func statusFields(pid int) (string, []string, error) {
 	stat, readError := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
 	if errors.Is(readError, fs.ErrNotExist) {
-		return "", nil, fmt.Errorf("reading process %d's status: %w", pid, ErrNoProcess)
+		return "", nil, fmt.Errorf("reading process %d's status: %w", pid, ErrorNoProcess)
 	}
 	if readError != nil {
 		return "", nil, fmt.Errorf("reading process %d's status: %w", pid, readError)

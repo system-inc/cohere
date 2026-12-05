@@ -80,9 +80,9 @@ func ExcludeFileOf(marker string, isDirectory bool) (path string, name string) {
 // refused, since skipping it would leave every pattern in it unapplied without a word.
 const maximumFileSize = 100 << 20
 
-// ErrNestedRepository is a refusal to enter a directory that is a repository of its own: its ignore
+// ErrorNestedRepository is a refusal to enter a directory that is a repository of its own: its ignore
 // files govern it, through its own New, and the parent's patterns do not.
-var ErrNestedRepository = errors.New("is a repository of its own")
+var ErrorNestedRepository = errors.New("is a repository of its own")
 
 // RepositoryOf is the nearest directory at or above start holding a `.git`, a clone's directory or a worktree's or
 // submodule's file: the repository whose ignore files and index govern start, as git finds it from a subdirectory.
@@ -125,7 +125,7 @@ func New(repositoryRoot string) (*Matcher, error) {
 	marker := filepath.Join(root, ".git")
 	information, statError := os.Stat(marker)
 	if statError != nil {
-		matcher.indexFallback = fmt.Errorf("%w: %s holds no .git", ErrNoIndex, root)
+		matcher.indexFallback = fmt.Errorf("%w: %s holds no .git", ErrorNoIndex, root)
 		return matcher, nil
 	}
 	matcher.index, matcher.indexFile, matcher.indexFallback = readRepositoryIndex(marker, information.IsDir())

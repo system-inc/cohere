@@ -333,9 +333,9 @@ func formatNestedFiles(transform edit.Transform, fileNames []string) []nestedOut
 				}
 				formatted, transformError := transform(fileNames[index], string(contents), nil)
 				switch {
-				case errors.Is(transformError, edit.ErrSkipped):
+				case errors.Is(transformError, edit.ErrorSkipped):
 					outcomes[index] = nestedOutcome{
-						unchecked: strings.TrimPrefix(transformError.Error(), edit.ErrSkipped.Error()+": "),
+						unchecked: strings.TrimPrefix(transformError.Error(), edit.ErrorSkipped.Error()+": "),
 					}
 				case transformError != nil:
 					// A file the formatter could not print is a gap in what the check read, named as the top level

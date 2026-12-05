@@ -126,7 +126,7 @@ var yaml11FloatTag = &Tag{
 		if dot != -1 {
 			fraction := removeUnderscores(substring(value, dot+1, len(value)))
 			if characterAt(fraction, len(fraction)-1) == '0' {
-				node.MinFractionDigits = len(fraction)
+				node.MinimumFractionDigits = len(fraction)
 			}
 		}
 		return node, nil, nil

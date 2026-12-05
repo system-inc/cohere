@@ -41,7 +41,11 @@ func TestInputRecorderRecordsAFileProbedAsADirectoryAsPresent(test *testing.T) {
 
 	recorder := program.NewInputRecorder()
 	if _, buildError := program.Build(
-		program.Options{ConfigFileName: filepath.Join(root, "tsconfig.json"), CurrentDirectory: root, Inputs: recorder},
+		program.Options{
+			ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+			CurrentDirectory:      root,
+			Inputs:                recorder,
+		},
 	); buildError != nil {
 		test.Fatalf("build: %v", buildError)
 	}
@@ -111,9 +115,9 @@ func TestADirectoryOnlyProbedIsRecordedForItsExistence(test *testing.T) {
 		test.Helper()
 		recorder := program.NewInputRecorder()
 		if _, buildError := program.Build(program.Options{
-			ConfigFileName:   filepath.Join(root, "tsconfig.json"),
-			CurrentDirectory: root,
-			Inputs:           recorder,
+			ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+			CurrentDirectory:      root,
+			Inputs:                recorder,
 		}); buildError != nil {
 			test.Fatalf("build: %v", buildError)
 		}
@@ -198,7 +202,11 @@ func TestRemovingAPackageWhoseProbeWasLeftOutStillMisses(test *testing.T) {
 
 	recorder := program.NewInputRecorder()
 	if _, buildError := program.Build(
-		program.Options{ConfigFileName: filepath.Join(root, "tsconfig.json"), CurrentDirectory: root, Inputs: recorder},
+		program.Options{
+			ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+			CurrentDirectory:      root,
+			Inputs:                recorder,
+		},
 	); buildError != nil {
 		test.Fatalf("build: %v", buildError)
 	}

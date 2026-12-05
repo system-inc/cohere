@@ -345,7 +345,7 @@ func FixFile(root write_root.WriteRoot, fileName string, propose Propose, maximu
 // would build, and a wrapper passes it through untouched.
 type Transform func(fileName string, text string, parsed *ast.SourceFile) (string, error)
 
-// ErrSkipped is what a transform returns to decline a file rather than to fail on it.
+// ErrorSkipped is what a transform returns to decline a file rather than to fail on it.
 //
 // A transform that cannot handle a file type, or handles it incorrectly today, must be able to say
 // so in a way the fix pass records rather than swallows. Returning the text unchanged would work and
@@ -355,9 +355,9 @@ type Transform func(fileName string, text string, parsed *ast.SourceFile) (strin
 // Wrap it to carry a reason, which is what reaches the coverage line:
 //
 //	if isMarkdown(fileName) {
-//		return "", fmt.Errorf("%w: markdown doubles a standalone tilde", fix.ErrSkipped)
+//		return "", fmt.Errorf("%w: markdown doubles a standalone tilde", fix.ErrorSkipped)
 //	}
-var ErrSkipped = errors.New("the transform skipped this file")
+var ErrorSkipped = errors.New("the transform skipped this file")
 
 // skipReasonOf pulls a transform's own words out of a skip error, without the sentinel's text.
 //
@@ -366,11 +366,11 @@ var ErrSkipped = errors.New("the transform skipped this file")
 // count and a finding.
 func skipReasonOf(transformError error) string {
 	message := transformError.Error()
-	prefix := ErrSkipped.Error() + ": "
+	prefix := ErrorSkipped.Error() + ": "
 	if after, found := strings.CutPrefix(message, prefix); found {
 		return after
 	}
-	if message == ErrSkipped.Error() {
+	if message == ErrorSkipped.Error() {
 		return ""
 	}
 	return message
@@ -609,7 +609,7 @@ func applyTransform(
 	}
 	transformed, transformError := transform(fileName, result.Text, offeredTree)
 	switch {
-	case errors.Is(transformError, ErrSkipped):
+	case errors.Is(transformError, ErrorSkipped):
 		// The transform declined this file on purpose: a file type it does not handle, or one it
 		// handles incorrectly today. Recorded rather than treated as a failure, because the two
 		// mean different things to a reader: a failure says the formatter broke, a skip says it

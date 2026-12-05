@@ -591,7 +591,9 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 
 	build := func() *program.Graph {
 		test.Helper()
-		graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: root})
+		graph, buildError := program.Build(
+			program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: root},
+		)
 		if buildError != nil {
 			test.Fatal(buildError)
 		}

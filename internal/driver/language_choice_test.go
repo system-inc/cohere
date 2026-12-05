@@ -91,7 +91,7 @@ func TestChosenLanguagesRunWhereverTheirFilesLive(test *testing.T) {
 			Projects: []discoveredProject{
 				{Directory: ".", Kind: projectKindGoModule},
 				{Directory: "web", Kind: projectKindTypeScriptProgram},
-				{Directory: "web", Kind: projectKindTypeScriptProgram, ConfigFile: "tsconfig.app.json"},
+				{Directory: "web", Kind: projectKindTypeScriptProgram, ConfigurationFile: "tsconfig.app.json"},
 				{Directory: "swift", Kind: projectKindSwiftPackage},
 				{Directory: ".", Kind: projectKindFolder},
 			},
@@ -171,7 +171,7 @@ func TestAPlainRunsYieldIsAsItWasAndARunThatDoesNotFormatConvertsNothing(test *t
 			Root: "/root",
 			Projects: []discoveredProject{
 				{Directory: "web", Kind: projectKindTypeScriptProgram},
-				{Directory: "web", Kind: projectKindTypeScriptProgram, ConfigFile: "tsconfig.app.json"},
+				{Directory: "web", Kind: projectKindTypeScriptProgram, ConfigurationFile: "tsconfig.app.json"},
 			},
 			FormattableKinds: map[string]map[string]int{"web": {".json": 1}},
 		}

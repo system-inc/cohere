@@ -64,9 +64,9 @@ func exportOriginAnswers(
 		}
 	}
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   filepath.Join(directory, "tsconfig.json"),
-		CurrentDirectory: directory,
-		SingleThreaded:   true,
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatal(buildError)

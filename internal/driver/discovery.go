@@ -120,9 +120,9 @@ type discoveredProject struct {
 	Directory string
 	Kind      projectKind
 
-	// ConfigFile is a TypeScript project's tsconfig when it is not the tsconfig.json in Directory: one a
+	// ConfigurationFile is a TypeScript project's tsconfig when it is not the tsconfig.json in Directory: one a
 	// solution root references by another name, such as Vite's tsconfig.app.json. Empty for the rest.
-	ConfigFile string
+	ConfigurationFile string
 }
 
 // discovery is everything one walk found, including what it passed over and why.
@@ -970,7 +970,7 @@ func (found *discovery) sortProjects() {
 		if leftProject.Kind != rightProject.Kind {
 			return kindRank(leftProject.Kind) < kindRank(rightProject.Kind)
 		}
-		return leftProject.ConfigFile < rightProject.ConfigFile
+		return leftProject.ConfigurationFile < rightProject.ConfigurationFile
 	})
 }
 
@@ -1039,7 +1039,7 @@ func (found discovery) isTheLocatedProject(location projectLocation, locateError
 // locatedIndex is the index among the projects found of the one the walk up located, or -1 when it is not among them.
 func (found discovery) locatedIndex(location projectLocation) int {
 	return slices.IndexFunc(found.Projects, func(project discoveredProject) bool {
-		return project.Kind == location.Kind && project.ConfigFile == "" &&
+		return project.Kind == location.Kind && project.ConfigurationFile == "" &&
 			filepath.Clean(filepath.Join(found.Root, project.Directory)) == filepath.Clean(location.Root)
 	})
 }
@@ -1301,7 +1301,7 @@ func (found discovery) swiftYield(project discoveredProject) projectYield {
 
 // configurationPath is the absolute path of a TypeScript project's tsconfig.
 func (found discovery) configurationPath(project discoveredProject) string {
-	name := project.ConfigFile
+	name := project.ConfigurationFile
 	if name == "" {
 		name = projectMarker
 	}
@@ -1335,7 +1335,7 @@ func (found discovery) projectAt(configurationFile string) (discoveredProject, b
 	}
 	project := discoveredProject{Directory: path.Dir(relative), Kind: projectKindTypeScriptProgram}
 	if name := path.Base(relative); name != projectMarker {
-		project.ConfigFile = name
+		project.ConfigurationFile = name
 	}
 	return project, true
 }

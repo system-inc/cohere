@@ -26,7 +26,7 @@ func TestResolveFailsLoudlyWhenNothingIsInstalled(test *testing.T) {
 	if resolveError == nil {
 		test.Fatalf("resolved %q with nothing installed, which is the fallback that prints green over zero files", path)
 	}
-	if !errors.Is(resolveError, ErrNoBinary) {
+	if !errors.Is(resolveError, ErrorNoBinary) {
 		test.Fatalf(
 			"error did not identify as ErrNoBinary, so a caller cannot tell a missing platform from a broken lookup: %v",
 			resolveError,
@@ -106,7 +106,7 @@ func TestResolveReportsABinaryThatIsNotExecutable(test *testing.T) {
 	if !strings.Contains(resolveError.Error(), path) {
 		test.Fatalf("the failure does not name the file that cannot run: %v", resolveError)
 	}
-	if errors.Is(resolveError, ErrNoBinary) {
+	if errors.Is(resolveError, ErrorNoBinary) {
 		test.Fatalf(
 			"a present-but-unrunnable binary reported as a missing platform, which sends the reader hunting the wrong bug: %v",
 			resolveError,

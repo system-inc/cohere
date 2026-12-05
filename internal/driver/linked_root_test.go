@@ -204,7 +204,7 @@ func TestARunThroughALinkedRootReplaysItsRealPathsRunAndNoOtherTreesRun(test *te
 		test.Fatalf("resolving the temporary directory: %v", resolveError)
 	}
 	first, second, linked := filepath.Join(base, "first"), filepath.Join(base, "second"), filepath.Join(base, "linked")
-	for root, constant := range map[string]string{first: "MAX_SIZE", second: "MaxSize"} {
+	for root, constant := range map[string]string{first: "MAX_SIZE", second: "MaximumSize"} {
 		writeTree(test, root, map[string]string{
 			goModuleMarker: "module example.com/replayed\n\ngo 1.27\n",
 			"alpha/alpha.go": "// Package alpha is one.\npackage alpha\n\n// " + constant + " is a size.\nconst " +

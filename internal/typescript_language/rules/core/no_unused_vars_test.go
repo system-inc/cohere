@@ -212,7 +212,7 @@ func TestDecodeNoUnusedVariablesOptions(test *testing.T) {
 			test.Errorf("caughtErrors default is %q, want %q", decoded.CaughtErrors, "all")
 		}
 		if decoded.VariablesIgnorePattern != "" ||
-			decoded.ArgsIgnorePattern != "" ||
+			decoded.ArgumentsIgnorePattern != "" ||
 			decoded.CaughtErrorsIgnorePattern != "" {
 			test.Error("an absent ignore pattern must stay absent, which ignores nothing, ESLint's default")
 		}

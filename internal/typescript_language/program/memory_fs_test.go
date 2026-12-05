@@ -57,7 +57,7 @@ func buildReport(test *testing.T, options program.Options) (files []string, ours
 		ours = append(ours, relative(sourceFile.FileName().AsString()))
 	}
 	background := context.Background()
-	for _, diagnostic := range append(graph.AllDiagnostics(background), graph.ConfigDiagnostics(background)...) {
+	for _, diagnostic := range append(graph.AllDiagnostics(background), graph.ConfigurationDiagnostics(background)...) {
 		location := "(no file)"
 		if diagnostic.File() != nil {
 			location = fmt.Sprintf("%s@%d", relative(diagnostic.File().FileName().AsString()), diagnostic.Loc().Pos())
@@ -84,15 +84,15 @@ func TestAMemoryProgramReportsWhatTheDiskProgramDoes(test *testing.T) {
 	}
 	diskFiles, diskOurs, diskDiagnostics := buildReport(
 		test,
-		program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory},
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
 	)
 
 	// The memory build sits at the same absolute root, so every file name compares as it is; nothing is
 	// read from that directory, which a second root proves below.
 	memoryFiles, memoryOurs, memoryDiagnostics := buildReport(test, program.Options{
-		ConfigFileName:   "tsconfig.json",
-		CurrentDirectory: directory,
-		FileSystem:       program.NewMemoryFileSystem(inMemory(directory, memoryFixture)),
+		ConfigurationFileName: "tsconfig.json",
+		CurrentDirectory:      directory,
+		FileSystem:            program.NewMemoryFileSystem(inMemory(directory, memoryFixture)),
 	})
 	if !slices.Equal(diskFiles, memoryFiles) {
 		test.Fatalf("the memory program holds different files:\ndisk   %v\nmemory %v", diskFiles, memoryFiles)
@@ -114,9 +114,9 @@ func TestAMemoryProgramReportsWhatTheDiskProgramDoes(test *testing.T) {
 	// A root that exists only in memory builds the same report: the build read nothing from disk.
 	elsewhere := "/cohere-memory-fixture"
 	_, elsewhereOurs, elsewhereDiagnostics := buildReport(test, program.Options{
-		ConfigFileName:   "tsconfig.json",
-		CurrentDirectory: elsewhere,
-		FileSystem:       program.NewMemoryFileSystem(inMemory(elsewhere, memoryFixture)),
+		ConfigurationFileName: "tsconfig.json",
+		CurrentDirectory:      elsewhere,
+		FileSystem:            program.NewMemoryFileSystem(inMemory(elsewhere, memoryFixture)),
 	})
 	if !slices.Equal(elsewhereOurs, diskOurs) || !slices.Equal(elsewhereDiagnostics, diskDiagnostics) {
 		test.Fatalf(
@@ -131,7 +131,9 @@ func TestAMemoryProgramReportsWhatTheDiskProgramDoes(test *testing.T) {
 	missing := inMemory(directory, memoryFixture)
 	delete(missing, filepath.ToSlash(filepath.Join(directory, "src/nested/shared.ts")))
 	_, _, missingDiagnostics := buildReport(test, program.Options{
-		ConfigFileName: "tsconfig.json", CurrentDirectory: directory, FileSystem: program.NewMemoryFileSystem(missing),
+		ConfigurationFileName: "tsconfig.json",
+		CurrentDirectory:      directory,
+		FileSystem:            program.NewMemoryFileSystem(missing),
 	})
 	if slices.Equal(missingDiagnostics, diskDiagnostics) {
 		test.Fatalf(

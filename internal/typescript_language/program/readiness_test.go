@@ -33,7 +33,7 @@ func TestReadinessCountsEverySetRuleAndReportsOnlyTheChainsOwn(test *testing.T) 
 		"b.ts":          "export const third = 3;\n",
 	})
 	graph, buildError := program.Build(
-		program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory, SingleThreaded: true},
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory, SingleThreaded: true},
 	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
@@ -139,7 +139,7 @@ func TestReadinessOffMeasuresNothing(test *testing.T) {
 		"a.ts":          "export const first = 1;\n",
 	})
 	graph, buildError := program.Build(
-		program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory, SingleThreaded: true},
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory, SingleThreaded: true},
 	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
@@ -185,7 +185,7 @@ func TestReadinessRunsATierEnabledSetRuleOncePerFile(test *testing.T) {
 		"b.ts":          "export const second = 2;\n",
 	})
 	graph, buildError := program.Build(
-		program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory, SingleThreaded: true},
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory, SingleThreaded: true},
 	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
@@ -278,7 +278,7 @@ func TestAWarmReplayRunsNoRuleForReadiness(test *testing.T) {
 	}
 
 	walk := func(previous *program.LintCache) (program.Result, *program.LintCache) {
-		graph, buildError := program.Build(program.Options{ConfigFileName: filepath.Join(root, "tsconfig.json")})
+		graph, buildError := program.Build(program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
 		if buildError != nil {
 			test.Fatalf("building: %v", buildError)
 		}

@@ -156,7 +156,7 @@ func (reference regexpOnlyFind) find(name string) (Finding, bool) {
 	}
 
 	if vocabulary.ContainsAllowedSegment(name) {
-		return Finding{}, false
+		return reference.capitalizedPrefix(name)
 	}
 
 	for _, entry := range vocabulary.Segments {
@@ -195,5 +195,24 @@ func (reference regexpOnlyFind) find(name string) (Finding, bool) {
 		}, true
 	}
 
+	return reference.capitalizedPrefix(name)
+}
+
+// capitalizedPrefix is the prefix finding of a name that opens with a capital, asked last, by the prefix patterns run
+// on its lowercase spelling, with the early phase's allowed-segment guard.
+func (reference regexpOnlyFind) capitalizedPrefix(name string) (Finding, bool) {
+	if name == "" || !isAsciiUppercase(name[0]) {
+		return Finding{}, false
+	}
+	lowercaseSpelling := strings.ToLower(name[:1]) + name[1:]
+	for _, entry := range slices.Concat(reference.vocabulary.EarlyPrefixes, reference.vocabulary.LatePrefixes) {
+		if !reference.prefixPatterns[entry.Abbreviation].MatchString(lowercaseSpelling) {
+			continue
+		}
+		if entry.Prefix.Phase == "early" && reference.vocabulary.allowedSegmentHolds(name, entry.Abbreviation) {
+			continue
+		}
+		return prefixFinding(entry, name), true
+	}
 	return Finding{}, false
 }

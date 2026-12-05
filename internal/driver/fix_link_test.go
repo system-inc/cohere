@@ -229,9 +229,9 @@ func TestAFileChangedDuringTheRunIsFixedFromTheTextItHolds(test *testing.T) {
 				"Racing.ts":    testCase.read,
 			})
 			location := projectLocation{
-				Root:               directory,
-				ConfigFileName:     filepath.Join(directory, "tsconfig.json"),
-				LintConfigFileName: filepath.Join(directory, "Cohere.jsonc"),
+				Root:                  directory,
+				ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+				LintConfigFileName:    filepath.Join(directory, "Cohere.jsonc"),
 			}
 			if _, configureLintError := configureLint(testInvocation, graph, location, nil); configureLintError != nil {
 				test.Fatal(configureLintError)

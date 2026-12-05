@@ -359,9 +359,9 @@ func (writer *jsonWriter) node(node *Node) {
 		writer.key(&first, "format")
 		writer.text(node.Format)
 	}
-	if node.MinFractionDigits != 0 {
+	if node.MinimumFractionDigits != 0 {
 		writer.key(&first, "minFractionDigits")
-		writer.raw(strconv.Itoa(node.MinFractionDigits))
+		writer.raw(strconv.Itoa(node.MinimumFractionDigits))
 	}
 	if node.HasSource() {
 		writer.key(&first, "source")

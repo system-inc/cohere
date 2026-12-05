@@ -95,7 +95,7 @@ func readClass(source string) (body string, negated bool, width int, readClassEr
 			index += size
 		}
 	}
-	return "", false, 0, fmt.Errorf("%w: [ that no ] closes", ErrUnsupportedSyntax)
+	return "", false, 0, fmt.Errorf("%w: [ that no ] closes", ErrorUnsupportedSyntax)
 }
 
 // classAtoms reads a class body into the members it names. The second result is
@@ -159,14 +159,14 @@ func joinRanges(atoms []classAtom, options rewriteOptions) ([]classAtom, error) 
 			lo, hi := atoms[index], atoms[index+2]
 			if lo.kind == classRune && hi.kind == classRune {
 				if lo.lo > hi.lo {
-					return nil, fmt.Errorf("%w: a character range running backwards", ErrUnsupportedSyntax)
+					return nil, fmt.Errorf("%w: a character range running backwards", ErrorUnsupportedSyntax)
 				}
 				joined = append(joined, classAtom{kind: classRange, lo: lo.lo, hi: hi.lo})
 				index += 2
 				continue
 			}
 			if options.unicode {
-				return nil, fmt.Errorf("%w: a set at the end of a character range", ErrUnsupportedSyntax)
+				return nil, fmt.Errorf("%w: a set at the end of a character range", ErrorUnsupportedSyntax)
 			}
 		}
 		joined = append(joined, atoms[index])

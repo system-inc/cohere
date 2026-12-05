@@ -172,7 +172,7 @@ func (probe *designSystemProbe) rule() rule.Rule[rule.NoOptions] {
 func designSystemWalk(test *testing.T, root string, subject rule.Rule[rule.NoOptions]) *program.Graph {
 	test.Helper()
 
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: root})
+	graph, buildError := program.Build(program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: root})
 	if buildError != nil {
 		test.Fatalf("building the program: %v", buildError)
 	}
@@ -362,7 +362,7 @@ func TestDesignSystemDeclinesRatherThanReportingClean(test *testing.T) {
 		test.Fatal("a project with no stylesheet produced a design system, which means rules would " +
 			"silently lint against an empty theme and report a clean tree")
 	}
-	if !errors.Is(result.Error, ErrNoTailwindEntryPoint) {
+	if !errors.Is(result.Error, ErrorNoTailwindEntryPoint) {
 		test.Fatalf("expected ErrNoTailwindEntryPoint so a caller can tell 'no Tailwind here' from "+
 			"'the CSS would not parse'; got %v", result.Error)
 	}
@@ -710,7 +710,7 @@ func TestDesignSystemIsSafeUnderTheParallelWalk(test *testing.T) {
 	resetDesignSystemCacheForTest()
 
 	root := designSystemProject(test, 2)
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: root})
+	graph, buildError := program.Build(program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: root})
 	if buildError != nil {
 		test.Fatalf("building the program: %v", buildError)
 	}

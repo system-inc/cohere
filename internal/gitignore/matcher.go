@@ -138,7 +138,7 @@ func (matcher *Matcher) Enter(relativeDirectory string) (*Matcher, error) {
 		if matcher.listedAbsent(childDirectory, ".git") {
 			// Not there, as the lstat would have found.
 		} else if _, statError := os.Lstat(filepath.Join(childDirectory, ".git")); statError == nil {
-			return nil, fmt.Errorf("gitignore: %s %w", childDirectory, ErrNestedRepository)
+			return nil, fmt.Errorf("gitignore: %s %w", childDirectory, ErrorNestedRepository)
 		}
 		if stepError := entered.step(child); stepError != nil {
 			return nil, stepError

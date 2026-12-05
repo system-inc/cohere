@@ -12,8 +12,8 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // shape outright and would turn an absent option into a maximum of zero, which reports every file
 // holding a single class.
 func init() {
-	rule.Register(rule.Registration[MaxClassesPerFileOptions]{
-		Rule:   MaxClassesPerFile,
+	rule.Register(rule.Registration[MaximumClassesPerFileOptions]{
+		Rule:   MaximumClassesPerFile,
 		Decode: DecodeMaxClassesPerFileOptions,
 	})
 }

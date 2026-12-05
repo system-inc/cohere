@@ -200,7 +200,7 @@ func TestParseRefusals(test *testing.T) {
 	}
 	for _, text := range []string{"a| b", ":is(a|)", "a|@x", "*|)"} {
 		_, parseError := Parse(text)
-		if !errors.Is(parseError, ErrLoopsForever) || !printing.IsSyntax(parseError) {
+		if !errors.Is(parseError, ErrorLoopsForever) || !printing.IsSyntax(parseError) {
 			test.Errorf("Parse(%q) = %v, want ErrLoopsForever marked as a syntax error", text, parseError)
 		}
 	}

@@ -66,7 +66,7 @@ func joinFixtures(
 	} else {
 		// The tsconfig is an input this run declared it never reads, so it is not replayed.
 		declineRunCache(invocation, "the tsconfig says which files under testdata are source")
-		included, includedError := programIncluded(location.ConfigFileName)
+		included, includedError := programIncluded(location.ConfigurationFileName)
 		if includedError != nil {
 			fmt.Fprintf(
 				invocation.streams.errors,

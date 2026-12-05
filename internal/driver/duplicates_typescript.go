@@ -362,5 +362,5 @@ func fromDuplicatesEntry(file string, entry program.DuplicatesEntry) canonical_f
 // duplicatesSectionKey is what every entry of the section depends on beyond its own file: the tsconfig that decides
 // how names resolve. The binary, which decides how a function is hashed, is in every table file's header.
 func duplicatesSectionKey(location projectLocation) string {
-	return "tsconfig=" + program.NewPathAnchor(location.Root).Stable(location.ConfigFileName)
+	return "tsconfig=" + program.NewPathAnchor(location.Root).Stable(location.ConfigurationFileName)
 }

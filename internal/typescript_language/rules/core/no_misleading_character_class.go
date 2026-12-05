@@ -557,7 +557,7 @@ func characterSequences(
 			minimumEnd, maximumStart := rangeEndpointBounds(pattern, element, flags)
 			appendCharacter(element.Value, element.Start, minimumEnd, element.IsUBrace)
 			flush()
-			appendCharacter(element.Maximum, maximumStart, element.End, element.MaxIsUBrace)
+			appendCharacter(element.Maximum, maximumStart, element.End, element.MaximumIsUBrace)
 		default:
 			appendCharacter(element.Value, element.Start, element.End, element.IsUBrace)
 		}

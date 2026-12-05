@@ -37,7 +37,7 @@ func TestOneWorkerHandsEveryFileItsOwnRuleState(test *testing.T) {
 			declarations,
 	})
 	graph, buildError := program.Build(
-		program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory, SingleThreaded: true},
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory, SingleThreaded: true},
 	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
@@ -152,7 +152,9 @@ func TestAReportKeptPastItsFilePanicsNamingTheRule(test *testing.T) {
 		"tsconfig.json": minimalConfiguration,
 		"main.ts":       "export const kept = 1;\n",
 	})
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}

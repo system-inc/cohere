@@ -238,43 +238,43 @@ func TestCompileRejects(test *testing.T) {
 		flags  string
 		is     error
 	}{
-		{name: "unknown flag", source: "a", flags: "q", is: ErrUnsupportedFlag},
-		{name: "repeated flag", source: "a", flags: "ii", is: ErrUnsupportedFlag},
-		{name: "v flag", source: "a", flags: "v", is: ErrUnsupportedFlag},
+		{name: "unknown flag", source: "a", flags: "q", is: ErrorUnsupportedFlag},
+		{name: "repeated flag", source: "a", flags: "ii", is: ErrorUnsupportedFlag},
+		{name: "v flag", source: "a", flags: "v", is: ErrorUnsupportedFlag},
 		// `(?i)` sets a flag in .NET and is a syntax error in JavaScript.
 		// Taking it would give the pattern a meaning its author never wrote.
-		{name: "inline flags", source: "(?i)a", is: ErrUnsupportedSyntax},
-		{name: "atomic group", source: "(?>a)", is: ErrUnsupportedSyntax},
+		{name: "inline flags", source: "(?i)a", is: ErrorUnsupportedSyntax},
+		{name: "atomic group", source: "(?>a)", is: ErrorUnsupportedSyntax},
 		// A modifier group names each of `i`, `m` and `s` once at most, over
 		// both of its sides, and names at least one of them.
-		{name: "modifier repeated", source: "(?ii:a)", is: ErrUnsupportedSyntax},
-		{name: "modifier on both sides", source: "(?i-i:a)", is: ErrUnsupportedSyntax},
-		{name: "modifier group naming none", source: "(?-:a)", is: ErrUnsupportedSyntax},
-		{name: "modifier group naming a flag it cannot turn", source: "(?u:a)", is: ErrUnsupportedSyntax},
+		{name: "modifier repeated", source: "(?ii:a)", is: ErrorUnsupportedSyntax},
+		{name: "modifier on both sides", source: "(?i-i:a)", is: ErrorUnsupportedSyntax},
+		{name: "modifier group naming none", source: "(?-:a)", is: ErrorUnsupportedSyntax},
+		{name: "modifier group naming a flag it cannot turn", source: "(?u:a)", is: ErrorUnsupportedSyntax},
 
 		// A quantifier has to have something to repeat, which has to be judged
 		// before an assertion is lowered into syntax regexp2 reads otherwise.
-		{name: "quantified start anchor", source: "^*", is: ErrUnsupportedSyntax},
-		{name: "quantified end anchor", source: "$+", is: ErrUnsupportedSyntax},
-		{name: "quantified boundary", source: `\b{1}`, is: ErrUnsupportedSyntax},
-		{name: "quantified negated boundary", source: `\B?`, is: ErrUnsupportedSyntax},
-		{name: "quantified anchor after an identity escape", source: `\p^?`, is: ErrUnsupportedSyntax},
-		{name: "quantified lookbehind", source: `(?<=a)*`, is: ErrUnsupportedSyntax},
-		{name: "quantified lookahead under u", source: `(?=a)*`, flags: "u", is: ErrUnsupportedSyntax},
+		{name: "quantified start anchor", source: "^*", is: ErrorUnsupportedSyntax},
+		{name: "quantified end anchor", source: "$+", is: ErrorUnsupportedSyntax},
+		{name: "quantified boundary", source: `\b{1}`, is: ErrorUnsupportedSyntax},
+		{name: "quantified negated boundary", source: `\B?`, is: ErrorUnsupportedSyntax},
+		{name: "quantified anchor after an identity escape", source: `\p^?`, is: ErrorUnsupportedSyntax},
+		{name: "quantified lookbehind", source: `(?<=a)*`, is: ErrorUnsupportedSyntax},
+		{name: "quantified lookahead under u", source: `(?=a)*`, flags: "u", is: ErrorUnsupportedSyntax},
 
 		// `u` takes back what Annex B allows.
-		{name: "u incomplete hex escape", source: `\x`, flags: "u", is: ErrUnsupportedSyntax},
-		{name: "u incomplete unicode escape", source: `\u12`, flags: "u", is: ErrUnsupportedSyntax},
-		{name: "u unicode escape naming no character", source: `\u{110000}`, flags: "u", is: ErrUnsupportedSyntax},
-		{name: "u legacy octal", source: `\07`, flags: "u", is: ErrUnsupportedSyntax},
-		{name: "u backreference no group answers", source: `\1`, flags: "u", is: ErrUnsupportedSyntax},
-		{name: "u control escape naming nothing", source: `\c`, flags: "u", is: ErrUnsupportedSyntax},
-		{name: "u identity escape", source: `\a`, flags: "u", is: ErrUnsupportedSyntax},
-		{name: "u set at the end of a range", source: `[\d-A]`, flags: "u", is: ErrUnsupportedSyntax},
+		{name: "u incomplete hex escape", source: `\x`, flags: "u", is: ErrorUnsupportedSyntax},
+		{name: "u incomplete unicode escape", source: `\u12`, flags: "u", is: ErrorUnsupportedSyntax},
+		{name: "u unicode escape naming no character", source: `\u{110000}`, flags: "u", is: ErrorUnsupportedSyntax},
+		{name: "u legacy octal", source: `\07`, flags: "u", is: ErrorUnsupportedSyntax},
+		{name: "u backreference no group answers", source: `\1`, flags: "u", is: ErrorUnsupportedSyntax},
+		{name: "u control escape naming nothing", source: `\c`, flags: "u", is: ErrorUnsupportedSyntax},
+		{name: "u identity escape", source: `\a`, flags: "u", is: ErrorUnsupportedSyntax},
+		{name: "u set at the end of a range", source: `[\d-A]`, flags: "u", is: ErrorUnsupportedSyntax},
 
-		{name: "range running backwards", source: "[b-a]", is: ErrUnsupportedSyntax},
-		{name: "class that no bracket closes", source: "[abc", is: ErrUnsupportedSyntax},
-		{name: "backslash at the end", source: `a\`, is: ErrUnsupportedSyntax},
+		{name: "range running backwards", source: "[b-a]", is: ErrorUnsupportedSyntax},
+		{name: "class that no bracket closes", source: "[abc", is: ErrorUnsupportedSyntax},
+		{name: "backslash at the end", source: `a\`, is: ErrorUnsupportedSyntax},
 	}
 
 	for _, testCase := range tests {

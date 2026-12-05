@@ -222,6 +222,7 @@ func Load(data []byte, keywordTerms []policy.KeywordTerm) (*Vocabulary, error) {
 		}
 		if entry.Prefix != nil {
 			loaded.prefixByAbbreviation[entry.Abbreviation] = entry
+			loaded.prefixByAbbreviation[Capitalize(entry.Abbreviation)] = entry
 			loaded.longestPrefix = max(loaded.longestPrefix, len(entry.Abbreviation))
 			if entry.Prefix.Phase == "early" {
 				loaded.EarlyPrefixes = append(loaded.EarlyPrefixes, entry)
@@ -417,16 +418,24 @@ func wholeFinding(entry *Entry, name string) Finding {
 	return abbreviatedIdentifierFinding(FormWhole, entry, name, advice, entry.Expansions)
 }
 
-// prefixFinding is the finding for a camelCase name that begins with the abbreviation.
+// prefixFinding is the finding for a camelCase name that begins with the abbreviation, its first letter in either
+// case. The abbreviation and each expansion are spelled in the case of the name's first letter, so `CharCodeAt`
+// suggests `CharacterCodeAt`, as `charCodeAt` suggests `characterCodeAt`.
 //
 // An advice-style prefix names the abbreviation rather than the name, so `argCount` reads `Identifier "arg" should
 // not be abbreviated`. That is how the role words have always reported.
 func prefixFinding(entry *Entry, name string) Finding {
 	if entry.Prefix.Style == "advice" {
-		return abbreviatedIdentifierFinding(FormPrefix, entry, entry.Abbreviation, entry.Advice, nil)
+		return abbreviatedIdentifierFinding(FormPrefix, entry, name[:len(entry.Abbreviation)], entry.Advice, nil)
 	}
-	rest := strings.TrimPrefix(name, entry.Abbreviation)
-	suggestions := expandedNames(entry, func(expansion string) string { return expansion + rest })
+	rest := name[len(entry.Abbreviation):]
+	capitalized := isAsciiUppercase(name[0])
+	suggestions := expandedNames(entry, func(expansion string) string {
+		if capitalized {
+			return Capitalize(expansion) + rest
+		}
+		return expansion + rest
+	})
 	return abbreviatedIdentifierFinding(FormPrefix, entry, name, useAdvice(suggestions), suggestions)
 }
 

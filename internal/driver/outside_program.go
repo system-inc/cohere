@@ -36,7 +36,7 @@ func namedPathsOutsideProgramError(location projectLocation, names []string) err
 // The refusal stays; it now carries the reason, with the ignore line that matched when one does,
 // which is what a reader needs to change it. See ignoreSource.
 func explainNamedPathsOutsideProgram(location projectLocation, names []string) string {
-	configurationName := location.ConfigFileName
+	configurationName := location.ConfigurationFileName
 	if relative, relativePathError := filepath.Rel(
 		location.Root,
 		configurationName,

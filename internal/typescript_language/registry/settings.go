@@ -94,7 +94,7 @@ func checkNamespace(registration rule.SettingsRegistration, namespace string, ba
 	}
 	// Decoded against the anchors alone, so the decoder reads the part as it would an option element
 	// rather than merging the settings into it a second time.
-	anchors := rule.OptionsBase{ConfigDirectory: base.ConfigDirectory, ProjectRoot: base.ProjectRoot}
+	anchors := rule.OptionsBase{ConfigurationDirectory: base.ConfigurationDirectory, ProjectRoot: base.ProjectRoot}
 
 	ruleNames := make([]string, 0, len(parts))
 	for ruleName := range parts {

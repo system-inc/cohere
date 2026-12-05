@@ -47,7 +47,7 @@ func TestAnEarlyFormatResultIsDiscardedWhenTheFileChangesBeforeTheBuild(test *te
 				test.Fatal(writeError)
 			}
 			graph, buildError := program.Build(
-				program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory},
+				program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
 			)
 			if buildError != nil {
 				test.Fatal(buildError)

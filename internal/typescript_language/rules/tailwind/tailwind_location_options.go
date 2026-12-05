@@ -30,10 +30,10 @@ func (options TailwindLocationOptions) Location() DesignSystemLocation {
 		configurationPath = options.TailwindConfiguration
 	}
 	return DesignSystemLocation{
-		Anchor:           options.anchor,
-		WorkingDirectory: options.WorkingDirectory,
-		ConfigPath:       configurationPath,
-		Tsconfig:         options.Tsconfig,
+		Anchor:            options.anchor,
+		WorkingDirectory:  options.WorkingDirectory,
+		ConfigurationPath: configurationPath,
+		Tsconfig:          options.Tsconfig,
 	}
 }
 

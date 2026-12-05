@@ -84,7 +84,7 @@ func TestADirectiveNamingAnOffRuleIsDead(test *testing.T) {
 					" -- the reason\nconst a = 1;\n",
 			})
 			graph, buildError := program.Build(
-				program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory},
+				program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
 			)
 			if buildError != nil {
 				test.Fatalf("building: %v", buildError)
@@ -154,7 +154,9 @@ func TestADeadDirectiveIsNamedWhereItIs(test *testing.T) {
 			"// eslint-disable-next-line test-quiet -- dead, the rule ran and found nothing\n" +
 			"const b = 2;\n",
 	})
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}

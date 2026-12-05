@@ -123,9 +123,9 @@ func runRenameVerb(invocation *cohereInvocation, arguments []string) error {
 	}
 
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   *configurationFileName,
-		CurrentDirectory: base,
-		SingleThreaded:   *singleThreaded,
+		ConfigurationFileName: *configurationFileName,
+		CurrentDirectory:      base,
+		SingleThreaded:        *singleThreaded,
 	})
 	if buildError != nil {
 		// A program that fails to build is a loud failure and never an empty result, for the same

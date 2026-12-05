@@ -26,7 +26,9 @@ func TestRulesRunCountsOnlyTheRulesOfferedAFile(test *testing.T) {
 		"main.ts":    "export const value = 1;\n",
 		"special.ts": "export const other = 2;\n",
 	})
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}

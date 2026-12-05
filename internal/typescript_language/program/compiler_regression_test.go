@@ -43,9 +43,9 @@ func checkInMemory(test *testing.T, source string) int {
 	root := path.Join(test.TempDir(), "regression")
 	configurationFileName := path.Join(root, "tsconfig.json")
 	graph, buildError := Build(Options{
-		ConfigFileName:   configurationFileName,
-		CurrentDirectory: root,
-		SingleThreaded:   true,
+		ConfigurationFileName: configurationFileName,
+		CurrentDirectory:      root,
+		SingleThreaded:        true,
 		Overlay: map[string]string{
 			configurationFileName: `{ "compilerOptions": { "strict": true, "target": "es2022", "module": "esnext", ` +
 				`"noEmit": true, "skipLibCheck": true }, "files": ["probe.ts"] }`,
