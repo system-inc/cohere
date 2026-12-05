@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
 // goSaid is what a build of the readers says of its go (boxWholeTreeGoMarker): root, caches, settings as go env -json
@@ -162,15 +164,18 @@ func TestTheModuleCacheIsReadOnlyForPinnedVersions(test *testing.T) {
 }
 
 // Outside the tree a test reads only under the roots its reader is given, by root and never by name (#a7n5308): its
-// own temporary root, whatever it starts, and for a reader that starts go that go's root, its build cache and its
-// pinned module versions. By name it reads only the null device, which holds nothing, and its own keyed binary, whose
-// sha256 its key holds. A reader that starts nothing reads none of a go's, and every other path outside is refused, a
-// file beside its binary among them.
+// own temporary root, whatever it starts, and for a reader that starts go that go's root, its build caches, go env's
+// and the tests' own (goBuildCaches, J-7xshaa7), and its pinned module versions. By name it reads only the null
+// device, which holds nothing, and its own keyed binary, whose sha256 its key holds. A reader that starts nothing reads
+// none of a go's, and every other path outside is refused, a file beside its binary and a folder beside the tests'
+// cache among them.
 func TestOutsideTheTreeOnlyTheGivenRootsAreRead(test *testing.T) {
 	test.Parallel()
 	base := resolvedTemporary(test)
 	child := &wholeTreeGo{root: filepath.Join(base, "go"), modules: filepath.Join(base, "modules"),
-		cache: filepath.Join(base, "cache")}
+		cache: filepath.Join(base, "cache"), variables: map[string]string{
+			own_go_cache.TestsGoCacheVariable: filepath.Join(base, "tests-go-cache"),
+		}}
 	pins := modulePins{"golang.org/x/tools": {"v0.50.0": true}}
 	binary := filepath.Join(base, "binaries", "0123.test")
 	temporary := binary + wholeTreeTemporaryName
@@ -187,6 +192,8 @@ func TestOutsideTheTreeOnlyTheGivenRootsAreRead(test *testing.T) {
 		{binary + ".sum", false, false},
 		{filepath.Join(child.root, "src", "fmt", "print.go"), true, false},
 		{filepath.Join(child.cache, "00", "0011-d"), true, false},
+		{filepath.Join(base, "tests-go-cache", "c6", "c6aa-d"), true, false},
+		{filepath.Join(base, "tests-go-cache-beside", "c6", "c6aa-d"), false, false},
 		{filepath.Join(child.modules, "golang.org", "x", "tools@v0.50.0", "a.go"), true, false},
 		{filepath.Join(child.modules, "golang.org", "x", "tools@v0.49.0", "a.go"), false, false},
 		{filepath.Join(base, "elsewhere", "secret"), false, false},
