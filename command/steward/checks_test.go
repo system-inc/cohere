@@ -136,9 +136,9 @@ func TestTheGateBuildsGoInATreeWhoseSubmoduleIsASymlink(test *testing.T) {
 
 // The gate checks the documentation, so a change that leaves an example stale is refused where it's made, not at the
 // next release (#h31rcf0). The fixture's generator stands in for cohere's: -check fails while
-// documentation/data/example.txt is stale, and passes once it is fresh. The refusal names the recapture command, and
-// the generator's words the stale example. A tree with no generator has no documentation, and checks nothing. This runs
-// the real go.
+// documentation/generated/example.txt is stale, and passes once it is fresh. The refusal names the recapture command,
+// and the generator's words the stale example. A tree with no generator has no documentation, and checks nothing. This
+// runs the real go.
 // Not parallel: the check writes the package-wide streams, and the test swaps os.Stdout and os.Stderr to read them.
 func TestTheGateRefusesStaleDocumentation(test *testing.T) {
 	fixture := newRepositoryFixture(test)
@@ -153,10 +153,10 @@ func TestTheGateRefusesStaleDocumentation(test *testing.T) {
 	writeFiles(test, worktreeA, map[string]string{
 		"go.mod": "module example.com/root\n\ngo 1.21\n",
 		"internal/documentation_data/tools/generate/main.go": "package main\n\nimport (\n\t\"fmt\"\n\t\"os\"\n)\n\n" +
-			"func main() {\n\tcontents, _ := os.ReadFile(\"documentation/data/example.txt\")\n" +
+			"func main() {\n\tcontents, _ := os.ReadFile(\"documentation/generated/example.txt\")\n" +
 			"\tif string(contents) != \"fresh\\n\" {\n" +
-			"\t\tfmt.Println(\"stale: documentation/data/example.txt\")\n\t\tos.Exit(1)\n\t}\n}\n",
-		"documentation/data/example.txt": "stale\n",
+			"\t\tfmt.Println(\"stale: documentation/generated/example.txt\")\n\t\tos.Exit(1)\n\t}\n}\n",
+		"documentation/generated/example.txt": "stale\n",
 	})
 	code, checked := 0, false
 	said := capturedTerminal(test, func() { code, checked = checkDocumentation(worktreeA, environment, nil) })
@@ -165,12 +165,12 @@ func TestTheGateRefusesStaleDocumentation(test *testing.T) {
 	}
 	// The refusal says why and how to fix it, and the generator's own words name the stale example.
 	for _, want := range []string{"the documentation is stale, so nothing landed", documentationRecapture,
-		"stale: documentation/data/example.txt"} {
+		"stale: documentation/generated/example.txt"} {
 		if !strings.Contains(said, want) {
 			test.Errorf("the refusal lacks %q:\n%s", want, said)
 		}
 	}
-	writeFiles(test, worktreeA, map[string]string{"documentation/data/example.txt": "fresh\n"})
+	writeFiles(test, worktreeA, map[string]string{"documentation/generated/example.txt": "fresh\n"})
 	if code, checked := checkDocumentation(worktreeA, environment, nil); code != 0 || !checked {
 		test.Errorf("a fresh example was refused, exit %d, checked %t", code, checked)
 	}

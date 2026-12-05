@@ -459,10 +459,10 @@ if [[ $record == true ]]; then
     -rounds $rounds_taken -out ${record_directory:-bench/results} $record_flags) ||
     fail "could not record the run; its logs are in $logs"
   # The website's benchmarks page is generated from bench/results, and a record committed alone leaves
-  # documentation/data stale, which TestTheRenderedFilesAreCurrent fails (@system_cohere_web_data). A record kept
+  # documentation/generated stale, which TestTheRenderedFilesAreCurrent fails (@system_cohere_web_data). A record kept
   # elsewhere is never committed, so it has nothing to regenerate.
   [[ -z $record_directory ]] &&
     print "commit the record with what \`go run ./internal/documentation_data/tools/generate\` rewrites in" \
-      "documentation/data"
+      "documentation/generated"
 fi
 exit $outcome

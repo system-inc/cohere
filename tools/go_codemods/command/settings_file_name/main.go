@@ -5,7 +5,7 @@
 // files are scanned for string tokens and only the bytes inside a token change, so goldens keep their exact bytes.
 // Markdown, text, shell and JavaScript files are prose, so a name is replaced wherever it stands as a whole token,
 // and every such file is reported. Then each tracked file whose base name is a table name is moved with git mv.
-// Binary and generated files are left alone: the generators rewrite documentation/data and schema, and the index
+// Binary and generated files are left alone: the generators rewrite documentation/generated and schema, and the index
 // fixture holds path lengths. Running it again changes nothing, since no new name contains an old one.
 package main
 
@@ -59,7 +59,7 @@ var skippedPrefixes = []string{
 	"internal/go_language/settings/settings_test.go",
 	"README.md",
 	"CHANGELOG.md",
-	"documentation/data/changelog.json",
+	"documentation/generated/changelog.json",
 	"internal/release/packaging/build.go",
 }
 

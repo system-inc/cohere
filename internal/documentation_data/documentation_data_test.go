@@ -52,10 +52,10 @@ func staleAgainstCommitted(test *testing.T, files map[string][]byte) []string {
 	return stale
 }
 
-// TestTheRenderedFilesAreCurrent: documentation/data and internal/rule_names' generated file are what Build renders
-// now from the committed examples, every file but cli.json, which needs the binary built. It is -check-rendering's
-// depth: the examples themselves are recaptured only by the generator's -check, which takes minutes and runs in the
-// release's module check.
+// TestTheRenderedFilesAreCurrent: documentation/generated and internal/rule_names' generated file are what Build
+// renders now from the committed examples, every file but cli.json, which needs the binary built. It is
+// -check-rendering's depth: the examples themselves are recaptured only by the generator's -check, which takes minutes
+// and runs in the release's module check.
 func TestTheRenderedFilesAreCurrent(test *testing.T) {
 	test.Parallel()
 	if stale := staleAgainstCommitted(test, built(test, sourceInputs(test))); len(stale) > 0 {
@@ -66,7 +66,7 @@ func TestTheRenderedFilesAreCurrent(test *testing.T) {
 // TestTheRuleNamesPackageHoldsTheRenderedRuleNames: internal/rule_names is the Go file Build writes for
 // cohere-go's file-name rule and the folder check, which read every language's rule names because cohere-go can't link
 // the TypeScript registry (#2xt6v5r). TestTheRenderedFilesAreCurrent holds that file to what Build renders now, as it
-// holds documentation/data, and this holds the compiled names to the rows of rules.json, in its order, so the two
+// holds documentation/generated, and this holds the compiled names to the rows of rules.json, in its order, so the two
 // renderings can never disagree.
 func TestTheRuleNamesPackageHoldsTheRenderedRuleNames(test *testing.T) {
 	test.Parallel()
@@ -685,7 +685,7 @@ func TestAnUnearnedQuietNumberRefusesTheBuild(test *testing.T) {
 	}
 }
 
-// Every file under documentation/data is one the generator builds, so a file there is generated whole and never
+// Every file under documentation/generated is one the generator builds, so a file there is generated whole and never
 // edited by hand, and a conflict there is settled by running the generator again (#y84h1te). A hand-written file put
 // there would be overwritten by the next run, and fails here first.
 func TestEveryFileUnderDocumentationDataIsGenerated(test *testing.T) {
@@ -694,7 +694,7 @@ func TestEveryFileUnderDocumentationDataIsGenerated(test *testing.T) {
 	// cli.json is built from the binary's help, which these inputs leave out (Inputs.Help), and the generator
 	// adds whenever it runs.
 	files[CommandLineInterfacePath] = nil
-	directory := filepath.Join(moduleRoot, "documentation", "data")
+	directory := filepath.Join(moduleRoot, "documentation", "generated")
 	walkError := filepath.WalkDir(directory, func(path string, entry os.DirEntry, pathError error) error {
 		if pathError != nil || entry.IsDir() {
 			return pathError
@@ -705,7 +705,7 @@ func TestEveryFileUnderDocumentationDataIsGenerated(test *testing.T) {
 		}
 		if _, generated := files[filepath.ToSlash(relative)]; !generated {
 			test.Errorf(
-				"%s is under documentation/data and the generator does not build it",
+				"%s is under documentation/generated and the generator does not build it",
 				filepath.ToSlash(relative),
 			)
 		}

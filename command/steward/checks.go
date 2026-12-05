@@ -128,7 +128,7 @@ func checkDocumentation(worktree string, environment func() []string, kept *chec
 		fmt.Fprintf(
 			streams.Errors,
 			"steward: the documentation is stale, so nothing landed: recapture it with `%s`, commit "+
-				"documentation/data, and land again\n",
+				"documentation/generated, and land again\n",
 			documentationRecapture,
 		)
 		return exitCodeOf(runError), true

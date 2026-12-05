@@ -13,7 +13,7 @@
 //
 // Run `go run ./internal/documentation_data/tools/generate` from the module root after a change. `-check` recaptures
 // the examples from the lint tests and exits 1 on any stale file, writing nothing; `-check-rendering` is
-// the fast check of everything rendered from the committed examples. The website vendors documentation/data/ at a
+// the fast check of everything rendered from the committed examples. The website vendors documentation/generated/ at a
 // pinned commit.
 package documentation_data
 
@@ -35,7 +35,7 @@ import (
 // The files Build produces under Directory, relative to the module root. RuleNamesPath is the one it writes
 // elsewhere.
 const (
-	Directory                = "documentation/data"
+	Directory                = "documentation/generated"
 	RulesPath                = Directory + "/rules.json"
 	SetsPath                 = Directory + "/sets.json"
 	CommandLineInterfacePath = Directory + "/cli.json"
