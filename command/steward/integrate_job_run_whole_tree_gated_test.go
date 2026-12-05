@@ -21,7 +21,7 @@ import (
 )
 
 // fixtureGate is the gate the gated fixture readers name, which the real fixture's tree tests read.
-const fixtureGate = "FIXTURE_TREE_TESTS"
+const fixtureGate = "COHERE_FIXTURE_TREE_TESTS"
 
 // gatedFixture is newWholeTreeJobFixture with its keyed corpus gated: its two walks run apart, and the rest of its
 // package in Tests.
@@ -104,8 +104,8 @@ func TestAGatedReaderStaysInTestsAndIsKeyedByItsGateAndRun(test *testing.T) {
 	}
 	for name, change := range map[string]func(reader *wholeTreeReader){
 		"another gate": func(reader *wholeTreeReader) {
-			reader.gate = "FIXTURE_OTHER_TREE_TESTS"
-			reader.environment = []string{"FIXTURE_OTHER_TREE_TESTS", "PWD"}
+			reader.gate = "COHERE_FIXTURE_OTHER_TREE_TESTS"
+			reader.environment = []string{"COHERE_FIXTURE_OTHER_TREE_TESTS", "PWD"}
 		},
 		"another gated test": func(reader *wholeTreeReader) { reader.gatedTests = []string{"TestAWalk"} },
 		"no gate": func(reader *wholeTreeReader) {
@@ -256,7 +256,7 @@ func TestAGatedReadersTestsRunMustOpenNoRoot(test *testing.T) {
 
 // A gated reader whose gate is misdeclared, or whose key can't be read, fails closed into Tests as an unkeyed reader
 // does, and its gate is opened in the Tests run for that job, so its tree tests still run there (#unexpl1). One keyed
-// this job opens none.
+// this job opens none, and its gated tests' skips in Tests are dropped by their exact names, a subtest's kept.
 func TestAGatedReaderThatFailsClosedOpensItsGateInTests(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -280,8 +280,10 @@ func TestAGatedReaderThatFailsClosedOpensItsGateInTests(test *testing.T) {
 		if opened := testsGatesOpened(fixture.readers, job.wholeTreeGating.keyed); !slices.Equal(opened, row.opened) {
 			test.Errorf("%s: the Tests run opens %q, want %q", row.name, opened, row.opened)
 		}
+		// A gated test's own skip is dropped when its reader was keyed, never a subtest's of it, which skipped on its
+		// own.
 		skipped := map[string][]string{fixture.corpus: {"TestAWalk", "TestAWalk/sub", "TestOther"}}
-		want := []string{"TestOther"}
+		want := []string{"TestAWalk/sub", "TestOther"}
 		if len(row.opened) > 0 {
 			want = skipped[fixture.corpus]
 		}
@@ -305,15 +307,17 @@ func TestTheGatesOpenedInTestsReachTheModulesRunAlone(test *testing.T) {
 	test.Parallel()
 	needsTools(test, "bash", "sha256sum")
 	seen := resolvedTemporary(test)
+	// The stand-in reads fixtureGate by its name written out, so the guard of the COHERE_ variables tests set
+	// (internal/testing/guard/environment_variables) sees it read.
 	goScript := `#!/bin/bash
 case "$1" in
 env) [ "$2" = GOOS ] && echo darwin; [ "$2" = GOARCH ] && echo arm64; exit 0 ;;
 mod) [ "$2" = verify ] && echo "all modules verified"; exit 0 ;;
 test)
   case " $* " in
-  *" -race "*) printf '%s\n' "${` + fixtureGate + `-unset}" > "$GATE_SEEN/race"
+  *" -race "*) printf '%s\n' "${COHERE_FIXTURE_TREE_TESTS-unset}" > "$GATE_SEEN/race"
     echo '{"Action":"pass","Package":"example.com/raced"}' ;;
-  *) printf '%s\n' "${` + fixtureGate + `-unset}" > "$GATE_SEEN/tests"
+  *) printf '%s\n' "${COHERE_FIXTURE_TREE_TESTS-unset}" > "$GATE_SEEN/tests"
     echo '{"Action":"pass","Package":"example.com/module"}' ;;
   esac ;;
 esac
@@ -328,6 +332,67 @@ esac
 	}
 	if race := string(readMaybeMissing(test, filepath.Join(seen, "race"))); race != "unset\n" {
 		test.Errorf("the -race run saw the gate as %q, want it unset:\n%s", race, output)
+	}
+}
+
+// The tests' run as the job composes it (testsGated), its script and its environment, through the real gate script and
+// a stand-in go (#unexpl1): a gated reader that failed closed sees its gate at 1 in the module's run and in a plain
+// shard; a keyed one sees its gate unset in both, though the job's own environment sets it; and the -race run sees
+// neither, since every gate the job's environment set was taken out.
+func TestTheTestsRunOpensTheGatesOfTheReadersThatFailedClosedAlone(test *testing.T) {
+	test.Parallel()
+	needsTools(test, "bash", "sha256sum")
+	const keyedGate = "COHERE_FIXTURE_KEYED_TREE_TESTS"
+	const closedGate = "COHERE_FIXTURE_CLOSED_TREE_TESTS"
+	const sharded = "example.com/module/internal/sharded"
+	keyed := wholeTreeReader{directory: "internal/keyed", keyed: true, gate: keyedGate,
+		gatedTests: []string{"TestAWalk"}, environment: []string{keyedGate, "PWD"}}
+	closed := wholeTreeReader{directory: "internal/closed", keyed: true, gate: closedGate,
+		gatedTests: []string{"TestAWalk"}, environment: []string{closedGate, "PWD"}}
+	job := &integrateJobRun{account: bufio.NewWriter(io.Discard), errorStream: discarded(),
+		wholeTreeGating: wholeTreeGating{keyed: map[string]wholeTreeReader{"example.com/module/internal/keyed": keyed}}}
+	seen := resolvedTemporary(test)
+	// Each go test says the two gates as it sees them, in a file named for its run: the -race run, the shard's, whose
+	// listing is empty so it runs as one go test in its shard job, and the module's.
+	goScript := `#!/bin/bash
+case "$1" in
+env) [ "$2" = GOOS ] && echo darwin; [ "$2" = GOARCH ] && echo arm64; exit 0 ;;
+mod) [ "$2" = verify ] && echo "all modules verified"; exit 0 ;;
+test)
+  case " $* " in
+  *" -list "*) exit 0 ;;
+  *" -race "*) run=race; package=example.com/raced ;;
+  *" ` + sharded + ` "*) run=shard; package=` + sharded + ` ;;
+  *) run=tests; package=example.com/module/plain ;;
+  esac
+  printf '%s %s\n' "${` + keyedGate + `-unset}" "${` + closedGate + `-unset}" > "$GATE_SEEN/$run"
+  echo '{"Action":"pass","Package":"'"$package"'"}' ;;
+esac
+`
+	hold := func(_ string, bash *exec.Cmd) {
+		// The script as the job's tests run it: the Mac's whole tree and gates lines before the shared gate, with a
+		// shard table of the module's own, and the packages the module's run and the shard take apart.
+		lined := strings.Replace(bash.Args[2], "shift 5\n", "shift 5\n"+macBoxWholeTreeLine+"\n"+
+			macBoxTestsGatesLine+"\n", 1)
+		lined = strings.Replace(lined, boxShardTableLine, "shardTable='"+sharded+" 1'", 1)
+		script, environment, scriptError := job.testsGated([]wholeTreeReader{keyed, closed}, lined,
+			macBoxWholeTreeLine, bash.Env)
+		if scriptError != nil {
+			test.Fatal(scriptError)
+		}
+		bash.Args[2], bash.Env = script, environment
+		bash.Args = append(bash.Args[:len(bash.Args)-1], "example.com/module/plain", sharded)
+	}
+	_, output, gateError := gateRunWithGo(test, goScript, "./internal/edit", hold, "GATE_SEEN="+seen,
+		keyedGate+"=1", closedGate+"=0")
+	if gateError != nil {
+		test.Fatalf("the gate failed: %v\n%s", gateError, output)
+	}
+	for run, want := range map[string]string{"tests": "unset 1\n", "shard": "unset 1\n", "race": "unset unset\n"} {
+		if gates := string(readMaybeMissing(test, filepath.Join(seen, run))); gates != want {
+			test.Errorf("the %s run saw the keyed and the failed closed reader's gates as %q, want %q:\n%s", run, gates,
+				want, output)
+		}
 	}
 }
 
@@ -438,7 +503,10 @@ func TestAGatedReadersKeyedRunGetsItsGateAndRunAndItsTestsRunNeither(test *testi
 
 	// Its tests read their own gate, never this one, so with this one open they skip.
 	otherGate := reader
-	otherGate.gate, otherGate.environment = "FIXTURE_OTHER_TREE_TESTS", []string{"FIXTURE_OTHER_TREE_TESTS", "PWD"}
+	otherGate.gate, otherGate.environment = "COHERE_FIXTURE_OTHER_TREE_TESTS", []string{
+		"COHERE_FIXTURE_OTHER_TREE_TESTS",
+		"PWD",
+	}
 	unopened := gatedTestsUnpassed(otherGate, endsOf(keyedRun(otherGate)))
 	if len(unopened) != 2 || !strings.Contains(unopened[0], "TestAWalk skipped") ||
 		!strings.Contains(unopened[1], "TestBWalk skipped") {
@@ -467,8 +535,9 @@ func TestAGatedReadersKeyedRunGetsItsGateAndRunAndItsTestsRunNeither(test *testi
 }
 
 // The list's gated readers each declare their gate whole (#unexpl1): a gate names gatedTests, gatedTests name a gate,
-// and the gate is in the reader's environment, so its key holds its value. Each misdeclaration is refused, and so are
-// two readers sharing one gate, since opening it for one that failed closed would open it for the other.
+// the gate is a COHERE_ variable, so no shell, go or steward variable can be one, and no COHERE_VERDICT_ one, which the
+// wrapper sets, and it is in the reader's environment, so its key holds its value. Each misdeclaration is refused, and
+// so are two readers sharing one gate, since opening it for one that failed closed would open it for the other.
 func TestEveryGatedWholeTreeReaderDeclaresItsGateWhole(test *testing.T) {
 	test.Parallel()
 	for _, reader := range wholeTreeReaders {
@@ -486,15 +555,51 @@ func TestEveryGatedWholeTreeReaderDeclaresItsGateWhole(test *testing.T) {
 	if why := whole.gateMisdeclared(); why != "" {
 		test.Errorf("a gate declared whole was refused: %s", why)
 	}
+	// gated is the reader with its gate named, and in its environment, so only the name is refused.
+	gated := func(gate string) func(reader *wholeTreeReader) {
+		return func(reader *wholeTreeReader) { reader.gate, reader.environment = gate, []string{gate, "PWD"} }
+	}
 	for name, change := range map[string]func(reader *wholeTreeReader){
-		"a gate and no gatedTests":  func(reader *wholeTreeReader) { reader.gatedTests = nil },
-		"gatedTests and no gate":    func(reader *wholeTreeReader) { reader.gate = "" },
-		"a gate not in environment": func(reader *wholeTreeReader) { reader.environment = []string{"PWD"} },
+		"a gate and no gatedTests": func(reader *wholeTreeReader) { reader.gatedTests = nil },
+		"gatedTests and no gate":   func(reader *wholeTreeReader) { reader.gate = "" },
+		"a gate not in environment": func(
+			reader *wholeTreeReader,
+		) {
+			reader.environment = []string{"PWD"}
+		},
 	} {
 		misdeclared := whole
 		change(&misdeclared)
 		if misdeclared.gateMisdeclared() == "" {
 			test.Errorf("%s was kept", name)
+		}
+	}
+	// A gate is a COHERE_ variable of steward's own naming, and none the wrapper sets for the run: the shell's, go's
+	// and the wrapper's own, a lower-case name, and the verdict store's are each refused, in its own words.
+	for gate, refusal := range map[string]string{
+		"SHLVL":                      "is no COHERE_ variable",
+		"GOFLAGS":                    "is no COHERE_ variable",
+		"PATH":                       "is no COHERE_ variable",
+		"cohere_fixture_tree_tests":  "is no COHERE_ variable",
+		"COHERE_":                    "is no COHERE_ variable",
+		"COHERE_VERDICT_STORE":       "is a COHERE_VERDICT_ variable",
+		"COHERE_VERDICT_TREE_TESTS":  "is a COHERE_VERDICT_ variable",
+		"COHERE_TREE_TESTS":          "",
+		"COHERE_FIXTURE_TREE_TESTS2": "",
+	} {
+		misdeclared := whole
+		gated(gate)(&misdeclared)
+		if said := misdeclared.gateMisdeclared(); refusal == "" && said != "" ||
+			!strings.Contains(said, refusal) {
+			test.Errorf("the gate %s was said %q, want %q", gate, said, refusal)
+		}
+	}
+	for _, variable := range wrapperVariables {
+		misdeclared := whole
+		gated(variable)(&misdeclared)
+		if !strings.Contains(misdeclared.gateMisdeclared(), "is no COHERE_ variable") {
+			test.Errorf("the wrapper's own %s as a gate was said %q, want refused as no COHERE_ variable", variable,
+				misdeclared.gateMisdeclared())
 		}
 	}
 	if shared := gatesShared(wholeTreeReaders); len(shared) != 0 {
@@ -505,7 +610,10 @@ func TestEveryGatedWholeTreeReaderDeclaresItsGateWhole(test *testing.T) {
 	if shared := gatesShared([]wholeTreeReader{whole, other}); !slices.Equal(shared, []string{fixtureGate}) {
 		test.Errorf("two readers sharing one gate were read as sharing %q", shared)
 	}
-	other.gate, other.environment = "FIXTURE_OTHER_TREE_TESTS", []string{"FIXTURE_OTHER_TREE_TESTS", "PWD"}
+	other.gate, other.environment = "COHERE_FIXTURE_OTHER_TREE_TESTS", []string{
+		"COHERE_FIXTURE_OTHER_TREE_TESTS",
+		"PWD",
+	}
 	if shared := gatesShared([]wholeTreeReader{whole, other}); len(shared) != 0 {
 		test.Errorf("two readers with gates of their own were read as sharing %q", shared)
 	}

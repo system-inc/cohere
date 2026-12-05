@@ -1509,8 +1509,9 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	// The forecast's way for the parts, the tests' alone: the build ends before the parts run.
 	script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
+	var testsEnvironment []string
 	if scriptError == nil {
-		script, scriptError = job.withTestsGatesOpened(replacedOnce(script, macBoxWholeTreeLine, wholeTreeLine))
+		script, testsEnvironment, scriptError = job.testsGated(wholeTreeReaders, script, wholeTreeLine, os.Environ())
 	}
 	if scriptError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", scriptError)
@@ -1545,7 +1546,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	before := job.readCache()
 	swiftBefore, testsStarted := job.swiftEngineLayerBefore(), time.Now()
 	output, runError := runIntegrateJobScript(job.scratch, script, arguments,
-		withTestsSwiftToolchain(withoutWholeTreeGates(os.Environ(), wholeTreeReaders), job.testsSwiftToolchain()),
+		withTestsSwiftToolchain(testsEnvironment, job.testsSwiftToolchain()),
 		job.errorStream)
 	if releaseError := releaseTree(); releaseError != nil {
 		fmt.Fprintf(job.errorStream, "steward: giving the laid tree back its modes after the tests: %v, so nothing "+

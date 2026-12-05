@@ -153,9 +153,12 @@ func TestEveryBuildsListingIsItsOwnWithTheRunsTablesShared(test *testing.T) {
 	test.Parallel()
 	targeted := test.TempDir()
 	writeListingFiles(test, targeted, targetedModuleFiles)
-	cgoFixture, absoluteError := filepath.Abs(filepath.Join("..", "testdata", "cgo"))
-	if absoluteError != nil {
-		test.Fatal(absoluteError)
+	// cohere-go's cgo fixture, copied out of the tree, so the go children below run in a directory of the test's own
+	// and the copy's reads of its files are the test process's, which go's test cache keys (rule four of
+	// TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders).
+	cgoFixture := test.TempDir()
+	if copyError := os.CopyFS(cgoFixture, os.DirFS(filepath.Join("..", "testdata", "cgo"))); copyError != nil {
+		test.Fatal(copyError)
 	}
 	picked := test.TempDir()
 	writeListingFiles(test, picked, pickedListingFiles)

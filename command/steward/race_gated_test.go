@@ -558,7 +558,7 @@ func bodyConcurrentTests(directory string) ([]string, error) {
 	if _, namesError := concurrencyCallNames(); namesError != nil {
 		return nil, namesError
 	}
-	return testsReaching(directory, startsGoroutines)
+	return testsReaching(directory, startsGoroutines, wholeBody)
 }
 
 // skippingTestsRead holds each directory's skippingTests, read once a process: the guard asks it of a claimant's
@@ -569,17 +569,22 @@ var skippingTestsRead sync.Map
 // skippingTests is every top-level test of directory's test files that may skip: a call skipCallNames reads as one,
 // testing's own or a need's that skips when the box lacks what it needs (needs.OptIn, cgo_testing.RequireTranslation),
 // in its own body or a function of the package's test files it calls. A claimant that may skip on a gate box may run
-// nothing there, so it never counts toward a site's claims (#q1v0ern, the Go Square's S6).
+// nothing there, so it never counts toward a site's claims (#q1v0ern, the Go Square's S6). Its body is what the race
+// build runs of it (raceBranch), since a claim is a -race run's.
 func skippingTests(directory string) ([]string, error) {
 	reading, _ := skippingTestsRead.LoadOrStore(directory, sync.OnceValues(func() ([]string, error) {
 		names, namesError := skipCallNames()
 		if namesError != nil {
 			return nil, namesError
 		}
+		raceTrue, raceTrueError := raceTrueConstants(directory)
+		if raceTrueError != nil {
+			return nil, raceTrueError
+		}
 		return testsReaching(directory, func(node ast.Node) bool {
 			call, isCall := node.(*ast.CallExpr)
 			return isCall && slices.Contains(names, calleeName(call))
-		})
+		}, func(function *ast.FuncDecl) ast.Node { return raceBranch(function, raceTrue) })
 	}))
 	// Stored only here, and only as this function's type.
 	read, _ := reading.(func() ([]string, error))
@@ -636,9 +641,97 @@ var testingMethodNames = sync.OnceValue(func() map[string]bool {
 	return names
 })
 
-// testsReaching is every top-level test of directory's test files whose body holds a node matches is true of, or
-// calls a function or method of the package's test files that does, followed to a fixed point, by its bare name.
-func testsReaching(directory string, matches func(ast.Node) bool) ([]string, error) {
+// wholeBody is a test's whole body, which testsReaching reads unless a reader narrows it.
+func wholeBody(function *ast.FuncDecl) ast.Node { return function.Body }
+
+// raceTrueConstants are the package-level constants of directory's test files declared `true`, alone in their spec,
+// in a file the race build compiles and the plain build doesn't, as a `//go:build race` file is (load's race_test.go):
+// a name that is true exactly where the race detector is on.
+func raceTrueConstants(directory string) ([]string, error) {
+	plain := raceGateContext
+	plain.BuildTags = nil
+	entries, readError := os.ReadDir(directory)
+	if readError != nil {
+		return nil, readError
+	}
+	names := []string{}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		raced, racedError := raceGateContext.MatchFile(directory, name)
+		plainly, plainError := plain.MatchFile(directory, name)
+		if racedError != nil || plainError != nil || !raced || plainly {
+			continue
+		}
+		parsed, parseError := parser.ParseFile(token.NewFileSet(), filepath.Join(directory, name), nil,
+			parser.SkipObjectResolution)
+		if parseError != nil {
+			return nil, parseError
+		}
+		for _, declaration := range parsed.Decls {
+			general, isGeneral := declaration.(*ast.GenDecl)
+			if !isGeneral || general.Tok != token.CONST {
+				continue
+			}
+			for _, specification := range general.Specs {
+				values, isValues := specification.(*ast.ValueSpec)
+				if !isValues || len(values.Names) != 1 || len(values.Values) != 1 {
+					continue
+				}
+				if value, isName := values.Values[0].(*ast.Ident); isName && value.Name == "true" {
+					names = append(names, values.Names[0].Name)
+				}
+			}
+		}
+	}
+	return names, nil
+}
+
+// raceBranch is what the race build runs of function's body: for a test whose body opens, after an optional
+// test.Parallel(), with `if <name> { ...; return }`, name one of raceTrue and the branch ending in its return, the
+// Parallel call and that branch alone, since under -race the condition is the constant true and the branch returns
+// before the rest of the body; for any other function its whole body. So a skip the plain build alone reaches, as
+// load's tree tests' gate in coheresRoot after such a branch, is no skip of a -race claim, while one in the branch,
+// or after a branch that doesn't return, or behind a name that isn't a race build's true constant, counts as before.
+func raceBranch(function *ast.FuncDecl, raceTrue []string) ast.Node {
+	if function.Recv != nil || !strings.HasPrefix(function.Name.Name, "Test") {
+		return function.Body
+	}
+	statements := function.Body.List
+	opening := 0
+	if len(statements) > 0 {
+		if expression, isExpression := statements[0].(*ast.ExprStmt); isExpression {
+			if call, isCall := expression.X.(*ast.CallExpr); isCall &&
+				calleeName(call) == "Parallel" &&
+				len(call.Args) == 0 {
+				opening = 1
+			}
+		}
+	}
+	if len(statements) <= opening {
+		return function.Body
+	}
+	branch, isBranch := statements[opening].(*ast.IfStmt)
+	if !isBranch || branch.Init != nil || branch.Else != nil || len(branch.Body.List) == 0 {
+		return function.Body
+	}
+	condition, isName := branch.Cond.(*ast.Ident)
+	if !isName || !slices.Contains(raceTrue, condition.Name) {
+		return function.Body
+	}
+	if _, returns := branch.Body.List[len(branch.Body.List)-1].(*ast.ReturnStmt); !returns {
+		return function.Body
+	}
+	return &ast.BlockStmt{List: append(slices.Clone(statements[:opening]), branch.Body.List...)}
+}
+
+// testsReaching is every top-level test of directory's test files whose body, as bodyOf reads it, holds a node matches
+// is true of, or calls a function or method of the package's test files that does, followed to a fixed point, by its
+// bare name. bodyOf is handed every function, and narrows a test's body to what a build runs of it, or is wholeBody.
+func testsReaching(directory string, matches func(ast.Node) bool, bodyOf func(*ast.FuncDecl) ast.Node) ([]string,
+	error) {
 	files, filesError := raceTestFiles(directory)
 	if filesError != nil {
 		return nil, filesError
@@ -659,7 +752,7 @@ func testsReaching(directory string, matches func(ast.Node) bool) ([]string, err
 			if function.Recv == nil && strings.HasPrefix(caller, "Test") && caller != "TestMain" {
 				tests = append(tests, caller)
 			}
-			ast.Inspect(function.Body, func(node ast.Node) bool {
+			ast.Inspect(bodyOf(function), func(node ast.Node) bool {
 				if node == nil {
 					return true
 				}
@@ -855,6 +948,124 @@ func claimSkips(test *testing.T, entry raceEntry, root string, claim raceClaim) 
 		test.Fatal(skippingError)
 	}
 	return slices.Contains(skipping, claim.test), ""
+}
+
+// raceBranchFiles are a package's test files whose tests skip, or not, under -race: a race build's true constant, a
+// false one and a variable in a `//go:build race` file, its plain build's false, a constant true in every build, and a
+// test of each shape raceBranch reads.
+var raceBranchFiles = map[string]string{
+	"race_test.go": "//go:build race\n\npackage fixture\n\nconst raceDetector = true\n\nconst raceOff = false\n\n" +
+		"var raceVariable = true\n",
+	"no_race_test.go": "//go:build !race\n\npackage fixture\n\nconst raceDetector = false\n\nvar raceVariable = false\n",
+	"fixture_test.go": `package fixture
+
+import "testing"
+
+const alwaysTrue = true
+
+func gate(test *testing.T) { test.Skip("the gate is closed") }
+
+func TestTheBranchReturnsBeforeTheGate(test *testing.T) {
+	test.Parallel()
+	if raceDetector {
+		return
+	}
+	gate(test)
+}
+
+func TestTheBranchAloneReturnsBeforeTheGate(test *testing.T) {
+	if raceDetector {
+		_ = test.Name()
+		return
+	}
+	gate(test)
+}
+
+func TestABranchWithNoReturn(test *testing.T) {
+	test.Parallel()
+	if raceDetector {
+		_ = test.Name()
+	}
+	gate(test)
+}
+
+func TestAVariablesBranch(test *testing.T) {
+	if raceVariable {
+		return
+	}
+	gate(test)
+}
+
+func TestAConstantTrueInEveryBuild(test *testing.T) {
+	if alwaysTrue {
+		return
+	}
+	gate(test)
+}
+
+func TestASkipInTheBranch(test *testing.T) {
+	if raceDetector {
+		gate(test)
+		return
+	}
+}
+
+func TestABranchWithAnInit(test *testing.T) {
+	if gate(test); raceDetector {
+		return
+	}
+}
+
+func TestARaceFalseBranch(test *testing.T) {
+	if raceOff {
+		return
+	}
+	gate(test)
+}
+
+func TestNoBranch(test *testing.T) { gate(test) }
+`,
+}
+
+// A claimant's skips are what the race build runs of it (raceBranch): a test whose body opens with a branch on a race
+// build's true constant that returns skips under -race only as that branch does, so a skip after it, which the plain
+// build alone reaches, is none. A branch with no return, one with a statement before its condition, a variable's, a
+// constant false under race, a constant true in every build, and a skip inside the branch are read as every other test
+// is. Of load's tree tests,
+// TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds, whose body opens with such a branch, doesn't skip there;
+// TestATakenReadIsGoBuildsOwn, which writes its fixture before its branch, is read as before, and so is one with no
+// branch.
+func TestASkipAfterARaceBranchThatReturnsIsNoneUnderRace(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	for name, contents := range raceBranchFiles {
+		if writeError := os.WriteFile(filepath.Join(directory, name), []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	skipping, skippingError := skippingTests(directory)
+	if skippingError != nil {
+		test.Fatal(skippingError)
+	}
+	slices.Sort(skipping)
+	want := []string{"TestABranchWithAnInit", "TestABranchWithNoReturn", "TestAConstantTrueInEveryBuild",
+		"TestARaceFalseBranch", "TestASkipInTheBranch", "TestAVariablesBranch", "TestNoBranch"}
+	if !slices.Equal(skipping, want) {
+		test.Errorf("the tests read as skipping under -race are %q, want %q", skipping, want)
+	}
+	load, loadError := skippingTests(filepath.Join("..", "..", "internal", "go_language", "load"))
+	if loadError != nil {
+		test.Fatal(loadError)
+	}
+	for name, skips := range map[string]bool{
+		"TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds": false,
+		"TestATakenReadIsGoBuildsOwn":                            true,
+		"TestInProcessListingIsGoListsAnswerOnCohere":            true,
+	} {
+		if slices.Contains(load, name) != skips {
+			test.Errorf("load's %s is read as skipping under -race: %t, want %t", name, !skips, skips)
+		}
+	}
 }
 
 // An entry of the -race list that keeps a list runs exactly that list, and the list holds every test of its package

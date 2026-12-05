@@ -25,7 +25,8 @@ const integrateJobFixtureBuilt = "2 compiled, 0 up to date, 1 test mains; -race 
 
 // The build is the tests' own script, handed the tests' own arguments, but for its build mode, so it runs in their
 // environment and their compiles are its (#kyrtfvq), and the account says what it built. The tests' script alone says
-// the forecast's way for their parts (macBoxBesideLine), which the build ends before reading.
+// the forecast's way for their parts (macBoxBesideLine) and the gates its Tests run opens (macBoxTestsGatesLine), which
+// the build ends before reading.
 func TestAnIntegrateJobsBuildRunsTheTestsOwnScript(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -38,6 +39,12 @@ func TestAnIntegrateJobsBuildRunsTheTestsOwnScript(test *testing.T) {
 	building := string(readMaybeMissing(test, filepath.Join(fixture.replies, "build.script")))
 	for _, setting := range []testsForecast{{beside: true}, {beside: false}} {
 		script = strings.Replace(script, "\n"+setting.setting()+"\n", "\n"+macBoxBesideLine+"\n", 1)
+	}
+	// The gates the tests open for the gated readers the job didn't key, which the build ends before reading too: the
+	// fixture's module holds none of the list's readers, so each gated one fails closed into its Tests run.
+	if opened := testsGatesOpened(wholeTreeReaders, nil); len(opened) > 0 {
+		script = strings.Replace(script, "\ntestsGates="+shellQuoted(strings.Join(opened, " "))+"\n",
+			"\n"+macBoxTestsGatesLine+"\n", 1)
 	}
 	if strings.Replace(building, "\n"+macBoxBuildOnlySetting+"\n", "\n"+macBoxBuildOnlyLine+"\n", 1) != script ||
 		building == script {
