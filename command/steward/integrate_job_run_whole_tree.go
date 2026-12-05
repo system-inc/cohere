@@ -323,6 +323,9 @@ func (job *integrateJobRun) wholeTree(
 	readsTemporary := func(reader wholeTreeReader) bool {
 		return slices.Contains(reader.environment, "TMPDIR") || slices.Contains(reader.environment, "GOTMPDIR")
 	}
+	// A pass the replay store lacks is asked of the runner's verdict-cache program before each reader's record is
+	// looked for, so one kept on another layer replays here (getWholeTreePass, #treeshare).
+	passes := &verdictCacheSession{program: job.verdictProgram, waits: job.verdictWaits}
 	kept, due := []string{}, []dueWholeTreeReader{}
 	for _, importPath := range packages {
 		reader, isCandidate := candidates[importPath]
@@ -356,6 +359,7 @@ func (job *integrateJobRun) wholeTree(
 		} else {
 			job.wholeTreeTaken = append(job.wholeTreeTaken, importPath)
 		}
+		job.getWholeTreePass(passes, store, reader.directory, false, key)
 		if _, by, found := store.recorded(wholeTreeStep, key); found {
 			job.say("skipped %s: unchanged since %s, key %s (%s)", reader.directory, strings.TrimPrefix(by,
 				"recorded by "), key, store.recordPath(wholeTreeStep, key))
@@ -392,6 +396,7 @@ func (job *integrateJobRun) wholeTree(
 			continue
 		}
 		job.wholeTreeRacesTaken = append(job.wholeTreeRacesTaken, token)
+		job.getWholeTreePass(passes, store, reader.directory, true, key)
 		if _, by, found := store.recorded(wholeTreeStep, key); found {
 			job.say("skipped %s -race: unchanged since %s, key %s (%s)", reader.directory, strings.TrimPrefix(by,
 				"recorded by "), key, store.recordPath(wholeTreeStep, key))
@@ -400,6 +405,7 @@ func (job *integrateJobRun) wholeTree(
 		due = append(due, dueWholeTreeReader{reader: reader, importPath: importPath, key: key, inputs: inputs,
 			binary: binary, verdicts: job.readerVerdictStore(reader, inputs), race: true, token: token})
 	}
+	passes.stop(job, "the whole tree passes were got")
 	if len(due) == 0 {
 		return kept, nil, macBoxWholeTreeLine, nil
 	}
@@ -1004,12 +1010,14 @@ func (job *integrateJobRun) proveDueReader(listing *treeListing, each dueWholeTr
 }
 
 // keepWholeTreePasses files each proven pass in the replay store, once the job has passed, so a job that refuses
-// keeps none. A record left unwritten only means the next job runs that reader.
+// keeps none. A record left unwritten only means the next job runs that reader. Each record kept is put to the runner's
+// verdict-cache program too (putWholeTreePass, #treeshare), so no pass travels but one kept here.
 func (job *integrateJobRun) keepWholeTreePasses() {
 	store := integrateJobReplay{directory: job.replayDirectory(), by: job.merge}
+	passes := &verdictCacheSession{program: job.verdictProgram, waits: job.verdictWaits}
 	for _, each := range job.wholeTreePasses {
-		if recordError := store.record(wholeTreeStep, each.key, "whole tree "+each.reader.directory+raceSaid(each.race)+
-			" passed", each.inputs); recordError != nil {
+		said := wholeTreePassSaid(each.reader.directory, each.race)
+		if recordError := store.record(wholeTreeStep, each.key, said, each.inputs); recordError != nil {
 			job.say("whole tree %s%s passed, and its record couldn't be kept: %v", each.reader.directory,
 				raceSaid(each.race), recordError)
 			continue
@@ -1021,6 +1029,9 @@ func (job *integrateJobRun) keepWholeTreePasses() {
 		}
 		job.say("whole tree %s%s passed, kept at key %s", each.reader.directory, raceSaid(each.race), each.key[:12])
 		job.keepWholeTreeVerdicts(each)
+		job.putWholeTreePass(passes, store, each.reader.directory, each.race, each.key,
+			store.recordContents(said, each.inputs))
 	}
+	passes.stop(job, "the whole tree passes were put")
 	job.sweepVerdictStore(job.wholeTreeBuiltBinaries, time.Now())
 }
