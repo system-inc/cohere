@@ -396,7 +396,7 @@ func TestParseAgreesOnRandomSelectors(test *testing.T) {
 			len(randomSelectorsLeftOut))
 	}
 	for _, text := range leftOut {
-		if _, parseError := Parse(text); !errors.Is(parseError, ErrLoopsForever) {
+		if _, parseError := Parse(text); !errors.Is(parseError, ErrorLoopsForever) {
 			test.Errorf(
 				"%q is left out of the random selectors because Go refused it with ErrLoopsForever, and Go now gives "+
 					"%v: the library never returns on it, so it cannot be recorded",

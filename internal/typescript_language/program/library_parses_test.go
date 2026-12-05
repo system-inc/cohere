@@ -28,7 +28,7 @@ func libraryParsesConfiguration(target string, libs string) string {
 func buildWithLibraryParses(test testing.TB, directory string, parses *program.LibraryParses) *program.Graph {
 	test.Helper()
 	graph, buildError := program.Build(
-		program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory, LibraryParses: parses},
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory, LibraryParses: parses},
 	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
@@ -187,7 +187,11 @@ func TestLibraryParsesAreSafeAcrossConcurrentPrograms(test *testing.T) {
 		go func() {
 			defer group.Done()
 			graph, buildError := program.Build(
-				program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory, LibraryParses: parses},
+				program.Options{
+					ConfigurationFileName: "tsconfig.json",
+					CurrentDirectory:      directory,
+					LibraryParses:         parses,
+				},
 			)
 			if buildError != nil {
 				test.Errorf("building: %v", buildError)

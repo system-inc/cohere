@@ -7,8 +7,8 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// MaxDepthSettings is the decoded option surface: how deeply blocks may nest.
-type MaxDepthSettings struct {
+// MaximumDepthSettings is the decoded option surface: how deeply blocks may nest.
+type MaximumDepthSettings struct {
 	// Maximum is the deepest nesting allowed before a block reports. Upstream's default is 4.
 	Maximum int
 
@@ -24,8 +24,8 @@ type MaxDepthSettings struct {
 // DefaultMaxDepthSettings is upstream's `defaultOptions: [4]`, spelled out because the zero value
 // of the struct is not it: a Maximum of 0 means "no block may nest at all", which is a legal
 // configuration and the opposite of the default.
-func DefaultMaxDepthSettings() MaxDepthSettings {
-	return MaxDepthSettings{Maximum: 4}
+func DefaultMaxDepthSettings() MaximumDepthSettings {
+	return MaximumDepthSettings{Maximum: 4}
 }
 
 // DecodeMaxDepthOptions reads the depth limit off the config.
@@ -67,7 +67,7 @@ func DefaultMaxDepthSettings() MaxDepthSettings {
 //
 // Empty input decodes to the default rather than failing, which is what a rule configured as a bare
 // "error" is handed and what upstream's `defaultOptions` says it means.
-func DecodeMaxDepthOptions(raw []byte) (MaxDepthSettings, error) {
+func DecodeMaxDepthOptions(raw []byte) (MaximumDepthSettings, error) {
 	settings := DefaultMaxDepthSettings()
 	if len(raw) == 0 {
 		return settings, nil
@@ -112,7 +112,7 @@ func DecodeMaxDepthOptions(raw []byte) (MaxDepthSettings, error) {
 }
 
 // maximumDepthSettingsFrom recovers the settings from whatever the config layer handed over.
-func maximumDepthSettingsFrom(options rule.Given[MaxDepthSettings]) MaxDepthSettings {
+func maximumDepthSettingsFrom(options rule.Given[MaximumDepthSettings]) MaximumDepthSettings {
 	if settings, ok := options.Read(); ok {
 		return settings
 	}
@@ -126,7 +126,7 @@ var messageMaxDepthTooDeeply = rule.Message{
 		"to flatten the happy path, or invert a condition so the exceptional case exits first.",
 }
 
-// MaxDepth reports a block nested more deeply than the configured limit.
+// MaximumDepth reports a block nested more deeply than the configured limit.
 //
 //	valid:   function f() { if (a) { if (b) {} } }         (limit 2)
 //	valid:   function f() { if (a) {} else if (b) {} }     (an else-if is one chain, not two levels)
@@ -170,10 +170,10 @@ var messageMaxDepthTooDeeply = rule.Message{
 //
 // Upstream offers none and none is possible: flattening a nest means extracting a function or
 // inverting a condition, and only the author knows which.
-var MaxDepth = rule.Rule[MaxDepthSettings]{
+var MaximumDepth = rule.Rule[MaximumDepthSettings]{
 	Name: "max-depth",
 
-	Run: func(ruleContext rule.Context, options rule.Given[MaxDepthSettings]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[MaximumDepthSettings]) rule.Listeners {
 		settings := maximumDepthSettingsFrom(options)
 		if settings.Disabled {
 			// `{"maximum": 0}` leaves upstream comparing against `undefined`, so it reports

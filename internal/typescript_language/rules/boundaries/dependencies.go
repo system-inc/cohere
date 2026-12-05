@@ -205,7 +205,7 @@ func decodeDependenciesOptions(raw []byte, base rule.OptionsBase) (DependenciesO
 	// Anchored where the config was written, which is where upstream's rootPath sits for every project
 	// this runs on: ESLint resolves it from the directory it runs in, and Base runs it from the
 	// directory its config lives in.
-	settings.Root = base.ConfigDirectory
+	settings.Root = base.ConfigurationDirectory
 	if settings.Root == "" {
 		settings.Root = base.ProjectRoot
 	}

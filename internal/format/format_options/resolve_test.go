@@ -315,7 +315,7 @@ func TestALeftoverIsRefusedEvenWhenItAgrees(test *testing.T) {
 			project(test, root, `{"tabWidth": 4, "singleQuote": true, "printWidth": 120}`)
 			writeFile(test, filepath.Join(root, leftover.file), leftover.contents)
 			resolution, resolveError := Resolve(root)
-			if !errors.Is(resolveError, ErrPrettierConfigRemains) {
+			if !errors.Is(resolveError, ErrorPrettierConfigRemains) {
 				test.Fatalf(
 					"a leftover %s resolved to %+v, %v; want it refused",
 					leftover.file,
@@ -344,7 +344,7 @@ func TestALeftoverBelowTheSettingsIsRefused(test *testing.T) {
 	)
 	if _, resolveError := Resolve(
 		filepath.Join(root, "packages", "inner", "source"),
-	); !errors.Is(resolveError, ErrPrettierConfigRemains) {
+	); !errors.Is(resolveError, ErrorPrettierConfigRemains) {
 		test.Fatalf("a leftover below the settings was not refused: %v", resolveError)
 	}
 }
@@ -422,11 +422,11 @@ func TestResolveRefusesEveryOptionNobodyChose(test *testing.T) {
 			if resolveError == nil {
 				test.Fatalf("resolved %+v from %s, want a refusal", resolution.Options, resolution.Source)
 			}
-			if errors.Is(resolveError, ErrPrettierConfigRemains) != testCase.leftover {
+			if errors.Is(resolveError, ErrorPrettierConfigRemains) != testCase.leftover {
 				test.Fatalf(
 					"refusal %v: leftover-config sentinel %v, want %v",
 					resolveError,
-					errors.Is(resolveError, ErrPrettierConfigRemains),
+					errors.Is(resolveError, ErrorPrettierConfigRemains),
 					testCase.leftover,
 				)
 			}
@@ -568,7 +568,7 @@ func resolveUnremembered(directory string) (Resolution, error) {
 			return Resolution{}, fmt.Errorf(
 				"%s: %w; delete it, since cohere reads format options only from a \"format\" block in %s",
 				leftover,
-				ErrPrettierConfigRemains,
+				ErrorPrettierConfigRemains,
 				SettingsFileName,
 			)
 		}
@@ -732,7 +732,7 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 				continue
 			}
 			if want.refusal != nil {
-				if rememberedError == nil || errors.Is(rememberedError, ErrPrettierConfigRemains) != want.leftover {
+				if rememberedError == nil || errors.Is(rememberedError, ErrorPrettierConfigRemains) != want.leftover {
 					test.Errorf("%s: resolved %+v, %v; want a refusal, leftover %v", relative, remembered,
 						rememberedError, want.leftover)
 					continue
@@ -813,7 +813,7 @@ func TestARememberedParentDoesNotAnswerForAChildWithLeftoverConfiguration(test *
 	}
 	if _, resolveError := resolver.Resolve(
 		filepath.Join(root, "packages", "inner", "source"),
-	); !errors.Is(resolveError, ErrPrettierConfigRemains) {
+	); !errors.Is(resolveError, ErrorPrettierConfigRemains) {
 		test.Fatalf("a child with a leftover resolved through its remembered parent: %v", resolveError)
 	}
 }
@@ -826,7 +826,7 @@ func TestTheWalkRefusesARetiredSettingsFileAlone(test *testing.T) {
 	writeFile(test, filepath.Join(root, SettingsFileName), `{"rules": {}}`)
 	writeFile(test, filepath.Join(root, "app", "CohereSettings.json"), `{"rules": {}}`)
 	_, resolveError := Resolve(filepath.Join(root, "app"))
-	if !errors.Is(resolveError, settings_file.ErrRetired) {
+	if !errors.Is(resolveError, settings_file.ErrorRetired) {
 		test.Fatalf("resolving below a lone CohereSettings.json gave %v, want its refusal", resolveError)
 	}
 }

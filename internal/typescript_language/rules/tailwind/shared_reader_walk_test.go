@@ -94,7 +94,9 @@ func TestSharedReaderFindsWhatEachRuleFindsAlone(test *testing.T) {
 		test.Fatalf("linking the installed tailwindcss: %v", symlinkError)
 	}
 
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building the program: %v", buildError)
 	}

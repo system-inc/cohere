@@ -184,7 +184,7 @@ func TestRunCacheInvalidatesOnEveryInputCategory(test *testing.T) {
 			if checkError == nil {
 				test.Fatal("the change was not noticed: a stale run would be replayed as current")
 			}
-			if !errors.Is(checkError, program.ErrRunCacheMiss) {
+			if !errors.Is(checkError, program.ErrorRunCacheMiss) {
 				test.Fatalf("a change produced an unexpected error rather than a clean miss: %v", checkError)
 			}
 		})
@@ -251,7 +251,7 @@ func TestRunCacheMissesOnADifferentKey(test *testing.T) {
 	test.Parallel()
 	tree := newRunCacheTree(test)
 	cache := tree.record(test)
-	if checkError := cache.Check(tree.key + "x"); !errors.Is(checkError, program.ErrRunCacheMiss) {
+	if checkError := cache.Check(tree.key + "x"); !errors.Is(checkError, program.ErrorRunCacheMiss) {
 		test.Fatalf("a different key was accepted: %v", checkError)
 	}
 }
@@ -264,7 +264,7 @@ func TestRunCacheDoubtIsAMiss(test *testing.T) {
 	test.Run("no cache", func(test *testing.T) {
 		test.Parallel()
 		var cache *program.RunCache
-		if checkError := cache.Check(tree.key); !errors.Is(checkError, program.ErrRunCacheMiss) {
+		if checkError := cache.Check(tree.key); !errors.Is(checkError, program.ErrorRunCacheMiss) {
 			test.Fatalf("a nil cache did not miss: %v", checkError)
 		}
 	})
@@ -272,7 +272,7 @@ func TestRunCacheDoubtIsAMiss(test *testing.T) {
 		test.Parallel()
 		cache := tree.record(test)
 		cache.Version++
-		if checkError := cache.Check(tree.key); !errors.Is(checkError, program.ErrRunCacheMiss) {
+		if checkError := cache.Check(tree.key); !errors.Is(checkError, program.ErrorRunCacheMiss) {
 			test.Fatalf("an unknown version was read: %v", checkError)
 		}
 	})
@@ -282,7 +282,7 @@ func TestRunCacheDoubtIsAMiss(test *testing.T) {
 		test.Parallel()
 		cache := tree.record(test)
 		cache.Inputs = nil
-		if checkError := cache.Check(tree.key); !errors.Is(checkError, program.ErrRunCacheMiss) {
+		if checkError := cache.Check(tree.key); !errors.Is(checkError, program.ErrorRunCacheMiss) {
 			test.Fatalf("an empty manifest hit, so it would match any tree: %v", checkError)
 		}
 	})
@@ -290,7 +290,7 @@ func TestRunCacheDoubtIsAMiss(test *testing.T) {
 	test.Run("no recorded run", func(test *testing.T) {
 		test.Parallel()
 		var absent *program.RunCache
-		if checkError := absent.Check(tree.key); !errors.Is(checkError, program.ErrRunCacheMiss) {
+		if checkError := absent.Check(tree.key); !errors.Is(checkError, program.ErrorRunCacheMiss) {
 			test.Fatalf("a missing record was not a miss: %v", checkError)
 		}
 	})

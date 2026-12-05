@@ -47,7 +47,7 @@ func TestEveryProjectsCacheIsInTheRunRootsOneFolder(test *testing.T) {
 	}
 	writeTree(test, root, map[string]string{
 		goModuleMarker:                   "module example.com/mixed\n\ngo 1.27\n",
-		"alpha/alpha.go":                 "// Package alpha is one.\npackage alpha\n\n// MaxSize is a size.\nconst MaxSize = 1\n",
+		"alpha/alpha.go":                 "// Package alpha is one.\npackage alpha\n\n// MaximumSize is a size.\nconst MaximumSize = 1\n",
 		"README.md":                      "# Mixed\n",
 		"swift/Package.swift":            "// swift-tools-version:6.2\nimport PackageDescription\n",
 		"swift/Sources/App/App.swift":    "let value: Int? = 1\nlet forced = value!\n",

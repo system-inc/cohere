@@ -86,14 +86,14 @@ func decodeImportRequirePathAliasOptions(raw []byte, base rule.OptionsBase) (Imp
 		root = base.ProjectRoot
 
 	case !filepath.IsAbs(root):
-		if base.ConfigDirectory == "" {
+		if base.ConfigurationDirectory == "" {
 			return ImportRequirePathAliasOptions{}, fmt.Errorf(
 				"repositoryRoot %q is relative and the config's directory is not known, "+
 					"so there is nothing to resolve it against",
 				root,
 			)
 		}
-		root = filepath.Join(base.ConfigDirectory, root)
+		root = filepath.Join(base.ConfigurationDirectory, root)
 	}
 	root = filepath.Clean(root)
 

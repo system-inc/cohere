@@ -640,7 +640,7 @@ func TestNoUnstableNestedComponentsStaysSilent(test *testing.T) {
           />
         }
       `,
-			options: &NoUnstableNestedComponentsOptions{PropNamePattern: "*Renderer"},
+			options: &NoUnstableNestedComponentsOptions{PropertyNamePattern: "*Renderer"},
 		},
 	}
 
@@ -650,8 +650,8 @@ func TestNoUnstableNestedComponentsStaysSilent(test *testing.T) {
 			options := DefaultNoUnstableNestedComponentsOptions()
 			if testCase.options != nil {
 				options = *testCase.options
-				if options.PropNamePattern == "" {
-					options.PropNamePattern = "render*"
+				if options.PropertyNamePattern == "" {
+					options.PropertyNamePattern = "render*"
 				}
 			}
 			result := rule_testing.RunTypedWithOptions(
@@ -1391,8 +1391,8 @@ func TestNoUnstableNestedComponentsFires(test *testing.T) {
 			options := DefaultNoUnstableNestedComponentsOptions()
 			if testCase.options != nil {
 				options = *testCase.options
-				if options.PropNamePattern == "" {
-					options.PropNamePattern = "render*"
+				if options.PropertyNamePattern == "" {
+					options.PropertyNamePattern = "render*"
 				}
 			}
 			result := rule_testing.RunTypedWithOptions(

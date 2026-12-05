@@ -15,11 +15,11 @@ import (
 	"github.com/system-inc/cohere/internal/format/printing"
 )
 
-// ErrLoopsForever is returned, marked printing.Syntax, for a selector upstream never returns from: a
+// ErrorLoopsForever is returned, marked printing.Syntax, for a selector upstream never returns from: a
 // namespace bar followed by something other than a word or `*` (`a| b`, `:is(a|)`),
 // where parser.js's namespace() returns without consuming the bar and every caller comes straight
 // back to it. Prettier would hang on such a selector; the port refuses it instead.
-var ErrLoopsForever = errors.New(
+var ErrorLoopsForever = errors.New(
 	"postcss-selector-parser 2.2.3 never returns on this selector: a namespace bar it does not consume",
 )
 
@@ -43,7 +43,7 @@ func Parse(selector string) (root *estree.Node, parseError error) {
 		case thrownError:
 			parseError = printing.Syntax(errors.New(thrown.message))
 		case loopsForever:
-			parseError = printing.Syntax(ErrLoopsForever)
+			parseError = printing.Syntax(ErrorLoopsForever)
 		default:
 			parseError = fmt.Errorf("css selector parser: %v", recovered)
 		}

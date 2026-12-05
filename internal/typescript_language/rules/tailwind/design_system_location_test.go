@@ -109,7 +109,11 @@ func TestDesignSystemIsCachedPerLocation(test *testing.T) {
 		ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDesignSystem,
 		NoListener:   rule.NoListenerAnswersInRun,
 		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-			for _, location := range []DesignSystemLocation{{}, {ConfigPath: "packages/web/design/brand.css"}, {}} {
+			for _, location := range []DesignSystemLocation{
+				{},
+				{ConfigurationPath: "packages/web/design/brand.css"},
+				{},
+			} {
 				entryPoints = append(
 					entryPoints,
 					filepath.Base(DesignSystemForProgramAt(ruleContext.Program, location).EntryPoint),

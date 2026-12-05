@@ -39,8 +39,8 @@ type Graph struct {
 	// what it was built against rather than guess.
 	Configuration *tsoptions.ParsedCommandLine
 
-	// ConfigFileName is the absolute path of the tsconfig that produced this graph.
-	ConfigFileName string
+	// ConfigurationFileName is the absolute path of the tsconfig that produced this graph.
+	ConfigurationFileName string
 
 	// Anchor is the directory the graph was built in, which every fingerprint names paths relative to, so
 	// that two spellings of one directory fingerprint every file alike (#547dhjz). See PathAnchor.
@@ -369,9 +369,9 @@ func (graph *Graph) EmptyProject() bool {
 	return graph.emptyProject
 }
 
-// ConfigDiagnostics returns findings about the configuration itself rather than about any file:
+// ConfigurationDiagnostics returns findings about the configuration itself rather than about any file:
 // contradictory options, an unreachable lib, a target that does not exist.
-func (graph *Graph) ConfigDiagnostics(callerContext context.Context) []*ast.Diagnostic {
+func (graph *Graph) ConfigurationDiagnostics(callerContext context.Context) []*ast.Diagnostic {
 	// GetOptionsDiagnostics was folded into GetProgramDiagnostics upstream: an option that contradicts
 	// another is now reported with the rest of the program's own findings rather than through its own
 	// accessor. The set is the same; only the door changed.

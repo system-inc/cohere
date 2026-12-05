@@ -35,8 +35,8 @@ import (
 
 // Options controls how a graph is built.
 type Options struct {
-	// ConfigFileName is the tsconfig to build from. Relative paths resolve against CurrentDirectory.
-	ConfigFileName string
+	// ConfigurationFileName is the tsconfig to build from. Relative paths resolve against CurrentDirectory.
+	ConfigurationFileName string
 
 	// CurrentDirectory is the working directory paths resolve against. Empty means the process's own.
 	CurrentDirectory string
@@ -186,7 +186,7 @@ func Build(options Options) (*Graph, error) {
 		if verdict == rootsMoved {
 			return nil, fmt.Errorf("program: files %s named disappeared before they could be read, in two "+
 				"builds in a row: %s. Something is rewriting the tree faster than a build; run again once "+
-				"it settles", graph.ConfigFileName, describeRoots(missing))
+				"it settles", graph.ConfigurationFileName, describeRoots(missing))
 		}
 	}
 
@@ -194,9 +194,9 @@ func Build(options Options) (*Graph, error) {
 	case rootsUnreadable:
 		return nil, fmt.Errorf("program: %d of the files %s named exist but could not be read, so the "+
 			"program left them out: %s. Linting the rest would silently skip them",
-			len(missing), graph.ConfigFileName, describeRoots(missing))
+			len(missing), graph.ConfigurationFileName, describeRoots(missing))
 	case rootsUnsupported:
-		return nil, errors.New(unsupportedRootsMessage(graph.ConfigFileName, missing))
+		return nil, errors.New(unsupportedRootsMessage(graph.ConfigurationFileName, missing))
 	case rootsUnmatched:
 		return nil, errors.New(
 			projectFilesMismatchMessage(len(graph.namedRoots), len(graph.projectFiles)),
@@ -287,10 +287,10 @@ func buildOnce(options Options) (*Graph, error) {
 	}
 	currentDirectory = tspath.NormalizePath(currentDirectory)
 
-	if options.ConfigFileName == "" {
+	if options.ConfigurationFileName == "" {
 		return nil, errors.New("no tsconfig given: a type graph needs a config to know what belongs in it")
 	}
-	configurationFileName := options.ConfigFileName
+	configurationFileName := options.ConfigurationFileName
 	if !tspath.IsRootedDiskPath(configurationFileName) {
 		configurationFileName = tspath.CombinePaths(currentDirectory, configurationFileName)
 	}
@@ -409,7 +409,7 @@ func buildOnce(options Options) (*Graph, error) {
 	}
 	if options.Timing != nil {
 		options.Timing.Configuration += time.Since(configurationStarted)
-		options.Timing.ConfigDisk = options.Timing.ConfigDisk.plus(configurationDisk.snapshot())
+		options.Timing.ConfigurationDisk = options.Timing.ConfigurationDisk.plus(configurationDisk.snapshot())
 		timedDisk.current.Store(&programDisk)
 	}
 
@@ -504,15 +504,15 @@ func buildOnce(options Options) (*Graph, error) {
 	}
 
 	return &Graph{
-		Program:        builtProgram,
-		Configuration:  parsedCommandLine,
-		ConfigFileName: configurationFileName,
-		CompilerHost:   compilerHost,
-		Anchor:         NewPathAnchor(currentDirectory),
-		namedRoots:     namedRoots,
-		emptyProject:   emptyProject,
-		contentPack:    options.ContentPack,
-		readIdentities: identities,
+		Program:               builtProgram,
+		Configuration:         parsedCommandLine,
+		ConfigurationFileName: configurationFileName,
+		CompilerHost:          compilerHost,
+		Anchor:                NewPathAnchor(currentDirectory),
+		namedRoots:            namedRoots,
+		emptyProject:          emptyProject,
+		contentPack:           options.ContentPack,
+		readIdentities:        identities,
 	}, nil
 }
 

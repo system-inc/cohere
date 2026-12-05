@@ -56,7 +56,7 @@ func TestClassLiteralsAgreeWithUpstream(test *testing.T) {
 			if testCase.Options != nil {
 				raw = testCase.Options
 			}
-			base := rule.OptionsBase{ConfigDirectory: "/repo"}
+			base := rule.OptionsBase{ConfigurationDirectory: "/repo"}
 			if testCase.Settings != nil {
 				base = settingsBase(string(testCase.Settings))
 			}

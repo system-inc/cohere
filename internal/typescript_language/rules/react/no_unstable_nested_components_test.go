@@ -221,8 +221,8 @@ func TestDecodeNoUnstableNestedComponentsOptions(test *testing.T) {
 	if decodeNoUnstableNestedComponentsOptionsError != nil {
 		test.Fatalf("decoding empty input: %v", decodeNoUnstableNestedComponentsOptionsError)
 	}
-	if options.PropNamePattern != "render*" {
-		test.Errorf("empty input gave pattern %q, want render*", options.PropNamePattern)
+	if options.PropertyNamePattern != "render*" {
+		test.Errorf("empty input gave pattern %q, want render*", options.PropertyNamePattern)
 	}
 	if options.AllowAsProperties {
 		test.Error("empty input enabled allowAsProps")
@@ -235,8 +235,8 @@ func TestDecodeNoUnstableNestedComponentsOptions(test *testing.T) {
 	if decodeNoUnstableNestedComponentsOptionsError != nil {
 		test.Fatalf("decoding a pattern: %v", decodeNoUnstableNestedComponentsOptionsError)
 	}
-	if options.PropNamePattern != "*Renderer" {
-		test.Errorf("pattern %q, want *Renderer", options.PropNamePattern)
+	if options.PropertyNamePattern != "*Renderer" {
+		test.Errorf("pattern %q, want *Renderer", options.PropertyNamePattern)
 	}
 
 	// An explicit empty pattern folds back onto the default, matching upstream's `|| 'render*'`,
@@ -247,8 +247,8 @@ func TestDecodeNoUnstableNestedComponentsOptions(test *testing.T) {
 	if decodeNoUnstableNestedComponentsOptionsError != nil {
 		test.Fatalf("decoding an empty pattern: %v", decodeNoUnstableNestedComponentsOptionsError)
 	}
-	if options.PropNamePattern != "render*" {
-		test.Errorf("empty pattern gave %q, want render*", options.PropNamePattern)
+	if options.PropertyNamePattern != "render*" {
+		test.Errorf("empty pattern gave %q, want render*", options.PropertyNamePattern)
 	}
 
 	// customValidators is in upstream's schema and unread by this rule. It must decode rather than
@@ -290,8 +290,8 @@ func TestNoUnstableNestedComponentsAllowAsProperties(test *testing.T) {
 
 	allowed := rule_testing.RunTypedWithOptions(test, NoUnstableNestedComponents,
 		"Component.tsx", source, NoUnstableNestedComponentsOptions{
-			AllowAsProperties: true,
-			PropNamePattern:   "render*",
+			AllowAsProperties:   true,
+			PropertyNamePattern: "render*",
 		})
 	rule_testing.ExpectClean(test, allowed)
 }
@@ -428,7 +428,7 @@ func TestNoUnstableNestedComponentsPropNamePattern(test *testing.T) {
 
 	// Under `*Renderer` it is one, so it is silent. This is upstream's own valid case 39's option.
 	configured := rule_testing.RunTypedWithOptions(test, NoUnstableNestedComponents,
-		"Component.tsx", source, NoUnstableNestedComponentsOptions{PropNamePattern: "*Renderer"})
+		"Component.tsx", source, NoUnstableNestedComponentsOptions{PropertyNamePattern: "*Renderer"})
 	rule_testing.ExpectClean(test, configured)
 }
 

@@ -28,7 +28,9 @@ func TestGraphTimingMeasuresTheBuildItTimes(test *testing.T) {
 		"node_modules/packaged/index.d.ts":   "export declare const packaged: number;\n",
 	})
 
-	untimed, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	untimed, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building untimed: %v", buildError)
 	}
@@ -36,7 +38,7 @@ func TestGraphTimingMeasuresTheBuildItTimes(test *testing.T) {
 	timing := &program.GraphTiming{}
 	started := time.Now()
 	timed, buildError := program.Build(
-		program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory, Timing: timing},
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory, Timing: timing},
 	)
 	if buildError != nil {
 		test.Fatalf("building timed: %v", buildError)
@@ -85,8 +87,8 @@ func TestGraphTimingMeasuresTheBuildItTimes(test *testing.T) {
 		test.Errorf("%d loads summed to %v", timing.SourceFileLoads, timing.SourceFileSummed)
 	}
 
-	if timing.ConfigDisk.Listings.Count == 0 {
-		test.Errorf("the tsconfig's include pattern listed no directory: %+v", timing.ConfigDisk)
+	if timing.ConfigurationDisk.Listings.Count == 0 {
+		test.Errorf("the tsconfig's include pattern listed no directory: %+v", timing.ConfigurationDisk)
 	}
 	// main.ts, helper.ts and the package's declaration are read from disk; the libs come from the binary
 	// and the cache above the timing layer answers repeats, so the count is these three and package.json.

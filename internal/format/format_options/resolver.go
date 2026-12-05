@@ -60,7 +60,7 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 			resolveError: fmt.Errorf(
 				"%s: %w; delete it, since cohere reads format options only from a \"format\" block in %s",
 				leftover,
-				ErrPrettierConfigRemains,
+				ErrorPrettierConfigRemains,
 				SettingsFileName,
 			),
 		}

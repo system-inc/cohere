@@ -40,7 +40,7 @@ func TestARetiredSettingsFileAloneIsRefusedByName(test *testing.T) {
 				}
 				want := filepath.Join(directory, retired.OldName) + ": " + retired.OldName +
 					" is no longer read; rename it " + retired.NewName
-				if refusal == nil || refusal.Error() != want || !errors.Is(refusal, ErrRetired) {
+				if refusal == nil || refusal.Error() != want || !errors.Is(refusal, ErrorRetired) {
 					test.Fatalf("got %v, want %q wrapping ErrRetired", refusal, want)
 				}
 			})

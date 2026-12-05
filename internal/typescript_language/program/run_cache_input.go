@@ -52,24 +52,24 @@ func (input RunCacheInput) stillMatches(snapshot *StatSnapshot) error {
 	}
 	if !input.Exists {
 		if statError == nil {
-			return fmt.Errorf("%w: %s now exists", ErrRunCacheMiss, input.Path)
+			return fmt.Errorf("%w: %s now exists", ErrorRunCacheMiss, input.Path)
 		}
 		if errors.Is(statError, os.ErrNotExist) {
 			return nil
 		}
 		// Neither present nor provably absent, for example a permission error. Doubt is a miss.
-		return fmt.Errorf("%w: %s cannot be checked: %w", ErrRunCacheMiss, input.Path, statError)
+		return fmt.Errorf("%w: %s cannot be checked: %w", ErrorRunCacheMiss, input.Path, statError)
 	}
 	if statError != nil {
-		return fmt.Errorf("%w: %s: %w", ErrRunCacheMiss, input.Path, statError)
+		return fmt.Errorf("%w: %s: %w", ErrorRunCacheMiss, input.Path, statError)
 	}
 	if information.IsDir() != input.Directory {
-		return fmt.Errorf("%w: %s changed between file and directory", ErrRunCacheMiss, input.Path)
+		return fmt.Errorf("%w: %s changed between file and directory", ErrorRunCacheMiss, input.Path)
 	}
 	if input.ExistenceOnly {
 		// Still there and still the same directory, which is all the run asked of it.
 		if _, inode := changeTimeAndInode(input.Path, information); inode != input.Inode {
-			return fmt.Errorf("%w: %s was replaced", ErrRunCacheMiss, input.Path)
+			return fmt.Errorf("%w: %s was replaced", ErrorRunCacheMiss, input.Path)
 		}
 		return nil
 	}
@@ -88,16 +88,16 @@ func (input RunCacheInput) signatureMatches(information os.FileInfo) error {
 	// A directory's size is filesystem bookkeeping and moves with its entries on some filesystems,
 	// so only its modification time decides. A file needs both.
 	if !input.Directory && information.Size() != input.Size {
-		return fmt.Errorf("%w: %s changed size", ErrRunCacheMiss, input.Path)
+		return fmt.Errorf("%w: %s changed size", ErrorRunCacheMiss, input.Path)
 	}
 	if information.ModTime().UnixNano() != input.ModifiedNanoseconds {
-		return fmt.Errorf("%w: %s was modified", ErrRunCacheMiss, input.Path)
+		return fmt.Errorf("%w: %s was modified", ErrorRunCacheMiss, input.Path)
 	}
 	if changed, inode := changeTimeAndInode(
 		input.Path,
 		information,
 	); changed != input.ChangedNanoseconds || inode != input.Inode {
-		return fmt.Errorf("%w: %s was changed or replaced under its modification time", ErrRunCacheMiss, input.Path)
+		return fmt.Errorf("%w: %s was changed or replaced under its modification time", ErrorRunCacheMiss, input.Path)
 	}
 	return nil
 }

@@ -41,9 +41,9 @@ func declarationsProbe(
 		}
 	}
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   filepath.Join(directory, "tsconfig.json"),
-		CurrentDirectory: directory,
-		SingleThreaded:   true,
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatal(buildError)
@@ -170,9 +170,9 @@ func TestIsDeclaredByADependencyTellsADependencysTypeFromOurs(test *testing.T) {
 		}
 	}
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   filepath.Join(directory, "tsconfig.json"),
-		CurrentDirectory: directory,
-		SingleThreaded:   true,
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatal(buildError)
@@ -315,9 +315,9 @@ func TestIsResolvedSymbolRequiresADeclaration(test *testing.T) {
 		}
 	}
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   filepath.Join(directory, "tsconfig.json"),
-		CurrentDirectory: directory,
-		SingleThreaded:   true,
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatal(buildError)
@@ -405,9 +405,9 @@ func TestIsDeclaredInPackageReadsTheFilesPackage(test *testing.T) {
 		test.Fatal(writeError)
 	}
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   configurationPath,
-		CurrentDirectory: directory,
-		SingleThreaded:   true,
+		ConfigurationFileName: configurationPath,
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatal(buildError)

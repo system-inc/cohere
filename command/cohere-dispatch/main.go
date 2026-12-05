@@ -207,7 +207,7 @@ func resolveBinary(development bool, verbose bool) (string, error) {
 	if !dispatch.HasToolchain() {
 		// Source is present but nothing can compile it. The shipped binary is still the right
 		// answer, and it is still never a fallback to something that might do nothing.
-		return resolveInstalled(dispatch.ErrNoToolchain)
+		return resolveInstalled(dispatch.ErrorNoToolchain)
 	}
 
 	paths := dispatch.DefaultPaths(moduleDirectory)

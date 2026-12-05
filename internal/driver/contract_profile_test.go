@@ -122,7 +122,7 @@ func TestAProfiledRunWritesAProfileForEachProcessThatDidTheWork(test *testing.T)
 	profiles := filepath.Join(base, "profiles")
 	writeTree(test, goRoot, map[string]string{
 		goModuleMarker:   "module example.com/profiled\n\ngo 1.27\n",
-		"alpha/alpha.go": "// Package alpha is one.\npackage alpha\n\n// MaxSize is a size.\nconst MaxSize = 1\n",
+		"alpha/alpha.go": "// Package alpha is one.\npackage alpha\n\n// MaximumSize is a size.\nconst MaximumSize = 1\n",
 	})
 	writeTree(test, swiftRoot, map[string]string{"Package.swift": "// swift-tools-version: 6.0\n"})
 	writeTree(test, typeScriptRoot, map[string]string{

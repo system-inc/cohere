@@ -103,7 +103,7 @@ func TestAFusedCheckStopsAtASyntaxErrorAsTheWholeCheckDoes(test *testing.T) {
 func buildProgram(test *testing.T, files map[string]string) *program.Graph {
 	test.Helper()
 	root := writeProject(test, files)
-	graph, buildError := program.Build(program.Options{ConfigFileName: filepath.Join(root, "tsconfig.json")})
+	graph, buildError := program.Build(program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
 	if buildError != nil {
 		test.Fatalf("build: %v", buildError)
 	}

@@ -43,7 +43,9 @@ func TestNotesAreCountedPerFilePerRulePerKey(test *testing.T) {
 		"other.ts":      "export const a = 3;\n",
 		"quiet.ts":      "export function f(): void {}\n",
 	})
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
@@ -90,7 +92,9 @@ func TestTheCallerDataRuleNotesEachProcessStateExemption(test *testing.T) {
 			"export function touch(hub: HubInterface): void { hub.count += 1; hub.names.push('x'); }\n" +
 			"export function plain(state: PlainInterface): void { state.count = 1; }\n",
 	})
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
@@ -144,7 +148,9 @@ func TestTheCallerDataRuleNotesEachOutParameterContract(test *testing.T) {
 			"job.log.push('done'); context.status = 'x'; }\n" +
 			"}\n",
 	})
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}

@@ -20,10 +20,10 @@ const maximumClassesPerFileFile = "/repository/source/MaxClassesPerFile.ts"
 // an absent option read as a plain int would be a maximum of zero and report every file holding one
 // class. A fixture handing the rule a struct would exercise neither. An empty string here is the
 // bare "error" the live config writes.
-func decodedMaxClassesPerFileOptions(test *testing.T, raw string) rule.Given[MaxClassesPerFileOptions] {
+func decodedMaxClassesPerFileOptions(test *testing.T, raw string) rule.Given[MaximumClassesPerFileOptions] {
 	test.Helper()
 	if raw == "" {
-		return rule.Given[MaxClassesPerFileOptions]{}
+		return rule.Given[MaximumClassesPerFileOptions]{}
 	}
 	options, decodeMaximumClassesPerFileOptionsError := DecodeMaxClassesPerFileOptions(json.RawMessage(raw))
 	if decodeMaximumClassesPerFileOptionsError != nil {
@@ -80,7 +80,7 @@ func TestMaxClassesPerFileFires(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunGiven(test, MaxClassesPerFile, maximumClassesPerFileFile,
+			result := rule_testing.RunGiven(test, MaximumClassesPerFile, maximumClassesPerFileFile,
 				testCase.sourceText, decodedMaxClassesPerFileOptions(test, testCase.options))
 			rule_testing.ExpectFindings(test, result, "maximumExceeded")
 
@@ -127,7 +127,7 @@ func TestMaxClassesPerFileStaysSilent(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunGiven(test, MaxClassesPerFile, maximumClassesPerFileFile,
+			result := rule_testing.RunGiven(test, MaximumClassesPerFile, maximumClassesPerFileFile,
 				testCase.sourceText, decodedMaxClassesPerFileOptions(test, testCase.options))
 			rule_testing.ExpectClean(test, result)
 		})
@@ -170,7 +170,7 @@ func TestMaxClassesPerFileSpansTheProgramBody(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunGiven(test, MaxClassesPerFile, maximumClassesPerFileFile,
+			result := rule_testing.RunGiven(test, MaximumClassesPerFile, maximumClassesPerFileFile,
 				testCase.sourceText, decodedMaxClassesPerFileOptions(test, testCase.options))
 			if len(result.Diagnostics) != 1 {
 				test.Fatalf("expected one finding, got %d", len(result.Diagnostics))
@@ -204,7 +204,7 @@ func TestMaxClassesPerFileCountsEveryClassInTheFile(test *testing.T) {
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunGiven(test, MaxClassesPerFile, maximumClassesPerFileFile,
+			result := rule_testing.RunGiven(test, MaximumClassesPerFile, maximumClassesPerFileFile,
 				testCase.sourceText, decodedMaxClassesPerFileOptions(test, ""))
 			rule_testing.ExpectFindings(test, result, "maximumExceeded")
 		})
@@ -218,7 +218,7 @@ func TestMaxClassesPerFileCountsEveryClassInTheFile(test *testing.T) {
 func TestDecodeMaxClassesPerFileOptions(test *testing.T) {
 	test.Parallel()
 
-	settingsFrom := func(test *testing.T, raw string) MaxClassesPerFileOptions {
+	settingsFrom := func(test *testing.T, raw string) MaximumClassesPerFileOptions {
 		test.Helper()
 		decoded, decodeMaximumClassesPerFileOptionsError := DecodeMaxClassesPerFileOptions(json.RawMessage(raw))
 		if decodeMaximumClassesPerFileOptionsError != nil {
@@ -278,11 +278,11 @@ func TestDecodeMaxClassesPerFileOptions(test *testing.T) {
 		// Past the decoder rather than through it: what a bare "error" produces after the config
 		// layer has turned the decoder's error into no options. A zero read here reports the single-class
 		// file below, so this case distinguishes the fallback from its absence.
-		reporting := rule_testing.Run(test, MaxClassesPerFile, maximumClassesPerFileFile,
+		reporting := rule_testing.Run(test, MaximumClassesPerFile, maximumClassesPerFileFile,
 			"class Foo {}\nclass Bar {}")
 		rule_testing.ExpectFindings(test, reporting, "maximumExceeded")
 
-		clean := rule_testing.Run(test, MaxClassesPerFile, maximumClassesPerFileFile,
+		clean := rule_testing.Run(test, MaximumClassesPerFile, maximumClassesPerFileFile,
 			"class Foo {}")
 		rule_testing.ExpectClean(test, clean)
 	})
@@ -333,7 +333,7 @@ func TestMaxClassesPerFileDoesNotCountAClassDeclaredInsideAFunction(test *testin
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunGiven(test, MaxClassesPerFile, maximumClassesPerFileFile,
+			result := rule_testing.RunGiven(test, MaximumClassesPerFile, maximumClassesPerFileFile,
 				testCase.sourceText, decodedMaxClassesPerFileOptions(test, ""))
 			if testCase.reports {
 				rule_testing.ExpectFindings(test, result, "maximumExceeded")

@@ -142,7 +142,7 @@ func TestARecordThatIsntOneCommitsIsRefused(test *testing.T) {
 		[]byte(goldenCommit),
 		[]byte(goldenSubmoduleFiles),
 	)
-	if !errors.Is(parseError, git_tree.ErrTreeNotListed) {
+	if !errors.Is(parseError, git_tree.ErrorTreeNotListed) {
 		test.Errorf("another commit's listing: %v", parseError)
 	}
 }

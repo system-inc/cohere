@@ -86,7 +86,7 @@ func TestTheEarlyPassFormatsFromTheProgramsBoundTreeAndNeverDuringBinding(test *
 
 	for round := range 6 {
 		graph, buildError := program.Build(
-			program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory},
+			program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
 		)
 		if buildError != nil {
 			test.Fatal(buildError)

@@ -48,7 +48,7 @@ func TestABuildAnsweredFromTheCheckBuildsTheProgramTheDiskDoes(test *testing.T) 
 		test.Helper()
 		timing := &program.GraphTiming{}
 		graph, buildError := program.Build(
-			program.Options{ConfigFileName: filepath.Join(root, "tsconfig.json"), CurrentDirectory: root,
+			program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json"), CurrentDirectory: root,
 				Inputs: recorder, CheckedStats: snapshot, Timing: timing},
 		)
 		if buildError != nil {

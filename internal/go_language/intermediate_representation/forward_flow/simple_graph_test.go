@@ -11,6 +11,6 @@ type simpleGraph struct {
 	edges     [][]int
 }
 
-func (graph *simpleGraph) NumNodes() int { return graph.nodeCount }
+func (graph *simpleGraph) NodeCount() int { return graph.nodeCount }
 
 func (graph *simpleGraph) Out(node int) iter.Seq[int] { return slices.Values(graph.edges[node]) }

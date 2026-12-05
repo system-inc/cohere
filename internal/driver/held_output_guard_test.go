@@ -264,7 +264,7 @@ func describeHolder(pid string, command string) (string, bool) {
 	}
 	description, describeError := process_reading.Describe(id)
 	switch {
-	case errors.Is(describeError, process_reading.ErrNoProcess):
+	case errors.Is(describeError, process_reading.ErrorNoProcess):
 		return "", false
 	case describeError != nil:
 		return fmt.Sprintf("pid %s %s: couldn't be described: %v", pid, command, describeError), true

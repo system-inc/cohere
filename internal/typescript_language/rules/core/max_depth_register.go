@@ -13,8 +13,8 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // `RequiresOptions` is deliberately not set: upstream's default is a depth of 4, so an unconfigured
 // rule enforces that rather than doing nothing.
 func init() {
-	rule.Register(rule.Registration[MaxDepthSettings]{
-		Rule:   MaxDepth,
+	rule.Register(rule.Registration[MaximumDepthSettings]{
+		Rule:   MaximumDepth,
 		Decode: DecodeMaxDepthOptions,
 	})
 }

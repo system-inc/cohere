@@ -16,7 +16,7 @@ const maximumDepthFile = "/repository/source/MaxDepth.ts"
 // The argument is the option as JSON text, exactly the bytes the config layer hands the decoder,
 // so a fixture cannot bypass the decoder or accidentally test a shape a config could not deliver.
 // That is section 7c of the standard applied at the fixture rather than only in a contract test.
-func maximumDepthOf(optionJson string) MaxDepthSettings {
+func maximumDepthOf(optionJson string) MaximumDepthSettings {
 	settings, decodeMaximumDepthOptionsError := DecodeMaxDepthOptions([]byte(optionJson))
 	if decodeMaximumDepthOptionsError != nil {
 		panic(decodeMaximumDepthOptionsError)
@@ -41,7 +41,7 @@ func TestMaxDepthFires(test *testing.T) {
 
 	cases := []struct {
 		source   string
-		settings rule.Given[MaxDepthSettings]
+		settings rule.Given[MaximumDepthSettings]
 		findings int
 	}{
 		{
@@ -127,7 +127,7 @@ func TestMaxDepthFires(test *testing.T) {
 	}
 
 	for _, testCase := range cases {
-		result := rule_testing.RunGiven(test, MaxDepth, maximumDepthFile, testCase.source, testCase.settings)
+		result := rule_testing.RunGiven(test, MaximumDepth, maximumDepthFile, testCase.source, testCase.settings)
 		if len(result.Diagnostics) != testCase.findings {
 			test.Errorf("%q with %+v: expected %d findings, got %d %v",
 				testCase.source, testCase.settings, testCase.findings,
@@ -149,7 +149,7 @@ func TestMaxDepthStaysSilent(test *testing.T) {
 
 	cases := []struct {
 		source   string
-		settings rule.Given[MaxDepthSettings]
+		settings rule.Given[MaximumDepthSettings]
 	}{
 		{
 			source:   "function foo() { if (true) { if (false) { if (true) { } } } }",
@@ -192,7 +192,7 @@ func TestMaxDepthStaysSilent(test *testing.T) {
 	}
 
 	for _, testCase := range cases {
-		result := rule_testing.RunGiven(test, MaxDepth, maximumDepthFile, testCase.source, testCase.settings)
+		result := rule_testing.RunGiven(test, MaximumDepth, maximumDepthFile, testCase.source, testCase.settings)
 		// `ExpectClean` rather than a length check, because the guard in internal/typescript_language/registry
 		// matches the call name.
 		rule_testing.ExpectClean(test, result)
@@ -216,7 +216,7 @@ func TestMaxDepthSpansAndMessages(test *testing.T) {
 
 	cases := []struct {
 		source   string
-		settings MaxDepthSettings
+		settings MaximumDepthSettings
 		spans    []string
 		messages []string
 	}{
@@ -254,7 +254,7 @@ func TestMaxDepthSpansAndMessages(test *testing.T) {
 	}
 
 	for _, testCase := range cases {
-		result := rule_testing.RunWithOptions(test, MaxDepth, maximumDepthFile, testCase.source, testCase.settings)
+		result := rule_testing.RunWithOptions(test, MaximumDepth, maximumDepthFile, testCase.source, testCase.settings)
 		if len(result.Diagnostics) != len(testCase.spans) {
 			test.Errorf("%q: expected %d findings, got %d %v",
 				testCase.source, len(testCase.spans), len(result.Diagnostics), result.MessageIds())
@@ -340,19 +340,25 @@ func TestMaxDepthDecoderReadsEveryOptionShape(test *testing.T) {
 	// And end to end, because a decoder row is not a verdict. The disabled shape must report
 	// nothing on source that a limit of 0 would report five times.
 	nested := "function f() { if (a) { if (b) { if (c) { if (d) { if (e) {} } } } } }"
-	result := rule_testing.RunWithOptions(test, MaxDepth, maximumDepthFile, nested, maximumDepthOf(`{"maximum": 0}`))
+	result := rule_testing.RunWithOptions(
+		test,
+		MaximumDepth,
+		maximumDepthFile,
+		nested,
+		maximumDepthOf(`{"maximum": 0}`),
+	)
 	rule_testing.ExpectClean(test, result)
 
 	// The control: the same source under the sibling zero spelling reports every block, so the
 	// silence above is the option rather than a rule that cannot fire on this input.
-	result = rule_testing.RunWithOptions(test, MaxDepth, maximumDepthFile, nested, maximumDepthOf(`{"max": 0}`))
+	result = rule_testing.RunWithOptions(test, MaximumDepth, maximumDepthFile, nested, maximumDepthOf(`{"max": 0}`))
 	if len(result.Diagnostics) != 5 {
 		test.Errorf("expected the control to report all 5 blocks, got %d: %v",
 			len(result.Diagnostics), result.MessageIds())
 	}
 
 	// A rule handed nil options enforces upstream's default of 4 rather than doing nothing.
-	result = rule_testing.Run(test, MaxDepth, maximumDepthFile, nested)
+	result = rule_testing.Run(test, MaximumDepth, maximumDepthFile, nested)
 	if len(result.Diagnostics) != 1 {
 		test.Errorf("expected the default limit of 4 to report once, got %d: %v",
 			len(result.Diagnostics), result.MessageIds())
@@ -408,7 +414,7 @@ func TestMaxDepthClassMembersAreEachTheirOwnFrame(test *testing.T) {
 	}
 
 	for _, testCase := range cases {
-		result := rule_testing.RunWithOptions(test, MaxDepth, maximumDepthFile, testCase.source,
+		result := rule_testing.RunWithOptions(test, MaximumDepth, maximumDepthFile, testCase.source,
 			maximumDepthOf(testCase.limit))
 		if len(result.Diagnostics) != testCase.findings {
 			test.Errorf("%q at limit %s: expected %d findings, got %d %v",

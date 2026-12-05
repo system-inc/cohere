@@ -46,9 +46,9 @@ func TestAnExtraRootIsADeclarationTheProjectSeesAndNeverAProjectFile(test *testi
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			graph, buildError := Build(Options{
-				ConfigFileName:   "tsconfig.json",
-				CurrentDirectory: directory,
-				ExtraRoots:       testCase.roots,
+				ConfigurationFileName: "tsconfig.json",
+				CurrentDirectory:      directory,
+				ExtraRoots:            testCase.roots,
 			})
 			if buildError != nil {
 				test.Fatalf("building: %v", buildError)
@@ -97,9 +97,9 @@ func TestAnExtraRootIsRefusedForARelativeOrRepeatedName(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			_, buildError := Build(Options{
-				ConfigFileName:   "tsconfig.json",
-				CurrentDirectory: directory,
-				ExtraRoots:       testCase.roots,
+				ConfigurationFileName: "tsconfig.json",
+				CurrentDirectory:      directory,
+				ExtraRoots:            testCase.roots,
 			})
 			if buildError == nil || !strings.Contains(buildError.Error(), testCase.want) {
 				test.Fatalf("got %v, want a refusal saying %q", buildError, testCase.want)

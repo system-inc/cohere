@@ -72,7 +72,7 @@ func decodeTailwindOptionsAt[Options any, Settled interface {
 				return decoded, fmt.Errorf("reading its options with the settings merged: %w", unmarshalOptionsError)
 			}
 		}
-		anchor := base.ConfigDirectory
+		anchor := base.ConfigurationDirectory
 		if anchor == "" {
 			anchor = base.ProjectRoot
 		}
@@ -159,19 +159,19 @@ func tailwindRegistration[Options any, Settled interface {
 	return rule.Registration[Options]{Rule: tailwindRule, DecodeAt: decodeTailwindOptionsAt[Options, Settled]()}
 }
 
-// ErrTailwindNotInstalled is returned when no `tailwindcss` resolves from a configured `cwd`. Upstream
+// ErrorTailwindNotInstalled is returned when no `tailwindcss` resolves from a configured `cwd`. Upstream
 // disables the rule with a warning there, so a rule holding it skips the file rather than declining
 // loudly.
-var ErrTailwindNotInstalled = errors.New("tailwindcss does not resolve from the configured cwd")
+var ErrorTailwindNotInstalled = errors.New("tailwindcss does not resolve from the configured cwd")
 
 // skipWithoutTailwind skips the file when err is a missing Tailwind, and says whether it did. A
 // design system that failed to build is not a skip, and the rule declines it loudly instead. Each
 // reason is written at its Skip, where TestEverySkipSaysWhichKindItIs reads it.
 func skipWithoutTailwind(ruleContext rule.Context, candidateError error) bool {
 	switch {
-	case errors.Is(candidateError, ErrNoTailwindEntryPoint):
+	case errors.Is(candidateError, ErrorNoTailwindEntryPoint):
 		ruleContext.Skip("no Tailwind entry point is configured")
-	case errors.Is(candidateError, ErrTailwindNotInstalled):
+	case errors.Is(candidateError, ErrorTailwindNotInstalled):
 		ruleContext.Skip("tailwindcss does not resolve from the configured cwd")
 	default:
 		return false
@@ -199,14 +199,14 @@ func ConfiguredEntryPoint(
 
 	packageRoot := findTailwindPackageRoot(cwd, fileExists)
 	if packageRoot == "" {
-		return "", "", fmt.Errorf("%w: %s", ErrTailwindNotInstalled, cwd)
+		return "", "", fmt.Errorf("%w: %s", ErrorTailwindNotInstalled, cwd)
 	}
 
 	// Not found falls back to the default theme, as upstream does, which then warns in every message;
 	// the warning is not ported, since these rules' messages are their own.
 	entryPoint := ""
-	if location.ConfigPath != "" {
-		entryPoint = findPathRecursive(cwd, cwd, location.ConfigPath, fileExists)
+	if location.ConfigurationPath != "" {
+		entryPoint = findPathRecursive(cwd, cwd, location.ConfigurationPath, fileExists)
 	}
 	if entryPoint == "" {
 		entryPoint = filepath.Join(packageRoot, "theme.css")
@@ -346,8 +346,8 @@ type DesignSystemLocation struct {
 	// WorkingDirectory is upstream's `cwd`, as written: where Tailwind and the stylesheet are looked for from,
 	// relative to Anchor when relative.
 	WorkingDirectory string
-	// ConfigPath is upstream's `entryPoint ?? tailwindConfig`, as written.
-	ConfigPath string
+	// ConfigurationPath is upstream's `entryPoint ?? tailwindConfig`, as written.
+	ConfigurationPath string
 	// Tsconfig is upstream's `tsconfig`, as written. It never chooses the stylesheet, only how its
 	// imports resolve, so it leaves a location default.
 	Tsconfig string
@@ -355,7 +355,7 @@ type DesignSystemLocation struct {
 
 // isDefault reports whether no option named a location, so the project's own stylesheet is used.
 func (location DesignSystemLocation) isDefault() bool {
-	return location.WorkingDirectory == "" && location.ConfigPath == ""
+	return location.WorkingDirectory == "" && location.ConfigurationPath == ""
 }
 
 // cwdFrom is upstream's `ctx.cwd` for this location: the anchor, or the project root when there is none,

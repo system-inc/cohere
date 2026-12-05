@@ -44,8 +44,8 @@ type ForbidDomPropsOptions struct {
 
 // ForbidDomPropsEntry is one prop on the forbidden list.
 type ForbidDomPropsEntry struct {
-	// PropName is the attribute name to reject, matched exactly.
-	PropName string
+	// PropertyName is the attribute name to reject, matched exactly.
+	PropertyName string `json:"PropName"`
 
 	// DisallowedFor narrows the entry to a set of tag names.
 	//
@@ -69,7 +69,7 @@ type ForbidDomPropsEntry struct {
 
 // forbidDomPropsWireEntry decodes the object arm of the schema's union.
 type forbidDomPropsWireEntry struct {
-	PropName      string    `json:"propName"`
+	PropertyName  string    `json:"propName"`
 	DisallowedFor *[]string `json:"disallowedFor"`
 	Message       string    `json:"message"`
 }
@@ -103,7 +103,7 @@ func DecodeForbidDomPropsOptions(raw []byte) (ForbidDomPropsOptions, error) {
 	for _, item := range wire.Forbid {
 		var asString string
 		if decodeError := json.Unmarshal(item, &asString); decodeError == nil {
-			options.Forbid = append(options.Forbid, ForbidDomPropsEntry{PropName: asString})
+			options.Forbid = append(options.Forbid, ForbidDomPropsEntry{PropertyName: asString})
 			continue
 		}
 		// Lenient on purpose: eslint-plugin-react 7.37.5's schema leaves a forbid entry object open (no
@@ -113,8 +113,8 @@ func DecodeForbidDomPropsOptions(raw []byte) (ForbidDomPropsOptions, error) {
 			return options, fmt.Errorf("decoding a forbid entry: %w", decodeError)
 		}
 		entry := ForbidDomPropsEntry{
-			PropName: asObject.PropName,
-			Message:  asObject.Message,
+			PropertyName: asObject.PropertyName,
+			Message:      asObject.Message,
 		}
 		// The pointer is what separates an absent key from an empty array, and the two mean
 		// opposite things. Upstream's `value.disallowedFor || null` maps absent to null, meaning
@@ -229,7 +229,7 @@ var ForbidDomProperties = rule.Rule[ForbidDomPropsOptions]{
 		// keeps the last entry.
 		forbidden := make(map[string]ForbidDomPropsEntry, len(settings.Forbid))
 		for _, entry := range settings.Forbid {
-			forbidden[entry.PropName] = entry
+			forbidden[entry.PropertyName] = entry
 		}
 
 		return rule.Listeners{

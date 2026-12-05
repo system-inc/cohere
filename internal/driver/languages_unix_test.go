@@ -71,7 +71,7 @@ func TestLanguagesCheckWhatTheyNameWhereverItLives(test *testing.T) {
 	writeTree(test, root, map[string]string{
 		".gitignore":          ".cache/\n",
 		goModuleMarker:        "module example.com/mixed\n\ngo 1.27\n",
-		"alpha/alpha.go":      "// Package alpha is one.\npackage alpha\n\n// MaxSize is a size.\nconst MaxSize = 1\n",
+		"alpha/alpha.go":      "// Package alpha is one.\npackage alpha\n\n// MaximumSize is a size.\nconst MaximumSize = 1\n",
 		"swift/Package.swift": "// swift-tools-version: 6.0\n",
 		"web/tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
 			"\"include\": [\"source\"] }\n",
@@ -214,7 +214,7 @@ func TestANarrowedRunNamesWhatItLeftOutWhileItsProjectReplays(test *testing.T) {
 	writeTree(test, root, map[string]string{
 		".gitignore":          ".cache/\n",
 		goModuleMarker:        "module example.com/replayed\n\ngo 1.27\n",
-		"alpha/alpha.go":      "// Package alpha is one.\npackage alpha\n\n// MaxSize is a size.\nconst MaxSize = 1\n",
+		"alpha/alpha.go":      "// Package alpha is one.\npackage alpha\n\n// MaximumSize is a size.\nconst MaximumSize = 1\n",
 		"swift/Package.swift": "// swift-tools-version: 6.0\n",
 	})
 	// A repository, as the binary's fixture made one with git init.

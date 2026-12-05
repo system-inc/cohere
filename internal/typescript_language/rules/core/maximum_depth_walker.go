@@ -11,7 +11,7 @@ import (
 // maximumDepthWalker carries the per-function depth stack across the recursive walk.
 type maximumDepthWalker struct {
 	ruleContext rule.Context
-	settings    MaxDepthSettings
+	settings    MaximumDepthSettings
 
 	// depths is upstream's `functionStack`. Its top is the nesting depth in force inside the
 	// innermost enclosing function, and entering a function pushes a fresh zero so a nested

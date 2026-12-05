@@ -30,7 +30,7 @@ func maximumLinesSource(count int, lineBreak string, trailing bool) string {
 func TestMaxLinesCountsLinesAsAnEditorShowsThem(test *testing.T) {
 	test.Parallel()
 
-	atLimit := MaxLinesOptions{Maximum: 2000}
+	atLimit := MaximumLinesOptions{Maximum: 2000}
 	cases := []struct {
 		name     string
 		source   string
@@ -47,7 +47,7 @@ func TestMaxLinesCountsLinesAsAnEditorShowsThem(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.RunWithOptions(test, MaxLines, maximumLinesFile, testCase.source, atLimit)
+			result := rule_testing.RunWithOptions(test, MaximumLines, maximumLinesFile, testCase.source, atLimit)
 			if testCase.findings == 0 {
 				rule_testing.ExpectClean(test, result)
 				return
@@ -63,7 +63,7 @@ func TestMaxLinesReportsFromTheFirstLinePastTheMaximum(test *testing.T) {
 	test.Parallel()
 
 	source := "first;\nsecond;\nthird;\nfourth;\n"
-	result := rule_testing.RunWithOptions(test, MaxLines, maximumLinesFile, source, MaxLinesOptions{Maximum: 2})
+	result := rule_testing.RunWithOptions(test, MaximumLines, maximumLinesFile, source, MaximumLinesOptions{Maximum: 2})
 	rule_testing.ExpectFindings(test, result, "exceed")
 	finding := result.Diagnostics[0]
 	if reported := source[finding.Range.Pos():finding.Range.End()]; reported != "third;\nfourth;\n" {
@@ -82,11 +82,11 @@ func TestMaxLinesOptions(test *testing.T) {
 		test.Parallel()
 		rule_testing.ExpectClean(
 			test,
-			rule_testing.Run(test, MaxLines, maximumLinesFile, maximumLinesSource(300, "\n", true)),
+			rule_testing.Run(test, MaximumLines, maximumLinesFile, maximumLinesSource(300, "\n", true)),
 		)
 		rule_testing.ExpectFindings(
 			test,
-			rule_testing.Run(test, MaxLines, maximumLinesFile, maximumLinesSource(301, "\n", true)),
+			rule_testing.Run(test, MaximumLines, maximumLinesFile, maximumLinesSource(301, "\n", true)),
 			"exceed",
 		)
 	})
@@ -94,10 +94,10 @@ func TestMaxLinesOptions(test *testing.T) {
 	blankLines := "first;\n\n   \nsecond;\n"
 	test.Run("blank lines count unless skipped", func(test *testing.T) {
 		test.Parallel()
-		rule_testing.ExpectFindings(test, rule_testing.RunWithOptions(test, MaxLines, maximumLinesFile, blankLines,
-			MaxLinesOptions{Maximum: 2}), "exceed")
-		rule_testing.ExpectClean(test, rule_testing.RunWithOptions(test, MaxLines, maximumLinesFile, blankLines,
-			MaxLinesOptions{Maximum: 2, SkipBlankLines: true}))
+		rule_testing.ExpectFindings(test, rule_testing.RunWithOptions(test, MaximumLines, maximumLinesFile, blankLines,
+			MaximumLinesOptions{Maximum: 2}), "exceed")
+		rule_testing.ExpectClean(test, rule_testing.RunWithOptions(test, MaximumLines, maximumLinesFile, blankLines,
+			MaximumLinesOptions{Maximum: 2, SkipBlankLines: true}))
 	})
 
 	// Three comment-only lines (a line comment, and the first and last lines of a block comment with
@@ -105,12 +105,20 @@ func TestMaxLinesOptions(test *testing.T) {
 	commentLines := "// only a comment\n/*\n inside\n*/\nconst kept = 1; // trailing\n/* leading */ const also = 2;\n"
 	test.Run("comment-only lines count unless skipped", func(test *testing.T) {
 		test.Parallel()
-		rule_testing.ExpectFindings(test, rule_testing.RunWithOptions(test, MaxLines, maximumLinesFile, commentLines,
-			MaxLinesOptions{Maximum: 2}), "exceed")
-		rule_testing.ExpectClean(test, rule_testing.RunWithOptions(test, MaxLines, maximumLinesFile, commentLines,
-			MaxLinesOptions{Maximum: 2, SkipComments: true}))
-		rule_testing.ExpectFindings(test, rule_testing.RunWithOptions(test, MaxLines, maximumLinesFile, commentLines,
-			MaxLinesOptions{Maximum: 1, SkipComments: true}), "exceed")
+		rule_testing.ExpectFindings(
+			test,
+			rule_testing.RunWithOptions(test, MaximumLines, maximumLinesFile, commentLines,
+				MaximumLinesOptions{Maximum: 2}),
+			"exceed",
+		)
+		rule_testing.ExpectClean(test, rule_testing.RunWithOptions(test, MaximumLines, maximumLinesFile, commentLines,
+			MaximumLinesOptions{Maximum: 2, SkipComments: true}))
+		rule_testing.ExpectFindings(
+			test,
+			rule_testing.RunWithOptions(test, MaximumLines, maximumLinesFile, commentLines,
+				MaximumLinesOptions{Maximum: 1, SkipComments: true}),
+			"exceed",
+		)
 	})
 }
 
@@ -119,13 +127,13 @@ func TestMaxLinesDecodesUpstreamsShapes(test *testing.T) {
 
 	cases := []struct {
 		raw  string
-		want MaxLinesOptions
+		want MaximumLinesOptions
 	}{
-		{"", MaxLinesOptions{Maximum: 300}},
-		{"2000", MaxLinesOptions{Maximum: 2000}},
-		{`{"max": 2000}`, MaxLinesOptions{Maximum: 2000}},
-		{`{"skipBlankLines": true}`, MaxLinesOptions{Maximum: 300, SkipBlankLines: true}},
-		{`{"max": 10, "skipComments": true}`, MaxLinesOptions{Maximum: 10, SkipComments: true}},
+		{"", MaximumLinesOptions{Maximum: 300}},
+		{"2000", MaximumLinesOptions{Maximum: 2000}},
+		{`{"max": 2000}`, MaximumLinesOptions{Maximum: 2000}},
+		{`{"skipBlankLines": true}`, MaximumLinesOptions{Maximum: 300, SkipBlankLines: true}},
+		{`{"max": 10, "skipComments": true}`, MaximumLinesOptions{Maximum: 10, SkipComments: true}},
 	}
 	for _, testCase := range cases {
 		decoded, decodeMaximumLinesOptionsError := DecodeMaxLinesOptions([]byte(testCase.raw))

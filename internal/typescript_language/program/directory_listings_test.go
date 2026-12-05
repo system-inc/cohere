@@ -40,10 +40,10 @@ func listingsReport(
 	test.Helper()
 	recorder := program.NewInputRecorder()
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   "tsconfig.json",
-		CurrentDirectory: directory,
-		Inputs:           recorder,
-		Listings:         listings,
+		ConfigurationFileName: "tsconfig.json",
+		CurrentDirectory:      directory,
+		Inputs:                recorder,
+		Listings:              listings,
 	})
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)

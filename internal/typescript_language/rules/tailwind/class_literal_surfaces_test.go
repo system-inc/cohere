@@ -32,8 +32,8 @@ func TestClassLiteralSurfacesAreKeyedByTheMergedSettings(test *testing.T) {
 			base rule.OptionsBase
 			want *ClassLiteralSurfaces
 		}{
-			{"a bare severity", "", rule.OptionsBase{ConfigDirectory: "/repo"}, DefaultClassLiteralSurfaces()},
-			{"its own options", `{"attributes":["tw"]}`, rule.OptionsBase{ConfigDirectory: "/repo"}, handBuilt},
+			{"a bare severity", "", rule.OptionsBase{ConfigurationDirectory: "/repo"}, DefaultClassLiteralSurfaces()},
+			{"its own options", `{"attributes":["tw"]}`, rule.OptionsBase{ConfigurationDirectory: "/repo"}, handBuilt},
 			{"settings", "", settingsBase(`{"attributes":["tw"]}`), handBuilt},
 			{"options over settings", `{"attributes":["tw"]}`, settingsBase(`{"attributes":["other"]}`), handBuilt},
 		} {

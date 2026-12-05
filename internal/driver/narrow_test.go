@@ -37,7 +37,9 @@ func buildNarrowFixtureGraph(test *testing.T, files map[string]string) (*program
 		test.Fatal(writeError)
 	}
 
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building the fixture graph: %v", buildError)
 	}

@@ -105,7 +105,7 @@ func TestCacheTableRefusesAnotherFormat(test *testing.T) {
 				CacheTableSections{Types: true},
 				PathAnchor{},
 			)
-			if !errors.Is(readCacheTableError, ErrCacheTableUnreadable) || table.Types != nil {
+			if !errors.Is(readCacheTableError, ErrorCacheTableUnreadable) || table.Types != nil {
 				test.Fatalf("read %s: section %v, error %v", name, table.Types, readCacheTableError)
 			}
 		})
@@ -154,7 +154,7 @@ func TestCacheTableRebuildsATypesSectionOfFormatFifteen(test *testing.T) {
 		}))
 	sections := CacheTableSections{Types: true}
 	discarded, readFormatFifteenError := ReadCacheTable(directory, internalTestIdentity, sections, PathAnchor{})
-	if !errors.Is(readFormatFifteenError, ErrCacheTableUnreadable) || discarded.Types != nil {
+	if !errors.Is(readFormatFifteenError, ErrorCacheTableUnreadable) || discarded.Types != nil {
 		test.Fatalf("a format 15 types section was read: section %v, error %v", discarded.Types, readFormatFifteenError)
 	}
 
@@ -203,7 +203,7 @@ func TestCacheTableRefusesAListIndexPastItsTable(test *testing.T) {
 				CacheTableSections{Findings: true},
 				PathAnchor{},
 			)
-			if !errors.Is(readCacheTableError, ErrCacheTableUnreadable) || table.Findings != nil {
+			if !errors.Is(readCacheTableError, ErrorCacheTableUnreadable) || table.Findings != nil {
 				test.Fatalf("an entry whose %s index is past the list table was read: %v", field, readCacheTableError)
 			}
 		})
@@ -288,7 +288,7 @@ func TestAFileFromAnotherCohereCommitIsDiscardedAlone(test *testing.T) {
 		encodeRaw(test, otherHeader(cacheTableFormatSection), &FormatSection{Key: "formatter"}))
 
 	table, readCacheTableError := ReadCacheTable(directory, internalTestIdentity, EveryCacheTableSection, PathAnchor{})
-	if !errors.Is(readCacheTableError, ErrCacheTablePartlyKept) ||
+	if !errors.Is(readCacheTableError, ErrorCacheTablePartlyKept) ||
 		!strings.Contains(readCacheTableError.Error(), cacheTableFile(cacheTableSignaturesSection)) {
 		test.Fatalf("the planted file was not reported as another commit's: %v", readCacheTableError)
 	}
@@ -320,7 +320,7 @@ func TestAFileFromAnotherCohereCommitIsDiscardedAlone(test *testing.T) {
 		CacheTableSections{Runs: []string{"--fix"}},
 		PathAnchor{},
 	)
-	if !errors.Is(readCacheTableError, ErrCacheTableUnreadable) || table.Runs["--fix"] != nil {
+	if !errors.Is(readCacheTableError, ErrorCacheTableUnreadable) || table.Runs["--fix"] != nil {
 		test.Fatalf("a run recorded for the bare invocation answered for --fix: %v", readCacheTableError)
 	}
 }

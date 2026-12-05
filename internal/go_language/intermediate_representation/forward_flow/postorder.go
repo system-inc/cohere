@@ -14,7 +14,7 @@ func reversePostorder(graph Graph) []int {
 // node no root reaches is still ordered and the order is stable. An edge back to a node still on the search's stack is
 // skipped, which breaks each cycle there.
 func postorder(graph Graph) []int {
-	nodeCount := graph.NumNodes()
+	nodeCount := graph.NodeCount()
 	if nodeCount == 0 {
 		return nil
 	}

@@ -165,8 +165,8 @@ func canonicalJsonForTest(test *testing.T, raw json.RawMessage) json.RawMessage 
 
 func settingsBase(block string) rule.OptionsBase {
 	return rule.OptionsBase{
-		ConfigDirectory: "/repo",
-		Settings:        map[string]json.RawMessage{"better-tailwindcss": json.RawMessage(block)},
+		ConfigurationDirectory: "/repo",
+		Settings:               map[string]json.RawMessage{"better-tailwindcss": json.RawMessage(block)},
 	}
 }
 
@@ -312,7 +312,7 @@ func TestAnOutsiderIsReadWithUpstreamsDefaults(test *testing.T) {
 	test.Parallel()
 	decoded, decodeTailwindOptionsError := decodeTailwindOptionsAt[NoDuplicateClassesOptions]()(
 		nil,
-		rule.OptionsBase{ConfigDirectory: "/repo"},
+		rule.OptionsBase{ConfigurationDirectory: "/repo"},
 	)
 	if decodeTailwindOptionsError != nil {
 		test.Fatal(decodeTailwindOptionsError)

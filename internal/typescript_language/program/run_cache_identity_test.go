@@ -117,7 +117,7 @@ func TestASameSizeEditUnderARestoredModificationTimeIsAMiss(test *testing.T) {
 	if changeTimesError := os.Chtimes(file, information.ModTime(), information.ModTime()); changeTimesError != nil {
 		test.Fatal(changeTimesError)
 	}
-	if checkError := cache.Check("key"); !errors.Is(checkError, program.ErrRunCacheMiss) {
+	if checkError := cache.Check("key"); !errors.Is(checkError, program.ErrorRunCacheMiss) {
 		test.Fatalf("a same-size edit under the restored modification time was a hit (%v)", checkError)
 	}
 }

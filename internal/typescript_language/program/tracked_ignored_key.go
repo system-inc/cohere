@@ -23,19 +23,19 @@ type TrackedIgnoredKey struct {
 func (key *TrackedIgnoredKey) stillDecides(index string) error {
 	matcher, newError := gitignore.New(key.Root)
 	if newError != nil {
-		return fmt.Errorf("%w: %s moved, and its ignore rules cannot be read: %w", ErrRunCacheMiss, index, newError)
+		return fmt.Errorf("%w: %s moved, and its ignore rules cannot be read: %w", ErrorRunCacheMiss, index, newError)
 	}
 	if !matcher.ReadsIndex(index) {
-		return fmt.Errorf("%w: %s moved, and the repository at %s now reads its index from %q", ErrRunCacheMiss,
+		return fmt.Errorf("%w: %s moved, and the repository at %s now reads its index from %q", ErrorRunCacheMiss,
 			index, key.Root, matcher.IndexFile())
 	}
 	digest, digestError := matcher.TrackedIgnoredDigest(key.Scope)
 	if digestError != nil {
-		return fmt.Errorf("%w: %s moved, and %w", ErrRunCacheMiss, index, digestError)
+		return fmt.Errorf("%w: %s moved, and %w", ErrorRunCacheMiss, index, digestError)
 	}
 	if digest != key.Digest {
 		return fmt.Errorf("%w: %s changed which paths its ignore rules exclude are tracked, or its gitlinks",
-			ErrRunCacheMiss, index)
+			ErrorRunCacheMiss, index)
 	}
 	return nil
 }

@@ -147,7 +147,7 @@ func TestARecordedEntryKeepsOnlyTheCacheableRulesReadiness(test *testing.T) {
 	); writeError != nil {
 		test.Fatal(writeError)
 	}
-	graph, buildError := Build(Options{ConfigFileName: filepath.Join(root, "tsconfig.json")})
+	graph, buildError := Build(Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
 	if buildError != nil {
 		test.Fatal(buildError)
 	}

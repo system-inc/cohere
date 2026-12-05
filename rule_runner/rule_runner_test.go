@@ -42,7 +42,9 @@ func buildProject(test *testing.T, files map[string]string) *program.Graph {
 			test.Fatal(writeError)
 		}
 	}
-	graph, buildError := program.Build(program.Options{ConfigFileName: "tsconfig.json", CurrentDirectory: directory})
+	graph, buildError := program.Build(
+		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}

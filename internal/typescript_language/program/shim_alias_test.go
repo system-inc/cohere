@@ -261,9 +261,9 @@ func buildAliasSubject(test *testing.T, otherSource string) (*checker.Checker, *
 			`"include":["*.ts"]}`)
 
 	graph, buildError := program.Build(program.Options{
-		ConfigFileName:   filepath.Join(directory, "tsconfig.json"),
-		CurrentDirectory: directory,
-		SingleThreaded:   true,
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		CurrentDirectory:      directory,
+		SingleThreaded:        true,
 	})
 	if buildError != nil {
 		test.Fatalf("building the type graph: %v", buildError)

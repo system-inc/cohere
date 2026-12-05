@@ -21,24 +21,24 @@ import (
 // matcher that fell back decides by the ignore files alone, as it did before it read the index, and says why in
 // IndexFallback.
 var (
-	// ErrNoIndex is a root with no `.git`, a repository with no index yet (a fresh `git init`), or an index that
+	// ErrorNoIndex is a root with no `.git`, a repository with no index yet (a fresh `git init`), or an index that
 	// could not be read.
-	ErrNoIndex = errors.New("no index says what is tracked")
+	ErrorNoIndex = errors.New("no index says what is tracked")
 
-	// ErrSplitIndex is an index whose `link` extension keeps most entries in a shared index: what is tracked is the
+	// ErrorSplitIndex is an index whose `link` extension keeps most entries in a shared index: what is tracked is the
 	// two merged by two bitmaps, which this reader does not do rather than guess at.
-	ErrSplitIndex = errors.New(
+	ErrorSplitIndex = errors.New(
 		"is a split index, whose entries live partly in a shared index this reader does not merge",
 	)
 
-	// ErrSparseIndex is an index holding sparse directory entries, each standing for every path below a directory
+	// ErrorSparseIndex is an index holding sparse directory entries, each standing for every path below a directory
 	// without naming one.
-	ErrSparseIndex = errors.New("is a sparse index, whose directory entries name no path below them")
+	ErrorSparseIndex = errors.New("is a sparse index, whose directory entries name no path below them")
 
-	// ErrMalformedIndex is a file that is not an index git writes: a wrong signature or version, an entry or an
+	// ErrorMalformedIndex is a file that is not an index git writes: a wrong signature or version, an entry or an
 	// extension running past the end, a checksum that does not match, or a required extension git itself would
 	// refuse.
-	ErrMalformedIndex = errors.New("is not an index git writes")
+	ErrorMalformedIndex = errors.New("is not an index git writes")
 )
 
 // indexSignature opens every index: "dircache".
@@ -134,7 +134,7 @@ func TrackedPaths(repositoryRoot string) ([]string, error) {
 	marker := filepath.Join(repositoryRoot, ".git")
 	information, statError := os.Stat(marker)
 	if statError != nil {
-		return nil, fmt.Errorf("%w: %s holds no .git", ErrNoIndex, repositoryRoot)
+		return nil, fmt.Errorf("%w: %s holds no .git", ErrorNoIndex, repositoryRoot)
 	}
 	index, _, readError := readRepositoryIndex(marker, information.IsDir())
 	if readError != nil {
@@ -148,7 +148,7 @@ func TrackedPaths(repositoryRoot string) ([]string, error) {
 func readRepositoryIndex(marker string, isDirectory bool) (*trackedIndex, string, error) {
 	gitDirectory, gitDirectoryError := gitDirectoryOf(marker, isDirectory)
 	if gitDirectoryError != nil {
-		return nil, filepath.Join(marker, "index"), fmt.Errorf("%w: %w", ErrNoIndex, gitDirectoryError)
+		return nil, filepath.Join(marker, "index"), fmt.Errorf("%w: %w", ErrorNoIndex, gitDirectoryError)
 	}
 	indexPath := filepath.Join(gitDirectory, "index")
 	hashSize, objectFormatError := objectFormatOf(gitDirectory)
@@ -157,10 +157,10 @@ func readRepositoryIndex(marker string, isDirectory bool) (*trackedIndex, string
 	}
 	contents, readError := os.ReadFile(indexPath)
 	if errors.Is(readError, fs.ErrNotExist) {
-		return nil, indexPath, fmt.Errorf("%w: %s does not exist, so nothing is tracked yet", ErrNoIndex, indexPath)
+		return nil, indexPath, fmt.Errorf("%w: %s does not exist, so nothing is tracked yet", ErrorNoIndex, indexPath)
 	}
 	if readError != nil {
-		return nil, indexPath, fmt.Errorf("%w: reading %s: %w", ErrNoIndex, indexPath, readError)
+		return nil, indexPath, fmt.Errorf("%w: reading %s: %w", ErrorNoIndex, indexPath, readError)
 	}
 	index, parseError := parseIndex(contents, hashSize)
 	if parseError != nil {
@@ -182,7 +182,7 @@ func ObjectFormat(gitDirectory string) (string, error) {
 		return "sha1", nil
 	}
 	if readError != nil {
-		return "", fmt.Errorf("%w: reading %s for the repository's object format: %w", ErrNoIndex, configurationPath,
+		return "", fmt.Errorf("%w: reading %s for the repository's object format: %w", ErrorNoIndex, configurationPath,
 			readError)
 	}
 	if format := configurationObjectFormat(configuration); format != "" {
@@ -204,7 +204,7 @@ func objectFormatOf(gitDirectory string) (int, error) {
 	case "sha256":
 		return sha256.Size, nil
 	default:
-		return 0, fmt.Errorf("%w: %s names the object format %q, which git writes no index in", ErrNoIndex,
+		return 0, fmt.Errorf("%w: %s names the object format %q, which git writes no index in", ErrorNoIndex,
 			filepath.Join(commonDirectoryOf(gitDirectory), "config"), format)
 	}
 }
@@ -279,11 +279,11 @@ func configurationValue(raw string) string {
 // stage of a conflict, a skip-worktree entry and an intent-to-add entry alike, as git's check-ignore reads them.
 func parseIndex(contents []byte, hashSize int) (*trackedIndex, error) {
 	if len(contents) < 12+hashSize || !bytes.Equal(contents[:4], indexSignature) {
-		return nil, fmt.Errorf("%w: it does not open with git's DIRC signature", ErrMalformedIndex)
+		return nil, fmt.Errorf("%w: it does not open with git's DIRC signature", ErrorMalformedIndex)
 	}
 	version := binary.BigEndian.Uint32(contents[4:8])
 	if version < 2 || version > 4 {
-		return nil, fmt.Errorf("%w: its version is %d, and git writes 2, 3 and 4", ErrMalformedIndex, version)
+		return nil, fmt.Errorf("%w: its version is %d, and git writes 2, 3 and 4", ErrorMalformedIndex, version)
 	}
 	body := contents[:len(contents)-hashSize]
 	if checksumError := verifyIndexChecksum(body, contents[len(body):], hashSize); checksumError != nil {
@@ -301,18 +301,18 @@ func parseIndex(contents []byte, hashSize int) (*trackedIndex, error) {
 	for entry := uint32(0); entry < entryCount; entry++ {
 		flagsOffset := offset + indexEntryStatBytes + hashSize
 		if flagsOffset+2 > len(body) {
-			return nil, fmt.Errorf("%w: entry %d runs past the end of its entries", ErrMalformedIndex, entry+1)
+			return nil, fmt.Errorf("%w: entry %d runs past the end of its entries", ErrorMalformedIndex, entry+1)
 		}
 		mode := binary.BigEndian.Uint32(body[offset+24 : offset+28])
 		if mode&0o170000 == indexModeDirectory {
-			return nil, ErrSparseIndex
+			return nil, ErrorSparseIndex
 		}
 		flags := binary.BigEndian.Uint16(body[flagsOffset : flagsOffset+2])
 		nameOffset := flagsOffset + 2
 		if flags&indexFlagExtended != 0 {
 			if version < 3 {
 				return nil, fmt.Errorf("%w: entry %d sets the extended flag, which version 2 has no room for",
-					ErrMalformedIndex, entry+1)
+					ErrorMalformedIndex, entry+1)
 			}
 			nameOffset += 2
 		}
@@ -321,38 +321,38 @@ func parseIndex(contents []byte, hashSize int) (*trackedIndex, error) {
 			removed, varintLength := decodeIndexVarint(body[min(nameOffset, len(body)):])
 			if varintLength == 0 || removed > uint64(len(previous)) {
 				return nil, fmt.Errorf("%w: entry %d removes more of the previous path than it holds",
-					ErrMalformedIndex, entry+1)
+					ErrorMalformedIndex, entry+1)
 			}
 			suffixOffset := nameOffset + varintLength
 			terminator := bytes.IndexByte(body[suffixOffset:], 0)
 			if terminator < 0 {
-				return nil, fmt.Errorf("%w: entry %d's path has no end", ErrMalformedIndex, entry+1)
+				return nil, fmt.Errorf("%w: entry %d's path has no end", ErrorMalformedIndex, entry+1)
 			}
 			name = previous[:len(previous)-int(removed)] + text[suffixOffset:suffixOffset+terminator]
 			offset = suffixOffset + terminator + 1
 		} else {
 			if nameOffset > len(body) {
-				return nil, fmt.Errorf("%w: entry %d runs past the end of its entries", ErrMalformedIndex, entry+1)
+				return nil, fmt.Errorf("%w: entry %d runs past the end of its entries", ErrorMalformedIndex, entry+1)
 			}
 			terminator := bytes.IndexByte(body[nameOffset:], 0)
 			if terminator < 0 {
-				return nil, fmt.Errorf("%w: entry %d's path has no end", ErrMalformedIndex, entry+1)
+				return nil, fmt.Errorf("%w: entry %d's path has no end", ErrorMalformedIndex, entry+1)
 			}
 			name = text[nameOffset : nameOffset+terminator]
 			// Padded with one to eight NUL bytes to a multiple of eight from the entry's start.
 			offset += (nameOffset - offset + terminator + 8) &^ 7
 			if offset > len(body) {
 				return nil, fmt.Errorf("%w: entry %d's padding runs past the end of its entries",
-					ErrMalformedIndex, entry+1)
+					ErrorMalformedIndex, entry+1)
 			}
 		}
 		if length := int(flags & indexFlagNameLength); length != indexFlagNameLength && length != len(name) {
-			return nil, fmt.Errorf("%w: entry %d's path, %q, is not the %d bytes its flags say", ErrMalformedIndex,
+			return nil, fmt.Errorf("%w: entry %d's path, %q, is not the %d bytes its flags say", ErrorMalformedIndex,
 				entry+1, name, length)
 		}
 		// A sparse directory entry is also a path ending in `/`, whatever an older writer put in its mode.
 		if strings.HasSuffix(name, "/") {
-			return nil, ErrSparseIndex
+			return nil, ErrorSparseIndex
 		}
 		entries = append(entries, indexEntry{path: name, mode: mode})
 		// The stages of one conflicted path sit together; the path is tracked once.
@@ -394,7 +394,7 @@ func verifyIndexChecksum(body []byte, checksum []byte, hashSize int) error {
 	digest.Write(body)
 	if !bytes.Equal(digest.Sum(nil), checksum) {
 		return fmt.Errorf("%w: its checksum does not match its contents, as a write cut short leaves it",
-			ErrMalformedIndex)
+			ErrorMalformedIndex)
 	}
 	return nil
 }
@@ -406,22 +406,22 @@ func readIndexExtensions(extensions []byte) error {
 	remaining := extensions
 	for len(remaining) > 0 {
 		if len(remaining) < 8 {
-			return fmt.Errorf("%w: %d bytes after its entries are too few for an extension", ErrMalformedIndex,
+			return fmt.Errorf("%w: %d bytes after its entries are too few for an extension", ErrorMalformedIndex,
 				len(remaining))
 		}
 		signature := string(remaining[:4])
 		size := binary.BigEndian.Uint32(remaining[4:8])
 		if uint64(size) > uint64(len(remaining)-8) {
-			return fmt.Errorf("%w: its %q extension runs past the end", ErrMalformedIndex, signature)
+			return fmt.Errorf("%w: its %q extension runs past the end", ErrorMalformedIndex, signature)
 		}
 		switch {
 		case signature == "link":
-			return ErrSplitIndex
+			return ErrorSplitIndex
 		case signature == "sdir":
-			return ErrSparseIndex
+			return ErrorSparseIndex
 		case signature[0] < 'A' || signature[0] > 'Z':
 			return fmt.Errorf("%w: it holds the required extension %q, which git itself does not understand",
-				ErrMalformedIndex, signature)
+				ErrorMalformedIndex, signature)
 		}
 		remaining = remaining[8+size:]
 	}
