@@ -270,10 +270,10 @@ type keptSettleSeams struct {
 //     check can find another today; each holds the proof to what it was made of should either come apart.
 //
 // The proof reads and stamps every file through an os.Root of the place (verifyKeptFile), opened before it starts and
-// proven the directory the first lstat read (openPlaceRoot). The root's descriptor holds that directory, and its walk
-// refuses any step out of it, so an ancestor swapped while the proof runs can't take a read or a stamp outside the
-// tree; the lstat passes still decide the doubt. What still goes by path only reads: a link's target (verifyKeptLink)
-// and git's listing of the pin.
+// proven the directory the first lstat read (openPlaceRoot), and each directory's root opened from it a name at a time
+// (keptRoots). The root's descriptor holds that directory, and no step from it follows a link, so an ancestor swapped
+// while the proof runs can't take a read or a stamp outside the tree; the lstat passes still decide the doubt. What
+// still goes by path only reads: a link's target (verifyKeptLink) and git's listing of the pin.
 //
 // Each part's seconds are kept in times: `TypeScript index` the proof's own, and `side by side` the wall of the proof
 // and cohere's settle together, so the lay line says whether the two hashes contend for the cores. It returns each

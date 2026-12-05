@@ -354,7 +354,10 @@ func TestARacyKeptEntryIsWrittenWithNoStat(test *testing.T) {
 	if entriesError != nil {
 		test.Fatal(entriesError)
 	}
-	proveKeptEntries(keptIndexRoot(test, repository), entries, nil, keptIndexLater)
+	if closeError := proveKeptEntries(keptIndexRoot(test, repository), entries, nil,
+		keptIndexLater); closeError != nil {
+		test.Fatal(closeError)
+	}
 	latest := ""
 	written := time.Time{}
 	for _, entry := range entries {
@@ -464,7 +467,10 @@ func TestAChangedFileAmongABulkCheckoutsIsUnproven(test *testing.T) {
 	if entriesError != nil {
 		test.Fatal(entriesError)
 	}
-	proveKeptEntries(keptIndexRoot(test, repository), entries, nil, keptIndexLater)
+	if closeError := proveKeptEntries(keptIndexRoot(test, repository), entries, nil,
+		keptIndexLater); closeError != nil {
+		test.Fatal(closeError)
+	}
 	unproven := map[string]bool{"bulk/17.txt": true, "bulk/42.txt": true}
 	for _, entry := range entries {
 		if entry.proven == unproven[entry.blob.path] || (!entry.proven && entry.stat != keptStat{}) {
