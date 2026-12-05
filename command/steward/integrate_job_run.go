@@ -383,6 +383,11 @@ type integrateJobRun struct {
 	// last pass (wholeTreeMissed). It is the whole of why that run ran (rerunCauseOf), since go never replays a run
 	// through the wrapper (wholeTreeTestLogName).
 	wholeTreeRanApart map[string]string
+	// wholeTreeHost is the system build the readers' build said (boxWholeTreeHostMarker), in every key; empty, none.
+	wholeTreeHost string
+	// wholeTreeTemporaryShape is the shape of the whole tree readers' binaries folder, which every reader's temporary
+	// root lies in, as a key names it beside keyedTemporaryRoot (wholeTreeRootShape), read as the job keys them.
+	wholeTreeTemporaryShape string
 	// wholeTreeGo is the go the build of the whole tree readers said (readWholeTreeGo), nil when it said none: what a
 	// reader that starts go is keyed by, runs, and may read under.
 	wholeTreeGo *wholeTreeGo

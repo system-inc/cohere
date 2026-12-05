@@ -110,7 +110,7 @@ var keyedReader = wholeTreeReader{
 // binary, which every build input moves, another way of running it, or another reader each moves it.
 func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 	test.Parallel()
-	value := func(name string) string { return "/the/" + name }
+	value := func(name string) string { return "the " + name }
 	type keyed struct {
 		reader         wholeTreeReader
 		value          func(string) string
@@ -121,7 +121,7 @@ func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 		test.Helper()
 		root, listing := committedTree(test, files, executables...)
 		key, _, keyError := wholeTreeKey(root, listing, with.reader, with.value, with.binary, with.runner, nil, nil,
-			nil, nil, nil)
+			nil, nil, nil, "26B131")
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
@@ -156,7 +156,7 @@ func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 		{name: "a script made executable", files: keyedTree, executables: []string{"scripts/run.sh"}, with: base,
 			moves: true},
 		{name: "a variable it reads", files: keyedTree, with: another(func(with *keyed) {
-			with.value = func(name string) string { return "/another/" + name }
+			with.value = func(name string) string { return "another " + name }
 		}), moves: true},
 		{name: "another binary", files: keyedTree, with: another(func(with *keyed) { with.binary = "b2" }),
 			moves: true},
@@ -204,12 +204,17 @@ func TestAGoHeaderKeyMovesOnlyWithTheHeader(test *testing.T) {
 	startsGo := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"go.mod"},
 		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"},
 		startsGo: "a fixture that lists its packages", reason: "a fixture"}
-	child := &wholeTreeGo{root: "/go", settings: "s", variables: map[string]string{}}
+	child := &wholeTreeGo{
+		root:          "/go",
+		toolchain:     "t",
+		settingValues: map[string]string{},
+		variables:     map[string]string{},
+	}
 	key := func(test *testing.T, files map[string]string, reader wholeTreeReader) (string, []string) {
 		test.Helper()
 		root, listing := committedTree(test, files)
 		key, inputs, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r",
-			child, nil, nil, nil, func(entryPath string) bool { return strings.HasSuffix(entryPath, ".go") })
+			child, nil, nil, nil, func(entryPath string) bool { return strings.HasSuffix(entryPath, ".go") }, "26B131")
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
@@ -251,10 +256,10 @@ func TestAGoHeaderKeyMovesOnlyWithTheHeader(test *testing.T) {
 				new: "return 2", reader: reader, moves: true},
 			{name: "a body edited in the reader's own directory", file: "consumer/consumer.go", old: "return 1",
 				new: "return 2", reader: reader, moves: true},
-			{name: "a body edited, judged whole", file: "plain/plain.go", old: "ToUpper", new: "ToLower",
+			{name: "a body edited and judged whole", file: "plain/plain.go", old: "ToUpper", new: "ToLower",
 				reader: whole, moves: true},
 		} {
-			test.Run(fmt.Sprintf("%s, starting go %t", change.name, reader.startsGo != ""), func(test *testing.T) {
+			test.Run(fmt.Sprintf("%s starting go %t", change.name, reader.startsGo != ""), func(test *testing.T) {
 				test.Parallel()
 				base, _ := key(test, headerTree, change.reader)
 				moved, _ := key(test, edited(test, change.file, change.old, change.new), change.reader)
@@ -290,7 +295,12 @@ func TestARaceTreeReadersRaceKeyLeavesAHeaderEdit(test *testing.T) {
 		reason: "a fixture"}
 	judgingTheModule := loadLike
 	judgingTheModule.raceJudges = []string{"go.mod"}
-	child := &wholeTreeGo{root: "/go", settings: "s", variables: map[string]string{}}
+	child := &wholeTreeGo{
+		root:          "/go",
+		toolchain:     "t",
+		settingValues: map[string]string{},
+		variables:     map[string]string{},
+	}
 	// What the plain run's go child reads, every Go file, as goChildReads says of a tree of packages.
 	childReads := func(entryPath string) bool { return strings.HasSuffix(entryPath, ".go") }
 	key := func(test *testing.T, files map[string]string, reader wholeTreeReader, race bool) string {
@@ -304,7 +314,7 @@ func TestARaceTreeReadersRaceKeyLeavesAHeaderEdit(test *testing.T) {
 			reads = raceChildReads(keyedAs, childReads)
 		}
 		key, _, keyError := wholeTreeKey(root, listing, keyedAs, func(string) string { return "v" }, "b", "r", child,
-			nil, nil, nil, reads)
+			nil, nil, nil, reads, "26B131")
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
@@ -331,10 +341,15 @@ func TestARaceTreeReadersRaceKeyLeavesAHeaderEdit(test *testing.T) {
 		race   bool
 		moves  bool
 	}{
-		{name: "an import added, plain", files: importAdded, reader: loadLike, moves: true},
-		{name: "an import added, -race", files: importAdded, reader: loadLike, race: true},
-		{name: "an import added, -race judging the module", files: importAdded, reader: judgingTheModule, race: true},
-		{name: "the module its raceJudges name edited, -race", files: func(test *testing.T) map[string]string {
+		{name: "an import added under the plain run", files: importAdded, reader: loadLike, moves: true},
+		{name: "an import added under -race", files: importAdded, reader: loadLike, race: true},
+		{
+			name:   "an import added under -race judging the module",
+			files:  importAdded,
+			reader: judgingTheModule,
+			race:   true,
+		},
+		{name: "the module its raceJudges name edited under -race", files: func(test *testing.T) map[string]string {
 			return edited(test, "go.mod", "go 1.27", "go 1.28")
 		}, reader: judgingTheModule, race: true, moves: true},
 	} {
@@ -372,7 +387,7 @@ func TestAGoHeaderKeyLeavesOutTheRunSkippedAfterTheImports(test *testing.T) {
 		test.Helper()
 		root, listing := committedTree(test, files)
 		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r", nil,
-			nil, nil, nil, nil)
+			nil, nil, nil, nil, "26B131")
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
@@ -430,7 +445,7 @@ func TestAGoHeaderKeyWithNothingToReadIsRefused(test *testing.T) {
 		with := reader
 		with.judgesGoHeaders = patterns
 		if key, _, keyError := wholeTreeKey(root, listing, with, func(string) string { return "" }, "b", "r", nil,
-			nil, nil, nil, nil); keyError == nil {
+			nil, nil, nil, nil, "26B131"); keyError == nil {
 			test.Errorf("%s keyed %s", name, key)
 		}
 	}
@@ -438,7 +453,7 @@ func TestAGoHeaderKeyWithNothingToReadIsRefused(test *testing.T) {
 		test.Fatal(removeError)
 	}
 	if key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "" }, "b", "r", nil, nil,
-		nil, nil, nil); keyError == nil {
+		nil, nil, nil, "26B131"); keyError == nil {
 		test.Errorf("a header the laid tree doesn't hold keyed %s", key)
 	}
 }
@@ -459,7 +474,7 @@ func TestAKeyWithNothingToVouchForIsRefused(test *testing.T) {
 		"a blank binary":             {keyedReader, " "},
 	} {
 		if key, _, keyError := wholeTreeKey(root, listing, keyed.reader, func(string) string { return "" },
-			keyed.binary, "r", nil, nil, nil, nil, nil); keyError == nil {
+			keyed.binary, "r", nil, nil, nil, nil, nil, "26B131"); keyError == nil {
 			test.Errorf("%s keyed %s", name, key)
 		}
 	}
@@ -805,7 +820,7 @@ func TestAGoHeaderKeyIsRefusedOverATreeAtAnotherRule(test *testing.T) {
 		test.Helper()
 		root, listing := committedTree(test, files)
 		_, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "" }, "b", "r", nil, nil,
-			nil, nil, nil)
+			nil, nil, nil, "26B131")
 		return keyError
 	}
 	if keyError := keyOver(test, headerTree); keyError != nil {

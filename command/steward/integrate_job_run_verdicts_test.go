@@ -25,7 +25,7 @@ func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 	fixture.readers[0].startsGo = "a fixture that lists its packages"
 	fixture.readers[0].raceTree = "a fixture whose -race run reads no file of the tree"
 	child := &wholeTreeGo{root: filepath.Join(fixture.root, "..", "go"), modules: "/modules", cache: "/cache",
-		settings: "s", variables: map[string]string{}}
+		toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{}}
 	job := fixture.job(test)
 	// The job lays the reader's `PATH` beside its keyed binary, in a folder the build of the readers would have made.
 	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {

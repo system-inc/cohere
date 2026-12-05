@@ -54,16 +54,22 @@ type ownCensusInputs struct {
 
 // The census of cohere's own tree is keyed by everything its answer turns on (#8epv594), so a skip never replays a
 // verdict an input moved: each Go file, go.mod, go.work, go.work.sum and ignore file it reads; the toolchain go tool
-// dist list and the host's cgo answer from, by its root, settings and variables; the git that lists the gitlinks; the
-// cc whose presence decides cgo; the repository's object format and info/exclude, which the census's ignores read;
-// each variable its test reads; and its binary. A document or a script edited, which the census never reads, leaves
-// it.
+// dist list and the host's cgo answer from, by its root's digest, settings and variables, and never by where it lies;
+// the git that lists the gitlinks; the cc whose presence decides cgo; the repository's object format and info/exclude,
+// which the census's ignores read; each variable its test reads; and its binary. A document or a script edited, which
+// the census never reads, leaves it.
 func TestOwnCensusIsKeyedByEverythingItsAnswerTurnsOn(test *testing.T) {
 	test.Parallel()
 	reader := ownCensusReader(test)
 	base := ownCensusInputs{
-		child: wholeTreeGo{root: "/go", modules: "/modules", cache: "/cache", settings: "s1",
-			variables: map[string]string{"GOOS": "darwin", "CGO_ENABLED": "1"}},
+		child: wholeTreeGo{
+			root:          "/go",
+			modules:       "/modules",
+			cache:         "/cache",
+			toolchain:     "t1",
+			settingValues: map[string]string{"GOEXPERIMENT": "s1"},
+			variables:     map[string]string{"GOOS": "darwin", "CGO_ENABLED": "1"},
+		},
 		git: wholeTreeGit{path: "/tools/git", version: "git version 2.50", digest: "g1", run: "/tools/git"},
 		cc: wholeTreeCc{name: "clang", path: "/tools/clang", digest: "c1", script: "s1", developer: "/developer",
 			sdkPath: "/sdk", sdkVersion: "26.1"},
@@ -72,7 +78,7 @@ func TestOwnCensusIsKeyedByEverythingItsAnswerTurnsOn(test *testing.T) {
 		binary:     "b1",
 	}
 	for _, name := range reader.environment {
-		base.values[name] = "/the/" + name
+		base.values[name] = "the " + name
 	}
 	key := func(test *testing.T, files map[string]string, inputs ownCensusInputs) string {
 		test.Helper()
@@ -80,7 +86,7 @@ func TestOwnCensusIsKeyedByEverythingItsAnswerTurnsOn(test *testing.T) {
 			map[string]string{typescript_submodule.Path: ownCensusPin}, nil)
 		key, _, keyError := wholeTreeKey(root, listing, reader, func(name string) string { return inputs.values[name] },
 			inputs.binary, "r", &inputs.child, &inputs.git, &inputs.cc, &inputs.repository,
-			func(string) bool { return false })
+			func(string) bool { return false }, "26B131")
 		if keyError != nil {
 			test.Fatal(keyError)
 		}
@@ -117,10 +123,14 @@ func TestOwnCensusIsKeyedByEverythingItsAnswerTurnsOn(test *testing.T) {
 			inputs: base, moves: true},
 		{name: "an ignore file edited", files: edited(".gitignore", "/.cache/\n/modules/side/\n"), inputs: base,
 			moves: true},
-		{name: "another go root", files: ownCensusTree,
-			inputs: another(func(inputs *ownCensusInputs) { inputs.child.root = "/another/go" }), moves: true},
+		{name: "the same go at another root", files: ownCensusTree,
+			inputs: another(func(inputs *ownCensusInputs) { inputs.child.root = "/another/go" })},
+		{name: "another go toolchain", files: ownCensusTree,
+			inputs: another(func(inputs *ownCensusInputs) { inputs.child.toolchain = "t2" }), moves: true},
 		{name: "another go settings", files: ownCensusTree,
-			inputs: another(func(inputs *ownCensusInputs) { inputs.child.settings = "s2" }), moves: true},
+			inputs: another(
+				func(inputs *ownCensusInputs) { inputs.child.settingValues = map[string]string{"GOEXPERIMENT": "s2"} },
+			), moves: true},
 		{name: "another go variable", files: ownCensusTree,
 			inputs: another(func(inputs *ownCensusInputs) { inputs.child.variables["CGO_ENABLED"] = "0" }),
 			moves:  true},
@@ -146,7 +156,7 @@ func TestOwnCensusIsKeyedByEverythingItsAnswerTurnsOn(test *testing.T) {
 			inputs ownCensusInputs
 			moves  bool
 		}{name: "another " + name, files: ownCensusTree,
-			inputs: another(func(inputs *ownCensusInputs) { inputs.values[name] = "/another/" + name }), moves: true})
+			inputs: another(func(inputs *ownCensusInputs) { inputs.values[name] = "another " + name }), moves: true})
 	}
 	// The variables its test log shows it reads (#8epv594), each held in the key.
 	for _, name := range []string{"CC", "CGO_ENABLED", "GOFLAGS", "PATH", "PWD"} {
