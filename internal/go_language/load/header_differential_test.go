@@ -135,7 +135,8 @@ var treePairs = map[string]string{
 		"a name alone",
 	"layTree -> path/filepath.ToSlash": "the lay compares an entry's name with the submodules', " +
 		"a name alone",
-	"layLink -> os.Readlink": "the lay reads a link's text, to lay it again",
+	"coheresRoot -> os.Getenv": "it reads tree_tests.Gate, which opens load's tree tests (#unexpl1), and no file",
+	"layLink -> os.Readlink":   "the lay reads a link's text, to lay it again",
 	"layLink -> path/filepath.EvalSymlinks": "the lay resolves a link of the tree, to lay a directory outside it " +
 		"that the link names, which go reads through the link",
 	"layLink -> path/filepath.Rel":   "the lay places a link's target in the tree or outside it, a name alone",
@@ -177,9 +178,8 @@ var treePairs = map[string]string{
 // treeAbsolutes are the functions of load's test files but coheresRoot that may make a relative path absolute, each
 // with why (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders).
 var treeAbsolutes = map[string]string{
-	"TestEveryBuildsListingIsItsOwnWithTheRunsTablesShared": "a cgo fixture in go_language's testdata",
-	"TestOnlyTheSameAnswerAndPatternsTakeTheEarlyListing":   "its own temporary directory's vendored workspace",
-	"TestAFailedEarlyListingIsNeverTaken":                   "its own temporary directory's vendored workspace",
+	"TestOnlyTheSameAnswerAndPatternsTakeTheEarlyListing": "its own temporary directory's vendored workspace",
+	"TestAFailedEarlyListingIsNeverTaken":                 "its own temporary directory's vendored workspace",
 }
 
 // headerTail is what follows each truncated file's header span in place of its body: an import of "C", which every

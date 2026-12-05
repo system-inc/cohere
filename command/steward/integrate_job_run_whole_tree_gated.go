@@ -102,11 +102,23 @@ func (job *integrateJobRun) readWholeTreeGatedRuns(output []byte, reads map[stri
 	job.wholeTreeGating.runs = runs
 }
 
+// testsGated is script, the tests' script, with wholeTreeLine for its whole tree line and the gates of readers' gated
+// readers not keyed this job opened in its Tests run (withTestsGatesOpened), and environment, the job's own, with
+// every gate of readers taken out (withoutWholeTreeGates): what the tests run with, so a gate reaches the module's run
+// and its plain shards only as the script opens it, and never a keyed reader's.
+func (job *integrateJobRun) testsGated(readers []wholeTreeReader, script string, wholeTreeLine string,
+	environment []string) (string, []string, error) {
+	lined, lineError := replacedOnce(script, macBoxWholeTreeLine, wholeTreeLine)
+	gatedScript, scriptError := job.withTestsGatesOpened(readers, lined, lineError)
+	return gatedScript, withoutWholeTreeGates(environment, readers), scriptError
+}
+
 // withTestsGatesOpened is script, the tests' script with its whole tree line set, or scriptError when it couldn't be,
-// with the gates of the gated readers not keyed this job opened in its Tests run (testsGatesOpened,
+// with the gates of readers' gated readers not keyed this job opened in its Tests run (testsGatesOpened,
 // macBoxTestsGatesLine), which it says.
-func (job *integrateJobRun) withTestsGatesOpened(script string, scriptError error) (string, error) {
-	opened := testsGatesOpened(wholeTreeReaders, job.wholeTreeGating.keyed)
+func (job *integrateJobRun) withTestsGatesOpened(readers []wholeTreeReader, script string,
+	scriptError error) (string, error) {
+	opened := testsGatesOpened(readers, job.wholeTreeGating.keyed)
 	if scriptError != nil || len(opened) == 0 {
 		return script, scriptError
 	}
@@ -199,17 +211,17 @@ func withoutWholeTreeGates(environment []string, readers []wholeTreeReader) []st
 	})
 }
 
-// gatedSkipsDropped is skipped, the tests a run skipped by import path, without each gated test, a subtest of one among
-// them, of a gated reader keyed this job (gated, by import path): it skipped in Tests, its gate unset, and ran in its
-// keyed run or is vouched for by the pass its key kept, so it ran somewhere. A gated reader that failed closed into
-// Tests is none of gated, so a gated test it skipped stays named.
+// gatedSkipsDropped is skipped, the tests a run skipped by import path, without each gated test of a gated reader keyed
+// this job (gated, by import path), by its exact name: it skipped in Tests, its gate unset, and ran in its keyed run or
+// is vouched for by the pass its key kept, so it ran somewhere. A subtest of one stays named: a gated test skips whole
+// at its gate, before any subtest starts, so a subtest said skipped is a skip of its own. A gated reader that failed
+// closed into Tests is none of gated, so a gated test it skipped stays named.
 func gatedSkipsDropped(skipped map[string][]string, gated map[string]wholeTreeReader) map[string][]string {
 	dropped := map[string][]string{}
 	for importPath, names := range skipped {
 		reader, isGated := gated[importPath]
 		kept := slices.DeleteFunc(slices.Clone(names), func(name string) bool {
-			top, _, _ := strings.Cut(name, "/")
-			return isGated && slices.Contains(reader.gatedTests, top)
+			return isGated && slices.Contains(reader.gatedTests, name)
 		})
 		if len(kept) > 0 {
 			dropped[importPath] = kept

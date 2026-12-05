@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/go_language/load/build"
+	"github.com/system-inc/cohere/internal/go_language/load/tree_tests"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
@@ -180,16 +181,36 @@ func gatesShared(readers []wholeTreeReader) []string {
 	return shared
 }
 
+// gateName is what a gate's name must be: a `COHERE_` variable, of steward's own naming, which the scripts export as
+// one word (`<gate>=1`) and the wrapper sets as it is. No variable the shell, go or the wrapper sets for a run, `PATH`,
+// `SHLVL` or `GOFLAGS` among them, has that prefix, so none can be a gate, whose value its own setting alone decides.
+var gateName = regexp.MustCompile(`^COHERE_[A-Z0-9_]+$`)
+
+// gateSetElsewhere reports whether name, a `COHERE_` variable, is one steward sets for a reader's run whatever the
+// reader declares: a `COHERE_VERDICT_` variable, which the wrapper unsets, and sets for a reader that keeps verdicts. A
+// gate named so would be opened or closed by the wrapper, never by its own setting alone.
+func gateSetElsewhere(name string) bool {
+	return strings.HasPrefix(name, "COHERE_VERDICT_")
+}
+
 // gateMisdeclared is why reader's gate can't be kept, empty when it can or it has none: a gate with no gatedTests
-// runs nothing apart, gatedTests with no gate are run by nothing, and a gate its environment doesn't name is a
-// variable its key doesn't hold. A keyed reader that says one stays in Tests (integrateJobRun.wholeTree), and cohere's
-// own test refuses it in the list (TestEveryGatedWholeTreeReaderDeclaresItsGateWhole).
+// runs nothing apart, gatedTests with no gate are run by nothing, a gate that isn't a `COHERE_` variable's name could
+// be one the shell, go or steward sets (gateName), a `COHERE_` variable steward sets itself (gateSetElsewhere) is never
+// the gate's own, and a gate its environment doesn't name is a variable its key doesn't hold. A keyed reader that says
+// one stays in Tests (integrateJobRun.wholeTree), and cohere's own test refuses it in the list
+// (TestEveryGatedWholeTreeReaderDeclaresItsGateWhole).
 func (reader wholeTreeReader) gateMisdeclared() string {
 	switch {
 	case reader.gate != "" && len(reader.gatedTests) == 0:
 		return "its gate " + reader.gate + " names no gatedTests, so its keyed run would run nothing"
 	case reader.gate == "" && len(reader.gatedTests) > 0:
 		return "it names gatedTests and no gate, so nothing opens them"
+	case reader.gate != "" && !gateName.MatchString(reader.gate):
+		return "its gate " + reader.gate + " is no COHERE_ variable (COHERE_[A-Z0-9_]+): a gate is a COHERE_ " +
+			"variable, so no shell, go or steward variable can be one"
+	case reader.gate != "" && gateSetElsewhere(reader.gate):
+		return "its gate " + reader.gate + " is a COHERE_VERDICT_ variable, which the wrapper sets and unsets for " +
+			"its run, so its value would never be the gate's alone"
 	case reader.gate != "" && !slices.Contains(reader.environment, reader.gate):
 		return "its gate " + reader.gate + " isn't in its environment, so its key wouldn't hold the gate's value"
 	}
@@ -287,10 +308,15 @@ var wholeTreeReaders = []wholeTreeReader{
 			"**/.gitignore", typescript_submodule.Path},
 		judgesBuildLineKinds: true,
 		judgesGoHeaders:      []string{"**/*.go"},
-		environment: []string{"COHERE_TEST_POOL_NESTED", "GOTMPDIR", "PATH", "PWD", "TMPDIR",
-			"COHERE_TESTS_GO_CACHE"},
-		startsGo: "its listing tests run go list and go env over cohere's workspace and its fixtures, and hold the " +
-			"in-process lister to go's answer",
+		environment: []string{"COHERE_TEST_POOL_NESTED", tree_tests.Gate, "GOTMPDIR", "PATH", "PWD",
+			"TMPDIR", "COHERE_TESTS_GO_CACHE"},
+		// Its tree tests are the ones that reach cohere's root through coheresRoot, which skips each unless the gate is
+		// 1, and its guard holds that set to the list (#unexpl1): its other tests, a 75 s fixture among them, run in
+		// Tests under go's own key and replay as any package's do.
+		gate:       tree_tests.Gate,
+		gatedTests: tree_tests.Names,
+		startsGo: "its tree tests run go list and go env over cohere's workspace, and its -race run's tests " +
+			"over their fixtures, and hold the in-process lister to go's answer",
 		startsCc: "its cgo fixtures compile C through go, and its -race doubt turns on cgo; the key stands on cc, " +
 			"the SDK and the CGO_ settings, since the headers cc reads are the child's and no test log shows them",
 		startsGit: "project.ReadWorkspace at a go.work root lists the gitlinks with git ls-files --stage -z, reading " +
@@ -301,11 +327,14 @@ var wholeTreeReaders = []wholeTreeReader{
 		raceTree: "under -race its tests reach no file of cohere's tree: coheresRoot, the one way load's tests reach " +
 			"it (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders), fails the test under the race build " +
 			"tag, and the two lister tests that read the tree in its plain run read the toolchain's src and cmd " +
-			"there, so each go child it starts runs outside the tree too, which the go witness holds",
+			"there, so each go child it starts runs outside the tree too, which the go witness holds. Its gate is " +
+			"unset there, which changes nothing: coheresRoot fails a test under -race before it reads the gate, and " +
+			"the two lister tests return before coheresRoot",
 		verdictStore: "its header differential keeps a verdict per Go file, and its two lister tests one per " +
 			"directory, so a run after an edit judges the files and directories that moved and replays the rest",
-		reason: "the in-process lister and the census over cohere's own workspace, as a run reads them: every " +
-			"directory's entries by name and type, the header of every file go/build reads one of, every file of a " +
+		reason: "its tree tests (tree_tests.Names) hold the in-process lister and the census over cohere's own " +
+			"workspace, as a run reads them: every directory's entries by name and type, the header of every file " +
+			"go/build reads one of, every file of a " +
 			"kind go/build reads a build line of, cgo's sources and assembly among them, the module files, " +
 			"Cohere.jsonc and every ignore file, the census's walk, and the TypeScript submodule go.work uses, by " +
 			"its gitlink's commit. The embedded files in_process_embed.go stats by name and type " +
