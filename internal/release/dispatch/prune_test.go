@@ -291,7 +291,7 @@ func TestAPruneThatRemovesNothingSaysHowManyItLookedAt(test *testing.T) {
 	if createDirectoryError := os.MkdirAll(paths.BinaryDirectory(), 0o755); createDirectoryError != nil {
 		test.Fatal(createDirectoryError)
 	}
-	writeFile(test, filepath.Join(paths.BinaryDirectory(), "cohere-dev"), "binary\n")
+	writeFile(test, filepath.Join(paths.BinaryDirectory(), "cohere-development"), "binary\n")
 
 	plan, planPruneError := PlanPrune(paths, nil, "", pruneNow)
 	if planPruneError != nil {
@@ -348,8 +348,8 @@ func seedPruneCache(test *testing.T) (Paths, map[string]time.Duration) {
 	// read from prunedByName: a fixture built from the map under test changes with it, so dropping a
 	// keeper from the map also dropped it from the fixture and the test passed. That happened.
 	for _, name := range []string{
-		"cohere-dev",
-		"cohere-dev.hash",
+		"cohere-development",
+		"cohere-development.hash",
 		"cohere-swift-current",
 		"cohere-swift-current.tmp",
 	} {

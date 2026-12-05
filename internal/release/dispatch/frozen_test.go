@@ -105,7 +105,7 @@ func TestResolveFrozenIgnoresNonExecutableEntries(test *testing.T) {
 	// formats rather than about the cache.
 	paths := newCacheWithBinaries(test, map[string]string{platformBinaryPrefix() + "abc123def4560000": "binary"})
 
-	hashSidecar := filepath.Join(paths.BinaryDirectory(), "cohere-dev.hash")
+	hashSidecar := filepath.Join(paths.BinaryDirectory(), "cohere-development.hash")
 	if writeError := os.WriteFile(hashSidecar, []byte("abc123def4560000\n"), 0o644); writeError != nil {
 		test.Fatalf("writing the sidecar: %v", writeError)
 	}

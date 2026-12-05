@@ -46,7 +46,7 @@ var executableSuffix = func() string {
 }()
 
 // developmentBinaryName is the `--dev` binary's file name.
-var developmentBinaryName = "cohere-dev" + executableSuffix
+var developmentBinaryName = "cohere-development" + executableSuffix
 
 // ResolveWorkingTree returns the `--dev` binary, built from the working tree as it is on disk.
 //
