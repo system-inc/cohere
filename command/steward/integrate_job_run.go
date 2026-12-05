@@ -468,6 +468,10 @@ func integrateJob(arguments []string) int {
 		return 1
 	}
 	job.directory = directory
+	if refusal := unlaidReadRefusal(os.Getenv(layOnlyUnlaidVariable)); refusal != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", refusal)
+		return 1
+	}
 	job.running = strings.TrimSpace(os.Getenv(integrateJobCommitVariable))
 	if job.running == "" {
 		// Ignored: a working directory with no history has no `HEAD`, which the refusal below says.
