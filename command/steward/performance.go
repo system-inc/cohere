@@ -96,11 +96,6 @@ const (
 // can hold the tag's own commit, so the integrate job's tests tag one of their own and name it here.
 const performanceReferenceVariable = "COHERE_DEV_PERFORMANCE_REFERENCE"
 
-// performanceRetiredTree is the name of the directory the script laid its reference tree in before
-// performanceReferenceTag, under its scratch, with its two marks beside it, which the script removes by their fixed
-// paths. It names a directory and is never read as a commit.
-const performanceRetiredTree = "deeafbf4"
-
 // performanceMarker opens every line the measurement's script prints for steward to read,
 // performanceRefusedMarker the line it prints when it refuses to measure, its reason after it, and
 // performanceSameBinaryMarker the line it prints, and stops at, when the binary it built is main's.
@@ -193,8 +188,7 @@ const performanceCpuSampleLine = `cpuSample() {
 //   - It lays the root at the commit, and the reference once, at performanceReferenceTree, each with its TypeScript
 //     at its pin, as #h38e6y7's kit lays them: clones sharing the mirrors' objects, kept across landings. A tree whose
 //     compiler was laid at another path is cloned afresh rather than moved, and each act at the compiler's place is
-//     held inside the tree (insideTree). The tree an older reference was laid at, performanceRetiredTree, and its
-//     marks are removed by their fixed paths.
+//     held inside the tree (insideTree).
 //   - It checks the Go toolchain against its digest (sharedBoxToolchainCheck) and the module cache against go.sum, and
 //     builds the binary with them on a Go cache it keeps under the scratch across landings, so a build compiles only
 //     what changed. The module cache is, in an integrate job (integrateJobLine), the set the box laid for it when
@@ -284,10 +278,6 @@ if [ "$(cat ` + performanceReferenceTree + `.laid 2>/dev/null || true)" != "$ref
     refuse "$referenceTag didn't lay at $reference"
   echo "$reference" > ` + performanceReferenceTree + `.laid
 fi
-# The tree an older reference was laid at, and its marks, by their fixed paths under $base.
-retired="$base/` + performanceRetiredTree + `"
-rm -rf "${retired:?}" || refuse "the retired reference at $retired couldn't be removed"
-rm -f "$retired.typescript" "$retired.laid" || refuse "the retired reference's marks couldn't be removed"
 rm -f "$safe"; trap - EXIT; unset GIT_CONFIG_GLOBAL
 phase lay
 goroot="` + macBoxGoroot + `"; digest="` + macBoxToolchainDigest + `"
