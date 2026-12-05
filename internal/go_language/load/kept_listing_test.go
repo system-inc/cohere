@@ -114,6 +114,12 @@ type listingEdit struct {
 	embedded string
 }
 
+// listingFlags are the flags every load of TestGoListsAnswerIsKeptUntilWhatItReadsMoves names, steward's pool's but
+// its -p, so each case reads the same flags whatever the process was handed: TestMain seals the process's own away
+// (own_go_cache.Seal), and a load that names no `GOFLAGS` reads its go env file's by another road, which a load that
+// names some never keeps an answer across.
+const listingFlags = "-buildvcs=false -trimpath"
+
 // listingEdits are one edit of each kind go list reads, and one it does not.
 var listingEdits = []listingEdit{
 	{name: "a body edited", kept: true, files: map[string]string{
@@ -184,12 +190,6 @@ var listingEdits = []listingEdit{
 		environment: []string{"GOFLAGS=" + listingFlags + " -tags=probe"},
 	},
 }
-
-// listingFlags are the flags every load of TestGoListsAnswerIsKeptUntilWhatItReadsMoves names, steward's pool's but
-// its -p, so each case reads the same flags whatever the process was handed: TestMain seals the process's own away
-// (own_go_cache.Seal), and a load that names no `GOFLAGS` reads its go env file's by another road, which a load that
-// names some never keeps an answer across.
-const listingFlags = "-buildvcs=false -trimpath"
 
 // go list's answer is kept until something it reads moves. An edit below a file's imports keeps it; each kind of
 // edit go list reads asks it again: an import, a build constraint, a Go or assembly file added or removed, a package
