@@ -175,7 +175,7 @@ and went is reported as disappearing while the tree changed (#k4qd3fx).
   `max_lines.go` and `MaxClassesPerFileRule.ts` pass, `no_var_cfg.go` reports `cfg`. Only a name of two
   words or more does: `config.ts` is judged though `react-hooks/config` is registered. TypeScript reads its
   registry, Swift its own, and Go every language's names from `internal/rule_names`, which the generator writes
-  beside `documentation/data/rules.json`, since a Go file in cohere is named for the TypeScript rule it ports.
+  beside `documentation/generated/rules.json`, since a Go file in cohere is named for the TypeScript rule it ports.
   A name's words are cut at underscores, hyphens, dots, a Swift `+` and case, with what a tool reads set
   aside (`_test`, `_linux`, `_amd64`, `.test`, `.d`, `.config`), and a generated file, a name a tool requires
   (`doc.go`, `Package.swift`, Next.js's `page.tsx` and `next-env.d.ts`) and a file under `node_modules`,
@@ -233,7 +233,7 @@ and went is reported as disappearing while the tree changed (#k4qd3fx).
   cache, the kept listings and the run cache take new versions, so the first run after an upgrade is cold.
 - cohere's own `docs/` is `documentation/`, and `internal/docs_data/` is `internal/documentation_data/`, package
   `documentation_data`, so the folder check reads cohere itself clean (#zyq63kk). The website's data is
-  `documentation/data/` from here, written by `go run ./internal/documentation_data/tools/generate`, and a reader
+  `documentation/generated/` from here, written by `go run ./internal/documentation_data/tools/generate`, and a reader
   of `docs/data/` follows it at its next copy or pin. `documentation/` holds no Go, since the go command ignores a
   package named documentation: every language's rule names, which the Go file-name rule and the folder check read,
   are `internal/rule_names`, a Go file the same generator writes and its freshness check holds, where they were an

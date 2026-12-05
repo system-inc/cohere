@@ -52,7 +52,7 @@ func TestARedStepThatNamesNoFailureSaysItsLastLines(test *testing.T) {
 			wantLine:    "internal/x/x.go:3:1 cohere-go/unused-parameter: parameter value is never read"},
 		{name: "stale documentation, no test failing",
 			failedStep: reportFailedStep{Step: "checks", Check: "documentation"},
-			checks: map[string][]byte{"documentation": []byte("documentation/data/rules.json is stale\n" +
+			checks: map[string][]byte{"documentation": []byte("documentation/generated/rules.json is stale\n" +
 				"steward: the documentation is stale, so nothing landed: recapture it\n")},
 			wantMessage: "the documentation check of the checks step refused",
 			wantLine:    "steward: the documentation is stale, so nothing landed: recapture it"},

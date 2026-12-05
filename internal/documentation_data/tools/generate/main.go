@@ -1,4 +1,4 @@
-// Command generate writes the website's data (internal/documentation_data) into the module's documentation/data/
+// Command generate writes the website's data (internal/documentation_data) into the module's documentation/generated/
 // directory, and every language's rule names into internal/rule_names. Run it from the module root:
 //
 //	go run ./internal/documentation_data/tools/generate                   write the files, examples read back

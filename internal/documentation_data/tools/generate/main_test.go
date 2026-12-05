@@ -17,9 +17,9 @@ import (
 // moduleRoot is the module's root: go test runs in this package's directory, four below it.
 const moduleRoot = "../../../.."
 
-// moduleCopy copies every file a check reads into a fresh directory: documentation/data, the rule names Build writes as
-// Go, and the sources beside them that SourceInputs reads. A test plants a change in the copy and never touches the
-// module's own files.
+// moduleCopy copies every file a check reads into a fresh directory: documentation/generated, the rule names Build
+// writes as Go, and the sources beside them that SourceInputs reads. A test plants a change in the copy and never
+// touches the module's own files.
 func moduleCopy(test *testing.T) string {
 	test.Helper()
 	root := test.TempDir()

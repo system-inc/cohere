@@ -379,13 +379,13 @@ var productDataFiles = []productDataFile{
 			"subset, since a Go build runs no generator; TestUnicodePropertiesFresh keeps it current.",
 	},
 	{
-		path:             "documentation/data/rules.json",
+		path:             "documentation/generated/rules.json",
 		ceilingKilobytes: 540,
 		reason: "The rule data the cohere website vendors at a pinned commit; its generator, " +
 			"internal/documentation_data, is Go, reading the registry and the rule tests.",
 	},
 	{
-		path:             "documentation/data/sets.json",
+		path:             "documentation/generated/sets.json",
 		ceilingKilobytes: 340,
 		reason: "The rule-set data the cohere website vendors at a pinned commit; its generator, " +
 			"internal/documentation_data, is Go, reading the sets as the loader resolves them.",
@@ -428,7 +428,7 @@ var productDataFiles = []productDataFile{
 			"internal/settings_schema from the loader's types, whose test fails until the committed file matches.",
 	},
 	{
-		path:             "documentation/data/NexusCohere.schema.json",
+		path:             "documentation/generated/NexusCohere.schema.json",
 		ceilingKilobytes: 90,
 		reason: "The website's copy of the Nexus settings schema, vendored by the site at a pinned commit; its " +
 			"generator, internal/documentation_data, is Go.",
@@ -440,7 +440,7 @@ var productDataFiles = []productDataFile{
 			"internal/settings_schema from the loader's types, whose test fails until the committed file matches.",
 	},
 	{
-		path:             "documentation/data/Cohere.schema.json",
+		path:             "documentation/generated/Cohere.schema.json",
 		ceilingKilobytes: 90,
 		reason: "The website's copy of the settings schema, vendored by the site at a pinned commit; its " +
 			"generator, internal/documentation_data, is Go.",

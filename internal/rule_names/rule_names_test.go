@@ -6,7 +6,7 @@ import (
 )
 
 // The names are every language's: a TypeScript port's upstream name, a house rule of each language, and as many as
-// documentation/data/rules.json counts. That they are the names the registries render now, in rules.json's order,
+// documentation/generated/rules.json counts. That they are the names the registries render now, in rules.json's order,
 // is internal/documentation_data's freshness check, which holds this package's generated file as it holds the
 // website's data.
 func TestRuleNamesAreEveryLanguagesRules(test *testing.T) {
