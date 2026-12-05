@@ -29,7 +29,7 @@ var ruleTypes = go_types.Product{
 // (own_go_cache). And it removes the lint rules types product once the tests have run, since a plain `go test` has a
 // temporary directory that outlives the process.
 func TestMain(suite *testing.M) {
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere
 		// else to go.
@@ -42,7 +42,7 @@ func TestMain(suite *testing.M) {
 		fmt.Fprintln(os.Stderr, removeProductsError)
 		code = max(code, 1)
 	}
-	removeGoCache()
+
 	os.Exit(code)
 }
 

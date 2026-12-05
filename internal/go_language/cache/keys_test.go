@@ -69,7 +69,7 @@ func TestMain(tests *testing.M) {
 		}
 		os.Exit(0)
 	}
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has
 		// nowhere else to go.
@@ -77,7 +77,7 @@ func TestMain(tests *testing.M) {
 		os.Exit(2)
 	}
 	code := tests.Run()
-	removeGoCache()
+
 	os.Exit(code)
 }
 

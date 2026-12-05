@@ -69,7 +69,7 @@ var compilerTemplate struct {
 // among them: a Go cache of the process's own with no cache program, no `GOFLAGS` and no go env file (own_go_cache).
 // It removes the compiler template once every test is done with it.
 func TestMain(suite *testing.M) {
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		panic(goCacheError)
 	}
@@ -78,7 +78,7 @@ func TestMain(suite *testing.M) {
 		// Ignored: the template is under the system's temporary directory, and one left there decides no test.
 		os.RemoveAll(compilerTemplate.root)
 	}
-	removeGoCache()
+
 	os.Exit(code)
 }
 

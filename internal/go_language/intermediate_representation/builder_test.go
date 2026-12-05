@@ -37,7 +37,7 @@ import (
 // through `go list -export`, run with this process's environment, which would read a runner's cache program, its
 // flags and its go env file (#v0ncj77).
 func TestMain(main *testing.M) {
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		panic(goCacheError)
 	}
@@ -47,7 +47,7 @@ func TestMain(main *testing.M) {
 	}
 	build.Default.GOROOT = root
 	code := main.Run()
-	removeGoCache()
+
 	os.Exit(code)
 }
 

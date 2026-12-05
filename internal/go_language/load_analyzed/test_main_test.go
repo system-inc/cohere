@@ -17,13 +17,13 @@ func TestMain(tests *testing.M) {
 	if sealError := sealed_git.Seal(); sealError != nil {
 		panic(sealError)
 	}
-	removeGoCache, goCacheError := own_go_cache.Seal()
+	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		panic(goCacheError)
 	}
 	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e): each load
 	// type-checks the standard library from source, and go's test log records every file of it the load opens.
 	code := test_log.Trim(tests.Run(), os.Stderr)
-	removeGoCache()
+
 	os.Exit(code)
 }

@@ -13,7 +13,7 @@ import (
 // builds the fixtures are judged under copy the process's environment, so they are made after the seal
 // (makeFixtureBuilds).
 func TestMain(suite *testing.M) {
-	removeGoCache, sealError := own_go_cache.Seal()
+	sealError := own_go_cache.Seal()
 	if sealError != nil {
 		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere
 		// else to go.
@@ -22,6 +22,6 @@ func TestMain(suite *testing.M) {
 	}
 	makeFixtureBuilds()
 	code := suite.Run()
-	removeGoCache()
+
 	os.Exit(code)
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -55,15 +56,18 @@ func TestTheEnvironmentHoldsOneCacheOfItsOwn(test *testing.T) {
 	}
 }
 
-// Once Seal has run, a go command started with this process's environment, which every child inherits, reads the new
-// directory as its cache, names no cache program and reads no `GOFLAGS`, though the process was handed all three, the
-// flags both in the environment and in a go env file: here a program that doesn't exist, which go would fail to start,
-// and flags go would refuse. The directory isn't made until
-// go needs it, a build makes it, and the remove takes it away. Red with the program or the flags left as the process
-// was handed them, or with the go env file read.
+// Once Seal has run, a go command started with this process's environment, which every child inherits, reads the
+// tests' shared cache, named for this toolchain under the temporary directory, names no cache program and reads no
+// `GOFLAGS`, though the process was handed all three, the flags both in the environment and in a go env file: here a
+// program that doesn't exist, which go would fail to start, and flags go would refuse. The directory isn't made until
+// go needs it, and a build fills it. Red with the program or the flags left as the process was handed them, with the
+// go env file read, or with a cache of another name.
 //
-// Not parallel: Seal sets the process's own environment, which test.Setenv puts back after.
+// Not parallel: Seal sets the process's own environment, which test.Setenv puts back after. The temporary directory
+// is the test's own, so the shared cache this test names is too.
 func TestASealedProcessHandsItsChildrenNoneOfTheMachinesGoConfiguration(test *testing.T) {
+	temporary := test.TempDir()
+	test.Setenv("TMPDIR", temporary)
 	test.Setenv("GOCACHE", test.TempDir())
 	test.Setenv("GOCACHEPROG", filepath.Join(test.TempDir(), "no cache program here"))
 	test.Setenv("GOFLAGS", "-no-such-flag")
@@ -72,11 +76,13 @@ func TestASealedProcessHandsItsChildrenNoneOfTheMachinesGoConfiguration(test *te
 		test.Fatal(writeError)
 	}
 	test.Setenv("GOENV", environmentFile)
-	remove, sealError := Seal()
-	if sealError != nil {
+	if sealError := Seal(); sealError != nil {
 		test.Fatal(sealError)
 	}
 	sealed := os.Getenv("GOCACHE")
+	if want := filepath.Join(temporary, "cohere-test-go-cache", runtime.Version()); sealed != want {
+		test.Errorf("Seal named the cache %s, want %s, the tests' shared cache for this toolchain", sealed, want)
+	}
 	if _, statError := os.Stat(sealed); !os.IsNotExist(statError) {
 		test.Errorf("Seal made its cache %s before any go needed it: %v", sealed, statError)
 	}
@@ -106,9 +112,5 @@ func TestASealedProcessHandsItsChildrenNoneOfTheMachinesGoConfiguration(test *te
 	if entries, readError := os.ReadDir(sealed); readError != nil || len(entries) == 0 {
 		test.Errorf("the build left the sealed cache %s empty or unmade (%v), so it wrote somewhere else", sealed,
 			readError)
-	}
-	remove()
-	if _, statError := os.Stat(sealed); !os.IsNotExist(statError) {
-		test.Errorf("the sealed cache %s outlived its remove: %v", sealed, statError)
 	}
 }
