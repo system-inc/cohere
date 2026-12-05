@@ -258,7 +258,7 @@ func TestSwiftIsRefusedByNameWhereCohereSwiftDoesNotShip(test *testing.T) {
 		for _, provenance := range []release.Provenance{{Version: "1.0.0"}, {Version: "dev"}} {
 			_, _, resolveSwiftBinaryError := resolveSwiftBinary(invocation, location, provenance)
 			want := "Swift is not available on this platform (" + platform.String() +
-				"): cohere-swift ships only for macOS, so nothing in /work/Toy was checked"
+				"): cohere-swift ships only for macOS, so no Swift in /work/Toy was checked"
 			if resolveSwiftBinaryError == nil || resolveSwiftBinaryError.Error() != want {
 				test.Errorf(
 					"%s, cohere %s: got %v\nwant %s",

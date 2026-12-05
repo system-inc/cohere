@@ -121,12 +121,19 @@ func TestABlindSwiftRootSaysHowManyFilesUnderTestdataItDidNotCount(test *testing
 		"testdata/One.swift":             "let one = 1\n",
 		"Sources/Toy/testdata/Two.swift": "let two = 2\n",
 		"Sources/Toy/testdata/notes.txt": "not swift\n",
+		// A vendored copy's fixtures the root's ignorePatterns call not its own, as adamic's cohere/** is: counted
+		// in neither number.
+		"Cohere.jsonc":                      `{"ignorePatterns": ["vendored/**"], "rules": {}}`,
+		"vendored/Kit/testdata/Three.swift": "let three = 3\n",
 	})
 
-	output, exitCode := runInProcess(test, root, []string{"COHERE_SWIFT_BINARY="},
-		"--no-fix", "--no-cache", "--json")
+	// Run as discovery runs the Swift project's child, since the settings file makes the root a format project too.
+	output, exitCode := runInProcess(test, root,
+		[]string{"COHERE_SWIFT_BINARY=", projectKindVariable + "=" + string(projectKindSwiftPackage)},
+		"--directory", ".", "--no-fix", "--no-cache", "--json")
 	summary := summaryOfRun(test, output)
-	// The census counts the manifest and the one source, and never enters testdata, which the walk counts apart.
+	// The census counts the manifest and the one source, and never enters testdata, which the walk counts apart,
+	// leaving out what the ignorePatterns leave out.
 	want := &engineUnavailableGap{
 		Reason:        "Swift is not available on this platform (linux/amd64): cohere-swift ships only for macOS",
 		Files:         2,
