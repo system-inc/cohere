@@ -16,6 +16,10 @@ import (
 // resolves its root, as the census does (#hd5bsqh), opens it by its real path, and a tree laid under macOS's /var or
 // /tmp is reached through a link to /private (J-t7es39m), so an open of root's real path is an open of root.
 //
+// A gated reader (wholeTreeReader.gate) is held the other way round: its log here is its Tests run's, its gate unset,
+// which must open no root, since its package stays in Tests under go's own key, which would then key it on every
+// root-level file again. Its keyed run's log is held to open the root where it is proven (proveWholeTree).
+//
 // reads is testReads' logs by import path, readers the list, and directoryOf the directory of an import path of our
 // own modules, slash separated from root, which a log's relative paths are read from.
 func wholeTreeWalkersUnlisted(
@@ -24,11 +28,7 @@ func wholeTreeWalkersUnlisted(
 	readers []wholeTreeReader,
 	directoryOf func(importPath string) (string, bool),
 ) []string {
-	targets := []string{filepath.Clean(root)}
-	// A root that doesn't resolve has only its own spelling, which the job's reads of it would already have failed on.
-	if real, realError := filepath.EvalSymlinks(root); realError == nil && real != targets[0] {
-		targets = append(targets, real)
-	}
+	targets := rootTargets(root)
 	var said []string
 	for _, importPath := range slices.Sorted(maps.Keys(reads)) {
 		directory, ours := directoryOf(importPath)
@@ -38,16 +38,37 @@ func wholeTreeWalkersUnlisted(
 		index := slices.IndexFunc(readers, func(reader wholeTreeReader) bool { return reader.directory == directory })
 		walks := opensDirectory(root, directory, reads[importPath], targets)
 		switch {
+		case index >= 0 && readers[index].gate != "":
+			if walks {
+				said = append(said, directory+" is a gated whole tree reader whose test opens the repository's root "+
+					"with its gate "+readers[index].gate+" unset, so its gate leaks: its package stays in Tests, "+
+					"whose key would hold every file at the root again")
+			}
 		case walks && index < 0:
 			said = append(said, directory+" opens the repository's root, so an edit to any file there reruns it: "+
 				"name it in wholeTreeReaders with why it reads the whole tree")
 		case !walks && index >= 0:
-			said = append(said, directory+" is a whole tree reader whose test no longer opens the repository's "+
-				"root: take it off wholeTreeReaders, since a keyed one's key would vouch for reads it no longer makes "+
-				"and a list that names what isn't so is no list")
+			said = append(said, noLongerWalks(directory))
 		}
 	}
 	return said
+}
+
+// noLongerWalks is the refusal of a listed reader at directory whose test no longer opens the repository's root.
+func noLongerWalks(directory string) string {
+	return directory + " is a whole tree reader whose test no longer opens the repository's root: take it off " +
+		"wholeTreeReaders, since a keyed one's key would vouch for reads it no longer makes and a list that names " +
+		"what isn't so is no list"
+}
+
+// rootTargets is root, clean, and its real path when that is another: what an open of the repository's root names.
+func rootTargets(root string) []string {
+	targets := []string{filepath.Clean(root)}
+	// A root that doesn't resolve has only its own spelling, which the job's reads of it would already have failed on.
+	if real, realError := filepath.EvalSymlinks(root); realError == nil && real != targets[0] {
+		targets = append(targets, real)
+	}
+	return targets
 }
 
 // opensDirectory reports whether log, a test's lines read from directory, slash separated from root, opens any of

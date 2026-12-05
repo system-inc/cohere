@@ -581,6 +581,9 @@ stoppedBefore() { [ -e "$beside/stop" ] || return 1; echo "stopped 0" > "$beside
 (
   ! stoppedBefore tests || exit 0
   started=$(date +%s); failed=0
+  # The gates of the whole tree readers that failed closed into Tests (macBoxTestsGatesLine), unquoted so each
+  # setting is its own word: a variable's name and 1, which hold no space or glob.
+  [ -z "${testsGates:-}" ] || export ${testsGates}
   # A failing go test is remembered rather than ending the job under set -e, so its end is always written.
   if [ -z "$anyTabled" ]; then
     go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json "$@" | besideFiltered tests || failed=1
@@ -636,6 +639,7 @@ while read -r sharded shardsAsked shardPins; do
   (
     ! stoppedBefore "sharded-$shardJob" || exit 0
     started=$(date +%s); testsFailed=0; raceFlag=""; shardRed="sharded-$shardJob"
+    [ -z "${testsGates:-}" ] || export ${testsGates}
     trap '[ -z "${shards:-}" ] || rm -rf "$shards"' EXIT
 ` + sharedBoxShards + `    ended "$testsFailed" "$started" "sharded-$shardJob"
   ) < /dev/null > "$beside/sharded-$shardJob" 2>&1 &
@@ -770,7 +774,10 @@ printJob tests; [ "$jobFailed" = 0 ] || testsFailed=1
 for shardJob in $shardJobs; do
   printJob "sharded-${shardJob%%:*}" "sharded:${shardJob#*:}"; [ "$jobFailed" = 0 ] || testsFailed=1
 done
-if [ -n "$wholeTreeJob" ]; then printJob whole-tree; [ "$jobFailed" = 0 ] || testsFailed=1; fi
+# The readers' own run follows boxApartMarker, so none of its events reads as a shard's.
+if [ -n "$wholeTreeJob" ]; then
+  echo "` + boxApartMarker + `"; printJob whole-tree; [ "$jobFailed" = 0 ] || testsFailed=1
+fi
 # The stage's wall, counted once, is said only of jobs that ran beside each other: in series their own steps add to it.
 if [ -n "$besideAtOnce" ]; then stepStarted=$besideStarted; step beside; fi
 [ -z "$unspoken" ] || refuse "the $unspoken run ended before it said how it ended"

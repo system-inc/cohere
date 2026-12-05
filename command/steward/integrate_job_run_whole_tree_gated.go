@@ -1,0 +1,219 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+)
+
+// A gated whole tree reader (wholeTreeReader.gate, #unexpl1) runs twice in a job: its package in Tests, its gate
+// unset, under go's own key, and its gated tests in the whole-tree job, its gate at 1 and its run anchored to them,
+// under steward's key. Each run's log is held apart, so the Tests one must open no root and the keyed one is proven
+// against its key, and the keyed run keeps a pass only when every gated test passed there by name.
+
+// wholeTreeGating is what an integrate job holds of its gated whole tree readers: each one wholeTree keyed, skipped or
+// due, by import path (keyed), whose package stays in the module's go test with its gate unset and whose gated tests
+// alone are keyed, and the tests' output's account of each package's two runs (runs), read before the logs are proven.
+// A gated reader that failed closed is none of keyed, and runs in Tests with its gate open (testsGatesOpened).
+type wholeTreeGating struct {
+	keyed map[string]wholeTreeReader
+	runs  gatedRuns
+}
+
+// gatedRuns is what the tests' output says of each package's two runs: its test log from the plain run's parts but the
+// whole-tree job's (tests), from the whole-tree job's parts (keyed), and each top-level test's last end there, `pass`,
+// `fail` or `skip`, by package (results).
+type gatedRuns struct {
+	tests   map[string][]string
+	keyed   map[string][]string
+	results map[string]map[string]string
+}
+
+// readGatedRuns is gatedRuns of output, the tests' script's, with reads, testReads of the tests' work folder, by each
+// part's work directory. A keyed run go replayed from its cache says its tests' ends in its replayed events as a run
+// does, so it is read the same way. Output read only in part is no account of every part, so it returns none and why.
+func readGatedRuns(output []byte, reads map[string]map[string][]string) (gatedRuns, error) {
+	parts, partsError := testParts(output)
+	if partsError != nil {
+		return gatedRuns{}, fmt.Errorf("the tests' output was read only in part: %w", partsError)
+	}
+	runs := gatedRuns{
+		tests:   map[string][]string{},
+		keyed:   map[string][]string{},
+		results: map[string]map[string]string{},
+	}
+	for _, part := range parts {
+		if strings.HasPrefix(part.name, "-race") {
+			continue
+		}
+		logs := runs.tests
+		if part.step == wholeTreeJobStep {
+			logs = runs.keyed
+			for importPath, ends := range gatedResults(part.stream) {
+				if runs.results[importPath] == nil {
+					runs.results[importPath] = map[string]string{}
+				}
+				maps.Copy(runs.results[importPath], ends)
+			}
+		}
+		for importPath, log := range reads[part.work] {
+			logs[importPath] = append(logs[importPath], log...)
+		}
+	}
+	return runs, nil
+}
+
+// gatedResults is each top-level test's last pass, fail or skip in stream, a part's `go test -json` lines, by package.
+// A subtest's end is its parent's to say.
+func gatedResults(stream []byte) map[string]map[string]string {
+	results := map[string]map[string]string{}
+	scanner := bufio.NewScanner(bytes.NewReader(stream))
+	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	for scanner.Scan() {
+		var event testEvent
+		if json.Unmarshal(scanner.Bytes(), &event) != nil || event.Package == "" || event.Test == "" ||
+			strings.Contains(event.Test, "/") {
+			continue
+		}
+		if event.Action != "pass" && event.Action != "fail" && event.Action != "skip" {
+			continue
+		}
+		if results[event.Package] == nil {
+			results[event.Package] = map[string]string{}
+		}
+		results[event.Package][event.Test] = event.Action
+	}
+	return results
+}
+
+// readWholeTreeGatedRuns keeps what output, the tests' script's, says of each package's Tests run and keyed run apart
+// (readGatedRuns), from reads, testReads of the tests' work folder. Output read only in part was refused before this
+// when a reader was due; with none due only the walkers read it, and an account unread holds no gated reader's Tests
+// log to them, which is said.
+func (job *integrateJobRun) readWholeTreeGatedRuns(output []byte, reads map[string]map[string][]string) {
+	runs, runsError := readGatedRuns(output, reads)
+	if runsError != nil {
+		job.say("whole tree gated runs unread: %v", runsError)
+	}
+	job.wholeTreeGating.runs = runs
+}
+
+// withTestsGatesOpened is script, the tests' script with its whole tree line set, or scriptError when it couldn't be,
+// with the gates of the gated readers not keyed this job opened in its Tests run (testsGatesOpened,
+// macBoxTestsGatesLine), which it says.
+func (job *integrateJobRun) withTestsGatesOpened(script string, scriptError error) (string, error) {
+	opened := testsGatesOpened(wholeTreeReaders, job.wholeTreeGating.keyed)
+	if scriptError != nil || len(opened) == 0 {
+		return script, scriptError
+	}
+	job.say("whole tree gates open in Tests, for the gated readers not keyed: %s", strings.Join(opened, " "))
+	return replacedOnce(script, macBoxTestsGatesLine, "testsGates="+shellQuoted(strings.Join(opened, " ")))
+}
+
+// gatedTestsUnpassed is the refusal of each of reader's gated tests that didn't pass by name in its keyed run, whose
+// top-level tests' ends are results, empty when every one passed. A test that skipped is one its gate never opened,
+// and one that never ended is a name no test has, or a run that ran none: either way the key would vouch for a test
+// that never ran.
+func gatedTestsUnpassed(reader wholeTreeReader, results map[string]string) []string {
+	refusals := []string{}
+	for _, name := range reader.gatedTests {
+		switch results[name] {
+		case "pass":
+		case "skip":
+			refusals = append(refusals, fmt.Sprintf("%s's gated test %s skipped in its keyed run with its gate %s at "+
+				"1, so it judged nothing and no pass of it is kept", reader.directory, name, reader.gate))
+		case "fail":
+			refusals = append(
+				refusals,
+				fmt.Sprintf("%s's gated test %s failed in its keyed run", reader.directory, name),
+			)
+		default:
+			refusals = append(refusals, fmt.Sprintf("%s's gated test %s never ran in its keyed run: no test has that "+
+				"name, or the run ran none, so no pass of it is kept", reader.directory, name))
+		}
+	}
+	return refusals
+}
+
+// gatedWalkers is what wholeTreeWalkersUnlisted holds to the list, from readers and reads, the plain run's logs by
+// import path: each gated reader keyed this job (gated, by import path) with its Tests run's log alone, from runs, and
+// every other reader with its gate taken off, since one that failed closed into Tests ran there with its gate open
+// (testsGatesOpened) and is held as any listed reader is.
+func gatedWalkers(readers []wholeTreeReader, reads map[string][]string, gated map[string]wholeTreeReader,
+	runs gatedRuns) ([]wholeTreeReader, map[string][]string) {
+	keyedDirectories := []string{}
+	walkerReads := maps.Clone(reads)
+	for importPath, reader := range gated {
+		keyedDirectories = append(keyedDirectories, reader.directory)
+		// A Tests run go replayed left no log, which says nothing either way.
+		if log := runs.tests[importPath]; len(log) > 0 {
+			walkerReads[importPath] = log
+		} else {
+			delete(walkerReads, importPath)
+		}
+	}
+	walkerReaders := slices.Clone(readers)
+	for index := range walkerReaders {
+		if !slices.Contains(keyedDirectories, walkerReaders[index].directory) {
+			walkerReaders[index].gate = ""
+		}
+	}
+	return walkerReaders, walkerReads
+}
+
+// testsGatesOpened is the gate of each gated reader of readers that wasn't keyed this job, its directory none of
+// gated's, each `<gate>=1`, sorted, each once: the Tests run's environment opens it, so a reader that failed closed
+// into Tests still runs its tree tests there, as it did before it was keyed. Only its own tests read its gate, and go
+// keys a test only on what it reads, so no other package's key moves.
+func testsGatesOpened(readers []wholeTreeReader, gated map[string]wholeTreeReader) []string {
+	keyedDirectories := []string{}
+	for _, reader := range gated {
+		keyedDirectories = append(keyedDirectories, reader.directory)
+	}
+	opened := []string{}
+	for _, reader := range readers {
+		if reader.gate == "" || slices.Contains(keyedDirectories, reader.directory) {
+			continue
+		}
+		if setting := reader.gate + "=1"; !slices.Contains(opened, setting) {
+			opened = append(opened, setting)
+		}
+	}
+	slices.Sort(opened)
+	return opened
+}
+
+// withoutWholeTreeGates is environment without any setting of a gate a reader of readers names, so the tests' every
+// run starts with each gate unset, whatever the job's own environment holds: the Tests run opens one only for a gated
+// reader that failed closed (testsGatesOpened), and a gated reader's keyed run its own through its wrapper.
+func withoutWholeTreeGates(environment []string, readers []wholeTreeReader) []string {
+	return slices.DeleteFunc(slices.Clone(environment), func(setting string) bool {
+		name, _, _ := strings.Cut(setting, "=")
+		return slices.ContainsFunc(readers, func(reader wholeTreeReader) bool {
+			return reader.gate != "" && reader.gate == name
+		})
+	})
+}
+
+// gatedSkipsDropped is skipped, the tests a run skipped by import path, without each gated test, a subtest of one among
+// them, of a gated reader keyed this job (gated, by import path): it skipped in Tests, its gate unset, and ran in its
+// keyed run or is vouched for by the pass its key kept, so it ran somewhere. A gated reader that failed closed into
+// Tests is none of gated, so a gated test it skipped stays named.
+func gatedSkipsDropped(skipped map[string][]string, gated map[string]wholeTreeReader) map[string][]string {
+	dropped := map[string][]string{}
+	for importPath, names := range skipped {
+		reader, isGated := gated[importPath]
+		kept := slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+			top, _, _ := strings.Cut(name, "/")
+			return isGated && slices.Contains(reader.gatedTests, top)
+		})
+		if len(kept) > 0 {
+			dropped[importPath] = kept
+		}
+	}
+	return dropped
+}
