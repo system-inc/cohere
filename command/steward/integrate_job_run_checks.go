@@ -17,6 +17,12 @@ import (
 // at.
 const fillIsolatesNothing = "a fill judges main's own tip, which changes nothing of its own"
 
+// goVerdictsOnly is why a fill or a proof leaves out the documentation, cohere on the tree and the Swift package's
+// tests (#macprove): each exists for the Go tests' verdicts, which Shackler's integration replays, and none of the
+// three is in the verdict cache, while the integration still runs all three. A cold Swift suite on a pool Mac ran past
+// its own 45 minutes, and a red verify keeps nothing, so Sun2's seed J-24xtm8v kept none of 10,436 Go passes.
+const goVerdictsOnly = "a fill or a proof records the Go tests' verdicts alone, and the integration runs it"
+
 // checks runs the gate's other checks here, each through the gate's own function and in its environment: go vet, the
 // rule CPU budget, the unit isolation of the rules the landing changes, the documentation, replayed when its inputs
 // match a pass the store recorded (integrateJobReplay), cohere on the tree, on the cohere cache the runner keeps when
@@ -65,18 +71,20 @@ func (job *integrateJobRun) checks(share func(string) []string, beforeTests bool
 		part **float64
 		// beforeTests is whether the check runs before the tests, reading nothing they leave.
 		beforeTests bool
-		run         func() (int, string, bool)
+		// integrationOnly is whether only an integration runs it, never a fill or a proof (goVerdictsOnly).
+		integrationOnly bool
+		run             func() (int, string, bool)
 	}{
-		{"vet", "vet", &job.verify.Vet, true, func() (int, string, bool) {
+		{"vet", "vet", &job.verify.Vet, true, false, func() (int, string, bool) {
 			return goVet(context.Background(), job.tree, covered.Patterns(), gateEnvironment(share("go vet")),
 				kept["vet"]), "go vet", true
 		}},
-		{"rule-cpu", "ruleCpu", &job.verify.RuleCpu, true, func() (int, string, bool) {
+		{"rule-cpu", "ruleCpu", &job.verify.RuleCpu, true, false, func() (int, string, bool) {
 			code, ran := checkRuleCpu(job.tree,
 				func() []string { return gateEnvironment(share("the rule CPU budget check")) }, kept["ruleCpu"])
 			return code, map[bool]string{true: "the rule CPU budget"}[ran], ran
 		}},
-		{"isolation", "isolation", &job.verify.Isolation, true, func() (int, string, bool) {
+		{"isolation", "isolation", &job.verify.Isolation, true, false, func() (int, string, bool) {
 			if job.options.Fill {
 				job.say("isolation skipped: %s", fillIsolatesNothing)
 				return 0, "", false
@@ -85,7 +93,7 @@ func (job *integrateJobRun) checks(share func(string) []string, beforeTests bool
 				func() []string { return gateEnvironment(share("the unit isolation")) }, kept["isolation"])
 			return code, map[bool]string{true: said}[ran], ran
 		}},
-		{"documentation", "documentation", &job.verify.Documentation, false, func() (int, string, bool) {
+		{"documentation", "documentation", &job.verify.Documentation, false, true, func() (int, string, bool) {
 			say := func(line string) { job.say("%s", line) }
 			// Set only when the check itself ran: a replay never calls it, and a tree with no generator checked
 			// nothing.
@@ -100,7 +108,7 @@ func (job *integrateJobRun) checks(share func(string) []string, beforeTests bool
 				})
 			return code, said, documentationRan
 		}},
-		{"self-check", "selfCheck", nil, true, func() (int, string, bool) {
+		{"self-check", "selfCheck", nil, true, true, func() (int, string, bool) {
 			// Before the tests, its caches withdrawn from the tree once it ends (withdrawCohereCaches), so the cache
 			// the runner keeps is never what a test reads, and the tree the tests run on is the one the lay stamped.
 			absent := job.absentCohereCacheFolders()
@@ -118,7 +126,7 @@ func (job *integrateJobRun) checks(share func(string) []string, beforeTests bool
 			}
 			return code, map[bool]string{true: "cohere on the tree, 0 findings and no gaps"}[ran && code == 0], ran
 		}},
-		{"swift-tests", "swiftTests", nil, false, func() (int, string, bool) {
+		{"swift-tests", "swiftTests", nil, false, true, func() (int, string, bool) {
 			say := func(line string) { job.say("%s", line) }
 			// Set only when swift test itself ran: a replay never calls it, and a tree with no Swift package tested
 			// nothing.
@@ -133,6 +141,10 @@ func (job *integrateJobRun) checks(share func(string) []string, beforeTests bool
 		}},
 	} {
 		if check.beforeTests != beforeTests {
+			continue
+		}
+		if check.integrationOnly && (job.options.Fill || job.options.Proof != "") {
+			job.say("%s skipped: %s", check.name, goVerdictsOnly)
 			continue
 		}
 		output := kept[check.verifyName]

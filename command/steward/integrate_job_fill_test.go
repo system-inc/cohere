@@ -110,7 +110,8 @@ func TestAFillOnAShallowHistoryIsolatesNothingAndSaysSo(test *testing.T) {
 }
 
 // A fill's account says the steps an integration's does at the same tree, in the same order, but the measurement
-// (#fnrchck), so the two compare step by step: the lay, the build, the tests and their box's steps, and each check.
+// (#fnrchck) and the checks only an integration runs (goVerdictsOnly), so the two compare step by step: the lay, the
+// build, the tests and their box's steps, and each check they share.
 func TestAFillSaysTheStepsAnIntegrationDoes(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -126,9 +127,13 @@ func TestAFillSaysTheStepsAnIntegrationDoes(test *testing.T) {
 	if filled.exit != 0 {
 		test.Fatalf("the fill exited %d:\n%s", filled.exit, filled.errors)
 	}
-	want := slices.DeleteFunc(accountSteps(integrated.errors), func(step string) bool { return step == "measure" })
-	if got := accountSteps(filled.errors); !slices.Equal(got, want) || !slices.Contains(got, "self-check") ||
+	// A fill leaves out the measurement and the checks only an integration runs (goVerdictsOnly).
+	want := slices.DeleteFunc(accountSteps(integrated.errors), func(step string) bool {
+		return slices.Contains([]string{"measure", "documentation", "self-check", "swift-tests"}, step)
+	})
+	if got := accountSteps(filled.errors); !slices.Equal(got, want) || !slices.Contains(got, "vet") ||
 		!slices.Contains(got, "build") {
-		test.Errorf("the fill's steps are %q, want the integration's but the measurement, %q", got, want)
+		test.Errorf("the fill's steps are %q, want the integration's but the measurement and the integration's own "+
+			"checks, %q", got, want)
 	}
 }
