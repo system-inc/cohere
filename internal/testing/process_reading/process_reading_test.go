@@ -19,8 +19,8 @@ import (
 const unheldProcess = 1 << 30
 
 // A process this test starts reads back with the arguments it was started with, its executable's name first, and
-// the niceness this test gives it, while it runs. Start returns once the child has run exec, so its command line is
-// the sleep's from the first read.
+// the niceness this test gives it, while it runs. Start can return before the child's exec has laid out its arguments,
+// and Command reads the sleep's command line once it has (command_linux.go).
 func TestAStartedProcessReadsBackItsCommandAndNiceness(test *testing.T) {
 	test.Parallel()
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
