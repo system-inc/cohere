@@ -17,8 +17,9 @@
 //	go run ./command/steward worktree <name>       a hand's worktree, made or moved to origin/main (worktree.go)
 //	go run ./command/steward worktree remove <x>   retire one, refusing as a move does
 //	go run ./command/steward swift-toolchain       the Swift toolchain, as the Swift-building tests are keyed on it
+//	go run ./command/steward lay-only              what an integrate job's runner lays for steward (lay_only.go)
 //
-// Every one of them but status, quiet, worktree and swift-toolchain takes a token from the machine's pool, in
+// Every one of them but status, quiet, worktree, swift-toolchain and lay-only takes a token from the machine's pool, in
 // arrival order, and runs with Go held to the token's share of the cores (pool.go). A dozen members each running go
 // on all sixteen cores held the machine at load 110 to 180, and made every run slower, not only later. When a
 // token's run ends, the Go build cache is looked at, and trimmed under its cap with the pool held (cache.go).
@@ -83,6 +84,8 @@ func runCommandLine() int {
 		return namedWorktree(os.Args[2:])
 	case swiftToolchainVerb:
 		return printSwiftToolchain(settingOr(swiftPathVariable, os.Getenv("PATH")), streams.Output)
+	case layOnlyVerb:
+		return printLayOnly(os.Args[2:], streams.Output)
 	case "measure":
 		return measure(os.Args[2:])
 	case "binaries-changed":
@@ -118,6 +121,7 @@ func usage() int {
 		"           on Linux the kernel holds the group's tasks, threads included, where a user scope can be made\n"+
 		"       steward measure [<commit>]   the landing's measurement on Shackler alone, landing nothing\n"+
 		"       steward binaries-changed   whether the released binaries changed since the last v0.2.N tag\n"+
+		"       steward lay-only   what an integrate job's runner lays for steward to build and start, as JSON\n"+
 		"       steward verify --merge <sha> --task <id> [--message <what it integrates>]\n"+
 		"       steward verify --fill --task <id>   main's tip judged as laid, filling the cache, measuring "+
 		"nothing\n"+
