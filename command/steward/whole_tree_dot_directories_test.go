@@ -42,8 +42,8 @@ func TestADotDirectoryOnlyChangeReplaysAReaderWhoseWalksSkipThem(test *testing.T
 	key := func(test *testing.T, files map[string]string, reader wholeTreeReader) string {
 		test.Helper()
 		root, listing := committedTree(test, files)
-		key, _, keyError := wholeTreeKey(root, listing, reader, func(name string) string { return "/the/" + name },
-			"b1", "r1", nil, nil, nil, nil, nil)
+		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" },
+			"b1", "r1", nil, nil, nil, nil, nil, "26B131")
 		if keyError != nil {
 			test.Fatal(keyError)
 		}

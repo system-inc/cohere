@@ -17,14 +17,24 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/load/build"
 )
 
-// wholeTreeKey is a keyed reader's key at listing, the `HEAD` of the tree laid at root, and the inputs it reads as,
-// for the integrate job's replay store (#zwaj870), or why it has none. Each part is one input:
+// wholeTreeKey is a keyed reader's key at listing, the `HEAD` of the tree laid at root, and the inputs it reads as, for
+// the integrate job's replay store (#zwaj870), or why it has none. Every part holds what an input is, never where it
+// lies on this machine (#zbaxvhs, whole_tree_places.go), so the same tree and tools laid at other paths, a Mac's
+// proof and Shackler's job, name one key, and a root whose own path a walk could read otherwise names none
+// (wholeTreeRootShape). What the machine is beyond its tools is keyed by its operating system's build, host; the
+// job's sandbox, the account and the file system's case are not, on purpose: the read proof holds every read a reader
+// makes to what its key vouches for, all of it under the tree, the temporary root and the tools' own roots, which no
+// sandbox the house runs denies, so a pass proven outside Shackler's sandbox read nothing there it would be refused.
+// What it doesn't hold is a write: a reader writing outside its temporary root could pass on a Mac and be refused in
+// the sandbox, and no whole tree reader writes outside it. Each part is one input:
 //
 //   - reader: its directory, so two readers never share a key.
 //   - binary: the sha256 of the test binary that will run, built by go test -c under the run's own go, flags and
 //     environment (wholeTreeBinaries), which holds every input of its build: each Go file and embedded file it links,
 //     each module version go.work picks, the submodules' pins among them, the toolchain and its flags.
 //   - run: how the binary is run, runner, its flags and its wrapper, so a change to either reruns it.
+//   - root shape: whether the tree's root, as its test reads it, is reached through a link (wholeTreeRootShape).
+//   - host os: the operating system's build the readers ran on (`sw_vers -buildVersion`), from host.
 //   - names: every path of the tree and its mode, so a file added, removed, renamed or made another kind moves it,
 //     and an edit to one doesn't. This is what a walk's directory listings judge, read from git rather than from each
 //     entry's size and time as go's test cache reads a listing. For a reader whose walks skip dot directories
@@ -38,15 +48,20 @@ import (
 //     ends the span and the error of the header's parse, the one thing go/build takes from that run (#24pasb6). So an
 //     edit past the span, or to a comment below the imports, leaves it, and the rule by its version
 //     (build.HeaderSpanVersion) is in an input of its own.
-//   - environment: each variable the reader declares, by the value its test will read, from value.
+//   - environment: each variable the reader declares, by the value its test will read, from value, which names the
+//     wrapper's own by their roles, and each path in it from the tree's root or go's; a value naming a path anywhere
+//     else gives the reader no key.
 //   - verdict store: for a reader that keeps verdicts (wholeTreeReader.verdictStore), that it does, and never the
 //     store's directory or what it holds, which move how much its test judges afresh and never its answer (#8036dsv).
-//   - go: for a reader that starts go, that go's root, its `go env -json` settings and its `GO` and `CGO_` variables,
-//     each with what the pool's load moves taken out (wholeTreeGo), from child.
-//   - git: for a reader that starts git, that git's real path, its `git --version`, the sha256 of its bytes and of
-//     the script its `PATH` finds it as, which carries the invocations it allows (wholeTreeGit), from git.
-//   - cc: for a reader whose go child runs cc, that cc's name, real path, the sha256 of its bytes and of its script,
-//     and on darwin the developer directory and the SDK's path and version (wholeTreeCc), from cc. Its `CGO_`
+//   - go: for a reader that starts go, the digest of that go's root (goRootDigest), its `go env
+//     -json` settings and its `GO` and `CGO_` variables, each with what the pool's load moves taken out and each path
+//     in them path-free (wholeTreeGo.keyedSettings), from child.
+//   - git: for a reader that starts git, that git's `git --version`, the sha256 of its bytes and of the script its
+//     `PATH` finds it as, which carries the invocations it allows, with git's path written as a token
+//     (wholeTreeGit.keyedScript), from git.
+//   - cc: for a reader whose go child runs cc, that cc's name, the sha256 of its bytes and of its script with its paths
+//     written as tokens, and on darwin the sha256 of the linker it runs and the SDK's version and build number
+//     (wholeTreeCc), from cc. Its `CGO_`
 //     settings are the go part's, with `GOGCCFLAGS` taken out there (poolMovedVariables), since go reports a build
 //     directory of its own in it each run, and its rest follows `CC` and `GOARCH`, which this part and the settings
 //     hold.
@@ -71,10 +86,19 @@ func wholeTreeKey(
 	cc *wholeTreeCc,
 	repository *wholeTreeRepository,
 	childReads func(entryPath string) bool,
+	host string,
 ) (string, []string, error) {
 	// A key with no binary vouches for no build, whatever its caller knows of why it has none.
 	if strings.TrimSpace(binary) == "" {
 		return "", nil, errors.New("it has no built binary to key on")
+	}
+	shape, refusal := wholeTreeRootShape(root)
+	if refusal != "" {
+		return "", nil, errors.New("its tree: " + refusal)
+	}
+	// The machine's own build, which every reader's answer may turn on and no other part names.
+	if strings.TrimSpace(host) == "" {
+		return "", nil, errors.New("the build of the readers said no operating system build")
 	}
 	// A reader that starts go is keyed on what its go child reads, which no test log shows; with no reading of the
 	// tree's packages to say what that is, it gets no key.
@@ -140,6 +164,8 @@ func wholeTreeKey(
 		"binary " + binary,
 		"run " + hex.EncodeToString(runHash[:]),
 		"names " + hex.EncodeToString(names.Sum(nil)),
+		"root shape " + shape,
+		"host os " + host,
 		fmt.Sprintf("contents %s, %d files", hex.EncodeToString(contents.Sum(nil)), judged),
 	}
 	if len(reader.judgesGoHeaders) > 0 {
@@ -157,8 +183,22 @@ func wholeTreeKey(
 		// A span cut under another rule would read as this one's without the rule's version in the key.
 		inputs = append(inputs, fmt.Sprintf("go headers version %d, %d files", build.HeaderSpanVersion, headers))
 	}
+	// Go's root is named only beside the digest of what it holds, for a reader that starts go; any other reader's value
+	// under it names a path no key can.
+	places := wholeTreePlaces{tree: root}
+	if child != nil && reader.startsGo != "" {
+		places.goRoot = child.root
+	}
 	for _, name := range reader.environment {
-		inputs = append(inputs, "environment "+name+"="+value(name))
+		keyedValue, elsewhere := places.keyed(value(name))
+		if left := unnamedPathLeft(keyedValue); left != "" {
+			elsewhere = append(elsewhere, left)
+		}
+		if len(elsewhere) > 0 {
+			return "", nil, fmt.Errorf("its %s names %s, outside the tree and its go's root, which no key can name "+
+				"without naming this machine", name, strings.Join(elsewhere, ", "))
+		}
+		inputs = append(inputs, "environment "+name+"="+keyedValue)
 	}
 	if reader.verdictStore != "" {
 		// That it keeps verdicts, never where or what the store holds, which moves no answer of its test's.
@@ -169,8 +209,19 @@ func wholeTreeKey(
 		if child == nil {
 			return "", nil, errors.New("it starts go, and the build of the readers said no go")
 		}
-		inputs = append(inputs, "go root "+child.root, "go settings "+child.settings,
-			"go variables "+child.goVariables())
+		// What go is, never where it lies: everything beneath its root, which the job digests once.
+		if child.toolchain == "" {
+			return "", nil, errors.New("it starts go, and its go's toolchain wasn't digested")
+		}
+		settings, settingsError := child.keyedSettings(root)
+		if settingsError != nil {
+			return "", nil, settingsError
+		}
+		variables, variablesError := child.keyedVariables(root)
+		if variablesError != nil {
+			return "", nil, variablesError
+		}
+		inputs = append(inputs, "go toolchain "+child.toolchain, "go settings "+settings, "go variables "+variables)
 		if reader.racedApart {
 			// Its go is the witness that holds it out of the tree, whose rule the template is; the tree's and go's
 			// paths it is filled with are this job's and the go part's.
@@ -186,8 +237,9 @@ func wholeTreeKey(
 		if len(reader.gitArguments) == 0 {
 			return "", nil, errors.New("it starts git, and allows it no invocation")
 		}
-		inputs = append(inputs, "git path "+git.path, "git version "+git.version, "git digest "+git.digest,
-			"git script "+textDigest(git.script(reader.gitArguments)))
+		// Its version and digest say what git is; its path, which the script runs it by, only where it lies.
+		inputs = append(inputs, "git version "+git.version, "git digest "+git.digest,
+			"git script "+textDigest(git.keyedScript(reader.gitArguments)))
 	}
 	if reader.startsCc != "" {
 		// cc runs as go's child, under the `CGO_` settings the go part keys, so a reader that says it starts no go
@@ -198,9 +250,14 @@ func wholeTreeKey(
 		if cc == nil {
 			return "", nil, errors.New("it runs cc, and the build of the readers said no cc")
 		}
-		inputs = append(inputs, "cc name "+cc.name, "cc path "+cc.path, "cc digest "+cc.digest, "cc script "+
-			textDigest(cc.script), "cc developer "+cc.developer, "cc sdk path "+cc.sdkPath, "cc sdk version "+
-			cc.sdkVersion)
+		// A CC go was handed as a whole path runs that file, which its digest says by what it is.
+		name := cc.name
+		if filepath.IsAbs(name) {
+			name = keyedCcTool
+		}
+		inputs = append(inputs, "cc name "+name, "cc digest "+cc.digest, "cc script "+textDigest(cc.keyedScript),
+			"cc linker "+cc.linker, "cc dsymutil "+cc.dsymutil, "cc strip "+cc.strip, "cc sdk version "+cc.sdkVersion,
+			"cc sdk build "+cc.sdkBuild)
 	}
 	if reader.readsRepository != "" {
 		// A reader that reads the repository with none read would key a config and an exclude nothing names.
@@ -212,6 +269,14 @@ func wholeTreeKey(
 			"repository object format "+repository.objectFormat,
 			"repository exclude "+repository.exclude,
 		)
+	}
+	// Every part names a path from a root or by its role, so a key whose text still holds one would stand for this
+	// machine's path while claiming not to.
+	for _, input := range inputs {
+		if left := unnamedPathLeft(input); left != "" {
+			return "", nil, fmt.Errorf("its key's input %q holds the path %s, which no key can name without naming "+
+				"this machine", input, left)
+		}
 	}
 	hash := sha256.Sum256([]byte(strings.Join(inputs, "\n")))
 	return hex.EncodeToString(hash[:]), inputs, nil

@@ -82,7 +82,12 @@ func TestARacedApartReaderFindsGoAsItsWitness(test *testing.T) {
 		environment: []string{"PWD"}, startsGo: "a fixture that lists its packages",
 		raceTree: "a fixture whose -race run reads no file of the tree", reason: "a fixture"}
 	raced := reader.forRace()
-	child := &wholeTreeGo{root: "/the/go", settings: "s", variables: map[string]string{}}
+	child := &wholeTreeGo{
+		root:          "/the/go",
+		toolchain:     "t",
+		settingValues: map[string]string{},
+		variables:     map[string]string{},
+	}
 	// What the plain run's go child reads, every Go file, as goChildReads says of a tree of packages.
 	childReads := func(entryPath string) bool { return strings.HasSuffix(entryPath, ".go") }
 	root, listing := committedTree(test, headerTree)
@@ -97,7 +102,7 @@ func TestARacedApartReaderFindsGoAsItsWitness(test *testing.T) {
 		{name: "its plain run", reader: reader, reads: childReads},
 	} {
 		_, inputs, keyError := wholeTreeKey(root, listing, row.reader, func(string) string { return "v" }, "b", "r",
-			child, nil, nil, nil, row.reads)
+			child, nil, nil, nil, row.reads, "26B131")
 		if keyError != nil {
 			test.Fatalf("%s: %v", row.name, keyError)
 		}

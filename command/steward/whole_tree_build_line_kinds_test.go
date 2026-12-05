@@ -27,7 +27,7 @@ func TestABuildLineKindIsJudgedByContentOnceTheTreeHoldsOne(test *testing.T) {
 		test.Helper()
 		root, listing := committedTree(test, files)
 		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "" }, "b", "r", nil, nil,
-			nil, nil, nil)
+			nil, nil, nil, "26B131")
 		if keyError != nil {
 			test.Fatalf("a reader that judges the build line kinds gave no key over a tree of %d files: %v",
 				len(files), keyError)
@@ -59,7 +59,7 @@ func TestABuildLineKindIsJudgedByContentOnceTheTreeHoldsOne(test *testing.T) {
 	matchingNothing := judging
 	matchingNothing.judges = append(slices.Clone(judging.judges), "nowhere/**")
 	if deadKey, _, keyError := wholeTreeKey(root, listing, matchingNothing, func(string) string { return "" }, "b",
-		"r", nil, nil, nil, nil, nil); keyError == nil {
+		"r", nil, nil, nil, nil, nil, "26B131"); keyError == nil {
 		test.Errorf("a judges pattern matching nothing keyed %s for a reader that judges the build line kinds", deadKey)
 	}
 }
