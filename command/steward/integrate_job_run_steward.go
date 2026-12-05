@@ -160,10 +160,7 @@ func stewardEnvironment() steward.Environment {
 // `proved <tree>`, and an integration keeps its passed skips and whole tree readers' passes and ends on the landing's
 // lines, never the finisher's lines on a fill or a proof.
 func (job *integrateJobRun) runVerify(arguments []string) int {
-	code := steward.Run(cohereProject(job), arguments, stewardEnvironment())
-	// A step that held the token gives it back on its way out, and on a way out none could take, a panic the library
-	// caught, it is given back here, so no road leaves it held.
-	job.releaseToken()
+	code := job.runSteps(cohereProject(job), arguments, stewardEnvironment())
 	if code != 0 {
 		return code
 	}
@@ -195,6 +192,15 @@ func (job *integrateJobRun) runVerify(arguments []string) int {
 	streams.Show(job.errorStream)
 	fmt.Fprint(streams.Output, job.landing)
 	return 0
+}
+
+// runSteps runs project's verb, handed arguments, through the library in environment, and returns its exit code. A
+// step that held the token gives it back on its way out, and on a way out none could take, a panic the library caught,
+// it is given back here, so no road leaves it held.
+func (job *integrateJobRun) runSteps(project steward.Project, arguments []string, environment steward.Environment) int {
+	code := steward.Run(project, arguments, environment)
+	job.releaseToken()
+	return code
 }
 
 // verifyOutcome is what a step whose job.step, named name, returned code tells the library: nil for 0, NotNow for the

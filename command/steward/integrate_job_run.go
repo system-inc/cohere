@@ -182,6 +182,12 @@ func parseIntegrateJobOptions(arguments []string) (integrateJobOptions, error) {
 			options.PreflightOnly = true
 			continue
 		}
+		// --help is the library's, and verify's only as its one argument (integrateJob), so beside another it is
+		// refused saying so, rather than as an option verify lacks.
+		if arguments[index] == "--help" {
+			return integrateJobOptions{}, errors.New("verify takes --help only as its one argument, with nothing " +
+				"beside it")
+		}
 		name, value, joined := strings.Cut(strings.TrimPrefix(arguments[index], "--"), "=")
 		if !strings.HasPrefix(arguments[index], "--") || !slices.Contains(integrateJobValues, name) {
 			return integrateJobOptions{}, fmt.Errorf(
@@ -420,10 +426,12 @@ type integrateJobRun struct {
 // needs and the very last `integrated <tree>`, 1 when a step refused, the reason in its last lines, and the quiet
 // window's 75 when one held the machine. Its steps run through the steward library, as cohere's verify declares them
 // (cohereProject), which writes their record to the scratch's verify-record.jsonl unless --record names another place.
-// With --help the library says what verify takes and nothing runs; with --preflight-only it is
-// integrateJobPreflightOnly's, which needs none of a job's history, scratch or git.
+// With --help as its one argument the library says what verify takes and nothing runs. Beside any other, --help is
+// read as every argument is: the value of a flag that takes one, as in --message --help, and refused otherwise
+// (parseIntegrateJobOptions), so no argument reaches the library's help with no job to run its steps on. With
+// --preflight-only it is integrateJobPreflightOnly's, which needs none of a job's history, scratch or git.
 func integrateJob(arguments []string) int {
-	if slices.Contains(arguments, "--help") {
+	if len(arguments) == 1 && arguments[0] == "--help" {
 		return steward.Run(cohereProject(nil), append([]string{"verify"}, arguments...), stewardEnvironment())
 	}
 	optionArguments, recordNamed := withoutRecordFlag(arguments)
