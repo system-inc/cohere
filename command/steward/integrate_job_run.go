@@ -371,6 +371,8 @@ type integrateJobRun struct {
 	// wholeTreeUnproven is the refusal of each due whole tree reader's run that left no test log and that no kept pass
 	// proves (unloggedRefusal), which refuses the job once the tests' verdict is green (wholeTreeUnprovenError).
 	wholeTreeUnproven []string
+	// wholeTreeGating is what the job holds of its gated whole tree readers (#unexpl1).
+	wholeTreeGating wholeTreeGating
 	// wholeTreeTaken is each keyed whole tree reader wholeTree took out of the module's go test, by import path, the
 	// ones it skipped and the ones it ran apart, which the why record lists beside the module's packages (#24pasb6):
 	// without them a reader that ran apart was never in the last job's record, and read as new on every job.
@@ -1663,7 +1665,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	// The forecast's way for the parts, the tests' alone: the build ends before the parts run.
 	script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
 	if scriptError == nil {
-		script, scriptError = replacedOnce(script, macBoxWholeTreeLine, wholeTreeLine)
+		script, scriptError = job.withTestsGatesOpened(replacedOnce(script, macBoxWholeTreeLine, wholeTreeLine))
 	}
 	if scriptError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", scriptError)
@@ -1698,7 +1700,8 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	before := job.readCache()
 	swiftBefore, testsStarted := job.swiftEngineLayerBefore(), time.Now()
 	output, runError := runIntegrateJobScript(job.scratch, script, arguments,
-		withTestsSwiftToolchain(os.Environ(), job.testsSwiftToolchain()), job.errorStream)
+		withTestsSwiftToolchain(withoutWholeTreeGates(os.Environ(), wholeTreeReaders), job.testsSwiftToolchain()),
+		job.errorStream)
 	if releaseError := releaseTree(); releaseError != nil {
 		fmt.Fprintf(job.errorStream, "steward: giving the laid tree back its modes after the tests: %v, so nothing "+
 			"integrates\n", releaseError)
@@ -1780,6 +1783,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	// A due reader's go test that replayed from go's cache started no wrapper, so left no log (#kew2qrw).
 	job.wholeTreeReplays = wholeTreeGoReplays(output)
+	job.readWholeTreeGatedRuns(output, reads)
 	proveError := errors.Join(job.proveWholeTree(wholeTreeReaders, dueReaders, logs, failed),
 		job.proveWholeTreeRaces(dueReaders, raceLogsRead, raceFailed))
 	if proveError != nil {
@@ -1795,6 +1799,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		)
 		return "", 1
 	}
+	verdict.skipped = gatedSkipsDropped(verdict.skipped, job.wholeTreeGating.keyed)
 	code, where := verdictLine(job.tree, gated.covered, verdict, "shared uid, "+job.cacheSaid(),
 		readGateSkips(job.rerunRecordDirectory()))
 	if code != 0 {

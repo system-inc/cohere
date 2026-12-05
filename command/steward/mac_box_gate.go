@@ -73,6 +73,12 @@ const (
 const macBoxWholeTreeLine = `wholeTreeDue=""; wholeTreeExec=""; wholeTreeRaceDue=""; wholeTreeRaceExec=""; ` +
 	`wholeTreeBuild=""; wholeTreeRaceBuild=""`
 
+// macBoxTestsGatesLine is macBoxScript's line naming the gates the Tests run opens, each `<gate>=1`: empty on a gate
+// box, and in an integrate job the gate of each gated whole tree reader that failed closed into Tests
+// (testsGatesOpened), which the job alone replaces it with, so its tree tests still run there. The module's run and
+// its plain shards export them, never the -race runs or the whole tree readers' own.
+const macBoxTestsGatesLine = `testsGates=""`
+
 // macBoxTemporaryBlock makes gatetemp, the tests' temporary directory: a new one each run on a gate box, under the
 // account's `TMPDIR`, and in an integrate job one path every job, made empty first: inside the kept cache when one is
 // kept, else under the script's base, which the integrate kind's fixed home holds at one path (#e94a6r4). go test's
@@ -140,6 +146,7 @@ commit="$1"; pin="$2"; races="$3"; typeScript="$4"; shift 4
 ` + macBoxBesideLine + `
 ` + macBoxBuildOnlyLine + `
 ` + macBoxWholeTreeLine + `
+` + macBoxTestsGatesLine + `
 base=` + macBoxScratch + `
 mkdir -p "$base"; cd "$base"
 refuse() { echo "` + sharedBoxRefusedMarker + `$*"; exit 1; }

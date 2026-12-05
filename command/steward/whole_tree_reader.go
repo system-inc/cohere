@@ -2,6 +2,7 @@ package main
 
 import (
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -121,6 +122,18 @@ type wholeTreeReader struct {
 	// package holds TestItsWalkEntersNoDotDirectory, which plants files in dot directories and shows its walk passes
 	// them by (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy).
 	skipsDotDirectories bool
+	// gate is the variable a keyed reader's tests that read the tree skip without, empty for a reader that has none
+	// (#unexpl1). A gated reader's package stays in Tests, run there with its gate unset under go's own key, so its
+	// tests that read nothing of the tree replay as any package's do, and its Tests log must open no root
+	// (wholeTreeWalkersUnlisted). Its keyed run sets the gate to 1 and runs gatedTests alone (wholeTreeWrapper), and
+	// each must pass by name there (gatedTestsUnpassed). Its key holds both through its runner (wholeTreeRunnerOf), and
+	// the gate's value through environment, which must name it. Its -race run runs with the gate unset, as its plain
+	// one in Tests does. A gated reader that fails closed into Tests runs there with its gate at 1 for that job
+	// (testsGatesOpened), so its tree tests still run, and is held as any listed reader is.
+	gate string
+	// gatedTests are the exact names of the top-level tests a gated reader's keyed run runs, anchored, and holds to
+	// pass by name: every test of its package that reads the tree, and none that doesn't.
+	gatedTests []string
 	// reason is why it reads the whole tree, and for a reader that is not keyed, why it stays in Tests.
 	reason string
 }
@@ -136,6 +149,51 @@ func (reader wholeTreeReader) belowSkipped(entryPath string) bool {
 	return slices.ContainsFunc(segments[:len(segments)-1], func(segment string) bool {
 		return strings.HasPrefix(segment, ".")
 	})
+}
+
+// gatedRun is the -test.run pattern a gated reader's keyed run runs gatedTests by: each name exactly, anchored.
+func (reader wholeTreeReader) gatedRun() string {
+	quoted := []string{}
+	for _, name := range reader.gatedTests {
+		quoted = append(quoted, regexp.QuoteMeta(name))
+	}
+	return "^(" + strings.Join(quoted, "|") + ")$"
+}
+
+// gatesShared is each gate two or more readers of readers name, sorted, empty when each names its own: the Tests run
+// opens a gate for a gated reader that failed closed (testsGatesOpened), which would open it for a keyed reader that
+// shares it too, whose Tests run would then read the tree.
+func gatesShared(readers []wholeTreeReader) []string {
+	named := map[string]int{}
+	for _, reader := range readers {
+		if reader.gate != "" {
+			named[reader.gate]++
+		}
+	}
+	shared := []string{}
+	for gate, count := range named {
+		if count > 1 {
+			shared = append(shared, gate)
+		}
+	}
+	slices.Sort(shared)
+	return shared
+}
+
+// gateMisdeclared is why reader's gate can't be kept, empty when it can or it has none: a gate with no gatedTests
+// runs nothing apart, gatedTests with no gate are run by nothing, and a gate its environment doesn't name is a
+// variable its key doesn't hold. A keyed reader that says one stays in Tests (integrateJobRun.wholeTree), and cohere's
+// own test refuses it in the list (TestEveryGatedWholeTreeReaderDeclaresItsGateWhole).
+func (reader wholeTreeReader) gateMisdeclared() string {
+	switch {
+	case reader.gate != "" && len(reader.gatedTests) == 0:
+		return "its gate " + reader.gate + " names no gatedTests, so its keyed run would run nothing"
+	case reader.gate == "" && len(reader.gatedTests) > 0:
+		return "it names gatedTests and no gate, so nothing opens them"
+	case reader.gate != "" && !slices.Contains(reader.environment, reader.gate):
+		return "its gate " + reader.gate + " isn't in its environment, so its key wouldn't hold the gate's value"
+	}
+	return ""
 }
 
 // forRace is the reader its -race run is keyed and proven as: itself, or for a reader with raceTree set, itself judging
