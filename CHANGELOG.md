@@ -39,6 +39,15 @@ cohere-swift does not ship for still fails, and its summary says so in `gaps.eng
 how many Swift files went unchecked, and the footer reads `⚠ 3 Swift files not checked: Swift is not available on
 this platform (linux/amd64): cohere-swift ships only for macOS` (#k4qd3fx).
 
+`gaps.engineUnavailable` also says how many `.swift` files sit under `testdata` directories, in `underTestdata`
+(left out when there are none), which discovery never enters, so `files` is not the root's whole count: the footer reads
+`⚠ 1 Swift file not checked: <reason> (5 more under testdata, not counted)`. The count is
+taken only on that refusal (#k4qd3fx).
+
+A tsconfig whose `files` names a file that is not there, absent at both reads of the build, fails as the config's
+error, in the compiler's words: `the config names main.ts, which is not there (TS6053)`. Only a file that was there
+and went is reported as disappearing while the tree changed (#k4qd3fx).
+
 ### `cohere:next`
 
 - Setting changed: `ignorePatterns`

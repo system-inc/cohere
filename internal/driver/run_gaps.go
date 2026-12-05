@@ -117,10 +117,13 @@ type runGaps struct {
 
 // engineUnavailableGap is the files of one root that no engine read: the reason as the refusal gave it, and how many
 // files of the engine's language the root holds, by the census discovery keeps for it. Never zero for a root that
-// holds any.
+// holds any. UnderTestdata is how many more files of the language sit below testdata directories, which the census
+// never enters, so Files is not the root's whole count of them; omitted when there are none. They are said rather
+// than called unchecked: a package target that compiles one checks it where cohere-swift runs.
 type engineUnavailableGap struct {
-	Reason string `json:"reason"`
-	Files  int    `json:"files"`
+	Reason        string `json:"reason"`
+	Files         int    `json:"files"`
+	UnderTestdata int    `json:"underTestdata,omitempty"`
 }
 
 // excludedReason is one reason a run that checked nothing left files out: the words the footer prints, how many
