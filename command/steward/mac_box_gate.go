@@ -87,11 +87,10 @@ const macBoxTestsGoCache = "tests-go-cache"
 // an integrate job in Shackler's sandbox may write its own tmp and its kept cache, and /tmp refused it (J-7dhfcty). The
 // integrate job is serial (integrate_job_run.go), so no two runs share the path.
 //
-// The tests share one Go cache (own_go_cache.Seal), under the temporary directory unless the run names one it keeps.
-// An integrate job names macBoxTestsGoCache beside the temporary directory, never in it, so what one job's tests
-// compiled the next job's read: under the emptied directory every integration compiled cohere cold in each package
-// that builds it, about 140 s more wall on an F16 (J-0h136by against J-p0q4vmr). Anywhere else the variable is unset,
-// so a box's own environment never names the tests' cache.
+// The tests share one Go cache (own_go_cache.Seal). An integrate job names macBoxTestsGoCache beside the temporary
+// directory, never in it, so what one job's tests compiled the next job's read, and sharedBoxCacheBlock then names the
+// gate's own cache in its place wherever no program serves that. Anywhere else the variable is unset, so a box's own
+// environment never names the tests' cache.
 const macBoxTemporaryBlock = `if [ -n "$integrateCache" ] || [ -n "$integrateJob" ]; then
   gatehome="${integrateCache:-$base}"
   gatetemp="$gatehome/temporary"
