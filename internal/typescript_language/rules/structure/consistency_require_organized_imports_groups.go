@@ -1,38 +1,10 @@
 package structure
 
-import "strings"
+import (
+	"strings"
 
-// groupOrder is the canonical sequence of import groups, and it is the whole specification of the
-// rule's ordering: a file is organized when its imports appear in this order, under these headers.
-//
-// Copied from `groups` in the original rather than reasoned about. The sequence is not alphabetical
-// and not derivable; it is a reading order somebody chose, running from what the file is configured
-// by, through what it borrows, to what it draws with.
-var groupOrder = []string{
-	"Project",
-	"Node",
-	"Frameworks",
-	"Third-party",
-	"Nexus",
-	"Appearance",
-	"Theme",
-	"Localization",
-	"Types",
-	"Constants",
-	"Providers",
-	"Context",
-	"Services",
-	"Data",
-	"Shared State",
-	"APIs",
-	"Hooks",
-	"Layouts",
-	"Components",
-	"Local Components",
-	"Animations",
-	"Assets",
-	"Utilities",
-}
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
+)
 
 // frameworkExact and frameworkPrefixes are the packages that count as the framework itself.
 //
@@ -229,7 +201,7 @@ func containsHookPath(source string) bool {
 func classifyImport(source string, isTypeOnly bool, localNames []string) string {
 	// Nexus wins over everything, including the relative split below it. A relative path that
 	// happens to run through a `/nexus/` directory is a Nexus import.
-	if strings.HasPrefix(source, "@nexus/") || strings.Contains(source, "/nexus/") {
+	if imports.IsNexusImportSource(source) {
 		return "Nexus"
 	}
 

@@ -394,7 +394,7 @@ func renderSection(
 	}
 
 	firstGroup := true
-	for _, groupName := range groupOrder {
+	for _, groupName := range imports.OrganizedGroupOrder {
 		groupImports := grouped[groupName]
 		if len(groupImports) == 0 {
 			continue
@@ -406,7 +406,7 @@ func renderSection(
 		}
 		firstGroup = false
 
-		lines = append(lines, "// Dependencies - "+groupName)
+		lines = append(lines, imports.OrganizedGroupHeader(groupName))
 		for _, item := range groupImports {
 			lines = append(lines, item.text)
 		}

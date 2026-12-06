@@ -545,6 +545,7 @@ var names = []string{
 	"nexus/correctness-no-test-on-global-regex",
 	"nexus/correctness-no-uncleared-race-timeout",
 	"nexus/correctness-no-write-only-collection",
+	"nexus/correctness-require-assertion-rethrow",
 	"nexus/correctness-require-blocking-standard-streams",
 	"nexus/correctness-require-child-process-error-listener",
 	"nexus/correctness-require-drained-child-output",

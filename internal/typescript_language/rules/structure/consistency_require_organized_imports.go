@@ -36,7 +36,7 @@ func messageImportsNotOrganized() rule.Message {
 //
 // # What canonical means, exactly
 //
-// Every import is classified into one of twenty-three groups (`groupOrder`). The groups are emitted
+// Every import is classified into one of twenty-three groups (`imports.OrganizedGroupOrder`). The groups are emitted
 // in that fixed order, each preceded by `// Dependencies - <Group>`, with one blank line between
 // consecutive groups and none before the first. An empty group emits nothing at all. Inside a
 // group, imports sort by their module specifier string, byte-comparison ascending, with one

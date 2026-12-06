@@ -402,6 +402,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/correctness-require-assertion-rethrow",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "A failed assertion in Swift, `assert` or `precondition`, traps rather than throws, so no `catch` can swallow one."
+    },
+    {
         "typeScriptRule": "nexus/correctness-require-blocking-standard-streams",
         "verdict": "NotApplicable",
         "swiftRule": null,
