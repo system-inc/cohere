@@ -83,9 +83,15 @@ func swiftResolvedCopy(scratch string, scratchDirectory string) error {
 			}
 		}
 		if copied, copyError := exec.Command("cp", "-R", source, scratchDirectory).CombinedOutput(); copyError != nil {
-			return fmt.Errorf("copying the laid resolved set %s into SwiftPM's scratch %s: cp -cR failed (%s), and "+
-				"cp -R: %w: %s", source, scratchDirectory, strings.TrimSpace(string(cloned)), copyError,
-				strings.TrimSpace(string(copied)))
+			return fmt.Errorf(
+				"copying the installed resolved set %s into SwiftPM's scratch %s: cp -cR failed (%s), and "+
+					"cp -R: %w: %s",
+				source,
+				scratchDirectory,
+				strings.TrimSpace(string(cloned)),
+				copyError,
+				strings.TrimSpace(string(copied)),
+			)
 		}
 	}
 	if output, modeError := exec.Command("chmod", "-R", "u+w", scratchDirectory).CombinedOutput(); modeError != nil {

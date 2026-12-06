@@ -19,7 +19,7 @@ func TestATreeOffItsStampBeforeTheTestsRunsNoTest(test *testing.T) {
 	fixture.reply("build.grows", filepath.Join(tree, "go.work.sum"))
 	ran := fixture.integrateJob(fixture.merged())
 	for _, refused := range []string{
-		"steward: the laid tree was off its stamp before any test ran, so no test ran and nothing integrates: ",
+		"steward: the copied tree was off its stamp before any test ran, so no test ran and nothing integrates: ",
 		"untracked go.work.sum",
 		". A step before the tests wrote it: go wrote module sums the merge lacks",
 	} {

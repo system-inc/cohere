@@ -455,7 +455,7 @@ func TestAGoHeaderKeyWithNothingToReadIsRefused(test *testing.T) {
 	}
 	if key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "" }, "b", "r", nil, nil,
 		nil, nil, nil, "26B131"); keyError == nil {
-		test.Errorf("a header the laid tree doesn't hold keyed %s", key)
+		test.Errorf("a header the copied tree doesn't hold keyed %s", key)
 	}
 }
 

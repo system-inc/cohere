@@ -355,10 +355,10 @@ step() { stepEnded=$(date +%s); echo "` + boxStepMarker + `$1 $((stepEnded - ste
 nodeFound=$(sha256sum "$node/bin/node" | cut -d' ' -f1)
 [ "$nodeFound" = "$nodeDigest" ] ||
   refuse "the node at $node/bin/node digests to $nodeFound, not the pinned $nodeDigest"
-# The module set the box laid for an integrate job, the one run whose integrateJob is set, kept before the account's Go
-# settings go. Anywhere else a GOMODCACHE is the account's own, never read.
-laidModules=""
-[ -z "${integrateJob:-}" ] || laidModules="${GOMODCACHE:-}"
+# The module set the box installed for an integrate job, the one run whose integrateJob is set, kept before the
+# account's Go settings go. Anywhere else a GOMODCACHE is the account's own, never read.
+installedModules=""
+[ -z "${integrateJob:-}" ] || installedModules="${GOMODCACHE:-}"
 # The Go cache the runner declared for an integrate job, its layer and its program, both or neither, or the one
 # folder it shares across every job, GOCACHE with no program and the same path in the runner's own name for it,
 # kept before the account's Go settings go (sharedBoxCacheBlock). Anywhere else they are never read.
@@ -378,12 +378,12 @@ fi
 unset GOFLAGS GOCACHEPROG GOCACHE GOMODCACHE GOPATH GOWORK GOPROXY GONOSUMDB GONOSUMCHECK GOPRIVATE GOINSECURE GOSUMDB
 ` + sharedBoxPathLine + `
 export GOROOT="$goroot" GOTOOLCHAIN=local GOENV=off GOFLAGS="` + own_go_cache.TestsGoFlags + `"
-# An integrate job has no network, so the set the box laid is read with the proxy and the checksum database off, go.sum
-# holding what it names and go mod verify below what the box laid. With none laid, the modules come from the proxy
-# into Go's default cache.
-if [ -n "$laidModules" ]; then
-  export GOMODCACHE="$laidModules" GOPROXY=off GOSUMDB=off
-  echo "` + boxModulesMarker + `the box's laid set at $laidModules, offline"
+# An integrate job has no network, so the set the box installed is read with the proxy and the checksum database off,
+# go.sum holding what it names and go mod verify below what the box installed. With none installed, the modules come
+# from the proxy into Go's default cache.
+if [ -n "$installedModules" ]; then
+  export GOMODCACHE="$installedModules" GOPROXY=off GOSUMDB=off
+  echo "` + boxModulesMarker + `the box's laid set at $installedModules, offline"
 else
   echo "` + boxModulesMarker + `Go's default cache, from the proxy"
 fi
@@ -408,12 +408,12 @@ downloaded=$(go mod download 2>&1) || refuse "go mod download failed: $(echo "$d
 verified=$(go mod verify 2>&1) || refuse "go mod verify failed: $(echo "$verified" | tail -n 1)"
 step modules
 ` + sharedBoxRunnerVariablesBlock + `# In an integrate job each go test keeps its work directory, its test logs
-# among it, which the script moves into testWork (macBoxTestWorkLine) once the tests end, for the job to read what each test that ran opened. -work names
-# no input of a test's key, so it moves none. Go makes its work directory under TMPDIR, the tests' own temporary
-# directory, never under a GOTMPDIR the script sets: go hands its own environment to every test binary, and Go's
-# testing.T.TempDir makes its directory under GOTMPDIR when it is set, so a test that moves TMPDIR to steer its own
-# temporary directories no longer could (#132, J-ntn32ae, internal/go_language's user cache test). The work
-# directories there before the tests are named, so only the ones the tests made are moved.
+# among it, which the script moves into testWork (macBoxTestWorkLine) once the tests end, for the job to read what each
+# test that ran opened. -work names no input of a test's key, so it moves none. Go makes its work directory under
+# TMPDIR, the tests' own temporary directory, never under a GOTMPDIR the script sets: go hands its own environment to
+# every test binary, and Go's testing.T.TempDir makes its directory under GOTMPDIR when it is set, so a test that moves
+# TMPDIR to steer its own temporary directories no longer could (#132, J-ntn32ae, internal/go_language's user cache
+# test). The work directories there before the tests are named, so only the ones the tests made are moved.
 workBefore=""
 if [ -n "${testWork:-}" ]; then
   [ -n "${TMPDIR:-}" ] || refuse "an integrate job's tests keep their work directories under TMPDIR, and it is unset"
@@ -515,7 +515,7 @@ fi
 # The script never uses a here-string or a here-document, only process substitution
 # (TestTheGateScriptMakesNoTemporaryFileOfBashsOwn): the bash 3.2 a gate Mac runs makes a here-string's temporary file
 # in /tmp, /var/tmp or else the current directory, never in TMPDIR, so in Shackler's sandbox, which denies /tmp, each
-# one was made and removed in the laid tree's root, moving its time (#d49qcjg), and under the tests' read-only hold
+# one was made and removed in the copied tree's root, moving its time (#d49qcjg), and under the tests' read-only hold
 # the script failed there (J-me06cyr).
 tabled() {
   while read -r tablePath tableRest; do [ "$tablePath" != "$1" ] || return 0; done < <(printf '%s\n' "$shardTable")
@@ -525,15 +525,15 @@ anyTabled=""; others=""
 for package in "$@"; do
   if tabled "$package"; then anyTabled=1; else others="$others $package"; fi
 done
-# The tests, each sharded package's shards, the -race run and its narrowed runs each run beside the others, a
-# background job apiece writing its JSON to a file of its own and its end, its failure and its seconds, to another, so
-# the stage takes about as long as its longest job (#df7s7ej), once the box asks for it (boxBesideVariable), or in an
-# integrate job once its forecast asks (besideAsked, macBoxBesideLine, #ca09g8n), which there is the one choice.
-# Unasked, they run one after another. A box with a core budget runs them one after another even when asked: each job sizes
-# its go to the whole budget, so several at once would hold several budgets' threads, and a budgeted box shares
-# herself with other work (the Go Square's must on #df7s7ej). Each job's output is printed whole once all have
-# ended: the module's run, each sharded package's in the table's order, then the race marker and the -race runs. A
-# -race run beside a module run that failed is never printed, as it never ran then, so the verdict is what it was.
+# The tests, each sharded package's shards, the -race run and its narrowed runs each run beside the others, a background
+# job apiece writing its JSON to a file of its own and its end, its failure and its seconds, to another, so the stage
+# takes about as long as its longest job (#df7s7ej), once the box asks for it (boxBesideVariable), or in an integrate
+# job once its forecast asks (besideAsked, macBoxBesideLine, #ca09g8n), which there is the one choice. Unasked, they run
+# one after another. A box with a core budget runs them one after another even when asked: each job sizes its go to the
+# whole budget, so several at once would hold several budgets' threads, and a budgeted box shares herself with other
+# work (the Go Square's must on #df7s7ej). Each job's output is printed whole once all have ended: the module's run,
+# each sharded package's in the table's order, then the race marker and the -race runs. A -race run beside a module run
+# that failed is never printed, as it never ran then, so the verdict is what it was.
 beside=$(mktemp -d "${TMPDIR:-/tmp}/cohere-gate-beside.XXXXXX")
 besideStarted=$(date +%s)
 besideAtOnce=""

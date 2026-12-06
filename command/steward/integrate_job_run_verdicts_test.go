@@ -91,11 +91,11 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 	keyed := keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(keeping[0]))
 	handed, readError := os.ReadFile(keyed + wholeTreeVerdictsName)
 	if readError != nil || string(handed) != due[0].verdicts {
-		test.Errorf("the store laid for its wrapper reads %q (%v), want %s", handed, readError, due[0].verdicts)
+		test.Errorf("the store written for its wrapper reads %q (%v), want %s", handed, readError, due[0].verdicts)
 	}
 	pending := keyed + wholeTreeVerdictsPendingName
 	if information, statError := os.Stat(pending); statError != nil || !information.IsDir() {
-		test.Errorf("no pending folder was laid at %s: %v", pending, statError)
+		test.Errorf("no pending folder was made at %s: %v", pending, statError)
 	}
 	_, plainDue, _, plainError := fixture.job(test).wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
 	if plainError != nil || len(plainDue) != 1 {

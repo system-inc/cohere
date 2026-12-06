@@ -96,7 +96,7 @@ func TestTheIntegrateJobRunsTheSwiftPackagesTests(test *testing.T) {
 		test.Errorf("swift was handed %q, want %q", called, want)
 	}
 	if _, statError := os.Stat(filepath.Join(scratch, "checkouts")); statError != nil {
-		test.Errorf("the laid set wasn't copied into the Swift tests' scratch: %v", statError)
+		test.Errorf("the installed set wasn't copied into the Swift tests' scratch: %v", statError)
 	}
 	if want := integrateJobMarker + "swift-tests ran 1240 tests in 110 suites in "; !strings.Contains(ran.errors,
 		want) {

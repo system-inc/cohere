@@ -117,7 +117,7 @@ func TestARacedApartReaderFindsGoAsItsWitness(test *testing.T) {
 	}
 	if script := job.wholeTreeTools(raced, true)[filepath.Join(witness, "go")]; script !=
 		wholeTreeGoOutside(root, child.root) {
-		test.Errorf("its witness reads\n%s\nwant the one made for the laid tree and its go", script)
+		test.Errorf("its witness reads\n%s\nwant the one made for the copied tree and its go", script)
 	}
 	if plainPath := job.wholeTreePath(reader, false); plainPath != filepath.Join(child.root, "bin") {
 		test.Errorf("its plain run's PATH is %q, want the real go's bin", plainPath)

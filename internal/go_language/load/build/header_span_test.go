@@ -295,21 +295,31 @@ func TestASkippedRunHoldsNothingReadGoInfoRecordsButItsParseError(test *testing.
 		}
 		read := readOf(contents)
 		for _, tail := range append([][]byte{contents[end:]}, stringsAsBytes(spanTails)...) {
-			laid := collapsed(contents, declaredEnd, end, tail)
-			if !bytes.Equal(HeaderKeyed(laid), HeaderKeyed(contents)) {
+			copied := collapsed(contents, declaredEnd, end, tail)
+			if !bytes.Equal(HeaderKeyed(copied), HeaderKeyed(contents)) {
 				collapsedApart++
 				continue
 			}
-			laidRead := readOf(laid)
-			if headerReadsOf(laidRead.header) != headerReadsOf(read.header) {
-				test.Errorf("%s: go/build reads the header laid collapsed followed by %q as\n%s\nand the file's as\n%s",
-					name, tail, headerReadsOf(laidRead.header), headerReadsOf(read.header))
+			copiedRead := readOf(copied)
+			if headerReadsOf(copiedRead.header) != headerReadsOf(read.header) {
+				test.Errorf(
+					"%s: go/build reads the header copied collapsed followed by %q as\n%s\nand the file's as\n%s",
+					name,
+					tail,
+					headerReadsOf(copiedRead.header),
+					headerReadsOf(read.header),
+				)
 			}
 			// The header's own bytes differ by design, the run laid as one newline.
-			laidRead.header = read.header
-			if !sameRead(laidRead, read) {
-				test.Errorf("%s: readGoInfo reads the file laid collapsed followed by %q\n%+v\nand the file\n%+v", name,
-					tail, laidRead, read)
+			copiedRead.header = read.header
+			if !sameRead(copiedRead, read) {
+				test.Errorf(
+					"%s: readGoInfo reads the file copied collapsed followed by %q\n%+v\nand the file\n%+v",
+					name,
+					tail,
+					copiedRead,
+					read,
+				)
 			}
 		}
 	}

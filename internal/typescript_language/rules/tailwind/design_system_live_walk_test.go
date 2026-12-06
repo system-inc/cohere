@@ -93,7 +93,7 @@ func TestDesignSystemIsBuiltOnceUnderTheRealWalk(test *testing.T) {
 
 	files := graph.ProjectFiles()
 	if len(files) < liveWalkFileCount {
-		test.Fatalf("the fixture project yielded %d project files of the %d laid down, so the walk covers less "+
+		test.Fatalf("the fixture project yielded %d project files of the %d written, so the walk covers less "+
 			"than it claims", len(files), liveWalkFileCount)
 	}
 

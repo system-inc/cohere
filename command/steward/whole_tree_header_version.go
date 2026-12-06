@@ -13,14 +13,14 @@ import (
 // of go/build that build.HeaderSpan is compiled from in the steward that keys it.
 const headerSpanSource = "internal/go_language/load/build/read.go"
 
-// laidHeaderSpanVersion is the HeaderSpanVersion the tree laid at root declares, read from its source, since the
+// copiedHeaderSpanVersion is the HeaderSpanVersion the tree laid at root declares, read from its source, since the
 // steward keying a merge is main's and may cut spans by a rule the merge moved (#11p0bcc). A tree that declares none
 // is an error, so a rule moved or renamed gives no key rather than one cut by a rule nothing names.
-func laidHeaderSpanVersion(root string) (int, error) {
+func copiedHeaderSpanVersion(root string) (int, error) {
 	file, parseError := parser.ParseFile(token.NewFileSet(), filepath.Join(root, filepath.FromSlash(headerSpanSource)),
 		nil, parser.SkipObjectResolution)
 	if parseError != nil {
-		return 0, fmt.Errorf("reading the laid tree's HeaderSpanVersion: %w", parseError)
+		return 0, fmt.Errorf("reading the copied tree's HeaderSpanVersion: %w", parseError)
 	}
 	for _, declaration := range file.Decls {
 		general, isGeneral := declaration.(*ast.GenDecl)
@@ -35,10 +35,13 @@ func laidHeaderSpanVersion(root string) (int, error) {
 			}
 			literal, isLiteral := value.Values[0].(*ast.BasicLit)
 			if !isLiteral || literal.Kind != token.INT {
-				return 0, fmt.Errorf("the laid tree's HeaderSpanVersion in %s is no integer literal", headerSpanSource)
+				return 0, fmt.Errorf(
+					"the copied tree's HeaderSpanVersion in %s is no integer literal",
+					headerSpanSource,
+				)
 			}
 			return strconv.Atoi(literal.Value)
 		}
 	}
-	return 0, fmt.Errorf("the laid tree declares no HeaderSpanVersion in %s", headerSpanSource)
+	return 0, fmt.Errorf("the copied tree declares no HeaderSpanVersion in %s", headerSpanSource)
 }

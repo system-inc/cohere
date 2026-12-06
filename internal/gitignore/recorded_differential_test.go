@@ -195,7 +195,7 @@ func compareRecordedTree(test *testing.T, directory string) comparison {
 	test.Helper()
 	tree := readRecordedTree(test, directory)
 	root := test.TempDir()
-	tree.lay(test, root)
+	tree.copyTo(test, root)
 	var total comparison
 	var nested []string
 	for _, repository := range tree.repositories {

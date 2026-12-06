@@ -83,7 +83,7 @@ func (fixture *integrateJobFixture) candidateFromMain(name string) string {
 // named when J-4ph6afk renamed it, and the package reading it.
 var preflightOnlyJudge = map[string]string{
 	"command/steward/judge.go": "package main\n\nimport (\n\t\"os\"\n\n\t\"example.com/fixture/needs\"\n)\n\n" +
-		"func main() { _ = os.Setenv(needs.SwiftVariable, \"unlaid\") }\n",
+		"func main() { _ = os.Setenv(needs.SwiftVariable, \"uninstalled\") }\n",
 	"needs/needs.go": "package needs\n\nconst SwiftVariable = \"COHERE_FIXTURE_SWIFT\"\n",
 }
 
@@ -383,26 +383,26 @@ func TestThePreflightAloneMergesOntoTheNewestFetchedQueueEntry(test *testing.T) 
 // line carries too, so a caller reading only it reads that this machine didn't check it.
 func TestThePreflightAloneRunsTheSwiftGuardAsFarAsItSees(test *testing.T) {
 	test.Parallel()
-	unseenLine := "steward: preflight can't see Shackler's laid Swift sets: Package.resolved changed (none to " +
+	unseenLine := "steward: preflight can't see Shackler's installed Swift sets: Package.resolved changed (none to " +
 		swiftResolvedFixtureSha + "), so the job's own guard decides\n"
 	for _, guarded := range []struct {
 		name string
-		// laid lays the set for the fixture's file, unseen points the guard at a root that isn't here, and mains lands
-		// the file on main before the candidate.
-		laid, unseen, mains bool
+		// installed lays the set for the fixture's file, unseen points the guard at a root that isn't here, and mains
+		// lands the file on main before the candidate.
+		installed, unseen, mains bool
 		// refused is what a refusal says, empty for a run that passes, and said the line a passing run says, empty
 		// for one that says nothing of Swift.
 		refused, said string
 	}{
-		{"laid here", true, false, false, "", ""},
-		{"not laid here", false, false, false, "no resolved set of cohere-swift's packages is laid at ", ""},
+		{"installed here", true, false, false, "", ""},
+		{"not installed here", false, false, false, "no resolved set of cohere-swift's packages is installed at ", ""},
 		{"unseen and main's own", false, true, true, "", ""},
 		{"unseen and not main's", false, true, false, "", unseenLine},
 	} {
 		test.Run(guarded.name, func(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
-			fixture.withSwiftPackage(guarded.laid)
+			fixture.withSwiftPackage(guarded.installed)
 			branch := "a"
 			if guarded.mains {
 				fixture.landedMain()
@@ -428,7 +428,10 @@ func TestThePreflightAloneRunsTheSwiftGuardAsFarAsItSees(test *testing.T) {
 				test.Fatalf("the preflight exited %d and said %q, want 0 and clean:\n%s", ran.exit, ran.output,
 					ran.errors)
 			}
-			if saidSwift := strings.Contains(ran.errors, "can't see Shackler's laid Swift sets"); (guarded.said == "" &&
+			if saidSwift := strings.Contains(
+				ran.errors,
+				"can't see Shackler's installed Swift sets",
+			); (guarded.said == "" &&
 				saidSwift) || (guarded.said != "" && strings.Count(ran.errors, guarded.said) != 1) {
 				test.Errorf("the preflight's Swift line, want %q once or none:\n%s", guarded.said, ran.errors)
 			}

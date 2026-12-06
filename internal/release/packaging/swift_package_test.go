@@ -153,11 +153,11 @@ func TestSwiftArchitectureNamesEveryMacTarget(test *testing.T) {
 	}
 }
 
-// TestTheReleasesSwiftPmCallsAreGivenExactlyTheirArguments holds the arguments buildSwiftBinary gives SwiftPM, all
-// but a laid set's (TestAReleasesSwiftPmCallsCarryTheLaidSetsFlags), since no test builds cohere-swift. The one that
+// TestTheReleasesSwiftPmCallsAreGivenExactlyTheirArguments holds the arguments buildSwiftBinary gives SwiftPM, all but
+// a laid set's (TestAReleasesSwiftPmCallsCarryTheInstalledSetsFlags), since no test builds cohere-swift. The one that
 // earns it is `--manifest-cache none`: without it SwiftPM's shared manifest cache answers a build from an earlier
-// evaluation of the same commit, so a binary built after a tracked file was edited says its tree was clean, and
-// nothing a release runs can tell (check-swift-provenance.sh says so).
+// evaluation of the same commit, so a binary built after a tracked file was edited says its tree was clean, and nothing
+// a release runs can tell (check-swift-provenance.sh says so).
 func TestTheReleasesSwiftPmCallsAreGivenExactlyTheirArguments(test *testing.T) {
 	test.Parallel()
 

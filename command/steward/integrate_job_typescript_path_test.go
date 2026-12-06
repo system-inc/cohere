@@ -31,7 +31,7 @@ func typeScriptGitmodules(path string) string {
 // first job lays it afresh from the TypeScript the runner laid in the job's own tree, found where that tree's own
 // .gitmodules file holds it, so the house's mirror is never borrowed, and keeps it there; the next job moves the kept
 // files onto the next merge with the compiler's nested beneath libraries, left as they were kept.
-func TestAnIntegrateJobLaysTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
+func TestAnIntegrateJobCopiesTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	test.Parallel()
 	fixture := newKeptTreeFixture(test)
 	if makeError := os.MkdirAll(filepath.Join(fixture.house, "TypeScript.git", "objects"), 0o755); makeError != nil {
@@ -64,12 +64,12 @@ func TestAnIntegrateJobLaysTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	kept := filepath.Join(fixture.keptTree(), filepath.FromSlash(movedTypeScriptPath))
 	checkTreeIsCommit(test, fixture.environment, kept, source, pin)
 	if _, statError := os.Lstat(filepath.Join(fixture.keptTree(), "TypeScript")); !os.IsNotExist(statError) {
-		test.Errorf("the laid tree holds a TypeScript where the merge holds none: %v", statError)
+		test.Errorf("the copied tree holds a TypeScript where the merge holds none: %v", statError)
 	}
 	alternates := string(readMaybeMissing(test, filepath.Join(fixture.home, integrateJobScratch, "mirrors",
 		"TypeScript.git", "objects", "info", "alternates")))
 	if strings.Contains(alternates, fixture.house) {
-		test.Errorf("the job's TypeScript.git borrows the house's with its own laid:\n%s", alternates)
+		test.Errorf("the job's TypeScript.git borrows the house's though its own was copied:\n%s", alternates)
 	}
 	// As Shackler's runner wipes the job's home but its caches, so only the kept tree outlives the job.
 	if removeError := os.RemoveAll(filepath.Join(fixture.home, "scratch")); removeError != nil {
@@ -191,7 +191,7 @@ func TestAnIntegrateJobRefusesACompilerPathACaseCollisionTakesOutside(test *test
 	ran := fixture.integrateJob(merge, fixture.keptSettings...)
 	if ran.exit == 0 || !strings.Contains(ran.errors, "verify step lay refused") ||
 		!strings.Contains(ran.errors, "one place on a case-insensitive volume") {
-		test.Errorf("the job didn't refuse the merge in its lay for the case collision (exit %d):\n%s", ran.exit,
+		test.Errorf("the job didn't refuse the merge in its copy for the case collision (exit %d):\n%s", ran.exit,
 			ran.errors)
 	}
 	checkSentinels(test, outside)
@@ -212,7 +212,7 @@ func TestAnIntegrateJobReadsTheGitmodulesAsGitReadsIt(test *testing.T) {
 	ran := fixture.integrateJob(merge, fixture.keptSettings...)
 	if ran.exit == 0 || !strings.Contains(ran.errors, "verify step lay refused") ||
 		!strings.Contains(ran.errors, "with no path") {
-		test.Errorf("the job didn't refuse the merge in its lay for the path git doesn't see (exit %d):\n%s",
+		test.Errorf("the job didn't refuse the merge in its copy for the path git doesn't see (exit %d):\n%s",
 			ran.exit, ran.errors)
 	}
 	checkSentinels(test, outside)
@@ -258,22 +258,22 @@ func TestCompilerPinRefusesAPathNamingNoGitlink(test *testing.T) {
 // The gate's script tests only a tree the integrate job laid, and reads the merge's compiler at the path the job
 // hands it: here libraries/typescript_go, at the pin or refused naming the pin it holds. Handed no laid tree it
 // refuses, since the lay it once made of its own acted at a path the commit named.
-func TestTheGatesScriptReadsTheCompilerWhereTheJobLaidIt(test *testing.T) {
+func TestTheGatesScriptReadsTheCompilerWhereTheJobCopiedIt(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate's script is a bash script")
 	directory := test.TempDir()
 	environment := append(append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
 		"GIT_COMMITTER_EMAIL=test@example.com"), gitWithoutMaintenance...)
-	laid := filepath.Join(directory, "laid")
-	writeFixtureFile(test, filepath.Join(laid, "go.mod"), "module example.com/module\n\ngo 1.27\n")
-	fixtureGit(test, environment, directory, "", "init", "-q", "-b", "main", laid)
-	fixtureGit(test, environment, laid, "", "add", ".")
-	fixtureGit(test, environment, laid, "", "commit", "-q", "-m", "main")
-	commit := fixtureGit(test, environment, laid, "", "rev-parse", "HEAD")
-	typeScript := filepath.Join(laid, filepath.FromSlash(movedTypeScriptPath))
+	copied := filepath.Join(directory, "copied")
+	writeFixtureFile(test, filepath.Join(copied, "go.mod"), "module example.com/module\n\ngo 1.27\n")
+	fixtureGit(test, environment, directory, "", "init", "-q", "-b", "main", copied)
+	fixtureGit(test, environment, copied, "", "add", ".")
+	fixtureGit(test, environment, copied, "", "commit", "-q", "-m", "main")
+	commit := fixtureGit(test, environment, copied, "", "rev-parse", "HEAD")
+	typeScript := filepath.Join(copied, filepath.FromSlash(movedTypeScriptPath))
 	writeFixtureFile(test, filepath.Join(typeScript, "README.md"), "TypeScript\n")
-	fixtureGit(test, environment, laid, "", "init", "-q", "-b", "main", typeScript)
+	fixtureGit(test, environment, copied, "", "init", "-q", "-b", "main", typeScript)
 	fixtureGit(test, environment, typeScript, "", "add", ".")
 	fixtureGit(test, environment, typeScript, "", "commit", "-q", "-m", "TypeScript")
 	pin := fixtureGit(test, environment, typeScript, "", "rev-parse", "HEAD")
@@ -283,17 +283,17 @@ func TestTheGatesScriptReadsTheCompilerWhereTheJobLaidIt(test *testing.T) {
 		test.Fatal(scriptError)
 	}
 	script = strings.Replace(script, `goroot="`+macBoxGoroot+`"`, `goroot="`+noGo+`"`, 1)
-	withLaid, scriptError := replacedOnce(script, macBoxLaidTreeLine, "laidTree="+shellQuoted(laid))
+	withCopied, scriptError := replacedOnce(script, macBoxCopiedTreeLine, "copiedTree="+shellQuoted(copied))
 	if scriptError != nil {
 		test.Fatal(scriptError)
 	}
 	for _, row := range []struct {
 		name, script, pin, want string
 	}{
-		{"at the pin", withLaid, pin, "there is no go at " + noGo},
-		{"at another pin", withLaid, strings.Repeat("b", 40), "the laid tree's TypeScript holds " + pin + ", not " +
+		{"at the pin", withCopied, pin, "there is no go at " + noGo},
+		{"at another pin", withCopied, strings.Repeat("b", 40), "the copied tree's TypeScript holds " + pin + ", not " +
 			strings.Repeat("b", 40)},
-		{"with no laid tree", script, pin, "no laid tree to test"},
+		{"with no copied tree", script, pin, "no copied tree to test"},
 	} {
 		bash := exec.Command("bash", "-s", "--", commit, row.pin, "", movedTypeScriptPath, "./...")
 		bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(row.script)
@@ -312,7 +312,7 @@ func TestTheGatesScriptReadsTheCompilerWhereTheJobLaidIt(test *testing.T) {
 // gitlink there is refused; and on a case-insensitive volume a gitlink at `LIB/ts` beside a link lib is refused at
 // the disk, where its place resolves outside the tree. The sentinels outside outlive every run, and each run that lays
 // reaches the toolchain check, which here finds no go.
-func TestTheMeasurementsLayActsOnlyInsideItsTree(test *testing.T) {
+func TestTheMeasurementsCopyActsOnlyInsideItsTree(test *testing.T) {
 	test.Parallel()
 	needs.Platform(test, "darwin", "the measurement's script reads the clock through macOS's /usr/bin/perl")
 	directory := test.TempDir()
@@ -372,31 +372,31 @@ func TestTheMeasurementsLayActsOnlyInsideItsTree(test *testing.T) {
 	}
 	reached := performanceRefusedMarker + "there is no go at " + noGo
 	if output := run(atLib, "lib/ts"); !strings.Contains(output, reached) {
-		test.Fatalf("the root didn't lay with its compiler at lib/ts:\n%s", output)
+		test.Fatalf("the root wasn't copied with its compiler at lib/ts:\n%s", output)
 	}
 	if at := git(filepath.Join(root, "lib", "ts"), "", "rev-parse", "HEAD"); at != pin {
 		test.Errorf("the root's compiler at lib/ts is at %s, want the pin %s", at, pin)
 	}
-	writeFixtureFile(test, filepath.Join(root, ".git", "planted"), "the clone the last lay made\n")
+	writeFixtureFile(test, filepath.Join(root, ".git", "planted"), "the clone the last copy made\n")
 	if output := run(atTypeScript, "TypeScript"); !strings.Contains(output, reached) {
-		test.Fatalf("the root didn't lay with its compiler at TypeScript:\n%s", output)
+		test.Fatalf("the root wasn't copied with its compiler at TypeScript:\n%s", output)
 	}
 	if at := git(filepath.Join(root, "TypeScript"), "", "rev-parse", "HEAD"); at != pin {
 		test.Errorf("the root's compiler at TypeScript is at %s, want the pin %s", at, pin)
 	}
 	if _, statError := os.Stat(filepath.Join(root, ".git", "planted")); !os.IsNotExist(statError) {
-		test.Errorf("the root laid last with its compiler at lib/ts wasn't cloned afresh: %v", statError)
+		test.Errorf("the root copied last with its compiler at lib/ts wasn't cloned afresh: %v", statError)
 	}
 	if output := run(beneathLink, "libraries/X"); !strings.Contains(output,
 		performanceRefusedMarker+beneathLink+" holds no gitlink at libraries/X") {
-		test.Errorf("the lay of a compiler beneath a link with no gitlink wasn't refused:\n%s", output)
+		test.Errorf("the copy of a compiler beneath a link with no gitlink wasn't refused:\n%s", output)
 	}
 	// On a case-insensitive volume git lays the link lib where the gitlink `LIB/ts` would be, so the lay's place
 	// resolves to the outside ts, whose .git holds a sentinel, and the lay refuses before it acts there.
 	if caseInsensitive(test, test.TempDir()) {
 		if output := run(caseForm, "LIB/ts"); !strings.Contains(output,
 			performanceRefusedMarker+caseForm+"'s TypeScript at LIB/ts resolves outside") {
-			test.Errorf("the lay of a compiler a case collision takes outside wasn't refused:\n%s", output)
+			test.Errorf("the copy of a compiler a case collision takes outside wasn't refused:\n%s", output)
 		}
 	}
 	checkSentinels(test, outside)
@@ -451,7 +451,7 @@ func TestAnIntegrateJobRefusesALigatureBesideTheKeptCompilersPath(test *testing.
 	ran := fixture.integrateJob(next, fixture.keptSettings...)
 	if ran.exit == 0 || !strings.Contains(ran.errors, "verify step lay refused") ||
 		!strings.Contains(ran.errors, "isn't plain ASCII") {
-		test.Errorf("the job didn't refuse the merge in its lay for the ligature beside fix (exit %d):\n%s", ran.exit,
+		test.Errorf("the job didn't refuse the merge in its copy for the ligature beside fix (exit %d):\n%s", ran.exit,
 			ran.errors)
 	}
 	if contents, readError := os.ReadFile(sentinel); readError != nil || string(contents) != "outside every tree\n" {
@@ -509,8 +509,8 @@ func TestTypeScriptsSettleStopsWhenItsProofNoLongerHolds(test *testing.T) {
 			checkouts := []keptCheckout{{label: "", place: tree}, {label: "TypeScript ",
 				place: filepath.Join(tree, filepath.FromSlash(row.placed)), commit: pin}}
 			finished := false
-			_, doubt := job.settleCheckouts(&layTimes{}, checkouts, keptSettleSeams{
-				settle: func(_ *layTimes, checkout keptCheckout) (keptSettled, string) {
+			_, doubt := job.settleCheckouts(&copyTimes{}, checkouts, keptSettleSeams{
+				settle: func(_ *copyTimes, checkout keptCheckout) (keptSettled, string) {
 					if row.swapped == "" {
 						return keptSettled{checkout: checkout}, ""
 					}
@@ -528,7 +528,7 @@ func TestTypeScriptsSettleStopsWhenItsProofNoLongerHolds(test *testing.T) {
 				prove: func(_ *os.Root, checkout keptCheckout) (keptSettled, error) {
 					return keptSettled{checkout: checkout}, nil
 				},
-				finish: func(_ *layTimes, proven keptSettled) (keptSettled, string) {
+				finish: func(_ *copyTimes, proven keptSettled) (keptSettled, string) {
 					finished = true
 					return proven, ""
 				},
@@ -589,8 +589,8 @@ func TestTypeScriptsProofNeverTouchesWhereASwappedAncestorPoints(test *testing.T
 	swapped, proved := make(chan struct{}), make(chan struct{})
 	proven := keptSettled{}
 	finished := false
-	_, doubt := job.settleCheckouts(&layTimes{}, checkouts, keptSettleSeams{
-		settle: func(_ *layTimes, checkout keptCheckout) (keptSettled, string) {
+	_, doubt := job.settleCheckouts(&copyTimes{}, checkouts, keptSettleSeams{
+		settle: func(_ *copyTimes, checkout keptCheckout) (keptSettled, string) {
 			fix := filepath.Join(tree, "fix")
 			if swapError := errors.Join(os.Rename(fix, filepath.Join(aside, "fix")),
 				os.Symlink(outside, fix)); swapError != nil {
@@ -608,7 +608,7 @@ func TestTypeScriptsProofNeverTouchesWhereASwappedAncestorPoints(test *testing.T
 			proven, proofError = proveCheckoutIndex(reader, checkout, root, keptIndexLater)
 			return proven, proofError
 		},
-		finish: func(_ *layTimes, settled keptSettled) (keptSettled, string) {
+		finish: func(_ *copyTimes, settled keptSettled) (keptSettled, string) {
 			finished = true
 			return settled, ""
 		},

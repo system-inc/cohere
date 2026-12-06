@@ -226,7 +226,7 @@ named() { if [ "$1" = ` + performanceReferenceTree + ` ]; then echo "$referenceT
 held cohere.git "$commit" || refuse "` + macBoxMirrorLacks + `$commit"
 phase mirror
 # insideTree succeeds only when the path $2 beneath the tree $1 is no symbolic link and its parent, resolved physically,
-# is $1 or beneath it, so no link a commit lays takes a removal, a clone or a checkout out of the tree.
+# is $1 or beneath it, so no link a commit copies takes a removal, a clone or a checkout out of the tree.
 insideTree() {
   local root parent
   root=$(cd -P "$1" && pwd -P) || return 1
@@ -235,14 +235,14 @@ insideTree() {
   case "$parent/" in ("$root"/*) return 0 ;; esac
   return 1
 }
-# lay checks the tree $1 out at the commit $2, with its TypeScript at the pin it records at $3, the path Go read from
-# the commit's .gitmodules, each a clone sharing its mirror's objects. A clone is kept across landings, so a lay moves
-# only what changed, and is cleaned of what the last landing's runs left in it. Its mark, beside it under $base, names
-# the path its compiler was laid at, and a tree whose mark names another path, or none, is removed whole by its own
-# fixed path and cloned afresh, so nothing is ever moved from a path a later commit may have made a link of. Each act
-# at the compiler's place is held to insideTree first. It runs as the condition of a refusal, where set -e is off, so
-# every command says its own failure.
-lay() {
+# copyTree checks the tree $1 out at the commit $2, with its TypeScript at the pin it records at $3, the path Go read
+# from the commit's .gitmodules, each a clone sharing its mirror's objects. A clone is kept across landings, so a copy
+# moves only what changed, and is cleaned of what the last landing's runs left in it. Its mark, beside it under $base,
+# names the path its compiler was copied to, and a tree whose mark names another path, or none, is removed whole by its
+# own fixed path and cloned afresh, so nothing is ever moved from a path a later commit may have made a link of. Each
+# act at the compiler's place is held to insideTree first. It runs as the condition of a refusal, where set -e is off,
+# so every command says its own failure.
+copyTree() {
   where="$base/$1"; mark="$base/$1.typescript"
   if [ "$(cat "$mark" 2>/dev/null || true)" != "$3" ]; then
     rm -f "$mark" || return 1
@@ -271,40 +271,40 @@ lay() {
   git -C "$compiler" checkout -q --detach --force "$pin" || return 1
   echo "$3" > "$mark" || return 1
 }
-lay root "$commit" "$typeScript" || refuse "the root didn't lay at $commit"
-# The reference is laid once and kept: its mark names the commit it was laid at, and is written only once the lay is
-# whole.
+copyTree root "$commit" "$typeScript" || refuse "the root wasn't copied at $commit"
+# The reference is copied once and kept: its mark names the commit it was copied at, and is written only once the copy
+# is whole.
 if [ "$(cat ` + performanceReferenceTree + `.laid 2>/dev/null || true)" != "$reference" ]; then
   held cohere.git "$reference" || refuse "` + macBoxMirrorLacks + `$reference"
-  lay ` + performanceReferenceTree + ` "$reference" "$referenceTypeScript" ||
-    refuse "$referenceTag didn't lay at $reference"
+  copyTree ` + performanceReferenceTree + ` "$reference" "$referenceTypeScript" ||
+    refuse "$referenceTag wasn't copied at $reference"
   echo "$reference" > ` + performanceReferenceTree + `.laid
 fi
 rm -f "$safe"; trap - EXIT; unset GIT_CONFIG_GLOBAL
-phase lay
+phase copy
 goroot="` + macBoxGoroot + `"; digest="` + macBoxToolchainDigest + `"
 ` + performancePathLine + `
-` + sharedBoxToolchainCheck + `# The module set the box laid for an integrate job, kept before the account's Go
+` + sharedBoxToolchainCheck + `# The module set the box installed for an integrate job, kept before the account's Go
 # settings go. Anywhere else a GOMODCACHE is the account's own, never read.
-laidModules=""
-[ -z "$integrateJob" ] || laidModules="${GOMODCACHE:-}"
+installedModules=""
+[ -z "$integrateJob" ] || installedModules="${GOMODCACHE:-}"
 unset GOFLAGS GOCACHE GOMODCACHE GOPATH GOWORK GOPROXY GONOSUMDB GONOSUMCHECK GOPRIVATE
 unset GOINSECURE GOSUMDB
 export GOROOT="$goroot" GOTOOLCHAIN=local GOENV=off
 phase toolchain
-# Every module of both trees' workspaces is confirmed and verified here, before any run, and the runs then go offline:
-# a cache that held only some of them left the reference's modules missing, and its runs stopped at type errors, which
-# read as a fast row (Nov 21). An integrate job has no network, by design, so Loom lays the module set it needs and
+# Every module of both trees' workspaces is confirmed and verified here, before any run, and the runs then go offline: a
+# cache that held only some of them left the reference's modules missing, and its runs stopped at type errors, which
+# read as a fast row (Nov 21). An integrate job has no network, by design, so Loom installs the module set it needs and
 # names it in GOMODCACHE, and an integrate job's runs read that set with the proxy and the checksum database off: go mod
-# download only confirms each module is there, and offline it fails naming the one that isn't. The checksum database
-# is off because offline it can't answer, and go asks it for a module whose zip hash go.sum doesn't hold, as an older
+# download only confirms each module is there, and offline it fails naming the one that isn't. The checksum database is
+# off because offline it can't answer, and go asks it for a module whose zip hash go.sum doesn't hold, as an older
 # tree's sums can't be made to (J-r0b69ca). A module go.sum holds is held to it, and go mod verify fails one whose bytes
-# changed since the box laid it; one go.sum doesn't hold is trusted as the box laid it. Outside an integrate job, as on
-# the house Macs and for steward measure over a gap, or with no set named, the modules come from the proxy into a
-# cache of the measurement's own under the scratch.
-if [ -n "$laidModules" ]; then
-  export GOMODCACHE="$laidModules" GOPROXY=off GOSUMDB=off
-  say "modules the box's laid set at $laidModules, offline"
+# changed since the box installed it; one go.sum doesn't hold is trusted as the box installed it. Outside an integrate
+# job, as on the house Macs and for steward measure over a gap, or with no set named, the modules come from the proxy
+# into a cache of the measurement's own under the scratch.
+if [ -n "$installedModules" ]; then
+  export GOMODCACHE="$installedModules" GOPROXY=off GOSUMDB=off
+  say "modules the box's installed set at $installedModules, offline"
 else
   export GOMODCACHE="$base/gomodcache"
   say "modules this measurement's own cache at $GOMODCACHE, from the proxy"

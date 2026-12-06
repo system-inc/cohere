@@ -143,7 +143,7 @@ func TestAPlantedDifferingFileIsWrittenByTheSettle(test *testing.T) {
 	if changeError := os.Chtimes(same, stamp, stamp); changeError != nil {
 		test.Fatal(changeError)
 	}
-	if _, doubt := settleWorkingFiles(reader, &layTimes{}, keptCheckout{place: repository,
+	if _, doubt := settleWorkingFiles(reader, &copyTimes{}, keptCheckout{place: repository,
 		commit: "HEAD"}, time.Now); doubt != "" {
 		test.Fatalf("the settle doubted: %s", doubt)
 	}

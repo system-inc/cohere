@@ -210,7 +210,7 @@ func TestDesignSystemIsBuiltOncePerProgram(test *testing.T) {
 	built := tailwindcollapse.BuildsSoFar() - before
 
 	if probe.files < 40 {
-		test.Fatalf("the probe saw %d files; fewer than the 40 laid down means a per-file rebuild "+
+		test.Fatalf("the probe saw %d files; fewer than the 40 written means a per-file rebuild "+
 			"could hide inside the count", probe.files)
 	}
 	if built != 1 {

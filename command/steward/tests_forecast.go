@@ -89,10 +89,10 @@ func (forecast testsForecast) said() string {
 }
 
 // forecastReruns forecasts the test parts from last, the tree the last job tested, and now, the laid tree, each path's
-// `<mode> <type> <object>` as laidTreeObjects reads it, through graph, the laid tree's imports: which of packages, the
-// listed import paths, and of races, the race tokens, rerun rather than replay. They run beside each other when no
-// module or workspace file and no submodule's pin changed, no package of the shard table reruns, and the reruns,
-// plain and -race together, are at most besideRerunBound; otherwise one after another, saying which held them.
+// `<mode> <type> <object>` as copiedTreeObjects reads it, through graph, the laid tree's imports: which of packages,
+// the listed import paths, and of races, the race tokens, rerun rather than replay. They run beside each other when no
+// module or workspace file and no submodule's pin changed, no package of the shard table reruns, and the reruns, plain
+// and -race together, are at most besideRerunBound; otherwise one after another, saying which held them.
 func forecastReruns(last map[string]string, now map[string]string, graph importGraph, packages []string,
 	races []string,
 ) testsForecast {

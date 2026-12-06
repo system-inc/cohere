@@ -132,19 +132,19 @@ func TestTheTestsCompileNothingTheBuildCompiled(test *testing.T) {
 	}
 	// A package with an in-package test, whose test variant only -test lists, and a command, which go list calls stale
 	// while it is in the cache, since no binary of it is installed.
-	laid := filepath.Join(directory, "laid")
-	writeFixtureFile(test, filepath.Join(laid, "go.mod"), "module example.com/fixture\n\ngo 1.27\n")
-	writeFixtureFile(test, filepath.Join(laid, "alpha", "alpha.go"),
+	copied := filepath.Join(directory, "copied")
+	writeFixtureFile(test, filepath.Join(copied, "go.mod"), "module example.com/fixture\n\ngo 1.27\n")
+	writeFixtureFile(test, filepath.Join(copied, "alpha", "alpha.go"),
 		"package alpha\n\nimport \"strings\"\n\nfunc Upper(text string) string { return strings.ToUpper(text) }\n")
-	writeFixtureFile(test, filepath.Join(laid, "alpha", "alpha_test.go"), "package alpha\n\nimport \"testing\"\n\n"+
+	writeFixtureFile(test, filepath.Join(copied, "alpha", "alpha_test.go"), "package alpha\n\nimport \"testing\"\n\n"+
 		"func TestUpper(test *testing.T) {\n\tif Upper(\"a\") != \"A\" {\n\t\ttest.Fatal(\"not upper\")\n\t}\n}\n")
-	writeFixtureFile(test, filepath.Join(laid, "command", "tool", "main.go"),
+	writeFixtureFile(test, filepath.Join(copied, "command", "tool", "main.go"),
 		"package main\n\nimport \"example.com/fixture/alpha\"\n\nfunc main() { println(alpha.Upper(\"x\")) }\n")
-	git(directory, "init", "-q", "-b", "main", laid)
-	git(laid, "add", ".")
-	git(laid, "commit", "-q", "-m", "a module")
-	commit := git(laid, "rev-parse", "HEAD")
-	job := &integrateJobRun{mirrors: filepath.Join(directory, "no-mirrors"), tree: laid,
+	git(directory, "init", "-q", "-b", "main", copied)
+	git(copied, "add", ".")
+	git(copied, "commit", "-q", "-m", "a module")
+	commit := git(copied, "rev-parse", "HEAD")
+	job := &integrateJobRun{mirrors: filepath.Join(directory, "no-mirrors"), tree: copied,
 		scratch: filepath.Join(directory, "scratch"), git: gitPath, errorStream: discarded()}
 	if makeError := os.MkdirAll(job.testWork(), 0o755); makeError != nil {
 		test.Fatal(makeError)
@@ -158,13 +158,13 @@ func TestTheTestsCompileNothingTheBuildCompiled(test *testing.T) {
 		return strings.Replace(script, original, replacement, 1)
 	}
 	// own is script on the test's own go, with no digest of it, and a stand-in node pinned by its own digest.
-	laidNode, laidNodeDigest := standInNode(test)
+	installedNode, installedNodeDigest := standInNode(test)
 	own := func(script string) string {
 		test.Helper()
 		onOwnGo := swapped(script, `goroot="`+macBoxGoroot+`"`,
 			`goroot=`+shellQuoted(strings.TrimSpace(string(goroot))))
 		onStandInNode := swapped(onOwnGo, `node="`+macBoxNode+`"; nodeDigest="`+macBoxNodeDigest+`"`,
-			`node=`+shellQuoted(laidNode)+`; nodeDigest=`+shellQuoted(laidNodeDigest))
+			`node=`+shellQuoted(installedNode)+`; nodeDigest=`+shellQuoted(installedNodeDigest))
 		return swapped(onStandInNode, sharedBoxToolchainCheck, "")
 	}
 	building, buildError := job.buildScript()

@@ -78,7 +78,7 @@ func holdSubmitTree(worktree string, head string) (string, *heldSlot, error) {
 
 // placeSubmitTree lays tree at head: added as a detached worktree of worktree's repository when nothing is there, and
 // moved with git switch when it is one already, which rewrites only the files that differ. Then each submodule is laid
-// at the pin head names (laySubmodules), and the tree and each laid submodule are stamped (stampTreeTimes). A tree
+// at the pin head names (copySubmodules), and the tree and each laid submodule are stamped (stampTreeTimes). A tree
 // it can't take as its own, or one holding anything but its head, is refused naming why, and nothing is removed.
 func placeSubmitTree(worktree string, tree string, head string) error {
 	information, statError := os.Lstat(tree)
@@ -88,7 +88,7 @@ func placeSubmitTree(worktree string, tree string, head string) error {
 			head); addError != nil {
 			return fmt.Errorf("adding submit's tree at %s: %w\n%s", tree, addError, output)
 		}
-		fmt.Fprintf(streams.Errors, "steward: laid submit's tree at %s, at %s\n", tree, shortCommit(head))
+		fmt.Fprintf(streams.Errors, "steward: copied submit's tree at %s, at %s\n", tree, shortCommit(head))
 	case statError != nil:
 		return fmt.Errorf("reading submit's tree at %s: %w", tree, statError)
 	case information.Mode()&fs.ModeSymlink != 0 || !information.IsDir():
@@ -99,8 +99,8 @@ func placeSubmitTree(worktree string, tree string, head string) error {
 			return moveError
 		}
 	}
-	if layError := laySubmodules(worktree, tree); layError != nil {
-		return layError
+	if copyError := copySubmodules(worktree, tree); copyError != nil {
+		return copyError
 	}
 	stamped := []string{tree}
 	links, gitlinksError := project.GitlinksOf(tree)
@@ -121,7 +121,7 @@ func placeSubmitTree(worktree string, tree string, head string) error {
 		// A freshly laid or cleanly moved tree matches its head, so a file that doesn't was written by something else
 		// while it was laid, and its tests would read bytes no commit holds.
 		if len(unstamped) > 0 {
-			return fmt.Errorf("%s differs from its head in %s after it was laid, so submit is not testing in it",
+			return fmt.Errorf("%s differs from its head in %s after it was copied, so submit is not testing in it",
 				directory, strings.Join(unstamped, ", "))
 		}
 	}
@@ -154,7 +154,7 @@ func moveSubmitTree(worktree string, tree string, head string) error {
 			"tested, which a test must never do, so submit is not testing in it; remove them by name and find the "+
 			"test that wrote them", tree, strings.Join(dirty, ", "))
 	}
-	if code := checkLaidSubmodulesHoldNoWork(worktree, tree, "testing in"); code != 0 {
+	if code := checkCopiedSubmodulesHoldNoWork(worktree, tree, "testing in"); code != 0 {
 		return fmt.Errorf("submit's tree at %s has a submodule it can't move, in the words above", tree)
 	}
 	if output, switchError := gitCombined(tree, "switch", "--quiet", "--detach", head); switchError != nil {

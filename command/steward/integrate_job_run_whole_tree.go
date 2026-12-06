@@ -426,8 +426,8 @@ func (job *integrateJobRun) wholeTree(
 		if !each.race {
 			paths = append(paths, each.importPath)
 		}
-		if layError := job.layWholeTreeChildren(each.reader, each.race, each.verdicts); layError != nil {
-			return nil, nil, "", fmt.Errorf("laying %s's children: %w", each.reader.directory, layError)
+		if childrenError := job.writeWholeTreeChildren(each.reader, each.race, each.verdicts); childrenError != nil {
+			return nil, nil, "", fmt.Errorf("writing %s's children: %w", each.reader.directory, childrenError)
 		}
 		missed := store.wholeTreeMissed(each)
 		job.say("whole tree %s%s runs apart: no pass at key %s%s", each.reader.directory, raceSaid(each.race), each.key,
@@ -780,12 +780,12 @@ func (job *integrateJobRun) wholeTreeTools(reader wholeTreeReader, race bool) ma
 	return tools
 }
 
-// layWholeTreeChildren writes beside reader's keyed binary what its wrapper reads to run its children: its `PATH`
+// writeWholeTreeChildren writes beside reader's keyed binary what its wrapper reads to run its children: its `PATH`
 // (wholeTreePath), each tool script (wholeTreeTools), and for a reader that starts go, the `CGO_ENABLED` its go is held
 // at. Each is set when its reader is due, since a key that needed one and had none keyed no reader. For a gated
 // reader's plain run it writes its gate and the anchored run of its gated tests (wholeTreeRunnerOf), never for its
 // -race run, which runs with the gate unset.
-func (job *integrateJobRun) layWholeTreeChildren(reader wholeTreeReader, race bool, verdicts string) error {
+func (job *integrateJobRun) writeWholeTreeChildren(reader wholeTreeReader, race bool, verdicts string) error {
 	keyed := job.keyedBinaryOf(reader, race)
 	if reader.gate != "" && !race {
 		if writeError := errors.Join(os.WriteFile(keyed+wholeTreeGateName, []byte(reader.gate), 0o644),
@@ -877,11 +877,11 @@ func (job *integrateJobRun) proveWholeTree(
 ) error {
 	listing, listError := readTreeListing(job.tree, "HEAD")
 	if listError != nil {
-		return fmt.Errorf("the laid tree couldn't be listed to prove the whole tree readers' reads: %w", listError)
+		return fmt.Errorf("the copied tree couldn't be listed to prove the whole tree readers' reads: %w", listError)
 	}
 	modules, modulesError := listing.modules(job.tree)
 	if modulesError != nil {
-		return fmt.Errorf("the laid tree's modules couldn't be read to prove the whole tree readers' reads: %w",
+		return fmt.Errorf("the copied tree's modules couldn't be read to prove the whole tree readers' reads: %w",
 			modulesError)
 	}
 	walkerReaders, walkerReads := gatedWalkers(readers, reads, job.wholeTreeGating.keyed, job.wholeTreeGating.runs)
@@ -922,7 +922,7 @@ func (job *integrateJobRun) proveWholeTreeRaces(
 ) error {
 	listing, listError := readTreeListing(job.tree, "HEAD")
 	if listError != nil {
-		return fmt.Errorf("the laid tree couldn't be listed to prove the whole tree readers' -race reads: %w",
+		return fmt.Errorf("the copied tree couldn't be listed to prove the whole tree readers' -race reads: %w",
 			listError)
 	}
 	refusals := []string{}

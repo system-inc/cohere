@@ -173,9 +173,9 @@ func shacklerSays(coldWalls []int64) string {
 	}
 	said.WriteString("quiet: load 0.89 0.89 1.28\n")
 	say("phase mirror 312")
-	say("phase lay 4108")
+	say("phase copy 4108")
 	say("phase toolchain 2950")
-	say("modules the box's laid set at /opt/loom-tools/gomod-cohere, offline")
+	say("modules the box's installed set at /opt/loom-tools/gomod-cohere, offline")
 	say("phase modules 640")
 	say("phase build 11870")
 	say("tested COMMIT on darwin/arm64")
@@ -447,7 +447,7 @@ func TestAMeasurementOnShacklerSaysItsNote(test *testing.T) {
 				test.Errorf("the record does not name the parent %s:\n%s", performanceFixtureParent, output)
 			}
 			if !strings.Contains(output, "Shackler measured "+shortCommit(commit)+" in ") ||
-				!strings.Contains(output, ": mirror 0.3s, lay 4.1s, toolchain 3.0s, modules 0.6s, build 11.9s, "+
+				!strings.Contains(output, ": mirror 0.3s, copy 4.1s, toolchain 3.0s, modules 0.6s, build 11.9s, "+
 					"cold-root 54.8s, cold-performance/2026-12-04 17.1s, warm-root 9.8s, timeline-root 9.9s") {
 				test.Errorf("the measurement does not say what each phase cost:\n%s", output)
 			}
@@ -957,7 +957,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	}
 	for tree, want := range map[string]string{"root": commit, performanceReferenceTree: reference} {
 		if at := git(filepath.Join(scratch, tree), "rev-parse", "HEAD"); at != want {
-			test.Errorf("%s is laid at %s, want %s", tree, at, want)
+			test.Errorf("%s is copied at %s, want %s", tree, at, want)
 		}
 		if at := git(filepath.Join(scratch, tree, "TypeScript"), "rev-parse", "HEAD"); at != pin {
 			test.Errorf("%s's TypeScript is at %s, want the pin %s", tree, at, pin)
@@ -1023,7 +1023,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	for _, tree := range []string{"root", performanceReferenceTree} {
 		writeFixtureFile(test, filepath.Join(scratch, tree, ".cache", "left"), "a store a run before left\n")
 	}
-	writeFixtureFile(test, filepath.Join(scratch, performanceReferenceTree, "kept"), "laid once\n")
+	writeFixtureFile(test, filepath.Join(scratch, performanceReferenceTree, "kept"), "copied once\n")
 	measure()
 	for _, tree := range []string{"root", performanceReferenceTree} {
 		if _, statError := os.Stat(filepath.Join(scratch, tree, ".cache")); !os.IsNotExist(statError) {
@@ -1031,7 +1031,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		}
 	}
 	if _, statError := os.Stat(filepath.Join(scratch, performanceReferenceTree, "kept")); statError != nil {
-		test.Errorf("the reference was laid again rather than kept: %v", statError)
+		test.Errorf("the reference was copied again rather than kept: %v", statError)
 	}
 
 	// A sampler whose iostat gives no report: the script still says its cpu line, empty, and the record says so.
@@ -1077,7 +1077,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	if integrateJobError != nil {
 		test.Fatal(integrateJobError)
 	}
-	ownCache, laid := filepath.Join(scratch, "gomodcache"), filepath.Join(directory, "laid modules")
+	ownCache, installed := filepath.Join(scratch, "gomodcache"), filepath.Join(directory, "installed modules")
 	ownSaid := "modules this measurement's own cache at " + ownCache + ", from the proxy"
 	for _, modulesCase := range []struct {
 		name                                   string
@@ -1086,18 +1086,18 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	}{
 		{name: "outside an integrate job with no module cache named, its own cache from the proxy", cache: ownCache,
 			said: ownSaid},
-		{name: "outside an integrate job, an account's module cache is never read", named: laid, cache: ownCache,
+		{name: "outside an integrate job, an account's module cache is never read", named: installed, cache: ownCache,
 			said: ownSaid},
 		{name: "in an integrate job with no module set named, its own cache from the proxy", integrateJob: true,
 			cache: ownCache, said: ownSaid},
 		{
-			name:         "in an integrate job, the module set laid for it read offline",
+			name:         "in an integrate job, the module set installed for it read offline",
 			integrateJob: true,
-			named:        laid,
-			cache:        laid,
+			named:        installed,
+			cache:        installed,
 			proxy:        "off",
 			sumDatabase:  "off",
-			said:         "modules the box's laid set at " + laid + ", offline",
+			said:         "modules the box's installed set at " + installed + ", offline",
 		},
 	} {
 		// Not parallel: each case runs the script in the one scratch the cases before it laid, and reads the one

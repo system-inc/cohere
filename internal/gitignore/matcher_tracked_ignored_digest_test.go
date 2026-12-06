@@ -159,8 +159,8 @@ type digestRepository struct {
 	root string
 }
 
-// layDigestRepository is digestRepositoryTree with the index git wrote at step.
-func layDigestRepository(test *testing.T, step string) *digestRepository {
+// copyDigestRepository is digestRepositoryTree with the index git wrote at step.
+func copyDigestRepository(test *testing.T, step string) *digestRepository {
 	test.Helper()
 	repository := &digestRepository{test: test, root: test.TempDir()}
 	writeTree(test, repository.root, digestRepositoryTree)
@@ -203,7 +203,7 @@ func (repository *digestRepository) digest(scope string) string {
 // keeps it, each shown to have rewritten the index so the case is the one it claims.
 func TestTheDigestFollowsWhatTheIndexDecides(test *testing.T) {
 	test.Parallel()
-	repository := layDigestRepository(test, "committed")
+	repository := copyDigestRepository(test, "committed")
 	first := repository.digest("")
 
 	// `git add -f` of an ignored file tracks a path the rules exclude.
@@ -259,7 +259,7 @@ func TestTheDigestFollowsWhatTheIndexDecides(test *testing.T) {
 // submodules from gitlinks. So does a gitlink the rules do not exclude, appearing.
 func TestTheDigestTellsAGitlinkFromAFile(test *testing.T) {
 	test.Parallel()
-	repository := layDigestRepository(test, "forced-log")
+	repository := copyDigestRepository(test, "forced-log")
 	asFile := repository.digest("")
 	repository.place("gitlink-at-log")
 	if !slices.Contains(repository.matcher().index.entries, indexEntry{path: "debug.log", mode: indexModeGitlink}) {
@@ -280,7 +280,7 @@ func TestTheDigestTellsAGitlinkFromAFile(test *testing.T) {
 // ignored file tracked outside the directory keeps its digest, and one tracked inside changes it.
 func TestTheDigestCoversOnlyItsScope(test *testing.T) {
 	test.Parallel()
-	repository := layDigestRepository(test, "committed")
+	repository := copyDigestRepository(test, "committed")
 	writeTree(test, repository.root, map[string]string{"service/trace.log": "trace\n"})
 	first := repository.digest("service")
 	repository.place("forced-log")
@@ -299,7 +299,7 @@ func TestTheDigestCoversOnlyItsScope(test *testing.T) {
 func TestTheDigestReadsAWalksListingFromEveryWorker(test *testing.T) {
 	test.Parallel()
 	// The index git wrote after `git add -A` over this tree and `git add -f` of two of its logs.
-	repository := layDigestRepository(test, "packages")
+	repository := copyDigestRepository(test, "packages")
 	tree := map[string]string{".gitignore": "*.log\nbuild/\n"}
 	for directory := range 24 {
 		name := "package" + strconv.Itoa(directory)

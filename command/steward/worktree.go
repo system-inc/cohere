@@ -161,7 +161,7 @@ func namedWorktreePath(name string) (string, string, int) {
 }
 
 // checkoutOfMain is the worktree that has main checked out, beside which every named worktree is made and from whose
-// submodule repositories each lays its own submodules (laySubmodules).
+// submodule repositories each lays its own submodules (copySubmodules).
 func checkoutOfMain(worktree string) (string, error) {
 	listing, gitOutputError := gitOutput(worktree, "worktree", "list", "--porcelain")
 	if gitOutputError != nil {
@@ -186,7 +186,7 @@ func checkoutOfMain(worktree string) (string, error) {
 // fails is refused in git's words: a worktree laid at a base that may be stale is what this verb exists to stop.
 // A nonzero code is the exit code of a failure it has said.
 func fetchOriginMain(mainCheckout string) (string, int) {
-	// Submodules are not fetched here: laySubmodules fetches a submodule's pin into its repository only when it
+	// Submodules are not fetched here: copySubmodules fetches a submodule's pin into its repository only when it
 	// lays or moves that submodule and the repository lacks it. The refspec is spelled out so origin/main moves
 	// even where the remote's configuration names none.
 	if output, gitCombinedError := gitCombined(
@@ -215,7 +215,7 @@ func fetchOriginMain(mainCheckout string) (string, int) {
 }
 
 // createNamedWorktree adds a worktree at base, origin/main's commit, each of its submodules laid at the pin it names
-// (laySubmodules).
+// (copySubmodules).
 func createNamedWorktree(mainCheckout string, path string, base string) int {
 	if output, gitCombinedError := gitCombined(
 		mainCheckout,
@@ -228,8 +228,8 @@ func createNamedWorktree(mainCheckout string, path string, base string) int {
 		fmt.Fprintf(streams.Errors, "steward: adding a worktree at %s: %v\n%s\n", path, gitCombinedError, output)
 		return 1
 	}
-	if laySubmodulesError := laySubmodules(mainCheckout, path); laySubmodulesError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", laySubmodulesError)
+	if copySubmodulesError := copySubmodules(mainCheckout, path); copySubmodulesError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", copySubmodulesError)
 		return 1
 	}
 	// Ignored: head only names the commit in the line below; the worktree is made either way.
@@ -256,8 +256,8 @@ func moveNamedWorktree(mainCheckout string, path string, base string) int {
 	}
 	// git leaves a submodule's checkout where it was when the move changes its pin, and adds an empty directory for
 	// a submodule origin/main gained, so each is laid at the pin the worktree now names.
-	if laySubmodulesError := laySubmodules(mainCheckout, path); laySubmodulesError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", laySubmodulesError)
+	if copySubmodulesError := copySubmodules(mainCheckout, path); copySubmodulesError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", copySubmodulesError)
 		return 1
 	}
 	after, gitOutputError := gitOutput(path, "rev-parse", "HEAD")
@@ -317,7 +317,7 @@ func checkWorktreeHoldsNoWork(mainCheckout string, path string, base string, doi
 			"or take them out:\n%s\n", path, doing, changes)
 		return 2
 	}
-	if code := checkLaidSubmodulesHoldNoWork(mainCheckout, path, doing); code != 0 {
+	if code := checkCopiedSubmodulesHoldNoWork(mainCheckout, path, doing); code != 0 {
 		return code
 	}
 	// origin/main is where a pull request lands, so a commit it holds is landed though the checkout of main's
@@ -344,11 +344,11 @@ func checkWorktreeHoldsNoWork(mainCheckout string, path string, base string, doi
 	return 0
 }
 
-// checkLaidSubmodulesHoldNoWork refuses, as checkWorktreeHoldsNoWork does for the worktree itself, a worktree whose
-// laid submodule checkout (laySubmodules) holds changes or untracked files: the status above leaves submodules out, and
-// a move would carry the submodule to a new pin under them, a removal would take them. Read before anything moves, so
-// a refusal changes nothing. A nonzero code is the exit code of a refusal or a failure it has said.
-func checkLaidSubmodulesHoldNoWork(mainCheckout string, path string, doing string) int {
+// checkCopiedSubmodulesHoldNoWork refuses, as checkWorktreeHoldsNoWork does for the worktree itself, a worktree whose
+// laid submodule checkout (copySubmodules) holds changes or untracked files: the status above leaves submodules out,
+// and a move would carry the submodule to a new pin under them, a removal would take them. Read before anything moves,
+// so a refusal changes nothing. A nonzero code is the exit code of a refusal or a failure it has said.
+func checkCopiedSubmodulesHoldNoWork(mainCheckout string, path string, doing string) int {
 	links, gitlinksOfError := project.GitlinksOf(path)
 	if gitlinksOfError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", gitlinksOfError)
@@ -368,7 +368,7 @@ func checkLaidSubmodulesHoldNoWork(mainCheckout string, path string, doing strin
 		if !named {
 			continue
 		}
-		if laid, isLaidFromError := isLaidFrom(repository, directory); isLaidFromError != nil || !laid {
+		if copied, isCopiedFromError := isCopiedFrom(repository, directory); isCopiedFromError != nil || !copied {
 			continue
 		}
 		changes, gitOutputError := gitOutput(directory, "status", "--porcelain")
@@ -414,11 +414,11 @@ func isWorktreeOf(mainCheckout string, path string) (bool, error) {
 	}), nil
 }
 
-// isLaidFrom reports whether path is a linked worktree of repository, a submodule's repository in the checkout of
+// isCopiedFrom reports whether path is a linked worktree of repository, a submodule's repository in the checkout of
 // main's git directory (submoduleRepositories): one it lists besides its own checkout, the first it lists. It is
 // asked of the repository by its git directory, so it reads the same wherever the checkout of main holds the
 // submodule. Both sides are compared with symlinks resolved, as isWorktreeOf compares them.
-func isLaidFrom(repository string, path string) (bool, error) {
+func isCopiedFrom(repository string, path string) (bool, error) {
 	listing, gitOutputError := gitOutput("", "--git-dir="+repository, "worktree", "list", "--porcelain")
 	if gitOutputError != nil {
 		return false, fmt.Errorf("listing the worktrees of %s: %w", repository, gitOutputError)
@@ -505,7 +505,7 @@ func submoduleRepositories(mainCheckout string, worktree string) (map[string]str
 	return repositories, nil
 }
 
-// laySubmodules gives each of the worktree's submodules a checkout of its own at the commit the worktree's gitlink
+// copySubmodules gives each of the worktree's submodules a checkout of its own at the commit the worktree's gitlink
 // pins: a detached worktree of the submodule's repository in the checkout of main's git directory, found by the
 // submodule's name (submoduleRepositories), which holds every object, so nothing is cloned again (#18dtbfz). What a
 // worktree's submodule holds, and the path it sits at, never depend on what the checkout of main holds now: a
@@ -518,7 +518,7 @@ func submoduleRepositories(mainCheckout string, worktree string) (map[string]str
 // rewriting only the files that differ, and is refused, changing nothing, when it holds changes or files git
 // doesn't track, since moving it would carry or bury them. A pin the submodule repository doesn't hold yet is
 // fetched into it from its own origin first. Anything else at the path is the worktree's own, and refused.
-func laySubmodules(mainCheckout string, worktree string) error {
+func copySubmodules(mainCheckout string, worktree string) error {
 	links, gitlinksOfError := project.GitlinksOf(worktree)
 	if gitlinksOfError != nil {
 		return gitlinksOfError
@@ -530,19 +530,19 @@ func laySubmodules(mainCheckout string, worktree string) error {
 	for _, link := range links {
 		repository, named := repositories[link.Path]
 		if !named {
-			return fmt.Errorf("%s's .gitmodules names no submodule at %s, so there is no repository to lay it from",
+			return fmt.Errorf("%s's .gitmodules names no submodule at %s, so there is no repository to copy it from",
 				worktree, link.Path)
 		}
-		if layError := layWorktreeSubmodule(repository, worktree, link); layError != nil {
-			return layError
+		if copyError := copyWorktreeSubmodule(repository, worktree, link); copyError != nil {
+			return copyError
 		}
 	}
 	return nil
 }
 
-// layWorktreeSubmodule lays one of the worktree's submodules at link's pin from repository, its repository in the
-// checkout of main's git directory, as laySubmodules says.
-func layWorktreeSubmodule(repository string, worktree string, link project.Gitlink) error {
+// copyWorktreeSubmodule lays one of the worktree's submodules at link's pin from repository, its repository in the
+// checkout of main's git directory, as copySubmodules says.
+func copyWorktreeSubmodule(repository string, worktree string, link project.Gitlink) error {
 	directory := filepath.Join(worktree, link.Path)
 	info, statError := os.Lstat(directory)
 	switch {
@@ -557,14 +557,14 @@ func layWorktreeSubmodule(repository string, worktree string, link project.Gitli
 			return fmt.Errorf("taking out %s, a link to the checkout of main's submodule: %w", directory, removeError)
 		}
 	case !info.IsDir():
-		return fmt.Errorf("%s's submodule %s is a file, not a directory, so it is not laying it", worktree, link.Path)
+		return fmt.Errorf("%s's submodule %s is a file, not a directory, so it is not copying it", worktree, link.Path)
 	default:
 		entries, readDirectoryError := os.ReadDir(directory)
 		if readDirectoryError != nil {
 			return fmt.Errorf("reading %s: %w", directory, readDirectoryError)
 		}
 		if len(entries) > 0 {
-			return moveLaidSubmodule(repository, directory, link)
+			return moveCopiedSubmodule(repository, directory, link)
 		}
 		// The directory is empty, so this removes nothing but it.
 		if removeError := os.Remove(directory); removeError != nil {
@@ -576,23 +576,23 @@ func layWorktreeSubmodule(repository string, worktree string, link project.Gitli
 	}
 	if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "add", "--quiet", "--detach",
 		directory, link.Pin); gitCombinedError != nil {
-		return fmt.Errorf("laying %s at %s from %s: %w\n%s", directory, shortCommit(link.Pin), repository,
+		return fmt.Errorf("copying %s at %s from %s: %w\n%s", directory, shortCommit(link.Pin), repository,
 			gitCombinedError, output)
 	}
-	fmt.Fprintf(streams.Errors, "steward: laid %s at its pin %s, a worktree of %s\n", directory,
+	fmt.Fprintf(streams.Errors, "steward: copied %s at its pin %s, a worktree of %s\n", directory,
 		shortCommit(link.Pin), repository)
 	return nil
 }
 
-// moveLaidSubmodule moves directory, a submodule checkout the worktree holds, to link's pin, refusing one that isn't a
-// worktree of repository, the submodule's repository in the checkout of main's git directory, or that holds changes
+// moveCopiedSubmodule moves directory, a submodule checkout the worktree holds, to link's pin, refusing one that isn't
+// a worktree of repository, the submodule's repository in the checkout of main's git directory, or that holds changes
 // or untracked files.
-func moveLaidSubmodule(repository string, directory string, link project.Gitlink) error {
-	laid, isLaidFromError := isLaidFrom(repository, directory)
-	if isLaidFromError != nil {
-		return isLaidFromError
+func moveCopiedSubmodule(repository string, directory string, link project.Gitlink) error {
+	copied, isCopiedFromError := isCopiedFrom(repository, directory)
+	if isCopiedFromError != nil {
+		return isCopiedFromError
 	}
-	if !laid {
+	if !copied {
 		return fmt.Errorf("%s is checked out, and is not a worktree of %s, so it is not moving it to its pin %s; "+
 			"move it aside", directory, repository, shortCommit(link.Pin))
 	}
@@ -631,7 +631,7 @@ func moveLaidSubmodule(repository string, directory string, link project.Gitlink
 func submoduleHoldsPin(repository string, link project.Gitlink) error {
 	information, statError := os.Stat(repository)
 	if statError != nil {
-		return fmt.Errorf("the checkout of main's git directory holds no repository at %s to lay the submodule %s "+
+		return fmt.Errorf("the checkout of main's git directory holds no repository at %s to copy the submodule %s "+
 			"from: %w", repository, link.Path, statError)
 	}
 	if !information.IsDir() {
@@ -688,7 +688,7 @@ func removeNamedWorktree(arguments []string) int {
 	// one. Taken out, it reads as a deletion, and git wants --force, which would also drop git's own check
 	// for changes. An empty directory is what git leaves for a submodule never checked out, and it removes
 	// that plainly. So each submodule becomes one first: a symlink, a worktree the verb made before, is
-	// unlinked, and a checkout laySubmodules laid, which the checks above found clean, is retired from the
+	// unlinked, and a checkout copySubmodules laid, which the checks above found clean, is retired from the
 	// checkout of main's submodule repository. Any other checkout there is refused.
 	links, gitlinksOfError := project.GitlinksOf(path)
 	if gitlinksOfError != nil {
@@ -702,9 +702,9 @@ func removeNamedWorktree(arguments []string) int {
 	}
 	// symlinks is each submodule that is a symlink, a worktree the verb made before #18dtbfz.
 	symlinks := []string{}
-	// laid is each submodule checkout laySubmodules laid, by its directory, to the submodule's repository in the
+	// laid is each submodule checkout copySubmodules laid, by its directory, to the submodule's repository in the
 	// checkout of main's git directory, which it is a worktree of.
-	laid := map[string]string{}
+	copied := map[string]string{}
 	for _, link := range links {
 		directory := filepath.Join(path, link.Path)
 		info, statError := os.Lstat(directory)
@@ -728,15 +728,15 @@ func removeNamedWorktree(arguments []string) int {
 			continue
 		}
 		repository, named := repositories[link.Path]
-		isLaid := false
+		isCopied := false
 		if named {
-			// Ignored: a listing that can't be read leaves isLaid false, which refuses below as a checkout not laid.
-			isLaid, _ = isLaidFrom(repository, directory)
+			// Ignored: a listing that can't be read leaves isCopied false, which refuses below as a checkout not laid.
+			isCopied, _ = isCopiedFrom(repository, directory)
 		}
-		if !isLaid {
+		if !isCopied {
 			fmt.Fprintf(
 				streams.Errors,
-				"steward: %s's submodule %s is checked out in it, not laid from the checkout of main's "+
+				"steward: %s's submodule %s is checked out in it, not copied from the checkout of main's "+
 					"repository for it, and may hold work of its own, so it is not removing it; remove that "+
 					"worktree by hand\n",
 				path,
@@ -744,8 +744,8 @@ func removeNamedWorktree(arguments []string) int {
 			)
 			return 2
 		}
-		// Its changes were refused above (checkLaidSubmodulesHoldNoWork).
-		laid[directory] = repository
+		// Its changes were refused above (checkCopiedSubmodulesHoldNoWork).
+		copied[directory] = repository
 	}
 	for _, directory := range symlinks {
 		// os.Remove of a symlink unlinks the link itself and never follows it, so the checkout of main's
@@ -765,7 +765,7 @@ func removeNamedWorktree(arguments []string) int {
 			return 1
 		}
 	}
-	for directory, repository := range laid {
+	for directory, repository := range copied {
 		if output, gitCombinedError := gitCombined("", "--git-dir="+repository, "worktree", "remove",
 			directory); gitCombinedError != nil {
 			fmt.Fprintf(streams.Errors, "steward: retiring %s from %s: %v\n%s\n", directory, repository,
@@ -800,10 +800,10 @@ func removeNamedWorktree(arguments []string) int {
 }
 
 // putBackSubmodules lays each of worktree's submodules again at its pin after a removal that failed took them out, so
-// the worktree reads as it did: the empty directory a symlink or a laid checkout became is laid again (laySubmodules),
+// the worktree reads as it did: the empty directory a symlink or a laid checkout became is laid again (copySubmodules),
 // a symlink the verb made before coming back as a laid checkout, which is what a move would make of it.
 func putBackSubmodules(mainCheckout string, worktree string) {
-	if laySubmodulesError := laySubmodules(mainCheckout, worktree); laySubmodulesError != nil {
-		fmt.Fprintf(streams.Errors, "steward: laying %s's submodules again: %v\n", worktree, laySubmodulesError)
+	if copySubmodulesError := copySubmodules(mainCheckout, worktree); copySubmodulesError != nil {
+		fmt.Fprintf(streams.Errors, "steward: copying %s's submodules again: %v\n", worktree, copySubmodulesError)
 	}
 }

@@ -344,9 +344,9 @@ func preflightOnlyChecks(repository string, merged preflightOnlyMerged, task str
 // when it can't see enough, or its refusal. The merge's swiftResolvedFile is hashed as the job hashes it, and that part
 // runs anywhere. Whether a set is laid for the hash is a directory on Shackler (integrateJobSwiftResolvedRoot), which
 // this machine can't read unless it is Shackler: where the root is here, or integrateJobSwiftResolvedVariable names
-// one, the job's own check runs on it (laidSwiftSet). Anywhere else it never refuses, since a preflight that refuses
-// what the job would pass teaches its reader to pass over it: a file that is main's says nothing, main's own jobs
-// building from that very set, and a changed one says so in one line and leaves the job's own guard to decide.
+// one, the job's own check runs on it (installedSwiftSet). Anywhere else it never refuses, since a preflight that
+// refuses what the job would pass teaches its reader to pass over it: a file that is main's says nothing, main's own
+// jobs building from that very set, and a changed one says so in one line and leaves the job's own guard to decide.
 func preflightOnlySwift(repository string, merged preflightOnlyMerged) (string, string, error) {
 	sha, shaError := swiftResolvedSha(repository, merged.merge)
 	if shaError != nil {
@@ -357,7 +357,7 @@ func preflightOnlySwift(repository string, merged preflightOnlyMerged) (string, 
 	}
 	root := settingOr(integrateJobSwiftResolvedVariable, integrateJobSwiftResolvedRoot)
 	if information, statError := os.Stat(root); statError == nil && information.IsDir() {
-		_, refusal := laidSwiftSet(sha, "merge")
+		_, refusal := installedSwiftSet(sha, "merge")
 		return "", refusal, nil
 	}
 	mainSha, mainError := swiftResolvedSha(repository, merged.onto)
@@ -370,8 +370,12 @@ func preflightOnlySwift(repository string, merged preflightOnlyMerged) (string, 
 	if mainSha == "" {
 		mainSha = "none"
 	}
-	return fmt.Sprintf("preflight can't see Shackler's laid Swift sets: Package.resolved changed (%s to %s), so the "+
-		"job's own guard decides", mainSha, sha), "", nil
+	return fmt.Sprintf(
+		"preflight can't see Shackler's installed Swift sets: Package.resolved changed (%s to %s), so the "+
+			"job's own guard decides",
+		mainSha,
+		sha,
+	), "", nil
 }
 
 // preflightOnlyDoorScanVariable names the door's text scan the preflight asks of each message and the title, a
@@ -907,7 +911,7 @@ func preflightOnlyGoEnvironment(environment []string) []string {
 
 // exportTree writes commit's tree into directory through index, an index of its own, never the repository's: `git
 // read-tree` then `git checkout-index`, every file as a checkout writes it (.gitattributes). Each submodule the tree
-// pins is laid by laySubmodule, or refused when this machine doesn't hold its pin.
+// pins is laid by exportSubmodule, or refused when this machine doesn't hold its pin.
 func exportTree(repository string, commit string, directory string, index string) (string, error) {
 	indexed := append(os.Environ(), "GIT_INDEX_FILE="+index)
 	for _, arguments := range [][]string{{"read-tree", commit},
@@ -935,21 +939,21 @@ func exportTree(repository string, commit string, directory string, index string
 		return "", topError
 	}
 	for _, submodule := range submodules {
-		refusal, layError := laySubmodule(filepath.Join(top, filepath.FromSlash(submodule)),
+		refusal, exportError := exportSubmodule(filepath.Join(top, filepath.FromSlash(submodule)),
 			listing.objects[submodule], filepath.Join(directory, filepath.FromSlash(submodule)),
 			index+"-"+strings.ReplaceAll(submodule, "/", "-"))
-		if layError != nil || refusal != "" {
-			return refusal, layError
+		if exportError != nil || refusal != "" {
+			return refusal, exportError
 		}
 	}
 	return "", nil
 }
 
-// laySubmodule makes the submodule pinned at pin readable at place in the export, from checkout, this repository's own
-// checkout of it: linked, as most of the house's worktrees link TypeScript, when checkout's `HEAD` is the pin, so its
-// files are read as they are there; else the pin's tree exported from checkout's repository through index, when it
+// exportSubmodule makes the submodule pinned at pin readable at place in the export, from checkout, this repository's
+// own checkout of it: linked, as most of the house's worktrees link TypeScript, when checkout's `HEAD` is the pin, so
+// its files are read as they are there; else the pin's tree exported from checkout's repository through index, when it
 // holds the pin. One it doesn't hold is refused, since the preflight reads no network.
-func laySubmodule(checkout string, pin string, place string, index string) (string, error) {
+func exportSubmodule(checkout string, pin string, place string, index string) (string, error) {
 	// Ignored: an export leaves a submodule's place empty or absent, and the link or the export below says why it
 	// failed if it is neither.
 	_ = os.Remove(place)
@@ -972,11 +976,11 @@ func laySubmodule(checkout string, pin string, place string, index string) (stri
 // is built from, every module go.work uses outside a submodule, as the gate vets them, refusing a module go.work
 // doesn't use as the gate does (readGatedWorkspace).
 func preflightOnlyVetPatterns(repository string, merged preflightOnlyMerged, tree string) ([]string, string, error) {
-	mainObjects, mainError := laidTreeObjects(repository, merged.onto)
+	mainObjects, mainError := copiedTreeObjects(repository, merged.onto)
 	if mainError != nil {
 		return nil, "", mainError
 	}
-	mergeObjects, mergeError := laidTreeObjects(repository, merged.merge)
+	mergeObjects, mergeError := copiedTreeObjects(repository, merged.merge)
 	if mergeError != nil {
 		return nil, "", mergeError
 	}

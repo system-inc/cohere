@@ -172,13 +172,17 @@ func wholeTreeKey(
 		// The integrate job runs main's steward over a merge's tree, so the span it cuts is main's rule. A merge
 		// that moves the rule would be keyed by the rule it replaces, which only refusing a tree at another version
 		// stops.
-		laid, laidError := laidHeaderSpanVersion(root)
-		if laidError != nil {
-			return "", nil, laidError
+		copiedVersion, copiedVersionError := copiedHeaderSpanVersion(root)
+		if copiedVersionError != nil {
+			return "", nil, copiedVersionError
 		}
-		if laid != build.HeaderSpanVersion {
-			return "", nil, fmt.Errorf("the laid tree's HeaderSpanVersion is %d and this steward cuts spans by %d, "+
-				"so its headers would be keyed by a rule the tree no longer holds", laid, build.HeaderSpanVersion)
+		if copiedVersion != build.HeaderSpanVersion {
+			return "", nil, fmt.Errorf(
+				"the copied tree's HeaderSpanVersion is %d and this steward cuts spans by %d, "+
+					"so its headers would be keyed by a rule the tree no longer holds",
+				copiedVersion,
+				build.HeaderSpanVersion,
+			)
 		}
 		// A span cut under another rule would read as this one's without the rule's version in the key.
 		inputs = append(inputs, fmt.Sprintf("go headers version %d, %d files", build.HeaderSpanVersion, headers))
@@ -262,7 +266,7 @@ func wholeTreeKey(
 	if reader.readsRepository != "" {
 		// A reader that reads the repository with none read would key a config and an exclude nothing names.
 		if repository == nil {
-			return "", nil, errors.New("it reads the repository, and the laid tree's repository couldn't be read")
+			return "", nil, errors.New("it reads the repository, and the copied tree's repository couldn't be read")
 		}
 		inputs = append(
 			inputs,

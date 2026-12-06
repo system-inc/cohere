@@ -233,9 +233,9 @@ func TestTheGateHandsItsTestsTheSwiftToolchainItWasHanded(test *testing.T) {
 			})
 			script := "set -euo pipefail\n" +
 				`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; shift 5` + "\n" + sharedBoxGate
-			laidNode, laidNodeDigest := standInNode(test)
-			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, laidNode,
-				laidNodeDigest, "", "./...")
+			installedNode, installedNodeDigest := standInNode(test)
+			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, installedNode,
+				installedNodeDigest, "", "./...")
 			gate.Dir = tree
 			gate.Env = append(append(own_go_cache.Environment(inherited, test.TempDir()), "TMPDIR="+test.TempDir(),
 				"GATE_BARRIER="+test.TempDir(), "GATE_BARRIER_COUNT=1", "GATE_ENVIRONMENT="+seen), row.handed...)

@@ -55,9 +55,9 @@ func withinTree(tree string, work func(root *os.Root) error) error {
 	return errors.Join(workError, root.Close())
 }
 
-// layTypeScript checks TypeScript out at path beneath tree, at pin, a worktree of the integrate job's TypeScript
+// copyTypeScript checks TypeScript out at path beneath tree, at pin, a worktree of the integrate job's TypeScript
 // mirror kept across jobs, once the place is proven reached through real directories alone.
-func layTypeScript(mirror string, tree string, path string, pin string) error {
+func copyTypeScript(mirror string, tree string, path string, pin string) error {
 	if checkError := typescript_submodule.CheckPlace(tree, path); checkError != nil {
 		return checkError
 	}

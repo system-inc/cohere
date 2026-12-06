@@ -149,7 +149,7 @@ func TestAKeyedReaderRunsApartUntilItsPassIsKept(test *testing.T) {
 
 // A skip is decided only over a laid tree that is its `HEAD` alone (#zwaj870): with a pass kept, an untracked file, a
 // judged one among them, keeps the reader in the module's go test, neither skipped nor run apart.
-func TestADirtyLaidTreeBlocksASkip(test *testing.T) {
+func TestADirtyCopiedTreeBlocksASkip(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
 	first := fixture.job(test)

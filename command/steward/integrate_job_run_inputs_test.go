@@ -287,26 +287,26 @@ func TestAnIntegrateJobRefusesTwoNamesThatDiffer(test *testing.T) {
 				!strings.Contains(ran.errors, "they name one fact and say different things") {
 				test.Errorf("the integrate job doesn't refuse saying %q:\n%s", row.refusal, ran.errors)
 			}
-			fixture.checkNothingLaid(ran)
+			fixture.checkNothingCopied(ran)
 		})
 	}
 }
 
-// checkNothingLaid holds ran, a job that refused its inputs, to having run no step and laid no scratch.
-func (fixture *integrateJobFixture) checkNothingLaid(ran integrateJobRan) {
+// checkNothingCopied holds ran, a job that refused its inputs, to having run no step and made no scratch.
+func (fixture *integrateJobFixture) checkNothingCopied(ran integrateJobRan) {
 	fixture.test.Helper()
 	if strings.Contains(ran.errors, "verify step ") {
 		fixture.test.Errorf("a step ran in a job that refused its inputs:\n%s", ran.errors)
 	}
 	if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch)); !errors.Is(statError,
 		os.ErrNotExist) {
-		fixture.test.Errorf("the integrate job laid its scratch though it refused its inputs (%v)", statError)
+		fixture.test.Errorf("the integrate job made its scratch though it refused its inputs (%v)", statError)
 	}
 }
 
-// checkRefusedBeforeAnythingIsLaid holds ran, a job, to refusing its inputs (exit 2) in words saying refusal, before
-// any step ran or its scratch was laid.
-func (fixture *integrateJobFixture) checkRefusedBeforeAnythingIsLaid(ran integrateJobRan, refusal string) {
+// checkRefusedBeforeAnythingIsCopied holds ran, a job, to refusing its inputs (exit 2) in words saying refusal, before
+// any step ran or its scratch was made.
+func (fixture *integrateJobFixture) checkRefusedBeforeAnythingIsCopied(ran integrateJobRan, refusal string) {
 	fixture.test.Helper()
 	if ran.exit != 2 || ran.integrated != "" {
 		fixture.test.Fatalf("the integrate job exited %d, its last line %q, want 2 and no landing:\n%s", ran.exit,
@@ -315,7 +315,7 @@ func (fixture *integrateJobFixture) checkRefusedBeforeAnythingIsLaid(ran integra
 	if !strings.Contains(ran.errors, "steward: "+refusal) {
 		fixture.test.Errorf("the integrate job doesn't refuse saying %q:\n%s", refusal, ran.errors)
 	}
-	fixture.checkNothingLaid(ran)
+	fixture.checkNothingCopied(ran)
 }
 
 // An integrate job keeps no Go cache of its own: handed COHERE_INTEGRATE_CACHE, set at all, even empty, and even beside
@@ -342,7 +342,7 @@ func TestAnIntegrateJobRefusesACacheOfItsOwn(test *testing.T) {
 				environment = append(environment, keptSettings(test.TempDir())...)
 			}
 			ran := fixture.integrateJob(fixture.merged(), environment...)
-			fixture.checkRefusedBeforeAnythingIsLaid(ran, "COHERE_INTEGRATE_CACHE is set, and verify keeps no Go "+
+			fixture.checkRefusedBeforeAnythingIsCopied(ran, "COHERE_INTEGRATE_CACHE is set, and verify keeps no Go "+
 				"cache of its own: its tests run on the runner's shared Go cache, GOCACHE with LOOM_CACHE_GO_SHARED "+
 				"naming the same folder, and what it keeps between jobs is kept in LOOM_CACHE_STEWARD_SHARED")
 		})
@@ -393,7 +393,7 @@ func TestStewardCacheIsHeldToTheFolderTheVerdictProgramServes(test *testing.T) {
 			}
 			ran := fixture.integrateJob(fixture.merged(), environment...)
 			if row.refusal != nil {
-				fixture.checkRefusedBeforeAnythingIsLaid(ran, row.refusal(shared, other))
+				fixture.checkRefusedBeforeAnythingIsCopied(ran, row.refusal(shared, other))
 				return
 			}
 			if ran.exit != 0 || ran.integrated == "" {

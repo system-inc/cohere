@@ -294,15 +294,15 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 	// it moved, which the job's own walk after its tests can't see. And all in one second: its time set to the one it
 	// has, then a test's git refreshing the index, as a git status does, then the rewrite, so the stat the index holds,
 	// in whole seconds, is the rewritten file's too, and only a hash tells them apart.
-	ran := fixture.keptJob(first, func(laid string) {
-		rewritten := filepath.Join(laid, "alpha", "rewritten.txt")
+	ran := fixture.keptJob(first, func(copied string) {
+		rewritten := filepath.Join(copied, "alpha", "rewritten.txt")
 		stamped := statusOf(test, rewritten)
 		time.Sleep(time.Until(time.Now().Truncate(time.Second).Add(time.Second + 50*time.Millisecond)))
 		if changeError := unix.UtimesNano(rewritten, []unix.Timespec{stamped.modified,
 			stamped.modified}); changeError != nil {
 			test.Fatal(changeError)
 		}
-		fixture.git(laid, "update-index", "-q", "--refresh")
+		fixture.git(copied, "update-index", "-q", "--refresh")
 		writeFixtureFile(test, rewritten, "written by tst\n")
 		if changeError := unix.UtimesNano(rewritten, []unix.Timespec{stamped.modified,
 			stamped.modified}); changeError != nil {
@@ -311,7 +311,7 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 	})
 	if !strings.Contains(ran.errors, integrateJobMarker+"lay afresh: no tree was kept at ") ||
 		!strings.Contains(ran.errors, integrateJobMarker+"kept tree "+shortCommit(first)+"'s files at ") {
-		test.Fatalf("the first job didn't lay its tree afresh and keep it:\n%s", ran.errors)
+		test.Fatalf("the first job didn't copy its tree afresh and keep it:\n%s", ran.errors)
 	}
 	tree := fixture.keptTree()
 	if _, statError := os.Lstat(filepath.Join(fixture.home, integrateJobScratch, "tree")); !errors.Is(statError,
@@ -421,7 +421,7 @@ func TestADirtiedKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 // job ran could have put there, has the lay doubt the kept files and lay the tree afresh, saying so (Loom's condition
 // 4 on #qwm3wc2), never following the link: what it points to outside the tree is left as it was, and the tree the
 // job judges is the merge's.
-func TestAKeptTreesLinkWhereAFileStoodIsLaidAfresh(test *testing.T) {
+func TestAKeptTreesLinkWhereAFileStoodIsCopiedAfresh(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name string
@@ -448,7 +448,7 @@ func TestAKeptTreesLinkWhereAFileStoodIsLaidAfresh(test *testing.T) {
 			want := integrateJobMarker + "lay afresh: 1 symbolic link(s) stand where the merge tracks no link: " +
 				row.path + " where the merge has a "
 			if !strings.Contains(ran.errors, want) {
-				test.Errorf("the job didn't lay its tree afresh saying %q:\n%s", want, ran.errors)
+				test.Errorf("the job didn't copy its tree afresh saying %q:\n%s", want, ran.errors)
 			}
 			if after := listingOf(test, outside); after != before {
 				test.Errorf("what the link pointed to outside the tree changed:\n%s\nthen\n%s", before, after)
@@ -532,9 +532,9 @@ func TestAKeptTreesPlantedGitIsNeverRead(test *testing.T) {
 			marker := filepath.Join(test.TempDir(), "ran")
 			row.plant(fixture, fixture.keptGitPlanted(), marker, first, next)
 			replaced, judged := "", ""
-			ran := fixture.keptJob(next, func(laid string) {
-				replaced = fixture.git(laid, "for-each-ref", "refs/replace")
-				judged = fixture.git(laid, "rev-parse", "HEAD^{tree}")
+			ran := fixture.keptJob(next, func(copied string) {
+				replaced = fixture.git(copied, "for-each-ref", "refs/replace")
+				judged = fixture.git(copied, "rev-parse", "HEAD^{tree}")
 			})
 			if want := "the last job's files moved onto it"; !strings.Contains(ran.errors, want) {
 				test.Errorf("the second job didn't move the kept files, %q unsaid:\n%s", want, ran.errors)
@@ -554,7 +554,7 @@ func TestAKeptTreesPlantedGitIsNeverRead(test *testing.T) {
 
 // Kept files the next lay can't move are laid afresh, the account saying why, and the tree the job judges is the
 // merge's all the same: here what is kept is a file, not a directory of them.
-func TestACorruptKeptTreeIsLaidAfresh(test *testing.T) {
+func TestACorruptKeptTreeIsCopiedAfresh(test *testing.T) {
 	test.Parallel()
 	fixture := newKeptTreeFixture(test)
 	fixture.keptJob(fixture.merged(), nil)
@@ -566,7 +566,7 @@ func TestACorruptKeptTreeIsLaidAfresh(test *testing.T) {
 	ran := fixture.keptJob(next, nil)
 	if want := "couldn't be moved into their fresh checkout"; !strings.Contains(ran.errors,
 		integrateJobMarker+"lay afresh: ") || !strings.Contains(ran.errors, want) {
-		test.Errorf("the job didn't lay its tree afresh saying %q:\n%s", want, ran.errors)
+		test.Errorf("the job didn't copy its tree afresh saying %q:\n%s", want, ran.errors)
 	}
 	checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
 }
@@ -575,14 +575,14 @@ func TestACorruptKeptTreeIsLaidAfresh(test *testing.T) {
 // at its index part, before its checkout and its clean, the doubt saying why, and leaves another git's lock where it
 // stood. The git is recorded, so the test starts none, and it refuses the checkout and the clean a settle that carried
 // on would ask for.
-func TestAKeptTreeWhoseIndexCantBeWrittenIsLaidAfresh(test *testing.T) {
+func TestAKeptTreeWhoseIndexCantBeWrittenIsCopiedAfresh(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name   string
 		format string
 		doubt  string
 	}{
-		{"its objects named by sha256", "sha256", `its index failed: its objects are named by "sha256", and the lay ` +
+		{"its objects named by sha256", "sha256", `its index failed: its objects are named by "sha256", and the copy ` +
 			"writes an index only for sha1"},
 		{"its lock taken", "sha1", "its index failed: open %s.lock: file exists"},
 	} {
@@ -603,7 +603,7 @@ func TestAKeptTreeWhoseIndexCantBeWrittenIsLaidAfresh(test *testing.T) {
 					output: fmt.Sprintf("100644 blob %x\ta.txt\x00", id)}
 				answers[gitCallKey(place, "rev-parse", "--git-path", "index")] = gitAnswer{output: index}
 			}
-			times := layTimes{}
+			times := copyTimes{}
 			_, doubt := settleWorkingFiles(recordedGit(test, answers), &times, checkout, time.Now)
 			if want := strings.ReplaceAll(row.doubt, "%s", index); doubt != want {
 				test.Errorf("the settle doubted %q, not %q", doubt, want)
@@ -706,7 +706,7 @@ func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 	ran = fixture.keptJob(fourth, nil)
 	if want := "the last job's files moved onto it, its TypeScript laid afresh at " + shortCommit(movedPin) +
 		", none kept"; !strings.Contains(ran.errors, want) {
-		test.Fatalf("the fourth job didn't lay TypeScript afresh at its moved place, %q unsaid:\n%s", want, ran.errors)
+		test.Fatalf("the fourth job didn't copy TypeScript afresh at its moved place, %q unsaid:\n%s", want, ran.errors)
 	}
 	checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, fourth)
 	checkTreeIsCommit(test, fixture.environment, filepath.Join(fixture.keptTree(), movedPlace), moved, movedPin)
@@ -741,9 +741,9 @@ func TestTypeScriptsProofRunsBesideCoheresSettle(test *testing.T) {
 		}
 	}
 	settleStarted, proofStarted := make(chan struct{}), make(chan struct{})
-	times := &layTimes{}
+	times := &copyTimes{}
 	settled, doubt := job.settleCheckouts(times, checkouts, keptSettleSeams{
-		settle: func(_ *layTimes, checkout keptCheckout) (keptSettled, string) {
+		settle: func(_ *copyTimes, checkout keptCheckout) (keptSettled, string) {
 			record("settle started")
 			close(settleStarted)
 			awaited(proofStarted)
@@ -757,7 +757,7 @@ func TestTypeScriptsProofRunsBesideCoheresSettle(test *testing.T) {
 			record("proof ended")
 			return keptSettled{checkout: checkout}, nil
 		},
-		finish: func(_ *layTimes, proven keptSettled) (keptSettled, string) {
+		finish: func(_ *copyTimes, proven keptSettled) (keptSettled, string) {
 			record("finished")
 			return proven, ""
 		},
@@ -782,6 +782,6 @@ func TestTypeScriptsProofRunsBesideCoheresSettle(test *testing.T) {
 		parts = append(parts, part[:strings.LastIndex(part, " ")])
 	}
 	if want := []string{"TypeScript index", "side by side"}; !slices.Equal(parts, want) {
-		test.Errorf("the lay line keeps %q, not %q", times.parts, want)
+		test.Errorf("the copy line keeps %q, not %q", times.parts, want)
 	}
 }

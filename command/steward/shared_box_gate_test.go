@@ -366,9 +366,19 @@ func TestASharedBoxGateDigestsOnAPathWithoutTheSystemsDirectories(test *testing.
 	log := filepath.Join(test.TempDir(), "asked")
 	script := "set -euo pipefail\n" + `goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; shift 5` +
 		"\n" + sharedBoxGate
-	laidNode, laidNodeDigest := standInNode(test)
-	gate := exec.Command(bash, "-c", script, "gate", goroot, toolchainDigest(test, goroot), laidNode, laidNodeDigest,
-		"", "./...")
+	installedNode, installedNodeDigest := standInNode(test)
+	gate := exec.Command(
+		bash,
+		"-c",
+		script,
+		"gate",
+		goroot,
+		toolchainDigest(test, goroot),
+		installedNode,
+		installedNodeDigest,
+		"",
+		"./...",
+	)
 	gate.Dir = tree
 	gate.Env = append(withoutModuleCache(os.Environ()), "PATH="+filepath.Join(goroot, "bin"), "GATE_LOG="+log,
 		"TMPDIR="+test.TempDir())

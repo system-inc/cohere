@@ -98,7 +98,7 @@ const integrateJobMachineVariable = "COHERE_DEV_INTEGRATE_JOB_MACHINE"
 // and read-only to the job (#tbtmxpd, Machines' layout): cohere.git, a bare repository at the merge, shallow at main,
 // holding the merge, the commits it brings, its tree and its first parent's commit; and beside it TypeScript.git, only
 // when the merge moves the TypeScript pin, holding the moved pin. A pin that didn't move is the one the job's own tree
-// laid in its TypeScript (laidTypeScriptObjects). The history is laid before the job starts, so a merge it lacks is
+// laid in its TypeScript (copiedTypeScriptObjects). The history is laid before the job starts, so a merge it lacks is
 // refused at once, never waited for. STEWARD_HISTORY names its cohere.git itself, the repository the library reads,
 // and TypeScript.git is read beside it.
 const integrateJobHistoryVariable = "LOOM_JOB_HISTORY"
@@ -334,8 +334,8 @@ type integrateJobRun struct {
 	subject string
 	// mergeTree is the merge's tree, the tree tested and integrated: nothing is written into it.
 	mergeTree string
-	// laid is whether the lay ran, so the job's end keeps the working files it laid for the next job (keepTree).
-	laid bool
+	// copied is whether the lay ran, so the job's end keeps the working files it copied for the next job (keepTree).
+	copied bool
 	// typeScript is where the merge holds its compiler, slash-separated from the tree's root, read by the lay from the
 	// merge's own `.gitmodules` (typescript_submodule.PathAt), so main's code lays a merge that moves the compiler
 	// where the merge says, never where main holds it.
@@ -565,8 +565,8 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 	// one value when the first is the second's cohere.git.
 	olderHistory := strings.TrimSpace(os.Getenv(integrateJobHistoryVariable))
 	if inputs.history == nil && olderHistory == "" {
-		fmt.Fprintf(streams.Errors, "steward: verify reads its merge from the history Loom's runner lays "+
-			"for the job, and %s is unset, and %s is unset, so nothing is laid\n", steward.VariableHistory,
+		fmt.Fprintf(streams.Errors, "steward: verify reads its merge from the history Loom's runner copies "+
+			"for the job, and %s is unset, and %s is unset, so nothing is copied\n", steward.VariableHistory,
 			integrateJobHistoryVariable)
 		return nil, 1
 	}
@@ -575,7 +575,7 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 		if information, statError := os.Stat(filepath.Join(olderHistory, "cohere.git", "objects")); !filepath.IsAbs(
 			olderHistory) || statError != nil || !information.IsDir() {
 			fmt.Fprintf(streams.Errors, "steward: %s=%q is no directory's whole path holding cohere.git, so "+
-				"verify has no history to read its merge from, and nothing is laid\n", integrateJobHistoryVariable,
+				"verify has no history to read its merge from, and nothing is copied\n", integrateJobHistoryVariable,
 				olderHistory)
 			return nil, 1
 		}
@@ -592,7 +592,7 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 	if information, statError := os.Stat(filepath.Join(repository, "objects")); statError != nil ||
 		!information.IsDir() {
 		fmt.Fprintf(streams.Errors, "steward: %s names no bare repository holding objects, so verify has no "+
-			"history to read its merge from, and nothing is laid\n", steward.VariableHistory)
+			"history to read its merge from, and nothing is copied\n", steward.VariableHistory)
 		return nil, 1
 	}
 	job.historyRepository = repository
@@ -602,7 +602,7 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 		return nil, 1
 	}
 	job.directory = directory
-	if refusal := unlaidReadRefusal(os.Getenv(layOnlyUnlaidVariable)); refusal != nil {
+	if refusal := readOutsideCopyRefusal(os.Getenv(copyRecordVariable)); refusal != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", refusal)
 		return nil, 1
 	}
@@ -645,7 +645,7 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 	if strings.TrimSpace(os.Getenv("GOMODCACHE")) != "" {
 		for _, setting := range [][2]string{{"GOPROXY", "off"}, {"GOSUMDB", "off"}} {
 			if setError := os.Setenv(setting[0], setting[1]); setError != nil {
-				fmt.Fprintf(streams.Errors, "steward: setting %s=%s for the integrate job's laid modules: %v\n",
+				fmt.Fprintf(streams.Errors, "steward: setting %s=%s for the integrate job's installed modules: %v\n",
 					setting[0], setting[1], setError)
 				return nil, 1
 			}
@@ -819,29 +819,29 @@ func (job *integrateJobRun) fillPreflight() (string, int) {
 }
 
 // reachMerge lays the integrate job's mirrors, borrowing the history Loom's runner laid for the job first
-// (layIntegrateJobMirrors), carries the history's shallow file, refuses unless the history itself holds what it judges,
-// the merge or a fill's commit, keeps it on a ref of the job's own, so the tree laid from it is never left dangling,
-// and reads its tree.
+// (makeIntegrateJobMirrors), carries the history's shallow file, refuses unless the history itself holds what it
+// judges, the merge or a fill's commit, keeps it on a ref of the job's own, so the tree laid from it is never left
+// dangling, and reads its tree.
 func (job *integrateJobRun) reachMerge() int {
 	// TypeScript borrows the history's moved pin, laid as TypeScript.git beside the history's repository, and the
 	// job's own laid TypeScript, main's pin, and only when the job's own can't be found the house's mirror, for the
 	// measurement's reference's pin (integrateJobHouseMirrors).
 	house := settingOr(integrateJobHouseMirrorsVariable, integrateJobHouseMirrors)
 	typeScriptObjects := []string{filepath.Join(filepath.Dir(job.historyRepository), "TypeScript.git", "objects")}
-	laid, laidError := laidTypeScriptObjects(job.directory)
-	if laidError != nil {
-		fmt.Fprintf(job.errorStream, "steward: reading the job's own laid TypeScript: %v\n", laidError)
+	ownObjects, ownObjectsError := copiedTypeScriptObjects(job.directory)
+	if ownObjectsError != nil {
+		fmt.Fprintf(job.errorStream, "steward: reading the job's own copied TypeScript: %v\n", ownObjectsError)
 		return 1
 	}
-	if laid == "" {
-		laid = filepath.Join(house, "TypeScript.git", "objects")
+	if ownObjects == "" {
+		ownObjects = filepath.Join(house, "TypeScript.git", "objects")
 	}
-	typeScriptObjects = append(typeScriptObjects, laid)
+	typeScriptObjects = append(typeScriptObjects, ownObjects)
 	job.typeScriptStores = typeScriptObjects
-	if layError := layIntegrateJobMirrors(job.mirrors, []string{filepath.Join(job.historyRepository, "objects"),
-		filepath.Join(house, "cohere.git", "objects")}, typeScriptObjects); layError != nil {
-		fmt.Fprintf(job.errorStream, "steward: laying the integrate job's mirrors in %s: %v\n", job.mirrors,
-			layError)
+	if mirrorsError := makeIntegrateJobMirrors(job.mirrors, []string{filepath.Join(job.historyRepository, "objects"),
+		filepath.Join(house, "cohere.git", "objects")}, typeScriptObjects); mirrorsError != nil {
+		fmt.Fprintf(job.errorStream, "steward: making the integrate job's mirrors in %s: %v\n", job.mirrors,
+			mirrorsError)
 		return 1
 	}
 	if shallowError := carryShallow(job.historyRepository, filepath.Join(job.mirrors,
@@ -1034,12 +1034,12 @@ func (job *integrateJobRun) sayHistoryCount() {
 		shortCommit(job.candidate), job.historyRepository, pullRequest)
 }
 
-// lay lays the merge's tree under the integrate job's scratch, a worktree of its own cohere.git, borrowing the
+// copyTree lays the merge's tree under the integrate job's scratch, a worktree of its own cohere.git, borrowing the
 // history, with its TypeScript at the pin it records, every tracked file's time its content's (stampTreeTimes). The
 // working files the job before kept (restoreKeptTree) are given a fresh checkout's `.git`, hashed against the merge,
 // only what differs written and stamped, and proven the merge's (moveKeptTree); with none kept, or any doubt of what
 // was kept, the tree is laid afresh, the account saying why. Either way one account line says each part's seconds.
-func (job *integrateJobRun) lay() (string, int) {
+func (job *integrateJobRun) copyTree() (string, int) {
 	typeScript, pathError := typescript_submodule.PathAt(job.repository, job.merge)
 	if pathError != nil {
 		fmt.Fprintf(job.errorStream, "steward: reading where the merge holds TypeScript: %v\n", pathError)
@@ -1049,7 +1049,7 @@ func (job *integrateJobRun) lay() (string, int) {
 	// gitlink through real directories, none beside a name it collides with in case (compilerPin).
 	pin, placeError := compilerPin(job.repository, job.merge, typeScript)
 	if placeError != nil {
-		fmt.Fprintf(job.errorStream, "steward: the merge's TypeScript at %s can't be laid: %v\n", typeScript,
+		fmt.Fprintf(job.errorStream, "steward: the merge's TypeScript at %s can't be copied: %v\n", typeScript,
 			placeError)
 		return "", 1
 	}
@@ -1062,8 +1062,8 @@ func (job *integrateJobRun) lay() (string, int) {
 			return "", 1
 		}
 	}
-	job.laid = true
-	times := &layTimes{}
+	job.copied = true
+	times := &copyTimes{}
 	restored, doubt := job.restoreKeptTree(times)
 	if restored {
 		said, moveDoubt := job.moveKeptTree(pin, times)
@@ -1075,7 +1075,7 @@ func (job *integrateJobRun) lay() (string, int) {
 	}
 	job.say("lay afresh: %s", doubt)
 	if discardError := times.timed("discard", job.discardTree); discardError != nil {
-		fmt.Fprintf(job.errorStream, "steward: laying the merge's tree at %s: %v\n", job.tree, discardError)
+		fmt.Fprintf(job.errorStream, "steward: copying the merge's tree at %s: %v\n", job.tree, discardError)
 		return "", 1
 	}
 	if addError := times.timed("worktree", func() error {
@@ -1085,14 +1085,14 @@ func (job *integrateJobRun) lay() (string, int) {
 		}
 		return nil
 	}); addError != nil {
-		fmt.Fprintf(job.errorStream, "steward: laying the merge's tree at %s: %v\n", job.tree, addError)
+		fmt.Fprintf(job.errorStream, "steward: copying the merge's tree at %s: %v\n", job.tree, addError)
 		return "", 1
 	}
 	if pin != "" {
-		if layError := times.timed("TypeScript", func() error {
-			return layTypeScript(filepath.Join(job.mirrors, "TypeScript.git"), job.tree, job.typeScript, pin)
-		}); layError != nil {
-			fmt.Fprintf(job.errorStream, "steward: laying TypeScript at %s: %v\n", shortCommit(pin), layError)
+		if copyError := times.timed("TypeScript", func() error {
+			return copyTypeScript(filepath.Join(job.mirrors, "TypeScript.git"), job.tree, job.typeScript, pin)
+		}); copyError != nil {
+			fmt.Fprintf(job.errorStream, "steward: copying TypeScript at %s: %v\n", shortCommit(pin), copyError)
 			return "", 1
 		}
 	}
@@ -1106,7 +1106,7 @@ func (job *integrateJobRun) lay() (string, int) {
 	// replays from the Go cache in a job that laid the tree fresh (#e94a6r4).
 	left := []string{}
 	if stampError := times.timed("stamp", func() (stampError error) {
-		left, stampError = job.stampLaidTrees(pin)
+		left, stampError = job.stampCopiedTrees(pin)
 		return stampError
 	}); stampError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", stampError)
@@ -1139,13 +1139,13 @@ func (job *integrateJobRun) typeScriptPinGap(pin string) string {
 		stores = append(stores, store+" ("+held+")")
 	}
 	return fmt.Sprintf("the merge's TypeScript pin %s is in none of the object stores the job's TypeScript.git "+
-		"borrows: %s (cat-file: %v). Loom's runner lays the pin there at the job's start (#qt2bbyx), so this is the "+
+		"borrows: %s (cat-file: %v). Loom's runner copies the pin there at the job's start (#qt2bbyx), so this is the "+
 		"road's to fix and never a red of this merge", pin, strings.Join(stores, ", "), lookError)
 }
 
-// laidTrees are the trees the lay checks out and stamps: the merge's, and its TypeScript beneath it when the merge
+// copiedTrees are the trees the lay checks out and stamps: the merge's, and its TypeScript beneath it when the merge
 // pins one.
-func (job *integrateJobRun) laidTrees(pin string) []string {
+func (job *integrateJobRun) copiedTrees(pin string) []string {
 	trees := []string{job.tree}
 	if pin != "" {
 		trees = append(trees, job.typeScriptPlace())
@@ -1173,12 +1173,12 @@ func carryShallow(history string, repository string) error {
 	return os.WriteFile(filepath.Join(repository, "shallow"), shallow, 0o644)
 }
 
-// layIntegrateJobMirrors makes the mirrors the integrate job's scripts read in place of the house's (macBoxMirrors), in
-// directory: cohere.git, a bare repository borrowing each of cohereObjects that exists, in order, through git's
+// makeIntegrateJobMirrors makes the mirrors the integrate job's scripts read in place of the house's (macBoxMirrors),
+// in directory: cohere.git, a bare repository borrowing each of cohereObjects that exists, in order, through git's
 // alternates, and TypeScript.git, borrowing each of typeScriptObjects that exists. Nothing is copied. Both are kept
 // across jobs, and each job writes their borrowing anew. The history is the job's and read-only to it, so the scripts
 // fetch and lay from these, which the job owns, and never from the history itself.
-func layIntegrateJobMirrors(directory string, cohereObjects []string, typeScriptObjects []string) error {
+func makeIntegrateJobMirrors(directory string, cohereObjects []string, typeScriptObjects []string) error {
 	for name, objects := range map[string][]string{"cohere.git": cohereObjects, "TypeScript.git": typeScriptObjects} {
 		repository := filepath.Join(directory, name)
 		if _, statError := os.Stat(filepath.Join(repository, "HEAD")); statError != nil {
@@ -1213,12 +1213,12 @@ func layIntegrateJobMirrors(directory string, cohereObjects []string, typeScript
 	return nil
 }
 
-// laidTypeScriptObjects is the objects directory of the TypeScript the runner laid in the job's own tree, directory,
+// copiedTypeScriptObjects is the objects directory of the TypeScript the runner laid in the job's own tree, directory,
 // at main's pin, where the tree's own `.gitmodules` file names it (typescript_submodule.InDirectory), or empty when it
 // laid none there. Its `.git` is read as git reads it, a directory or a file naming one (`gitdir: <path>`, relative to
 // the checkout), and the common directory a `commondir` names, without running a git there: the checkout may be
 // another account's, which git would refuse as dubious.
-func laidTypeScriptObjects(directory string) (string, error) {
+func copiedTypeScriptObjects(directory string) (string, error) {
 	typeScript, pathError := typescript_submodule.InDirectory(directory)
 	if pathError != nil {
 		return "", pathError
@@ -1311,7 +1311,7 @@ func (job *integrateJobRun) measure() (string, int) {
 	// it is the road's gap.
 	reference, refusal := performanceReferenceIn(trustedGit, job.repository, []performanceStore{
 		{name: "the job's history", repository: job.historyRepository},
-	}, "Loom's runner owes laying it there (#kc2fw7y), which is the road's to fix and never a red of this merge")
+	}, "Loom's runner owes copying it there (#kc2fw7y), which is the road's to fix and never a red of this merge")
 	if refusal != "" {
 		fmt.Fprintf(job.errorStream, "steward: %s\n", refusal)
 		return "", 1
@@ -1398,7 +1398,7 @@ func (job *integrateJobRun) testWork() string {
 // one is declared, and the integrate job's git first on its path.
 func (job *integrateJobRun) gateScript() (string, error) {
 	// The tree the lay stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
-	script, scriptError := replacedOnce(macBoxScript, macBoxLaidTreeLine, "laidTree="+shellQuoted(job.tree))
+	script, scriptError := replacedOnce(macBoxScript, macBoxCopiedTreeLine, "copiedTree="+shellQuoted(job.tree))
 	if scriptError == nil {
 		script, scriptError = replacedOnce(script, macBoxTestWorkLine, "testWork="+shellQuoted(job.testWork()))
 	}
@@ -1568,12 +1568,12 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	fmt.Fprintf(job.errorStream, "steward: testing %s here, %d packages, %s\n", shortCommit(job.merge),
 		len(gated.listing.packages), job.cacheSaid())
 	streams.Show(job.errorStream)
-	trees := job.laidTrees(pin)
+	trees := job.copiedTrees(pin)
 	// A tree off its stamp before any test runs is refused after them in any case, since the walk after the tests names
 	// every path off it, so no test runs on it (#1j7qd09): J-wxzwxgr's build wrote module sums its merge lacked into
 	// go.work.sum, and its tests ran 16 minutes to be refused for it.
 	if off := job.sayTree("before tests", trees); len(off) > 0 {
-		fmt.Fprintf(job.errorStream, "steward: the laid tree was off its stamp before any test ran, so no test "+
+		fmt.Fprintf(job.errorStream, "steward: the copied tree was off its stamp before any test ran, so no test "+
 			"ran and nothing integrates: %s. A step before the tests wrote it%s\n", strings.Join(off, ", "),
 			offBeforeTestsHint(off))
 		return "", 1
@@ -1587,7 +1587,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	defer func() {
 		if releaseError := releaseTree(); releaseError != nil {
-			fmt.Fprintf(job.errorStream, "steward: giving the laid tree back its modes: %v\n", releaseError)
+			fmt.Fprintf(job.errorStream, "steward: giving the copied tree back its modes: %v\n", releaseError)
 		}
 	}()
 	before, verdictsBefore := job.readCache(), job.verdictCountsBefore()
@@ -1596,7 +1596,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		withTestsSwiftToolchain(testsEnvironment, job.testsSwiftToolchain()),
 		job.errorStream)
 	if releaseError := releaseTree(); releaseError != nil {
-		fmt.Fprintf(job.errorStream, "steward: giving the laid tree back its modes after the tests: %v, so nothing "+
+		fmt.Fprintf(job.errorStream, "steward: giving the copied tree back its modes after the tests: %v, so nothing "+
 			"integrates\n", releaseError)
 		return "", 1
 	}
@@ -1714,7 +1714,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	// A test that wrote into the laid tree saved its key with an input the next job's fresh tree won't have, so every
 	// package reading what it moved reruns on every landing after (#d49qcjg): the landing is refused, naming the paths.
 	if len(moved) > 0 {
-		fmt.Fprintf(job.errorStream, "steward: the tests moved %d path(s) of the laid tree off its stamp, so "+
+		fmt.Fprintf(job.errorStream, "steward: the tests moved %d path(s) of the copied tree off its stamp, so "+
 			"nothing integrates: %s\n", len(moved), strings.Join(moved, ", "))
 		return "", 1
 	}

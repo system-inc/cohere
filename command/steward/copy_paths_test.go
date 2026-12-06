@@ -11,9 +11,9 @@ import (
 	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
-// layOnlyFixture is a tree at a temporary top with the files layOnlyPaths stats: the root module's, a workspace module
-// holding a go.sum, and one without, which lays its go.mod alone.
-func layOnlyFixture(test *testing.T) string {
+// copyPathsFixture is a tree at a temporary top with the files generatedCopyPaths stats: the root module's, a workspace
+// module holding a go.sum, and one without, which lays its go.mod alone.
+func copyPathsFixture(test *testing.T) string {
 	test.Helper()
 	top := test.TempDir()
 	for _, name := range []string{"go.mod", "go.sum", "go.work", "go.work.sum", ".gitmodules",
@@ -29,8 +29,8 @@ func layOnlyFixture(test *testing.T) string {
 	return top
 }
 
-// layOnlyStandIn stands in for go: `list -m` answers modules, `list -deps` answers packages, each a directory a line.
-func layOnlyStandIn(modules []string, packages []string) goListed {
+// copyPathsStandIn stands in for go: `list -m` answers modules, `list -deps` answers packages, each a directory a line.
+func copyPathsStandIn(modules []string, packages []string) goListed {
 	return func(_ string, _ []string, arguments ...string) ([]byte, error) {
 		if slices.Contains(arguments, "-m") {
 			return []byte(strings.Join(modules, "\n") + "\n"), nil
@@ -39,10 +39,10 @@ func layOnlyStandIn(modules []string, packages []string) goListed {
 	}
 }
 
-func TestTheLayOnlyListLaysEachPackageDirectoryOnceAndEveryModulesFiles(test *testing.T) {
+func TestTheCopyPathsNameEachPackageDirectoryOnceAndEveryModulesFiles(test *testing.T) {
 	test.Parallel()
-	top := layOnlyFixture(test)
-	paths, pathsError := layOnlyPaths(top, nil, layOnlyStandIn(
+	top := copyPathsFixture(test)
+	paths, pathsError := generatedCopyPaths(top, nil, copyPathsStandIn(
 		[]string{top, filepath.Join(top, "modules", "kept"), filepath.Join(top, "modules", "unused")},
 		[]string{
 			filepath.Join(top, "command", "steward"),
@@ -75,11 +75,11 @@ func lastValue(environment []string, name string) string {
 	return value
 }
 
-func TestTheLayOnlyListIsTheUnionOverEveryPlatformARunnerBuildsOn(test *testing.T) {
+func TestTheCopyPathsAreTheUnionOverEveryPlatformARunnerBuildsOn(test *testing.T) {
 	test.Parallel()
-	top := layOnlyFixture(test)
+	top := copyPathsFixture(test)
 	var asked []string
-	paths, pathsError := layOnlyPaths(top, []string{"GOOS=windows", "GOARCH=386"},
+	paths, pathsError := generatedCopyPaths(top, []string{"GOOS=windows", "GOARCH=386"},
 		func(_ string, environment []string, arguments ...string) ([]byte, error) {
 			if slices.Contains(arguments, "-m") {
 				return []byte(top + "\n"), nil
@@ -112,7 +112,7 @@ func TestTheLayOnlyListIsTheUnionOverEveryPlatformARunnerBuildsOn(test *testing.
 	}
 }
 
-func TestTheFactsFilesLayOnlyCoversTheListStewardGenerates(test *testing.T) {
+func TestTheFactsFilesCopyPathsCoverTheListStewardGenerates(test *testing.T) {
 	test.Parallel()
 	root, rootError := repository.Root()
 	if rootError != nil {
@@ -121,36 +121,36 @@ func TestTheFactsFilesLayOnlyCoversTheListStewardGenerates(test *testing.T) {
 	// go list reads what the build reads in its own process, which Go's test cache never sees; recording it here
 	// keys this result on them, so an import added to steward's build reruns the test. A file of another platform's
 	// build is among those recorded, so an import added there reruns it too.
-	build_inputs.Record(test, root, layOnlyBuilt)
-	laid, factsError := factsLayOnly(root)
+	build_inputs.Record(test, root, copyPathsBuilt)
+	factsPaths, factsError := factsCopyPaths(root)
 	if factsError != nil {
 		test.Fatal(factsError)
 	}
-	generated, generatedError := layOnlyPaths(root, os.Environ(), runGoListed)
+	generated, generatedError := generatedCopyPaths(root, os.Environ(), runGoListed)
 	if generatedError != nil {
 		test.Fatal(generatedError)
 	}
 	// Loom lays the list the base's file holds, so a pull request that adds an import outside it can't build steward
-	// on its own integration: the path goes in first, in a pull request of its own (lay_only.go's opening comment).
-	if uncovered := layOnlyUncovered(laid, generated); len(uncovered) != 0 {
+	// on its own integration: the path goes in first, in a pull request of its own (copy_paths.go's opening comment).
+	if uncovered := copyPathsUncovered(factsPaths, generated); len(uncovered) != 0 {
 		test.Fatalf("%s's layOnly leaves out %q, which steward's build reads on a runner, so this change can't "+
-			"build steward on its own integration, which lays the base's list. Add the paths to the file in a pull "+
+			"build steward on its own integration, which copies the base's list. Add the paths to the file in a pull "+
 			"request of its own, and land this change after it", integrateFactsPath, uncovered)
 	}
-	if unneeded := layOnlyUnneeded(laid, generated); len(unneeded) != 0 {
+	if unneeded := copyPathsUnneeded(factsPaths, generated); len(unneeded) != 0 {
 		test.Logf("%s's layOnly holds %q, which nothing generates now: trim it once no open pull request needs it",
 			integrateFactsPath, unneeded)
 	}
 }
 
-func TestAFactsListCoversTheGeneratedListWhenEachGeneratedPathIsLaid(test *testing.T) {
+func TestAFactsListCoversTheGeneratedListWhenEachGeneratedPathIsCopied(test *testing.T) {
 	test.Parallel()
 	generated := []string{".gitmodules", "command/steward", "go.mod", "internal/format/css"}
 	for _, row := range []struct {
-		name      string
-		laid      []string
-		uncovered []string
-		unneeded  []string
+		name       string
+		factsPaths []string
+		uncovered  []string
+		unneeded   []string
 	}{
 		{"the generated list itself", generated, nil, nil},
 		// The first of the two pull requests: the path added before the import that needs it.
@@ -167,19 +167,19 @@ func TestAFactsListCoversTheGeneratedListWhenEachGeneratedPathIsLaid(test *testi
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
-			if uncovered := layOnlyUncovered(row.laid, generated); !slices.Equal(uncovered, row.uncovered) {
+			if uncovered := copyPathsUncovered(row.factsPaths, generated); !slices.Equal(uncovered, row.uncovered) {
 				test.Fatalf("left out %q, want %q", uncovered, row.uncovered)
 			}
-			if unneeded := layOnlyUnneeded(row.laid, generated); !slices.Equal(unneeded, row.unneeded) {
+			if unneeded := copyPathsUnneeded(row.factsPaths, generated); !slices.Equal(unneeded, row.unneeded) {
 				test.Fatalf("unneeded %q, want %q", unneeded, row.unneeded)
 			}
 		})
 	}
 }
 
-func TestTheLayOnlyListRefusesAPackageAtTheTopAndAModuleWithoutItsGoMod(test *testing.T) {
+func TestTheCopyPathsRefuseAPackageAtTheTopAndAModuleWithoutItsGoMod(test *testing.T) {
 	test.Parallel()
-	top := layOnlyFixture(test)
+	top := copyPathsFixture(test)
 	for _, row := range []struct {
 		name     string
 		modules  []string
@@ -193,7 +193,7 @@ func TestTheLayOnlyListRefusesAPackageAtTheTopAndAModuleWithoutItsGoMod(test *te
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
-			_, pathsError := layOnlyPaths(top, nil, layOnlyStandIn(row.modules, row.packages))
+			_, pathsError := generatedCopyPaths(top, nil, copyPathsStandIn(row.modules, row.packages))
 			if pathsError == nil || !strings.Contains(pathsError.Error(), row.says) {
 				test.Fatalf("the list's error is %v, want one saying %q", pathsError, row.says)
 			}
@@ -201,7 +201,7 @@ func TestTheLayOnlyListRefusesAPackageAtTheTopAndAModuleWithoutItsGoMod(test *te
 	}
 }
 
-func TestTheLayOnlyListIsHeldToTheRunnersGrammar(test *testing.T) {
+func TestTheCopyPathsAreHeldToTheRunnersGrammar(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name  string
@@ -218,18 +218,18 @@ func TestTheLayOnlyListIsHeldToTheRunnersGrammar(test *testing.T) {
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
-			if refusal := layOnlyRefusal(row.paths); (refusal == nil) != row.takes {
+			if refusal := copyPathsRefusal(row.paths); (refusal == nil) != row.takes {
 				test.Fatalf("the refusal of %q is %v, want taken %v", row.paths, refusal, row.takes)
 			}
 		})
 	}
 }
 
-func TestVerifyRefusesAsUnlaidReadWhenTheLayLeftOutWhatItReads(test *testing.T) {
+func TestVerifyRefusesAsReadOutsideCopyWhenTheCopyLeftOutWhatItReads(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
 	record := func(contents string) string {
-		file, createError := os.CreateTemp(directory, "unlaid-*.json")
+		file, createError := os.CreateTemp(directory, "copy-record-*.json")
 		if createError != nil {
 			test.Fatal(createError)
 		}
@@ -241,22 +241,22 @@ func TestVerifyRefusesAsUnlaidReadWhenTheLayLeftOutWhatItReads(test *testing.T) 
 		}
 		return file.Name()
 	}
-	if refusal := unlaidReadRefusal(""); refusal != nil {
-		test.Fatalf("a job laid whole is refused: %v", refusal)
+	if refusal := readOutsideCopyRefusal(""); refusal != nil {
+		test.Fatalf("a job copied whole is refused: %v", refusal)
 	}
-	if refusal := unlaidReadRefusal(record(`{"layOnly":[".gitmodules","go.mod"],"absent":[]}`)); refusal != nil {
-		test.Fatalf("a lay naming .gitmodules is refused: %v", refusal)
+	if refusal := readOutsideCopyRefusal(record(`{"layOnly":[".gitmodules","go.mod"],"absent":[]}`)); refusal != nil {
+		test.Fatalf("a copy naming .gitmodules is refused: %v", refusal)
 	}
-	refusal := unlaidReadRefusal(record(`{"layOnly":["go.mod","command/steward"],"absent":[]}`))
-	if refusal == nil || !strings.HasPrefix(refusal.Error(), "UnlaidRead .gitmodules:") ||
+	refusal := readOutsideCopyRefusal(record(`{"layOnly":["go.mod","command/steward"],"absent":[]}`))
+	if refusal == nil || !strings.HasPrefix(refusal.Error(), "ReadOutsideCopy .gitmodules:") ||
 		!strings.Contains(refusal.Error(), "go.mod, command/steward") {
-		test.Fatalf("a lay leaving out .gitmodules is refused with %v, want UnlaidRead naming it and the list",
+		test.Fatalf("a copy leaving out .gitmodules is refused with %v, want ReadOutsideCopy naming it and the list",
 			refusal)
 	}
-	if refusal := unlaidReadRefusal(filepath.Join(directory, "missing.json")); refusal == nil {
+	if refusal := readOutsideCopyRefusal(filepath.Join(directory, "missing.json")); refusal == nil {
 		test.Fatal("a record that can't be read passes")
 	}
-	if refusal := unlaidReadRefusal(record(`{"absent":[]}`)); refusal == nil {
+	if refusal := readOutsideCopyRefusal(record(`{"absent":[]}`)); refusal == nil {
 		test.Fatal("a record naming no list passes")
 	}
 }

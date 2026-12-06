@@ -296,7 +296,7 @@ var wholeTreeReaders = []wholeTreeReader{
 		readsRepository: "project's census reads the tree as a run does, through internal/gitignore, which reads the " +
 			"`.git` marker, the index's tracked paths, the config's object format and info/exclude",
 		reason: "cohere's own census and the builds it needs: the census walks every directory, the TypeScript " +
-			"submodule's laid tree among them, whose go.mod and `.git` markers it probes, so that gitlink is " +
+			"submodule's copied tree among them, whose go.mod and `.git` markers it probes, so that gitlink is " +
 			"judged by its commit; it reads each go.mod and go.work and every ignore file, and every Go file of " +
 			"ours whole to choose the builds and show some build compiles it, under the host the toolchain and " +
 			"`GOFLAGS` decide (#8epv594)",

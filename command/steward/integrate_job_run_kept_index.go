@@ -108,7 +108,7 @@ func proveCheckoutIndex(
 		return keptSettled{}, fmt.Errorf("%w: %s", formatError, format)
 	}
 	if format != "sha1" {
-		return keptSettled{}, fmt.Errorf("its objects are named by %q, and the lay writes an index only for sha1",
+		return keptSettled{}, fmt.Errorf("its objects are named by %q, and the copy writes an index only for sha1",
 			format)
 	}
 	listing, listError := git(checkout.place, "ls-tree", "-r", "-t", "-z", "--full-tree", checkout.commit)

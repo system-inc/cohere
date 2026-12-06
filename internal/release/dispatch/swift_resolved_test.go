@@ -19,7 +19,7 @@ import (
 // directory holding a product.
 //
 // Not parallel: it puts a fake swift first on PATH and names the set, with test.Setenv.
-func TestTheSwiftBuildCarriesTheLaidSetsFlags(test *testing.T) {
+func TestTheSwiftBuildCarriesTheInstalledSetsFlags(test *testing.T) {
 	bin := test.TempDir()
 	product := test.TempDir()
 	calls := filepath.Join(test.TempDir(), "calls")
@@ -31,7 +31,7 @@ func TestTheSwiftBuildCarriesTheLaidSetsFlags(test *testing.T) {
 	}
 	test.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	set := test.TempDir()
-	writeFile(test, filepath.Join(set, "scratch", "checkouts", "swift-syntax", "Package.swift"), "// laid\n")
+	writeFile(test, filepath.Join(set, "scratch", "checkouts", "swift-syntax", "Package.swift"), "// installed\n")
 
 	for _, named := range []bool{false, true} {
 		test.Setenv(release.SwiftResolvedVariable, map[bool]string{false: "", true: set}[named])
@@ -61,8 +61,8 @@ func TestTheSwiftBuildCarriesTheLaidSetsFlags(test *testing.T) {
 			test.Errorf("with a set named %v, SwiftPM was called %q", named, lines)
 		}
 		_, statError := os.Stat(filepath.Join(scratch, "checkouts", "swift-syntax", "Package.swift"))
-		if laid := statError == nil; laid != named {
-			test.Errorf("with a set named %v, its scratch was laid into the build's: %v", named, laid)
+		if copied := statError == nil; copied != named {
+			test.Errorf("with a set named %v, its scratch was copied into the build's: %v", named, copied)
 		}
 	}
 }

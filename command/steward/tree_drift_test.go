@@ -92,7 +92,7 @@ func TestAnIntegrateJobsAccountNamesWhatRanAndWhatMoved(test *testing.T) {
 		test.Errorf("the account names a package that replayed as one that ran:\n%s", ran.errors)
 	}
 	if _, statError := os.Lstat(filepath.Join(tree, "test-scratch")); !errors.Is(statError, os.ErrNotExist) {
-		test.Errorf("a test wrote its scratch into the laid tree while the tests ran: %v", statError)
+		test.Errorf("a test wrote its scratch into the copied tree while the tests ran: %v", statError)
 	}
 	for _, directory := range []string{tree, filepath.Join(tree, "command", "cohere")} {
 		information, statError := os.Stat(directory)
@@ -112,7 +112,7 @@ func TestAnIntegrateJobsAccountSaysWhatATestRewrote(test *testing.T) {
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
 	fixture.reply("tests.grows", filepath.Join(tree, "command", "cohere", "main.go"))
 	ran := fixture.integrateJob(fixture.merged())
-	refused := "steward: the tests moved 1 path(s) of the laid tree off its stamp, so nothing integrates: moved " +
+	refused := "steward: the tests moved 1 path(s) of the copied tree off its stamp, so nothing integrates: moved " +
 		"command/cohere/main.go "
 	if ran.exit == 0 || !strings.Contains(ran.errors, refused) {
 		test.Fatalf("the integrate job exited %d, want it refused saying %q:\n%s", ran.exit, refused, ran.errors)
@@ -139,7 +139,7 @@ func TestAnIntegrateJobsAccountSaysWhatATestRewrote(test *testing.T) {
 // tree stays read-only. The next job lays the same path over it and integrates, since its lay gives the tree back first
 // (giveTreeBack): before, every landing after one killed job was broken until a hand repaired the box (the Go Square's
 // must on #d49qcjg).
-func TestAJobKilledWhileItsTreeIsHeldLeavesTheNextOneItsLay(test *testing.T) {
+func TestAJobKilledWhileItsTreeIsHeldLeavesTheNextOneItsCopy(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))

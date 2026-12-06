@@ -31,17 +31,17 @@ func (job *integrateJobRun) forecastTests(packages []string, races []string) tes
 	if json.Unmarshal(contents, &last) != nil || last.Tree == nil {
 		return testsForecast{why: "the last job's record at " + place + " holds no tree to read the change from"}
 	}
-	now, nowError := laidTreeObjects(job.repository, job.merge)
+	now, nowError := copiedTreeObjects(job.repository, job.merge)
 	if nowError != nil {
-		return testsForecast{why: fmt.Sprintf("the laid tree's objects are unread: %v", nowError)}
+		return testsForecast{why: fmt.Sprintf("the copied tree's objects are unread: %v", nowError)}
 	}
 	listing, listError := readTreeListing(job.repository, job.merge)
 	if listError != nil {
-		return testsForecast{why: fmt.Sprintf("the laid tree is unread: %v", listError)}
+		return testsForecast{why: fmt.Sprintf("the copied tree is unread: %v", listError)}
 	}
 	graph, graphError := readImportGraph(listing, job.repository)
 	if graphError != nil {
-		return testsForecast{why: fmt.Sprintf("the laid tree's imports are unread: %v", graphError)}
+		return testsForecast{why: fmt.Sprintf("the copied tree's imports are unread: %v", graphError)}
 	}
 	return forecastReruns(last.Tree, now, graph, packages, races)
 }

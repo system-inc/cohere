@@ -423,7 +423,7 @@ func TestAnIntegrateJobRefusesTheLibrarysStepFlag(test *testing.T) {
 			}
 			if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch)); !errors.Is(statError,
 				os.ErrNotExist) {
-				test.Errorf("the integrate job laid its scratch for a --step it refuses (%v)", statError)
+				test.Errorf("the integrate job copied into its scratch for a --step it refuses (%v)", statError)
 			}
 			if calls := readMaybeMissing(test, filepath.Join(fixture.replies, "calls")); len(calls) > 0 {
 				test.Errorf("an integrate job refused its --step ran %q", calls)
