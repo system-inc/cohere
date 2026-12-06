@@ -1882,8 +1882,7 @@ func stopLeftInGroup(group int, errorStream *bufio.Writer) {
 
 // integrateJobTestsPath is the path the integrate job's tests run with, where swift, xcode-select and xcrun are found
 // for them: sharedBoxPathLine's, the pinned toolchain's bin, node's and the system's own directories, with the
-// directory of git, the integrate job's git, first, as withIntegrateJobGit puts it. node's bin is on it even where
-// the script leaves it off, on a box without node, since a directory that isn't there finds no tool.
+// directory of git, the integrate job's git, first, as withIntegrateJobGit puts it.
 func integrateJobTestsPath(git string) string {
 	return strings.Join([]string{filepath.Dir(git), filepath.Join(macBoxGoroot, "bin"),
 		filepath.Join(macBoxNode, "bin"), sharedBoxSystemPath}, string(os.PathListSeparator))

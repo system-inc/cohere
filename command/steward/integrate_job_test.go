@@ -1376,8 +1376,9 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 			}
 			script := "set -euo pipefail\n" + `goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; ` +
 				`integrateCache="$6"; integrateJob="$7"; shift 7` + "\n" + sharedBoxGate
-			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
-				strings.Repeat("0", 64), "", integrateCache, integrateJob, "./...")
+			laidNode, laidNodeDigest := standInNode(test)
+			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, laidNode,
+				laidNodeDigest, "", integrateCache, integrateJob, "./...")
 			laid := filepath.Join(test.TempDir(), "laid modules")
 			layer := test.TempDir()
 			gate.Dir = tree
@@ -1952,7 +1953,7 @@ func TestTheIntegrateJobsScriptsPutItsGitFirstOnTheirPath(test *testing.T) {
 	pathOf := func(line string) string {
 		test.Helper()
 		bash := exec.Command("bash", "-s")
-		bash.Stdin = strings.NewReader("goroot=/goroot; nodePath=/node/bin:; node=/node\n" + line +
+		bash.Stdin = strings.NewReader("goroot=/goroot; node=/node\n" + line +
 			"\nprintf '%s' \"$PATH\"\n")
 		output, bashError := bash.CombinedOutput()
 		if bashError != nil {

@@ -130,10 +130,12 @@ const sharedBoxTestTimeout = "30m"
 // account's to change, so it trusts nothing the box kept any more than /usr/bin does.
 const sharedBoxSystemPath = "/usr/bin:/bin:/usr/sbin:/sbin"
 
-// sharedBoxPathLine is sharedBoxGate's line setting the tests' path. The integrate job alone puts the real git's
+// sharedBoxPathLine is sharedBoxGate's line setting the tests' path: the pinned toolchain's bin, node's and the
+// system's own directories, every one of them always, so the path is the one constant a proof's row names too (Loom's
+// ruling on #39ywbwp) and go keys the tests that read it alike on both. The integrate job alone puts the real git's
 // directory first on it (withIntegrateJobGit), so its tests never run macOS's /usr/bin/git, whose xcrun can't write its
 // cache there.
-const sharedBoxPathLine = `export PATH="$goroot/bin:$nodePath` + sharedBoxSystemPath + `"`
+const sharedBoxPathLine = `export PATH="$goroot/bin:$node/bin:` + sharedBoxSystemPath + `"`
 
 // sharedBoxSystemPathAfter is sharedBoxGate's first line: the system's own directories put last on the path the gate
 // was handed, so the digests of the toolchain and of node, which run before sharedBoxPathLine, find sha256sum, find,
@@ -352,12 +354,13 @@ refuse() { echo "` + sharedBoxRefusedMarker + `$*"; exit 1; }
 # step says how many seconds the step it names took, from the end of the one before it (#bc8nf0r).
 stepStarted=$(date +%s)
 step() { stepEnded=$(date +%s); echo "` + boxStepMarker + `$1 $((stepEnded - stepStarted))"; stepStarted=$stepEnded; }
-` + sharedBoxToolchainCheck + `nodePath=""
-if [ -e "$node/bin/node" ]; then
-  nodeFound=$(sha256sum "$node/bin/node" | cut -d' ' -f1)
-  [ "$nodeFound" = "$nodeDigest" ] || refuse "the node at $node/bin/node digests to $nodeFound, not the pinned $nodeDigest"
-  nodePath="$node/bin:"
-fi
+` + sharedBoxToolchainCheck + `# node is on the tests' path on every box, so a box without it refuses
+# rather than run the tests on a shorter path, which keys every test that reads the path apart from a proof's.
+[ -f "$node/bin/node" ] ||
+  refuse "no node is at $node/bin/node, and the tests' path names its directory on every box"
+nodeFound=$(sha256sum "$node/bin/node" | cut -d' ' -f1)
+[ "$nodeFound" = "$nodeDigest" ] ||
+  refuse "the node at $node/bin/node digests to $nodeFound, not the pinned $nodeDigest"
 # The module set the box laid for an integrate job, the one run whose integrateJob is set, with a kept cache or without
 # one, kept before the account's Go settings go. Anywhere else a GOMODCACHE is the account's own, never read.
 laidModules=""
