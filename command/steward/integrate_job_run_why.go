@@ -406,7 +406,7 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []str
 	}
 	tree, treeError := copiedTreeObjects(job.repository, job.merge)
 	if treeError != nil {
-		job.say("why tests the laid tree's objects are unread, so no read is named: %v", treeError)
+		job.say("why tests the copy's objects are unread, so no read is named: %v", treeError)
 	}
 	logs := 0
 	for _, held := range reads {

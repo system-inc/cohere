@@ -43,7 +43,7 @@ import (
 // between jobs, TypeScript's among them, and keptTreeAside where the lay puts them while it makes their fresh `.git`
 // at the tree's own path, under the job's scratch.
 const (
-	keptTreeName  = "steward-kept-tree"
+	keptTreeName  = "kept-copy"
 	keptTreeAside = "kept-tree"
 )
 
@@ -172,7 +172,7 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *copyTimes) (string, 
 		}); copyError != nil {
 			return "", fmt.Sprintf("its TypeScript couldn't be copied at %s: %v", shortCommit(pin), copyError)
 		}
-		typeScriptSaid = ", its TypeScript laid afresh at " + shortCommit(pin) + ", none kept"
+		typeScriptSaid = ", its TypeScript copied afresh at " + shortCommit(pin) + ", none kept"
 	}
 	// What is left aside is what no move took: a `.git` the kept files held, and TypeScript's when the merge pins none.
 	if removeError := times.timed("discard aside", func() error {
@@ -227,7 +227,7 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *copyTimes) (string, 
 		return "", fmt.Sprintf("its HEAD's tree is %q (%v) after its checkout, not the merge's %s", head, headError,
 			job.mergeTree)
 	}
-	return shortCommit(job.merge) + " at " + job.tree + ", the last job's files moved onto it" + typeScriptSaid +
+	return shortCommit(job.merge) + " at " + job.tree + ", updated from the last job's copy" + typeScriptSaid +
 		", every file hashed, only what changed written and stamped by content, its recency " + waiver.said, ""
 }
 
@@ -646,7 +646,7 @@ func (job *integrateJobRun) discardTree() error {
 			return fmt.Errorf("%s couldn't be removed (%w), nor moved out of the copy's way: %w", place, removeError,
 				moveError)
 		}
-		job.say("lay afresh: %s couldn't be removed (%v), so it is moved whole to %s, for the runner's wipe", place,
+		job.say("copy afresh: %s couldn't be removed (%v), so it is moved whole to %s, for the runner's wipe", place,
 			removeError, discarded)
 	}
 	job.pruneMirrors()
@@ -756,10 +756,10 @@ func (job *integrateJobRun) keepTree() {
 	}
 	started := time.Now()
 	if keepError := job.keepTreeAt(kept); keepError != nil {
-		job.say("kept tree none, so the next job lays afresh: %v", keepError)
+		job.say("kept copy none, so the next job copies afresh: %v", keepError)
 		return
 	}
-	job.say("kept tree %s's files at %s for the next job, no .git (a rename, %s)", shortCommit(job.merge), kept,
+	job.say("kept copy %s's files at %s for the next job, no .git (a rename, %s)", shortCommit(job.merge), kept,
 		integrateJobSeconds(time.Since(started)))
 }
 

@@ -383,7 +383,7 @@ export GOROOT="$goroot" GOTOOLCHAIN=local GOENV=off GOFLAGS="` + own_go_cache.Te
 # from the proxy into Go's default cache.
 if [ -n "$installedModules" ]; then
   export GOMODCACHE="$installedModules" GOPROXY=off GOSUMDB=off
-  echo "` + boxModulesMarker + `the box's laid set at $installedModules, offline"
+  echo "` + boxModulesMarker + `the box's installed modules at $installedModules, offline"
 else
   echo "` + boxModulesMarker + `Go's default cache, from the proxy"
 fi

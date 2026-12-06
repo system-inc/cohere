@@ -79,7 +79,7 @@ func TestTheSelfCheckWithNoKeptCohereCacheRunsOnTheTreesOwn(test *testing.T) {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
 	place := fixture.copiedCohereCache()
-	want := integrateJobMarker + "cohere cache the tree's own, " + place + ", emptied by the lay, so the self-check " +
+	want := integrateJobMarker + "cohere cache the tree's own, " + place + ", emptied by the copy, so the self-check " +
 		"runs cold\n"
 	if !strings.Contains(ran.errors, want) || strings.Contains(ran.errors, "the runner's kept cohere cache") {
 		test.Errorf("the account doesn't say %q alone:\n%s", want, ran.errors)

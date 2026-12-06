@@ -307,7 +307,7 @@ func TestACopyRefusalNamesItsSentence(test *testing.T) {
 			filepath.Join(house, "objects")},
 		account: bufio.NewWriter(&account), errorStream: discarded()}
 	code := 0
-	said := capturedTerminal(test, func() { code = job.step("lay", job.copyTree) })
+	said := capturedTerminal(test, func() { code = job.step("copy", job.copyTree) })
 	gap := job.typeScriptPinGap(pin)
 	if code == 0 || !strings.Contains(gap, "is in none of the object stores") || job.copied {
 		test.Fatalf("the copy exited %d, copied %t, its gap %q:\n%s", code, job.copied, gap, said)
@@ -318,7 +318,7 @@ func TestACopyRefusalNamesItsSentence(test *testing.T) {
 	wantFirstFailure(
 		test,
 		job.report(1, integrateJobReportSchema),
-		reportFailedStep{Step: "lay"},
+		reportFailedStep{Step: "copy"},
 		reportFailure{Message: gap},
 		[]string{cutText(stepRefusalPrefix+gap, reportTextBounds.line)},
 	)
@@ -335,11 +335,11 @@ func TestAStepsRefusalUnderAHouseSaysItsSentence(test *testing.T) {
 		"objects/ (present) (cat-file: exit status 128). Loom's runner copies the pin there at the job's start " +
 		"(#qt2bbyx), so this is the road's to fix and never a red of this merge"
 	mirrors := zachHousePaths[2] + "-mirrors"
-	job := &integrateJobRun{account: bufio.NewWriter(&account), failedStep: &reportFailedStep{Step: "lay"},
-		stepOutputs: map[string][]byte{"lay": []byte(
+	job := &integrateJobRun{account: bufio.NewWriter(&account), failedStep: &reportFailedStep{Step: "copy"},
+		stepOutputs: map[string][]byte{"copy": []byte(
 			"steward: the merge holds TypeScript at libraries/typescript_go\n" +
 				"steward: " + fmt.Sprintf(refusal, mirrors, mirrors) + "\n")}, errorStream: discarded()}
-	wantFirstFailure(test, job.report(1, integrateJobReportSchema), reportFailedStep{Step: "lay"},
+	wantFirstFailure(test, job.report(1, integrateJobReportSchema), reportFailedStep{Step: "copy"},
 		reportFailure{Message: "(left out for holding a house path: 1 of its lines naming where it failed)\n" +
 			"the merge's TypeScript pin 892f165d78c3b7b1b38c1927f894e85e6fd0bc96 " +
 			"is in none of the object stores the job's TypeScript.git borrows: …/objects (missing), …/objects " +

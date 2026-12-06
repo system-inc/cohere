@@ -1068,12 +1068,12 @@ func (job *integrateJobRun) copyTree() (string, int) {
 	if restored {
 		said, moveDoubt := job.moveKeptTree(pin, times)
 		if moveDoubt == "" {
-			job.say("lay parts %s", times)
+			job.say("copy parts %s", times)
 			return said, 0
 		}
 		doubt = moveDoubt
 	}
-	job.say("lay afresh: %s", doubt)
+	job.say("copy afresh: %s", doubt)
 	if discardError := times.timed("discard", job.discardTree); discardError != nil {
 		fmt.Fprintf(job.errorStream, "steward: copying the merge's tree at %s: %v\n", job.tree, discardError)
 		return "", 1
@@ -1112,8 +1112,8 @@ func (job *integrateJobRun) copyTree() (string, int) {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", stampError)
 		return "", 1
 	}
-	job.say("lay parts %s", times)
-	said := shortCommit(job.merge) + " at " + job.tree + ", laid afresh, its times by content"
+	job.say("copy parts %s", times)
+	said := shortCommit(job.merge) + " at " + job.tree + ", copied afresh, its times by content"
 	if len(left) > 0 {
 		said += fmt.Sprintf(" but for %d that differ from its HEAD, left their own: %s", len(left),
 			strings.Join(left, ", "))
@@ -1572,7 +1572,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	// A tree off its stamp before any test runs is refused after them in any case, since the walk after the tests names
 	// every path off it, so no test runs on it (#1j7qd09): J-wxzwxgr's build wrote module sums its merge lacked into
 	// go.work.sum, and its tests ran 16 minutes to be refused for it.
-	if off := job.sayTree("before tests", trees); len(off) > 0 {
+	if off := job.sayTree("before the tests", trees); len(off) > 0 {
 		fmt.Fprintf(job.errorStream, "steward: the copied tree was off its stamp before any test ran, so no test "+
 			"ran and nothing integrates: %s. A step before the tests wrote it%s\n", strings.Join(off, ", "),
 			offBeforeTestsHint(off))
@@ -1603,7 +1603,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	job.testOutput = output
 	job.sayCache(before, job.readCache())
 	job.saySwiftEngines(swiftBefore, testsStarted)
-	moved := job.sayTree("after tests", trees)
+	moved := job.sayTree("after the tests", trees)
 	for _, line := range testEnvironment(output) {
 		job.say("test environment %s", line)
 	}

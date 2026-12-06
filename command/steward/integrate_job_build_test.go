@@ -86,8 +86,8 @@ func TestAnIntegrateJobRefusesABuildThatFailsInGosWords(test *testing.T) {
 		test.Errorf("the scripts ran %q, want the build alone", calls)
 	}
 	report, _ := readReportLine(test, ran.errors)
-	if steps := slices.Sorted(maps.Keys(report.Steps)); !slices.Equal(steps, []string{"build", "lay", "preflight"}) {
-		test.Errorf("the refused build's report says the steps %q, want the preflight, the lay and the build", steps)
+	if steps := slices.Sorted(maps.Keys(report.Steps)); !slices.Equal(steps, []string{"build", "copy", "preflight"}) {
+		test.Errorf("the refused build's report says the steps %q, want the preflight, the copy and the build", steps)
 	}
 }
 

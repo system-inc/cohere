@@ -419,7 +419,7 @@ func TestAnIntegrateJobSaysItsReportGreenOrRed(test *testing.T) {
 	}
 	// Every step a green job ran says its seconds, the build between the lay and the tests (#kyrtfvq) and the
 	// measurement last (#1j7qd09), each a key Zach's reader takes.
-	wantSteps := []string{"preflight", "lay", "build", "tests", "checks", "measure"}
+	wantSteps := []string{"preflight", "copy", "build", "tests", "checks", "measure"}
 	if steps := slices.Sorted(maps.Keys(report.Steps)); !slices.Equal(steps, slices.Sorted(slices.Values(
 		wantSteps))) || !slices.Equal(reportSteps, wantSteps) {
 		test.Errorf("the green job's report says the steps %q in the order %q, want %q", steps, reportSteps,

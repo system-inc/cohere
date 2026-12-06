@@ -112,8 +112,8 @@ func TestAStepsLastLinesAreHeldToTheirBounds(test *testing.T) {
 	}
 	said = append(said, "steward: it read "+zachHousePaths[0]+"someone/secret.go", "steward: the last line")
 	var account bytes.Buffer
-	job := &integrateJobRun{account: bufio.NewWriter(&account), failedStep: &reportFailedStep{Step: "lay"},
-		stepOutputs: map[string][]byte{"lay": []byte(strings.Join(said, "\n") + "\n")}, errorStream: discarded()}
+	job := &integrateJobRun{account: bufio.NewWriter(&account), failedStep: &reportFailedStep{Step: "copy"},
+		stepOutputs: map[string][]byte{"copy": []byte(strings.Join(said, "\n") + "\n")}, errorStream: discarded()}
 	report := job.report(1, 7)
 	lines := report.FirstFailure.Lines
 	if len(lines) != reportFailureLinesMost || lines[len(lines)-1] != "steward: the last line" ||

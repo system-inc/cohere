@@ -23,7 +23,7 @@ import (
 // what it says of itself, and that every line Loom reads of an integrate job's log is the job's as it was.
 
 // verifySteps are cohere's verify's steps, in the order they run.
-var verifySteps = []string{"Preflight", "Lay", "Build", "Vet", "RuleCpu", "Isolation", "SelfCheck", "Tests",
+var verifySteps = []string{"Preflight", "Copy", "Build", "Vet", "RuleCpu", "Isolation", "SelfCheck", "Tests",
 	"Documentation", "SwiftTests", "Measure"}
 
 // readReport reads the report an integrate job framed on its standard output, handed the job's exit, failing the test
@@ -167,13 +167,13 @@ func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 				true: "refused"}[strings.Contains(name, " refused in ")])
 		}
 	}
-	if want := []string{"preflight passed", "lay passed", "build passed", "vet passed", "rule-cpu passed",
+	if want := []string{"preflight passed", "copy passed", "build passed", "vet passed", "rule-cpu passed",
 		"isolation passed", "self-check passed", "tests refused"}; !slices.Equal(stepLines, want) {
 		test.Errorf("the job's step lines say %q, want %q:\n%s", stepLines, want, ran.errors)
 	}
 	for _, want := range []string{
 		integrateJobMarker + "step preflight ",
-		integrateJobMarker + "step lay ",
+		integrateJobMarker + "step copy ",
 		integrateJobMarker + "step build ",
 		integrateJobMarker + "step tests ",
 		integrateJobMarker + "report ",
@@ -638,7 +638,7 @@ func TestAnIntegrateJobInAQuietWindowExitsNotNow(test *testing.T) {
 	}
 	for _, ended := range ends {
 		want := report.StepSkipped
-		if slices.Contains([]string{"Preflight", "Lay", "Build"}, ended.Name) {
+		if slices.Contains([]string{"Preflight", "Copy", "Build"}, ended.Name) {
 			want = report.StepPassed
 		}
 		if ended.Outcome != want {

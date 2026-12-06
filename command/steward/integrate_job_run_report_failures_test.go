@@ -44,7 +44,7 @@ type schemaSevenReport struct {
 // one of its words or a plain shard's place, at most 20 failures and 20 tests apiece, failuresMore said only above 0,
 // and at most 30 lines of at most 400 characters, none holding a house path.
 var (
-	zachFailedSteps  = []string{"preflight", "lay", "build", "measure", "tests", "checks", "none"}
+	zachFailedSteps  = []string{"preflight", "copy", "build", "measure", "tests", "checks", "none"}
 	zachFailedChecks = []string{"vet", "ruleCpu", "isolation", "documentation", "selfCheck"}
 	zachFailurePart  = regexp.MustCompile(
 		`^(?:plain|race|whole-tree-race|isolation|ruleCpu|documentation|shard [1-9][0-9]* of [1-9][0-9]*)$`)

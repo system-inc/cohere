@@ -106,7 +106,7 @@ func TestTheHeaderDifferentialsContextHoldsWhatItsVerdictTurnsOn(test *testing.T
 	host := goEnvironmentOf(test, root, slices.Concat(read.workspace.Environment(), noGoEnvironmentFile))
 	want := []string{"go command " + host.value("GOVERSION"), "built with " + runtime.Version(),
 		"header span version " + strconv.Itoa(copiedbuild.HeaderSpanVersion),
-		"header tail " + strconv.Quote(headerTail), "laid contents " + strings.Join(copiedContents, " "),
+		"header tail " + strconv.Quote(headerTail), "copied contents " + strings.Join(copiedContents, " "),
 		"membership go.work absent", "membership go.work.sum absent", "membership go.sum absent"}
 	for _, each := range read.builds {
 		want = append(want, "build "+each.String())

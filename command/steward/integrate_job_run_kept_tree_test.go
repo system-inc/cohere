@@ -309,8 +309,8 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 			test.Fatal(changeError)
 		}
 	})
-	if !strings.Contains(ran.errors, integrateJobMarker+"lay afresh: no tree was kept at ") ||
-		!strings.Contains(ran.errors, integrateJobMarker+"kept tree "+shortCommit(first)+"'s files at ") {
+	if !strings.Contains(ran.errors, integrateJobMarker+"copy afresh: no tree was kept at ") ||
+		!strings.Contains(ran.errors, integrateJobMarker+"kept copy "+shortCommit(first)+"'s files at ") {
 		test.Fatalf("the first job didn't copy its tree afresh and keep it:\n%s", ran.errors)
 	}
 	tree := fixture.keptTree()
@@ -333,10 +333,10 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 	unchanged := statusOf(test, filepath.Join(tree, "alpha", "unchanged.txt"))
 	next := fixture.nextMerge()
 	ran = fixture.keptJob(next, nil)
-	if want := "the last job's files moved onto it"; !strings.Contains(ran.errors, want) {
+	if want := "updated from the last job's copy"; !strings.Contains(ran.errors, want) {
 		test.Fatalf("the second job didn't move the kept files, %q unsaid:\n%s", want, ran.errors)
 	}
-	if want := integrateJobMarker + "laid tree before tests 0 off the stamp"; !strings.Contains(ran.errors, want) {
+	if want := integrateJobMarker + "copy unchanged before the tests"; !strings.Contains(ran.errors, want) {
 		test.Errorf("the second job's tests didn't find the moved tree on its stamp, %q unsaid:\n%s", want,
 			ran.errors)
 	}
@@ -409,7 +409,7 @@ func TestADirtiedKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 			row.dirty(test, filepath.Join(fixture.keptTree(), "alpha", "unchanged.txt"))
 			next := fixture.nextMerge()
 			ran := fixture.keptJob(next, nil)
-			if want := "the last job's files moved onto it"; !strings.Contains(ran.errors, want) {
+			if want := "updated from the last job's copy"; !strings.Contains(ran.errors, want) {
 				test.Errorf("the job didn't move the kept files, %q unsaid:\n%s", want, ran.errors)
 			}
 			checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
@@ -445,7 +445,7 @@ func TestAKeptTreesLinkWhereAFileStoodIsCopiedAfresh(test *testing.T) {
 			before := listingOf(test, outside)
 			next := fixture.nextMerge()
 			ran := fixture.keptJob(next, nil)
-			want := integrateJobMarker + "lay afresh: 1 symbolic link(s) stand where the merge tracks no link: " +
+			want := integrateJobMarker + "copy afresh: 1 symbolic link(s) stand where the merge tracks no link: " +
 				row.path + " where the merge has a "
 			if !strings.Contains(ran.errors, want) {
 				test.Errorf("the job didn't copy its tree afresh saying %q:\n%s", want, ran.errors)
@@ -536,7 +536,7 @@ func TestAKeptTreesPlantedGitIsNeverRead(test *testing.T) {
 				replaced = fixture.git(copied, "for-each-ref", "refs/replace")
 				judged = fixture.git(copied, "rev-parse", "HEAD^{tree}")
 			})
-			if want := "the last job's files moved onto it"; !strings.Contains(ran.errors, want) {
+			if want := "updated from the last job's copy"; !strings.Contains(ran.errors, want) {
 				test.Errorf("the second job didn't move the kept files, %q unsaid:\n%s", want, ran.errors)
 			}
 			if _, statError := os.Lstat(marker); !errors.Is(statError, fs.ErrNotExist) {
@@ -565,7 +565,7 @@ func TestACorruptKeptTreeIsCopiedAfresh(test *testing.T) {
 	next := fixture.nextMerge()
 	ran := fixture.keptJob(next, nil)
 	if want := "couldn't be moved into their fresh checkout"; !strings.Contains(ran.errors,
-		integrateJobMarker+"lay afresh: ") || !strings.Contains(ran.errors, want) {
+		integrateJobMarker+"copy afresh: ") || !strings.Contains(ran.errors, want) {
 		test.Errorf("the job didn't copy its tree afresh saying %q:\n%s", want, ran.errors)
 	}
 	checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
@@ -663,7 +663,7 @@ func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 	index := statusOf(test, filepath.Join(typeScript, "library", "index.ts"))
 	next := fixture.nextMerge()
 	ran := fixture.keptJob(next, nil)
-	if want := "the last job's files moved onto it, its TypeScript's files moved onto its pin " +
+	if want := "updated from the last job's copy, its TypeScript's files moved onto its pin " +
 		shortCommit(mainPin); !strings.Contains(ran.errors, want) {
 		test.Fatalf("the second job didn't move the tree with its TypeScript at its pin, %q unsaid:\n%s", want,
 			ran.errors)
@@ -688,7 +688,7 @@ func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 	third := fixture.mergedOntoMain()
 	fixture.historyHolds(third)
 	ran = fixture.keptJob(third, nil)
-	if want := "the last job's files moved onto it, its TypeScript's files moved onto its pin " +
+	if want := "updated from the last job's copy, its TypeScript's files moved onto its pin " +
 		shortCommit(movedPin); !strings.Contains(ran.errors, want) {
 		test.Fatalf("the third job didn't move TypeScript's files onto its moved pin, %q unsaid:\n%s", want,
 			ran.errors)
@@ -704,7 +704,7 @@ func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 	fourth := fixture.mergedOntoMain()
 	fixture.historyHolds(fourth)
 	ran = fixture.keptJob(fourth, nil)
-	if want := "the last job's files moved onto it, its TypeScript laid afresh at " + shortCommit(movedPin) +
+	if want := "updated from the last job's copy, its TypeScript copied afresh at " + shortCommit(movedPin) +
 		", none kept"; !strings.Contains(ran.errors, want) {
 		test.Fatalf("the fourth job didn't copy TypeScript afresh at its moved place, %q unsaid:\n%s", want, ran.errors)
 	}

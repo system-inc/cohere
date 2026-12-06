@@ -17,25 +17,25 @@ import (
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
-// An integrate job's tests never read the tree Loom's runner lays: they run in a kept tree the job lays from the
+// An integrate job's tests never read the tree Loom's runner copies: they run in a kept tree the job makes from the
 // history (integrate_job_run_kept_tree.go). The runner's tree is read by the build of steward alone, and by verify's
-// start, which reads `.gitmodules` there (copiedTypeScriptObjects). So the runner may lay only what those read, a
-// body's layOnly (loom-node job_wrapper/lay.go, #yphepn2), and the lay's seconds go with the files it leaves out.
+// start, which reads `.gitmodules` there (copiedTypeScriptObjects). So the runner may copy only what those read, a
+// body's copyPaths (loom-node job_wrapper/lay.go, #yphepn2), and the copy's seconds go with the files it leaves out.
 //
 // The list is generated, never written by hand: go names steward's import closure and the workspace's modules, and a
-// path is added for each. Every directory of a package steward builds is laid whole, so a file added to a package
+// path is added for each. Every directory of a package steward builds is copied whole, so a file added to a package
 // already built needs no new line; a package newly imported from outside them does, and the list moves with it.
 //
-// The list lives in the facts file, `.loom/workflows/Integrate.jsonc`'s layOnly, which Loom reads at the base an
-// integration judges against (loom source/IntegrateLayOnly.ts), so a pull request never widens its own lay. So a test
+// The list lives in the facts file, `.loom/workflows/Integrate.jsonc`'s copyPaths, which Loom reads at the base an
+// integration judges against (loom source/IntegrateLayOnly.ts), so a pull request never widens its own copy. So a test
 // holds the file to cover the generated list, never to equal it: a pull request that makes steward import a package
-// outside the list can't pass its own integration, since its runner lays the base's list and steward's build fails.
+// outside the list can't pass its own integration, since its runner copies the base's list and steward's build fails.
 // The road is two pull requests. The first adds the package's directory to the file, which covers the list still and
-// lands; the second adds the import, on a base whose list lays it. The list never shrinks under steward's build, and
+// lands; the second adds the import, on a base whose list copies it. The list never shrinks under steward's build, and
 // a path the file holds that nothing generates now is said by `steward copy-paths` and by the test's log, to be trimmed
 // on purpose once no open pull request needs it.
 
-// copyPathsVerb prints the paths an integrate job's runner lays for steward to build and start, as a JSON list.
+// copyPathsVerb prints the paths an integrate job's runner copies for steward to build and start, as a JSON list.
 const copyPathsVerb = "copy-paths"
 
 // copyPathsBuilt is what the list is generated for: the package the integrate row builds before it runs verify.
@@ -58,10 +58,10 @@ var copyPathsCgo = []string{"0", "1"}
 
 // copyPathsRootFiles are the files at the tree's top that steward's build and verify's start read: go's workspace and
 // the root module's files, and `.gitmodules`, where verify reads the compiler's path (typescript_submodule.InDirectory,
-// which reads a default path when the file is missing, so an unlaid one would pass unseen).
+// which reads a default path when the file is missing, so an uncopied one would pass unseen).
 var copyPathsRootFiles = []string{".gitmodules", "go.mod", "go.sum", "go.work", "go.work.sum"}
 
-// The runner's grammar for a layOnly path (loom-node job_wrapper/lay.go layOnlyRead): relative, one to
+// The runner's grammar for a copyPaths path (loom-node job_wrapper/lay.go): relative, one to
 // copyPathPartsMost parts of letters, digits, `.`, `_` and `-`, never `.` or `..`, each at most copyPathPartBytesMost
 // bytes, the path at most copyPathBytesMost, at most copyPathsMost paths, none twice. The list is held to it
 // here, so a path the runner would refuse is refused where it is generated, not at every integrate's admission.
@@ -72,7 +72,7 @@ const (
 	copyPathBytesMost     = 128
 )
 
-// copyPathPart is one part of a layOnly path.
+// copyPathPart is one part of a copyPaths path.
 var copyPathPart = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 // errorCopyPathOutside is a directory outside the tree.
@@ -99,7 +99,7 @@ func runGoListed(directory string, environment []string, arguments ...string) ([
 // generatedCopyPaths is the list for the tree at root: copyPathsRootFiles, each workspace module's go.mod and the
 // go.sum beside it where the tree holds one, and the directory of every package of steward's import closure inside
 // root, on any of copyPathsPlatforms. A directory inside another listed one, and a file inside a listed directory, are
-// left out, since the directory is laid whole. The list is sorted, and held to the runner's grammar.
+// left out, since the directory is copied whole. The list is sorted, and held to the runner's grammar.
 func generatedCopyPaths(root string, environment []string, listed goListed) ([]string, error) {
 	top, absoluteError := filepath.Abs(root)
 	if absoluteError != nil {
@@ -127,7 +127,7 @@ func generatedCopyPaths(root string, environment []string, listed goListed) ([]s
 		}
 	}
 	// Every package the build compiles but the standard library's, on every platform a runner builds it on; a package
-	// whose directory is outside the tree, in the module cache, is the laid module set's and not the runner's to lay.
+	// whose directory is outside the tree, in the module cache, is the installed modules' and not the runner's to copy.
 	for _, platform := range copyPathsPlatforms {
 		for _, cgo := range copyPathsCgo {
 			// Clipped, so each listing appends to a copy and never to the caller's backing array. The last value of
@@ -159,8 +159,8 @@ func generatedCopyPaths(root string, environment []string, listed goListed) ([]s
 	return paths, nil
 }
 
-// copyPathInside is directory relative to top, slash separated, or errLayOnlyOutside. The tree's top itself is refused:
-// a package or module at the top would lay the whole tree, which a body says by leaving layOnly out.
+// copyPathInside is directory relative to top, slash separated, or errorCopyPathOutside. The tree's top itself is
+// refused: a package or module at the top would copy the whole tree, which a body says by leaving copyPaths out.
 func copyPathInside(top string, directory string) (string, error) {
 	relative, relativeError := filepath.Rel(top, resolvedPath(directory))
 	if relativeError != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
@@ -181,7 +181,7 @@ func pathJoined(directory string, name string) string {
 }
 
 // copyPathsCollapsed is paths sorted, without repeats, and without any path inside another path of the list, since the
-// runner lays a named directory whole. The top itself, "", lays everything, so it is kept for copyPathsRefusal to
+// runner copies a named directory whole. The top itself, "", copies everything, so it is kept for copyPathsRefusal to
 // refuse.
 func copyPathsCollapsed(paths []string) []string {
 	sorted := slices.Clone(paths)
@@ -230,31 +230,32 @@ func copyPathsRefusal(paths []string) error {
 	return nil
 }
 
-// integrateFactsPath is the facts file Loom reads an integrate job's facts from, layOnly among them.
+// integrateFactsPath is the facts file Loom reads an integrate job's facts from, copyPaths among them.
 const integrateFactsPath = ".loom/workflows/Integrate.jsonc"
 
-// factsCopyPaths is the layOnly of the facts file in the tree at root, nil where the file names none.
+// factsCopyPaths is the copyPaths of the facts file in the tree at root, nil where the file names none.
 func factsCopyPaths(root string) ([]string, error) {
 	contents, readError := settings_file.Read(filepath.Join(root, filepath.FromSlash(integrateFactsPath)))
 	if readError != nil {
 		return nil, readError
 	}
 	var facts struct {
-		LayOnly []string `json:"layOnly"`
+		CopyPaths []string `json:"copyPaths"`
 	}
 	if decodeError := json.Unmarshal(contents, &facts); decodeError != nil {
 		return nil, fmt.Errorf("reading %s: %w", integrateFactsPath, decodeError)
 	}
-	return facts.LayOnly, nil
+	return facts.CopyPaths, nil
 }
 
-// copyPathCovers is whether laid, a path the runner lays whole, lays needed: the same path, or a directory holding it.
+// copyPathCovers is whether copied, a path the runner copies whole, copies needed: the same path, or a directory
+// holding it.
 func copyPathCovers(copied string, needed string) bool {
 	return copied == needed || strings.HasPrefix(needed, copied+"/")
 }
 
-// copyPathsUncovered is every path of needed that no path of laid lays: what a runner laying laid would leave out of
-// steward's build.
+// copyPathsUncovered is every path of needed that no path of copied copies: what a runner copying copied would leave
+// out of steward's build.
 func copyPathsUncovered(copied []string, needed []string) []string {
 	var uncovered []string
 	for _, path := range needed {
@@ -265,7 +266,7 @@ func copyPathsUncovered(copied []string, needed []string) []string {
 	return uncovered
 }
 
-// copyPathsUnneeded is every path of laid that lays no path of needed: what a runner lays that steward's build no
+// copyPathsUnneeded is every path of copied that copies no path of needed: what a runner copies that steward's build no
 // longer reads, nor anything inside it.
 func copyPathsUnneeded(copied []string, needed []string) []string {
 	var unneeded []string
@@ -278,7 +279,7 @@ func copyPathsUnneeded(copied []string, needed []string) []string {
 }
 
 // printCopyPaths is the verb: the list for the working directory's tree, as a JSON list on output, one path a line.
-// Where the tree's facts file names a layOnly, it says on the error stream what that list leaves out of the generated
+// Where the tree's facts file names copyPaths, it says on the error stream what that list leaves out of the generated
 // one, to add in a pull request of its own, and what it holds that nothing generates now, to trim.
 func printCopyPaths(arguments []string, output io.Writer) int {
 	if len(arguments) != 0 {
@@ -307,7 +308,7 @@ func printCopyPaths(arguments []string, output io.Writer) int {
 		fmt.Fprintf(streams.Errors, "steward: %s: %v\n", copyPathsVerb, factsError)
 		return 1
 	case len(factsPaths) == 0:
-		fmt.Fprintf(streams.Errors, "steward: %s: %s names no layOnly, so a runner copies the whole tree\n",
+		fmt.Fprintf(streams.Errors, "steward: %s: %s names no copyPaths, so a runner copies the whole tree\n",
 			copyPathsVerb, integrateFactsPath)
 	default:
 		if uncovered := copyPathsUncovered(factsPaths, paths); len(uncovered) != 0 {
@@ -323,17 +324,17 @@ func printCopyPaths(arguments []string, output io.Writer) int {
 	return 0
 }
 
-// copyRecordVariable names the runner's record of what its lay left out (loom-node job_wrapper/README.md, #yphepn2),
-// one line of JSON whose `layOnly` is the body's list. It is set only for a job whose body named layOnly.
-const copyRecordVariable = "LOOM_JOB_UNLAID"
+// copyRecordVariable names the runner's record of what its copy left out (loom-node job_wrapper/README.md, #yphepn2),
+// one line of JSON whose `copyPaths` is the body's list. It is set only for a job whose body named copyPaths.
+const copyRecordVariable = "LOOM_JOB_UNCOPIED"
 
 // verifyCopiedReads are the paths of the runner's tree that verify reads at its start, beside the build of steward,
 // which generatedCopyPaths lists: `.gitmodules`, read for the compiler's path.
 var verifyCopiedReads = []string{".gitmodules"}
 
-// readOutsideCopyRefusal is nil for a job whose runner laid its whole tree, record empty, and for one whose record's
-// list names every path of verifyCopiedReads, itself or a directory holding it. Otherwise it is the `UnlaidRead`
-// refusal naming the path and the list, so a lay that left out what verify reads ends the job in words, never on a
+// readOutsideCopyRefusal is nil for a job whose runner copied its whole tree, record empty, and for one whose record's
+// list names every path of verifyCopiedReads, itself or a directory holding it. Otherwise it is the `ReadOutsideCopy`
+// refusal naming the path and the list, so a copy that left out what verify reads ends the job in words, never on a
 // default read in the file's place.
 func readOutsideCopyRefusal(record string) error {
 	if record == "" {
@@ -345,13 +346,13 @@ func readOutsideCopyRefusal(record string) error {
 			readError)
 	}
 	var copyRecord struct {
-		LayOnly []string `json:"layOnly"`
+		CopyPaths []string `json:"copyPaths"`
 	}
-	if decodeError := json.Unmarshal(contents, &copyRecord); decodeError != nil || len(copyRecord.LayOnly) == 0 {
-		return fmt.Errorf("the runner's record of its copy, %s, names no layOnly list", record)
+	if decodeError := json.Unmarshal(contents, &copyRecord); decodeError != nil || len(copyRecord.CopyPaths) == 0 {
+		return fmt.Errorf("the runner's record of its copy, %s, names no copyPaths list", record)
 	}
 	for _, read := range verifyCopiedReads {
-		copied := slices.ContainsFunc(copyRecord.LayOnly, func(path string) bool {
+		copied := slices.ContainsFunc(copyRecord.CopyPaths, func(path string) bool {
 			return path == read || strings.HasPrefix(read, path+"/")
 		})
 		if !copied {
@@ -359,7 +360,7 @@ func readOutsideCopyRefusal(record string) error {
 				"ReadOutsideCopy %s: verify reads it in the runner's tree, and the runner's copy of only %s "+
 					"left it out (%s)",
 				read,
-				strings.Join(copyRecord.LayOnly, ", "),
+				strings.Join(copyRecord.CopyPaths, ", "),
 				record,
 			)
 		}
