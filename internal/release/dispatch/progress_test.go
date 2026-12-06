@@ -120,8 +120,10 @@ func TestALaunchedRunPrintsOnlyCoheresOwnOutputOffATerminal(test *testing.T) {
 		test.Helper()
 		command := exec.Command(launcher, arguments...)
 		command.Dir = fixture.superproject
+		// The launcher lives outside the fixture's checkout, so the checkout is named, as a person names theirs.
 		command.Env = append(
 			os.Environ(),
+			SourceVariable+"="+fixture.superproject,
 			"COHERE_WAIT=1",
 			"PATH="+recordedGit+string(os.PathListSeparator)+os.Getenv("PATH"),
 			replay,

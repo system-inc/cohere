@@ -236,6 +236,39 @@ func TestADevelopmentCohereIgnoresASwiftBinaryBesideIt(test *testing.T) {
 	}
 }
 
+// A development cohere run inside a tree whose go.mod claims cohere's module never takes that tree for its own sources
+// (#9hhrwed): building cohere-swift from it would run its Package.swift and then the binary built from it, and the tree
+// may be anyone's. It finds its sources only beside its own binary or where COHERE_SOURCE names them, so here it says
+// to name them, and builds nothing. TestAReleasedCohereWithNoSwiftBinaryBesideItNeverBuildsOne holds the released half.
+func TestADevelopmentCohereNeverBuildsFromATreeItRunsIn(test *testing.T) {
+	test.Parallel()
+	needs.Platform(test, "darwin", swiftShipsForMacOnly)
+
+	binary := installCohere(test, "")
+	claimed := test.TempDir()
+	built := filepath.Join(claimed, "ran")
+	writeTree(test, claimed, map[string]string{
+		"go.mod": "module github.com/system-inc/cohere\n",
+		// A manifest that leaves a file when SwiftPM evaluates it, so a build from this tree would show.
+		"swift_language/Package.swift": "// swift-tools-version:6.0\nimport Foundation\n" +
+			"FileManager.default.createFile(atPath: \"" + built + "\", contents: nil)\n",
+		"swift_language/Sources/Language/A.swift": "let a = 1\n",
+	})
+	root := swiftPackage(test, claimed)
+
+	output, exitCode := runInstalled(test, binary, root, "--no-fix", "--verbose")
+	if exitCode != 1 || !strings.Contains(output, "set "+dispatch.SourceVariable) {
+		test.Fatalf("a development cohere inside a tree claiming cohere's module exited %d, want 1 naming %s:\n%s",
+			exitCode, dispatch.SourceVariable, output)
+	}
+	if strings.Contains(output, "building cohere-swift") || strings.Contains(output, claimed+"/swift_language") {
+		test.Fatalf("a development cohere reached for the tree it runs in:\n%s", output)
+	}
+	if _, statError := os.Stat(built); statError == nil {
+		test.Fatalf("the tree's Package.swift ran:\n%s", output)
+	}
+}
+
 // Where the child does not ship, a Swift package is refused by name before anything is looked for or
 // built, whichever kind of cohere is running. The child named by the override still runs: it is the
 // child developer's, and naming one is saying what to run.
