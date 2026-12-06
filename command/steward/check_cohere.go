@@ -8,12 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
+	"github.com/system-inc/cohere/internal/release/dispatch"
 )
 
 // The integrate job's last check runs cohere on the tree it lands (#06g3f7x, integrate_job_run.go). Main at 80ac82fd
@@ -99,6 +101,20 @@ type cohereRan struct {
 	wall    *time.Duration
 }
 
+// withCohereSource is environment with dispatch.SourceVariable naming worktree, the tree a cohere built outside it runs
+// on. A development cohere finds cohere's own sources, which its Swift run builds cohere-swift from, only beside its
+// binary or where that variable names them, never in the directory it runs in (#9hhrwed), and the gate's cohere is
+// built into a temporary folder. Any value the environment held is replaced, so the run builds from the tree it judges.
+func withCohereSource(environment []string, worktree string) []string {
+	// Ignored: Abs fails only when the working directory can't be read, and then the relative tree is named as
+	// given, which the lookup refuses by name rather than taking another tree.
+	root, _ := filepath.Abs(worktree)
+	kept := slices.DeleteFunc(slices.Clone(environment), func(variable string) bool {
+		return strings.HasPrefix(variable, dispatch.SourceVariable+"=")
+	})
+	return append(kept, dispatch.SourceVariable+"="+root)
+}
+
 // checkCohere builds cohere at the worktree's tree and runs it with arguments at its root, `--no-fix --json` and what a
 // run narrows to, and refuses the landing unless every summary passes with 0 findings, 0 type errors and no gap. The
 // boolean reports whether the check ran, and cohereRan what the report reads of it, its build and its run timed apart,
@@ -149,7 +165,7 @@ func checkCohere(
 	started := time.Now()
 	checking := exec.Command(binary, arguments...)
 	var output bytes.Buffer
-	checking.Dir, checking.Env = worktree, run()
+	checking.Dir, checking.Env = worktree, withCohereSource(run(), worktree)
 	// Its records go to output alone, which the report reads apart (verifySelfCheck), and its errors to kept as well.
 	_, checking.Stderr = checkStreams(kept)
 	checking.Stdout, checking.WaitDelay = &output, checkOutputDelay(kept)

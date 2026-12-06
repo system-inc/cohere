@@ -122,3 +122,40 @@ func TestCheckCohereTimesItsBuildApartFromItsRun(test *testing.T) {
 		test.Errorf("a stand-in cohere's run timed a build of %v, want none", *ran.build)
 	}
 }
+
+// The self-check's cohere is built into a temporary folder, outside the tree it judges, and a development cohere finds
+// the sources its Swift run builds from only beside its binary or where COHERE_SOURCE names them (#9hhrwed). So the
+// check names the tree: the stand-in reads the variable as cohere does, failing as cohere's Swift run fails without
+// it, and passing only when it names this tree's absolute root. An inherited value naming another tree is replaced.
+// Not parallel: it sets gateCohereVariable with test.Setenv, and the check writes the package-wide streams.
+func TestTheSelfChecksCohereIsToldTheTreeItBuildsFrom(test *testing.T) {
+	worktree, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	cohere := filepath.Join(test.TempDir(), "cohere")
+	if writeError := executable_testing.WriteFile(cohere, []byte("#!/bin/sh\n"+
+		"if [ \"$COHERE_SOURCE\" = \""+worktree+"\" ]; then\n"+
+		"  printf '%s\\n' '{\"kind\":\"summary\",\"label\":\"swift_language\",\"verdict\":\"pass\",\"findings\":0,"+
+		"\"typeErrors\":0,\"gaps\":{}}'\n"+
+		"else\n"+
+		"  printf '%s\\n' '{\"kind\":\"summary\",\"label\":\"swift_language\",\"verdict\":\"fail\",\"findings\":0,"+
+		"\"typeErrors\":0,\"gaps\":{},\"error\":\"cohere-swift is built from a cohere checkout: no cohere checkout "+
+		"holds this cohere\"}'\n"+
+		"  exit 1\n"+
+		"fi\n"), 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	test.Setenv(gateCohereVariable, cohere)
+	for _, inherited := range [][]string{{}, {"COHERE_SOURCE=/somewhere/else"}} {
+		environment := func() []string { return inherited }
+		code, checked := 0, false
+		said := capturedErrors(func() {
+			code, checked, _ = checkCohere(worktree, gateCohereArguments, environment, environment, nil)
+		})
+		if code != 0 || !checked {
+			test.Errorf("with %q inherited, the self-check ended exit %d, checked %t, want exit 0, the tree named:\n%s",
+				inherited, code, checked, said)
+		}
+	}
+}
