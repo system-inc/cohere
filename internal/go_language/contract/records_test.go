@@ -38,7 +38,7 @@ var fieldsNotWritten = map[Kind][]string{
 // additiveFields are fields cohere-go writes beyond the contract, by kind: additive within contract 3, so the
 // driver ignores them until it reads them. Each must be written, and none is compared with the contract.
 var additiveFields = map[Kind][]string{
-	KindFix: {"notWritten"},
+	KindFix: {"notWritten", "formattingNotChecked"},
 	KindLint: {
 		"withheldBySuppression", "withheldAsGenerated", "withheldAsCopied", "cache", "builds", "offReasons",
 		"childProcessesAfterLoad", "childProcessesAfterLoadNamed",
@@ -309,6 +309,8 @@ func populatedRecords() []Record {
 				{File: "/project/a.go", FixedBy: map[string]int{"cohere-go/printf": 1}, Formatted: true},
 			},
 			NotWritten: []NotWrittenFile{{File: "/project/shared/b.go", RealPath: "/elsewhere/shared/b.go"}},
+			FormattingNotChecked: "gofmt checks none of the 1 placed file of ours, which only its placed package's " +
+				"build reads",
 		},
 		TypesRecord{
 			Diagnostics:         1,

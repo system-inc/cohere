@@ -236,6 +236,10 @@ func describeProject(request invocation) (described *describedProject, describeE
 			}
 			described.record.Excluded = append(described.record.Excluded,
 				contract.ExcludedFile{File: file, Reason: reason})
+			// gofmt reads none of them, whether its placed build checks it or not.
+			if insideScope(file, scope) {
+				described.placedNotFormatted = append(described.placedNotFormatted, file)
+			}
 			if why == "" && insideScope(file, scope) {
 				described.placedInScope[file] = true
 				described.contents[file] = contents[file]

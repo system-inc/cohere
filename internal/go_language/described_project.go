@@ -1,6 +1,7 @@
 package go_language
 
 import (
+	"fmt"
 	"slices"
 
 	"golang.org/x/tools/go/packages"
@@ -94,6 +95,11 @@ type describedProject struct {
 	// apart from constrainedInScope, which the workspace's builds, their merge and the rename read.
 	placedInScope map[string]bool
 
+	// placedNotFormatted are the placed files of ours inside the paths, whether a placed build checks them or not, in
+	// the census's order. gofmt reads the workspace's files alone (runFix), so none of them is format-checked, which
+	// the fix record and its format scope say (#wb98e07).
+	placedNotFormatted []string
+
 	// contents are the in-scope files that could be read, as they were read, the build constraints' too
 	// (constrainedInScope), for the other builds that compile them. A writer replaces a file's bytes here and never
 	// writes into the ones held: the run's suppression indexes (suppressionIndexes) take the same slice to mean the
@@ -171,13 +177,26 @@ func (described *describedProject) container() string {
 	return "module"
 }
 
-// scopeWords says what the fix phase formatted, for its record's formatScope.
+// scopeWords says what the fix phase formatted, for its record's formatScope: the paths, or every Go file of the root,
+// and never the placed files of ours among them, which it names as not format-checked (placedNotFormatted).
 func (described *describedProject) scopeWords() string {
-	if described.record.ScopeDescription != "" {
-		return described.record.ScopeDescription
+	words := "every Go file in the module"
+	switch {
+	case described.record.ScopeDescription != "":
+		words = described.record.ScopeDescription
+	case described.workspace.FromWorkspace:
+		words = "every Go file in the workspace"
 	}
-	if described.workspace.FromWorkspace {
-		return "every Go file in the workspace"
+	if count := len(described.placedNotFormatted); count > 0 {
+		words += fmt.Sprintf(", but not %s, which gofmt does not check", placedFilesOfOurs(count))
 	}
-	return "every Go file in the module"
+	return words
+}
+
+// placedFilesOfOurs counts count placed files of ours in words, as "the 1 placed file of ours".
+func placedFilesOfOurs(count int) string {
+	if count == 1 {
+		return "the 1 placed file of ours"
+	}
+	return fmt.Sprintf("the %d placed files of ours", count)
 }
