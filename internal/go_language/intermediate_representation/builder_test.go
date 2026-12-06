@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/build"
-	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -30,7 +29,7 @@ import (
 )
 
 // TestMain points go/build at the toolchain's `GOROOT`, as internal/go_language/rename/local_rename's tests do: under
-// `GOFLAGS=-trimpath` the test binary has none baked in, and importer.Default finds the standard library
+// `GOFLAGS=-trimpath` the test binary has none baked in, and go_root.Importer finds the standard library
 // through go/build. go_root finds it in this process, with no go env to start.
 //
 // It seals the machine's Go configuration first (own_go_cache.Seal): the importer reads a standard-library package
@@ -208,7 +207,7 @@ func main() {
 `
 	// Build an IR program from the parsed file.
 	// Load its dependencies from gc binary export data.
-	mainPackage, _ := buildPackage(test, input, importer.Default())
+	mainPackage, _ := buildPackage(test, input, go_root.Importer(test))
 
 	// The main package, its direct and indirect dependencies are loaded.
 	deps := []string{
@@ -444,8 +443,8 @@ func TestGo117Builtins(test *testing.T) {
 		importer types.Importer
 	}{
 		{"slice to array pointer", "package p; var s []byte; var _ = (*[4]byte)(s)", nil},
-		{"unsafe slice", `package p; import "unsafe"; var _ = unsafe.Add(nil, 0)`, importer.Default()},
-		{"unsafe add", `package p; import "unsafe"; var _ = unsafe.Slice((*int)(nil), 0)`, importer.Default()},
+		{"unsafe slice", `package p; import "unsafe"; var _ = unsafe.Add(nil, 0)`, go_root.Importer(test)},
+		{"unsafe add", `package p; import "unsafe"; var _ = unsafe.Slice((*int)(nil), 0)`, go_root.Importer(test)},
 	}
 
 	for _, tc := range tests {
