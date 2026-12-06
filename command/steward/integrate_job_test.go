@@ -818,7 +818,7 @@ func TestAnIntegrateJobRecordsNothingFromABusyBox(test *testing.T) {
 			}
 			// The library's record says Measure Skipped with the record's reason, as the contract's busy box is,
 			// while the report line Loom reads says NotQuiet, as the landing's lines carry the record (#pxdcbdv).
-			_, ends := fixture.stepEnds(ran.exit)
+			_, ends := fixture.stepEnds(ran)
 			measured := slices.IndexFunc(ends, func(ended report.StepEnded) bool { return ended.Name == "Measure" })
 			if measured < 0 || ends[measured].Outcome != report.StepSkipped || ends[measured].Reason == nil ||
 				*ends[measured].Reason != record.Skipped {

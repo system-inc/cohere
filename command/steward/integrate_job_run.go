@@ -136,9 +136,10 @@ var integrateJobScratch = filepath.Join(strings.TrimPrefix(macBoxScratch, "~/"),
 // log, never a mix, so every line takes this one constant (#je6yfxt).
 const integrateJobMarker = "integrate-job: "
 
-// verifyReportName is the file in the integrate job's scratch the library's report is written to, when --report names
-// no other.
-const verifyReportName = "verify-report.jsonl"
+// verifyReportFramed is the library's --report destination that frames the report on standard output, the job's log,
+// where Loom reads it beside the job's own lines (#tp6rjn3). verify hands it to the library when --report names no
+// other.
+const verifyReportFramed = "Log"
 
 // fullCommit is a commit as `--merge` names it, whole.
 var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -451,9 +452,9 @@ type integrateJobRun struct {
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
 // needs and the very last `integrated <tree>`, 1 when a step refused, the reason in its last lines, and the quiet
 // window's 75 when one held the machine. Its steps run through the steward library, as cohere's verify declares them
-// (cohereProject), which writes their report to the scratch's verify-report.jsonl unless --report names another place.
-// With --help as its one argument the library says what verify takes and nothing runs. Beside any other, --help is
-// read as every argument is: the value of a flag that takes one, as in --message --help, and refused otherwise
+// (cohereProject), which frames their report on standard output (verifyReportFramed) unless --report names another
+// place. With --help as its one argument the library says what verify takes and nothing runs. Beside any other, --help
+// is read as every argument is: the value of a flag that takes one, as in --message --help, and refused otherwise
 // (parseIntegrateJobOptions), so no argument reaches the library's help with no job to run its steps on. With
 // --preflight-only it is integrateJobPreflightOnly's, which needs none of a job's history, scratch or git.
 func integrateJob(arguments []string) int {
@@ -480,7 +481,7 @@ func integrateJob(arguments []string) int {
 	}
 	stewardArguments := []string{"verify"}
 	if !reportNamed {
-		stewardArguments = append(stewardArguments, "--report", filepath.Join(job.scratch, verifyReportName))
+		stewardArguments = append(stewardArguments, "--report", verifyReportFramed)
 	}
 	code = job.runVerify(append(stewardArguments, arguments...))
 	job.keepTree()

@@ -228,7 +228,7 @@ func TestAnIntegrateJobReadsTheRunnersVariablesAsItsOlderNames(test *testing.T) 
 			if !strings.HasPrefix(said.message, "Land #"+fixtureTask+": ") {
 				test.Errorf("the landing's message doesn't name the task #%s:\n%s", fixtureTask, said.message)
 			}
-			outcome, ends := fixture.stepEnds(ran.exit)
+			outcome, ends := fixture.stepEnds(ran)
 			steps := verifySteps
 			if row.alone {
 				steps = append([]string{steward.FirstParentStepName}, verifySteps...)
