@@ -660,6 +660,7 @@ it records a decision about a rule, and is reported as unported rather than refu
 - `nexus/correctness-no-test-on-global-regex`
 - `nexus/correctness-no-uncleared-race-timeout`
 - `nexus/correctness-no-write-only-collection`
+- `nexus/correctness-require-assertion-rethrow`
 - `nexus/correctness-require-blocking-standard-streams`
 - `nexus/correctness-require-child-process-error-listener`
 - `nexus/correctness-require-drained-child-output`

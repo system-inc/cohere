@@ -1,0 +1,5 @@
+{
+    "rule": "nexus/correctness-require-assertion-rethrow",
+    "assertedMessageIds": ["assertionNotRethrown"],
+    "assertsFix": true
+}

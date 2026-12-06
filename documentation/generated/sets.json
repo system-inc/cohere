@@ -1056,6 +1056,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-assertion-rethrow",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/correctness-require-blocking-standard-streams",
                 "severity": "error"
             },
@@ -2546,6 +2550,10 @@
             {
                 "name": "nexus/correctness-no-uncleared-race-timeout",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-assertion-rethrow",
+                "severity": "off"
             },
             {
                 "name": "nexus/correctness-require-blocking-standard-streams",
@@ -4039,6 +4047,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-assertion-rethrow",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/import-require-module-alias",
                 "severity": "error"
             },
@@ -5420,6 +5432,10 @@
             {
                 "name": "nexus/correctness-no-uncleared-race-timeout",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-assertion-rethrow",
+                "severity": "off"
             },
             {
                 "name": "nexus/correctness-require-blocking-standard-streams",
@@ -7165,6 +7181,10 @@
             {
                 "name": "nexus/correctness-no-write-only-collection",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-assertion-rethrow",
+                "severity": "off"
             },
             {
                 "name": "nexus/correctness-require-blocking-standard-streams",
@@ -8943,6 +8963,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-assertion-rethrow",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/correctness-require-blocking-standard-streams",
                 "severity": "error"
             },
@@ -10421,6 +10445,10 @@
             {
                 "name": "nexus/correctness-no-uncleared-race-timeout",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-assertion-rethrow",
+                "severity": "off"
             },
             {
                 "name": "nexus/correctness-require-blocking-standard-streams",
