@@ -369,9 +369,9 @@ type integrateJobRun struct {
 	verdictWaits verdictCacheWaits
 	// git is the git every git the job starts runs (integrateJobGit), first on its own path and on its scripts'.
 	git string
-	// steps is each step that ended, `<step> <seconds>`, for the landing's body, in the order they ran, the checks
-	// twice, and stepSeconds every step's seconds, one that refused among them and both runs of the checks added, for
-	// the report (sayReport).
+	// steps is each step that ended, `<step> <seconds>`, for the landing's body, in the order they ran, each check by
+	// its own name, and stepSeconds every step's seconds by the report's name for it, one that refused among them and
+	// every check's added as the checks', for the report (sayReport).
 	steps       []string
 	stepSeconds map[string]float64
 	// testOutput is what the tests' script printed, its `go test -json` streams among it, nil when it never ran, and
@@ -697,6 +697,13 @@ func settingOr(variable string, fallback string) string {
 // that it refused, work having said why. It returns work's exit code, any refusal 1 but the quiet window's 75, which
 // says try again later.
 func (job *integrateJobRun) step(name string, work func() (string, int)) int {
+	return job.stepReportedAs(name, name, work)
+}
+
+// stepReportedAs is step for a step the report names reported, one of reportSteps, though its lines name it name: each
+// check is a step of its own (checkStep), and the report's checks step is all of them, its seconds theirs added, since
+// Loom's reader takes those six steps alone and refuses a report naming any other.
+func (job *integrateJobRun) stepReportedAs(name string, reported string, work func() (string, int)) int {
 	// Said the moment the step begins, so a job page names the step that is running before it ends (#jaassw5).
 	job.say("start %s", name)
 	started := time.Now()
@@ -707,20 +714,19 @@ func (job *integrateJobRun) step(name string, work func() (string, int)) int {
 	if job.stepOutputs == nil {
 		job.stepOutputs = map[string][]byte{}
 	}
-	job.stepOutputs[name] = stepOutput.Bytes()
+	job.stepOutputs[reported] = stepOutput.Bytes()
 	elapsed := time.Since(started)
 	spent := integrateJobSeconds(elapsed)
 	if job.stepSeconds == nil {
 		job.stepSeconds = map[string]float64{}
 	}
-	// Added, since the checks are one step the job runs twice, before the tests and after them, and the report's
-	// seconds for it are both runs'.
-	job.stepSeconds[name] += elapsed.Round(100 * time.Millisecond).Seconds()
+	// Added, since the report's checks step is every check's, before the tests and after them.
+	job.stepSeconds[reported] += elapsed.Round(100 * time.Millisecond).Seconds()
 	job.say("step %s %s", name, spent)
 	if code != 0 {
-		// The checks step names its check itself, where the check refused, so a step recorded already is kept.
+		// A check names itself, where it refused, so a step recorded already is kept.
 		if job.failedStep == nil {
-			job.failedStep = &reportFailedStep{Step: name}
+			job.failedStep = &reportFailedStep{Step: reported}
 		}
 		fmt.Fprintf(job.errorStream, "steward: verify step %s refused in %s\n", name, spent)
 		streams.Show(job.errorStream)

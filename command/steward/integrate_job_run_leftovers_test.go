@@ -72,7 +72,7 @@ func TestAnIntegrateJobRemovesTheTestsLeftoversBesideItsChecks(test *testing.T) 
 		}
 	}
 	// The checks run around the tests, and the leftovers are removed beside the run after them.
-	checks := strings.LastIndex(ran.errors, integrateJobMarker+"step checks ")
+	checks := strings.LastIndex(ran.errors, integrateJobMarker+"step swift-tests ")
 	for _, what := range []string{"tests' work directories", "tests' temporary directory"} {
 		at := strings.Index(ran.errors, integrateJobMarker+"disk "+what+" ")
 		line, _, _ := strings.Cut(ran.errors[max(at, 0):], "\n")

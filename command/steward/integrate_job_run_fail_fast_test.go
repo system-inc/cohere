@@ -69,7 +69,7 @@ func TestASelfCheckFindingEndsTheJobBeforeAnyTest(test *testing.T) {
 	for _, refused := range []string{
 		"steward: cohere on the tree being landed did not read 0, so nothing landed:\n",
 		"  command/long.go:3:121 max-line-length a line over 120 columns\n",
-		"verify step checks refused in ",
+		"verify step self-check refused in ",
 	} {
 		if ran.exit == 0 || !strings.Contains(ran.errors, refused) {
 			test.Fatalf("the integrate job exited %d, want it refused saying %q:\n%s", ran.exit, refused, ran.errors)
@@ -85,8 +85,8 @@ func TestASelfCheckFindingEndsTheJobBeforeAnyTest(test *testing.T) {
 }
 
 // A green job runs the checks that read nothing the tests leave before them, go vet, the rule CPU budget, the unit
-// isolation and cohere on the tree, and the rest after them, the documentation and the Swift package's tests, as two
-// runs of its checks step around its tests step (#1j7qd09); the measurement is still last.
+// isolation and cohere on the tree, and the rest after them, the documentation and the Swift package's tests, each a
+// step of its own around its tests step (#1j7qd09); the measurement is still last.
 func TestAGreenJobRunsItsChecksAroundItsTests(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -95,30 +95,14 @@ func TestAGreenJobRunsItsChecksAroundItsTests(test *testing.T) {
 	if ran.exit != 0 {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
-	at := func(said string, last bool) int {
-		if last {
-			return strings.LastIndex(ran.errors, integrateJobMarker+said)
-		}
-		return strings.Index(ran.errors, integrateJobMarker+said)
-	}
-	order := []struct {
-		said string
-		last bool
-	}{
-		{"step build ", false}, {"step vet ", false}, {"step rule-cpu ", false}, {"step isolation ", false},
-		{"step self-check ", false}, {"step checks ", false}, {"start tests", false}, {"step tests ", false},
-		{"step documentation ", false}, {"step checks ", true}, {"step measure ", false},
-	}
 	previous := -1
-	for _, step := range order {
-		place := at(step.said, step.last)
+	for _, said := range []string{"step build ", "step vet ", "step rule-cpu ", "step isolation ", "step self-check ",
+		"start tests", "step tests ", "step documentation ", "step swift-tests ", "step measure "} {
+		place := strings.Index(ran.errors, integrateJobMarker+said)
 		if place <= previous {
-			test.Fatalf("the job's account doesn't say %q after what it ran before it, at %d after %d:\n%s",
-				step.said, place, previous, ran.errors)
+			test.Fatalf("the job's account doesn't say %q after what it ran before it, at %d after %d:\n%s", said,
+				place, previous, ran.errors)
 		}
 		previous = place
-	}
-	if first, last := at("step checks ", false), at("step checks ", true); first == last {
-		test.Errorf("the job ran its checks step once, not around its tests:\n%s", ran.errors)
 	}
 }

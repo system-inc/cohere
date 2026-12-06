@@ -113,12 +113,28 @@ func cohereProject(job *integrateJobRun) steward.Project {
 					},
 				},
 				{
-					Name:  "ChecksBeforeTests",
-					Phase: report.PhaseCheck,
-					Description: "the box taken, whole on a Land or a Fill, which the runner gave the run, and " +
-						"through a pool token on a proof, then go vet, the rule CPU budget, the unit isolation and " +
-						"cohere on the tree, which read nothing the tests leave, so a refusal there costs seconds",
-					Run: func(*steward.Context) error { return job.checksBeforeTestsStep() },
+					Name:        "Vet",
+					Phase:       report.PhaseCheck,
+					Description: checkDescription("vet"),
+					Run:         func(*steward.Context) error { return job.checkStep("vet") },
+				},
+				{
+					Name:        "RuleCpu",
+					Phase:       report.PhaseCheck,
+					Description: checkDescription("rule-cpu"),
+					Run:         func(*steward.Context) error { return job.checkStep("rule-cpu") },
+				},
+				{
+					Name:        "Isolation",
+					Phase:       report.PhaseCheck,
+					Description: checkDescription("isolation"),
+					Run:         func(*steward.Context) error { return job.checkStep("isolation") },
+				},
+				{
+					Name:        "SelfCheck",
+					Phase:       report.PhaseCheck,
+					Description: checkDescription("self-check"),
+					Run:         func(*steward.Context) error { return job.checkStep("self-check") },
 				},
 				{
 					Name:  "Tests",
@@ -128,12 +144,17 @@ func cohereProject(job *integrateJobRun) steward.Project {
 					Run: func(*steward.Context) error { return job.testsStep() },
 				},
 				{
-					Name: "Checks",
+					Name: "Documentation",
 					// Test, though it checks, since it runs after the tests, and a step's phase sets its place.
-					Phase: report.PhaseTest,
-					Description: "the documentation and the Swift package's tests, which wait behind the Go tests, " +
-						"then the pool token given back, when one was taken",
-					Run: func(*steward.Context) error { return job.checksStep() },
+					Phase:       report.PhaseTest,
+					Description: checkDescription("documentation"),
+					Run:         func(*steward.Context) error { return job.checkStep("documentation") },
+				},
+				{
+					Name:        "SwiftTests",
+					Phase:       report.PhaseTest,
+					Description: checkDescription("swift-tests"),
+					Run:         func(*steward.Context) error { return job.checkStep("swift-tests") },
 				},
 				{
 					Name:  "Measure",
@@ -146,6 +167,25 @@ func cohereProject(job *integrateJobRun) steward.Project {
 			Flags: verifyFlags,
 		},
 	}
+}
+
+// checkDescription is what explain says of the check named name, its step's description.
+func checkDescription(name string) string {
+	return map[string]string{
+		"vet": "the box taken, whole on a Land or a Fill, which the runner gave the run, and through a pool token " +
+			"on a proof, then go vet of every module the gate covers, before the tests, which it reads nothing of, " +
+			"so a refusal costs seconds",
+		"rule-cpu": "the rule CPU budget: no rule of cohere's own takes more than its share of the corpus's time, " +
+			"before the tests",
+		"isolation": "the unit isolation of the rules the merge changes against main, before the tests, and " +
+			"skipped on a fill, which changes nothing of its own",
+		"self-check": "cohere built at the merge's tree and run on it, refusing unless it reads 0 findings, 0 type " +
+			"errors and no gap, before the tests, and skipped on a fill or a proof",
+		"documentation": "the documentation check, after the tests, whose lint output it recaptures its examples " +
+			"from, replayed when a pass keyed its inputs, and skipped on a fill or a proof",
+		"swift-tests": "the Swift package's tests, after the Go tests, replayed when a pass keyed their inputs, " +
+			"then the pool token given back when one was taken, and skipped on a fill or a proof",
+	}[name]
 }
 
 // stewardEnvironment is the process's own, as the library reads it, but for its streams, which are steward's
@@ -239,14 +279,11 @@ func (job *integrateJobRun) preflightStep() error {
 	return verifyOutcome("preflight", job.step("preflight", work))
 }
 
-// checksBeforeTestsStep takes the box the checks and the tests run on, held across their three steps, and runs the
-// checks that read nothing the tests leave. A run whose runner gave it the box takes it whole (boxIsTheRuns,
-// takeWholeBox), and any other a token of the pool (takeSteppedToken). They run before the tests, so a refusal there
-// ends the job in seconds rather than after the tests' minutes (#1j7qd09): J-424p486 spent 778 s in its tests, then
-// refused in its checks in 17 s on one long line the self-check found. The rest run after the tests (checksStep). Each
-// of the three takes its share as the pool is when it starts. A pool that couldn't be read or waited in refuses as a
-// step does, and the quiet window keeps its 75.
-func (job *integrateJobRun) checksBeforeTestsStep() error {
+// takeBox takes the box the checks and the tests run on, held from the first check's step to the last's. A run whose
+// runner gave it the box takes it whole (boxIsTheRuns, takeWholeBox), and any other a token of the pool
+// (takeSteppedToken). Each step takes its share as the pool is when it starts. A pool that couldn't be read or waited
+// in refuses as a step does, and the quiet window keeps its 75.
+func (job *integrateJobRun) takeBox() error {
 	what := map[bool]string{false: "integrate job of ", true: "fill job at "}[job.options.Fill]
 	if job.options.Proof != "" {
 		what = "proof job of "
@@ -264,11 +301,38 @@ func (job *integrateJobRun) checksBeforeTestsStep() error {
 		return errors.New("the checks and the tests took no box to run on, as the lines above say")
 	}
 	job.token = token
-	code = job.step("checks", func() (string, int) { return job.checks(token.share, true) })
-	if code != 0 {
+	return nil
+}
+
+// checkStep is the step of the check named name (integrateJobCheckNames): the first takes the box (takeBox), and each
+// runs its check on it (check), the account and the report naming the check, and its seconds the report's checks
+// step's, added (stepReportedAs). The checks that read nothing the tests leave run before them, so a refusal there
+// ends the job in seconds rather than after the tests' minutes (#1j7qd09): J-424p486 spent 778 s in its tests, then
+// refused in its checks in 17 s on one long line the self-check found. A check that refuses gives the box back, and
+// the last gives it back whatever it did, so the measurement runs with it free. A check the run leaves out
+// (checkSkipped) is skipped, saying why once.
+func (job *integrateJobRun) checkStep(name string) error {
+	last := name == integrateJobCheckNames[len(integrateJobCheckNames)-1]
+	if name == integrateJobCheckNames[0] {
+		if takeError := job.takeBox(); takeError != nil {
+			return takeError
+		}
+	}
+	if skipped := job.checkSkipped(name); skipped != "" {
+		job.say("%s skipped: %s", name, skipped)
+		if last {
+			job.releaseToken()
+		}
+		return steward.Skip(skipped)
+	}
+	if job.token == nil {
+		return fmt.Errorf("the %s check holds no box to run on, since the first check took none", name)
+	}
+	code := job.stepReportedAs(name, "checks", func() (string, int) { return job.check(name, job.token.share) })
+	if code != 0 || last {
 		job.releaseToken()
 	}
-	return verifyOutcome("checks", code)
+	return verifyOutcome(name, code)
 }
 
 // boxIsTheRuns reports whether the job's runner gave it the whole box, so its checks and tests take no pool token: a
@@ -281,7 +345,7 @@ func (job *integrateJobRun) boxIsTheRuns() bool {
 		(job.options.Event == steward.EventLand || job.options.Event == steward.EventFill)
 }
 
-// testsStep runs the tests on the token checksBeforeTestsStep took, giving it back when they refuse.
+// testsStep runs the tests on the box the checks before them took, giving it back when they refuse.
 func (job *integrateJobRun) testsStep() error {
 	if job.token == nil {
 		return errors.New("the tests hold no box to run on, since the checks before them took none")
@@ -291,16 +355,6 @@ func (job *integrateJobRun) testsStep() error {
 		job.releaseToken()
 	}
 	return verifyOutcome("tests", code)
-}
-
-// checksStep runs the checks after the tests on the token, then gives it back, so the measurement runs with it free.
-func (job *integrateJobRun) checksStep() error {
-	if job.token == nil {
-		return errors.New("the checks after the tests hold no box to run on, since the checks before them took none")
-	}
-	code := job.step("checks", func() (string, int) { return job.checks(job.token.share, false) })
-	job.releaseToken()
-	return verifyOutcome("checks", code)
 }
 
 // releaseToken gives back the pool token the checks and the tests ran through, when one is held, and waits for the

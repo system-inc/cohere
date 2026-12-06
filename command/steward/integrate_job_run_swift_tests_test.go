@@ -139,7 +139,7 @@ func TestTheIntegrateJobRefusesTheSwiftTestsFailingOrNone(test *testing.T) {
 			}
 			wants := []string{row.want, ", so nothing integrates.", " Its last 60 lines, of `swift test " +
 				"--package-path swift_language", strings.TrimSpace(lastLines([]byte(row.reply), 1)),
-				"verify step checks refused in ",
+				"verify step swift-tests refused in ",
 				// Loom's schema 7 reader takes no check word for the Swift tests, so the red names its step alone.
 				integrateJobMarker + `failed step {"step":"checks"}` + "\n"}
 			if row.name == "a failing Swift Testing test" {
