@@ -395,26 +395,6 @@ func TestTheIntegrateJobFixtureHandsItsJobNoStewardVariable(test *testing.T) {
 	}
 }
 
-// A pass whose measure step made no landing's lines integrates nothing: a STEWARD_EVENT of Fill on an integration has
-// the library skip its Measure itself, so the steps pass with no landing made, and the job exits 1 saying so, with
-// no landing's line and no `integrated <tree>`, since a green exit with none would read to Loom as an integration.
-func TestAPassWithNoLandingsLinesIntegratesNothing(test *testing.T) {
-	test.Parallel()
-	fixture := newIntegrateJobFixture(test)
-	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
-	ran := fixture.integrateJob(fixture.merged(), steward.VariableEvent+"="+string(steward.EventFill))
-	if ran.exit != 1 {
-		test.Fatalf("the integrate job exited %d, want 1:\n%s%s", ran.exit, ran.output, ran.errors)
-	}
-	said := "steward: verify passed, but its measure step made no landing's lines, so nothing integrates\n"
-	if !strings.Contains(ran.errors, said) {
-		test.Errorf("the integrate job doesn't say %q:\n%s", said, ran.errors)
-	}
-	if strings.Contains(ran.output, integrateJobMarker) || ran.integrated != "" {
-		test.Errorf("a job with no landing's lines printed a landing:\n%s", ran.output)
-	}
-}
-
 // A measurement that fails on an integration integrates nothing (cohere#779): the library writes it a MeasurementFailed
 // finding, ends Measure Skipped and passes, and the job's guard exits 1 saying the measurement failed and why, with no
 // landing's line and no `integrated <tree>`, since a green exit with none would read to Loom as an integration. The
@@ -599,8 +579,8 @@ func TestAStepsCodeReachesTheLibraryAsItsOutcome(test *testing.T) {
 }
 
 // The library's own refusals reach Loom as their exit code, 2, through the integrate job: a --report given twice,
-// which cohere's own options never see, and a STEWARD_EVENT the contract doesn't name. Each is refused before any
-// step runs, and the job says it refused.
+// which cohere's own options never see, and a STEWARD_BASE that names no commit, which verify reads none of. Each is
+// refused before any step runs, and the job says it refused.
 func TestAnIntegrateJobExitsWithTheLibrarysRefusal(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -610,9 +590,9 @@ func TestAnIntegrateJobExitsWithTheLibrarysRefusal(test *testing.T) {
 		refusal     string
 	}{
 		{name: "report twice", report: true, refusal: "steward verify: refused: --report was given twice\n"},
-		{name: "unknown event", environment: []string{steward.VariableEvent + "=Someday"},
-			refusal: "steward verify: refused: " + steward.VariableEvent + ` is "Someday", and an event is Land, ` +
-				"Fill, Push or Ask\n"},
+		{name: "a base that is no commit", environment: []string{steward.VariableBase + "=main"},
+			refusal: "steward verify: refused: " + steward.VariableBase + ` is "main", and a commit is 40 lowercase ` +
+				"hex digits\n"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()

@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 )
 
@@ -26,7 +25,7 @@ func (job *integrateJobRun) proofPreflight() (string, int) {
 	fields := strings.Fields(parents)
 	if parentsError != nil || len(fields) != 3 {
 		fmt.Fprintf(job.errorStream, "steward: %s holds no merge %s of two parents (%v)\n",
-			filepath.Join(job.history, "cohere.git"), job.merge, parentsError)
+			job.historyRepository, job.merge, parentsError)
 		return "", 1
 	}
 	job.candidate = fields[2]
