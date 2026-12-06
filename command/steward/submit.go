@@ -415,7 +415,7 @@ func submitCohere(worktree string, head string, changed []string) (int, string) 
 		}
 		var output bytes.Buffer
 		checking := exec.Command(binary, append(slices.Clone(gateCohereArguments), files...)...)
-		checking.Dir, checking.Env = worktree, gateEnvironment(environment)
+		checking.Dir, checking.Env = worktree, withCohereSource(gateEnvironment(environment), worktree)
 		checking.Stdout, checking.Stderr = &output, streams.Errors
 		runError := checking.Run()
 		problems := cohereProblemsJudging(output.Bytes(), false)

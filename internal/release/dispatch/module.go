@@ -7,6 +7,11 @@ import (
 	"strings"
 )
 
+// SourceVariable names the cohere checkout a development cohere builds its parts from, when its binary isn't inside
+// one. steward hands it to the cohere its self-check builds outside the tree, so the run builds from the tree it
+// judges.
+const SourceVariable = "COHERE_SOURCE"
+
 // FindModuleDirectory walks up from this executable and from the working directory looking for the
 // cohere module.
 //
