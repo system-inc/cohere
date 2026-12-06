@@ -151,7 +151,8 @@ func releaseCommand() *steward.Command {
 					if skip := releaseStepSkip(plan.stage, releaseStepSwiftContract); skip != "" {
 						return steward.Skip(skip)
 					}
-					if checkSwiftContractError := release.CheckSwiftContract(plan.options); checkSwiftContractError != nil {
+					checkSwiftContractError := release.CheckSwiftContract(plan.options)
+					if checkSwiftContractError != nil {
 						return checkSwiftContractError
 					}
 					_, printError := fmt.Fprintf(stepContext.StandardOutput, "every pair speaks its contract: %s\n",
@@ -312,11 +313,12 @@ func selectReleaseTargets(only string) ([]release.Target, error) {
 
 // describeReleaseTargets lists platforms the way --only writes them, every shipped one when targets is empty.
 func describeReleaseTargets(targets []release.Target) string {
-	if len(targets) == 0 {
-		targets = release.Targets
+	described := targets
+	if len(described) == 0 {
+		described = release.Targets
 	}
-	names := make([]string, len(targets))
-	for index, target := range targets {
+	names := make([]string, len(described))
+	for index, target := range described {
 		names[index] = target.String()
 	}
 	return strings.Join(names, ", ")

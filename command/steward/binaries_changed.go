@@ -86,7 +86,12 @@ const releaseVerbFile = "command/steward/release.go"
 // script that packages it, which names the packager's version and writes what the .vsix carries beside them.
 var releasedBinaries = []releasedBinary{
 	{name: "cohere", starts: []string{"command/cohere", releaseDriver},
-		also: []string{typescript_submodule.Path, ".gitmodules", ".github/scripts/release-go-version.sh", releaseVerbFile},
+		also: []string{
+			typescript_submodule.Path,
+			".gitmodules",
+			".github/scripts/release-go-version.sh",
+			releaseVerbFile,
+		},
 		pins: []releasePin{releaseGoPin, releaseJobPin}},
 	{name: "cohere-swift", starts: []string{releaseDriver}, also: []string{"swift_language", releaseVerbFile},
 		pins: []releasePin{releaseJobPin}},
