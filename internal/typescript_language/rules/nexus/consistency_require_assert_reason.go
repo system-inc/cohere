@@ -49,7 +49,14 @@ const consistencyRequireAssertReasonParameter = "reason"
 //
 // Assert is recognized by where it resolves, never by its name: the receiver of the call must be the `Assert` that
 // `@nexus/source/errors/Assert` exports, followed through an alias (`import { Assert as Check }`), a namespace
-// import, a re-export and a const alias (rule.ExportNameIn). A local `const Assert = {...}` is someone else's.
+// import and a const alias (rule.ExportNameIn). A local `const Assert = {...}` is someone else's.
+//
+// The syntax goes first, so a file pays for the checker only where Assert can be. The rule reads the file's imports
+// from Assert's own module and its const aliases of them (consistencyRequireAssertReasonNamesOf); a file with none
+// registers no listener, and a call whose receiver starts with none of those names is passed over by its text. Only
+// the rest are asked of the checker, once per binding. Assert re-exported through another module is not followed,
+// since the house keeps no barrels and asking every import where it resolves cost about 430 ms on ahra, against
+// about 6 ms for the rule whole.
 //
 // # Which argument is the reason
 //
@@ -93,10 +100,18 @@ var ConsistencyRequireAssertReason = rule.Rule[ProjectRootOptions]{
 		if isTestFileName(fileName) || isInTestsFolder(settings.ProjectRoot, tspath.GetDirectoryPath(fileName)) {
 			return nil
 		}
+		names := consistencyRequireAssertReasonNamesOf(ruleContext.SourceFile)
+		if len(names.bare) == 0 && len(names.holding) == 0 {
+			// The file imports nothing from Assert's module, so no call in it can reach Assert.
+			return nil
+		}
 		// Whether each receiver bound by a name is Nexus's Assert, asked once per binding, since a file calls
 		// through the same few names many times and each first answer follows imports into other files.
 		bindingIsAssert := map[*ast.Symbol]bool{}
 		isAssert := func(receiver *ast.Node) bool {
+			if !names.mayBeAssert(receiver) {
+				return false
+			}
 			if receiver.Kind != ast.KindIdentifier {
 				return rule.ExportNameIn(ruleContext.TypeChecker, receiver, consistencyRequireAssertReasonModule) ==
 					"Assert"
@@ -114,6 +129,8 @@ var ConsistencyRequireAssertReason = rule.Rule[ProjectRootOptions]{
 			return answer
 		}
 		return rule.Listeners{
+			// A const inside a function can alias Assert too, and the walk reaches it before the calls after it.
+			ast.KindVariableDeclaration: names.addAlias,
 			ast.KindCallExpression: func(node *ast.Node) {
 				consistencyRequireAssertReasonCheck(ruleContext, node, isAssert)
 			},

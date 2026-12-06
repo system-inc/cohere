@@ -80,8 +80,8 @@ export function first(text: string): string { return Assert.exists(text.split('-
 	expectAssertWithoutReason(test, result, "Assert.exists", "exists")
 }
 
-// Assert is known by where it resolves: an alias, a namespace import and a re-export through another file each
-// reach it.
+// Assert is known by where it resolves: an alias, a namespace import and a const alias each reach it, the const at
+// the top of the file or inside a function, and one a function declared above it calls through.
 func TestConsistencyRequireAssertReasonFollowsTheBindingToItsModule(test *testing.T) {
 	test.Parallel()
 
@@ -90,10 +90,16 @@ func TestConsistencyRequireAssertReasonFollowsTheBindingToItsModule(test *testin
 export function first(text: string): string { return Check.exists(text.split('-')[0]); }`,
 		"a namespace import": `import * as Errors from '@nexus/source/errors/Assert';
 export function first(text: string): string { return Errors.Assert.exists(text.split('-')[0]); }`,
-		"a re-export": `import { Assert } from '@nexus/source/errors/Errors';
-export function first(text: string): string { return Assert.exists(text.split('-')[0]); }`,
 		"a const alias": `import { Assert } from '@nexus/source/errors/Assert';
 const Claim = Assert;
+export function first(text: string): string { return Claim.exists(text.split('-')[0]); }`,
+		"a const alias inside a function": `import { Assert } from '@nexus/source/errors/Assert';
+export function first(text: string): string { const Claim = Assert; return Claim.exists(text.split('-')[0]); }`,
+		"a const alias below its caller": `import { Assert } from '@nexus/source/errors/Assert';
+export function first(text: string): string { return Claim.exists(text.split('-')[0]); }
+const Claim = Assert;`,
+		"a const alias of a namespace": `import * as Errors from '@nexus/source/errors/Assert';
+const Claim = Errors.Assert;
 export function first(text: string): string { return Claim.exists(text.split('-')[0]); }`,
 	}
 	for name, source := range cases {
@@ -189,6 +195,29 @@ func TestConsistencyRequireAssertReasonLeavesALocalAssert(test *testing.T) {
 	rule_testing.ExpectClean(test, runAssertReason(test, "source/Split.ts", `
 const Assert = { exists: function<Value>(value: Value, reason?: string): Value { return reason === undefined ? value : value; } };
 export function first(text: string): string | undefined { return Assert.exists(text.split('-')[0]); }`))
+}
+
+// A name a file binds over Nexus's Assert is someone else's, even in a file that imports Nexus's: the checker, not the
+// name, decides each call.
+func TestConsistencyRequireAssertReasonLeavesAShadowingAssert(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectClean(test, runAssertReason(test, "source/Split.ts",
+		`import { Assert } from '@nexus/source/errors/Assert';
+type ClaimType = { exists: (value: unknown, reason?: string) => unknown };
+export function first(text: string, Assert: ClaimType): unknown { return Assert.exists(text.split('-')[0]); }
+export const held = Assert;`))
+}
+
+// Assert re-exported through another module is not followed: only imports from Assert's own module are read, since
+// asking every binding of every file where it resolves costs hundreds of milliseconds on a large tree, and the house
+// keeps no barrels.
+func TestConsistencyRequireAssertReasonLeavesAReExport(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectClean(test, runAssertReason(test, "source/Split.ts",
+		`import { Assert } from '@nexus/source/errors/Errors';
+export function first(text: string): string { return Assert.exists(text.split('-')[0]); }`))
 }
 
 // A test may leave its reasons out: a `*.test.*` or `*.spec.*` file, or one under a `tests` folder at any depth. A
