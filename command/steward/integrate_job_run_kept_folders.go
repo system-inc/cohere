@@ -15,14 +15,11 @@ import (
 const runnerStewardCacheVariable = "LOOM_CACHE_STEWARD_SHARED"
 
 // replayDirectory is where the integrate job keeps what it keeps between jobs, never in the laid tree: the replay
-// store's passes, the kept tree, the rerun record and the gate's passed skips. It is the integrate job's kept cache,
-// or else the runner's steward folder (runnerStewardCacheVariable), or else the runner's shared Go cache folder, which
-// on Shackler is the one folder every integrate job reads and writes in place (#ntrewm3), so a pass recorded there
-// replays in the next job. Empty when none is set, and every step runs.
+// store's passes, the kept tree, the rerun record and the gate's passed skips. It is the runner's steward folder
+// (runnerStewardCacheVariable), or else the runner's shared Go cache folder, which on Shackler is the one folder every
+// integrate job reads and writes in place (#ntrewm3), so a pass recorded there replays in the next job. Empty when
+// neither is set, and every step runs.
 func (job *integrateJobRun) replayDirectory() string {
-	if job.cache != "" {
-		return job.cache
-	}
 	if job.steward != "" {
 		return job.steward
 	}
@@ -49,9 +46,20 @@ func runnerVerdictCache() bool {
 		strings.TrimSpace(os.Getenv(runnerSharedCacheVariable)) == cache
 }
 
+// runnerVerdictCacheFolder is the shared Go cache folder the runner's verdict-cache program serves, its `--owned`
+// folder, which the tests read, when `GOCACHEPROG` is that program over the shared folder (runnerVerdictCache), and
+// empty when it isn't.
+func runnerVerdictCacheFolder() string {
+	match := runnerVerdictCacheProgram.FindStringSubmatch(strings.TrimSpace(os.Getenv("GOCACHEPROG")))
+	if match == nil || !runnerVerdictCache() {
+		return ""
+	}
+	return match[2]
+}
+
 // runnerDeclaredCache reports whether the job's runner declared a Go cache, its layer and its program, which
-// sharedBoxCacheBlock then runs the tests on when no kept cache is named (#e94a6r4): any program but the verdict-cache
-// program over the shared folder, which is the shared road's.
+// sharedBoxCacheBlock then runs the tests on (#e94a6r4): any program but the verdict-cache program over the shared
+// folder, which is the shared road's.
 func runnerDeclaredCache() bool {
 	return strings.TrimSpace(os.Getenv("GOCACHEPROG")) != "" && strings.TrimSpace(os.Getenv("GOCACHE")) != "" &&
 		!runnerVerdictCache()
@@ -74,8 +82,6 @@ func runnerSharedCache() string {
 // cacheSaid is how the integrate job's lines name the Go cache its tests ran on.
 func (job *integrateJobRun) cacheSaid() string {
 	switch {
-	case job.cache != "":
-		return "the integrate job's kept Go cache"
 	case runnerDeclaredCache():
 		return "the runner's declared Go cache"
 	case runnerVerdictCache():

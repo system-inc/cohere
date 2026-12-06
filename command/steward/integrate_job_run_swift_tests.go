@@ -82,8 +82,8 @@ func (job *integrateJobRun) swiftTestsKey(root string) (string, []string, error)
 }
 
 // swiftTestsScratch is the SwiftPM scratch the Swift tests build in, kept between jobs so SwiftPM builds only what
-// changed: beside the replay store, in the integrate job's kept cache or the runner's shared folder, and under the
-// job's own scratch when it has neither.
+// changed: beside the replay store, in the runner's steward folder or its shared Go cache folder, and under the job's
+// own scratch when it has neither.
 func (job *integrateJobRun) swiftTestsScratch() string {
 	if kept := job.replayDirectory(); kept != "" {
 		return filepath.Join(kept, "steward-swift-tests")

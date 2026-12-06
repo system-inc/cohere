@@ -17,20 +17,20 @@ import "github.com/system-inc/cohere/internal/testing/own_go_cache"
 //     another platform needs failed the tests that list for that platform, though its own build never asked
 //     (TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds' windows listing on Sun2, Nov 16, #rr818c8). An integrate
 //     job has no network, by design, so Loom lays the module set it needs and names it in `GOMODCACHE`, which the gate
-//     keeps in the integrate job alone (the one run whose integrateJob is set, integrateJobLine), kept cache or none,
-//     and reads with `GOPROXY=off` and `GOSUMDB=off`: the download then only confirms each module is there, and offline
-//     it fails naming the one that isn't. The checksum database is off because offline it can't answer: go asks it for
-//     a module whose zip hash go.sum doesn't hold (J-r0b69ca, a module go.work.sum names only by its go.mod), and a
-//     line go.sum does hold still binds, and verify fails a module whose bytes changed since the box laid it; one
-//     go.sum doesn't hold is trusted as the box laid it. Outside the integrate job, or with no set named, the download
-//     fetches from the proxy into Go's default cache.
+//     keeps in the integrate job alone (the one run whose integrateJob is set, integrateJobLine), and reads with
+//     `GOPROXY=off` and `GOSUMDB=off`: the download then only confirms each module is there, and offline it fails
+//     naming the one that isn't. The checksum database is off because offline it can't answer: go asks it for a module
+//     whose zip hash go.sum doesn't hold (J-r0b69ca, a module go.work.sum names only by its go.mod), and a line go.sum
+//     does hold still binds, and verify fails a module whose bytes changed since the box laid it; one go.sum doesn't
+//     hold is trusted as the box laid it. Outside the integrate job, or with no set named, the download fetches from
+//     the proxy into Go's default cache.
 //   - Every test runs with -count=1 and a Go cache made empty for this job and removed after it, but in the integrate
 //     job (below).
 //
 // It is the exception to the house's rule against -count=1 in a gate. That rule holds because Go's test cache is
 // keyed honestly, and on a cache any job can write it isn't. Kirk's Mac's own runs keep the cache, and so does the
-// integrate job on Shackler (integrate_job_run.go, #s50bcnr), whose cache is a directory no other job writes: there
-// sharedBoxGate runs with the cache that job keeps and without -count=1 (sharedBoxCacheBlock), so a package nothing
+// integrate job on Shackler (integrate_job_run.go, #s50bcnr), whose cache is its runner's, which no gate box's job
+// writes: there sharedBoxGate runs on that cache and without -count=1 (sharedBoxCacheBlock), so a package nothing
 // changed replays.
 
 // runnerSharedCacheVariable is Loom's runner's name for the one Go cache folder every integrate job shares on Shackler
@@ -44,15 +44,13 @@ const (
 	runnerSharedCacheRemovedVariable     = "LOOM_CACHE_GO_REMOVED"
 )
 
-// sharedBoxCacheBlock is sharedBoxGate's choice of Go cache, by integrateCache, which every script that runs it sets
-// before it: empty on every gate box and scratch box (macBoxIntegrateCacheLine), so the box's environment never keeps a
-// cache there, and the integrate job's kept directory on Shackler alone. Set, the cache is integrateCache's gocache,
-// kept across the integrate job's jobs. Empty, in an integrate job whose runner declared a Go cache
-// (runnerCacheProgram, #e94a6r4), the cache is the runner's: its writable layer as `GOCACHE` and its program,
+// sharedBoxCacheBlock is sharedBoxGate's choice of Go cache, read from the runner's variables in an integrate job alone
+// (integrateJobLine), so a box's environment never keeps a cache there. In an integrate job whose runner declared a Go
+// cache (runnerCacheProgram, #e94a6r4), the cache is the runner's: its writable layer as `GOCACHE` and its program,
 // `GOCACHEPROG`, serving a get from the layer, then from a shared folder only the cold fill at main's tip writes, and
-// every put to the layer alone. Either way it is a cache no candidate shares, so countFlag is empty and Go's honest
-// keys replay every package whose inputs didn't change as "(cached)", and keepCache says the cache stays. Empty, in an
-// integrate job whose runner shares one Go cache across every job (#ntrewm3), `GOCACHE` alone and the same path in
+// every put to the layer alone. It is a cache no candidate shares, so countFlag is empty and Go's honest keys replay
+// every package whose inputs didn't change as "(cached)", and keepCache says the cache stays. In an integrate job whose
+// runner shares one Go cache across every job (#ntrewm3), `GOCACHE` alone and the same path in
 // runnerSharedCacheVariable, with no program or with the runner's verdict-cache program over that folder
 // (runnerVerdictCacheForm, #dbtrzt6), which stays in force to record the job's verdicts and replay main's snapshot, the
 // cache is that folder, read and written in place, and kept as well. Otherwise the cache is made empty for this job
@@ -63,14 +61,10 @@ const (
 // flags go test does (own_go_cache.TestsGoFlags), so a package go test compiled is found there: a second copy of the
 // tests' own filled an F16's 31.4 GiB disk (#m47c5vb). Where a program serves it, which no test may inherit, the tests
 // keep the folder macBoxTemporaryBlock names.
-const sharedBoxCacheBlock = `# The Go cache: the integrate job's kept one, the runner's declared one, or this job's own.
+const sharedBoxCacheBlock = `# The Go cache: the runner's declared one, the runner's shared one, or this job's own.
 countFlag=-count=1
 keepCache=""
-if [ -n "${integrateCache:-}" ]; then
-  gocache="$integrateCache/gocache"
-  mkdir -p "$gocache" || refuse "the integrate job's Go cache $gocache couldn't be made"
-  countFlag=""; keepCache=1
-elif [ -n "$runnerCacheProgram" ]; then
+if [ -n "$runnerCacheProgram" ]; then
   gocache="$runnerCache"
   export GOCACHEPROG="$runnerCacheProgram"
   countFlag=""; keepCache=1
@@ -339,16 +333,16 @@ const boxEnvironmentPaths = "PATH|HOME|TMPDIR|PWD|GOROOT|GOFLAGS|GOCACHE|GOMODCA
 	own_go_cache.TestsGoCacheVariable
 
 // sharedBoxGate is the gate's run inside a tree checked out at the commit being landed, on a shared box. It takes
-// goroot, digest, node, nodeDigest, races (racePatterns' tokens, comma-separated), integrateCache
-// (sharedBoxCacheBlock), integrateJob (integrateJobLine) and besideAsked (macBoxBesideLine) as variables, and the
-// packages to test as its arguments: the module's patterns, or import paths, which a gate Mac is handed. It prints
-// boxMarker before the tests, boxRaceMarker before the -race run once the module passes, and sharedBoxRefusedMarker,
-// ending the run, when it won't trust the box. When packages of
-// boxShardTable are among its arguments, the plain go test runs the rest, and each of them runs in shards of its own
-// (sharedBoxShards), the run failing once all have when any failed. The -race run is one go test of the plain
-// tokens, then one of each token's package with its run, every one through the same filter so the run after the marker
-// reads as one stream, and a failure of any is the run's, after the rest have run. With buildOnly set
-// (macBoxBuildOnlyLine) it compiles what those runs would test, prints boxBuiltMarker, and ends before any test.
+// goroot, digest, node, nodeDigest, races (racePatterns' tokens, comma-separated), integrateJob (integrateJobLine,
+// which says whether sharedBoxCacheBlock reads the runner's Go cache) and besideAsked (macBoxBesideLine) as variables,
+// and the packages to test as its arguments: the module's patterns, or import paths, which a gate Mac is handed. It
+// prints boxMarker before the tests, boxRaceMarker before the -race run once the module passes, and
+// sharedBoxRefusedMarker, ending the run, when it won't trust the box. When packages of boxShardTable are among its
+// arguments, the plain go test runs the rest, and each of them runs in shards of its own (sharedBoxShards), the run
+// failing once all have when any failed. The -race run is one go test of the plain tokens, then one of each token's
+// package with its run, every one through the same filter so the run after the marker reads as one stream, and a
+// failure of any is the run's, after the rest have run. With buildOnly set (macBoxBuildOnlyLine) it compiles what those
+// runs would test, prints boxBuiltMarker, and ends before any test.
 const sharedBoxGate = sharedBoxSystemPathAfter + `
 refuse() { echo "` + sharedBoxRefusedMarker + `$*"; exit 1; }
 # step says how many seconds the step it names took, from the end of the one before it (#bc8nf0r).
@@ -361,8 +355,8 @@ step() { stepEnded=$(date +%s); echo "` + boxStepMarker + `$1 $((stepEnded - ste
 nodeFound=$(sha256sum "$node/bin/node" | cut -d' ' -f1)
 [ "$nodeFound" = "$nodeDigest" ] ||
   refuse "the node at $node/bin/node digests to $nodeFound, not the pinned $nodeDigest"
-# The module set the box laid for an integrate job, the one run whose integrateJob is set, with a kept cache or without
-# one, kept before the account's Go settings go. Anywhere else a GOMODCACHE is the account's own, never read.
+# The module set the box laid for an integrate job, the one run whose integrateJob is set, kept before the account's Go
+# settings go. Anywhere else a GOMODCACHE is the account's own, never read.
 laidModules=""
 [ -z "${integrateJob:-}" ] || laidModules="${GOMODCACHE:-}"
 # The Go cache the runner declared for an integrate job, its layer and its program, both or neither, or the one

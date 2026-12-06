@@ -46,7 +46,7 @@ import (
 //  3. Build: macBoxScript in its build mode, compiling every package and test variant the tests will run into their
 //     Go cache, in their environment, so a run shows its compiling apart from its testing (#kyrtfvq).
 //  4. Tests: macBoxScript run here with bash and read by readBoxRun, so coverage, the shards, -race and the verdict
-//     are the gate box's, on the Go cache integrateJobCacheVariable keeps, or an empty one.
+//     are the gate box's, on the Go cache the runner shares or declared, or an empty one.
 //  5. Checks: go vet, the rule CPU budget, the unit isolation, the documentation and cohere on the tree, through the
 //     gate's own functions, then the Swift package's own tests (integrate_job_run_swift_tests.go), a step whose inputs
 //     a passed run keyed replaying it (integrateJobReplay).
@@ -73,10 +73,13 @@ import (
 // the preflight alone, plus a type-check of the merge's tree, so whoever queues learns a refusal in seconds rather
 // than a queue cycle (#tr0fb8a, integrate_job_preflight_only.go).
 
-// integrateJobCacheVariable is the integrate job's kept directory: its Go build and test cache, `gocache`, kept across
-// jobs, and its replay store, `steps`. STEWARD_CACHE names the same directory (oneValue). Both unset, the integrate
-// job's tests run on the Go cache its runner declared, with no -count=1 (runnerDeclaredCache, #e94a6r4), and with none
-// declared as a gate box's do, on an empty cache with -count=1.
+// integrateJobCacheVariable is verify's older name for a kept directory of the integrate job's own, which nothing in
+// production set, and which verify refuses when it is set at all, naming the runner's shared Go cache
+// (readStewardInputs). The integrate job's tests run on the Go cache its runner shares, read and written in place
+// (runnerSharedCache, #ntrewm3), or the one it declared (runnerDeclaredCache, #e94a6r4), each with no -count=1, and
+// with neither as a gate box's do, on an empty cache with -count=1. What the job keeps between jobs is kept in the
+// runner's steward folder, or else its shared Go cache folder (replayDirectory). STEWARD_CACHE names no cache of its
+// own: it is held to the folder the runner's verdict-cache program serves (stewardCacheRefusal).
 const integrateJobCacheVariable = "COHERE_INTEGRATE_CACHE"
 
 // integrateJobShellVariable names a command run in place of bash for the integrate job's scripts, for a test: it is
@@ -356,9 +359,7 @@ type integrateJobRun struct {
 	// passedSkips is what the tests step's gate skipped, kept for the next job by keepPassedSkips only once every step
 	// has passed, nil when the tests never passed.
 	passedSkips *gateSkips
-	// cache is the integrate job's kept directory, STEWARD_CACHE or integrateJobCacheVariable, empty when both are
-	// unset, and steward the folder runnerStewardCacheVariable names, empty when the runner declares none.
-	cache   string
+	// steward is the folder runnerStewardCacheVariable names, empty when the runner declares none.
 	steward string
 	// baseline is the measurement's baseline as base64 of its JSON, STEWARD_BASELINE or performanceBaselineVariable
 	// (performanceBaselineSetting), read as the job starts and empty when neither holds one.
@@ -514,10 +515,10 @@ func withoutReportFlag(arguments []string) ([]string, bool) {
 }
 
 // startIntegrateJob makes the integrate job of options, before any of its steps runs: its git found and first on its
-// path, its history, kept cache and baseline read from inputs, the runner's variables, and verify's own older names
-// (oneValue), its working directory, commit, home, module settings and scratch read and checked, its machine read
-// begun beside the steps, and the disk said before. It returns the job, or nil and the exit code of why it can't start,
-// having said why.
+// path, its history and baseline read from inputs, the runner's variables, and verify's own older names (oneValue),
+// STEWARD_CACHE held to the cache its tests read (stewardCacheRefusal), its working directory, commit, home, module
+// settings and scratch read and checked, its machine read begun beside the steps, and the disk said before. It returns
+// the job, or nil and the exit code of why it can't start, having said why.
 func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*integrateJobRun, int) {
 	// The git is found before anything runs one, and its directory goes first on the job's own path, so every git it
 	// starts, its own, its packages' and its children's, is that one, and the account's path is otherwise as it was.
@@ -535,31 +536,26 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 	fmt.Fprintf(streams.Errors, "steward: verify runs the git at %s\n", git)
 	job := &integrateJobRun{options: options, started: time.Now(), merge: options.Merge, git: git,
 		errorStream:    streams.Errors,
-		cache:          strings.TrimSpace(os.Getenv(integrateJobCacheVariable)),
 		steward:        strings.TrimSpace(os.Getenv(runnerStewardCacheVariable)),
 		verdictProgram: verdictCacheProgram()}
-	for variable, value := range map[string]string{
-		integrateJobCacheVariable:  job.cache,
-		runnerStewardCacheVariable: job.steward,
-	} {
-		if value != "" && !filepath.IsAbs(value) {
-			fmt.Fprintf(streams.Errors, "steward: %s=%q is no directory's whole path\n", variable, value)
+	if job.steward != "" && !filepath.IsAbs(job.steward) {
+		fmt.Fprintf(streams.Errors, "steward: %s=%q is no directory's whole path\n", runnerStewardCacheVariable,
+			job.steward)
+		return nil, 2
+	}
+	if inputs.cache != nil {
+		if refusal := stewardCacheRefusal(*inputs.cache); refusal != nil {
+			fmt.Fprintf(streams.Errors, "steward: %v\n", refusal)
 			return nil, 2
 		}
 	}
-	cache, cacheError := onePath(steward.VariableCache, inputs.cache, integrateJobCacheVariable, job.cache)
-	if cacheError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", cacheError)
-		return nil, 2
-	}
-	job.cache = cache
 	baseline, baselineError := performanceBaselineSetting(inputs.baseline)
 	if baselineError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", baselineError)
 		return nil, 2
 	}
 	job.baseline = baseline
-	if job.cache == "" && job.steward != "" {
+	if job.steward != "" {
 		job.say("kept folders in the runner's steward folder, %s, out of go's cache folder", job.steward)
 	}
 	// The history is refused before anything is laid: with none, the job has no merge of its runner's to judge, and
@@ -1396,10 +1392,9 @@ func (job *integrateJobRun) testWork() string {
 }
 
 // gateScript is macBoxScript as the integrate job runs it, its build and its tests alike, so the build's compiles are
-// keyed in the tests' own environment and the tests find them (#kyrtfvq): the tree the lay stamped, each go test's
-// work directory kept in testWork, the integrate job's own setting, the cache integrateJobCacheVariable keeps when it
-// is set, else the tests' Go cache in the runner's steward folder when one is declared, and the integrate job's git
-// first on its path.
+// keyed in the tests' own environment and the tests find them (#kyrtfvq): the tree the lay stamped, each go test's work
+// directory kept in testWork, the integrate job's own setting, the tests' Go cache in the runner's steward folder when
+// one is declared, and the integrate job's git first on its path.
 func (job *integrateJobRun) gateScript() (string, error) {
 	// The tree the lay stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
 	script, scriptError := replacedOnce(macBoxScript, macBoxLaidTreeLine, "laidTree="+shellQuoted(job.tree))
@@ -1407,14 +1402,11 @@ func (job *integrateJobRun) gateScript() (string, error) {
 		script, scriptError = replacedOnce(script, macBoxTestWorkLine, "testWork="+shellQuoted(job.testWork()))
 	}
 	if scriptError == nil {
-		// The integrate job's own setting, so the gate reads the module set Loom laid for the job offline, whether or
-		// not a cache is kept: keyed on the kept cache alone, a job with none went to the proxy it can't reach.
+		// The integrate job's own setting, so the gate reads the module set Loom laid for the job offline, and the
+		// runner's Go cache.
 		script, scriptError = replacedOnce(script, integrateJobLine, integrateJobSetting)
 	}
-	if scriptError == nil && job.cache != "" {
-		script, scriptError = withIntegrateJobCache(script, job.cache)
-	}
-	if scriptError == nil && job.cache == "" && job.steward != "" {
+	if scriptError == nil && job.steward != "" {
 		// The tests' Go cache in the folder the runner keeps, never the scratch it empties
 		// (macBoxTestsGoCacheHomeLine).
 		script, scriptError = replacedOnce(script, macBoxTestsGoCacheHomeLine,
@@ -1512,9 +1504,9 @@ func (job *integrateJobRun) build() (string, int) {
 }
 
 // tests runs the module's tests here as a gate box runs them: macBoxScript, handed the packages the laid tree lists,
-// through the integrate job's own bash, its mirrors the integrate job's and its Go cache the one
-// integrateJobCacheVariable keeps, its parts beside each other or one after another as forecastTests says, and reads
-// the run as a gate box's (readBoxRun, verdictLine). share is a step's environment, a pool token's or the whole box's.
+// through the integrate job's own bash, its mirrors the integrate job's and its Go cache the one the runner shares or
+// declared, its parts beside each other or one after another as forecastTests says, and reads the run as a gate box's
+// (readBoxRun, verdictLine). share is a step's environment, a pool token's or the whole box's.
 func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	gated, code := job.gatePackages(gateEnvironment(share("the test listing")), "so no test ran")
 	if code != 0 {
@@ -1802,12 +1794,6 @@ func withIntegrateJobGit(script string, line string, git string) (string, error)
 		return "", fmt.Errorf("the integrate job's path line %q sets no PATH", line)
 	}
 	return replacedOnce(script, line, "export PATH="+shellQuoted(filepath.Dir(git)+string(os.PathListSeparator))+rest)
-}
-
-// withIntegrateJobCache is macBoxScript with its line of no kept cache, macBoxIntegrateCacheLine, keeping the integrate
-// job's.
-func withIntegrateJobCache(script string, cache string) (string, error) {
-	return replacedOnce(script, macBoxIntegrateCacheLine, "integrateCache="+shellQuoted(cache))
 }
 
 // replacedOnce is script with its one line, line, replaced by replacement, or why it isn't: a script that holds the

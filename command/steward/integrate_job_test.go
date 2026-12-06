@@ -294,6 +294,16 @@ func (fixture *integrateJobFixture) integrateJob(merge string, environment ...st
 		environment...)
 }
 
+// keptSettings are the runner's variables that keep what an integrate job keeps across jobs in kept, as Shackler's
+// runner hands them: its shared Go cache folder, kept's gocache, in `GOCACHE` and runnerSharedCacheVariable with no
+// program, and its steward folder, runnerStewardCacheVariable, kept itself, which holds the replay store, the kept
+// tree, the rerun record and the passed skips.
+func keptSettings(kept string) []string {
+	gocache := filepath.Join(kept, "gocache")
+	return append(own_go_cache.Environment(nil, gocache), runnerSharedCacheVariable+"="+gocache,
+		runnerStewardCacheVariable+"="+kept)
+}
+
 // fill runs verify --fill in the job's own tree, as Loom's cold fill runs it, at main unless environment names
 // another commit.
 func (fixture *integrateJobFixture) fill(environment ...string) integrateJobRan {
@@ -416,15 +426,16 @@ func (fixture *integrateJobFixture) checkMergesOwnTree(merge string, said landin
 // of main's since no baseline is named, then tested, then checked, all on the merge's tree laid from the history.
 // Nothing is committed or pushed: the last lines carry the measurement's record, the tested tree is the merge's own
 // (#6v8r4nn), main's old Performance.jsonc carried in it untouched, and the landing's message, `Land #<task>: <what>`
-// with the gate's account, the measurement's note and every step's seconds, then `integrated <tree>`. With
-// COHERE_INTEGRATE_CACHE set the tests' script keeps the integrate job's cache, and unset it keeps the gate box's none;
-// either way it reads the integrate job's own mirrors. Every git the job starts is the one it says it found (#5wj23dd):
-// its own reads and its packages', each through the stand-in, and both scripts carry that git's directory first on
-// their path.
+// with the gate's account, the measurement's note and every step's seconds, then `integrated <tree>`. The tests' script
+// keeps no cache of the integrate job's own, never naming one, and with the runner's steward folder named it keeps the
+// tests' Go cache there; either way it reads the integrate job's own mirrors. Every git the job starts is the one it
+// says it found (#5wj23dd): its own reads and its packages', each through the stand-in, and both scripts carry that
+// git's directory first on their path.
 func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 	test.Parallel()
 	for _, kept := range []bool{false, true} {
-		test.Run(map[bool]string{false: "no kept cache", true: "a kept cache"}[kept], func(test *testing.T) {
+		named := map[bool]string{false: "no kept folders", true: "the runner's kept folders"}[kept]
+		test.Run(named, func(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
@@ -433,7 +444,7 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 			environment := []string{}
 			cache := filepath.Join(test.TempDir(), "integrate cache")
 			if kept {
-				environment = append(environment, integrateJobCacheVariable+"="+cache)
+				environment = append(environment, keptSettings(cache)...)
 			}
 			ran := fixture.integrateJob(merge, environment...)
 			if ran.exit != 0 || ran.integrated == "" {
@@ -456,25 +467,26 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 					"the packages the laid tree lists", tested)
 			}
 			script := string(readMaybeMissing(test, filepath.Join(fixture.replies, "tests.script")))
-			wantCache := macBoxIntegrateCacheLine
+			wantCache := macBoxTestsGoCacheHomeLine
 			if kept {
-				wantCache = "integrateCache='" + cache + "'"
+				wantCache = "testsGoCacheHome='" + cache + "'"
 			}
 			// The gate box's run, but for its path, which puts the integrate job's git first (below).
 			gate, gateError := withIntegrateJobGit(sharedBoxGate, sharedBoxPathLine, fixture.gitStandIn)
 			if gateError != nil {
 				test.Fatal(gateError)
 			}
-			if !strings.Contains(script, "\n"+wantCache+"\n") || !strings.HasSuffix(script, gate) {
+			if !strings.Contains(script, "\n"+wantCache+"\n") || strings.Contains(script, "integrateCache") ||
+				!strings.HasSuffix(script, gate) {
 				test.Errorf(
-					"the tests' script doesn't keep %s, or isn't the gate box's:"+
+					"the tests' script doesn't keep %s, names a cache of the job's own, or isn't the gate box's:"+
 						"\n%.600s",
 					wantCache,
 					script,
 				)
 			}
-			// The tests run as the integrate job's, kept cache or none, so the gate reads the module set Loom laid for
-			// the job offline.
+			// The tests run as the integrate job's, kept folders or none, so the gate reads the module set Loom laid
+			// for the job offline.
 			if !strings.Contains(script, "\n"+integrateJobSetting+"\n") ||
 				strings.Contains(script, "\n"+integrateJobLine+"\n") {
 				test.Errorf("the tests' script doesn't say it is the integrate job's:\n%.600s", script)
@@ -1322,24 +1334,26 @@ func TestAnIntegrateJobRefusesAMergeOntoAnotherMain(test *testing.T) {
 	}
 }
 
-// The gate's Go cache by integrateCache (#s50bcnr), sharedBoxGate run for real with bash against a planted toolchain:
-// unset, every go test carries -count=1 on a cache made empty for the job and gone after it, as on every gate box; set,
-// no go test carries it, the cache is integrateCache's gocache, and it stays for the next job. No go test in the gate's
-// scripts spells -count=1 itself, so the one setting is what every go test reads. integrateJob says the run is the
-// integrate job's, kept cache or none, so set, go mod download and go mod verify read the module set `GOMODCACHE` names
-// with `GOPROXY=off` and `GOSUMDB=off`, and unset, they read Go's default cache, the `GOMODCACHE` named never read.
-// Loom's runner sets no COHERE_INTEGRATE_CACHE, and an integrate job keyed on the kept cache alone went to a proxy it
-// can't reach. The runner's declared Go cache, its layer as `GOCACHE` and its `GOCACHEPROG` (#e94a6r4), is what an
-// integrate job with no kept cache tests on, with no -count=1 and its layer left in place, and anywhere else the two
-// are never read: a gate box's job runs on an empty cache of its own with no cache program. So is the one folder the
-// runner shares across every integrate job (#ntrewm3), `GOCACHE` with runnerSharedCacheVariable naming the same path,
-// read in place and kept; a shared name that isn't `GOCACHE`, or one outside an integrate job, is never read.
+// The gate's Go cache (#s50bcnr), sharedBoxGate run for real with bash against a planted toolchain: on a gate box, and
+// in an integrate job whose runner names no cache, every go test carries -count=1 on a cache made empty for the job
+// and gone after it. No go test in the gate's scripts spells -count=1 itself, so the one setting is what every go test
+// reads. integrateJob says the run is the integrate job's, so set, go mod download and go mod verify read the module
+// set `GOMODCACHE` names with `GOPROXY=off` and `GOSUMDB=off`, and unset, they read Go's default cache, the
+// `GOMODCACHE` named never read. The runner's declared Go cache, its layer as `GOCACHE` and its `GOCACHEPROG`
+// (#e94a6r4), is what an integrate job tests on when its runner declares one, with no -count=1 and its layer left in
+// place, and anywhere else the two are never read: a gate box's job runs on an empty cache of its own with no cache
+// program. So is the one folder the runner shares across every integrate job (#ntrewm3), `GOCACHE` with
+// runnerSharedCacheVariable naming the same path, read in place and kept; a shared name that isn't `GOCACHE`, or one
+// outside an integrate job, is never read. The script holds no cache of the integrate job's own to choose.
 func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate is a bash script")
 	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
 	if count := strings.Count(sharedBoxGate, "-count=1"); count != 1 || strings.Contains(sharedBoxShards, "-count=1") {
 		test.Errorf("the gate's scripts spell -count=1 %d times, want once, in the cache's own setting", count)
+	}
+	if strings.Contains(sharedBoxGate, "integrateCache") || strings.Contains(macBoxScript, "integrateCache") {
+		test.Error("the gate's scripts read integrateCache, a Go cache of the integrate job's own")
 	}
 	goroot := filepath.Join(test.TempDir(), "go")
 	writeFixtureFile(test, filepath.Join(goroot, "src", "fmt", "print.go"), "package fmt\n")
@@ -1352,15 +1366,14 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 	}
 	digest := toolchainDigest(test, goroot)
 	for _, row := range []struct {
-		name                       string
-		kept, integrateJob, runner bool
+		name                 string
+		integrateJob, runner bool
 		// shared is what runnerSharedCacheVariable names: the cache's own path, another or none; and verdict the
 		// runner's verdict-cache program over a folder (#dbtrzt6): the cache's own, another, or Linux's form, or none.
 		shared, verdict string
 	}{
-		{name: "unset"},
-		{name: "set", kept: true, integrateJob: true},
-		{name: "an integrate job with no kept cache", integrateJob: true},
+		{name: "a gate box"},
+		{name: "an integrate job whose runner names no cache", integrateJob: true},
 		{name: "an integrate job on the runner's declared cache", integrateJob: true, runner: true},
 		{name: "a gate box whose account names a cache program", runner: true},
 		{name: "an integrate job on the runner's shared cache", integrateJob: true, shared: "the cache"},
@@ -1373,26 +1386,21 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 		{name: "an integrate job on Linux's verdict-cache form", integrateJob: true, shared: "the cache",
 			verdict: "linux"},
 	} {
-		kept := row.kept
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
 			tree := test.TempDir()
 			writeFixtureFile(test, filepath.Join(tree, "go.mod"), "module example.com/module\n\ngo 1.27\n")
 			log := filepath.Join(test.TempDir(), "asked")
 			temporary := test.TempDir()
-			integrateCache := ""
-			if kept {
-				integrateCache = filepath.Join(test.TempDir(), "integrate cache")
-			}
 			integrateJob := ""
 			if row.integrateJob {
 				integrateJob = "1"
 			}
 			script := "set -euo pipefail\n" + `goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; ` +
-				`integrateCache="$6"; integrateJob="$7"; shift 7` + "\n" + sharedBoxGate
+				`integrateJob="$6"; shift 6` + "\n" + sharedBoxGate
 			laidNode, laidNodeDigest := standInNode(test)
 			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, laidNode,
-				laidNodeDigest, "", integrateCache, integrateJob, "./...")
+				laidNodeDigest, "", integrateJob, "./...")
 			laid := filepath.Join(test.TempDir(), "laid modules")
 			layer := test.TempDir()
 			gate.Dir = tree
@@ -1496,52 +1504,39 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 			if strings.Contains(asked[2], "| cache program loom-job-runner") {
 				test.Errorf("outside an integrate job the tests ran %q, with the account's cache program", asked[2])
 			}
-			cache := filepath.Join(integrateCache, "gocache")
-			if !kept {
-				entries := listMaybeMissing(test, temporary)
-				if len(entries) != 0 {
-					test.Errorf("the gate left its empty cache behind: %v", entries)
-				}
-				if !strings.Contains(asked[2], "test test -count=1 -timeout ") ||
-					!strings.Contains(asked[2], "| cache "+temporary+"/cohere-gate-gocache.") ||
-					!strings.Contains(asked[2], " empty yes ") {
-					test.Errorf("unset, the tests ran %q, want -count=1 on an empty cache of the job's own", asked[2])
-				}
-				return
+			if entries := listMaybeMissing(test, temporary); len(entries) != 0 {
+				test.Errorf("the gate left its empty cache behind: %v", entries)
 			}
-			if strings.Contains(asked[2], "-count") || !strings.Contains(asked[2], "| cache "+cache+" empty yes ") {
-				test.Errorf("set, the tests ran %q, want no -count on the integrate job's cache %s", asked[2], cache)
-			}
-			if information, statError := os.Stat(cache); statError != nil || !information.IsDir() {
-				test.Errorf("the integrate job's cache didn't stay after the gate: %v", statError)
+			if !strings.Contains(asked[2], "test test -count=1 -timeout ") ||
+				!strings.Contains(asked[2], "| cache "+temporary+"/cohere-gate-gocache.") ||
+				!strings.Contains(asked[2], " empty yes ") {
+				test.Errorf("the tests ran %q, want -count=1 on an empty cache of the job's own", asked[2])
 			}
 		})
 	}
 }
 
 // The tests' temporary directory on a gate Mac, macBoxTemporaryBlock run for real with bash: a new one each run under
-// the account's `TMPDIR`, while in an integrate job it is one path each run, emptied first, inside the kept cache when
-// one is kept and under the script's base when the runner's cache serves the job, so go test's cache, which keys a
-// test on the `TMPDIR` it read, replays across integrate jobs (J-5j0jbp5 replayed 73 of 438 with a new one each job).
-// None is ever under /tmp, which an integrate job in Shackler's sandbox may not write (J-7dhfcty).
+// the account's `TMPDIR`, while in an integrate job it is one path each run, emptied first, under the script's base, so
+// go test's cache, which keys a test on the `TMPDIR` it read, replays across integrate jobs (J-5j0jbp5 replayed 73 of
+// 438 with a new one each job). None is ever under /tmp, which an integrate job in Shackler's sandbox may not write
+// (J-7dhfcty).
 func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate's script is a bash script")
 	if strings.Contains(macBoxTemporaryBlock, "/tmp/") {
 		test.Errorf("the block names a fixed path under /tmp:\n%s", macBoxTemporaryBlock)
 	}
-	temporary, kept := test.TempDir(), filepath.Join(test.TempDir(), "integrate cache")
+	temporary := test.TempDir()
 	base := filepath.Join(test.TempDir(), "scratch base")
 	// testsCaches is the tests' Go cache each run named, by the temporary directory it made.
 	testsCaches := map[string]string{}
-	run := func(integrateCache string, integrateJob string, testsGoCacheHome string) string {
+	run := func(integrateJob string, testsGoCacheHome string) string {
 		test.Helper()
 		bash := exec.Command("bash", "-s")
 		// A tests' cache the box's environment names is never the one an integrate job keeps, nor kept elsewhere.
 		bash.Env = append(os.Environ(), "TMPDIR="+temporary, own_go_cache.TestsGoCacheVariable+"=/a/box/setting")
-		bash.Stdin = strings.NewReader("set -euo pipefail\nrefuse() { echo \"refused $*\"; exit 1; }\nintegrateCache=" +
-			shellQuoted(integrateCache) +
-			"\nintegrateJob=" +
+		bash.Stdin = strings.NewReader("set -euo pipefail\nrefuse() { echo \"refused $*\"; exit 1; }\nintegrateJob=" +
 			integrateJob +
 			"\ntestsGoCacheHome=" +
 			shellQuoted(testsGoCacheHome) +
@@ -1559,15 +1554,7 @@ func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 		testsCaches[temporaryDirectory] = testsCache
 		return temporaryDirectory
 	}
-	first, second := run(kept, "1", ""), run(kept, "1", "")
-	if first != second || first != filepath.Join(kept, "temporary") {
-		test.Errorf("with a kept cache the runs' temporary directories are %s and %s, want %s", first, second,
-			filepath.Join(kept, "temporary"))
-	}
-	if entries := listMaybeMissing(test, second); len(entries) != 1 {
-		test.Errorf("the second run found %d entries in its temporary directory, want only its own", len(entries))
-	}
-	if runner, again := run("", "1", ""), run("", "1", ""); runner != again ||
+	if runner, again := run("1", ""), run("1", ""); runner != again ||
 		runner != filepath.Join(base, "temporary") {
 		test.Errorf("on the runner's cache the integrate jobs' temporary directories are %s and %s, want %s", runner,
 			again, filepath.Join(base, "temporary"))
@@ -1575,9 +1562,9 @@ func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 		test.Errorf("on the runner's cache the second job found %d entries in its temporary directory, want only its"+
 			" own", len(entries))
 	}
-	if cold, again := run("", "", ""), run("", "", ""); cold == again ||
+	if cold, again := run("", ""), run("", ""); cold == again ||
 		!strings.HasPrefix(cold, temporary+"/cohere-gate.") {
-		test.Errorf("without a kept cache the runs' temporary directories are %s and %s, want a new one each under %s",
+		test.Errorf("on a gate box the runs' temporary directories are %s and %s, want a new one each under %s",
 			cold, again, temporary)
 	}
 	// The tests' Go cache an integrate job names sits beside its temporary directory, never in the one each job
@@ -1595,7 +1582,7 @@ func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 	// Handed the runner's steward folder, an integrate job keeps the tests' Go cache there, since the runner empties
 	// the script's base before every job, and its temporary directory stays the one path under the base.
 	steward := filepath.Join(test.TempDir(), "steward folder")
-	if runner := run("", "1", steward); runner != filepath.Join(base, "temporary") {
+	if runner := run("1", steward); runner != filepath.Join(base, "temporary") {
 		test.Errorf("with the steward folder the temporary directory is %s, want %s", runner,
 			filepath.Join(base, "temporary"))
 	} else if testsCache := testsCaches[runner]; testsCache != filepath.Join(steward, macBoxTestsGoCache) {
@@ -1693,18 +1680,19 @@ func TestAnIntegrateJobHandsItsTestsTheTreeItLaid(test *testing.T) {
 }
 
 // The account the Square rows (#ged8ew1), parsed from a fixture run's log: every step's seconds and the job's total,
-// the kept cache before and after with the entries it gained, read from the entry count and said so, the packages that
-// ran and replayed `(cached)` for the plain run and the -race run, and the free space and integrate path size before
-// and after, each disk line with its own seconds.
+// the runner's declared Go cache's layer before and after with the entries it gained, read from the entry count and
+// said so, the packages that ran and replayed `(cached)` for the plain run and the -race run, and the free space and
+// integrate path size before and after, each disk line with its own seconds.
 func TestAnIntegrateJobsAccountLinesParse(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	fixture.reply("tests.cached", "example.com/fixture/alpha")
-	cache := filepath.Join(test.TempDir(), "cache")
-	writeFixtureFile(test, filepath.Join(cache, "gocache", "kept-entry"), "entry\n")
-	fixture.reply("tests.grows", filepath.Join(cache, "gocache", "new-entry"))
-	ran := fixture.integrateJob(fixture.merged(), integrateJobCacheVariable+"="+cache)
+	layer := test.TempDir()
+	writeFixtureFile(test, filepath.Join(layer, "kept-entry"), "entry\n")
+	fixture.reply("tests.grows", filepath.Join(layer, "new-entry"))
+	ran := fixture.integrateJob(fixture.merged(), append(own_go_cache.Environment(nil, layer),
+		"GOCACHEPROG=loom-job-runner gocacheprog shared layer")...)
 	if ran.exit != 0 {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}

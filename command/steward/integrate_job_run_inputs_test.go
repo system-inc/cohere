@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/steward-go/report"
 	"github.com/system-inc/steward-go/steward"
 )
@@ -67,6 +68,9 @@ func TestTheRunnersVariablesAreReadByTheirGrammar(test *testing.T) {
 		{steward.VariableHistory, "nowhere", "STEWARD_HISTORY names no directory that can be read"},
 		{steward.VariableHistory, "a file", "STEWARD_HISTORY names a file, and it must name a directory"},
 		{steward.VariableCache, "", "STEWARD_CACHE is set but empty, and names no directory"},
+		{integrateJobCacheVariable, "", "COHERE_INTEGRATE_CACHE is set, and verify keeps no Go cache of its own"},
+		{integrateJobCacheVariable, directory,
+			"COHERE_INTEGRATE_CACHE is set, and verify keeps no Go cache of its own"},
 		{steward.VariableTask, "", "STEWARD_TASK is set but empty, and names no task"},
 		{steward.VariableBaseline, "not base64", "STEWARD_BASELINE isn't base64"},
 		{steward.VariableBaseline, "eyJh", "STEWARD_BASELINE is base64, but what it holds isn't one JSON value"},
@@ -176,11 +180,10 @@ func stewardBaselineOf(test *testing.T, record performanceFile) string {
 
 // An integrate job reads the runner's variables as it reads its older names, each alone, with none of the older ones
 // beside it, and each beside its older name when the two are equal: the merge and the task from `STEWARD_EVENT=Land`,
-// STEWARD_CANDIDATE and STEWARD_TASK, the history from STEWARD_HISTORY, its kept Go cache from STEWARD_CACHE and its
-// baseline from STEWARD_BASELINE. It integrates the merge, its record read against the baseline, its account naming
-// the kept cache, and its landing naming the task. Alone, the runner's STEWARD_BASE beside them has the library run its
-// own FirstParent before verify's preflight, which holds the merge's first parent to main as the preflight does, and
-// both pass.
+// STEWARD_CANDIDATE and STEWARD_TASK, the history from STEWARD_HISTORY and its baseline from STEWARD_BASELINE. It
+// integrates the merge, its record read against the baseline, and its landing naming the task. Alone, the runner's
+// STEWARD_BASE beside them has the library run its own FirstParent before verify's preflight, which holds the merge's
+// first parent to main as the preflight does, and both pass.
 func TestAnIntegrateJobReadsTheRunnersVariablesAsItsOlderNames(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -196,26 +199,21 @@ func TestAnIntegrateJobReadsTheRunnersVariablesAsItsOlderNames(test *testing.T) 
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 			merge := fixture.merged()
 			main := fixture.git(fixture.repository, "rev-parse", "main")
-			cache := filepath.Join(test.TempDir(), "cache")
-			if makeError := os.MkdirAll(cache, 0o755); makeError != nil {
-				test.Fatal(makeError)
-			}
 			baseline := previousPerformance(test, performancePreviousCommit, performanceBox,
 				performanceSpreadOf(9850, 9600, 10000), performanceSpreadOf(39000, 38000, 40000))
 			arguments := []string{"--message", "a module measured and gated"}
 			environment := []string{steward.VariableEvent + "=" + string(report.RunEventLand),
 				steward.VariableCandidate + "=" + merge, steward.VariableTask + "=#" + fixtureTask,
-				steward.VariableCache + "=" + cache, steward.VariableBaseline + "=" + stewardBaselineOf(test, baseline)}
+				steward.VariableBaseline + "=" + stewardBaselineOf(test, baseline)}
 			if row.alone {
 				fixture.withoutHistoryVariable()
 				environment = append(environment, steward.VariableHistory+"="+fixture.historyRepository(),
 					steward.VariableBase+"="+main)
 			} else {
 				arguments = append(arguments, "--merge", merge, "--task", fixtureTask)
-				// Written another way, with a trailing slash, the history and the cache are still the ones the older
-				// names name.
+				// Written another way, with a trailing slash, the history is still the one the older name names.
 				environment = append(environment, steward.VariableHistory+"="+fixture.historyRepository()+"/",
-					integrateJobCacheVariable+"="+cache+"/", baselineSetting(test, baseline))
+					baselineSetting(test, baseline))
 			}
 			ran := fixture.runJob(arguments, environment...)
 			if ran.exit != 0 || ran.integrated == "" {
@@ -229,10 +227,6 @@ func TestAnIntegrateJobReadsTheRunnersVariablesAsItsOlderNames(test *testing.T) 
 			}
 			if !strings.HasPrefix(said.message, "Land #"+fixtureTask+": ") {
 				test.Errorf("the landing's message doesn't name the task #%s:\n%s", fixtureTask, said.message)
-			}
-			if want := integrateJobMarker + "build cache the integrate job's kept Go cache, " + filepath.Join(cache,
-				"gocache") + "\n"; !strings.Contains(ran.errors, want) {
-				test.Errorf("the job's account doesn't say %q:\n%s", want, ran.errors)
 			}
 			outcome, ends := fixture.stepEnds(ran.exit)
 			steps := verifySteps
@@ -254,7 +248,7 @@ func TestAnIntegrateJobReadsTheRunnersVariablesAsItsOlderNames(test *testing.T) 
 
 // An integrate job handed one fact under both its names, the runner's and its own older one, saying different things,
 // refuses (exit 2) before anything is laid, naming both, rather than judge what one of them never said: the merge, the
-// event, the task, the history, the kept cache and the baseline.
+// event, the task, the history and the baseline.
 func TestAnIntegrateJobRefusesTwoNamesThatDiffer(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -275,10 +269,6 @@ func TestAnIntegrateJobRefusesTwoNamesThatDiffer(test *testing.T) {
 		{name: "history", environment: func(fixture *integrateJobFixture) []string {
 			return []string{steward.VariableHistory + "=" + fixture.test.TempDir()}
 		}, refusal: "and " + integrateJobHistoryVariable + "'s cohere.git is "},
-		{name: "cache", environment: func(fixture *integrateJobFixture) []string {
-			return []string{steward.VariableCache + "=" + fixture.test.TempDir(),
-				integrateJobCacheVariable + "=" + fixture.test.TempDir()}
-		}, refusal: "and " + integrateJobCacheVariable + " is "},
 		{name: "baseline", environment: func(fixture *integrateJobFixture) []string {
 			return []string{steward.VariableBaseline + "=", baselineSetting(fixture.test,
 				previousPerformance(fixture.test, performancePreviousCommit, performanceBox,
@@ -297,12 +287,121 @@ func TestAnIntegrateJobRefusesTwoNamesThatDiffer(test *testing.T) {
 				!strings.Contains(ran.errors, "they name one fact and say different things") {
 				test.Errorf("the integrate job doesn't refuse saying %q:\n%s", row.refusal, ran.errors)
 			}
-			if strings.Contains(ran.errors, "verify step ") {
-				test.Errorf("a step ran in a job that refused its inputs:\n%s", ran.errors)
+			fixture.checkNothingLaid(ran)
+		})
+	}
+}
+
+// checkNothingLaid holds ran, a job that refused its inputs, to having run no step and laid no scratch.
+func (fixture *integrateJobFixture) checkNothingLaid(ran integrateJobRan) {
+	fixture.test.Helper()
+	if strings.Contains(ran.errors, "verify step ") {
+		fixture.test.Errorf("a step ran in a job that refused its inputs:\n%s", ran.errors)
+	}
+	if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch)); !errors.Is(statError,
+		os.ErrNotExist) {
+		fixture.test.Errorf("the integrate job laid its scratch though it refused its inputs (%v)", statError)
+	}
+}
+
+// checkRefusedBeforeAnythingIsLaid holds ran, a job, to refusing its inputs (exit 2) in words saying refusal, before
+// any step ran or its scratch was laid.
+func (fixture *integrateJobFixture) checkRefusedBeforeAnythingIsLaid(ran integrateJobRan, refusal string) {
+	fixture.test.Helper()
+	if ran.exit != 2 || ran.integrated != "" {
+		fixture.test.Fatalf("the integrate job exited %d, its last line %q, want 2 and no landing:\n%s", ran.exit,
+			ran.lastLine, ran.errors)
+	}
+	if !strings.Contains(ran.errors, "steward: "+refusal) {
+		fixture.test.Errorf("the integrate job doesn't refuse saying %q:\n%s", refusal, ran.errors)
+	}
+	fixture.checkNothingLaid(ran)
+}
+
+// An integrate job keeps no Go cache of its own: handed COHERE_INTEGRATE_CACHE, set at all, even empty, and even beside
+// the runner's shared Go cache, it refuses (exit 2) before anything is laid, in words naming the shared cache its tests
+// run on in its place.
+func TestAnIntegrateJobRefusesACacheOfItsOwn(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name string
+		// named is what COHERE_INTEGRATE_CACHE holds, given a folder; and shared whether the runner's shared Go cache
+		// is beside it.
+		named  func(folder string) string
+		shared bool
+	}{
+		{name: "a folder", named: func(folder string) string { return folder }},
+		{name: "empty", named: func(string) string { return "" }},
+		{name: "beside the runner's shared cache", named: func(folder string) string { return folder }, shared: true},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newIntegrateJobFixture(test)
+			environment := []string{integrateJobCacheVariable + "=" + row.named(test.TempDir())}
+			if row.shared {
+				environment = append(environment, keptSettings(test.TempDir())...)
 			}
-			if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch)); !errors.Is(statError,
-				os.ErrNotExist) {
-				test.Errorf("the integrate job laid its scratch though it refused its inputs (%v)", statError)
+			ran := fixture.integrateJob(fixture.merged(), environment...)
+			fixture.checkRefusedBeforeAnythingIsLaid(ran, "COHERE_INTEGRATE_CACHE is set, and verify keeps no Go "+
+				"cache of its own: its tests run on the runner's shared Go cache, GOCACHE with LOOM_CACHE_GO_SHARED "+
+				"naming the same folder, and what it keeps between jobs is kept in LOOM_CACHE_STEWARD_SHARED")
+		})
+	}
+}
+
+// STEWARD_CACHE names the runner's shared Go cache (system_cohere's ruling (1) on #zw1p37e): one that is the folder
+// the runner's verdict-cache program serves, `--owned` in `GOCACHEPROG`, which the tests read, is taken, and the tests
+// run on that folder. One naming another folder is refused (exit 2) naming both, and so is one handed where no such
+// program serves a folder, naming what `GOCACHEPROG` holds, each before anything is laid.
+func TestStewardCacheIsHeldToTheFolderTheVerdictProgramServes(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name string
+		// named is STEWARD_CACHE given the shared folder and another, and program whether the verdict-cache program
+		// serves the shared folder.
+		named   func(shared string, other string) string
+		program bool
+		refusal func(shared string, other string) string
+	}{
+		{name: "the folder the program serves", named: func(shared string, _ string) string { return shared },
+			program: true},
+		{name: "written another way", named: func(shared string, _ string) string { return shared + "/" },
+			program: true},
+		{name: "another folder", named: func(_ string, other string) string { return other }, program: true,
+			refusal: func(shared string, other string) string {
+				return "STEWARD_CACHE is " + other + ", and the runner's verdict-cache program serves " + shared +
+					": the tests read the folder the program serves, so verify refuses a STEWARD_CACHE that names " +
+					"another"
+			}},
+		{name: "no program", named: func(shared string, _ string) string { return shared },
+			refusal: func(shared string, _ string) string {
+				return "STEWARD_CACHE is " + shared + `, and no verdict-cache program of the runner's serves a Go ` +
+					`cache here (GOCACHEPROG is ""), so verify can't hold it to the folder its tests read, and ` +
+					"refuses it"
+			}},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newIntegrateJobFixture(test)
+			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+			shared, other := test.TempDir(), test.TempDir()
+			environment := append(own_go_cache.Environment(nil, shared), runnerSharedCacheVariable+"="+shared,
+				steward.VariableCache+"="+row.named(shared, other))
+			if row.program {
+				environment = append(environment, "GOCACHEPROG=/usr/local/sbin/loom-job-runner verdict-cache - "+
+					"--owned "+shared+" /notes")
+			}
+			ran := fixture.integrateJob(fixture.merged(), environment...)
+			if row.refusal != nil {
+				fixture.checkRefusedBeforeAnythingIsLaid(ran, row.refusal(shared, other))
+				return
+			}
+			if ran.exit != 0 || ran.integrated == "" {
+				test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
+			}
+			if want := integrateJobMarker + "build cache the runner's shared Go cache, " + shared + ", read and " +
+				"written in place by every integrate job\n"; !strings.Contains(ran.errors, want) {
+				test.Errorf("the account doesn't say %q:\n%s", want, ran.errors)
 			}
 		})
 	}

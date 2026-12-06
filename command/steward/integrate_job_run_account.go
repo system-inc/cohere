@@ -20,15 +20,15 @@ import (
 )
 
 // The integrate job's account (#ged8ew1): plain lines, each opening with integrateJobMarker, which Kirk's Square rows
-// from the first landings' logs. Each step's wall seconds and the job's total; the kept Go cache's size and entries
-// before and after the tests, which say how much was compiled against how much was cached, read that way rather than
-// counted compile by compile; how many test packages ran and how many replayed `(cached)`, for the plain run and the
-// -race run, and each package that ran by name with its test binary's seconds, a sharded one's summed over the shards
-// that ran it (packagesCached); every path of the laid trees off their stamp, before the tests and after
+// from the first landings' logs. Each step's wall seconds and the job's total; the runner's declared Go cache's size
+// and entries before and after the tests, which say how much was compiled against how much was cached, read that way
+// rather than counted compile by compile; how many test packages ran and how many replayed `(cached)`, for the plain
+// run and the -race run, and each package that ran by name with its test binary's seconds, a sharded one's summed over
+// the shards that ran it (packagesCached); every path of the laid trees off their stamp, before the tests and after
 // (treeOffTheStamp); the history's count of the candidate's commits from main, beside the pull request whose count on
-// GitHub it should equal (sayHistoryCount); every step the replay store skipped; the cohere cache the self-check ran
-// on (linkCohereCache); and the volume's free space and the integrate path's size before and after. A line that reads
-// the disk says its own seconds beside it, since `du` of a big cache is what may cost.
+// GitHub it should equal (sayHistoryCount); every step the replay store skipped; the cohere cache the self-check ran on
+// (linkCohereCache); and the volume's free space and the integrate path's size before and after. A line that reads the
+// disk says its own seconds beside it, since `du` of a big cache is what may cost.
 
 // say prints one account line, integrateJobMarker and what follows, to the job's account stream as it happens: its
 // errorStream, its log, unless the run was handed an account of its own.
@@ -42,13 +42,9 @@ func (job *integrateJobRun) say(format string, arguments ...any) {
 }
 
 // integratePaths are what the integrate job's account measures the size of: its scratch, every tree, mirror and corpus
-// laid under it, and its kept cache, when one is set.
+// laid under it.
 func (job *integrateJobRun) integratePaths() []string {
-	paths := []string{filepath.Dir(job.scratch)}
-	if job.cache != "" {
-		paths = append(paths, job.cache)
-	}
-	return paths
+	return []string{filepath.Dir(job.scratch)}
 }
 
 // sayDisk says the volume's free space under the integrate path and the integrate path's size, when, `before` or
@@ -76,7 +72,7 @@ func (job *integrateJobRun) sayDisk(when string) {
 		integrateJobSeconds(time.Since(started)))
 }
 
-// cacheReading is the kept Go cache's size and entries at one moment, and what reading them cost.
+// cacheReading is the Go cache's size and entries at one moment, and what reading them cost.
 type cacheReading struct {
 	kilobytes int64
 	entries   int
@@ -84,20 +80,18 @@ type cacheReading struct {
 	unread    error
 }
 
-// readCache reads the Go cache the tests run on as it is now: the kept one, `gocache` under the integrate job's kept
-// directory, or with none kept the runner's declared layer, `GOCACHE` (runnerDeclaredCache). An empty cache, the
-// cache not yet made, reads as nothing in it.
+// readCache reads the Go cache the tests run on as it is now, when it is the runner's declared layer, `GOCACHE`
+// (runnerDeclaredCache), and reads nothing of any other. An empty cache, the cache not yet made, reads as nothing in
+// it.
 func (job *integrateJobRun) readCache() cacheReading {
 	// The shared folder is walked by the runner's trim at the job's start, which says its size (sayCache), and never
-	// again here: up to 512 GiB walked twice a job would cost more than it says.
-	if job.cache == "" && runnerSharedCache() != "" {
+	// again here: up to 512 GiB walked twice a job would cost more than it says. The empty per-job cache is made and
+	// removed inside the script's run, so nothing of it is here to read.
+	if !runnerDeclaredCache() {
 		return cacheReading{}
 	}
 	started := time.Now()
-	cache := filepath.Join(job.cache, "gocache")
-	if job.cache == "" && runnerDeclaredCache() {
-		cache = strings.TrimSpace(os.Getenv("GOCACHE"))
-	}
+	cache := strings.TrimSpace(os.Getenv("GOCACHE"))
 	entries := 0
 	walkError := filepath.WalkDir(cache, func(_ string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil {
@@ -122,10 +116,10 @@ func (job *integrateJobRun) readCache() cacheReading {
 // gained, which say how much was compiled against how much replayed from it, read from the entry count rather than
 // counted compile by compile. On the runner's declared cache (#e94a6r4) the size is its layer's, the one part the job
 // writes: a get the shared folder serves writes nothing there, so the packages' replays are on the packages line. With
-// neither a kept cache nor the runner's, the script's empty per-job cache is made and removed inside its run, so the
-// line says so, and never on the runner's: J-k20kexn's fill ran on the runner's cache and said the empty one.
+// none of the runner's, the script's empty per-job cache is made and removed inside its run, so the line says so, and
+// never on the runner's: J-k20kexn's fill ran on the runner's cache and said the empty one.
 func (job *integrateJobRun) sayCache(before cacheReading, after cacheReading) {
-	if shared := runnerSharedCache(); job.cache == "" && shared != "" {
+	if shared := runnerSharedCache(); shared != "" {
 		job.say(
 			"build cache the runner's shared Go cache, %s, read and written in place by every integrate job",
 			shared,
@@ -137,17 +131,13 @@ func (job *integrateJobRun) sayCache(before cacheReading, after cacheReading) {
 		job.say("build cache at start %s", sharedCacheSize())
 		return
 	}
-	if job.cache == "" && !runnerDeclaredCache() {
+	if !runnerDeclaredCache() {
 		job.say("build cache an empty per-job cache, made and removed inside the run, so every package compiled " +
 			"and nothing is measured of it")
 		return
 	}
-	if job.cache == "" {
-		job.say("build cache the runner's declared Go cache, its layer %s and its program %s",
-			strings.TrimSpace(os.Getenv("GOCACHE")), strings.TrimSpace(os.Getenv("GOCACHEPROG")))
-	} else {
-		job.say("build cache the integrate job's kept Go cache, %s", filepath.Join(job.cache, "gocache"))
-	}
+	job.say("build cache the runner's declared Go cache, its layer %s and its program %s",
+		strings.TrimSpace(os.Getenv("GOCACHE")), strings.TrimSpace(os.Getenv("GOCACHEPROG")))
 	for _, reading := range []cacheReading{before, after} {
 		if reading.unread != nil {
 			job.say("build cache unread: %v", reading.unread)

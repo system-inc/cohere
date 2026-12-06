@@ -15,8 +15,8 @@ import (
 
 // The documentation check replays in the next integrate job when nothing it reads changed (#0g9pbgt): a change to a
 // test outside the packages it builds and tests replays the first job's pass, while a change to the change log it
-// renders runs it again. The replay rides Shackler's road, the runner's shared Go cache folder with no kept cache of
-// the job's own, and the change log's run the kept cache's.
+// renders runs it again. Both ride Shackler's road, the runner's shared Go cache folder with no steward folder of its
+// own, where the replay store is kept.
 func TestTheDocumentationCheckReplaysWhenNothingItReadsChanged(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -33,11 +33,8 @@ func TestTheDocumentationCheckReplaysWhenNothingItReadsChanged(test *testing.T) 
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
-			kept := []string{integrateJobCacheVariable + "=" + filepath.Join(test.TempDir(), "kept")}
-			if row.replayed {
-				shared := test.TempDir()
-				kept = append(own_go_cache.Environment(nil, shared), runnerSharedCacheVariable+"="+shared)
-			}
+			shared := test.TempDir()
+			kept := append(own_go_cache.Environment(nil, shared), runnerSharedCacheVariable+"="+shared)
 			worktree := fixture.worktree("a")
 			writeFixtureFile(test, filepath.Join(worktree, "internal", "documentation_data", "tools", "generate",
 				"main.go"), "package main\n\nfunc main() {}\n")

@@ -83,9 +83,9 @@ func (fixture *integrateJobFixture) plantLog(work string, importPath string, lin
 
 // rerunAfterChange runs the integrate job once on the fixture's head, then commits changes, each path from the
 // worktree's root to its new contents, and runs it again on that, returning the second job's account.
-func (fixture *integrateJobFixture) rerunAfterChange(kept string, changes map[string]string) string {
+func (fixture *integrateJobFixture) rerunAfterChange(kept []string, changes map[string]string) string {
 	fixture.test.Helper()
-	if first := fixture.integrateJob(fixture.merged(), kept); first.exit != 0 {
+	if first := fixture.integrateJob(fixture.merged(), kept...); first.exit != 0 {
 		fixture.test.Fatalf("the first integrate job exited %d:\n%s", first.exit, first.errors)
 	}
 	worktree := fixture.worktree("a")
@@ -96,7 +96,7 @@ func (fixture *integrateJobFixture) rerunAfterChange(kept string, changes map[st
 	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the data changed"))
 	merge := fixture.mergedOntoMain()
 	fixture.historyHolds(merge)
-	second := fixture.integrateJob(merge, kept)
+	second := fixture.integrateJob(merge, kept...)
 	if second.exit != 0 {
 		fixture.test.Fatalf("the second integrate job exited %d:\n%s", second.exit, second.errors)
 	}
@@ -104,7 +104,8 @@ func (fixture *integrateJobFixture) rerunAfterChange(kept string, changes map[st
 }
 
 // newPartsFixture is an integrate job fixture whose tree holds the command's data.txt and alpha's fixture.txt, each
-// reading `one`, its stand-in go listing the test binaries the same on every job, and its kept cache's setting.
+// reading `one`, its stand-in go listing the test binaries the same on every job, and the folder its jobs keep what
+// they keep in (keptSettings).
 func newPartsFixture(test *testing.T) (*integrateJobFixture, string) {
 	test.Helper()
 	fixture := newIntegrateJobFixture(test)
@@ -116,7 +117,7 @@ func newPartsFixture(test *testing.T) (*integrateJobFixture, string) {
 	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the packages' data"))
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
 	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", filepath.Join(tree, "internal", "driver")))
-	return fixture, integrateJobCacheVariable + "=" + filepath.Join(test.TempDir(), "kept")
+	return fixture, filepath.Join(test.TempDir(), "kept")
 }
 
 // A shard that reran on a read is said by its package and its shard, naming the path its own log says it read, while
@@ -130,7 +131,7 @@ func TestAShardThatRanOnAReadNamesIt(test *testing.T) {
 		partsPassed(partsCommand, true)))
 	fixture.plantLog("go-build1", partsAlpha, "getenv HOME\n")
 	fixture.plantLog("go-build3", partsCommand, "open data.txt\n")
-	errors := fixture.rerunAfterChange(kept,
+	errors := fixture.rerunAfterChange(keptSettings(kept),
 		map[string]string{filepath.Join("internal", "driver", "data.txt"): "two\n"})
 	want := "its test binary is the last job's, so an input it reads changed: it reads internal/driver/data.txt, " +
 		"which changed since the last job"
@@ -160,7 +161,7 @@ func TestARacePartThatRanOnAReadNamesIt(test *testing.T) {
 	fixture.plantLog("go-build1", partsAlpha, "open "+filepath.Join(tree, "alpha", "fixture.txt")+"\n")
 	fixture.plantLog("go-build3", partsAlpha, "open "+filepath.Join(tree, "alpha", "fixture.txt")+"\n")
 	fixture.plantLog("go-build5", partsCommand, "open data.txt\n")
-	errors := fixture.rerunAfterChange(kept, map[string]string{
+	errors := fixture.rerunAfterChange(keptSettings(kept), map[string]string{
 		filepath.Join("internal", "driver", "data.txt"): "two\n", filepath.Join("alpha", "fixture.txt"): "two\n",
 	})
 	for _, row := range []struct{ ranPackage, part, reads string }{
@@ -186,7 +187,7 @@ func TestAPartWhoseLogIsMissingSaysSo(test *testing.T) {
 	fixture.reply("tests.run", partsRun(partsSharded("go-build2", "go-build3"), partsPassed(partsAlpha, false)+"\n"+
 		boxStepMarker+"race 1\n"+partsSharded("go-build4", "go-build5")))
 	fixture.plantLog("go-build5", partsAlpha, "getenv HOME\n")
-	ran := fixture.integrateJob(fixture.merged(), kept)
+	ran := fixture.integrateJob(fixture.merged(), keptSettings(kept)...)
 	if ran.exit != 0 {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
@@ -221,10 +222,10 @@ func TestARecordWithNoRaceBinariesStillReads(test *testing.T) {
 		partsWork("go-build3")+"\n"+partsPassed(partsAlpha, false)))
 	fixture.plantLog("go-build3", partsAlpha, "getenv HOME\n")
 	merge := fixture.merged()
-	if first := fixture.integrateJob(merge, kept); first.exit != 0 {
+	if first := fixture.integrateJob(merge, keptSettings(kept)...); first.exit != 0 {
 		test.Fatalf("the first integrate job exited %d:\n%s", first.exit, first.errors)
 	}
-	place := filepath.Join(strings.TrimPrefix(kept, integrateJobCacheVariable+"="), rerunRecordName)
+	place := filepath.Join(kept, rerunRecordName)
 	record := map[string]json.RawMessage{}
 	if decodeError := json.Unmarshal(readMaybeMissing(test, place), &record); decodeError != nil {
 		test.Fatal(decodeError)
@@ -238,7 +239,7 @@ func TestARecordWithNoRaceBinariesStillReads(test *testing.T) {
 		test.Fatal(encodeError)
 	}
 	writeFixtureFile(test, place, string(older))
-	second := fixture.integrateJob(merge, kept)
+	second := fixture.integrateJob(merge, keptSettings(kept)...)
 	if second.exit != 0 {
 		test.Fatalf("the second integrate job exited %d:\n%s", second.exit, second.errors)
 	}

@@ -11,15 +11,15 @@ import (
 	"testing"
 )
 
-// The integrate job forecasts its test parts before they run, says which way they go and why, and hands the script
-// that way on its own line (macBoxBesideLine, #ca09g8n): the first job, with no record of a last job's tree, runs them
-// in series; the second, at the same merge on the same kept cache, finds nothing changed and runs them beside.
+// The integrate job forecasts its test parts before they run, says which way they go and why, and hands the script that
+// way on its own line (macBoxBesideLine, #ca09g8n): the first job, with no record of a last job's tree, runs them in
+// series; the second, at the same merge on the same kept folders, finds nothing changed and runs them beside.
 func TestAnIntegrateJobRunsItsTestPartsAsItsForecastSays(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", ""))
-	kept := integrateJobCacheVariable + "=" + filepath.Join(test.TempDir(), "kept")
+	kept := keptSettings(filepath.Join(test.TempDir(), "kept"))
 	merge := fixture.merged()
 	for _, row := range []struct {
 		name    string
@@ -31,7 +31,7 @@ func TestAnIntegrateJobRunsItsTestPartsAsItsForecastSays(test *testing.T) {
 		{"the second job", integrateJobMarker + "test parts beside: 0 of 3 test packages and 0 of 1 -race runs are " +
 			"forecast to rerun, from 0 paths changed", "besideAsked=on"},
 	} {
-		ran := fixture.integrateJob(merge, kept)
+		ran := fixture.integrateJob(merge, kept...)
 		if ran.exit != 0 {
 			test.Fatalf("%s exited %d:\n%s", row.name, ran.exit, ran.errors)
 		}
@@ -52,7 +52,7 @@ func TestAnIntegrateJobHandsWhatItsForecastSaysRerunsFirst(test *testing.T) {
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", ""))
-	kept := integrateJobCacheVariable + "=" + filepath.Join(test.TempDir(), "kept")
+	kept := keptSettings(filepath.Join(test.TempDir(), "kept"))
 	// The packages as the stand-in go lists them, every directory of the tree holding a Go file, sorted, which is the
 	// order a job hands them when nothing says what reruns.
 	directories := map[string]bool{}

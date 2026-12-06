@@ -95,11 +95,11 @@ func TestAnIntegrateJobRefusesABuildThatFailsInGosWords(test *testing.T) {
 var goToolRun = regexp.MustCompile(`/pkg/tool/[^/ ]+/(compile|asm|cgo|link) `)
 
 // The tests compile nothing the build compiled (#kyrtfvq): macBoxScript run for real with bash and the test's own go,
-// as the integrate job runs it on a module of the test's own and a kept cache, first in its build mode (buildScript),
-// then in it again, then as the tests (gateScript) with go test's -x. The tests' every compile is a test main's, which
-// go compiles anew each run, and they link once a test binary, plain and under -race. The build's counts are go's
-// own: the first build compiles, the second compiles nothing, a command found in the cache counted up to date though
-// go calls it stale. The toolchain digest, which pins the boxes' Go, is cut out so the test's own go runs; it is
+// as the integrate job runs it on a module of the test's own and the runner's shared Go cache, first in its build mode
+// (buildScript), then in it again, then as the tests (gateScript) with go test's -x. The tests' every compile is a test
+// main's, which go compiles anew each run, and they link once a test binary, plain and under -race. The build's counts
+// are go's own: the first build compiles, the second compiles nothing, a command found in the cache counted up to date
+// though go calls it stale. The toolchain digest, which pins the boxes' Go, is cut out so the test's own go runs; it is
 // TestASharedBoxGateTrustsNothingTheBoxKept's.
 func TestTheTestsCompileNothingTheBuildCompiled(test *testing.T) {
 	test.Parallel()
@@ -145,8 +145,7 @@ func TestTheTestsCompileNothingTheBuildCompiled(test *testing.T) {
 	git(laid, "commit", "-q", "-m", "a module")
 	commit := git(laid, "rev-parse", "HEAD")
 	job := &integrateJobRun{mirrors: filepath.Join(directory, "no-mirrors"), tree: laid,
-		scratch: filepath.Join(directory, "scratch"), cache: filepath.Join(directory, "integrate cache"), git: gitPath,
-		errorStream: discarded()}
+		scratch: filepath.Join(directory, "scratch"), git: gitPath, errorStream: discarded()}
 	if makeError := os.MkdirAll(job.testWork(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
@@ -176,16 +175,16 @@ func TestTheTestsCompileNothingTheBuildCompiled(test *testing.T) {
 	building = own(building)
 	// The tests say every go tool they run, as go test -x does, which names no input of a compile's key.
 	testsScript = swapped(own(testsScript), `countFlag="$countFlag -work"`, `countFlag="$countFlag -work -x"`)
-	home, temporary, modules := test.TempDir(), test.TempDir(), test.TempDir()
+	home, temporary, modules, shared := test.TempDir(), test.TempDir(), test.TempDir(), test.TempDir()
 	run := func(script string) string {
 		test.Helper()
 		bash := exec.Command("bash", "-s", "--", commit, "", "./alpha", "TypeScript", "example.com/fixture/alpha",
 			"example.com/fixture/command/tool")
 		bash.Dir, bash.Stdin = test.TempDir(), strings.NewReader(script)
-		// Clipped, so each run appends into an array of its own. The cache named here is never the script's, which
-		// keeps the integrate job's, but no cache program of the test's own process may reach it.
+		// Clipped, so each run appends into an array of its own. The cache is the runner's shared one, every run's,
+		// and no cache program of the test's own process may reach it.
 		bash.Env = own_go_cache.Environment(append(slices.Clip(environment), "HOME="+home, "TMPDIR="+temporary,
-			"GOMODCACHE="+modules), test.TempDir())
+			"GOMODCACHE="+modules, runnerSharedCacheVariable+"="+shared), shared)
 		output, bashError := bash.CombinedOutput()
 		if bashError != nil {
 			test.Fatalf("the script failed: %v\n%s", bashError, output)

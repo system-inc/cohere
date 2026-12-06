@@ -36,7 +36,6 @@ var verifyFlags = []steward.Flag{
 // in its start, then in its steps, then in its report. The COHERE_DEV_ ones, which stand in for a tool or the pool in a
 // test or on a member's Mac, are left out.
 var verifyInputs = []string{
-	integrateJobCacheVariable,
 	runnerStewardCacheVariable,
 	"GOCACHE",
 	"GOCACHEPROG",
@@ -140,7 +139,7 @@ func cohereProject(job *integrateJobRun) steward.Project {
 					Name:  "Tests",
 					Phase: report.PhaseTest,
 					Description: "the module's tests as a gate box runs them, then the packages race_gated.go names " +
-						"under -race, on the job's kept Go cache",
+						"under -race, on the runner's Go cache",
 					Run: func(*steward.Context) error { return job.testsStep() },
 				},
 				{

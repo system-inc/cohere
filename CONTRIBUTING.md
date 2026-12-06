@@ -119,12 +119,15 @@ Work reaches main through a pull request in GitHub's merge queue, judged by `ste
 --merge <sha> --task <id>`, in a tree of main's tip, so the code that judges a merge is main's own, and one job runs at
 a time. It reads the steward contract's runner variables beside its older names (#qfykcda): `STEWARD_EVENT=Land` with
 `STEWARD_CANDIDATE` is `--merge`, a `Fill` is `--fill`, `STEWARD_TASK` is `--task`, `STEWARD_HISTORY` is
-`LOOM_JOB_HISTORY`'s `cohere.git`, `STEWARD_CACHE` is `COHERE_INTEGRATE_CACHE` and `STEWARD_BASELINE` is
-`COHERE_PERFORMANCE_BASELINE`. One alone, or both equal, is that value, and both given and different is refused. A
-`Push` and a `STEWARD_REPLAY` of `None` are refused in words, since verify has no road for either yet. Before any
-gate, in seconds, the job refuses a merge whose first parent isn't the commit it runs at, a candidate main already
-holds, commits whose subjects break the house's (below), and a merge that records a submodule as anything but a
-gitlink. Then it lays the merge's tree with its TypeScript pin, measures it (below), runs the whole
+`LOOM_JOB_HISTORY`'s `cohere.git` and `STEWARD_BASELINE` is `COHERE_PERFORMANCE_BASELINE`. One alone, or both equal,
+is that value, and both given and different is refused. A `Push` and a `STEWARD_REPLAY` of `None` are refused in
+words, since verify has no road for either yet. The tests run on the runner's shared Go cache, `GOCACHE` with
+`LOOM_CACHE_GO_SHARED` naming the same folder, and what a job keeps for the next is kept in
+`LOOM_CACHE_STEWARD_SHARED`. `STEWARD_CACHE` names that shared cache, so verify refuses one that isn't the folder the
+runner's verdict-cache program serves, and refuses `COHERE_INTEGRATE_CACHE`, a cache of its own, when set at all.
+Before any gate, in seconds, the job refuses a merge whose first parent isn't the commit it runs at, a candidate
+main already holds, commits whose subjects break the house's (below), and a merge that records a submodule as
+anything but a gitlink. Then it lays the merge's tree with its TypeScript pin, measures it (below), runs the whole
 module's tests and, once they pass, the packages `race_gated.go` names again under `-race` (#bnabymg), and runs
 `go vet`, the rule CPU budget, the unit isolation of the rules the merge touches, the documentation check, and last
 cohere itself on the tree (#06g3f7x): it builds cohere at that tree and refuses the merge unless a bare

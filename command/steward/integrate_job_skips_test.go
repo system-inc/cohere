@@ -23,7 +23,7 @@ func TestAnIntegrateJobKeepsItsSkipCountOnlyOnceItPassesWhole(test *testing.T) {
 	}
 	// The Swift package's tests, a check the job runs after the Go tests, fail in the first job, so its checks refuse
 	// once its tests have passed, and pass in the second.
-	environment := append(fixture.withSwiftTests(true, swiftTestsFailing), integrateJobCacheVariable+"="+cache)
+	environment := append(fixture.withSwiftTests(true, swiftTestsFailing), keptSettings(cache)...)
 	fixture.reply("swift.exit", "1")
 	merge := fixture.merged()
 	refused := fixture.integrateJob(merge, environment...)

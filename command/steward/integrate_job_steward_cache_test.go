@@ -49,31 +49,28 @@ func TestAnIntegrateJobKeepsItsFoldersInTheRunnersStewardFolder(test *testing.T)
 	}
 }
 
-// The tests' script names the runner's steward folder as the home of the tests' Go cache (macBoxTestsGoCacheHomeLine)
-// when the integrate job keeps no cache of its own, so what one job's tests compiled the next job's read: the runner
-// empties the script's base before every job, and a tests' cache there built steward from nothing in every job
-// (#stewtest). A job with a kept cache, or no steward folder, leaves the line as the script has it.
+// The tests' script names the runner's steward folder as the home of the tests' Go cache (macBoxTestsGoCacheHomeLine),
+// so what one job's tests compiled the next job's read: the runner empties the script's base before every job, and a
+// tests' cache there built steward from nothing in every job (#stewtest). A job with no steward folder leaves the line
+// as the script has it.
 func TestTheTestsGoCacheIsKeptInTheRunnersStewardFolder(test *testing.T) {
 	test.Parallel()
 	steward := filepath.Join(test.TempDir(), "steward folder")
 	for _, row := range []struct {
-		cache, steward, want string
+		steward, want string
 	}{
-		{"", steward, "testsGoCacheHome=" + shellQuoted(steward)},
-		{"/the/kept/cache", steward, macBoxTestsGoCacheHomeLine},
-		{"", "", macBoxTestsGoCacheHomeLine},
+		{steward, "testsGoCacheHome=" + shellQuoted(steward)},
+		{"", macBoxTestsGoCacheHomeLine},
 	} {
-		job := &integrateJobRun{tree: "/the/tree", scratch: "/the/scratch", git: "/the/git/bin/git", cache: row.cache,
+		job := &integrateJobRun{tree: "/the/tree", scratch: "/the/scratch", git: "/the/git/bin/git",
 			steward: row.steward}
 		for name, script := range map[string]func() (string, error){"tests": job.gateScript, "build": job.buildScript} {
 			written, scriptError := script()
 			if scriptError != nil {
-				test.Fatalf("the %s script with cache %q and steward folder %q: %v", name, row.cache, row.steward,
-					scriptError)
+				test.Fatalf("the %s script with steward folder %q: %v", name, row.steward, scriptError)
 			}
 			if !strings.Contains(written, "\n"+row.want+"\n") {
-				test.Errorf("the %s script with cache %q and steward folder %q doesn't hold %q", name, row.cache,
-					row.steward, row.want)
+				test.Errorf("the %s script with steward folder %q doesn't hold %q", name, row.steward, row.want)
 			}
 		}
 	}

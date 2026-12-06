@@ -70,7 +70,7 @@ func passAction(directory string, kind string, key string) [sha256.Size]byte {
 func travelJob(test *testing.T, fixture *wholeTreeJobFixture, program string, account *bytes.Buffer) *integrateJobRun {
 	test.Helper()
 	job := fixture.job(test)
-	job.cache, job.verdictProgram, job.account = resolvedTemporary(test), program, bufio.NewWriter(account)
+	job.steward, job.verdictProgram, job.account = resolvedTemporary(test), program, bufio.NewWriter(account)
 	return job
 }
 
