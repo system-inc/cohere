@@ -146,8 +146,9 @@ No test reads a checkout of another repository (#5wj23dd): the integrate job lay
 TypeScript pin, and nothing beside them. A property such a checkout once proved lives on a fixture committed here,
 or its test is gone.
 
-Every landing measures itself, and nothing lands unmeasured (`performance.go`, #6wnsnq2). Before any test, the
-integrate job runs the measurement's script on Shackler, which under `~/scratch/system_cohere_tools/performance` lays
+Every landing measures itself (`performance.go`, #6wnsnq2), and a measurement never holds a landing back (Kirk's
+ruling, agreed on #mqnd074): one that fails is recorded skipped, and the landing lands with no record. Before any
+test, the integrate job runs the measurement's script on Shackler, which under `~/scratch/system_cohere_tools/performance` lays
 the root at the merge and, once, the reference, the tag `performance/2026-12-04` peeled to its commit, checks the pinned Go toolchain, and builds cohere as a release's Go
 build, `CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w'`, on a Go cache she keeps. Over an empty system store for
 that binary it runs cohere-go with a clean environment under `/usr/bin/time -l`: the cold row at the root, 2 fills

@@ -344,10 +344,10 @@ type integrateJobRun struct {
 	// landing is the landing's lines (landingLines), made by the measure step once it passed, printed once every step
 	// has, and empty until then, and for a fill or a proof, which make none.
 	landing string
-	// measurementFailure is why the measure step failed, as one line of its error (measureStep), which the library
-	// writes as a failed measurement that fails nothing, so runVerify's guard says it; empty when it passed, skipped
-	// or met a quiet window.
-	measurementFailure string
+	// notMeasured is why the measure step took no numbers the landing carries, as one line (landUnmeasured): a
+	// measurement that failed or a quiet window, which fail nothing, so the landing's lines leave its performance line
+	// out. Empty when it measured, or found nothing to measure.
+	notMeasured string
 	// token is the pool token the checks and the tests run through, or the whole box on a Land or a Fill
 	// (boxIsTheRuns), taken by the checks before the tests and given back by the checks after them (releaseToken), nil
 	// while none was taken.
@@ -1753,7 +1753,8 @@ func (job *integrateJobRun) keepPassedSkips() {
 
 // landingLines are the integrate job's last lines, all Loom's finisher needs to make the landing on Kirk's Mac, in
 // order: `performance <record>`, the measurement's record, measured or skipped, in the house format as padded base64,
-// or `performance unchanged` when the job made none, a tree with no cohere to measure; the tested tree's hash, the
+// or `performance unchanged` when the job made none, a tree with no cohere to measure, and no such line when its
+// measurement took none it carries (notMeasured); the tested tree's hash, the
 // merge's own tree; the landing's whole message between its begin and end lines, its subject `Land #<task>: <what>`,
 // its body the gate's account, the measurement and every step's seconds; and last `integrated <tree>`. The record
 // lives beside main, never in its tree (#6v8r4nn), and travels on the job's log rather than in a kept file, which
@@ -1773,7 +1774,11 @@ func (job *integrateJobRun) landingLines() (string, error) {
 		time.Since(job.started).Round(time.Second), strings.Join(job.ran, ", "))
 	account := gated + "\n\n" + job.measured + "\n\nSteps: " + strings.Join(job.steps, ", ") + "."
 	message := landingMessage(job.subject, "", job.candidate, job.running, job.commits, account, "")
-	fmt.Fprintf(&lines, "%sperformance %s\n", integrateJobMarker, performance)
+	// A measurement that took no numbers the landing carries says no performance line at all, never `unchanged`, which
+	// says there was nothing to measure: Loom keeps no record for a landing whose log has none (#pxdcbdv).
+	if job.notMeasured == "" {
+		fmt.Fprintf(&lines, "%sperformance %s\n", integrateJobMarker, performance)
+	}
 	fmt.Fprintf(&lines, "%stree %s\n", integrateJobMarker, job.mergeTree)
 	fmt.Fprintf(&lines, "%smessage begin\n%s\n%smessage end\n", integrateJobMarker, strings.TrimRight(message, "\n"),
 		integrateJobMarker)

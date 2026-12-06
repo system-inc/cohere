@@ -30,11 +30,12 @@ import (
 //
 // Rulings that keep it honest (@system_cohere, on #6wnsnq2):
 //
-//   - A landing never lands without its numbers. The integrate job measures on Shackler herself, where Loom runs one
-//     job at a time; `steward measure` claims her through the gap claim every org uses, so its window and a pair's
-//     never overlap. While she is held, it waits, reading her claim every performanceAgain and saying whose claim it
-//     waits behind and since when, and refuses once performanceWaitVariable's wait has passed, naming the holder. A
-//     measurement that runs and fails refuses the landing in the box's words.
+//   - Every landing is measured, and a measurement never holds one back (Kirk's ruling, agreed by Loom on #mqnd074,
+//     steward-go#24). The integrate job measures on Shackler herself, where Loom runs one job at a time; `steward
+//     measure` claims her through the gap claim every org uses, so its window and a pair's never overlap. While she
+//     is held, it waits, reading her claim every performanceAgain and saying whose claim it waits behind and since
+//     when, and refuses once performanceWaitVariable's wait has passed, naming the holder. A measurement that runs
+//     and fails says so in the box's words, and the landing lands without a record (landUnmeasured).
 //   - What was gated is what lands, byte for byte: the tree that lands is the gated tree, the record outside it.
 //   - The comparison is honest: a number is "moved" only when its new minimum to maximum range doesn't overlap the
 //     old one, and "level" otherwise; another machine, another build or another shape of measurement is a line of its
@@ -689,8 +690,9 @@ type performanceTaken struct {
 
 // landMeasurement is the landing's measurement once a road has measured gating, whose first parent is parent: the
 // record of what the script said, its note read against baseline, the sentence said of it, and an exit code, 0
-// unless it refused the landing, said. A measurement that records no numbers, since the script said the binary it
-// built is the baseline's, mainBinary, or since its box wasn't quiet, is a skipped record, its sentence saying why.
+// unless the measurement failed, said, which the landing then carries no record of. A measurement that records no
+// numbers, since the script said the binary it built is the baseline's, mainBinary, or since its box wasn't quiet, is
+// a skipped record, its sentence saying why.
 func landMeasurement(
 	gating string,
 	parent string,
@@ -698,13 +700,11 @@ func landMeasurement(
 	taken performanceTaken,
 ) (performanceFile, string, int) {
 	if taken.unavailable != "" {
-		fmt.Fprintf(streams.Errors, "steward: no measurement from %s, and nothing lands unmeasured: %s\n",
-			performanceBox, taken.unavailable)
+		fmt.Fprintf(streams.Errors, "steward: no measurement from %s: %s\n", performanceBox, taken.unavailable)
 		return performanceFile{}, "", 1
 	}
 	refused := func(problem string) (performanceFile, string, int) {
-		fmt.Fprintf(streams.Errors, "steward: %s's measurement refused the landing, and nothing lands unmeasured: "+
-			"%s\n", performanceBox, problem)
+		fmt.Fprintf(streams.Errors, "steward: %s's measurement failed: %s\n", performanceBox, problem)
 		return performanceFile{}, "", 1
 	}
 	if taken.mainBinary != "" {
