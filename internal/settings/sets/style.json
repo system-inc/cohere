@@ -42,7 +42,7 @@
         "nexus/consistency-require-separated-folder-words": "error",
         "nexus/consistency-require-test-material-in-tests-folder": "off",
         "nexus/consistency-require-test-beside-subject": "off",
-        "nexus/consistency-require-sorted-named-imports": "off",
+        "nexus/consistency-require-sorted-named-imports": "error",
         "consistency-no-abbreviated-folder-name": "error",
         "nexus/consistency-require-type-suffix": "error",
         "nexus/import-require-module-alias": "error",
@@ -205,7 +205,6 @@
     "reasons": {
         "nexus/consistency-require-test-material-in-tests-folder": "Off until the folders its census found have moved into tests/ beside their modules, each in its owner's tree (#8ky1g33); a rule turned on over standing findings reads as noise and gets disabled.",
         "nexus/consistency-require-test-beside-subject": "Off until the tests its census found kept in a mirror tree have moved beside their subjects, each in its owner's tree (#8ky1g33); a rule turned on over standing findings reads as noise and gets disabled.",
-        "nexus/consistency-require-sorted-named-imports": "Off until steward's run of its fix has put the named imports in ahra, Structure and Nexus in order with a released cohere (#5ych8bq); a rule turned on over standing findings reads as noise and gets disabled.",
         "dot-notation": "@typescript-eslint/dot-notation runs in its place: the same check, reading types, so a protected member reached through brackets, which TypeScript allows from a subclass or a test, is not reported (#qv7evaa, #79aqact).",
         "@typescript-eslint/consistent-type-definitions": "Interface or type is a deliberate choice the house's Interface and Type name suffixes already mark, and converting one to the other changes behavior: an interface is not assignable to Record<string, unknown>, and interfaces merge declarations (#79aqact).",
         "guard-for-in": "nexus/consistency-no-for-in bans for...in outright, guarded or not, so there is no loop left for this rule to guard.",
