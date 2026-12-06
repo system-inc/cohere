@@ -1590,7 +1590,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			fmt.Fprintf(job.errorStream, "steward: giving the laid tree back its modes: %v\n", releaseError)
 		}
 	}()
-	before := job.readCache()
+	before, verdictsBefore := job.readCache(), job.verdictCountsBefore()
 	swiftBefore, testsStarted := job.swiftEngineLayerBefore(), time.Now()
 	output, runError := runIntegrateJobScript(job.scratch, script, arguments,
 		withTestsSwiftToolchain(testsEnvironment, job.testsSwiftToolchain()),
@@ -1612,7 +1612,8 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			job.say("test environment dropped %s, the runner's, which move every job and no test reads", dropped)
 		}
 	}
-	job.sayPackages(output)
+	ran, ranRead := job.sayPackages(output)
+	job.sayVerdicts(verdictsBefore, ran, ranRead)
 	job.sayPlainTimeline(output, testsStarted)
 	readsStarted := time.Now()
 	reads, readsError := testReads(testWork)
