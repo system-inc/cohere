@@ -110,8 +110,10 @@ func FormatterInputs(runEnvironment []string, moduleDirectory string, environmen
 	if lookGoError != nil {
 		return nil, fmt.Errorf("listing the formatter's inputs: %w", lookGoError)
 	}
-	command := exec.Command(goPath, "list", "-deps", "-f", template, formatterPackage)
-	command.Dir = moduleDirectory
+	// go changes into the module itself with -C, its first argument, and the command's Dir stays unset: starting a
+	// child in a directory stats that directory in this process, and the test cache keys a stat of the module root on
+	// its time, so a test of the inputs would rerun on any entry added at the root.
+	command := exec.Command(goPath, "-C", moduleDirectory, "list", "-deps", "-f", template, formatterPackage)
 	command.Env = listEnvironment
 	output, outputError := command.Output()
 	if outputError != nil {
