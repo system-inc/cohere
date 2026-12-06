@@ -154,8 +154,11 @@ func (job *integrateJobRun) sayCache(before cacheReading, after cacheReading) {
 
 // sayPackages says how many test packages ran and how many replayed `(cached)`, for the run's plain tests and its
 // -race run each, from output, the box script's `go test -json` stream with boxRaceMarker between the two, each run
-// read part by part (packagesCounted), so a sharded package counts as ran when any of its shards ran.
-func (job *integrateJobRun) sayPackages(output []byte) {
+// read part by part (packagesCounted), so a sharded package counts as ran when any of its shards ran. It returns the
+// packages that ran here over both runs, which the verdicts line says beside Loom's snapshot (sayVerdicts), and read,
+// false when either run's stream was read only in part.
+func (job *integrateJobRun) sayPackages(output []byte) (ran int, read bool) {
+	read = true
 	plain, race, raced := bytes.Cut(output, []byte("\n"+boxRaceMarker+"\n"))
 	for _, run := range []struct {
 		name   string
@@ -169,13 +172,16 @@ func (job *integrateJobRun) sayPackages(output []byte) {
 		counts := packagesCounted(run.stream)
 		if counts.unread != nil {
 			job.say("packages %s unread: %v", run.name, counts.unread)
+			read = false
 			continue
 		}
 		job.say("packages %s %d ran, %d replayed (cached)", run.name, counts.ended-counts.replayed, counts.replayed)
+		ran += counts.ended - counts.replayed
 		for _, ranLine := range counts.ran {
 			job.say("ran %s %s", run.name, ranLine)
 		}
 	}
+	return ran, read
 }
 
 // treeLinesSaid is how many of a laid tree's paths off its stamp the account names at one moment, so a test that
