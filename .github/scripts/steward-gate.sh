@@ -80,7 +80,13 @@ record() {
     root=$(pwd -P)
     submodules=$(git config --file .gitmodules --get-regexp '^submodule\..*\.path$' | cut -d' ' -f2)
     {
-        go list -deps -f '{{if not .Standard}}{{.Dir}}{{end}}' ./command/steward | while IFS= read -r listed; do
+        # Every platform a release runs steward on: the gate and the Linux jobs run this binary, and release.yml's
+        # steward-darwin-x64 cross-builds the Intel Mac's under the same fingerprint, so an input only one platform
+        # reads still moves it (#dypwb4p).
+        for platform in linux/amd64 darwin/amd64 darwin/arm64; do
+            GOOS=${platform%/*} GOARCH=${platform#*/} CGO_ENABLED=0 \
+                go list -deps -f '{{if not .Standard}}{{.Dir}}{{end}}' ./command/steward
+        done | sort -u | while IFS= read -r listed; do
             listed=$(cd "$listed" && pwd -P)
             case "$listed" in
                 "$root") relative=. ;;

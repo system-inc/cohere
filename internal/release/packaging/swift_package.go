@@ -440,7 +440,7 @@ type releaseCommitReader func(moduleDirectory string) (string, error)
 
 // checkSwiftContract is CheckSwiftContract with the commit read through readCommit.
 func checkSwiftContract(options Options, readCommit releaseCommitReader) error {
-	if requireReleaseVersionError := requireReleaseVersion(options.Version); requireReleaseVersionError != nil {
+	if requireReleaseVersionError := RequireReleaseVersion(options.Version); requireReleaseVersionError != nil {
 		return requireReleaseVersionError
 	}
 	if options.PlatformsOnly || options.DeferSwiftContract {

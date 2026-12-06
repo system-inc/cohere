@@ -14,15 +14,19 @@ import (
 )
 
 // binariesFixtureReleaseJob is the fixture's build jobs, as release.yml's are shaped: runner images and an environment
-// the build reads, each Mac package on a Mac, the rest on Ubuntu, then the assembly.
-const binariesFixtureReleaseJob = "    build-mac:\n        needs: plan\n        runs-on: macos-26\n        env:\n" +
+// the build reads, the gate that builds Linux's steward, each Mac package on a Mac, the rest on Ubuntu, the Intel
+// Mac's steward, then the assembly.
+const binariesFixtureReleaseJob = "    changed:\n        runs-on: ubuntu-latest\n" +
+	"    build-mac:\n        needs: plan\n        runs-on: macos-26\n        env:\n" +
 	"            SIGNING: yes\n" +
 	"    build-other:\n        needs: plan\n        runs-on: ubuntu-latest\n" +
+	"    steward-darwin-x64:\n        needs: plan\n        runs-on: ubuntu-latest\n" +
 	"    assemble:\n        needs: [plan, build-mac, build-other]\n        runs-on: ubuntu-latest\n"
 
 // binariesFixtureFiles are a repository shaped as cohere's is for what its binaries are built from: command/cohere
-// reaching internal/rules, which embeds its policy, beside cohere's profile; cohere-release, the driver building both,
-// reaching internal/packaging; command/cohere-dispatch, a launcher no release ships; swift_language, which
+// reaching internal/rules, which embeds its policy, beside cohere's profile; internal/release/packaging, the driver
+// building both, with steward's release verb that hands it its options beside the rest of steward, which ships
+// nothing; command/cohere-dispatch, a launcher no release ships; swift_language, which
 // cohere-swift is built from; `.gitmodules`; the changelog naming the Go, read by release-go-version.sh; release.yml's
 // jobs; and documentation, which nothing is built from. TypeScript is a gitlink, laid by commitBinariesFixture.
 var binariesFixtureFiles = map[string]string{
@@ -35,9 +39,11 @@ var binariesFixtureFiles = map[string]string{
 		"var policy []byte\n",
 	"internal/rules/policy.json":   "{}\n",
 	"internal/rules/rules_test.go": "package rules\n",
-	"command/cohere-release/main.go": "package main\n\nimport _ \"example.com/fixture/internal/packaging\"\n\n" +
+	"command/steward/release.go":   "package main\n\nimport _ \"example.com/fixture/internal/release/packaging\"\n",
+	"command/steward/main.go": "package main\n\nimport _ \"example.com/fixture/internal/steward_only\"\n\n" +
 		"func main() {}\n",
-	"internal/packaging/packaging.go": "package packaging\n",
+	"internal/steward_only/steward_only.go":   "package steward_only\n",
+	"internal/release/packaging/packaging.go": "package packaging\n",
 	"command/cohere-dispatch/main.go": "package main\n\nimport _ \"example.com/fixture/internal/launch\"\n\n" +
 		"func main() {}\n",
 	"internal/launch/launch.go":             "package launch\n",
@@ -85,9 +91,9 @@ func commitBinariesFixture(fixture *repositoryFixture) string {
 // Each class of what a released binary is built from, changed since the release, names the binary it ships in, and a
 // change to a test or to what nothing shipped is built from names none (#5dzpmgm): a package cohere reaches, the
 // policy it embeds, its profile, TypeScript's gitlink, `.gitmodules`, the changelog's Go and the script that reads it;
-// the module files and cohere-release's own packages, which build both; any line of release.yml's build jobs, its
-// environment as well as its runner; and swift_language for cohere-swift. Another section of the changelog, another
-// job of release.yml and the launcher no release ships are none of it.
+// the module files, the release driver's packages and steward's release verb, which build both; any line of
+// release.yml's build jobs, its environment as well as its runner; and swift_language for cohere-swift. Another section
+// of the changelog, another job of release.yml, the launcher no release ships and steward's other verbs are none of it.
 func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 	test.Parallel()
 	both := []string{"cohere", "cohere-swift"}
@@ -104,7 +110,11 @@ func TestEachClassOfABinarysInputsChangesIt(test *testing.T) {
 		{name: "the Go", file: "CHANGELOG.md", from: "go1.27.4", to: "go1.27.5", want: []string{"cohere"}},
 		{name: "the script reading the Go", file: ".github/scripts/release-go-version.sh", want: []string{"cohere"}},
 		{name: "the module files", file: "go.mod", want: both},
-		{name: "cohere-release's packages", file: "internal/packaging/packaging.go", want: both},
+		{name: "the release driver's packages", file: "internal/release/packaging/packaging.go", want: both},
+		{name: "steward's release verb", file: "command/steward/release.go", want: both},
+		{name: "steward's other verbs", file: "command/steward/main.go", want: []string{}},
+		{name: "a package only steward's other verbs reach", file: "internal/steward_only/steward_only.go",
+			want: []string{}},
 		{name: "the build jobs' environment", file: ".github/workflows/release.yml", from: "SIGNING: yes",
 			to: "GOEXPERIMENT: x", want: every},
 		{name: "the build jobs' runner", file: ".github/workflows/release.yml", from: "macos-26\n",

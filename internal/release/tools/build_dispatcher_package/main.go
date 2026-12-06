@@ -6,7 +6,7 @@
 // `build` here is npm's sense and not Go's: this writes a package.json and a script, and there is no
 // compilation anywhere in it.
 //
-// It also does not publish. `command/cohere-release` stages a full release into a directory for a
+// It also does not publish. `steward release` stages a full release into a directory for a
 // person to inspect before anything reaches the registry, and this writes its dispatcher half the
 // same way.
 //

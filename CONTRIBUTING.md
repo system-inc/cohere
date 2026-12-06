@@ -501,7 +501,7 @@ installs correctly and is never found, which on the machine is indistinguishable
 never shipped.
 
 ```sh
-go run ./command/cohere-release --version 0.1.0 --output dist
+go run ./command/steward release --version 0.1.0 --output dist
 ```
 
 One command builds all six from one machine, in about two minutes, and it stages rather than
@@ -592,8 +592,8 @@ change to the workflow: `gh variable set RELEASE_ON_MERGE --body false -R system
 It needs each package's npm trust set to publish directly (below). `release.yml` runs on every push to main:
 
 1. **The gate.** `go run ./command/steward binaries-changed` (#5dzpmgm) compares what each shipped part is made
-   from with the last `v0.2.*` tag in the history: the Go packages feeding `cohere` and `cohere-release`, with the
-   embedded policy and data and `default.pgo`, and cohere-swift's sources; the Go the changelog names and the release
+   from with the last `v0.2.*` tag in the history: the Go packages feeding `cohere` and those `steward release`
+   stages it with, with its steps, the embedded policy and data and `default.pgo`, and cohere-swift's sources; the Go the changelog names and the release
    job whole, runner and environment included; the settings schemas, the licenses and notices, and the VS Code
    extension's shipped files and the script that packages it. With none moved, the run ends in seconds and publishes
    nothing.
@@ -601,8 +601,12 @@ It needs each package's npm trust set to publish directly (below). `release.yml`
    it: the highest merged pull request's number, or the next above the last release, read from the tags and from
    npm, when that number is no higher. The suite isn't run again: main's ruleset admits a commit only through the merge queue and System Loom's
    `integrate` check, with no bypass, so every commit on main was judged before it got there.
-3. **The build and the proofs,** as before: the six platform packages, signing and notarizing, `SHA256SUMS`, the
-   attestations and the provenance proof, then Windows, the Intel Mac and the clean machines.
+3. **The build and the proofs.** `steward release` in stages (#dypwb4p): `--stage build` stages each platform's
+   package on its own machine, each Mac's signed and notarized; `--stage assemble` writes `SHA256SUMS` and the
+   dispatcher over all six; `--stage swift-contract` checks the darwin-x64 pair on the Intel Mac. Then the
+   attestations and the provenance proof, Windows, the Intel Mac and the clean machines. The Linux jobs run the
+   steward the gate kept for the commit, and the Intel Mac one cross-built beside the platform builds, so neither
+   compiles it on the path.
 4. **The publish.** npm, through trusted publishing, platform packages first and the dispatcher last; then the tag
    `v0.2.N` on the commit that was built, and the GitHub release carrying `SHA256SUMS` and the generated notes;
    then it starts `consumer.yml` as a run of its own, outside the release's queue: it waits for the registry to

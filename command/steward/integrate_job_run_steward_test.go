@@ -231,8 +231,8 @@ func outsideTheRunner(environment []string) []string {
 }
 
 // steward explain says what cohere checks and needs: verify's seven steps in order, after the library's own
-// FirstParent, the Go of cohere's go.mod, and its report holds the same declaration.
-func TestStewardExplainSaysCoheresVerify(test *testing.T) {
+// FirstParent, then release's four (release.go), the Go of cohere's go.mod, and its report holds the same declaration.
+func TestStewardExplainSaysCoheresVerifyAndRelease(test *testing.T) {
 	test.Parallel()
 	reported := filepath.Join(test.TempDir(), "explain.jsonl")
 	explain := exec.Command(cohereDevBinary(test), "explain", "--report", reported)
@@ -243,7 +243,7 @@ func TestStewardExplainSaysCoheresVerify(test *testing.T) {
 		test.Fatalf("steward explain failed: %v\n%s", runError, output)
 	}
 	said := string(output)
-	if !strings.HasPrefix(said, "cohere holds verify, explain.\n") {
+	if !strings.HasPrefix(said, "cohere holds verify, release, explain.\n") {
 		test.Errorf("steward explain doesn't open naming what cohere holds:\n%s", said)
 	}
 	at := strings.Index(said, "verify runs, in order:\n")
@@ -284,7 +284,9 @@ func TestStewardExplainSaysCoheresVerify(test *testing.T) {
 			}
 		}
 	}
-	if want := append([]string{"FirstParent"}, verifySteps...); !slices.Equal(declared, want) {
+	want := slices.Concat([]string{"FirstParent"}, verifySteps, []string{"FirstParent", releaseStepVersion,
+		releaseStepPlatforms, releaseStepAssemble, releaseStepSwiftContract})
+	if !slices.Equal(declared, want) {
 		test.Errorf("explain's report declares the steps %q, want %q", declared, want)
 	}
 }

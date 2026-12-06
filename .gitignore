@@ -20,7 +20,6 @@
 /cohere
 /cohere-differential
 /cohere-dispatch
-/cohere-release
 /extract_oxc_fixtures
 /generate_candidate
 /generate_class_order

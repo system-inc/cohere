@@ -49,7 +49,7 @@
 // graph of each side and each corpus; the preflight checks each, and refuses naming what is missing. --prepare, run
 // with the network and the same flags into the same `GOMODCACHE`, puts all of it in the module cache and lists it, one
 // "path version" a line, toolchains included, for an image to be baked from. Go's build cache must be writable, as for
-// any go build. On darwin cohere-release also builds cohere-swift, so a Mac needs Swift, and SwiftPM fetches its
+// any go build. On darwin the release driver also builds cohere-swift, so a Mac needs Swift, and SwiftPM fetches its
 // packages unless its scratch already holds them.
 //
 // --out holds:
@@ -58,7 +58,7 @@
 //	src-base, src-branch          each side's source, checked out from the copies
 //	go-neutral                    where the toolchains are tried and fetched
 //	modules.txt                   what --prepare put in the module cache
-//	release-base, release-branch  each side's release-shaped package for this host, built by its own cohere-release
+//	release-base, release-branch  each side's release-shaped package for this host, built by its own release driver
 //	release-<side>.log            what that release build printed
 //	corpora/<name>                each corpus checked out at its pin, a nested pin a repository inside it
 //	trash                         every .cache directory a cache-on run found, moved aside rather than deleted,

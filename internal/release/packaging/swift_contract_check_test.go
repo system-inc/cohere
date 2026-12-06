@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// A platforms-only build can leave the Swift contract check out, and `cohere-release check-swift-contract` runs it on
-// the staged pairs afterwards. Nothing here compiles: the build is reached only as far as its refusals, and the
+// A platforms-only build can leave the Swift contract check out, and `steward release --stage swift-contract` runs it
+// on the staged pairs afterwards. Nothing here compiles: the build is reached only as far as its refusals, and the
 // staged pairs are contractPair's stand-ins, written where a Mac package's bin/ holds the real ones.
 
 var (
@@ -33,8 +33,8 @@ func TestADeferredSwiftContractNeedsPlatformsOnly(test *testing.T) {
 	if buildError == nil {
 		test.Fatal("a build that writes the dispatcher deferred its Swift contract check")
 	}
-	if !strings.Contains(buildError.Error(), "--defer-swift-contract needs --platforms-only") {
-		test.Errorf("refused, but without naming both flags: %v", buildError)
+	if !strings.Contains(buildError.Error(), "deferring the Swift contract check needs a platforms-only build") {
+		test.Errorf("refused, but without saying the deferral needs a platforms-only build: %v", buildError)
 	}
 	if answer.askedCommit != "" {
 		test.Errorf("git was asked about %s before the deferral was refused", answer.askedCommit)
