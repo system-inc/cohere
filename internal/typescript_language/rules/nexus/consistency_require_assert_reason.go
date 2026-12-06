@@ -4,6 +4,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/text"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -52,7 +53,7 @@ const consistencyRequireAssertReasonParameter = "reason"
 // import and a const alias (rule.ExportNameIn). A local `const Assert = {...}` is someone else's.
 //
 // The syntax goes first, so a file pays for the checker only where Assert can be. The rule reads the file's imports
-// from Assert's own module and its const aliases of them (consistencyRequireAssertReasonNamesOf); a file with none
+// from Assert's own module and its const aliases of them (imports.ExportBindingsOf); a file with none
 // registers no listener, and a call whose receiver starts with none of those names is passed over by its text. Only
 // the rest are asked of the checker, once per binding. Assert re-exported through another module is not followed,
 // since the house keeps no barrels and asking every import where it resolves cost about 430 ms on ahra, against
@@ -100,8 +101,8 @@ var ConsistencyRequireAssertReason = rule.Rule[ProjectRootOptions]{
 		if isTestFileName(fileName) || isInTestsFolder(settings.ProjectRoot, tspath.GetDirectoryPath(fileName)) {
 			return nil
 		}
-		names := consistencyRequireAssertReasonNamesOf(ruleContext.SourceFile)
-		if len(names.bare) == 0 && len(names.holding) == 0 {
+		names := imports.ExportBindingsOf(ruleContext.SourceFile, consistencyRequireAssertReasonModule, "Assert")
+		if names.Empty() {
 			// The file imports nothing from Assert's module, so no call in it can reach Assert.
 			return nil
 		}
@@ -109,7 +110,7 @@ var ConsistencyRequireAssertReason = rule.Rule[ProjectRootOptions]{
 		// through the same few names many times and each first answer follows imports into other files.
 		bindingIsAssert := map[*ast.Symbol]bool{}
 		isAssert := func(receiver *ast.Node) bool {
-			if !names.mayBeAssert(receiver) {
+			if !names.MayReach(receiver) {
 				return false
 			}
 			if receiver.Kind != ast.KindIdentifier {
@@ -130,7 +131,7 @@ var ConsistencyRequireAssertReason = rule.Rule[ProjectRootOptions]{
 		}
 		return rule.Listeners{
 			// A const inside a function can alias Assert too, and the walk reaches it before the calls after it.
-			ast.KindVariableDeclaration: names.addAlias,
+			ast.KindVariableDeclaration: names.AddAlias,
 			ast.KindCallExpression: func(node *ast.Node) {
 				consistencyRequireAssertReasonCheck(ruleContext, node, isAssert)
 			},
