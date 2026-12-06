@@ -389,6 +389,49 @@ func TestStewardVerifyTakesHelpOnlyAlone(test *testing.T) {
 	}
 }
 
+// An integrate job handed the library's --step, which runs only the steps it names and skips the rest, is refused by
+// cohere's own parser, as every flag verify doesn't take is, before anything is laid (#38xq1ba). The library refuses a
+// landing on such a run, but cohere prints its landing's lines itself once the library returns 0, so that refusal
+// never covers them, and the parser is what keeps a run of some of the steps from landing. `--step Tests` and
+// `--step=Tests` each exit 2 saying the flag is none verify takes, with no scratch made, no script run and no
+// landing's lines.
+func TestAnIntegrateJobRefusesTheLibrarysStepFlag(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		arguments []string
+		refused   string
+	}{
+		{arguments: []string{"--step", "Tests"}, refused: `"--step"`},
+		{arguments: []string{"--step=Tests"}, refused: `"--step=Tests"`},
+	} {
+		test.Run(strings.Join(row.arguments, " "), func(test *testing.T) {
+			test.Parallel()
+			fixture := newIntegrateJobFixture(test)
+			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+			ran := fixture.runJob(append([]string{"--merge", fixture.merged(), "--task", fixtureTask},
+				row.arguments...))
+			if ran.exit != 2 || ran.integrated != "" {
+				test.Fatalf("the integrate job exited %d, its last line %q, want 2 and no landing:\n%s%s", ran.exit,
+					ran.lastLine, ran.output, ran.errors)
+			}
+			if said := row.refused + " is none of them\n"; !strings.Contains(ran.errors, "steward: verify takes ") ||
+				!strings.Contains(ran.errors, said) {
+				test.Errorf("the integrate job doesn't refuse saying %q:\n%s", said, ran.errors)
+			}
+			if strings.Contains(ran.output, integrateJobMarker) || strings.Contains(ran.errors, "verify step ") {
+				test.Errorf("the integrate job ran a step or said a landing's line:\n%s%s", ran.output, ran.errors)
+			}
+			if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch)); !errors.Is(statError,
+				os.ErrNotExist) {
+				test.Errorf("the integrate job laid its scratch for a --step it refuses (%v)", statError)
+			}
+			if calls := readMaybeMissing(test, filepath.Join(fixture.replies, "calls")); len(calls) > 0 {
+				test.Errorf("an integrate job refused its --step ran %q", calls)
+			}
+		})
+	}
+}
+
 // A STEWARD_ variable the tests themselves run under, as a runner hands its steward, never reaches a job the
 // integrate-job fixture runs (#dpv4qx5): the library reads each strictly before any step, so a STEWARD_BASELINE that
 // isn't base64 would refuse every fixture's job, and the fixture's job passes beneath one.
