@@ -232,6 +232,49 @@ func takeSteppedToken(what string) (*steppedToken, int) {
 	return &steppedToken{run: &tokenRun{directory: directory, shape: shape, held: held, what: what}}, 0
 }
 
+// wholeBoxToken is the held token work given the whole box names to everything it starts (heldTokenVariable), a
+// number no slot has, so a command started beneath it runs inside its width rather than taking a token of its own.
+const wholeBoxToken = 0
+
+// takeWholeBox is takeSteppedToken for work whose runner gave it the whole box, an integrate job's Land or Fill: it
+// takes no token, joins no line and waits on no one, since nothing else runs on the box the runner gave it, and the
+// pool would only cost it a wait and a quarter of the cores (#38xq1ba). Each of its commands runs on the pool's whole
+// width, every token's packages and threads (poolShape.widened), in budgetEnvironment, so -trimpath, the Swift
+// toolchain and the held token are what a token's run hands its commands, and only the width differs. A quiet window
+// still refuses it, with the quiet window's 75, as it refuses a token's run: a window is a person holding the machine,
+// which no runner's word outranks. It looks at no cache once the work ends, since the runner keeps the caches it
+// hands. It returns the token, or nil and the exit code of why it can't start, having said why, as takeSteppedToken
+// does, what naming the work in what it says. Inside a parent's share it takes nothing, as takeSteppedToken does.
+func takeWholeBox(what string) (*steppedToken, int) {
+	if held := os.Getenv(heldTokenVariable); held != "" {
+		return &steppedToken{}, 0
+	}
+	shape, readPoolShapeError := readPoolShape()
+	if readPoolShapeError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", readPoolShapeError)
+		return nil, 2
+	}
+	directory, poolDirectoryError := poolDirectory()
+	if poolDirectoryError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", poolDirectoryError)
+		return nil, 1
+	}
+	if refusal := quietRefusal(
+		directory,
+		time.Now(),
+		"",
+		os.Getenv(quietThroughVariable),
+		streams.Errors,
+	); refusal != "" {
+		fmt.Fprintf(streams.Errors, "steward: %s\n", refusal)
+		return nil, quietRefusedExitCode
+	}
+	whole := shape.widened(shape.tokens)
+	fmt.Fprintf(streams.Errors, "steward: %s takes no pool token, its runner having given it the box, and runs %d "+
+		"packages at a time on %d threads\n", what, whole.packages, whole.threads)
+	return &steppedToken{whole: &whole}, 0
+}
+
 // borrowTokens takes, for a run that holds token own, every other free token but one, when no one waits in
 // line and no quiet window is open, and returns them held. Nothing is borrowed while anyone waits: the tokens
 // are theirs, in arrival order. A token taken by someone else between the count and the take is simply not

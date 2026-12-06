@@ -41,6 +41,10 @@ var raceGated = []raceEntry{
 					reason: "it starts goroutines itself (bound_unix_test.go)",
 				},
 				{
+					test:   "TestALandAndAFillNeverWaitOnAFullPool",
+					reason: "it starts goroutines itself (integrate_job_run_whole_box_test.go)",
+				},
+				{
 					test: "TestAListingAnswersItsReadersAtOnce",
 					reason: "its name or file says it runs code at once and it starts goroutines itself " +
 						"(tree_listing_concurrency_test.go)",

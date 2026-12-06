@@ -113,7 +113,8 @@ func cohereProject(job *integrateJobRun) steward.Project {
 				{
 					Name:  "ChecksBeforeTests",
 					Phase: report.PhaseCheck,
-					Description: "the pool token taken, then go vet, the rule CPU budget, the unit isolation and " +
+					Description: "the box taken, whole on a Land or a Fill, which the runner gave the run, and " +
+						"through a pool token on a proof, then go vet, the rule CPU budget, the unit isolation and " +
 						"cohere on the tree, which read nothing the tests leave, so a refusal there costs seconds",
 					Run: func(*steward.Context) error { return job.checksBeforeTestsStep() },
 				},
@@ -129,7 +130,7 @@ func cohereProject(job *integrateJobRun) steward.Project {
 					// Test, though it checks, since it runs after the tests, and a step's phase sets its place.
 					Phase: report.PhaseTest,
 					Description: "the documentation and the Swift package's tests, which wait behind the Go tests, " +
-						"then the pool token given back",
+						"then the pool token given back, when one was taken",
 					Run: func(*steward.Context) error { return job.checksStep() },
 				},
 				{
@@ -236,24 +237,29 @@ func (job *integrateJobRun) preflightStep() error {
 	return verifyOutcome("preflight", job.step("preflight", work))
 }
 
-// checksBeforeTestsStep takes the pool token the checks and the tests run through, held across their three steps, and
-// runs the checks that read nothing the tests leave. They run before the tests, so a refusal there ends the job in
-// seconds rather than after the tests' minutes (#1j7qd09): J-424p486 spent 778 s in its tests, then refused in its
-// checks in 17 s on one long line the self-check found. The rest run after the tests (checksStep). Each of the three
-// takes its share as the pool is when it starts. A pool that couldn't be read or waited in refuses as a step does, and
-// the quiet window keeps its 75.
+// checksBeforeTestsStep takes the box the checks and the tests run on, held across their three steps, and runs the
+// checks that read nothing the tests leave. A run whose runner gave it the box takes it whole (boxIsTheRuns,
+// takeWholeBox), and any other a token of the pool (takeSteppedToken). They run before the tests, so a refusal there
+// ends the job in seconds rather than after the tests' minutes (#1j7qd09): J-424p486 spent 778 s in its tests, then
+// refused in its checks in 17 s on one long line the self-check found. The rest run after the tests (checksStep). Each
+// of the three takes its share as the pool is when it starts. A pool that couldn't be read or waited in refuses as a
+// step does, and the quiet window keeps its 75.
 func (job *integrateJobRun) checksBeforeTestsStep() error {
 	what := map[bool]string{false: "integrate job of ", true: "fill job at "}[job.options.Fill]
 	if job.options.Proof != "" {
 		what = "proof job of "
 	}
-	token, code := takeSteppedToken(what + shortCommit(job.merge))
+	take := takeSteppedToken
+	if job.boxIsTheRuns() {
+		take = takeWholeBox
+	}
+	token, code := take(what + shortCommit(job.merge))
 	if token == nil {
 		job.releaseToken()
 		if code == quietRefusedExitCode {
-			return steward.NotNow("a quiet window holds the machine, so the checks and the tests take no pool token")
+			return steward.NotNow("a quiet window holds the machine, so the checks and the tests don't start")
 		}
-		return errors.New("the checks and the tests took no pool token, as the lines above say")
+		return errors.New("the checks and the tests took no box to run on, as the lines above say")
 	}
 	job.token = token
 	code = job.step("checks", func() (string, int) { return job.checks(token.share, true) })
@@ -263,10 +269,20 @@ func (job *integrateJobRun) checksBeforeTestsStep() error {
 	return verifyOutcome("checks", code)
 }
 
+// boxIsTheRuns reports whether the job's runner gave it the whole box, so its checks and tests take no pool token: a
+// Land, Loom's judge of the merge it made, and a Fill, which warms main's caches, as the event takeStewardInputs read
+// says (#38xq1ba: the pool is dropped on Land and Fill, kept for Ask). Loom's runner runs one at a time on the box it
+// gives them, so the pool would only cost a wait and a quarter of the cores. A proof shares the pool whatever its
+// event: Zach runs it on the pool Macs, beside other work, and nothing says its box is its own.
+func (job *integrateJobRun) boxIsTheRuns() bool {
+	return job.options.Proof == "" &&
+		(job.options.Event == steward.EventLand || job.options.Event == steward.EventFill)
+}
+
 // testsStep runs the tests on the token checksBeforeTestsStep took, giving it back when they refuse.
 func (job *integrateJobRun) testsStep() error {
 	if job.token == nil {
-		return errors.New("the tests hold no pool token, since the checks before them took none")
+		return errors.New("the tests hold no box to run on, since the checks before them took none")
 	}
 	code := job.step("tests", func() (string, int) { return job.tests(job.token.share) })
 	if code != 0 {
@@ -278,7 +294,7 @@ func (job *integrateJobRun) testsStep() error {
 // checksStep runs the checks after the tests on the token, then gives it back, so the measurement runs with it free.
 func (job *integrateJobRun) checksStep() error {
 	if job.token == nil {
-		return errors.New("the checks after the tests hold no pool token, since the checks before them took none")
+		return errors.New("the checks after the tests hold no box to run on, since the checks before them took none")
 	}
 	code := job.step("checks", func() (string, int) { return job.checks(job.token.share, false) })
 	job.releaseToken()

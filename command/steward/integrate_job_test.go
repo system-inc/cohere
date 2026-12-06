@@ -1861,14 +1861,14 @@ func accountSteps(errors string) []string {
 
 // An integrate job named no pool home hangs its pool from the job's own home, never the account's home in the system's
 // user database, which in Shackler's sandbox is /var/empty, where the job can make nothing (J-5xseq90). The fixture
-// names none here, as Loom's runner names none, so the job's own run takes its token from that pool. Its pool's look at
+// names none here, as Loom's runner names none, so the job's own run takes its token from that pool: a proof's, since a
+// Land and a Fill take the whole box and no token (boxIsTheRuns). Its pool's look at
 // the Go cache is stamped as taken a minute ago, as privatePool stamps every other test's: a fresh pool is due a look,
 // and the run's end would start the trim apart, which outlives the job and was still writing the pool when the test's
 // cleanup removed it (J-s7f854a, #nxycmsy). So the job claims no look, leaving the stamp as it was.
 func TestAnIntegrateJobsPoolHangsFromItsOwnHome(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
-	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	merge := fixture.merged()
 	named := fixture.environment
 	fixture.environment = make([]string, 0, len(named))
@@ -1885,9 +1885,10 @@ func TestAnIntegrateJobsPoolHangsFromItsOwnHome(test *testing.T) {
 	if !claimCacheLook(pool, started.Add(-time.Minute)) {
 		test.Fatalf("the job's pool %s couldn't stamp its look at the Go cache", pool)
 	}
-	ran := fixture.integrateJob(merge)
-	if ran.exit != 0 || ran.integrated == "" {
-		test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
+	candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
+	ran := fixture.runJob([]string{"--proof", merge, "--task", fixtureTask}, integrateJobCommitVariable+"="+candidate)
+	if ran.exit != 0 {
+		test.Fatalf("the proof exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
 	if _, statError := os.Stat(filepath.Join(pool, "queue")); statError != nil {
 		test.Errorf("the integrate job's run took no token from the pool under its home at %s: %v", pool, statError)

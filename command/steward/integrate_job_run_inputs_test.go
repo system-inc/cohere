@@ -80,8 +80,9 @@ func TestTheRunnersVariablesAreReadByTheirGrammar(test *testing.T) {
 
 // verify's options read the runner's variables as their older names: `STEWARD_EVENT=Land` with STEWARD_CANDIDATE is
 // --merge, a Fill is --fill, and STEWARD_TASK is --task, each alone or both when equal, and both refused when they
-// differ, naming both. A Push, a STEWARD_REPLAY of None and a candidate where none is judged are refused in words, and
-// none set reads the command line alone, as it did.
+// differ, naming both. The run's event is read once with them: a Land, a Fill, or a proof's Land or Ask, an Ask when
+// STEWARD_EVENT names none. A Push, a STEWARD_REPLAY of None and a candidate where none is judged are refused in
+// words, and none set reads the command line alone, as it did.
 func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 	test.Parallel()
 	merge, other := strings.Repeat("a", 40), strings.Repeat("b", 40)
@@ -96,21 +97,23 @@ func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 		refusal   string
 	}{
 		{name: "none set", arguments: "--merge " + merge + " --task " + task,
-			options: integrateJobOptions{Merge: merge, Task: task}},
+			options: integrateJobOptions{Event: land, Merge: merge, Task: task}},
 		{name: "a Land alone", inputs: stewardInputs{event: &land, candidate: &merge, task: &hashTask},
-			options: integrateJobOptions{Merge: merge, Task: task}},
+			options: integrateJobOptions{Event: land, Merge: merge, Task: task}},
 		{name: "a Fill alone", inputs: stewardInputs{event: &fill, task: &task},
-			options: integrateJobOptions{Fill: true, Task: task}},
+			options: integrateJobOptions{Event: fill, Fill: true, Task: task}},
 		{name: "a Land beside its flags", arguments: "--merge " + merge + " --task " + task,
 			inputs:  stewardInputs{event: &land, candidate: &merge, task: &task, replay: &kept},
-			options: integrateJobOptions{Merge: merge, Task: task}},
+			options: integrateJobOptions{Event: land, Merge: merge, Task: task}},
 		{name: "a Fill beside --fill", arguments: "--fill --task " + task, inputs: stewardInputs{event: &fill},
-			options: integrateJobOptions{Fill: true, Task: task}},
+			options: integrateJobOptions{Event: fill, Fill: true, Task: task}},
+		{name: "a proof on no event", arguments: "--proof " + merge + " --task " + task,
+			options: integrateJobOptions{Event: ask, Proof: merge, Task: task}},
 		{name: "a proof on a Land", arguments: "--proof " + merge + " --task " + task,
 			inputs:  stewardInputs{event: &land, candidate: &merge},
-			options: integrateJobOptions{Proof: merge, Task: task}},
+			options: integrateJobOptions{Event: land, Proof: merge, Task: task}},
 		{name: "a proof on an Ask", arguments: "--proof " + merge + " --task " + task,
-			inputs: stewardInputs{event: &ask}, options: integrateJobOptions{Proof: merge, Task: task}},
+			inputs: stewardInputs{event: &ask}, options: integrateJobOptions{Event: ask, Proof: merge, Task: task}},
 		{name: "a candidate other than --merge", arguments: "--merge " + merge + " --task " + task,
 			inputs: stewardInputs{event: &land, candidate: &other},
 			refusal: `STEWARD_CANDIDATE is "` + other + `" and --merge is "` + merge + `": they name one fact and ` +
