@@ -197,6 +197,286 @@ var (
 			path:   "internal/go_language/copied/upstream_text/testdata/upstream/std@go1.27.0/go/build/build.go",
 			reason: "Upstream's file byte for byte, its size is Go's, and it's the reference our copy is held to.",
 		},
+		{
+			path: "adamic/cohere/css/testdata/forkanswers/default/cohere_tests.json",
+			reason: "Cohere's Prettier fork's whole printed stylesheet, at 80 columns and two spaces, for each of " +
+				"the 1,690 string constants in cohere's css test files, which the port's " +
+				"TestCssPrinterAgreesWithTheFork holds Go's printer to; the fork is gone from cohere, so the answers " +
+				"can't be recorded again.",
+		},
+		{
+			path: "adamic/cohere/css/testdata/forkanswers/narrow/cohere_tests.json",
+			reason: "The fork's printing of the same 1,690 css test constants in the narrow mode (24 columns, tabs, " +
+				"single quotes, no trailing commas), the second option set TestCssPrinterAgreesWithTheFork reads, " +
+				"whole texts the fork can't answer again.",
+		},
+		{
+			path: "adamic/cohere/css/testdata/forkanswers/default/cohere_internal_format_css_testdata.json",
+			reason: "The fork's printing at 80 columns of the 494 stylesheets under cohere's " +
+				"internal/format/css/testdata, Prettier's own css and scss tests, frozen in forkcorpus; each answer " +
+				"is a whole file, and TestCssPrinterAgreesWithTheFork reads every one.",
+		},
+		{
+			path: "adamic/cohere/css/testdata/forkanswers/narrow/cohere_internal_format_css_testdata.json",
+			reason: "The fork's printing of the same 494 Prettier css and scss tests in the narrow mode, whole files " +
+				"TestCssPrinterAgreesWithTheFork reads and the fork can't answer again.",
+		},
+		{
+			path: "adamic/cohere/css/testdata/forkanswers/default/truncations.json",
+			reason: "The fork's printing at 80 columns of the 1,676 truncations of the postcss parse fixtures it " +
+				"prints, cut to the answers TestCssPrinterAgreesWithTheFork reads past a shared refusal, under " +
+				"fork_answers' 1 MiB a file.",
+		},
+		{
+			path: "adamic/cohere/css/testdata/forkanswers/narrow/truncations.json",
+			reason: "The same 1,676 truncations printed in the narrow mode, cut the same way, the narrow half of " +
+				"what TestCssPrinterAgreesWithTheFork compares there.",
+		},
+		{
+			path: "adamic/cohere/css/testdata/forkanswers/default/cohere_internal_typescript_language_rules_tailwind.json",
+			reason: "The fork's printing at 80 columns of the 40 stylesheets under cohere's tailwind rules, " +
+				"Tailwind's own framework css among them, each a whole file TestCssPrinterAgreesWithTheFork reads.",
+		},
+		{
+			path: "adamic/cohere/css/testdata/forkanswers/narrow/cohere_internal_typescript_language_rules_tailwind.json",
+			reason: "The same 40 tailwind stylesheets printed whole in the narrow mode, for " +
+				"TestCssPrinterAgreesWithTheFork.",
+		},
+		{
+			path: "adamic/cohere/css/testdata/forkanswers/default/generated.json",
+			reason: "The fork's printing at 80 columns of the 1,432 texts seed 20261006 generates, cut to the " +
+				"answers TestCssPrinterAgreesWithTheFork reads past a shared refusal; the seed's breadth is the " +
+				"case for them, and the fork can't answer again.",
+		},
+		{
+			path: "adamic/cohere/css/testdata/forkanswers/narrow/generated.json",
+			reason: "The same 1,432 generated texts printed in the narrow mode, cut the same way, for " +
+				"TestCssPrinterAgreesWithTheFork.",
+		},
+		{
+			path: "adamic/cohere/css/testdata/forkanswers/default/parse_fixtures.json",
+			reason: "The fork's printing at 80 columns of the 526 postcss and postcss-scss parse fixtures stage 1 " +
+				"keeps in parse_fixtures, every one TestCssPrinterAgreesWithTheFork compares.",
+		},
+		{
+			path:   "adamic/cohere/css/testdata/forkanswers/narrow/parse_fixtures.json",
+			reason: "The same 526 parse fixtures printed in the narrow mode, for TestCssPrinterAgreesWithTheFork.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata/forkanswers/defaults/generated_tame.json",
+			reason: "Cohere's Prettier fork's output at 120 columns and four spaces for the 1,946 tame documents of " +
+				"3,000 seeded ones (1,812 printed whole, 134 refused), which the port's TestPrinterUpstreamPreflight " +
+				"units hold to exactly their cases; the fork is gone from cohere, so it can't answer again.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata/forkanswers/narrow/generated_tame.json",
+			reason: "The fork's output for the same 1,946 tame documents at 80 columns and two spaces, the narrow " +
+				"mode TestPrinterUpstreamPreflight reads.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata/forkanswers/tight/generated_tame.json",
+			reason: "The fork's output for the same 1,946 tame documents with no bracket spacing, the tight mode " +
+				"TestPrinterUpstreamPreflight reads.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata/forkanswers/tabs/generated_tame.json",
+			reason: "The fork's output for the same 1,946 tame documents indented with tabs, the tabs mode " +
+				"TestPrinterUpstreamPreflight reads.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata/forkanswers/defaults/generated_wild.json",
+			reason: "The fork's answers at 120 columns for the 1,054 wild documents of the same seed, 904 refusals " +
+				"kept whole with their messages and 150 printed, the syntax edges TestPrinterUpstreamPreflight " +
+				"holds the port's refusals to.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata/forkanswers/narrow/generated_wild.json",
+			reason: "The fork's answers for the same 1,054 wild documents in the narrow mode, for " +
+				"TestPrinterUpstreamPreflight.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata/forkanswers/tight/generated_wild.json",
+			reason: "The fork's answers for the same 1,054 wild documents in the tight mode, for " +
+				"TestPrinterUpstreamPreflight.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata/forkanswers/tabs/generated_wild.json",
+			reason: "The fork's answers for the same 1,054 wild documents in the tabs mode, for " +
+				"TestPrinterUpstreamPreflight.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata/forkanswers/defaults/width.json",
+			reason: "The fork's output at 120 columns for 497 width cases, a string of 70 to 140 of each of seven " +
+				"characters of differing display width, which TestPrinterUpstreamPreflight holds the port's line " +
+				"breaking to at every column across the boundary.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata/forkanswers/narrow/width.json",
+			reason: "The fork's output for the same 497 width cases at 80 columns, crossing the narrow mode's " +
+				"boundary, for TestPrinterUpstreamPreflight.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata/forkanswers/tight/width.json",
+			reason: "The fork's output for the same 497 width cases in the tight mode, for " +
+				"TestPrinterUpstreamPreflight.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata/forkanswers/tabs/width.json",
+			reason: "The fork's output for the same 497 width cases in the tabs mode, for " +
+				"TestPrinterUpstreamPreflight.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata/forkanswers/defaults/deep.json",
+			reason: "The fork's output at 120 columns for the parser's 12 deep shapes at depth 60, already cut from " +
+				"hundreds deep, where every level breaks under each option set; TestPrinterUpstreamPreflight reads " +
+				"it, and TestPrinterPreflightDeepCaseCatchesOneByte plants a change in one of its answers.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata/forkanswers/tight/deep.json",
+			reason: "The fork's output for the same 12 depth-60 shapes in the tight mode, for " +
+				"TestPrinterUpstreamPreflight.",
+		},
+		{
+			path: "adamic/cohere/json/testdata/corpus.pin",
+			reason: "The path and SHA256 of each of the 1,689 texts in the json port's corpus, cohere's and " +
+				"TypeScript's json files with generated and provisioned ones, which the port's oracles.CorpusCases " +
+				"holds the corpus to before any comparison, so a moved or edited input fails by name.",
+		},
+		{
+			path: "adamic/cohere/lint/helpers/comments/testdata/consumers.json",
+			reason: "The 2,126 sources cohere's own rule tests assert for the 24 rules that consume the comment " +
+				"helpers, captured by capture.py from Go's harness, which the port's TestConsumerCommentHelpers " +
+				"shards run on Go, Node and the sanitized native alike.",
+		},
+		{
+			path: "adamic/cohere/lint/helpers/testdata/catalog.json",
+			reason: "Go cohere's resolved policy message catalog for every rule at pinned cohere 0183ccf8, which the " +
+				"port's TestHelpersMatchCohere requires to equal the Go oracle's export byte for byte and renders " +
+				"every message from.",
+		},
+		{
+			path: "adamic/cohere/lint/helpers/testdata/descriptors.json",
+			reason: "Go's option target descriptor for every registered rule that takes options, which " +
+				"TestHelpersMatchCohere requires to equal the Go oracle's export byte for byte before " +
+				"strict_options.ts is checked against them.",
+		},
+		{
+			path: "adamic/cohere/lint/regex/testdata/corpus.json",
+			reason: "The 2,105 deduplicated inputs, controls, identifiers and comments from 100 source files, that " +
+				"the port's TestFixedPatterns runs every fixed regular expression of cohere's lint rules over in Go " +
+				"and in the port, match for match.",
+		},
+		{
+			path: "adamic/cohere/lint/regex/testdata/corpus_comments.a",
+			reason: "The comments part of corpus.json as Adamic source, which corpus.a joins with the controls and " +
+				"identifiers for the runner, held to corpus.json's order by TestCorpusPartsJoinInOrder.",
+		},
+		{
+			path: "adamic/cohere/lint/regex/testdata/shapes/fixtures.json",
+			reason: "A fixture for each of the 81 rows of the regex table: the rule's Go and JavaScript pattern, its " +
+				"inputs, and both engines' whole matches and UTF-16 spans, which the port's TestShapeFixtures " +
+				"shards hold the translations to.",
+		},
+		{
+			path: "adamic/cohere/lint/regex/testdata/shapes/census-review.json",
+			reason: "The review record CENSUS.md names for the regex census between two cohere pins: the old and new " +
+				"rows, the diffs that added and removed a site, and all 66 line-only moves with their commits. No " +
+				"test reads it; it is the evidence that no pattern changed silently.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/oracles/testdata/auditcorpus/GAPS.md.txt",
+			reason: "markdown_blocks' GAPS.md frozen at adamic f46a5cb7d3, a document of the audit corpus the " +
+				"fork's markdown answers were recorded for, kept whole so the corpus never follows an edit the fork " +
+				"can't answer.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/oracles/testdata/forkanswers/ast/contexts.json",
+			reason: "Cohere's Prettier fork's answers for 183 contexts, of blockForkCut's documents and the test's " +
+				"own generated ones, which the port's TestMarkdownAstPreprocessing holds it to; the fork is gone " +
+				"from cohere, so it can't answer again.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/oracles/testdata/forkanswers/decode/corpus.json",
+			reason: "The fork's decoding of the 81 whole documents of the audit corpus, which the port's " +
+				"TestMarkdownSourceDecoding shards hold the decoder to.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/oracles/testdata/forkanswers/decode/entities.json",
+			reason: "The fork's decoding of each of the 2,125 named entities in cohere's micromark entity table, so " +
+				"TestMarkdownSourceDecoding holds every entity, not a sample, to the fork.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/oracles/testdata/forkanswers/events/sequences.json",
+			reason: "The fork's micromark tokenizer events for the 258 sequence cases of the numeric enumeration, " +
+				"each a whole event stream, which TestTokenizerEventsUnion holds the port's tokenizer to.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/oracles/testdata/forkanswers/frontmatter/corpus.json",
+			reason: "The front matter the fork's markdown parser found in each of the 81 audit corpus documents, " +
+				"which TestFrontMatterStage reads.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/oracles/testdata/forkanswers/frontmatter/grid.json",
+			reason: "The fork's front matter for the 3,072 inputs of the delimiter, language, value and suffix grid, " +
+				"every combination TestFrontMatterStage holds the port to.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/oracles/testdata/forkanswers/frontmatter/unicode.json",
+			reason: "The fork's one answer for front matter holding every Unicode scalar up to U+FFFF, about 440 KB " +
+				"on its own, so TestFrontMatterStage checks UTF-16 blanking across every range without 65,536 " +
+				"one-character cases.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/oracles/testdata/forkanswers/mdast/events.json",
+			reason: "The fork's mdast compiler on Go's events for each of 91 documents, which the port's " +
+				"TestNativeMdastConstruction shards hold its tree building to.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/oracles/testdata/forkanswers/mdast/trees.json",
+			reason: "The fork's own mdast parse of each of the same 91 documents, whole trees, the other question " +
+				"TestNativeMdastConstruction asks.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/oracles/testdata/forkanswers/path/paths.json",
+			reason: "The fork's AstPath observations in 29 answers of about 17 KB, over blockForkCut's documents, " +
+				"generated ones and the key witness, which the port's TestMarkdownAstPath shards hold it to.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/oracles/testdata/forkanswers/text/tokens.json",
+			reason: "The fork's splitText tokens for every input of the 96 recorded text groups, each token's type, " +
+				"kind and flags, which TestMarkdownTextSplittingForkAnswers holds the port to.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/oracles/testdata/forkanswers/width/widths.json",
+			reason: "The fork's display width for every input of the 114 width groups, which the width oracle, " +
+				"oracles/width.go, holds the port's widths to.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/testdata/forkanswers/layout/documents.json",
+			reason: "The fork's printing of the canonical document Go's list oracle builds for each of 4,074 " +
+				"documents of the six layout families, which TestMarkdownLayoutForkAnswers holds to the union of " +
+				"their questions.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/testdata/forkanswers/layout/markdown.json",
+			reason: "The fork's whole formatting, embedded languages off, of the same 4,074 layout documents, the " +
+				"other question TestMarkdownLayoutForkAnswers asks of each.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/testdata/forkanswers/layout/whitespace.json",
+			reason: "The fork's classification of the whitespace nodes in each of the 943 whitespace-family " +
+				"documents that hold any, read by TestMarkdownLayoutForkAnswers.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/testdata/forkanswers/preflight/auto.json",
+			reason: "The fork's whole formatting of each of the 81 audit corpus documents with embedded languages " +
+				"formatted, which TestWholeDocumentOraclePreflightUnion holds the port to.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/testdata/forkanswers/preflight/off.json",
+			reason: "The fork's whole formatting of the same 81 documents with embedded languages left alone, for " +
+				"TestWholeDocumentOraclePreflightUnion.",
+		},
 	}
 	listedFixturePackages = []listedTestFile{
 		{
@@ -325,6 +605,36 @@ var (
 				"license, the framework stylesheets every theme in these tests imports, so no test reads " +
 				"node_modules.",
 		},
+		{
+			path: "adamic/cohere/css/testdata",
+			reason: "The css port's frozen copies of the 283 cohere files the fork's answers were recorded for " +
+				"(forkcorpus, read in place of the live files, which follow cohere), its parse fixtures and the " +
+				"fork's smaller answers, copied byte for byte from adamic 7cd9a8fbe7; the fork is gone, so its " +
+				"inputs stay as they were asked.",
+		},
+		{
+			path: "adamic/cohere/graphql/printer/testdata",
+			reason: "The fork's smaller graphql answers under four option sets, argument lists of 1 to 40, " +
+				"Prettier's format cases and the narrow and tabs deep shapes, which TestPrinterUpstreamPreflight " +
+				"holds to exactly the cases each mode asks, so none can go without a case going too.",
+		},
+		{
+			path: "adamic/cohere/lint/regex/testdata",
+			reason: "Two small Adamic programs for each of the 81 regex table rows under shapes, the static entry " +
+				"and the runtime one the port's TestShapeFixtures shards build and run, 162 in all, with the " +
+				"corpus's controls, identifiers and file hashes; over the line only as their sum.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/oracles/testdata",
+			reason: "The fork's smaller markdown answers (chunks, escapes, numeric references, event columns, " +
+				"identifiers and malformed events) and the audit corpus's gaps documents frozen at their bytes, " +
+				"each read by its own family's union test against recordings the fork can't make again.",
+		},
+		{
+			path: "adamic/cohere/markdown_blocks/testdata",
+			reason: "26 small probes and libraries, the largest 9 KB, through which each grain family asks Go and " +
+				"Node its questions, over the line only as their sum.",
+		},
 	}
 )
 
@@ -346,6 +656,15 @@ type productDataFile struct {
 // bar. A listed file is held to its entry whatever its kind, which is how the notices are held, since they are built
 // output with no generated header to tell them from documentation.
 var productDataFiles = []productDataFile{
+	{
+		path:             "adamic/cohere/lint/inventory/inventory.json",
+		ceilingKilobytes: 21160,
+		reason: "The Adamic port's inventory of cohere's 504 lint rules and 2,725 helpers with what each needs, " +
+			"written by adamic's inventory command against a TypeScript checkout and cohere's own rule tests, which " +
+			"a build has neither of. lint/helpers/testdata/generate.py reads it, and the json port's " +
+			"TestPortMatchesGoCohereInventory formats it as its corpus's largest case. Copied byte for byte from " +
+			"adamic 7cd9a8fbe7.",
+	},
 	{
 		path:             "swift_language/Sources/CohereSwift/Policy/PolicyWords.generated.swift",
 		ceilingKilobytes: 2670,
@@ -389,6 +708,20 @@ var productDataFiles = []productDataFile{
 		ceilingKilobytes: 340,
 		reason: "The rule-set data the cohere website vendors at a pinned commit; its generator, " +
 			"internal/documentation_data, is Go, reading the sets as the loader resolves them.",
+	},
+	{
+		path:             "adamic/cohere/lint/helpers/readiness.json",
+		ceilingKilobytes: 290,
+		reason: "The lint helpers' ledger over the frozen 198-rule cohort, each rule with the helpers it still " +
+			"needs, which the comments helpers' capture.py reads to choose the rules whose tests it records. Copied " +
+			"byte for byte from adamic 7cd9a8fbe7.",
+	},
+	{
+		path:             "adamic/cohere/lint/helpers/comments/readiness.json",
+		ceilingKilobytes: 280,
+		reason: "The same 198-rule ledger after the comment helpers, 62 rules ready and 136 still blocked with " +
+			"what blocks each, the record the comments README's counts come from; no test reads it. Copied byte " +
+			"for byte from adamic 7cd9a8fbe7.",
 	},
 	{
 		path:             "command/cohere/default.pgo",
