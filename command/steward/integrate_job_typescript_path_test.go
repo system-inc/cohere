@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -460,15 +461,16 @@ func TestAnIntegrateJobRefusesALigatureBesideTheKeptCompilersPath(test *testing.
 	}
 }
 
-// TypeScript's proof runs beside cohere's settle, and the rest of TypeScript's settle, its index written, its checkout
-// and its clean, runs only while the proof still holds; each way it can stop holding here is a doubt, and that rest
-// never runs. Cohere's settle, as its checkout of a merge holding a link there would, swaps an ancestor of the place,
-// or the place itself, for a link to an outside copy: left a link, the check of the place names it; put back as a real
-// directory before the settle ends, the outside copy moved in, the second read of the way finds it isn't the
-// directory the proof read through. TypeScript's files placed somewhere other than where the merge holds TypeScript,
-// as a merge moving it would leave them, are refused before the proof. And a pin cohere's settled tree names other
-// than the one the proof was made at, as a bump would, is refused after it.
-func TestTypeScriptsSettleStopsWhenItsProofNoLongerHolds(test *testing.T) {
+// TypeScript's settle, its proof, its index written, its checkout and its clean, starts only once cohere's whole
+// settle has ended and the place and the pin are proven the merge's; each way they can fail to be is a doubt, and
+// TypeScript's settle never starts. Cohere's settle, as its checkout of a merge holding a link there would, swaps an
+// ancestor of the place, or the place itself, for a link to an outside copy, and the check of the place names it.
+// TypeScript's files placed somewhere other than where the merge holds TypeScript, as a merge moving it would leave
+// them, are refused before either settle. A pin cohere's settled tree names other than the one TypeScript's files were
+// placed for, as a bump would, is refused after cohere's settle. An ancestor swapped and put back as a real directory
+// before cohere's settle ends is no doubt: nothing of TypeScript's has read the place yet, and its settle reads the
+// directory standing there then, inside the tree.
+func TestTypeScriptsSettleStartsOnlyOnceItsPlaceIsProven(test *testing.T) {
 	test.Parallel()
 	pin, bumped := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	for _, row := range []struct {
@@ -479,15 +481,15 @@ func TestTypeScriptsSettleStopsWhenItsProofNoLongerHolds(test *testing.T) {
 		named   string
 		doubt   string
 	}{
+		{"nothing swapped", "fix/X", "", false, "", ""},
 		{"an ancestor left a link", "fix/X", "fix", false, "",
 			"fix, on the way to the compiler at fix/X, is a symbolic link"},
-		{"an ancestor put back as another directory", "fix/X", "fix", true, "",
-			"fix, on the way to it, is no longer the directory TypeScript's proof read through"},
-		{"the place put back as another directory", "fix/X", "fix/X", true, "",
-			"fix/X, on the way to it, is no longer the directory TypeScript's proof read through"},
+		{"the place left a link", "fix/X", "fix/X", false, "",
+			"fix/X, on the way to the compiler at fix/X, is a symbolic link"},
+		{"an ancestor put back as another directory", "fix/X", "fix", true, "", ""},
 		{"the place moved", "TypeScript", "", false, "", "TypeScript's files were placed at "},
-		{"the pin bumped", "fix/X", "", false, bumped, "its TypeScript's proof was made at the pin aaaaaaaa, and " +
-			"cohere's settled tree names bbbbbbbb"},
+		{"the pin bumped", "fix/X", "", false, bumped, "its TypeScript's files were placed for the pin aaaaaaaa, " +
+			"and cohere's settled tree names bbbbbbbb"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -495,8 +497,8 @@ func TestTypeScriptsSettleStopsWhenItsProofNoLongerHolds(test *testing.T) {
 			for _, place := range []string{"fix/X", "TypeScript"} {
 				writeFixtureFile(test, filepath.Join(tree, filepath.FromSlash(place), "index.ts"), "export {}\n")
 			}
-			// Every row's settled tree names the proof's pin unless the row bumps it, so a row that must stop before
-			// the pin is read stops for its own doubt, not for want of an answer.
+			// Every row's settled tree names the pin TypeScript's files were placed for unless the row bumps it, so a
+			// row that must stop before the pin is read stops for its own doubt, not for want of an answer.
 			named := pin
 			if row.named != "" {
 				named = row.named
@@ -508,9 +510,15 @@ func TestTypeScriptsSettleStopsWhenItsProofNoLongerHolds(test *testing.T) {
 			job := &integrateJobRun{tree: tree, typeScript: "fix/X"}
 			checkouts := []keptCheckout{{label: "", place: tree}, {label: "TypeScript ",
 				place: filepath.Join(tree, filepath.FromSlash(row.placed)), commit: pin}}
-			finished := false
+			settles := []string{}
 			_, doubt := job.settleCheckouts(&copyTimes{}, checkouts, keptSettleSeams{
 				settle: func(_ *copyTimes, checkout keptCheckout) (keptSettled, string) {
+					if checkout.label != "" {
+						settles = append(settles, "TypeScript's")
+						return keptSettled{checkout: checkout}, ""
+					}
+					settles = append(settles, "cohere's started")
+					defer func() { settles = append(settles, "cohere's ended") }()
 					if row.swapped == "" {
 						return keptSettled{checkout: checkout}, ""
 					}
@@ -525,13 +533,6 @@ func TestTypeScriptsSettleStopsWhenItsProofNoLongerHolds(test *testing.T) {
 					}
 					return keptSettled{checkout: checkout}, ""
 				},
-				prove: func(_ *os.Root, checkout keptCheckout) (keptSettled, error) {
-					return keptSettled{checkout: checkout}, nil
-				},
-				finish: func(_ *copyTimes, proven keptSettled) (keptSettled, string) {
-					finished = true
-					return proven, ""
-				},
 				git: func(directory string, arguments ...string) (string, error) {
 					if want := gitCallKey(tree, "ls-tree", "-z", "--full-tree", "HEAD", "--", "fix/X"); gitCallKey(
 						directory, arguments...) != want {
@@ -540,20 +541,29 @@ func TestTypeScriptsSettleStopsWhenItsProofNoLongerHolds(test *testing.T) {
 					return "160000 commit " + named + "\tfix/X\x00", nil
 				},
 			})
-			if finished || !strings.Contains(doubt, row.doubt) {
-				test.Errorf("TypeScript's settle finished %t with the doubt %q, want it never run and a doubt "+
-					"saying %q", finished, doubt, row.doubt)
+			want := []string{"cohere's started", "cohere's ended", "TypeScript's"}
+			switch {
+			case row.placed != "fix/X":
+				want = []string{}
+			case row.doubt != "":
+				want = want[:2]
+			}
+			if !slices.Equal(settles, want) {
+				test.Errorf("the settles ran %q, want %q", settles, want)
+			}
+			if (row.doubt == "") != (doubt == "") || !strings.Contains(doubt, row.doubt) {
+				test.Errorf("the settles doubted %q, want a doubt saying %q", doubt, row.doubt)
 			}
 		})
 	}
 }
 
-// TypeScript's proof reads and stamps only through the os.Root of its place it was handed, so an ancestor of the place
-// that cohere's settle swaps for a link to an outside copy of the place, held there while the proof runs, takes no
-// read or stamp outside: the outside copy's files keep their inode, modification time and change time, while the
-// place's own files, renamed aside with the ancestor, are proven and stamped with their blobs' times through the root.
-// The link left standing is still the doubt, and the rest of TypeScript's settle never runs.
-func TestTypeScriptsProofNeverTouchesWhereASwappedAncestorPoints(test *testing.T) {
+// An ancestor of TypeScript's place that cohere's settle swaps for a link to an outside copy of the place is caught by
+// the check of the place before TypeScript's settle starts, so nothing outside is read or stamped: the outside copy's
+// files keep their inode, modification time and change time, and git is never asked of TypeScript's checkout. Its
+// settle is the one a run makes (settleWorkingFiles), its git answering what its proof would ask, under a clock an
+// hour on, so a settle that reached the outside copy would prove and stamp its files, whose bytes are the blobs'.
+func TestTypeScriptsSettleNeverTouchesWhereASwappedAncestorPoints(test *testing.T) {
 	test.Parallel()
 	tree, outside, aside := filepath.Join(test.TempDir(), "tree"), filepath.Join(test.TempDir(), "outside"),
 		filepath.Join(test.TempDir(), "aside")
@@ -575,66 +585,86 @@ func TestTypeScriptsProofNeverTouchesWhereASwappedAncestorPoints(test *testing.T
 	job := &integrateJobRun{tree: tree, typeScript: "fix/X"}
 	place := job.typeScriptPlace()
 	checkouts := []keptCheckout{{label: "", place: tree}, {label: "TypeScript ", place: place, commit: pin}}
-	reader := recordedGit(test, map[string]gitAnswer{
-		gitCallKey(place, "rev-parse", "--show-object-format"):             {output: "sha1"},
-		gitCallKey(place, "ls-tree", "-r", "-t", "-z", "--full-tree", pin): {output: listing},
-	})
-	awaited := func(signal chan struct{}) {
-		select {
-		case <-signal:
-		case <-time.After(5 * time.Second):
-			test.Error("the other settle never signaled")
-		}
+	answers := map[string]string{
+		gitCallKey(tree, "ls-tree", "-z", "--full-tree", "HEAD", "--", "fix/X"): "160000 commit " + pin +
+			"\tfix/X\x00",
+		gitCallKey(place, "rev-parse", "--show-object-format"):             "sha1",
+		gitCallKey(place, "ls-tree", "-r", "-t", "-z", "--full-tree", pin): listing,
 	}
-	swapped, proved := make(chan struct{}), make(chan struct{})
-	proven := keptSettled{}
-	finished := false
+	// Every call fails the test, since none comes before the check, and is answered all the same, so a settle run
+	// past the check reaches the outside copy and the test sees what it touched there.
+	asked := func(directory string, arguments ...string) (string, error) {
+		key := gitCallKey(directory, arguments...)
+		test.Errorf("git was asked %q, after the check of TypeScript's place", key)
+		answer, answered := answers[key]
+		if !answered {
+			return "", errors.New("no answer recorded")
+		}
+		return answer, nil
+	}
 	_, doubt := job.settleCheckouts(&copyTimes{}, checkouts, keptSettleSeams{
-		settle: func(_ *copyTimes, checkout keptCheckout) (keptSettled, string) {
+		settle: func(times *copyTimes, checkout keptCheckout) (keptSettled, string) {
+			if checkout.label != "" {
+				return settleWorkingFiles(asked, times, checkout, keptIndexLater)
+			}
 			fix := filepath.Join(tree, "fix")
 			if swapError := errors.Join(os.Rename(fix, filepath.Join(aside, "fix")),
 				os.Symlink(outside, fix)); swapError != nil {
 				test.Error(swapError)
 			}
-			close(swapped)
-			// The link stands until the proof has run beside it.
-			awaited(proved)
 			return keptSettled{checkout: checkout}, ""
 		},
-		prove: func(root *os.Root, checkout keptCheckout) (keptSettled, error) {
-			awaited(swapped)
-			defer close(proved)
-			var proofError error
-			proven, proofError = proveCheckoutIndex(reader, checkout, root, keptIndexLater)
-			return proven, proofError
-		},
-		finish: func(_ *copyTimes, settled keptSettled) (keptSettled, string) {
-			finished = true
-			return settled, ""
-		},
-		git: func(directory string, arguments ...string) (string, error) {
-			test.Errorf("git was asked %q, after a doubt", gitCallKey(directory, arguments...))
-			return "", errors.New("asked after a doubt")
-		},
+		git: asked,
 	})
-	if finished || !strings.Contains(doubt, "is a symbolic link") {
-		test.Errorf("TypeScript's settle finished %t with the doubt %q, want it never run and a doubt naming the link",
-			finished, doubt)
+	if !strings.Contains(doubt, "fix, on the way to the compiler at fix/X, is a symbolic link") {
+		test.Errorf("the settles doubted %q, want a doubt naming the link", doubt)
 	}
 	for name, before := range untouched {
 		if after := statusOf(test, filepath.Join(outside, "X", name)); after != before {
-			test.Errorf("the outside copy's %s was touched by the proof: %+v, then %+v", name, before, after)
+			test.Errorf("the outside copy's %s was touched: %+v, then %+v", name, before, after)
 		}
 	}
-	for _, entry := range proven.entries {
-		stamp, timeError := objectTime(entry.blob.id)
-		information, statError := os.Lstat(filepath.Join(aside, "fix", "X", entry.blob.path))
-		if !entry.proven || timeError != nil || statError != nil || !information.ModTime().Equal(stamp) {
-			test.Errorf("the place's own %s is proven %t and not at its stamp %v through the root (%v, %v)",
-				entry.blob.path, entry.proven, stamp, timeError, statError)
-		}
+}
+
+// openPlaceRoot opens a root of the directory an lstat of the place read, and of nothing else: a place whose lstat
+// read another directory, as a place swapped between the lstat and the open would, is refused, and so is a link
+// standing at the place, whose lstat reads the link.
+func TestOpenPlaceRootOpensOnlyTheDirectoryItsLstatRead(test *testing.T) {
+	test.Parallel()
+	place, another := filepath.Join(test.TempDir(), "place"), test.TempDir()
+	link := filepath.Join(test.TempDir(), "link")
+	if makeError := errors.Join(os.Mkdir(place, 0o755), os.Symlink(place, link)); makeError != nil {
+		test.Fatal(makeError)
 	}
-	if len(proven.entries) != len(files) {
-		test.Errorf("the proof read %d entries, not %d", len(proven.entries), len(files))
+	lstat := func(path string) fs.FileInfo {
+		test.Helper()
+		information, statError := os.Lstat(path)
+		if statError != nil {
+			test.Fatal(statError)
+		}
+		return information
+	}
+	for _, row := range []struct {
+		name    string
+		place   string
+		seen    fs.FileInfo
+		refusal string
+	}{
+		{"its own directory", place, lstat(place), ""},
+		{"another directory", place, lstat(another), "is no longer the directory its lstat read"},
+		{"a link", link, lstat(link), "is no directory"},
+	} {
+		root, openError := openPlaceRoot(row.place, row.seen)
+		if root != nil {
+			if closeError := root.Close(); closeError != nil {
+				test.Error(closeError)
+			}
+		}
+		switch {
+		case row.refusal == "" && openError != nil:
+			test.Errorf("%s: refused: %v", row.name, openError)
+		case row.refusal != "" && (openError == nil || !strings.Contains(openError.Error(), row.refusal)):
+			test.Errorf("%s: opened with %v, want a refusal saying %q", row.name, openError, row.refusal)
+		}
 	}
 }

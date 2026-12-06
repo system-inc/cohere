@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -75,34 +76,15 @@ type keptIndexEntry struct {
 	proven bool
 }
 
-// writeCheckoutIndex writes checkout's index for its commit, its two halves in turn: every file proven or not
-// (proveCheckoutIndex), through an os.Root of its place opened before any file is read, then the index written
-// (writeProvenIndex). It returns what the stamp after every checkout reads (keptSettled). TypeScript's halves run
-// apart, its proof beside cohere's settle (settleCheckouts).
+// writeCheckoutIndex writes checkout's index for its commit, every file proven or not (proveKeptEntries), each run of
+// git through git: the commit's entries listed, and the index's path read, both in its place. Every file is read and
+// stamped through an os.Root of its place, opened from the directory an lstat of the place read (openPlaceRoot). Its
+// objects must be named by sha1, the only format the index is written in here, which cohere's and TypeScript's
+// repositories are. now is the clock the proof and the write read, time.Now in a run. It returns what the stamp after
+// every checkout reads (keptSettled): the entries as the proof left them, the listing, its directories among it, which
+// the stamp draws their times from, so the commit is listed once, and the time the index was written at, which says
+// the entries it holds no stat of (keptIndexHoldsStat).
 func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Time) (keptSettled, error) {
-	root, openError := os.OpenRoot(checkout.place)
-	if openError != nil {
-		return keptSettled{}, openError
-	}
-	proven, proofError := proveCheckoutIndex(git, checkout, root, now)
-	if proofError = errors.Join(proofError, root.Close()); proofError != nil {
-		return keptSettled{}, proofError
-	}
-	return writeProvenIndex(git, proven, now)
-}
-
-// proveCheckoutIndex proves every file of checkout against its commit (proveKeptEntries), each read and stamped through
-// its directory's root opened from root, an os.Root of its place, and the commit's entries listed in its place through
-// git. Its objects must be named by sha1, the only format the index is written in here, which cohere's and
-// TypeScript's repositories are. now is the clock the proof reads, time.Now in a run. It writes no index, and returns
-// the checkout with the entries as the proof left them and the listing, its directories among it, which the stamp after
-// every checkout draws their times from, so the commit is listed once; its written time is unset.
-func proveCheckoutIndex(
-	git gitReader,
-	checkout keptCheckout,
-	root *os.Root,
-	now func() time.Time,
-) (keptSettled, error) {
 	format, formatError := git(checkout.place, "rev-parse", "--show-object-format")
 	if formatError != nil {
 		return keptSettled{}, fmt.Errorf("%w: %s", formatError, format)
@@ -119,29 +101,50 @@ func proveCheckoutIndex(
 	if entriesError != nil {
 		return keptSettled{}, entriesError
 	}
-	if closeError := proveKeptEntries(root, entries, nil, now); closeError != nil {
-		return keptSettled{}, closeError
+	seen, statError := os.Lstat(checkout.place)
+	if statError != nil {
+		return keptSettled{}, statError
 	}
-	return keptSettled{checkout: checkout, entries: entries, listing: listing}, nil
-}
-
-// writeProvenIndex writes the index of proven's checkout from the entries its proof left (proveCheckoutIndex), the
-// index's path read in its place through git. now is the clock the write reads, time.Now in a run. It returns proven
-// with the time the index was written at, which says the entries it holds no stat of (keptIndexHoldsStat).
-func writeProvenIndex(git gitReader, proven keptSettled, now func() time.Time) (keptSettled, error) {
-	index, pathError := git(proven.checkout.place, "rev-parse", "--git-path", "index")
+	root, openError := openPlaceRoot(checkout.place, seen)
+	if openError != nil {
+		return keptSettled{}, openError
+	}
+	if proofError := errors.Join(proveKeptEntries(root, entries, nil, now), root.Close()); proofError != nil {
+		return keptSettled{}, proofError
+	}
+	index, pathError := git(checkout.place, "rev-parse", "--git-path", "index")
 	if pathError != nil {
 		return keptSettled{}, fmt.Errorf("%w: %s", pathError, index)
 	}
 	if !filepath.IsAbs(index) {
-		index = filepath.Join(proven.checkout.place, index)
+		index = filepath.Join(checkout.place, index)
 	}
-	written, writeError := writeKeptIndex(index, proven.entries, now)
+	written, writeError := writeKeptIndex(index, entries, now)
 	if writeError != nil {
 		return keptSettled{}, writeError
 	}
-	proven.written = written
-	return proven, nil
+	return keptSettled{checkout: checkout, entries: entries, listing: listing, written: written}, nil
+}
+
+// openPlaceRoot opens an os.Root of place, refused unless seen, what an lstat of place read, is a real directory, and
+// the root holds that same directory (os.SameFile), so a link at place, or a place swapped between that lstat and the
+// open, is never the one a proof reads.
+func openPlaceRoot(place string, seen fs.FileInfo) (*os.Root, error) {
+	if !seen.IsDir() {
+		return nil, fmt.Errorf("%s is no directory", place)
+	}
+	root, openError := os.OpenRoot(place)
+	if openError != nil {
+		return nil, openError
+	}
+	opened, statError := root.Stat(".")
+	if statError == nil && !os.SameFile(opened, seen) {
+		statError = fmt.Errorf("%s is no longer the directory its lstat read", place)
+	}
+	if statError != nil {
+		return nil, errors.Join(statError, root.Close())
+	}
+	return root, nil
 }
 
 // keptIndexEntries is the entries of listing, `git ls-tree -r -t -z --full-tree` output: a blob, a link or a gitlink
