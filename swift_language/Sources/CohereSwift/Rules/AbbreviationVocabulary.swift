@@ -6,7 +6,8 @@ import Foundation
 
  The evaluation is a port of `abbreviation_vocabulary.go`, and its order is observable, so it is kept
  exactly: allowed name, whole word, early prefixes, suffixes, late prefixes, then stop if an allowed
- segment is present, then segments. The first match wins, and within a form the file's order is the
+ segment is present, then segments, and last the prefix of a name opening with a capital, which is asked where an
+ allowed segment stops the segments too. The first match wins, and within a form the file's order is the
  order (`timeoutMsRef` reports the millisecond form because `ms` precedes `ref`). Messages are built
  byte for byte as Go builds them, and a differential over the same names checks that.
 
@@ -307,7 +308,10 @@ public struct AbbreviationVocabulary: Sendable {
             ?? (earlyPrefixes + suffixes + latePrefixes + segments).first { $0.abbreviation == abbreviation }
     }
 
-    /* What the vocabulary reports for a name, if anything, in the order the Go rule has always used. */
+    /*
+     What the vocabulary reports for a name, if anything, in the order the Go rule has always used: whole word, early
+     prefix, suffix, late prefix, segment, and last the prefix of a name opening with a capital.
+     */
     public func find(_ name: String) -> Finding? {
         if allowedNames.contains(name) {
             return nil
@@ -331,7 +335,13 @@ public struct AbbreviationVocabulary: Sendable {
             )
         }
         let bytes = Array(name.utf8)
-        for entry in earlyPrefixes where !allowedSegmentHolds(name, entry.abbreviation) {
+        /*
+         A name opening with a capital meets its prefix only once every other form has answered nothing
+         (`capitalizedPrefix`), so each finding a capitalized name already had keeps its form, its word and its
+         spellings, and the prefix adds only what no other form reported.
+         */
+        let capitalized = bytes.first.map(Self.isUppercase) ?? false
+        for entry in earlyPrefixes where !capitalized && !allowedSegmentHolds(name, entry.abbreviation) {
             if let finding = prefixFinding(entry, name: name, bytes: bytes) {
                 return finding
             }
@@ -376,13 +386,13 @@ public struct AbbreviationVocabulary: Sendable {
                 ),
             )
         }
-        for entry in latePrefixes {
+        for entry in latePrefixes where !capitalized {
             if let finding = prefixFinding(entry, name: name, bytes: bytes) {
                 return finding
             }
         }
         if allowedSegments.contains(where: { name.contains($0) }) {
-            return nil
+            return capitalizedPrefix(name, bytes: bytes)
         }
         for entry in segments {
             let word = Array(Self.capitalized(entry.abbreviation).utf8)
@@ -419,13 +429,40 @@ public struct AbbreviationVocabulary: Sendable {
                 ),
             )
         }
+        return capitalizedPrefix(name, bytes: bytes)
+    }
+
+    /*
+     The prefix finding for a name that opens with a capital, asked last, with the guard each phase has for the
+     lowercase spelling: an early prefix is not reported where an allowed segment holds its letters. A word is judged
+     once whatever case its first letter is in, so `CharCodeAt` is found where `charCodeAt` is, and a file name, which
+     has no case, reads the same verdict as the type it is named for: Go's `capitalizedPrefix` (#1t86wcj).
+     */
+    private func capitalizedPrefix(_ name: String, bytes: [UInt8]) -> Finding? {
+        guard let first = bytes.first, Self.isUppercase(first) else { return nil }
+        for entry in earlyPrefixes where !allowedSegmentHolds(name, entry.abbreviation) {
+            if let finding = prefixFinding(entry, name: name, bytes: bytes) {
+                return finding
+            }
+        }
+        for entry in latePrefixes {
+            if let finding = prefixFinding(entry, name: name, bytes: bytes) {
+                return finding
+            }
+        }
         return nil
     }
 
-    /* `^<abbreviation>[A-Z]`. An advice-style prefix names the abbreviation, not the name, as Go's does. */
+    /*
+     `^<abbreviation>[A-Z]`, its first letter in either case. The abbreviation and each expansion are spelled in the
+     case of the name's first letter, so `CharCodeAt` suggests `CharacterCodeAt`, as `charCodeAt` suggests
+     `characterCodeAt`. An advice-style prefix names the abbreviation as the name spells it, not the name, as Go's
+     does: `ArgCount` reads `Identifier "Arg" should not be abbreviated`.
+     */
     private func prefixFinding(_ entry: Entry, name: String, bytes: [UInt8]) -> Finding? {
-        guard let prefix = entry.prefix else { return nil }
-        let word = Array(entry.abbreviation.utf8)
+        guard let prefix = entry.prefix, let first = bytes.first else { return nil }
+        let capitalized = Self.isUppercase(first)
+        let word = Array((capitalized ? Self.capitalized(entry.abbreviation) : entry.abbreviation).utf8)
         guard bytes.count > word.count, bytes.starts(with: word), Self.isUppercase(bytes[word.count]) else {
             return nil
         }
@@ -434,7 +471,7 @@ public struct AbbreviationVocabulary: Sendable {
                 form: "prefix",
                 abbreviation: entry.abbreviation,
                 message: RuleMessages.ConsistencyNoAbbreviatedIdentifier.abbreviatedIdentifier(
-                    name: entry.abbreviation,
+                    name: String(decoding: word, as: UTF8.self),
                     advice: entry.advice,
                 ),
             )
@@ -445,7 +482,9 @@ public struct AbbreviationVocabulary: Sendable {
             abbreviation: entry.abbreviation,
             message: RuleMessages.ConsistencyNoAbbreviatedIdentifier.abbreviatedIdentifier(
                 name: name,
-                advice: Self.useAdvice(entry.expansions.map { $0 + rest }),
+                advice: Self.useAdvice(
+                    entry.expansions.map { (capitalized ? Self.capitalized($0) : $0) + rest }
+                ),
             ),
         )
     }
