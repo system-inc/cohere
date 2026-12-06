@@ -82,6 +82,9 @@ func (survey *testMaterialSurvey) reached(fileName string) bool {
 // which a tool names (`.github`, `.next`), and not Go's: a `testdata` beside a Go package's files, and everything
 // below one, is the go tool's fixture folder, which Go keeps.
 func (survey *testMaterialSurvey) isTestMaterialName(folder string) bool {
+	if isInTestsFolder(survey.projectRoot, folder) {
+		return false
+	}
 	relative := strings.TrimPrefix(folder, survey.projectRoot+"/")
 	segments := strings.Split(relative, "/")
 	for index, segment := range segments {
@@ -89,7 +92,7 @@ func (survey *testMaterialSurvey) isTestMaterialName(folder string) bool {
 			return false
 		}
 		switch segment {
-		case testMaterialTestsFolder, "node_modules":
+		case "node_modules":
 			return false
 		case "testdata":
 			parent := survey.projectRoot
