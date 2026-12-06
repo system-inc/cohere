@@ -4,17 +4,24 @@ import "os"
 
 // steppedToken is a token taken for work that runs several go commands one after another, held from
 // takeSteppedToken until release, so work that spans steps of its own, steward verify's checks and tests, holds one
-// token across them.
+// token across them. Work its runner gave the whole box holds one from takeWholeBox, which takes no token at all.
 type steppedToken struct {
-	// run is the token's run, nil for a run inside a parent's share, which takes no token of its own and steps none.
+	// run is the token's run, nil for a run inside a parent's share, which takes no token of its own and steps none,
+	// and for work given the whole box.
 	run *tokenRun
+	// whole is the width of work given the whole box (takeWholeBox), every token's worth of the pool, nil otherwise.
+	whole *poolShape
 	// released is whether release has run, so a second release, on a way out that can't tell, does nothing.
 	released bool
 }
 
 // share is the environment a command of the work runs in: the run's share rebalanced with the pool as it is now
-// (tokenRun.step), or the process's own inside a parent's share. name names the command in what it says.
+// (tokenRun.step), the whole box's width for work given the whole box, or the process's own inside a parent's share.
+// name names the command in what it says.
 func (token *steppedToken) share(name string) []string {
+	if token.whole != nil {
+		return budgetEnvironment(os.Environ(), wholeBoxToken, *token.whole)
+	}
 	if token.run == nil {
 		return os.Environ()
 	}
@@ -22,7 +29,8 @@ func (token *steppedToken) share(name string) []string {
 }
 
 // release gives back what the run borrowed and its token, then looks at the cache, the token being free (cache.go).
-// Inside a parent's share it gives back nothing, and a second release does nothing.
+// Inside a parent's share, and for work given the whole box, which took no token, it gives back nothing and looks at
+// no cache, and a second release does nothing.
 func (token *steppedToken) release() {
 	if token.released {
 		return

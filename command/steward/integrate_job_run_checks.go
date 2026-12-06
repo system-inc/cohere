@@ -27,7 +27,7 @@ const goVerdictsOnly = "a fill or a proof records the Go tests' verdicts alone, 
 // rule CPU budget, the unit isolation of the rules the landing changes, the documentation, replayed when its inputs
 // match a pass the store recorded (integrateJobReplay), cohere on the tree, on the cohere cache the runner keeps when
 // it declares one (linkCohereCache), and the Swift package's tests, replayed as the documentation is (swiftTests).
-// share is the pool token's environment for a step.
+// share is a step's environment, a pool token's or the whole box's.
 //
 // With beforeTests, it runs those that read nothing the tests leave, which the job runs before them (#1j7qd09): go vet,
 // the rule CPU budget, the unit isolation and cohere on the tree. Without, it runs the rest, after the tests: the

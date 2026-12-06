@@ -145,8 +145,12 @@ var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
 // judges one and landing nothing (#chcdkq3); or, with
 // PreflightOnly, that it makes the merge of PullRequestHead onto Onto, or when Onto is empty onto the newest fetched of
 // origin/main and the queue's merge groups (preflightOnlyOntoRefs), its message a merge group's for the pull request
-// numbered PullRequest carrying Title, and runs the preflight alone.
+// numbered PullRequest carrying Title, and runs the preflight alone. Event is the run as the steward contract names
+// it, read once from STEWARD_EVENT or the run the command line names (takeStewardInputs): a Land for an integration, a
+// Fill for a fill, and for a proof the Land or Ask STEWARD_EVENT says, an Ask when it says none. --preflight-only
+// reads no event, and its Event is empty.
 type integrateJobOptions struct {
+	Event           steward.Event
 	Merge           string
 	Task            string
 	Message         string
@@ -344,8 +348,9 @@ type integrateJobRun struct {
 	// writes as a failed measurement that fails nothing, so runVerify's guard says it; empty when it passed, skipped
 	// or met a quiet window.
 	measurementFailure string
-	// token is the pool token the checks and the tests run through, taken by the checks before the tests and given back
-	// by the checks after them (releaseToken), nil while none was taken.
+	// token is the pool token the checks and the tests run through, or the whole box on a Land or a Fill
+	// (boxIsTheRuns), taken by the checks before the tests and given back by the checks after them (releaseToken), nil
+	// while none was taken.
 	token *steppedToken
 	// passedSkips is what the tests step's gate skipped, kept for the next job by keepPassedSkips only once every step
 	// has passed, nil when the tests never passed.
@@ -1502,7 +1507,7 @@ func (job *integrateJobRun) build() (string, int) {
 // tests runs the module's tests here as a gate box runs them: macBoxScript, handed the packages the laid tree lists,
 // through the integrate job's own bash, its mirrors the integrate job's and its Go cache the one
 // integrateJobCacheVariable keeps, its parts beside each other or one after another as forecastTests says, and reads
-// the run as a gate box's (readBoxRun, verdictLine). share is the pool token's environment for a step.
+// the run as a gate box's (readBoxRun, verdictLine). share is a step's environment, a pool token's or the whole box's.
 func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	gated, code := job.gatePackages(gateEnvironment(share("the test listing")), "so no test ran")
 	if code != 0 {

@@ -177,8 +177,9 @@ func performanceBaselineSetting(stewardValue *string) (string, error) {
 
 // takeStewardInputs is options, verify's options as its command line gave them, with what the runner's variables say
 // verify judges read in, named the options the command line named: STEWARD_EVENT as the run --merge or --fill names,
-// STEWARD_CANDIDATE as the commit --merge or --proof names, and STEWARD_TASK as --task, each one value of the two. It
-// refuses what verify can't run: a Push, a STEWARD_REPLAY of None, and a candidate on a run that judges none.
+// STEWARD_CANDIDATE as the commit --merge or --proof names, and STEWARD_TASK as --task, each one value of the two, and
+// the run's Event. It refuses what verify can't run: a Push, a STEWARD_REPLAY of None, and a candidate on a run that
+// judges none.
 func takeStewardInputs(
 	options integrateJobOptions,
 	named map[string]bool,
@@ -252,6 +253,16 @@ func takeStewardInputs(
 		if taken.Task, taskError = oneValue(steward.VariableTask, &task, "--task", options.Task); taskError != nil {
 			return integrateJobOptions{}, taskError
 		}
+	}
+	// The run's event, read here once so nothing after reads it from the flags again: a fill's Fill, a proof's Land or
+	// Ask as STEWARD_EVENT said it, and an integration's Land.
+	switch {
+	case taken.Fill:
+		taken.Event = steward.EventFill
+	case named["proof"]:
+		taken.Event = event
+	default:
+		taken.Event = steward.EventLand
 	}
 	return taken, nil
 }
