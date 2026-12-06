@@ -99,8 +99,8 @@ func cachedList(
 }
 
 // storedList is cachedList once the run remembers no listing for key, listingKey's of goEnvironment and patterns: list,
-// answered from listings when nothing go list reads has moved since it last answered, and kept there for the next run.
-// It reports whether the answer was kept.
+// answered from listings when nothing go list reads has moved since it last answered, and kept there for the next run,
+// unless the go flags name an overlay (keepsListings). It reports whether the answer was kept.
 func storedList(
 	goEnvironment *GoEnvironment,
 	key [sha256.Size]byte,
@@ -112,7 +112,7 @@ func storedList(
 	walks *PackageWalks,
 	collector *timing.Collector,
 ) (*listing, bool, error) {
-	if listings == nil {
+	if listings == nil || !keepsListings(goEnvironment) {
 		listed, listError := list(goEnvironment, patterns, held, shared, fingerprints, walks, collector)
 		return listed, false, listError
 	}
@@ -138,6 +138,20 @@ func storedList(
 		_ = listings.Keep(key, encoded.Bytes())
 	}
 	return listed, false, nil
+}
+
+// keepsListings reports whether a listing under goEnvironment may be kept between runs and read kept: never when its
+// go flags name an overlay (#b5shc3f). go list then reads the overlay's bytes and each replacement's header, and the
+// key holds the overlay's path alone while the fingerprint walks no replacement, which lies anywhere, below a testdata
+// directory or outside the workspace, so an import added to a replacement would replay the old import list. No build
+// context is kept under an overlay either (contextKey), and a cold go list is cheap beside the run it lists for.
+func keepsListings(goEnvironment *GoEnvironment) bool {
+	for _, flag := range strings.Fields(goEnvironment.value("GOFLAGS")) {
+		if name, value, _ := strings.Cut(strings.TrimLeft(flag, "-"), "="); name == "overlay" && value != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // listingEnvironment are the go environment's variables go list's answer can depend on: the toolchain and where it

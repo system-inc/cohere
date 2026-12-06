@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,6 +42,22 @@ func withFlagsOverlay(test *testing.T, root string) string {
 	return overlay
 }
 
+// runUnderFlagsOverlay runs cohere-go over root with `--no-fix` and extra, in process, and returns its stream and
+// what it said on stderr, failing the test unless it exits with a summary: a run whose types bail writes no lint
+// record, which runNoting holds every run to.
+func runUnderFlagsOverlay(test *testing.T, root string, extra ...string) (string, string) {
+	test.Helper()
+	arguments := append([]string{"--contract", fmt.Sprint(contract.Version), "--root", root, "--no-fix"}, extra...)
+	var standardOutput bytes.Buffer
+	var standardError bytes.Buffer
+	exitCode := runOverlapping(arguments, nil, &standardOutput, &standardError, rules.All(), nil,
+		isolatedSource(test, standardLibrarySource{}), true, nil)
+	if exitCode != exitClean && exitCode != exitFindings {
+		test.Fatalf("exit %d; stderr:\n%s", exitCode, standardError.String())
+	}
+	return standardOutput.String(), standardError.String()
+}
+
 // A go flags overlay's virtual files are members of the census, each judged from its replacement's bytes, so the
 // load reaching them is no file the census never counted: the run counts both, reports the planted initialism at its
 // replacement's real path and never at the virtual one, and its inputs record names the overlay file and both
@@ -73,11 +90,23 @@ func TestAFlagsOverlaysVirtualFilesAreCountedAndJudgedAtTheirRealPaths(test *tes
 		test.Errorf("the inputs record names no overlay file %s:\n%s", overlay, ran.stream)
 	}
 	var project contract.ProjectRecord
+	var inputs contract.InputsRecord
 	for line := range strings.Lines(ran.stream) {
-		if strings.HasPrefix(line, `{"kind":"project"`) {
-			if decodeError := json.Unmarshal([]byte(line), &project); decodeError != nil {
-				test.Fatal(decodeError)
-			}
+		var decodeError error
+		switch {
+		case strings.HasPrefix(line, `{"kind":"project"`):
+			decodeError = json.Unmarshal([]byte(line), &project)
+		case strings.HasPrefix(line, `{"kind":"inputs"`):
+			decodeError = json.Unmarshal([]byte(line), &inputs)
+		}
+		if decodeError != nil {
+			test.Fatal(decodeError)
+		}
+	}
+	// Each virtual name is named absent, so a file written there, which the census refuses, misses a replay.
+	for virtual := range flagsOverlayFiles(root) {
+		if !slices.Contains(inputs.Absent, virtual) {
+			test.Errorf("the inputs record names %s nowhere as absent: %v", virtual, inputs.Absent)
 		}
 	}
 	// greeting.go and the two virtual files.
@@ -109,5 +138,56 @@ func TestAFixingRunUnderAFlagsOverlayRefusesInWords(test *testing.T) {
 	}
 	if standardOutput.Len() != 0 {
 		test.Errorf("a refused run wrote records:\n%s", standardOutput.String())
+	}
+}
+
+// A listing kept under a go flags overlay is never replayed (#b5shc3f): the listing's key holds the overlay's path
+// alone, and its fingerprint walks no replacement, below testdata here as Adamic's are, so a replacement's new import
+// would read the old import list. Two runs with the store over one overlay file, a used import added to a replacement
+// between them, and the second run's findings are a cold run's.
+// Not parallel: it sets the go environment of the process, which every go command of the run in it reads
+func TestAListingUnderAFlagsOverlayIsNeverReplayed(test *testing.T) {
+	root := copyFixture(test, flagsOverlayFixture)
+	withFlagsOverlay(test, root)
+	runUnderFlagsOverlay(test, root)
+	two := filepath.Join(root, "adapters", "testdata", "two.go")
+	importing := "package greeting\n\nimport \"strings\"\n\n// Two is the second adapter's greeting, and " +
+		"nothing in it is wrong.\nfunc Two() string {\n\treturn strings.ToUpper(Hello()) + \" two\"\n}\n"
+	if writeError := os.WriteFile(two, []byte(importing), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	warm, warmNoted := runUnderFlagsOverlay(test, root)
+	cold, coldNoted := runUnderFlagsOverlay(test, root, "--no-cache")
+	if !slices.Equal(findingLines(warm), findingLines(cold)) {
+		test.Errorf("the run with the store read a stale listing:\n%s\n%s\ncold:\n%s\n%s", warm, warmNoted, cold,
+			coldNoted)
+	}
+	if strings.Contains(warm, `"source":"compiler"`) || !strings.Contains(warm, `"complete":true`) {
+		test.Errorf("the run with the store is not a clean, complete check:\n%s\n%s", warm, warmNoted)
+	}
+}
+
+// go list's own error in a virtual file, here an import nothing provides, is a compiler finding at its replacement's
+// path, and no record names the virtual file, though go prints the error's position relative to its working directory
+// (#b5shc3f).
+// Not parallel: it sets the go environment of the process, which every go command of the run in it reads
+func TestGoListsErrorInAFlagsOverlaysFileIsAtItsRealPath(test *testing.T) {
+	root := copyFixture(test, flagsOverlayFixture)
+	one := filepath.Join(root, "adapters", "testdata", "one.go")
+	missing := "package greeting\n\nimport \"example.com/flags/missing\"\n\n// One is the first adapter's name.\n" +
+		"func One() string {\n\treturn missing.Name\n}\n"
+	if writeError := os.WriteFile(one, []byte(missing), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	withFlagsOverlay(test, root)
+	stream, noted := runUnderFlagsOverlay(test, root)
+	if !strings.Contains(stream, `"source":"compiler","file":"`+one+`","line":3,"column":8,"severity":"error",`+
+		`"rule":"","messageId":"List"`) {
+		test.Errorf("go list's error is not a compiler finding at %s:3:\n%s\n%s", one, stream, noted)
+	}
+	for line := range strings.Lines(stream + noted) {
+		if strings.Contains(line, "one_adapter.go") && !strings.HasPrefix(line, `{"kind":"inputs"`) {
+			test.Errorf("a record names the virtual file:\n%s", line)
+		}
 	}
 }

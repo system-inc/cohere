@@ -586,7 +586,7 @@ func fromSource(
 			buildContext.GOARCH)
 	}
 	built := newGraph(listed, workspace, compiled)
-	built.renameFiles(caching.FileNames)
+	built.renameFiles(caching.FileNames, workspace)
 	if caching.WithoutTests {
 		built.dropTestVariants()
 	}

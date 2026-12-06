@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/go_language/go_directories"
-	"github.com/system-inc/cohere/internal/go_language/load/build/syslist"
+	copiedbuild "github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/settings"
 )
 
@@ -39,10 +39,11 @@ type FlagsOverlay struct {
 //
 // It refuses an overlay whose file cannot be read, a replacement the census counts where it stands, which would be
 // judged twice, an entry that replaces a file on the disk, whose disk bytes the census already counts, and a
-// replacement whose name means another thing to go/build than its virtual name does (nameMeaning): go list judges a
-// member at its virtual name, and the run judges it, its constraints and whether it is a test, at its own. An entry
-// that deletes a file, with no replacement, adds no member. No overlay is the census as it is, and a FlagsOverlay of
-// no File.
+// replacement whose name means another thing to go/build than its virtual name does (load/build.NameMeaning): go list
+// judges a member at its virtual name, and the run judges it, its constraints and whether it is a test, at its own. It
+// refuses a replacement that imports "C" too: the cgo tool's outputs name the file at its virtual name in their //line
+// directives, which nothing maps back. An entry that deletes a file, with no replacement, adds no member. No overlay is
+// the census as it is, and a FlagsOverlay of no File.
 func ReadFlagsOverlay(
 	root string, goFlags []string, census Census, ignores settings.IgnoreScope,
 ) (Census, FlagsOverlay, error) {
@@ -99,11 +100,19 @@ func ReadFlagsOverlay(
 				"replace with a file outside the workspace's packages, each once", overlay.File, file.Real,
 				file.Virtual)
 		}
-		if nameMeaning(file.Real) != nameMeaning(file.Virtual) {
+		realMeaning := copiedbuild.NameMeaning(filepath.Base(file.Real))
+		virtualMeaning := copiedbuild.NameMeaning(filepath.Base(file.Virtual))
+		if realMeaning != virtualMeaning {
 			return Census{}, FlagsOverlay{}, fmt.Errorf("the overlay %s the go flags name places %s at %s, and the "+
 				"two names mean %q and %q to go/build, which reads the virtual one where cohere-go judges the other: "+
-				"give them one meaning", overlay.File, file.Real, file.Virtual, nameMeaning(file.Real),
-				nameMeaning(file.Virtual))
+				"give them one meaning", overlay.File, file.Real, file.Virtual, realMeaning, virtualMeaning)
+		}
+		// A replacement that cannot be read is the census's to name as unreadable, which a run reads as a gap.
+		if contents, readError := os.ReadFile(file.Real); readError == nil && importsC(file.Real, contents) {
+			return Census{}, FlagsOverlay{}, fmt.Errorf("the overlay %s the go flags name places %s at %s, which "+
+				"imports \"C\": the cgo tool's //line directives name the virtual file, which cohere-go does not map "+
+				"back to the replacement, so a cgo file behind an overlay is not supported", overlay.File, file.Real,
+				file.Virtual)
 		}
 		counted[file.Real] = true
 		overlay.Files = append(overlay.Files, file)
@@ -124,33 +133,6 @@ func ReadFlagsOverlay(
 		return cmp.Compare(left.File, right.File)
 	})
 	return census, overlay, nil
-}
-
-// nameMeaning is what go/build reads from a file's name alone, as goodOSArchFile reads it: the operating system and
-// architecture its last segments name, and whether it is a test file, in words, empty for a name that means nothing.
-func nameMeaning(path string) string {
-	base := filepath.Base(path)
-	var meaning []string
-	if strings.HasSuffix(base, "_test.go") {
-		meaning = append(meaning, "test")
-	}
-	stem, _, _ := strings.Cut(base, ".")
-	_, suffix, hasSuffix := strings.Cut(stem, "_")
-	if !hasSuffix {
-		return strings.Join(meaning, " ")
-	}
-	segments := strings.Split(suffix, "_")
-	if last := len(segments) - 1; segments[last] == "test" {
-		segments = segments[:last]
-	}
-	count := len(segments)
-	switch {
-	case count >= 2 && syslist.KnownOS[segments[count-2]] && syslist.KnownArch[segments[count-1]]:
-		meaning = append(meaning, segments[count-2], segments[count-1])
-	case count >= 1 && (syslist.KnownOS[segments[count-1]] || syslist.KnownArch[segments[count-1]]):
-		meaning = append(meaning, segments[count-1])
-	}
-	return strings.Join(meaning, " ")
 }
 
 // fromRoot is path, absolute and clean, read from root when it is relative.
