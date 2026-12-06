@@ -14,6 +14,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/project"
+	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_long_line"
 )
 
 // placedOutcome is what the placed packages' builds found (#hkd0np1), at the paths of the files on the disk: the
@@ -81,19 +82,21 @@ func (pipeline *pipeline) lintPlaced(ran []string) placedOutcome {
 	}
 	slices.Sort(files)
 	outcome.suppressed = pipeline.suppress(ran, found, files)
-	// A run that fixes writes no placed file: its fix phase fixed the workspace's files before any placed load, so a
-	// fix in a placed file is reported as a finding and its suggestion, and said here, never left silent.
-	if !pipeline.request.switches["no-fix"] {
-		fixable := 0
-		for _, kept := range outcome.suppressed.kept {
-			if _, renames := renameOf(kept); !renames && len(kept.Suggestions) > 0 {
-				fixable++
-			}
+	// A run writes no placed file: its fix phase wrote the workspace's files before any placed load. A placed finding
+	// of a kind that phase fixes in the workspace's own files, a rename the naming rules ask for or a long line the
+	// wrap would wrap, stays a finding, and is said here, never left silent. No other finding is counted, since no run
+	// writes any other rule's suggestion in any file (FixingRules).
+	renames, wraps := pipeline.renamesNames(), pipeline.wrapsLongLines()
+	unwritten := 0
+	for _, kept := range outcome.suppressed.kept {
+		_, isRename := renameOf(kept)
+		if (isRename && renames) || (wraps && kept.Rule == consistency_no_long_line.Name) {
+			unwritten++
 		}
-		if fixable > 0 {
-			pipeline.note("%d findings in placed files have fixes, reported and not written: a run fixes only the "+
-				"workspace's own files", fixable)
-		}
+	}
+	if unwritten > 0 {
+		pipeline.note("%d findings in placed files are renames or long lines, which a run fixes in the workspace's "+
+			"own files, and stay findings: a run writes no placed file", unwritten)
 	}
 	return outcome
 }
