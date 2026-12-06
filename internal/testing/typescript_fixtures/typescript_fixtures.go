@@ -1,6 +1,9 @@
 // Package typescript_fixtures is every TypeScript fixture this repository holds, read by the directories that
 // hold them, for a test whose corpus is our TypeScript: the format proofs that the fix pass's guard's tree is
-// the tree the formatter would parse (#dk2502g).
+// the tree the formatter would parse (#dk2502g). Those proofs only read a file, parse it and compare two
+// results, never writing it, so the corpus takes adamic/ whole too: cohere's port into Adamic, whose sources
+// and gaps/ inputs add hundreds of TypeScript files written in another hand. Cohere.jsonc keeps the formatter
+// from rewriting the gaps/ inputs, whose bytes are what they record; reading them changes nothing.
 //
 // Those proofs once walked the whole module for .ts files, so Go's test cache keyed them on every directory in
 // it, and their packages reran on every landing for a change to any file (#0zdyk51). Reading the fixture
@@ -20,8 +23,9 @@ import (
 )
 
 // Roots are the directories, relative to the repository's root and slash-separated, that hold every TypeScript
-// fixture in the repository.
+// fixture in the repository, and adamic/, the port's TypeScript.
 var Roots = []string{
+	"adamic",
 	"internal/typescript_language/ecmascript/canonical_function_hash/testdata",
 	"internal/typescript_language/ecmascript/high_level_intermediate_representation/testdata",
 	"internal/typescript_language/registry/testdata/typescript-eslint-corpus",
