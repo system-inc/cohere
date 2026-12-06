@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
@@ -79,7 +80,7 @@ func newSubmitFixture(test *testing.T) *submitFixture {
 
 // submit runs steward submit with arguments in worktree a, as its author runs it, environment added to the
 // fixture's: the documentation's replay store under the fixture's home, the door's text scan passing every text, the
-// tests check and gh the fixture's stand-ins.
+// tests check and gh the fixture's stand-ins, and no proof reader.
 func (fixture *submitFixture) submit(environment []string, arguments ...string) preflightOnlyRan {
 	fixture.test.Helper()
 	return fixture.submitFrom(fixture.worktree("a"), environment, arguments...)
@@ -89,7 +90,9 @@ func (fixture *submitFixture) submit(environment []string, arguments ...string) 
 func (fixture *submitFixture) submitFrom(worktree string, environment []string, arguments ...string) preflightOnlyRan {
 	fixture.test.Helper()
 	run := exec.Command(fixture.wrapper, append([]string{"submit"}, arguments...)...)
-	run.Dir, run.Env = worktree, append(append(slices.Clip(fixture.environment),
+	// The proof's reader the test itself runs under is never the fixture's, so no test reads a live proof: each that
+	// reads one names its own stand-in.
+	run.Dir, run.Env = worktree, append(append(release.WithoutVariable(fixture.environment, submitProofReaderVariable),
 		"XDG_CACHE_HOME="+filepath.Join(fixture.home, ".cache"),
 		preflightOnlyDoorScanVariable+"="+writeDoorStandIn(fixture.test, preflightOnlyDoorPasses),
 		submitTestsVariable+"="+fixture.tests, "PATH="+fixture.path), environment...)
