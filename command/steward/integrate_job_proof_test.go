@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/steward-go/report"
+	"github.com/system-inc/steward-go/steward"
 )
 
 // The proof's tests, beside the integrate job's and the fill's: a proof judges GitHub's test merge of a pull request
@@ -23,7 +26,7 @@ func TestAProofRefusesAMergeAMessageOrAShortSha(test *testing.T) {
 			"--merge"},
 		{"a message", "--message", "a module proved", "verify --proof judges the merge it is handed and lands " +
 			"nothing, so it takes no --message"},
-		{"a short sha", "", "", "verify --proof needs the test merge's whole sha and --task <id>"},
+		{"a short sha", "", "", "verify --proof, or STEWARD_EVENT=Proof, needs the test merge's whole sha"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -85,6 +88,32 @@ func TestAProofPassesItsMergeAndSaysProved(test *testing.T) {
 	}
 	if tested := fixture.arguments("tests"); len(tested) == 0 || tested[0] != merge {
 		test.Errorf("the proof's tests were handed %q, want the merge %s first", tested, merge)
+	}
+}
+
+// The contract's Proof, `STEWARD_EVENT=Proof` with the test merge as STEWARD_CANDIDATE and the task as STEWARD_TASK,
+// runs as --proof does, with no flag beside it: it proves the merge, says `proved <tree>` and measures nothing.
+func TestAProofEventProvesItsCandidate(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	merge := fixture.merged()
+	candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
+	ran := fixture.runJob(nil, integrateJobCommitVariable+"="+candidate,
+		steward.VariableEvent+"="+string(report.RunEventProof), steward.VariableCandidate+"="+merge,
+		steward.VariableTask+"="+fixtureTask)
+	if ran.exit != 0 {
+		test.Fatalf("the Proof exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
+	}
+	tree := fixture.git(fixture.repository, "rev-parse", merge+"^{tree}")
+	if ran.lastLine != "proved "+tree || ran.integrated != "" {
+		test.Errorf("the Proof printed %q, want only `proved %s`", ran.output, tree)
+	}
+	want := integrateJobMarker + "measure skipped: a proof measures nothing\n"
+	if strings.Count(ran.errors, want) != 1 {
+		test.Errorf("the account doesn't say %q once:\n%s", want, ran.errors)
+	}
+	if tested := fixture.arguments("tests"); len(tested) == 0 || tested[0] != merge {
+		test.Errorf("the Proof's tests were handed %q, want the merge %s first", tested, merge)
 	}
 }
 
