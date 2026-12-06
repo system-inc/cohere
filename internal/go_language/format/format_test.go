@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/edit/write_root"
+	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
@@ -70,6 +71,13 @@ func TestMain(suite *testing.M) {
 		os.Exit(1)
 	}
 	code := suite.Run()
+	fixtureCopiesError := fixture_copy.Remove()
+	if fixtureCopiesError != nil {
+		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere
+		// else to go.
+		_, _ = fmt.Fprintln(os.Stderr, fixtureCopiesError)
+		os.Exit(2)
+	}
 
 	if removeError := os.RemoveAll(directory); removeError != nil {
 		// Ignored: standard error is the only place left to say it, and the test binary exits next.

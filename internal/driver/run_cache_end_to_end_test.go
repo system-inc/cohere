@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 	"github.com/system-inc/cohere/internal/testing/go_root"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
@@ -97,6 +98,13 @@ func TestMain(suite *testing.M) {
 	testInvocation.provenance = release.Current()
 	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
 	code := test_log.Trim(suite.Run(), os.Stderr)
+	fixtureCopiesError := fixture_copy.Remove()
+	if fixtureCopiesError != nil {
+		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere
+		// else to go.
+		_, _ = fmt.Fprintln(os.Stderr, fixtureCopiesError)
+		os.Exit(2)
+	}
 	stopWatching()
 	removeSystemCache()
 

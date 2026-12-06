@@ -64,17 +64,24 @@ func linkMakers(fileSet *token.FileSet, file *ast.File) []string {
 	return found
 }
 
-// temporaryLinksPackage is the one package of ours whose links a keyed reader's test binary may hold: the helper that
+// temporaryLinksPackage is a package of ours whose links a keyed reader's test binary may hold: the helper that
 // makes a test's links and checks, as it makes each, that its target resolves inside the test's temporary root, so
 // a link it made can't point a read past the proof (#tbhxvrw).
 const temporaryLinksPackage = "github.com/system-inc/cohere/internal/testing/temporary_links"
 
+// fixtureCopyPackage is the other: the copier every test package's TestMain links, which copies a fixture folder
+// outside the repository. Every link it makes lies inside its own temporary copy and points within it, never into the
+// tree a reader judges: it keeps a link only when the source's target is relative and lands inside the copied folder,
+// and refuses an absolute target or one that leaves the folder, so a read through one of its links reads a copied
+// file whose source the copier itself read, logged, in the tree.
+const fixtureCopyPackage = "github.com/system-inc/cohere/internal/testing/fixture_copy"
+
 // linkMakersOf is linkMakers of file, a file of the package at importPath, as go list names it, a test variant's
-// bracketed suffix and all: none for temporaryLinksPackage itself, whose every link is checked as it's made, and for
-// every other package each reference, a package beside the helper or below it among them.
+// bracketed suffix and all: none for temporaryLinksPackage and fixtureCopyPackage themselves, whose every link is
+// checked as it's made, and for every other package each reference, a package beside either or below it among them.
 func linkMakersOf(importPath string, fileSet *token.FileSet, file *ast.File) []string {
 	packagePath, _, _ := strings.Cut(importPath, " ")
-	if packagePath == temporaryLinksPackage {
+	if packagePath == temporaryLinksPackage || packagePath == fixtureCopyPackage {
 		return nil
 	}
 	return linkMakers(fileSet, file)
@@ -85,8 +92,8 @@ func linkMakersOf(importPath string, fileSet *token.FileSet, file *ast.File) []s
 // names and the testing package removes a test's t.TempDir before anything could walk it (#a7n5308). So no keyed
 // reader's test binary holds any code of ours that makes one: each package of our module it links, and the reader's
 // own test files, are read for a reference to a link-making function (linkMakers), and any refuses the list, but in
-// temporaryLinksPackage, which checks each link's target as it makes it (linkMakersOf). Only our
-// module's code is read: a third-party package a reader links could make a link unseen. None of the keyed readers
+// temporaryLinksPackage and fixtureCopyPackage, which check each link's target as they make it (linkMakersOf). Only
+// our module's code is read: a third-party package a reader links could make a link unseen. None of the keyed readers
 // links one that does today, and a reader that comes to needs its own reading here before it's keyed.
 func TestNoKeyedWholeTreeReaderCanMakeALink(test *testing.T) {
 	test.Parallel()
@@ -197,10 +204,10 @@ func plant(value interface{ Symlink(string, string) error }) {
 	}
 }
 
-// Only the temporary links helper may make a link in a keyed reader's test binary (#tbhxvrw): a link-making reference
-// in its own package, or its test variant, passes, while the same reference in a package below it, beside it under a
-// name that starts like it, or anywhere else of ours is refused.
-func TestOnlyTheTemporaryLinksHelperMayMakeALink(test *testing.T) {
+// Only the temporary links helper and the fixture copier may make a link in a keyed reader's test binary (#tbhxvrw): a
+// link-making reference in either's own package, or its test variant, passes, while the same reference in a package
+// below it, beside it under a name that starts like it, or anywhere else of ours is refused.
+func TestOnlyTheTemporaryLinksHelperAndTheFixtureCopierMayMakeALink(test *testing.T) {
 	test.Parallel()
 	source := `package planted
 
@@ -221,6 +228,10 @@ func plant() error { return os.Symlink("target", "link") }
 		{temporaryLinksPackage + " [github.com/system-inc/cohere/internal/go_language/load.test]", false},
 		{temporaryLinksPackage + "/inner", true},
 		{temporaryLinksPackage + "_beside", true},
+		{fixtureCopyPackage, false},
+		{fixtureCopyPackage + " [github.com/system-inc/cohere/internal/go_language/load.test]", false},
+		{fixtureCopyPackage + "/inner", true},
+		{fixtureCopyPackage + "_beside", true},
 		{"github.com/system-inc/cohere/internal/testing/guard", true},
 		{"github.com/system-inc/cohere/internal/go_language/load [github.com/system-inc/cohere/internal/go_language/" +
 			"load.test]", true},

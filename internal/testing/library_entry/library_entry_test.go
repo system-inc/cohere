@@ -16,6 +16,7 @@ import (
 
 	"github.com/system-inc/cohere"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 )
@@ -57,6 +58,13 @@ func TestMain(main *testing.M) {
 		os.Exit(1)
 	}
 	code := main.Run()
+	fixtureCopiesError := fixture_copy.Remove()
+	if fixtureCopiesError != nil {
+		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere
+		// else to go.
+		_, _ = fmt.Fprintln(os.Stderr, fixtureCopiesError)
+		os.Exit(2)
+	}
 
 	for _, built := range builtPrograms {
 		if built.directory == "" {
