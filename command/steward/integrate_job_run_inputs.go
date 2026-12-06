@@ -23,7 +23,7 @@ import (
 // any step, and nil when the runner set none. The library reads them again by the same grammar as its run begins
 // (steward.Run), and they are read here as well since verify's options and its job are made before the library runs.
 type stewardInputs struct {
-	event     *steward.Event
+	event     *report.RunEvent
 	candidate *string
 	// history is the repository STEWARD_HISTORY names, as a whole path: one given relative is read from the working
 	// directory, as the library reads it.
@@ -42,11 +42,11 @@ type stewardInputs struct {
 func readStewardInputs(variables map[string]string, directory string) (stewardInputs, error) {
 	inputs := stewardInputs{}
 	if value, set := variables[steward.VariableEvent]; set {
-		switch event := steward.Event(value); event {
-		case steward.EventLand, steward.EventFill, steward.EventPush, steward.EventAsk:
+		switch event := report.RunEvent(value); event {
+		case report.RunEventLand, report.RunEventProof, report.RunEventFill, report.RunEventPush, report.RunEventAsk:
 			inputs.event = &event
 		default:
-			return stewardInputs{}, fmt.Errorf("%s is %q, and an event is Land, Fill, Push or Ask",
+			return stewardInputs{}, fmt.Errorf("%s is %q, and an event is Land, Proof, Fill, Push or Ask",
 				steward.VariableEvent, value)
 		}
 	}
@@ -178,8 +178,8 @@ func performanceBaselineSetting(stewardValue *string) (string, error) {
 // takeStewardInputs is options, verify's options as its command line gave them, with what the runner's variables say
 // verify judges read in, named the options the command line named: STEWARD_EVENT as the run --merge or --fill names,
 // STEWARD_CANDIDATE as the commit --merge or --proof names, and STEWARD_TASK as --task, each one value of the two, and
-// the run's Event. It refuses what verify can't run: a Push, a STEWARD_REPLAY of None, and a candidate on a run that
-// judges none.
+// the run's Event. It refuses what verify can't run: a Push, a Proof, a STEWARD_REPLAY of None, and a candidate on a
+// run that judges none.
 func takeStewardInputs(
 	options integrateJobOptions,
 	named map[string]bool,
@@ -196,25 +196,31 @@ func takeStewardInputs(
 	}
 	// The run the command line names, as an event: --merge judges Loom's merge before it lands, a Land, and --fill
 	// judges main's tip to warm what is kept, a Fill.
-	olderEvent, olderName := steward.Event(""), ""
+	olderEvent, olderName := report.RunEvent(""), ""
 	switch {
 	case options.Fill:
-		olderEvent, olderName = steward.EventFill, "--fill"
+		olderEvent, olderName = report.RunEventFill, "--fill"
 	case named["merge"]:
-		olderEvent, olderName = steward.EventLand, "--merge"
+		olderEvent, olderName = report.RunEventLand, "--merge"
 	}
-	event := steward.EventAsk
+	event := report.RunEventAsk
 	if inputs.event != nil {
 		event = *inputs.event
 		switch {
-		case event == steward.EventPush:
+		case event == report.RunEventPush:
 			return integrateJobOptions{}, fmt.Errorf("%s is Push, a run after a change landed, and verify judges "+
 				"Loom's merge before it lands (Land) or main's tip to warm what is kept (Fill): a Push measures, as a "+
 				"fill doesn't, and has no merge to judge, as an integration does, so it is neither and is refused",
 				steward.VariableEvent)
+		case event == report.RunEventProof:
+			// The contract's Proof is what --proof runs, but verify doesn't take the event yet: a proof reads its
+			// candidate from --proof, on a Land or an Ask.
+			return integrateJobOptions{}, fmt.Errorf("%s is Proof, and verify doesn't run a Proof event yet: it "+
+				"judges a proof from --proof on a Land or an Ask, so the event is refused rather than read as one of "+
+				"those", steward.VariableEvent)
 		case named["proof"]:
 			// A proof is verify's own: it judges a candidate as a Land does and lands nothing as an Ask does.
-			if event != steward.EventLand && event != steward.EventAsk {
+			if event != report.RunEventLand && event != report.RunEventAsk {
 				return integrateJobOptions{}, fmt.Errorf("%s is %s, and --proof judges GitHub's test merge and "+
 					"lands nothing, which runs on a Land or an Ask alone", steward.VariableEvent, event)
 			}
@@ -222,7 +228,7 @@ func takeStewardInputs(
 			return integrateJobOptions{}, fmt.Errorf("%s is %s and %s is a %s: they name one fact and say "+
 				"different things, so verify refuses rather than pick one", steward.VariableEvent, event, olderName,
 				olderEvent)
-		case event == steward.EventFill:
+		case event == report.RunEventFill:
 			taken.Fill = true
 		}
 	}
@@ -235,7 +241,7 @@ func takeStewardInputs(
 		case named["proof"]:
 			taken.Proof, candidateError = oneValue(steward.VariableCandidate, inputs.candidate, "--proof",
 				options.Proof)
-		case named["merge"] || event == steward.EventLand:
+		case named["merge"] || event == report.RunEventLand:
 			taken.Merge, candidateError = oneValue(steward.VariableCandidate, inputs.candidate, "--merge",
 				options.Merge)
 		default:
@@ -258,11 +264,11 @@ func takeStewardInputs(
 	// Ask as STEWARD_EVENT said it, and an integration's Land.
 	switch {
 	case taken.Fill:
-		taken.Event = steward.EventFill
+		taken.Event = report.RunEventFill
 	case named["proof"]:
 		taken.Event = event
 	default:
-		taken.Event = steward.EventLand
+		taken.Event = report.RunEventLand
 	}
 	return taken, nil
 }

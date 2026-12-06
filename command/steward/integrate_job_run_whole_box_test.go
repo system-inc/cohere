@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/steward-go/report"
 	"github.com/system-inc/steward-go/steward"
 )
 
@@ -22,7 +23,7 @@ import (
 func TestTheRunsEventDecidesWhetherItTakesTheWholeBox(test *testing.T) {
 	test.Parallel()
 	merge := strings.Repeat("a", 40)
-	land, fill, ask := steward.EventLand, steward.EventFill, steward.EventAsk
+	land, fill, ask := report.RunEventLand, report.RunEventFill, report.RunEventAsk
 	task := fixtureTask
 	for _, row := range []struct {
 		name      string
@@ -173,7 +174,7 @@ func TestALandAndAFillNeverWaitOnAFullPool(test *testing.T) {
 			merge := fixture.merged()
 			candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
 			return fixture.runJob([]string{"--proof", merge, "--task", fixtureTask},
-				integrateJobCommitVariable+"="+candidate, steward.VariableEvent+"="+string(steward.EventLand))
+				integrateJobCommitVariable+"="+candidate, steward.VariableEvent+"="+string(report.RunEventLand))
 		}},
 	} {
 		test.Run(row.name, func(test *testing.T) {

@@ -24,6 +24,7 @@ import (
 	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
+	"github.com/system-inc/steward-go/report"
 	"github.com/system-inc/steward-go/steward"
 )
 
@@ -150,7 +151,7 @@ var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
 // Fill for a fill, and for a proof the Land or Ask STEWARD_EVENT says, an Ask when it says none. --preflight-only
 // reads no event, and its Event is empty.
 type integrateJobOptions struct {
-	Event           steward.Event
+	Event           report.RunEvent
 	Merge           string
 	Task            string
 	Message         string
