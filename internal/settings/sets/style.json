@@ -40,6 +40,7 @@
         "nexus/consistency-no-utils-folder": "error",
         "nexus/consistency-no-utils-file-name": "error",
         "nexus/consistency-require-separated-folder-words": "error",
+        "nexus/consistency-require-assert-reason": "error",
         "nexus/consistency-require-test-material-in-tests-folder": "off",
         "nexus/consistency-require-test-beside-subject": "off",
         "nexus/consistency-require-sorted-named-imports": "error",

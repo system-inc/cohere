@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-require-assert-reason"
+    },
+    "messages": {
+        "assertWithoutReason": {
+            "text": "`Assert.{{member}}` is given no reason. In production code an assertion says why its claim holds, as a plain sentence its failure repeats: `Assert.exists(text.split('-')[0], 'Splitting a string always yields at least one part.')`. A test may leave it out, since the case's name says what is held."
+        }
+    }
+}

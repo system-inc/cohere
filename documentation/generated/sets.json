@@ -964,6 +964,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-assert-reason",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/consistency-require-matching-return-type",
                 "severity": "error"
             },
@@ -2453,6 +2457,10 @@
             },
             {
                 "name": "nexus/consistency-no-warning-comment",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-assert-reason",
                 "severity": "error"
             },
             {
@@ -4003,6 +4011,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-assert-reason",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/consistency-require-matching-return-type",
                 "severity": "error"
             },
@@ -5311,6 +5323,10 @@
             },
             {
                 "name": "nexus/consistency-no-warning-comment",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-assert-reason",
                 "severity": "error"
             },
             {
@@ -7026,6 +7042,10 @@
             },
             {
                 "name": "nexus/consistency-no-warning-comment",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-assert-reason",
                 "severity": "error"
             },
             {
@@ -8835,6 +8855,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-assert-reason",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/consistency-require-matching-return-type",
                 "severity": "error"
             },
@@ -10308,6 +10332,10 @@
             },
             {
                 "name": "nexus/consistency-no-warning-comment",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-assert-reason",
                 "severity": "error"
             },
             {
