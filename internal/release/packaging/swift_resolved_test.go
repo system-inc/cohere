@@ -15,12 +15,12 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
-// layResolvedSet writes a laid resolved set as Machines lays one: its scratch, a checkout and SwiftPM's workspace
+// installResolvedSet writes a laid resolved set as Machines lays one: its scratch, a checkout and SwiftPM's workspace
 // state, beside the Package.resolved it was resolved from. It returns the set.
-func layResolvedSet(test *testing.T) string {
+func installResolvedSet(test *testing.T) string {
 	test.Helper()
 	set := test.TempDir()
-	writeFile(test, filepath.Join(set, "scratch", "checkouts", "swift-syntax", "Package.swift"), "// laid\n")
+	writeFile(test, filepath.Join(set, "scratch", "checkouts", "swift-syntax", "Package.swift"), "// installed\n")
 	writeFile(test, filepath.Join(set, "scratch", "workspace-state.json"), "{}\n")
 	writeFile(test, filepath.Join(set, "Package.resolved"), "{}\n")
 	return set
@@ -31,8 +31,8 @@ func layResolvedSet(test *testing.T) string {
 // flags every SwiftPM call adds are returned. With no set named nothing is copied, nothing made, and no flag returned.
 //
 // Not parallel: it names the set with test.Setenv.
-func TestALaidSwiftSetIsCopiedOnlyIntoAScratchWithNoCheckouts(test *testing.T) {
-	set := layResolvedSet(test)
+func TestAnInstalledSwiftSetIsCopiedOnlyIntoAScratchWithNoCheckouts(test *testing.T) {
+	set := installResolvedSet(test)
 
 	test.Setenv(SwiftResolvedVariable, "")
 	unnamed := filepath.Join(test.TempDir(), "scratch")
@@ -74,7 +74,7 @@ func TestALaidSwiftSetIsCopiedOnlyIntoAScratchWithNoCheckouts(test *testing.T) {
 		test.Errorf("a scratch with checkouts was copied into: it holds %v", entries)
 	}
 	if _, statError := os.Stat(filepath.Join(kept, "checkouts", "swift-syntax")); statError == nil {
-		test.Error("the set's checkouts were laid over an earlier build's")
+		test.Error("the set's checkouts were copied over an earlier build's")
 	}
 }
 
@@ -85,8 +85,8 @@ func TestALaidSwiftSetIsCopiedOnlyIntoAScratchWithNoCheckouts(test *testing.T) {
 // hands every other copy to the real cp.
 //
 // Not parallel: it puts a refusing cp first on PATH and names the set, with test.Setenv.
-func TestALaidSwiftSetIsCopiedWhereCloningIsRefused(test *testing.T) {
-	set := layResolvedSet(test)
+func TestAnInstalledSwiftSetIsCopiedWhereCloningIsRefused(test *testing.T) {
+	set := installResolvedSet(test)
 	readOnly := func(mode string) {
 		test.Helper()
 		if output, modeError := exec.Command("chmod", "-R", mode, set).CombinedOutput(); modeError != nil {
@@ -132,8 +132,8 @@ func TestALaidSwiftSetIsCopiedWhereCloningIsRefused(test *testing.T) {
 // contents.
 //
 // Not parallel: it puts a cp shaped as coreutils' first on PATH and names the set, with test.Setenv.
-func TestALaidSwiftSetIsCopiedByCoreutilsCp(test *testing.T) {
-	set := layResolvedSet(test)
+func TestAnInstalledSwiftSetIsCopiedByCoreutilsCp(test *testing.T) {
+	set := installResolvedSet(test)
 	bin := test.TempDir()
 	coreutils := "#!/bin/sh\ncase \"$1\" in -cR) echo \"cp: invalid option -- 'c'\" >&2; exit 1 ;; esac\n" +
 		"case \"$2\" in */.) exec /bin/cp -R \"$2\" \"$3\" ;; esac\nexec /bin/cp -R \"${2%/}\" \"$3\"\n"
@@ -161,7 +161,7 @@ func TestALaidSwiftSetIsCopiedByCoreutilsCp(test *testing.T) {
 // cp can't copy, which says cp's own words.
 //
 // Not parallel: it names the set with test.Setenv.
-func TestALaidSwiftSetThatCantBeCopiedIsRefused(test *testing.T) {
+func TestAnInstalledSwiftSetThatCantBeCopiedIsRefused(test *testing.T) {
 	test.Setenv(SwiftResolvedVariable, "relative/set")
 	if _, relativeError := SwiftResolvedArguments(test.TempDir()); relativeError == nil ||
 		!strings.Contains(relativeError.Error(), "is no directory's whole path") {
@@ -170,7 +170,7 @@ func TestALaidSwiftSetThatCantBeCopiedIsRefused(test *testing.T) {
 	empty := test.TempDir()
 	test.Setenv(SwiftResolvedVariable, empty)
 	if _, copyError := SwiftResolvedArguments(test.TempDir()); copyError == nil ||
-		!strings.Contains(copyError.Error(), "copying the laid resolved set "+filepath.Join(empty, "scratch")) ||
+		!strings.Contains(copyError.Error(), "copying the installed resolved set "+filepath.Join(empty, "scratch")) ||
 		!strings.Contains(copyError.Error(), "cp -cR failed (") || !strings.Contains(copyError.Error(), "and cp -R: ") {
 		test.Errorf("a set with no scratch wasn't refused naming its copy: %v", copyError)
 	}
@@ -184,7 +184,7 @@ func TestALaidSwiftSetThatCantBeCopiedIsRefused(test *testing.T) {
 // of the test's own, since no test here starts git; set modified when the set is named, so each answer is stated once.
 //
 // Not parallel: it puts a fake swift first on PATH, names the set and states a tree's state, with test.Setenv.
-func TestAReleasesSwiftPmCallsCarryTheLaidSetsFlags(test *testing.T) {
+func TestAReleasesSwiftPmCallsCarryTheInstalledSetsFlags(test *testing.T) {
 	bin := test.TempDir()
 	product := test.TempDir()
 	calls := filepath.Join(test.TempDir(), "calls")
@@ -198,7 +198,7 @@ func TestAReleasesSwiftPmCallsCarryTheLaidSetsFlags(test *testing.T) {
 	}
 	test.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	test.Setenv(SwiftSourceTreeModifiedVariable, "inherited")
-	set := layResolvedSet(test)
+	set := installResolvedSet(test)
 
 	for _, named := range []bool{false, true} {
 		test.Setenv(SwiftResolvedVariable, map[bool]string{false: "", true: set}[named])

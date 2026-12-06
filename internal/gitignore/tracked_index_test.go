@@ -426,7 +426,7 @@ func TestTheObjectFormatIsTheCommonConfigurationsAlone(test *testing.T) {
 		return directory
 	}
 	common := gitDirectory("[extensions]\n\tobjectFormat = sha256\n")
-	worktree := filepath.Join(common, "worktrees", "laid")
+	worktree := filepath.Join(common, "worktrees", "copied")
 	if makeError := os.MkdirAll(worktree, 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}

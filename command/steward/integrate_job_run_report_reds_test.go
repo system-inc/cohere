@@ -292,7 +292,7 @@ func TestARedRuleCpuNamesItsFailingTest(test *testing.T) {
 // rather than that the step named no failing test; its lines are what it said.
 // Not parallel: the lay runs git on this process's own environment, which the test seals, and the step writes the
 // package-wide streams.
-func TestALayRefusalNamesItsSentence(test *testing.T) {
+func TestACopyRefusalNamesItsSentence(test *testing.T) {
 	test.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	test.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	fixture := newIntegrateJobFixture(test)
@@ -307,10 +307,10 @@ func TestALayRefusalNamesItsSentence(test *testing.T) {
 			filepath.Join(house, "objects")},
 		account: bufio.NewWriter(&account), errorStream: discarded()}
 	code := 0
-	said := capturedTerminal(test, func() { code = job.step("lay", job.lay) })
+	said := capturedTerminal(test, func() { code = job.step("lay", job.copyTree) })
 	gap := job.typeScriptPinGap(pin)
-	if code == 0 || !strings.Contains(gap, "is in none of the object stores") || job.laid {
-		test.Fatalf("the lay exited %d, laid %t, its gap %q:\n%s", code, job.laid, gap, said)
+	if code == 0 || !strings.Contains(gap, "is in none of the object stores") || job.copied {
+		test.Fatalf("the copy exited %d, copied %t, its gap %q:\n%s", code, job.copied, gap, said)
 	}
 	if holdsHousePath(gap) {
 		test.Fatalf("the test's own scratch is under a house, so the gap is never said: %q", gap)
@@ -332,7 +332,7 @@ func TestAStepsRefusalUnderAHouseSaysItsSentence(test *testing.T) {
 	var account bytes.Buffer
 	refusal := "the merge's TypeScript pin 892f165d78c3b7b1b38c1927f894e85e6fd0bc96 is in none of the object stores " +
 		"the job's TypeScript.git borrows: %s/history/TypeScript.git/objects (missing), %s/house/TypeScript.git/" +
-		"objects/ (present) (cat-file: exit status 128). Loom's runner lays the pin there at the job's start " +
+		"objects/ (present) (cat-file: exit status 128). Loom's runner copies the pin there at the job's start " +
 		"(#qt2bbyx), so this is the road's to fix and never a red of this merge"
 	mirrors := zachHousePaths[2] + "-mirrors"
 	job := &integrateJobRun{account: bufio.NewWriter(&account), failedStep: &reportFailedStep{Step: "lay"},
@@ -343,8 +343,8 @@ func TestAStepsRefusalUnderAHouseSaysItsSentence(test *testing.T) {
 		reportFailure{Message: "(left out for holding a house path: 1 of its lines naming where it failed)\n" +
 			"the merge's TypeScript pin 892f165d78c3b7b1b38c1927f894e85e6fd0bc96 " +
 			"is in none of the object stores the job's TypeScript.git borrows: …/objects (missing), …/objects " +
-			"(present) (cat-file: exit status 128). Loom's runner lays the pin there at the job's start (#qt2bbyx), " +
-			"so this is the road's to fix and never a red of this merge"},
+			"(present) (cat-file: exit status 128). Loom's runner copies the pin there at the job's start " +
+			"(#qt2bbyx), so this is the road's to fix and never a red of this merge"},
 		[]string{"steward: the merge holds TypeScript at libraries/typescript_go"})
 }
 

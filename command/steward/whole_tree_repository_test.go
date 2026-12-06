@@ -24,7 +24,7 @@ func repositoryReader() wholeTreeReader {
 // reads no one's settings, and returns the worktree's root.
 func worktreeOf(test *testing.T, root string) string {
 	test.Helper()
-	worktree := filepath.Join(resolvedTemporary(test), "laid")
+	worktree := filepath.Join(resolvedTemporary(test), "copied")
 	command := exec.Command("git", "worktree", "add", "-q", "--detach", worktree)
 	command.Dir = root
 	command.Env = append(append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"),
@@ -48,7 +48,7 @@ func TestARepositoryIsReadOnlyAsGitignoreReadsIt(test *testing.T) {
 	if listError != nil {
 		test.Fatal(listError)
 	}
-	gitDirectory := filepath.Join(root, ".git", "worktrees", "laid")
+	gitDirectory := filepath.Join(root, ".git", "worktrees", "copied")
 	for _, layout := range []struct {
 		name    string
 		root    string

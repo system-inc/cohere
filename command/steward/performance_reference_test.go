@@ -64,39 +64,39 @@ func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name string
-		// lay moves the tag, returning what the job says when it refuses, empty when it measures.
-		lay func(fixture *integrateJobFixture) string
+		// moveTag moves the tag, returning what the job says when it refuses, empty when it measures.
+		moveTag func(fixture *integrateJobFixture) string
 	}{
-		{name: "a tag that peels to another commit", lay: func(fixture *integrateJobFixture) string {
+		{name: "a tag that peels to another commit", moveTag: func(fixture *integrateJobFixture) string {
 			candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
 			fixture.tagReference(fixture.historyRepository(), candidate)
 			return "the tag performance/2026-12-04 in the job's history at " + fixture.historyRepository() +
 				" peels to " + candidate + ", where it peels to " + fixture.reference + ", so nothing is timed " +
 				"against another tree"
 		}},
-		{name: "no store holds the tag", lay: func(fixture *integrateJobFixture) string {
+		{name: "no store holds the tag", moveTag: func(fixture *integrateJobFixture) string {
 			fixture.git(fixture.historyRepository(), "update-ref", "-d", "refs/tags/"+performanceReferenceTag)
 			return "no store holds the tag performance/2026-12-04, which every measurement also times: the job's " +
 				"history at " + fixture.historyRepository() + ", which exists and doesn't hold it; Loom's runner " +
-				"owes laying it there (#kc2fw7y), which is the road's to fix and never a red of this merge"
+				"owes copying it there (#kc2fw7y), which is the road's to fix and never a red of this merge"
 		}},
-		{name: "no store holds the tag and no commit stands in", lay: func(fixture *integrateJobFixture) string {
+		{name: "no store holds the tag and no commit stands in", moveTag: func(fixture *integrateJobFixture) string {
 			fixture.git(fixture.historyRepository(), "update-ref", "-d", "refs/tags/"+performanceReferenceTag)
 			fixture.environment = slices.DeleteFunc(slices.Clone(fixture.environment), func(variable string) bool {
 				return strings.HasPrefix(variable, performanceReferenceVariable+"=")
 			})
 			return "no store holds the tag performance/2026-12-04, which every measurement also times: the job's " +
 				"history at " + fixture.historyRepository() + ", which exists and doesn't hold it; Loom's runner " +
-				"owes laying it there (#kc2fw7y), which is the road's to fix and never a red of this merge"
+				"owes copying it there (#kc2fw7y), which is the road's to fix and never a red of this merge"
 		}},
-		{name: "the house's mirror alone holds the tag", lay: func(fixture *integrateJobFixture) string {
+		{name: "the house's mirror alone holds the tag", moveTag: func(fixture *integrateJobFixture) string {
 			fixture.git(fixture.historyRepository(), "update-ref", "-d", "refs/tags/"+performanceReferenceTag)
 			house := filepath.Join(fixture.house, "cohere.git")
 			fixture.git(fixture.repository, "init", "-q", "--bare", house)
 			fixture.tagReference(house, fixture.reference)
 			return "no store holds the tag performance/2026-12-04, which every measurement also times: the job's " +
 				"history at " + fixture.historyRepository() + ", which exists and doesn't hold it; Loom's runner " +
-				"owes laying it there (#kc2fw7y), which is the road's to fix and never a red of this merge"
+				"owes copying it there (#kc2fw7y), which is the road's to fix and never a red of this merge"
 		}},
 	} {
 		test.Run(row.name, func(test *testing.T) {
@@ -104,7 +104,7 @@ func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
 			fixture := newIntegrateJobFixture(test)
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 			merge := fixture.merged()
-			refusal := row.lay(fixture)
+			refusal := row.moveTag(fixture)
 			ran := fixture.integrateJob(merge)
 			if refusal == "" {
 				if ran.exit != 0 || ran.integrated == "" {
@@ -136,7 +136,7 @@ func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
 // The reference's TypeScript is laid where the commit its tag peels to holds it, read from that commit's own
 // `.gitmodules`, never where this tree holds its own: a reference whose `.gitmodules` names the compiler at lib/ts,
 // where its tree holds the gitlink, is handed to the script at lib/ts.
-func TestAReferenceIsLaidWhereItsOwnGitmodulesHoldsTypeScript(test *testing.T) {
+func TestAReferenceIsCopiedWhereItsOwnGitmodulesHoldsTypeScript(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))

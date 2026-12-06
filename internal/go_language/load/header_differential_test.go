@@ -84,8 +84,8 @@ var treeCallees = map[string]string{
 	"path/filepath.Join":         "no Go file: it joins names",
 	"path/filepath.FromSlash":    "no Go file: it rewrites a name",
 	"path/filepath.WalkDir":      "no Go file: it reads directories by name and type",
-	"os.WriteFile":               "no Go file: it writes a fixture or the differential's laid copy",
-	"os.MkdirAll":                "no Go file: it makes a fixture's directory or a laid tree's root",
+	"os.WriteFile":               "no Go file: it writes a fixture or the differential's copy",
+	"os.MkdirAll":                "no Go file: it makes a fixture's directory or a copied tree's root",
 	"path/filepath.Dir":          "no Go file: it trims a name",
 	"(io/fs.DirEntry).IsDir":     "no Go file: it reads a walked entry's type",
 	"(io/fs.DirEntry).Name":      "no Go file: it reads a walked entry's name",
@@ -123,54 +123,54 @@ var treeCallees = map[string]string{
 // treePairs are each function of load's test files that reaches cohere's tree and calls a function outside them no
 // other may, `caller -> callee`, with why (TestEveryLoadTestReachesCoheresTreeOnlyThroughHeaderReaders).
 var treePairs = map[string]string{
-	"layTree -> os.ReadFile": "the header differential's lay: every Go file and every file of laidContents' kinds is " +
-		"read whole, to digest each Go file, covering it in the verdict store or holding it to its cover, to digest " +
-		"each such file into its directory's key (recordLaid), to cut a batch file at its span and lay the rest as " +
-		"it is; a reader past the span reads the tail over the copy, which is red where the two read differently " +
-		"(the guard's doc says where they may not)",
-	"layTree -> " + copiedPackagePath + ".HeaderSkip": "the lay cuts each Go file of the batch at the span go/build " +
-		"reads, the run skipped after its imports laid as one newline",
-	"layTree -> os.Mkdir": "the lay makes a directory of the copy",
-	"layTree -> path/filepath.Rel": "the lay names an entry by its path below the tree it lays, " +
+	"copyTree -> os.ReadFile": "the header differential's copy: every Go file and every file of copiedContents' " +
+		"kinds is read whole, to digest each Go file, covering it in the verdict store or holding it to its cover, " +
+		"to digest each such file into its directory's key (recordCopied), to cut a batch file at its span and copy " +
+		"the rest as it is; a reader past the span reads the tail over the copy, which is red where the two read " +
+		"differently (the guard's doc says where they may not)",
+	"copyTree -> " + copiedPackagePath + ".HeaderSkip": "it cuts each Go file of the batch at the span go/build " +
+		"reads, the run skipped after its imports written as one newline",
+	"copyTree -> os.Mkdir": "it makes a directory of the copy",
+	"copyTree -> path/filepath.Rel": "it names an entry by its path below the tree it copies, " +
 		"a name alone",
-	"layTree -> path/filepath.ToSlash": "the lay compares an entry's name with the submodules', " +
+	"copyTree -> path/filepath.ToSlash": "it compares an entry's name with the submodules', " +
 		"a name alone",
 	"coheresRoot -> os.Getenv": "it reads tree_tests.Gate, which opens load's tree tests (#unexpl1), and no file",
-	"layLink -> os.Readlink":   "the lay reads a link's text, to lay it again",
-	"layLink -> path/filepath.EvalSymlinks": "the lay resolves a link of the tree, to lay a directory outside it " +
+	"copyLink -> os.Readlink":  "it reads a link's text, to copy it again",
+	"copyLink -> path/filepath.EvalSymlinks": "it resolves a link of the tree, to copy a directory outside it " +
 		"that the link names, which go reads through the link",
-	"layLink -> path/filepath.Rel":   "the lay places a link's target in the tree or outside it, a name alone",
-	"layLink -> path/filepath.IsAbs": "the lay reads whether a link's text is absolute, a name alone",
-	"layTruncatedCopy -> path/filepath.EvalSymlinks": "the test's own directory, resolved, so the copy's root is the " +
+	"copyLink -> path/filepath.Rel":   "it places a link's target in the tree or outside it, a name alone",
+	"copyLink -> path/filepath.IsAbs": "it reads whether a link's text is absolute, a name alone",
+	"copyTruncated -> path/filepath.EvalSymlinks": "the test's own directory, resolved, so the copy's root is the " +
 		"path its readers name",
-	"layTruncatedCopy -> github.com/system-inc/cohere/internal/testing/temporary_links.Make": "the lay makes each " +
-		"link of the copy, to the copy of what it names, once every tree is laid, through the one door a keyed " +
+	"copyTruncated -> github.com/system-inc/cohere/internal/testing/temporary_links.Make": "it makes each " +
+		"link of the copy, to the copy of what it names, once every tree is copied, through the one door a keyed " +
 		"reader may make a link through, which refuses a link leaving the test's temporary root",
-	"layTruncatedCopy -> path/filepath.Base": "the copy's root takes the name of cohere's, a name alone",
-	"layTruncatedCopy -> " + projectPackagePath + ".IndexEntries": "the tree's index by the one git a check starts " +
+	"copyTruncated -> path/filepath.Base": "the copy's root takes the name of cohere's, a name alone",
+	"copyTruncated -> " + projectPackagePath + ".IndexEntries": "the tree's index by the one git a check starts " +
 		"in it, `ls-files --stage -z`, which the copy's repository is written from",
-	"layTruncatedCopy -> github.com/system-inc/cohere/internal/testing/written_repository.Write": "the copy's " +
+	"copyTruncated -> github.com/system-inc/cohere/internal/testing/written_repository.Write": "the copy's " +
 		"repository, its index the tree's, written without git",
-	"removeLaid -> os.Remove": "the copy's own files and directories, each by name, when the test ends",
-	"requireLaidSealed -> os.ReadFile": "it reads the copy's Go files, below the test's own directory, never the " +
+	"removeCopy -> os.Remove": "the copy's own files and directories, each by name, when the test ends",
+	"requireCopySealed -> os.ReadFile": "it reads the copy's Go files, below the test's own directory, never the " +
 		"tree's, each held to its cut or to the digest the tree's bytes were covered with",
-	"requireLaidSealed -> path/filepath.EvalSymlinks": "it resolves each link of the copy, to hold it inside the copy",
-	"requireLaidSealed -> path/filepath.Rel":          "it names an entry of the copy by its path below it",
-	"requireLaidSealed -> path/filepath.ToSlash":      "it reads an entry of the copy's segments, a name alone",
-	"requireLaidSealed -> " + copiedPackagePath + ".HeaderSkip": "it reads the span of a Go file of the copy, " +
-		"laid truncated or whole",
+	"requireCopySealed -> path/filepath.EvalSymlinks": "it resolves each link of the copy, to hold it inside the copy",
+	"requireCopySealed -> path/filepath.Rel":          "it names an entry of the copy by its path below it",
+	"requireCopySealed -> path/filepath.ToSlash":      "it reads an entry of the copy's segments, a name alone",
+	"requireCopySealed -> " + copiedPackagePath + ".HeaderSkip": "it reads the span of a Go file of the copy, " +
+		"copied truncated or whole",
 	"directoryDigest -> os.ReadDir": "the verdict store's digest of a directory reads its entries by name and type, " +
 		"as go/build matches its files by name",
 	"directoryDigest -> os.ReadFile": "the verdict store's digest of a directory reads each Go file whole only to " +
-		"cut its keyed header, as steward's key does, and each file of laidContents' other kinds whole, as the " +
+		"cut its keyed header, as steward's key does, and each file of copiedContents' other kinds whole, as the " +
 		"key holds them by content; what it reads moves only whether the store judges the directory again, never a " +
 		"verdict",
 	"directoryDigest -> " + copiedPackagePath + ".HeaderKeyed": "the verdict store's digest holds each Go file by " +
 		"the bytes steward's key holds of it",
 	"(*sideFiles).held -> os.ReadFile": "a side's one read of each Go file below its own root, whole, which it holds " +
 		"for " + goBuildReader + " and " + copyReader + " through Held, the seam a run's loads read through too; the " +
-		"copy's side reads the copy's files, the batch's laid truncated, so its listers read what they would open, " +
-		"and requireHeldAsLaid holds both sides to them",
+		"copy's side reads the copy's files, the batch's copied truncated, so its listers read what they would open, " +
+		"and requireHeldAsCopied holds both sides to them",
 	"coheresBuildsAt -> os.ReadFile": "it hands os.ReadFile to " + buildsReader + " as its reader, which " +
 		"parses each file's header alone; the differential compares what both read over the copy",
 }
@@ -186,26 +186,26 @@ var treeAbsolutes = map[string]string{
 // reader of a Go file records as cgo. A reader stops at the span's last byte, the first of the first declaration, so
 // it never reaches the tail; a span one byte short ends before that byte, and the reader reads the tail's import as
 // the file's. A truncation with no tail would read alike there, since readGoInfo drops that byte from the header.
-// Before that byte the comments and spaces skipped after the last import are laid as one newline (laidHeader).
+// Before that byte the comments and spaces skipped after the last import are laid as one newline (copiedHeader).
 const headerTail = "\nimport \"C\"\n"
 
-// laidContents are the names of the files besides Go files whose bytes the copy holds, the kinds load's readers read
+// copiedContents are the names of the files besides Go files whose bytes the copy holds, the kinds load's readers read
 // the content of: the module files, the ignore files, cohere's settings, and by extension every kind go/build reads a
 // `//go:build` line of (copiedbuild.BuildLineExtensions), cgo's sources and assembly among them, so a build line moved
 // in an `.S` file is held as one in an `.s` file is. Every other file is laid empty, by its name alone, so a reader
 // that came to read one's content reads nothing over the copy and is red, never green. They are the kinds the
 // integrate job keys load's tests by (whole_tree_reader.go's judges for the names, judgesBuildLineKinds for the
 // extensions, from the same list), so the lay opens no file of the tree that key leaves out, as a full copy would.
-var laidContents = slices.Concat([]string{"go.mod", "go.sum", "go.work", "go.work.sum", "Cohere.jsonc",
+var copiedContents = slices.Concat([]string{"go.mod", "go.sum", "go.work", "go.work.sum", "Cohere.jsonc",
 	".gitignore"}, copiedbuild.BuildLineExtensions)
 
 // headerDifferentialReader is the header differential's name in the verdict store.
 const headerDifferentialReader = "load/header-differential"
 
-// laidCopy is cohere's tree laid on disk by layTruncatedCopy: every Go file of the batch truncated to its header span,
-// its skipped run collapsed, and headerTail (laidHeader), or whole where the span is the whole file, and every other
-// Go file whole.
-type laidCopy struct {
+// truncatedCopy is cohere's tree laid on disk by copyTruncated: every Go file of the batch truncated to its header
+// span, its skipped run collapsed, and headerTail (copiedHeader), or whole where the span is the whole file, and every
+// other Go file whole.
+type truncatedCopy struct {
 	// base is the test's own directory, its links resolved, which every laid tree is below.
 	base string
 
@@ -220,7 +220,7 @@ type laidCopy struct {
 	// was covered, which every Go file the lay reads is held to, each by the path load's readers name it at cohere's
 	// root. dry walks the trees as the lay would, reading and digesting each Go file and writing nothing, to cover them
 	// (coveredGoFiles), and records in entries every entry it would lay, by the directory load's readers name it in
-	// (recordLaid), to key each directory by.
+	// (recordCopied), to key each directory by.
 	cut     map[string]bool
 	covered map[string]string
 	dry     bool
@@ -231,16 +231,16 @@ type laidCopy struct {
 	truncated map[string]bool
 	keptWhole map[string]bool
 
-	// digests are the digest of each Go file the lay read, by the path load's readers name it, laidAt that path by
+	// digests are the digest of each Go file the lay read, by the path load's readers name it, copiedAt that path by
 	// where the lay laid it, and moved each file whose bytes were not what was covered.
-	digests map[string]string
-	laidAt  map[string]string
-	moved   []string
+	digests  map[string]string
+	copiedAt map[string]string
+	moved    []string
 }
 
-// laidTree is one tree layTree lays: from, the path load's readers name it by, to, where it is laid, and the
+// copiedTree is one tree copyTree lays: from, the path load's readers name it by, to, where it is laid, and the
 // directory from resolves to.
-type laidTree struct {
+type copiedTree struct {
 	from     string
 	to       string
 	resolved string
@@ -250,8 +250,8 @@ type laidTree struct {
 // from its header span alone as from the whole file, so a key of each file's span holds what load's whole tree tests
 // read of it, and an edit past the header, a function's body, leaves them as they were (#11p0bcc). cohere's tree is
 // read twice as load's tests read it (readTreeSide): once at its root, and once at a copy laid on disk
-// (layTruncatedCopy), where every Go file but testdata's is its header span, the comments and spaces skipped after its
-// last import laid as one newline, followed by a tail that imports "C" (headerTail, laidHeader), and each other file
+// (copyTruncated), where every Go file but testdata's is its header span, the comments and spaces skipped after its
+// last import laid as one newline, followed by a tail that imports "C" (headerTail, copiedHeader), and each other file
 // the readers read is whole. So a key of each span less that run, which build.HeaderKeyed keys by the error of the
 // header's parse alone, holds what load's whole tree tests read (#24pasb6). Every value read is the same both times,
 // the copy's root read as cohere's: the workspace, the census, each build BuildsFor gives and each file it leaves
@@ -260,7 +260,7 @@ type laidTree struct {
 // what its build context keys and its build list share. Every reader reads the copy from the disk: go list, project's
 // builds and go/build's other opens themselves, and the in-process listers through Held, the seam a run's loads hold
 // their files through in production too, from each side's one read of its own Go files (sideFiles), which on the copy's
-// side is the copy's, as requireHeldAsLaid holds it. So none is served the truncation but as the disk holds it,
+// side is the copy's, as requireHeldAsCopied holds it. So none is served the truncation but as the disk holds it,
 // and none can read past it.
 //
 // It judges per file through the verdict store (#8036dsv): every Go file the lay covers, testdata's left out, is
@@ -303,7 +303,7 @@ func headerDifferentialContext(test *testing.T, root string) []string {
 	host := goEnvironmentOf(test, root, slices.Concat(read.workspace.Environment(), noGoEnvironmentFile))
 	context := []string{"go command " + host.value("GOVERSION"), "built with " + runtime.Version(),
 		"header span version " + strconv.Itoa(copiedbuild.HeaderSpanVersion),
-		"header tail " + strconv.Quote(headerTail), "laid contents " + strings.Join(laidContents, " ")}
+		"header tail " + strconv.Quote(headerTail), "laid contents " + strings.Join(copiedContents, " ")}
 	for _, each := range read.builds {
 		context = append(context, "build "+each.String())
 	}
@@ -314,24 +314,24 @@ func headerDifferentialContext(test *testing.T, root string) []string {
 	return append(context, membership...)
 }
 
-// coveredGoFiles are every Go file of root the lay lays, testdata's left out, each by its slash path below root and
-// the digest of its whole bytes, sorted by path, and the digest of what the lay lays in each directory, by its slash
-// path below root, in lowercase hex (recordLaid): the lay's own walk, dry (laidCopy.dry), so the lay and the key cover
-// and hold alike.
+// coveredGoFiles are every Go file of root the lay lays, testdata's left out, each by its slash path below root and the
+// digest of its whole bytes, sorted by path, and the digest of what the lay lays in each directory, by its slash path
+// below root, in lowercase hex (recordCopied): the lay's own walk, dry (truncatedCopy.dry), so the lay and the key
+// cover and hold alike.
 func coveredGoFiles(test *testing.T, root string) ([]verdict_store.Covered, map[string]string) {
 	test.Helper()
-	laid := &laidCopy{root: root, dry: true, digests: map[string]string{}, laidAt: map[string]string{},
+	treeCopy := &truncatedCopy{root: root, dry: true, digests: map[string]string{}, copiedAt: map[string]string{},
 		entries: map[string]hash.Hash{}}
-	walkTrees(test, laid, root)
-	covered := make([]verdict_store.Covered, 0, len(laid.digests))
-	for path, digest := range laid.digests {
+	walkTrees(test, treeCopy, root)
+	covered := make([]verdict_store.Covered, 0, len(treeCopy.digests))
+	for path, digest := range treeCopy.digests {
 		covered = append(covered, verdict_store.Covered{Path: rootRelative(root, path), Digest: digest})
 	}
 	slices.SortFunc(covered, func(left verdict_store.Covered, right verdict_store.Covered) int {
 		return strings.Compare(left.Path, right.Path)
 	})
-	directories := make(map[string]string, len(laid.entries))
-	for directory, digest := range laid.entries {
+	directories := make(map[string]string, len(treeCopy.entries))
+	for directory, digest := range treeCopy.entries {
 		directories[rootRelative(root, directory)] = hex.EncodeToString(digest.Sum(nil))
 	}
 	return covered, directories
@@ -370,11 +370,11 @@ func judgeHeaders(
 	}
 	slices.Sort(directories)
 	directories = slices.Compact(directories)
-	judgement := &headerJudgement{laid: layTruncatedCopy(test, root, cut, digests)}
-	judgement.laidTruncated = requireLaidSealed(test, judgement.laid)
-	test.Logf("%d of %d batch files laid truncated to their headers, %d kept whole: %s", judgement.laidTruncated,
-		len(batch), len(judgement.laid.keptWhole), strings.Join(sortedKeys(judgement.laid.keptWhole), " "))
-	laidAt := time.Now()
+	judgement := &headerJudgement{treeCopy: copyTruncated(test, root, cut, digests)}
+	judgement.copiedTruncated = requireCopySealed(test, judgement.treeCopy)
+	test.Logf("%d of %d batch files copied truncated to their headers, %d kept whole: %s", judgement.copiedTruncated,
+		len(batch), len(judgement.treeCopy.keptWhole), strings.Join(sortedKeys(judgement.treeCopy.keptWhole), " "))
+	copiedAt := time.Now()
 	// Both sides at once, each a subtest of its own, which this one waits for.
 	// Not parallel: the group returns only once both sides are read, which the comparison below reads.
 	test.Run("sides", func(test *testing.T) {
@@ -384,31 +384,31 @@ func judgeHeaders(
 		})
 		test.Run("truncated", func(test *testing.T) {
 			test.Parallel()
-			judgement.truncated = readTreeSide(test, judgement.laid.root, directories)
+			judgement.truncated = readTreeSide(test, judgement.treeCopy.root, directories)
 		})
 	})
 	if judgement.whole == nil || judgement.truncated == nil {
 		test.Fatal("a side was not read")
 	}
 	readAt := time.Now()
-	judgement.laid.reroot(judgement.truncated)
+	judgement.treeCopy.reroot(judgement.truncated)
 	verdicts := &headerVerdicts{batch: map[string]bool{}, failed: map[string]bool{}}
 	for _, directory := range directories {
 		verdicts.batch[filepath.Join(root, filepath.FromSlash(directory))] = true
 	}
-	judgement.heldTruncated = requireHeldAsLaid(test, judgement.laid, judgement.truncated.files,
+	judgement.heldTruncated = requireHeldAsCopied(test, judgement.treeCopy, judgement.truncated.files,
 		judgement.whole.files, verdicts)
 	// A file read unlike its covered bytes was judged on bytes the store would not key it by.
-	for _, path := range judgement.laid.moved {
+	for _, path := range judgement.treeCopy.moved {
 		verdicts.fail(filepath.Dir(path))
 	}
-	requireSidesAlike(test, judgement.laid, judgement.truncated, judgement.whole, verdicts)
+	requireSidesAlike(test, judgement.treeCopy, judgement.truncated, judgement.whole, verdicts)
 	requireBatchRead(test, judgement.whole, verdicts)
 	judgement.passed = verdicts.passed(root, batch)
 	judgement.unread = readByNoReader(root, judgement.passed, judgement.whole)
-	test.Logf("judged %d files in %d directories, %d passed, %d of them read by no reader: laid in %s, read in %s, "+
+	test.Logf("judged %d files in %d directories, %d passed, %d of them read by no reader: copied in %s, read in %s, "+
 		"compared in %s", len(batch), len(directories), len(judgement.passed), len(judgement.unread),
-		laidAt.Sub(started).Round(time.Millisecond), readAt.Sub(laidAt).Round(time.Millisecond),
+		copiedAt.Sub(started).Round(time.Millisecond), readAt.Sub(copiedAt).Round(time.Millisecond),
 		time.Since(readAt).Round(time.Millisecond))
 	return judgement
 }
@@ -426,22 +426,22 @@ func readByNoReader(root string, passed []string, whole *treeSide) []string {
 	return unread
 }
 
-// layTruncatedCopy lays cohere's tree at root below the test's own directory and returns it (laidCopy): every
+// copyTruncated lays cohere's tree at root below the test's own directory and returns it (truncatedCopy): every
 // directory but a dot directory, each Go file of cut truncated or whole and every other Go file whole, each held to
-// its digest in covered, each file of laidContents' kinds whole, every other file empty, each link to the copy of
+// its digest in covered, each file of copiedContents' kinds whole, every other file empty, each link to the copy of
 // what it names, and the repository written from the tree's index. Every laid file is removed by name when the test
 // ends.
-func layTruncatedCopy(test *testing.T, root string, cut map[string]bool, covered map[string]string) *laidCopy {
+func copyTruncated(test *testing.T, root string, cut map[string]bool, covered map[string]string) *truncatedCopy {
 	test.Helper()
 	base, baseError := filepath.EvalSymlinks(test.TempDir())
 	if baseError != nil {
 		test.Fatal(baseError)
 	}
-	test.Cleanup(func() { removeLaid(test, base) })
-	laid := &laidCopy{base: base, root: filepath.Join(base, filepath.Base(root)), cut: cut, covered: covered,
+	test.Cleanup(func() { removeCopy(test, base) })
+	treeCopy := &truncatedCopy{base: base, root: filepath.Join(base, filepath.Base(root)), cut: cut, covered: covered,
 		truncated: map[string]bool{}, keptWhole: map[string]bool{}, digests: map[string]string{},
-		laidAt: map[string]string{}}
-	links := walkTrees(test, laid, root)
+		copiedAt: map[string]string{}}
+	links := walkTrees(test, treeCopy, root)
 	// Each link once every tree is laid, since temporary_links resolves its target, which must be there.
 	for _, each := range links {
 		temporary_links.Make(test, each.target, each.link)
@@ -450,50 +450,56 @@ func layTruncatedCopy(test *testing.T, root string, cut map[string]bool, covered
 	if entriesError != nil {
 		test.Fatal(entriesError)
 	}
-	if writeError := written_repository.Write(laid.root, entries...); writeError != nil {
+	if writeError := written_repository.Write(treeCopy.root, entries...); writeError != nil {
 		test.Fatal(writeError)
 	}
-	return laid
+	return treeCopy
 }
 
-// walkTrees lays each tree of root into laid (layTree): root, and each directory outside it a link of it names, in its
+// walkTrees lays each tree of root into laid (copyTree): root, and each directory outside it a link of it names, in its
 // turn, recording where each tree stands for which, and returns each link to make once every tree is laid.
 //
-// Mutates: laid gains each laid tree and what it stands for, and what layTree records of each Go file
-func walkTrees(test *testing.T, laid *laidCopy, root string) []laidLink {
+// Mutates: treeCopy gains each laid tree and what it stands for, and what copyTree records of each Go file
+func walkTrees(test *testing.T, treeCopy *truncatedCopy, root string) []copiedLink {
 	test.Helper()
 	workspace, workspaceError := project.ReadWorkspace(root)
 	if workspaceError != nil {
 		test.Fatal(workspaceError)
 	}
-	trees := []laidTree{{from: root, to: laid.root, resolved: root}}
-	var links []laidLink
+	trees := []copiedTree{{from: root, to: treeCopy.root, resolved: root}}
+	var links []copiedLink
 	// Each directory outside the tree a link of it names is laid in its turn.
 	for index := 0; index < len(trees); index++ {
-		linkedTrees, treeLinks := layTree(test, laid, root, workspace.Submodules, trees[index])
+		linkedTrees, treeLinks := copyTree(test, treeCopy, root, workspace.Submodules, trees[index])
 		trees = append(trees, linkedTrees...)
 		links = append(links, treeLinks...)
-		laid.rerooted = append(laid.rerooted, [2]string{trees[index].to, trees[index].resolved})
+		treeCopy.rerooted = append(treeCopy.rerooted, [2]string{trees[index].to, trees[index].resolved})
 	}
 	return links
 }
 
-// layTree lays tree, its paths named from cohere's root as load's readers name them, and returns each directory outside
-// root that a link of it names, to be laid in its turn, and each link to make once every tree is. A dot directory is
-// not laid, as no reader enters one, but a nested repository's `.git`, laid empty, which the census asks after by name;
-// nor is the root's own `.git`, which the repository written from the index stands for; nor is a testdata directory
-// below a submodule (libraries/typescript_go/tsc's 61,000 files), which nothing cohere's workspace builds embeds and go
-// never reads as a package, so a reader that came to read one reads nothing over the copy and is red, never green. A
-// dry laid reads and digests each Go file and each file of laidContents' kinds, records each entry it would lay
-// (recordLaid), and writes nothing.
+// copyTree lays tree, its paths named from cohere's root as load's readers name them, and returns each directory
+// outside root that a link of it names, to be laid in its turn, and each link to make once every tree is. A dot
+// directory is not laid, as no reader enters one, but a nested repository's `.git`, laid empty, which the census asks
+// after by name; nor is the root's own `.git`, which the repository written from the index stands for; nor is a
+// testdata directory below a submodule (libraries/typescript_go/tsc's 61,000 files), which nothing cohere's workspace
+// builds embeds and go never reads as a package, so a reader that came to read one reads nothing over the copy and is
+// red, never green. A dry laid reads and digests each Go file and each file of copiedContents' kinds, records each
+// entry it would lay (recordCopied), and writes nothing.
 //
-// Mutates: laid gains each Go file's digest and where it is laid, each moved file, each batch file laid truncated or
-// whole, and, dry, each entry it would lay
-func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, tree laidTree) ([]laidTree,
-	[]laidLink) {
+// Mutates: treeCopy gains each Go file's digest and where it is laid, each moved file, each batch file laid truncated
+// or whole, and, dry, each entry it would lay
+func copyTree(
+	test *testing.T,
+	treeCopy *truncatedCopy,
+	root string,
+	submodules []string,
+	tree copiedTree,
+) ([]copiedTree,
+	[]copiedLink) {
 	test.Helper()
-	var linkedTrees []laidTree
-	var links []laidLink
+	var linkedTrees []copiedTree
+	var links []copiedLink
 	// A tree named through a link is walked through it, so each path is the one its readers name.
 	start := tree.from + string(filepath.Separator) + "."
 	walkError := filepath.WalkDir(start, func(path string, entry fs.DirEntry, pathError error) error {
@@ -501,7 +507,7 @@ func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, 
 			return pathError
 		}
 		if path == start {
-			if laid.dry {
+			if treeCopy.dry {
 				return nil
 			}
 			return os.MkdirAll(tree.to, 0o755)
@@ -525,8 +531,8 @@ func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, 
 			})
 			switch {
 			case name == ".git":
-				recordLaid(laid, path, entry, "")
-				if laid.dry {
+				recordCopied(treeCopy, path, entry, "")
+				if treeCopy.dry {
 					return filepath.SkipDir
 				}
 				if makeError := os.Mkdir(target, 0o755); makeError != nil {
@@ -536,15 +542,15 @@ func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, 
 			case strings.HasPrefix(name, "."), name == "testdata" && inSubmodule:
 				return filepath.SkipDir
 			}
-			recordLaid(laid, path, entry, "")
-			if laid.dry {
+			recordCopied(treeCopy, path, entry, "")
+			if treeCopy.dry {
 				return nil
 			}
 			return os.Mkdir(target, 0o755)
 		}
 		if entry.Type()&fs.ModeSymlink != 0 {
-			recordLaid(laid, path, entry, "")
-			link, linked, linkError := layLink(laid, root, path, target)
+			recordCopied(treeCopy, path, entry, "")
+			link, linked, linkError := copyLink(treeCopy, root, path, target)
 			if linked != nil {
 				linkedTrees = append(linkedTrees, *linked)
 			}
@@ -560,34 +566,34 @@ func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, 
 				return readError
 			}
 			digest := verdict_store.CoveredFrom(path, contents).Digest
-			recordLaid(laid, path, entry, digest)
+			recordCopied(treeCopy, path, entry, digest)
 			// A fixture is read whole, never as a package of the tree, so it is neither covered nor cut.
 			if !slices.Contains(strings.Split(filepath.ToSlash(fromRoot), "/"), "testdata") {
-				laid.digests[path] = digest
-				laid.laidAt[target] = path
-				if laid.covered != nil && laid.covered[path] != digest {
+				treeCopy.digests[path] = digest
+				treeCopy.copiedAt[target] = path
+				if treeCopy.covered != nil && treeCopy.covered[path] != digest {
 					test.Errorf("%s reads with digest %s, and was covered with %q: it moved while it was judged", path,
-						digest, laid.covered[path])
-					laid.moved = append(laid.moved, path)
+						digest, treeCopy.covered[path])
+					treeCopy.moved = append(treeCopy.moved, path)
 				}
-				if laid.cut[path] {
+				if treeCopy.cut[path] {
 					declaredEnd, end, whole := copiedbuild.HeaderSkip(contents)
 					if whole {
-						laid.keptWhole[path] = true
+						treeCopy.keptWhole[path] = true
 					} else {
-						laid.truncated[path] = true
-						contents = laidHeader(contents, declaredEnd, end)
+						treeCopy.truncated[path] = true
+						contents = copiedHeader(contents, declaredEnd, end)
 					}
 				}
 			}
-			if laid.dry {
+			if treeCopy.dry {
 				return nil
 			}
 			return os.WriteFile(target, contents, 0o644)
 		}
-		if !laidWhole(name) {
-			recordLaid(laid, path, entry, "")
-			if laid.dry {
+		if !copiedWhole(name) {
+			recordCopied(treeCopy, path, entry, "")
+			if treeCopy.dry {
 				return nil
 			}
 			return os.WriteFile(target, nil, 0o644)
@@ -596,8 +602,8 @@ func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, 
 		if readError != nil {
 			return readError
 		}
-		recordLaid(laid, path, entry, verdict_store.CoveredFrom(path, contents).Digest)
-		if laid.dry {
+		recordCopied(treeCopy, path, entry, verdict_store.CoveredFrom(path, contents).Digest)
+		if treeCopy.dry {
 			return nil
 		}
 		return os.WriteFile(target, contents, 0o644)
@@ -608,35 +614,38 @@ func layTree(test *testing.T, laid *laidCopy, root string, submodules []string, 
 	return linkedTrees, links
 }
 
-// laidHeader is a Go file not whole laid truncated: its span with the comments and spaces skipped after the last
+// copiedHeader is a Go file not whole laid truncated: its span with the comments and spaces skipped after the last
 // import (copiedbuild.HeaderSkip) laid as one newline, which proves no reader of load's tests reads that run but
 // through the parse error build.HeaderKeyed keys, and then headerTail. A file with no run left out, one with no
 // import among them, is laid to its span as it is, since all of it is keyed.
-func laidHeader(contents []byte, declaredEnd int, end int) []byte {
+func copiedHeader(contents []byte, declaredEnd int, end int) []byte {
 	if declaredEnd == end-1 {
 		return slices.Concat(contents[:end], []byte(headerTail))
 	}
 	return slices.Concat(contents[:declaredEnd], []byte("\n"), contents[end-1:end], []byte(headerTail))
 }
 
-// recordLaid records in laid's entries, when laid is dry, an entry the lay lays at path, in the digest of path's
+// recordCopied records in laid's entries, when laid is dry, an entry the lay lays at path, in the digest of path's
 // directory: its name and type, since go/build matches files by name, lists a `.syso` or a `.cc` file by it and passes
 // over a directory, and digest, the sha256 of its whole bytes in lowercase hex for a file laid whole, a Go file or one
-// of laidContents' kinds, whose bytes a reader reads, a `//go:build` line of a `.s` or `.c` file among them, or empty
+// of copiedContents' kinds, whose bytes a reader reads, a `//go:build` line of a `.s` or `.c` file among them, or empty
 // for one laid by its name alone. A directory is held by name in its parent, its own entries in its own digest. The
 // walk enters a directory's entries in lexical order, so a directory's digest is the same however often it is walked.
 //
-// Mutates: laid gains the entry in its directory's digest
-func recordLaid(laid *laidCopy, path string, entry fs.DirEntry, digest string) {
+// Mutates: treeCopy gains the entry in its directory's digest
+func recordCopied(treeCopy *truncatedCopy, path string, entry fs.DirEntry, digest string) {
 	// The lay itself keys nothing: only the dry walk's record keys a directory (coveredGoFiles).
-	if !laid.dry {
+	if !treeCopy.dry {
 		return
 	}
 	directory := filepath.Dir(path)
-	if laid.entries[directory] == nil {
-		laid.entries[directory] = sha256.New()
+	if treeCopy.entries[directory] == nil {
+		treeCopy.entries[directory] = sha256.New()
 	}
-	writeParts(laid.entries[directory], []string{entry.Name(), strconv.FormatUint(uint64(entry.Type()), 10), digest})
+	writeParts(
+		treeCopy.entries[directory],
+		[]string{entry.Name(), strconv.FormatUint(uint64(entry.Type()), 10), digest},
+	)
 }
 
 // skipEntry is what a walk returns to leave entry out: its directory unwalked, or nothing for a file.
@@ -647,46 +656,46 @@ func skipEntry(entry fs.DirEntry) error {
 	return nil
 }
 
-// laidLink is a link of the copy to make, at link, to target, once every tree is laid.
-type laidLink struct {
+// copiedLink is a link of the copy to make, at link, to target, once every tree is laid.
+type copiedLink struct {
 	target string
 	link   string
 }
 
-// layLink is the link at path laid as target: to the copy of what it names inside root, and to a copy of a directory
+// copyLink is the link at path laid as target: to the copy of what it names inside root, and to a copy of a directory
 // outside root, which it returns to be laid, and which its readers name through the link, as go names
 // libraries/typescript_go/tsc's files.
-func layLink(laid *laidCopy, root string, path string, target string) (laidLink, *laidTree, error) {
+func copyLink(treeCopy *truncatedCopy, root string, path string, target string) (copiedLink, *copiedTree, error) {
 	text, readError := os.Readlink(path)
 	if readError != nil {
-		return laidLink{}, nil, readError
+		return copiedLink{}, nil, readError
 	}
 	resolved, resolveError := filepath.EvalSymlinks(path)
 	if resolveError != nil {
-		return laidLink{}, nil, resolveError
+		return copiedLink{}, nil, resolveError
 	}
 	withinRoot, withinError := filepath.Rel(root, resolved)
 	if withinError != nil {
-		return laidLink{}, nil, withinError
+		return copiedLink{}, nil, withinError
 	}
 	if withinRoot != ".." && !strings.HasPrefix(withinRoot, ".."+string(filepath.Separator)) {
 		// A relative link lays as written; an absolute one to the copy of what it names.
-		laidText := text
+		copiedText := text
 		if filepath.IsAbs(text) {
-			laidText = filepath.Join(laid.root, withinRoot)
+			copiedText = filepath.Join(treeCopy.root, withinRoot)
 		}
-		return laidLink{target: laidText, link: target}, nil, nil
+		return copiedLink{target: copiedText, link: target}, nil, nil
 	}
 	linked, linkedError := filepath.Rel(root, path)
 	if linkedError != nil {
-		return laidLink{}, nil, linkedError
+		return copiedLink{}, nil, linkedError
 	}
-	copied := filepath.Join(laid.base, "linked", linked)
-	return laidLink{target: copied, link: target}, &laidTree{from: path, to: copied, resolved: resolved}, nil
+	copied := filepath.Join(treeCopy.base, "linked", linked)
+	return copiedLink{target: copied, link: target}, &copiedTree{from: path, to: copied, resolved: resolved}, nil
 }
 
-// removeLaid removes every file and link below base by name, and then each directory, the deepest first.
-func removeLaid(test *testing.T, base string) {
+// removeCopy removes every file and link below base by name, and then each directory, the deepest first.
+func removeCopy(test *testing.T, base string) {
 	var directories []string
 	walkError := filepath.WalkDir(base, func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil {
@@ -710,19 +719,20 @@ func removeLaid(test *testing.T, base string) {
 	}
 }
 
-// requireLaidSealed fails unless every Go file of the copy but testdata's is one the lay read, each of the batch laid
-// truncated no longer than laidHeader lays it, its span with at most one newline after the last import, or whole for a
-// span that is the whole file, and each other laid whole as the tree's bytes were covered, by their digest, and unless
-// no link resolves outside the copy, so every reader over the copy reads only the batch's headers and the covered
-// bytes of every other file. It returns how many Go files the copy holds truncated, counted from the copy itself.
-func requireLaidSealed(test *testing.T, laid *laidCopy) int {
+// requireCopySealed fails unless every Go file of the copy but testdata's is one the lay read, each of the batch laid
+// truncated no longer than copiedHeader lays it, its span with at most one newline after the last import, or whole for
+// a span that is the whole file, and each other laid whole as the tree's bytes were covered, by their digest, and
+// unless no link resolves outside the copy, so every reader over the copy reads only the batch's headers and the
+// covered bytes of every other file. It returns how many Go files the copy holds truncated, counted from the copy
+// itself.
+func requireCopySealed(test *testing.T, treeCopy *truncatedCopy) int {
 	test.Helper()
 	truncated := 0
-	walkError := filepath.WalkDir(laid.base, func(path string, entry fs.DirEntry, pathError error) error {
+	walkError := filepath.WalkDir(treeCopy.base, func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil {
 			return pathError
 		}
-		relative, relativeError := filepath.Rel(laid.base, path)
+		relative, relativeError := filepath.Rel(treeCopy.base, path)
 		if relativeError != nil {
 			return relativeError
 		}
@@ -731,7 +741,7 @@ func requireLaidSealed(test *testing.T, laid *laidCopy) int {
 			if resolveError != nil {
 				return resolveError
 			}
-			if !strings.HasPrefix(resolved, laid.base+string(filepath.Separator)) {
+			if !strings.HasPrefix(resolved, treeCopy.base+string(filepath.Separator)) {
 				test.Errorf("the copy's link %s resolves to %s, outside the copy, whose files are read whole", relative,
 					resolved)
 			}
@@ -745,12 +755,12 @@ func requireLaidSealed(test *testing.T, laid *laidCopy) int {
 		if readError != nil {
 			return readError
 		}
-		tree, isLaid := laid.laidAt[path]
-		if !isLaid {
-			test.Errorf("the copy's %s stands for no Go file the lay read", relative)
+		tree, isCopied := treeCopy.copiedAt[path]
+		if !isCopied {
+			test.Errorf("the copy's %s stands for no Go file the copy read", relative)
 			return nil
 		}
-		if laid.truncated[tree] {
+		if treeCopy.truncated[tree] {
 			if !bytes.HasSuffix(contents, []byte(headerTail)) {
 				test.Errorf("the copy's %s was cut and ends in no tail", relative)
 				return nil
@@ -759,19 +769,31 @@ func requireLaidSealed(test *testing.T, laid *laidCopy) int {
 			header := contents[:len(contents)-len(headerTail)]
 			if declaredEnd, end, whole := copiedbuild.HeaderSkip(header); whole || end != len(header) ||
 				end-1-declaredEnd > 1 {
-				test.Errorf("the copy's %s is laid truncated past its header, its span ending at byte %d of %d, whole "+
-					"%t, with %d bytes skipped after its imports", relative, end, len(header), whole, end-1-declaredEnd)
+				test.Errorf(
+					"the copy's %s is copied truncated past its header, its span ending at byte %d of %d, whole "+
+						"%t, with %d bytes skipped after its imports",
+					relative,
+					end,
+					len(header),
+					whole,
+					end-1-declaredEnd,
+				)
 			}
 			truncated++
 			return nil
 		}
-		if digest := verdict_store.CoveredFrom(tree, contents).Digest; digest != laid.covered[tree] {
-			test.Errorf("the copy's %s is laid with digest %s, unlike the tree's bytes covered with %q", relative,
-				digest, laid.covered[tree])
+		if digest := verdict_store.CoveredFrom(tree, contents).Digest; digest != treeCopy.covered[tree] {
+			test.Errorf("the copy's %s is copied with digest %s, unlike the tree's bytes covered with %q", relative,
+				digest, treeCopy.covered[tree])
 		}
-		if _, end, whole := copiedbuild.HeaderSkip(contents); laid.cut[tree] && !whole {
-			test.Errorf("the copy's %s is of the batch and laid whole past its header span, which ends at byte %d of "+
-				"%d", relative, end, len(contents))
+		if _, end, whole := copiedbuild.HeaderSkip(contents); treeCopy.cut[tree] && !whole {
+			test.Errorf(
+				"the copy's %s is of the batch and copied whole past its header span, which ends at byte %d of "+
+					"%d",
+				relative,
+				end,
+				len(contents),
+			)
 		}
 		return nil
 	})
@@ -982,7 +1004,7 @@ func readSideBuild(
 	built.copyReads = importedOf(copyLister.reads)
 }
 
-// requireHeldAsLaid fails, every batch file in verdicts too, unless every Go file the copy laid truncated that both
+// requireHeldAsCopied fails, every batch file in verdicts too, unless every Go file the copy laid truncated that both
 // sides held was held by the copy's side as the copy lays it, ending in headerTail, and by the tree's side as the tree
 // holds it, never the same bytes, so the listers each side serves through Held read that side's own disk: a hold keyed
 // by anything but the side's own path, serving one side's file in the other's place, reads alike on both sides and
@@ -990,9 +1012,9 @@ func readSideBuild(
 // batch to.
 //
 // Mutates: verdicts fails every batch file when a file is held unlike its side's disk
-func requireHeldAsLaid(
+func requireHeldAsCopied(
 	test *testing.T,
-	laid *laidCopy,
+	treeCopy *truncatedCopy,
 	truncated *sideFiles,
 	whole *sideFiles,
 	verdicts *headerVerdicts,
@@ -1000,21 +1022,21 @@ func requireHeldAsLaid(
 	test.Helper()
 	heldTruncated := 0
 	for file, truncatedRead := range truncated.files {
-		treeFile := laid.rerootPath(file)
+		treeFile := treeCopy.rerootPath(file)
 		wholeRead := whole.files[treeFile]
-		if !laid.truncated[treeFile] || !truncatedRead.isRead || wholeRead == nil || !wholeRead.isRead {
+		if !treeCopy.truncated[treeFile] || !truncatedRead.isRead || wholeRead == nil || !wholeRead.isRead {
 			continue
 		}
 		heldTruncated++
 		if !bytes.HasSuffix(truncatedRead.contents, []byte(headerTail)) ||
 			bytes.Equal(truncatedRead.contents, wholeRead.contents) {
-			test.Errorf("%s is held with %d bytes over the copy and %d over the tree, not as each side lays it",
+			test.Errorf("%s is held with %d bytes over the copy and %d over the tree, not as each side copies it",
 				treeFile, len(truncatedRead.contents), len(wholeRead.contents))
 			// A side's listers read the other side's bytes, so no batch file's read is its own side's.
 			verdicts.failAll()
 		}
 	}
-	test.Logf("both sides held %d Go files the copy laid truncated", heldTruncated)
+	test.Logf("both sides held %d Go files the copy holds truncated", heldTruncated)
 	return heldTruncated
 }
 
@@ -1042,54 +1064,54 @@ func importedOf(reads map[string]*directoryRead) map[string]importedDirectory {
 // reroot names every path side read below a laid tree by the directory of cohere's it stands for, on a path's
 // boundary, so the copy's side reads as cohere's. A path outside every laid tree, the toolchain's or the module
 // cache's, is the same on both sides and left as it is.
-func (laid *laidCopy) reroot(side *treeSide) {
+func (treeCopy *truncatedCopy) reroot(side *treeSide) {
 	for _, value := range []any{&side.read.workspace, &side.read.census, &side.read.builds, &side.read.unbuilt,
 		&side.directories} {
-		laid.rerootValue(reflect.ValueOf(value).Elem())
+		treeCopy.rerootValue(reflect.ValueOf(value).Elem())
 	}
-	laid.rerootListing(side.hostListed)
+	treeCopy.rerootListing(side.hostListed)
 	for index := range side.builds {
 		each := &side.builds[index]
 		for _, listed := range []*listing{each.goBuild, each.copied, each.goList} {
-			laid.rerootListing(listed)
+			treeCopy.rerootListing(listed)
 		}
-		laid.rerootValue(reflect.ValueOf(&each.goBuildReads).Elem())
-		laid.rerootValue(reflect.ValueOf(&each.copyReads).Elem())
+		treeCopy.rerootValue(reflect.ValueOf(&each.goBuildReads).Elem())
+		treeCopy.rerootValue(reflect.ValueOf(&each.copyReads).Elem())
 	}
 }
 
 // rerootListing reroots each package of listed, whose fields are its own (rerootValue), and nothing for no listing,
 // as a side whose batch holds no package lists none.
-func (laid *laidCopy) rerootListing(listed *listing) {
+func (treeCopy *truncatedCopy) rerootListing(listed *listing) {
 	if listed == nil {
 		return
 	}
 	for _, listedPackage := range listed.packages {
-		laid.rerootValue(reflect.ValueOf(listedPackage).Elem())
+		treeCopy.rerootValue(reflect.ValueOf(listedPackage).Elem())
 	}
 }
 
 // rerootValue reroots every string value holds, through pointers, structs, slices and maps, a map's keys among them,
 // setting only a string that moves, so a value both sides share, the standard library's, is never written.
-func (laid *laidCopy) rerootValue(value reflect.Value) {
+func (treeCopy *truncatedCopy) rerootValue(value reflect.Value) {
 	switch value.Kind() {
 	case reflect.String:
-		if rerooted := laid.rerootPath(value.String()); rerooted != value.String() && value.CanSet() {
+		if rerooted := treeCopy.rerootPath(value.String()); rerooted != value.String() && value.CanSet() {
 			value.SetString(rerooted)
 		}
 	case reflect.Pointer, reflect.Interface:
 		if !value.IsNil() {
-			laid.rerootValue(value.Elem())
+			treeCopy.rerootValue(value.Elem())
 		}
 	case reflect.Struct:
 		for index := range value.NumField() {
 			if value.Type().Field(index).IsExported() {
-				laid.rerootValue(value.Field(index))
+				treeCopy.rerootValue(value.Field(index))
 			}
 		}
 	case reflect.Slice, reflect.Array:
 		for index := range value.Len() {
-			laid.rerootValue(value.Index(index))
+			treeCopy.rerootValue(value.Index(index))
 		}
 	case reflect.Map:
 		if value.IsNil() || !value.CanSet() {
@@ -1101,10 +1123,10 @@ func (laid *laidCopy) rerootValue(value reflect.Value) {
 		for iterator.Next() {
 			key := reflect.New(value.Type().Key()).Elem()
 			key.Set(iterator.Key())
-			laid.rerootValue(key)
+			treeCopy.rerootValue(key)
 			element := reflect.New(value.Type().Elem()).Elem()
 			element.Set(iterator.Value())
-			laid.rerootValue(element)
+			treeCopy.rerootValue(element)
 			moved = moved || !reflect.DeepEqual(key.Interface(), iterator.Key().Interface()) ||
 				!reflect.DeepEqual(element.Interface(), iterator.Value().Interface())
 			rerooted.SetMapIndex(key, element)
@@ -1118,9 +1140,9 @@ func (laid *laidCopy) rerootValue(value reflect.Value) {
 
 // rerootPath is text, a path or text naming paths, with each laid tree named by the directory of cohere's it stands
 // for, wherever the tree's path ends at a path's boundary.
-func (laid *laidCopy) rerootPath(text string) string {
+func (treeCopy *truncatedCopy) rerootPath(text string) string {
 	rerootedText := text
-	for _, each := range laid.rerooted {
+	for _, each := range treeCopy.rerooted {
 		if !strings.Contains(rerootedText, each[0]) {
 			continue
 		}
@@ -1157,7 +1179,7 @@ func isNameByte(character byte) bool {
 // what differs is no batch directory's alone.
 //
 // Mutates: verdicts gains each directory read differently
-func requireSidesAlike(test *testing.T, laid *laidCopy, truncated *treeSide, whole *treeSide,
+func requireSidesAlike(test *testing.T, treeCopy *truncatedCopy, truncated *treeSide, whole *treeSide,
 	verdicts *headerVerdicts) {
 	test.Helper()
 	if !reflect.DeepEqual(truncated.read.workspace, whole.read.workspace) {
@@ -1194,9 +1216,9 @@ func requireSidesAlike(test *testing.T, laid *laidCopy, truncated *treeSide, who
 		requireListingsAlike(test, goBuildReader, each, truncatedBuild.goBuild, wholeBuild.goBuild, verdicts)
 		requireListingsAlike(test, copyReader, each, truncatedBuild.copied, wholeBuild.copied, verdicts)
 		requireListingsAlike(test, goListReader, each, truncatedBuild.goList, wholeBuild.goList, verdicts)
-		requireReadsAlike(test, goBuildReader, each, root, laid.base, truncatedBuild.goBuildReads,
+		requireReadsAlike(test, goBuildReader, each, root, treeCopy.base, truncatedBuild.goBuildReads,
 			wholeBuild.goBuildReads, verdicts)
-		requireReadsAlike(test, copyReader, each, root, laid.base, truncatedBuild.copyReads, wholeBuild.copyReads,
+		requireReadsAlike(test, copyReader, each, root, treeCopy.base, truncatedBuild.copyReads, wholeBuild.copyReads,
 			verdicts)
 		if truncatedBuild.contextPredicted != wholeBuild.contextPredicted ||
 			truncatedBuild.modulesShared != wholeBuild.modulesShared {
@@ -1205,8 +1227,8 @@ func requireSidesAlike(test *testing.T, laid *laidCopy, truncated *treeSide, who
 				wholeBuild.contextPredicted, wholeBuild.modulesShared)
 			verdicts.failAll()
 		}
-		goBuildPackages, goBuildFiles := treeReads(root, laid, truncatedBuild.goBuildReads)
-		copyPackages, copyFiles := treeReads(root, laid, truncatedBuild.copyReads)
+		goBuildPackages, goBuildFiles := treeReads(root, treeCopy, truncatedBuild.goBuildReads)
+		copyPackages, copyFiles := treeReads(root, treeCopy, truncatedBuild.copyReads)
 		test.Logf("%s: go/build read %d tree packages and %d truncated files, the copy %d and %d, go list %d tree "+
 			"packages", each, goBuildPackages, goBuildFiles, copyPackages, copyFiles,
 			treePackages(root, truncatedBuild.goList))
@@ -1217,19 +1239,22 @@ func requireSidesAlike(test *testing.T, laid *laidCopy, truncated *treeSide, who
 // tree's differential does, so a differential that compares nothing fails.
 func requireEnoughCompared(test *testing.T, judgement *headerJudgement) {
 	test.Helper()
-	laid, truncated, whole := judgement.laid, judgement.truncated, judgement.whole
+	treeCopy, truncated, whole := judgement.treeCopy, judgement.truncated, judgement.whole
 	// About 10,900 files on cohere's tree, and some 40 kept whole, 21 of them importing "embed": a lay that truncated
 	// far fewer laid the wrong tree.
-	if judgement.laidTruncated < 10000 || len(laid.keptWhole) < 10 {
-		test.Errorf("%d files laid truncated and %d kept whole, too few to be cohere's tree", judgement.laidTruncated,
-			len(laid.keptWhole))
+	if judgement.copiedTruncated < 10000 || len(treeCopy.keptWhole) < 10 {
+		test.Errorf(
+			"%d files copied truncated and %d kept whole, too few to be cohere's tree",
+			judgement.copiedTruncated,
+			len(treeCopy.keptWhole),
+		)
 	}
 	root := whole.read.workspace.Root
 	copyFilesInAll := 0
 	for index, each := range whole.read.builds {
 		truncatedBuild := truncated.builds[index]
-		goBuildPackages, goBuildFiles := treeReads(root, laid, truncatedBuild.goBuildReads)
-		copyPackages, copyFiles := treeReads(root, laid, truncatedBuild.copyReads)
+		goBuildPackages, goBuildFiles := treeReads(root, treeCopy, truncatedBuild.goBuildReads)
+		copyPackages, copyFiles := treeReads(root, treeCopy, truncatedBuild.copyReads)
 		copyFilesInAll += copyFiles
 		// Each reader reads about 600 of cohere's packages under every build, and go/build every package directory's
 		// truncated files. The copy may take a later build's reads from an earlier one's, so it is counted in all.
@@ -1248,7 +1273,7 @@ func requireEnoughCompared(test *testing.T, judgement *headerJudgement) {
 	}
 	// About 10,600 of the files the copy lays truncated are in the packages the listers read.
 	if judgement.heldTruncated < 5000 {
-		test.Errorf("both sides held %d Go files the copy laid truncated, too few to prove the listers read them",
+		test.Errorf("both sides held %d Go files the copy holds truncated, too few to prove the listers read them",
 			judgement.heldTruncated)
 	}
 }
@@ -1314,7 +1339,7 @@ func listingHolds(listed *listing, directory string) bool {
 
 // requireReadsAlike fails unless reader's reads of every directory of the tree, below root, are the same over the copy,
 // rerooted, as over the tree, naming reader, the build, the directory and the field, and fails in verdicts each
-// directory read differently. A directory still below laidBase is one no directory of the tree stands for, which
+// directory read differently. A directory still below copiedBase is one no directory of the tree stands for, which
 // fails every batch file. The toolchain's directories are left out: both sides read the same files there, and which
 // of them a lister read turns on how far its prefetch of the standard library got.
 //
@@ -1324,7 +1349,7 @@ func requireReadsAlike(
 	reader string,
 	each project.Build,
 	root string,
-	laidBase string,
+	copiedBase string,
 	truncated map[string]importedDirectory,
 	whole map[string]importedDirectory,
 	verdicts *headerVerdicts,
@@ -1334,7 +1359,7 @@ func requireReadsAlike(
 		test.Fatalf("%s is compared but not among headerReaders, which the guard of load's tests reads", reader)
 	}
 	for directory, truncatedRead := range truncated {
-		if strings.HasPrefix(directory, laidBase) {
+		if strings.HasPrefix(directory, copiedBase) {
 			test.Errorf("%s, %s: %s is a directory of the copy no tree directory stands for", reader, each, directory)
 			verdicts.failAll()
 			continue
@@ -1416,7 +1441,7 @@ func requireListingsAlike(
 
 // treeReads are how many directories of reads below root hold a package, and how many of their Go files the copy
 // laid truncated.
-func treeReads(root string, laid *laidCopy, reads map[string]importedDirectory) (int, int) {
+func treeReads(root string, treeCopy *truncatedCopy, reads map[string]importedDirectory) (int, int) {
 	packages, files := 0, 0
 	for directory, read := range reads {
 		if !belowRoot(root, directory) || read.Built == nil || read.Built.Name == "" {
@@ -1425,7 +1450,7 @@ func treeReads(root string, laid *laidCopy, reads map[string]importedDirectory) 
 		packages++
 		for _, name := range slices.Concat(read.Built.GoFiles, read.Built.CgoFiles, read.Built.IgnoredGoFiles,
 			read.Built.TestGoFiles, read.Built.XTestGoFiles) {
-			if laid.truncated[filepath.Join(directory, name)] {
+			if treeCopy.truncated[filepath.Join(directory, name)] {
 				files++
 			}
 		}

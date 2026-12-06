@@ -464,7 +464,7 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 			if len(tested) < 5 || tested[0] != merge || tested[1] != "" || tested[3] != typescript_submodule.Path ||
 				!slices.Contains(tested[4:], "example.com/fixture/alpha") {
 				test.Errorf("the tests' script was handed %q, want the merge, no pin, where it holds TypeScript, and "+
-					"the packages the laid tree lists", tested)
+					"the packages the copied tree lists", tested)
 			}
 			script := string(readMaybeMissing(test, filepath.Join(fixture.replies, "tests.script")))
 			wantCache := macBoxTestsGoCacheHomeLine
@@ -875,7 +875,7 @@ func TestAnIntegrateJobRefusesARedTestNamingIt(test *testing.T) {
 // A merge that changes Swift's own paths, the Swift package and the Swift files of command/cohere and release's
 // dispatch and packaging, passes the preflight to be laid like any other (#je1r32a): its Swift is judged by the tests
 // that build cohere-swift from the laid set, as every change's is.
-func TestAnIntegrateJobLaysAMergeChangingSwiftsOwnPaths(test *testing.T) {
+func TestAnIntegrateJobCopiesAMergeChangingSwiftsOwnPaths(test *testing.T) {
 	test.Parallel()
 	for _, changed := range []string{"swift_language/Package.swift", "command/cohere/swift_binary.go",
 		"internal/release/dispatch/swift.go", "internal/release/packaging/swift_package.go"} {
@@ -891,7 +891,7 @@ func TestAnIntegrateJobLaysAMergeChangingSwiftsOwnPaths(test *testing.T) {
 			ran := fixture.integrateJob(fixture.merged())
 			if strings.Contains(ran.errors, "preflight refused") ||
 				!strings.Contains(ran.errors, "verify step lay ") {
-				test.Fatalf("a merge changing %s didn't pass the preflight to be laid:\n%s", changed, ran.errors)
+				test.Fatalf("a merge changing %s didn't pass the preflight to be copied:\n%s", changed, ran.errors)
 			}
 		})
 	}
@@ -907,14 +907,14 @@ const (
 // withSwiftPackage commits a swiftResolvedFile, swiftResolvedFixture, on worktree a's head, so what the job judges has
 // a Swift package to build, and returns a root of laid sets, holding the one it names when laid, which the job is
 // pointed at.
-func (fixture *integrateJobFixture) withSwiftPackage(laid bool) string {
+func (fixture *integrateJobFixture) withSwiftPackage(installed bool) string {
 	fixture.test.Helper()
 	worktree := fixture.worktree("a")
 	writeFixtureFile(fixture.test, filepath.Join(worktree, filepath.FromSlash(swiftResolvedFile)), swiftResolvedFixture)
 	fixture.git(worktree, "add", ".")
 	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("a Swift package"))
 	root := fixture.test.TempDir()
-	if laid {
+	if installed {
 		if makeError := os.MkdirAll(filepath.Join(root, swiftResolvedFixtureSha, "scratch", "checkouts"),
 			0o755); makeError != nil {
 			fixture.test.Fatal(makeError)
@@ -929,7 +929,7 @@ func (fixture *integrateJobFixture) withSwiftPackage(laid bool) string {
 // each run with release.SwiftResolvedVariable naming it, so each SwiftPM build of theirs builds offline from it. A fill
 // names it as an integration does, since its tests build cohere-swift too. The fixture's own file is hashed here, so
 // the sha it is laid under is the one the bytes hash to.
-func TestAnIntegrateJobNamesTheLaidSwiftSetToItsChildren(test *testing.T) {
+func TestAnIntegrateJobNamesTheInstalledSwiftSetToItsChildren(test *testing.T) {
 	test.Parallel()
 	digest := sha256.Sum256([]byte(swiftResolvedFixture))
 	if sha := hex.EncodeToString(digest[:]); sha != swiftResolvedFixtureSha {
@@ -960,11 +960,11 @@ func TestAnIntegrateJobNamesTheLaidSwiftSetToItsChildren(test *testing.T) {
 			}
 			for child, recorded := range children {
 				if named := string(readMaybeMissing(test, recorded)); named != set {
-					test.Errorf("%s ran with %s=%q, want the laid set %s", child, release.SwiftResolvedVariable, named,
+					test.Errorf("%s ran with %s=%q, want the set %s", child, release.SwiftResolvedVariable, named,
 						set)
 				}
 			}
-			if want := "verify builds cohere-swift from the laid set " +
+			if want := "verify builds cohere-swift from the installed set " +
 				set +
 				"\n"; !strings.Contains(ran.errors,
 				want) {
@@ -977,7 +977,7 @@ func TestAnIntegrateJobNamesTheLaidSwiftSetToItsChildren(test *testing.T) {
 // An integrate job whose tree's Package.resolved has no set laid for it refuses in the preflight, naming the file's
 // sha256 and the place it looked, as Machines' lay owed and never a red of the merge (#je1r32a), before anything is
 // laid, measured or tested: with no set, SwiftPM would reach for a network the job doesn't have.
-func TestAnIntegrateJobRefusesATreeWithNoLaidSwiftSet(test *testing.T) {
+func TestAnIntegrateJobRefusesATreeWithNoInstalledSwiftSet(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
@@ -987,16 +987,16 @@ func TestAnIntegrateJobRefusesATreeWithNoLaidSwiftSet(test *testing.T) {
 		test.Fatalf("the integrate job exited %d, its last line %q, want 1 and no landing:\n%s", ran.exit, ran.lastLine,
 			ran.errors)
 	}
-	for _, want := range []string{"no resolved set of cohere-swift's packages is laid at " +
+	for _, want := range []string{"no resolved set of cohere-swift's packages is installed at " +
 		filepath.Join(root, swiftResolvedFixtureSha) + " for the merge's " + swiftResolvedFile + ", sha256 " +
-		swiftResolvedFixtureSha, "Machines' lay owes it (#je1r32a)", "never a red of this merge",
+		swiftResolvedFixtureSha, "Machines' install owes it (#je1r32a)", "never a red of this merge",
 		"verify step preflight refused in "} {
 		if !strings.Contains(ran.errors, want) {
 			test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
 		}
 	}
 	if calls := readMaybeMissing(test, filepath.Join(fixture.replies, "calls")); len(calls) > 0 {
-		test.Errorf("a tree with no laid Swift set ran %q", calls)
+		test.Errorf("a tree with no installed Swift set ran %q", calls)
 	}
 }
 
@@ -1121,7 +1121,7 @@ func TestAnIntegrateJobCountsThePullRequestsCommitsInItsHistory(test *testing.T)
 
 // An integrate job with no history to read its merge from refuses before anything is laid, saying so (#tbtmxpd): one
 // whose LOOM_JOB_HISTORY is unset, and one whose history holds no cohere.git. No scratch is made, and no script runs.
-func TestAnIntegrateJobWithNoHistoryRefusesBeforeAnythingIsLaid(test *testing.T) {
+func TestAnIntegrateJobWithNoHistoryRefusesBeforeAnythingIsCopied(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name string
@@ -1129,9 +1129,9 @@ func TestAnIntegrateJobWithNoHistoryRefusesBeforeAnythingIsLaid(test *testing.T)
 		empty bool
 		want  string
 	}{
-		{name: "unset", want: integrateJobHistoryVariable + " is unset, so nothing is laid"},
+		{name: "unset", want: integrateJobHistoryVariable + " is unset, so nothing is copied"},
 		{name: "a history holding no cohere.git", empty: true, want: "holding cohere.git, so verify has no " +
-			"history to read its merge from, and nothing is laid"},
+			"history to read its merge from, and nothing is copied"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -1157,7 +1157,7 @@ func TestAnIntegrateJobWithNoHistoryRefusesBeforeAnythingIsLaid(test *testing.T)
 			}
 			if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch)); !errors.Is(statError,
 				os.ErrNotExist) {
-				test.Errorf("the integrate job laid its scratch with no history (%v)", statError)
+				test.Errorf("the integrate job copied into its scratch with no history (%v)", statError)
 			}
 			if calls := readMaybeMissing(test, filepath.Join(fixture.replies, "calls")); len(calls) > 0 {
 				test.Errorf("an integrate job with no history ran %q", calls)
@@ -1205,18 +1205,18 @@ func TestAnIntegrateJobRefusesAMergeItsHistoryLacks(test *testing.T) {
 // TypeScript.git, which holds it alone, and a pin it doesn't move from the TypeScript the runner laid in the job's own
 // tree at main's pin, whose `.git` is a directory, a file naming one, or a worktree's file whose commondir names its
 // repository. The house's TypeScript mirror is borrowed only when the job's own tree laid none, so here it never is.
-func TestAnIntegrateJobLaysTheMergesTypeScriptPin(test *testing.T) {
+func TestAnIntegrateJobCopiesTheMergesTypeScriptPin(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name  string
 		moved bool
-		// laid is the shape of the job's own TypeScript's `.git`: a directory, a file, or a worktree's file.
-		laid string
+		// copiedGit is the shape of the job's own TypeScript's `.git`: a directory, a file, or a worktree's file.
+		copiedGit string
 	}{
-		{name: "a moved pin, held in the history", moved: true, laid: "directory"},
-		{name: "main's pin, the job's own .git a directory", laid: "directory"},
-		{name: "main's pin, the job's own .git a file", laid: "file"},
-		{name: "main's pin, the job's own .git a worktree's", laid: "worktree"},
+		{name: "a moved pin, held in the history", moved: true, copiedGit: "directory"},
+		{name: "main's pin, the job's own .git a directory", copiedGit: "directory"},
+		{name: "main's pin, the job's own .git a file", copiedGit: "file"},
+		{name: "main's pin, the job's own .git a worktree's", copiedGit: "worktree"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -1231,20 +1231,20 @@ func TestAnIntegrateJobLaysTheMergesTypeScriptPin(test *testing.T) {
 			fixture.git(source, "add", ".")
 			fixture.git(source, "commit", "-q", "-m", "main's TypeScript")
 			mainPin := fixture.git(source, "rev-parse", "HEAD")
-			laid := filepath.Join(fixture.job, filepath.FromSlash(typescript_submodule.Path))
-			switch row.laid {
+			copied := filepath.Join(fixture.job, filepath.FromSlash(typescript_submodule.Path))
+			switch row.copiedGit {
 			case "directory":
-				fixture.git(fixture.job, "clone", "-q", source, laid)
+				fixture.git(fixture.job, "clone", "-q", source, copied)
 			case "file":
 				if makeError := os.MkdirAll(filepath.Join(fixture.job, "modules"), 0o755); makeError != nil {
 					test.Fatal(makeError)
 				}
 				fixture.git(fixture.job, "clone", "-q", "--separate-git-dir", filepath.Join(fixture.job, "modules",
-					"TypeScript"), source, laid)
+					"TypeScript"), source, copied)
 				// A submodule's file names its git directory relative to the checkout.
-				writeFixtureFile(test, filepath.Join(laid, ".git"), "gitdir: ../../modules/TypeScript\n")
+				writeFixtureFile(test, filepath.Join(copied, ".git"), "gitdir: ../../modules/TypeScript\n")
 			case "worktree":
-				fixture.git(source, "worktree", "add", "-q", "--detach", laid, mainPin)
+				fixture.git(source, "worktree", "add", "-q", "--detach", copied, mainPin)
 			}
 			fixture.git(fixture.repository, "update-index", "--add", "--cacheinfo",
 				"160000,"+mainPin+","+typescript_submodule.Path)
@@ -1269,7 +1269,7 @@ func TestAnIntegrateJobLaysTheMergesTypeScriptPin(test *testing.T) {
 			ran := fixture.integrateJob(fixture.merged())
 			if !strings.Contains(ran.errors, "verify step lay ") ||
 				strings.Contains(ran.errors, "verify step lay refused") {
-				test.Fatalf("the integrate job didn't lay the merge:\n%s", ran.errors)
+				test.Fatalf("the integrate job didn't copy the merge:\n%s", ran.errors)
 			}
 			tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
 			if at := fixture.git(filepath.Join(tree, filepath.FromSlash(typescript_submodule.Path)), "rev-parse",
@@ -1279,7 +1279,7 @@ func TestAnIntegrateJobLaysTheMergesTypeScriptPin(test *testing.T) {
 			alternates := string(readMaybeMissing(test, filepath.Join(fixture.home, integrateJobScratch, "mirrors",
 				"TypeScript.git", "objects", "info", "alternates")))
 			if strings.Contains(alternates, fixture.house) {
-				test.Errorf("the job's TypeScript.git borrows the house's with its own laid:\n%s", alternates)
+				test.Errorf("the job's TypeScript.git borrows the house's though its own was copied:\n%s", alternates)
 			}
 		})
 	}
@@ -1398,16 +1398,16 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 			}
 			script := "set -euo pipefail\n" + `goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; ` +
 				`integrateJob="$6"; shift 6` + "\n" + sharedBoxGate
-			laidNode, laidNodeDigest := standInNode(test)
-			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, laidNode,
-				laidNodeDigest, "", integrateJob, "./...")
-			laid := filepath.Join(test.TempDir(), "laid modules")
+			installedNode, installedNodeDigest := standInNode(test)
+			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, installedNode,
+				installedNodeDigest, "", integrateJob, "./...")
+			installed := filepath.Join(test.TempDir(), "installed modules")
 			layer := test.TempDir()
 			gate.Dir = tree
 			// The test's own process may run under a runner's cache program, so every row starts from none, and the
 			// rows that are the runner's name a stand-in.
 			gate.Env = append(own_go_cache.Environment(os.Environ(), layer), "GATE_LOG="+log, "TMPDIR="+temporary,
-				"GOMODCACHE="+laid, "GOPROXY=https://proxy.example.com")
+				"GOMODCACHE="+installed, "GOPROXY=https://proxy.example.com")
 			program := ""
 			switch {
 			case row.runner:
@@ -1457,8 +1457,8 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 				"Go's default cache, from the proxy\n"
 			if row.integrateJob {
 				modules, said = " | modcache "+
-					laid+
-					" | proxy off | sum database off", boxModulesMarker+"the box's laid set at "+laid+
+					installed+
+					" | proxy off | sum database off", boxModulesMarker+"the box's laid set at "+installed+
 					", offline\n"
 			}
 			if asked[0] != "download"+modules || asked[1] != "verify"+modules ||
@@ -1597,7 +1597,7 @@ func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 // its scratch, whose files would carry the moment it wrote them. A laid tree at another commit, or whose TypeScript
 // is at another pin, is refused in words, the scratch tree still never made. J-hy1ttx3 stamped its laid tree and
 // tested a checkout of its own, 328 packages run and 110 replayed.
-func TestAnIntegrateJobsTestsRunInTheTreeItLaid(test *testing.T) {
+func TestAnIntegrateJobsTestsRunInTheTreeItCopied(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate's script is a bash script")
 	directory := test.TempDir()
@@ -1614,15 +1614,15 @@ func TestAnIntegrateJobsTestsRunInTheTreeItLaid(test *testing.T) {
 		}
 		return strings.TrimSpace(string(output))
 	}
-	laid := filepath.Join(directory, "laid")
-	writeFixtureFile(test, filepath.Join(laid, "go.mod"), "module example.com/module\n\ngo 1.27\n")
-	git(directory, "init", "-q", "-b", "main", laid)
-	git(laid, "add", ".")
-	git(laid, "commit", "-q", "-m", "main")
-	commit := git(laid, "rev-parse", "HEAD")
-	typeScript := filepath.Join(laid, "TypeScript")
+	tree := filepath.Join(directory, "copied")
+	writeFixtureFile(test, filepath.Join(tree, "go.mod"), "module example.com/module\n\ngo 1.27\n")
+	git(directory, "init", "-q", "-b", "main", tree)
+	git(tree, "add", ".")
+	git(tree, "commit", "-q", "-m", "main")
+	commit := git(tree, "rev-parse", "HEAD")
+	typeScript := filepath.Join(tree, "TypeScript")
 	writeFixtureFile(test, filepath.Join(typeScript, "README.md"), "TypeScript\n")
-	git(laid, "init", "-q", "-b", "main", typeScript)
+	git(tree, "init", "-q", "-b", "main", typeScript)
 	git(typeScript, "add", ".")
 	git(typeScript, "commit", "-q", "-m", "TypeScript")
 	pin := git(typeScript, "rev-parse", "HEAD")
@@ -1631,14 +1631,14 @@ func TestAnIntegrateJobsTestsRunInTheTreeItLaid(test *testing.T) {
 		name, commit, pin, want string
 	}{
 		{"at the commit and the pin", commit, pin, "there is no go at " + noGo},
-		{"at another commit", strings.Repeat("a", 40), pin, "the laid tree " + laid + " holds " + commit + ", not " +
+		{"at another commit", strings.Repeat("a", 40), pin, "the copied tree " + tree + " holds " + commit + ", not " +
 			strings.Repeat("a", 40)},
-		{"its TypeScript at another pin", commit, strings.Repeat("b", 40), "the laid tree's TypeScript holds " + pin +
+		{"its TypeScript at another pin", commit, strings.Repeat("b", 40), "the copied tree's TypeScript holds " + pin +
 			", not " + strings.Repeat("b", 40)},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
-			script, scriptError := replacedOnce(macBoxScript, macBoxLaidTreeLine, "laidTree="+shellQuoted(laid))
+			script, scriptError := replacedOnce(macBoxScript, macBoxCopiedTreeLine, "copiedTree="+shellQuoted(tree))
 			if scriptError == nil {
 				script, scriptError = replacedOnce(script, integrateJobLine, integrateJobSetting)
 			}
@@ -1663,8 +1663,8 @@ func TestAnIntegrateJobsTestsRunInTheTreeItLaid(test *testing.T) {
 	}
 }
 
-// The integrate job hands its tests' script the tree it laid (macBoxLaidTreeLine), the one its lay stamped.
-func TestAnIntegrateJobHandsItsTestsTheTreeItLaid(test *testing.T) {
+// The integrate job hands its tests' script the tree it laid (macBoxCopiedTreeLine), the one its lay stamped.
+func TestAnIntegrateJobHandsItsTestsTheTreeItCopied(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
@@ -1673,9 +1673,9 @@ func TestAnIntegrateJobHandsItsTestsTheTreeItLaid(test *testing.T) {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
 	script := string(readMaybeMissing(test, filepath.Join(fixture.replies, "tests.script")))
-	want := "\nlaidTree=" + shellQuoted(filepath.Join(fixture.home, integrateJobScratch, "tree")) + "\n"
-	if !strings.Contains(script, want) || strings.Contains(script, "\n"+macBoxLaidTreeLine+"\n") {
-		test.Errorf("the tests' script doesn't name the laid tree %q:\n%s", want, script)
+	want := "\ncopiedTree=" + shellQuoted(filepath.Join(fixture.home, integrateJobScratch, "tree")) + "\n"
+	if !strings.Contains(script, want) || strings.Contains(script, "\n"+macBoxCopiedTreeLine+"\n") {
+		test.Errorf("the tests' script doesn't name the copied tree %q:\n%s", want, script)
 	}
 }
 
@@ -1910,10 +1910,10 @@ func TestAnIntegrateJobsPoolHangsFromItsOwnHome(test *testing.T) {
 // An integrate job handed a laid module set in `GOMODCACHE` runs its own go commands offline (#5wj23dd): the test
 // listing, go vet and every other go it starts run with `GOPROXY=off` and `GOSUMDB=off`, whatever the account set,
 // since the job has no network to reach either. Handed none, they run as the account set them.
-func TestAnIntegrateJobsGoReadsItsLaidModulesOffline(test *testing.T) {
+func TestAnIntegrateJobsGoReadsItsInstalledModulesOffline(test *testing.T) {
 	test.Parallel()
-	for _, laid := range []bool{false, true} {
-		test.Run(map[bool]string{false: "no laid set", true: "a laid set"}[laid], func(test *testing.T) {
+	for _, installed := range []bool{false, true} {
+		test.Run(map[bool]string{false: "no set installed", true: "a set installed"}[installed], func(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
@@ -1921,7 +1921,7 @@ func TestAnIntegrateJobsGoReadsItsLaidModulesOffline(test *testing.T) {
 			fixture.environment = append(withoutModuleCache(fixture.environment),
 				"GOPROXY=https://proxy.example.com", "GOSUMDB=sum.golang.org")
 			want := " | proxy https://proxy.example.com | sum database sum.golang.org"
-			if laid {
+			if installed {
 				fixture.environment = append(fixture.environment, "GOMODCACHE="+test.TempDir())
 				want = " | proxy off | sum database off"
 			}

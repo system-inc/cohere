@@ -36,7 +36,7 @@ func coveredDirectories(test *testing.T, directories []string) []verdict_store.C
 // directoryDigest is the sha256, in lowercase hex, of what go/build's ImportDir reads of directory: each entry's name
 // and type, since it matches files by name and passes over a directory, each Go file's keyed header
 // (copiedbuild.HeaderKeyed), the bytes steward's whole tree key holds of it, since go/build reads only the header,
-// which the header differential proves, and each file of laidContents' other kinds whole, cgo's sources among them.
+// which the header differential proves, and each file of copiedContents' other kinds whole, cgo's sources among them.
 // So an added, removed or edited file rejudges its directory, and an edit past a Go file's header does not.
 func directoryDigest(directory string) (string, error) {
 	entries, readError := os.ReadDir(directory)
@@ -48,7 +48,7 @@ func directoryDigest(directory string) (string, error) {
 		name := entry.Name()
 		writeParts(digest, []string{name, strconv.FormatUint(uint64(entry.Type()), 10)})
 		isGo := strings.HasSuffix(name, ".go")
-		if entry.IsDir() || !isGo && !laidWhole(name) {
+		if entry.IsDir() || !isGo && !copiedWhole(name) {
 			continue
 		}
 		contents, fileError := os.ReadFile(filepath.Join(directory, name))
@@ -94,9 +94,9 @@ func verdictContext(
 
 // keyedByDirectory is covered, Go files each by its slash path and the digest of its whole bytes, as the header
 // differential hands them to the verdict store: each file's Digest the sha256 of its own digest and of its directory's
-// in directories, which the lay's dry walk recorded of every entry it lays there (coveredGoFiles, recordLaid). The copy
-// of go/build hands a whole directory to go/build when any file of it imports "C" (errorCgoFile), and go/build reads
-// a `.s` or `.c` file's `//go:build` line and lists a `.syso` file by its name, so a file's verdict turns on its
+// in directories, which the lay's dry walk recorded of every entry it lays there (coveredGoFiles, recordCopied). The
+// copy of go/build hands a whole directory to go/build when any file of it imports "C" (errorCgoFile), and go/build
+// reads a `.s` or `.c` file's `//go:build` line and lists a `.syso` file by its name, so a file's verdict turns on its
 // siblings of every kind: any entry the lay lays in a directory added, removed or edited judges that directory again,
 // and only it (#8036dsv).
 func keyedByDirectory(covered []verdict_store.Covered, directories map[string]string) []verdict_store.Covered {
@@ -110,9 +110,9 @@ func keyedByDirectory(covered []verdict_store.Covered, directories map[string]st
 	return keyed
 }
 
-// laidWhole reports whether a file named name is of laidContents' kinds, a name it lists or an extension it lists.
-func laidWhole(name string) bool {
-	for _, kind := range laidContents {
+// copiedWhole reports whether a file named name is of copiedContents' kinds, a name it lists or an extension it lists.
+func copiedWhole(name string) bool {
+	for _, kind := range copiedContents {
 		if name == kind || strings.HasPrefix(kind, ".") && strings.HasSuffix(name, kind) {
 			return true
 		}

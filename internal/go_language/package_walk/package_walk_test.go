@@ -32,9 +32,9 @@ var walkedFiles = map[string]string{
 	"nested/inner/.hidden/go.mod": "module example.com/nested/hidden\n",
 }
 
-// layWalked lays walkedFiles in a directory of the test's own and returns it, its links resolved, so each walked
+// copyWalked lays walkedFiles in a directory of the test's own and returns it, its links resolved, so each walked
 // path is named as the walk names it.
-func layWalked(test *testing.T) string {
+func copyWalked(test *testing.T) string {
 	test.Helper()
 	root, rootError := filepath.EvalSymlinks(test.TempDir())
 	if rootError != nil {
@@ -73,7 +73,7 @@ func TestSkipsLeavesOutWhatGoLeavesOut(test *testing.T) {
 // link to a directory, as go's walk doesn't.
 func TestDirectoriesWalksWhatGoWalks(test *testing.T) {
 	test.Parallel()
-	root := layWalked(test)
+	root := copyWalked(test)
 	if linkError := os.Symlink(filepath.Join(root, "ordinary"), filepath.Join(root, "linked")); linkError != nil {
 		test.Fatal(linkError)
 	}
@@ -99,7 +99,7 @@ func TestDirectoriesWalksWhatGoWalks(test *testing.T) {
 // sorted, and none in a directory go's walk leaves out.
 func TestModulesBelowListsNestedModules(test *testing.T) {
 	test.Parallel()
-	root := layWalked(test)
+	root := copyWalked(test)
 	modules, modulesError := package_walk.ModulesBelow(root)
 	if modulesError != nil {
 		test.Fatal(modulesError)
@@ -113,7 +113,7 @@ func TestModulesBelowListsNestedModules(test *testing.T) {
 // reaches by its digest, once each.
 func TestMembershipLinesNameEachModuleFile(test *testing.T) {
 	test.Parallel()
-	root := layWalked(test)
+	root := copyWalked(test)
 	lines, linesError := package_walk.MembershipLines(root, []string{"."})
 	if linesError != nil {
 		test.Fatal(linesError)

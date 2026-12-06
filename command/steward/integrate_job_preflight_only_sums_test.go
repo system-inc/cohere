@@ -178,13 +178,13 @@ func TestThePreflightAloneSaysTheModuleSumsUncheckedWhereTheCacheLacksAModule(te
 	// The cache's download directory is laid as a proxy's is: the version's list, its .info and its .mod, and no zip.
 	partial := filepath.Join(test.TempDir(), "modules")
 	versions := filepath.Join(served.proxy, filepath.FromSlash(preflightOnlyDependency.Path), "@v")
-	laid := map[string]string{}
+	copied := map[string]string{}
 	for _, name := range []string{"list", preflightOnlyDependency.Version + ".info",
 		preflightOnlyDependency.Version + ".mod"} {
-		laid[name] = string(readMaybeMissing(test, filepath.Join(versions, name)))
+		copied[name] = string(readMaybeMissing(test, filepath.Join(versions, name)))
 	}
 	writeFiles(test, filepath.Join(partial, "cache", "download", filepath.FromSlash(preflightOnlyDependency.Path),
-		"@v"), laid)
+		"@v"), copied)
 	ran := fixture.preflightOnly(preflightOnlyOffline(test, goPath, partial),
 		fixture.preflightOnlyArguments(fixture.git(fixture.repository, "rev-parse", "c"), preflightOnlyTitle)...)
 	unchecked := "; unchecked here: the module sums (this machine's module cache lacks " +

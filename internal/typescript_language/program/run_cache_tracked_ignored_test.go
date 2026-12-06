@@ -49,7 +49,7 @@ func newTrackedIgnoredTree(test *testing.T) *trackedIgnoredTree {
 	}
 	tree := &trackedIgnoredTree{test: test, root: root, index: filepath.Join(root, ".git", "index")}
 	writeTrackedIgnoredFiles(test, root)
-	tree.lay("committed.index")
+	tree.copyIndex("committed.index")
 	return tree
 }
 
@@ -63,20 +63,20 @@ func writeTrackedIgnoredFiles(test *testing.T, directory string) {
 	}
 }
 
-// lay puts the recorded index named name in place of the tree's index.
-func (tree *trackedIgnoredTree) lay(name string) {
+// copyIndex puts the recorded index named name in place of the tree's index.
+func (tree *trackedIgnoredTree) copyIndex(name string) {
 	tree.test.Helper()
 	contents, readError := os.ReadFile(filepath.Join(trackedIgnoredIndexes, name))
 	if readError != nil {
 		tree.test.Fatal(readError)
 	}
-	tree.layBytes(contents)
+	tree.writeIndex(contents)
 }
 
-// layBytes puts contents in place of the tree's index the way git does, written to index.lock and renamed over it.
+// writeIndex puts contents in place of the tree's index the way git does, written to index.lock and renamed over it.
 // The rename gives the index a new inode, so a run keyed on its stat sees it moved even where the clock is too coarse
 // to move its modification time, and two indexes of one size cannot read as one file.
-func (tree *trackedIgnoredTree) layBytes(contents []byte) {
+func (tree *trackedIgnoredTree) writeIndex(contents []byte) {
 	tree.test.Helper()
 	if makeError := os.MkdirAll(filepath.Dir(tree.index), 0o755); makeError != nil {
 		tree.test.Fatal(makeError)
@@ -140,7 +140,7 @@ func (tree *trackedIgnoredTree) rewriteIndexWithStatus() {
 	if readError != nil {
 		tree.test.Fatal(readError)
 	}
-	tree.lay("status-rewritten.index")
+	tree.copyIndex("status-rewritten.index")
 	after, readError := os.ReadFile(tree.index)
 	if readError != nil {
 		tree.test.Fatal(readError)
@@ -167,7 +167,7 @@ func TestAnIndexKeyedOnWhatItDecidesReplaysThroughAGitStatus(test *testing.T) {
 		test.Errorf("a run keyed on the index's bytes replays after `git status` rewrote them: %v", checkError)
 	}
 
-	tree.lay("tracks-ignored.index")
+	tree.copyIndex("tracks-ignored.index")
 	checkError := keyed.Check("key")
 	if !errors.Is(checkError, program.ErrorRunCacheMiss) || !strings.Contains(checkError.Error(), "are tracked") {
 		test.Errorf("a run replays over an index that newly tracks an ignored file: %v", checkError)
@@ -185,7 +185,7 @@ func TestAKeyedIndexThatCannotBeReadAgainMisses(test *testing.T) {
 		test.Fatal(readError)
 	}
 	contents[len(contents)-1] ^= 0xff
-	tree.layBytes(contents)
+	tree.writeIndex(contents)
 	checkError := keyed.Check("key")
 	if !errors.Is(checkError, program.ErrorRunCacheMiss) ||
 		!errors.Is(checkError, gitignore.ErrorNoTrackedIgnoredDigest) {
@@ -227,7 +227,7 @@ func TestAWorktreesIndexNamedThroughALinkReplays(test *testing.T) {
 	// The index as the caller spells it, through the link, and the file git's pointer names, by its real path.
 	tree := &trackedIgnoredTree{test: test, root: worktree,
 		index: filepath.Join(linked, "main", ".git", "worktrees", "worktree", "index")}
-	tree.lay("committed.index")
+	tree.copyIndex("committed.index")
 	matcher, newError := gitignore.New(worktree)
 	if newError != nil {
 		test.Fatal(newError)

@@ -58,7 +58,7 @@ func TestAnIntegrateJobSaysWhyEachTestPackageRan(test *testing.T) {
 	}
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
 	if _, statError := os.Lstat(filepath.Join(tree, rerunRecordName)); !errors.Is(statError, os.ErrNotExist) {
-		test.Errorf("the record is in the laid tree: %v", statError)
+		test.Errorf("the record is in the copied tree: %v", statError)
 	}
 	fixture.reply("binaries", fixtureBinaries("alpha-2", "command-1", ""))
 	second := fixture.integrateJob(merge, kept...)
@@ -226,7 +226,7 @@ func TestAChangeOfTheStampIsNamedAsTheCause(test *testing.T) {
 		stamp string
 		want  string
 	}{
-		{"another scheme", "every directory at one time", "the laid tree's stamp changed since the last job, from " +
+		{"another scheme", "every directory at one time", "the copied tree's stamp changed since the last job, from " +
 			`"every directory at one time" to "` + treeStampScheme + `"`},
 		{"the same scheme", treeStampScheme, "unexplained"},
 		{"no scheme recorded", "", "unexplained"},

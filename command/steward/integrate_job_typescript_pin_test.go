@@ -39,7 +39,7 @@ func TestAnIntegrateJobSaysATypeScriptPinNoStoreHoldsAsTheRoadsGap(test *testing
 	pin, _ := typeScriptPinMerge(test, fixture)
 	ran := fixture.integrateJob(fixture.merged())
 	if ran.exit == 0 {
-		test.Fatalf("the integrate job laid a TypeScript pin no store holds:\n%s", ran.errors)
+		test.Fatalf("the integrate job copied a TypeScript pin no store holds:\n%s", ran.errors)
 	}
 	for _, want := range []string{
 		"the merge's TypeScript pin " + pin + " is in none of the object stores",
@@ -53,13 +53,13 @@ func TestAnIntegrateJobSaysATypeScriptPinNoStoreHoldsAsTheRoadsGap(test *testing
 	}
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
 	if _, statError := os.Stat(tree); statError == nil {
-		test.Errorf("the integrate job laid a tree at %s before refusing its TypeScript pin", tree)
+		test.Errorf("the integrate job copied a tree at %s before refusing its TypeScript pin", tree)
 	}
 }
 
 // A pin the history's TypeScript.git holds only behind its own alternates, as Loom's runner lays a pin root fetched at
 // the job's start (#qt2bbyx, road (ii)), is held: git follows the chain, so the check passes and the lay lays it.
-func TestAnIntegrateJobLaysATypeScriptPinHeldBehindTheHistorysAlternates(test *testing.T) {
+func TestAnIntegrateJobCopiesATypeScriptPinHeldBehindTheHistorysAlternates(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	fixture.git(fixture.house, "init", "-q", "--bare", filepath.Join(fixture.house, "TypeScript.git"))
@@ -77,10 +77,10 @@ func TestAnIntegrateJobLaysATypeScriptPinHeldBehindTheHistorysAlternates(test *t
 	}
 	if !strings.Contains(ran.errors, "verify step lay ") ||
 		strings.Contains(ran.errors, "verify step lay refused") {
-		test.Fatalf("the integrate job didn't lay the merge:\n%s", ran.errors)
+		test.Fatalf("the integrate job didn't copy the merge:\n%s", ran.errors)
 	}
-	laid := filepath.Join(fixture.home, integrateJobScratch, "tree", filepath.FromSlash(typescript_submodule.Path))
-	if at := fixture.git(laid, "rev-parse", "HEAD"); at != pin {
+	copied := filepath.Join(fixture.home, integrateJobScratch, "tree", filepath.FromSlash(typescript_submodule.Path))
+	if at := fixture.git(copied, "rev-parse", "HEAD"); at != pin {
 		test.Errorf("the merge's TypeScript is at %s, want the pin %s", at, pin)
 	}
 }

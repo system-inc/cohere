@@ -41,7 +41,7 @@ var verifyInputs = []string{
 	"GOCACHE",
 	"GOCACHEPROG",
 	integrateJobHistoryVariable,
-	layOnlyUnlaidVariable,
+	copyRecordVariable,
 	integrateJobCommitVariable,
 	"GOMODCACHE",
 	jobStartedVariable,
@@ -89,7 +89,7 @@ func cohereProject(job *integrateJobRun) steward.Project {
 				{
 					Name:  "Preflight",
 					Phase: report.PhasePreflight,
-					Description: "the job's mirrors laid from the history, and in seconds, before any gate, a " +
+					Description: "the job's mirrors made from the history, and in seconds, before any gate, a " +
 						"merge refused whose first parent isn't main, which main holds, or whose subjects, task " +
 						"or gitlinks break the house's",
 					Run: func(*steward.Context) error { return job.preflightStep() },
@@ -97,10 +97,11 @@ func cohereProject(job *integrateJobRun) steward.Project {
 				{
 					Name:  "Lay",
 					Phase: report.PhasePreflight,
-					Description: "the merge's tree and its TypeScript pin laid under the scratch, the tree the job " +
-						"before kept moved onto the merge when it proves the merge's, and laid afresh when it doesn't",
+					Description: "the merge's tree and its TypeScript pin copied under the scratch, the tree the job " +
+						"before kept moved onto the merge when it proves the merge's, and copied afresh when it " +
+						"doesn't",
 					Run: func(*steward.Context) error {
-						return verifyOutcome("lay", job.step("lay", job.lay))
+						return verifyOutcome("lay", job.step("lay", job.copyTree))
 					},
 				},
 				{

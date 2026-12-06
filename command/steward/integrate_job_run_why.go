@@ -58,7 +58,7 @@ type rerunRecord struct {
 	Binaries    map[string]string `json:"binaries"`
 	Moved       []string          `json:"moved"`
 	Environment []string          `json:"environment"`
-	// Tree is the laid tree's every path and its object (laidTreeObjects), so the next job can say which path a
+	// Tree is the laid tree's every path and its object (copiedTreeObjects), so the next job can say which path a
 	// rerun's test log names changed since, nil in a record from before it.
 	Tree map[string]string `json:"tree,omitempty"`
 	// Stamp is the scheme the laid tree's times were stamped by (treeStampScheme), empty in a record from before it,
@@ -142,8 +142,11 @@ func rerunCause(ran string, binaries map[string]string, last *rerunRecord, envir
 	}
 	causes := []string{}
 	if last.Stamp != "" && last.Stamp != treeStampScheme {
-		causes = append(causes, fmt.Sprintf("the laid tree's stamp changed since the last job, from %q to %q, so the "+
-			"times of the paths it reads moved", last.Stamp, treeStampScheme))
+		causes = append(
+			causes,
+			fmt.Sprintf("the copied tree's stamp changed since the last job, from %q to %q, so the "+
+				"times of the paths it reads moved", last.Stamp, treeStampScheme),
+		)
 	}
 	if len(changed) > 0 {
 		causes = append(causes, readsSaid(changed))
@@ -401,7 +404,7 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []str
 	case !errors.Is(readError, fs.ErrNotExist):
 		job.say("why tests the last job's record at %s is unread: %v", place, readError)
 	}
-	tree, treeError := laidTreeObjects(job.repository, job.merge)
+	tree, treeError := copiedTreeObjects(job.repository, job.merge)
 	if treeError != nil {
 		job.say("why tests the laid tree's objects are unread, so no read is named: %v", treeError)
 	}
@@ -562,10 +565,10 @@ func testReads(work string) (map[string]map[string][]string, error) {
 	return reads, nil
 }
 
-// laidTreeObjects is every path of merge's tree, its submodules' gitlinks among them, and each one's mode, type and
+// copiedTreeObjects is every path of merge's tree, its submodules' gitlinks among them, and each one's mode, type and
 // object, `100644 blob <id>`, `040000 tree <id>` or `160000 commit <id>`, read in one ls-tree, so the next job compares
 // what a test read by its object, as the tree stamp times each file by its object (stampTreeTimes).
-func laidTreeObjects(repository string, merge string) (map[string]string, error) {
+func copiedTreeObjects(repository string, merge string) (map[string]string, error) {
 	listing, listError := gitOutput(repository, "ls-tree", "-r", "-t", "-z", merge)
 	if listError != nil {
 		return nil, listError

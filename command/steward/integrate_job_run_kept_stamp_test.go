@@ -16,7 +16,7 @@ import (
 // the test changed before it is left for the checkout to write, and returns what the settle carries to the stamp.
 func keptStampSettled(test *testing.T, reader gitReader, repository string) keptSettled {
 	test.Helper()
-	settled, doubt := settleWorkingFiles(reader, &layTimes{}, keptCheckout{place: repository, commit: "HEAD"},
+	settled, doubt := settleWorkingFiles(reader, &copyTimes{}, keptCheckout{place: repository, commit: "HEAD"},
 		keptIndexLater)
 	if doubt != "" {
 		test.Fatalf("the settle doubted: %s", doubt)
@@ -37,7 +37,7 @@ func keptStampNoSleep(test *testing.T) func(time.Duration) {
 // afresh, and is never stamped: its modification time is the one the checkout wrote, never its blob's. The stamp's
 // clock is real, its recency refusal waived, so only the hash decides. Left alone, the same file is stamped with its
 // blob's time, the root with its names' and `.git` with gitEntryTime.
-func TestAFileRewrittenAfterTheCheckoutHasTheMoveLaidAfresh(test *testing.T) {
+func TestAFileRewrittenAfterTheCheckoutHasTheTreeCopiedAfresh(test *testing.T) {
 	test.Parallel()
 	for _, rewritten := range []bool{false, true} {
 		repository, git, reader := keptIndexRepository(test)

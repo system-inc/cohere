@@ -501,9 +501,9 @@ func TestTheGateShardsEachPackageOfItsTableAsAJobOfItsOwn(test *testing.T) {
 			if replaceError != nil {
 				test.Fatal(replaceError)
 			}
-			laidNode, laidNodeDigest := standInNode(test)
-			gate := exec.Command("bash", "-s", "--", goroot, digest, laidNode,
-				laidNodeDigest, "", row.table, plain, beta, alpha)
+			installedNode, installedNodeDigest := standInNode(test)
+			gate := exec.Command("bash", "-s", "--", goroot, digest, installedNode,
+				installedNodeDigest, "", row.table, plain, beta, alpha)
 			gate.Stdin = strings.NewReader("set -euo pipefail\n" +
 				`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; table="$6"; shift 6` + "\n" +
 				gateScript)

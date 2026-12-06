@@ -5,8 +5,8 @@ import "github.com/system-inc/cohere/internal/testing/own_go_cache"
 // macBoxScript is what the integrate job runs on Shackler to test a merge (integrate_job_run.go). It was the script a
 // gate box ran when a landing's tests went to a house Mac through Loom's gap (#rr818c8): the commit went into Loom's
 // feed, Operations' bridge carried it to each house Mac's root-owned /opt/loom-mirrors/cohere.git, and the box fetched
-// it from there. The integrate job lays its tree itself (macBoxLaidTreeLine), and the script now tests only a tree the
-// integrate job laid; the house mirrors are what `steward measure` reads on Shackler (performance.go).
+// it from there. The integrate job lays its tree itself (macBoxCopiedTreeLine), and the script now tests only a tree
+// the integrate job laid; the house mirrors are what `steward measure` reads on Shackler (performance.go).
 
 // The Mac's mirrors, which Operations' bridge fills; the words a box refuses with when hers lacks the commit; the one
 // directory the box's script works in, under loom's home; and the configuration file it names the mirrors safe in.
@@ -31,13 +31,13 @@ const (
 	integrateJobSetting = `integrateJob=1`
 )
 
-// macBoxLaidTreeLine is macBoxScript's line naming the tree it tests when another laid it: empty on a gate box, which
+// macBoxCopiedTreeLine is macBoxScript's line naming the tree it tests when another laid it: empty on a gate box, which
 // checks the commit out itself under its scratch, and in an integrate job the tree the job laid and stamped by content
 // (stampTreeTimes), which the job alone replaces it with (integrate_job_run.go). Tested in its own checkout, an
 // integrate job's tests read files the checkout had just written, each at the moment it was written, and go test's
 // cache, which keys a test on the times of the files it opens, missed nearly every package: J-hy1ttx3 stamped its laid
 // tree and tested another, 328 packages run and 110 replayed (#ntrewm3).
-const macBoxLaidTreeLine = `laidTree=""`
+const macBoxCopiedTreeLine = `copiedTree=""`
 
 // macBoxTestWorkLine is macBoxScript's line naming where each go test keeps its work directory: empty on a gate box,
 // which keeps none, and in an integrate job a folder of the job's scratch, which the job alone replaces it with and
@@ -144,7 +144,7 @@ held() {
 // it tests, so no branch can change what tests it. Its arguments are the commit, its TypeScript pin, racePatterns'
 // tokens comma-separated, each `./<directory>` or `./<directory>@<run>`, where the commit holds TypeScript, read and
 // checked by the integrate job's lay (gateArguments), and the module's test patterns. It tests the tree the integrate
-// job laid (macBoxLaidTreeLine) where it lies, once its `HEAD` is the commit and its TypeScript the pin, fetching and
+// job laid (macBoxCopiedTreeLine) where it lies, once its `HEAD` is the commit and its TypeScript the pin, fetching and
 // checking out nothing, and refuses without one: it once laid a tree of its own on a gate box, and nothing runs it so
 // now, so that lay, which acted at a path the commit names, is gone rather than kept unread. It runs sharedBoxGate
 // against the Mac's pinned toolchain and node, with the integrate job's own setting (integrateJobLine) and its
@@ -154,7 +154,7 @@ const macBoxScript = `set -euo pipefail
 commit="$1"; pin="$2"; races="$3"; typeScript="$4"; shift 4
 ` + integrateJobLine + `
 ` + macBoxTestsGoCacheHomeLine + `
-` + macBoxLaidTreeLine + `
+` + macBoxCopiedTreeLine + `
 ` + macBoxTestWorkLine + `
 ` + macBoxBesideLine + `
 ` + macBoxBuildOnlyLine + `
@@ -163,17 +163,17 @@ commit="$1"; pin="$2"; races="$3"; typeScript="$4"; shift 4
 base=` + macBoxScratch + `
 mkdir -p "$base"; cd "$base"
 refuse() { echo "` + sharedBoxRefusedMarker + `$*"; exit 1; }
-# The tree the integrate job laid and stamped by content (macBoxLaidTreeLine), tested where it lies, never checked out
-# again: a checkout gives every file it writes the moment it wrote it, and go test's cache keys on those times.
-[ -n "$laidTree" ] || refuse "no laid tree to test: the integrate job lays the tree this script tests"
-laidAt=$(git -C "$laidTree" rev-parse HEAD) || refuse "the laid tree $laidTree has no commit checked out"
-[ "$laidAt" = "$commit" ] || refuse "the laid tree $laidTree holds $laidAt, not $commit"
+# The tree the integrate job copied and stamped by content (macBoxCopiedTreeLine), tested where it lies, never checked
+# out again: a checkout gives every file it writes the moment it wrote it, and go test's cache keys on those times.
+[ -n "$copiedTree" ] || refuse "no copied tree to test: the integrate job copies the tree this script tests"
+copiedAt=$(git -C "$copiedTree" rev-parse HEAD) || refuse "the copied tree $copiedTree has no commit checked out"
+[ "$copiedAt" = "$commit" ] || refuse "the copied tree $copiedTree holds $copiedAt, not $commit"
 if [ -n "$pin" ]; then
-  pinnedAt=$(git -C "$laidTree/$typeScript" rev-parse HEAD) ||
-    refuse "the laid tree's TypeScript at $laidTree/$typeScript has no commit checked out"
-  [ "$pinnedAt" = "$pin" ] || refuse "the laid tree's TypeScript holds $pinnedAt, not $pin"
+  pinnedAt=$(git -C "$copiedTree/$typeScript" rev-parse HEAD) ||
+    refuse "the copied tree's TypeScript at $copiedTree/$typeScript has no commit checked out"
+  [ "$pinnedAt" = "$pin" ] || refuse "the copied tree's TypeScript holds $pinnedAt, not $pin"
 fi
-testTree="$laidTree"
+testTree="$copiedTree"
 # The tests' temporary directory, made anew under the account's TMPDIR, or one path every integrate job, and never
 # under a fixed /tmp, which an integrate job in Shackler's sandbox may not write (J-7dhfcty).
 ` + macBoxTemporaryBlock + `trap 'chmod -R u+w "$gatetemp" 2>/dev/null; rm -rf "$gatetemp"' EXIT

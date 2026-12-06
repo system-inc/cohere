@@ -20,12 +20,13 @@
 //	go run ./command/steward worktree <name>       a hand's worktree, made or moved to origin/main (worktree.go)
 //	go run ./command/steward worktree remove <x>   retire one, refusing as a move does
 //	go run ./command/steward swift-toolchain       the Swift toolchain, as the Swift-building tests are keyed on it
-//	go run ./command/steward lay-only              what an integrate job's runner lays for steward (lay_only.go)
+//	go run ./command/steward copy-paths            what an integrate job's runner copies for steward (copy_paths.go)
 //
-// Every one of them but explain, release, status, quiet, worktree, swift-toolchain and lay-only takes a token from the
-// machine's pool, in arrival order, and runs with Go held to the token's share of the cores (pool.go). A dozen members
-// each running go on all sixteen cores held the machine at load 110 to 180, and made every run slower, not only later.
-// When a token's run ends, the Go build cache is looked at, and trimmed under its cap with the pool held (cache.go).
+// Every one of them but explain, release, status, quiet, worktree, swift-toolchain and copy-paths takes a token from
+// the machine's pool, in arrival order, and runs with Go held to the token's share of the cores (pool.go). A dozen
+// members each running go on all sixteen cores held the machine at load 110 to 180, and made every run slower, not only
+// later. When a token's run ends, the Go build cache is looked at, and trimmed under its cap with the pool held
+// (cache.go).
 //
 // A whole-module run never passes -count=1. Go's test cache skips every package whose inputs did not
 // change, which on a one-file change is most of the module, and -count=1 throws that away. A flaky test
@@ -88,8 +89,8 @@ func runCommandLine() int {
 		return namedWorktree(os.Args[2:])
 	case swiftToolchainVerb:
 		return printSwiftToolchain(settingOr(swiftPathVariable, os.Getenv("PATH")), streams.Output)
-	case layOnlyVerb:
-		return printLayOnly(os.Args[2:], streams.Output)
+	case copyPathsVerb:
+		return printCopyPaths(os.Args[2:], streams.Output)
 	case "measure":
 		return measure(os.Args[2:])
 	case "binaries-changed":
@@ -134,9 +135,9 @@ func usage() int {
 		"           on Linux the kernel holds the group's tasks, threads included, where a user scope can be made\n"+
 		"       steward measure [<commit>]   the landing's measurement on Shackler alone, landing nothing\n"+
 		"       steward binaries-changed   whether the released binaries changed since the last v0.2.N tag\n"+
-		"       steward lay-only   what an integrate job's runner lays for steward to build and start, as JSON\n"+
+		"       steward copy-paths   what an integrate job's runner copies for steward to build and start, as JSON\n"+
 		"       steward verify --merge <sha> --task <id> [--message <what it integrates>]\n"+
-		"       steward verify --fill --task <id>   main's tip judged as laid, filling the cache, measuring "+
+		"       steward verify --fill --task <id>   main's tip judged as copied, filling the cache, measuring "+
 		"nothing\n"+
 		"         either frames its report on standard output, or writes it where --report <path> says\n"+
 		"       steward verify --help   what verify takes and the steps it runs, running nothing\n"+

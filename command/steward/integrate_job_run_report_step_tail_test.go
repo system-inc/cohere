@@ -118,7 +118,7 @@ func TestAStepsLastLinesAreHeldToTheirBounds(test *testing.T) {
 	lines := report.FirstFailure.Lines
 	if len(lines) != reportFailureLinesMost || lines[len(lines)-1] != "steward: the last line" ||
 		len(lines[0]) != reportTextBounds.line || slices.ContainsFunc(lines, holdsHousePath) {
-		test.Fatalf("the lay step's lines read %q", lines)
+		test.Fatalf("the copy step's lines read %q", lines)
 	}
 	if message := report.FirstFailure.Failure.Message; !strings.Contains(message,
 		"1 of its lines naming where it failed") {

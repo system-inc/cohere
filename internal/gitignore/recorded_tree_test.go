@@ -100,9 +100,9 @@ func treePath(repositoryPath string, relative string) string {
 	return repositoryPath + "/" + relative
 }
 
-// lay writes the tree under root, and places each repository's recorded index at its `.git/index`, as placeIndex
+// copyTo writes the tree under root, and places each repository's recorded index at its `.git/index`, as placeIndex
 // places one.
-func (tree recordedTree) lay(test *testing.T, root string) {
+func (tree recordedTree) copyTo(test *testing.T, root string) {
 	test.Helper()
 	files := map[string]string{}
 	for _, file := range tree.archive.Files {

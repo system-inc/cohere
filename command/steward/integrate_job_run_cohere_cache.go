@@ -91,7 +91,7 @@ func cohereCacheFolder(tree string) string {
 // before the tests to name.
 func (job *integrateJobRun) absentCohereCacheFolders() []string {
 	absent := []string{}
-	for _, tree := range job.laidTrees(job.typeScriptPin()) {
+	for _, tree := range job.copiedTrees(job.typeScriptPin()) {
 		folder := cohereCacheFolder(tree)
 		if _, statError := os.Lstat(folder); errors.Is(statError, fs.ErrNotExist) {
 			absent = append(absent, folder)

@@ -236,13 +236,13 @@ func wholeTreeRootShape(root string) (string, string) {
 				('A' <= character && character <= 'Z'))
 		}) {
 			return "", fmt.Sprintf("the root %q holds a byte outside letters, digits, `.`, `_`, `-` and `/`, so a "+
-				"key can't stand for it wherever another machine lays it", spelled)
+				"key can't stand for it wherever another machine copies it", spelled)
 		}
 		for segment := range strings.SplitSeq(filepath.ToSlash(spelled), "/") {
 			if strings.HasPrefix(segment, ".") || strings.HasPrefix(segment, "_") || segment == "testdata" ||
 				segment == "vendor" || segment == "node_modules" {
 				return "", fmt.Sprintf("the root %s has a segment %q, which go and the house's walks treat apart, so "+
-					"a key can't stand for it wherever another machine lays it", spelled, segment)
+					"a key can't stand for it wherever another machine copies it", spelled, segment)
 			}
 		}
 	}

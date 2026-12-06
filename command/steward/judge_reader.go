@@ -19,7 +19,7 @@ import (
 // verify --preflight-only's check of a renamed variable (renamedJudgeVariable, #tr0fb8a).
 
 // handedName is a variable's name as an environment carries one, upper case as every variable the judge hands is, so a
-// script's own lower-case settings, `laidTree=` among them, aren't counted.
+// script's own lower-case settings, `copiedTree=` among them, aren't counted.
 var handedName = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 
 // scriptExport is an export line of a script the judge holds as a string, and scriptAssigned each name it sets.

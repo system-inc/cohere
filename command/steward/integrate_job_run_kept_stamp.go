@@ -108,7 +108,7 @@ func (job *integrateJobRun) stampMovedTrees(
 		}
 		left = append(left, filepath.ToSlash(relative))
 	}
-	for _, tree := range job.laidTrees(pin) {
+	for _, tree := range job.copiedTrees(pin) {
 		index := slices.IndexFunc(settled, func(checkout keptSettled) bool {
 			return checkout.checkout.place == tree
 		})
@@ -118,7 +118,7 @@ func (job *integrateJobRun) stampMovedTrees(
 				return fmt.Errorf("stamping %s's times by content: %w", tree, stampError)
 			}
 			for _, path := range unstamped {
-				left = append(left, job.laidPath(tree, path))
+				left = append(left, job.copiedPath(tree, path))
 			}
 			continue
 		}

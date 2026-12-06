@@ -118,7 +118,7 @@ func TestAnIntegrateJobStampsItsTreeByContent(test *testing.T) {
 	}
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
 	if !strings.Contains(ran.errors, "its times by content") {
-		test.Errorf("the lay step doesn't say it stamped the tree's times:\n%s", ran.errors)
+		test.Errorf("the copy step doesn't say it stamped the tree's times:\n%s", ran.errors)
 	}
 	listing := fixture.git(fixture.repository, "ls-tree", "-r", "-t", "--full-tree", merge)
 	directoryStamps, directoriesError := directoryTimes(
@@ -169,10 +169,10 @@ func TestAnIntegrateJobStampsItsTreeByContent(test *testing.T) {
 	// gitEntryTime: a job that lays its tree afresh writes it anew, and a test listing the root reads its stat.
 	gitFile, gitError := os.Lstat(filepath.Join(tree, ".git"))
 	if gitError != nil {
-		test.Fatalf("the laid tree has no .git: %v", gitError)
+		test.Fatalf("the copied tree has no .git: %v", gitError)
 	}
 	if !gitFile.ModTime().Equal(gitEntryTime) {
-		test.Errorf("the laid tree's .git is stamped %v, want gitEntryTime %v", gitFile.ModTime(), gitEntryTime)
+		test.Errorf("the copied tree's .git is stamped %v, want gitEntryTime %v", gitFile.ModTime(), gitEntryTime)
 	}
 }
 

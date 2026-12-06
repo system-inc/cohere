@@ -22,50 +22,59 @@ func TestTheIntegrateJobsGitIsTheDeveloperToolsOwn(test *testing.T) {
 	xcodeGit := filepath.Join(xcode, "usr", "bin", "git")
 	for _, row := range []struct {
 		name string
-		// laid is each path laid under the root as a git, executable but those in plain, and linked lays the Command
-		// Line Tools' git as a link to the shim.
-		laid   []string
-		plain  []string
-		linked bool
+		// installed is each path installed under the root as a git, executable but those in plain, and linked lays the
+		// Command Line Tools' git as a link to the shim.
+		installed []string
+		plain     []string
+		linked    bool
 		// developer is what `xcode-select -p` names, and empty, that it names none.
 		developer string
 		want      string
 		refusal   []string
 	}{
-		{name: "the developer directory's git comes first", laid: []string{commandLineToolsGit, xcodeGit, shimGit},
+		{name: "the developer directory's git comes first", installed: []string{commandLineToolsGit, xcodeGit, shimGit},
 			developer: xcode, want: xcodeGit},
-		{name: "Xcode's git without the Command Line Tools'", laid: []string{xcodeGit, shimGit}, developer: xcode,
+		{name: "Xcode's git without the Command Line Tools'", installed: []string{xcodeGit, shimGit}, developer: xcode,
 			want: xcodeGit},
 		{
 			name: "the Command Line Tools' git when the developer directory holds none",
-			laid: []string{commandLineToolsGit,
+			installed: []string{commandLineToolsGit,
 				shimGit},
 			developer: xcode,
 			want:      commandLineToolsGit,
 		},
-		{name: "an Xcode git that doesn't execute", laid: []string{commandLineToolsGit, xcodeGit},
+		{name: "an Xcode git that doesn't execute", installed: []string{commandLineToolsGit, xcodeGit},
 			plain: []string{xcodeGit}, developer: xcode, want: commandLineToolsGit},
-		{name: "the Command Line Tools' git when no developer directory is named", laid: []string{commandLineToolsGit,
-			shimGit}, want: commandLineToolsGit},
-		{name: "a developer directory whose git is the shim", laid: []string{shimGit}, developer: "/",
+		{
+			name: "the Command Line Tools' git when no developer directory is named",
+			installed: []string{commandLineToolsGit,
+				shimGit},
+			want: commandLineToolsGit,
+		},
+		{name: "a developer directory whose git is the shim", installed: []string{shimGit}, developer: "/",
 			refusal: []string{commandLineToolsGit, shimGit}},
-		{name: "a Command Line Tools' git linked to the shim", laid: []string{shimGit}, linked: true, developer: xcode,
+		{
+			name:      "a Command Line Tools' git linked to the shim",
+			installed: []string{shimGit},
+			linked:    true,
+			developer: xcode,
+			refusal:   []string{commandLineToolsGit, xcodeGit},
+		},
+		{name: "neither, the shim beside them", installed: []string{shimGit}, developer: xcode,
 			refusal: []string{commandLineToolsGit, xcodeGit}},
-		{name: "neither, the shim beside them", laid: []string{shimGit}, developer: xcode,
-			refusal: []string{commandLineToolsGit, xcodeGit}},
-		{name: "no developer directory named", laid: []string{shimGit},
+		{name: "no developer directory named", installed: []string{shimGit},
 			refusal: []string{commandLineToolsGit, "`xcode-select -p` named no developer directory"}},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
 			root := test.TempDir()
 			// Each is only looked at, never run.
-			for _, laid := range row.laid {
-				writeFixtureFile(test, filepath.Join(root, laid), "#!/bin/sh\n")
-				if slices.Contains(row.plain, laid) {
+			for _, installed := range row.installed {
+				writeFixtureFile(test, filepath.Join(root, installed), "#!/bin/sh\n")
+				if slices.Contains(row.plain, installed) {
 					continue
 				}
-				if chmodError := os.Chmod(filepath.Join(root, laid), 0o755); chmodError != nil {
+				if chmodError := os.Chmod(filepath.Join(root, installed), 0o755); chmodError != nil {
 					test.Fatal(chmodError)
 				}
 			}

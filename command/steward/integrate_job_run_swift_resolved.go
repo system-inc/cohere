@@ -34,17 +34,22 @@ func (job *integrateJobRun) nameSwiftResolved() int {
 	if sha == "" {
 		return 0
 	}
-	set, refusal := laidSwiftSet(sha, judged)
+	set, refusal := installedSwiftSet(sha, judged)
 	if refusal != "" {
 		fmt.Fprintf(job.errorStream, "steward: %s\n", refusal)
 		return 1
 	}
 	if setError := os.Setenv(release.SwiftResolvedVariable, set); setError != nil {
-		fmt.Fprintf(job.errorStream, "steward: naming the laid set %s in %s for the integrate job's children: %v\n",
-			set, release.SwiftResolvedVariable, setError)
+		fmt.Fprintf(
+			job.errorStream,
+			"steward: naming the installed set %s in %s for the integrate job's children: %v\n",
+			set,
+			release.SwiftResolvedVariable,
+			setError,
+		)
 		return 1
 	}
-	fmt.Fprintf(job.errorStream, "steward: verify builds cohere-swift from the laid set %s\n", set)
+	fmt.Fprintf(job.errorStream, "steward: verify builds cohere-swift from the installed set %s\n", set)
 	return 0
 }
 
@@ -69,15 +74,15 @@ func swiftResolvedSha(repository string, commit string) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
-// laidSwiftSet is the laid set of cohere-swift's packages for sha under integrateJobSwiftResolvedRoot, or, when none is
-// laid there, the refusal naming it, judged naming what the job judges.
-func laidSwiftSet(sha string, judged string) (string, string) {
+// installedSwiftSet is the laid set of cohere-swift's packages for sha under integrateJobSwiftResolvedRoot, or, when
+// none is laid there, the refusal naming it, judged naming what the job judges.
+func installedSwiftSet(sha string, judged string) (string, string) {
 	set := filepath.Join(settingOr(integrateJobSwiftResolvedVariable, integrateJobSwiftResolvedRoot), sha)
 	if information, statError := os.Stat(filepath.Join(set, "scratch", "checkouts")); statError != nil ||
 		!information.IsDir() {
-		return "", fmt.Sprintf("no resolved set of cohere-swift's packages is laid at %s for the %s's %s, sha256 %s, "+
-			"so its Swift can't be built offline here: Machines' lay owes it (#je1r32a), which is the road's to fix "+
-			"and never a red of this %s", set, judged, swiftResolvedFile, sha, judged)
+		return "", fmt.Sprintf("no resolved set of cohere-swift's packages is installed at %s for the %s's %s, "+
+			"sha256 %s, so its Swift can't be built offline here: Machines' install owes it (#je1r32a), which is "+
+			"the road's to fix and never a red of this %s", set, judged, swiftResolvedFile, sha, judged)
 	}
 	return set, ""
 }

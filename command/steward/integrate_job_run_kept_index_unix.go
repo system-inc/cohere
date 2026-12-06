@@ -178,13 +178,13 @@ func hashKeptHandle(
 	return after, true
 }
 
-// stampKeptHandle gives the file file's handle holds its stamp as its modification and access times, to the
-// nanosecond, through the handle's own name in the kernel's descriptor directory (keptDescriptorDirectory), which
-// names the open file whatever now stands at its path. Futimes takes only microseconds, and a stamp is nanoseconds.
-// That a stamp through /dev/fd/N lands on the open file on the Mac, to the nanosecond, is what two tests read there:
-// TestAFileRewrittenAfterTheCheckoutHasTheMoveLaidAfresh's file left alone is at its blob's stamp after the stamp, and
-// TestAKeptTreeMovesOntoTheNextMerge's changed.txt, which the checkout wrote, carries its new blob's stamp; and this
-// function's own fstat after the stamp must read it, or the file is a miss.
+// stampKeptHandle gives the file file's handle holds its stamp as its modification and access times, to the nanosecond,
+// through the handle's own name in the kernel's descriptor directory (keptDescriptorDirectory), which names the open
+// file whatever now stands at its path. Futimes takes only microseconds, and a stamp is nanoseconds. That a stamp
+// through /dev/fd/N lands on the open file on the Mac, to the nanosecond, is what two tests read there:
+// TestAFileRewrittenAfterTheCheckoutHasTheTreeCopiedAfresh's file left alone is at its blob's stamp after the stamp,
+// and TestAKeptTreeMovesOntoTheNextMerge's changed.txt, which the checkout wrote, carries its new blob's stamp; and
+// this function's own fstat after the stamp must read it, or the file is a miss.
 func stampKeptHandle(file *os.File, stamp time.Time) error {
 	connection, connectionError := file.SyscallConn()
 	if connectionError != nil {

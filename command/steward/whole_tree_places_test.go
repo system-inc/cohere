@@ -187,21 +187,21 @@ func TestAKeyIsTheSameWhereverTheTreeAndItsToolsLie(test *testing.T) {
 // settings name a path elsewhere gets none.
 func TestAKeyNamesAPathFromTheTreeOrGosRoot(test *testing.T) {
 	test.Parallel()
-	places := wholeTreePlaces{tree: "/laid/tree", goRoot: "/tools/go"}
+	places := wholeTreePlaces{tree: "/copied/tree", goRoot: "/tools/go"}
 	for value, want := range map[string]string{
-		"/laid/tree":                       keyedTreeRole,
-		"/laid/tree/go.work":               keyedTreeRole + "/go.work",
-		"/tools/go/pkg/tool/darwin_arm64":  keyedGoRootRole + "/pkg/tool/darwin_arm64",
-		"-trimpath -modfile=/laid/tree/x":  "-trimpath -modfile=" + keyedTreeRole + "/x",
-		"https://proxy.golang.org,direct":  "https://proxy.golang.org,direct",
-		"-O2 -g":                           "-O2 -g",
-		"-I/laid/tree/include -L/tools/go": "-I" + keyedTreeRole + "/include -L" + keyedGoRootRole,
-		"/laid/tree/a:/tools/go/bin":       keyedTreeRole + "/a:" + keyedGoRootRole + "/bin",
-		"/laid/treehouse is not the tree?": "/laid/treehouse is not the tree?",
+		"/copied/tree":                       keyedTreeRole,
+		"/copied/tree/go.work":               keyedTreeRole + "/go.work",
+		"/tools/go/pkg/tool/darwin_arm64":    keyedGoRootRole + "/pkg/tool/darwin_arm64",
+		"-trimpath -modfile=/copied/tree/x":  "-trimpath -modfile=" + keyedTreeRole + "/x",
+		"https://proxy.golang.org,direct":    "https://proxy.golang.org,direct",
+		"-O2 -g":                             "-O2 -g",
+		"-I/copied/tree/include -L/tools/go": "-I" + keyedTreeRole + "/include -L" + keyedGoRootRole,
+		"/copied/tree/a:/tools/go/bin":       keyedTreeRole + "/a:" + keyedGoRootRole + "/bin",
+		"/copied/treehouse is not the tree?": "/copied/treehouse is not the tree?",
 	} {
 		keyed, elsewhere := places.keyed(value)
-		if value == "/laid/treehouse is not the tree?" {
-			if !slices.Equal(elsewhere, []string{"/laid/treehouse"}) {
+		if value == "/copied/treehouse is not the tree?" {
+			if !slices.Equal(elsewhere, []string{"/copied/treehouse"}) {
 				test.Errorf("a sibling of the tree read as %q, elsewhere %q", keyed, elsewhere)
 			}
 			continue
@@ -212,7 +212,7 @@ func TestAKeyNamesAPathFromTheTreeOrGosRoot(test *testing.T) {
 	}
 	if _, settingsError := (&wholeTreeGo{root: "/tools/go", settingValues: map[string]string{
 		"CGO_CFLAGS": "-I/opt/homebrew/include",
-	}}).keyedSettings("/laid/tree"); settingsError == nil {
+	}}).keyedSettings("/copied/tree"); settingsError == nil {
 		test.Error("a go setting naming a path outside the tree and go's root was keyed")
 	}
 }
@@ -331,7 +331,7 @@ func TestATemporaryRootAKeyCantNameKeysNoReaderThatReadsIt(test *testing.T) {
 // `file://` URL, or one with a `..` segment, which names a place outside the tree, gives no key either.
 func TestARoleNamesOnlyOneAbsolutePath(test *testing.T) {
 	test.Parallel()
-	places := wholeTreePlaces{tree: "/laid/tree", goRoot: "/tools/go"}
+	places := wholeTreePlaces{tree: "/copied/tree", goRoot: "/tools/go"}
 	digest := func(values map[string]string) (string, error) { return places.keyedDigest(values) }
 	off, offError := digest(map[string]string{"GOENV": "off"})
 	file, fileError := digest(map[string]string{"GOENV": "/a/go/env"})

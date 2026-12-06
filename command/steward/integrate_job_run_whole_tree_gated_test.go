@@ -477,8 +477,8 @@ func TestAGatedReadersKeyedRunGetsItsGateAndRunAndItsTestsRunNeither(test *testi
 	}
 	keyedRun := func(gated wholeTreeReader) string {
 		test.Helper()
-		if layError := job.layWholeTreeChildren(gated, false, ""); layError != nil {
-			test.Fatal(layError)
+		if childrenError := job.writeWholeTreeChildren(gated, false, ""); childrenError != nil {
+			test.Fatal(childrenError)
 		}
 		return goIn(nil, "test", "-json", "-exec", wrapper, "./gated")
 	}
