@@ -60,6 +60,23 @@ error naming the platform rather than doing nothing.
 To check Go, cohere uses the `go` on your `PATH`. To check Swift, you need macOS 15 or later and the Swift
 toolchain already on your machine (see [Languages](#languages)).
 
+### Staying Current
+
+A global install tells you when a newer release is out, in one line before its own output:
+
+```
+cohere: 0.2.801 is out, and this is 0.2.785. Update with: npm install -g @system-inc/cohere
+```
+
+Run that command to update. cohere never updates itself, so the binary a gate is running never changes under it. It
+asks the registry for the latest release at most once a day, in the background, and the line appears on the next run,
+so the check never slows a run or changes its exit code. It speaks only at a terminal, never when `CI` is set, and
+never for a project's own install, whose version moves when the project bumps it. Set `COHERE_NO_UPDATE_CHECK=1` to
+turn it off.
+
+A global install lives under the Node that installed it, so with a version manager such as nvm, switching Node means
+installing cohere again.
+
 ## Usage
 
 ```sh

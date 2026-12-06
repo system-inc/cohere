@@ -8,7 +8,9 @@
 # the way npm's shim runs it, against the staged dispatcher and this runner's platform package, laid out as
 # node_modules/@system-inc lays them out: the staging directories are already named for the packages
 # without their scope. Only the macOS packages ship cohere-swift, so its two cases run on macOS alone, and
-# elsewhere the script holds seven cases rather than nine.
+# elsewhere the script holds fourteen cases rather than sixteen. Seven of them are the update notice's, which a
+# global install alone gives, at a terminal, with `CI` unset: python3 puts the launcher on a pseudo-terminal
+# (on-terminal.py), and a registry this script starts on 127.0.0.1 answers for npm's.
 #
 # Here rather than in the module's tests, by Kirk's ruling of 2026-11-25: cohere's tests start no process
 # but their own, and Node is no prerequisite for running them. The cases are the ones those tests held.
@@ -24,15 +26,16 @@ platform=$(node -p 'process.platform + "-" + process.arch')
 package=cohere-$platform
 # The release stages cohere-swift only where Xcode is (ShipsSwiftBinary, internal/release/packaging), so a
 # Mac package missing it fails its cases rather than skipping them.
-cases=7
+cases=14
 ships_swift=false
 case "$platform" in
     darwin-*)
-        cases=9
+        cases=16
         ships_swift=true
         ;;
 esac
-flip_byte="$(cd "$(dirname "$0")" && pwd -P)/flip-byte.js"
+scripts="$(cd "$(dirname "$0")" && pwd -P)"
+flip_byte="$scripts/flip-byte.js"
 # Through every link, as Node resolves the launcher and the package, so the paths a refusal names are the
 # paths held here (macOS's temporary directory is under a link).
 proofs=$(cd "$(mktemp -d)" && pwd -P)
@@ -268,6 +271,176 @@ chmod 755 "$root/cohere-local"
 launch run COHERE_BINARY="$root/cohere-local"
 if ran "$name" "override ran: --version"; then
     pass "$name"
+fi
+
+# The update notice (#6n0t7x2). install_global lays the packages out as `npm install -g` does, under a prefix of the
+# case's own, which the launcher takes from npm_config_prefix as npm does. A registry on 127.0.0.1 answers as npm's
+# does for the dispatcher, naming as latest the patch after the staged version, and a closed port stands for one that
+# doesn't answer.
+install_global() {
+    install "$1"
+    prefix="$root/prefix"
+    mkdir -p "$prefix/lib/node_modules/@system-inc"
+    mv "$root/node_modules/@system-inc/cohere" "$root/node_modules/@system-inc/$package" \
+        "$prefix/lib/node_modules/@system-inc/"
+    launcher="$prefix/lib/node_modules/@system-inc/cohere/bin/cohere"
+}
+
+# update_record is where the launcher keeps its last check, in the case's user cache.
+update_record() {
+    local cache="$home/.cache"
+    case "$platform" in
+        darwin-*) cache="$home/Library/Caches" ;;
+    esac
+    echo "$cache/cohere/update-check.json"
+}
+
+# launch_at_terminal <log> [<variable=value>...] is launch on a pseudo-terminal, with standard output and standard
+# error both on it, so the log holds both.
+launch_at_terminal() {
+    log="$root/$1"
+    shift
+    status=0
+    (cd "$root" && env -u XDG_CACHE_HOME -u COHERE_BINARY -u CI -u COHERE_NO_UPDATE_CHECK HOME="$home" \
+        npm_config_prefix="$prefix" npm_config_registry="http://127.0.0.1:$registry_port" "$@" \
+        python3 "$scripts/on-terminal.py" node "$launcher" --version < /dev/null) > "$log.out" 2>&1 || status=$?
+    : > "$log.err"
+}
+
+# wait_for_record <latest> waits up to 15 s for the record to name latest, the detached check's whole budget.
+wait_for_record() {
+    local waited=0
+    while [ "$waited" -lt 30 ]; do
+        if grep -Fq "\"latest\":\"$1\"" "$(update_record)" 2> /dev/null; then
+            return 0
+        fi
+        sleep 0.5
+        waited=$((waited + 1))
+    done
+    return 1
+}
+
+# noticed <case>: the last launch said a newer release is out, naming both versions and the command, and still ran
+# the binary and exited zero.
+noticed() {
+    if ! ran "$1" "platform:"; then
+        return 1
+    fi
+    if grep -Fq "cohere: $newer is out, and this is $current. Update with: npm install -g @system-inc/cohere" \
+        "$log.out"; then
+        return 0
+    fi
+    fail "$1: the launcher didn't say $newer is out"
+    cat "$log.out"
+    return 1
+}
+
+# silent <case>: the last launch ran the binary and said nothing of a release.
+silent() {
+    if ! ran "$1" "platform:"; then
+        return 1
+    fi
+    if grep -Fq "is out" "$log.out"; then
+        fail "$1: the launcher spoke of a release"
+        cat "$log.out"
+        return 1
+    fi
+    return 0
+}
+
+current=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).version' dist/cohere/package.json)
+newer=$(node -p 'const [major, minor, patch] = process.argv[1].split("-")[0].split(".").map(Number); [major, minor, patch + 1].join(".")' "$current")
+registry_ready="$proofs/registry-port"
+node -e '
+    const http = require("node:http");
+    const server = http.createServer((request, response) => {
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify({ name: "@system-inc/cohere", "dist-tags": { latest: process.argv[2] } }));
+    });
+    server.listen(0, "127.0.0.1", () => require("node:fs").writeFileSync(process.argv[1], String(server.address().port)));
+' "$registry_ready" "$newer" &
+registry_pid=$!
+trap 'kill "$registry_pid" 2> /dev/null || true' EXIT
+for _ in $(seq 1 50); do
+    [ -s "$registry_ready" ] && break
+    sleep 0.1
+done
+registry_port=$(cat "$registry_ready" 2> /dev/null || true)
+# A port nothing listens on: one the kernel handed out and that was closed again.
+closed_port=$(node -e '
+    const server = require("node:net").createServer();
+    server.listen(0, "127.0.0.1", () => { const port = server.address().port; server.close(() => console.log(port)); });
+')
+
+if [ -z "$registry_port" ]; then
+    fail "the update notice's registry never started, so its seven cases can't run"
+else
+    name="a global install at a terminal records the latest release, and says nothing on its first run"
+    install_global recorded
+    launch_at_terminal first
+    if silent "$name" && wait_for_record "$newer"; then
+        pass "$name"
+    elif [ "$status" -eq 0 ]; then
+        fail "$name: no record named $newer within 15 s"
+    fi
+
+    name="a newer release recorded is noticed on the next run, which still runs the binary"
+    launch_at_terminal second
+    if noticed "$name"; then
+        pass "$name"
+    fi
+
+    name="the notice is silent under CI"
+    launch_at_terminal ci CI=true
+    if silent "$name"; then
+        pass "$name"
+    fi
+
+    name="the notice is silent when COHERE_NO_UPDATE_CHECK is set"
+    launch_at_terminal opted COHERE_NO_UPDATE_CHECK=1
+    if silent "$name"; then
+        pass "$name"
+    fi
+
+    # The record names the newer release already, so only the install's own place keeps it quiet.
+    name="the notice is silent for a project's own install"
+    launch_at_terminal project npm_config_prefix="$root/elsewhere"
+    if silent "$name"; then
+        pass "$name"
+    fi
+
+    name="the notice is silent off a terminal"
+    status=0
+    (cd "$root" && env -u CI -u COHERE_NO_UPDATE_CHECK HOME="$home" npm_config_prefix="$prefix" \
+        node "$launcher" --version) > "$root/piped.out" 2> "$root/piped.err" || status=$?
+    log="$root/piped"
+    if ran "$name" "platform:"; then
+        if grep -Fq "is out" "$log.err"; then
+            fail "$name: the launcher spoke of a release into a pipe"
+        else
+            pass "$name"
+        fi
+    fi
+
+    # A registry that doesn't answer costs the run nothing, and the attempt is recorded before the check starts, so
+    # the next run that day asks nothing even of a registry that would answer.
+    name="a registry that doesn't answer leaves the run whole, and isn't asked again that day"
+    install_global unanswered
+    launch_at_terminal first npm_config_registry="http://127.0.0.1:$closed_port"
+    if silent "$name, its first run"; then
+        sleep 3
+        if [ ! -s "$(update_record)" ] || grep -Fq '"latest"' "$(update_record)"; then
+            fail "$name: the attempt isn't recorded, or names a release no registry gave"
+        else
+            launch_at_terminal second
+            sleep 3
+            if grep -Fq '"latest"' "$(update_record)"; then
+                fail "$name: the registry was asked again within the day"
+            elif silent "$name, its second run"; then
+                pass "$name"
+            fi
+        fi
+    fi
 fi
 
 # A case that printed neither line would otherwise pass by saying nothing.
