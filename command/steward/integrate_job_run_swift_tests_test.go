@@ -165,7 +165,7 @@ func TestTheIntegrateJobRefusesTheSwiftTestsFailingOrNone(test *testing.T) {
 }
 
 // A second job of a merge whose Swift tests' inputs didn't change replays the first's pass, swift never running again,
-// while one whose swift_language changed runs them again. The store is the integrate job's kept cache, and the Swift
+// while one whose swift_language changed runs them again. The store is in the runner's steward folder, and the Swift
 // tests' scratch is kept beside it.
 func TestTheSwiftTestsReplayWhenNothingTheyReadChanged(test *testing.T) {
 	test.Parallel()
@@ -181,7 +181,7 @@ func TestTheSwiftTestsReplayWhenNothingTheyReadChanged(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
 			kept := filepath.Join(test.TempDir(), "kept")
-			environment := append(fixture.withSwiftTests(true, swiftTestsPassing), integrateJobCacheVariable+"="+kept)
+			environment := append(fixture.withSwiftTests(true, swiftTestsPassing), keptSettings(kept)...)
 			if first := fixture.integrateJob(fixture.merged(), environment...); first.exit != 0 {
 				test.Fatalf("the first integrate job exited %d:\n%s", first.exit, first.errors)
 			}

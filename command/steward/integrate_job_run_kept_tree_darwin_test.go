@@ -39,7 +39,7 @@ func TestAKeptTreesUnremovablePathIsLaidAfresh(test *testing.T) {
 		}
 	})
 	next := fixture.nextMerge()
-	ran := fixture.integrateJob(next, fixture.keptSetting)
+	ran := fixture.integrateJob(next, fixture.keptSettings...)
 	if ran.exit != 0 {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}

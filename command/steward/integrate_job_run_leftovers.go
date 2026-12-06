@@ -24,12 +24,8 @@ func (job *integrateJobRun) leftoversDirectory() string {
 }
 
 // testsTemporary is the tests' temporary directory as macBoxTemporaryBlock makes it in an integrate job: `temporary`
-// in the kept cache when one is kept, else in the script's base, macBoxScratch under the job's home, which holds the
-// job's own scratch.
+// in the script's base, macBoxScratch under the job's home, which holds the job's own scratch.
 func (job *integrateJobRun) testsTemporary() string {
-	if job.cache != "" {
-		return filepath.Join(job.cache, "temporary")
-	}
 	return filepath.Join(filepath.Dir(job.scratch), "temporary")
 }
 

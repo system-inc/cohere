@@ -22,15 +22,10 @@ const (
 // apart, for 3 minutes, before the box refuses. A test replaces the line to point the script at mirrors of its own.
 const macBoxMirrorLine = "mirrors=" + macBoxMirrors + "; tries=10; pause=20"
 
-// macBoxIntegrateCacheLine is macBoxScript's line setting integrateCache, sharedBoxGate's kept Go cache
-// (sharedBoxCacheBlock), to none: set in the script itself, so no variable in a shared box's environment can keep a
-// cache there. The integrate job on Shackler alone replaces it with its own setting (integrate_job_run.go).
-const macBoxIntegrateCacheLine = `integrateCache=""`
-
 // integrateJobLine is the line of macBoxScript and performanceScript saying the script runs in no integrate job: set in
 // the script itself, so no variable in an account's environment can make it one. The integrate job alone replaces it
 // with integrateJobSetting (integrate_job_run.go), which is what lets each script read the module set Loom laid for the
-// job, with a kept cache or without one (sharedBoxGate, performance.go).
+// job (sharedBoxGate, performance.go).
 const (
 	integrateJobLine    = `integrateJob=""`
 	integrateJobSetting = `integrateJob=1`
@@ -75,14 +70,13 @@ const (
 const macBoxWholeTreeLine = `wholeTreeDue=""; wholeTreeExec=""; wholeTreeRaceDue=""; wholeTreeRaceExec=""; ` +
 	`wholeTreeBuild=""; wholeTreeRaceBuild=""`
 
-// macBoxTestsGoCache is the tests' Go cache an integrate job keeps across jobs, in the kept cache beside its own Go
-// cache, in the runner's steward folder (macBoxTestsGoCacheHomeLine), or else in the script's base, as
-// macBoxTemporaryBlock names it.
+// macBoxTestsGoCache is the tests' Go cache an integrate job keeps across jobs, in the runner's steward folder
+// (macBoxTestsGoCacheHomeLine), or else in the script's base, as macBoxTemporaryBlock names it.
 const macBoxTestsGoCache = "tests-go-cache"
 
 // macBoxTestsGoCacheHomeLine is macBoxScript's line naming the folder the tests' Go cache is kept in when it isn't the
-// script's base: empty on a gate box and wherever the integrate job keeps a cache of its own, and in an integrate job
-// on the runner's cache the runner's steward folder (runnerStewardCacheVariable), which the job alone replaces it with.
+// script's base: empty on a gate box and in an integrate job whose runner declares no steward folder, and in an
+// integrate job the runner's steward folder (runnerStewardCacheVariable), which the job alone replaces it with.
 // The runner empties the job's scratch, the script's base, before every job, so a tests' cache there was cold every
 // time: the first test in each of command/steward's plain and -race runs built steward from nothing beside the other,
 // 140 to 340 s apiece, most of the package's 136 to 540 s on Shackler (#stewtest).
@@ -95,23 +89,21 @@ const macBoxTestsGoCacheHomeLine = `testsGoCacheHome=""`
 const macBoxTestsGatesLine = `testsGates=""`
 
 // macBoxTemporaryBlock makes gatetemp, the tests' temporary directory: a new one each run on a gate box, under the
-// account's `TMPDIR`, and in an integrate job one path every job, made empty first: inside the kept cache when one is
-// kept, else under the script's base, which the integrate kind's fixed home holds at one path (#e94a6r4). go test's
-// cache keys a test on the `TMPDIR` it read, which t.TempDir reads, so a directory named anew each job misses every
-// package that makes one: J-5j0jbp5, on the runner's cache with no kept one, replayed 73 of 438. Never a fixed /tmp:
-// an integrate job in Shackler's sandbox may write its own tmp and its kept cache, and /tmp refused it (J-7dhfcty). The
-// integrate job is serial (integrate_job_run.go), so no two runs share the path.
+// account's `TMPDIR`, and in an integrate job one path every job, made empty first: under the script's base, which the
+// integrate kind's fixed home holds at one path (#e94a6r4). go test's cache keys a test on the `TMPDIR` it read, which
+// t.TempDir reads, so a directory named anew each job misses every package that makes one: J-5j0jbp5, on the runner's
+// cache, replayed 73 of 438. Never a fixed /tmp: an integrate job in Shackler's sandbox may write its own tmp, and
+// /tmp refused it (J-7dhfcty). The integrate job is serial (integrate_job_run.go), so no two runs share the path.
 //
 // The tests share one Go cache (own_go_cache.Seal). An integrate job names macBoxTestsGoCache in the folder
 // macBoxTestsGoCacheHomeLine names, or else beside the temporary directory, never in it, so what one job's tests
 // compiled the next job's read, and sharedBoxCacheBlock then names the gate's own cache in its place wherever no
 // program serves that. Anywhere else the variable is unset, so a box's own environment never names the tests' cache.
-const macBoxTemporaryBlock = `if [ -n "$integrateCache" ] || [ -n "$integrateJob" ]; then
-  gatehome="${integrateCache:-$base}"
-  gatetemp="$gatehome/temporary"
+const macBoxTemporaryBlock = `if [ -n "$integrateJob" ]; then
+  gatetemp="$base/temporary"
   { chmod -R u+w "$gatetemp" 2>/dev/null || true; rm -rf "$gatetemp"; } || refuse "$gatetemp couldn't be emptied"
-  mkdir -p "$gatehome" && mkdir -m 700 "$gatetemp" || refuse "$gatetemp couldn't be made"
-  export ` + own_go_cache.TestsGoCacheVariable + `="${testsGoCacheHome:-$gatehome}/` + macBoxTestsGoCache + `"
+  mkdir -p "$base" && mkdir -m 700 "$gatetemp" || refuse "$gatetemp couldn't be made"
+  export ` + own_go_cache.TestsGoCacheVariable + `="${testsGoCacheHome:-$base}/` + macBoxTestsGoCache + `"
 else
   gatetemp=$(mktemp -d "${TMPDIR:-/tmp}/cohere-gate.XXXXXX") || refuse "no temporary directory could be made"
   unset ` + own_go_cache.TestsGoCacheVariable + `
@@ -148,20 +140,18 @@ held() {
 }
 `
 
-// macBoxScript is what the integrate job runs to test a merge, from the steward that runs it rather than from the
-// tree it tests, so no branch can change what tests it. Its arguments are the commit, its TypeScript pin, racePatterns'
+// macBoxScript is what the integrate job runs to test a merge, from the steward that runs it rather than from the tree
+// it tests, so no branch can change what tests it. Its arguments are the commit, its TypeScript pin, racePatterns'
 // tokens comma-separated, each `./<directory>` or `./<directory>@<run>`, where the commit holds TypeScript, read and
 // checked by the integrate job's lay (gateArguments), and the module's test patterns. It tests the tree the integrate
 // job laid (macBoxLaidTreeLine) where it lies, once its `HEAD` is the commit and its TypeScript the pin, fetching and
 // checking out nothing, and refuses without one: it once laid a tree of its own on a gate box, and nothing runs it so
 // now, so that lay, which acted at a path the commit names, is gone rather than kept unread. It runs sharedBoxGate
-// against the Mac's pinned toolchain and node, with the integrate job's cache when one is kept
-// (macBoxIntegrateCacheLine), its own setting (integrateJobLine) and its forecast's way for the test parts
-// (macBoxBesideLine). The integrate job's build step runs it too, in its build mode (macBoxBuildOnlyLine), handed what
-// the tests are.
+// against the Mac's pinned toolchain and node, with the integrate job's own setting (integrateJobLine) and its
+// forecast's way for the test parts (macBoxBesideLine). The integrate job's build step runs it too, in its build mode
+// (macBoxBuildOnlyLine), handed what the tests are.
 const macBoxScript = `set -euo pipefail
 commit="$1"; pin="$2"; races="$3"; typeScript="$4"; shift 4
-` + macBoxIntegrateCacheLine + `
 ` + integrateJobLine + `
 ` + macBoxTestsGoCacheHomeLine + `
 ` + macBoxLaidTreeLine + `

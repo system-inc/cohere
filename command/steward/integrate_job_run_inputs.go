@@ -14,10 +14,15 @@ import (
 // The steward contract names the variables a runner hands every steward (nexus's contract/Commands.md, Inputs), and
 // verify reads them beside its own older names for the same facts (#qfykcda, the move Loom agreed on #mqnd074):
 // STEWARD_EVENT and STEWARD_CANDIDATE beside --merge and --fill, STEWARD_TASK beside --task, STEWARD_HISTORY beside
-// LOOM_JOB_HISTORY, STEWARD_CACHE beside COHERE_INTEGRATE_CACHE and STEWARD_BASELINE beside
-// COHERE_PERFORMANCE_BASELINE. Each fact is one value read from either name: one given alone is that value, both
-// given and equal is that value, and both given and different is refused (exit 2) naming both, never a silent pick,
-// since whichever verify picked, it would judge what the other never said. A name that isn't set is none, never empty.
+// LOOM_JOB_HISTORY and STEWARD_BASELINE beside COHERE_PERFORMANCE_BASELINE. Each fact is one value read from either
+// name: one given alone is that value, both given and equal is that value, and both given and different is refused
+// (exit 2) naming both, never a silent pick, since whichever verify picked, it would judge what the other never said.
+// A name that isn't set is none, never empty.
+//
+// STEWARD_CACHE is no such fact (system_cohere's ruling (1) on #zw1p37e): it names the runner's shared Go cache, which
+// verify's tests read from `GOCACHE` and the runner's own variables, so verify holds it to that folder and never takes
+// a cache from it (stewardCacheRefusal). Verify's older COHERE_INTEGRATE_CACHE named a kept cache of the integrate
+// job's own, which nothing in production set, and is refused when set at all (integrateJobCacheVariable).
 
 // stewardInputs are the runner's variables verify reads, each read by the contract's grammar as verify starts, before
 // any step, and nil when the runner set none. The library reads them again by the same grammar as its run begins
@@ -31,15 +36,23 @@ type stewardInputs struct {
 	task    *string
 	// baseline is STEWARD_BASELINE as the runner set it, base64 of one JSON value, or empty for none.
 	baseline *string
-	// cache is the directory STEWARD_CACHE names, as a whole path, read as history is.
+	// cache is the directory STEWARD_CACHE names, as a whole path, read as history is, and only ever checked
+	// (stewardCacheRefusal).
 	cache  *string
 	replay *steward.Replay
 }
 
 // readStewardInputs reads the runner's variables verify reads from variables, the process's environment, a relative
 // directory read from directory, the working directory. A variable set but unreadable by its grammar is refused,
-// naming it and never its value when that is a path on the machine, and never read as unset.
+// naming it and never its value when that is a path on the machine, and never read as unset. integrateJobCacheVariable
+// set at all, even empty, is refused too, in words naming the runner's shared Go cache, which the tests run on in its
+// place.
 func readStewardInputs(variables map[string]string, directory string) (stewardInputs, error) {
+	if _, set := variables[integrateJobCacheVariable]; set {
+		return stewardInputs{}, fmt.Errorf("%s is set, and verify keeps no Go cache of its own: its tests run on the "+
+			"runner's shared Go cache, GOCACHE with %s naming the same folder, and what it keeps between jobs is "+
+			"kept in %s", integrateJobCacheVariable, runnerSharedCacheVariable, runnerStewardCacheVariable)
+	}
 	inputs := stewardInputs{}
 	if value, set := variables[steward.VariableEvent]; set {
 		switch event := report.RunEvent(value); event {
@@ -165,6 +178,26 @@ func onePath(stewardName string, stewardValue *string, olderName string, older s
 		stewardCleaned = new(filepath.Clean(*stewardValue))
 	}
 	return oneValue(stewardName, stewardCleaned, olderName, olderCleaned)
+}
+
+// stewardCacheRefusal is nil when cache, the folder STEWARD_CACHE names as stewardInputs read it, is the shared Go
+// cache folder the runner's verdict-cache program serves (runnerVerdictCacheFolder), which the tests read, and else the
+// refusal naming both (system_cohere's ruling (1) on #zw1p37e). A STEWARD_CACHE verify followed off that folder would
+// move its tests onto a cache that holds none of main's builds, minutes slower on every job, and one handed where no
+// such program serves a folder names a cache verify can't hold to the one its tests read.
+func stewardCacheRefusal(cache string) error {
+	served := runnerVerdictCacheFolder()
+	if served == "" {
+		return fmt.Errorf("%s is %s, and no verdict-cache program of the runner's serves a Go cache here (GOCACHEPROG "+
+			"is %q), so verify can't hold it to the folder its tests read, and refuses it", steward.VariableCache,
+			cache, strings.TrimSpace(os.Getenv("GOCACHEPROG")))
+	}
+	if filepath.Clean(served) != filepath.Clean(cache) {
+		return fmt.Errorf("%s is %s, and the runner's verdict-cache program serves %s: the tests read the folder the "+
+			"program serves, so verify refuses a %s that names another", steward.VariableCache, cache, served,
+			steward.VariableCache)
+	}
+	return nil
 }
 
 // performanceBaselineSetting is the baseline a measurement reads, as base64 of its JSON, empty for none: stewardValue,

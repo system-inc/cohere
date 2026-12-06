@@ -23,19 +23,19 @@ import (
 )
 
 // keptTreeFixture is an integrate job fixture whose jobs keep their tree between jobs in a kept directory of their
-// own, kept, named to them in keptSetting, and whose candidate brings a .gitignore and four files the next merge
+// own, kept, named to them in keptSettings, and whose candidate brings a .gitignore and four files the next merge
 // leaves (unchanged.txt), changes (changed.txt), removes (removed.txt) and leaves for a test to rewrite in place
 // (rewritten.txt), so a test can move the kept tree from one merge to the next.
 type keptTreeFixture struct {
 	*integrateJobFixture
-	kept        string
-	keptSetting string
+	kept         string
+	keptSettings []string
 }
 
 func newKeptTreeFixture(test *testing.T) *keptTreeFixture {
 	test.Helper()
 	fixture := &keptTreeFixture{integrateJobFixture: newIntegrateJobFixture(test), kept: test.TempDir()}
-	fixture.keptSetting = integrateJobCacheVariable + "=" + fixture.kept
+	fixture.keptSettings = keptSettings(fixture.kept)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	worktree := fixture.worktree("a")
 	for path, contents := range map[string]string{
@@ -66,7 +66,7 @@ func (fixture *keptTreeFixture) keptJob(merge string, during func(tree string)) 
 	fixture.test.Helper()
 	ran := integrateJobRan{}
 	if during == nil {
-		ran = fixture.integrateJob(merge, fixture.keptSetting)
+		ran = fixture.integrateJob(merge, fixture.keptSettings...)
 	} else {
 		ran = fixture.integrateJobDuringTests(merge, during)
 	}
@@ -123,7 +123,7 @@ func (fixture *keptTreeFixture) integrateJobDuringTests(merge string, during fun
 		"a module measured and gated")
 	job.Dir = fixture.job
 	job.Env = append(append(fixture.environment, integrateJobCommitVariable+"="+fixture.git(fixture.repository,
-		"rev-parse", "main")), fixture.keptSetting)
+		"rev-parse", "main")), fixture.keptSettings...)
 	var output bytes.Buffer
 	var errorOutput bytes.Buffer
 	job.Stdout, job.Stderr = &output, &errorOutput

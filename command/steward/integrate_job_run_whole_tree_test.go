@@ -17,9 +17,10 @@ import (
 )
 
 // wholeTreeJobFixture is a laid tree holding a keyed reader's package, one kept in Tests, and another package, with a
-// list naming the two readers and a job over it whose replay store lasts across the jobs the test makes.
+// list naming the two readers and a job over it whose replay store, in the runner's steward folder, steward, lasts
+// across the jobs the test makes.
 type wholeTreeJobFixture struct {
-	root, cache           string
+	root, steward         string
 	corpus, census, other string
 	readers               []wholeTreeReader
 	built, raceBuilt      map[string]string
@@ -36,11 +37,11 @@ func newWholeTreeJobFixture(test *testing.T) *wholeTreeJobFixture {
 		"internal/other/other_test.go":   "package other\n",
 	})
 	fixture := &wholeTreeJobFixture{
-		root:   root,
-		cache:  test.TempDir(),
-		corpus: "example.com/keyed/internal/corpus",
-		census: "example.com/keyed/internal/census",
-		other:  "example.com/keyed/internal/other",
+		root:    root,
+		steward: test.TempDir(),
+		corpus:  "example.com/keyed/internal/corpus",
+		census:  "example.com/keyed/internal/census",
+		other:   "example.com/keyed/internal/other",
 		readers: []wholeTreeReader{
 			{directory: "internal/corpus", keyed: true, judges: []string{"**/*.go"}, environment: []string{"PWD"},
 				reason: "a fixture"},
@@ -55,7 +56,7 @@ func newWholeTreeJobFixture(test *testing.T) *wholeTreeJobFixture {
 func (fixture *wholeTreeJobFixture) job(test *testing.T) *integrateJobRun {
 	// An account stream of its own, since the fixture's tests run in parallel and one stream is safe from one
 	// goroutine alone (#nxycmsy).
-	return &integrateJobRun{tree: fixture.root, scratch: test.TempDir(), cache: fixture.cache,
+	return &integrateJobRun{tree: fixture.root, scratch: test.TempDir(), steward: fixture.steward,
 		merge: strings.Repeat("1", 40), account: bufio.NewWriter(io.Discard), errorStream: discarded(),
 		wholeTreeHost: "26B131"}
 }

@@ -34,19 +34,19 @@ func whySaid(errors string, ranPackage string) string {
 	return found[1]
 }
 
-// The account says why each test package that ran rather than replayed ran (Kirk's ask on #d49qcjg), against the
-// record the last job left in the kept cache, never in the laid tree: the first job has no record; the second finds
-// alpha's binary changed, since a package it's built from has another build ID, and says the command's ran
+// The account says why each test package that ran rather than replayed ran (Kirk's ask on #d49qcjg), against the record
+// the last job left in the runner's steward folder, never in the laid tree: the first job has no record; the second
+// finds alpha's binary changed, since a package it's built from has another build ID, and says the command's ran
 // unexplained, since its binary is the last job's and nothing named moved.
 func TestAnIntegrateJobSaysWhyEachTestPackageRan(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	cache := filepath.Join(test.TempDir(), "kept")
-	kept := integrateJobCacheVariable + "=" + cache
+	kept := keptSettings(cache)
 	merge := fixture.merged()
 	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", ""))
-	first := fixture.integrateJob(merge, kept)
+	first := fixture.integrateJob(merge, kept...)
 	if first.exit != 0 {
 		test.Fatalf("the first integrate job exited %d:\n%s", first.exit, first.errors)
 	}
@@ -54,14 +54,14 @@ func TestAnIntegrateJobSaysWhyEachTestPackageRan(test *testing.T) {
 		test.Errorf("the first job says alpha ran because %q, want that no record was read:\n%s", said, first.errors)
 	}
 	if _, statError := os.Stat(filepath.Join(cache, rerunRecordName)); statError != nil {
-		test.Errorf("the first job kept no record in its kept cache: %v", statError)
+		test.Errorf("the first job kept no record in the steward folder: %v", statError)
 	}
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
 	if _, statError := os.Lstat(filepath.Join(tree, rerunRecordName)); !errors.Is(statError, os.ErrNotExist) {
 		test.Errorf("the record is in the laid tree: %v", statError)
 	}
 	fixture.reply("binaries", fixtureBinaries("alpha-2", "command-1", ""))
-	second := fixture.integrateJob(merge, kept)
+	second := fixture.integrateJob(merge, kept...)
 	if second.exit != 0 {
 		test.Fatalf("the second integrate job exited %d:\n%s", second.exit, second.errors)
 	}
@@ -83,19 +83,19 @@ func TestAnIntegrateJobSaysAPathTheLastJobMovedAsTheCause(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
-	kept := integrateJobCacheVariable + "=" + filepath.Join(test.TempDir(), "kept")
+	kept := keptSettings(filepath.Join(test.TempDir(), "kept"))
 	merge := fixture.merged()
 	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", ""))
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
 	fixture.reply("tests.grows", filepath.Join(tree, "internal", "driver", "driver.go"))
 	// Refused, since its tests moved the tree, and its record kept all the same.
-	if first := fixture.integrateJob(merge, kept); first.exit == 0 {
+	if first := fixture.integrateJob(merge, kept...); first.exit == 0 {
 		test.Fatalf("the first integrate job, whose tests rewrote a tracked file, integrated:\n%s", first.errors)
 	}
 	if removeError := os.Remove(filepath.Join(fixture.replies, "tests.grows")); removeError != nil {
 		test.Fatal(removeError)
 	}
-	second := fixture.integrateJob(merge, kept)
+	second := fixture.integrateJob(merge, kept...)
 	if second.exit != 0 {
 		test.Fatalf("the second integrate job exited %d:\n%s", second.exit, second.errors)
 	}
@@ -116,14 +116,14 @@ func TestAnIntegrateJobNamesThePathARerunRead(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
-	kept := integrateJobCacheVariable + "=" + filepath.Join(test.TempDir(), "kept")
+	kept := keptSettings(filepath.Join(test.TempDir(), "kept"))
 	worktree := fixture.worktree("a")
 	writeFixtureFile(test, filepath.Join(worktree, "internal", "driver", "data.txt"), "one\n")
 	fixture.git(worktree, "add", ".")
 	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the command's data"))
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
 	fixture.reply("binaries", fixtureBinaries("alpha-1", "command-1", filepath.Join(tree, "internal", "driver")))
-	if first := fixture.integrateJob(fixture.merged(), kept); first.exit != 0 {
+	if first := fixture.integrateJob(fixture.merged(), kept...); first.exit != 0 {
 		test.Fatalf("the first integrate job exited %d:\n%s", first.exit, first.errors)
 	}
 	writeFixtureFile(test, filepath.Join(worktree, "internal", "driver", "data.txt"), "two\n")
@@ -141,7 +141,7 @@ func TestAnIntegrateJobNamesThePathARerunRead(test *testing.T) {
 		filepath.Join(tree, "internal", "driver", "data.txt")+"\n")
 	merge := fixture.mergedOntoMain()
 	fixture.historyHolds(merge)
-	second := fixture.integrateJob(merge, kept)
+	second := fixture.integrateJob(merge, kept...)
 	if second.exit != 0 {
 		test.Fatalf("the second integrate job exited %d:\n%s", second.exit, second.errors)
 	}

@@ -56,7 +56,7 @@ func TestAnIntegrateJobLaysTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	fixture.git(fixture.worktree("a"), "rebase", "-q", "main")
 
 	first := fixture.merged()
-	ran := fixture.integrateJob(first, fixture.keptSetting)
+	ran := fixture.integrateJob(first, fixture.keptSettings...)
 	if ran.exit != 0 {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
@@ -188,7 +188,7 @@ func TestAnIntegrateJobRefusesACompilerPathACaseCollisionTakesOutside(test *test
 		"160000 commit "+strings.Repeat("a", 40)+"\tX\n", "mktree")
 	merge := fixture.mergeWith(fixture.blobEntry("100644", ".gitmodules", typeScriptGitmodules("EVIL/X")),
 		"040000 tree "+compiler+"\tEVIL", fixture.blobEntry("120000", "evil", outside))
-	ran := fixture.integrateJob(merge, fixture.keptSetting)
+	ran := fixture.integrateJob(merge, fixture.keptSettings...)
 	if ran.exit == 0 || !strings.Contains(ran.errors, "verify step lay refused") ||
 		!strings.Contains(ran.errors, "one place on a case-insensitive volume") {
 		test.Errorf("the job didn't refuse the merge in its lay for the case collision (exit %d):\n%s", ran.exit,
@@ -209,7 +209,7 @@ func TestAnIntegrateJobReadsTheGitmodulesAsGitReadsIt(test *testing.T) {
 		"\tnote = hidden\\\n\tpath = evil/X\n"
 	merge := fixture.mergeWith(fixture.blobEntry("100644", ".gitmodules", hidden),
 		fixture.blobEntry("120000", "evil", outside))
-	ran := fixture.integrateJob(merge, fixture.keptSetting)
+	ran := fixture.integrateJob(merge, fixture.keptSettings...)
 	if ran.exit == 0 || !strings.Contains(ran.errors, "verify step lay refused") ||
 		!strings.Contains(ran.errors, "with no path") {
 		test.Errorf("the job didn't refuse the merge in its lay for the path git doesn't see (exit %d):\n%s",
@@ -448,7 +448,7 @@ func TestAnIntegrateJobRefusesALigatureBesideTheKeptCompilersPath(test *testing.
 	writeFixtureFile(test, sentinel, "outside every tree\n")
 
 	next := fixture.mergeWith(fixture.blobEntry("120000", "ﬁx", outside))
-	ran := fixture.integrateJob(next, fixture.keptSetting)
+	ran := fixture.integrateJob(next, fixture.keptSettings...)
 	if ran.exit == 0 || !strings.Contains(ran.errors, "verify step lay refused") ||
 		!strings.Contains(ran.errors, "isn't plain ASCII") {
 		test.Errorf("the job didn't refuse the merge in its lay for the ligature beside fix (exit %d):\n%s", ran.exit,

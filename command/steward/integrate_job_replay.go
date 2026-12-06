@@ -17,7 +17,7 @@ import (
 )
 
 // The integrate job's replay store (#etpnnw1): a check whose inputs are a passed run's needn't run again, so an
-// integrate job that keeps a directory (integrateJobCacheVariable) records each pass under the key its inputs read as,
+// integrate job that keeps a directory (replayDirectory) records each pass under the key its inputs read as,
 // and a later job whose key matches replays it. Keys are another hand's work, an inputKey for each step
 // (documentationKey, swiftTestsKey), so the store takes a key function of that shape.
 
@@ -92,7 +92,7 @@ func documentationKeyAt(root string, revision string) (string, []string, error) 
 // integrateJobReplay is the integrate job's store of steps that passed, `<directory>/steps/<step>/<key>`, each written
 // only on a pass, holding what the integrate job said of it and the inputs its key read. A step whose key matches a
 // record replays it rather than running, since its inputs are those of a pass; a step with no key, or a store with no
-// directory, as when integrateJobCacheVariable is unset, always runs.
+// directory, as when the runner names no folder to keep it in, always runs.
 type integrateJobReplay struct {
 	directory string
 	// by names the merge a record is written for, which a replay says, and say prints the account's line of a replay
