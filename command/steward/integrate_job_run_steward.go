@@ -337,7 +337,7 @@ func (job *integrateJobRun) checkStep(name string) error {
 // event: Zach runs it on the pool Macs, beside other work, and nothing says its box is its own.
 func (job *integrateJobRun) boxIsTheRuns() bool {
 	return job.options.Proof == "" &&
-		(job.options.Event == steward.EventLand || job.options.Event == steward.EventFill)
+		(job.options.Event == report.RunEventLand || job.options.Event == report.RunEventFill)
 }
 
 // testsStep runs the tests on the box the checks before them took, giving it back when they refuse.

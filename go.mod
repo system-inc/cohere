@@ -84,7 +84,7 @@ require (
 	// The house's steward contract, its Go library: steward verify declares its steps as a steward.Project and runs
 	// them through steward.Run, which orders them, writes their report and says what cohere checks to `steward
 	// explain` (command/steward/integrate_job_run_steward.go).
-	github.com/system-inc/steward-go v0.4.0
+	github.com/system-inc/steward-go v0.6.0
 
 	// steward reads go.work and each module's go.mod with the parser go itself uses, to gate every
 	// module the repository builds (command/steward/workspace.go).

@@ -60,7 +60,8 @@ func TestTheRunnersVariablesAreReadByTheirGrammar(test *testing.T) {
 	for _, row := range []struct {
 		name, value, refusal string
 	}{
-		{steward.VariableEvent, "Someday", `STEWARD_EVENT is "Someday", and an event is Land, Fill, Push or Ask`},
+		{steward.VariableEvent, "Someday",
+			`STEWARD_EVENT is "Someday", and an event is Land, Proof, Fill, Push or Ask`},
 		{steward.VariableCandidate, "abc", `STEWARD_CANDIDATE is "abc", and a commit is 40 lowercase hex digits`},
 		{steward.VariableCandidate, strings.Repeat("A", 40), "and a commit is 40 lowercase hex digits"},
 		{steward.VariableHistory, "nowhere", "STEWARD_HISTORY names no directory that can be read"},
@@ -81,12 +82,13 @@ func TestTheRunnersVariablesAreReadByTheirGrammar(test *testing.T) {
 // verify's options read the runner's variables as their older names: `STEWARD_EVENT=Land` with STEWARD_CANDIDATE is
 // --merge, a Fill is --fill, and STEWARD_TASK is --task, each alone or both when equal, and both refused when they
 // differ, naming both. The run's event is read once with them: a Land, a Fill, or a proof's Land or Ask, an Ask when
-// STEWARD_EVENT names none. A Push, a STEWARD_REPLAY of None and a candidate where none is judged are refused in
-// words, and none set reads the command line alone, as it did.
+// STEWARD_EVENT names none. A Push, a Proof, a STEWARD_REPLAY of None and a candidate where none is judged are
+// refused in words, and none set reads the command line alone, as it did.
 func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 	test.Parallel()
 	merge, other := strings.Repeat("a", 40), strings.Repeat("b", 40)
-	land, fill, push, ask := steward.EventLand, steward.EventFill, steward.EventPush, steward.EventAsk
+	land, fill, push, ask := report.RunEventLand, report.RunEventFill, report.RunEventPush, report.RunEventAsk
+	proof := report.RunEventProof
 	none, kept := steward.ReplayNone, steward.ReplayKept
 	task, otherTask, hashTask := fixtureTask, "other", "#"+fixtureTask
 	for _, row := range []struct {
@@ -131,6 +133,10 @@ func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 			inputs: stewardInputs{event: &ask}, refusal: "STEWARD_EVENT is Ask and --merge is a Land"},
 		{name: "a Push", inputs: stewardInputs{event: &push, candidate: &merge, task: &task},
 			refusal: "STEWARD_EVENT is Push, a run after a change landed"},
+		{name: "a Proof", inputs: stewardInputs{event: &proof, candidate: &merge, task: &task},
+			refusal: "STEWARD_EVENT is Proof, and verify doesn't run a Proof event yet"},
+		{name: "a Proof beside --proof", arguments: "--proof " + merge + " --task " + task,
+			inputs: stewardInputs{event: &proof}, refusal: "STEWARD_EVENT is Proof, and verify doesn't run a Proof"},
 		{name: "a proof on a Fill", arguments: "--proof " + merge + " --task " + task,
 			inputs:  stewardInputs{event: &fill},
 			refusal: "STEWARD_EVENT is Fill, and --proof judges GitHub's test merge"},
@@ -197,7 +203,7 @@ func TestAnIntegrateJobReadsTheRunnersVariablesAsItsOlderNames(test *testing.T) 
 			baseline := previousPerformance(test, performancePreviousCommit, performanceBox,
 				performanceSpreadOf(9850, 9600, 10000), performanceSpreadOf(39000, 38000, 40000))
 			arguments := []string{"--message", "a module measured and gated"}
-			environment := []string{steward.VariableEvent + "=" + string(steward.EventLand),
+			environment := []string{steward.VariableEvent + "=" + string(report.RunEventLand),
 				steward.VariableCandidate + "=" + merge, steward.VariableTask + "=#" + fixtureTask,
 				steward.VariableCache + "=" + cache, steward.VariableBaseline + "=" + stewardBaselineOf(test, baseline)}
 			if row.alone {
@@ -261,7 +267,7 @@ func TestAnIntegrateJobRefusesTwoNamesThatDiffer(test *testing.T) {
 			return []string{steward.VariableEvent + "=Land", steward.VariableCandidate + "=" + strings.Repeat("b", 40)}
 		}, refusal: `STEWARD_CANDIDATE is "` + strings.Repeat("b", 40) + `" and --merge is "`},
 		{name: "event", environment: func(fixture *integrateJobFixture) []string {
-			return []string{steward.VariableEvent + "=" + string(steward.EventFill)}
+			return []string{steward.VariableEvent + "=" + string(report.RunEventFill)}
 		}, refusal: "STEWARD_EVENT is Fill and --merge is a Land"},
 		{name: "task", environment: func(fixture *integrateJobFixture) []string {
 			return []string{steward.VariableTask + "=another"}
