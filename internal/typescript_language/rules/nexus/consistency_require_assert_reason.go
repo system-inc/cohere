@@ -1,10 +1,9 @@
 package nexus
 
 import (
-	"strings"
-
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -182,7 +181,7 @@ func consistencyRequireAssertReasonIsEmpty(argument *ast.Node) bool {
 	case ast.KindVoidExpression:
 		return true
 	case ast.KindStringLiteral, ast.KindNoSubstitutionTemplateLiteral:
-		return strings.TrimSpace(unwrapped.Text()) == ""
+		return text.TrimWhitespace(unwrapped.Text()) == ""
 	}
 	return false
 }
