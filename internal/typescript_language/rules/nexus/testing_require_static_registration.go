@@ -1,0 +1,178 @@
+package nexus
+
+import (
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/policy"
+)
+
+const (
+	testingRequireStaticRegistrationNestedId    = "registrationNested"
+	testingRequireStaticRegistrationNameId      = "computedName"
+	testingRequireStaticRegistrationRowsId      = "computedRows"
+	testingRequireStaticRegistrationGroupBodyId = "workInGroupBody"
+)
+
+// The rule's messages, whose wording lives in `policy/messages/testing-require-static-registration.json`.
+var (
+	testingRequireStaticRegistrationNestedText = policy.MessageOf(
+		"nexus/testing-require-static-registration",
+		testingRequireStaticRegistrationNestedId,
+	)
+	testingRequireStaticRegistrationNameText = policy.MessageOf(
+		"nexus/testing-require-static-registration",
+		testingRequireStaticRegistrationNameId,
+	)
+	testingRequireStaticRegistrationRowsText = policy.MessageOf(
+		"nexus/testing-require-static-registration",
+		testingRequireStaticRegistrationRowsId,
+	)
+	testingRequireStaticRegistrationGroupBodyText = policy.MessageOf(
+		"nexus/testing-require-static-registration",
+		testingRequireStaticRegistrationGroupBodyId,
+	)
+)
+
+// testingRequireStaticRegistrationModule is the module Nexus's Test is exported from, as every test file imports it.
+const testingRequireStaticRegistrationModule = "@nexus/source/testing/Test"
+
+// testingRequireStaticRegistrationMembers are Test's members that register something, each whether its first
+// argument is a name. Test.benchmark registers a case of its own, named as a case is, so it is one of them.
+var testingRequireStaticRegistrationMembers = map[string]bool{
+	"group":      true,
+	"case":       true,
+	"table":      true,
+	"benchmark":  true,
+	"beforeAll":  false,
+	"afterAll":   false,
+	"beforeEach": false,
+	"afterEach":  false,
+}
+
+// TestingRequireStaticRegistration reports a test file whose cases can't all be found without running it
+// (#2wb09jk, Kirk's #cgzb8bs step 5). Nexus's Test is discovered statically: that is the hook Adamic's per-case
+// cache needs, and until Adamic's compiler enforces it, this rule holds it. In a file that imports Test:
+//
+//  1. Every registration (`Test.group`, `case`, `table`, `benchmark`, and the four hooks) is an expression statement
+//     at the module's top level, or directly in a `Test.group` body, the block of the function passed as its last
+//     argument. Never inside a loop, an `if`, a helper function, a callback or a case body.
+//
+//  2. A group, case, table or benchmark name, its first argument, is a string literal or a template literal with no
+//     substitutions.
+//
+//  3. A table's rows, the argument before its body, are an array literal.
+//
+//  4. A group body holds only registrations, function declarations, and `interface` or `type` declarations. Work done
+//     there runs once as the file registers, so every case shares what it makes: state invisible to a per-case cache,
+//     and a race under `{ concurrent: true }`.
+//
+//     invalid: for(const name of names) { Test.case(name, check); }
+//     invalid: Test.case(`reads ${name}`, check);
+//     invalid: Test.table('reads each form', forms, check);
+//     invalid: Test.group('parse', function() { const parser = new Parser(); Test.case('reads', check); });
+//     valid:   Test.table('reads each form', [{ name: 'empty' }, { name: 'full' }], check);
+//     valid:   Test.group('parse', function() { function make() { return new Parser(); } Test.case('reads', check); });
+//
+// # Name
+//
+// `testing-` because what is held is how a test is written so its verdict can be trusted: a per-case cache can reuse a
+// case's verdict only when it knows the case without running the file, and a group's shared work makes cases that
+// read as independent depend on each other. `require-static-registration` because what is required is that every
+// registration be found by reading the file, statically. The rule judges no product code, so `correctness-` would
+// say less about where it applies.
+//
+// # Which Test
+//
+// The rule is scoped by the import, never by a file's name. Test is recognized by where it resolves: the receiver must
+// be the `Test` that `@nexus/source/testing/Test` exports, followed through an alias (`import { Test as T }`), a
+// namespace import and a top-level const alias (rule.ExportNameIn). A local object named Test is someone else's.
+//
+// The syntax goes first, so a file pays for the checker only where Test can be. The rule reads the file's imports from
+// Test's own module and its top-level const aliases of them (imports.ExportBindingsOf); a file with none registers no
+// listener, and a call whose receiver starts with none of those names is passed over by its text. Only the rest are
+// asked of the checker: once per name for a use the file's own binding reaches, and every time for one a scope between
+// binds again (testingRequireStaticRegistrationRebound).
+//
+// # Which rows are written out
+//
+// An array literal, through parentheses, `as` and `satisfies`, or a name the checker resolves to a const declared at
+// the top of the same file whose initializer is one, and which nothing in the file assigns to. That const is what
+// rule 4's fix makes of data a group body held, and a table reading it is found by reading the file as surely as one
+// written inline. A `let`, a const inside a function, one declared in another file, and a call that builds rows are
+// not written out.
+//
+// # What it leaves
+//
+// What the literal holds is not read: a spread among its rows, a row named by a computed value, or a call that pushes
+// onto a const's array is left to the runtime, which refuses a computed name.
+//
+// # No fix
+//
+// Where the work belongs, at the top level, in a function the cases call or in `Test.beforeAll`, is the author's
+// choice, and so are the rows a loop becomes.
+var TestingRequireStaticRegistration = rule.Rule[rule.NoOptions]{
+	Name:             "nexus/testing-require-static-registration",
+	NoListener:       rule.NoListenerDeclinesIrrelevantFiles,
+	NeedsTypeChecker: true,
+	// Reads other files only through rule.ExportNameIn, a shape reader.
+	TypeReach: rule.TypeReachShapes,
+	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		if ruleContext.SourceFile == nil || ruleContext.TypeChecker == nil {
+			return nil
+		}
+		names := imports.ExportBindingsOf(ruleContext.SourceFile, testingRequireStaticRegistrationModule, "Test")
+		if names.Empty() {
+			// The file imports nothing from Test's module, so no call in it can reach Test.
+			return nil
+		}
+		// Whether a name read where the file binds it is Nexus's Test, asked of the checker once per name. A use of
+		// the name that a scope between it and the file binds again is asked on its own, every time, since only
+		// the checker knows what that binding holds.
+		fileNameIsTest := map[string]bool{}
+		isTest := func(receiver *ast.Node) bool {
+			if !names.MayReach(receiver) {
+				return false
+			}
+			if receiver.Kind != ast.KindIdentifier || testingRequireStaticRegistrationRebound(receiver) {
+				return rule.ExportNameIn(ruleContext.TypeChecker, receiver, testingRequireStaticRegistrationModule) ==
+					"Test"
+			}
+			answer, asked := fileNameIsTest[receiver.Text()]
+			if !asked {
+				answer = rule.ExportNameIn(ruleContext.TypeChecker, receiver, testingRequireStaticRegistrationModule) ==
+					"Test"
+				fileNameIsTest[receiver.Text()] = answer
+			}
+			return answer
+		}
+		judge := testingRequireStaticRegistrationJudge{
+			ruleContext:   ruleContext,
+			isTest:        isTest,
+			registrations: map[*ast.Node]string{},
+		}
+		return rule.Listeners{
+			ast.KindCallExpression: judge.call,
+		}
+	},
+}
+
+// testingRequireStaticRegistrationRebound reports whether a scope between a name and its file binds the name again,
+// read from the binder's own tables: a parameter, a variable, a function or a class declared in a block or function
+// around it, or the name of a function or class expression around it, which the binder keeps on the expression
+// rather than in a table. A test file reads Test thousands of times, nearly always where the file's import binds it,
+// so the checker is asked once for those, rather than once for each.
+func testingRequireStaticRegistrationRebound(name *ast.Node) bool {
+	text := name.Text()
+	for scope := name.Parent; scope != nil && scope.Kind != ast.KindSourceFile; scope = scope.Parent {
+		if (scope.Kind == ast.KindFunctionExpression || scope.Kind == ast.KindClassExpression) &&
+			scope.Name() != nil && scope.Name().Text() == text {
+			return true
+		}
+		// Locals reads a table without making one, which another worker's checker may be resolving names through.
+		if scope.Locals().Get(text) != nil {
+			return true
+		}
+	}
+	return false
+}

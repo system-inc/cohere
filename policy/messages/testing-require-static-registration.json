@@ -1,0 +1,19 @@
+{
+    "rules": {
+        "TypeScript": "nexus/testing-require-static-registration"
+    },
+    "messages": {
+        "registrationNested": {
+            "text": "`Test.{{member}}` is called where it registers only as the file runs, so its cases can't be found by reading the file. Call it as a statement at the module's top level or directly in a `Test.group` body, never in a loop, an `if`, a helper, a callback or a case body, and give values that vary to `Test.table` as rows."
+        },
+        "computedName": {
+            "text": "`Test.{{member}}` is named by a value computed as the file runs. Write its name out as a string literal, so every case can be found without running the file, and give values that vary to `Test.table` as rows."
+        },
+        "computedRows": {
+            "text": "`Test.table`'s rows are computed as the file runs. Write them out as an array literal where the table is registered, or in a const at the module's top level, so each of its cases can be found without running the file."
+        },
+        "workInGroupBody": {
+            "text": "A `Test.group` body only registers its cases, hooks and groups, beside the functions and types they use. Work here runs once as the file registers, and every case shares what it makes, unseen by a per-case cache and racing under `{ concurrent: true }`. Move immutable data to the module's top level, a per-case fixture into a function the cases call, and an expensive shared one into `Test.beforeAll` with a module-level `let`."
+        }
+    }
+}
