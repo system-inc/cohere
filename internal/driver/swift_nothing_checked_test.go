@@ -68,15 +68,16 @@ func builtSwiftBinary(test *testing.T) string {
 			realSwiftBinary.resolveError = swiftTestCacheDirectoryError
 			return
 		}
+		invocation := isolatedInvocation()
 		versionOutput, swiftVersionOutputError := dispatch.SwiftVersionOutput(
-			dispatch.Run{Environment: testInvocation.childEnvironment()},
+			dispatch.Run{Environment: invocation.childEnvironment()},
 		)
 		if swiftVersionOutputError != nil {
 			realSwiftBinary.resolveError = swiftVersionOutputError
 			return
 		}
 		realSwiftBinary.path, _, realSwiftBinary.resolveError = dispatch.ResolveSwiftBinary(
-			dispatch.Run{Progress: testInvocation.progress, Environment: testInvocation.childEnvironment()},
+			dispatch.Run{Progress: invocation.progress, Environment: invocation.childEnvironment()},
 			dispatch.Paths{ModuleDirectory: moduleDirectory, CacheDirectory: cacheDirectory},
 			"",
 			contractVersion,

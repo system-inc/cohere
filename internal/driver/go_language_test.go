@@ -279,8 +279,9 @@ func TestGoContainerNamesAWorkspaceOrAModule(test *testing.T) {
 // TestRunGoProjectRefusesATsconfig: --tsconfig names a TypeScript program, which a Go root does not have.
 func TestRunGoProjectRefusesATsconfig(test *testing.T) {
 	test.Parallel()
-	_, runError := runGoProject(testInvocation, goTestLocation(test.TempDir()), map[string]bool{"tsconfig": true},
-		flagValueOf(newRunFlags(testInvocation)), nil)
+	ownInvocation := isolatedInvocation()
+	_, runError := runGoProject(ownInvocation, goTestLocation(test.TempDir()), map[string]bool{"tsconfig": true},
+		flagValueOf(newRunFlags(ownInvocation)), nil)
 	if runError == nil || !strings.Contains(runError.Error(), "is a Go module, so there is no tsconfig to use") {
 		test.Fatalf("--tsconfig at a Go root was not refused: %v", runError)
 	}

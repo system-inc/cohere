@@ -122,6 +122,7 @@ func TestARunWritesOnlyItsOwnRepository(test *testing.T) {
 // nobody declared is not read, and nothing is written.
 func TestTheProjectReadsItsLibrariesDrift(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 	root := nestedTree(test)
 	formatter := prettierLike()
 	formatter.enumerate = func(walkRoot string) (format_files.Enumeration, error) {
@@ -129,7 +130,7 @@ func TestTheProjectReadsItsLibrariesDrift(test *testing.T) {
 	}
 	before := treeSnapshot(test, root)
 
-	check, checkNestedRepositoriesError := checkNestedRepositories(testInvocation, formatter, root, false)
+	check, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false)
 	if checkNestedRepositoriesError != nil {
 		test.Fatal(checkNestedRepositoriesError)
 	}
@@ -158,6 +159,7 @@ func TestTheProjectReadsItsLibrariesDrift(test *testing.T) {
 // one whose recorded entry was written under another formatter's key or other options.
 func TestTheNestedCheckKeepsEachRepositorysOwnRecord(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 	root := nestedTree(test)
 	library := filepath.Join(root, "library")
 	inner := filepath.Join(library, "inner")
@@ -167,7 +169,7 @@ func TestTheNestedCheckKeepsEachRepositorysOwnRecord(test *testing.T) {
 	}
 	check := func(label string, wantChecked int, wantDrift ...string) {
 		test.Helper()
-		result, checkNestedRepositoriesError := checkNestedRepositories(testInvocation, formatter, root, false)
+		result, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false)
 		if checkNestedRepositoriesError != nil {
 			test.Fatal(checkNestedRepositoriesError)
 		}
@@ -212,7 +214,7 @@ func TestTheNestedCheckKeepsEachRepositorysOwnRecord(test *testing.T) {
 
 	// Each repository holds its own files and no other's; the parent holds none of them.
 	entries := func(repository string) []string {
-		section := readFormatSection(testInvocation, repository)
+		section := readFormatSection(ownInvocation, repository)
 		if section == nil {
 			return nil
 		}
@@ -257,17 +259,17 @@ func TestTheNestedCheckKeepsEachRepositorysOwnRecord(test *testing.T) {
 	if optionsFingerprintError != nil {
 		test.Fatal(optionsFingerprintError)
 	}
-	key, formatRecordKeyError := formatRecordKey(testInvocation, library)
+	key, formatRecordKeyError := formatRecordKey(ownInvocation, library)
 	if formatRecordKeyError != nil {
 		test.Fatal(formatRecordKeyError)
 	}
 	vouch := func(key string, options string) {
 		test.Helper()
-		section := readFormatSection(testInvocation, library)
+		section := readFormatSection(ownInvocation, library)
 		section.Key = key
 		section.Entries[thing] = program.FormatEntry{Sum: formatRecordSum([]byte(contents)), Options: options}
 		if writeFormatSectionError := writeFormatSection(
-			testInvocation,
+			ownInvocation,
 			library,
 			section,
 		); writeFormatSectionError != nil {
@@ -284,7 +286,7 @@ func TestTheNestedCheckKeepsEachRepositorysOwnRecord(test *testing.T) {
 	// `--format-all` reads every nested file: an entry vouching for Thing.ts's misformatted bytes, under
 	// this formatter's key and options, says nothing to it.
 	vouch(key, options)
-	all, checkNestedRepositoriesError := checkNestedRepositories(testInvocation, formatter, root, true)
+	all, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, true)
 	if checkNestedRepositoriesError != nil {
 		test.Fatal(checkNestedRepositoriesError)
 	}
@@ -302,6 +304,7 @@ func TestTheNestedCheckKeepsEachRepositorysOwnRecord(test *testing.T) {
 // an edit, which moves both, must send the file back through the formatter.
 func TestASignedEntryStillReadsAnEditedFile(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 	root := nestedTree(test)
 	library := filepath.Join(root, "library")
 	if createDirectoryError := os.MkdirAll(cache_directory.For(library, "."), 0o755); createDirectoryError != nil {
@@ -319,7 +322,7 @@ func TestASignedEntryStillReadsAnEditedFile(test *testing.T) {
 	}
 	drifted := func() []string {
 		test.Helper()
-		check, checkNestedRepositoriesError := checkNestedRepositories(testInvocation, formatter, root, false)
+		check, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false)
 		if checkNestedRepositoriesError != nil {
 			test.Fatal(checkNestedRepositoriesError)
 		}
@@ -333,7 +336,7 @@ func TestASignedEntryStillReadsAnEditedFile(test *testing.T) {
 	// Recorded, then signed on the next check, which finds its bytes on record.
 	drifted()
 	drifted()
-	if entry := readFormatSection(testInvocation, library).Entries[tidy]; entry.ModifiedNanoseconds != past.UnixNano() {
+	if entry := readFormatSection(ownInvocation, library).Entries[tidy]; entry.ModifiedNanoseconds != past.UnixNano() {
 		test.Fatalf("Tidy.ts was not signed with its modification time: %+v", entry)
 	}
 
@@ -489,6 +492,7 @@ func TestALibraryIsFormattedFromItsOwnRootAndReadFromItsProject(test *testing.T)
 // checked every time.
 func TestAFreshClonesLibrariesGetTheirCacheAtStartup(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 	root := nestedTree(test)
 	writeTree(test, root, map[string]string{"library/.gitignore": "ignored/\n.cache/\n"})
 	library := filepath.Join(root, "library")
@@ -512,7 +516,7 @@ func TestAFreshClonesLibrariesGetTheirCacheAtStartup(test *testing.T) {
 
 	checked := func(label string) int {
 		test.Helper()
-		result, checkNestedRepositoriesError := checkNestedRepositories(testInvocation, formatter, root, false)
+		result, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false)
 		if checkNestedRepositoriesError != nil {
 			test.Fatal(checkNestedRepositoriesError)
 		}
@@ -553,6 +557,7 @@ func relativeIn(test testing.TB, root string, path string) string {
 // TestTheProjectReadsItsLibrariesDrift, the same tree with no settings file, which reads both.
 func TestASubmoduleTheRootsIgnorePatternsNameIsNotRead(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 	root := nestedTree(test)
 	writeTree(test, root, map[string]string{"Cohere.jsonc": `{"ignorePatterns":["library/**"]}`})
 	formatter := prettierLike()
@@ -560,7 +565,7 @@ func TestASubmoduleTheRootsIgnorePatternsNameIsNotRead(test *testing.T) {
 		return format_files.Enumerate(walkRoot, formatter.Handles)
 	}
 
-	check, checkNestedRepositoriesError := checkNestedRepositories(testInvocation, formatter, root, false)
+	check, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false)
 	if checkNestedRepositoriesError != nil {
 		test.Fatal(checkNestedRepositoriesError)
 	}

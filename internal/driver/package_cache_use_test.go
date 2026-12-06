@@ -122,6 +122,7 @@ func TestThePackageCacheLineSaysTheReloads(test *testing.T) {
 // has.
 func TestThePackageCacheNamesItsProblems(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 
 	for _, testCase := range []struct {
 		cache packageCacheUse
@@ -138,7 +139,7 @@ func TestThePackageCacheNamesItsProblems(test *testing.T) {
 		if got := testCase.cache.line(); got != testCase.want {
 			test.Errorf("got %q, want %q", got, testCase.want)
 		}
-		encoded := jsonLine(testInvocation, summaryAsJson(runSummary{PackageCache: &testCase.cache}))
+		encoded := jsonLine(ownInvocation, summaryAsJson(runSummary{PackageCache: &testCase.cache}))
 		want := fmt.Sprintf(`"problems":%d`, testCase.cache.Problems)
 		if carries := strings.Contains(encoded, want); carries != (testCase.cache.Problems > 0) {
 			test.Errorf("want %s carried %t in %s", want, testCase.cache.Problems > 0, encoded)
@@ -159,6 +160,7 @@ func TestThePackageCacheNamesItsProblems(test *testing.T) {
 // whole, and a run with no extra build carries none.
 func TestThePackageCacheLineSaysWhatTheBuildsPacksDid(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 
 	for _, testCase := range []struct {
 		packs *buildPacksUse
@@ -176,7 +178,7 @@ func TestThePackageCacheLineSaysWhatTheBuildsPacksDid(test *testing.T) {
 		if got := cache.line(); got != testCase.want {
 			test.Errorf("got %q, want %q", got, testCase.want)
 		}
-		encoded := jsonLine(testInvocation, summaryAsJson(runSummary{PackageCache: &cache}))
+		encoded := jsonLine(ownInvocation, summaryAsJson(runSummary{PackageCache: &cache}))
 		if carries := strings.Contains(encoded, `"packs":{"read":`); carries != (testCase.packs != nil) {
 			test.Errorf("want the packs carried %t in %s", testCase.packs != nil, encoded)
 		}
@@ -188,6 +190,7 @@ func TestThePackageCacheLineSaysWhatTheBuildsPacksDid(test *testing.T) {
 // carries nothing of it.
 func TestThePackageCacheLineSaysTheHostReadCold(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 
 	for _, testCase := range []struct {
 		cache packageCacheUse
@@ -200,7 +203,7 @@ func TestThePackageCacheLineSaysTheHostReadCold(test *testing.T) {
 		if got := testCase.cache.line(); got != testCase.want {
 			test.Errorf("got %q, want %q", got, testCase.want)
 		}
-		encoded := jsonLine(testInvocation, summaryAsJson(runSummary{PackageCache: &testCase.cache}))
+		encoded := jsonLine(ownInvocation, summaryAsJson(runSummary{PackageCache: &testCase.cache}))
 		carried := strings.Contains(encoded, `"hostReadCold":"buildPacksMissing"`)
 		if carried != (testCase.cache.HostReadCold != "") || !carried && strings.Contains(encoded, `"hostReadCold"`) {
 			test.Errorf("want the reason carried %t in %s", testCase.cache.HostReadCold != "", encoded)

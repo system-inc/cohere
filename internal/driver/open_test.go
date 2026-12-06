@@ -228,9 +228,10 @@ func TestOpenReport(test *testing.T) {
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
+			ownInvocation := isolatedInvocation()
 			report := &openReport{Checked: testCase.checked}
 			for _, path := range testCase.paths {
-				report.add(testInvocation.workingDirectory, path)
+				report.add(ownInvocation.workingDirectory, path)
 			}
 			var output bytes.Buffer
 			var opened []string

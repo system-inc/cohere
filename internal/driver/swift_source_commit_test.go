@@ -19,13 +19,14 @@ import (
 
 func TestTheSwiftVersionLineNamesACommitOnlyWhenOneIsVouchedFor(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 	provenance := contractFixture(test, "Clean.jsonl")[0]
 	commit := "a97349d9534c52c831ec0835fe7ceba880637fd1"
 
 	render := func(sourceCommit string) string {
 		var out bytes.Buffer
 		stream := bufio.NewWriter(&out)
-		run := newContractRun(testInvocation, stream, contractModeVersion, swiftLanguage, "", time.Now())
+		run := newContractRun(ownInvocation, stream, contractModeVersion, swiftLanguage, "", time.Now())
 		run.swiftSourceCommit = sourceCommit
 		if acceptError := run.accept([]byte(provenance)); acceptError != nil {
 			test.Fatal(acceptError)

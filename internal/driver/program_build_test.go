@@ -97,6 +97,7 @@ func TestAProgramBuildIsRecordedAndLeftOutOfTheCheck(test *testing.T) {
 // nothing new in either.
 func TestAProgramBuildIsSaidApartFromTheCheck(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 	build := programBuild{Program: "cohere-swift", Key: "9ff2b6ea1bf8967f", Elapsed: 99 * time.Second}
 	built := runSummary{Total: 900 * time.Millisecond, ProgramBuilds: []programBuild{build}}
 	line := footer(built, textStyle{}, footerOptions{})
@@ -115,7 +116,7 @@ func TestAProgramBuildIsSaidApartFromTheCheck(test *testing.T) {
 
 	var record programBuildJson
 	if decodeError := json.Unmarshal(
-		[]byte(programBuildLines(testInvocation, []programBuild{build})),
+		[]byte(programBuildLines(ownInvocation, []programBuild{build})),
 		&record,
 	); decodeError != nil {
 		test.Fatal(decodeError)
@@ -128,7 +129,7 @@ func TestAProgramBuildIsSaidApartFromTheCheck(test *testing.T) {
 	}) {
 		test.Errorf("the build's record is %+v", record)
 	}
-	if lines := programBuildLines(testInvocation, nil); lines != "" {
+	if lines := programBuildLines(ownInvocation, nil); lines != "" {
 		test.Errorf("a run that built nothing writes %q", lines)
 	}
 }

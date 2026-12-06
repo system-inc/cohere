@@ -135,7 +135,7 @@ func TestGoRunCacheFactsMoveWithWhatALoadReads(test *testing.T) {
 	}
 	key := func(environment []string, lookPath func(string) (string, error)) string {
 		test.Helper()
-		parts, partsError := program.RunCacheKeyPartsOf(testInvocation.executable, nil, anchor.Resolved(),
+		parts, partsError := program.RunCacheKeyPartsOf(testExecutable(), nil, anchor.Resolved(),
 			goRunCacheFacts(anchor, settingsFile, false, environment, lookPath)...)
 		if partsError != nil {
 			test.Fatal(partsError)
@@ -217,12 +217,13 @@ func TestGoRunCacheFactsMoveWithWhatALoadReads(test *testing.T) {
 // that checked a placed package is a verdict, since its inputs record names what the package's load read (#hkd0np1).
 func TestGoRunUnrecordableKeepsAllButAVerdict(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 	ended := func(complete bool, exitCode int) *contractRun {
 		summary := contractSummaryRecord{
 			Findings: new(int), Complete: new(bool), ExitCode: new(int),
 		}
 		*summary.Findings, *summary.Complete, *summary.ExitCode = exitCode, complete, exitCode
-		return &contractRun{invocation: testInvocation, summary: &summary}
+		return &contractRun{invocation: ownInvocation, summary: &summary}
 	}
 	rewrote := ended(true, 0)
 	rewrote.filesRewritten = 2
@@ -242,7 +243,7 @@ func TestGoRunUnrecordableKeepsAllButAVerdict(test *testing.T) {
 		{"a failing verdict", ended(true, 1), 1, ""},
 		{"a run that did not run", ended(true, 0), 2, "the run exited 2"},
 		{"a run that fell short", ended(false, 1), 1, "did not check everything"},
-		{"a run with no summary", &contractRun{invocation: testInvocation}, 0, "without a summary"},
+		{"a run with no summary", &contractRun{invocation: ownInvocation}, 0, "without a summary"},
 		{"a run whose fix phase rewrote files", rewrote, 0, "the fix phase rewrote 2 files"},
 		{"a run whose go list may have rewritten a go.work.sum", unguarded, 0,
 			"go list may have rewritten 1 go.work.sum of the tree"},

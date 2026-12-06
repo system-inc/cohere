@@ -534,25 +534,27 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 
 	test.Run("the modified-tree warning", func(test *testing.T) {
 		test.Parallel()
+		ownInvocation := isolatedInvocation()
 		var out strings.Builder
 		stream := bufio.NewWriter(&out)
-		(&pipelineReport{invocation: testInvocation}).writeProvenanceWarning(stream, true)
+		(&pipelineReport{invocation: ownInvocation}).writeProvenanceWarning(stream, true)
 		flushStream(test, stream)
 		requireLines(test, out.String(), "this binary was built from a modified tree")
 	})
 
 	test.Run("this run did not check everything", func(test *testing.T) {
 		test.Parallel()
+		ownInvocation := isolatedInvocation()
 		for name, report := range map[string]*pipelineReport{
 			"a phase cut off": func() *pipelineReport {
-				report := &pipelineReport{invocation: testInvocation}
+				report := &pipelineReport{invocation: ownInvocation}
 				report.record(phaseFix, outcomeSkipped, 0, "--no-fix")
 				report.record(phaseTypes, outcomeRan, 0, "")
 				report.markRemainingNotReached(phaseTypes, "a type diagnostic")
 				return report
 			}(),
 			"a file a rule crashed on": func() *pipelineReport {
-				report := &pipelineReport{invocation: testInvocation, incompleteBeyondPhases: namedGapsSentence}
+				report := &pipelineReport{invocation: ownInvocation, incompleteBeyondPhases: namedGapsSentence}
 				report.record(phaseFix, outcomeSkipped, 0, "--no-fix")
 				report.record(phaseTypes, outcomeRan, 0, "")
 				report.record(phaseLint, outcomeRan, 0, "")

@@ -367,7 +367,8 @@ func TestTheFormattersRealParseErrorsAreRecognized(test *testing.T) {
 // changes who emits them. Measured by formatting malformed source, never written by hand.
 func TestTheNativeFormattersParseErrorsAreRecognized(test *testing.T) {
 	test.Parallel()
-	formatter, configuredFormatterError := configuredFormatter(testInvocation.workingDirectory, true)
+	ownInvocation := isolatedInvocation()
+	formatter, configuredFormatterError := configuredFormatter(ownInvocation.workingDirectory, true)
 	if configuredFormatterError != nil {
 		test.Fatal(configuredFormatterError)
 	}

@@ -15,20 +15,55 @@ import (
 	"time"
 )
 
-// testInvocationIn is a run's state for a test of its own: testInvocation's streams, output, command line and
-// executable, standing in directory, with variables over the test process's environment, each `NAME=value`. A test
-// that hands a run a variable or a directory this way sets nothing of the process's.
+// isolatedInvocation is a run's state as TestMain makes testInvocation, made afresh for one parallel test: streams of
+// its own, so what the run prints is written through that test's buffered writer alone, and the environment,
+// output settings, command line, directory, executable and provenance testInvocation holds. Only a function that
+// makes the copy reads testInvocation, here, so a parallel test never writes through the one the serial tests share.
+func isolatedInvocation() *cohereInvocation {
+	testInvocation.environmentLock.Lock()
+	environment := slices.Clone(testInvocation.environment)
+	testInvocation.environmentLock.Unlock()
+	invocation := isolatedInvocationOver(environment)
+	invocation.workingDirectory, invocation.workingDirectoryError =
+		testInvocation.workingDirectory, testInvocation.workingDirectoryError
+	return invocation
+}
+
+// ownRunStreams is streams of a run's own over the test process's files, named as TestMain names testInvocation's,
+// so what it prints is written through a buffered writer no other run holds.
+func ownRunStreams() *runStreams {
+	runStreams := newRunStreams(os.Stdin, os.Stdout, os.Stderr)
+	runStreams.program = os.Args[0]
+	return runStreams
+}
+
+// testExecutable is the path of the running test binary, as TestMain names it, which no test changes.
+func testExecutable() string {
+	return testInvocation.executable
+}
+
+// isolatedInvocationOver is isolatedInvocation over environment, in the directory of testInvocation's.
+func isolatedInvocationOver(environment []string) *cohereInvocation {
+	invocation := newCohereInvocation(ownRunStreams(), nil, environment, testInvocation.started)
+	invocation.output = testInvocation.output
+	invocation.arguments = testInvocation.arguments
+	invocation.workingDirectory = testInvocation.workingDirectory
+	invocation.executable, invocation.executableError = testInvocation.executable, testInvocation.executableError
+	invocation.provenance = testInvocation.provenance
+	return invocation
+}
+
+// testInvocationIn is a run's state for a test of its own: streams of its own (isolatedInvocation's), output,
+// command line and executable of testInvocation's, standing in directory, with variables over the test process's
+// environment, each `NAME=value`. A test that hands a run a variable or a directory this way sets nothing of the
+// process's.
 func testInvocationIn(directory string, variables ...string) *cohereInvocation {
-	invocation := newCohereInvocation(testInvocation.streams, nil, os.Environ(), processStart)
+	invocation := isolatedInvocationOver(os.Environ())
 	for _, variable := range variables {
 		name, value, _ := strings.Cut(variable, "=")
 		invocation.setEnvironment(name, value)
 	}
-	invocation.output = testInvocation.output
-	invocation.arguments = testInvocation.arguments
 	invocation.workingDirectory = directory
-	invocation.executable, invocation.executableError = testInvocation.executable, testInvocation.executableError
-	invocation.provenance = testInvocation.provenance
 	return invocation
 }
 
@@ -373,7 +408,7 @@ func TestHelpEndsZeroAndARefusedFlagTwo(test *testing.T) {
 		argument string
 		want     int
 	}{{"--help", 0}, {"-h", 0}, {"--no-such-flag", 2}} {
-		result := runRequestIn(test, fixture, testInvocation.executable, testCase.argument)
+		result := runRequestIn(test, fixture, testExecutable(), testCase.argument)
 		if result.exitCode != testCase.want {
 			test.Errorf("cohere %s exited %d, want %d:\n%s%s", testCase.argument, result.exitCode, testCase.want,
 				result.output, result.errors)
@@ -390,12 +425,12 @@ func TestHelpEndsZeroAndARefusedFlagTwo(test *testing.T) {
 func TestAVerdictsEndIsRecordedForTheNextRunToReplay(test *testing.T) {
 	test.Parallel()
 	fixture := newTypeScriptSeamFixture(test, "export const value: number = \"text\";\n")
-	recorded := runRequestIn(test, fixture, testInvocation.executable, "--no-fix")
+	recorded := runRequestIn(test, fixture, testExecutable(), "--no-fix")
 	if recorded.exitCode != 1 || strings.Contains(recorded.output, "cached") {
 		test.Fatalf("the first run exited %d, or replayed, so it proves nothing:\n%s%s", recorded.exitCode,
 			recorded.output, recorded.errors)
 	}
-	replayed := runRequestIn(test, fixture, testInvocation.executable, "--no-fix")
+	replayed := runRequestIn(test, fixture, testExecutable(), "--no-fix")
 	if replayed.exitCode != 1 || !strings.Contains(replayed.output, "cached") {
 		test.Errorf("the second run exited %d and did not replay the first's recording:\n%s%s", replayed.exitCode,
 			replayed.output, replayed.errors)
@@ -408,7 +443,7 @@ func TestAVerdictsEndIsRecordedForTheNextRunToReplay(test *testing.T) {
 func TestAnOutputThatCannotBeWrittenIsSaidUnderTheRunsProgram(test *testing.T) {
 	test.Parallel()
 	fixture := newTypeScriptSeamFixture(test, "export const value: number = 1;\n")
-	request := seamRequestIn(test, fixture, testInvocation.executable, "--no-fix", "--no-cache")
+	request := seamRequestIn(test, fixture, testExecutable(), "--no-fix", "--no-cache")
 	request.Arguments[0] = filepath.Join(test.TempDir(), "cohere")
 	unwritable, openError := os.Open(request.Output.Name())
 	if openError != nil {
@@ -445,7 +480,7 @@ func TestRenameResolvesARelativeDirectoryFromWhereItsRunStands(test *testing.T) 
 		}))
 	}
 	for index, fixture := range fixtures {
-		result := runRequestIn(test, fixture, testInvocation.executable, renameVerbName, "--directory", "project",
+		result := runRequestIn(test, fixture, testExecutable(), renameVerbName, "--directory", "project",
 			"counted", "tallied")
 		if result.exitCode != 0 {
 			test.Errorf("run %d's rename exited %d, want 0:\n%s%s", index, result.exitCode, result.output,

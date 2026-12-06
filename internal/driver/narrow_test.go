@@ -65,6 +65,7 @@ func narrowedNames(files []*ast.SourceFile) string {
 // scoped to the edited file alone saw three.
 func TestNarrowToClosureAddsConsumersAndCountsThem(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 	graph, directory := buildNarrowFixtureGraph(test, map[string]string{
 		"Producer.ts":  "export function value(): number {\n  return 1;\n}\n",
 		"Consumer.ts":  "import { value } from './Producer';\nexport const doubled = value() * 2;\n",
@@ -78,7 +79,7 @@ func TestNarrowToClosureAddsConsumersAndCountsThem(test *testing.T) {
 		RequestDescription: "Producer.ts",
 	}
 
-	narrowed, files := narrowToClosure(testInvocation, graph, scope, graph.ProjectFiles())
+	narrowed, files := narrowToClosure(ownInvocation, graph, scope, graph.ProjectFiles())
 
 	names := narrowedNames(files)
 	if !strings.Contains(names, "Consumer.ts") {
@@ -105,6 +106,7 @@ func TestNarrowToClosureAddsConsumersAndCountsThem(test *testing.T) {
 // introduce, and it would look identical to a working scope from the coverage line.
 func TestNarrowToClosureFallsBackRatherThanTruncating(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 	files := map[string]string{"Producer.ts": "export function value(): number {\n  return 1;\n}\n"}
 	for index := 0; index <= program.DependentClosureLimit; index++ {
 		name := filepath.Join("consumers", "Consumer"+itoaForTest(index)+".ts")
@@ -121,7 +123,7 @@ func TestNarrowToClosureFallsBackRatherThanTruncating(test *testing.T) {
 		RequestDescription: "Producer.ts",
 	}
 
-	narrowed, narrowedFiles := narrowToClosure(testInvocation, graph, scope, graph.ProjectFiles())
+	narrowed, narrowedFiles := narrowToClosure(ownInvocation, graph, scope, graph.ProjectFiles())
 
 	if !narrowed.Everything {
 		test.Fatalf("a closure past the limit did not fall back to the whole tree: %d files", len(narrowedFiles))
@@ -140,7 +142,7 @@ func TestNarrowToClosureFallsBackRatherThanTruncating(test *testing.T) {
 		RequestDescription: "Consumer0.ts",
 	}
 	if narrowedLeaf, _ := narrowToClosure(
-		testInvocation,
+		ownInvocation,
 		graph,
 		leafScope,
 		graph.ProjectFiles(),
@@ -153,12 +155,13 @@ func TestNarrowToClosureFallsBackRatherThanTruncating(test *testing.T) {
 // nothing: no closure, no filtering, the same slice back.
 func TestNarrowToClosureLeavesAWholeTreeScopeAlone(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 	graph, _ := buildNarrowFixtureGraph(test, map[string]string{
 		"Producer.ts": "export function value(): number {\n  return 1;\n}\n",
 	})
 
 	projectFiles := graph.ProjectFiles()
-	narrowed, files := narrowToClosure(testInvocation, graph, formatScope{Everything: true}, projectFiles)
+	narrowed, files := narrowToClosure(ownInvocation, graph, formatScope{Everything: true}, projectFiles)
 
 	if !narrowed.Everything || len(files) != len(projectFiles) {
 		test.Errorf("a whole-tree scope was narrowed: everything=%v, %d files of %d",
