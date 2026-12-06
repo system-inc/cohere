@@ -271,30 +271,34 @@ function resolveBinary() {
 const updateCheckOptOut = 'COHERE_NO_UPDATE_CHECK';
 const updateCheckInterval = 24 * 60 * 60 * 1000;
 
-// globalPrefix is npm's global prefix as npm itself reads it when no .npmrc says otherwise: the prefix
-// setting from the environment, else the directory holding Node's bin. A prefix only an .npmrc names reads
-// as not global, which leaves the notice silent rather than wrong.
-function globalPrefix() {
+// globalPrefixes are where npm's global prefix may be when no .npmrc says otherwise: the prefix setting from
+// the environment, else the directory holding Node's bin, and for Homebrew's Node, whose path resolves into
+// its Cellar, the directory above the Cellar, which is Homebrew's prefix and npm's. A prefix only an .npmrc
+// names reads as not global, which leaves the notice silent rather than wrong.
+function globalPrefixes() {
     const configured = process.env.npm_config_prefix;
     if (configured) {
-        return path.resolve(configured);
+        return [path.resolve(configured)];
     }
-    return path.dirname(path.dirname(process.execPath));
+    const prefixes = [path.dirname(path.dirname(process.execPath))];
+    const cellar = process.execPath.lastIndexOf(path.sep + 'Cellar' + path.sep);
+    if (cellar > 0) {
+        prefixes.push(process.execPath.slice(0, cellar));
+    }
+    return prefixes;
 }
 
 // isGlobalInstall reports whether this launcher's package is the one npm installed globally.
 function isGlobalInstall() {
-    const prefix = globalPrefix();
-    const modules = process.platform === 'win32' ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib', 'node_modules');
-    let packageDirectory;
-    let globalPackageDirectory;
-    try {
-        packageDirectory = fs.realpathSync(path.join(__dirname, '..'));
-        globalPackageDirectory = fs.realpathSync(path.join(modules, dispatcherPackage));
-    } catch {
-        return false;
-    }
-    return packageDirectory === globalPackageDirectory;
+    const packageDirectory = fs.realpathSync(path.join(__dirname, '..'));
+    return globalPrefixes().some((prefix) => {
+        const modules = process.platform === 'win32' ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib', 'node_modules');
+        try {
+            return fs.realpathSync(path.join(modules, dispatcherPackage)) === packageDirectory;
+        } catch {
+            return false;
+        }
+    });
 }
 
 // releaseNumbers reads a release version's three numbers, or null for anything else, a prerelease included.
@@ -340,8 +344,17 @@ const updateCheckSource = [
 ].join('\n');
 
 // noticeUpdate prints the notice from the last check's record, and starts the next check when a day has
-// passed since the last attempt. Every failure here is ignored: the notice is a courtesy, never a gate.
+// passed since the last attempt. Every failure here is ignored, whatever it is, since the notice is a
+// courtesy and never a gate: a record another tool left as anything at all still runs the binary.
 function noticeUpdate() {
+    try {
+        noticeUpdateFromRecord();
+    } catch {
+        // The notice is left out, and the binary runs.
+    }
+}
+
+function noticeUpdateFromRecord() {
     if (process.env[updateCheckOptOut] || process.env.CI || process.env[overrideVariable]) {
         return;
     }
@@ -355,7 +368,11 @@ function noticeUpdate() {
     const recordPath = path.join(cacheRoot, 'cohere', 'update-check.json');
     let record = {};
     try {
-        record = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
+        const parsed = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
+        // Only a plain object is a record: JSON as valid as null, a number or a list is someone else's.
+        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            record = parsed;
+        }
     } catch {
         // No check yet, or one written by something else: start afresh.
     }

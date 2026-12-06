@@ -72,7 +72,8 @@ Run that command to update. cohere never updates itself, so the binary a gate is
 asks the registry for the latest release at most once a day, in the background, and the line appears on the next run,
 so the check never slows a run or changes its exit code. It speaks only at a terminal, never when `CI` is set, and
 never for a project's own install, whose version moves when the project bumps it. Set `COHERE_NO_UPDATE_CHECK=1` to
-turn it off.
+turn it off. It knows a global install by npm's prefix: `npm_config_prefix`, or the one Node runs from, Homebrew's
+included. A prefix set only in an `.npmrc` leaves it silent.
 
 A global install lives under the Node that installed it, so with a version manager such as nvm, switching Node means
 installing cohere again.

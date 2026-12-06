@@ -8,7 +8,7 @@
 # the way npm's shim runs it, against the staged dispatcher and this runner's platform package, laid out as
 # node_modules/@system-inc lays them out: the staging directories are already named for the packages
 # without their scope. Only the macOS packages ship cohere-swift, so its two cases run on macOS alone, and
-# elsewhere the script holds fourteen cases rather than sixteen. Seven of them are the update notice's, which a
+# elsewhere the script holds fifteen cases rather than seventeen. Eight of them are the update notice's, which a
 # global install alone gives, at a terminal, with `CI` unset: python3 puts the launcher on a pseudo-terminal
 # (on-terminal.py), and a registry this script starts on 127.0.0.1 answers for npm's.
 #
@@ -26,11 +26,11 @@ platform=$(node -p 'process.platform + "-" + process.arch')
 package=cohere-$platform
 # The release stages cohere-swift only where Xcode is (ShipsSwiftBinary, internal/release/packaging), so a
 # Mac package missing it fails its cases rather than skipping them.
-cases=14
+cases=15
 ships_swift=false
 case "$platform" in
     darwin-*)
-        cases=16
+        cases=17
         ships_swift=true
         ;;
 esac
@@ -373,7 +373,7 @@ closed_port=$(node -e '
 ')
 
 if [ -z "$registry_port" ]; then
-    fail "the update notice's registry never started, so its seven cases can't run"
+    fail "the update notice's registry never started, so its eight cases can't run"
 else
     name="a global install at a terminal records the latest release, and says nothing on its first run"
     install_global recorded
@@ -420,6 +420,17 @@ else
         else
             pass "$name"
         fi
+    fi
+
+    # The record is in the user's cache, where anything may leave anything: JSON that parses but is no record
+    # leaves the notice out and runs the binary.
+    name="a record that is no record still runs the binary"
+    install_global foreign
+    mkdir -p "$(dirname "$(update_record)")"
+    echo null > "$(update_record)"
+    launch_at_terminal run
+    if silent "$name"; then
+        pass "$name"
     fi
 
     # A registry that doesn't answer costs the run nothing, and the attempt is recorded before the check starts, so
