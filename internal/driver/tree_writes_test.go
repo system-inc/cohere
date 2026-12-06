@@ -109,3 +109,27 @@ func TestARunWritesNoBuildOutputIntoTheTree(test *testing.T) {
 		})
 	}
 }
+
+// A build info is kept under the binary that checked: the compiler's own version check compares a constant every
+// build of cohere shares, so a new cohere that read the old one's build info would take its checker's verdicts for
+// every file whose text has not moved. Two runs keyed on two binaries, as an upgrade is, each keep a build info of
+// their own, so the second reads nothing the first wrote and checks cold.
+func TestARunUnderAnotherBinaryKeepsABuildInfoOfItsOwn(test *testing.T) {
+	test.Parallel()
+	root := fixtureProject(test)
+	binaries := test.TempDir()
+	for index, name := range []string{"cohere-before", "cohere-after"} {
+		binary := filepath.Join(binaries, name)
+		if writeError := os.WriteFile(binary, []byte(strings.Repeat("a binary ", index+1)), 0o755); writeError != nil {
+			test.Fatal(writeError)
+		}
+		output, code := runInProcessAs(test, inProcessRun{executable: binary}, root, nil, "--types")
+		if code != 0 {
+			test.Fatalf("the run as %s exited %d:\n%s", name, code, output)
+		}
+		if kept := typesBuildInfos(test, root); len(kept) != index+1 {
+			test.Fatalf("after the run as %s the cache folder keeps %d build infos, want %d, one a binary: %v", name,
+				len(kept), index+1, kept)
+		}
+	}
+}
