@@ -154,6 +154,91 @@ func TestAModuleReachedOnlyThroughAReplaceMovesItsImporters(test *testing.T) {
 	}
 }
 
+// keysAndModulesError are the errors PackageKeys and ModuleDirectories return for root, which PackageDirectories must
+// read whole.
+func keysAndModulesError(test *testing.T, root string) (error, error) {
+	test.Helper()
+	directories, directoriesError := windows_tests.PackageDirectories(root)
+	if directoriesError != nil {
+		test.Fatal(directoriesError)
+	}
+	_, keysError := windows_tests.PackageKeys(root, directories)
+	_, modulesError := windows_tests.ModuleDirectories(root)
+	return keysError, modulesError
+}
+
+// A workspace go builds from a vendor directory is refused by name, by PackageKeys and ModuleDirectories alike: go
+// reads the vendor directory beside root's go.work, or beside its go.mod without one, and builds every import from
+// outside the workspace from it, from files no key holds, so a change there would replay a stale pass. go vendors
+// there with or without a vendor/modules.txt, as cmd/go/internal/modload/init.go's setDefaultBuildMod reads in
+// go1.27.4 (#kzqy12n).
+func TestAWorkspaceGoBuildsFromAVendorDirectoryIsRefused(test *testing.T) {
+	test.Parallel()
+	vendored := "package x\n\nvar X = 1\n"
+	for _, step := range []struct {
+		name    string
+		fixture []string
+	}{
+		{"a module's vendor/modules.txt", []string{
+			"vendor/modules.txt", "# example.com/x v1.0.0\n## explicit\nexample.com/x\n",
+			"vendor/example.com/x/x.go", vendored,
+		}},
+		{"a module's vendor directory without modules.txt", []string{"vendor/example.com/x/x.go", vendored}},
+		{"a workspace's vendor/modules.txt beside its go.work", []string{
+			"go.work", "go 1.21\n\nuse .\n",
+			"vendor/modules.txt", "## workspace\n# example.com/x v1.0.0\n## explicit\nexample.com/x\n",
+			"vendor/example.com/x/x.go", vendored,
+		}},
+	} {
+		test.Run(step.name, func(test *testing.T) {
+			test.Parallel()
+			root := fixtureModule(test)
+			writeFixture(test, root, step.fixture...)
+			keysError, modulesError := keysAndModulesError(test, root)
+			vendor := filepath.Join(root, "vendor")
+			for _, refusal := range []struct {
+				name  string
+				error error
+			}{{"PackageKeys", keysError}, {"ModuleDirectories", modulesError}} {
+				if refusal.error == nil || !strings.Contains(refusal.error.Error(), vendor) {
+					test.Errorf("%s answered %v, want a refusal naming %s", refusal.name, refusal.error, vendor)
+				}
+			}
+		})
+	}
+}
+
+// A vendor directory go doesn't build from is no refusal: one in a module go.work uses, since in workspace mode go
+// reads only the one beside go.work, and one below a package directory, since go reads only the main module's
+// (#kzqy12n).
+func TestAVendorDirectoryGoDoesNotBuildFromIsNoRefusal(test *testing.T) {
+	test.Parallel()
+	for _, step := range []struct {
+		name    string
+		fixture []string
+	}{
+		{"a used module's vendor/modules.txt", []string{
+			"go.work", "go 1.21\n\nuse (\n\t.\n\t./used\n)\n",
+			"used/go.mod", "module example.com/used\n\ngo 1.21\n",
+			"used/vendor/modules.txt", "# example.com/x v1.0.0\n## explicit\nexample.com/x\n",
+		}},
+		{"a package directory's vendor/modules.txt", []string{
+			"q/vendor/modules.txt", "# example.com/x v1.0.0\n## explicit\nexample.com/x\n",
+		}},
+	} {
+		test.Run(step.name, func(test *testing.T) {
+			test.Parallel()
+			root := fixtureModule(test)
+			writeFixture(test, root, step.fixture...)
+			keysError, modulesError := keysAndModulesError(test, root)
+			if keysError != nil || modulesError != nil {
+				test.Errorf("PackageKeys answered %v and ModuleDirectories %v, want neither refused", keysError,
+					modulesError)
+			}
+		})
+	}
+}
+
 // ModuleDirectories are the directories of every module go.work uses and every module a directory replace in one of
 // their go.mod files points into, sorted, each once, read from the module files alone (#hrk1t4h).
 func TestModuleDirectoriesAreEveryModuleTheWorkspaceHolds(test *testing.T) {

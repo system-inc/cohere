@@ -31,7 +31,8 @@ import (
 // one target compiles and never fewer, so a directory's key moves whenever anything its check reads moves, and
 // sometimes when it doesn't, which only costs a judging. An import outside the workspace, the standard library or a
 // module from the module cache, is pinned by the judging's context instead (its Go version, its `GOROOT`, and the
-// workspace's go.mod, go.sum, go.work and go.work.sum files).
+// workspace's go.mod, go.sum, go.work and go.work.sum files). A workspace that vendors is refused (vendorRefusal),
+// since its imports from outside it build from vendor/, which neither the keys nor the context hold.
 func PackageKeys(root string, directories []string) ([]verdict_store.Covered, error) {
 	modules, modulesError := workspaceModules(root)
 	if modulesError != nil {
@@ -51,8 +52,9 @@ func PackageKeys(root string, directories []string) ([]verdict_store.Covered, er
 
 // ModuleDirectories are the directories of every module whose source is in the workspace at root, slash separated
 // and relative to root, sorted, each once: every module its go.work uses, or root's own module without one, and every
-// module a directory replace in any of their go.mod files points into (workspaceModules). It reads go.work and the
-// go.mod files alone, and runs no git.
+// module a directory replace in any of their go.mod files points into (workspaceModules), or the refusal of a
+// workspace that vendors (vendorRefusal). It reads go.work and the go.mod files and asks whether root's vendor
+// directory is there, and runs no git.
 func ModuleDirectories(root string) ([]string, error) {
 	modules, modulesError := workspaceModules(root)
 	if modulesError != nil {
@@ -90,8 +92,11 @@ type packageKeys struct {
 // workspaceModules are the modules whose source is in the workspace at root, longest module path first so the first
 // that holds an import path is the one go resolves it to: every module its go.work uses, or root's own module without
 // one, and every module a directory replace in any of their go.mod files points into. A replace pointing outside root
-// is refused, since nothing outside root is keyed.
+// is refused, since nothing outside root is keyed. A vendor directory at root is refused too (vendorRefusal).
 func workspaceModules(root string) ([]workspaceModule, error) {
+	if refusal := vendorRefusal(root); refusal != nil {
+		return nil, refusal
+	}
 	uses := []string{"."}
 	workContents, workError := os.ReadFile(filepath.Join(root, "go.work"))
 	switch {
@@ -147,6 +152,32 @@ func workspaceModules(root string) ([]workspaceModule, error) {
 		return len(second.path) - len(first.path)
 	})
 	return modules, nil
+}
+
+// vendorRefusal is an error when root holds a vendor directory, and nil when it holds none. go reads the vendor
+// directory beside root's go.work, or beside its go.mod without one, and nowhere else, and at go 1.14 and later it
+// builds every import from outside the workspace from there by default, with or without a vendor/modules.txt
+// (cmd/go/internal/modload/init.go's setDefaultBuildMod, read in go1.27.4). No key holds those files, and the module
+// files that pin such an import in the context stay as they are when one changes, so a change there would replay a
+// stale pass.
+// It is refused whatever the go version and whatever modules.txt says, which refuses a few trees go would not vendor
+// as well, rather than keying vendor/.
+func vendorRefusal(root string) error {
+	vendor := filepath.Join(root, "vendor")
+	information, statError := os.Stat(vendor)
+	switch {
+	case errors.Is(statError, fs.ErrNotExist):
+		return nil
+	case statError != nil:
+		return statError
+	case !information.IsDir():
+		return nil
+	}
+	return fmt.Errorf(
+		"%s is a vendor directory, and go builds the workspace's imports from outside it from there, from files "+
+			"no key holds, so a change there would replay a stale pass: windows_tests refuses a vendored workspace",
+		vendor,
+	)
 }
 
 // insideRoot is absolute as a slash path relative to root, or an error when it is outside root.
