@@ -49,7 +49,7 @@
         "nexus/import-require-node-namespace": [
             "error",
             {
-                "everyNodeImport": false
+                "everyNodeImport": true
             }
         ],
         "nexus/localization-no-untranslated-value": "error",
