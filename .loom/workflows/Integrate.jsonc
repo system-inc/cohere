@@ -144,7 +144,7 @@
             "",
             "| Step | Time | Last landing | Change |",
             "|---|---:|---:|---|{{#each record.steps}}",
-            "| {{ name }} | {{#if duration}}{{ duration }}{{/if}} | {{#if hasLast}}{{ lastDuration }}{{/if}} | {{#if isFaster}}🟢 {{ percent }}% faster{{/if}}{{#if isSlower}}🔴 {{ percent }}% slower{{/if}}{{#if outcome == \"failed\"}}❌ failed{{/if}}{{#if outcome == \"skipped\"}}⚪ skipped{{/if}} |{{/each}}{{/if}}",
+            "| {{ name }} | {{#if duration}}{{ duration }}{{/if}} | {{#if hasLast}}{{ lastDuration }}{{/if}} | {{#if outcome == \"failed\"}}❌ failed{{else}}{{#if outcome == \"skipped\"}}⚪ skipped{{else}}{{#if isFaster}}🟢 {{ percent }}% faster{{/if}}{{#if isSlower}}🔴 {{ percent }}% slower{{/if}}{{/if}}{{/if}} |{{/each}}{{/if}}",
             "",
             "[{{ run.job }}]({{ run.link }}) · [#{{ task.id }}]({{ task.link }}){{#if last.hasNone}}{{else}} · last landing [#{{ last.pullRequest.number }}]({{ last.pullRequest.link }}) in {{ last.duration }}{{/if}}",
         ],
