@@ -18,6 +18,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
+	"github.com/system-inc/steward-go/steward"
 )
 
 // Every landing measures itself (#6wnsnq2), in Kirk's words "nothing gets committed to main without timing numbers".
@@ -903,8 +904,19 @@ func performanceOthersCores(measurement performanceMeasurement) *float64 {
 // measure runs the measurement a landing makes, alone, at the commit its arguments name (the worktree's head unless
 // one is given), and prints the record it would write with what each phase cost, landing nothing: for reading what the
 // measurement costs, and for proving a change to it on the real box before it gates a landing. It waits for Shackler
-// as a landing does, and reads its note against the baseline performanceBaselineVariable holds, as a landing does.
+// as a landing does, and reads its note against the baseline STEWARD_BASELINE or performanceBaselineVariable holds,
+// read as it starts (performanceBaselineSetting), as a landing does.
 func measure(arguments []string) int {
+	stewardSetting, stewardError := stewardBaseline(steward.FromProcess().Variables)
+	if stewardError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", stewardError)
+		return 2
+	}
+	baselineSetting, settingError := performanceBaselineSetting(stewardSetting)
+	if settingError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", settingError)
+		return 2
+	}
 	worktree, worktreeError := gitOutput("", "rev-parse", "--show-toplevel")
 	if worktreeError != nil {
 		fmt.Fprintf(streams.Errors, "steward: measure runs inside a cohere worktree: %v\n", worktreeError)
@@ -962,7 +974,7 @@ func measure(arguments []string) int {
 	// Ignored: a root commit has no first parent, and its record names none.
 	parent, _ := gitOutput(worktree, "rev-parse", "--verify", "--quiet", commit+"^1")
 	current := performanceFileOf(measurement, commit, parent, reference.commit, time.Now())
-	baseline := readPerformanceBaseline()
+	baseline := readPerformanceBaseline(baselineSetting)
 	current.Against = baselineAgainst(baseline)
 	current.Note = performanceNote(current, baseline)
 	contents, renderError := renderPerformance(current)
@@ -1484,20 +1496,19 @@ func performanceBuilt(commit string, platform string) string {
 }
 
 // performanceBaseline is the record a measurement is read against, main's last landed record, as
-// performanceBaselineVariable held it: found is false when it held none, and unread names why one it held didn't
-// read.
+// performanceBaselineSetting read it: found is false when it held none, and unread names why one it held didn't read.
 type performanceBaseline struct {
 	record performanceFile
 	found  bool
 	unread string
 }
 
-// readPerformanceBaseline reads the baseline performanceBaselineVariable holds. A value that isn't base64 or whose
-// bytes aren't a record is unread, never fatal, since a landing's numbers stand without a comparison, and the note says
-// why it compares with nothing. JSON that parses is still no record unless it names a whole commit and is of
-// performanceSchema: `{}` and `null` parse, and would otherwise read as a record of nothing at no commit.
-func readPerformanceBaseline() performanceBaseline {
-	setting := strings.TrimSpace(os.Getenv(performanceBaselineVariable))
+// readPerformanceBaseline reads the baseline setting holds, base64 of a record's JSON as performanceBaselineSetting
+// read it, trimmed. A value that isn't base64 or whose bytes aren't a record is unread, never fatal, since a landing's
+// numbers stand without a comparison, and the note says why it compares with nothing. JSON that parses is still no
+// record unless it names a whole commit and is of performanceSchema: `{}` and `null` parse, and would otherwise read
+// as a record of nothing at no commit.
+func readPerformanceBaseline(setting string) performanceBaseline {
 	if setting == "" {
 		return performanceBaseline{}
 	}

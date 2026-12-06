@@ -117,9 +117,14 @@ three times on 2026-11-11 a hand ran heavy work inside a hold, so its pairs were
 Work reaches main through a pull request in GitHub's merge queue, judged by `steward verify` on Shackler
 (#etpnnw1). For each merge the queue makes, Loom runs an integrate job, `go run ./command/steward verify
 --merge <sha> --task <id>`, in a tree of main's tip, so the code that judges a merge is main's own, and one job runs at
-a time. Before any gate, in seconds, the job refuses a merge whose first parent isn't the commit it runs at, a
-candidate main already holds, commits whose subjects break the house's (below), and a merge that records a submodule
-as anything but a gitlink. Then it lays the merge's tree with its TypeScript pin, measures it (below), runs the whole
+a time. It reads the steward contract's runner variables beside its older names (#qfykcda): `STEWARD_EVENT=Land` with
+`STEWARD_CANDIDATE` is `--merge`, a `Fill` is `--fill`, `STEWARD_TASK` is `--task`, `STEWARD_HISTORY` is
+`LOOM_JOB_HISTORY`'s `cohere.git`, `STEWARD_CACHE` is `COHERE_INTEGRATE_CACHE` and `STEWARD_BASELINE` is
+`COHERE_PERFORMANCE_BASELINE`. One alone, or both equal, is that value, and both given and different is refused. A
+`Push` and a `STEWARD_REPLAY` of `None` are refused in words, since verify has no road for either yet. Before any
+gate, in seconds, the job refuses a merge whose first parent isn't the commit it runs at, a candidate main already
+holds, commits whose subjects break the house's (below), and a merge that records a submodule as anything but a
+gitlink. Then it lays the merge's tree with its TypeScript pin, measures it (below), runs the whole
 module's tests and, once they pass, the packages `race_gated.go` names again under `-race` (#bnabymg), and runs
 `go vet`, the rule CPU budget, the unit isolation of the rules the merge touches, the documentation check, and last
 cohere itself on the tree (#06g3f7x): it builds cohere at that tree and refuses the merge unless a bare
@@ -161,16 +166,16 @@ nothing, was taken on a box that wasn't quiet, or on another box is never compar
 The record is awareness, never a gate on speed: a landing that makes cohere slower lands with its note saying so
 (Kirk, Nov 21).
 The record lives beside main, never in its tree, so the tree that lands is the gated tree (#6v8r4nn; until then it was
-spliced in as `Performance.jsonc`): Loom hands the integrate job its baseline in `COHERE_PERFORMANCE_BASELINE`, the
-record's JSON in base64, and the job prints its own record the same way on its last lines once its checks pass,
-`integrate-job: performance <base64>`, which Loom reads from the job's log and keeps by main's commit. There is no kept
-file, and a job that refuses, or a fill, prints no record. A tree with no `command/cohere` has nothing to measure,
-and the job says so. Each phase's seconds are on the job's account. `steward measure [<commit>]` runs the
-measurement alone, from any worktree: it pushes the commit to Loom's feed, runs the script in Shackler's gap, and
-prints its record, landing nothing. With no baseline in `COHERE_PERFORMANCE_BASELINE` its note says none was handed
-and compares with nothing. While another holds Shackler, it waits, saying whose claim and since when, and after
-`COHERE_DEV_PERFORMANCE_WAIT` (2h unless it says) refuses, naming the holder; a measurement that fails is refused in
-her words.
+spliced in as `Performance.jsonc`): Loom hands the integrate job its baseline in `STEWARD_BASELINE` or
+`COHERE_PERFORMANCE_BASELINE`, the record's JSON in base64, and the job prints its own record the same way on its last
+lines once its checks pass, `integrate-job: performance <base64>`, which Loom reads from the job's log and keeps by
+main's commit. There is no kept file, and a job that refuses, or a fill, prints no record. A tree with no
+`command/cohere` has nothing to measure, and the job says so. Each phase's seconds are on the job's account.
+`steward measure [<commit>]` runs the measurement alone, from any worktree: it pushes the commit to Loom's feed, runs
+the script in Shackler's gap, and prints its record, landing nothing. With no baseline in `STEWARD_BASELINE` or
+`COHERE_PERFORMANCE_BASELINE` its note says none was handed and compares with nothing. While another holds Shackler,
+it waits, saying whose claim and since when, and after `COHERE_DEV_PERFORMANCE_WAIT` (2h unless it says) refuses,
+naming the holder; a measurement that fails is refused in her words.
 
 A commit's subject reads `area: what changed (#task)`, up to 72 characters, and the story goes in the
 body. The area is a folder in the tree, by its name or its path (`go_language`, `release/dispatch`), or a

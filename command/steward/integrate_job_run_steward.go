@@ -180,7 +180,8 @@ func (job *integrateJobRun) runVerify(arguments []string) int {
 	// A pass whose measure step made no lines has nothing to land, and a green exit with no landing's lines would read
 	// to Loom as an integration. The library passes a measurement that failed, writing it a MeasurementFailed finding
 	// and the step Skipped, so the step's own reason says why nothing integrates; else the library skipped the step
-	// itself, as a STEWARD_EVENT of Fill would leave it.
+	// itself, which a Fill would, though a STEWARD_EVENT of Fill is read as --fill (takeStewardInputs) and ends above,
+	// so this guard holds the road closed should another way to skip it come.
 	if job.landing == "" {
 		if job.measurementFailure != "" {
 			fmt.Fprintf(job.errorStream, "steward: the measurement failed, so nothing integrates: %s\n",

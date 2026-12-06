@@ -448,7 +448,7 @@ func TestThePreflightAloneRunsTheSwiftGuardAsFarAsItSees(test *testing.T) {
 func TestThePreflightAlonesOptionsAreItsOwn(test *testing.T) {
 	test.Parallel()
 	parsed, parseError := parseIntegrateJobOptions([]string{"--preflight-only", "--pull-request-head", "abc",
-		"--task=#" + fixtureTask, "--title", " a title ", "--onto", "main", "--pull-request", "#35"})
+		"--task=#" + fixtureTask, "--title", " a title ", "--onto", "main", "--pull-request", "#35"}, stewardInputs{})
 	if parseError != nil || parsed != (integrateJobOptions{PreflightOnly: true, PullRequestHead: "abc",
 		Task: fixtureTask, Title: "a title", Onto: "main", PullRequest: "35"}) {
 		test.Errorf("the options read %+v, %v", parsed, parseError)
@@ -463,7 +463,8 @@ func TestThePreflightAlonesOptionsAreItsOwn(test *testing.T) {
 		{"--fill --task t --title x", "--title only with --preflight-only"},
 		{"--merge " + strings.Repeat("a", 40) + " --task t --onto main", "--onto only with --preflight-only"},
 	} {
-		if _, parseError := parseIntegrateJobOptions(strings.Fields(refused.arguments)); parseError == nil ||
+		if _, parseError := parseIntegrateJobOptions(strings.Fields(refused.arguments),
+			stewardInputs{}); parseError == nil ||
 			!strings.Contains(parseError.Error(), refused.want) {
 			test.Errorf("%s read with %v, want an error saying %q", refused.arguments, parseError, refused.want)
 		}

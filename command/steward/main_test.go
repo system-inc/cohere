@@ -19,6 +19,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/process_reading"
+	"github.com/system-inc/steward-go/steward"
 )
 
 func TestWholeModuleAndCountOnceAreReadFromTheArguments(test *testing.T) {
@@ -398,8 +399,8 @@ func outsideThePool(environment []string) []string {
 	kept := make([]string, 0, len(environment))
 	for _, variable := range environment {
 		// steward's own settings too: a test run inside an integrate job would otherwise hand its fixture a stand-in
-		// meant for another test. The performance baseline among them: the integrate job that runs these tests is
-		// handed main's real record, which a fixture's measurement would read.
+		// meant for another test. The performance baseline among them, by either of its names: the integrate job
+		// that runs these tests is handed main's real record, which a fixture's measurement would read.
 		if !strings.HasPrefix(variable, heldTokenVariable+"=") &&
 			!strings.HasPrefix(variable, "GOMAXPROCS=") &&
 			!strings.HasPrefix(variable, "GOFLAGS=") &&
@@ -408,6 +409,7 @@ func outsideThePool(environment []string) []string {
 			!strings.HasPrefix(variable, performanceWaitVariable+"=") &&
 			!strings.HasPrefix(variable, lineLookVariable+"=") &&
 			!strings.HasPrefix(variable, performanceBaselineVariable+"=") &&
+			!strings.HasPrefix(variable, steward.VariableBaseline+"=") &&
 			!strings.HasPrefix(variable, loomStandInVariable+"=") {
 			kept = append(kept, variable)
 		}
