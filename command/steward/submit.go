@@ -39,6 +39,9 @@ import (
 //  4. Green: the head the checks read is pushed to the branch on origin, never forced, and the pull request opened onto
 //     main with gh, its body each check's line, so its reviewer reads what was checked. Its address is the last line
 //     said. With --dry-run it says what it would push and open, and pushes and opens nothing.
+//  5. Proof: the proof Zach keeps for the pull request at its head is read and said on a line before the address
+//     (submit_proof.go), and only a Red naming a failing package refuses, exit 1, the pull request open and its
+//     address said, since queueing it would spend a queue cycle on a test already known to fail.
 
 // submitRepository is the repository a pull request opens on, and submitBase the branch it opens onto.
 const (
@@ -162,8 +165,9 @@ func submitBranch(title string, task string) string {
 }
 
 // submit runs the quick checks on the worktree's head and, only when every one passes, pushes it and opens its pull
-// request, returning its exit code: 2 for a command line it refused, 1 for a refusal or a check that failed, and 0
-// once the pull request is open, or a dry run's checks all passed.
+// request, returning its exit code: 2 for a command line it refused, 1 for a refusal, a check that failed, or a pull
+// request opened whose proof is red at its head naming a failing package, and 0 once the pull request is open, or a
+// dry run's checks all passed.
 func submit(arguments []string) int {
 	options, parseError := parseSubmitOptions(arguments)
 	if parseError != nil {
@@ -273,7 +277,13 @@ func submit(arguments []string) int {
 			shortCommit(head), branch, openError)
 		return 1
 	}
+	line, refusal := submitProof(submitProofReaderAt(os.Getenv(submitProofReaderVariable)), address, head)
+	fmt.Fprintf(streams.Output, "submit: %s\n", line)
 	fmt.Fprintln(streams.Output, address)
+	if refusal != "" {
+		fmt.Fprintf(streams.Errors, "steward: %s\n", refusal)
+		return 1
+	}
 	return 0
 }
 
