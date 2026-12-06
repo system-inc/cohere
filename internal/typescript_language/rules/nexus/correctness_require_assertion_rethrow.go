@@ -100,9 +100,11 @@ const (
 // nexus/consistency-require-sorted-named-imports sorts it to; or as a new declaration where
 // structure/consistency-require-organized-imports renders it: among the file's Nexus imports by module path,
 // or under a `// Dependencies - Nexus` header above the first group that renders below Nexus, or at the top
-// of a file with no imports. Only the file's first fixed catch carries the import, so the fixes of one file
-// never collide, and a catch that already opens with an unresolved call to the helper's name, a fix whose
-// import another fix crowded out, gets the import alone, so a second run adds no second call.
+// of a file with no imports. Every catch's fix carries the import while the file lacks it, so no catch's import
+// rests on another catch's fix landing, as a catch a disable comment covers never does. The imports are one
+// insertion at one place, so the fix pass keeps one and refuses the rest, in the same pass as the calls. A catch
+// that already opens with an unresolved call to the helper's name, a fix whose import another fix crowded out,
+// gets the import alone, so a second run adds no second call.
 //
 // The fix is declined, and the finding reported without it, where it can't be written safely: a file whose
 // program maps no path to the module, a destructured binding, the helper's name already bound to something
