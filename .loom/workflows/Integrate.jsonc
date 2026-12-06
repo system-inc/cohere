@@ -42,6 +42,8 @@
         "internal/go_language/project",
         "internal/go_language/settings",
         "internal/json_value",
+        "internal/program_path",
+        "internal/release/dispatch",
         "internal/release/packaging",
         "internal/settings",
         "internal/testing/guard",
