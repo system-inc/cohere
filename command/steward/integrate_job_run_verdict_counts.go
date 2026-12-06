@@ -14,8 +14,12 @@ import (
 // loomCountsName is the file in the runner's notes folder, the verdict-cache program's third argument
 // (runnerVerdictCacheForm), its verdict-cache program appends a line to as it answers each go process's close:
 // `<snapshot> <local> <missed>`, three decimals, the gets the snapshot Loom hands the job answered, the gets the shared
-// folder answered and the gets neither did. The file is kept between jobs, so a job's own lines are those past its size
-// before the job's tests.
+// folder answered and the gets neither did. The snapshot holds test results alone (loom-node's recorder keeps only a
+// test log or a passing package's output, verdictsMaybeTestShaped), so its column counts test-result gets, about two
+// for each package go replays from it: its test log, then its output. It is no count of packages, and the line says
+// which it is. A job's own lines are those past the file's size before its tests: a Mac runs one job at a time, of any
+// kind (loom-node's jobRangeQuiet refuses a start while any job account's process lives), and the runner removes the
+// notes folder at a job's end, so the file holds this job's lines alone, and the offset guards against any it doesn't.
 const loomCountsName = ".loom-counts"
 
 // verdictCountsStart is where the tests' answers from Loom's snapshot are counted, read before the tests' script runs:
@@ -131,9 +135,9 @@ func snapshotColumn(line string) (int64, bool) {
 // than replayed, plain and -race (sayPackages), or, when read is false, that those are unread. With no snapshot
 // program, or one handed no snapshot, it says which, never a 0 in place of either.
 func verdictsSaid(start verdictCountsStart, ran int, read bool) string {
-	ranHere := fmt.Sprintf("%d ran here", ran)
+	ranHere := fmt.Sprintf("%d test packages ran here", ran)
 	if !read {
-		ranHere = "the packages that ran here unread"
+		ranHere = "the test packages that ran here unread"
 	}
 	switch {
 	case start.program == "":
@@ -141,13 +145,21 @@ func verdictsSaid(start verdictCountsStart, ran int, read bool) string {
 	case start.snapshot == "-":
 		return "verdicts: no snapshot for this job, " + ranHere
 	case start.unread != nil:
-		return fmt.Sprintf("verdicts from Loom's snapshot unread: %v before the tests, %s", start.unread, ranHere)
+		return fmt.Sprintf(
+			"verdicts: test-result cache gets from Loom's snapshot unread: %v before the tests, %s",
+			start.unread,
+			ranHere,
+		)
 	}
 	snapshot, snapshotError := snapshotVerdicts(start.counts, start.offset)
 	if snapshotError != nil {
-		return fmt.Sprintf("verdicts from Loom's snapshot unread: %v, %s", snapshotError, ranHere)
+		return fmt.Sprintf(
+			"verdicts: test-result cache gets from Loom's snapshot unread: %v, %s",
+			snapshotError,
+			ranHere,
+		)
 	}
-	return fmt.Sprintf("verdicts %d from Loom's snapshot, %s", snapshot, ranHere)
+	return fmt.Sprintf("verdicts: %d test-result cache gets from Loom's snapshot, %s", snapshot, ranHere)
 }
 
 // sayVerdicts says verdictsSaid on the integrate job's account, beside its packages lines.
