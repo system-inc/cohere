@@ -74,7 +74,8 @@ var verifyMetrics = []report.DeclaredMetric{
 	{Name: "timeline.root.run", Unit: "ms", Better: report.BetterLower},
 }
 
-// cohereProject is cohere's steward: its verify, the integrate job's steps run on job, and what explain says of it. A
+// cohereProject is cohere's steward: its verify, the integrate job's steps run on job, its release (release.go), and
+// what explain says of it. A
 // nil job declares the steps without running any, for --help and explain.
 func cohereProject(job *integrateJobRun) steward.Project {
 	return steward.Project{
@@ -82,6 +83,7 @@ func cohereProject(job *integrateJobRun) steward.Project {
 		Toolchains: map[string]string{"go": goModVersion},
 		Inputs:     verifyInputs,
 		Metrics:    verifyMetrics,
+		Release:    releaseCommand(),
 		Verify: &steward.Command{
 			Steps: []steward.Step{
 				{

@@ -9,6 +9,8 @@
 //	go run ./command/steward verify --merge <sha>  Loom's job on Shackler: a merge measured and gated
 //	go run ./command/steward verify --fill         Loom's cold fill: main's tip gated as laid, measuring nothing
 //	go run ./command/steward explain [<record>]    what cohere checks and needs, or a record in plain words
+//	go run ./command/steward release --version <v> [--stage build|assemble|swift-contract]
+//	                                               a release's packages staged, on one machine or across several
 //	go run ./command/steward verify --preflight-only --pull-request-head <sha> --task <id> --title <title>
 //	                                               a pull request's preflight and type-check, before it's queued
 //	go run ./command/steward submit --task <id> --title <title>
@@ -20,10 +22,10 @@
 //	go run ./command/steward swift-toolchain       the Swift toolchain, as the Swift-building tests are keyed on it
 //	go run ./command/steward lay-only              what an integrate job's runner lays for steward (lay_only.go)
 //
-// Every one of them but explain, status, quiet, worktree, swift-toolchain and lay-only takes a token from the machine's
-// pool, in arrival order, and runs with Go held to the token's share of the cores (pool.go). A dozen members each
-// running go on all sixteen cores held the machine at load 110 to 180, and made every run slower, not only later. When
-// a token's run ends, the Go build cache is looked at, and trimmed under its cap with the pool held (cache.go).
+// Every one of them but explain, release, status, quiet, worktree, swift-toolchain and lay-only takes a token from the
+// machine's pool, in arrival order, and runs with Go held to the token's share of the cores (pool.go). A dozen members
+// each running go on all sixteen cores held the machine at load 110 to 180, and made every run slower, not only later.
+// When a token's run ends, the Go build cache is looked at, and trimmed under its cap with the pool held (cache.go).
 //
 // A whole-module run never passes -count=1. Go's test cache skips every package whose inputs did not
 // change, which on a one-file change is most of the module, and -count=1 throws that away. A flaky test
@@ -104,6 +106,10 @@ func runCommandLine() int {
 		// What cohere checks and needs, or a report in plain words, as the house's steward contract says it. It runs no
 		// step, so it needs no job.
 		return steward.Run(cohereProject(nil), os.Args[1:], stewardEnvironment())
+	case "release":
+		// A release staged on several machines, or whole here (release.go). It takes no token, since a release runner
+		// holds its machine to itself; on a shared machine, run it under `steward exec` so it waits its turn.
+		return steward.Run(cohereProject(nil), os.Args[1:], stewardEnvironment())
 	case "submit":
 		return submit(os.Args[2:])
 	case "test", "build", "vet", "exec":
@@ -135,6 +141,8 @@ func usage() int {
 		"         either writes its report to verify-report.jsonl in its scratch, or where --report <path> says\n"+
 		"       steward verify --help   what verify takes and the steps it runs, running nothing\n"+
 		"       steward explain [<report>]   what cohere checks and needs, or a report in plain words\n"+
+		"       steward release --version <v> [--stage build|assemble|swift-contract]   a release's packages "+
+		"staged\n"+
 		"       steward verify --preflight-only --pull-request-head <sha> --task <id> --title <title> "+
 		"[--onto <sha>] [--pull-request <number>]\n"+
 		"         a pull request's preflight and a type-check of its merge, run before it is queued\n"+

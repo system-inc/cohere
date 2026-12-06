@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/system-inc/steward/go/record"
-	stewardlibrary "github.com/system-inc/steward/go/steward"
+	"github.com/system-inc/steward-go/report"
+	"github.com/system-inc/steward-go/steward"
 
 	release "github.com/system-inc/cohere/internal/release/packaging"
 )
@@ -72,12 +72,12 @@ type releasePlan struct {
 	options release.Options
 }
 
-// releaseVerb is `steward release`: cohere's own steps over internal/release/packaging, since the library's
+// releaseCommand is `steward release`: cohere's own steps over internal/release/packaging, since the library's
 // declared release would ship a different launcher and package (#dypwb4p, system_steward's ruling on #38xq1ba).
-func releaseVerb() *stewardlibrary.Verb {
+func releaseCommand() *steward.Command {
 	plan := &releasePlan{}
-	return &stewardlibrary.Verb{
-		Flags: []stewardlibrary.Flag{
+	return &steward.Command{
+		Flags: []steward.Flag{
 			{Name: releaseFlagStage, TakesValue: true, Help: "build, assemble or swift-contract: the part of a " +
 				"release staged on several machines this run is; with none, the whole release here"},
 			{Name: releaseFlagOnly, TakesValue: true, Help: "the platforms, comma separated, as os/arch: which " +
@@ -94,15 +94,15 @@ func releaseVerb() *stewardlibrary.Verb {
 			{Name: releaseFlagDeferSwiftContract, Help: "a build stages its Mac packages without checking each " +
 				"cohere and cohere-swift pair, for a swift-contract run to check before anything publishes"},
 		},
-		Steps: []stewardlibrary.Step{
+		Steps: []steward.Step{
 			{
 				Name:        releaseStepVersion,
-				Phase:       record.PhasePreflight,
+				Phase:       report.PhasePreflight,
 				Description: "the version is a release's, and the stage and flags make a run",
-				Run: func(stepContext *stewardlibrary.Context) error {
+				Run: func(stepContext *steward.Context) error {
 					read, problem := readReleasePlan(stepContext.Flag, stepContext.WorkingDirectory)
 					if problem != nil {
-						return stewardlibrary.Refuse(problem.Error())
+						return steward.Refuse(problem.Error())
 					}
 					*plan = read
 					plan.options.Progress = stepContext.StandardOutput
@@ -111,11 +111,11 @@ func releaseVerb() *stewardlibrary.Verb {
 			},
 			{
 				Name:        releaseStepPlatforms,
-				Phase:       record.PhaseBuild,
+				Phase:       report.PhaseBuild,
 				Description: "stages each platform's package: built, and on a Mac signed and notarized",
-				Run: func(stepContext *stewardlibrary.Context) error {
+				Run: func(stepContext *steward.Context) error {
 					if skip := releaseStepSkip(plan.stage, releaseStepPlatforms); skip != "" {
-						return stewardlibrary.Skip(skip)
+						return steward.Skip(skip)
 					}
 					result, buildError := release.Build(plan.options)
 					if buildError != nil {
@@ -126,11 +126,11 @@ func releaseVerb() *stewardlibrary.Verb {
 			},
 			{
 				Name:        releaseStepAssemble,
-				Phase:       record.PhasePackage,
+				Phase:       report.PhasePackage,
 				Description: "writes SHA256SUMS and the dispatcher over every staged platform package",
-				Run: func(stepContext *stewardlibrary.Context) error {
+				Run: func(stepContext *steward.Context) error {
 					if skip := releaseStepSkip(plan.stage, releaseStepAssemble); skip != "" {
-						return stewardlibrary.Skip(skip)
+						return steward.Skip(skip)
 					}
 					result, assembleError := release.Assemble(release.Options{
 						ModuleDirectory: plan.options.ModuleDirectory,
@@ -145,11 +145,11 @@ func releaseVerb() *stewardlibrary.Verb {
 			},
 			{
 				Name:        releaseStepSwiftContract,
-				Phase:       record.PhasePackage,
+				Phase:       report.PhasePackage,
 				Description: "runs each named Mac package's cohere and cohere-swift as staged, held to one contract",
-				Run: func(stepContext *stewardlibrary.Context) error {
+				Run: func(stepContext *steward.Context) error {
 					if skip := releaseStepSkip(plan.stage, releaseStepSwiftContract); skip != "" {
-						return stewardlibrary.Skip(skip)
+						return steward.Skip(skip)
 					}
 					if checkSwiftContractError := release.CheckSwiftContract(plan.options); checkSwiftContractError != nil {
 						return checkSwiftContractError

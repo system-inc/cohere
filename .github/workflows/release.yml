@@ -441,7 +441,7 @@ jobs:
                       --signing-identity "$MACOS_SIGNING_IDENTITY" \
                       --notary-profile "$notary_profile" \
                       --notary-keychain "$HOME/Library/Keychains/build.keychain-db" \
-                      --record "$RUNNER_TEMP/steward-release.json"
+                      --report "$RUNNER_TEMP/steward-release.json"
 
             - name: Prove each cohere-swift names this commit, from a clean tree, with its stamp gone
               # This workspace is the tree both cohere-swift binaries were just built in. The script prints `PASS`
@@ -679,7 +679,7 @@ jobs:
                       --version "${{ needs.plan.outputs.version }}" \
                       --output dist \
                       --only ${{ matrix.target }} \
-                      --record "$RUNNER_TEMP/steward-release.json"
+                      --report "$RUNNER_TEMP/steward-release.json"
 
             # A tar keeps the binaries' executable bits, which an artifact directory loses.
             - name: Pack this job's platform packages
@@ -772,7 +772,7 @@ jobs:
                       --stage assemble \
                       --version "${{ needs.plan.outputs.version }}" \
                       --output dist \
-                      --record "$RUNNER_TEMP/steward-release.json"
+                      --report "$RUNNER_TEMP/steward-release.json"
 
             - name: Prove a missing platform binary fails loudly
               # The rule this whole package exists to hold, checked on every release rather than
@@ -1107,7 +1107,7 @@ jobs:
                       --version "${{ needs.plan.outputs.version }}" \
                       --output dist \
                       --only darwin/amd64 \
-                      --record "$RUNNER_TEMP/steward-release.json"
+                      --report "$RUNNER_TEMP/steward-release.json"
 
             - name: Prove the x64 package's Go engine natively, and its system store
               # The only run of the darwin-x64 binary's Go engine (#8xwq8px). The script says what each run must show.
