@@ -473,6 +473,43 @@ func TestAFailedMeasurementStillIntegrates(test *testing.T) {
 	fixture.checkTokenGivenBack()
 }
 
+// A measurement that made its record and then failed lands as one that made none: the job exits 0 with its landing's
+// lines, saying the record couldn't be written, and no performance line, and its report line says no measured, so the
+// half made record is dropped rather than landed beside a message that says it wasn't measured. The stand-in for
+// Shackler says a load before of NaN, which reads as a figure and makes a record JSON can't write, so the record is
+// set, Measured, when the landing's lines refuse it.
+func TestAMeasurementWhoseRecordWontRenderLandsWithNoRecord(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	said := shacklerSays([]int64{9900, 9700, 9800})
+	if !strings.Contains(said, "load before 0.89 0.91 1.28\n") {
+		test.Fatalf("the stand-in for Shackler no longer says the load before this test makes NaN:\n%s", said)
+	}
+	fixture.reply("measure.run", strings.Replace(said, "load before 0.89 0.91 1.28\n", "load before 0.89 NaN 1.28\n",
+		1))
+	merge := fixture.merged()
+	ran := fixture.integrateJob(merge)
+	if ran.exit != 0 || ran.integrated == "" {
+		test.Fatalf("the integrate job exited %d, its last line %q, want 0 and a landing:\n%s%s", ran.exit,
+			ran.lastLine, ran.output, ran.errors)
+	}
+	tree := fixture.git(fixture.repository, "rev-parse", merge+"^{tree}")
+	for _, want := range []string{integrateJobMarker + "tree " + tree + "\n",
+		"Not measured: the measurement's record couldn't be written: rendering the measurement's record: ",
+		integrateJobMarker + "message end\nintegrated " + tree + "\n"} {
+		if !strings.Contains(ran.output, want) {
+			test.Errorf("the landing's lines don't say %q:\n%s", want, ran.output)
+		}
+	}
+	if strings.Contains(ran.output, integrateJobMarker+"performance ") {
+		test.Errorf("a landing whose record couldn't be written says a performance line:\n%s", ran.output)
+	}
+	if _, keys := readReportLine(test, ran.errors); keys["measured"] != nil {
+		test.Errorf("the report line says measured %s of a record that couldn't be written", keys["measured"])
+	}
+	fixture.checkTokenGivenBack()
+}
+
 // A job whose checks before the tests refuse gives the pool token they took back before it ends: its report reads
 // ChecksBeforeTests Failed and every step after it Skipped, and its pool names no holder.
 func TestAJobWhoseChecksBeforeTheTestsRefuseGivesItsTokenBack(test *testing.T) {
