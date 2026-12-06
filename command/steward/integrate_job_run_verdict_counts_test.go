@@ -75,38 +75,38 @@ func TestTheVerdictsLineSaysWhereTheTestsResultsCameFrom(test *testing.T) {
 			start: func(test *testing.T) verdictCountsStart {
 				return startedOver(test, "/snapshots/main", recordedCountsDuring)
 			},
-			want: "verdicts 19 from Loom's snapshot, 3 ran here"},
+			want: "verdicts: 19 test-result cache gets from Loom's snapshot, 3 test packages ran here"},
 		{name: "a program handed no snapshot", ran: 3, read: true,
 			start: func(test *testing.T) verdictCountsStart {
 				return startedOver(test, "-", recordedCountsDuring)
 			},
-			want: "verdicts: no snapshot for this job, 3 ran here"},
+			want: "verdicts: no snapshot for this job, 3 test packages ran here"},
 		{name: "no program", ran: 5, read: true,
 			start: func(*testing.T) verdictCountsStart { return verdictCountsBeforeProgram("") },
-			want:  "verdicts: no snapshot program, 5 ran here"},
+			want:  "verdicts: no snapshot program, 5 test packages ran here"},
 		{name: "a stranger's program", ran: 5, read: true,
 			start: func(*testing.T) verdictCountsStart {
 				return verdictCountsBeforeProgram("loom-job-runner gocacheprog shared layer")
 			},
-			want: "verdicts: no snapshot program, 5 ran here"},
+			want: "verdicts: no snapshot program, 5 test packages ran here"},
 		{name: "a malformed line", ran: 3, read: true,
 			start: func(test *testing.T) verdictCountsStart {
 				return startedOver(test, "/snapshots/main", "7 2 1\n12 0\n4 x 1\n")
 			},
-			want: "verdicts from Loom's snapshot unread: 2 of the 3 lines of "},
+			want: "verdicts: test-result cache gets from Loom's snapshot unread: 2 of the 3 lines of "},
 		{name: "a line cut short", ran: 3, read: true,
 			start: func(test *testing.T) verdictCountsStart {
 				return startedOver(test, "/snapshots/main", "7 2 1\n12 0 4")
 			},
-			want: "verdicts from Loom's snapshot unread: 1 of the 2 lines of "},
+			want: "verdicts: test-result cache gets from Loom's snapshot unread: 1 of the 2 lines of "},
 		{name: "no line past the offset", ran: 3, read: true,
 			start: func(test *testing.T) verdictCountsStart {
 				return startedOver(test, "/snapshots/main", "")
 			},
-			want: "verdicts from Loom's snapshot unread: "},
+			want: "verdicts: test-result cache gets from Loom's snapshot unread: "},
 		{name: "the packages unread", ran: 0, read: false,
 			start: func(*testing.T) verdictCountsStart { return verdictCountsBeforeProgram("") },
-			want:  "verdicts: no snapshot program, the packages that ran here unread"},
+			want:  "verdicts: no snapshot program, the test packages that ran here unread"},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -114,9 +114,9 @@ func TestTheVerdictsLineSaysWhereTheTestsResultsCameFrom(test *testing.T) {
 			if !strings.HasPrefix(said, row.want) {
 				test.Errorf("the verdicts line says %q, want %q", said, row.want)
 			}
-			if strings.HasPrefix(row.want, "verdicts from Loom's snapshot unread") &&
+			if strings.HasPrefix(row.want, "verdicts: test-result cache gets from Loom's snapshot unread") &&
 				(strings.Contains(said, " 0 from") || strings.Contains(said, " 7 from") ||
-					!strings.HasSuffix(said, ", 3 ran here")) {
+					!strings.HasSuffix(said, ", 3 test packages ran here")) {
 				test.Errorf("an unread counts file is said as a count, or without what ran here: %q", said)
 			}
 		})
@@ -141,7 +141,7 @@ func TestTheVerdictsLineCountsWhatRanHereFromThePackagesLines(test *testing.T) {
 	if flushError := job.account.Flush(); flushError != nil {
 		test.Fatal(flushError)
 	}
-	want := integrateJobMarker + "verdicts: no snapshot program, 2 ran here\n"
+	want := integrateJobMarker + "verdicts: no snapshot program, 2 test packages ran here\n"
 	if ran != 2 || !read || !strings.Contains(account.String(), want) {
 		test.Errorf("sayPackages counts %d ran, read %t, and the account doesn't say %q:\n%s", ran, read, want,
 			account.String())
