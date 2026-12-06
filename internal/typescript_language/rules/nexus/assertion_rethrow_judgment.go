@@ -13,8 +13,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// assertionRethrowJudgment is one file's state: what the rule read of the program for it, and whether a fix has
-// carried the import yet.
+// assertionRethrowJudgment is one file's state: what the rule read of the program for it.
 type assertionRethrowJudgment struct {
 	ruleContext rule.Context
 	// readProgram reads where the module maps and the host's case, once programRead says it has not yet.
@@ -25,8 +24,6 @@ type assertionRethrowJudgment struct {
 	modulePaths []string
 	// caseSensitive is whether the program's host tells file names apart by case.
 	caseSensitive bool
-	// importCarried is whether a fix in this file already adds the import, so no later one adds it again.
-	importCarried bool
 }
 
 // check judges one catch clause.
@@ -259,6 +256,13 @@ func assertionRethrowModulePaths(options *core.CompilerOptions, currentDirectory
 }
 
 // fixes are the edits that make one catch open with the helper, and false when they can't be written safely.
+//
+// Every catch carries the import, never only the first. A catch's fix can fail to land, since a disable comment
+// drops a finding and its fixes together, and a file whose import rode on that catch alone would take the other
+// catches' calls without it, a name that resolves to nothing. Each catch's import is the same insertion at the
+// same place, so the fix pass keeps one and refuses the rest as overlapping it, and the calls land beside it in
+// the same pass. That matters because a run asks a rule that needs the type checker on its first pass only: a
+// fix that waited for a later pass would wait for the next run.
 func (judgment *assertionRethrowJudgment) fixes(catchNode *ast.Node, bindingName *ast.Node) ([]rule.Fix, bool) {
 	if len(judgment.modulePaths) == 0 {
 		return nil, false
@@ -293,13 +297,12 @@ func (judgment *assertionRethrowJudgment) fixes(catchNode *ast.Node, bindingName
 	if !judgment.opensWithUnresolvedHelperName(block, callName) {
 		fixes = append(fixes, judgment.callInsertion(block, callName+"("+binding+");"))
 	}
-	if needsImport && !judgment.importCarried {
+	if needsImport {
 		importFix, importable := judgment.importInsertion()
 		if !importable {
 			return nil, false
 		}
 		fixes = append(fixes, importFix)
-		judgment.importCarried = true
 	}
 	if len(fixes) == 0 {
 		return nil, false

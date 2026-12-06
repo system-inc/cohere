@@ -4,9 +4,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/structure"
+	"github.com/system-inc/cohere/internal/typescript_language/suppression"
 )
 
 // assertionRethrowSubject is the file each case judges, a module of the product.
@@ -42,6 +44,9 @@ export const Assert = {
         if(!condition) throw new AssertionError(reason);
     },
 };
+export function collectAssertionFailures(): AssertionError[] {
+    return [];
+}
 export const verified = true;
 `
 
@@ -570,45 +575,7 @@ export function save(order: string): void {
 		findings: 1,
 	},
 	{
-		name: "two catches in one file share one import",
-		source: assertionRethrowWorldImport + `
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        log(error);
-    }
-    try {
-        cleanup();
-    }
-    catch {
-        // Nothing to clean.
-    }
-}
-`,
-		fixed: assertionRethrowNexusSection + assertionRethrowWorldImport + `
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        log(error);
-    }
-    try {
-        cleanup();
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        // Nothing to clean.
-    }
-}
-`,
-		findings: 2,
-	},
-	{
-		name: "a call the fix wrote whose import was crowded out gets the import alone",
+		name: "a call written without its import gets the import alone",
 		source: assertionRethrowWorldImport + `
 export function save(order: string): void {
     try {
@@ -680,6 +647,219 @@ func TestCorrectnessRequireAssertionRethrowFixIsIdempotent(test *testing.T) {
 			if strings.Contains(once, "// Dependencies - ") {
 				rule_testing.ExpectClean(test, rule_testing.Run(test, structure.ConsistencyRequireOrganizedImports,
 					assertionRethrowSubject, once))
+			}
+		})
+	}
+}
+
+// assertionRethrowUnsuppressed is the rule's findings on the subject's text that no disable comment covers, as the
+// fix phase keeps them: a covered finding is dropped with its fix.
+func assertionRethrowUnsuppressed(test *testing.T, text string) []rule.Diagnostic {
+	test.Helper()
+	ran := runAssertionRethrow(test, assertionRethrowFiles(text, nil), assertionRethrowSubject)
+	directives := suppression.Build(text)
+	kept := []rule.Diagnostic{}
+	for _, diagnostic := range ran.Diagnostics {
+		if directives.Suppresses(CorrectnessRequireAssertionRethrow.Name, diagnostic.Range.Pos()) {
+			continue
+		}
+		kept = append(kept, diagnostic)
+	}
+	return kept
+}
+
+// assertionRethrowFixRun is the subject's text after one `--fix` run, driven through the engine's fix pass as a run
+// drives it: the rule is asked on the run's first pass only, since a run asks a rule that needs the type checker
+// nothing on the passes after it (proposalsForText in the driver), the findings a disable comment covers are
+// dropped with their fixes, and overlapping fixes are resolved by the engine's own policy.
+func assertionRethrowFixRun(test *testing.T, source string) string {
+	test.Helper()
+	asked := false
+	result, fixTextError := edit.FixText(
+		assertionRethrowSubject,
+		source,
+		func(_ string, text string) ([]edit.Proposal, error) {
+			if asked {
+				return nil, nil
+			}
+			asked = true
+			return edit.ProposalsFrom(assertionRethrowUnsuppressed(test, text)), nil
+		},
+		edit.DefaultMaxPasses,
+	)
+	if fixTextError != nil {
+		test.Fatalf("the fix pass failed: %v", fixTextError)
+	}
+	if !result.Converged {
+		test.Fatalf("the fix pass did not converge in %d passes", result.Passes)
+	}
+	return result.Text
+}
+
+// Every fixed catch carries the import, so which catch's fix lands never decides whether the file imports the
+// helper. A file's first catch can be one whose fix never lands: a disable comment covers it, or it names
+// AssertionError and needs none. Each case is one `--fix` run through the engine's fix pass, and the text it
+// settles on must call the helper only where it resolves, read clean to the two import rules, and come out of a
+// second run unchanged.
+func TestCorrectnessRequireAssertionRethrowEveryFixCarriesTheImport(test *testing.T) {
+	test.Parallel()
+	for _, testCase := range []struct {
+		name   string
+		source string
+		fixed  string
+	}{
+		{
+			name: "a file that imports from the module, whose first catch is covered and second names the class",
+			source: `import { Assert, AssertionError, collectAssertionFailures } from '@nexus/source/errors/Assert';
+import { log, write } from '../world/World';
+
+export function undoAll(orders: string[]): unknown {
+    let firstError: unknown;
+    for(const order of orders) {
+        /* cohere-disable nexus/correctness-require-assertion-rethrow -- every undoing runs, and the first failure is handed on */
+        try {
+            write(order);
+        }
+        catch(error) {
+            firstError ??= error;
+        }
+        /* cohere-enable nexus/correctness-require-assertion-rethrow */
+    }
+    return firstError;
+}
+
+export function judge(order: string): void {
+    try {
+        Assert.true(order !== '', 'an order is named');
+    }
+    catch(error) {
+        if(error instanceof AssertionError) {
+            log(collectAssertionFailures());
+        }
+        log(error);
+    }
+}
+
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        log(error);
+    }
+}
+`,
+			fixed: `import { Assert, AssertionError, collectAssertionFailures, rethrowAssertionError } from '@nexus/source/errors/Assert';
+import { log, write } from '../world/World';
+
+export function undoAll(orders: string[]): unknown {
+    let firstError: unknown;
+    for(const order of orders) {
+        /* cohere-disable nexus/correctness-require-assertion-rethrow -- every undoing runs, and the first failure is handed on */
+        try {
+            write(order);
+        }
+        catch(error) {
+            firstError ??= error;
+        }
+        /* cohere-enable nexus/correctness-require-assertion-rethrow */
+    }
+    return firstError;
+}
+
+export function judge(order: string): void {
+    try {
+        Assert.true(order !== '', 'an order is named');
+    }
+    catch(error) {
+        if(error instanceof AssertionError) {
+            log(collectAssertionFailures());
+        }
+        log(error);
+    }
+}
+
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        rethrowAssertionError(error);
+        log(error);
+    }
+}
+`,
+		},
+		{
+			name: "three catches in a file that imports nothing from nexus yet",
+			source: assertionRethrowWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        log(error);
+    }
+    try {
+        cleanup();
+    }
+    catch {
+        // Nothing to clean.
+    }
+    try {
+        write(order);
+    }
+    catch(error) {
+        throw new HttpError(error);
+    }
+}
+`,
+			fixed: assertionRethrowNexusSection + assertionRethrowWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        rethrowAssertionError(error);
+        log(error);
+    }
+    try {
+        cleanup();
+    }
+    catch(error) {
+        rethrowAssertionError(error);
+        // Nothing to clean.
+    }
+    try {
+        write(order);
+    }
+    catch(error) {
+        rethrowAssertionError(error);
+        throw new HttpError(error);
+    }
+}
+`,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			fixed := assertionRethrowFixRun(test, testCase.source)
+			if fixed != testCase.fixed {
+				test.Fatalf("the run settled on:\n  %q\nwant:\n  %q", fixed, testCase.fixed)
+			}
+			// A call that resolved to nothing would not be the helper, so the rule would report its catch again.
+			if left := assertionRethrowUnsuppressed(test, fixed); len(left) > 0 {
+				test.Fatalf("the settled text still has %d findings, so a call it wrote does not resolve to the helper",
+					len(left))
+			}
+			rule_testing.ExpectClean(test, rule_testing.Run(test, ConsistencyRequireSortedNamedImports,
+				assertionRethrowSubject, fixed))
+			if strings.Contains(fixed, "// Dependencies - ") {
+				rule_testing.ExpectClean(test, rule_testing.Run(test, structure.ConsistencyRequireOrganizedImports,
+					assertionRethrowSubject, fixed))
+			}
+			if again := assertionRethrowFixRun(test, fixed); again != fixed {
+				test.Fatalf("a second run changed the text:\n  %q\nto\n  %q", fixed, again)
 			}
 		})
 	}
