@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
+	"github.com/system-inc/cohere/internal/release/dispatch"
 )
 
 // stagedHash names the binary writeFrozenModule stages, so the announcement can be read for it.
@@ -86,9 +87,12 @@ func TestTheFrozenAnnouncementArrivesWholeBeforeCohereSpeaks(test *testing.T) {
 		test.Run(mode.name, func(test *testing.T) {
 			test.Parallel()
 			command := exec.Command(dispatcher, "--frozen")
-			command.Dir = writeFrozenModule(test)
+			// The dispatcher here is a test binary outside the module, so the module is named, as a person names
+			// theirs.
+			module := writeFrozenModule(test)
+			command.Dir = module
 			command.Env = append(os.Environ(), "COHERE_BINARY=", "CI=", "COHERE_WAIT="+mode.wait,
-				stagedCohereVariable+"=1")
+				stagedCohereVariable+"=1", dispatch.SourceVariable+"="+module)
 			var output bytes.Buffer
 			command.Stdout, command.Stderr = &output, &output
 			if runError := command.Run(); runError != nil {
@@ -148,8 +152,10 @@ func TestAPanicDeliversWhatWasWrittenBeforeIt(test *testing.T) {
 		test.Fatal(executableError)
 	}
 	command := exec.Command(executable, "-test.run=^TestAPanicDeliversWhatWasWrittenBeforeIt$")
-	command.Dir = writeFrozenModule(test)
-	command.Env = append(os.Environ(), panicChildVariable+"=1", "COHERE_BINARY=", "CI=", "COHERE_WAIT=1")
+	module := writeFrozenModule(test)
+	command.Dir = module
+	command.Env = append(os.Environ(), panicChildVariable+"=1", "COHERE_BINARY=", "CI=", "COHERE_WAIT=1",
+		dispatch.SourceVariable+"="+module)
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
 	if runError := command.Run(); runError == nil {

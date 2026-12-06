@@ -79,7 +79,7 @@ const finishIsTheProcesss = "Finish finishes the process's own pair, for steward
 
 // dispatchsModuleLookup is why dispatch's FindModuleDirectory still reads the process.
 const dispatchsModuleLookup = "cohere-dispatch's lookup from its own process; a cohere run calls " +
-	"FindModuleDirectoryFrom with its request's executable and directory"
+	"FindDevelopmentModuleDirectory with its request's executable and environment"
 
 // askedByAnEmbedder is why cohere.Run still reads the process: the embedder handed no environment, directory or Self,
 // which asks for its own process's.
@@ -156,7 +156,7 @@ var processReadsLeft = map[string]string{
 
 	"internal/release/dispatch/module.go: FindModuleDirectory: os.Executable()": dispatchsModuleLookup,
 
-	"internal/release/dispatch/module.go: FindModuleDirectory: os.Getwd()": dispatchsModuleLookup,
+	"internal/release/dispatch/module.go: FindModuleDirectory: os.Getenv(SourceVariable)": dispatchsModuleLookup,
 
 	"internal/release/dispatch/prebuilt.go: HasToolchain: exec.LookPath(\"go\")": searchesThePath,
 

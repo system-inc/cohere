@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,47 +13,55 @@ import (
 // judges.
 const SourceVariable = "COHERE_SOURCE"
 
-// FindModuleDirectory walks up from this executable and from the working directory looking for the
-// cohere module.
-//
-// It returns an error naming what it looked for rather than guessing. A resolver that gives up and
-// returns a bare command name is exactly the bug this tool was built to stop shipping.
-//
-// Shared by the launcher, which builds cohere from this module, and by cohere itself, which builds
-// cohere-swift from the `swift_language/` directory beside it. Both ask the same question and must get the
-// same answer, so there is one walk.
+// FindModuleDirectory is FindDevelopmentModuleDirectory for this process: its own executable and its SourceVariable.
+// cohere-dispatch is a development tool, so it asks as one.
 func FindModuleDirectory() (string, error) {
-	// Ignored: an executable or a working directory that cannot be read is no candidate, which the walk skips.
+	// Ignored: an executable that cannot be read is no candidate, which FindDevelopmentModuleDirectory says.
 	executable, _ := os.Executable()
-	workingDirectory, _ := os.Getwd() // Ignored: as the executable's, above.
-	return FindModuleDirectoryFrom(executable, workingDirectory)
+	return FindDevelopmentModuleDirectory(executable, os.Getenv(SourceVariable), true)
 }
 
-// FindModuleDirectoryFrom is FindModuleDirectory from an executable and a working directory the caller names, as a
-// cohere run hands its own rather than the process's (#5e6zvke). An empty one is no candidate.
-func FindModuleDirectoryFrom(executable string, workingDirectory string) (string, error) {
-	candidates := []string{}
-
+// FindDevelopmentModuleDirectory finds the cohere checkout a development cohere builds parts of itself from, such as
+// cohere-swift: the directory source names, else the checkout holding the executable. It refuses a released cohere,
+// which ships every part it runs and builds nothing from source.
+//
+// It never looks in the directory cohere runs in, or above it (#9hhrwed). That directory may be anyone's: a pull
+// request's checkout, a downloaded project. A tree whose go.mod claims cohere's module would be taken for cohere's own
+// sources, and building cohere-swift runs its `Package.swift` and then the binary built from it, so running cohere
+// there would run that tree's code. A checkout is trusted only when it holds the binary, as cohere-dispatch's
+// `.build/` and a `go build -o` into the checkout do, or when a person names it in SourceVariable, as a `go run` or
+// `go install` cohere needs.
+//
+// It returns an error naming what it looked for rather than guessing. A resolver that gives up and returns a bare
+// command name is exactly the bug this tool was built to stop shipping.
+func FindDevelopmentModuleDirectory(executable string, source string, development bool) (string, error) {
+	if !development {
+		return "", errors.New("a released cohere builds nothing from source: it runs only what its package ships")
+	}
+	if source != "" {
+		if !filepath.IsAbs(source) {
+			return "", fmt.Errorf("%s names %s, which isn't an absolute path, so the checkout it means can't be told "+
+				"from the directory cohere runs in", SourceVariable, source)
+		}
+		contents, readError := os.ReadFile(filepath.Join(source, "go.mod"))
+		if readError != nil || !isCohereModule(contents) {
+			return "", fmt.Errorf("%s names %s, which holds no go.mod declaring github.com/system-inc/cohere",
+				SourceVariable, source)
+		}
+		return filepath.Clean(source), nil
+	}
 	if executable != "" {
 		resolved := executable
 		if linked, resolveSymlinksError := filepath.EvalSymlinks(executable); resolveSymlinksError == nil {
 			resolved = linked
 		}
-		candidates = append(candidates, filepath.Dir(resolved))
-	}
-	if workingDirectory != "" {
-		candidates = append(candidates, workingDirectory)
-	}
-
-	for _, candidate := range candidates {
-		if directory, found := walkUpForModule(candidate); found {
+		if directory, found := walkUpForModule(filepath.Dir(resolved)); found {
 			return directory, nil
 		}
 	}
-
-	return "", errors.New(
-		"finding the cohere module: no go.mod declaring github.com/system-inc/cohere in any parent of this binary or the working directory",
-	)
+	return "", fmt.Errorf("finding the cohere module: no cohere checkout holds this cohere (%s), and %s names none. A "+
+		"development cohere builds its parts only from its own checkout, never from the directory it runs in, which "+
+		"may be anyone's; set %s to your cohere checkout", executable, SourceVariable, SourceVariable)
 }
 
 // walkUpForModule climbs toward the filesystem root looking for the cohere module's go.mod.
