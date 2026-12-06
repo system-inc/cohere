@@ -130,7 +130,7 @@ func snapshotColumn(line string) (int64, bool) {
 	return figures[0], true
 }
 
-// verdictsSaid is the integrate job's line of where its tests' results came from, without integrateJobMarker: the
+// verdictsSaid is the integrate job's line of where its tests' results came from, without integrateJobAccount: the
 // gets Loom's snapshot answered (snapshotVerdicts) beside ran, the test packages the tests' go test ran here rather
 // than replayed, plain and -race (sayPackages), or, when read is false, that those are unread. With no snapshot
 // program, or one handed no snapshot, it says which, never a 0 in place of either.

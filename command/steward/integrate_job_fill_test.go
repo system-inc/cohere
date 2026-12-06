@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/steward-go/report"
 )
 
 // The fill's tests, beside the integrate job's (integrate_job_test.go): a fill judges main's own tip and lands
@@ -67,8 +69,8 @@ func TestAFillPassesMainsTipAndSaysFilled(test *testing.T) {
 }
 
 // A fill measures nothing (#fnrchck): performanceScript never runs, so the stand-in bash is called for the build and
-// the tests alone, the account says once that the measurement was skipped, never a measure step's seconds, and no
-// record is printed for Loom to keep (#6v8r4nn), since a fill prints no landing's lines.
+// the tests alone, the report's Measure step is Skipped saying a fill measures nothing, which the log says in no line
+// of its own, and no record is printed for Loom to keep (#6v8r4nn), since a fill prints no landing's lines.
 func TestAFillRunsNoMeasurement(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -80,18 +82,21 @@ func TestAFillRunsNoMeasurement(test *testing.T) {
 	if calls := string(readMaybeMissing(test, filepath.Join(fixture.replies, "calls"))); calls != "build\ntests\n" {
 		test.Errorf("the fill's scripts ran %q, want the build and the tests alone", calls)
 	}
-	want := integrateJobMarker + "measure skipped: a fill measures nothing\n"
-	if strings.Count(ran.errors, want) != 1 || slices.Contains(accountSteps(ran.errors), "measure") {
-		test.Errorf("the account doesn't say %q once, or says a measure step:\n%s", want, ran.errors)
+	if measure := fixture.stepEnd(ran, "Measure"); measure.Outcome != report.StepSkipped ||
+		endReason(measure) != "a fill measures nothing" {
+		test.Errorf("the report's Measure step ended %s saying %q, want Skipped saying a fill measures nothing",
+			measure.Outcome, endReason(measure))
 	}
+	noDroppedLines(test, ran.errors)
 	if strings.Contains(ran.output+ran.errors, integrateJobMarker+"performance ") {
 		test.Errorf("the fill printed a performance line:\n%s\n%s", ran.output, ran.errors)
 	}
 }
 
-// A fill judges main's own tip, which changes nothing of its own, so it isolates no rule's fixtures, and its account
-// says so once, even with the isolation test in its tree and its history shallow at the tip, as Loom's runner lays a
-// fill's: there the tip has no first parent, and reading one refused every fill's checks (J-kexdjp4, #e94a6r4).
+// A fill judges main's own tip, which changes nothing of its own, so it isolates no rule's fixtures, its report's
+// Isolation step Skipped saying so, even with the isolation test in its tree and its history shallow at the tip, as
+// Loom's runner lays a fill's: there the tip has no first parent, and reading one refused every fill's checks
+// (J-kexdjp4, #e94a6r4).
 func TestAFillOnAShallowHistoryIsolatesNothingAndSaysSo(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -104,16 +109,16 @@ func TestAFillOnAShallowHistoryIsolatesNothingAndSaysSo(test *testing.T) {
 	if ran.exit != 0 {
 		test.Fatalf("the fill exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
-	want := integrateJobMarker + "isolation skipped: " + fillIsolatesNothing + "\n"
-	if strings.Count(ran.errors, want) != 1 {
-		test.Errorf("the account doesn't say %q once:\n%s", want, ran.errors)
+	if isolation := fixture.stepEnd(ran, "Isolation"); isolation.Outcome != report.StepSkipped ||
+		endReason(isolation) != fillIsolatesNothing {
+		test.Errorf("the report's Isolation step ended %s saying %q, want Skipped saying %q", isolation.Outcome,
+			endReason(isolation), fillIsolatesNothing)
 	}
 }
 
-// A fill's account says the steps an integration's does at the same tree, in the same order, but the measurement
-// (#fnrchck), the checks only an integration runs (goVerdictsOnly) and the unit isolation, which a fill skips
-// (fillIsolatesNothing), so the two compare step by step: the lay, the build, the tests and their box's steps, and each
-// check they share.
+// A fill runs the steps an integration's does at the same tree, in the same order, but the measurement (#fnrchck), the
+// checks only an integration runs (goVerdictsOnly) and the unit isolation, which a fill skips (fillIsolatesNothing), so
+// the two compare step by step, as their reports say them: the lay, the build, the tests, and each check they share.
 func TestAFillSaysTheStepsAnIntegrationDoes(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -130,11 +135,11 @@ func TestAFillSaysTheStepsAnIntegrationDoes(test *testing.T) {
 		test.Fatalf("the fill exited %d:\n%s", filled.exit, filled.errors)
 	}
 	// A fill leaves out the measurement, the checks only an integration runs (goVerdictsOnly) and the isolation.
-	want := slices.DeleteFunc(accountSteps(integrated.errors), func(step string) bool {
-		return slices.Contains([]string{"measure", "documentation", "self-check", "swift-tests", "isolation"}, step)
+	want := slices.DeleteFunc(fixture.ranSteps(integrated), func(step string) bool {
+		return slices.Contains([]string{"Measure", "Documentation", "SelfCheck", "SwiftTests", "Isolation"}, step)
 	})
-	if got := accountSteps(filled.errors); !slices.Equal(got, want) || !slices.Contains(got, "vet") ||
-		!slices.Contains(got, "build") {
+	if got := fixture.ranSteps(filled); !slices.Equal(got, want) || !slices.Contains(got, "Vet") ||
+		!slices.Contains(got, "Build") {
 		test.Errorf("the fill's steps are %q, want the integration's but the measurement and the integration's own "+
 			"checks, %q", got, want)
 	}

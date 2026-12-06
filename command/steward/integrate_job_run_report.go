@@ -850,17 +850,6 @@ func (job *integrateJobRun) sayReport(code int) {
 			job.say("machine %s", said)
 		}
 	}
-	// The step that refused, in the job's log whatever the schema, as the machine is; a red that recorded none is said
-	// in words, never left silent.
-	if code != 0 {
-		// Ignored: a step and a check are two strings, which always marshal.
-		failedStep, _ := json.Marshal(job.failedStepOf())
-		if job.failedStep == nil {
-			job.say("failed step %s: the run failed but named no failure", failedStep)
-		} else {
-			job.say("failed step %s", failedStep)
-		}
-	}
 	report := job.report(code, integrateJobReportSchema)
 	job.sayRace(report.races)
 	if report.testsUnread != nil {
@@ -871,7 +860,7 @@ func (job *integrateJobRun) sayReport(code int) {
 		job.say("report unsaid: %v", lineError)
 		return
 	}
-	job.say("report %s", line)
+	job.sayMarker("report %s", line)
 }
 
 // sayRace says the first race report of races, the -race run's, on the account, naming its package and test, a line

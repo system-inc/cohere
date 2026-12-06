@@ -448,55 +448,78 @@ func TestTheFailuresAreLeftOutLastToFit(test *testing.T) {
 	}
 }
 
-// A red that recorded no step that refused says failedStep none, Loom's word, and its account says so in words, never
-// silent; a red that recorded one says it on its account whatever the schema, and a green says none.
+// A red that recorded no step that refused says failedStep none, Loom's word, in its report line, never silent; a red
+// that recorded one says that step there, and a green says none. None of them says a failed step in a line of its own,
+// which the library's report says.
 func TestARedThatNamesNoFailureIsSaidSo(test *testing.T) {
 	test.Parallel()
 	var account bytes.Buffer
+	saysItsReport := func(job *integrateJobRun, code int) {
+		test.Helper()
+		line, lineError := reportLine(job.report(code, integrateJobReportSchema))
+		if lineError != nil {
+			test.Fatal(lineError)
+		}
+		if !strings.Contains(account.String(), integrateJobMarker+"report "+line+"\n") {
+			test.Errorf("the account doesn't say the job's report line:\n%s", account.String())
+		}
+		noDroppedLines(test, account.String())
+		account.Reset()
+	}
 	job := &integrateJobRun{account: bufio.NewWriter(&account), errorStream: discarded()}
 	if report := job.report(1, 7); report.FailedStep == nil || *report.FailedStep !=
 		(reportFailedStep{Step: "none"}) {
 		test.Errorf("a red that recorded no step says failedStep %+v, want none", report.FailedStep)
 	}
 	job.sayReport(1)
-	if !strings.Contains(account.String(), integrateJobMarker+`failed step {"step":"none"}: the run failed but `+
-		`named no failure`) {
-		test.Errorf("the account doesn't say the red named no failure:\n%s", account.String())
-	}
-	account.Reset()
+	saysItsReport(job, 1)
 	job.failedStep = &reportFailedStep{Step: "checks", Check: "ruleCpu"}
+	if report := job.report(1, 7); report.FailedStep == nil || *report.FailedStep != *job.failedStep {
+		test.Errorf("a red that recorded the rule CPU budget says failedStep %+v", report.FailedStep)
+	}
 	job.sayReport(1)
-	if said := account.String(); !strings.Contains(said, integrateJobMarker+
-		`failed step {"step":"checks","check":"ruleCpu"}`+"\n") {
-		test.Errorf("the account doesn't say the step that refused:\n%s", said)
-	}
-	account.Reset()
+	saysItsReport(job, 1)
 	green := &integrateJobRun{account: bufio.NewWriter(&account), errorStream: discarded()}
-	green.sayReport(0)
-	if report := green.report(0, 7); report.FailedStep != nil || report.Failures != nil ||
-		strings.Contains(account.String(), "failed step") {
-		test.Errorf("a green job says a failed step: %+v\n%s", report, account.String())
+	if report := green.report(0, 7); report.FailedStep != nil || report.Failures != nil {
+		test.Errorf("a green job says a failed step: %+v", report)
 	}
+	green.sayReport(0)
+	saysItsReport(green, 0)
 }
 
-// A whole job records the step that refused where it refused, and says it on its account: a red test the tests step,
-// and a stale documentation the checks step's documentation check.
+// failedStepSaid is the failedStep the report line of a job's errors says, failing the test when it doesn't read.
+func failedStepSaid(test *testing.T, errors string) reportFailedStep {
+	test.Helper()
+	_, keys := readReportLine(test, errors)
+	read := reportFailedStep{}
+	if unmarshalError := json.Unmarshal(keys["failedStep"], &read); unmarshalError != nil {
+		test.Fatalf("the report line's failedStep %s doesn't read: %v", keys["failedStep"], unmarshalError)
+	}
+	return read
+}
+
+// A whole job records the step that refused where it refused, and says it in its report line and its framed report: a
+// red test the tests step, and a stale documentation the checks step's documentation check.
 func TestAnIntegrateJobRecordsTheStepThatRefused(test *testing.T) {
 	test.Parallel()
 	red := newIntegrateJobFixture(test)
 	red.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	red.reply("tests.fails", "example.com/fixture/alpha")
 	ran := red.integrateJob(red.merged())
-	if ran.exit != 1 || !strings.Contains(ran.errors, integrateJobMarker+`failed step {"step":"tests"}`+"\n") {
-		test.Errorf("the red tests job exited %d and said no failed step of its tests:\n%s", ran.exit, ran.errors)
+	if said := failedStepSaid(test, ran.errors); ran.exit != 1 || said != (reportFailedStep{Step: "tests"}) ||
+		!red.stepFailed(ran, "Tests") {
+		test.Errorf("the red tests job exited %d and said the failed step %+v, not its tests:\n%s", ran.exit, said,
+			ran.errors)
 	}
 	stale := newIntegrateJobFixture(test)
 	stale.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	stale.commitOn(stale.worktree("a"), map[string]string{documentationGenerator + "/main.go": "package main\n\n" +
 		"func main() {}\n"}, "internal: a documentation generator")
 	ran = stale.integrateJob(stale.merged(), "INTEGRATE_JOB_DOCUMENTATION_FAILS=1")
-	if ran.exit != 1 || !strings.Contains(ran.errors,
-		integrateJobMarker+`failed step {"step":"checks","check":"documentation"}`+"\n") {
-		test.Errorf("the stale documentation's job exited %d and said no failed check:\n%s", ran.exit, ran.errors)
+	if said := failedStepSaid(test, ran.errors); ran.exit != 1 ||
+		said != (reportFailedStep{Step: "checks", Check: "documentation"}) ||
+		!stale.stepFailed(ran, "Documentation") {
+		test.Errorf("the stale documentation's job exited %d and said the failed step %+v:\n%s", ran.exit, said,
+			ran.errors)
 	}
 }
