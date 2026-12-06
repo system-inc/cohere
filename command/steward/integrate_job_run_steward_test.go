@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/steward-go/report"
 	"github.com/system-inc/steward-go/steward"
 	"golang.org/x/mod/modfile"
@@ -25,28 +26,30 @@ import (
 var verifySteps = []string{"Preflight", "Lay", "Build", "Vet", "RuleCpu", "Isolation", "SelfCheck", "Tests",
 	"Documentation", "SwiftTests", "Measure"}
 
-// readReport reads the report an integrate job wrote in its scratch, handed exit, the library's exit code, failing the
-// test when it doesn't read.
-func (fixture *integrateJobFixture) readReport(exit int) report.Result {
+// readReport reads the report an integrate job framed on its standard output, handed the job's exit, failing the test
+// when it doesn't read whole.
+func (fixture *integrateJobFixture) readReport(ran integrateJobRan) report.Result {
 	fixture.test.Helper()
+	return readFramedReport(fixture.test, ran.output, ran.exit)
+}
+
+// readFramedReport reads the report framed on log, a job's standard output or its whole log, handed its exit, failing
+// the test when it doesn't read whole.
+func readFramedReport(test *testing.T, log string, exit int) report.Result {
+	test.Helper()
 	exited := exit
-	path := filepath.Join(fixture.home, integrateJobScratch, verifyReportName)
-	contents, readError := os.ReadFile(path)
-	if readError != nil {
-		fixture.test.Fatalf("the integrate job wrote no report at %s: %v", path, readError)
-	}
-	result, readFileError := report.ReadFile(bytes.NewReader(contents), report.ReadOptions{Exit: &exited})
-	if readFileError != nil || result.Answer != report.AnswerRead {
-		fixture.test.Fatalf("the report doesn't read (%v, %v):\n%s", readFileError, result.Refusal, contents)
+	result, readLogError := report.ReadLog(strings.NewReader(log), report.ReadOptions{Exit: &exited})
+	if readLogError != nil || result.Answer != report.AnswerRead {
+		test.Fatalf("the report framed on the log doesn't read (%v, %v):\n%s", readLogError, result.Refusal, log)
 	}
 	return result
 }
 
-// stepEnds reads the report an integrate job wrote in its scratch, handed exit, its exit code, and returns the
-// report's outcome and each step's end, in order, failing the test when it doesn't read.
-func (fixture *integrateJobFixture) stepEnds(exit int) (report.Outcome, []report.StepEnded) {
+// stepEnds reads the report an integrate job framed on its standard output, and returns the report's outcome and each
+// step's end, in order, failing the test when it doesn't read.
+func (fixture *integrateJobFixture) stepEnds(ran integrateJobRan) (report.Outcome, []report.StepEnded) {
 	fixture.test.Helper()
-	result := fixture.readReport(exit)
+	result := fixture.readReport(ran)
 	ends := []report.StepEnded{}
 	for _, object := range result.Objects {
 		if ended, isEnded := object.Object.(report.StepEnded); isEnded {
@@ -65,22 +68,19 @@ func stepNames(ends []report.StepEnded) []string {
 	return names
 }
 
-// noReportFrames fails the test when output holds a line of the report framed, which the integrate job writes to its
-// scratch instead.
-func noReportFrames(test *testing.T, output string) {
+// noReportFrames fails the test when errors, a job's error stream, holds a line of the report framed, which the
+// library frames on standard output alone.
+func noReportFrames(test *testing.T, errors string) {
 	test.Helper()
-	for line := range strings.SplitSeq(output, "\n") {
-		if strings.HasPrefix(line, "steward-report") {
-			test.Errorf("the integrate job framed its report on standard output:\n%s", output)
-			return
-		}
+	if strings.Contains(errors, reportFrameWord) {
+		test.Errorf("the integrate job framed its report on its error stream:\n%s", errors)
 	}
 }
 
-// A passing integrate job writes its report to verify-report.jsonl in its scratch, which reads Passed, its seven steps
-// in order and each Passed, the measurement among them, and frames none of it on standard output, where the landing's
-// lines still read as Loom's finisher reads them.
-func TestAPassingIntegrateJobWritesItsReport(test *testing.T) {
+// A passing integrate job frames its report on standard output (#tp6rjn3), where it reads Passed, its steps in order
+// and each Passed, the measurement among them, while the landing's lines, after every frame, still read as Loom's
+// finisher reads them, and its error stream holds no frame.
+func TestAPassingIntegrateJobFramesItsReport(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
@@ -89,9 +89,9 @@ func TestAPassingIntegrateJobWritesItsReport(test *testing.T) {
 	if ran.exit != 0 || ran.integrated == "" {
 		test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
-	noReportFrames(test, ran.output)
+	noReportFrames(test, ran.errors)
 	fixture.checkMergesOwnTree(merge, readLanding(test, ran.output))
-	outcome, ends := fixture.stepEnds(ran.exit)
+	outcome, ends := fixture.stepEnds(ran)
 	if outcome != report.OutcomePassed || !slices.Equal(stepNames(ends), verifySteps) {
 		test.Fatalf("the report reads %s with the steps %q, want Passed with %q", outcome, stepNames(ends), verifySteps)
 	}
@@ -116,11 +116,11 @@ func TestAFillsReportSkipsItsMeasurement(test *testing.T) {
 	if tree := fixture.git(fixture.repository, "rev-parse", tip+"^{tree}"); ran.lastLine != "filled "+tree {
 		test.Errorf("the fill's last line is %q, want %q", ran.lastLine, "filled "+tree)
 	}
-	noReportFrames(test, ran.output)
+	noReportFrames(test, ran.errors)
 	if said := integrateJobMarker + "measure skipped: a fill measures nothing\n"; strings.Count(ran.errors, said) != 1 {
 		test.Errorf("the fill's account doesn't say %q once:\n%s", said, ran.errors)
 	}
-	outcome, ends := fixture.stepEnds(ran.exit)
+	outcome, ends := fixture.stepEnds(ran)
 	if outcome != report.OutcomePassed || !slices.Equal(stepNames(ends), verifySteps) {
 		test.Fatalf("the report reads %s with the steps %q, want Passed with %q", outcome, stepNames(ends), verifySteps)
 	}
@@ -146,9 +146,9 @@ func TestAFillsReportSkipsItsMeasurement(test *testing.T) {
 }
 
 // A job whose tests fail exits 1, and every line Loom reads of its log is the job's own as it was (#38xq1ba): each
-// step's account line, each step's line on the error stream, the tests' refusal among them, and its report line; it
-// frames none of the library's report on standard output, and that report reads Failed, the tests Failed and the
-// checks after them and the measurement Skipped. The pool token it took is given back, its holder's line removed,
+// step's account line, each step's line on the error stream, the tests' refusal among them, and its report line; the
+// library's report, framed on standard output alone, reads Failed, the tests Failed and the checks after them and the
+// measurement Skipped. The pool token it took is given back, its holder's line removed,
 // before the job ends.
 func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 	test.Parallel()
@@ -159,7 +159,7 @@ func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 	if ran.exit != 1 {
 		test.Fatalf("the integrate job exited %d, want 1:\n%s", ran.exit, ran.errors)
 	}
-	noReportFrames(test, ran.output)
+	noReportFrames(test, ran.errors)
 	stepLines := []string{}
 	for line := range strings.SplitSeq(ran.errors, "\n") {
 		if name, found := strings.CutPrefix(line, "steward: verify step "); found {
@@ -186,7 +186,7 @@ func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 	if strings.Contains(ran.output, integrateJobMarker) {
 		test.Errorf("a red job printed a landing's line:\n%s", ran.output)
 	}
-	outcome, ends := fixture.stepEnds(ran.exit)
+	outcome, ends := fixture.stepEnds(ran)
 	if outcome != report.OutcomeFailed || !slices.Equal(stepNames(ends), verifySteps) {
 		test.Fatalf("the report reads %s with the steps %q, want Failed with %q", outcome, stepNames(ends), verifySteps)
 	}
@@ -482,7 +482,7 @@ func TestAFailedMeasurementStillIntegrates(test *testing.T) {
 	if _, keys := readReportLine(test, ran.errors); keys["measured"] != nil {
 		test.Errorf("the report line says measured %s of a measurement that failed", keys["measured"])
 	}
-	result := fixture.readReport(0)
+	result := fixture.readReport(ran)
 	ends := []report.StepEnded{}
 	findings := []report.Finding{}
 	for _, object := range result.Objects {
@@ -567,7 +567,7 @@ func TestAJobWhoseChecksBeforeTheTestsRefuseGivesItsTokenBack(test *testing.T) {
 	if ran.exit != 1 {
 		test.Fatalf("the integrate job exited %d, want 1:\n%s", ran.exit, ran.errors)
 	}
-	outcome, ends := fixture.stepEnds(ran.exit)
+	outcome, ends := fixture.stepEnds(ran)
 	if outcome != report.OutcomeFailed || !slices.Equal(stepNames(ends), verifySteps) {
 		test.Fatalf("the report reads %s with the steps %q, want Failed with %q", outcome, stepNames(ends), verifySteps)
 	}
@@ -632,7 +632,7 @@ func TestAnIntegrateJobInAQuietWindowExitsNotNow(test *testing.T) {
 	if ran.exit != quietRefusedExitCode {
 		test.Fatalf("the integrate job exited %d, want %d:\n%s", ran.exit, quietRefusedExitCode, ran.errors)
 	}
-	outcome, ends := fixture.stepEnds(ran.exit)
+	outcome, ends := fixture.stepEnds(ran)
 	if outcome != report.OutcomeNotNow || !slices.Equal(stepNames(ends), verifySteps) {
 		test.Fatalf("the report reads %s with the steps %q, want NotNow with %q", outcome, stepNames(ends), verifySteps)
 	}
@@ -714,6 +714,171 @@ func TestAnIntegrateJobExitsWithTheLibrarysRefusal(test *testing.T) {
 				test.Errorf("a step ran in a run the library refused:\n%s", ran.errors)
 			}
 		})
+	}
+}
+
+// runJobInOneLog runs verify with arguments as runJob does, but with its output and its errors written to one pipe, as
+// a runner's log holds both, and returns its exit and that log.
+func (fixture *integrateJobFixture) runJobInOneLog(arguments []string, environment ...string) (int, string) {
+	fixture.test.Helper()
+	job := exec.Command(fixture.wrapper, append([]string{"verify"}, arguments...)...)
+	job.Dir = fixture.job
+	job.Env = append(append(fixture.environment, integrateJobCommitVariable+"="+fixture.git(fixture.repository,
+		"rev-parse", "main")), environment...)
+	// One writer for both, so exec hands the job one pipe for its two streams, and each write lands as it is made.
+	var log bytes.Buffer
+	job.Stdout, job.Stderr = &log, &log
+	exit := 0
+	if runError := job.Run(); runError != nil {
+		var exited *exec.ExitError
+		if !errors.As(runError, &exited) {
+			fixture.test.Fatal(runError)
+		}
+		exit = exited.ExitCode()
+	}
+	return exit, log.String()
+}
+
+// An integrate job's log, its output and its errors in one, as Loom's runner keeps it, holds the library's report
+// framed beside every line Loom reads today (#tp6rjn3): the log reads whole as a report whose End is the job's exit,
+// Passed for a green, Failed for a red and Refused for a run the library refused, and no line holds a frame, an
+// account line or a step's line anywhere but at its start, so neither stream cut a line of the other.
+func TestAnIntegrateJobsLogHoldsItsReportBesideItsMarkers(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name        string
+		replies     map[string]string
+		environment []string
+		exit        int
+		outcome     report.Outcome
+	}{
+		{name: "green", exit: 0, outcome: report.OutcomePassed},
+		{name: "red", replies: map[string]string{"tests.fails": "example.com/fixture/alpha"}, exit: 1,
+			outcome: report.OutcomeFailed},
+		{name: "refused", environment: []string{steward.VariableBase + "=main"}, exit: 2,
+			outcome: report.OutcomeRefused},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newIntegrateJobFixture(test)
+			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+			for file, contents := range row.replies {
+				fixture.reply(file, contents)
+			}
+			exit, log := fixture.runJobInOneLog([]string{"--merge", fixture.merged(), "--task", fixtureTask,
+				"--message", "a module measured and gated"}, row.environment...)
+			if exit != row.exit {
+				test.Fatalf("the integrate job exited %d, want %d:\n%s", exit, row.exit, log)
+			}
+			result := readFramedReport(test, log, exit)
+			ends := []report.End{}
+			for _, object := range result.Objects {
+				if end, isEnd := object.Object.(report.End); isEnd {
+					ends = append(ends, end)
+				}
+			}
+			if result.Outcome != row.outcome || len(ends) != 1 || ends[0].Outcome != row.outcome {
+				test.Errorf("the report reads %s with the ends %+v, want %s and one End saying it:\n%s",
+					result.Outcome, ends, row.outcome, log)
+			}
+			for line := range strings.SplitSeq(log, "\n") {
+				for _, word := range []string{reportFrameWord, integrateJobMarker, "steward: verify step "} {
+					if strings.Index(line, word) > 0 {
+						test.Errorf("a line of the log holds %q past its start, so a line was cut:\n%s", word, line)
+					}
+				}
+			}
+			if !strings.Contains(log, "\n"+integrateJobMarker+"report ") {
+				test.Errorf("the log lacks the job's report line:\n%s", log)
+			}
+		})
+	}
+}
+
+// The library's standard output in an integrate job (stewardOutput) writes each of its writes whole, after what the
+// job's own two streams hold, so in a log holding both streams no frame is cut and no line lands inside one. Here the
+// job's output holds 4000 bytes of whole lines unshown as the library begins, so its first frame crosses the stream's
+// 4096 byte buffer, and the step then says an account line on the errors stream and shows it, as job.say does: the log
+// reads whole as a report, and every line in it is one the job or the library said whole, the job's first.
+func TestTheLibrarysOutputWritesEachFrameWhole(test *testing.T) {
+	test.Parallel()
+	log, createError := os.Create(filepath.Join(test.TempDir(), "log"))
+	if createError != nil {
+		test.Fatal(createError)
+	}
+	test.Cleanup(func() {
+		if closeError := log.Close(); closeError != nil {
+			test.Error(closeError)
+		}
+	})
+	output, errorStream := streams.Over(&log), streams.Over(&log)
+	unshown := strings.Repeat("o", 99)
+	output.WriteString(strings.Repeat(unshown+"\n", 40))
+	accountLine := integrateJobMarker + "step says 0.1s"
+	childWords := "a child's words, unended"
+	project := steward.Project{Name: "cohere", Verify: &steward.Command{Steps: []steward.Step{{Name: "Says",
+		Phase: report.PhaseCheck, Run: func(*steward.Context) error {
+			errorStream.WriteString(accountLine + "\n")
+			streams.Show(errorStream)
+			// A tool the job runs writes to the log itself, and may end without a newline.
+			_, writeError := log.WriteString(childWords)
+			return writeError
+		}}}}}
+	environment := steward.Environment{StandardOutput: stewardOutput{output: &output, errors: &errorStream,
+		file: &log}, StandardError: errorStream, Variables: map[string]string{}, WorkingDirectory: test.TempDir(),
+		Now: time.Now}
+	exit := steward.Run(project, []string{"verify", "--report", verifyReportFramed}, environment)
+	streams.Show(output)
+	streams.Show(errorStream)
+	contents, readError := os.ReadFile(log.Name())
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	said := string(contents)
+	if exit != 0 || readFramedReport(test, said, exit).Outcome != report.OutcomePassed {
+		test.Fatalf("the steps exited %d, want 0 and a report that reads Passed:\n%s", exit, said)
+	}
+	if !strings.HasPrefix(said, strings.Repeat(unshown+"\n", 40)) {
+		test.Errorf("the log doesn't open with the job's own lines, whole, said before the library's:\n%s", said)
+	}
+	for line := range strings.SplitSeq(strings.TrimSuffix(said, "\n"), "\n") {
+		whole := line == "" || line == unshown || line == accountLine || line == childWords ||
+			line == "Says Passed 0.0s" || strings.HasPrefix(line, "verify Passed in ") ||
+			strings.HasPrefix(line, reportFrameWord)
+		if !whole || strings.Index(line, reportFrameWord) > 0 || strings.Index(line, integrateJobMarker) > 0 {
+			test.Errorf("a line of the log is no line said whole, so one was cut:\n%s", line)
+		}
+	}
+	if strings.Count(said, "\n"+accountLine+"\n") != 1 {
+		test.Errorf("the log doesn't hold the step's account line once, whole:\n%s", said)
+	}
+}
+
+// An integrate job handed --report <path> writes the library's report to that file, as it did before the job framed
+// it, and frames none of it on its log.
+func TestAnIntegrateJobHandedAReportPathWritesItThere(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	reported := filepath.Join(test.TempDir(), "verify.jsonl")
+	ran := fixture.runJob([]string{"--merge", fixture.merged(), "--task", fixtureTask, "--message",
+		"a module measured and gated", "--report", reported})
+	if ran.exit != 0 || ran.integrated == "" {
+		test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
+	}
+	if strings.Contains(ran.output+ran.errors, reportFrameWord) {
+		test.Errorf("an integrate job handed a report's path framed its report on its log:\n%s%s", ran.output,
+			ran.errors)
+	}
+	contents, readError := os.ReadFile(reported)
+	if readError != nil {
+		test.Fatalf("the integrate job wrote no report at %s: %v", reported, readError)
+	}
+	exit := ran.exit
+	result, readFileError := report.ReadFile(bytes.NewReader(contents), report.ReadOptions{Exit: &exit})
+	if readFileError != nil || result.Answer != report.AnswerRead || result.Outcome != report.OutcomePassed {
+		test.Errorf("the report at %s doesn't read Passed (%v, %v):\n%s", reported, readFileError, result.Refusal,
+			contents)
 	}
 }
 

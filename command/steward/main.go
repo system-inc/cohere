@@ -138,7 +138,7 @@ func usage() int {
 		"       steward verify --merge <sha> --task <id> [--message <what it integrates>]\n"+
 		"       steward verify --fill --task <id>   main's tip judged as laid, filling the cache, measuring "+
 		"nothing\n"+
-		"         either writes its report to verify-report.jsonl in its scratch, or where --report <path> says\n"+
+		"         either frames its report on standard output, or writes it where --report <path> says\n"+
 		"       steward verify --help   what verify takes and the steps it runs, running nothing\n"+
 		"       steward explain [<report>]   what cohere checks and needs, or a report in plain words\n"+
 		"       steward release --version <v> [--stage build|assemble|swift-contract]   a release's packages "+

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/steward-go/report"
@@ -187,12 +188,14 @@ func checkDescription(name string) string {
 	}[name]
 }
 
-// stewardEnvironment is the process's own, as the library reads it, but for its streams, which are steward's
-// (streams.Output and streams.Errors), so its lines are delivered in order with the job's, and its machine, which it
-// reads nothing of: the job's report reads the machine already (readReportMachine).
+// stewardEnvironment is the process's own, as the library reads it, but for its streams, which are steward's, so its
+// lines are delivered in order with the job's: its errors go to streams.Errors, and its standard output, its report's
+// frames among it, is written whole after what both streams hold (stewardOutput). Nor does it read the machine: the
+// job's report reads the machine already (readReportMachine).
 func stewardEnvironment() steward.Environment {
 	environment := steward.FromProcess()
-	environment.StandardOutput, environment.StandardError = streams.Output, streams.Errors
+	environment.StandardOutput = stewardOutput{output: &streams.Output, errors: &streams.Errors, file: &os.Stdout}
+	environment.StandardError = streams.Errors
 	environment.Machine = steward.MachineReader{}
 	return environment
 }

@@ -79,7 +79,7 @@ func TestARedCheckNamesItsOwnStep(test *testing.T) {
 				test.Fatalf("the integrate job exited %d, its last line %q, want 1 and no landing:\n%s", ran.exit,
 					ran.lastLine, ran.errors)
 			}
-			outcome, ends := fixture.stepEnds(ran.exit)
+			outcome, ends := fixture.stepEnds(ran)
 			failedAt := slices.Index(verifySteps, row.step)
 			if outcome != report.OutcomeFailed || !slices.Equal(stepNames(ends), verifySteps) || failedAt < 0 {
 				test.Fatalf("the report reads %s with the steps %q, want Failed with %q", outcome, stepNames(ends),
