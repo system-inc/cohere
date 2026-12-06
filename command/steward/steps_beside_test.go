@@ -102,8 +102,9 @@ func TestTheGatesTestRunsRunBesideEachOther(test *testing.T) {
 			}
 			script := "set -euo pipefail\n" +
 				`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; shift 5` + "\n" + sharedBoxGate
-			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
-				strings.Repeat("0", 64), "./internal/edit,./internal/go_language@AtOnce", "./...")
+			laidNode, laidNodeDigest := standInNode(test)
+			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, laidNode,
+				laidNodeDigest, "./internal/edit,./internal/go_language@AtOnce", "./...")
 			gate.Dir, gate.Env = tree, environment
 			started := time.Now()
 			output, gateError := gate.CombinedOutput()
@@ -169,8 +170,9 @@ func TestTheDueWholeTreeReadersRunBesideTheModulesRun(test *testing.T) {
 	script := "set -euo pipefail\n" +
 		`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; shift 5` + "\n" +
 		"wholeTreeDue=example.com/whole; wholeTreeExec=/usr/bin/true\n" + sharedBoxGate
-	gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
-		strings.Repeat("0", 64), "./internal/edit,./internal/go_language@AtOnce", "./...")
+	laidNode, laidNodeDigest := standInNode(test)
+	gate := exec.Command("bash", "-c", script, "gate", goroot, digest, laidNode,
+		laidNodeDigest, "./internal/edit,./internal/go_language@AtOnce", "./...")
 	gate.Dir, gate.Env = tree, environment
 	output, gateError := gate.CombinedOutput()
 	said := string(output)
@@ -257,8 +259,9 @@ func gateRunWithGo(test *testing.T, goScript string, races string, hold func(tre
 	}
 	script := "set -euo pipefail\n" +
 		`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; shift 5` + "\n" + sharedBoxGate
-	gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
-		strings.Repeat("0", 64), races, "./...")
+	laidNode, laidNodeDigest := standInNode(test)
+	gate := exec.Command("bash", "-c", script, "gate", goroot, digest, laidNode,
+		laidNodeDigest, races, "./...")
 	gate.Dir = tree
 	// The runner's variables the test itself runs under, on Shackler inside an integrate job, are never the run's: the
 	// script drops them, so a test naming what it drops would name Shackler's too (J-7dqqs66). Each test names its own.
@@ -532,8 +535,9 @@ func TestTheDueWholeTreeReadersRaceRunsRunBesideTheOtherRaceRuns(test *testing.T
 				`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; wholeTreeDue="$6"; ` +
 				`wholeTreeRaceDue="$7"; shift 7; wholeTreeExec=/the/plain/wrapper; ` +
 				"wholeTreeRaceExec=/the/race/wrapper\n" + sharedBoxGate
-			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
-				strings.Repeat("0", 64), row.races, row.plainDue, "./internal/census@^TestAWalk$", "./...")
+			laidNode, laidNodeDigest := standInNode(test)
+			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, laidNode,
+				laidNodeDigest, row.races, row.plainDue, "./internal/census@^TestAWalk$", "./...")
 			gate.Dir, gate.Env = tree, environment
 			output, gateError := gate.CombinedOutput()
 			said := string(output)
@@ -637,8 +641,9 @@ func TestTheBuildOfTheWholeTreeReadersBuildsRaceBinariesOnlyForTheOnesNamed(test
 			script := "set -euo pipefail\n" +
 				`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; wholeTreeBuild="$5"; wholeTreeRaceBuild="$6"; ` +
 				`races=""; shift 6` + "\n" + sharedBoxGate
-			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
-				strings.Repeat("0", 64), binaries, row.races, "example.com/corpus", "example.com/census")
+			laidNode, laidNodeDigest := standInNode(test)
+			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, laidNode,
+				laidNodeDigest, binaries, row.races, "example.com/corpus", "example.com/census")
 			gate.Dir, gate.Env = tree, environment
 			output, gateError := gate.CombinedOutput()
 			said := string(output)

@@ -158,14 +158,15 @@ func TestTheTestsCompileNothingTheBuildCompiled(test *testing.T) {
 		}
 		return strings.Replace(script, original, replacement, 1)
 	}
-	// own is script on the test's own go, with no digest of it and no node.
+	// own is script on the test's own go, with no digest of it, and a stand-in node pinned by its own digest.
+	laidNode, laidNodeDigest := standInNode(test)
 	own := func(script string) string {
 		test.Helper()
 		onOwnGo := swapped(script, `goroot="`+macBoxGoroot+`"`,
 			`goroot=`+shellQuoted(strings.TrimSpace(string(goroot))))
-		withoutNode := swapped(onOwnGo, `node="`+macBoxNode+`"`,
-			`node=`+shellQuoted(filepath.Join(directory, "no-node")))
-		return swapped(withoutNode, sharedBoxToolchainCheck, "")
+		onStandInNode := swapped(onOwnGo, `node="`+macBoxNode+`"; nodeDigest="`+macBoxNodeDigest+`"`,
+			`node=`+shellQuoted(laidNode)+`; nodeDigest=`+shellQuoted(laidNodeDigest))
+		return swapped(onStandInNode, sharedBoxToolchainCheck, "")
 	}
 	building, buildError := job.buildScript()
 	testsScript, testsError := job.gateScript()

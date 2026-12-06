@@ -81,8 +81,9 @@ func TestAnIntegrateJobsStageStopsAtItsFirstRed(test *testing.T) {
 			}
 			script := "set -euo pipefail\n" + `goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; ` +
 				"shift 5\nbesideAsked=on\n" + sharedBoxGate
-			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
-				strings.Repeat("0", 64), "./internal/edit,./internal/go_language@AtOnce", "./...")
+			laidNode, laidNodeDigest := standInNode(test)
+			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, laidNode,
+				laidNodeDigest, "./internal/edit,./internal/go_language@AtOnce", "./...")
 			gate.Dir, gate.Env, gate.SysProcAttr = tree, environment, ownGroup()
 			var output bytes.Buffer
 			gate.Stdout, gate.Stderr = &output, &output

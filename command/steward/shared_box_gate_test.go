@@ -136,7 +136,11 @@ func TestASharedBoxGateTrustsNothingTheBoxKept(test *testing.T) {
 			},
 			raceFails: true,
 		},
-		{name: "a box without node runs the tests with no node on the path", node: "absent"},
+		{
+			name:    "a box without node is refused before any test, never run on a shorter path",
+			node:    "absent",
+			refusal: "no node is at",
+		},
 		{
 			name:    "a node changed after its pin is refused before any test",
 			node:    "swapped",
@@ -324,12 +328,10 @@ func TestASharedBoxGateTrustsNothingTheBoxKept(test *testing.T) {
 			if !strings.Contains(string(output), boxRaceMarker+"\n") {
 				test.Errorf("the gate printed no %q before its -race run:\n%s", boxRaceMarker, output)
 			}
-			// A pinned node is on the tests' path, before the system's own; an absent one is nowhere on it.
-			// The path is the line's last field, so it is read whole, the system's sbin directories included.
-			onPath := strings.HasSuffix(tests, "path "+goroot+"/bin:"+node+"/bin:/usr/bin:/bin:/usr/sbin:/sbin")
-			offPath := strings.HasSuffix(tests, "path "+goroot+"/bin:/usr/bin:/bin:/usr/sbin:/sbin")
-			if (row.node == "pinned" && !onPath) || (row.node == "absent" && !offPath) {
-				test.Errorf("with the box's node %s, the tests ran on the wrong path: %s", row.node, tests)
+			// The pinned node is on the tests' path, before the system's own. The path is the line's last field, so
+			// it is read whole, the system's sbin directories included.
+			if !strings.HasSuffix(tests, "path "+goroot+"/bin:"+node+"/bin:/usr/bin:/bin:/usr/sbin:/sbin") {
+				test.Errorf("the tests ran on a path without the pinned node: %s", tests)
 			}
 			left, readError := os.ReadDir(temporary)
 			if readError != nil {
@@ -364,8 +366,9 @@ func TestASharedBoxGateDigestsOnAPathWithoutTheSystemsDirectories(test *testing.
 	log := filepath.Join(test.TempDir(), "asked")
 	script := "set -euo pipefail\n" + `goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; shift 5` +
 		"\n" + sharedBoxGate
-	gate := exec.Command(bash, "-c", script, "gate", goroot, toolchainDigest(test, goroot),
-		filepath.Join(tree, "no-node"), strings.Repeat("0", 64), "", "./...")
+	laidNode, laidNodeDigest := standInNode(test)
+	gate := exec.Command(bash, "-c", script, "gate", goroot, toolchainDigest(test, goroot), laidNode, laidNodeDigest,
+		"", "./...")
 	gate.Dir = tree
 	gate.Env = append(withoutModuleCache(os.Environ()), "PATH="+filepath.Join(goroot, "bin"), "GATE_LOG="+log,
 		"TMPDIR="+test.TempDir())
@@ -375,5 +378,31 @@ func TestASharedBoxGateDigestsOnAPathWithoutTheSystemsDirectories(test *testing.
 	}
 	if asked := string(readMaybeMissing(test, log)); !strings.Contains(asked, "test test -count=1 ") {
 		test.Errorf("on a path of the toolchain alone the gate ran no tests:\n%s", asked)
+	}
+}
+
+// standInNode is a node the gate takes as the box's: a file at node/bin/node under a directory of the test's own, and
+// the sha256 the gate checks it against before any test, since the gate refuses a box without node.
+func standInNode(test *testing.T) (string, string) {
+	test.Helper()
+	node := filepath.Join(test.TempDir(), "node")
+	contents := "a stand-in node\n"
+	writeFixtureFile(test, filepath.Join(node, "bin", "node"), contents)
+	sum := sha256.Sum256([]byte(contents))
+	return node, hex.EncodeToString(sum[:])
+}
+
+// The integrate job's tests run on one path on every Mac, the constant Loom's proof row hands its go test too (loom
+// source/JobKinds.json, integrate-proof's environment, ruled on #39ywbwp), since go keys a test that starts a child on
+// the path it reads, and a proof's verdicts replay in an integration only when the two keys match. A change to the path
+// here moves the row with it, in the same hour.
+func TestTheIntegrateJobsTestsRunOnThePathAProofsRowNames(test *testing.T) {
+	test.Parallel()
+	const proofRowPath = "/Applications/Xcode.app/Contents/Developer/usr/bin:/opt/loom-tools/go1.27.4/bin:" +
+		"/opt/loom-tools/node-v24.19.0/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+	// The git the integrate job runs on a Mac whose developer directory is Xcode's (realGit), as every house Mac's is.
+	git := "/Applications/Xcode.app/Contents/Developer/usr/bin/git"
+	if path := integrateJobTestsPath(git); path != proofRowPath {
+		test.Errorf("the integrate job's tests run on %q, and a proof's row names %q", path, proofRowPath)
 	}
 }

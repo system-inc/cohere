@@ -172,10 +172,10 @@ func TestTheIntegrateJobAsksTheSwiftToolchainOnTheTestsPath(test *testing.T) {
 	if lineError != nil {
 		test.Fatal(lineError)
 	}
-	// The variables macBoxScript and sharedBoxGate set before the line, on a box with node, then the line, read by
+	// The variables macBoxScript and sharedBoxGate set before the line, then the line, read by
 	// bash from its standard input, as the integrate job hands it its scripts (runIntegrateJobScript).
 	bash := exec.Command("bash", "-s", "--", macBoxGoroot, macBoxNode)
-	bash.Stdin = strings.NewReader(`goroot="$1"; node="$2"; nodePath="$node/bin:"` + line + `printf '%s' "$PATH"`)
+	bash.Stdin = strings.NewReader(`goroot="$1"; node="$2"` + line + `printf '%s' "$PATH"`)
 	bash.Env = []string{}
 	output, bashError := bash.Output()
 	if bashError != nil {
@@ -233,8 +233,9 @@ func TestTheGateHandsItsTestsTheSwiftToolchainItWasHanded(test *testing.T) {
 			})
 			script := "set -euo pipefail\n" +
 				`goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; shift 5` + "\n" + sharedBoxGate
-			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, filepath.Join(tree, "no-node"),
-				strings.Repeat("0", 64), "", "./...")
+			laidNode, laidNodeDigest := standInNode(test)
+			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, laidNode,
+				laidNodeDigest, "", "./...")
 			gate.Dir = tree
 			gate.Env = append(append(own_go_cache.Environment(inherited, test.TempDir()), "TMPDIR="+test.TempDir(),
 				"GATE_BARRIER="+test.TempDir(), "GATE_BARRIER_COUNT=1", "GATE_ENVIRONMENT="+seen), row.handed...)
