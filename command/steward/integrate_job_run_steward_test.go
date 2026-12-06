@@ -22,7 +22,8 @@ import (
 // what it says of itself, and that every line Loom reads of an integrate job's log is the job's as it was.
 
 // verifySteps are cohere's verify's steps, in the order they run.
-var verifySteps = []string{"Preflight", "Lay", "Build", "ChecksBeforeTests", "Tests", "Checks", "Measure"}
+var verifySteps = []string{"Preflight", "Lay", "Build", "Vet", "RuleCpu", "Isolation", "SelfCheck", "Tests",
+	"Documentation", "SwiftTests", "Measure"}
 
 // readReport reads the report an integrate job wrote in its scratch, handed exit, the library's exit code, failing the
 // test when it doesn't read.
@@ -101,8 +102,9 @@ func TestAPassingIntegrateJobWritesItsReport(test *testing.T) {
 	}
 }
 
-// A fill's report has its Measure step Skipped, saying a fill measures nothing, as its account says it once, and still
-// reads Passed, every other step Passed, and the fill's one line of its own is still its last, `filled <tree>`.
+// A fill's report has its Measure step Skipped, saying a fill measures nothing, as its account says it once, and the
+// checks a fill leaves out Skipped saying why, the isolation and the integration's own, and still reads Passed, every
+// other step Passed, and the fill's one line of its own is still its last, `filled <tree>`.
 func TestAFillsReportSkipsItsMeasurement(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -124,8 +126,13 @@ func TestAFillsReportSkipsItsMeasurement(test *testing.T) {
 	}
 	for _, ended := range ends {
 		want, reason := report.StepPassed, ""
-		if ended.Name == "Measure" {
+		switch ended.Name {
+		case "Measure":
 			want, reason = report.StepSkipped, "a fill measures nothing"
+		case "Isolation":
+			want, reason = report.StepSkipped, fillIsolatesNothing
+		case "SelfCheck", "Documentation", "SwiftTests":
+			want, reason = report.StepSkipped, goVerdictsOnly
 		}
 		said := ""
 		if ended.Reason != nil {
@@ -160,8 +167,8 @@ func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 				true: "refused"}[strings.Contains(name, " refused in ")])
 		}
 	}
-	if want := []string{"preflight passed", "lay passed", "build passed", "checks passed",
-		"tests refused"}; !slices.Equal(stepLines, want) {
+	if want := []string{"preflight passed", "lay passed", "build passed", "vet passed", "rule-cpu passed",
+		"isolation passed", "self-check passed", "tests refused"}; !slices.Equal(stepLines, want) {
 		test.Errorf("the job's step lines say %q, want %q:\n%s", stepLines, want, ran.errors)
 	}
 	for _, want := range []string{
@@ -184,8 +191,8 @@ func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 		test.Fatalf("the report reads %s with the steps %q, want Failed with %q", outcome, stepNames(ends), verifySteps)
 	}
 	for _, ended := range ends {
-		want := map[string]report.StepOutcome{"Tests": report.StepFailed, "Checks": report.StepSkipped,
-			"Measure": report.StepSkipped}[ended.Name]
+		want := map[string]report.StepOutcome{"Tests": report.StepFailed, "Documentation": report.StepSkipped,
+			"SwiftTests": report.StepSkipped, "Measure": report.StepSkipped}[ended.Name]
 		if want == "" {
 			want = report.StepPassed
 		}
@@ -315,7 +322,7 @@ func TestStewardVerifyHelpRunsNothing(test *testing.T) {
 		}
 		test.Fatalf("steward verify --help exited %d:\n%s%s", exited.ExitCode(), output.String(), errorOutput.String())
 	}
-	for _, want := range []string{"Steps, in order:\n", " ChecksBeforeTests ", "--merge <value>", "--fill "} {
+	for _, want := range []string{"Steps, in order:\n", " SelfCheck ", "--merge <value>", "--fill "} {
 		if !strings.Contains(output.String(), want) {
 			test.Errorf("steward verify --help doesn't say %q:\n%s", want, output.String())
 		}
@@ -474,8 +481,9 @@ func TestAJobWhoseChecksBeforeTheTestsRefuseGivesItsTokenBack(test *testing.T) {
 		test.Fatalf("the report reads %s with the steps %q, want Failed with %q", outcome, stepNames(ends), verifySteps)
 	}
 	for _, ended := range ends {
-		want := map[string]report.StepOutcome{"ChecksBeforeTests": report.StepFailed, "Tests": report.StepSkipped,
-			"Checks": report.StepSkipped, "Measure": report.StepSkipped}[ended.Name]
+		want := map[string]report.StepOutcome{"SelfCheck": report.StepFailed, "Tests": report.StepSkipped,
+			"Documentation": report.StepSkipped, "SwiftTests": report.StepSkipped,
+			"Measure": report.StepSkipped}[ended.Name]
 		if want == "" {
 			want = report.StepPassed
 		}
@@ -521,7 +529,7 @@ func TestAStepThatPanicsLeavesTheTokenGivenBack(test *testing.T) {
 }
 
 // A quiet window the job meets where its checks take their pool token ends it NotNow, and its 75, try again later,
-// reaches Loom through the library: the report reads NotNow, ChecksBeforeTests Skipped and every step after it, the
+// reaches Loom through the library: the report reads NotNow, Vet, the first check, Skipped and every step after it, the
 // tests never run, and the pool names no holder.
 func TestAnIntegrateJobInAQuietWindowExitsNotNow(test *testing.T) {
 	test.Parallel()

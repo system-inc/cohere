@@ -157,10 +157,13 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	fixture.goCalls = filepath.Join(stand, "go-calls")
 	// go records each call with the proxy and the checksum database it ran under, lists the module's packages, and runs
 	// the documentation check, saying where it ran (fixture.goRuns) and failing it when asked or when the tree it runs
-	// in holds documentation/stale, so a test can tell which tree was checked.
+	// in holds documentation/stale, so a test can tell which tree was checked. With INTEGRATE_JOB_GO_FAILS set, any
+	// call whose arguments hold its value fails, saying so, so a test can make one check red: ` vet `, a -run pattern.
 	fixture.goRuns = filepath.Join(stand, "go-runs")
 	goStandIn := "#!/bin/sh\necho \"$* | proxy ${GOPROXY:-} | sum database ${GOSUMDB:-}\" >> '" + fixture.goCalls +
 		"'\n" +
+		"if [ -n \"${INTEGRATE_JOB_GO_FAILS:-}\" ]; then case \" $* \" in *\"$INTEGRATE_JOB_GO_FAILS\"*) " +
+		"echo \"planted: go $* fails\" >&2; exit 1 ;; esac; fi\n" +
 		"if [ \"$1\" = run ]; then pwd -P >> '" + fixture.goRuns + "'; " +
 		"[ -z \"$INTEGRATE_JOB_DOCUMENTATION_FAILS\" ] && [ ! -e documentation/stale ] || exit 1; exit 0; fi\n" +
 		// A listing of the test binaries (testBinaries) answers from the replies' `binaries`, as go list -export would.
@@ -539,7 +542,8 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 					test.Errorf("the landing's message lacks %q:\n%s", want, said.message)
 				}
 			}
-			for _, step := range []string{"preflight", "lay", "build", "measure", "tests", "checks"} {
+			for _, step := range []string{"preflight", "lay", "build", "vet", "self-check", "tests", "documentation",
+				"swift-tests", "measure"} {
 				if !strings.Contains(said.message, ", "+step+" ") &&
 					!strings.Contains(said.message, "Steps: "+step+" ") {
 					test.Errorf("the landing's message doesn't say the %s step's seconds:\n%s", step, said.message)
@@ -1699,8 +1703,8 @@ func TestAnIntegrateJobsAccountLinesParse(test *testing.T) {
 		}
 	}
 	seconds := regexp.MustCompile(`^step [a-z-]+ [0-9]+\.[0-9]s$`)
-	for _, step := range []string{"preflight", "lay", "build", "measure", "tests", "checks", "vet", "rule-cpu",
-		"isolation", "documentation", "self-check", "total"} {
+	for _, step := range []string{"preflight", "lay", "build", "measure", "tests", "vet", "rule-cpu", "isolation",
+		"documentation", "self-check", "swift-tests", "total"} {
 		if !seconds.MatchString(said["step "+step]) {
 			test.Errorf("the account's %s step reads %q", step, said["step "+step])
 		}

@@ -29,7 +29,7 @@ func TestAnIntegrateJobKeepsItsSkipCountOnlyOnceItPassesWhole(test *testing.T) {
 	refused := fixture.integrateJob(merge, environment...)
 	if refused.exit != 1 || !regexp.MustCompile(`verify step tests [0-9]`).MatchString(refused.errors) ||
 		!strings.Contains(refused.errors, integrateJobMarker+"step swift-tests ") ||
-		!strings.Contains(refused.errors, "verify step checks refused in ") {
+		!strings.Contains(refused.errors, "verify step swift-tests refused in ") {
 		test.Fatalf("the job exited %d, want its tests passed and its checks refused:\n%s", refused.exit,
 			refused.errors)
 	}
