@@ -25,8 +25,7 @@ func TestARunLooksUpItsChildrenOnItsOwnPath(test *testing.T) {
 		test.Fatal(writeError)
 	}
 	searchPath := filepath.Join(root, "first") + string(os.PathListSeparator) + filepath.Join(root, "second")
-	invocation := newCohereInvocation(testInvocation.streams, nil, []string{"PATH=" + searchPath},
-		testInvocation.started)
+	invocation := newCohereInvocation(ownRunStreams(), nil, []string{"PATH=" + searchPath}, processStart)
 	found, lookPathError := invocation.lookPath("middle")
 	if want := filepath.Join(root, "second", "middle"); lookPathError != nil || found != want {
 		test.Errorf("the run found %q, %v, want %s from its own PATH", found, lookPathError, want)
@@ -50,7 +49,7 @@ func TestARunLooksUpItsChildrenOnTheLastPathItNames(test *testing.T) {
 		test.Fatal(writeError)
 	}
 	environment := []string{"PATH=" + filepath.Join(root, "first"), "PATH=" + filepath.Join(root, "second")}
-	invocation := newCohereInvocation(testInvocation.streams, nil, environment, testInvocation.started)
+	invocation := newCohereInvocation(ownRunStreams(), nil, environment, processStart)
 	found, lookPathError := invocation.lookPath("middle")
 	if lookPathError != nil || found != tool {
 		test.Errorf("the run found %q, %v, want %s from the last PATH it names", found, lookPathError, tool)

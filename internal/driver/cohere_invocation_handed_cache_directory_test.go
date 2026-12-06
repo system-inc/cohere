@@ -12,7 +12,7 @@ import (
 // handedInvocation is a run handed environment, each "NAME=value" over a copy of this process's with the variable
 // taken out, so a value the test's own shell holds decides nothing.
 func handedInvocation(environment ...string) *cohereInvocation {
-	return newCohereInvocation(testInvocation.streams, nil,
+	return newCohereInvocation(ownRunStreams(), nil,
 		append(withoutVariable(os.Environ(), cache_directory.Variable), environment...), ProcessStart())
 }
 
@@ -76,8 +76,9 @@ func TestARelativeHandedFolderIsRefused(test *testing.T) {
 // at the root to make it.
 func TestTheRunRootsFolderIgnoresItselfBeforeAProjectsIsMadeInIt(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 	root := test.TempDir()
-	makeProjectCacheDirectories(testInvocation, root, []projectLaunch{{
+	makeProjectCacheDirectories(ownInvocation, root, []projectLaunch{{
 		project:   discoveredProject{Directory: "swift", Kind: projectKindSwiftPackage},
 		arguments: []string{"--no-fix"},
 	}})

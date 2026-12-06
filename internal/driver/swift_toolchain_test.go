@@ -190,10 +190,10 @@ func TestARunTrustsTheParentItsRequestNames(test *testing.T) {
 	} {
 		test.Run(trust.name, func(test *testing.T) {
 			test.Parallel()
-			invocation := newCohereInvocation(testInvocation.streams, nil, []string{
+			invocation := newCohereInvocation(ownRunStreams(), nil, []string{
 				swiftResolvedByVariable + "=424242",
 				swiftVersionOutputVariable + "=" + fakeSwiftVersion,
-			}, testInvocation.started)
+			}, processStart)
 			invocation.parentProcess = trust.parent
 			trustInheritedSwiftResolution(invocation)
 			kept := invocation.environmentValue(swiftVersionOutputVariable) != ""

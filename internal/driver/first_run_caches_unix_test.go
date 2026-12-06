@@ -20,6 +20,7 @@ import (
 // whose arguments no run cache admits.
 func TestEveryProjectRunThatKeepsACacheHasItsDirectoryBeforeAnyRunStarts(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 	root := test.TempDir()
 	launches := []projectLaunch{
 		{project: discoveredProject{Directory: ".", Kind: projectKindGoModule}, arguments: []string{"--no-fix"}},
@@ -38,7 +39,7 @@ func TestEveryProjectRunThatKeepsACacheHasItsDirectoryBeforeAnyRunStarts(test *t
 			test.Fatal(makeError)
 		}
 	}
-	makeProjectCacheDirectories(testInvocation, root, launches)
+	makeProjectCacheDirectories(ownInvocation, root, launches)
 	for directory, want := range map[string]bool{".": true, "swift": true, "web": false, "timed": false} {
 		_, statError := os.Stat(cache_directory.For(root, directory))
 		if made := statError == nil; made != want {

@@ -69,16 +69,16 @@ func renderRecordsStartedAt(
 	)
 }
 
-// renderListing is renderRecords for a parallel test, through an invocation of its own (listingInvocation), since
+// renderListing is renderRecords for a parallel test, through an invocation of its own (isolatedInvocation), since
 // newContractRun names the language on the summary of the invocation it is handed, and two parallel renders through
 // testInvocation write that one field at once (#q5bqgkx, a race Shackler's -race run read on J-6g34phe).
 func renderListing(test *testing.T, mode contractMode, lines []string, childExit int) (string, int, error) {
 	test.Helper()
-	return renderRecordsThrough(test, listingInvocation(test), swiftLanguage, mode, lines, childExit, nil, time.Now())
+	return renderRecordsThrough(test, isolatedInvocation(), swiftLanguage, mode, lines, childExit, nil, time.Now())
 }
 
 // renderRecordsOwn is renderRecordsIn for a parallel test that reads back what the run left, through the invocation
-// given (listingInvocation), made by the test, so the summary it reads is its own.
+// given (isolatedInvocation), made by the test, so the summary it reads is its own.
 func renderRecordsOwn(
 	test *testing.T,
 	invocation *cohereInvocation,
@@ -90,23 +90,6 @@ func renderRecordsOwn(
 ) (string, int, error) {
 	test.Helper()
 	return renderRecordsThrough(test, invocation, language, mode, lines, childExit, yieldedDirectories, time.Now())
-}
-
-// listingInvocation is a run's state as TestMain makes testInvocation, made afresh for one parallel test, so what
-// the run writes on it is that test's alone. Only for a test that reads nothing back from testInvocation.
-func listingInvocation(test *testing.T) *cohereInvocation {
-	test.Helper()
-	testInvocation.environmentLock.Lock()
-	environment := slices.Clone(testInvocation.environment)
-	testInvocation.environmentLock.Unlock()
-	invocation := newCohereInvocation(testInvocation.streams, nil, environment, testInvocation.started)
-	invocation.output = testInvocation.output
-	invocation.arguments = testInvocation.arguments
-	invocation.workingDirectory, invocation.workingDirectoryError =
-		testInvocation.workingDirectory, testInvocation.workingDirectoryError
-	invocation.executable, invocation.executableError = testInvocation.executable, testInvocation.executableError
-	invocation.provenance = testInvocation.provenance
-	return invocation
 }
 
 // renderRecordsThrough is renderRecordsStartedAt through the invocation given.
@@ -221,7 +204,7 @@ func TestSwiftRunRendersEachContractFixture(test *testing.T) {
 		test.Parallel()
 		var out bytes.Buffer
 		stream := bufio.NewWriter(&out)
-		run := newContractRun(listingInvocation(test), stream, contractModeCheck, swiftLanguage, "", time.Now())
+		run := newContractRun(isolatedInvocation(), stream, contractModeCheck, swiftLanguage, "", time.Now())
 		run.details = true
 		for _, line := range contractFixture(test, "Findings.jsonl") {
 			if acceptError := run.accept([]byte(line)); acceptError != nil {
@@ -702,7 +685,7 @@ func TestSwiftRunLeavesYieldedFilesOutAndCountsTheRestAsAGap(test *testing.T) {
 
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			invocation := listingInvocation(test)
+			invocation := isolatedInvocation()
 			clean := contractFixture(test, "Clean.jsonl")
 			clean[1] = projectRecordAt(test, clean[1], childRoot, excluded)
 
@@ -811,7 +794,7 @@ func TestSwiftRunLeavesYieldedFilesOutAndCountsTheRestAsAGap(test *testing.T) {
 // TestSwiftRunLeavesYieldedFilesOutAndCountsTheRestAsAGap.
 func TestSwiftRunFindsNoGapInTheCleanFixture(test *testing.T) {
 	test.Parallel()
-	invocation := listingInvocation(test)
+	invocation := isolatedInvocation()
 	output, exitCode, renderRecordsError := renderRecordsOwn(
 		test,
 		invocation,
@@ -839,7 +822,7 @@ func TestSwiftRunFindsNoGapInTheCleanFixture(test *testing.T) {
 // file of the gap's reason under a yielded directory is in neither, since the run there accounts for it.
 func TestSwiftRunNamesEveryFileOfTheGap(test *testing.T) {
 	test.Parallel()
-	invocation := listingInvocation(test)
+	invocation := isolatedInvocation()
 	excluded := []excludedFile{{"/project/App/Main.swift", "no target of this package compiles it"}}
 	wantGap := []uncheckedContractFile{}
 	for index := range excludedNamedLimit + 1 {
@@ -1120,7 +1103,7 @@ func TestSwiftContractArgumentsRefuseWhatNothingHonors(test *testing.T) {
 // has none, and the summary is left unlisted, never set to no files, so the footer prints no cohered count.
 func TestSwiftRunListsTheFilesItRewrote(test *testing.T) {
 	test.Parallel()
-	invocation := listingInvocation(test)
+	invocation := isolatedInvocation()
 	if _, _, renderRecordsError := renderRecordsOwn(
 		test,
 		invocation,
@@ -1173,7 +1156,7 @@ func TestSwiftRunListsTheFilesItRewrote(test *testing.T) {
 // shows a gap.
 func TestSwiftRunNamesTheFilesItDidNotWrite(test *testing.T) {
 	test.Parallel()
-	invocation := listingInvocation(test)
+	invocation := isolatedInvocation()
 	lines := contractFixture(test, "NotWritten.jsonl")
 	render := func(mode outputMode) string {
 		test.Helper()
@@ -1241,7 +1224,7 @@ func TestSwiftRunNamesTheFilesItDidNotWrite(test *testing.T) {
 // tell a reader the wrong language checked their code.
 func TestContractRunRendersAGoStreamInGoWords(test *testing.T) {
 	test.Parallel()
-	invocation := listingInvocation(test)
+	invocation := isolatedInvocation()
 	output, exitCode, renderRecordsInError := renderRecordsOwn(
 		test,
 		invocation,
@@ -1280,7 +1263,7 @@ func TestContractRunRendersAGoStreamInGoWords(test *testing.T) {
 // checked it (#72n9mq0).
 func TestAGoRunNamesAFileOnlyAnotherPlatformBuilds(test *testing.T) {
 	test.Parallel()
-	invocation := listingInvocation(test)
+	invocation := isolatedInvocation()
 	// The child's words on a Mac (internal/go_language/load/excluded.go).
 	const constraintsReason = "excluded by build constraints on darwin/arm64"
 	const cgoReason = `imports "C", and cgo is off for darwin/arm64`
@@ -1408,10 +1391,10 @@ func renderGoStreamStartedAt(
 }
 
 // renderGoStreamOwn is renderGoStreamAs for a parallel test, through an invocation made afresh for the render
-// (listingInvocation), so the summary it gives is that render's alone.
+// (isolatedInvocation), so the summary it gives is that render's alone.
 func renderGoStreamOwn(test *testing.T, mode outputMode, lines []string) (string, runSummary) {
 	test.Helper()
-	invocation := listingInvocation(test)
+	invocation := isolatedInvocation()
 	invocation.output = outputSettings{Mode: mode}
 	output, exitCode, renderRecordsError := renderRecordsThrough(
 		test,
@@ -1602,10 +1585,10 @@ func swiftStreamSeeded(test *testing.T, seedFields string) []string {
 }
 
 // renderSwiftStreamAs renders a Swift stream under one output mode through an invocation made afresh for the render
-// (listingInvocation), and gives the output with the summary the run left.
+// (isolatedInvocation), and gives the output with the summary the run left.
 func renderSwiftStreamAs(test *testing.T, mode outputMode, lines []string) (string, runSummary) {
 	test.Helper()
-	invocation := listingInvocation(test)
+	invocation := isolatedInvocation()
 	invocation.output = outputSettings{Mode: mode}
 	output, exitCode, renderRecordsInError := renderRecordsOwn(
 		test,
@@ -1706,7 +1689,7 @@ func TestWithheldCgoSentenceCountsEachPartItHas(test *testing.T) {
 // the Go compiler's label where a rule goes, as a Swift one carries swiftc's.
 func TestContractRunLabelsAGoCompilerFindingGo(test *testing.T) {
 	test.Parallel()
-	invocation := listingInvocation(test)
+	invocation := isolatedInvocation()
 	invocation.output, invocation.summary = outputSettings{Mode: outputHuman}, runSummary{}
 
 	var out bytes.Buffer
@@ -1733,7 +1716,7 @@ func TestContractRunVersionInGoWords(test *testing.T) {
 	render := func(provenanceLine string, sourceCommit string) string {
 		var out bytes.Buffer
 		stream := bufio.NewWriter(&out)
-		invocation := listingInvocation(test)
+		invocation := isolatedInvocation()
 		run := newContractRun(invocation, stream, contractModeVersion, goLanguage("module"), "", time.Now())
 		run.swiftSourceCommit = sourceCommit
 		if acceptError := run.accept([]byte(provenanceLine)); acceptError != nil {
@@ -1766,7 +1749,7 @@ func TestContractRunVersionInGoWords(test *testing.T) {
 // Every Swift summary once said the cache was on under `--no-cache`, because only the TypeScript pipeline set it.
 func TestASwiftRunUnderNoCacheSaysItsCacheWasOff(test *testing.T) {
 	test.Parallel()
-	invocation := listingInvocation(test)
+	invocation := isolatedInvocation()
 	for _, off := range []bool{true, false} {
 		invocation.cacheOff = off
 		invocation.output = outputSettings{Mode: outputJson}

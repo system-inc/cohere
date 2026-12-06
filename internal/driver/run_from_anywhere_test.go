@@ -390,7 +390,7 @@ func runRequestForTest(
 		),
 		WorkingDirectory: directory,
 		// Keyed on the test binary it runs in unless run names another, and never started as a child.
-		Executable:      cmp.Or(run.executable, testInvocation.executable),
+		Executable:      cmp.Or(run.executable, testExecutable()),
 		ExecutableError: refusal,
 		Input:           input,
 		Output:          output,
@@ -588,6 +588,7 @@ func TestAScopedRunKeepsItsScopeAfterAFixRewritesAFile(test *testing.T) {
 // run that read a build info recorded before the error existed.
 func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 	test.Parallel()
+	ownInvocation := isolatedInvocation()
 	root := fixtureProject(test)
 	buildInfo := filepath.Join(root, "tsconfig.tsbuildinfo")
 
@@ -603,13 +604,13 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 	}
 
 	graph := build()
-	collectTypeDiagnostics(testInvocation, context.Background(), graph, graph.ProjectFiles(), true, false)
+	collectTypeDiagnostics(ownInvocation, context.Background(), graph, graph.ProjectFiles(), true, false)
 	if _, statError := os.Stat(buildInfo); !os.IsNotExist(statError) {
 		test.Fatalf("persist=false wrote the build info (stat: %v)", statError)
 	}
 
 	graph = build()
-	collectTypeDiagnostics(testInvocation, context.Background(), graph, graph.ProjectFiles(), true, true)
+	collectTypeDiagnostics(ownInvocation, context.Background(), graph, graph.ProjectFiles(), true, true)
 	before, readError := os.ReadFile(buildInfo)
 	if readError != nil {
 		test.Fatalf("persist=true wrote nothing, so the assertion above cannot distinguish the flag: %v", readError)
@@ -618,7 +619,7 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 	writeTree(test, root, map[string]string{"index.ts": "export const value: number = \"planted\";\n"})
 	graph = build()
 	diagnostics := collectTypeDiagnostics(
-		testInvocation,
+		ownInvocation,
 		context.Background(),
 		graph,
 		graph.ProjectFiles(),
