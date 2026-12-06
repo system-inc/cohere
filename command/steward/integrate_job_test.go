@@ -24,6 +24,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
+	"github.com/system-inc/steward-go/report"
 )
 
 // integrateJobFixture is an integrate job ready to judge a merge in its history: a candidate, worktree a's head,
@@ -724,7 +725,9 @@ func TestAnIntegrateJobMeasuresABinaryItsBaselineCantVouchFor(test *testing.T) {
 // using more than a quarter of her cores while the runs ran (#s7esk3t), or, when her sampler said nothing, her
 // one-minute load over a quarter of her cores before, as J-ge4cc9w's 8.75 on Shackler's 16, or after, writes a skipped
 // record, measured false with no checks, her load in it and never that she was held quiet, read against the baseline
-// when there is one, and the landing says why and that a later landing measures.
+// when there is one, and the landing says why and that a later landing measures. The library's record ends Measure
+// Skipped saying so, and what Loom reads, the record on the landing's lines and the report line's NotQuiet, is as it
+// was.
 func TestAnIntegrateJobRecordsNothingFromABusyBox(test *testing.T) {
 	test.Parallel()
 	quiet := shacklerSays([]int64{9900, 9700, 9800})
@@ -800,6 +803,17 @@ func TestAnIntegrateJobRecordsNothingFromABusyBox(test *testing.T) {
 			if record.Measured || strings.Contains(written, `"checks"`) || strings.Contains(written, `"heldQuiet"`) ||
 				record.Machine.Cores != 12 || record.Against != against || record.Commit != merge {
 				test.Errorf("the record isn't a skipped one of a busy box:\n%s", written)
+			}
+			// The library's record says Measure Skipped with the record's reason, as the contract's busy box is,
+			// while the report line Loom reads says NotQuiet, as the landing's lines carry the record (#pxdcbdv).
+			_, ends := fixture.stepEnds(ran.exit)
+			measured := slices.IndexFunc(ends, func(ended report.StepEnded) bool { return ended.Name == "Measure" })
+			if measured < 0 || ends[measured].Outcome != report.StepSkipped || ends[measured].Reason == nil ||
+				*ends[measured].Reason != record.Skipped {
+				test.Errorf("the library's record doesn't end Measure Skipped saying %q: %+v", record.Skipped, ends)
+			}
+			if _, keys := readReportLine(test, ran.errors); string(keys["measured"]) != `"NotQuiet"` {
+				test.Errorf("the report line says measured %s, want NotQuiet", keys["measured"])
 			}
 		})
 	}

@@ -402,32 +402,41 @@ func TestTheIntegrateJobFixtureHandsItsJobNoStewardVariable(test *testing.T) {
 	}
 }
 
-// A measurement that fails on an integration integrates nothing (cohere#779): the library writes it a MeasurementFailed
-// finding, ends Measure Skipped and passes, and the job's guard exits 1 saying the measurement failed and why, with no
-// landing's line and no `integrated <tree>`, since a green exit with none would read to Loom as an integration. The
-// stand-in for Shackler's measurement exits 1, as a measurement that couldn't run does.
-func TestAFailedMeasurementIntegratesNothing(test *testing.T) {
+// A measurement that fails on an integration holds nothing back (Kirk's ruling, agreed by Loom on #mqnd074, which
+// reverses cohere#779's must): the library writes it a MeasurementFailed finding and ends Measure Skipped saying the
+// measurement failed and why, and the job exits 0 with its landing's lines, the merge's own tree, a message saying it
+// wasn't measured and why, and `integrated <tree>`, and no performance line, which Loom reads as no record to keep, and
+// its report line says no measured. The stand-in for Shackler's measurement exits 1, as a measurement that couldn't
+// run does.
+func TestAFailedMeasurementStillIntegrates(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	fixture.reply("measure.exit", "1")
-	ran := fixture.integrateJob(fixture.merged())
-	if ran.exit != 1 {
-		test.Fatalf("the integrate job exited %d, want 1:\n%s%s", ran.exit, ran.output, ran.errors)
+	merge := fixture.merged()
+	ran := fixture.integrateJob(merge)
+	if ran.exit != 0 || ran.integrated == "" {
+		test.Fatalf("the integrate job exited %d, its last line %q, want 0 and a landing:\n%s%s", ran.exit,
+			ran.lastLine, ran.output, ran.errors)
 	}
 	reason := "the measure step refused, as its lines say"
-	for _, said := range []string{
-		"steward: " + performanceBox + "'s measurement refused the landing, and nothing lands unmeasured: ",
-		"steward: the measurement failed, so nothing integrates: " + reason + "\n",
-	} {
-		if !strings.Contains(ran.errors, said) {
-			test.Errorf("the integrate job doesn't say %q:\n%s", said, ran.errors)
+	if said := "steward: " + performanceBox + "'s measurement failed: "; !strings.Contains(ran.errors, said) {
+		test.Errorf("the integrate job doesn't say %q:\n%s", said, ran.errors)
+	}
+	tree := fixture.git(fixture.repository, "rev-parse", merge+"^{tree}")
+	for _, want := range []string{integrateJobMarker + "tree " + tree + "\n",
+		"Not measured: " + reason + ", so this landing carries no record, and a later landing measures.",
+		integrateJobMarker + "message end\nintegrated " + tree + "\n"} {
+		if !strings.Contains(ran.output, want) {
+			test.Errorf("the landing's lines don't say %q:\n%s", want, ran.output)
 		}
 	}
-	if strings.Contains(ran.output, integrateJobMarker) || ran.integrated != "" {
-		test.Errorf("a job whose measurement failed printed a landing:\n%s", ran.output)
+	if strings.Contains(ran.output, integrateJobMarker+"performance ") {
+		test.Errorf("a landing whose measurement failed says a performance line:\n%s", ran.output)
 	}
-	// The library's own exit, 0, is what its report answers to: the job's 1 is the guard's, after the library returned.
+	if _, keys := readReportLine(test, ran.errors); keys["measured"] != nil {
+		test.Errorf("the report line says measured %s of a measurement that failed", keys["measured"])
+	}
 	result := fixture.readReport(0)
 	ends := []report.StepEnded{}
 	findings := []report.Finding{}

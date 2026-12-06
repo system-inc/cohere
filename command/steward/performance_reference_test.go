@@ -58,7 +58,8 @@ func TestTheMeasureVerbResolvesTheReferenceTag(test *testing.T) {
 // laid alone (#kc2fw7y), and never trusts it. A tag that peels to another commit refuses, naming both; one the history
 // doesn't hold refuses as the road's gap, naming the history and whether it exists, and never as a red of the merge,
 // even when the house's mirror holds it. With performanceReferenceVariable unset, as in production, a missing tag
-// refuses in the same words. Each refusal runs no script.
+// refuses in the same words. Each refusal runs no script, and is a measurement that failed, which holds nothing back
+// (#pxdcbdv): the merge integrates with no performance line.
 func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -115,9 +116,10 @@ func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
 				}
 				return
 			}
-			if ran.exit != 1 || ran.integrated != "" {
-				test.Fatalf("the integrate job exited %d, its last line %q, want 1 and no landing:\n%s", ran.exit,
-					ran.lastLine, ran.errors)
+			if ran.exit != 0 || ran.integrated == "" ||
+				strings.Contains(ran.output, integrateJobMarker+"performance ") {
+				test.Fatalf("the integrate job exited %d, its last line %q, want 0, a landing and no performance "+
+					"line:\n%s%s", ran.exit, ran.lastLine, ran.output, ran.errors)
 			}
 			for _, want := range []string{"steward: " + refusal + "\n", "verify step measure refused in "} {
 				if !strings.Contains(ran.errors, want) {

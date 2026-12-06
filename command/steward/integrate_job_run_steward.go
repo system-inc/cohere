@@ -219,16 +219,11 @@ func (job *integrateJobRun) runVerify(arguments []string) int {
 		return 0
 	}
 	// A pass whose measure step made no lines has nothing to land, and a green exit with no landing's lines would read
-	// to Loom as an integration. The library passes a measurement that failed, writing it a MeasurementFailed finding
-	// and the step Skipped, so the step's own reason says why nothing integrates; else the library skipped the step
-	// itself, which a Fill would, though a STEWARD_EVENT of Fill is read as --fill (takeStewardInputs) and ends above,
-	// so this guard holds the road closed should another way to skip it come.
+	// to Loom as an integration. The measure step makes them whatever its measurement did (landUnmeasured), so only
+	// the library skipping the step itself leaves none, which a Fill would, though a STEWARD_EVENT of Fill is read as
+	// --fill (takeStewardInputs) and ends above, so this guard holds the road closed should another way to skip it
+	// come.
 	if job.landing == "" {
-		if job.measurementFailure != "" {
-			fmt.Fprintf(job.errorStream, "steward: the measurement failed, so nothing integrates: %s\n",
-				job.measurementFailure)
-			return 1
-		}
 		fmt.Fprintf(job.errorStream, "steward: verify passed, but its measure step made no landing's lines, so "+
 			"nothing integrates\n")
 		return 1
@@ -367,10 +362,12 @@ func (job *integrateJobRun) releaseToken() {
 
 // measureStep measures the merge last, once every test and check has passed, so a red pays nothing for a number it
 // never needs. It then makes the landing's lines, which carry the record, only now, so a job that refuses hands Loom
-// none, whatever its exit. A refused measurement, or lines that couldn't be made, the library passes as a measurement
-// that failed, so the step keeps its error as one line (failedMeasurement) and runVerify's guard ends the job red
-// saying it; a quiet window's NotNow is the library's own 75. A fill and a proof measure nothing, their account saying
-// so once, and the step is skipped.
+// none, whatever its exit. A measurement never holds back the verdict or the landing (Kirk's ruling, agreed by Loom on
+// #mqnd074, steward-go#24): one that refused, or whose record couldn't be written, the library records Skipped as a
+// measurement that failed, with its MeasurementFailed finding, and the landing's lines are made without a record
+// (notMeasured), so the merge integrates and a later landing measures; a quiet window over it is Skipped saying so,
+// the same way. A box that wasn't quiet is Skipped with its reason, its NotQuiet record still on the landing's lines.
+// A fill and a proof measure nothing, their account saying so once, and the step is skipped.
 func (job *integrateJobRun) measureStep() error {
 	skipped := ""
 	switch {
@@ -383,23 +380,42 @@ func (job *integrateJobRun) measureStep() error {
 		job.say("measure skipped: %s", skipped)
 		return steward.Skip(skipped)
 	}
-	if code := job.step("measure", job.measure); code != 0 {
-		if code == quietRefusedExitCode {
-			return verifyOutcome("measure", code)
+	var measurementError error
+	switch code := job.step("measure", job.measure); code {
+	case 0:
+		lines, linesError := job.landingLines()
+		if linesError != nil {
+			fmt.Fprintf(job.errorStream, "steward: %v\n", linesError)
+			measurementError = fmt.Errorf("the measurement's record couldn't be written: %w", linesError)
+			break
 		}
-		return job.failedMeasurement(verifyOutcome("measure", code))
+		job.landing = lines
+		// A box that wasn't quiet took no numbers, so the step is Skipped saying why, as the contract's busy box is,
+		// while the landing's lines carry the record that says so and the report line its NotQuiet, as Loom reads
+		// them today: what Loom keeps after such a record is Loom's to settle (#pxdcbdv).
+		if job.measuredAs == "NotQuiet" && job.record != nil {
+			return steward.Skip(job.record.Skipped)
+		}
+		return nil
+	case quietRefusedExitCode:
+		measurementError = steward.Skip("a quiet window holds the machine, so nothing is measured")
+	default:
+		measurementError = verifyOutcome("measure", code)
 	}
-	lines, linesError := job.landingLines()
-	if linesError != nil {
-		fmt.Fprintf(job.errorStream, "steward: %v\n", linesError)
-		return job.failedMeasurement(fmt.Errorf("the landing's lines couldn't be made: %w", linesError))
-	}
-	job.landing = lines
-	return nil
+	return job.landUnmeasured(measurementError)
 }
 
-// failedMeasurement keeps failure, the measure step's, as the one line runVerify's guard says, and returns it.
-func (job *integrateJobRun) failedMeasurement(failure error) error {
-	job.measurementFailure = report.OneLine(failure.Error())
-	return failure
+// landUnmeasured makes the landing's lines of a merge whose measurement took no numbers it carries, why its error,
+// the measure step's, which it returns for the library to record: the record left out, and with it the landing's
+// performance line, which Loom reads a missing one of as no record to keep (#pxdcbdv), its report line saying no
+// measured, and the landing's body saying why and that a later landing measures.
+func (job *integrateJobRun) landUnmeasured(why error) error {
+	job.notMeasured = report.OneLine(why.Error())
+	job.record, job.measuredAs = nil, ""
+	job.measured = "Not measured: " + job.notMeasured + ", so this landing carries no record, and a later landing " +
+		"measures."
+	job.say("measure skipped: %s", job.notMeasured)
+	// Ignored: with no record there is nothing to render, which is the lines' one error.
+	job.landing, _ = job.landingLines()
+	return why
 }
