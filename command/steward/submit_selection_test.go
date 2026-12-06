@@ -55,3 +55,29 @@ func TestSubmitsCohereChecksThePackagesTheChangeTouches(test *testing.T) {
 		test.Errorf("cohere leaves %q to the job, want %q", swift, want)
 	}
 }
+
+// submit's cohere leaves out a file the root's Cohere.jsonc ignores, as the job's run over the whole tree does: cohere
+// checks a file named by itself whatever its ignores say, so naming one refused a change the job passes. A file the
+// ignore doesn't reach, beside it, is still checked.
+func TestSubmitsCohereLeavesOutWhatTheConfigurationIgnores(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeFixtureFile(test, filepath.Join(root, "Cohere.jsonc"), `{
+    "ignorePatterns": [
+        {
+            "pattern": "port/**/gaps/**",
+            "reason": "Each gap's program is its bytes, so no rewrite may touch it.",
+            "kind": "Input",
+        },
+    ],
+}
+`)
+	for _, path := range []string{"port/json/gaps/broken.json", "port/json/print.ts", "port/json/gaps/case.ts"} {
+		writeFixtureFile(test, filepath.Join(root, filepath.FromSlash(path)), "x\n")
+	}
+	targets, _ := submitCohereTargets(root, []string{"port/json/gaps/broken.json", "port/json/print.ts",
+		"port/json/gaps/case.ts"})
+	if want := []string{"port/json/print.ts"}; !slices.Equal(targets, want) {
+		test.Errorf("cohere checks %q, want %q", targets, want)
+	}
+}
