@@ -26,9 +26,9 @@ type ImportRequireNodeNamespaceOptions struct {
 	//
 	// Off, the rule reads as it always has: only the modules on its list, in either spelling, with
 	// no fix for a named or default import. It is named for what it covers rather than for how strict
-	// it is, so a config that turns it on says which imports it now holds. The house leaves it off
-	// until the consumers' wave has moved their imports (#rpwf994), since turning it on over a
-	// thousand standing findings would read as noise.
+	// it is, so a config that turns it on says which imports it now holds. The house style set turns
+	// it on, and once every consumer reads it on, the option goes and this is the rule's only reading
+	// (#rpwf994).
 	EveryNodeImport bool `json:"everyNodeImport"`
 }
 

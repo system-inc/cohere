@@ -1076,7 +1076,7 @@
                 "severity": "error",
                 "options": [
                     {
-                        "everyNodeImport": false
+                        "everyNodeImport": true
                     }
                 ]
             },
@@ -2564,7 +2564,7 @@
                 "severity": "error",
                 "options": [
                     {
-                        "everyNodeImport": false
+                        "everyNodeImport": true
                     }
                 ]
             },
@@ -4035,7 +4035,7 @@
                 "severity": "error",
                 "options": [
                     {
-                        "everyNodeImport": false
+                        "everyNodeImport": true
                     }
                 ]
             },
@@ -5434,7 +5434,7 @@
                 "severity": "error",
                 "options": [
                     {
-                        "everyNodeImport": false
+                        "everyNodeImport": true
                     }
                 ]
             },
@@ -7175,7 +7175,7 @@
                 "severity": "error",
                 "options": [
                     {
-                        "everyNodeImport": false
+                        "everyNodeImport": true
                     }
                 ]
             },
@@ -8943,7 +8943,7 @@
                 "severity": "error",
                 "options": [
                     {
-                        "everyNodeImport": false
+                        "everyNodeImport": true
                     }
                 ]
             },
@@ -10419,7 +10419,7 @@
                 "severity": "error",
                 "options": [
                     {
-                        "everyNodeImport": false
+                        "everyNodeImport": true
                     }
                 ]
             },
