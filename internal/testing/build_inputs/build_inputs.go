@@ -207,6 +207,13 @@ func record(directory string, fields []string, arguments []string) (int, []go_li
 // Record; one that runs inside the module reads our code, and does. The guard in internal/testing/guard accepts a go
 // command whose directory is set from this in place of a Record, and this makes that claim checked rather than
 // trusted.
+//
+// It never stats the module's own directory, since Go's test cache keys a directory's stat on its size and time, which
+// any new entry at the module's root moves: a README in a new folder there would rerun every test that calls this.
+// Resolving a path stats every directory from `/` down, so nothing is resolved. The module is found by its go.mod, a
+// file stat keyed on that file alone, and directory is refused when its own go.mod or a parent's is that same file.
+// Each parent is named by appending "..", which the file system resolves from wherever a symbolic link led, so the walk
+// follows links as resolving them would, and it stops at `/` before it would stat the module's root.
 func OutsideModule(test testing.TB, directory string) string {
 	test.Helper()
 	workingDirectory, workingDirectoryError := os.Getwd()
@@ -214,8 +221,11 @@ func OutsideModule(test testing.TB, directory string) string {
 		test.Fatal(workingDirectoryError)
 	}
 	module := workingDirectory
+	var moduleFile os.FileInfo
 	for {
-		if _, statError := os.Stat(filepath.Join(module, "go.mod")); statError == nil {
+		information, statError := os.Stat(filepath.Join(module, "go.mod"))
+		if statError == nil {
+			moduleFile = information
 			break
 		}
 		parent := filepath.Dir(module)
@@ -224,28 +234,32 @@ func OutsideModule(test testing.TB, directory string) string {
 		}
 		module = parent
 	}
-	resolvedModule, moduleError := filepath.EvalSymlinks(module)
-	if moduleError != nil {
-		test.Fatal(moduleError)
-	}
 	absolute, absoluteError := filepath.Abs(directory)
 	if absoluteError != nil {
 		test.Fatal(absoluteError)
 	}
-	resolved, resolveError := filepath.EvalSymlinks(absolute)
-	if resolveError != nil {
-		test.Fatal(resolveError)
+	separator := string(filepath.Separator)
+	fileSystemRoot, rootError := os.Stat(separator)
+	if rootError != nil {
+		test.Fatal(rootError)
 	}
-	relative, relativeError := filepath.Rel(resolvedModule, resolved)
-	if relativeError != nil {
-		test.Fatal(relativeError)
-	}
-	if relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		test.Fatalf(
-			"%s is inside the module at %s, so the go command run there reads our code: call Record for it",
-			directory,
-			resolvedModule,
-		)
+	// Joined by hand, since filepath.Join would clean each ".." away against the name instead of the link's target.
+	for parent := absolute; ; parent += separator + ".." {
+		information, statError := os.Stat(parent + separator + "go.mod")
+		if statError == nil && os.SameFile(information, moduleFile) {
+			test.Fatalf(
+				"%s is inside the module at %s, so the go command run there reads our code: call Record for it",
+				directory,
+				module,
+			)
+		}
+		reached, reachedError := os.Stat(parent)
+		if reachedError != nil {
+			test.Fatal(reachedError)
+		}
+		if os.SameFile(reached, fileSystemRoot) {
+			break
+		}
 	}
 	return directory
 }
@@ -268,6 +282,10 @@ func isSumFile(path string) bool {
 // list is `go list -deps` of the build's packages, with its flags, from directory, printing listedFields and fields.
 // The build's arguments go after the listing's own flags as they are, flags and packages alike, which is how go list
 // takes a build's.
+//
+// go is told directory with -C rather than started in it, because starting a process in a directory stats that
+// directory in the test's own process, and Go's test cache keys that stat on the directory's size and time: a
+// directory that is the module's root would rerun the test for any new entry there.
 func list(directory string, fields []string, arguments []string) ([]go_listing.Package, error) {
 	printed := slices.Clone(listedFields)
 	for _, field := range fields {
@@ -283,15 +301,15 @@ func list(directory string, fields []string, arguments []string) ([]go_listing.P
 	if argumentsError != nil {
 		return nil, argumentsError
 	}
-	command := exec.Command("go", listArguments...)
-	command.Dir = directory
+	// -C must be go's first argument, before the subcommand.
+	command := exec.Command("go", append([]string{"-C", directory}, listArguments...)...)
 	return go_listing.Run(command)
 }
 
-// goEnvironment is one of go env's values, as a build from directory sees it.
+// goEnvironment is one of go env's values, as a build from directory sees it. It names directory with -C, as list
+// does, so the test's process stats no directory to start it.
 func goEnvironment(directory string, name string) (string, error) {
-	command := exec.Command("go", "env", name)
-	command.Dir = directory
+	command := exec.Command("go", "-C", directory, "env", name)
 	output, outputError := command.Output()
 	if outputError != nil {
 		return "", fmt.Errorf("go env %s: %w", name, outputError)
