@@ -153,6 +153,25 @@ struct FileNameRuleTests {
         #expect(try Self.abbreviationFindings(path).isEmpty)
     }
 
+    /*
+     A word is judged once, whatever case its first letter is in (#1t86wcj). For every word with a prefix form, a type
+     named with it, `CharCodeAt`, is reported by the identifier vocabulary exactly when the file named for it,
+     `CharCodeAt.swift`, is reported, so no file name is asked for that the file rule then refuses: Go's
+     `TestATypeAndTheFileNamedForItReadOneVerdict`.
+     */
+    @Test func aTypeAndTheFileNamedForItReadOneVerdict() throws {
+        let vocabulary = try AbbreviationVocabulary.compiledIn()
+        let entries = vocabulary.earlyPrefixes + vocabulary.latePrefixes
+        /* A vocabulary read wrongly would agree with anything. */
+        #expect(entries.count >= 20)
+        for entry in entries {
+            let typeName = AbbreviationVocabulary.capitalized(entry.abbreviation) + "CodeAt"
+            let typeFound = vocabulary.find(typeName) != nil
+            let fileFound = try !Self.abbreviationFindings("/project/Sources/Fixture/\(typeName).swift").isEmpty
+            #expect(typeFound == fileFound, "type \(typeName) found \(typeFound), its file found \(fileFound)")
+        }
+    }
+
     /* The words `FileNameWords` reads off a name, Go's `Words` for Swift, case and punctuation separating them. */
     @Test(arguments: [
         ("ViewUtil.swift", ["View", "Util"]),

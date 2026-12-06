@@ -294,6 +294,83 @@ struct NamingRuleTests {
         #expect(try Self.vocabulary().find(name) == nil, "\(name)")
     }
 
+    /*
+     A word is judged once, whatever case its first letter is in (#1t86wcj): `CharCodeAt` opens with the word
+     `charCodeAt` opens with, its suggestion keeps the capital, and an advice-style prefix names the word as the name
+     spells it. A capitalized name meets its prefix only where no other form reports, so `CfgLoader` and `DbValue`
+     keep their segment and `CharProps` its suffix, and an early prefix keeps its allowed-segment guard while a name
+     holding an allowed segment still meets a prefix whose letters it does not hold. Each text is cohere-go's for the
+     same name, so the two engines read one verdict.
+     */
+    @Test(arguments: [
+        (
+            "CharCodeAt", "prefix", "char",
+            #"Identifier "CharCodeAt" should not be abbreviated. Use "CharacterCodeAt"."#,
+        ),
+        (
+            "ArgCount", "prefix", "arg",
+            #"Identifier "Arg" should not be abbreviated. Use "argument", "commandArgument", or a more descriptive name."#,
+        ),
+        ("MsgPrinter", "prefix", "msg", #"Identifier "MsgPrinter" should not be abbreviated. Use "MessagePrinter"."#),
+        ("MaxWidth", "prefix", "max", #"Identifier "MaxWidth" should not be abbreviated. Use "MaximumWidth"."#),
+        (
+            "ResBody", "prefix", "res",
+            #"Identifier "ResBody" should not be abbreviated. Use "ResultBody", "ResponseBody", "ResourceBody" or "ReserveBody", whichever it means."#,
+        ),
+        (
+            "CtxInnoDbRows", "prefix", "ctx",
+            #"Identifier "CtxInnoDbRows" should not be abbreviated. Use "ContextInnoDbRows"."#,
+        ),
+        (
+            "ArgInnoDbRows", "prefix", "arg",
+            #"Identifier "Arg" should not be abbreviated. Use "argument", "commandArgument", or a more descriptive name."#,
+        ),
+        ("CfgLoader", "segment", "cfg", #"Identifier "CfgLoader" abbreviates "Cfg". Use "ConfigurationLoader"."#),
+        ("DbValue", "segment", "db", #"Identifier "DbValue" abbreviates "Db". Use "DatabaseValue"."#),
+        (
+            "CharProps", "suffix", "props",
+            #"Identifier "CharProps" should not end with "Props". Use "CharProperties"."#,
+        ),
+        ("Max", "suffix", "max", #"Identifier "Max" should not end with "Max". Use "Maximum"."#),
+    ])
+    func aCapitalizedNameMeetsItsPrefixLast(name: String, form: String, abbreviation: String, want: String) throws {
+        let finding = try #require(try Self.vocabulary().find(name))
+        #expect(finding.form == form)
+        #expect(finding.abbreviation == abbreviation)
+        #expect(finding.message == want + " " + Self.reasoning)
+    }
+
+    /*
+     The capitalized names cohere-go leaves quiet: an early prefix whose letters an allowed segment holds, a full word,
+     and a run of capitals.
+     */
+    @Test(arguments: ["DbInnoDbRows", "Character", "Charcoal", "ARGCount", "Arguments", "Configuration"])
+    func aCapitalizedNameWithNoAbbreviatedPrefixIsNone(name: String) throws {
+        #expect(try Self.vocabulary().find(name) == nil, "\(name)")
+    }
+
+    /*
+     Every prefix word in either case followed by each allowed segment, `dbInnoDbRows` and `DbInnoDbRows`, the one
+     shape that reaches an early prefix's allowed-segment guard: a capitalized name reads the verdict its lowercase
+     spelling reads, as Go's `TestFindAgreesWithThePrefixWalk` asks of its names.
+     */
+    @Test func aCapitalizedNameHoldingAnAllowedSegmentReadsItsLowercaseVerdict() throws {
+        let vocabulary = try Self.vocabulary()
+        let entries = vocabulary.earlyPrefixes + vocabulary.latePrefixes
+        /* A vocabulary read wrongly would agree with anything. */
+        #expect(entries.count >= 20)
+        for entry in entries {
+            for segment in vocabulary.allowedSegments {
+                let lowercase = vocabulary.find(entry.abbreviation + segment + "Rows")
+                let capitalized = vocabulary.find(
+                    AbbreviationVocabulary.capitalized(entry.abbreviation) + segment + "Rows"
+                )
+                #expect(capitalized?.form == lowercase?.form, "\(entry.abbreviation)\(segment)")
+                #expect(capitalized?.abbreviation == lowercase?.abbreviation, "\(entry.abbreviation)\(segment)")
+            }
+        }
+    }
+
     @Test func allowedNamesAndSegmentsAreNotJudged() throws {
         let vocabulary = try Self.vocabulary()
         #expect(vocabulary.find("URLSearchParams") == nil)
@@ -380,6 +457,26 @@ struct NamingRuleTests {
         #expect(
             Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
                 "Config:1", "maxBytes:2", "params:3", "src:3", "idx:4",
+            ]
+        )
+    }
+
+    /*
+     A declared name opening with a capital meets its prefix where no other form reports, as cohere-go's fixture has
+     it (#1t86wcj): `CharCodeAt` and `MsgPrinter` read their prefix, `ArgCount` names the word as it spells it, and
+     `ParseCfg` keeps its segment.
+     */
+    @Test func aCapitalizedDeclarationIsJudgedByItsPrefix() throws {
+        let source = """
+            struct CharCodeAt {}
+            func MsgPrinter() {}
+            enum ArgCount {}
+            func ParseCfg() {}
+            struct Character {}
+            """
+        #expect(
+            Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
+                "CharCodeAt:1", "MsgPrinter:2", "Arg:3", "ParseCfg:4",
             ]
         )
     }
