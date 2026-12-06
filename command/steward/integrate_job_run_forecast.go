@@ -43,5 +43,5 @@ func (job *integrateJobRun) forecastTests(packages []string, races []string) tes
 	if graphError != nil {
 		return testsForecast{why: fmt.Sprintf("the copied tree's imports are unread: %v", graphError)}
 	}
-	return forecastReruns(last.Tree, now, graph, packages, races)
+	return forecastReruns(last.Tree, now, graph, packages, races, last.OpenedDirectories)
 }
