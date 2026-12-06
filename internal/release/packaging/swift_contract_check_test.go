@@ -33,8 +33,8 @@ func TestADeferredSwiftContractNeedsPlatformsOnly(test *testing.T) {
 	if buildError == nil {
 		test.Fatal("a build that writes the dispatcher deferred its Swift contract check")
 	}
-	if !strings.Contains(buildError.Error(), "--defer-swift-contract needs --platforms-only") {
-		test.Errorf("refused, but without naming both flags: %v", buildError)
+	if !strings.Contains(buildError.Error(), "deferring the Swift contract check needs a platforms-only build") {
+		test.Errorf("refused, but without saying the deferral needs a platforms-only build: %v", buildError)
 	}
 	if answer.askedCommit != "" {
 		test.Errorf("git was asked about %s before the deferral was refused", answer.askedCommit)

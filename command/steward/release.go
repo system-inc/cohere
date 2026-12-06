@@ -151,7 +151,7 @@ func releaseCommand() *steward.Command {
 					if skip := releaseStepSkip(plan.stage, releaseStepSwiftContract); skip != "" {
 						return steward.Skip(skip)
 					}
-					checkSwiftContractError := release.CheckSwiftContract(plan.options)
+					checkSwiftContractError := release.CheckSwiftContract(swiftContractOptions(*plan))
 					if checkSwiftContractError != nil {
 						return checkSwiftContractError
 					}
@@ -161,6 +161,17 @@ func releaseCommand() *steward.Command {
 				},
 			},
 		},
+	}
+}
+
+// swiftContractOptions are what the SwiftContract step hands the check: the staged pairs named by --only, with nothing
+// staged or deferred, since the check refuses a field it can't honor rather than ignore it.
+func swiftContractOptions(plan releasePlan) release.Options {
+	return release.Options{
+		ModuleDirectory: plan.options.ModuleDirectory,
+		OutputDirectory: plan.options.OutputDirectory,
+		Version:         plan.version,
+		Targets:         plan.options.Targets,
 	}
 }
 
@@ -187,6 +198,14 @@ func releaseStepSkip(stage string, step string) string {
 	return fmt.Sprintf("this run's stage is %s", stage)
 }
 
+// runRelease is `steward release`, the whole of its path: a Project holding release alone and the process's own
+// environment and streams, so nothing else of steward runs before a release builds or reaches what it builds with.
+// Every file it reads is counted by binaries-changed (releaseVerbFile), and release_entry_test.go holds main to handing
+// it the command line before it sets anything.
+func runRelease(arguments []string) int {
+	return steward.Run(steward.Project{Name: "cohere", Release: releaseCommand()}, arguments, steward.FromProcess())
+}
+
 // readReleasePlan reads the run from its flags, through flag, and refuses one that can't make a release, saying why,
 // before anything builds. directory is the module the release is built from.
 func readReleasePlan(flag func(string) (string, bool), directory string) (releasePlan, error) {
@@ -197,6 +216,13 @@ func readReleasePlan(flag func(string) (string, bool), directory string) (releas
 	}
 	if requireReleaseVersionError := release.RequireReleaseVersion(version); requireReleaseVersionError != nil {
 		return releasePlan{}, requireReleaseVersionError
+	}
+
+	if _, dryRun := flag("dry-run"); dryRun {
+		// The library takes --dry-run on every release to skip its Publish phase, and cohere's release publishes
+		// nothing yet, so a dry run would sign and notarize as a real one does. Refused rather than ignored.
+		return releasePlan{}, fmt.Errorf("--dry-run skips publishing, and cohere's release publishes nothing yet, " +
+			"so it would run whole; it is refused rather than ignored")
 	}
 
 	stage, _ := flag(releaseFlagStage)

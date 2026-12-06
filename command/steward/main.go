@@ -109,7 +109,7 @@ func runCommandLine() int {
 	case "release":
 		// A release staged on several machines, or whole here (release.go). It takes no token, since a release runner
 		// holds its machine to itself; on a shared machine, run it under `steward exec` so it waits its turn.
-		return steward.Run(cohereProject(nil), os.Args[1:], stewardEnvironment())
+		return runRelease(os.Args[1:])
 	case "submit":
 		return submit(os.Args[2:])
 	case "test", "build", "vet", "exec":

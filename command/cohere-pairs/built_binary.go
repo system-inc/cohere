@@ -79,11 +79,7 @@ func buildSide(checked preflight, side string, say progress) (builtBinary, error
 	command := exec.Command(checked.goBinary,
 		sideReleaseArguments(source, "0.2.0-measure."+shortCommit(commit), platform, release)...)
 	command.Dir = source
-	// Go's version control stamp is left out of this build alone: a release stamps its provenance itself, and the
-	// source is a fresh clone with another repository nested at TypeScript. `PWD` is the source's, since go names its
-	// working directory by `PWD` when `PWD` is that directory, and the inherited one is the checkout's.
-	command.Env = append(environmentWithout(checked.goEnvironment, "GOFLAGS", "PWD"), "GOFLAGS=-buildvcs=false",
-		"PWD="+source)
+	command.Env = sideBuildEnvironment(checked.goEnvironment, source)
 	command.Stdout, command.Stderr = log, log
 	say.say("%s: building cohere for %s with %s, logged to %s\n", side, platform, command.Args[2], logPath)
 	if runError := command.Run(); runError != nil {
@@ -175,4 +171,18 @@ func sideReleaseArguments(source string, version string, platform string, output
 		return append([]string{"run", "./command/cohere-release"}, flags...)
 	}
 	return append([]string{"run", "./command/steward", "release", "--stage", "build"}, flags...)
+}
+
+// sideBuildEnvironment is the environment a side's release driver runs in, from the run's Go environment.
+//
+// Go's version control stamp is left out of this build alone: a release stamps its provenance itself, and the source is
+// a fresh clone with another repository nested at TypeScript. `PWD` is the source's, since go names its working
+// directory by `PWD` when `PWD` is that directory, and the inherited one is the checkout's. A runner's STEWARD_
+// variables are its own verb's, and steward's library reads them for the side's release too (#dypwb4p), so they're
+// left out.
+func sideBuildEnvironment(goEnvironment []string, source string) []string {
+	environment := slices.DeleteFunc(environmentWithout(goEnvironment, "GOFLAGS", "PWD"), func(variable string) bool {
+		return strings.HasPrefix(variable, "STEWARD_")
+	})
+	return append(environment, "GOFLAGS=-buildvcs=false", "PWD="+source)
 }

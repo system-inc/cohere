@@ -14,10 +14,13 @@ import (
 )
 
 // binariesFixtureReleaseJob is the fixture's build jobs, as release.yml's are shaped: runner images and an environment
-// the build reads, each Mac package on a Mac, the rest on Ubuntu, then the assembly.
-const binariesFixtureReleaseJob = "    build-mac:\n        needs: plan\n        runs-on: macos-26\n        env:\n" +
+// the build reads, the gate that builds Linux's steward, each Mac package on a Mac, the rest on Ubuntu, the Intel
+// Mac's steward, then the assembly.
+const binariesFixtureReleaseJob = "    changed:\n        runs-on: ubuntu-latest\n" +
+	"    build-mac:\n        needs: plan\n        runs-on: macos-26\n        env:\n" +
 	"            SIGNING: yes\n" +
 	"    build-other:\n        needs: plan\n        runs-on: ubuntu-latest\n" +
+	"    steward-darwin-x64:\n        needs: plan\n        runs-on: ubuntu-latest\n" +
 	"    assemble:\n        needs: [plan, build-mac, build-other]\n        runs-on: ubuntu-latest\n"
 
 // binariesFixtureFiles are a repository shaped as cohere's is for what its binaries are built from: command/cohere

@@ -36,3 +36,14 @@ func TestASideAfterTheFoldStagesWithStewardsBuildStage(test *testing.T) {
 		test.Errorf("a side without cohere-release is staged with %q, want %q", got, want)
 	}
 }
+
+func TestASidesReleaseRunsWithoutTheRunnersStewardVariables(test *testing.T) {
+	test.Parallel()
+
+	got := sideBuildEnvironment([]string{"HOME=/home", "STEWARD_EVENT=Land", "STEWARD_BASE=abc", "GOFLAGS=-mod=mod",
+		"PWD=/checkout"}, "/side")
+	want := []string{"HOME=/home", "GOFLAGS=-buildvcs=false", "PWD=/side"}
+	if !slices.Equal(got, want) {
+		test.Errorf("a side's release runs with %q, want %q", got, want)
+	}
+}

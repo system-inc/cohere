@@ -154,7 +154,8 @@ jobs:
               if: steps.kept.outputs.fresh == 'false'
               run: |
                   mkdir -p "$HOME/steward-gate"
-                  go build -o "$HOME/steward-gate/steward" ./command/steward
+                  # cgo off, as steward-gate.sh lists steward's inputs, so the binary is built from exactly those.
+                  CGO_ENABLED=0 go build -o "$HOME/steward-gate/steward" ./command/steward
                   bash .github/scripts/steward-gate.sh record "$HOME/steward-gate"
                   bash .github/scripts/steward-gate.sh prove "$HOME/steward-gate"
                   echo "fingerprint=$(cat "$HOME/steward-gate/fingerprint")" >> "$GITHUB_OUTPUT"
@@ -424,9 +425,14 @@ jobs:
                   # The notary profile name is only meaningful if the credentials step actually ran,
                   # and that is decided in the shell rather than in an expression because `secrets`
                   # cannot appear in a workflow conditional at all.
-                  notary_profile=""
+                  # Each signing flag goes only when it has a value: steward refuses an empty one, and a build with
+                  # neither is the unsigned staging the env comment above promises.
+                  signing=()
+                  if [ -n "$MACOS_SIGNING_IDENTITY" ]; then
+                      signing+=(--signing-identity "$MACOS_SIGNING_IDENTITY")
+                  fi
                   if [ -n "$APPLE_API_KEY" ]; then
-                      notary_profile="cohere-notary"
+                      signing+=(--notary-profile cohere-notary --notary-keychain "$HOME/Library/Keychains/build.keychain-db")
                   fi
 
                   # steward is built here, with the compiler and the Go cache this job holds for cohere; its record
@@ -438,9 +444,7 @@ jobs:
                       --only ${{ matrix.target }} \
                       --swift-scratch "$HOME/cohere-swift-scratch" \
                       ${{ matrix.defer-swift-contract }} \
-                      --signing-identity "$MACOS_SIGNING_IDENTITY" \
-                      --notary-profile "$notary_profile" \
-                      --notary-keychain "$HOME/Library/Keychains/build.keychain-db" \
+                      "${signing[@]}" \
                       --report "$RUNNER_TEMP/steward-release.json"
 
             - name: Prove each cohere-swift names this commit, from a clean tree, with its stamp gone

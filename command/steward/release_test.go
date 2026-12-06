@@ -159,3 +159,38 @@ func TestEveryStageTheFlagsTakeRunsAStep(test *testing.T) {
 		test.Fatalf("no shipped platforms")
 	}
 }
+
+// The SwiftContract step's options reach the check itself: on an output with nothing staged it refuses for want of
+// the pairs, never for a field of the build's it can't honor, which would fail every release's swift-contract stage.
+func TestTheSwiftContractStageReachesTheCheck(test *testing.T) {
+	test.Parallel()
+
+	plan, readReleasePlanError := readReleasePlan(flagsGiven(map[string]string{
+		releaseFlagVersion: "0.2.800",
+		releaseFlagStage:   releaseStageSwiftContract,
+		releaseFlagOnly:    "darwin/amd64",
+		releaseFlagOutput:  test.TempDir(),
+	}), "/module")
+	if readReleasePlanError != nil {
+		test.Fatalf("a swift-contract stage was refused: %v", readReleasePlanError)
+	}
+	checkError := release.CheckSwiftContract(swiftContractOptions(plan))
+	if checkError == nil {
+		test.Fatal("the check passed with nothing staged")
+	}
+	if !strings.Contains(checkError.Error(), "has no staged executable") {
+		test.Errorf("the check refused before reaching the pairs: %v", checkError)
+	}
+}
+
+func TestADryRunIsRefusedWhileTheReleasePublishesNothing(test *testing.T) {
+	test.Parallel()
+
+	_, readReleasePlanError := readReleasePlan(flagsGiven(map[string]string{
+		releaseFlagVersion: "0.2.800",
+		"dry-run":          "",
+	}), "/module")
+	if readReleasePlanError == nil || !strings.Contains(readReleasePlanError.Error(), "--dry-run") {
+		test.Errorf("a dry run was not refused naming --dry-run: %v", readReleasePlanError)
+	}
+}

@@ -158,8 +158,8 @@ func build(options Options, contains containsCommit) (Result, error) {
 
 	if options.DeferSwiftContract && !options.PlatformsOnly {
 		// Before anything is read or built, so a test reaches it through build with no repository at all.
-		return Result{}, fmt.Errorf("--defer-swift-contract needs --platforms-only: a build that writes the " +
-			"dispatcher stages a whole release, so it checks every cohere and cohere-swift pair it stages")
+		return Result{}, fmt.Errorf("deferring the Swift contract check needs a platforms-only build: a build that " +
+			"writes the dispatcher stages a whole release, so it checks every cohere and cohere-swift pair it stages")
 	}
 
 	scratch, swiftScratchDirectoryError := swiftScratchDirectory(options)

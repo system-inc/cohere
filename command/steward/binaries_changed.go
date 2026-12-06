@@ -58,8 +58,9 @@ var releaseGoPin = releasePin{file: "CHANGELOG.md", what: "the Go it's built wit
 
 // releaseBuildJobs are the release.yml jobs that make what a release ships (#4arwt2s): each Mac package on a Mac of
 // its own, the Linux and Windows packages on Ubuntu, and the assembly of the checksums, the dispatcher and the
-// extension from them.
-var releaseBuildJobs = []string{"build-mac", "build-other", "assemble"}
+// extension from them; and the two that build the steward those run (#dypwb4p), the gate's for Linux and the Intel
+// Mac's, since how a steward is compiled can change what it stages.
+var releaseBuildJobs = []string{"changed", "build-mac", "build-other", "steward-darwin-x64", "assemble"}
 
 // releaseJobPin is release.yml's build jobs, each one's whole definition: the runner images whose Xcode builds
 // cohere-swift, their environments, whose `GOFLAGS` or `GOEXPERIMENT` would change the bits, and every step that
