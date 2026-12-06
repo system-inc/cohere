@@ -16,6 +16,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/release/dispatch"
 	"github.com/system-inc/cohere/internal/testing/needs"
+	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
 // realSwiftBinary is the child built from this checkout's swift_language/, resolved once for the test binary as a
@@ -58,9 +59,11 @@ func builtSwiftBinary(test *testing.T) string {
 	needs.Tool(test, "swift", "the real cohere-swift is built and run with the Swift toolchain")
 	needs.SwiftToolchain(test)
 	realSwiftBinary.once.Do(func() {
-		moduleDirectory, findModuleDirectoryError := dispatch.FindModuleDirectory()
-		if findModuleDirectoryError != nil {
-			realSwiftBinary.resolveError = findModuleDirectoryError
+		// This checkout, as a person running a development cohere names it in dispatch.SourceVariable: the test
+		// binary lives outside it.
+		moduleDirectory, rootError := repository.Root()
+		if rootError != nil {
+			realSwiftBinary.resolveError = rootError
 			return
 		}
 		cacheDirectory, swiftTestCacheDirectoryError := swiftTestCacheDirectory()

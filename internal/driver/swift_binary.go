@@ -223,9 +223,10 @@ func resolveSwiftBinary(
 		return binaryPath, "", shippedSwiftBinaryError
 	}
 
-	moduleDirectory, findModuleDirectoryError := dispatch.FindModuleDirectoryFrom(
+	moduleDirectory, findModuleDirectoryError := dispatch.FindDevelopmentModuleDirectory(
 		invocation.executable,
-		invocation.workingDirectory,
+		invocation.environmentValue(dispatch.SourceVariable),
+		provenance.IsDevelopment(),
 	)
 	if findModuleDirectoryError != nil {
 		return "", "", fmt.Errorf(

@@ -147,9 +147,10 @@ func swiftRunCacheFacts(
 // the state that cohere-swift is built and stamped with. A checkout that can't be found reads as modified, as a git
 // that can't answer does in dispatch.SwiftPackageTreeModified: nothing then vouches for the tree.
 func workingTreeModified(invocation *cohereInvocation) bool {
-	moduleDirectory, findModuleDirectoryError := dispatch.FindModuleDirectoryFrom(
+	moduleDirectory, findModuleDirectoryError := dispatch.FindDevelopmentModuleDirectory(
 		invocation.executable,
-		invocation.workingDirectory,
+		invocation.environmentValue(dispatch.SourceVariable),
+		invocation.provenance.IsDevelopment(),
 	)
 	if findModuleDirectoryError != nil {
 		return true
@@ -214,9 +215,10 @@ func declareSwiftRunCacheInputs(
 // dispatch.ResolveSwiftBinary hashes it: the child package's manifest and resolved file, and every file and directory
 // under its `Sources`. Empty when declared, and otherwise why not.
 func declareSwiftPackageSources(invocation *cohereInvocation) string {
-	moduleDirectory, findModuleDirectoryError := dispatch.FindModuleDirectoryFrom(
+	moduleDirectory, findModuleDirectoryError := dispatch.FindDevelopmentModuleDirectory(
 		invocation.executable,
-		invocation.workingDirectory,
+		invocation.environmentValue(dispatch.SourceVariable),
+		invocation.provenance.IsDevelopment(),
 	)
 	if findModuleDirectoryError != nil {
 		return "cohere-swift's sources could not be found to declare: " + findModuleDirectoryError.Error()

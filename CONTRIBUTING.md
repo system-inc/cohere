@@ -398,6 +398,12 @@ strange, and on 2026-10-06 it uninstalled cohere, since the launcher was built i
 cache gone, the next run rebuilds what it needs. Rebuild the launcher when `command/cohere-dispatch` or
 `internal/release/dispatch` changes: it builds cohere afresh for every commit, but not itself.
 
+A development cohere finds the checkout it builds from, and cohere-swift's sources in it, only beside its own binary:
+the launcher in `.build/`, or a `go build -o` into the checkout. It never takes the directory it runs in, because that
+directory may be anyone's, and a tree whose `go.mod` claims cohere's module would have its `Package.swift` and
+cohere-swift run (#9hhrwed). A cohere built elsewhere, from `go run ./command/cohere` or `go install`, is pointed at
+the checkout with `COHERE_SOURCE=/absolute/path/to/cohere`. A released cohere builds nothing from source at all.
+
 A default run's output is cohere's alone. While the launcher builds, a terminal shows one dim line that
 clears before cohere prints, and a pipe or a file gets nothing; what a prune or a trim removed goes to
 `.cache/cohere/prune.log`. `--verbose`, which the launcher reads on its way to cohere, or

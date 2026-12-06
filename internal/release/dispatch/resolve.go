@@ -115,9 +115,9 @@ func developmentBinaryIsCurrent(paths Paths, hash string) (bool, error) {
 // promise is about the tree cohere checks, not about cohere's own build, and a rebuild has to be
 // allowed under `--no-fix` or the flag would run a binary that does not match the rules on disk.
 //
-// The checkout is found from the launcher's own resolved path before the working directory (see
-// FindModuleDirectory in module.go), so an installed launcher writes into the checkout
-// it lives in wherever it is run from. The one arrangement where these bytes sit inside a checked
+// The checkout is found from the launcher's own resolved path, or the one SourceVariable names, never from the
+// working directory (see FindDevelopmentModuleDirectory in module.go), so an installed launcher writes into the
+// checkout it lives in wherever it is run from. The one arrangement where these bytes sit inside a checked
 // project is a cohere checkout placed inside that project's tree, and then they are still that
 // checkout's ignored cache rather than the project's files.
 func recordDevelopmentHash(paths Paths, hash string) error {
