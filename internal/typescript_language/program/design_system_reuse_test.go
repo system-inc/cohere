@@ -145,7 +145,7 @@ func TestAnotherProgramsDesignSystemDoesNotHideThisWalks(test *testing.T) {
 		map[string]string{"tsconfig.json": minimalConfiguration, "c.ts": "export const c = 3;\n"},
 	)
 	other, buildError := program.Build(
-		program.Options{ConfigurationFileName: filepath.Join(elsewhere, "tsconfig.json")},
+		program.Options{ConfigurationFileName: filepath.Join(elsewhere, "tsconfig.json"), CurrentDirectory: elsewhere},
 	)
 	if buildError != nil {
 		test.Fatal(buildError)

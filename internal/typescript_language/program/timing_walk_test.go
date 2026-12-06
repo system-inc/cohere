@@ -81,7 +81,10 @@ func TestATimedWalkBillsCpuNotWaiting(test *testing.T) {
 		files[fmt.Sprintf("file%02d.ts", index)] = fmt.Sprintf("export const value%d = %d;\n", index, index)
 	}
 	root := writeProject(test, files)
-	graph, buildError := program.Build(program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+		CurrentDirectory:      root,
+	})
 	if buildError != nil {
 		test.Fatalf("build: %v", buildError)
 	}

@@ -61,7 +61,10 @@ func TestTheRulesSharingAWalkerReportWhatEachReportsAlone(test *testing.T) {
 	walk := func(rules ...rule.Rule[rule.NoOptions]) []string {
 		test.Helper()
 		graph, buildError := program.Build(
-			program.Options{ConfigurationFileName: filepath.Join(directory, "tsconfig.json")},
+			program.Options{
+				ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+				CurrentDirectory:      directory,
+			},
 		)
 		if buildError != nil {
 			test.Fatalf("building: %v", buildError)

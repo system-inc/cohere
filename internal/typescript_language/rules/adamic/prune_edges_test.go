@@ -51,7 +51,10 @@ func typeErrorCount(test *testing.T, source string) int {
 		test.Fatal(writeError)
 	}
 	graph, buildError := program.Build(
-		program.Options{ConfigurationFileName: filepath.Join(directory, "tsconfig.json")},
+		program.Options{
+			ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+			CurrentDirectory:      directory,
+		},
 	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)

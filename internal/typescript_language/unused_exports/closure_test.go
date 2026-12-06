@@ -8,22 +8,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/testing/typescript_fixtures"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
-// fixturePath resolves a fixture under testdata to an absolute path.
-//
-// Absolute rather than relative because `program.Build` resolves a tsconfig against a current
-// directory, and a test binary's working directory is its own package directory. Hardcoding a
-// developer's scratch path here would pass on one machine and fail everywhere else, which is the
-// shape of green that means nothing.
+// fixturePath is a copy of a fixture under testdata, at an absolute path of the test's own: a program built in the
+// repository reads its parents, which Go's test cache would then key on (see typescript_fixtures.Copy).
 func fixturePath(test *testing.T, name string) string {
 	test.Helper()
-	absolute, absolutePathError := filepath.Abs(filepath.Join("testdata", name))
-	if absolutePathError != nil {
-		test.Fatalf("resolving the %s fixture: %v", name, absolutePathError)
-	}
-	return absolute
+	return typescript_fixtures.Copy(test, filepath.Join("testdata", name))
 }
 
 // The island fixture holds an abandoned export, the private world only it reaches, a live export
