@@ -11,6 +11,7 @@ import (
 	"github.com/system-inc/cohere/internal/release/dispatch"
 	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/needs"
+	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
 // resetProgramBuilds empties this process's record of builds, and restores it when the test ends.
@@ -43,6 +44,12 @@ func TestAProgramBuildIsRecordedAndLeftOutOfTheCheck(test *testing.T) {
 	restorePackageStateAfter(test)
 	testInvocation.unsetEnvironment(dispatch.SwiftBinaryOverrideVariable)
 	testInvocation.unsetEnvironment(swiftBinaryPathVariable)
+	// The checkout a development cohere builds from is named, since the test binary lives outside it.
+	root, rootError := repository.Root()
+	if rootError != nil {
+		test.Fatal(rootError)
+	}
+	testInvocation.setEnvironment(dispatch.SourceVariable, root)
 	const pause = 300 * time.Millisecond
 	for _, resolve := range []struct {
 		name  string
