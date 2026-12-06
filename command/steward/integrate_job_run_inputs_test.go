@@ -86,8 +86,8 @@ func TestTheRunnersVariablesAreReadByTheirGrammar(test *testing.T) {
 // verify's options read the runner's variables as their older names: `STEWARD_EVENT=Land` with STEWARD_CANDIDATE is
 // --merge, a Fill is --fill, and STEWARD_TASK is --task, each alone or both when equal, and both refused when they
 // differ, naming both. The run's event is read once with them: a Land, a Fill, or a proof's Land or Ask, an Ask when
-// STEWARD_EVENT names none. A Push, a Proof, a STEWARD_REPLAY of None and a candidate where none is judged are
-// refused in words, and none set reads the command line alone, as it did.
+// STEWARD_EVENT names none. A Proof is --proof, its candidate the test merge. A Push, a STEWARD_REPLAY of None and a
+// candidate where none is judged are refused in words, and none set reads the command line alone, as it did.
 func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 	test.Parallel()
 	merge, other := strings.Repeat("a", 40), strings.Repeat("b", 40)
@@ -138,9 +138,16 @@ func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 		{name: "a Push", inputs: stewardInputs{event: &push, candidate: &merge, task: &task},
 			refusal: "STEWARD_EVENT is Push, a run after a change landed"},
 		{name: "a Proof", inputs: stewardInputs{event: &proof, candidate: &merge, task: &task},
-			refusal: "STEWARD_EVENT is Proof, and verify doesn't run a Proof event yet"},
+			options: integrateJobOptions{Event: proof, Proof: merge, Task: task}},
 		{name: "a Proof beside --proof", arguments: "--proof " + merge + " --task " + task,
-			inputs: stewardInputs{event: &proof}, refusal: "STEWARD_EVENT is Proof, and verify doesn't run a Proof"},
+			inputs: stewardInputs{event: &proof}, options: integrateJobOptions{Event: proof, Proof: merge, Task: task}},
+		{name: "a Proof whose candidate isn't --proof's", arguments: "--proof " + merge + " --task " + task,
+			inputs: stewardInputs{event: &proof, candidate: &other}, refusal: `STEWARD_CANDIDATE is "` + other +
+				`" and --proof is "`},
+		{name: "a Proof beside --merge", arguments: "--merge " + merge + " --task " + task,
+			inputs: stewardInputs{event: &proof}, refusal: "STEWARD_EVENT is Proof and --merge is a Land"},
+		{name: "a Proof with no candidate", inputs: stewardInputs{event: &proof, task: &task},
+			refusal: "verify --proof, or STEWARD_EVENT=Proof, needs the test merge's whole sha"},
 		{name: "a proof on a Fill", arguments: "--proof " + merge + " --task " + task,
 			inputs:  stewardInputs{event: &fill},
 			refusal: "STEWARD_EVENT is Fill, and --proof judges GitHub's test merge"},

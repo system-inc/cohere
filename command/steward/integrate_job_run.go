@@ -279,7 +279,7 @@ func parseIntegrateJobOptions(arguments []string, inputs stewardInputs) (integra
 		}
 		return options, nil
 	}
-	if named["proof"] {
+	if named["proof"] || options.Event == report.RunEventProof {
 		for _, name := range []string{"merge", "message"} {
 			if named[name] {
 				return integrateJobOptions{}, fmt.Errorf("verify --proof judges the merge it is handed and lands "+
@@ -287,8 +287,8 @@ func parseIntegrateJobOptions(arguments []string, inputs stewardInputs) (integra
 			}
 		}
 		if !fullCommit.MatchString(options.Proof) || options.Task == "" {
-			return integrateJobOptions{}, errors.New("verify --proof needs the test merge's whole sha and --task " +
-				"<id> or STEWARD_TASK")
+			return integrateJobOptions{}, errors.New("verify --proof, or STEWARD_EVENT=Proof, needs the test " +
+				"merge's whole sha, as --proof or STEWARD_CANDIDATE, and --task <id> or STEWARD_TASK")
 		}
 		return options, nil
 	}

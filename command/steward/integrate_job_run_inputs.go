@@ -246,11 +246,13 @@ func takeStewardInputs(
 				"fill doesn't, and has no merge to judge, as an integration does, so it is neither and is refused",
 				steward.VariableEvent)
 		case event == report.RunEventProof:
-			// The contract's Proof is what --proof runs, but verify doesn't take the event yet: a proof reads its
-			// candidate from --proof, on a Land or an Ask.
-			return integrateJobOptions{}, fmt.Errorf("%s is Proof, and verify doesn't run a Proof event yet: it "+
-				"judges a proof from --proof on a Land or an Ask, so the event is refused rather than read as one of "+
-				"those", steward.VariableEvent)
+			// The contract's Proof is what --proof runs: it judges a test merge, STEWARD_CANDIDATE or --proof, measures
+			// nothing and lands nothing. Beside --merge or --fill it names another run.
+			if olderName != "" {
+				return integrateJobOptions{}, fmt.Errorf("%s is Proof and %s is a %s: they name one fact and say "+
+					"different things, so verify refuses rather than pick one", steward.VariableEvent, olderName,
+					olderEvent)
+			}
 		case named["proof"]:
 			// A proof is verify's own: it judges a candidate as a Land does and lands nothing as an Ask does.
 			if event != report.RunEventLand && event != report.RunEventAsk {
@@ -271,7 +273,7 @@ func takeStewardInputs(
 		case taken.Fill:
 			return integrateJobOptions{}, fmt.Errorf("%s is %s, and a fill judges the commit it runs at, so it "+
 				"takes no candidate", steward.VariableCandidate, *inputs.candidate)
-		case named["proof"]:
+		case named["proof"] || event == report.RunEventProof:
 			taken.Proof, candidateError = oneValue(steward.VariableCandidate, inputs.candidate, "--proof",
 				options.Proof)
 		case named["merge"] || event == report.RunEventLand:
@@ -293,12 +295,12 @@ func takeStewardInputs(
 			return integrateJobOptions{}, taskError
 		}
 	}
-	// The run's event, read here once so nothing after reads it from the flags again: a fill's Fill, a proof's Land or
-	// Ask as STEWARD_EVENT said it, and an integration's Land.
+	// The run's event, read here once so nothing after reads it from the flags again: a fill's Fill, a proof's Proof,
+	// Land or Ask as STEWARD_EVENT said it, and an integration's Land.
 	switch {
 	case taken.Fill:
 		taken.Event = report.RunEventFill
-	case named["proof"]:
+	case named["proof"] || event == report.RunEventProof:
 		taken.Event = event
 	default:
 		taken.Event = report.RunEventLand
