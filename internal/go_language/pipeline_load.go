@@ -68,7 +68,7 @@ func (pipeline *pipeline) loadPackages(request loadRequest) (*load.Loaded, error
 		// are collected at the load, as a cached load's are (load.Caching.InputsAtLoad); it takes nothing else of the
 		// run's.
 		loaded, loadError = load.PackagesCached(workspace.Root, patterns, request.environment, census,
-			load.Caching{InputsAtLoad: true})
+			load.Caching{InputsAtLoad: true, FileNames: pipeline.described.flagsOverlayNames()})
 	}
 	if loaded != nil && loaded.UnguardedWorkspaceSum != "" {
 		pipeline.unguardedSumsLock.Lock()
@@ -128,5 +128,8 @@ func (pipeline *pipeline) runCaching(caching load.Caching) load.Caching {
 	// (withFindingsStore, the host's session), the same for every load of the run: warm, beside wins, and cold, under
 	// `--no-cache`, every core is busy to the end and inline wins (load.Caching.InputsBeside).
 	caching.InputsBeside = pipeline.withFindingsStore()
+	// Every load of the workspace runs under the run's go flags, so each lists a go flags overlay's members at their
+	// virtual names, which it names by their replacements' paths (#b5shc3f).
+	caching.FileNames = pipeline.described.flagsOverlayNames()
 	return caching
 }

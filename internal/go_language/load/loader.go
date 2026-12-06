@@ -66,10 +66,6 @@ type loader struct {
 	overlay map[string][]byte
 	held    Held
 
-	// fileNames is the name each file's syntax carries in its positions in place of its path, nil for none
-	// (Caching.FileNames).
-	fileNames map[string]string
-
 	// cgoOutputs are the cgo tool's outputs the load parses, by path, with the package each translates, whose
 	// `//line` directives readFile points at the package's directory (see rewriteCgoLines), and rewritten the bytes
 	// of each it rewrote, which every reader of the load's files is given (see Rewritten).
@@ -528,11 +524,7 @@ func (loader *loader) parseClaimed(taken *claim, current *node) ([]*ast.File, []
 	loader.parsedLock.Lock()
 	for index, file := range taken.files {
 		if taken.claimed[index] && readErrors[index] == nil {
-			name := file
-			if named, isNamed := loader.fileNames[file]; isNamed {
-				name = named
-			}
-			placeholders[index] = loader.fileSet.AddFile(name, -1, len(contents[index]))
+			placeholders[index] = loader.fileSet.AddFile(file, -1, len(contents[index]))
 		}
 	}
 	loader.parsedLock.Unlock()
@@ -610,13 +602,7 @@ func (loader *loader) parseInto(file string, contents []byte, placeholder *token
 	if placeholder.Base() >= 2 {
 		own.AddFile("", -1, placeholder.Base()-2)
 	}
-	// A placed package's file is parsed under the name it carries (fileNames), the path on the disk, so its positions
-	// and parse errors name it there; the placeholder was reserved under the same name.
-	name := file
-	if named, isNamed := loader.fileNames[file]; isNamed {
-		name = named
-	}
-	syntax, parseError := parser.ParseFile(own, name, contents, parser.AllErrors|parser.ParseComments)
+	syntax, parseError := parser.ParseFile(own, file, contents, parser.AllErrors|parser.ParseComments)
 	parsed := own.File(token.Pos(placeholder.Base()))
 	if parsed == nil || parsed.Base() != placeholder.Base() || parsed.Size() != placeholder.Size() {
 		return nil, fmt.Errorf("parsing %s: its file did not take the range reserved for it, base %d", file,

@@ -82,6 +82,16 @@ func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecor
 	for _, unreadable := range pipeline.described.unreadable {
 		files[filepath.Clean(unreadable.File)] = true
 	}
+	// The overlay the go flags name and each of its members' replacements, which the census read (#b5shc3f), so a
+	// replay misses when either moves, and each member's virtual name, absent, since a file there refuses the run
+	// (project.ReadFlagsOverlay).
+	if pipeline.described.flagsOverlay.File != "" {
+		fileOrAbsent(pipeline.described.flagsOverlay.File)
+		for _, file := range pipeline.described.flagsOverlay.Files {
+			fileOrAbsent(file.Real)
+			fileOrAbsent(file.Virtual)
+		}
+	}
 
 	// The directories the census's ignore rules are read down through, from the root up to the repository's.
 	var above []string

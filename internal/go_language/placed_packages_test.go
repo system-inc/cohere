@@ -240,8 +240,9 @@ func TestAPlacedFileTheBuildNeverCompiledFailsItByName(test *testing.T) {
 	_, ran, _, _ := runOverRequest(test, request, rules.All(), func(pipeline *pipeline) {
 		pipeline.placedLoaded = func(loaded *load.Loaded) {
 			for _, each := range loaded.Packages {
+				// The load names each placed file at its path on the disk (load.Caching.FileNames).
 				each.GoFiles = slices.DeleteFunc(slices.Clone(each.GoFiles), func(file string) bool {
-					return strings.HasPrefix(filepath.Base(file), "placed0_")
+					return file == alpha
 				})
 			}
 		}

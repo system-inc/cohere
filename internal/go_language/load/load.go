@@ -188,8 +188,8 @@ func PackagesWithOverlay(
 }
 
 // PackagesPlaced is PackagesWithOverlay for a placed package (#hkd0np1), whose files go list reads at virtual names
-// through go's own `-overlay`, which environment's `GOFLAGS` names: overlay holds each virtual name's bytes, and names
-// the path on the disk each file's syntax and positions carry in place of its virtual name, so a finding, a type error,
+// through go's own `-overlay`, which environment's `GOFLAGS` names: names is the path on the disk each file takes in
+// place of its virtual name (Caching.FileNames), and overlay holds each file's bytes there, so a finding, a type error,
 // and a rule that reads a file's name or folder see the file where it is, never a name no disk holds. It has no census.
 func PackagesPlaced(
 	directory string,
@@ -260,8 +260,10 @@ type Caching struct {
 	// the cgo tool still read the disk, which the held bytes are. Nil reads every file from disk.
 	Held Held
 
-	// FileNames, when set, is the name each listed file's syntax carries in its positions in place of its path, for a
-	// placed package's load (PackagesPlaced), whose files go list lists at virtual names.
+	// FileNames, when set, is the path on the disk each file go list lists at a virtual name takes in its place, by
+	// that name (project.RealNames): a placed package's (PackagesPlaced) or a go flags overlay's. The load names the
+	// file there from its listing on, in every package's files, in its syntax's positions and in go list's own
+	// diagnostics, and parses it from the bytes there, so no reader of the load meets a name no disk holds.
 	FileNames map[string]string
 
 	// Begin, when set, is called once the graph is built and the Restorer has decided, before any package is
@@ -584,6 +586,7 @@ func fromSource(
 			buildContext.GOARCH)
 	}
 	built := newGraph(listed, workspace, compiled)
+	built.renameFiles(caching.FileNames)
 	if caching.WithoutTests {
 		built.dropTestVariants()
 	}
@@ -592,7 +595,6 @@ func fromSource(
 	}
 	withheld := newWithheldErrors()
 	typeChecker := newLoader(built, sizes, withheld, overlay, caching.Held, caching.Timing)
-	typeChecker.fileNames = caching.FileNames
 	if caching.Pool != nil {
 		typeChecker.slots = caching.Pool
 	}

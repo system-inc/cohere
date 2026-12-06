@@ -59,11 +59,18 @@ func NotCheckedPlaced(placed Placed, why string) string {
 
 // Overlay is go's `-overlay` file for the package: each virtual name replaced by the file on the disk.
 func (placed Placed) Overlay() ([]byte, error) {
-	replace := make(map[string]string, len(placed.Files))
-	for _, file := range placed.Files {
-		replace[file.Virtual] = file.Real
+	return json.Marshal(map[string]map[string]string{"Replace": RealNames(placed.Files)})
+}
+
+// RealNames is the one path map of files, a placed package's or a go flags overlay's (FlagsOverlay): each file's path
+// on the disk by its virtual name, which a load of them is handed (load.Caching.FileNames), so every name it gives a
+// file, a record's and a rule's, is the file's own.
+func RealNames(files []PlacedFile) map[string]string {
+	names := make(map[string]string, len(files))
+	for _, file := range files {
+		names[file.Virtual] = file.Real
 	}
-	return json.Marshal(map[string]map[string]string{"Replace": replace})
+	return names
 }
 
 // ResolvePlaced resolves each of entries at directory, the settings file's directory: every pattern of its files must

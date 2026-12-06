@@ -77,6 +77,39 @@ func newGraph(listed *listing, workspace string, compiled map[string]*compiledPa
 	return built
 }
 
+// renameFiles names each file go list listed at a virtual name by its path on the disk, names's value for it
+// (Caching.FileNames), in every package's files and in go list's own errors, which name a file as go list listed it,
+// so the parse reads the file's bytes there and nothing the load returns names a file no disk holds.
+func (graph *graph) renameFiles(names map[string]string) {
+	if len(names) == 0 {
+		return
+	}
+	renamed := func(files []string) []string {
+		if !slices.ContainsFunc(files, func(file string) bool { _, isVirtual := names[file]; return isVirtual }) {
+			return files
+		}
+		real := slices.Clone(files)
+		for index, file := range real {
+			if named, isVirtual := names[file]; isVirtual {
+				real[index] = named
+			}
+		}
+		return real
+	}
+	for _, each := range graph.nodes {
+		loaded := each.loaded
+		loaded.GoFiles = renamed(loaded.GoFiles)
+		loaded.CompiledGoFiles = renamed(loaded.CompiledGoFiles)
+		loaded.IgnoredFiles = renamed(loaded.IgnoredFiles)
+		for index := range loaded.Errors {
+			for virtual, real := range names {
+				loaded.Errors[index].Pos = strings.ReplaceAll(loaded.Errors[index].Pos, virtual, real)
+				loaded.Errors[index].Msg = strings.ReplaceAll(loaded.Errors[index].Msg, virtual, real)
+			}
+		}
+	}
+}
+
 // dropTestVariants leaves out every test variant newGraph built, the roots and the packages built again for a root's
 // tests alike, each of which names the root it was built for (ForTest), so the graph is the listing's packages alone.
 func (graph *graph) dropTestVariants() {
