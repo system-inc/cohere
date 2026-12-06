@@ -806,7 +806,11 @@ func TestTheLibrarysOutputWritesEachFrameWhole(test *testing.T) {
 	if createError != nil {
 		test.Fatal(createError)
 	}
-	test.Cleanup(func() { log.Close() })
+	test.Cleanup(func() {
+		if closeError := log.Close(); closeError != nil {
+			test.Error(closeError)
+		}
+	})
 	output, errorStream := streams.Over(&log), streams.Over(&log)
 	unshown := strings.Repeat("o", 99)
 	output.WriteString(strings.Repeat(unshown+"\n", 40))
@@ -817,8 +821,8 @@ func TestTheLibrarysOutputWritesEachFrameWhole(test *testing.T) {
 			errorStream.WriteString(accountLine + "\n")
 			streams.Show(errorStream)
 			// A tool the job runs writes to the log itself, and may end without a newline.
-			_, _ = log.WriteString(childWords)
-			return nil
+			_, writeError := log.WriteString(childWords)
+			return writeError
 		}}}}}
 	environment := steward.Environment{StandardOutput: stewardOutput{output: &output, errors: &errorStream,
 		file: &log}, StandardError: errorStream, Variables: map[string]string{}, WorkingDirectory: test.TempDir(),
@@ -838,8 +842,9 @@ func TestTheLibrarysOutputWritesEachFrameWhole(test *testing.T) {
 		test.Errorf("the log doesn't open with the job's own lines, whole, said before the library's:\n%s", said)
 	}
 	for line := range strings.SplitSeq(strings.TrimSuffix(said, "\n"), "\n") {
-		whole := line == "" || line == unshown || line == accountLine || line == childWords || line == "Says Passed 0.0s" ||
-			strings.HasPrefix(line, "verify Passed in ") || strings.HasPrefix(line, reportFrameWord)
+		whole := line == "" || line == unshown || line == accountLine || line == childWords ||
+			line == "Says Passed 0.0s" || strings.HasPrefix(line, "verify Passed in ") ||
+			strings.HasPrefix(line, reportFrameWord)
 		if !whole || strings.Index(line, reportFrameWord) > 0 || strings.Index(line, integrateJobMarker) > 0 {
 			test.Errorf("a line of the log is no line said whole, so one was cut:\n%s", line)
 		}
