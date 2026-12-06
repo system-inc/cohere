@@ -178,7 +178,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 309,
+        "rulesOn": 310,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -1762,7 +1762,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 374,
+        "rulesOn": 375,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -3601,7 +3601,7 @@
     },
     {
         "name": "cohere:style",
-        "rulesOn": 145,
+        "rulesOn": 146,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4384,7 +4384,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 301,
+        "rulesOn": 302,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -6239,7 +6239,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 311,
+        "rulesOn": 312,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -8109,7 +8109,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 298,
+        "rulesOn": 299,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -9637,7 +9637,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 286,
+        "rulesOn": 287,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
