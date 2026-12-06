@@ -147,7 +147,7 @@ func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 		{name: "a replay of None", arguments: "--merge " + merge + " --task " + task,
 			inputs: stewardInputs{replay: &none}, refusal: "STEWARD_REPLAY is None, a run that reads nothing kept"},
 		{name: "a candidate on a fill", inputs: stewardInputs{event: &fill, candidate: &merge, task: &task},
-			refusal: "STEWARD_CANDIDATE is " + merge + ", and a fill judges the commit it runs at"},
+			options: integrateJobOptions{Event: fill, Fill: true, FillCandidate: merge, Task: task}},
 		{name: "a candidate on no Land", inputs: stewardInputs{candidate: &merge, task: &task},
 			refusal: "STEWARD_CANDIDATE names the merge to judge on a Land alone, and STEWARD_EVENT is Ask"},
 		{name: "a Land with no candidate", inputs: stewardInputs{event: &land, task: &task},

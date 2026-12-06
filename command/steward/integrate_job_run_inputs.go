@@ -269,8 +269,9 @@ func takeStewardInputs(
 		var candidateError error
 		switch {
 		case taken.Fill:
-			return integrateJobOptions{}, fmt.Errorf("%s is %s, and a fill judges the commit it runs at, so it "+
-				"takes no candidate", steward.VariableCandidate, *inputs.candidate)
+			// A fill judges the commit it runs at, which is read only once the job starts, so the candidate is kept
+			// and held to that commit there (startIntegrateJob).
+			taken.FillCandidate = *inputs.candidate
 		case named["proof"]:
 			taken.Proof, candidateError = oneValue(steward.VariableCandidate, inputs.candidate, "--proof",
 				options.Proof)
