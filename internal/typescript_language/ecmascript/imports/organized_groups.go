@@ -1,6 +1,10 @@
 package imports
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/system-inc/cohere/internal/text"
+)
 
 // OrganizedGroupOrder is the canonical sequence of import groups structure/consistency-require-organized-imports
 // renders, and it is the whole specification of that rule's ordering: a file is organized when its imports appear
@@ -51,7 +55,7 @@ func OrganizedGroupOfHeader(line string) (string, bool) {
 	if !isHeader {
 		return "", false
 	}
-	return strings.TrimSpace(group), true
+	return text.TrimWhitespace(group), true
 }
 
 // IsNexusImportSource is the first test the organized rendering classifies an import by: a nexus alias, or a path
