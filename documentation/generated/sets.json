@@ -178,7 +178,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 308,
+        "rulesOn": 309,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -961,6 +961,10 @@
             },
             {
                 "name": "nexus/consistency-no-warning-comment",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-assert-reason",
                 "severity": "error"
             },
             {
@@ -1758,7 +1762,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 373,
+        "rulesOn": 374,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -2453,6 +2457,10 @@
             },
             {
                 "name": "nexus/consistency-no-warning-comment",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-assert-reason",
                 "severity": "error"
             },
             {
@@ -3593,7 +3601,7 @@
     },
     {
         "name": "cohere:style",
-        "rulesOn": 144,
+        "rulesOn": 145,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4003,6 +4011,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-assert-reason",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/consistency-require-matching-return-type",
                 "severity": "error"
             },
@@ -4372,7 +4384,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 300,
+        "rulesOn": 301,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5314,6 +5326,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-assert-reason",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/consistency-require-constant-casing",
                 "severity": "error"
             },
@@ -6223,7 +6239,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 310,
+        "rulesOn": 311,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7026,6 +7042,10 @@
             },
             {
                 "name": "nexus/consistency-no-warning-comment",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-assert-reason",
                 "severity": "error"
             },
             {
@@ -8089,7 +8109,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 297,
+        "rulesOn": 298,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -8832,6 +8852,10 @@
             },
             {
                 "name": "nexus/consistency-no-warning-comment",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-assert-reason",
                 "severity": "error"
             },
             {
@@ -9613,7 +9637,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 285,
+        "rulesOn": 286,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -10308,6 +10332,10 @@
             },
             {
                 "name": "nexus/consistency-no-warning-comment",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-assert-reason",
                 "severity": "error"
             },
             {

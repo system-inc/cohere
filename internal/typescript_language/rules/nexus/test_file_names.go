@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
@@ -45,6 +46,14 @@ func testFileStems(fileName string) ([]string, bool) {
 func isTestFileName(fileName string) bool {
 	_, isTest := testFileStems(fileName)
 	return isTest
+}
+
+// isInTestsFolder reports whether a directory is a folder named `tests` or sits inside one, read below the project
+// root, where a module keeps what its tests read. A root inside a `tests` folder makes nothing below it one, and a
+// folder whose name only holds the word, `contests`, is not one.
+func isInTestsFolder(projectRoot string, directory string) bool {
+	relative, under := strings.CutPrefix(directory+"/", strings.TrimSuffix(projectRoot, "/")+"/")
+	return under && slices.Contains(strings.Split(relative, "/"), testMaterialTestsFolder)
 }
 
 // subjectFileStem is the stem a test names when it tests this file: the file's name without its last extension, so
