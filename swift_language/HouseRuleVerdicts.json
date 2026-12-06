@@ -246,6 +246,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/consistency-require-assert-reason",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "Nexus's Assert is TypeScript's; a Swift claim is the language's own assert or precondition, which Nexus does not wrap."
+    },
+    {
         "typeScriptRule": "nexus/consistency-require-constant-casing",
         "verdict": "NotApplicable",
         "swiftRule": null,

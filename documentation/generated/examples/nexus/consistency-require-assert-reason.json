@@ -1,0 +1,8 @@
+{
+    "rule": "nexus/consistency-require-assert-reason",
+    "clean": {
+        "file": "source/Split.ts",
+        "source": "import { Assert } from '@nexus/source/errors/Assert';\nexport function first(text: string): string { return Assert.exists(text.split('-')[0]); }\n"
+    },
+    "assertedMessageIds": ["assertWithoutReason"]
+}

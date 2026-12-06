@@ -380,7 +380,7 @@ var productDataFiles = []productDataFile{
 	},
 	{
 		path:             "documentation/generated/rules.json",
-		ceilingKilobytes: 540,
+		ceilingKilobytes: 560,
 		reason: "The rule data the cohere website vendors at a pinned commit; its generator, " +
 			"internal/documentation_data, is Go, reading the registry and the rule tests.",
 	},
