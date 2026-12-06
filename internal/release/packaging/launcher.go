@@ -172,9 +172,9 @@ function verifyPlatformPackage(packageDirectory) {
     }
 }
 
-// rememberedVerdictPath is where a passing verdict for one installed package is kept, in the same user
-// cache directory Go's os.UserCacheDir names, or null when this machine has none.
-function rememberedVerdictPath(packageDirectory) {
+// userCacheDirectory is the user cache directory Go's os.UserCacheDir names, or null when this machine has
+// none.
+function userCacheDirectory() {
     let cacheDirectory;
     try {
         if (process.platform === 'win32') {
@@ -188,7 +188,14 @@ function rememberedVerdictPath(packageDirectory) {
     } catch {
         return null;
     }
-    if (!cacheDirectory) {
+    return cacheDirectory || null;
+}
+
+// rememberedVerdictPath is where a passing verdict for one installed package is kept, in the user cache,
+// or null when this machine has none.
+function rememberedVerdictPath(packageDirectory) {
+    const cacheDirectory = userCacheDirectory();
+    if (cacheDirectory === null) {
         return null;
     }
     const key = crypto.createHash('sha256').update(packageDirectory).digest('hex');
@@ -253,7 +260,156 @@ function resolveBinary() {
     return candidate;
 }
 
+// The update notice: a global install says when a newer release is out, and never installs one.
+//
+// A project pins its cohere on purpose and moves it by a pull request, and CI, a pipe or a hook must never
+// touch the network, so only a global install run at a terminal, with CI unset, says anything. The check
+// itself never holds a run: at most once a day a detached child asks the registry for the latest release
+// and records it, and the next run reads the record before it hands over to the binary, so a run's time
+// and its exit code never depend on the registry. A registry that doesn't answer is asked again the next
+// day, since the attempt is recorded before the child starts. updateCheckOptOut turns it off.
+const updateCheckOptOut = 'COHERE_NO_UPDATE_CHECK';
+const updateCheckInterval = 24 * 60 * 60 * 1000;
+
+// globalPrefixes are where npm's global prefix may be when no .npmrc says otherwise: the prefix setting from
+// the environment, else the directory holding Node's bin, and for Homebrew's Node, whose path resolves into
+// its Cellar, the directory above the Cellar, which is Homebrew's prefix and npm's. A prefix only an .npmrc
+// names reads as not global, which leaves the notice silent rather than wrong.
+function globalPrefixes() {
+    const configured = process.env.npm_config_prefix;
+    if (configured) {
+        return [path.resolve(configured)];
+    }
+    const prefixes = [path.dirname(path.dirname(process.execPath))];
+    const cellar = process.execPath.lastIndexOf(path.sep + 'Cellar' + path.sep);
+    if (cellar > 0) {
+        prefixes.push(process.execPath.slice(0, cellar));
+    }
+    return prefixes;
+}
+
+// isGlobalInstall reports whether this launcher's package is the one npm installed globally.
+function isGlobalInstall() {
+    const packageDirectory = fs.realpathSync(path.join(__dirname, '..'));
+    return globalPrefixes().some((prefix) => {
+        const modules = process.platform === 'win32' ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib', 'node_modules');
+        try {
+            return fs.realpathSync(path.join(modules, dispatcherPackage)) === packageDirectory;
+        } catch {
+            return false;
+        }
+    });
+}
+
+// releaseNumbers reads a release version's three numbers, or null for anything else, a prerelease included.
+function releaseNumbers(version) {
+    const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version));
+    return match === null ? null : [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function isNewer(latest, current) {
+    const latestNumbers = releaseNumbers(latest);
+    const currentNumbers = releaseNumbers(current);
+    if (latestNumbers === null || currentNumbers === null) {
+        return false;
+    }
+    for (let index = 0; index < 3; index++) {
+        if (latestNumbers[index] !== currentNumbers[index]) {
+            return latestNumbers[index] > currentNumbers[index];
+        }
+    }
+    return false;
+}
+
+// updateCheckSource is what the detached child runs: it asks the registry for the latest release and
+// records it beside the time, and records nothing on any failure, so the attempt the launcher wrote stands.
+const updateCheckSource = [
+    "const fs = require('node:fs');",
+    'const [recordPath, registry, name] = process.argv.slice(1);',
+    "fetch(registry.replace(/\\/+$/, '') + '/' + name.replace('/', '%2F'), {",
+    "    headers: { accept: 'application/vnd.npm.install-v1+json' },",
+    '    signal: AbortSignal.timeout(15000),',
+    '})',
+    '    .then((response) => (response.ok ? response.json() : null))',
+    '    .then((document) => {',
+    "        const latest = document && document['dist-tags'] && document['dist-tags'].latest;",
+    "        if (typeof latest !== 'string') {",
+    '            return;',
+    '        }',
+    "        const temporary = recordPath + '.' + process.pid + '.tmp';",
+    '        fs.writeFileSync(temporary, JSON.stringify({ checkedAt: Date.now(), latest }));',
+    '        fs.renameSync(temporary, recordPath);',
+    '    })',
+    '    .catch(() => {});',
+].join('\n');
+
+// noticeUpdate prints the notice from the last check's record, and starts the next check when a day has
+// passed since the last attempt. Every failure here is ignored, whatever it is, since the notice is a
+// courtesy and never a gate: a record another tool left as anything at all still runs the binary.
+function noticeUpdate() {
+    try {
+        noticeUpdateFromRecord();
+    } catch {
+        // The notice is left out, and the binary runs.
+    }
+}
+
+function noticeUpdateFromRecord() {
+    if (process.env[updateCheckOptOut] || process.env.CI || process.env[overrideVariable]) {
+        return;
+    }
+    if (!process.stdout.isTTY || !process.stderr.isTTY || !isGlobalInstall()) {
+        return;
+    }
+    const cacheRoot = userCacheDirectory();
+    if (cacheRoot === null) {
+        return;
+    }
+    const recordPath = path.join(cacheRoot, 'cohere', 'update-check.json');
+    let record = {};
+    try {
+        const parsed = JSON.parse(fs.readFileSync(recordPath, 'utf8'));
+        // Only a plain object is a record: JSON as valid as null, a number or a list is someone else's.
+        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            record = parsed;
+        }
+    } catch {
+        // No check yet, or one written by something else: start afresh.
+    }
+
+    let current = null;
+    try {
+        current = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version;
+    } catch {
+        // A dispatcher without its manifest names no version to compare, so it says nothing.
+    }
+    if (current !== null && isNewer(record.latest, current)) {
+        process.stderr.write(
+            'cohere: ' + record.latest + ' is out, and this is ' + current + '. Update with: npm install -g ' +
+            dispatcherPackage + '\n',
+        );
+    }
+
+    if (typeof record.checkedAt === 'number' && Date.now() - record.checkedAt < updateCheckInterval) {
+        return;
+    }
+    try {
+        rememberQuietly(recordPath, JSON.stringify({ checkedAt: Date.now(), latest: record.latest }));
+        const registry = process.env.npm_config_registry || 'https://registry.npmjs.org';
+        childProcess
+            .spawn(process.execPath, ['-e', updateCheckSource, recordPath, registry, dispatcherPackage], {
+                detached: true,
+                stdio: 'ignore',
+                windowsHide: true,
+            })
+            .unref();
+    } catch {
+        // A check that couldn't start is tried again tomorrow.
+    }
+}
+
 const binary = resolveBinary();
+noticeUpdate();
 const forwarded = process.argv.slice(2);
 
 // Replace this process where the platform allows it, so the binary inherits the terminal directly
