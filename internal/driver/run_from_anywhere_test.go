@@ -13,13 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
-// incrementalFixtureConfiguration is a tsconfig that writes its build info inside the project, so a test can
-// watch the one file `--no-fix` used to rewrite.
+// incrementalFixtureConfiguration is a tsconfig that names a build-info path inside the project, so a test can watch
+// that cohere never writes there, and keeps its own build info in the cache directory instead.
 const incrementalFixtureConfiguration = `{
     "compilerOptions": {
         "target": "ES2022",
@@ -32,6 +33,30 @@ const incrementalFixtureConfiguration = `{
     },
     "include": ["**/*.ts"]
 }`
+
+// typesBuildInfos is every incremental build info a run at root kept in its cache directory, and fails the test when
+// the config's own build-info path in the tree holds one: cohere keeps its build info in the cache alone.
+func typesBuildInfos(test *testing.T, root string) []string {
+	test.Helper()
+	if _, statError := os.Stat(filepath.Join(root, "tsconfig.tsbuildinfo")); !os.IsNotExist(statError) {
+		test.Fatalf("a run wrote the build info into the tree it judged (stat: %v)", statError)
+	}
+	kept, globError := filepath.Glob(filepath.Join(cache_directory.For(root, "."), "*.tsbuildinfo"))
+	if globError != nil {
+		test.Fatal(globError)
+	}
+	return kept
+}
+
+// keptTypesBuildInfo is the one build info a writing run at root kept, failing the test when there is none or more.
+func keptTypesBuildInfo(test *testing.T, root string) string {
+	test.Helper()
+	kept := typesBuildInfos(test, root)
+	if len(kept) != 1 {
+		test.Fatalf("a writing run kept %d build infos in its cache directory, want one: %v", len(kept), kept)
+	}
+	return kept[0]
+}
 
 // fixtureProject writes a small project: a tsconfig at the root, a lint config beside it, and a file
 // two directories down so a run can start somewhere other than the root.
@@ -483,13 +508,12 @@ func TestCohereRunsFromAnywhere(test *testing.T) {
 	test.Run("--no-fix writes no build info", func(test *testing.T) {
 		test.Parallel()
 		root := fixtureProject(test)
-		buildInfo := filepath.Join(root, "tsconfig.tsbuildinfo")
 
 		if output, code := runCohereInProcess(test, root, "--no-fix", "--types"); code != 0 {
 			test.Fatalf("exit %d:\n%s", code, output)
 		}
-		if _, statError := os.Stat(buildInfo); !os.IsNotExist(statError) {
-			test.Fatalf("a --no-fix run created the build info (stat: %v)", statError)
+		if kept := typesBuildInfos(test, root); len(kept) != 0 {
+			test.Fatalf("a --no-fix run created the build info %v", kept)
 		}
 
 		// The control: without --no-fix the same run writes it, so the absence above is the flag. The run above
@@ -499,6 +523,7 @@ func TestCohereRunsFromAnywhere(test *testing.T) {
 		if output, code := runCohereInProcess(test, root, "--types"); code != 0 {
 			test.Fatalf("exit %d:\n%s", code, output)
 		}
+		buildInfo := keptTypesBuildInfo(test, root)
 		before, readError := os.ReadFile(buildInfo)
 		if readError != nil {
 			test.Fatalf("a writing run left no build info, so this fixture cannot tell writing from not: %v", readError)
@@ -590,7 +615,20 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 	test.Parallel()
 	ownInvocation := isolatedInvocation()
 	root := fixtureProject(test)
-	buildInfo := filepath.Join(root, "tsconfig.tsbuildinfo")
+	cacheDirectory := test.TempDir()
+	// The build info is kept in the cache directory alone, and the config's own path in the tree stays empty.
+	treeBuildInfo := filepath.Join(root, "tsconfig.tsbuildinfo")
+	keptBuildInfo := func() string {
+		test.Helper()
+		kept, globError := filepath.Glob(filepath.Join(cacheDirectory, "*.tsbuildinfo"))
+		if globError != nil {
+			test.Fatal(globError)
+		}
+		if len(kept) != 1 {
+			return ""
+		}
+		return kept[0]
+	}
 
 	build := func() *program.Graph {
 		test.Helper()
@@ -604,13 +642,17 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 	}
 
 	graph := build()
-	collectTypeDiagnostics(ownInvocation, context.Background(), graph, graph.ProjectFiles(), true, false)
-	if _, statError := os.Stat(buildInfo); !os.IsNotExist(statError) {
-		test.Fatalf("persist=false wrote the build info (stat: %v)", statError)
+	collectTypeDiagnostics(ownInvocation, context.Background(), graph, graph.ProjectFiles(), cacheDirectory, false)
+	if kept := keptBuildInfo(); kept != "" {
+		test.Fatalf("persist=false wrote the build info %s", kept)
 	}
 
 	graph = build()
-	collectTypeDiagnostics(ownInvocation, context.Background(), graph, graph.ProjectFiles(), true, true)
+	collectTypeDiagnostics(ownInvocation, context.Background(), graph, graph.ProjectFiles(), cacheDirectory, true)
+	buildInfo := keptBuildInfo()
+	if _, statError := os.Stat(treeBuildInfo); !os.IsNotExist(statError) {
+		test.Fatalf("persist=true wrote the build info into the tree it judged (stat: %v)", statError)
+	}
 	before, readError := os.ReadFile(buildInfo)
 	if readError != nil {
 		test.Fatalf("persist=true wrote nothing, so the assertion above cannot distinguish the flag: %v", readError)
@@ -623,7 +665,7 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 		context.Background(),
 		graph,
 		graph.ProjectFiles(),
-		true,
+		cacheDirectory,
 		false,
 	)
 	if len(diagnostics) == 0 {

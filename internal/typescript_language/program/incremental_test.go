@@ -3,9 +3,11 @@ package program_test
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -203,17 +205,18 @@ func TestIncrementalDiagnosticsSurvivesAChange(test *testing.T) {
 	}
 
 	backgroundContext := context.Background()
+	cacheDirectory := test.TempDir()
 
 	// Leg one: cold. No build info yet, so this is the full pass.
 	cold := build()
-	if findings := messagesOf(cold.IncrementalDiagnostics(backgroundContext)); len(findings) != 0 {
+	if findings := messagesOf(cold.IncrementalDiagnostics(backgroundContext, cacheDirectory)); len(findings) != 0 {
 		test.Fatalf("the clean fixture produced %d findings, so no later leg can distinguish a "+
 			"planted error from existing noise: %v", len(findings), findings)
 	}
 
 	// Leg two: write the build info, and confirm it actually reached disk. Skipping this
 	// check would let every later leg run cold while appearing to test a cache.
-	coldSession := cold.NewIncrementalSession()
+	coldSession := cold.NewIncrementalSession(cacheDirectory)
 	if coldSession == nil {
 		test.Fatal("NewIncrementalSession returned nil on an incremental config")
 	}
@@ -222,7 +225,7 @@ func TestIncrementalDiagnosticsSurvivesAChange(test *testing.T) {
 		test.Fatalf("writing the build info reported %d diagnostics: %v",
 			len(diagnostics), messagesOf(diagnostics))
 	}
-	buildInfoPath := filepath.Join(directory, "tsconfig.tsbuildinfo")
+	buildInfoPath := keptBuildInfo(test, cacheDirectory)
 	written, statError := os.Stat(buildInfoPath)
 	if statError != nil {
 		test.Fatalf("no build info on disk after WriteBuildInfo, so every warm leg below would "+
@@ -246,7 +249,7 @@ func TestIncrementalDiagnosticsSurvivesAChange(test *testing.T) {
 	}
 
 	warmDirty := build()
-	dirtyFindings := messagesOf(warmDirty.IncrementalDiagnostics(backgroundContext))
+	dirtyFindings := messagesOf(warmDirty.IncrementalDiagnostics(backgroundContext, cacheDirectory))
 	if len(dirtyFindings) == 0 {
 		test.Fatal("a violation planted after the build info was written was NOT found on a warm " +
 			"run. That is a stale cache reporting a clean tree, which is the exact failure this " +
@@ -258,7 +261,7 @@ func TestIncrementalDiagnosticsSurvivesAChange(test *testing.T) {
 	if removeError := os.Remove(plantedPath); removeError != nil {
 		test.Fatalf("removing the planted file: %v", removeError)
 	}
-	rewriteSession := warmDirty.NewIncrementalSession()
+	rewriteSession := warmDirty.NewIncrementalSession(cacheDirectory)
 	if rewriteSession == nil {
 		test.Fatal("NewIncrementalSession returned nil on the rewrite")
 	}
@@ -268,7 +271,7 @@ func TestIncrementalDiagnosticsSurvivesAChange(test *testing.T) {
 	}
 
 	warmClean := build()
-	if findings := messagesOf(warmClean.IncrementalDiagnostics(backgroundContext)); len(findings) != 0 {
+	if findings := messagesOf(warmClean.IncrementalDiagnostics(backgroundContext, cacheDirectory)); len(findings) != 0 {
 		test.Fatalf("after removing the planted error the warm run still reports findings, which "+
 			"is a stale result rather than a clean tree: %v", findings)
 	}
@@ -298,6 +301,7 @@ func TestIncrementalMatchesFullPass(test *testing.T) {
 	}
 
 	backgroundContext := context.Background()
+	cacheDirectory := test.TempDir()
 
 	first := build()
 	full := messagesOf(first.AllDiagnostics(backgroundContext))
@@ -305,7 +309,7 @@ func TestIncrementalMatchesFullPass(test *testing.T) {
 		test.Fatalf("the fixture was meant to produce at least two findings and produced %d; "+
 			"an equivalence test over an empty set proves nothing: %v", len(full), full)
 	}
-	firstSession := first.NewIncrementalSession()
+	firstSession := first.NewIncrementalSession(cacheDirectory)
 	if firstSession == nil {
 		test.Fatal("NewIncrementalSession returned nil on an incremental config")
 	}
@@ -315,7 +319,7 @@ func TestIncrementalMatchesFullPass(test *testing.T) {
 	}
 
 	second := build()
-	warm := messagesOf(second.IncrementalDiagnostics(backgroundContext))
+	warm := messagesOf(second.IncrementalDiagnostics(backgroundContext, cacheDirectory))
 
 	slices.Sort(full)
 	slices.Sort(warm)
@@ -323,4 +327,111 @@ func TestIncrementalMatchesFullPass(test *testing.T) {
 		test.Fatalf("the incremental path disagrees with the full pass.\n full: %v\n warm: %v", full, warm)
 	}
 	test.Logf("equivalence holds across %d findings", len(full))
+}
+
+// keptBuildInfo is the one build info a session kept in cacheDirectory, failing the test when there is none or more.
+func keptBuildInfo(test *testing.T, cacheDirectory string) string {
+	test.Helper()
+	kept, globError := filepath.Glob(filepath.Join(cacheDirectory, "*.tsbuildinfo"))
+	if globError != nil || len(kept) != 1 {
+		test.Fatalf("the cache directory holds %d build infos, want one, so every warm leg would run cold (glob: %v)",
+			len(kept), globError)
+	}
+	return kept[0]
+}
+
+// treeContents is every file under directory by its path from there, with its bytes.
+func treeContents(test *testing.T, directory string) map[string]string {
+	test.Helper()
+	contents := map[string]string{}
+	walkError := filepath.WalkDir(directory, func(path string, entry fs.DirEntry, entryError error) error {
+		if entryError != nil || entry.IsDir() {
+			return entryError
+		}
+		text, readError := os.ReadFile(path)
+		if readError != nil {
+			return readError
+		}
+		relative, relativeError := filepath.Rel(directory, path)
+		if relativeError != nil {
+			return relativeError
+		}
+		contents[filepath.ToSlash(relative)] = string(text)
+		return nil
+	})
+	if walkError != nil {
+		test.Fatalf("walking %s: %v", directory, walkError)
+	}
+	return contents
+}
+
+// A checker never writes into the tree it judges, whatever the config says of building. A composite config without
+// noEmit asks tsc for JavaScript, declarations and a build info beside it or under its outDir, and the session's
+// write went through the compiler's emit, which honoured all of it: a run left main.js, main.d.ts and
+// tsconfig.tsbuildinfo in the project. The session keeps its build info in the cache directory alone, and the
+// project, its outDir's sibling folder included, is byte for byte what it was.
+func TestTheTypeCheckWritesNothingIntoTheProject(test *testing.T) {
+	test.Parallel()
+	cases := map[string]string{
+		"composite beside its config": `{"compilerOptions":{"composite":true,"declaration":true,"strict":true},` +
+			`"include":["project/main.ts"]}`,
+		"composite with an outDir outside its folder": `{"compilerOptions":{"composite":true,"declaration":true,` +
+			`"strict":true,"rootDir":".","outDir":"../out/project"},"include":["main.ts"]}`,
+		"incremental without noEmit": `{"compilerOptions":{"incremental":true,"strict":true,"sourceMap":true},` +
+			`"include":["main.ts"]}`,
+	}
+	for name, configuration := range cases {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			// The walk covers the folder above the project too, where an outDir of ../out would land.
+			parent := test.TempDir()
+			directory := filepath.Join(parent, "project")
+			files := map[string]string{"main.ts": "export const answer: number = 42;\n"}
+			if strings.Contains(configuration, "project/main.ts") {
+				directory = parent
+				files = map[string]string{"project/main.ts": "export const answer: number = 42;\n"}
+			}
+			files["tsconfig.json"] = configuration
+			for fileName, text := range files {
+				path := filepath.Join(directory, fileName)
+				if createDirectoryError := os.MkdirAll(filepath.Dir(path), 0o755); createDirectoryError != nil {
+					test.Fatal(createDirectoryError)
+				}
+				if writeError := os.WriteFile(path, []byte(text), 0o644); writeError != nil {
+					test.Fatal(writeError)
+				}
+			}
+			before := treeContents(test, parent)
+
+			graph, buildError := program.Build(
+				program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+			)
+			if buildError != nil {
+				test.Fatalf("building: %v", buildError)
+			}
+			cacheDirectory := test.TempDir()
+			session := graph.NewIncrementalSession(cacheDirectory)
+			if session == nil {
+				test.Fatal("NewIncrementalSession returned nil on an incremental config, so nothing was written " +
+					"anywhere and the tree's silence proves nothing")
+			}
+			session.Diagnostics(context.Background())
+			if diagnostics := session.Write(context.Background()); len(diagnostics) != 0 {
+				test.Fatalf("writing the build info reported diagnostics: %v", messagesOf(diagnostics))
+			}
+			keptBuildInfo(test, cacheDirectory)
+
+			after := treeContents(test, parent)
+			for path := range after {
+				if _, existed := before[path]; !existed {
+					test.Errorf("the type check wrote %s into the tree it judged", path)
+				}
+			}
+			for path, text := range before {
+				if after[path] != text {
+					test.Errorf("the type check changed or removed %s", path)
+				}
+			}
+		})
+	}
 }

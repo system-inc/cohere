@@ -31,8 +31,10 @@ import (
 // the one a person hits while iterating on an error, which is exactly the loop where the pause
 // costs most.
 //
-// incremental is false under `--no-cache`, and then the build info is neither read nor written: the
-// whole program is checked, as it is for a tsconfig that is not incremental.
+// buildInfoDirectory is the run's cache directory for the project, where the build info is kept, and empty under
+// `--no-cache`, when the build info is neither read nor written: the whole program is checked, as it is for a
+// tsconfig that is not incremental. It is never the config's own build-info path, which is in the tree being
+// judged (see program.Graph.NewIncrementalSession). typesBuildInfoDirectory names it.
 //
 // persist is false under `--no-fix`. The build info is still read, so the run is as warm as the last
 // writing run left it, and only the write is withheld. A `--no-fix` run is therefore warm against a
@@ -44,13 +46,13 @@ func collectTypeDiagnostics(
 	callerContext context.Context,
 	graph *program.Graph,
 	files []*ast.SourceFile,
-	incremental bool,
+	buildInfoDirectory string,
 	persist bool,
 ) []*ast.Diagnostic {
 	return finishTypeCheck(
 		invocation,
 		callerContext,
-		startTypeCheck(invocation, callerContext, graph, incremental),
+		startTypeCheck(invocation, callerContext, graph, buildInfoDirectory),
 		files,
 		persist,
 	)
@@ -93,7 +95,7 @@ func startTypeCheck(
 	invocation *cohereInvocation,
 	callerContext context.Context,
 	graph *program.Graph,
-	incremental bool,
+	buildInfoDirectory string,
 ) *typeCheck {
 	checkContext := callerContext
 	check := &typeCheck{graph: graph, done: make(chan struct{}), reuse: activeTypesReuse(invocation)}
@@ -120,8 +122,8 @@ func startTypeCheck(
 				return
 			}
 		}
-		if incremental {
-			check.session = graph.NewIncrementalSession()
+		if buildInfoDirectory != "" {
+			check.session = graph.NewIncrementalSession(buildInfoDirectory)
 		}
 		var parts program.TypeDiagnosticParts
 		switch {
@@ -139,6 +141,15 @@ func startTypeCheck(
 		}
 	}()
 	return check
+}
+
+// typesBuildInfoDirectory is where the type check keeps the incremental build info for the project at root: the
+// run's cache directory for it, or nothing under `--no-cache`, which reads and writes no cache.
+func typesBuildInfoDirectory(invocation *cohereInvocation, root string) string {
+	if invocation.cacheOff {
+		return ""
+	}
+	return invocation.cacheDirectory(root)
 }
 
 // releaseEarlyTypeCheck lets a held check start. Called when the fix phase is over, whether or not anything

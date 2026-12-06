@@ -2,9 +2,12 @@ package program
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/incremental"
+	"github.com/system-inc/cohere/internal/cache_directory"
 )
 
 // IncrementalSession is one warm-capable pass over a graph: check, then persist what the next
@@ -34,6 +37,9 @@ import (
 type IncrementalSession struct {
 	graph   *Graph
 	program *incremental.Program
+	// buildInfoFile is where the build info is read from and written to, in cohere's cache directory. Never the
+	// config's own build-info path, which is in the project: beside the tsconfig, or under its outDir.
+	buildInfoFile string
 }
 
 // Diagnostics returns the same findings AllDiagnostics returns, re-checking only the files
@@ -91,16 +97,51 @@ func (session *IncrementalSession) DiagnosticParts(callerContext context.Context
 // session, produces a build info that records nothing as checked and a warm run that skips
 // nothing, which costs more than not caching at all.
 //
-// Cohere does not otherwise emit, and this does not change that: under NoEmit the emit path
-// writes the build info and no JavaScript.
+// It writes the build info and nothing else, and only into the cache directory: no JavaScript or
+// declarations whatever the config says of noEmit, and nothing at the config's own build-info path. A
+// checker that wrote into the tree it judges would dirty the checkout and fail any build that traces its
+// writes. See incremental.EmitBuildInfo.
 //
 // Returns any diagnostics from the write itself. A failed write must not pass silently: the
 // next run would be cold while this one reported success, and the symptom is a saving that
 // never appears rather than an error anyone can see.
 func (session *IncrementalSession) Write(callerContext context.Context) []*ast.Diagnostic {
-	result := incremental.EmitBuildInfo(callerContext, session.program)
+	result := incremental.EmitBuildInfo(callerContext, session.program, session.writeBuildInfo)
 	if result == nil {
 		return nil
 	}
 	return result.Diagnostics
+}
+
+// writeBuildInfo puts text at the session's build-info file, through a temporary renamed into place, so a run
+// stopped part way leaves the last whole build info or none, never a file cut short.
+func (session *IncrementalSession) writeBuildInfo(text string) error {
+	directory := filepath.Dir(session.buildInfoFile)
+	if createDirectoryError := cache_directory.Make(directory); createDirectoryError != nil {
+		return createDirectoryError
+	}
+	temporary, temporaryFileError := os.CreateTemp(directory, filepath.Base(session.buildInfoFile)+".*")
+	if temporaryFileError != nil {
+		return temporaryFileError
+	}
+	// A temporary is never read as the build info, so removing one on a failure below is tidying, and a removal
+	// that fails leaves only space behind and the failure that matters already in hand.
+	if _, writeError := temporary.WriteString(text); writeError != nil {
+		// Ignored: the write's error is the one to report.
+		temporary.Close()
+		// Ignored: a temporary is never read, as above.
+		os.Remove(temporary.Name())
+		return writeError
+	}
+	if closeError := temporary.Close(); closeError != nil {
+		// Ignored: a temporary is never read, as above.
+		os.Remove(temporary.Name())
+		return closeError
+	}
+	if renameError := os.Rename(temporary.Name(), session.buildInfoFile); renameError != nil {
+		// Ignored: a temporary is never read, as above.
+		os.Remove(temporary.Name())
+		return renameError
+	}
+	return nil
 }

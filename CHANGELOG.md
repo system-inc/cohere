@@ -19,6 +19,12 @@ project below it under `projects/<its path>`, cohere-swift's build scratch inclu
 repository writes a `.cache` of its own. A run started inside a project is that project's root and keeps its own.
 A project's old `.cache` folder is left as it was and can be deleted (#f2dnhaz).
 
+A TypeScript run never writes into the tree it checks. The incremental build info a writing run keeps for the next
+one is kept in that cache folder, never at the tsconfig's own build-info path, and nothing else is emitted: a
+composite or incremental tsconfig without `noEmit` made a plain run write its JavaScript, declarations and
+`tsconfig.tsbuildinfo` beside it, or under an `outDir` outside the project. Files an older cohere wrote there are
+left as they are, and can be deleted where no tsc build of your own uses them (#jcafqrh).
+
 The settings file is `Cohere.jsonc`, and a Nexus tier's is `NexusCohere.jsonc`. Each may say why beside what it
 sets: line and block comments and trailing commas are read as JSON with comments. `CohereSettings.json` and
 `NexusCohereSettings.json` are no longer read, not even as a fallback, and a directory holding the old name

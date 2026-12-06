@@ -39,10 +39,12 @@ package incremental
 
 import (
 	"context"
+	_ "unsafe" // for go:linkname
 
 	"github.com/microsoft/TypeScript/tsc/internal/compiler"
 	"github.com/microsoft/TypeScript/tsc/internal/execute/incremental"
 	"github.com/microsoft/TypeScript/tsc/internal/tsoptions"
+	"github.com/microsoft/TypeScript/tsc/internal/tspath"
 )
 
 // Program is the incremental wrapper around a compiler program. Its `program` field is nil
@@ -94,17 +96,36 @@ func NewProgram(program *compiler.Program, oldProgram *Program, host Host) *Prog
 	return incremental.NewProgram(program, oldProgram, host, nil, false)
 }
 
-// EmitBuildInfo writes the build info and nothing else.
+// EmitBuildInfo serializes the build info and hands its text to write, and emits nothing else: no
+// JavaScript, no declarations, and no file of its own.
 //
-// This exists because cohere never emits. Under NoEmit, Program.Emit takes a branch that
-// writes only the build info (program.go:248-254), which is exactly the artifact a warm run
-// needs and none of the JavaScript we do not want. Calling Emit directly at the call site
-// would work and would also read like cohere had started emitting output, so the intent is
-// named here instead.
+// It calls upstream's build-info emit directly rather than Program.Emit, because Emit writes only the
+// build info when the config says noEmit and emits every file otherwise. A composite or incremental
+// tsconfig without noEmit would have its JavaScript, declarations and build info written beside it,
+// into the tree being judged.
 //
-// Returns the emit result so a caller can surface diagnostics from the write itself; a failed
-// build-info write must not pass silently, since the next run would then be cold while
-// reporting success.
-func EmitBuildInfo(callerContext context.Context, program *Program) *compiler.EmitResult {
-	return program.Emit(callerContext, compiler.EmitOptions{})
+// The text is written wherever write puts it, never at the config's own build-info path, which is
+// inside the project (beside the tsconfig, or under its outDir). The file names inside the text are
+// still relative to that path, as ReadBuildInfoProgram expects when the text is read back.
+//
+// Returns nil when there was nothing to write: no build-info path for this config, or a snapshot that
+// has not changed since it was read. A result's diagnostics include a failed write, which must not
+// pass silently, since the next run would then be cold while this one reported success.
+func EmitBuildInfo(
+	callerContext context.Context,
+	program *Program,
+	write func(text string) error,
+) *compiler.EmitResult {
+	return emitBuildInfo(program, callerContext, compiler.EmitOptions{
+		WriteFile: func(_ tspath.RootedFilePath, text string, _ *compiler.WriteFileData) error {
+			return write(text)
+		},
+	})
 }
+
+// Unsafe: binds upstream's unexported method Program.emitBuildInfo, the build-info half of Program.Emit
+// with none of the file emit around it. Its parameters are unnamed, since a declaration with no body reads
+// none. Upstream names them, after the receiver: ctx, options.
+//
+//go:linkname emitBuildInfo github.com/microsoft/TypeScript/tsc/internal/execute/incremental.(*Program).emitBuildInfo
+func emitBuildInfo(*incremental.Program, context.Context, compiler.EmitOptions) *compiler.EmitResult
