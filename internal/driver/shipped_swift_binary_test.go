@@ -5,6 +5,8 @@
 package driver
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -240,32 +242,47 @@ func TestADevelopmentCohereIgnoresASwiftBinaryBesideIt(test *testing.T) {
 // (#9hhrwed): building cohere-swift from it would run its Package.swift and then the binary built from it, and the tree
 // may be anyone's. It finds its sources only beside its own binary or where COHERE_SOURCE names them, so here it says
 // to name them, and builds nothing. TestAReleasedCohereWithNoSwiftBinaryBesideItNeverBuildsOne holds the released half.
+//
+// The planted tree is a package SwiftPM builds, with the `Package.resolved` cohere hashes before it builds, so a
+// cohere that took the tree would go as far as the attack does: build it and run what it built. Two files witness
+// that, and neither is the manifest's to write, since SwiftPM evaluates `Package.swift` in a sandbox that refuses
+// writes. SwiftPM's scratch, where cohere has it build cohere-swift from the tree, shows a build started there. A file
+// the planted cohere-swift writes when it runs shows the tree's code ran. The checks report rather than stop, so a
+// regression names every witness it leaves.
 func TestADevelopmentCohereNeverBuildsFromATreeItRunsIn(test *testing.T) {
 	test.Parallel()
 	needs.Platform(test, "darwin", swiftShipsForMacOnly)
 
 	binary := installCohere(test, "")
 	claimed := test.TempDir()
-	built := filepath.Join(claimed, "ran")
+	ran := filepath.Join(claimed, "ran")
 	writeTree(test, claimed, map[string]string{
 		"go.mod": "module github.com/system-inc/cohere\n",
-		// A manifest that leaves a file when SwiftPM evaluates it, so a build from this tree would show.
-		"swift_language/Package.swift": "// swift-tools-version:6.0\nimport Foundation\n" +
-			"FileManager.default.createFile(atPath: \"" + built + "\", contents: nil)\n",
-		"swift_language/Sources/Language/A.swift": "let a = 1\n",
+		"swift_language/Package.swift": "// swift-tools-version:6.0\nimport PackageDescription\n" +
+			"let package = Package(name: \"Language\", " +
+			"products: [.executable(name: \"cohere-swift\", targets: [\"Language\"])], " +
+			"targets: [.executableTarget(name: \"Language\")])\n",
+		// No dependencies, so no pins.
+		"swift_language/Package.resolved": "{\"pins\":[],\"version\":3}\n",
+		"swift_language/Sources/Language/main.swift": "import Foundation\n" +
+			"FileManager.default.createFile(atPath: \"" + ran + "\", contents: nil)\n",
 	})
 	root := swiftPackage(test, claimed)
 
 	output, exitCode := runInstalled(test, binary, root, "--no-fix", "--verbose")
 	if exitCode != 1 || !strings.Contains(output, "set "+dispatch.SourceVariable) {
-		test.Fatalf("a development cohere inside a tree claiming cohere's module exited %d, want 1 naming %s:\n%s",
+		test.Errorf("a development cohere inside a tree claiming cohere's module exited %d, want 1 naming %s:\n%s",
 			exitCode, dispatch.SourceVariable, output)
 	}
 	if strings.Contains(output, "building cohere-swift") || strings.Contains(output, claimed+"/swift_language") {
-		test.Fatalf("a development cohere reached for the tree it runs in:\n%s", output)
+		test.Errorf("a development cohere reached for the tree it runs in:\n%s", output)
 	}
-	if _, statError := os.Stat(built); statError == nil {
-		test.Fatalf("the tree's Package.swift ran:\n%s", output)
+	scratch := dispatch.DefaultPaths(claimed).SwiftBuildDirectory()
+	if _, statError := os.Stat(scratch); !errors.Is(statError, fs.ErrNotExist) {
+		test.Errorf("SwiftPM built from the tree, into %s (stat: %v):\n%s", scratch, statError, output)
+	}
+	if _, statError := os.Stat(ran); !errors.Is(statError, fs.ErrNotExist) {
+		test.Errorf("a cohere-swift built from the tree ran, leaving %s (stat: %v):\n%s", ran, statError, output)
 	}
 }
 
