@@ -1,0 +1,11 @@
+{
+    "name": "@typescript-eslint/no-wrapper-object-types",
+    "kinds": ["TypeReference"],
+    "visit": "visit",
+    "node": true,
+    "oracle": "oracleNoWrapperObjectTypes",
+    "upstreamPackage": "typescript",
+    "upstreamTest": "TestNoWrapperObjectTypes",
+    "factory": "create",
+    "class": "Rule"
+}

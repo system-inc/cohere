@@ -1,0 +1,6 @@
+# These fixtures hold CRLF line endings as the input their tests read, copied byte for byte from adamic, where
+# nothing converts them. The root's `* text=auto eol=lf` would turn them to LF as they are added, so each is kept
+# as its bytes.
+cohere/estree/gaps/crlf.ts -text
+cohere/lint/rules/nexus-consistency-no-single-line-jsdoc/testdata/unicode.ts.txt -text
+cohere/lint/rules/prefer-template/testdata/positions.ts.txt -text
