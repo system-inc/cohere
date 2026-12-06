@@ -69,9 +69,9 @@ func TestEveryGoModRequirementIsCredited(test *testing.T) {
 	if _, readError := os.ReadFile(filepath.Join(moduleRoot(test), "go.mod")); readError != nil {
 		test.Fatal(readError)
 	}
-	command := exec.Command("go", "mod", "edit", "-json")
-	command.Dir = moduleRoot(test)
-	output, outputError := command.Output()
+	// By -C, never started in the module root, since that start stats the root and keys this result on every entry
+	// added there (#z15hs2d).
+	output, outputError := exec.Command("go", "-C", moduleRoot(test), "mod", "edit", "-json").Output()
 	if outputError != nil {
 		test.Fatal(outputError)
 	}
@@ -262,9 +262,8 @@ func TestNoGplFileIsTracked(test *testing.T) {
 	for _, title := range titles {
 		arguments = append(arguments, "-e", title)
 	}
-	command := exec.Command("git", arguments...)
-	command.Dir = moduleRoot(test)
-	output, outputError := command.Output()
+	// By -C, never started in the module root, for the reason TestEveryGoModRequirementIsCredited gives.
+	output, outputError := exec.Command("git", append([]string{"-C", moduleRoot(test)}, arguments...)...).Output()
 	var exitError *exec.ExitError
 	if outputError != nil && !(errors.As(outputError, &exitError) && exitError.ExitCode() == 1) {
 		test.Fatalf("git grep could not search the tracked files: %v", outputError)
