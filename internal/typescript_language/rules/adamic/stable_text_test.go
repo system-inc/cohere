@@ -42,7 +42,11 @@ func relationMessages(test *testing.T, files map[string]string, anotherFirst boo
 		}
 	}
 	graph, buildError := program.Build(
-		program.Options{ConfigurationFileName: filepath.Join(directory, "tsconfig.json"), SingleThreaded: true},
+		program.Options{
+			ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+			CurrentDirectory:      directory,
+			SingleThreaded:        true,
+		},
 	)
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)

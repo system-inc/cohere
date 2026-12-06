@@ -79,7 +79,10 @@ func TestAReplayingWalkReportsWhatAPlainWalkReports(test *testing.T) {
 		"c.ts":          "export function g(y: number): boolean {\n  // cohere-disable-next-line no-self-compare\n  return y === y;\n}\n",
 		"d.ts":          "export function h(): void {\n  debugger;\n}\n",
 	})
-	graph, buildError := program.Build(program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+		CurrentDirectory:      root,
+	})
 	if buildError != nil {
 		test.Fatalf("build: %v", buildError)
 	}
@@ -157,7 +160,10 @@ func TestAnEditedFileIsWalkedNotReplayed(test *testing.T) {
 	})
 	build := func() *program.Graph {
 		test.Helper()
-		graph, buildError := program.Build(program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
+		graph, buildError := program.Build(program.Options{
+			ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+			CurrentDirectory:      root,
+		})
 		if buildError != nil {
 			test.Fatalf("build: %v", buildError)
 		}
@@ -208,7 +214,10 @@ func TestAFindingsCacheUnderAnotherKeyServesNothing(test *testing.T) {
 		test,
 		map[string]string{"tsconfig.json": minimalConfiguration, "b.ts": "export const b = 1;\n"},
 	)
-	graph, buildError := program.Build(program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+		CurrentDirectory:      root,
+	})
 	if buildError != nil {
 		test.Fatal(buildError)
 	}
@@ -254,7 +263,10 @@ func TestAFileWithNothingLeftToWalkKeepsItsCoverage(test *testing.T) {
 		"a.ts":          "export function f(x: number): boolean {\n  return x === x;\n}\n",
 		"b.ts":          "export const b = 1;\n",
 	})
-	graph, buildError := program.Build(program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+		CurrentDirectory:      root,
+	})
 	if buildError != nil {
 		test.Fatal(buildError)
 	}
@@ -422,7 +434,10 @@ func walkAndRecord(
 	previous *program.LintCache,
 ) (program.Result, *program.LintCache) {
 	test.Helper()
-	graph, buildError := program.Build(program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+		CurrentDirectory:      root,
+	})
 	if buildError != nil {
 		test.Fatalf("build: %v", buildError)
 	}
@@ -437,7 +452,10 @@ func walkAndRecord(
 
 func plainWalk(test *testing.T, root string, rules []rule.Entry) program.Result {
 	test.Helper()
-	graph, buildError := program.Build(program.Options{ConfigurationFileName: filepath.Join(root, "tsconfig.json")})
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+		CurrentDirectory:      root,
+	})
 	if buildError != nil {
 		test.Fatalf("build: %v", buildError)
 	}

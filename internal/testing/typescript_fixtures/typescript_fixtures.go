@@ -7,10 +7,14 @@
 // directories by name keys them on exactly the files they judge. guard's
 // TestEveryTypeScriptFixtureIsUnderANamedRoot walks the module, as a whole-tree check does, so a fixture placed
 // anywhere else fails there by name rather than leaving the corpus without it.
+//
+// Copy is a fixture laid in a test's own folder, for a test that builds a program from it, so the build reads none of
+// the repository's directories (#zexes7a).
 package typescript_fixtures
 
 import (
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -81,4 +85,27 @@ func Under(root string, extensions ...string) []string {
 		return nil
 	})
 	return files
+}
+
+// Copy copies directory, a fixture's folder relative to the test's package, the way a test names its testdata, into a
+// folder of the test's own, and returns the copy's absolute path for a program to be built from.
+//
+// A program built inside the repository reads the repository's parents: the compiler resolves each source file's
+// real path, which looks at every directory above it, the module's root among them, and the package scope lookup
+// asks for a package.json in each. Go's test cache keys a directory it saw looked at on its size and modification
+// time, so a new file at the module's root reran every package that built a fixture in place (#zexes7a). Go rechecks
+// nothing outside the module, so a program built from the copy is keyed on the fixture's own files alone.
+//
+// The fixture is read by its relative name, never resolved to an absolute path, since resolving one looks at every
+// directory above it too.
+func Copy(test testing.TB, directory string) string {
+	test.Helper()
+	if filepath.IsAbs(directory) {
+		test.Fatalf("typescript_fixtures.Copy takes a fixture relative to the package, and %s is absolute", directory)
+	}
+	destination := filepath.Join(test.TempDir(), filepath.Base(directory))
+	if copyError := os.CopyFS(destination, os.DirFS(directory)); copyError != nil {
+		test.Fatalf("copying the fixture %s: %v", directory, copyError)
+	}
+	return destination
 }

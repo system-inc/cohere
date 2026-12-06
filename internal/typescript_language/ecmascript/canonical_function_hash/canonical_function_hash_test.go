@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/duplicate_functions"
+	"github.com/system-inc/cohere/internal/testing/typescript_fixtures"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -51,14 +52,12 @@ func hashFixture(test *testing.T, directory string) hashedFixture {
 	return hashed
 }
 
-// pairsFixture is testdata/pairs, absolute, since program.Build resolves a tsconfig against a directory.
+// pairsFixture is a copy of testdata/pairs at an absolute path of the test's own, since program.Build resolves a
+// tsconfig against a directory, and a program built in the repository reads its parents, which Go's test cache would
+// then key on (see typescript_fixtures.Copy).
 func pairsFixture(test *testing.T) string {
 	test.Helper()
-	directory, absoluteError := filepath.Abs(filepath.Join("testdata", "pairs"))
-	if absoluteError != nil {
-		test.Fatalf("resolving the fixture: %v", absoluteError)
-	}
-	return directory
+	return typescript_fixtures.Copy(test, filepath.Join("testdata", "pairs"))
 }
 
 // Each pair below is the one a normalization decides, so switching that normalization off turns exactly its pair red.

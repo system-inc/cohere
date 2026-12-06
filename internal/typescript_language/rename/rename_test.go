@@ -14,20 +14,15 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/locale"
+	"github.com/system-inc/cohere/internal/testing/typescript_fixtures"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
-// fixturePath resolves a fixture under testdata to an absolute path.
-//
-// Absolute rather than relative because `program.Build` resolves a tsconfig against a current
-// directory, and a test binary's working directory is its own package directory.
+// fixturePath is a copy of a fixture under testdata, at an absolute path of the test's own: a program built in the
+// repository reads its parents, which Go's test cache would then key on (see typescript_fixtures.Copy).
 func fixturePath(test *testing.T, name string) string {
 	test.Helper()
-	absolute, absolutePathError := filepath.Abs(filepath.Join("testdata", name))
-	if absolutePathError != nil {
-		test.Fatalf("resolving the %s fixture: %v", name, absolutePathError)
-	}
-	return absolute
+	return typescript_fixtures.Copy(test, filepath.Join("testdata", name))
 }
 
 // buildFixture builds the symbols fixture as a program.
@@ -384,12 +379,14 @@ func TestBareNamePositionRoundTrips(test *testing.T) {
 //
 // A rename that produces a compiling program with different semantics is the failure mode this verb
 // exists to hunt, and the only way to know a rename did not do that is to rebuild the program from
-// the written bytes and ask the compiler. The fixture is copied first, because this test writes.
+// the written bytes and ask the compiler. The test writes into a copy of its own, made from fixturePath's, so its
+// writes never reach the checked-in fixture even were fixturePath to hand that back in place.
 func TestApplyProducesATreeThatStillTypechecks(test *testing.T) {
 	test.Parallel()
-	source := fixturePath(test, "symbols")
 	working := test.TempDir()
-	copyTree(test, source, working)
+	if copyError := os.CopyFS(working, os.DirFS(fixturePath(test, "symbols"))); copyError != nil {
+		test.Fatalf("copying the fixture: %v", copyError)
+	}
 
 	graph, buildError := program.Build(program.Options{
 		ConfigurationFileName: working + "/tsconfig.json",
@@ -525,32 +522,6 @@ func typeDiagnostics(test *testing.T, graph *program.Graph) []string {
 		}
 	}
 	return messages
-}
-
-// copyTree copies a fixture so a writing test never touches the checked-in one.
-func copyTree(test *testing.T, source string, destination string) {
-	test.Helper()
-	walkError := filepath.Walk(source, func(path string, info os.FileInfo, pathError error) error {
-		if pathError != nil {
-			return pathError
-		}
-		relative, relativeError := filepath.Rel(source, path)
-		if relativeError != nil {
-			return relativeError
-		}
-		target := filepath.Join(destination, relative)
-		if info.IsDir() {
-			return os.MkdirAll(target, 0o755)
-		}
-		contents, readError := os.ReadFile(path)
-		if readError != nil {
-			return readError
-		}
-		return os.WriteFile(target, contents, info.Mode())
-	})
-	if walkError != nil {
-		test.Fatalf("copying the fixture: %v", walkError)
-	}
 }
 
 // TestApplyRefusesAPlanThatWouldNotParse pins the last-resort guard.
