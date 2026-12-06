@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -425,5 +426,38 @@ func TestTheRaceRunKeepsEveryTokenButTheKeyedOnes(test *testing.T) {
 	}
 	if left := racesLeft(races, nil); !slices.Equal(left, races) {
 		test.Errorf("with nothing keyed the -race run keeps %q, want every token", left)
+	}
+}
+
+// A tests' run that ended short of its verdict refuses the job for its own reason, said before the whole tree readers
+// are proven (J-fpkbs48): what it never reached left the readers' proof nothing that speaks of the change, so the
+// proof's refusal would stand in the run's place and hide it. Here the run passes its plain part, then dies of a full
+// disk with no test failing, and the one test log it left opens the repository's root from a package the list
+// doesn't name, which the readers' proof refuses on its own.
+func TestARunThatEndedShortIsRefusedForItsOwnReasonBeforeTheReadersAreProven(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("tests.run", boxModulesMarker+"the box's laid set at /opt/loom-tools/gomod-cohere, offline\n"+
+		boxMarker+"COMMIT on "+runtime.GOOS+"/"+runtime.GOARCH+"\n"+
+		`{"ImportPath":"","Action":"build-output","Output":"`+workDirectoryPrefix+`/stand-in/go-build1\n"}`+"\n"+
+		`{"Action":"pass","Package":"example.com/fixture/alpha","Elapsed":1}`+"\n"+
+		"write error: No space left on device\n")
+	fixture.reply("tests.exit", "1")
+	work := filepath.Join(fixture.replies, "tests.work", "go-build1", "b001")
+	writeFixtureFile(test, filepath.Join(work, "importcfg.link"),
+		"packagefile example.com/fixture/alpha.test=/cache/x-d\n")
+	writeFixtureFile(test, filepath.Join(work, "testlog.txt"), "# test log\nopen ..\n")
+	ran := fixture.integrateJob(fixture.merged())
+	if ran.exit != 1 || ran.integrated != "" {
+		test.Fatalf("the integrate job exited %d, its last line %q, want 1 and nothing integrated:\n%s", ran.exit,
+			ran.lastLine, ran.errors)
+	}
+	want := "steward: no verdict from Shackler's own run, so nothing integrates: Shackler's run ended exit status 1 " +
+		"with no test failing (write error: No space left on device"
+	if !strings.Contains(ran.errors, want) {
+		test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
+	}
+	if strings.Contains(ran.errors, "the whole tree readers and the list disagree") {
+		test.Errorf("the integrate job blamed the whole tree readers for a run that ended short:\n%s", ran.errors)
 	}
 }

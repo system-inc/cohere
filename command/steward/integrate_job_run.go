@@ -1665,6 +1665,18 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	if unavailable == "" {
 		unavailable = verdict.shardRefusal()
 	}
+	// A run with no verdict ended short of what it was asked, so what it never reached, a due whole tree reader's run
+	// among it, left no log that says anything of the change. Its own reason is the refusal, said before the readers
+	// are proven, whose refusal would otherwise stand in its place and hide it (J-fpkbs48).
+	if unavailable != "" {
+		fmt.Fprintf(
+			job.errorStream,
+			"steward: no verdict from %s's own run, so nothing integrates: %s\n",
+			integrateJobBox,
+			unavailable,
+		)
+		return "", 1
+	}
 	failed := func(importPath string) bool { return slices.Contains(verdict.packagesFailed, importPath) }
 	raceFailed := func(importPath string) bool {
 		return verdict.race != nil && slices.Contains(verdict.race.packagesFailed, importPath)
@@ -1688,15 +1700,6 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		job.proveWholeTreeRaces(dueReaders, raceLogsRead, raceFailed))
 	if proveError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", proveError)
-		return "", 1
-	}
-	if unavailable != "" {
-		fmt.Fprintf(
-			job.errorStream,
-			"steward: no verdict from %s's own run, so nothing integrates: %s\n",
-			integrateJobBox,
-			unavailable,
-		)
 		return "", 1
 	}
 	verdict.skipped = gatedSkipsDropped(verdict.skipped, job.wholeTreeGating.keyed)
