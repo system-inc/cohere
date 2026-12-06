@@ -378,12 +378,6 @@ var (
 				"shards hold the translations to.",
 		},
 		{
-			path: "adamic/cohere/lint/regex/testdata/shapes/census-review.json",
-			reason: "The review record CENSUS.md names for the regex census between two cohere pins: the old and new " +
-				"rows, the diffs that added and removed a site, and all 66 line-only moves with their commits. No " +
-				"test reads it; it is the evidence that no pattern changed silently.",
-		},
-		{
 			path: "adamic/cohere/markdown_blocks/oracles/testdata/auditcorpus/GAPS.md.txt",
 			reason: "markdown_blocks' GAPS.md frozen at adamic f46a5cb7d3, a document of the audit corpus the " +
 				"fork's markdown answers were recorded for, kept whole so the corpus never follows an edit the fork " +
@@ -715,13 +709,6 @@ var productDataFiles = []productDataFile{
 		reason: "The lint helpers' ledger over the frozen 198-rule cohort, each rule with the helpers it still " +
 			"needs, which the comments helpers' capture.py reads to choose the rules whose tests it records. Copied " +
 			"byte for byte from adamic 7cd9a8fbe7.",
-	},
-	{
-		path:             "adamic/cohere/lint/helpers/comments/readiness.json",
-		ceilingKilobytes: 280,
-		reason: "The same 198-rule ledger after the comment helpers, 62 rules ready and 136 still blocked with " +
-			"what blocks each, the record the comments README's counts come from; no test reads it. Copied byte " +
-			"for byte from adamic 7cd9a8fbe7.",
 	},
 	{
 		path:             "command/cohere/default.pgo",
