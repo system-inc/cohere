@@ -270,11 +270,11 @@ func TestSeededSignaturesEqualComputedOnes(test *testing.T) {
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"module":"esnext","target":"esnext","moduleResolution":"bundler","incremental":true,"noEmit":true,"tsBuildInfoFile":".cache/tsconfig.tsbuildinfo"},"include":["**/*.ts"]}`,
 	})
 	cacheDirectory := test.TempDir()
-	tree.graph().IncrementalDiagnostics(context.Background(), cacheDirectory)
+	tree.graph().IncrementalDiagnostics(context.Background(), BuildInfoStore{Directory: cacheDirectory, Binary: "test"})
 	tree.write(map[string]string{
 		"b.ts": strings.Replace(signatureFixtureB, "return shape.width;", "return shape.width * 1;", 1),
 	})
-	tree.graph().IncrementalDiagnostics(context.Background(), cacheDirectory)
+	tree.graph().IncrementalDiagnostics(context.Background(), BuildInfoStore{Directory: cacheDirectory, Binary: "test"})
 	kept, globError := filepath.Glob(filepath.Join(cacheDirectory, "*.tsbuildinfo"))
 	if globError != nil || len(kept) != 1 {
 		test.Fatalf("the cache directory holds %d build infos, want the one the runs kept (glob: %v)", len(kept),

@@ -616,6 +616,7 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 	ownInvocation := isolatedInvocation()
 	root := fixtureProject(test)
 	cacheDirectory := test.TempDir()
+	store := program.BuildInfoStore{Directory: cacheDirectory, Binary: "a test's binary"}
 	// The build info is kept in the cache directory alone, and the config's own path in the tree stays empty.
 	treeBuildInfo := filepath.Join(root, "tsconfig.tsbuildinfo")
 	keptBuildInfo := func() string {
@@ -642,13 +643,13 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 	}
 
 	graph := build()
-	collectTypeDiagnostics(ownInvocation, context.Background(), graph, graph.ProjectFiles(), cacheDirectory, false)
+	collectTypeDiagnostics(ownInvocation, context.Background(), graph, graph.ProjectFiles(), store, false)
 	if kept := keptBuildInfo(); kept != "" {
 		test.Fatalf("persist=false wrote the build info %s", kept)
 	}
 
 	graph = build()
-	collectTypeDiagnostics(ownInvocation, context.Background(), graph, graph.ProjectFiles(), cacheDirectory, true)
+	collectTypeDiagnostics(ownInvocation, context.Background(), graph, graph.ProjectFiles(), store, true)
 	buildInfo := keptBuildInfo()
 	if _, statError := os.Stat(treeBuildInfo); !os.IsNotExist(statError) {
 		test.Fatalf("persist=true wrote the build info into the tree it judged (stat: %v)", statError)
@@ -665,7 +666,7 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 		context.Background(),
 		graph,
 		graph.ProjectFiles(),
-		cacheDirectory,
+		store,
 		false,
 	)
 	if len(diagnostics) == 0 {

@@ -114,7 +114,9 @@ func (session *IncrementalSession) Write(callerContext context.Context) []*ast.D
 }
 
 // writeBuildInfo puts text at the session's build-info file, through a temporary renamed into place, so a run
-// stopped part way leaves the last whole build info or none, never a file cut short.
+// stopped part way leaves the last whole build info or none, never a file cut short. A process killed between the
+// two leaves its temporary, named for the build info with a suffix, in the cache folder; nothing reads one, so it
+// costs only space, and deleting the cache folder takes it with the rest.
 func (session *IncrementalSession) writeBuildInfo(text string) error {
 	directory := filepath.Dir(session.buildInfoFile)
 	if createDirectoryError := cache_directory.Make(directory); createDirectoryError != nil {

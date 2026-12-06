@@ -32,7 +32,7 @@ func TestTheBuildInfoWriteIsHandedTheBuildInfoAlone(test *testing.T) {
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
-	session := graph.NewIncrementalSession(test.TempDir())
+	session := graph.NewIncrementalSession(BuildInfoStore{Directory: test.TempDir(), Binary: "test"})
 	if session == nil {
 		test.Fatal("NewIncrementalSession returned nil on a composite config")
 	}
