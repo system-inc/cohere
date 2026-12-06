@@ -31,8 +31,10 @@ import (
 // the one a person hits while iterating on an error, which is exactly the loop where the pause
 // costs most.
 //
-// incremental is false under `--no-cache`, and then the build info is neither read nor written: the
-// whole program is checked, as it is for a tsconfig that is not incremental.
+// buildInfo is where the build info is kept, the run's cache directory for the project, and the zero store under
+// `--no-cache`, when the build info is neither read nor written: the whole program is checked, as it is for a
+// tsconfig that is not incremental. It is never the config's own build-info path, which is in the tree being
+// judged (see program.Graph.NewIncrementalSession). typesBuildInfoStore names it.
 //
 // persist is false under `--no-fix`. The build info is still read, so the run is as warm as the last
 // writing run left it, and only the write is withheld. A `--no-fix` run is therefore warm against a
@@ -44,13 +46,13 @@ func collectTypeDiagnostics(
 	callerContext context.Context,
 	graph *program.Graph,
 	files []*ast.SourceFile,
-	incremental bool,
+	buildInfo program.BuildInfoStore,
 	persist bool,
 ) []*ast.Diagnostic {
 	return finishTypeCheck(
 		invocation,
 		callerContext,
-		startTypeCheck(invocation, callerContext, graph, incremental),
+		startTypeCheck(invocation, callerContext, graph, buildInfo),
 		files,
 		persist,
 	)
@@ -93,7 +95,7 @@ func startTypeCheck(
 	invocation *cohereInvocation,
 	callerContext context.Context,
 	graph *program.Graph,
-	incremental bool,
+	buildInfo program.BuildInfoStore,
 ) *typeCheck {
 	checkContext := callerContext
 	check := &typeCheck{graph: graph, done: make(chan struct{}), reuse: activeTypesReuse(invocation)}
@@ -120,9 +122,7 @@ func startTypeCheck(
 				return
 			}
 		}
-		if incremental {
-			check.session = graph.NewIncrementalSession()
-		}
+		check.session = graph.NewIncrementalSession(buildInfo)
 		var parts program.TypeDiagnosticParts
 		switch {
 		case graph.FusedCheck != nil && check.session == nil:
@@ -139,6 +139,28 @@ func startTypeCheck(
 		}
 	}()
 	return check
+}
+
+// typesBuildInfoStore is where the type check keeps the incremental build info for the project at root: the run's
+// cache directory for it, under this binary's identity, or none under `--no-cache`, which reads and writes no cache.
+//
+// The identity is the run cache's binary part, its resolved path, size and modification time, and the build a run in
+// process runs as (Request.Provenance), as beginRunCacheSession keys a run: a build info another cohere wrote holds
+// its checker's verdicts, which this one must never take. A binary it cannot read is no store, so a cold check.
+func typesBuildInfoStore(invocation *cohereInvocation, root string) program.BuildInfoStore {
+	if invocation.cacheOff {
+		return program.BuildInfoStore{}
+	}
+	keyParts, keyError := program.RunCacheKeyPartsOfRunning(
+		invocation.executable, invocation.runningExecutable, nil, "", fmt.Sprintf("build=%#v", invocation.provenance),
+	)
+	if keyError != nil {
+		return program.BuildInfoStore{}
+	}
+	return program.BuildInfoStore{
+		Directory: invocation.cacheDirectory(root),
+		Binary:    keyParts.Binary + " " + keyParts.Facts,
+	}
 }
 
 // releaseEarlyTypeCheck lets a held check start. Called when the fix phase is over, whether or not anything

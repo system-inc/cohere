@@ -259,17 +259,32 @@ func TestAnUnchangedTreeComputesNoSignatures(test *testing.T) {
 //
 // The compiler records a shape only for a file it saw change, so a first build's buildinfo has none. The
 // fixture builds, edits b, and builds again, which is how a real tree's buildinfo fills up.
+//
+// cohere keeps its own build info in its cache directory and never writes the config's, so the fixture stands in
+// for tsc: it copies the build info cohere kept to the config's own path, where tsc would have written it. The
+// file names inside are relative to that path, so the copy reads there as tsc's own would.
 func TestSeededSignaturesEqualComputedOnes(test *testing.T) {
 	test.Parallel()
 	tree := signatureFixture(test)
 	tree.write(map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"module":"esnext","target":"esnext","moduleResolution":"bundler","incremental":true,"noEmit":true,"tsBuildInfoFile":".cache/tsconfig.tsbuildinfo"},"include":["**/*.ts"]}`,
 	})
-	tree.graph().IncrementalDiagnostics(context.Background())
+	cacheDirectory := test.TempDir()
+	tree.graph().IncrementalDiagnostics(context.Background(), BuildInfoStore{Directory: cacheDirectory, Binary: "test"})
 	tree.write(map[string]string{
 		"b.ts": strings.Replace(signatureFixtureB, "return shape.width;", "return shape.width * 1;", 1),
 	})
-	tree.graph().IncrementalDiagnostics(context.Background())
+	tree.graph().IncrementalDiagnostics(context.Background(), BuildInfoStore{Directory: cacheDirectory, Binary: "test"})
+	kept, globError := filepath.Glob(filepath.Join(cacheDirectory, "*.tsbuildinfo"))
+	if globError != nil || len(kept) != 1 {
+		test.Fatalf("the cache directory holds %d build infos, want the one the runs kept (glob: %v)", len(kept),
+			globError)
+	}
+	keptText, readError := os.ReadFile(kept[0])
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	tree.write(map[string]string{".cache/tsconfig.tsbuildinfo": string(keptText)})
 
 	graph := tree.graph()
 	seeded := graph.SeedSignatures(nil)

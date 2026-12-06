@@ -988,7 +988,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		len(projectFiles) > 0:
 		graph.FusedCheck = program.NewFusedCheck()
 	case runTypes && runFix:
-		earlyTypeCheck = startTypeCheck(invocation, backgroundContext, graph, !invocation.cacheOff)
+		earlyTypeCheck = startTypeCheck(
+			invocation, backgroundContext, graph, typesBuildInfoStore(invocation, location.Root),
+		)
 	}
 
 	switch {
@@ -1446,12 +1448,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		report.record(phaseTypes, outcomeSkipped, 0, "not requested")
 	} else {
 		typesStart := time.Now()
-		// `--no-fix` promises not to write a byte, and the incremental build info is a byte. It was
-		// rewritten on every run regardless, which made the flag's own help text false: measured, the
-		// mtime of ahra's tsconfig.tsbuildinfo moved across a `--no-fix` run.
+		// `--no-fix` promises not to write a byte, and the incremental build info in the cache directory is a
+		// byte, so such a run reads it and never writes it (finishScopedTypeCheck's persist).
 		check := earlyTypeCheck
 		if check == nil {
-			check = startTypeCheck(invocation, backgroundContext, graph, !invocation.cacheOff)
+			check = startTypeCheck(
+				invocation, backgroundContext, graph, typesBuildInfoStore(invocation, location.Root),
+			)
 		}
 		typeChecked, typeDiagnostics, scopeError := finishScopedTypeCheck(
 			invocation,

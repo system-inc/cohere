@@ -106,7 +106,7 @@ func TestTheCacheLivesInTheProjectAndNoCacheTouchesNone(test *testing.T) {
 	// Then a new file, so the build info is behind the tree: an incremental check would rewrite it, and
 	// only a run that does not use it leaves it alone.
 	writeTree(test, first, map[string]string{"Extra.ts": "export const extra = 2;\n"})
-	buildInfo := filepath.Join(first, "tsconfig.tsbuildinfo")
+	buildInfo := keptTypesBuildInfo(test, first)
 	snapshot := func() map[string]string {
 		state := map[string]string{}
 		for _, path := range append(cacheTableFiles(test, first), buildInfo) {
