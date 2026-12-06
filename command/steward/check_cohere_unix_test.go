@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/cohere/internal/release/dispatch"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
@@ -156,6 +157,53 @@ func TestTheSelfChecksCohereIsToldTheTreeItBuildsFrom(test *testing.T) {
 		if code != 0 || !checked {
 			test.Errorf("with %q inherited, the self-check ended exit %d, checked %t, want exit 0, the tree named:\n%s",
 				inherited, code, checked, said)
+		}
+	}
+}
+
+// submit's cohere is built into a temporary folder too, outside the tree it judges, so it is told the tree as the
+// self-check's is (TestTheSelfChecksCohereIsToldTheTreeItBuildsFrom): the stand-in passes only when `COHERE_SOURCE`
+// names this tree's absolute root, whether the variable was unset or named another tree. The change touches a Go file,
+// so cohere really runs, and it reads 0 with no note of anything left to the job. A held token stands in for the pool,
+// so the run takes no token and inherits the test's own environment.
+// Not parallel: it sets gateCohereVariable, the held token and `COHERE_SOURCE` with test.Setenv, and the check writes
+// the package-wide streams.
+func TestSubmitsCohereIsToldTheTreeItBuildsFrom(test *testing.T) {
+	worktree, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	writeFixtureFile(test, filepath.Join(worktree, "alpha", "alpha.go"), "package alpha\n")
+	cohere := filepath.Join(test.TempDir(), "cohere")
+	if writeError := executable_testing.WriteFile(cohere, []byte("#!/bin/sh\n"+
+		"if [ \"$COHERE_SOURCE\" = \""+worktree+"\" ]; then\n"+
+		"  printf '%s\\n' '{\"kind\":\"summary\",\"label\":\"swift_language\",\"verdict\":\"pass\",\"findings\":0,"+
+		"\"typeErrors\":0,\"gaps\":{}}'\n"+
+		"else\n"+
+		"  printf '%s\\n' '{\"kind\":\"summary\",\"label\":\"swift_language\",\"verdict\":\"fail\",\"findings\":0,"+
+		"\"typeErrors\":0,\"gaps\":{},\"error\":\"cohere-swift is built from a cohere checkout: no cohere checkout "+
+		"holds this cohere\"}'\n"+
+		"  exit 1\n"+
+		"fi\n"), 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	test.Setenv(gateCohereVariable, cohere)
+	test.Setenv(heldTokenVariable, "1")
+	for _, inherited := range []string{"", "/somewhere/else"} {
+		test.Setenv(dispatch.SourceVariable, inherited)
+		if inherited == "" {
+			if unsetError := os.Unsetenv(dispatch.SourceVariable); unsetError != nil {
+				test.Fatal(unsetError)
+			}
+		}
+		code, note := 0, ""
+		said := capturedErrors(func() {
+			code, note = submitCohere(worktree, "0123456789abcdef", []string{"alpha/alpha.go"})
+		})
+		if code != 0 || note != "" ||
+			!strings.Contains(said, "steward: cohere on what the change touches (alpha) reads 0") {
+			test.Errorf("with %q inherited, submit's cohere ended exit %d, note %q, want exit 0 reading 0, the tree "+
+				"named:\n%s", inherited, code, note, said)
 		}
 	}
 }
