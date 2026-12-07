@@ -282,6 +282,30 @@
             "to": "cohere/json/StringWidthTables.ts"
         },
         {
+            "from": "cohere/markdown_inline/GAPS.md",
+            "to": "cohere/markdown-inline/Gaps.md"
+        },
+        {
+            "from": "cohere/markdown_inline/LICENSE",
+            "to": "cohere/markdown-inline/Prettier.NOTICE"
+        },
+        {
+            "from": "cohere/markdown_inline/classes.ts",
+            "to": "cohere/markdown-inline/PunctuationClasses.ts"
+        },
+        {
+            "from": "cohere/markdown_inline/gaps/1_delimiter_expression.ts",
+            "to": "cohere/markdown-inline/tests/gaps/Gap1DelimiterExpression.ts"
+        },
+        {
+            "from": "cohere/markdown_inline/inline.ts",
+            "to": "cohere/markdown-inline/InlineLeafPrinters.ts"
+        },
+        {
+            "from": "cohere/markdown_inline/main.ts",
+            "to": "cohere/markdown-inline/MarkdownInlineDriver.ts"
+        },
+        {
             "from": "cohere/media_query/GAPS.md",
             "to": "cohere/media-query/Gaps.md"
         },

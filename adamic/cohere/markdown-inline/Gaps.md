@@ -51,7 +51,7 @@ Raw stdout uses `/dev/stdout`, verified on Linux.
 
 ## Closed delimiter-expression gap
 
-`gaps/1_delimiter_expression.ts` checks the original non-u expression against
+`tests/gaps/Gap1DelimiterExpression.ts` checks the original non-u expression against
 Node, native sanitizers, the JavaScript backend and LeakSanitizer:
 
 ```text
@@ -60,7 +60,7 @@ native and JavaScript backend: a\*b
 ```
 
 `TestDelimiterExpressionMatchesNode` verifies that native regex closes this gap.
-`inline.ts` retains its independently verified finite matcher for this specific expression,
+`InlineLeafPrinters.ts` retains its independently verified finite matcher for this specific expression,
 including greedy delimiter runs, ordered alternatives, backtracking, escaped
 backslash parity, line terminators and non-overlapping matches. It is not a
 regular-expression engine. The two simple whitespace expressions are explicit
