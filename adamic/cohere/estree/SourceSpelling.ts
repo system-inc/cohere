@@ -1,5 +1,8 @@
 // Keyword suggestions follow typescript-go's weighted spelling distance.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { Keywords } from '../../typescript/scanner/Tokens.ts';
 
 function characters(text: string): string[] {

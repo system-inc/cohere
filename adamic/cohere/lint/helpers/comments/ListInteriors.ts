@@ -1,8 +1,11 @@
 // The stage-1 arena does not retain NodeList Pos/End. Reconstruct only
 // delimiters owned by cohere's enumerated list owners, skipping child spans.
+// Dependencies - Types
 import type { Parser } from '../../../../typescript/parser/Parser.ts';
-import { Scanner } from '../../../../typescript/scanner/Scanner.ts';
+
+// Dependencies - Local Components
 import { isLineBreak } from '../../../../typescript/scanner/Characters.ts';
+import { Scanner } from '../../../../typescript/scanner/Scanner.ts';
 function tokenStart(parser: Parser, index: number): number {
     const scanner = new Scanner(parser.scanner.text);
     scanner.position = parser.node(index).position;

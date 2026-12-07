@@ -1,7 +1,12 @@
 // Fixture transport only; production whitespace APIs take typed AST facts.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { decode } from './EscapedLineProtocol.ts';
+
+// Dependencies - Types
 import type { WhitespaceFrameInterface, WhitespaceTokenInterface, CJSpaceSampleInterface } from './Whitespace.ts';
+
+// Dependencies - Local Components
+import { decode } from './EscapedLineProtocol.ts';
 function number(value: string): number {
     const result = Number.parseInt(value, 10);
     if(!Number.isInteger(result)) panic('whitespace fixture integer');

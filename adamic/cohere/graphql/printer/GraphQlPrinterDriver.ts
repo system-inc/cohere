@@ -1,7 +1,10 @@
 // Format one file to stdout. --cases reads the escaped batch protocol used by the corpus test.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
-import { format } from './Printer.ts';
+
+// Dependencies - Local Components
 import { Defaults, type SettingsOptions } from './Documents.ts';
+import { format } from './Printer.ts';
 export function escaped(text: string): string {
     let result = text;
     if(result.includes('\\')) {

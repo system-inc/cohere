@@ -1,5 +1,8 @@
 // Statement and declaration descent follows typescript-go's parser.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { Scanner } from '../scanner/Scanner.ts';
 import type { ParseNode } from './ParseNode.ts';
 

@@ -1,9 +1,12 @@
 // Cohere micromark DecodeString: escapes and bounded, semicolon-terminated references.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { UpperEntityNames } from './UpperEntityNames.ts';
-import { UpperEntityValues } from './UpperEntityValues.ts';
+
+// Dependencies - Local Components
 import { LowerEntityNames } from './LowerCaseEntityNames.ts';
 import { LowerEntityValues } from './LowerCaseEntityValues.ts';
+import { UpperEntityNames } from './UpperEntityNames.ts';
+import { UpperEntityValues } from './UpperEntityValues.ts';
 function punctuation(code: number): boolean {
     return (
         (code >= 33 && code <= 47) ||

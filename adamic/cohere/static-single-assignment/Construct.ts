@@ -32,10 +32,10 @@
  * in Eliminate.ts, which construct runs. Recursion into nested functions is each IR's own, around this.
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { eliminateRedundantPhis } from './Eliminate.ts';
-import { edgesOf, type EdgeToInterface } from './Graph.ts';
-import { withPhiOperand } from './Phi.ts';
+
+// Dependencies - Types
 import type {
     BlockIdType,
     DeclarationIdType,
@@ -44,6 +44,11 @@ import type {
     PhiOperandInterface,
     RoleType,
 } from './StaticSingleAssignment.ts';
+
+// Dependencies - Local Components
+import { eliminateRedundantPhis } from './Eliminate.ts';
+import { edgesOf, type EdgeToInterface } from './Graph.ts';
+import { withPhiOperand } from './Phi.ts';
 import { entryPredecessors } from './Verifier.ts';
 
 // SingleAssignmentState is one block's view: what each original binding currently resolves to, and the

@@ -1,15 +1,18 @@
 // a-check: checked
+// Dependencies - Context
 import type { Context } from './Context.a';
-import { noOctalEscape } from './NoOctalEscape.a';
-import { noUnexpectedMultiline } from './NoUnexpectedMultiline.a';
-import { noUnusedPrivateClassMembers } from './NoUnusedPrivateClassMembers.a';
-import { noUselessConstructor } from './NoUselessConstructor.a';
-import { preferTemplate } from './PreferTemplate.a';
+
+// Dependencies - Local Components
 import { forwardReferenceUsesReference } from './ForwardRefUsesRef.a';
 import { jsxNoCommentTextnodes } from './JsxNoCommentTextnodes.a';
 import { noFindDomNode } from './NoFindDomNode.a';
 import { noIsMounted } from './NoIsMounted.a';
+import { noOctalEscape } from './NoOctalEscape.a';
 import { noRedundantShouldComponentUpdate } from './NoRedundantShouldComponentUpdate.a';
+import { noUnexpectedMultiline } from './NoUnexpectedMultiline.a';
+import { noUnusedPrivateClassMembers } from './NoUnusedPrivateClassMembers.a';
+import { noUselessConstructor } from './NoUselessConstructor.a';
+import { preferTemplate } from './PreferTemplate.a';
 export function visit(context: Context, index: number): void {
     noOctalEscape(context, index);
     noUnexpectedMultiline(context, index);

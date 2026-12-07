@@ -1,6 +1,11 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { description, suggestionDescription } from './EqeqeqMessages.ts';
+
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { description, suggestionDescription } from './EqeqeqMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;

@@ -1,15 +1,18 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile, tsgoProgram, tsgoRelease } from 'adamic';
+
+// Dependencies - Local Components
 import { written } from '../../typescript/parser/ParseNode.ts';
 import { Parser } from '../../typescript/parser/Parser.ts';
 import { Scanner } from '../../typescript/scanner/Scanner.ts';
-import { UnaryMinus, byteOffsets } from './UnaryMinus.ts';
+import { Assignment } from './Assignment.ts';
 import { Frames, header } from './Frames.ts';
-import { Rules } from './Rules.ts';
 import { Returns } from './Returns.ts';
+import { Rules } from './Rules.ts';
+import { Shadow } from './Shadow.ts';
+import { UnaryMinus, byteOffsets } from './UnaryMinus.ts';
 import { Unbound } from './Unbound.ts';
 import { VoidRule } from './VoidRule.ts';
-import { Assignment } from './Assignment.ts';
-import { Shadow } from './Shadow.ts';
 import { Volume } from './Volume.ts';
 
 const commandArguments = programArguments();

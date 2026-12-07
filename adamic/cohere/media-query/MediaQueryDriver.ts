@@ -21,9 +21,14 @@
  * 	node oracle/node.mjs adamic/cohere/media-query/MediaQueryDriver.ts adamic/cohere/media-query/SampleCases.txt
  */
 
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
-import { parse } from './MediaQuery.ts';
+
+// Dependencies - Types
 import type { MediaNode } from './MediaNode.ts';
+
+// Dependencies - Local Components
+import { parse } from './MediaQuery.ts';
 
 const hexDigits = '0123456789abcdef';
 

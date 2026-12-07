@@ -1,7 +1,12 @@
-import type { RuleContext } from '../../RuleContext.ts';
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { matches, quote, selfDirective } from '../../CommentText.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { isLineBreak, isSpace } from '../../../../typescript/scanner/Characters.ts';
+import { matches, quote, selfDirective } from '../../CommentText.ts';
 import { messageWarningComment } from './NoWarningCommentsMessages.ts';
 
 // These hot kind tests use switches instead of allocating lookup arrays.

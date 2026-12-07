@@ -1,5 +1,8 @@
 // The construction-time fields of one mdast node.
+// Dependencies - Types
 import type { ParsedFrontMatter } from './PermissiveFrontMatterParser.ts';
+
+// Dependencies - Local Components
 import { copyTokenPoint, tokenPoint, type TokenPointInterface } from './TokenArena.ts';
 export class MdastNode {
     type: string;

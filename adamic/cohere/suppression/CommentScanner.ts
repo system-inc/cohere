@@ -8,6 +8,7 @@
  * decisions; the test converts the Go's offsets to UTF-16 indexes before comparing.
  */
 
+// Dependencies - Local Components
 import { parseEnable } from './Directives.ts';
 
 // scan.go: commentSpan, one comment's range in a file.

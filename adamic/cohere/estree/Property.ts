@@ -1,3 +1,4 @@
+// Dependencies - Types
 import type { Value } from './Value.ts';
 export class Property {
     readonly key: string;

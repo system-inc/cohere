@@ -1,7 +1,12 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { Scanner } from '../../typescript/scanner/Scanner.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import type { Arena } from './Arena.ts';
+
+// Dependencies - Local Components
+import { Scanner } from '../../typescript/scanner/Scanner.ts';
 import { listValue } from './Value.ts';
 
 export function typeList(

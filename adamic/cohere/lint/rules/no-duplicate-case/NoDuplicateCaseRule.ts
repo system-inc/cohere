@@ -1,5 +1,10 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { DuplicateMessage } from './NoDuplicateCaseMessages.ts';
 
 function duplicateCases(context: RuleContext, index: number): void {

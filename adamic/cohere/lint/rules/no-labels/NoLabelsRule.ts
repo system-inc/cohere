@@ -1,6 +1,13 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { MessageUnexpectedLabel, MessageUnexpectedLabelInBreak, MessageUnexpectedLabelInContinue } from './NoLabelsMessages.ts';
 
 // Upstream judges the whole file from its SourceFile listener, so every finding exists before the walk

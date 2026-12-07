@@ -21,8 +21,13 @@
  *     tuple as a value yet (gitignore's `Gaps.md`, gap 8).
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { MediaNode } from './MediaNode.ts';
+
+// Dependencies - Local Components
 import { newContainer, newNode } from './MediaNode.ts';
 import { leadingWhitespace, startsWithWhitespace, trailingWhitespace, trim } from './Whitespace.ts';
 

@@ -1,4 +1,7 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { formatFile } from './FileFormatter.ts';
 import { escaped, unescaped } from './Transport.ts';
 const commandArguments = programArguments();

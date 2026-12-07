@@ -1,3 +1,4 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
 
 export function capitalized(value: string): string {

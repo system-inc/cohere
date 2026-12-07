@@ -1,21 +1,26 @@
-import { ordinaryBinary } from './BinaryConverter.ts';
-import { ModifierKinds } from './SourceGrammar.ts';
-import { accessibility, dataChildren, emptyIdentifier } from './Modifiers.ts';
-import { typeList } from './TypeLists.ts';
-import { convertJsx } from './JsxConverter.ts';
-import { KeywordTypes, UnaryTypes } from './SimpleTypes.ts';
-import { validTemplate } from './TemplateValidation.ts';
-import { literalFields, LiteralKinds } from './Literal.ts';
+// Dependencies - Third-party
 // Conversion reads indexed TypeScript nodes. Unrepresented syntax fails before output.
 import { panic } from 'adamic';
+
+// Dependencies - Types
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import type { Parser } from './SourceParser.ts';
+import type { Value } from './Value.ts';
+
+// Dependencies - Local Components
 import { Scanner } from '../../typescript/scanner/Scanner.ts';
 import { Keywords, Punctuators } from '../../typescript/scanner/Tokens.ts';
-import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import { Arena } from './Arena.ts';
-import type { Value } from './Value.ts';
-import { absent, boolValue, childValue, listValue, stringValue, templateValue } from './Value.ts';
+import { ordinaryBinary } from './BinaryConverter.ts';
+import { convertJsx } from './JsxConverter.ts';
+import { literalFields, LiteralKinds } from './Literal.ts';
+import { accessibility, dataChildren, emptyIdentifier } from './Modifiers.ts';
+import { KeywordTypes, UnaryTypes } from './SimpleTypes.ts';
+import { ModifierKinds } from './SourceGrammar.ts';
 import { byteUnit, unitOffsets } from './StrippedText.ts';
+import { validTemplate } from './TemplateValidation.ts';
+import { typeList } from './TypeLists.ts';
+import { absent, boolValue, childValue, listValue, stringValue, templateValue } from './Value.ts';
 
 export class Converter {
     readonly parser: Parser;

@@ -1,4 +1,7 @@
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { MessageNoFindDOMNode } from './ReactNoFindDomNodeMessages.ts';
 export function noFindDomNode(context: RuleContext, index: number): void {
     if(context.kind(index) !== 'CallExpression') {

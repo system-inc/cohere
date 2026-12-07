@@ -1,9 +1,12 @@
 // Markdown document layout from cohere/internal/format/doc/printer.go.
 // Nodes, indentation roots and commands use arena IDs, never owning back pointers.
 // Text display widths are computed natively from cohere's pinned Unicode data.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { stringWidth } from './StringWidth.ts';
+
+// Dependencies - Local Components
 import { CommandStack, command, type CommandInterface } from './CommandStack.ts';
+import { stringWidth } from './StringWidth.ts';
 export interface DocumentInterface {
     readonly kind: string;
     readonly text: string;

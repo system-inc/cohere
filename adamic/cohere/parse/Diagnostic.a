@@ -1,4 +1,5 @@
 // a-check: checked
+// Dependencies - Types
 import type { Edit } from './Edit.a';
 import type { Suggestion } from './Suggestion.a';
 export class Diagnostic {

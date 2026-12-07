@@ -1,11 +1,16 @@
 // The next production cohere rules, selected by measured finding volume.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { Rules } from './Rules.ts';
-import { unsafeAssignment } from './Rules.ts';
-import { types } from './CheckerFacts.ts';
 import type { Types } from './Types.ts';
+
+// Dependencies - Local Components
+import { types } from './CheckerFacts.ts';
 import { Frames, header } from './Frames.ts';
 import { Repair } from './Repair.ts';
+import { unsafeAssignment } from './Rules.ts';
 import { Suggestion } from './Suggestion.ts';
 import { UnionFlag, IntersectionFlag, NumberLike, StringLike } from './TypeFlags.ts';
 

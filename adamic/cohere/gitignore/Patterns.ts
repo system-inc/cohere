@@ -4,7 +4,13 @@
  * where it differs from the Go.
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
+import type { Rule } from './Rule.ts';
+
+// Dependencies - Local Components
 import {
     cleanRelative,
     compileRule,
@@ -14,10 +20,9 @@ import {
     type ResultType,
     trimTrailingSpaces,
 } from './Gitignore.ts';
-import { base } from './Path.ts';
-import type { Rule } from './Rule.ts';
-import { type VerdictType, zeroSource } from './Source.ts';
 import { trimSuffix } from './GoStrings.ts';
+import { base } from './Path.ts';
+import { type VerdictType, zeroSource } from './Source.ts';
 
 // gitignore.go: Patterns. It is a list of ignore-file lines that is not a file in the tree, read with the
 // same syntax and relative to the root it is applied at: a project setting that says what to skip in the

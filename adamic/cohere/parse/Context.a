@@ -1,12 +1,16 @@
 // a-check: checked
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import type { Parser } from '../../typescript/parser/Parser.ts';
 import type { Scanner } from '../../typescript/scanner/Scanner.ts';
-import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
-
-import { Edit } from './Edit.a';
 import type { Suggestion } from './Suggestion.a';
+
+// Dependencies - Local Components
 import { Diagnostic } from './Diagnostic.a';
+import { Edit } from './Edit.a';
 export const NoEdits: readonly Edit[] = [];
 const noSuggestions: readonly Suggestion[] = [];
 function lines(source: string): number[] {

@@ -1,5 +1,8 @@
+// Dependencies - Types
 import type { Repair } from './Repair.ts';
 import type { Suggestion } from './Suggestion.ts';
+
+// Dependencies - Local Components
 import { written } from '../../typescript/parser/ParseNode.ts';
 export class Diagnostic {
     readonly rule: string;

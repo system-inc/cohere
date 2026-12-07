@@ -1,15 +1,18 @@
 // Cohere's CSS/SCSS composition. Native compilation is blocked by gap 1;
 // ComposeDriver.ts and the Go oracle keep this implementation reviewable on Node.
+// Dependencies - Third-party
 import { panic, utf8Length } from 'adamic';
-import { parse as rawParse } from './ParseEntry.ts';
-import { Refused } from './Refused.ts';
+
+// Dependencies - Local Components
 import { parse as parseMedia } from '../media-query/MediaQuery.ts';
 import { quote } from '../selector/SelectorNode.ts';
 import { Input } from './Input.ts';
+import { calculateLoc, setRanges } from './Location.ts';
+import { parse as rawParse } from './ParseEntry.ts';
+import { Refused } from './Refused.ts';
 import { Tree } from './Tree.ts';
 import { fromCSS, fromMedia, byteSlice, repeatText } from './TreeConversion.ts';
 import { parseSelector, parseValue } from './ValueParser.ts';
-import { calculateLoc, setRanges } from './Location.ts';
 
 function blank(text: string): string {
     let result = '';

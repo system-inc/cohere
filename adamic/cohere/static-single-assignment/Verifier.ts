@@ -28,9 +28,14 @@
  * undefined where the Go's last result is false.
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { edgesOf } from './Graph.ts';
+
+// Dependencies - Types
 import type { BlockIdType, GraphInterface, IdentifierIdType, PlaceVisitorType } from './StaticSingleAssignment.ts';
+
+// Dependencies - Local Components
+import { edgesOf } from './Graph.ts';
 
 // Dominance is the immediate-dominator array over a function's blocks, by position in the order
 // computeDominance made.

@@ -1,4 +1,5 @@
 // a-check: checked
+// Dependencies - Types
 import type { Edit } from './Edit.a';
 export class Suggestion {
     readonly recordKind = 'suggestion';

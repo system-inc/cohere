@@ -1,6 +1,11 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { ParseNode } from '../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Types
 import type { Scanner } from '../../typescript/scanner/Scanner.ts';
+
+// Dependencies - Local Components
+import { ParseNode } from '../../typescript/parser/ParseNode.ts';
 class JsxParser {
     readonly scanner: Scanner;
     readonly nodes: ParseNode[];

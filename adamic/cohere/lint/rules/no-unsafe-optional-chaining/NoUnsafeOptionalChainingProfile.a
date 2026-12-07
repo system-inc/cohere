@@ -1,8 +1,13 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Context
+import { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { written } from '../../../../typescript/parser/ParseNode.ts';
 import { Parser } from '../../../../typescript/parser/Parser.ts';
 import { Scanner } from '../../../../typescript/scanner/Scanner.ts';
-import { written } from '../../../../typescript/parser/ParseNode.ts';
-import { RuleContext } from '../../RuleContext.ts';
 import { Settings } from '../../Settings.ts';
 import { create, type Rule } from './NoUnsafeOptionalChainingRule.a';
 // ancestry is each node's parent, by index, from the walk down from root: -1 for the root's.

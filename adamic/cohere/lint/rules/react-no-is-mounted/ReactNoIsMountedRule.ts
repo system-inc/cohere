@@ -1,4 +1,7 @@
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { MessageNoIsMounted } from './ReactNoIsMountedMessages.ts';
 export function noIsMounted(context: RuleContext, index: number): void {
     if(context.kind(index) !== 'CallExpression') {

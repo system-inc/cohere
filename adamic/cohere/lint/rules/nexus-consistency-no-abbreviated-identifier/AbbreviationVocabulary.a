@@ -1,7 +1,8 @@
-import { SegmentPatterns } from './SegmentPatterns.a';
-import { AllowedSegments } from './PolicyData.a';
+// Dependencies - Local Components
 import { Abbreviation } from './Abbreviation.a';
 import { Policy } from './Policy.a';
+import { AllowedSegments } from './PolicyData.a';
+import { SegmentPatterns } from './SegmentPatterns.a';
 import { capitalized, type Word } from './Word.a';
 
 // Reads as abbreviation.quoted and useAdvice, preserving every meaning in policy order.

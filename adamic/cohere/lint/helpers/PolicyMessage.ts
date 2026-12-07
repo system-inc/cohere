@@ -1,5 +1,8 @@
 // Render a Go-validated, language-resolved policy catalog. Values are substituted in Go's sorted order.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { OptionsJson } from './OptionsJson.ts';
 export interface MessageChoiceInterface {
     readonly rule: string;

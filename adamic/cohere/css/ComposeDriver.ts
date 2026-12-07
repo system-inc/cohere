@@ -1,5 +1,8 @@
 // Same line transport as GraphQL; canonical own-property JSON for comparisons.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { compose } from './Composition.ts';
 import { renderTree } from './Tree.ts';
 

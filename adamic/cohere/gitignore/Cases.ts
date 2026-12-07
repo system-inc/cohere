@@ -19,7 +19,10 @@
  * A field writes a backslash, a tab, a newline and a carriage return as \\, \t, \n and \r.
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { EntryType } from './Gitignore.ts';
 
 // One path to decide, and whether it is a directory.

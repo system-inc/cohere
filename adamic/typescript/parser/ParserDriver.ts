@@ -1,6 +1,9 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile, utf8Length } from 'adamic';
-import { Parser } from './Parser.ts';
+
+// Dependencies - Local Components
 import { countTree, printTree } from './ParseNode.ts';
+import { Parser } from './Parser.ts';
 
 function run(path: string, countOnly: boolean, whole: boolean, docTypes: boolean): number {
     const source = readTextFile(path);

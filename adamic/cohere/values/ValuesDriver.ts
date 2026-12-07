@@ -20,12 +20,17 @@
  * 	node oracle/node.mjs adamic/cohere/values/ValuesDriver.ts adamic/cohere/values/SampleCases.txt
  */
 
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
-import { parse } from './Values.ts';
-import { hasNodes, keysOf, type ValueNode } from './ValueNode.ts';
+
+// Dependencies - Types
 import type { Position } from './Position.ts';
 import type { Source } from './Source.ts';
 import type { ValueTree } from './ValueTree.ts';
+
+// Dependencies - Local Components
+import { hasNodes, keysOf, type ValueNode } from './ValueNode.ts';
+import { parse } from './Values.ts';
 
 const hexDigits = '0123456789abcdef';
 

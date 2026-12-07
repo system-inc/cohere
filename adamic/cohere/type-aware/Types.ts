@@ -1,6 +1,11 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { UnionFlag } from './TypeFlags.ts';
+
+// Dependencies - Types
 import type { TypeFact } from './TypeFact.ts';
+
+// Dependencies - Local Components
+import { UnionFlag } from './TypeFlags.ts';
 
 export class Types {
     readonly strict: boolean;

@@ -1,17 +1,22 @@
 // Default production cohere judgments. The external library supplies facts only.
+// Dependencies - Third-party
 import { panic, tsgoInspect } from 'adamic';
+
+// Dependencies - Types
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import type { Parser } from '../../typescript/parser/Parser.ts';
 import type { Scanner } from '../../typescript/scanner/Scanner.ts';
-import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
-import { isIdentifierStart, isIdentifierPart } from '../../typescript/scanner/Characters.ts';
-import { Diagnostic } from './Diagnostic.ts';
-import { Frames, header } from './Frames.ts';
-import { types } from './CheckerFacts.ts';
-import { UnionFlag, IntersectionFlag, NumberLike, BigintLike, StringLike, BooleanLike, Nullish } from './TypeFlags.ts';
 import type { TypeFact } from './TypeFact.ts';
 import type { Types } from './Types.ts';
-import { Parameters } from './Parameters.ts';
 import type { UnaryMinus } from './UnaryMinus.ts';
+
+// Dependencies - Local Components
+import { isIdentifierStart, isIdentifierPart } from '../../typescript/scanner/Characters.ts';
+import { types } from './CheckerFacts.ts';
+import { Diagnostic } from './Diagnostic.ts';
+import { Frames, header } from './Frames.ts';
+import { Parameters } from './Parameters.ts';
+import { UnionFlag, IntersectionFlag, NumberLike, BigintLike, StringLike, BooleanLike, Nullish } from './TypeFlags.ts';
 
 const getterMessage =
     "A getter and its setter name one property, so a caller that reads the property and writes the value straight back has to type-check. The getter here returns a type the setter will not accept, which makes that round trip an error and usually means one of the two annotations is wrong. Widen the setter's parameter, or narrow what the getter returns.";

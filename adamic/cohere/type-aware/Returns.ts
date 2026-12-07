@@ -1,11 +1,14 @@
+// Dependencies - Types
 import type { Rules } from './Rules.ts';
 import type { Shadow } from './Shadow.ts';
-import { types } from './CheckerFacts.ts';
-import { Frames, header } from './Frames.ts';
-import type { Types } from './Types.ts';
 import type { TypeFact } from './TypeFact.ts';
+import type { Types } from './Types.ts';
+
+// Dependencies - Local Components
+import { types } from './CheckerFacts.ts';
 import { Completion } from './Completion.ts';
 import { Diagnostic } from './Diagnostic.ts';
+import { Frames, header } from './Frames.ts';
 
 export class Returns {
     readonly rules: Rules;

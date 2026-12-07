@@ -1,7 +1,12 @@
 // Port of cohere/internal/format/graphql/print.go and print_helpers.go, composed
 // with the existing parser. The reachable shared comment core is below too.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { GraphNode, ValueType } from '../GraphNode.ts';
+
+// Dependencies - Local Components
 import { parse, type DocumentInterface, type CommentInterface } from '../Parser.ts';
 import { Documents, Defaults, type SettingsOptions } from './Documents.ts';
 const absent: ValueType = { kind: 'Undefined' };

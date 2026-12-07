@@ -16,8 +16,13 @@
  * 	node oracle/node.mjs adamic/cohere/graphql/GraphQlDriver.ts adamic/cohere/graphql/SampleCases.txt
  */
 
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Types
 import type { GraphNode } from './GraphNode.ts';
+
+// Dependencies - Local Components
 import { parse } from './Parser.ts';
 
 // unescapeOf is what an escape's letter stands for.

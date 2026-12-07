@@ -1,3 +1,4 @@
+// Dependencies - Types
 import type { Binding } from './Binding.ts';
 export class Scope {
     readonly container: number;

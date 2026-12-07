@@ -1,4 +1,7 @@
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { MessageJsxNoCommentTextnodes } from './ReactJsxNoCommentTextnodesMessages.ts';
 // Visit real JsxText nodes produced by the stage1 parser.
 export function jsxNoCommentTextnodes(context: RuleContext, index: number): void {

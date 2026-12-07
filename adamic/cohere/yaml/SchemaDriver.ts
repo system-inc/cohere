@@ -1,5 +1,8 @@
 // Compare fixed YAML tag tests. The input is trimmed to remove regex end-anchor differences.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { schemaTags } from './SchemaTags.ts';
 function unescaped(text: string): string {
     const parts: string[] = [];

@@ -1,10 +1,13 @@
+// Dependencies - Types
 import type { Rules } from './Rules.ts';
 import type { Shadow } from './Shadow.ts';
-import type { Types } from './Types.ts';
 import type { TypeFact } from './TypeFact.ts';
+import type { Types } from './Types.ts';
+
+// Dependencies - Local Components
+import { BoundMembers } from './BoundMembers.ts';
 import { types } from './CheckerFacts.ts';
 import { Frames, header } from './Frames.ts';
-import { BoundMembers } from './BoundMembers.ts';
 
 export class Unbound {
     readonly rules: Rules;

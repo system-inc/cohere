@@ -1,4 +1,7 @@
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { BlockMessage, SwitchMessage } from './NoEmptyMessages.ts';
 
 export class Rule {

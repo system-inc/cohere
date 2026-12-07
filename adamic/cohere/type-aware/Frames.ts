@@ -1,3 +1,4 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
 
 function decimal(text: string, first: number, last: number, message: string): number {

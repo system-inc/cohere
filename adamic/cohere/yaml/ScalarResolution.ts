@@ -1,4 +1,7 @@
+// Dependencies - Types
 import type { Token } from './ConcreteSyntaxTree.ts';
+
+// Dependencies - Local Components
 import { ComposeError } from './ComposeError.ts';
 export class ScalarResolution {
     value = '';

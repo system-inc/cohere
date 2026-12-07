@@ -1,8 +1,11 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
-import { OptionsJson } from './OptionsJson.ts';
-import { StrictOptions } from './StrictOptions.ts';
+
+// Dependencies - Local Components
 import { OptionSchema } from './OptionSchema.ts';
+import { OptionsJson } from './OptionsJson.ts';
 import { PolicyMessage, type MessageChoiceInterface } from './PolicyMessage.ts';
+import { StrictOptions } from './StrictOptions.ts';
 function read(path: string): string {
     const value = readTextFile(path);
     if(value.kind === 'Error') {

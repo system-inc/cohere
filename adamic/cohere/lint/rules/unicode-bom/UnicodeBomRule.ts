@@ -1,4 +1,7 @@
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { SuggestionEdit } from '../../SuggestionEdit.a';
 import { MessageUnicodeBomExpected, MessageUnicodeBomUnexpected } from './UnicodeBomMessages.ts';
 

@@ -25,8 +25,11 @@
  * which the parser never calls.
  */
 
-import { Raws } from './Raws.ts';
+// Dependencies - Types
 import type { Source } from './Source.ts';
+
+// Dependencies - Local Components
+import { Raws } from './Raws.ts';
 
 // Which constructor made a node. 'leaf' is colon, comma, operator, unicode-range, and the word parenOpen
 // builds for a url's argument; 'word' is the word splitWord builds, with isHex and isColor.

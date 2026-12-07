@@ -1,8 +1,13 @@
 // A left binary spine needs no language or JavaScript call-stack recursion.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { Scanner } from '../../typescript/scanner/Scanner.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import type { Arena } from './Arena.ts';
+
+// Dependencies - Local Components
+import { Scanner } from '../../typescript/scanner/Scanner.ts';
 import { childValue, stringValue } from './Value.ts';
 class BinarySource {
     readonly scanner: Scanner;

@@ -1,5 +1,8 @@
 // CST comparison protocol includes absent fields, null keys, UTF-16 offsets and line starts.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { CSTParser } from './ConcreteSyntaxTreeParser.ts';
 function unescaped(text: string): string {
     const parts: string[] = [];

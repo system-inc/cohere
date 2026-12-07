@@ -1,6 +1,9 @@
-import { Suggestion } from '../../Suggestion.a';
+// Dependencies - Context
 import { space, NoEdits } from '../../RuleContext.ts';
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { Suggestion } from '../../Suggestion.a';
 import { MessageNoUselessConstructor, MessageNoUselessConstructorRemove } from './NoUselessConstructorMessages.ts';
 function forwarding(context: RuleContext, body: number, parameters: readonly number[]): boolean {
     if(context.node(body).children.length !== 1) {

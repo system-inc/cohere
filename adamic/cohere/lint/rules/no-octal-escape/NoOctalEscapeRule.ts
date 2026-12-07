@@ -1,4 +1,7 @@
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { MessageOctalEscape } from './NoOctalEscapeMessages.ts';
 export function noOctalEscape(context: RuleContext, index: number): void {
     if(context.kind(index) !== 'StringLiteral') {

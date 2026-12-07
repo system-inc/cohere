@@ -1,6 +1,9 @@
 // File-to-stdout driver for a selected Markdown leaf printer.
 // MarkdownInlineDriver.ts <file> <mode>; --batch <escaped cases> is the audit/measurement protocol.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile, writeTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { formatLeaf } from './InlineLeafPrinters.ts';
 
 function decode(text: string): string {

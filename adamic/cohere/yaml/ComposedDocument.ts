@@ -1,5 +1,8 @@
-import type { Directives } from './Directives.ts';
+// Dependencies - Types
 import type { ComposeError } from './ComposeError.ts';
+import type { Directives } from './Directives.ts';
+
+// Dependencies - Local Components
 import { ScalarResolution } from './ScalarResolution.ts';
 export class ComposedDocument {
     directives: Directives;

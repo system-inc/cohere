@@ -1,14 +1,21 @@
+// Dependencies - Third-party
 import { utf8Length } from 'adamic';
-import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import type { CommentRange } from './FileComments.a';
-import { fileComments } from './FileComments.a';
-import { maskCodeAndCommands, accepts } from './Masking.a';
-import { DigitOrUnderscore, Vowel, GeneratedMarker } from './ShoutingPatterns.a';
-import { AllowedUppercaseTokens, ShoutedTwoLetterWords } from './PolicyData.a';
-import { shoutingMessage } from './NexusConsistencyNoShoutingMessages.a';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { sourceOffset, byteSlice } from './ByteOffsets.a';
 import { CommentBodySpan } from './CommentBodySpan.a';
+import { fileComments } from './FileComments.a';
+import { maskCodeAndCommands, accepts } from './Masking.a';
+import { shoutingMessage } from './NexusConsistencyNoShoutingMessages.a';
+import { AllowedUppercaseTokens, ShoutedTwoLetterWords } from './PolicyData.a';
+import { DigitOrUnderscore, Vowel, GeneratedMarker } from './ShoutingPatterns.a';
 import { TextSpan } from './TextSpan.a';
 
 // Reads: cohere internal/shouting/shouting.go, isShoutedToken.

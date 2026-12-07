@@ -1,4 +1,7 @@
+// Dependencies - Types
 import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Local Components
 import { precedence } from './SourceGrammar.ts';
 export function assertionRank(nodes: readonly ParseNode[], last: number): number {
     const previous = nodes[last];

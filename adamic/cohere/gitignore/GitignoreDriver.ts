@@ -11,15 +11,20 @@
  * 	node oracle/node.mjs adamic/cohere/gitignore/GitignoreDriver.ts adamic/cohere/gitignore/SampleCases.txt
  */
 
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile, utf8At, utf8Length } from 'adamic';
-import { parseCases, type TreeCaseInterface } from './Cases.ts';
+
+// Dependencies - Types
 import type { ResultType } from './Gitignore.ts';
+import type { VerdictType } from './Source.ts';
+
+// Dependencies - Local Components
+import { parseCases, type TreeCaseInterface } from './Cases.ts';
 import { compileGlob } from './Glob.ts';
 import { type Matcher, newMatcher } from './Matcher.ts';
 import { dir } from './Path.ts';
 import { compilePatterns } from './Patterns.ts';
 import { sha1Sum, sha256Sum } from './SecureHashAlgorithm.ts';
-import type { VerdictType } from './Source.ts';
 
 // verdictLine is a verdict in check-ignore's verbose words, without the path.
 function verdictLine(verdict: VerdictType): string {

@@ -1,6 +1,9 @@
 // File-to-stdout driver for the CSS string and numeric sub-printer, not the full CSS formatter.
 // CssNumbersDriver.ts <file> [--single]; --batch <escaped cases> is the audit/measurement protocol.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile, writeTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { formatValue } from './CssNumbers.ts';
 
 function decode(text: string): string {

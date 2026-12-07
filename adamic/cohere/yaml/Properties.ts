@@ -1,4 +1,5 @@
 // Property token resolution from yaml 2.9.0; missing token links are -1.
+// Dependencies - Types
 import type { ComposeError } from './ComposeError.ts';
 export class Properties {
     warnings: ComposeError[] = [];

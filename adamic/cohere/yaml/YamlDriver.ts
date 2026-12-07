@@ -1,4 +1,7 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile, writeTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { format } from './Formatter.ts';
 function escaped(text: string): string {
     return text.split('\\').join('\\\\').split('\n').join('\\n').split('\r').join('\\r').split('\t').join('\\t');

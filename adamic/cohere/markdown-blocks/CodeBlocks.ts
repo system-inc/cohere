@@ -1,5 +1,8 @@
 // Cohere print.go code blocks, with embeddedLanguageFormatting off.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { DocumentArena } from './DocumentArena.ts';
 export interface CodeBlockInterface {
     readonly indented: boolean;

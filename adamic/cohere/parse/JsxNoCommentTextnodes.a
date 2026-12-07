@@ -1,5 +1,8 @@
 // a-check: checked
+// Dependencies - Context
 import type { Context } from './Context.a';
+
+// Dependencies - Local Components
 import { MessageJsxNoCommentTextnodes } from './Messages.a';
 // The listener is held to synthetic JsxText nodes; the parser's TSX gap is explicit in the tests.
 export function jsxNoCommentTextnodes(context: Context, index: number): void {

@@ -21,7 +21,10 @@
  * against a long run of `a` costs one pass.
  */
 
+// Dependencies - Third-party
 import { panic, utf8At, utf8Length } from 'adamic';
+
+// Dependencies - Local Components
 import { PositionSet } from './PositionSet.ts';
 
 // glob.go: [256]bool, a set of bytes.

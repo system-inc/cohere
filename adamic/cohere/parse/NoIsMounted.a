@@ -1,5 +1,8 @@
 // a-check: checked
+// Dependencies - Context
 import type { Context } from './Context.a';
+
+// Dependencies - Local Components
 import { MessageNoIsMounted } from './Messages.a';
 export function noIsMounted(context: Context, index: number): void {
     if(!context.enabled('react/no-is-mounted')) {

@@ -1,4 +1,5 @@
 // yaml 2.9.0 CST shapes. Numeric links keep the arena's ownership graph acyclic.
+// Dependencies - Types
 import type { CollectionItem } from './CollectionItem.ts';
 export class Token {
     type: string;

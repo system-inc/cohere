@@ -1,5 +1,8 @@
 // a-check: checked
+// Dependencies - Context
 import type { Context } from './Context.a';
+
+// Dependencies - Local Components
 import { MessageNoFindDOMNode } from './Messages.a';
 export function noFindDomNode(context: Context, index: number): void {
     if(!context.enabled('react/no-find-dom-node')) {

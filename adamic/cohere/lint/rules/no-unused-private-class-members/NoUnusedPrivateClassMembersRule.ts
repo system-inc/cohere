@@ -1,3 +1,4 @@
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
 function assignment(context: RuleContext, index: number): boolean {
     return (

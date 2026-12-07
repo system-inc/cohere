@@ -1,5 +1,8 @@
 // Go's simple Unicode case mapping differs from JavaScript's full casing.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { IdentifierCaseKeys } from './IdentifierCaseKeys.ts';
 import { IdentifierCaseValues } from './IdentifierCaseValues.ts';
 export function identifier(source: string): string {

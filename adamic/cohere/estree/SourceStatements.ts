@@ -1,9 +1,13 @@
 // Statement and declaration descent follows typescript-go's parser.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { Scanner } from '../../typescript/scanner/Scanner.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Local Components
+import { Scanner } from '../../typescript/scanner/Scanner.ts';
 import { ReservedKinds } from './SourceGrammar.ts';
-import { keywordSuggestion } from './SourceSpelling.ts';
 import {
     declarationAhead,
     sameLineAfter,
@@ -11,6 +15,7 @@ import {
     accessorAhead,
     usingDeclarationAhead,
 } from './SourceLookahead.ts';
+import { keywordSuggestion } from './SourceSpelling.ts';
 
 export interface StatementContextInterface {
     readonly scanner: Scanner;

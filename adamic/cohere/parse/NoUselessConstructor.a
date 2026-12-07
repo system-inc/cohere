@@ -1,8 +1,11 @@
 // a-check: checked
-import { Suggestion } from './Suggestion.a';
+// Dependencies - Context
 import { space, NoEdits } from './Context.a';
 import type { Context } from './Context.a';
+
+// Dependencies - Local Components
 import { MessageNoUselessConstructor, MessageNoUselessConstructorRemove } from './Messages.a';
+import { Suggestion } from './Suggestion.a';
 function forwarding(context: Context, body: number, parameters: readonly number[]): boolean {
     if(context.node(body).children.length !== 1) {
         return false;

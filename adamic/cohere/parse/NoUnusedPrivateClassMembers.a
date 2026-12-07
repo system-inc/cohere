@@ -1,4 +1,5 @@
 // a-check: checked
+// Dependencies - Context
 import type { Context } from './Context.a';
 function assignment(context: Context, index: number): boolean {
     return (

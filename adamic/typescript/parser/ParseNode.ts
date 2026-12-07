@@ -1,4 +1,5 @@
 // Node links are table indexes. No parent or child link owns another node.
+// Dependencies - Third-party
 import { panic } from 'adamic';
 
 export class ParseNode {

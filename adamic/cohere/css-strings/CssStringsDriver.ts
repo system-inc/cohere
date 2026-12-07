@@ -1,6 +1,9 @@
 // File-to-stdout driver for the CSS quote sub-printer, not the full CSS formatter.
 // CssStringsDriver.ts <file> [--single]; --batch <escaped cases> is the audit/measurement protocol.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile, writeTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { adjustStrings } from './CssStrings.ts';
 
 function decode(text: string): string {

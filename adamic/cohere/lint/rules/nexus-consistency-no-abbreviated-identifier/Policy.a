@@ -1,4 +1,7 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { AllowedNames, KeywordTerms, Vocabulary } from './PolicyData.a';
 import { Word } from './Word.a';
 

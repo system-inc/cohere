@@ -18,9 +18,10 @@
  *     always one Build made, so it has no such check; a caller with no index has no Index to ask.
  */
 
+// Dependencies - Local Components
+import { buildLineIndex, scanComments, scanEnables, type EnableSpanInterface } from './CommentScanner.ts';
 import { Directive } from './Directive.ts';
 import { isSubject, parseDisable, parseEnable } from './Directives.ts';
-import { buildLineIndex, scanComments, scanEnables, type EnableSpanInterface } from './CommentScanner.ts';
 
 // directive_subject.go: coversAFindingAboutADirective is ESLint's coverage of a column -1 finding, in
 // line terms, for rules that report on a directive comment itself: only a file-scope directive opened

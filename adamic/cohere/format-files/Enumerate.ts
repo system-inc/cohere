@@ -22,11 +22,14 @@
  *   - Go's maps (IgnoredByLayer, DeclinedExtensions) are Maps; their printing order is the driver's.
  */
 
+// Dependencies - Third-party
 import { panic, readDirectory } from 'adamic';
+
+// Dependencies - Local Components
 import { ExcludeFile, IgnoreFileName } from '../gitignore/Gitignore.ts';
 import { type Matcher, newMatcher } from '../gitignore/Matcher.ts';
-import { compilePatterns, type Patterns } from '../gitignore/Patterns.ts';
 import { base, clean, dir } from '../gitignore/Path.ts';
+import { compilePatterns, type Patterns } from '../gitignore/Patterns.ts';
 import { excludeFileOf } from '../gitignore/TrackedIndex.ts';
 import {
     DiskTree,

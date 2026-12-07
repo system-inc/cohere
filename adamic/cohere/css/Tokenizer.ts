@@ -1,6 +1,11 @@
 // Cohere's port of postcss 8.5.16 lib/tokenize.js.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { Input } from './Input.ts';
+
+// Dependencies - Local Components
 import { Token } from './Token.ts';
 
 function space(code: number): boolean {

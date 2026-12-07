@@ -1,6 +1,9 @@
-import { SuggestionEdit } from '../../SuggestionEdit.a';
+// Dependencies - Context
 import { space } from '../../RuleContext.ts';
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { SuggestionEdit } from '../../SuggestionEdit.a';
 import { MessagePreferTemplateUnexpectedStringConcatenation } from './PreferTemplateMessages.ts';
 function tokenStart(context: RuleContext, index: number): number {
     let position = context.node(index).position;

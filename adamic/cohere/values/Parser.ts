@@ -17,7 +17,12 @@
  *   - The Go's unexported fields and methods are #private members (gap 4 in `Gaps.md` is closed).
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
+import { Position } from './Position.ts';
+import { Source } from './Source.ts';
 import { isAlphanumeric, type TokenInterface } from './Tokenizer.ts';
 import {
     leaf,
@@ -32,8 +37,6 @@ import {
     newWord,
     type ValueNode,
 } from './ValueNode.ts';
-import { Position } from './Position.ts';
-import { Source } from './Source.ts';
 import { ValueTree } from './ValueTree.ts';
 
 // What a parse gives: the Root, or upstream's String(error) for what it threw.

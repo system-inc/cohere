@@ -1,5 +1,10 @@
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { abbreviation } from './AbbreviationVocabulary.a';
 import { betweenToken, emit, first, foreign, last, name, parent } from './IdentifierSyntax.a';
 

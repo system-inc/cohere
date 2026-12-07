@@ -1,10 +1,13 @@
-import { Diagnostic } from './Diagnostic.ts';
+// Dependencies - Types
 import type { Rules } from './Rules.ts';
-import { unsafeAssignment } from './Rules.ts';
-import type { Volume } from './Volume.ts';
 import type { Shadow } from './Shadow.ts';
 import type { Types } from './Types.ts';
+import type { Volume } from './Volume.ts';
+
+// Dependencies - Local Components
 import { types } from './CheckerFacts.ts';
+import { Diagnostic } from './Diagnostic.ts';
+import { unsafeAssignment } from './Rules.ts';
 
 export class Assignment {
     readonly rules: Rules;

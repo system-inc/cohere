@@ -1,3 +1,4 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
 
 // Captured options are cohere's decoded MaxDepthSettings, not the config's union.

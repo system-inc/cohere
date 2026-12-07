@@ -1,10 +1,13 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
-import { OptionsJson } from '../OptionsJson.ts';
-import { Parser } from '../../../../typescript/parser/Parser.ts';
+
+// Dependencies - Local Components
 import { ParseNode, written } from '../../../../typescript/parser/ParseNode.ts';
+import { Parser } from '../../../../typescript/parser/Parser.ts';
+import { OptionsJson } from '../OptionsJson.ts';
 import { all } from './AllComments.ts';
-import { forFile, FileCommentCache } from './CommentsForFile.ts';
 import { canBeginAt } from './CanBeginAt.ts';
+import { forFile, FileCommentCache } from './CommentsForFile.ts';
 import { sortByPosition } from './PositionOrder.ts';
 function read(path: string): string {
     const result = readTextFile(path);

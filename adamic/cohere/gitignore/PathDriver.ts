@@ -2,7 +2,10 @@
 // backslash and a newline written \\ and \n, and prints clean, base and dir of each, tab separated, so
 // path_test.go can hold them to Go's path.Clean, path.Base and path.Dir.
 
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { base, clean, dir } from './Path.ts';
 
 // unescape reads a line's escapes.

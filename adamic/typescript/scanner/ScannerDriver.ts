@@ -1,5 +1,8 @@
 // File driver. --manifest runs many independent files in one process for the corpus and timings.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile, utf8Length } from 'adamic';
+
+// Dependencies - Local Components
 import { Scanner } from './Scanner.ts';
 
 function written(text: string): string {

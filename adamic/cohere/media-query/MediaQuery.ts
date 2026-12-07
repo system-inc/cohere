@@ -8,7 +8,10 @@
  * selector-unknown node when the library throws, belong to the language-css glue, not here.
  */
 
+// Dependencies - Types
 import type { MediaNode } from './MediaNode.ts';
+
+// Dependencies - Local Components
 import { newContainer } from './MediaNode.ts';
 import { parseMediaList, type ResultType } from './Parsers.ts';
 import { trim } from './Whitespace.ts';

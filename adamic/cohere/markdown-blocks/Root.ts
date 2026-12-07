@@ -1,5 +1,8 @@
 // Cohere printRoot and root child spacing, including paired ignore ranges.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { DocumentArena } from './DocumentArena.ts';
 export interface RootChildInterface {
     readonly doc: number;

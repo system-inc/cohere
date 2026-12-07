@@ -26,7 +26,10 @@
  * 	node oracle/node.mjs adamic/cohere/format-files/FormatFilesDriver.ts <cases file>
  */
 
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { compareCodePoints } from '../gitignore/GoStrings.ts';
 import {
     enumerate,

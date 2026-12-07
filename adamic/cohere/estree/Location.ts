@@ -1,4 +1,5 @@
 // Byte ranges and Prettier's decorator, statement and semicolon overrides.
+// Dependencies - Types
 import type { Arena } from './Arena.ts';
 export function locStart(arena: Arena, id: number): number {
     const node = arena.node(id);

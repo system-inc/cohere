@@ -1,12 +1,16 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { Parser } from '../../typescript/parser/Parser.ts';
-import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
-import type { Scanner } from '../../typescript/scanner/Scanner.ts';
 
-import { Finding } from './Finding.ts';
+// Dependencies - Types
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
+import type { Parser } from '../../typescript/parser/Parser.ts';
+import type { Scanner } from '../../typescript/scanner/Scanner.ts';
 import type { Settings } from './Settings.ts';
-import { SuggestionEdit } from './SuggestionEdit.a';
 import type { Suggestion } from './Suggestion.a';
+
+// Dependencies - Local Components
+import { Finding } from './Finding.ts';
+import { SuggestionEdit } from './SuggestionEdit.a';
 
 export const NoEdits: readonly SuggestionEdit[] = [];
 const noSuggestions: readonly Suggestion[] = [];

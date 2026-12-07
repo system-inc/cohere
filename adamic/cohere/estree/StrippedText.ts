@@ -1,5 +1,8 @@
 // Comment blanking preserves Go byte offsets even for non-ASCII comment text.
+// Dependencies - Third-party
 import { panic, utf8Length } from 'adamic';
+
+// Dependencies - Types
 import type { Arena } from './Arena.ts';
 export function unitOffsets(text: string): number[] {
     const offsets = [0];

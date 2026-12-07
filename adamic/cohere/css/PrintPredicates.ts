@@ -1,6 +1,9 @@
 // CSS printer predicates and path reads from cohere/utilities.go and print_helpers.go.
-import type { Tree } from './Tree.ts';
+// Dependencies - Types
 import type { ByteView } from './ByteView.ts';
+import type { Tree } from './Tree.ts';
+
+// Dependencies - Local Components
 import { Node } from './Node.ts';
 export class Path {
     readonly tree: Tree;

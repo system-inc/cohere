@@ -1,12 +1,17 @@
 // mdast-util-from-markdown and the pinned fork's complete non-MDX extensions.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { decodeString } from './StringDecoder.ts';
-import { identifier } from './Identifier.ts';
-import type { TokenSource } from './TokenSource.ts';
-import { MdastArena } from './MdastArena.ts';
+
+// Dependencies - Types
 import type { MdastNode } from './MdastNode.ts';
-import { sliceTokenChunks, serializeTokenChunks } from './TokenizerEvents.ts';
+import type { TokenSource } from './TokenSource.ts';
+
+// Dependencies - Local Components
+import { identifier } from './Identifier.ts';
+import { MdastArena } from './MdastArena.ts';
+import { decodeString } from './StringDecoder.ts';
 import { tokenEvent, type TokenArena, type TokenEventInterface, type MarkdownTokenInterface } from './TokenArena.ts';
+import { sliceTokenChunks, serializeTokenChunks } from './TokenizerEvents.ts';
 
 function trimEnding(value: string, start: boolean, end: boolean): string {
     let text = value;

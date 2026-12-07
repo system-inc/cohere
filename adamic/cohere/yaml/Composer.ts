@@ -1,15 +1,20 @@
 // yaml-unist-parser's composer options: strict, source tokens, merge, non-unique keys.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { Token } from './ConcreteSyntaxTree.ts';
+
+// Dependencies - Types
 import type { CSTParser } from './ConcreteSyntaxTreeParser.ts';
 import type { Properties } from './Properties.ts';
-import { PropsResolver } from './PropertiesResolver.ts';
-import { ScalarResolver } from './ScalarResolver.ts';
-import { ScalarResolution } from './ScalarResolution.ts';
-import { ComposedNode } from './ComposedNode.ts';
-import { ComposedDocument } from './ComposedDocument.ts';
-import { Directives } from './Directives.ts';
+
+// Dependencies - Local Components
 import { ComposeError } from './ComposeError.ts';
+import { ComposedDocument } from './ComposedDocument.ts';
+import { ComposedNode } from './ComposedNode.ts';
+import { Token } from './ConcreteSyntaxTree.ts';
+import { Directives } from './Directives.ts';
+import { PropsResolver } from './PropertiesResolver.ts';
+import { ScalarResolution } from './ScalarResolution.ts';
+import { ScalarResolver } from './ScalarResolver.ts';
 import { schemaTags } from './SchemaTags.ts';
 // Schema patterns are fixed and matching only reads their compiled trees.
 const coreTags = schemaTags('1.2');

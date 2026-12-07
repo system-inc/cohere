@@ -39,8 +39,11 @@
  * holds its working state.
  */
 
-import { PhiComponents } from './PhiComponents.ts';
+// Dependencies - Types
 import type { GraphInterface, IdentifierIdType, PhiInterface, PlaceVisitorType } from './StaticSingleAssignment.ts';
+
+// Dependencies - Local Components
+import { PhiComponents } from './PhiComponents.ts';
 
 /*
  * redundantPhiValue is the single value a phi collapses to, or undefined when it does not collapse.

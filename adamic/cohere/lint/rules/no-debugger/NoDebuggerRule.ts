@@ -1,4 +1,7 @@
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { DebuggerMessage } from './NoDebuggerMessages.ts';
 
 export class Rule {

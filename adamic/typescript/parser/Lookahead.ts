@@ -1,5 +1,8 @@
 // Speculation saves and restores scanner state without building a tree.
+// Dependencies - Types
 import type { Scanner } from '../scanner/Scanner.ts';
+
+// Dependencies - Local Components
 import { precedence, ReservedKinds } from './Grammar.ts';
 
 export interface ParserStateInterface {

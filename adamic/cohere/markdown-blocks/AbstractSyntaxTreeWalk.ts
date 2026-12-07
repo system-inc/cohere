@@ -1,5 +1,8 @@
 // Preorder mapAst with replacement-aware parent paths, without recursive closures.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { AstArena } from './AbstractSyntaxTreeArena.ts';
 export class AstWalk {
     readonly arena: AstArena;

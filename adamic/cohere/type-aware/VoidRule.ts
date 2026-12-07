@@ -1,5 +1,8 @@
+// Dependencies - Types
 import type { Rules } from './Rules.ts';
 import type { Volume } from './Volume.ts';
+
+// Dependencies - Local Components
 import { Repair } from './Repair.ts';
 
 export class VoidRule {

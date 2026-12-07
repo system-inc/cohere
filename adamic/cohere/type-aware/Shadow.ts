@@ -1,9 +1,14 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { Rules } from './Rules.ts';
+
+// Dependencies - Local Components
 import { Binding } from './Binding.ts';
-import { Scope } from './Scope.ts';
-import { Frames, header } from './Frames.ts';
 import { Diagnostic } from './Diagnostic.ts';
+import { Frames, header } from './Frames.ts';
+import { Scope } from './Scope.ts';
 
 export class Shadow {
     readonly rules: Rules;

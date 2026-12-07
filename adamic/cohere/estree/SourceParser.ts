@@ -1,12 +1,18 @@
-import { assertionRank, bindsBeforeAssertion } from './SourceBinary.ts';
-// ESTree-local extension of the parser at main 5d4c801. Original dependency stays unchanged.
-import { readJsx } from './JsxParser.ts';
+// Dependencies - Third-party
 // Expression descent follows cohere/TypeScript/tsc/internal/parser/parser.go.
 import { panic } from 'adamic';
-import { Scanner } from '../../typescript/scanner/Scanner.ts';
-import { Statements } from './SourceStatements.ts';
+
+// Dependencies - Types
+import type { ParserStateInterface } from './SourceLookahead.ts';
+
+// Dependencies - Local Components
 import { ParseNode } from '../../typescript/parser/ParseNode.ts';
+import { Scanner } from '../../typescript/scanner/Scanner.ts';
+// ESTree-local extension of the parser at main 5d4c801. Original dependency stays unchanged.
+import { readJsx } from './JsxParser.ts';
+import { assertionRank, bindsBeforeAssertion } from './SourceBinary.ts';
 import { ModifierKinds, precedence, ReservedKinds, tokenSpelling, ExpressionKinds } from './SourceGrammar.ts';
+import { lexicalMessage } from './SourceLexical.ts';
 import {
     arrowAhead,
     functionTypeAhead,
@@ -23,9 +29,8 @@ import {
     typeTokenStart,
     modifierAhead,
 } from './SourceLookahead.ts';
-import type { ParserStateInterface } from './SourceLookahead.ts';
 import { listDiagnostic, listTerminator } from './SourceRecovery.ts';
-import { lexicalMessage } from './SourceLexical.ts';
+import { Statements } from './SourceStatements.ts';
 
 interface ParseDiagnosticInterface {
     readonly code: number;

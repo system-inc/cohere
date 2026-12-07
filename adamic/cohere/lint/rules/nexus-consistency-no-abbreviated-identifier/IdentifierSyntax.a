@@ -1,6 +1,13 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Types
 import type { Finding } from '../../Finding.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { policyMessage } from './NexusConsistencyNoAbbreviatedIdentifierMessages.a';
 export function parent(context: RuleContext, index: number): number {
     return context.parents[index] ?? -1;

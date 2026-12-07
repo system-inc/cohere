@@ -1,3 +1,4 @@
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
 export function noRedundantShouldComponentUpdate(context: RuleContext, index: number): void {
     if(!['ClassDeclaration', 'ClassExpression'].includes(context.kind(index))) {

@@ -1,5 +1,8 @@
 // optionschema.Validate's supported schema vocabulary. No unrecognized constraint passes silently.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { OptionsJson } from './OptionsJson.ts';
 export class OptionSchema {
     readonly schema: OptionsJson;

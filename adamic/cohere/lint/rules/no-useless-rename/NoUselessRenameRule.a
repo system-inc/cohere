@@ -1,5 +1,10 @@
+// Dependencies - Third-party
 import { utf8Length } from 'adamic';
+
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { forFile } from '../../helpers/comments/CommentsForFile.ts';
 import { UnnecessarilyRenamed } from './NoUselessRenameMessages.a';
 

@@ -1,5 +1,8 @@
 // Cohere's byte-based port of Prettier's loc.js, including empty group locations.
+// Dependencies - Third-party
 import { utf8Length } from 'adamic';
+
+// Dependencies - Types
 import type { ObjectNode } from './ObjectNode.ts';
 import type { Tree } from './Tree.ts';
 

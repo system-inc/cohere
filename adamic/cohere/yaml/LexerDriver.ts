@@ -1,5 +1,8 @@
 // Lexical comparison driver. Tokens are UTF-16 hexadecimal units, including lone surrogates.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { Lexer } from './Lexer.ts';
 function unescaped(text: string): string {
     const parts: string[] = [];

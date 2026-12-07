@@ -1,5 +1,10 @@
-import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
 const unsafe =
     'This optional chain can evaluate to `undefined`, and the code around it then reaches into that `undefined` rather than short-circuiting with it. The `?.` protects only the links inside its own chain: once the chain ends, the result is an ordinary value and the next access, call, spread, or destructuring throws a TypeError. Either extend the chain so the whole expression short-circuits, or supply a fallback with `??`.';

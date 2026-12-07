@@ -1,9 +1,12 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile, tsgoProgram, tsgoRelease } from 'adamic';
+
+// Dependencies - Local Components
 import { written } from '../../typescript/parser/ParseNode.ts';
 import { Parser } from '../../typescript/parser/Parser.ts';
 import { Scanner } from '../../typescript/scanner/Scanner.ts';
-import { UnaryMinus, byteOffsets } from './UnaryMinus.ts';
 import { Rules } from './Rules.ts';
+import { UnaryMinus, byteOffsets } from './UnaryMinus.ts';
 
 const commandArguments = programArguments();
 const tsconfigPath = commandArguments[0] ?? panic('usage: main.ts tsconfig manifest [--count]');

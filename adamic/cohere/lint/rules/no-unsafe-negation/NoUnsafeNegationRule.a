@@ -1,8 +1,15 @@
-import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
-import { SuggestionEdit } from '../../SuggestionEdit.a';
+
+// Dependencies - Local Components
 import { Suggestion } from '../../Suggestion.a';
+import { SuggestionEdit } from '../../SuggestionEdit.a';
 export class Rule {
     readonly context: RuleContext;
     constructor(context: RuleContext) {

@@ -1,10 +1,13 @@
 // yaml 2.9.0 flow and block scalar resolution. All positions are UTF-16 code units.
+// Dependencies - Types
 import type { Token } from './ConcreteSyntaxTree.ts';
 import type { CSTParser } from './ConcreteSyntaxTreeParser.ts';
+
+// Dependencies - Local Components
+import { BlockLine } from './BlockLine.ts';
+import { NewlineFold } from './NewlineFold.ts';
 import { ScalarResolution } from './ScalarResolution.ts';
 import { characterAt, whitespace, foldLines, escapeCode, emptyContent } from './ScalarText.ts';
-import { NewlineFold } from './NewlineFold.ts';
-import { BlockLine } from './BlockLine.ts';
 export class ScalarResolver {
     parser: CSTParser;
     constructor(parser: CSTParser) {

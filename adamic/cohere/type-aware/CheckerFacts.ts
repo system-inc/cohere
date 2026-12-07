@@ -1,5 +1,8 @@
 // Decode checker metadata, validating every field and graph link.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { Frames, header } from './Frames.ts';
 import { TypeFact } from './TypeFact.ts';
 import { Types } from './Types.ts';

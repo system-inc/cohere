@@ -1,4 +1,7 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { answer } from './Pipeline.ts';
 function run(path: string): void {
     const file = readTextFile(path);

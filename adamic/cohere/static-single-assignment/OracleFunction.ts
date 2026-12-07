@@ -3,10 +3,15 @@
  * its identifiers, parameters and return place, and what the passes write onto it.
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { OracleBlock } from './OracleBlock.ts';
+
+// Dependencies - Types
 import type { OraclePlaceInterface } from './OracleInstruction.ts';
 import type { BlockIdType, DeclarationIdType, IdentifierIdType } from './StaticSingleAssignment.ts';
+
+// Dependencies - Local Components
+import { OracleBlock } from './OracleBlock.ts';
 
 export interface OracleIdentifierInterface {
     readonly declaration: DeclarationIdType;

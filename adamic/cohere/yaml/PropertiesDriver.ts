@@ -1,5 +1,8 @@
 // Resolve property runs under the same contexts as Go's YAML composer.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { CSTParser } from './ConcreteSyntaxTreeParser.ts';
 import { PropsResolver } from './PropertiesResolver.ts';
 import { ScalarResolution } from './ScalarResolution.ts';

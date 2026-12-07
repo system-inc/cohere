@@ -1,7 +1,10 @@
 // JSON paths through cohere's print_json.go, print_object.go, print_array.go and utility_text.go.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { Reader, numericValue } from './Parser.ts';
+
+// Dependencies - Local Components
 import { Documents } from './Documents.ts';
+import { Reader, numericValue } from './Parser.ts';
 export function stringifyName(name: string): boolean {
     const pieces = name.split('/');
     const base = pieces[pieces.length - 1] ?? '';

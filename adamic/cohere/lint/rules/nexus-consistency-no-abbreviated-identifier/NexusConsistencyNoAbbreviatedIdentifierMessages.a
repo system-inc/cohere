@@ -1,4 +1,5 @@
 // Generated from pinned Cohere policy and Go rule descriptions.
+// Dependencies - Third-party
 import { panic } from 'adamic';
 
 export function policyMessage(rule: string, id: string, fields: readonly string[]): string {

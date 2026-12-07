@@ -1,8 +1,13 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { Arena } from './Arena.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
-import { absent, boolValue, childValue, listValue, stringValue } from './Value.ts';
+import type { Arena } from './Arena.ts';
+
+// Dependencies - Local Components
 import { jsxText } from './JsxEntities.ts';
+import { absent, boolValue, childValue, listValue, stringValue } from './Value.ts';
 export function convertJsx(
     arena: Arena,
     nodes: readonly ParseNode[],

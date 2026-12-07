@@ -1,13 +1,16 @@
 // a-check: checked
-import { Edit } from './Edit.a';
-import { Suggestion } from './Suggestion.a';
+// Dependencies - Context
 import { space, NoEdits } from './Context.a';
 import type { Context } from './Context.a';
+
+// Dependencies - Local Components
+import { Edit } from './Edit.a';
 import {
     MessageForwardReferenceAddReferenceParameter,
     MessageForwardReferenceRemoveWrapper,
     MessageForwardReferenceUsesReference,
 } from './Messages.a';
+import { Suggestion } from './Suggestion.a';
 export function forwardReferenceUsesReference(context: Context, index: number): void {
     if(!context.enabled('react/forward-ref-uses-ref')) {
         return;

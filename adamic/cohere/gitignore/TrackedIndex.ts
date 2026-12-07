@@ -23,11 +23,14 @@
  *     TrackedIgnoredDigest reads, are left out.
  */
 
+// Dependencies - Third-party
 import { panic, readBinaryFile, readTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { ExcludeFile, failure, quote, type ResultType } from './Gitignore.ts';
+import { compareCodePoints, cutPrefix, decodeUtf8, equalFold, trimSpace } from './GoStrings.ts';
 import { clean, dir, join } from './Path.ts';
 import { sha1Sum, sha256Sum } from './SecureHashAlgorithm.ts';
-import { compareCodePoints, cutPrefix, decodeUtf8, equalFold, trimSpace } from './GoStrings.ts';
 
 /*
  * tracked_index.go: ErrNoIndex, ErrSplitIndex, ErrSparseIndex and ErrMalformedIndex, by their text: why a

@@ -1,4 +1,5 @@
 // Operator precedence and reserved words follow typescript-go.
+// Dependencies - Third-party
 import { panic } from 'adamic';
 export function precedence(kind: string): number {
     switch(kind) {

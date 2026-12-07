@@ -1,4 +1,5 @@
 // a-check: checked
+// Dependencies - Context
 import type { Context } from './Context.a';
 export function noRedundantShouldComponentUpdate(context: Context, index: number): void {
     if(!context.enabled('react/no-redundant-should-component-update')) {

@@ -1,4 +1,5 @@
 // One node of the composed tree: its properties, a table for each kind. Tree.ts says how the tree owns them.
+// Dependencies - Local Components
 import { List } from './List.ts';
 
 export class ObjectNode {

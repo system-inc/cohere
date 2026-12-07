@@ -1,5 +1,8 @@
 // a-check: checked
+// Dependencies - Context
 import type { Context } from './Context.a';
+
+// Dependencies - Local Components
 import { MessageOctalEscape } from './Messages.a';
 export function noOctalEscape(context: Context, index: number): void {
     if(!context.enabled('no-octal-escape')) {

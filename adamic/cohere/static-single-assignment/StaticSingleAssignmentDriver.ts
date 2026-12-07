@@ -43,13 +43,18 @@
  * 	node oracle/node.mjs adamic/cohere/static-single-assignment/StaticSingleAssignmentDriver.ts adamic/cohere/static-single-assignment/SampleCases.txt
  */
 
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Types
+import type { EdgeType, GraphInterface } from './StaticSingleAssignment.ts';
+
+// Dependencies - Local Components
 import { construct } from './Construct.ts';
 import { markEvaluationOrder, markPredecessors, reversePostorder } from './Graph.ts';
 import { OracleBlock } from './OracleBlock.ts';
 import { OracleFunction } from './OracleFunction.ts';
 import { OracleInstruction, type OraclePlaceInterface } from './OracleInstruction.ts';
-import type { EdgeType, GraphInterface } from './StaticSingleAssignment.ts';
 import { collectSingleAssignmentStats, computeDominance, verifySingleAssignment } from './Verifier.ts';
 
 function instructionOf(block: OracleBlock, index: number): OracleInstruction {

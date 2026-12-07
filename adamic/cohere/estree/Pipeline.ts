@@ -1,12 +1,15 @@
-import { referenceError } from './SourceReferences.ts';
-import { syntaxError } from './SourceValidation.ts';
-import { externalModule } from '../../typescript/parser/ParseNode.ts';
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { Parser } from './SourceParser.ts';
-import { Converter } from './Converter.ts';
+
+// Dependencies - Local Components
+import { externalModule } from '../../typescript/parser/ParseNode.ts';
 import { collectComments } from './Comments.ts';
+import { Converter } from './Converter.ts';
 import { Postprocessor, mergeComments } from './Postprocessor.ts';
 import { dump, written } from './Protocol.ts';
+import { Parser } from './SourceParser.ts';
+import { referenceError } from './SourceReferences.ts';
+import { syntaxError } from './SourceValidation.ts';
 
 // ReadingInterface is one reading of a file: its answer, or the refusal that stopped it, the other empty.
 interface ReadingInterface {

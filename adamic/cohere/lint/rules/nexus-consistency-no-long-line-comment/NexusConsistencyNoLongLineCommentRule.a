@@ -1,7 +1,14 @@
+// Dependencies - Third-party
 import { panic, utf8Length } from 'adamic';
-import type { RuleContext } from '../../RuleContext.ts';
-import type { CommentRange } from '../../CommentRanges.a';
+
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+import type { CommentRange } from '../../CommentRanges.a';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { SuggestionEdit } from '../../SuggestionEdit.a';
 import { messageLongLineComment } from './NexusConsistencyNoLongLineCommentMessages.a';
 import { commentRanges, trim } from './ReachableComments.a';

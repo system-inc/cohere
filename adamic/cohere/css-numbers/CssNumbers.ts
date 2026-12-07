@@ -1,5 +1,6 @@
 // CSS numeric adjustment from cohere/internal/format/css/print_misc.go.
 // No parser or regex runtime. Only ASCII digits and letters are special.
+// Dependencies - Local Components
 import { adjustStrings } from '../css-strings/CssStrings.ts';
 
 // css-units-list 2.1.0; constant cases avoid repeated table-entry lowercase allocations.

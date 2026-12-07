@@ -1,5 +1,8 @@
 // Index links avoid owning parent/child cycles.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { Node } from './Node.ts';
 import { VisitorKeys } from './VisitorKeys.ts';
 export class Arena {

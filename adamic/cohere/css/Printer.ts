@@ -1,11 +1,16 @@
 // cohere CSS printer-postcss, declaration/rule printers, and value-group printers.
-import type { Tree } from './Tree.ts';
-import { compose } from './Composition.ts';
-import { ByteView } from './ByteView.ts';
+// Dependencies - Third-party
 import { utf8Length } from 'adamic';
-import { quote } from '../selector/SelectorNode.ts';
-import { adjustStrings, printString } from '../css-strings/CssStrings.ts';
+
+// Dependencies - Types
+import type { Tree } from './Tree.ts';
+
+// Dependencies - Local Components
 import { adjustNumbers } from '../css-numbers/CssNumbers.ts';
+import { adjustStrings, printString } from '../css-strings/CssStrings.ts';
+import { quote } from '../selector/SelectorNode.ts';
+import { ByteView } from './ByteView.ts';
+import { compose } from './Composition.ts';
 import { Documents } from './Documents.ts';
 import { Node } from './Node.ts';
 import {

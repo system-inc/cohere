@@ -1,5 +1,8 @@
 // Cohere StringWidth, including its UTF-16 emoji matching and ASCII DEL shortcut.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { EmojiMatcher, inRanges, mappedUnit } from './EmojiMatcher.ts';
 import {
     EmojiInstructions,

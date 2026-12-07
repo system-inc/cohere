@@ -1,5 +1,8 @@
+// Dependencies - Types
 import type { CSTParser } from './ConcreteSyntaxTreeParser.ts';
 import type { ScalarResolution } from './ScalarResolution.ts';
+
+// Dependencies - Local Components
 import { ComposeError } from './ComposeError.ts';
 import { Properties } from './Properties.ts';
 export class PropsResolver {

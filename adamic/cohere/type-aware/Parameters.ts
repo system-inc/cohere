@@ -1,3 +1,4 @@
+// Dependencies - Types
 import type { Types } from './Types.ts';
 
 export class Parameters {

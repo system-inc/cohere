@@ -1,5 +1,8 @@
-import { isIdentifierPart } from '../../../../typescript/scanner/Characters.ts';
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { isIdentifierPart } from '../../../../typescript/scanner/Characters.ts';
 import {
     MessageUnexpectedMultilineDivision,
     MessageUnexpectedMultilineFunction,

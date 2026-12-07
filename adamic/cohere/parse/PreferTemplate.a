@@ -1,7 +1,10 @@
 // a-check: checked
-import { Edit } from './Edit.a';
+// Dependencies - Context
 import { space } from './Context.a';
 import type { Context } from './Context.a';
+
+// Dependencies - Local Components
+import { Edit } from './Edit.a';
 import { MessagePreferTemplateUnexpectedStringConcatenation } from './Messages.a';
 function tokenStart(context: Context, index: number): number {
     let position = context.node(index).position;

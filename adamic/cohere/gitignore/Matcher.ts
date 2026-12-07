@@ -4,7 +4,13 @@
  * differs from the Go.
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
+import type { Rule } from './Rule.ts';
+
+// Dependencies - Local Components
 import {
     absolute,
     cleanRelative,
@@ -23,10 +29,9 @@ import {
     stat,
     type WorkingTreeInterface,
 } from './Gitignore.ts';
-import { base, dir, join } from './Path.ts';
-import type { Rule } from './Rule.ts';
-import { type VerdictType, zeroSource } from './Source.ts';
 import { cutPrefix } from './GoStrings.ts';
+import { base, dir, join } from './Path.ts';
+import { type VerdictType, zeroSource } from './Source.ts';
 import { excludeFileOf, NoIndexText, readRepositoryIndex, type TrackedIndex } from './TrackedIndex.ts';
 
 /*

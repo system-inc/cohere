@@ -1,9 +1,14 @@
 // Go blanks comment bytes, rather than UTF-16 units, to preserve byte positions.
+// Dependencies - Third-party
 import { panic, utf8Length } from 'adamic';
+
+// Dependencies - Types
 import type { Arena } from './Arena.ts';
-import { absent, childValue, stringValue } from './Value.ts';
+
+// Dependencies - Local Components
 import { locStart, locEnd, shouldAddContentEnd } from './Location.ts';
 import { StrippedText, byteUnit, trimEndGo } from './StrippedText.ts';
+import { absent, childValue, stringValue } from './Value.ts';
 import { VisitorKeys } from './VisitorKeys.ts';
 export function indentableLines(arena: Arena, id: number): string[] {
     const comment = arena.node(id);

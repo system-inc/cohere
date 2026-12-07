@@ -1,10 +1,15 @@
 // Remaining print.go dispatch on explicit AST fields and ancestor facts, prose preserved.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { DocumentArena } from './DocumentArena.ts';
 import type { ListBlockInterface } from './Lists.ts';
-import { printPreservedLabel } from './PreservedLabel.ts';
-import { printBlockChildren } from './BlockChildren.ts';
+
+// Dependencies - Local Components
 import { printInlineCode, printWikiLink, printURL, printTitle, printReference } from '../markdown-inline/InlineLeafPrinters.ts';
+import { printBlockChildren } from './BlockChildren.ts';
+import { printPreservedLabel } from './PreservedLabel.ts';
 export interface LeafFrameInterface {
     readonly kind: string;
     readonly value: string;

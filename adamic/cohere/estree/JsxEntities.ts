@@ -1,3 +1,4 @@
+// Dependencies - Local Components
 import { XhtmlEntities } from './XhtmlEntities.ts';
 export function jsxText(text: string): string {
     const parts: string[] = [];

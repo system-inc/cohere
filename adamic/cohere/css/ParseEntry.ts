@@ -1,4 +1,5 @@
 // Cohere's postcss 8.5.16 parse: a text's nodes in public byte positions, or the error that refused it.
+// Dependencies - Local Components
 import { Input } from './Input.ts';
 import { Parsed } from './ParseResult.ts';
 import { Parser } from './Parser.ts';

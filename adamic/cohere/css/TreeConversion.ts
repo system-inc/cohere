@@ -1,13 +1,18 @@
+// Dependencies - Third-party
 import { panic, utf8Length } from 'adamic';
-import type { Tree } from './Tree.ts';
-import { ByteView } from './ByteView.ts';
+
+// Dependencies - Types
+import type { MediaNode } from '../media-query/MediaNode.ts';
+import type { SelectorNode } from '../selector/SelectorNode.ts';
+import type { ValueTree } from '../values/ValueTree.ts';
+import type { CssNode } from './CssNode.ts';
 import type { Input } from './Input.ts';
 import type { Position } from './Position.ts';
-import type { CssNode } from './CssNode.ts';
-import type { SelectorNode } from '../selector/SelectorNode.ts';
-import type { MediaNode } from '../media-query/MediaNode.ts';
+import type { Tree } from './Tree.ts';
+
+// Dependencies - Local Components
 import { keysOf, hasNodes } from '../values/ValueNode.ts';
-import type { ValueTree } from '../values/ValueTree.ts';
+import { ByteView } from './ByteView.ts';
 
 function position(tree: Tree, sourcePosition: Position): number {
     const result = tree.make();

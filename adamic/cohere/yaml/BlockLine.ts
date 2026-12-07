@@ -1,3 +1,4 @@
+// Dependencies - Local Components
 import { characterAt } from './ScalarText.ts';
 export class BlockLine {
     indent: string;

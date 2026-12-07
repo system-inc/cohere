@@ -26,10 +26,15 @@
  * 	node oracle/node.mjs adamic/cohere/suppression/SuppressionDriver.ts adamic/cohere/suppression/SampleCases.txt
  */
 
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Types
 import type { Directive } from './Directive.ts';
-import { recognize, registerSubject } from './Directives.ts';
+
+// Dependencies - Local Components
 import { scanComments } from './CommentScanner.ts';
+import { recognize, registerSubject } from './Directives.ts';
 import { build, type Index } from './Suppression.ts';
 
 const hexDigits = '0123456789abcdef';

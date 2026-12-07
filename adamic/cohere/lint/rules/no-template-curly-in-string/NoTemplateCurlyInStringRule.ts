@@ -1,5 +1,10 @@
-import type { RuleContext } from '../../RuleContext.ts';
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { MessageTemplateCurly } from './NoTemplateCurlyInStringMessages.ts';
 
 export class Rule {

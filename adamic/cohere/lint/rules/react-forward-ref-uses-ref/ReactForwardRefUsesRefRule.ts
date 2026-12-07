@@ -1,7 +1,10 @@
-import { SuggestionEdit } from '../../SuggestionEdit.a';
-import { Suggestion } from '../../Suggestion.a';
+// Dependencies - Context
 import { space, NoEdits } from '../../RuleContext.ts';
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { Suggestion } from '../../Suggestion.a';
+import { SuggestionEdit } from '../../SuggestionEdit.a';
 import {
     MessageForwardReferenceAddReferenceParameter,
     MessageForwardReferenceRemoveWrapper,

@@ -1,6 +1,9 @@
 // Port of cohere/TypeScript/tsc/internal/scanner/scanner.go.
 // Positions inside the scanner are UTF-16; byte offsets are supplied by the driver.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { digit, isIdentifierPart, isIdentifierStart, isLineBreak, isSpace } from './Characters.ts';
 import { Keywords, Punctuators } from './Tokens.ts';
 

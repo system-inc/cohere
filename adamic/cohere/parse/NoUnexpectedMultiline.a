@@ -1,6 +1,9 @@
 // a-check: checked
-import { isIdentifierPart } from '../../typescript/scanner/Characters.ts';
+// Dependencies - Context
 import type { Context } from './Context.a';
+
+// Dependencies - Local Components
+import { isIdentifierPart } from '../../typescript/scanner/Characters.ts';
 import {
     MessageUnexpectedMultilineDivision,
     MessageUnexpectedMultilineFunction,

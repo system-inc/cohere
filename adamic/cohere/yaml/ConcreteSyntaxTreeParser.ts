@@ -1,7 +1,10 @@
 // Port of cohere/internal/format/yaml/cst/parser.go and yaml 2.9.0's parser.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { Token, tokenType } from './ConcreteSyntaxTree.ts';
+
+// Dependencies - Local Components
 import { CollectionItem } from './CollectionItem.ts';
+import { Token, tokenType } from './ConcreteSyntaxTree.ts';
 import { Lexer } from './Lexer.ts';
 function pair(start: number[], key: number, sep: number[]): CollectionItem {
     const item = new CollectionItem(start);

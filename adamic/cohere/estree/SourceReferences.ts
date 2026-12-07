@@ -1,7 +1,12 @@
 // Leading triple-slash pragmas follow typescript-go, including incomplete attributes.
+// Dependencies - Third-party
 import { utf8Length } from 'adamic';
-import { Scanner } from '../../typescript/scanner/Scanner.ts';
+
+// Dependencies - Types
 import type { Arena } from './Arena.ts';
+
+// Dependencies - Local Components
+import { Scanner } from '../../typescript/scanner/Scanner.ts';
 function blanks(text: string, start: number): number {
     let position = start;
     while(position < text.length && [' ', '\t'].includes(text.slice(position, position + 1))) {

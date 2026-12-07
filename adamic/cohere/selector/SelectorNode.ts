@@ -1,7 +1,9 @@
 // postcss-selector-parser 2.2.3's own properties, with children and parents as
 // indexes into a table, as in the GraphQL slice. No strong ownership cycle.
+// Dependencies - Third-party
 import { panic, utf8Length } from 'adamic';
 
+// Dependencies - Types
 import type { Source } from './Source.ts';
 
 export class SelectorNode {
