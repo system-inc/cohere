@@ -65,8 +65,8 @@ func requireSuperset(test *testing.T, root string) ([]string, []string) {
 }
 
 // Every package go list names for windows in cohere's module is in windows_tests' walk (#hrk1t4h). Both of
-// TestEveryPackagesTestsTypeCheckForWindows's paths judge only what the walk lists, with a verdict store or without one,
-// so this runs on every run: a package the walk missed would be judged by no one (#7k9v4mx).
+// TestEveryPackagesTestsTypeCheckForWindows's paths judge only what the walk lists, with a verdict store or without
+// one, so this runs on every run: a package the walk missed would be judged by no one (#7k9v4mx).
 func TestTheWalkHoldsEveryWindowsPackageOfTheModule(test *testing.T) {
 	test.Parallel()
 	root, rootError := filepath.Abs(filepath.Join("..", "..", "..", ".."))
