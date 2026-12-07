@@ -52,7 +52,8 @@ func TestARedIntegrationNeverMeasures(test *testing.T) {
 		"measure") {
 		test.Errorf("a red integration measured: the scripts ran %q", calls)
 	}
-	if strings.Contains(ran.errors, integrateJobAccount+"start measure") || !fixture.stepSkipped(ran, "Measure") {
+	if strings.Contains(ran.errors, integrateJobAccount+"start measure") ||
+		strings.Contains(ran.errors, integrateJobMarker+"step measure ") || !fixture.stepSkipped(ran, "Measure") {
 		test.Errorf("a red integration's account starts a measure step, or its report runs one:\n%s", ran.errors)
 	}
 }
@@ -70,6 +71,7 @@ func TestASelfCheckFindingEndsTheJobBeforeAnyTest(test *testing.T) {
 	for _, refused := range []string{
 		"steward: cohere on the tree being landed did not read 0, so nothing landed:\n",
 		"  command/long.go:3:121 max-line-length a line over 120 columns\n",
+		"verify step self-check refused in ",
 	} {
 		if ran.exit == 0 || !strings.Contains(ran.errors, refused) {
 			test.Fatalf("the integrate job exited %d, want it refused saying %q:\n%s", ran.exit, refused, ran.errors)

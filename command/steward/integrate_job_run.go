@@ -483,6 +483,8 @@ func integrateJob(arguments []string) int {
 	}
 	code = job.runVerify(verifyArguments(arguments, reportNamed, process.StandardOutputIsTerminal))
 	job.keepTree()
+	// The job's total Loom's job page reads beside its steps (JobSteps.ts), until it reads the report in their place.
+	job.sayMarker("step total %s", integrateJobSeconds(time.Since(job.started)))
 	job.sayReport(code)
 	job.sayDisk("after")
 	if code != 0 {
@@ -723,22 +725,29 @@ func (job *integrateJobRun) stepReportedAs(name string, reported string, work fu
 	}
 	job.stepOutputs[reported] = stepOutput.Bytes()
 	elapsed := time.Since(started)
+	spent := integrateJobSeconds(elapsed)
 	if job.stepSeconds == nil {
 		job.stepSeconds = map[string]float64{}
 	}
 	// Added, since the report's checks step is every check's, before the tests and after them.
 	job.stepSeconds[reported] += elapsed.Round(100 * time.Millisecond).Seconds()
+	// The step's line Loom's job page builds its timeline from (JobSteps.ts), until the page reads the report's
+	// StepEnded in its place.
+	job.sayMarker("step %s %s", name, spent)
 	if code != 0 {
 		// A check names itself, where it refused, so a step recorded already is kept.
 		if job.failedStep == nil {
 			job.failedStep = &reportFailedStep{Step: reported}
 		}
+		// The line the job page marks its step Failed by, kept until it reads the report's StepEnded.
+		fmt.Fprintf(job.errorStream, "steward: verify step %s refused in %s\n", name, spent)
+		streams.Show(job.errorStream)
 		if code == quietRefusedExitCode {
 			return code
 		}
 		return 1
 	}
-	job.steps = append(job.steps, name+" "+integrateJobSeconds(elapsed))
+	job.steps = append(job.steps, name+" "+spent)
 	job.say("%s %s", name, said)
 	return 0
 }
@@ -1636,11 +1645,11 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge,
 		slices.Concat(gated.races, dueRaceTokens(dueReaders)))
 	for _, step := range verdict.steps {
-		job.say("step box %s", step)
+		job.sayMarker("step box %s", step)
 	}
 	if verdict.race != nil {
 		for _, step := range verdict.race.steps {
-			job.say("step box -race %s", step)
+			job.sayMarker("step box -race %s", step)
 		}
 	}
 	// Each job the stage stopped at its first red, which ran in part or not at all (#1j7qd09, lever 3).

@@ -121,8 +121,10 @@ func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
 				test.Fatalf("the integrate job exited %d, its last line %q, want 0, a landing and no performance "+
 					"line:\n%s%s", ran.exit, ran.lastLine, ran.output, ran.errors)
 			}
-			if want := "steward: " + refusal + "\n"; !strings.Contains(ran.errors, want) {
-				test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
+			for _, want := range []string{"steward: " + refusal + "\n", "verify step measure refused in "} {
+				if !strings.Contains(ran.errors, want) {
+					test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
+				}
 			}
 			if !fixture.stepSkipped(ran, "Measure") {
 				test.Errorf("the integrate job's report doesn't end its Measure step Skipped, as a measurement that " +
