@@ -25,8 +25,9 @@ import (
 //
 // It reads every _test.go file of ours as syntax. A call is the go command when it is os/exec's Command or
 // CommandContext and its program is the literal "go". Its subcommand is the literal after the program, or the
-// first element of an append to a []string literal; one it cannot read is taken as reading sources, so a
-// spelling this does not follow is refused rather than passed. The subcommands that read packages are build,
+// first element of an append to a []string literal, either past the -C flag go reads before a subcommand
+// (subcommandOf); one it cannot read is taken as reading sources, so a spelling this does not follow is refused
+// rather than passed. The subcommands that read packages are build,
 // generate, install, list, run, test and vet; env, mod, tool, version and the rest do not.
 //
 // A command is covered one of two ways, each through whatever name the file imports build_inputs as:
@@ -119,6 +120,22 @@ func uncoveredOtherRecord(test *testing.T) {
 	exec.Command("go", "vet", ".") // want
 }
 
+func uncoveredChangedList(test *testing.T, root string) {
+	exec.Command("go", "-C", root, "list", ".") // want
+}
+
+func uncoveredChangedTest(test *testing.T, root string) {
+	exec.Command("go", "-C="+root, "test", "./...") // want
+}
+
+func uncoveredChangedAppendedBuild(test *testing.T, root string, arguments ...string) {
+	exec.Command("go", append([]string{"--C", root, "build"}, arguments...)...) // want
+}
+
+func uncoveredChangedUnknown(test *testing.T, root string, arguments ...string) {
+	exec.Command("go", append([]string{"-C", root}, arguments...)...) // want
+}
+
 func uncoveredPlainDirectory(test *testing.T, fixture string) {
 	command := exec.Command("go", "build", ".") // want
 	command.Dir = fixture
@@ -148,6 +165,13 @@ func coveredInAClosure(test *testing.T) {
 	build()
 }
 
+func coveredChanged(test *testing.T, root string) {
+	inputs.Record(test, root, ".")
+	exec.Command("go", "-C", root, "list", ".")
+	exec.Command("go", "--C="+root, "test", ".")
+	exec.Command("go", "-C=elsewhere", "build", ".")
+}
+
 func coveredAfter(test *testing.T) {
 	exec.Command("go", "install", ".")
 	inputs.Record(test, ".", ".")
@@ -157,6 +181,11 @@ func readsNothing(test *testing.T) {
 	exec.Command("go", "env", "GOROOT")
 	exec.Command("go", "mod", "edit", "-json")
 	exec.Command("git", "build")
+}
+
+func readsNothingChanged(test *testing.T, root string) {
+	exec.Command("go", "-C", root, "env", "GOROOT")
+	exec.Command("go", "-C="+root, "version")
 }
 `
 	fileSet := token.NewFileSet()
@@ -178,8 +207,8 @@ func readsNothing(test *testing.T) {
 	if strings.Join(lineNumbers(got), " ") != strings.Join(lineNumbers(wanted), " ") {
 		test.Errorf("refused lines %v, want %v", got, wanted)
 	}
-	if commands != 15 {
-		test.Errorf("counted %d go commands, want 15: eight refused, five covered and two reading nothing", commands)
+	if commands != 24 {
+		test.Errorf("counted %d go commands, want 24: twelve refused, eight covered and four reading nothing", commands)
 	}
 	// A local outsideModule covers a command only in a nested module, and only as the Dir it sets.
 	planted := map[string]string{
@@ -486,18 +515,46 @@ func goSubcommand(call *ast.CallExpr, execNames map[string]bool) (string, bool) 
 	if len(arguments) == 0 || go_syntax.StringLiteral(arguments[0]) != "go" {
 		return "", false
 	}
-	if len(arguments) == 1 {
-		return "", true
-	}
-	if subcommand := go_syntax.StringLiteral(arguments[1]); subcommand != "" {
-		return subcommand, true
-	}
-	if appended, isCall := arguments[1].(*ast.CallExpr); isCall && len(appended.Args) > 0 {
-		if function, isIdentifier := appended.Fun.(*ast.Ident); isIdentifier && function.Name == "append" {
-			if literal, isLiteral := appended.Args[0].(*ast.CompositeLit); isLiteral && len(literal.Elts) > 0 {
-				return go_syntax.StringLiteral(literal.Elts[0]), true
+	words := arguments[1:]
+	if len(words) == 1 {
+		if appended, isCall := words[0].(*ast.CallExpr); isCall && len(appended.Args) > 0 {
+			if function, isIdentifier := appended.Fun.(*ast.Ident); isIdentifier && function.Name == "append" {
+				if literal, isLiteral := appended.Args[0].(*ast.CompositeLit); isLiteral {
+					words = literal.Elts
+				}
 			}
 		}
 	}
-	return "", true
+	return subcommandOf(words), true
+}
+
+// subcommandOf is the subcommand words name, the words after the program, empty when it cannot be read. It is the
+// first word, or the first past the -C flag, which go reads before a subcommand only as the first word and only once
+// (cmd/go's handleChdirFlag): -C or --C with the directory the next word, or -C= or --C= with it joined.
+func subcommandOf(words []ast.Expr) string {
+	if len(words) == 0 {
+		return ""
+	}
+	// The index of the subcommand's word.
+	subcommand := 0
+	first := go_syntax.StringLiteral(words[0])
+	switch {
+	case first == "-C", first == "--C":
+		subcommand = 2
+	case strings.HasPrefix(leadingLiteral(words[0]), "-C="), strings.HasPrefix(leadingLiteral(words[0]), "--C="):
+		subcommand = 1
+	}
+	if subcommand >= len(words) {
+		return ""
+	}
+	return go_syntax.StringLiteral(words[subcommand])
+}
+
+// leadingLiteral is the string literal expression starts with: itself, or the leftmost operand of a concatenation,
+// so "-C="+root reads as "-C=". Empty when it starts with no string literal.
+func leadingLiteral(expression ast.Expr) string {
+	if sum, isBinary := expression.(*ast.BinaryExpr); isBinary && sum.Op == token.ADD {
+		return leadingLiteral(sum.X)
+	}
+	return go_syntax.StringLiteral(expression)
 }
