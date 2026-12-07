@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // A due run that left no test log refuses the job, naming its reader, its plain run and its -race run alike
@@ -125,8 +126,8 @@ func TestARunGoReplayedIsProvenOnlyByAPassKeptOfItsBinary(test *testing.T) {
 }
 
 // The wrapper's log is never one go saves a result by (#kew2qrw): a real go test run through it twice on one Go cache,
-// the same binary, arguments and wrapper path, runs both times and never says `(cached)`, while testReads reads the
-// log it had the test write. Under go's own name, testlog.txt, go saved the first run and replayed it in the second
+// the same binary, arguments and wrapper path, runs both times and never says `(cached)`, while gotest.TestReads reads
+// the log it had the test write. Under go's own name, testlog.txt, go saved the first run and replayed it in the second
 // without starting the wrapper, as it did J-fq59ycv's load -race run in J-7zc2639.
 func TestGoNeverReplaysARunThroughTheWrapper(test *testing.T) {
 	test.Parallel()
@@ -140,7 +141,7 @@ func TestGoNeverReplaysARunThroughTheWrapper(test *testing.T) {
 	// The go commands below read the module from disk in processes of their own, so Go's test cache keys this test on
 	// it too.
 	build_inputs.Record(test, module, "-test", "./wrapped")
-	// The go work folders land in work, where testReads reads them, as the tests' script moves them to testWork.
+	// The go work folders land in work, where gotest.TestReads reads them, as the tests' script moves them to testWork.
 	environment := append(withoutVcsStamping(os.Environ()), "GOWORK=off", "GOTOOLCHAIN=local", "GOPROXY=off",
 		"GOTMPDIR="+work)
 	goIn := func(arguments ...string) string {
@@ -175,7 +176,7 @@ func TestGoNeverReplaysARunThroughTheWrapper(test *testing.T) {
 			test.Fatalf("run %d through the wrapper didn't run and pass:\n%s", attempt, output)
 		}
 	}
-	reads, readsError := testReads(work)
+	reads, readsError := gotest.TestReads(work, wholeTreeTestLogName)
 	if readsError != nil {
 		test.Fatal(readsError)
 	}
@@ -186,6 +187,6 @@ func TestGoNeverReplaysARunThroughTheWrapper(test *testing.T) {
 		}
 	}
 	if logged != 2 {
-		test.Errorf("testReads read the wrapper's log of %d runs, want both: %v", logged, reads)
+		test.Errorf("gotest.TestReads read the wrapper's log of %d runs, want both: %v", logged, reads)
 	}
 }

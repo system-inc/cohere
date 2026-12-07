@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/system-inc/steward-go/report"
+	"github.com/system-inc/steward-go/source/report"
 )
 
 // The tests of each check as a step of its own (checkStep, #s0m6ca4): a red check names itself in the library's

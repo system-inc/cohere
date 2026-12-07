@@ -18,7 +18,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // Every landing measures itself (#6wnsnq2), in Kirk's words "nothing gets committed to main without timing numbers".

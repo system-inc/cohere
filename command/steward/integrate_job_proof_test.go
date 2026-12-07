@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/steward-go/report"
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/report"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // The proof's tests, beside the integrate job's and the fill's: a proof judges GitHub's test merge of a pull request

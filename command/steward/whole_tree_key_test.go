@@ -21,6 +21,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/temporary_links"
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // committedTree commits files, each made executable when its name ends in .sh and executables holds it, into a
@@ -537,8 +538,8 @@ func TestTheProofRefusesEveryReadItsKeyCantVouchFor(test *testing.T) {
 			if reader.directory == "" {
 				reader = keyedReader
 			}
-			outside := wholeTreeReadsOutside(root, listing, reader, wholeTreeOutside{}, append([]string{testLogHeader},
-				read.log...))
+			outside := wholeTreeReadsOutside(root, listing, reader, wholeTreeOutside{},
+				append([]string{gotest.LogHeaderLine}, read.log...))
 			if refused := len(outside) > 0; refused != read.refused {
 				test.Errorf("refused %t, want %t: %q", refused, read.refused, outside)
 			}
@@ -605,7 +606,7 @@ func TestTheVerdictStoresReadsAreVouchedForItsReaderAlone(test *testing.T) {
 		test.Run(read.name, func(test *testing.T) {
 			test.Parallel()
 			outside := wholeTreeReadsOutside(root, listing, read.reader, read.outside,
-				[]string{testLogHeader, read.log})
+				[]string{gotest.LogHeaderLine, read.log})
 			if refused := len(outside) > 0; refused != read.refused {
 				test.Errorf("refused %t, want %t: %q", refused, read.refused, outside)
 			}
@@ -638,7 +639,7 @@ func TestATreeReachedThroughALinkIsReadByItsRealPath(test *testing.T) {
 		test.Run(read.name, func(test *testing.T) {
 			test.Parallel()
 			outside := wholeTreeReadsOutside(through, listing, keyedReader, wholeTreeOutside{},
-				append([]string{testLogHeader}, read.log...))
+				append([]string{gotest.LogHeaderLine}, read.log...))
 			if refused := len(outside) > 0; refused != read.refused {
 				test.Errorf("refused %t, want %t: %q", refused, read.refused, outside)
 			}
@@ -703,7 +704,7 @@ func TestAWalkerOffTheListIsRefused(test *testing.T) {
 		{name: "a reader kept in Tests that stopped walking", reads: map[string][]string{"example.com/kept": {}},
 			refused: 1},
 		{name: "a second log of a package, read from its directory again", reads: map[string][]string{
-			"example.com/other": {testLogHeader, "chdir /", testLogHeader, "open .."}}, refused: 1},
+			"example.com/other": {gotest.LogHeaderLine, "chdir /", gotest.LogHeaderLine, "open .."}}, refused: 1},
 		{name: "a package that never opens the root", reads: map[string][]string{"example.com/other": {
 			"open ../go.work"}}},
 		{name: "a package of another module", reads: map[string][]string{"golang.org/x/other": {"open /"}}},

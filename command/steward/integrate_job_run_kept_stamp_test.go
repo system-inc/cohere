@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	treestamp "github.com/system-inc/steward-go/source/tree"
 )
 
 // keptStampSettled settles repository's checkout onto its `HEAD` as a kept tree's move settles one, the hash under a
@@ -36,7 +38,7 @@ func keptStampNoSleep(test *testing.T) func(time.Duration) {
 // modification time put back, so only a hash can tell, has the stamp doubt the tree, naming it, so the move lays it
 // afresh, and is never stamped: its modification time is the one the checkout wrote, never its blob's. The stamp's
 // clock is real, its recency refusal waived, so only the hash decides. Left alone, the same file is stamped with its
-// blob's time, the root with its names' and `.git` with gitEntryTime.
+// blob's time, the root with its names' and `.git` with treestamp.GitEntryTime.
 func TestAFileRewrittenAfterTheCheckoutHasTheTreeCopiedAfresh(test *testing.T) {
 	test.Parallel()
 	for _, rewritten := range []bool{false, true} {
@@ -66,15 +68,16 @@ func TestAFileRewrittenAfterTheCheckoutHasTheTreeCopiedAfresh(test *testing.T) {
 		if stampError != nil {
 			test.Fatalf("the stamp of a tree left alone doubted it: %v", stampError)
 		}
-		stamp, timeError := objectTime(keptIndexBlob(test, repository, git, "same.txt").id)
+		stamp, timeError := treestamp.ObjectTime(keptIndexBlob(test, repository, git, "same.txt").id)
 		if timeError != nil {
 			test.Fatal(timeError)
 		}
-		stamps, directoriesError := directoryTimes(settled.listing)
+		stamps, directoriesError := treestamp.DirectoryTimes(settled.listing)
 		if directoriesError != nil {
 			test.Fatal(directoriesError)
 		}
-		for path, want := range map[string]time.Time{"same.txt": stamp, ".": stamps["."], ".git": gitEntryTime} {
+		stamped := map[string]time.Time{"same.txt": stamp, ".": stamps["."], ".git": treestamp.GitEntryTime()}
+		for path, want := range stamped {
 			if information, statError := os.Lstat(filepath.Join(repository, path)); statError != nil ||
 				!information.ModTime().Equal(want) {
 				test.Errorf("%s isn't at its stamp %v after the stamp: %v", path, want, statError)

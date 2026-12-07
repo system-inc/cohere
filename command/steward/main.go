@@ -48,7 +48,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/testing/guard"
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // fastFlag, first after verify, runs the fast tier (fast.go) rather than the integrate job.

@@ -8,105 +8,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	treestamp "github.com/system-inc/steward-go/source/tree"
 )
-
-// An object's time follows its id alone: the same id is the same time, ids that differ in their first sixteen bytes
-// are different times, every time lies years in the past, out of reach of Go's two-second rule, and a string that
-// isn't an object id is refused, never stamped.
-func TestAnObjectsTimeFollowsItsId(test *testing.T) {
-	test.Parallel()
-	first, second := strings.Repeat("ab", 20), "ab"+strings.Repeat("cd", 19)
-	firstTime, firstError := objectTime(first)
-	again, againError := objectTime(first)
-	secondTime, secondError := objectTime(second)
-	if firstError != nil || againError != nil || secondError != nil {
-		test.Fatalf("objectTime refused an object id: %v, %v, %v", firstError, againError, secondError)
-	}
-	if !firstTime.Equal(again) {
-		test.Errorf("one id gave %v and %v", firstTime, again)
-	}
-	if firstTime.Equal(secondTime) {
-		test.Errorf("two ids gave one time, %v", firstTime)
-	}
-	for _, stamped := range []time.Time{firstTime, secondTime} {
-		if stamped.Before(objectTimeEpoch) || time.Since(stamped) < 365*24*time.Hour {
-			test.Errorf("a stamped time %v lies outside 1980 to a year ago", stamped)
-		}
-	}
-	// A sha256 object id is the same length of hex past its first sixteen bytes, and reads the same way.
-	if _, sha256Error := objectTime(strings.Repeat("0f", 32)); sha256Error != nil {
-		test.Errorf("a sha256 object id was refused: %v", sha256Error)
-	}
-	for _, refused := range []string{"", "not hex", strings.Repeat("ab", 15)} {
-		if _, refusedError := objectTime(refused); refusedError == nil {
-			test.Errorf("objectTime took %q as an object id", refused)
-		}
-	}
-}
-
-// A directory's time follows the names directly in it and their kinds, and nothing else (#pp8rm6e): an entry added,
-// removed, renamed or laid as another kind there moves its time, and only its own, while an edit to a file beneath it,
-// a new blob under the same name, or its executable bit moves no directory's time, the root's included. A stat of a
-// directory then keys a test on what the directory holds, and a listing's order is not a name. The kind is there for
-// a file swapped for a directory of its name, which keeps the names and their count, and which Go rechecks through
-// the parent's stat alone when the last run never read the file (#grd6pka).
-func TestADirectorysTimeFollowsTheNamesAndKindsInIt(test *testing.T) {
-	test.Parallel()
-	blob := func(name string, id string) string { return "100644 blob " + strings.Repeat(id, 40) + "\t" + name }
-	tree := func(name string) string { return "040000 tree " + strings.Repeat("e", 40) + "\t" + name }
-	timesOf := func(lines ...string) map[string]time.Time {
-		test.Helper()
-		times, timesError := directoryTimes(strings.Join(lines, "\x00") + "\x00")
-		if timesError != nil {
-			test.Fatal(timesError)
-		}
-		return times
-	}
-	executable := func(name string, id string) string { return "100755 blob " + strings.Repeat(id, 40) + "\t" + name }
-	link := func(name string) string { return "120000 blob " + strings.Repeat("f", 40) + "\t" + name }
-	base := []string{tree("source"), blob("source/a.go", "1"), blob("source/b.go", "2"), blob("go.mod", "3")}
-	before := timesOf(base...)
-	if len(before) != 2 {
-		test.Fatalf("the listing gave times for %d directories, want the root and source: %v", len(before), before)
-	}
-	for name, listing := range map[string][]string{
-		"a file edited":    {tree("source"), blob("source/a.go", "9"), blob("source/b.go", "2"), blob("go.mod", "3")},
-		"listed reordered": {blob("go.mod", "3"), tree("source"), blob("source/b.go", "2"), blob("source/a.go", "1")},
-		"made executable": {tree("source"), executable("source/a.go", "1"), blob("source/b.go", "2"),
-			blob("go.mod", "3")},
-	} {
-		if after := timesOf(listing...); !after["."].Equal(before["."]) || !after["source"].Equal(before["source"]) {
-			test.Errorf("%s moved a directory's time: %v, then %v", name, before, after)
-		}
-	}
-	for name, listing := range map[string][]string{
-		"a file added": {tree("source"), blob("source/a.go", "1"), blob("source/b.go", "2"), blob("source/c.go", "4"),
-			blob("go.mod", "3")},
-		"a file removed": {tree("source"), blob("source/a.go", "1"), blob("go.mod", "3")},
-		"a file renamed": {tree("source"), blob("source/a.go", "1"), blob("source/c.go", "2"), blob("go.mod", "3")},
-		"a file made a directory": {tree("source"), blob("source/a.go", "1"), tree("source/b.go"),
-			blob("source/b.go/c.go", "2"), blob("go.mod", "3")},
-		"a file made a link": {tree("source"), blob("source/a.go", "1"), link("source/b.go"), blob("go.mod", "3")},
-	} {
-		after := timesOf(listing...)
-		if after["source"].Equal(before["source"]) {
-			test.Errorf("%s in source left its time %v", name, before["source"])
-		}
-		if !after["."].Equal(before["."]) {
-			test.Errorf("%s in source moved the root's time, whose names are the same", name)
-		}
-	}
-	// A swap, one file gone and another come, keeps the count, which is all an APFS directory's size says.
-	swapped := timesOf(tree("source"), blob("source/a.go", "1"), blob("source/z.go", "2"), blob("go.mod", "3"))
-	if swapped["source"].Equal(before["source"]) {
-		test.Error("a file swapped for another of a new name left source's time, so a stat of it reads the same")
-	}
-}
 
 // An integrate job stamps the tree it lays by content (#e94a6r4): every tracked file carries the time its blob's id
 // gives, so the same content laid in another job reads the same to Go's test cache, every directory and the root carry
-// the time the names in it give (directoryTimes), so a change beneath one moves no listing above it (#ntrewm3), and a
-// file the tree doesn't track keeps the time it was written.
+// the time the names in it give (treestamp.DirectoryTimes), so a change beneath one moves no listing above it
+// (#ntrewm3), and a file the tree doesn't track keeps the time it was written.
 func TestAnIntegrateJobStampsItsTreeByContent(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -121,7 +30,7 @@ func TestAnIntegrateJobStampsItsTreeByContent(test *testing.T) {
 		test.Errorf("the copy step doesn't say it stamped the tree's times:\n%s", ran.errors)
 	}
 	listing := fixture.git(fixture.repository, "ls-tree", "-r", "-t", "--full-tree", merge)
-	directoryStamps, directoriesError := directoryTimes(
+	directoryStamps, directoriesError := treestamp.DirectoryTimes(
 		fixture.git(fixture.repository, "ls-tree", "-r", "-t", "-z", "--full-tree", merge))
 	if directoriesError != nil {
 		test.Fatal(directoriesError)
@@ -145,7 +54,7 @@ func TestAnIntegrateJobStampsItsTreeByContent(test *testing.T) {
 		if id == "" {
 			directories++
 		} else {
-			stamp, wantError := objectTime(id)
+			stamp, wantError := treestamp.ObjectTime(id)
 			if wantError != nil {
 				test.Fatal(wantError)
 			}
@@ -166,13 +75,15 @@ func TestAnIntegrateJobStampsItsTreeByContent(test *testing.T) {
 			"and a file", directories, len(entries))
 	}
 	// The tree's own .git, the worktree's file naming its git directory, written when the lay made the tree, is at
-	// gitEntryTime: a job that lays its tree afresh writes it anew, and a test listing the root reads its stat.
+	// treestamp.GitEntryTime: a job that lays its tree afresh writes it anew, and a test listing the root reads its
+	// stat.
 	gitFile, gitError := os.Lstat(filepath.Join(tree, ".git"))
 	if gitError != nil {
 		test.Fatalf("the copied tree has no .git: %v", gitError)
 	}
-	if !gitFile.ModTime().Equal(gitEntryTime) {
-		test.Errorf("the copied tree's .git is stamped %v, want gitEntryTime %v", gitFile.ModTime(), gitEntryTime)
+	if !gitFile.ModTime().Equal(treestamp.GitEntryTime()) {
+		test.Errorf("the copied tree's .git is stamped %v, want treestamp.GitEntryTime, %v", gitFile.ModTime(),
+			treestamp.GitEntryTime())
 	}
 }
 
@@ -206,7 +117,7 @@ func TestAFileThatDiffersFromHeadKeepsItsOwnTime(test *testing.T) {
 	if changeError := os.Chtimes(filepath.Join(tree, "touched.txt"), now, now); changeError != nil {
 		test.Fatal(changeError)
 	}
-	unstamped, stampError := stampTreeTimes(tree)
+	unstamped, stampError := treestamp.Stamp(tree, gitOutput)
 	if stampError != nil {
 		test.Fatal(stampError)
 	}
@@ -218,7 +129,7 @@ func TestAFileThatDiffersFromHeadKeepsItsOwnTime(test *testing.T) {
 		if blobError != nil {
 			test.Fatal(blobError)
 		}
-		stamp, timeError := objectTime(blob)
+		stamp, timeError := treestamp.ObjectTime(blob)
 		if timeError != nil {
 			test.Fatal(timeError)
 		}

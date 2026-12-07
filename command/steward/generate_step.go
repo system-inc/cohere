@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // generateStep is one of cohere's generators as generate declares it: a step of its own, so explain names every

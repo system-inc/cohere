@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/system-inc/steward-go/report"
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/report"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // recordedCountsBefore is a notes folder's loomCountsName as earlier jobs left it, and recordedCountsDuring the lines

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
+	treestamp "github.com/system-inc/steward-go/source/tree"
 )
 
 // submit's tests run in one kept tree (submit_tree.go, #3ckdkby): every member's submit tests at one path, stamped, so
@@ -88,7 +89,7 @@ func TestSubmitTestsInOneKeptTreeFromEveryWorktree(test *testing.T) {
 		test.Errorf("submit's tree is at %s after the second submit, want its head %s", head, want)
 	}
 	blob := fixture.git(tree, "rev-parse", "HEAD:alpha/fourth.go")
-	stamp, timeError := objectTime(blob)
+	stamp, timeError := treestamp.ObjectTime(blob)
 	if timeError != nil {
 		test.Fatal(timeError)
 	}

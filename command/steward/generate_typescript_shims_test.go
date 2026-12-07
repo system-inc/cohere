@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // TestTheTypeScriptShimsGeneratorOwnsEveryShimItsProgramWrites holds the generator's Owns to the shim files the

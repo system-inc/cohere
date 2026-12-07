@@ -11,11 +11,12 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/typescript_submodule"
+	treestamp "github.com/system-inc/steward-go/source/tree"
 )
 
 // Shackler's runner wipes the integrate job's home at every job's end, all of it but its caches (#w3hhsw3), so each
 // job laid the merge's tree afresh: about 13,500 files of cohere's and 67,000 of its TypeScript pin's written, then
-// every one stamped (stampTreeTimes), 9.7 s of J-qy8mqym's lay (#qwm3wc2). So the job keeps the working files it laid
+// every one stamped (treestamp.Stamp), 9.7 s of J-qy8mqym's lay (#qwm3wc2). So the job keeps the working files it laid
 // for the next one, renamed under its kept directory beside the replay store and the record its why lines read
 // (keepTree), and the next job renames them back and moves them onto its own merge (restoreKeptTree, moveKeptTree):
 // git writes only the files whose bytes aren't the merge's, and only what changed is stamped again, so every file the
@@ -31,13 +32,13 @@ import (
 // trusts only what was proven and hashes nothing, and every other entry holds no stat, as a fresh index's do; the
 // forced checkout then writes every file not proven, a file a test rewrote with its stat put back among them, and the
 // clean removes everything untracked, ignored files among them, whatever `.git` the kept files held among them.
-// TypeScript is moved the same way onto the merge's pin. Then the stamp: the hash stamped every file it proved, so
-// only what it couldn't, the files the checkout wrote, is hashed again against the merge's blobs and stamped on a match
+// TypeScript is moved the same way onto the merge's pin. Then the stamp: the hash stamped every file it proved, so only
+// what it couldn't, the files the checkout wrote, is hashed again against the merge's blobs and stamped on a match
 // (stampMovedTrees), and every directory, `.git` and the root are stamped from the same listing. Then the proof: no
 // tracked file may differ from the merge's, its TypeScript must be at the pin, no index entry may be one git is told
 // not to check, nothing untracked may be left, and the tree must be the merge's. Every tracked file is then on its
-// stamp, which the tests step's walk (treeOffTheStamp) says again before its tests, and refuses the landing on after
-// them, as on every job. Any doubt has the lay discard the kept files and lay the tree afresh, saying why.
+// stamp, which the tests step's walk (treestamp.OffTheStamp) says again before its tests, and refuses the landing on
+// after them, as on every job. Any doubt has the lay discard the kept files and lay the tree afresh, saying why.
 
 // keptTreeName is the folder under the integrate job's kept directory (replayDirectory) holding the working files kept
 // between jobs, TypeScript's among them, and keptTreeAside where the lay puts them while it makes their fresh `.git`
@@ -465,7 +466,7 @@ func settleWorkingFiles(
 	return settled, ""
 }
 
-// stampCopiedTrees stamps each laid tree by content (stampTreeTimes) and returns the tracked paths that differed from
+// stampCopiedTrees stamps each laid tree by content (treestamp.Stamp) and returns the tracked paths that differed from
 // its `HEAD`, left their own times, named from the laid tree's root: the fresh lay's stamp, where nothing was hashed
 // before its checkout.
 func (job *integrateJobRun) stampCopiedTrees(pin string) ([]string, error) {
@@ -476,7 +477,7 @@ func (job *integrateJobRun) stampCopiedTrees(pin string) ([]string, error) {
 	}
 	left := []string{}
 	for _, tree := range job.copiedTrees(pin) {
-		unstamped, stampError := stampTreeTimes(tree)
+		unstamped, stampError := treestamp.Stamp(tree, gitOutput)
 		if stampError != nil {
 			return nil, fmt.Errorf("stamping %s's times by content: %w", tree, stampError)
 		}
@@ -531,6 +532,14 @@ func (job *integrateJobRun) discardTree() error {
 			removeError, discarded)
 	}
 	job.pruneMirrors()
+	return nil
+}
+
+// skipped is what a walk returns to pass over entry: its whole tree when it is a directory, else nothing more.
+func skipped(entry fs.DirEntry) error {
+	if entry.IsDir() {
+		return fs.SkipDir
+	}
 	return nil
 }
 

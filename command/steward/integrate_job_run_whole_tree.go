@@ -30,10 +30,11 @@ const (
 )
 
 // wholeTreeTestLogName is the name the wrapper has a reader's test write its log under, beside go's binary, where
-// testReads reads it. It is never go's own name, testlog.txt: go saves a run's result whenever a log of that name is
-// beside its binary once the run ends, -exec or not, and replays it on the next run of the same binary, arguments and
-// wrapper path without starting the wrapper (#kew2qrw). So a reader's run is saved by steward's key alone, never by
-// go's, and a run go replays leaves no log, which J-7zc2639's load -race run did in 0 s and the job passed.
+// gotest.TestReads reads it. It is never go's own name, testlog.txt: go saves a run's result whenever a log of that
+// name is beside its binary once the run ends, -exec or not, and replays it on the next run of the same binary,
+// arguments and wrapper path without starting the wrapper (#kew2qrw). So a reader's run is saved by steward's key
+// alone, never by go's, and a run go replays leaves no log, which J-7zc2639's load -race run did in 0 s and the job
+// passed.
 const wholeTreeTestLogName = "whole-tree-testlog.txt"
 
 // wholeTreeWrapperTemplate is the wrapper, from which wholeTreeWrapper and wholeTreeRaceWrapper are made by the suffix
@@ -59,9 +60,9 @@ const wholeTreeTestLogName = "whole-tree-testlog.txt"
 // reader's git reads or what configuration it takes past the script's seal (#tbhxvrw), and so are
 // `COHERE_VERDICT_STORE` and `COHERE_VERDICT_PENDING`, so a reader is handed a store by its job alone. It asks for its
 // test log beside go's binary, as go test would have without -exec, under a name of its own (wholeTreeTestLogName),
-// where testReads reads each. printf, sha256sum, cut, cat, dirname, mkdir, rm, sed and env are found on the wrapper's
-// own `PATH`, go test's. The word `BINARIES` stands for the folder, and `SUFFIX` for what follows the directory's hash
-// in the binary's name (wholeTreeBinarySuffix, wholeTreeRaceBinarySuffix).
+// where gotest.TestReads reads each. printf, sha256sum, cut, cat, dirname, mkdir, rm, sed and env are found on the
+// wrapper's own `PATH`, go test's. The word `BINARIES` stands for the folder, and `SUFFIX` for what follows the
+// directory's hash in the binary's name (wholeTreeBinarySuffix, wholeTreeRaceBinarySuffix).
 const wholeTreeWrapperTemplate = `#!/bin/sh
 log="$(dirname "$1")/` + wholeTreeTestLogName + `"; shift
 keyed="BINARIES/$(printf '%s' "$PWD" | sha256sum | cut -c1-16)SUFFIX"

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/system-inc/steward-go/report"
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/report"
+	"github.com/system-inc/steward-go/source/steward"
 
 	release "github.com/system-inc/cohere/internal/release/packaging"
 )

@@ -15,8 +15,8 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
-	"github.com/system-inc/steward-go/report"
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/report"
+	"github.com/system-inc/steward-go/source/steward"
 	"golang.org/x/mod/modfile"
 )
 

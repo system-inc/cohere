@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/steward-go/report"
+	"github.com/system-inc/steward-go/source/report"
 )
 
 // A merge that changes nothing the measured cohere is built from is main's binary, so the integrate job builds and

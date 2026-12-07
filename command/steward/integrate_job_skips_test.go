@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/steward-go/report"
+	"github.com/system-inc/steward-go/source/report"
 )
 
 // A gate's skip count is kept for the next job only once the whole job passes (#fqq150p): a job whose tests pass and

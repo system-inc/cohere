@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // forecastTests forecasts the job's test parts for packages, the import paths the listing gave, and races, the race
@@ -27,7 +29,7 @@ func (job *integrateJobRun) forecastTests(packages []string, races []string) tes
 	if readError != nil {
 		return testsForecast{why: fmt.Sprintf("the last job's record at %s is unread: %v", place, readError)}
 	}
-	last := rerunRecord{}
+	last := gotest.RerunRecord{}
 	if json.Unmarshal(contents, &last) != nil || last.Tree == nil {
 		return testsForecast{why: "the last job's record at " + place + " holds no tree to read the change from"}
 	}

@@ -45,7 +45,7 @@ func wholeTreeGoReplays(output []byte) wholeTreeReplays {
 		default:
 			continue
 		}
-		scanner := bufio.NewScanner(bytes.NewReader(part.stream))
+		scanner := bufio.NewScanner(bytes.NewReader(part.Stream))
 		scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 		for scanner.Scan() {
 			var event testEvent

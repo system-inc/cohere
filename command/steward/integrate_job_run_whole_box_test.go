@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/system-inc/steward-go/report"
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/report"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // The tests of an integrate job taking the whole box its runner gave it (boxIsTheRuns, takeWholeBox, #p12dz8s): a

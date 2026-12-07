@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // forecastFixtureGraph is a module at github.com/system-inc/cohere, so the shard table's internal/go_language is one
@@ -204,7 +206,7 @@ const listedRecord = `{"binaries": {}, "tree": {
 // reruns its openers. A record with no reads follows no listing and says how many it couldn't follow.
 func TestTheForecastFollowsTheDirectoriesATestOpened(test *testing.T) {
 	test.Parallel()
-	record := rerunRecord{}
+	record := gotest.RerunRecord{}
 	if decodeError := json.Unmarshal([]byte(listedRecord), &record); decodeError != nil {
 		test.Fatal(decodeError)
 	}

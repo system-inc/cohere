@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	treestamp "github.com/system-inc/steward-go/source/tree"
 	"golang.org/x/sys/unix"
 )
 
@@ -136,7 +137,7 @@ func TestAPlantedDifferingFileIsWrittenByTheSettle(test *testing.T) {
 	repository, git, reader := keptIndexRepository(test)
 	same := filepath.Join(repository, "same.txt")
 	writeFixtureFile(test, same, "sane\n")
-	stamp, timeError := objectTime(keptIndexBlob(test, repository, git, "same.txt").id)
+	stamp, timeError := treestamp.ObjectTime(keptIndexBlob(test, repository, git, "same.txt").id)
 	if timeError != nil {
 		test.Fatal(timeError)
 	}
@@ -267,7 +268,7 @@ func TestAKeptFilesStatIsTheOneAfterItsStamp(test *testing.T) {
 	blob := keptIndexBlob(test, repository, git, "same.txt")
 	path := filepath.Join(repository, "same.txt")
 	root := keptIndexRoot(test, repository)
-	stamp, timeError := objectTime(blob.id)
+	stamp, timeError := treestamp.ObjectTime(blob.id)
 	if timeError != nil {
 		test.Fatal(timeError)
 	}

@@ -1,6 +1,6 @@
 package main
 
-import "github.com/system-inc/steward-go/steward"
+import "github.com/system-inc/steward-go/source/steward"
 
 // unicodePropertiesGenerator writes the ECMAScript Unicode property tables from the Unicode Character Database
 // subset vendored in internal/ucd, so it runs offline. It is built by hand rather than with goRunGenerator: its

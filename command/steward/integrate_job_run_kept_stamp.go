@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/typescript_submodule"
+	treestamp "github.com/system-inc/steward-go/source/tree"
 )
 
 // A warm integration's lay spent 1.1 s of its 4.7 s stamping the moved tree (J-abd1q1e, #qwm3wc2): git's refresh, its
@@ -82,8 +83,8 @@ func keptStampWaiverFor(started string, quietSince func(start time.Time) (bool, 
 
 // stampMovedTrees stamps each laid tree after every checkout of the move: the files each settle's hash left unproven
 // (stampSettledFiles), with the recency refusal waived when waived says so, then its directories, its `.git` and its
-// root, as stampTreeTimes stamps them (stampDirectoryTimes), from the listing its settle read. A laid tree no settle
-// moved, TypeScript laid afresh, had no hash, so stampTreeTimes stamps it whole. It returns the doubt the tree is laid
+// root, as treestamp.Stamp stamps them (stampDirectoryTimes), from the listing its settle read. A laid tree no settle
+// moved, TypeScript laid afresh, had no hash, so treestamp.Stamp stamps it whole. It returns the doubt the tree is laid
 // afresh for, naming every tracked file that differs from the merge's from the laid tree's root, or nil.
 func (job *integrateJobRun) stampMovedTrees(
 	pin string,
@@ -113,7 +114,7 @@ func (job *integrateJobRun) stampMovedTrees(
 			return checkout.checkout.place == tree
 		})
 		if index < 0 {
-			unstamped, stampError := stampTreeTimes(tree)
+			unstamped, stampError := treestamp.Stamp(tree, gitOutput)
 			if stampError != nil {
 				return fmt.Errorf("stamping %s's times by content: %w", tree, stampError)
 			}
@@ -122,7 +123,7 @@ func (job *integrateJobRun) stampMovedTrees(
 			}
 			continue
 		}
-		stamps, directoriesError := directoryTimes(settled[index].listing)
+		stamps, directoriesError := treestamp.DirectoryTimes(settled[index].listing)
 		if stampError := errors.Join(directoriesError, stampDirectoryTimes(tree, stamps)); stampError != nil {
 			return fmt.Errorf("stamping %s's directories by their names: %w", tree, stampError)
 		}
@@ -148,7 +149,7 @@ type keptUnproven struct {
 // those that miss, none of them stamped, or the doubt the tree is laid afresh for before any is hashed. A file goes
 // through confirmKeptFile, through its directory's root, opened from an os.Root of its checkout's place a directory at
 // a time (keptRoots), one handle and two stats, its hash first and its stamp only after, and a file whose directory
-// can't be opened so misses; a link goes through verifyKeptLink and is never stamped, as stampTreeTimes never stamps
+// can't be opened so misses; a link goes through verifyKeptLink and is never stamped, as treestamp.Stamp never stamps
 // a link; a gitlink is passed over, a tree of its own. A proven entry's file was stamped by the hash before the
 // checkout, and the checkout left it.
 //

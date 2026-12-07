@@ -10,6 +10,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/go_language/project"
+	treestamp "github.com/system-inc/steward-go/source/tree"
 )
 
 // submit's tests run in one kept tree, the same path for every member's submit, never in the author's own worktree
@@ -18,7 +19,7 @@ import (
 // one shared Go cache, so a run of a package in any other tree wrote its log over this tree's, and the next run here
 // hashed the other tree's paths, missed, and ran again: two submits of one head, back to back but with other trees
 // tested between them, reran 235 to 339 of 456 packages, and two with nothing between them replayed every one. In one
-// tree at one path, moved to each head and stamped (stampTreeTimes) so the same content reads the same whoever laid
+// tree at one path, moved to each head and stamped (treestamp.Stamp) so the same content reads the same whoever laid
 // it, a submit replays what any member's submit already ran.
 //
 // The tree is a detached worktree of the repository beside the checkout of main (submitTreePlaces), held by one submit
@@ -78,7 +79,7 @@ func holdSubmitTree(worktree string, head string) (string, *heldSlot, error) {
 
 // placeSubmitTree lays tree at head: added as a detached worktree of worktree's repository when nothing is there, and
 // moved with git switch when it is one already, which rewrites only the files that differ. Then each submodule is laid
-// at the pin head names (copySubmodules), and the tree and each laid submodule are stamped (stampTreeTimes). A tree
+// at the pin head names (copySubmodules), and the tree and each laid submodule are stamped (treestamp.Stamp). A tree
 // it can't take as its own, or one holding anything but its head, is refused naming why, and nothing is removed.
 func placeSubmitTree(worktree string, tree string, head string) error {
 	information, statError := os.Lstat(tree)
@@ -114,7 +115,7 @@ func placeSubmitTree(worktree string, tree string, head string) error {
 		}
 	}
 	for _, directory := range stamped {
-		unstamped, stampError := stampTreeTimes(directory)
+		unstamped, stampError := treestamp.Stamp(directory, gitOutput)
 		if stampError != nil {
 			return fmt.Errorf("stamping %s: %w", directory, stampError)
 		}

@@ -1,6 +1,6 @@
 package main
 
-import "github.com/system-inc/steward-go/steward"
+import "github.com/system-inc/steward-go/source/steward"
 
 // documentationExamplesNote is what generate's Documentation step says on every run and in explain: which files it
 // owns it can't find drift in, and what checks them.

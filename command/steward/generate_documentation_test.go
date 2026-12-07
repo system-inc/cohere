@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/documentation_data"
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // TestTheDocumentationGeneratorOwnsWhatBuildMakes holds the generator's Owns to the files documentation_data.Build

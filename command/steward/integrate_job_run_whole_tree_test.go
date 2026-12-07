@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // wholeTreeJobFixture is a laid tree holding a keyed reader's package, one kept in Tests, and another package, with a
@@ -81,8 +82,8 @@ func (fixture *wholeTreeJobFixture) build(importPaths []string, raceImportPaths 
 // walked is the corpus's test log as it walks: from its directory two levels down, the root's listing and a Go file.
 func (fixture *wholeTreeJobFixture) walked() map[string][]string {
 	return map[string][]string{
-		fixture.corpus: {testLogHeader, "getenv PWD", "open ../..", "open ../../top.go"},
-		fixture.census: {testLogHeader, "open ../.."},
+		fixture.corpus: {gotest.LogHeaderLine, "getenv PWD", "open ../..", "open ../../top.go"},
+		fixture.census: {gotest.LogHeaderLine, "open ../.."},
 	}
 }
 
@@ -442,7 +443,7 @@ func TestARunThatEndedShortIsRefusedForItsOwnReasonBeforeTheReadersAreProven(tes
 		"tests.run",
 		boxModulesMarker+"the box's installed modules at /opt/loom-tools/gomod-cohere, offline\n"+
 			boxMarker+"COMMIT on "+runtime.GOOS+"/"+runtime.GOARCH+"\n"+
-			`{"ImportPath":"","Action":"build-output","Output":"`+workDirectoryPrefix+`/stand-in/go-build1\n"}`+"\n"+
+			`{"ImportPath":"","Action":"build-output","Output":"WORK=/stand-in/go-build1\n"}`+"\n"+
 			`{"Action":"pass","Package":"example.com/fixture/alpha","Elapsed":1}`+"\n"+
 			"write error: No space left on device\n",
 	)

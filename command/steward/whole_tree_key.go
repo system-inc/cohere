@@ -15,6 +15,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/git_tree"
 	"github.com/system-inc/cohere/internal/go_language/load/build"
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // wholeTreeKey is a keyed reader's key at listing, the `HEAD` of the tree laid at root, and the inputs it reads as, for
@@ -324,10 +325,10 @@ func matchesTreeSegments(pattern []string, segments []string) bool {
 }
 
 // wholeTreeReadsOutside is every read of reader's test log, at root, the laid tree listing reads, that its key can't
-// vouch for, each said as it reads, empty when the key covers them all. The log is testReads' lines for the package:
-// `open`, `stat` and `chdir` of a path, absolute or relative to where the test then stands, which starts at the
-// package's directory, and `getenv` of a name. Without this a key that misses a read is a green that can lie, so the
-// integrate job refuses an entry with any and records no pass for it.
+// vouch for, each said as it reads, empty when the key covers them all. The log is gotest.TestReads' lines for the
+// package: `open`, `stat` and `chdir` of a path, absolute or relative to where the test then stands, which starts at
+// the package's directory, and `getenv` of a name. Without this a key that misses a read is a green that can lie, so
+// the integrate job refuses an entry with any and records no pass for it.
 //
 // A read is vouched for when it is:
 //   - the getenv of a variable reader declares;
@@ -362,8 +363,8 @@ func wholeTreeReadsOutside(
 	working := start
 	var refused []string
 	for _, line := range log {
-		// Each log of a package testReads joins starts at its directory again, a log a process.
-		if line == testLogHeader {
+		// Each log of a package gotest.TestReads joins starts at its directory again, a log a process.
+		if line == gotest.LogHeaderLine {
 			working = start
 			continue
 		}

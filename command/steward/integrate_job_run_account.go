@@ -17,21 +17,22 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
+	treestamp "github.com/system-inc/steward-go/source/tree"
 )
 
 // The integrate job's account (#ged8ew1): plain lines, each opening with integrateJobAccount, which Kirk's Square rows
-// from the first landings' logs. What each step said of itself as it passed; the runner's declared Go cache's size
-// and entries before and after the tests, which say how much was compiled against how much was cached, read that way
-// rather than counted compile by compile; how many test packages ran and how many replayed `(cached)`, for the plain
-// run and the -race run, and each package that ran by name with its test binary's seconds, a sharded one's summed over
-// the shards that ran it (packagesCached); every path of the laid trees off their stamp, before the tests and after
-// (treeOffTheStamp); the history's count of the candidate's commits from main, beside the pull request whose count on
-// GitHub it should equal (sayHistoryCount); every step the replay store skipped; the cohere cache the self-check ran on
-// (linkCohereCache); and the volume's free space and the integrate path's size before and after. A line that reads the
-// disk says its own seconds beside it, since `du` of a big cache is what may cost. Each step's name as it starts is
-// said too, so a person reading the log sees where each step's lines begin. Each step's end, seconds and outcome, and
-// why a step was skipped, are the library's report's (StepEnded), framed on the job's log, so the account says none of
-// them.
+// from the first landings' logs. What each step said of itself as it passed; the runner's declared Go cache's size and
+// entries before and after the tests, which say how much was compiled against how much was cached, read that way rather
+// than counted compile by compile; how many test packages ran and how many replayed `(cached)`, for the plain run and
+// the -race run, and each package that ran by name with its test binary's seconds, a sharded one's summed over the
+// shards that ran it (packagesCached); every path of the laid trees off their stamp, before the tests and after
+// (treestamp.OffTheStamp); the history's count of the candidate's commits from main, beside the pull request whose
+// count on GitHub it should equal (sayHistoryCount); every step the replay store skipped; the cohere cache the
+// self-check ran on (linkCohereCache); and the volume's free space and the integrate path's size before and after. A
+// line that reads the disk says its own seconds beside it, since `du` of a big cache is what may cost. Each step's name
+// as it starts is said too, so a person reading the log sees where each step's lines begin. Each step's end, seconds
+// and outcome, and why a step was skipped, are the library's report's (StepEnded), framed on the job's log, so the
+// account says none of them.
 
 // integrateJobAccount opens each line of the integrate job's account. It is a word of the job's own, never
 // integrateJobMarker, so no reader of the job's log takes an account line for one of the lines Loom's finisher reads,
@@ -207,17 +208,18 @@ func (job *integrateJobRun) sayPackages(output []byte) (ran int, read bool) {
 // writes a large scratch tree into the module can't fill the job's log; the rest are counted.
 const treeLinesSaid = 60
 
-// sayTree says, when, `before the tests` or `after the tests`, every path of trees off its stamp (treeOffTheStamp):
-// that the copy is unchanged, or how many, with the seconds the walk took, then each, up to treeLinesSaid, the count of
-// the rest after them, and the trees' difference from their `HEAD` (sayTreeDifference). It returns them all, and a walk
-// it couldn't make as one path off, since a tree that can't be read can't be said to be still. Read beside the packages
-// that ran, a path that is there after the tests and not before is one a test's key holds and the next job's lookup
-// doesn't, and a path off the stamp before the tests is one something in the job wrote first.
+// sayTree says, when, `before the tests` or `after the tests`, every path of trees off its stamp
+// (treestamp.OffTheStamp): that the copy is unchanged, or how many, with the seconds the walk took, then each, up to
+// treeLinesSaid, the count of the rest after them, and the trees' difference from their `HEAD` (sayTreeDifference). It
+// returns them all, and a walk it couldn't make as one path off, since a tree that can't be read can't be said to be
+// still. Read beside the packages that ran, a path that is there after the tests and not before is one a test's key
+// holds and the next job's lookup doesn't, and a path off the stamp before the tests is one something in the job wrote
+// first.
 func (job *integrateJobRun) sayTree(when string, trees []string) []string {
 	started := time.Now()
 	off := []string{}
 	for _, tree := range trees {
-		treeOff, offError := treeOffTheStamp(tree)
+		treeOff, offError := treestamp.OffTheStamp(tree, gitOutput)
 		if offError != nil {
 			job.say("copy %s unread: %v", when, offError)
 			return []string{"unread: " + offError.Error()}
@@ -368,7 +370,7 @@ func packagesCounted(section []byte) packageCounts {
 	parts, partsError := testParts(section)
 	streams := [][]byte{}
 	for _, part := range parts {
-		streams = append(streams, part.stream)
+		streams = append(streams, part.Stream)
 	}
 	counts := packagesCached(streams...)
 	counts.unread = errors.Join(partsError, counts.unread)

@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/system-inc/cohere/internal/typescript_submodule"
+	treestamp "github.com/system-inc/steward-go/source/tree"
 )
 
 // keptTreeFixture is an integrate job fixture whose jobs keep their tree between jobs in a kept directory of their
@@ -349,7 +350,7 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 			unchanged, after)
 	}
 	blob := fixture.git(fixture.repository, "rev-parse", next+":alpha/changed.txt")
-	want, timeError := objectTime(blob)
+	want, timeError := treestamp.ObjectTime(blob)
 	if timeError != nil {
 		test.Fatal(timeError)
 	}
