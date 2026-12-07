@@ -452,7 +452,9 @@ cohere-go's gofmt reads every readable file of ours in scope: the host build's, 
 out, which another build may lint, and placed files (#hkd0np1), which compile only as a package of another module
 (#wb98e07). gofmt reads no types and needs no build, so each is formatted, and reported under `--no-fix`, at its
 own path, and cohere-go writes no `formattingNotChecked` for them. The long-line wrap, which reads the host's load,
-changes the host build's files alone.
+changes the host build's files alone. A `--no-format` run's fix record carries it as cohere-swift's does,
+`"formattingNotChecked":"formatting was turned off by --no-format"` (#yy6zrs0), with `formatScope` saying formatting
+was left out.
 
 ### `types`
 
