@@ -44,7 +44,7 @@
         "nexus/consistency-require-test-material-in-tests-folder": "off",
         "nexus/consistency-require-test-beside-subject": "off",
         "nexus/consistency-require-sorted-named-imports": "error",
-        "nexus/correctness-require-assertion-rethrow": "off",
+        "nexus/correctness-require-assertion-rethrow": "error",
         "nexus/testing-require-static-registration": "off",
         "consistency-no-abbreviated-folder-name": "error",
         "nexus/consistency-require-type-suffix": "error",
@@ -208,7 +208,6 @@
     "reasons": {
         "nexus/consistency-require-test-material-in-tests-folder": "Off until the folders its census found have moved into tests/ beside their modules, each in its owner's tree (#8ky1g33); a rule turned on over standing findings reads as noise and gets disabled.",
         "nexus/consistency-require-test-beside-subject": "Off until the tests its census found kept in a mirror tree have moved beside their subjects, each in its owner's tree (#8ky1g33); a rule turned on over standing findings reads as noise and gets disabled.",
-        "nexus/correctness-require-assertion-rethrow": "Off until the consumers' run of its fix has opened every catch in ahra, Structure and Nexus with rethrowAssertionError, and on after the consumers' wave (#5b9m20j); a rule turned on over standing findings reads as noise and gets disabled.",
         "nexus/testing-require-static-registration": "Off until the test files its census found in ahra, Structure and Nexus register only where the file loads, with written rows and group bodies that only register (#cgzb8bs, #2wb09jk); a rule turned on over standing findings reads as noise and gets disabled.",
         "dot-notation": "@typescript-eslint/dot-notation runs in its place: the same check, reading types, so a protected member reached through brackets, which TypeScript allows from a subclass or a test, is not reported (#qv7evaa, #79aqact).",
         "@typescript-eslint/consistent-type-definitions": "Interface or type is a deliberate choice the house's Interface and Type name suffixes already mark, and converting one to the other changes behavior: an interface is not assignable to Record<string, unknown>, and interfaces merge declarations (#79aqact).",
