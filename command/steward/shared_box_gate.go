@@ -57,6 +57,12 @@ const (
 // and removed after it, and countFlag is -count=1, which every go test the gate runs carries: the cold, correct run of
 // a shared box.
 //
+// That cache is a new folder each run on a gate box, where one temporary directory may hold several gates at once. In
+// an integrate job it is one fixed folder in the job's temporary directory, which every run of the script there names
+// alike (macBoxTemporaryBlock): the build of the whole tree readers and the tests are separate runs, and the read
+// proof vouches for the cache the build said (wholeTreeGoBlock), so the tests must name that one. A folder made anew
+// each run left every open the guard reader made in the tests' cache outside it, on J-vgyzp0t.
+//
 // The tests share it, named in own_go_cache.TestsGoCacheVariable, wherever it is a plain directory, and build with the
 // flags go test does (own_go_cache.TestsGoFlags), so a package go test compiled is found there: a second copy of the
 // tests' own filled an F16's 31.4 GiB disk (#m47c5vb). Where a program serves it, which no test may inherit, the tests
@@ -72,6 +78,10 @@ elif [ -n "$runnerSharedCache" ]; then
   gocache="$runnerSharedCache"
   [ -z "$runnerSharedCacheProgram" ] || export GOCACHEPROG="$runnerSharedCacheProgram"
   countFlag=""; keepCache=1
+elif [ -n "${integrateJob:-}" ]; then
+  # One folder for every run of the job, so the build and the tests, separate runs, name one cache.
+  gocache="${TMPDIR:-/tmp}/cohere-gate-gocache"
+  mkdir -p "$gocache"
 else
   gocache=$(mktemp -d "${TMPDIR:-/tmp}/cohere-gate-gocache.XXXXXX")
 fi
