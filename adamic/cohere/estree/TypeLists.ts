@@ -48,10 +48,10 @@ export function typeList(
         offsets[start] ?? panic('AST range outside source'),
         offsets[scanner.pos] ?? panic('AST range outside source'),
     );
-    const params: number[] = [];
+    const convertedParameters: number[] = [];
     for(const id of ids) {
-        params.push(convert(id));
+        convertedParameters.push(convert(id));
     }
-    arena.node(result).set('params', listValue(params));
+    arena.node(result).set('params', listValue(convertedParameters));
     return result;
 }

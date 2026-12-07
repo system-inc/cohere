@@ -32,11 +32,11 @@ export function convertJsx(
     );
     const node = arena.node(result);
     if(source.kind === 'JsxTypeArguments') {
-        const params: number[] = [];
+        const parameters: number[] = [];
         for(const parameter of source.children) {
-            params.push(convert(parameter));
+            parameters.push(convert(parameter));
         }
-        node.set('params', listValue(params));
+        node.set('params', listValue(parameters));
     }
     else if(source.kind === 'JsxName') {
         node.set('name', stringValue(source.text));

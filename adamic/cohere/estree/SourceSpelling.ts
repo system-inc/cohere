@@ -20,14 +20,14 @@ function distance(name: readonly string[], candidate: readonly string[], maximum
     const big = maximum + 0.01;
     for(let row = 1; row <= name.length; row++) {
         const first = name[row - 1] ?? panic('missing spelling character');
-        const minJ = Math.max(Math.ceil(row - maximum), 1);
-        const maxJ = Math.min(Math.floor(maximum + row), candidate.length);
-        let colMin = row;
-        current[0] = colMin;
-        for(let column = 1; column < minJ; column++) {
+        const minimumJ = Math.max(Math.ceil(row - maximum), 1);
+        const maximumJ = Math.min(Math.floor(maximum + row), candidate.length);
+        let columnMinimum = row;
+        current[0] = columnMinimum;
+        for(let column = 1; column < minimumJ; column++) {
             current[column] = big;
         }
-        for(let column = minJ; column <= maxJ; column++) {
+        for(let column = minimumJ; column <= maximumJ; column++) {
             const second = candidate[column - 1] ?? panic('missing spelling candidate');
             const diagonal = previous[column - 1] ?? panic('missing spelling diagonal');
             const substitution =
@@ -41,12 +41,12 @@ function distance(name: readonly string[], candidate: readonly string[], maximum
                           substitution,
                       );
             current[column] = value;
-            colMin = Math.min(colMin, value);
+            columnMinimum = Math.min(columnMinimum, value);
         }
-        for(let column = maxJ + 1; column <= candidate.length; column++) {
+        for(let column = maximumJ + 1; column <= candidate.length; column++) {
             current[column] = big;
         }
-        if(colMin > maximum) {
+        if(columnMinimum > maximum) {
             return -1;
         }
         const saved = previous;

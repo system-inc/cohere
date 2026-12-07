@@ -363,9 +363,9 @@ export class Converter {
             types.push(children[index] ?? -1);
             index++;
         }
-        const params: number[] = [];
+        const parameters: number[] = [];
         while(this.kind(children[index] ?? -1) === 'Parameter') {
-            params.push(children[index] ?? -1);
+            parameters.push(children[index] ?? -1);
             index++;
         }
         let returnType = -1;
@@ -404,7 +404,7 @@ export class Converter {
         this.set(result, 'expression', boolValue(arrow && this.kind(body) !== 'Block'));
         this.set(result, 'generator', boolValue(!arrow && this.hasModifier(id, 'AsteriskToken')));
         this.set(result, 'id', this.converted(name));
-        this.set(result, 'params', this.parameters(params));
+        this.set(result, 'params', this.parameters(parameters));
         this.set(result, 'returnType', childValue(returnType >= 0 ? this.annotation(returnType) : -1));
         this.set(result, 'typeParameters', childValue(this.wrapper(types, true)));
         return this.kind(id) === 'FunctionDeclaration' ? this.exports(id, result) : result;
@@ -637,9 +637,9 @@ export class Converter {
             types.push(children[index] ?? -1);
             index++;
         }
-        const params: number[] = [];
+        const parameters: number[] = [];
         while(this.kind(children[index] ?? -1) === 'Parameter') {
-            params.push(children[index] ?? -1);
+            parameters.push(children[index] ?? -1);
             index++;
         }
         let type = -1;
@@ -700,7 +700,7 @@ export class Converter {
         if(this.kind(id) === 'IndexSignature') {
             const result = this.create(id, 'TSIndexSignature');
             this.set(result, 'accessibility', accessibility(this.parser.nodes, id));
-            this.set(result, 'parameters', this.list(params));
+            this.set(result, 'parameters', this.list(parameters));
             this.set(result, 'readonly', boolValue(this.hasModifier(id, 'ReadonlyKeyword')));
             this.set(result, 'static', boolValue(this.hasModifier(id, 'StaticKeyword')));
             this.set(result, 'typeAnnotation', childValue(type >= 0 ? this.annotation(type) : -1));
@@ -714,7 +714,7 @@ export class Converter {
             this.set(result, 'key', this.converted(name));
             this.set(result, 'kind', stringValue(kind));
             this.set(result, 'optional', boolValue(this.kind(marker) === 'QuestionToken'));
-            this.set(result, 'params', this.parameters(params));
+            this.set(result, 'params', this.parameters(parameters));
             this.set(result, 'readonly', boolValue(this.hasModifier(id, 'ReadonlyKeyword')));
             this.set(result, 'returnType', childValue(type >= 0 ? this.annotation(type) : -1));
             this.set(result, 'static', boolValue(this.hasModifier(id, 'StaticKeyword')));
@@ -759,7 +759,7 @@ export class Converter {
         this.set(
             method,
             'params',
-            this.kind(parent) === 'ObjectLiteralExpression' ? this.list(params) : this.parameters(params),
+            this.kind(parent) === 'ObjectLiteralExpression' ? this.list(parameters) : this.parameters(parameters),
         );
         this.set(method, 'returnType', childValue(type >= 0 ? this.annotation(type) : -1));
         this.set(method, 'typeParameters', childValue(typeParameters));
@@ -1378,18 +1378,18 @@ export class Converter {
         }
         if(node.kind === 'CallExpression' || node.kind === 'NewExpression') {
             const count = Math.max(0, node.list);
-            const args = node.children.slice(node.children.length - count);
+            const callArguments = node.children.slice(node.children.length - count);
             const prefix = node.children.slice(1, node.children.length - count);
             const question = prefix.length > 0 && this.kind(prefix[0] ?? -1) === 'QuestionDotToken';
             const typeArguments = this.wrapper(prefix.slice(question ? 1 : 0), false);
             const result = this.create(id, node.kind);
             if(this.kind(first) === 'ImportKeyword') {
                 this.arena.node(result).type = 'ImportExpression';
-                this.set(result, 'options', this.converted(args[1] ?? -1));
-                this.set(result, 'source', this.converted(args[0] ?? -1));
+                this.set(result, 'options', this.converted(callArguments[1] ?? -1));
+                this.set(result, 'source', this.converted(callArguments[0] ?? -1));
                 return result;
             }
-            this.set(result, 'arguments', this.list(args));
+            this.set(result, 'arguments', this.list(callArguments));
             this.set(result, 'callee', this.converted(first));
             if(node.kind === 'CallExpression') {
                 this.set(result, 'optional', boolValue(question));
@@ -1859,14 +1859,14 @@ export class Converter {
         if(['FunctionType', 'ConstructorType', 'ConstructSignature', 'CallSignature'].includes(node.kind)) {
             const children = dataChildren(this.parser.nodes, id);
             const types: number[] = [];
-            const params: number[] = [];
+            const parameters: number[] = [];
             let resultType = -1;
             for(const child of children) {
                 if(this.isTypeParameter(child)) {
                     types.push(child);
                 }
                 else if(this.kind(child) === 'Parameter') {
-                    params.push(child);
+                    parameters.push(child);
                 }
                 else {
                     resultType = child;
@@ -1885,7 +1885,7 @@ export class Converter {
             if(node.kind === 'ConstructorType') {
                 this.set(result, 'abstract', boolValue(this.hasModifier(id, 'AbstractKeyword')));
             }
-            this.set(result, 'params', this.parameters(params));
+            this.set(result, 'params', this.parameters(parameters));
             const annotation = resultType >= 0 ? this.annotation(resultType) : -1;
             if(annotation >= 0 && (node.kind === 'FunctionType' || node.kind === 'ConstructorType')) {
                 this.arena.node(annotation).start = this.byte(this.ts(resultType).pos - 2);
