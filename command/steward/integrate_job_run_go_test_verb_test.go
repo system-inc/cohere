@@ -84,7 +84,7 @@ exit "$status"
 // modules' questions, finds a module directory's import path, and lists a sharded package's tests, VERB_LISTED's or
 // four of its own, failing the listing under VERB_LISTING_FAILS. A go test of the -run VERB_ACCOUNT_RUN names, or of
 // exactly the packages VERB_ACCOUNT_PACKAGES names with no -run, the runs the account's go keeps, passes each of its
-// tests or packages, saying so in VERB_CALLS. Any other go test fails, saying so
+// tests or packages, but the test VERB_ACCOUNT_FAILS names, saying so in VERB_CALLS. Any other go test fails, saying so
 // there, so a recorded run that didn't go through the verb is red. A go that holds the verb's end, in its environment
 // or at the descriptor the script is handed it at, says so there too.
 const verbBoxGo = `#!/bin/bash
@@ -120,9 +120,15 @@ test)
   fi
   if [ -n "${VERB_ACCOUNT_RUN:-}" ] && [ "$run" = "$VERB_ACCOUNT_RUN" ]; then
     echo "the account's go ran $run $package" >> "$VERB_CALLS"
+    accountFailed=""
     for name in $(printf '%s' "$run" | sed 's/^\^(//; s/)\$$//' | tr '|' ' '); do
-      echo '{"Action":"pass","Package":"'"$package"'","Test":"'"$name"'","Elapsed":0.1}'
+      if [ "$name" = "${VERB_ACCOUNT_FAILS:-}" ]; then
+        echo '{"Action":"fail","Package":"'"$package"'","Test":"'"$name"'","Elapsed":0.1}'; accountFailed=1
+      else
+        echo '{"Action":"pass","Package":"'"$package"'","Test":"'"$name"'","Elapsed":0.1}'
+      fi
     done
+    if [ -n "$accountFailed" ]; then echo '{"Action":"fail","Package":"'"$package"'","Elapsed":0.3}'; exit 1; fi
     echo '{"Action":"pass","Package":"'"$package"'","Elapsed":0.3}'
     exit 0
   fi
