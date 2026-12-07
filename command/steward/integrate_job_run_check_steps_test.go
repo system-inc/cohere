@@ -128,9 +128,10 @@ func isSubsetOf(names []string, allowed []string) bool {
 }
 
 // A step the report names otherwise than its lines do, each check under the checks, is said by its own name on the
-// account, its start and what it said as it passed, and in the landing's steps, and its seconds are added to the
-// reported step's, each check's to the checks' that came before it, so the report's checks step is all of them. One
-// that refuses is recorded as the reported step, and the account says no line of its end, which the report says.
+// account, its start and what it said as it passed, in its step line under the marker, which Loom's job page reads,
+// and in the landing's steps, and its seconds are added to the reported step's, each check's to the checks' that came
+// before it, so the report's checks step is all of them. One that refuses is recorded as the reported step, and says
+// it refused on the error stream by its own name.
 //
 // Not parallel: a step shows what it said on its job's error stream, through the package's streams.
 func TestAStepReportedAsAnotherAddsItsSeconds(test *testing.T) {
@@ -164,6 +165,12 @@ func TestAStepReportedAsAnotherAddsItsSeconds(test *testing.T) {
 	for _, want := range []string{"start vet", "vet go vet", "start documentation",
 		"documentation the documentation", "start swift-tests"} {
 		if !strings.Contains(buffer.String(), integrateJobAccount+want+"\n") {
+			test.Errorf("the job's lines don't say %q:\n%s", want, buffer.String())
+		}
+	}
+	for _, want := range []string{integrateJobMarker + "step vet ", integrateJobMarker + "step documentation ",
+		"steward: verify step swift-tests refused in "} {
+		if !strings.Contains(buffer.String(), want) {
 			test.Errorf("the job's lines don't say %q:\n%s", want, buffer.String())
 		}
 	}
