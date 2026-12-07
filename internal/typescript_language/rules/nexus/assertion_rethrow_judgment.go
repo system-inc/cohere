@@ -7,15 +7,10 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
-	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/control_flow_graph"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
-
-// assertionRethrowModuleExtensions are the extensions a file the module's name maps to is written with, Adamic's
-// `.a` among them, the declaration file's first so its `.ts` is cut whole.
-var assertionRethrowModuleExtensions = []string{".d.ts", ".ts", ".tsx", ".mts", ".cts", ".a"}
 
 // assertionRethrowJudgment is one file's state: what the rule read of the program for it, read before the file is
 // judged, since a program without the helper declines every file.
@@ -214,7 +209,7 @@ func (judgment *assertionRethrowJudgment) isModuleExport(symbol *ast.Symbol, nam
 // or the index file of a mapped directory.
 func (judgment *assertionRethrowJudgment) isModuleFile(fileName string) bool {
 	stem := normalizedPathText(fileName)
-	for _, extension := range assertionRethrowModuleExtensions {
+	for _, extension := range mappedModuleExtensions {
 		if trimmed, cut := strings.CutSuffix(stem, extension); cut {
 			stem = trimmed
 			break
@@ -228,65 +223,6 @@ func (judgment *assertionRethrowJudgment) isModuleFile(fileName string) bool {
 		}
 	}
 	return false
-}
-
-// assertionRethrowModuleFiles are the program's files that isModuleFile reads as the module, looked up by name: each
-// mapped path, or the index of a mapped directory, with each of the module's extensions.
-func assertionRethrowModuleFiles(program rule.Program, modulePaths []string) []*ast.SourceFile {
-	moduleFiles := []*ast.SourceFile{}
-	for _, modulePath := range modulePaths {
-		for _, stem := range []string{modulePath, modulePath + "/index"} {
-			for _, extension := range assertionRethrowModuleExtensions {
-				if moduleFile := program.GetSourceFile(stem + extension); moduleFile != nil {
-					moduleFiles = append(moduleFiles, moduleFile)
-				}
-			}
-		}
-	}
-	return moduleFiles
-}
-
-// assertionRethrowModulePaths maps the module's name through compiler `paths` as the compiler does: a key equal
-// to the name wins, else the wildcard key with the longest prefix that matches, and its targets are taken in
-// order, resolved against the directory of the tsconfig that wrote them. Nil when no key matches, which means
-// the file's program can't import nexus by its alias.
-func assertionRethrowModulePaths(options *core.CompilerOptions, currentDirectory string) []string {
-	if options == nil || options.Paths.Size() == 0 {
-		return nil
-	}
-	var matchedTargets []string
-	matchedWildcard := ""
-	longestPrefix := -1
-	for pattern, targets := range options.Paths.Entries() {
-		if pattern == assertionRethrowModule {
-			matchedTargets, matchedWildcard = targets, ""
-			break
-		}
-		star := strings.IndexByte(pattern, '*')
-		if star < 0 || strings.Count(pattern, "*") != 1 {
-			continue
-		}
-		prefix, suffix := pattern[:star], pattern[star+1:]
-		if len(assertionRethrowModule) < len(prefix)+len(suffix) ||
-			!strings.HasPrefix(assertionRethrowModule, prefix) ||
-			!strings.HasSuffix(assertionRethrowModule, suffix) ||
-			len(prefix) <= longestPrefix {
-			continue
-		}
-		longestPrefix = len(prefix)
-		matchedTargets = targets
-		matchedWildcard = assertionRethrowModule[len(prefix) : len(assertionRethrowModule)-len(suffix)]
-	}
-	if len(matchedTargets) == 0 {
-		return nil
-	}
-	basePath := normalizedPathText(options.GetPathsBasePath(tspath.RootedDirectoryPath(currentDirectory)).AsString())
-	paths := make([]string, 0, len(matchedTargets))
-	for _, target := range matchedTargets {
-		substituted := strings.Replace(target, "*", matchedWildcard, 1)
-		paths = append(paths, tspath.NormalizePath(tspath.ResolvePath(basePath, substituted)))
-	}
-	return paths
 }
 
 // fixes are the edits that make one catch open with the helper, and false when they can't be written safely.
