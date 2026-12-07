@@ -103,6 +103,10 @@ func runCommandLine() int {
 		// At the priority it was started with, never niced: its measurement is Shackler's numbers of record. Its steps
 		// run through the steward library (integrate_job_run_steward.go).
 		return integrateJob(os.Args[2:])
+	case "generate":
+		// Every generator of cohere's run as a step of its own, failing on any file it changed or no longer makes
+		// (generate.go). It runs go, so on a shared machine run it under `steward exec` to wait its turn.
+		return steward.Run(cohereProject(nil), os.Args[1:], stewardEnvironment())
 	case "explain":
 		// What cohere checks and needs, or a report in plain words, as the house's steward contract says it. It runs no
 		// step, so it needs no job.
@@ -142,6 +146,7 @@ func usage() int {
 		"         either frames its report on standard output, or writes it where --report <path> says\n"+
 		"       steward verify --help   what verify takes and the steps it runs, running nothing\n"+
 		"       steward explain [<report>]   what cohere checks and needs, or a report in plain words\n"+
+		"       steward generate   every generator run, failing on any file it changed or no longer makes\n"+
 		"       steward release --version <v> [--stage build|assemble|swift-contract]   a release's packages "+
 		"staged\n"+
 		"       steward verify --preflight-only --pull-request-head <sha> --task <id> --title <title> "+
