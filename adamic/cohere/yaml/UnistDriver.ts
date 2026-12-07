@@ -1,7 +1,7 @@
 // Compare the printer tree, source spans, parents, comments, and parse failures.
 import { panic, programArguments, readTextFile } from 'adamic';
-import { CSTParser } from './cstParser.ts';
-import { Composer } from './composer.ts';
+import { CSTParser } from './ConcreteSyntaxTreeParser.ts';
+import { Composer } from './Composer.ts';
 function unescaped(text: string): string {
     const parts: string[] = [];
     let start = 0;
@@ -21,7 +21,7 @@ function hex(text: string): string {
     for(let index = 0; index < text.length; index++) parts.push(text.charCodeAt(index).toString(16).padStart(4, '0'));
     return parts.join('');
 }
-import { UnistContext } from './unistContext.ts';
+import { UnistContext } from './UnistContext.ts';
 function byteCanonical(text: string, offset: number): number {
     const code = text.charCodeAt(offset);
     const previous = text.charCodeAt(offset - 1);

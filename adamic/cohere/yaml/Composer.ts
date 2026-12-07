@@ -1,16 +1,16 @@
 // yaml-unist-parser's composer options: strict, source tokens, merge, non-unique keys.
 import { panic } from 'adamic';
-import { Token } from './cst.ts';
-import type { CSTParser } from './cstParser.ts';
-import type { Props } from './props.ts';
-import { PropsResolver } from './propsResolver.ts';
-import { ScalarResolver } from './scalar.ts';
-import { ScalarResolution } from './scalarResolution.ts';
-import { ComposedNode } from './composedNode.ts';
-import { ComposedDocument } from './composedDocument.ts';
-import { Directives } from './directives.ts';
-import { ComposeError } from './composeError.ts';
-import { schemaTags } from './schemaTags.ts';
+import { Token } from './ConcreteSyntaxTree.ts';
+import type { CSTParser } from './ConcreteSyntaxTreeParser.ts';
+import type { Props } from './Properties.ts';
+import { PropsResolver } from './PropertiesResolver.ts';
+import { ScalarResolver } from './ScalarResolver.ts';
+import { ScalarResolution } from './ScalarResolution.ts';
+import { ComposedNode } from './ComposedNode.ts';
+import { ComposedDocument } from './ComposedDocument.ts';
+import { Directives } from './Directives.ts';
+import { ComposeError } from './ComposeError.ts';
+import { schemaTags } from './SchemaTags.ts';
 // Schema patterns are fixed and matching only reads their compiled trees.
 const coreTags = schemaTags('1.2');
 const legacyTags = schemaTags('1.1');

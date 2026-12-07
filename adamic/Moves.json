@@ -620,6 +620,254 @@
         {
             "from": "cohere/values/values.ts",
             "to": "cohere/values/Values.ts"
+        },
+        {
+            "from": "cohere/yaml/GAPS.md",
+            "to": "cohere/yaml/Gaps.md"
+        },
+        {
+            "from": "cohere/yaml/LICENSE-yaml",
+            "to": "cohere/yaml/Yaml.NOTICE"
+        },
+        {
+            "from": "cohere/yaml/README.md",
+            "to": "cohere/yaml/README.md"
+        },
+        {
+            "from": "cohere/yaml/blockLine.ts",
+            "to": "cohere/yaml/BlockLine.ts"
+        },
+        {
+            "from": "cohere/yaml/collectionItem.ts",
+            "to": "cohere/yaml/CollectionItem.ts"
+        },
+        {
+            "from": "cohere/yaml/composeError.ts",
+            "to": "cohere/yaml/ComposeError.ts"
+        },
+        {
+            "from": "cohere/yaml/compose_main.ts",
+            "to": "cohere/yaml/ComposeDriver.ts"
+        },
+        {
+            "from": "cohere/yaml/composedDocument.ts",
+            "to": "cohere/yaml/ComposedDocument.ts"
+        },
+        {
+            "from": "cohere/yaml/composedNode.ts",
+            "to": "cohere/yaml/ComposedNode.ts"
+        },
+        {
+            "from": "cohere/yaml/composer.ts",
+            "to": "cohere/yaml/Composer.ts"
+        },
+        {
+            "from": "cohere/yaml/cst.ts",
+            "to": "cohere/yaml/ConcreteSyntaxTree.ts"
+        },
+        {
+            "from": "cohere/yaml/cstParser.ts",
+            "to": "cohere/yaml/ConcreteSyntaxTreeParser.ts"
+        },
+        {
+            "from": "cohere/yaml/cst_main.ts",
+            "to": "cohere/yaml/ConcreteSyntaxTreeDriver.ts"
+        },
+        {
+            "from": "cohere/yaml/directives.ts",
+            "to": "cohere/yaml/Directives.ts"
+        },
+        {
+            "from": "cohere/yaml/format.ts",
+            "to": "cohere/yaml/Formatter.ts"
+        },
+        {
+            "from": "cohere/yaml/formatResult.ts",
+            "to": "cohere/yaml/FormatResult.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/arenaNodeRead.ts",
+            "to": "cohere/yaml/tests/gaps/ArenaNodeRead.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/assignmentValue.ts",
+            "to": "cohere/yaml/tests/gaps/AssignmentValue.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/bundledParser.mjs",
+            "to": "cohere/yaml/tests/gaps/BundledParser.mjs"
+        },
+        {
+            "from": "cohere/yaml/gaps/dynamicCase.ts",
+            "to": "cohere/yaml/tests/gaps/DynamicCase.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/emptyAlternative.ts",
+            "to": "cohere/yaml/tests/gaps/EmptyAlternative.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/multiplePush.ts",
+            "to": "cohere/yaml/tests/gaps/MultiplePush.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/negativeCase.ts",
+            "to": "cohere/yaml/tests/gaps/NegativeCase.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/numericMapLookup.ts",
+            "to": "cohere/yaml/tests/gaps/NumericMapLookup.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/prefixIncrement.ts",
+            "to": "cohere/yaml/tests/gaps/PrefixIncrement.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/sharedSliceAppend.ts",
+            "to": "cohere/yaml/tests/gaps/SharedSliceAppend.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/stringFallback.ts",
+            "to": "cohere/yaml/tests/gaps/StringFallback.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/stringPresence.ts",
+            "to": "cohere/yaml/tests/gaps/StringPresence.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/stringUnitScan.ts",
+            "to": "cohere/yaml/tests/gaps/StringUnitScan.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/structuralPosition.ts",
+            "to": "cohere/yaml/tests/gaps/StructuralPosition.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/valueConjunction.ts",
+            "to": "cohere/yaml/tests/gaps/ValueConjunction.ts"
+        },
+        {
+            "from": "cohere/yaml/gaps/valuePresence.ts",
+            "to": "cohere/yaml/tests/gaps/ValuePresence.ts"
+        },
+        {
+            "from": "cohere/yaml/layout.ts",
+            "to": "cohere/yaml/Layout.ts"
+        },
+        {
+            "from": "cohere/yaml/layoutCommand.ts",
+            "to": "cohere/yaml/LayoutCommand.ts"
+        },
+        {
+            "from": "cohere/yaml/layoutIndent.ts",
+            "to": "cohere/yaml/LayoutIndent.ts"
+        },
+        {
+            "from": "cohere/yaml/layoutNode.ts",
+            "to": "cohere/yaml/LayoutNode.ts"
+        },
+        {
+            "from": "cohere/yaml/lex_main.ts",
+            "to": "cohere/yaml/LexerDriver.ts"
+        },
+        {
+            "from": "cohere/yaml/lexer.ts",
+            "to": "cohere/yaml/Lexer.ts"
+        },
+        {
+            "from": "cohere/yaml/main.ts",
+            "to": "cohere/yaml/YamlDriver.ts"
+        },
+        {
+            "from": "cohere/yaml/newlineFold.ts",
+            "to": "cohere/yaml/NewlineFold.ts"
+        },
+        {
+            "from": "cohere/yaml/patternNode.ts",
+            "to": "cohere/yaml/PatternNode.ts"
+        },
+        {
+            "from": "cohere/yaml/printer.ts",
+            "to": "cohere/yaml/YamlPrinter.ts"
+        },
+        {
+            "from": "cohere/yaml/props.ts",
+            "to": "cohere/yaml/Properties.ts"
+        },
+        {
+            "from": "cohere/yaml/propsResolver.ts",
+            "to": "cohere/yaml/PropertiesResolver.ts"
+        },
+        {
+            "from": "cohere/yaml/props_main.ts",
+            "to": "cohere/yaml/PropertiesDriver.ts"
+        },
+        {
+            "from": "cohere/yaml/scalar.ts",
+            "to": "cohere/yaml/ScalarResolver.ts"
+        },
+        {
+            "from": "cohere/yaml/scalarResolution.ts",
+            "to": "cohere/yaml/ScalarResolution.ts"
+        },
+        {
+            "from": "cohere/yaml/scalarText.ts",
+            "to": "cohere/yaml/ScalarText.ts"
+        },
+        {
+            "from": "cohere/yaml/scalar_main.ts",
+            "to": "cohere/yaml/ScalarDriver.ts"
+        },
+        {
+            "from": "cohere/yaml/schemaPattern.ts",
+            "to": "cohere/yaml/SchemaPattern.ts"
+        },
+        {
+            "from": "cohere/yaml/schemaTag.ts",
+            "to": "cohere/yaml/SchemaTag.ts"
+        },
+        {
+            "from": "cohere/yaml/schemaTags.ts",
+            "to": "cohere/yaml/SchemaTags.ts"
+        },
+        {
+            "from": "cohere/yaml/schema_main.ts",
+            "to": "cohere/yaml/SchemaDriver.ts"
+        },
+        {
+            "from": "cohere/yaml/unistContext.ts",
+            "to": "cohere/yaml/UnistContext.ts"
+        },
+        {
+            "from": "cohere/yaml/unistDocumentData.ts",
+            "to": "cohere/yaml/UnistDocumentData.ts"
+        },
+        {
+            "from": "cohere/yaml/unistNode.ts",
+            "to": "cohere/yaml/UnistNode.ts"
+        },
+        {
+            "from": "cohere/yaml/unistPoint.ts",
+            "to": "cohere/yaml/UnistPoint.ts"
+        },
+        {
+            "from": "cohere/yaml/unistPosition.ts",
+            "to": "cohere/yaml/UnistPosition.ts"
+        },
+        {
+            "from": "cohere/yaml/unist_main.ts",
+            "to": "cohere/yaml/UnistDriver.ts"
+        },
+        {
+            "from": "cohere/yaml/width.ts",
+            "to": "cohere/yaml/StringWidth.ts"
+        },
+        {
+            "from": "cohere/yaml/widthTables.ts",
+            "to": "cohere/yaml/StringWidthTables.ts"
+        },
+        {
+            "from": "cohere/yaml/width_main.ts",
+            "to": "cohere/yaml/StringWidthDriver.ts"
         }
     ]
 }

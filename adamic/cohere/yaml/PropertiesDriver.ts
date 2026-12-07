@@ -1,8 +1,8 @@
 // Resolve property runs under the same contexts as Go's YAML composer.
 import { panic, programArguments, readTextFile } from 'adamic';
-import { CSTParser } from './cstParser.ts';
-import { PropsResolver } from './propsResolver.ts';
-import { ScalarResolution } from './scalarResolution.ts';
+import { CSTParser } from './ConcreteSyntaxTreeParser.ts';
+import { PropsResolver } from './PropertiesResolver.ts';
+import { ScalarResolution } from './ScalarResolution.ts';
 function unescaped(text: string): string {
     const parts: string[] = [];
     let start = 0;

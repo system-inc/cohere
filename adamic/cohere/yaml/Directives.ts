@@ -1,5 +1,5 @@
-import type { Token } from './cst.ts';
-import { ComposeError } from './composeError.ts';
+import type { Token } from './ConcreteSyntaxTree.ts';
+import { ComposeError } from './ComposeError.ts';
 function parts(text: string): string[] {
     const result: string[] = [];
     const source = text.trim();

@@ -1,4 +1,4 @@
-import { SchemaPattern } from './schemaPattern.ts';
+import { SchemaPattern } from './SchemaPattern.ts';
 export class SchemaTag {
     tag: string;
     format: string;

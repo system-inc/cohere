@@ -1,7 +1,7 @@
-import type { CSTParser } from './cstParser.ts';
-import type { ScalarResolution } from './scalarResolution.ts';
-import { ComposeError } from './composeError.ts';
-import { Props } from './props.ts';
+import type { CSTParser } from './ConcreteSyntaxTreeParser.ts';
+import type { ScalarResolution } from './ScalarResolution.ts';
+import { ComposeError } from './ComposeError.ts';
+import { Props } from './Properties.ts';
 export class PropsResolver {
     parser: CSTParser;
     diagnostics: ScalarResolution;

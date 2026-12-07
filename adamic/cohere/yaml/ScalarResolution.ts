@@ -1,5 +1,5 @@
-import type { Token } from './cst.ts';
-import { ComposeError } from './composeError.ts';
+import type { Token } from './ConcreteSyntaxTree.ts';
+import { ComposeError } from './ComposeError.ts';
 export class ScalarResolution {
     value = '';
     type = '';

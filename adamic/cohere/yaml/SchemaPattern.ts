@@ -1,7 +1,7 @@
 // The fixed YAML tag tests need alternation, concatenation, ASCII classes and repetition.
 // Matching returns possible end offsets so a later branch can backtrack without callbacks.
 import { panic } from 'adamic';
-import { PatternNode } from './patternNode.ts';
+import { PatternNode } from './PatternNode.ts';
 // The borrowed node arena is stable throughout recursive matching. Returning
 // a node through an accessor would give each recursive frame another owner.
 function matchPattern(nodes: readonly PatternNode[], index: number, source: string, position: number): number[] {

@@ -1,5 +1,5 @@
 // Fixed default tag tests from Go cohere and yaml 2.9.0.
-import { SchemaTag } from './schemaTag.ts';
+import { SchemaTag } from './SchemaTag.ts';
 export function schemaTags(version: string): SchemaTag[] {
     const tags: SchemaTag[] = [];
     if(version === '1.1') {

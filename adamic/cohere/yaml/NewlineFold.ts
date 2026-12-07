@@ -1,4 +1,4 @@
-import { char } from './scalarText.ts';
+import { char } from './ScalarText.ts';
 export class NewlineFold {
     value = '';
     offset: number;

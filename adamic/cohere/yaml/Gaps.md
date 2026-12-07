@@ -39,7 +39,7 @@ programs. The throughput section below retains the original formatter baseline;
 the final speed comparison is reported in SPEED.md. Native clears the original
 Node target but still takes 20.1% longer than the optimized Node port. The six
 new qualifying speed mutants and three cost programs are documented there.
-[negativeCase.ts](gaps/negativeCase.ts) adds an eleventh compiler-refusal proof:
+[NegativeCase.ts](tests/gaps/NegativeCase.ts) adds an eleventh compiler-refusal proof:
 Node prints `1`; Adamic refused `case -1` as a nonconstant case until
 compiler/area-next, which lowers it; the lexer still uses an explicit numeric
 predicate instead.
@@ -54,11 +54,11 @@ contains every sample. No concurrent tests ran during measurement.
 
 ## Complete formatter checkpoint
 
-`format.ts` composes lexer, CST, scalar/property resolution, schema and document
-composition with the unist tree and `printer.ts`. `layout.ts` ports the YAML-reachable
+`Formatter.ts` composes lexer, CST, scalar/property resolution, schema and document
+composition with the unist tree and `YamlPrinter.ts`. `Layout.ts` ports the YAML-reachable
 Go document algebra: groups, fills, conditional breaks, suffixes, indentation,
 Unicode display widths and break propagation. Numeric arenas keep ownership acyclic.
-`main.ts <file>` writes exact formatted bytes to stdout, including BOM-only files,
+`YamlDriver.ts <file>` writes exact formatted bytes to stdout, including BOM-only files,
 empty output and keep-chomping output without a final newline. Its `--cases` mode
 provides the escaped batch comparison protocol. The printer's document entry can
 be composed by a future Markdown front-matter formatter.
@@ -80,7 +80,7 @@ detection; source Node and emitted JavaScript must produce the same Go bytes.
 Published Prettier matches 9,984 cases. Exactly six explicit binary cases differ
 because its bundled browser decoder rejects strings Go and yaml 2.9.0 accept;
 36 prototype-tag cases differ solely in the thrown variable name (`c.resolve`
-versus `tag.resolve`). `gaps/bundledParser.mjs` independently proves both categories
+versus `tag.resolve`). `tests/gaps/BundledParser.mjs` independently proves both categories
 at pinned versions. Every allowed input and both outputs are held explicitly;
 any other difference fails. This is an observed upstream discrepancy, not a claim
 of byte identity to published Prettier on those 42 cases.
@@ -128,7 +128,7 @@ their statements about unfinished later stages are superseded by this checkpoint
 
 ## Green printer-tree step
 
-`unistContext.ts` ports yaml-unist-parser 3.2.0's scalar, collection and document
+`UnistContext.ts` ports yaml-unist-parser 3.2.0's scalar, collection and document
 transforms, comment attachment, parent assignment and position expansion.
 Numeric node, point and position arenas retain shared position and point
 identity while keeping ownership acyclic. Parsing uses whole text, as the
@@ -147,7 +147,7 @@ and exit zero with empty stderr on native and Node; only comparison catches
 comment prefix loss (byte 9609), shifted columns (14), and a lost document end
 marker (1974423). Cohere lint/types reported 276 rules and 100% Adamic-ready.
 
-[structuralPosition.ts](gaps/structuralPosition.ts) prints `1` on source Node,
+[StructuralPosition.ts](tests/gaps/StructuralPosition.ts) prints `1` on source Node,
 JavaScript emission and native under ASan, UBSan and LeakSanitizer.
 Graph regions now hold the structural position types whose diagnostic arrays can
 reach other positions. `TestStructuralPositionMatchesNode` retains the original
@@ -164,9 +164,9 @@ they are not yet a green checkpoint. No compiler or runtime file changed.
 
 ## Green composer step
 
-`composer.ts`, `directives.ts`, `composedNode.ts` and `composedDocument.ts`
+`Composer.ts`, `Directives.ts`, `ComposedNode.ts` and `ComposedDocument.ts`
 compose document streams, block and flow collections, pairs, aliases, tag and
-anchor properties, schema tests, and exact errors and warnings. `compose_main.ts`
+anchor properties, schema tests, and exact errors and warnings. `ComposeDriver.ts`
 compares the formatter-facing tree fields, presence and ranges. Its comparison
 intentionally excludes scalar semantic values: date and binary payloads are not
 implemented, and the printer does not read them. This is not a general YAML
@@ -194,9 +194,9 @@ formatting driver and formatter throughput are not yet complete.
 
 ## Green schema-test step
 
-`schemaPattern.ts` implements only the fixed anchored tests that core and YAML
+`SchemaPattern.ts` implements only the fixed anchored tests that core and YAML
 1.1 schema resolution require: alternatives, concatenation, ASCII character
-classes and bounded/unbounded repetition. `schemaTags.ts` carries the exact
+classes and bounded/unbounded repetition. `SchemaTags.ts` carries the exact
 patterns and ordering from pinned Go cohere. This avoids dependence on RegExp,
 which is outside the current Adamic library, without changing the tag tests.
 
@@ -223,11 +223,11 @@ The printer, comment attachment and formatting driver remain unfinished.
 
 ## Green property step
 
-`propsResolver.ts` and `props.ts` port property resolution: tag and anchor
+`PropertiesResolver.ts` and `Properties.ts` port property resolution: tag and anchor
 presence, whitespace requirements, tab indentation, comment and newline
 folding, document and collection indicators, comma presence, blank-line flags,
 and exact starts and ends. Ambiguous anchors retain the original warning.
-`props_main.ts` resolves the property runs of every CST input with document,
+`PropertiesDriver.ts` resolves the property runs of every CST input with document,
 block collection and flow collection contexts. This does not compose documents.
 
 All 8,732 parser inputs, including the 36 repository YAML files, produce
@@ -245,7 +245,7 @@ Only the byte comparisons catch them:
 | Anchor and tag separation unchecked |                      309370 |
 | Tab indentation accepted            |                      318861 |
 
-[dynamicCase.ts](gaps/dynamicCase.ts) prints `1` on Node. It refused before
+[DynamicCase.ts](tests/gaps/DynamicCase.ts) prints `1` on Node. It refused before
 clang with `lower.NotYet: a case that isn't a constant` until compiler/area-next,
 which lowers it. The port still compares the token type to the contextual
 indicator before switching over constant types.
@@ -263,11 +263,11 @@ explicitly lexer/scalar comparison-driver measurements.
 
 ## Green scalar step
 
-`scalar.ts` resolves plain, single-quoted, double-quoted, literal and folded
+`ScalarResolver.ts` resolves plain, single-quoted, double-quoted, literal and folded
 scalars. Its supporting classes have separate files. Resolution preserves
 UTF-16 values, lone surrogates from escapes, CRLF behavior, indentation,
 chomping, comments, all three range positions, and exact error codes, messages
-and positions. `scalar_main.ts` walks each CST and resolves scalars under both
+and positions. `ScalarDriver.ts` walks each CST and resolves scalars under both
 root contexts. This is a comparison driver, not a formatter.
 
 The 8,732 parser inputs plus 540 targeted scalar texts produced 8,415,462
@@ -292,14 +292,14 @@ Additional compiler gap programs, held by `TestLexerGaps`:
 
 | Program                                         | Node stdout | Observed `lower.NotYet`                                                                       | Workaround                                                                |
 | ----------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [stringFallback.ts](gaps/stringFallback.ts)     | one space   | Closed by compiler/area-next                                                                  | Explicit empty-string comparison                                          |
-| [valuePresence.ts](gaps/valuePresence.ts)       | `false`     | Closed by `cdddfee346e70a5cba3e982f808b9ebe426a6dfb`                                          | Direct optional-object truthiness restored in scalar block-line iteration |
-| [valueConjunction.ts](gaps/valueConjunction.ts) | `true`      | Lowers on compiler/area-next, but emitting its C panics (`native: no conversion from 4 to 9`) | Separate presence and value branches                                      |
-| [multiplePush.ts](gaps/multiplePush.ts)         | `2`         | Closed by spread-shorthand; both backends and sanitizers held to Node                         | Workaround retained                                                       |
+| [StringFallback.ts](tests/gaps/StringFallback.ts)     | one space   | Closed by compiler/area-next                                                                  | Explicit empty-string comparison                                          |
+| [ValuePresence.ts](tests/gaps/ValuePresence.ts)       | `false`     | Closed by `cdddfee346e70a5cba3e982f808b9ebe426a6dfb`                                          | Direct optional-object truthiness restored in scalar block-line iteration |
+| [ValueConjunction.ts](tests/gaps/ValueConjunction.ts) | `true`      | Lowers on compiler/area-next, but emitting its C panics (`native: no conversion from 4 to 9`) | Separate presence and value branches                                      |
+| [MultiplePush.ts](tests/gaps/MultiplePush.ts)         | `2`         | Closed by spread-shorthand; both backends and sanitizers held to Node                         | Workaround retained                                                       |
 
 ### Closed native runtime gap
 
-[sharedSliceAppend.ts](gaps/sharedSliceAppend.ts) previously printed `x\nx\n`
+[SharedSliceAppend.ts](tests/gaps/SharedSliceAppend.ts) previously printed `x\nx\n`
 on release native instead of Node's `a\nx\n`; the end-of-owner slice also
 triggered an ASan heap-buffer-overflow. Main now preserves the owner and safely
 appends to both slices. `TestSharedSliceAppendMatchesNode` retains the proving
@@ -307,7 +307,7 @@ program as a regression test, requiring exact Node bytes and clean sanitized
 execution for offsets 0 and 48, with leak detection enabled.
 
 The flow-folding workaround (collecting pieces in an array and joining once)
-is removed from `scalarText.ts`; folding now appends directly to its initial
+is removed from `ScalarText.ts`; folding now appends directly to its initial
 string slice. This gap is closed; no compiler or runtime implementation is
 changed by the YAML follow-up.
 
@@ -342,8 +342,8 @@ shared with either oracle. Logs: [suite](audit/scalar-suite.log),
 
 ## Green CST step
 
-`cstParser.ts`, `cst.ts` and `collectionItem.ts` port the CST parser, token
-classification and collection item representation. `cst_main.ts` serializes the
+`ConcreteSyntaxTreeParser.ts`, `ConcreteSyntaxTree.ts` and `CollectionItem.ts` port the CST parser, token
+classification and collection item representation. `ConcreteSyntaxTreeDriver.ts` serializes the
 entire tree with field presence, UTF-16 sources and offsets, and line starts.
 Children are numeric indexes into a parser-owned token arena. Optional arrays
 and keys have separate presence flags; empty separator arrays remain present,
@@ -361,7 +361,7 @@ stderr on native and Node, and the byte comparison catches each:
 | Source token offset advanced by one             |                          15 |
 | Recorded line start shifted back by one         |                      180490 |
 
-[emptyAlternative.ts](gaps/emptyAlternative.ts) proves the additional
+[EmptyAlternative.ts](tests/gaps/EmptyAlternative.ts) proves the additional
 `lower.NotYet` observation `an array of never`: an untyped empty array in a
 conditional branch did not lower, though Node prints `1`; it lowers on compiler/area-stack
 (views slice 1, Oct 8) and `TestClosedLexerGaps` holds it. The workaround is a
@@ -379,13 +379,13 @@ Document composition and printing have not been implemented or measured yet.
 
 ## Green lexer step
 
-`lexer.ts` ports yaml 2.9.0's lexer using the same UTF-16 units as Go cohere.
+`Lexer.ts` ports yaml 2.9.0's lexer using the same UTF-16 units as Go cohere.
 Eager token arrays replace generators. Scalar calls remain eager: a block header
 at end of input must emit an empty scalar even after the last source unit has
 been consumed. A first rewrite incorrectly made those calls deferred states;
 the generated comparison caught the missing token and the final port restores it.
 
-`lex_main.ts` reads an escaped batch and prints token units in hexadecimal.
+`LexerDriver.ts` reads an escaped batch and prints token units in hexadecimal.
 This is a lexer comparison driver, not the requested file-formatting driver.
 Each generated input is also parsed in chunks of one, two and seven UTF-16 units;
 these exercise splits through quoted escapes, markers and astral characters.
@@ -417,9 +417,9 @@ closed gap requires updating the workaround.
 
 | Program                                       | Node stdout | Observed refusal                                     | Port workaround                                                |
 | --------------------------------------------- | ----------- | ---------------------------------------------------- | -------------------------------------------------------------- |
-| [prefixIncrement.ts](gaps/prefixIncrement.ts) | `1`         | Closed by compiler/area-stack (views slice 1)        | Increment in a separate statement                              |
-| [assignmentValue.ts](gaps/assignmentValue.ts) | `1`         | Closed by compiler/area-next                         | Assign before reading the result                               |
-| [stringPresence.ts](gaps/stringPresence.ts)   | `false`     | Closed by `cdddfee346e70a5cba3e982f808b9ebe426a6dfb` | Lexer sentinel tests use native string truthiness and negation |
+| [PrefixIncrement.ts](tests/gaps/PrefixIncrement.ts) | `1`         | Closed by compiler/area-stack (views slice 1)        | Increment in a separate statement                              |
+| [AssignmentValue.ts](tests/gaps/AssignmentValue.ts) | `1`         | Closed by compiler/area-next                         | Assign before reading the result                               |
+| [StringPresence.ts](tests/gaps/StringPresence.ts)   | `false`     | Closed by `cdddfee346e70a5cba3e982f808b9ebe426a6dfb` | Lexer sentinel tests use native string truthiness and negation |
 
 ## Lexer gaps compiler/area-next closed
 
@@ -575,7 +575,7 @@ gate was run. This audit must not be treated as a merge-ready YAML port.
 The lexer now tests its empty-string sentinels directly or with `!`.
 Numeric code-unit scanning is retained as an optimization, and `member` keeps
 its explicit nonempty boolean operand because mixed string/boolean `&&` is
-outside this gap (see `valueConjunction.ts`).
+outside this gap (see `ValueConjunction.ts`).
 
 String closure validation: `ADAMIC_YAML_LIBRARY=/tmp/area-gaps-yaml-library
 go test -v ./stage1/cohere/yaml -run
@@ -592,7 +592,7 @@ normal Node `true` output fail the expected `false` check; it was restored.
 
 `cdddfee346e70a5cba3e982f808b9ebe426a6dfb` (Lower unary findings 85 to 0
 and overload signatures 191 to 0) lowers unary value truthiness. The original
-`gaps/valuePresence.ts` is retained as `TestClosedValuePresenceGap`, matching
+`tests/gaps/ValuePresence.ts` is retained as `TestClosedValuePresenceGap`, matching
 Node's `false` in both backends with ASan/UBSan and leak detection.
 Scalar block-line iteration now tests indexed optional objects directly with
 `!line` and `line`, retiring its explicit undefined-comparison workaround.

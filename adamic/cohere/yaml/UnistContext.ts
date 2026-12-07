@@ -1,12 +1,12 @@
 // yaml-unist-parser 3.2.0's transforms. Arena indices preserve the identity of shared points and positions.
-import type { Composer } from './composer.ts';
-import type { CSTParser } from './cstParser.ts';
-import { Token } from './cst.ts';
-import { ComposedNode } from './composedNode.ts';
-import { UnistNode, hasChildrenField, hasLeadingCommentsField, hasTrailingCommentField } from './unistNode.ts';
-import { UnistDocumentData } from './unistDocumentData.ts';
-import { UnistPoint } from './unistPoint.ts';
-import { UnistPosition } from './unistPosition.ts';
+import type { Composer } from './Composer.ts';
+import type { CSTParser } from './ConcreteSyntaxTreeParser.ts';
+import { Token } from './ConcreteSyntaxTree.ts';
+import { ComposedNode } from './ComposedNode.ts';
+import { UnistNode, hasChildrenField, hasLeadingCommentsField, hasTrailingCommentField } from './UnistNode.ts';
+import { UnistDocumentData } from './UnistDocumentData.ts';
+import { UnistPoint } from './UnistPoint.ts';
+import { UnistPosition } from './UnistPosition.ts';
 
 export class UnistContext {
     nodes: UnistNode[] = [];

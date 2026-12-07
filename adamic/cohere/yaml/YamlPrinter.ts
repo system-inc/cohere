@@ -1,6 +1,6 @@
 // Go cohere's YAML printer. Positions and links remain arena indices through layout.
-import type { UnistContext } from './unistContext.ts';
-import { Layout } from './layout.ts';
+import type { UnistContext } from './UnistContext.ts';
+import { Layout } from './Layout.ts';
 export class YAMLPrinter {
     context: UnistContext;
     layout = new Layout();

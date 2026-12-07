@@ -1,8 +1,8 @@
-import { CSTParser } from './cstParser.ts';
-import { Composer } from './composer.ts';
-import { UnistContext } from './unistContext.ts';
-import { YAMLPrinter } from './printer.ts';
-import { FormatResult } from './formatResult.ts';
+import { CSTParser } from './ConcreteSyntaxTreeParser.ts';
+import { Composer } from './Composer.ts';
+import { UnistContext } from './UnistContext.ts';
+import { YAMLPrinter } from './YamlPrinter.ts';
+import { FormatResult } from './FormatResult.ts';
 
 // File-format defaults are Go cohere's formatoptions.PrettierDefaults: width 80, indentation 2, double quotes.
 export function format(source: string): FormatResult {

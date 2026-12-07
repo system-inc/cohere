@@ -1,6 +1,6 @@
-import type { Directives } from './directives.ts';
-import type { ComposeError } from './composeError.ts';
-import { ScalarResolution } from './scalarResolution.ts';
+import type { Directives } from './Directives.ts';
+import type { ComposeError } from './ComposeError.ts';
+import { ScalarResolution } from './ScalarResolution.ts';
 export class ComposedDocument {
     directives: Directives;
     contents = -1;

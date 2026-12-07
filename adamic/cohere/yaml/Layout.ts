@@ -1,9 +1,9 @@
 // Go cohere's reachable YAML document layout, with identity preserved by arena indices.
 import { panic } from 'adamic';
-import { LayoutNode } from './layoutNode.ts';
-import { LayoutCommand } from './layoutCommand.ts';
-import { LayoutIndent } from './layoutIndent.ts';
-import { stringWidth } from './width.ts';
+import { LayoutNode } from './LayoutNode.ts';
+import { LayoutCommand } from './LayoutCommand.ts';
+import { LayoutIndent } from './LayoutIndent.ts';
+import { stringWidth } from './StringWidth.ts';
 export class Layout {
     nodes: LayoutNode[] = [];
     indents: LayoutIndent[] = [new LayoutIndent()];
