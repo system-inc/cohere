@@ -438,11 +438,14 @@ func TestTheRaceRunKeepsEveryTokenButTheKeyedOnes(test *testing.T) {
 func TestARunThatEndedShortIsRefusedForItsOwnReasonBeforeTheReadersAreProven(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
-	fixture.reply("tests.run", boxModulesMarker+"the box's laid set at /opt/loom-tools/gomod-cohere, offline\n"+
-		boxMarker+"COMMIT on "+runtime.GOOS+"/"+runtime.GOARCH+"\n"+
-		`{"ImportPath":"","Action":"build-output","Output":"`+workDirectoryPrefix+`/stand-in/go-build1\n"}`+"\n"+
-		`{"Action":"pass","Package":"example.com/fixture/alpha","Elapsed":1}`+"\n"+
-		"write error: No space left on device\n")
+	fixture.reply(
+		"tests.run",
+		boxModulesMarker+"the box's installed modules at /opt/loom-tools/gomod-cohere, offline\n"+
+			boxMarker+"COMMIT on "+runtime.GOOS+"/"+runtime.GOARCH+"\n"+
+			`{"ImportPath":"","Action":"build-output","Output":"`+workDirectoryPrefix+`/stand-in/go-build1\n"}`+"\n"+
+			`{"Action":"pass","Package":"example.com/fixture/alpha","Elapsed":1}`+"\n"+
+			"write error: No space left on device\n",
+	)
 	fixture.reply("tests.exit", "1")
 	work := filepath.Join(fixture.replies, "tests.work", "go-build1", "b001")
 	writeFixtureFile(test, filepath.Join(work, "importcfg.link"),

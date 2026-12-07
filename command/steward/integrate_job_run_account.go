@@ -207,18 +207,19 @@ func (job *integrateJobRun) sayPackages(output []byte) (ran int, read bool) {
 // writes a large scratch tree into the module can't fill the job's log; the rest are counted.
 const treeLinesSaid = 60
 
-// sayTree says, when, `before tests` or `after tests`, every path of trees off its stamp (treeOffTheStamp): how many,
-// with the seconds the walk took, then each, up to treeLinesSaid, the count of the rest after them. It returns them
-// all, and a walk it couldn't make as one path off, since a tree that can't be read can't be said to be still. Read
-// beside the packages that ran, a path that is there after the tests and not before is one a test's key holds and the
-// next job's lookup doesn't, and a path off the stamp before the tests is one something in the job wrote first.
+// sayTree says, when, `before the tests` or `after the tests`, every path of trees off its stamp (treeOffTheStamp):
+// that the copy is unchanged, or how many, with the seconds the walk took, then each, up to treeLinesSaid, the count of
+// the rest after them, and the trees' difference from their `HEAD` (sayTreeDifference). It returns them all, and a walk
+// it couldn't make as one path off, since a tree that can't be read can't be said to be still. Read beside the packages
+// that ran, a path that is there after the tests and not before is one a test's key holds and the next job's lookup
+// doesn't, and a path off the stamp before the tests is one something in the job wrote first.
 func (job *integrateJobRun) sayTree(when string, trees []string) []string {
 	started := time.Now()
 	off := []string{}
 	for _, tree := range trees {
 		treeOff, offError := treeOffTheStamp(tree)
 		if offError != nil {
-			job.say("laid tree %s unread: %v", when, offError)
+			job.say("copy %s unread: %v", when, offError)
 			return []string{"unread: " + offError.Error()}
 		}
 		for _, line := range treeOff {
@@ -233,17 +234,20 @@ func (job *integrateJobRun) sayTree(when string, trees []string) []string {
 			off = append(off, kind+" "+path)
 		}
 	}
-	job.say("laid tree %s %d off the stamp (a walk, %s)", when, len(off), integrateJobSeconds(time.Since(started)))
+	walked := integrateJobSeconds(time.Since(started))
+	if len(off) == 0 {
+		job.say("copy unchanged %s (a walk, %s)", when, walked)
+		return off
+	}
+	job.say("copy %s: %d off the stamp (a walk, %s)", when, len(off), walked)
 	for index, line := range off {
 		if index == treeLinesSaid {
-			job.say("laid tree %s and %d more", when, len(off)-treeLinesSaid)
+			job.say("copy %s and %d more", when, len(off)-treeLinesSaid)
 			break
 		}
-		job.say("laid tree %s %s", when, line)
+		job.say("copy %s %s", when, line)
 	}
-	if len(off) > 0 {
-		job.sayTreeDifference(when, trees)
-	}
+	job.sayTreeDifference(when, trees)
 	return off
 }
 
@@ -261,7 +265,7 @@ func (job *integrateJobRun) sayTreeDifference(when string, trees []string) {
 		difference, differenceError := gitOutput(tree, "--no-optional-locks", "diff", "--no-ext-diff", "--no-color",
 			"HEAD", "--")
 		if differenceError != nil {
-			job.say("laid tree %s difference unread: %v", when, differenceError)
+			job.say("copy %s difference unread: %v", when, differenceError)
 			return
 		}
 		if difference != "" {
@@ -269,15 +273,15 @@ func (job *integrateJobRun) sayTreeDifference(when string, trees []string) {
 		}
 	}
 	if len(lines) == 0 {
-		job.say("laid tree %s difference none: no tracked file's bytes differ from its HEAD", when)
+		job.say("copy %s difference none: no tracked file's bytes differ from its HEAD", when)
 		return
 	}
 	for index, line := range lines {
 		if index == treeDifferenceLinesSaid {
-			job.say("laid tree %s difference and %d more lines", when, len(lines)-treeDifferenceLinesSaid)
+			job.say("copy %s difference and %d more lines", when, len(lines)-treeDifferenceLinesSaid)
 			break
 		}
-		job.say("laid tree %s difference %s", when, line)
+		job.say("copy %s difference %s", when, line)
 	}
 }
 

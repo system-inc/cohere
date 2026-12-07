@@ -274,11 +274,11 @@ copyTree() {
 copyTree root "$commit" "$typeScript" || refuse "the root wasn't copied at $commit"
 # The reference is copied once and kept: its mark names the commit it was copied at, and is written only once the copy
 # is whole.
-if [ "$(cat ` + performanceReferenceTree + `.laid 2>/dev/null || true)" != "$reference" ]; then
+if [ "$(cat ` + performanceReferenceTree + `.copied 2>/dev/null || true)" != "$reference" ]; then
   held cohere.git "$reference" || refuse "` + macBoxMirrorLacks + `$reference"
   copyTree ` + performanceReferenceTree + ` "$reference" "$referenceTypeScript" ||
     refuse "$referenceTag wasn't copied at $reference"
-  echo "$reference" > ` + performanceReferenceTree + `.laid
+  echo "$reference" > ` + performanceReferenceTree + `.copied
 fi
 rm -f "$safe"; trap - EXIT; unset GIT_CONFIG_GLOBAL
 phase copy

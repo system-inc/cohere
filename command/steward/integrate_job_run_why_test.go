@@ -381,7 +381,7 @@ func TestTheRecordKeepsTheDirectoriesEachTestOpened(test *testing.T) {
 		test.Errorf("with no last record the record keeps %q, want alpha's and beta's alone", fresh)
 	}
 	if none := openedDirectories(reads, directories, root, nil, last, packages); none != nil {
-		test.Errorf("with no laid tree read the record keeps %q, want nothing", none)
+		test.Errorf("with no copied tree read the record keeps %q, want nothing", none)
 	}
 	encoded, encodeError := json.Marshal(rerunRecord{OpenedDirectories: recorded})
 	if encodeError != nil {

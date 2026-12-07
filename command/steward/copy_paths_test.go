@@ -207,11 +207,9 @@ func TestTheFactsFilesCopyPathsCoverTheListStewardGenerates(test *testing.T) {
 	if factsError != nil {
 		test.Fatal(factsError)
 	}
-	// A file that names no layOnly has a runner copy the whole tree, which holds every path steward's build reads: the
-	// facts file goes without one across Loom's cutover from layOnly to copyPaths, since one server refuses each name
-	// (#04r3869).
+	// A file that names no copyPaths has a runner copy the whole tree, which holds every path steward's build reads.
 	if len(factsPaths) == 0 {
-		test.Logf("%s names no layOnly, so a runner copies the whole tree", integrateFactsPath)
+		test.Logf("%s names no copyPaths, so a runner copies the whole tree", integrateFactsPath)
 		return
 	}
 	generated, generatedError := generatedCopyPaths(root, os.Environ(), runGoListed)
@@ -221,12 +219,12 @@ func TestTheFactsFilesCopyPathsCoverTheListStewardGenerates(test *testing.T) {
 	// Loom lays the list the base's file holds, so a pull request that adds an import outside it can't build steward
 	// on its own integration: the path goes in first, in a pull request of its own (copy_paths.go's opening comment).
 	if uncovered := copyPathsUncovered(factsPaths, generated); len(uncovered) != 0 {
-		test.Fatalf("%s's layOnly leaves out %q, which steward's build reads on a runner, so this change can't "+
+		test.Fatalf("%s's copyPaths leaves out %q, which steward's build reads on a runner, so this change can't "+
 			"build steward on its own integration, which copies the base's list. Add the paths to the file in a pull "+
 			"request of its own, and land this change after it", integrateFactsPath, uncovered)
 	}
 	if unneeded := copyPathsUnneeded(factsPaths, generated); len(unneeded) != 0 {
-		test.Logf("%s's layOnly holds %q, which nothing generates now: trim it once no open pull request needs it",
+		test.Logf("%s's copyPaths holds %q, which nothing generates now: trim it once no open pull request needs it",
 			integrateFactsPath, unneeded)
 	}
 }
@@ -332,10 +330,10 @@ func TestVerifyRefusesAsReadOutsideCopyWhenTheCopyLeftOutWhatItReads(test *testi
 	if refusal := readOutsideCopyRefusal(""); refusal != nil {
 		test.Fatalf("a job copied whole is refused: %v", refusal)
 	}
-	if refusal := readOutsideCopyRefusal(record(`{"layOnly":[".gitmodules","go.mod"],"absent":[]}`)); refusal != nil {
+	if refusal := readOutsideCopyRefusal(record(`{"copyPaths":[".gitmodules","go.mod"],"absent":[]}`)); refusal != nil {
 		test.Fatalf("a copy naming .gitmodules is refused: %v", refusal)
 	}
-	refusal := readOutsideCopyRefusal(record(`{"layOnly":["go.mod","command/steward"],"absent":[]}`))
+	refusal := readOutsideCopyRefusal(record(`{"copyPaths":["go.mod","command/steward"],"absent":[]}`))
 	if refusal == nil || !strings.HasPrefix(refusal.Error(), "ReadOutsideCopy .gitmodules:") ||
 		!strings.Contains(refusal.Error(), "go.mod, command/steward") {
 		test.Fatalf("a copy leaving out .gitmodules is refused with %v, want ReadOutsideCopy naming it and the list",
