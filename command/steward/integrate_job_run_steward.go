@@ -355,8 +355,11 @@ func (job *integrateJobRun) boxIsTheRuns() bool {
 }
 
 // testsStep runs the tests on the box the checks before them took, giving it back when they refuse, then reports
-// their test-result cache gets as the step's Counts (countVerdicts), on a refusal too when the gets were read. A
-// failed Count write fails the step, beside any refusal of the tests'.
+// the test-result cache gets the verdicts line said (sayVerdicts) as the step's Counts, on a refusal too when the gets
+// were read, and none when the line said none: no snapshot program, no snapshot, or the counts unread. The Counts are
+// steward-go's, each column once by the name Loom's framed report reader reads (gotest.CountVerdictsSnapshot, Local
+// and Missed), since that reader leaves the whole group out when a name comes twice. Each is written though an
+// earlier one is refused, and a refused write fails the step, beside any refusal of the tests'.
 func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 	if job.token == nil {
 		return errors.New("the tests hold no box to run on, since the checks before them took none")
@@ -365,7 +368,11 @@ func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 	if code != 0 {
 		job.releaseToken()
 	}
-	return errors.Join(verifyOutcome("tests", code), job.countVerdicts(stepContext))
+	var countsError error
+	if job.verdictCounts != nil {
+		countsError = job.verdictCounts.WriteCounts(stepContext)
+	}
+	return errors.Join(verifyOutcome("tests", code), countsError)
 }
 
 // releaseToken gives back the pool token the checks and the tests ran through, when one is held, and waits for the

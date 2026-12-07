@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/steward-go/source/gotest"
 	"github.com/system-inc/steward-go/source/report"
 	"github.com/system-inc/steward-go/source/steward"
 )
@@ -39,7 +40,7 @@ func startedOver(test *testing.T, snapshot string, during string) verdictCountsS
 		test.Fatal(writeError)
 	}
 	start := verdictCountsBeforeProgram(verdictProgramOver(snapshot, notes))
-	if start.unread != nil || start.offset != int64(len(recordedCountsBefore)) || start.counts != counts {
+	if start.unread != nil || start.counts.Offset != int64(len(recordedCountsBefore)) || start.counts.Path != counts {
 		test.Fatalf("the start read %+v, want %s at offset %d", start, counts, len(recordedCountsBefore))
 	}
 	file, openError := os.OpenFile(counts, os.O_APPEND|os.O_WRONLY, 0o644)
@@ -53,23 +54,10 @@ func startedOver(test *testing.T, snapshot string, during string) verdictCountsS
 	return start
 }
 
-// Each column is summed on its own over the lines the tests wrote, those past the file's size before them, never the
-// lines earlier jobs left.
-func TestVerdictCountsSumEachColumnPastTheOffset(test *testing.T) {
-	test.Parallel()
-	start := startedOver(test, "/snapshots/main", recordedCountsDuring)
-	counts, countsError := readVerdictCounts(start.counts, start.offset)
-	want := verdictCounts{snapshot: 19, local: 5, missed: 5}
-	if countsError != nil || counts != want {
-		test.Errorf("readVerdictCounts reads %+v, %v, want %+v, the columns of the three lines past the offset",
-			counts, countsError, want)
-	}
-}
-
-// The verdicts line says each source it can: the snapshot's, the shared folder's and the missed gets, each column
-// summed on its own, beside the packages that ran here; that the program was handed no snapshot; that there was no
-// program, a stranger's among them; and a counts file it can't read whole as unread, once, never a sum of the lines
-// it could.
+// The verdicts line says each source it can: the snapshot's, the shared folder's and the missed gets, as steward-go
+// sums them over the lines past the file's size before the tests, beside the packages that ran here; that the program
+// was handed no snapshot; that there was no program, a stranger's among them; and a counts file steward-go can't read
+// as unread, once, never as a count.
 func TestTheVerdictsLineSaysWhereTheTestsResultsCameFrom(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -85,12 +73,6 @@ func TestTheVerdictsLineSaysWhereTheTestsResultsCameFrom(test *testing.T) {
 			},
 			want: "verdicts: test-result cache gets: 19 from Loom's snapshot, each one the shared folder missed, " +
 				"5 from the shared folder, 5 from neither (about two gets a package), 3 test packages ran here"},
-		{name: "two lines summed per column", ran: 3, read: true,
-			start: func(test *testing.T) verdictCountsStart {
-				return startedOver(test, "/snapshots/main", "3 5 1\n2 0 4\n")
-			},
-			want: "verdicts: test-result cache gets: 5 from Loom's snapshot, each one the shared folder missed, " +
-				"5 from the shared folder, 5 from neither (about two gets a package), 3 test packages ran here"},
 		{name: "a program handed no snapshot", ran: 3, read: true,
 			start: func(test *testing.T) verdictCountsStart {
 				return startedOver(test, "-", recordedCountsDuring)
@@ -104,16 +86,6 @@ func TestTheVerdictsLineSaysWhereTheTestsResultsCameFrom(test *testing.T) {
 				return verdictCountsBeforeProgram("loom-job-runner gocacheprog shared layer")
 			},
 			want: "verdicts: no snapshot program, 5 test packages ran here"},
-		{name: "a malformed line", ran: 3, read: true,
-			start: func(test *testing.T) verdictCountsStart {
-				return startedOver(test, "/snapshots/main", "7 2 1\n12 0\n4 x 1\n")
-			},
-			want: "verdicts: test-result cache gets unread: 2 of the 3 lines of "},
-		{name: "a line cut short", ran: 3, read: true,
-			start: func(test *testing.T) verdictCountsStart {
-				return startedOver(test, "/snapshots/main", "7 2 1\n12 0 4")
-			},
-			want: "verdicts: test-result cache gets unread: 1 of the 2 lines of "},
 		{name: "no line past the offset", ran: 3, read: true,
 			start: func(test *testing.T) verdictCountsStart {
 				return startedOver(test, "/snapshots/main", "")
@@ -168,10 +140,10 @@ func TestTheVerdictsLineCountsWhatRanHereFromThePackagesLines(test *testing.T) {
 	}
 }
 
-// The Tests step reports the gets the verdicts line says as three Counts on the Tests step, each column summed and
-// each name once, since Loom's framed report reader leaves the group out when a name comes twice; and none when the
-// line says none: the counts unread, no snapshot, or no snapshot program. The step runs what testsStep runs after the
-// tests, the verdicts line and then its Counts, through the library, and the report it writes is read back.
+// The Tests step reports the gets the verdicts line says as three Counts on the Tests step, each name once, since
+// Loom's framed report reader leaves the group out when a name comes twice; and none when the line says none: the
+// counts unread, no snapshot, or no snapshot program. The step runs what testsStep runs after the tests, the verdicts
+// line and then its Counts, through the library, and the report it writes is read back.
 func TestTheTestsStepReportsTheVerdictCountsOnceEach(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -179,27 +151,18 @@ func TestTheTestsStepReportsTheVerdictCountsOnceEach(test *testing.T) {
 		start func(test *testing.T) verdictCountsStart
 		want  []report.Count
 	}{
-		{name: "two lines summed per column",
-			start: func(test *testing.T) verdictCountsStart {
-				return startedOver(test, "/snapshots/main", "3 5 1\n2 0 4\n")
-			},
-			want: []report.Count{
-				{Name: verdictsSnapshotCount, Value: 5, Step: new("Tests")},
-				{Name: verdictsLocalCount, Value: 5, Step: new("Tests")},
-				{Name: verdictsMissedCount, Value: 5, Step: new("Tests")},
-			}},
-		{name: "three lines summed per column",
+		{name: "the gets read",
 			start: func(test *testing.T) verdictCountsStart {
 				return startedOver(test, "/snapshots/main", recordedCountsDuring)
 			},
 			want: []report.Count{
-				{Name: verdictsSnapshotCount, Value: 19, Step: new("Tests")},
-				{Name: verdictsLocalCount, Value: 5, Step: new("Tests")},
-				{Name: verdictsMissedCount, Value: 5, Step: new("Tests")},
+				{Name: gotest.CountVerdictsSnapshot, Value: 19, Step: new("Tests")},
+				{Name: gotest.CountVerdictsLocal, Value: 5, Step: new("Tests")},
+				{Name: gotest.CountVerdictsMissed, Value: 5, Step: new("Tests")},
 			}},
 		{name: "the counts unread",
 			start: func(test *testing.T) verdictCountsStart {
-				return startedOver(test, "/snapshots/main", "3 5 1\n2 0\n")
+				return startedOver(test, "/snapshots/main", "")
 			},
 			want: []report.Count{}},
 		{name: "no snapshot",
@@ -218,7 +181,10 @@ func TestTheTestsStepReportsTheVerdictCountsOnceEach(test *testing.T) {
 			project := steward.Project{Name: "cohere", Verify: &steward.Command{Steps: []steward.Step{{Name: "Tests",
 				Phase: report.PhaseTest, Run: func(stepContext *steward.Context) error {
 					job.sayVerdicts(start, 3, true)
-					return job.countVerdicts(stepContext)
+					if job.verdictCounts == nil {
+						return nil
+					}
+					return job.verdictCounts.WriteCounts(stepContext)
 				}}}}}
 			var output bytes.Buffer
 			environment := steward.Environment{StandardOutput: &output, StandardError: &output,
