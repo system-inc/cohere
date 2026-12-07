@@ -122,6 +122,9 @@ func (fixture *integrateJobFixture) ranSteps(ran integrateJobRan) []string {
 	return names
 }
 
+// refusedInLine is a refused step's line on the error stream after `steward: verify step `, its name and its seconds.
+var refusedInLine = regexp.MustCompile(`^[a-z-]+ refused in [0-9]+\.[0-9]s$`)
+
 // droppedLine reports whether line is one an integrate job's log no longer holds, since the report it frames says
 // each (#tp6rjn3): a red's failed step and a step skipped and why, under the marker or the account's word, any step
 // line under the account's word, and a passed step's line on the error stream. The step lines Loom's job page builds
@@ -147,9 +150,6 @@ func droppedLine(line string) bool {
 	}
 	return false
 }
-
-// refusedInLine is a refused step's line on the error stream after `steward: verify step `, its name and its seconds.
-var refusedInLine = regexp.MustCompile(`^[a-z-]+ refused in [0-9]+\.[0-9]s$`)
 
 // noDroppedLines fails the test when log, a job's error stream or its whole log, holds a line droppedLine names.
 func noDroppedLines(test *testing.T, log string) {
