@@ -38,6 +38,210 @@
             "to": "cohere/css-strings/CssStrings.ts"
         },
         {
+            "from": "cohere/estree/GAPS.md",
+            "to": "cohere/estree/Gaps.md"
+        },
+        {
+            "from": "cohere/estree/README.md",
+            "to": "cohere/estree/README.md"
+        },
+        {
+            "from": "cohere/estree/arena.ts",
+            "to": "cohere/estree/Arena.ts"
+        },
+        {
+            "from": "cohere/estree/binaryConvert.ts",
+            "to": "cohere/estree/BinaryConverter.ts"
+        },
+        {
+            "from": "cohere/estree/comments.ts",
+            "to": "cohere/estree/Comments.ts"
+        },
+        {
+            "from": "cohere/estree/convert.ts",
+            "to": "cohere/estree/Converter.ts"
+        },
+        {
+            "from": "cohere/estree/gaps/cookedSurrogate.ts",
+            "to": "cohere/estree/tests/gaps/CookedSurrogate.ts"
+        },
+        {
+            "from": "cohere/estree/gaps/crlf.ts",
+            "to": "cohere/estree/tests/gaps/CarriageReturnLineFeed.ts"
+        },
+        {
+            "from": "cohere/estree/gaps/deepBinary.ts",
+            "to": "cohere/estree/tests/gaps/DeepBinary.ts"
+        },
+        {
+            "from": "cohere/estree/gaps/emptyGenerics.ts",
+            "to": "cohere/estree/tests/gaps/EmptyGenerics.ts"
+        },
+        {
+            "from": "cohere/estree/gaps/interfaceTypeMethod.ts",
+            "to": "cohere/estree/tests/gaps/InterfaceTypeMethod.ts"
+        },
+        {
+            "from": "cohere/estree/gaps/jsxEmptyArguments.tsx",
+            "to": "cohere/estree/tests/gaps/JsxEmptyArguments.tsx"
+        },
+        {
+            "from": "cohere/estree/gaps/jsxEntities.tsx",
+            "to": "cohere/estree/tests/gaps/JsxEntities.tsx"
+        },
+        {
+            "from": "cohere/estree/gaps/lineSeparator.ts",
+            "to": "cohere/estree/tests/gaps/LineSeparator.ts"
+        },
+        {
+            "from": "cohere/estree/gaps/methodReplacement.ts",
+            "to": "cohere/estree/tests/gaps/MethodReplacement.ts"
+        },
+        {
+            "from": "cohere/estree/gaps/nbsp.ts",
+            "to": "cohere/estree/tests/gaps/NonBreakingSpace.ts"
+        },
+        {
+            "from": "cohere/estree/gaps/parserRecovery.ts",
+            "to": "cohere/estree/tests/gaps/ParserRecovery.ts"
+        },
+        {
+            "from": "cohere/estree/gaps/portParserRecovery.ts",
+            "to": "cohere/estree/tests/gaps/PortParserRecovery.ts"
+        },
+        {
+            "from": "cohere/estree/gaps/postfixValue.mutant.md",
+            "to": "cohere/estree/tests/gaps/PostfixValueMutant.md"
+        },
+        {
+            "from": "cohere/estree/gaps/postfixValue.ts",
+            "to": "cohere/estree/tests/gaps/PostfixValue.ts"
+        },
+        {
+            "from": "cohere/estree/gaps/rawInput.ts",
+            "to": "cohere/estree/tests/gaps/RawInput.ts"
+        },
+        {
+            "from": "cohere/estree/gaps/typeMemberInitializer.ts",
+            "to": "cohere/estree/tests/gaps/TypeMemberInitializer.ts"
+        },
+        {
+            "from": "cohere/estree/jsxConvert.ts",
+            "to": "cohere/estree/JsxConverter.ts"
+        },
+        {
+            "from": "cohere/estree/jsxEntities.ts",
+            "to": "cohere/estree/JsxEntities.ts"
+        },
+        {
+            "from": "cohere/estree/jsxParser.ts",
+            "to": "cohere/estree/JsxParser.ts"
+        },
+        {
+            "from": "cohere/estree/literal.ts",
+            "to": "cohere/estree/Literal.ts"
+        },
+        {
+            "from": "cohere/estree/location.ts",
+            "to": "cohere/estree/Location.ts"
+        },
+        {
+            "from": "cohere/estree/main.ts",
+            "to": "cohere/estree/EstreeDriver.ts"
+        },
+        {
+            "from": "cohere/estree/modifiers.ts",
+            "to": "cohere/estree/Modifiers.ts"
+        },
+        {
+            "from": "cohere/estree/nodes.ts",
+            "to": "cohere/estree/Node.ts"
+        },
+        {
+            "from": "cohere/estree/pipeline.ts",
+            "to": "cohere/estree/Pipeline.ts"
+        },
+        {
+            "from": "cohere/estree/postprocess.ts",
+            "to": "cohere/estree/Postprocessor.ts"
+        },
+        {
+            "from": "cohere/estree/property.ts",
+            "to": "cohere/estree/Property.ts"
+        },
+        {
+            "from": "cohere/estree/protocol.ts",
+            "to": "cohere/estree/Protocol.ts"
+        },
+        {
+            "from": "cohere/estree/simpleTypes.ts",
+            "to": "cohere/estree/SimpleTypes.ts"
+        },
+        {
+            "from": "cohere/estree/sourceBinary.ts",
+            "to": "cohere/estree/SourceBinary.ts"
+        },
+        {
+            "from": "cohere/estree/sourceGrammar.ts",
+            "to": "cohere/estree/SourceGrammar.ts"
+        },
+        {
+            "from": "cohere/estree/sourceLexical.ts",
+            "to": "cohere/estree/SourceLexical.ts"
+        },
+        {
+            "from": "cohere/estree/sourceLookahead.ts",
+            "to": "cohere/estree/SourceLookahead.ts"
+        },
+        {
+            "from": "cohere/estree/sourceParser.ts",
+            "to": "cohere/estree/SourceParser.ts"
+        },
+        {
+            "from": "cohere/estree/sourceRecovery.ts",
+            "to": "cohere/estree/SourceRecovery.ts"
+        },
+        {
+            "from": "cohere/estree/sourceReferences.ts",
+            "to": "cohere/estree/SourceReferences.ts"
+        },
+        {
+            "from": "cohere/estree/sourceSpelling.ts",
+            "to": "cohere/estree/SourceSpelling.ts"
+        },
+        {
+            "from": "cohere/estree/sourceStatements.ts",
+            "to": "cohere/estree/SourceStatements.ts"
+        },
+        {
+            "from": "cohere/estree/sourceValidation.ts",
+            "to": "cohere/estree/SourceValidation.ts"
+        },
+        {
+            "from": "cohere/estree/strippedText.ts",
+            "to": "cohere/estree/StrippedText.ts"
+        },
+        {
+            "from": "cohere/estree/templateValidation.ts",
+            "to": "cohere/estree/TemplateValidation.ts"
+        },
+        {
+            "from": "cohere/estree/typeLists.ts",
+            "to": "cohere/estree/TypeLists.ts"
+        },
+        {
+            "from": "cohere/estree/values.ts",
+            "to": "cohere/estree/Value.ts"
+        },
+        {
+            "from": "cohere/estree/visitorKeys.ts",
+            "to": "cohere/estree/VisitorKeys.ts"
+        },
+        {
+            "from": "cohere/estree/xhtmlEntities.ts",
+            "to": "cohere/estree/XhtmlEntities.ts"
+        },
+        {
             "from": "cohere/format_files/GAPS.md",
             "to": "cohere/format-files/Gaps.md"
         },
