@@ -328,7 +328,7 @@ func TestAFreshStoreJudgesAsNoStore(test *testing.T) {
 		test.Run(step.name, func(test *testing.T) {
 			root := fixtureModule(test)
 			writeFixture(test, root, step.plant...)
-			without := judgeWithoutStore(root, fixtureWindows)
+			without := judgeWithoutStore(test, root, fixtureWindows)
 			test.Setenv(verdict_store.StoreVariable, test.TempDir())
 			test.Setenv(verdict_store.PendingVariable, "")
 			count, with := judgeWithStore(test, "windows_tests fixture, "+step.name, root, fixtureWindows)

@@ -25,10 +25,11 @@ import (
 // alone, because it is the one shipped platform that is not Unix: a file a Unix build constraint keeps
 // out of linux builds would also be kept out of darwin's, which every test run here already compiles.
 //
-// Without a verdict store it type-checks `./...` whole (judgeWithoutStore) and opens no directory of the module
-// itself, for the reason storeNamed gives. With one it judges per package through the store (judgeWithStore), and
-// type-checks only the packages whose key moved, their imports from source; the reader's line says how many it judged
-// and replayed of those covered (#hrk1t4h).
+// Both paths list what they judge by go's walk of the module (packageDirectories), which opens its root, since this
+// reader judges the whole tree either way. Without a verdict store it type-checks every listed package
+// (judgeWithoutStore). With one it judges per package through the store (judgeWithStore), and type-checks only the
+// packages whose key moved, their imports from source; the reader's line says how many it judged and replayed of
+// those covered (#hrk1t4h, #7k9v4mx).
 func TestEveryPackagesTestsTypeCheckForWindows(test *testing.T) {
 	test.Parallel()
 
@@ -53,7 +54,7 @@ func TestEveryPackagesTestsTypeCheckForWindows(test *testing.T) {
 		test.Fatal(rootError)
 	}
 	if !storeNamed() {
-		if problems := judgeWithoutStore(root, windows); len(problems) > 0 {
+		if problems := judgeWithoutStore(test, root, windows); len(problems) > 0 {
 			test.Fatalf("the module's tests do not type-check for %s:\n%s", windows, strings.Join(problems, "\n"))
 		}
 		return
@@ -63,20 +64,41 @@ func TestEveryPackagesTestsTypeCheckForWindows(test *testing.T) {
 	}
 }
 
-// storeNamed reports whether this run was handed a verdict store, through either of its variables. It gates the
-// per-package path, whose walk, keys and context open the module's root: the integrate job refuses a test package
-// that opens the root unless steward's wholeTreeReaders names it, and hands a store only to a reader the list names,
-// so without a store windows_tests opens no root, and the per-package path runs once the store arrives with the
-// list's entry.
+// storeNamed reports whether this run was handed a verdict store, through either of its variables, which picks the
+// per-package path over the whole one. Both open the module's root, so steward's wholeTreeReaders names windows_tests
+// and its walker check finds the root opened whether a run carries a store, as the integrate job's does, or none, as
+// a proof's does (#7k9v4mx).
 func storeNamed() bool {
 	return os.Getenv(verdict_store.StoreVariable) != "" || os.Getenv(verdict_store.PendingVariable) != ""
 }
 
 // judgeWithoutStore is every problem of type-checking every package of the module at root with its tests for
-// windows, the path TestEveryPackagesTestsTypeCheckForWindows takes without a store: one go list of `./...`, run by
-// go in its own process, so the test itself reads no directory of the module.
-func judgeWithoutStore(root string, windows release.Target) []string {
-	return cross_compile.TypeCheck(root, windows, true, "./...")
+// windows, the path TestEveryPackagesTestsTypeCheckForWindows takes without a store: every directory go's walk could
+// name a package in (packageDirectories), each named to go list by its path and judged as the store path judges a
+// fresh one (judgeForWindows), so a package the check never reached is a problem, never passed over unseen.
+func judgeWithoutStore(test *testing.T, root string, windows release.Target) []string {
+	test.Helper()
+	directories := packageDirectories(test, root)
+	everyOne := make([]verdict_store.Covered, 0, len(directories))
+	for _, directory := range directories {
+		everyOne = append(everyOne, verdict_store.Covered{Path: directory})
+	}
+	_, problems := judgeForWindows(root, windows, everyOne)
+	return problems
+}
+
+// packageDirectories are the package directories of the module at root, as windows_tests.PackageDirectories walks
+// them, which opens root, and fails the test when the walk fails or finds none, since then nothing would be checked.
+func packageDirectories(test *testing.T, root string) []string {
+	test.Helper()
+	directories, directoriesError := windows_tests.PackageDirectories(root)
+	if directoriesError != nil {
+		test.Fatal(directoriesError)
+	}
+	if len(directories) == 0 {
+		test.Fatalf("go's walk of %s found no package directory, so nothing would be checked", root)
+	}
+	return directories
 }
 
 // judgeWithStore is the path TestEveryPackagesTestsTypeCheckForWindows takes with a store: every package directory of
@@ -90,14 +112,7 @@ func judgeWithStore(
 	windows release.Target,
 ) (verdict_store.Count, []string) {
 	test.Helper()
-	directories, directoriesError := windows_tests.PackageDirectories(root)
-	if directoriesError != nil {
-		test.Fatal(directoriesError)
-	}
-	if len(directories) == 0 {
-		test.Fatalf("go's walk of %s found no package directory, so nothing would be checked", root)
-	}
-	covered, keysError := windows_tests.PackageKeys(root, directories)
+	covered, keysError := windows_tests.PackageKeys(root, packageDirectories(test, root))
 	if keysError != nil {
 		test.Fatal(keysError)
 	}
@@ -194,7 +209,7 @@ func excludedDirectory(problem string, excludedBy map[string]string) (string, bo
 }
 
 // With neither of the store's variables set the gate reads no store, so TestEveryPackagesTestsTypeCheckForWindows
-// takes the path that opens no root, and either variable alone takes the per-package path (#hrk1t4h).
+// takes the whole path, and either variable alone takes the per-package path (#hrk1t4h).
 //
 // Not parallel: it sets the store's variables, which test.Setenv refuses in a parallel test.
 func TestTheGateReadsNoStoreWithoutEitherVariable(test *testing.T) {
