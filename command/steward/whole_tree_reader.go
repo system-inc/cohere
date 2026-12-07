@@ -373,7 +373,8 @@ var wholeTreeReaders = []wholeTreeReader{
 			"every other name each lists and passes by. A directory's name, testdata, vendor or a leading dot or " +
 			"underscore, decides only whether the Go files below it are counted, which their paths key, and the " +
 			"TypeScript submodule its gitlink, which the names part keeps",
-		environment: []string{"CC", "CGO_ENABLED", "GOFLAGS", "PATH", "PWD", "COHERE_TESTS_GO_CACHE", "TMPDIR"},
+		environment: []string{"CC", "CGO_ENABLED", "GOFLAGS", "GOTMPDIR", "PATH", "PWD", "COHERE_TESTS_GO_CACHE",
+			"TMPDIR"},
 		startsGo: "project.ReadPorts lists the toolchain's targets with go tool dist list -json, and the host's " +
 			"cgo is decided from the toolchain's own default C compiler, read under its root",
 		startsCc: "go_root.CgoEnabled looks the toolchain's default C compiler up on PATH, as go does, so the host " +
