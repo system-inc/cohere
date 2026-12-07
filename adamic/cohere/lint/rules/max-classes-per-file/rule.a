@@ -1,6 +1,6 @@
 import { panic } from 'adamic';
 import type { RuleContext } from '../../context.ts';
-import type { ParseNode } from '../../../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import { messageMaximum } from './messages.a';
 
 export class Rule {

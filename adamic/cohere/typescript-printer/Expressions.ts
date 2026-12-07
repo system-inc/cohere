@@ -1,7 +1,7 @@
 // Expression paths through cohere's print.go, print_binaryish.go, print_array.go and parentheses.go.
 import { panic } from 'adamic';
-import { Parser } from '../../typescript/parser/parser.ts';
-import { ParseNode, externalModule } from '../../typescript/parser/nodes.ts';
+import { Parser } from '../../typescript/parser/Parser.ts';
+import { ParseNode, externalModule } from '../../typescript/parser/ParseNode.ts';
 import { Documents, type SettingsOptions } from './Documents.ts';
 import { numberText, stringText } from './Literals.ts';
 import { isKeyName } from './KeyNames.ts';

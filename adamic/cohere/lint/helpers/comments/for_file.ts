@@ -1,4 +1,4 @@
-import type { Parser } from '../../../../typescript/parser/parser.ts';
+import type { Parser } from '../../../../typescript/parser/Parser.ts';
 import { all } from './all.ts';
 import type { Comment } from './comment.ts';
 // One cache object per immutable parsed file, shared by all its rule contexts.

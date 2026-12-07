@@ -1,4 +1,4 @@
-import { isIdentifierPart } from '../../../../typescript/scanner/characters.ts';
+import { isIdentifierPart } from '../../../../typescript/scanner/Characters.ts';
 import type { RuleContext } from '../../context.ts';
 import {
     messageUnexpectedMultilineDivision,

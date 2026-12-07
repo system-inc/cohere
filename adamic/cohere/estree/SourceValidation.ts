@@ -1,6 +1,6 @@
 import { leftHandSide } from './SourceLookahead.ts';
 import { reservedKinds } from './SourceGrammar.ts';
-import type { ParseNode } from '../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 
 // validAssignmentTarget is upstream's isValidAssignmentTarget, node-utils.js, as cohere's estree ports it: an
 // identifier, or a member access that is not part of an optional chain, under any parentheses, type assertions and

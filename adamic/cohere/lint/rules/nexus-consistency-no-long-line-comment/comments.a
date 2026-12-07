@@ -5,7 +5,7 @@ import type { RuleContext } from '../../context.ts';
 import type { CommentRange } from '../../comment_ranges.a';
 import { comments as collectComments } from '../../comment_ranges.a';
 import { space as commentSpace } from '../../comments.ts';
-import { isLineBreak, isSpace } from '../../../../typescript/scanner/characters.ts';
+import { isLineBreak, isSpace } from '../../../../typescript/scanner/Characters.ts';
 
 function isParameterListKind(kind: string): boolean {
     switch(kind) {

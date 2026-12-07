@@ -9,9 +9,9 @@ import { literalFields, literalKinds } from './Literal.ts';
 // Conversion reads indexed TypeScript nodes. Unrepresented syntax fails before output.
 import { panic } from 'adamic';
 import type { Parser } from './SourceParser.ts';
-import { Scanner } from '../../typescript/scanner/scanner.ts';
-import { keywords, punctuators } from '../../typescript/scanner/tokens.ts';
-import type { ParseNode } from '../../typescript/parser/nodes.ts';
+import { Scanner } from '../../typescript/scanner/Scanner.ts';
+import { keywords, punctuators } from '../../typescript/scanner/Tokens.ts';
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import { Arena } from './Arena.ts';
 import type { Value } from './Value.ts';
 import { absent, boolValue, childValue, listValue, stringValue, templateValue } from './Value.ts';

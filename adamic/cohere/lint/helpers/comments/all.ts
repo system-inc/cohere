@@ -1,6 +1,6 @@
-import type { Parser } from '../../../../typescript/parser/parser.ts';
+import type { Parser } from '../../../../typescript/parser/Parser.ts';
 import { utf8Length } from 'adamic';
-import { isLineBreak, isSpace } from '../../../../typescript/scanner/characters.ts';
+import { isLineBreak, isSpace } from '../../../../typescript/scanner/Characters.ts';
 import { canBeginAt } from './can_begin_at.ts';
 import { collectListInteriors } from './collect_list_interiors.ts';
 import { sortByPosition } from './sort_by_position.ts';

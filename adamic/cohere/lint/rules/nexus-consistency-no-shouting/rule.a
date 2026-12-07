@@ -1,6 +1,6 @@
 import { utf8Length } from 'adamic';
 import type { RuleContext } from '../../context.ts';
-import type { ParseNode } from '../../../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import type { CommentRange } from './comments.a';
 import { fileComments } from './comments.a';
 import { maskCodeAndCommands, accepts } from './masking.a';

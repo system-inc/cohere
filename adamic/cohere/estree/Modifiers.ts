@@ -1,4 +1,4 @@
-import type { ParseNode } from '../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import type { Arena } from './Arena.ts';
 import type { Value } from './Value.ts';
 import { absent, boolValue, listValue, stringValue } from './Value.ts';

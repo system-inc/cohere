@@ -1,6 +1,6 @@
 import type { RuleContext } from '../../context.ts';
-import type { ParseNode } from '../../../../typescript/parser/nodes.ts';
-import { isIdentifierStart, isIdentifierPart } from '../../../../typescript/scanner/characters.ts';
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+import { isIdentifierStart, isIdentifierPart } from '../../../../typescript/scanner/Characters.ts';
 import { adjacentSignature } from './messages.a';
 
 function identifier(text: string): boolean {

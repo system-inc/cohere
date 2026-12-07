@@ -1,6 +1,6 @@
 import { panic } from 'adamic';
 import type { RuleContext } from '../../context.ts';
-import type { ParseNode } from '../../../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import { messageConsistencyNoConsole } from './messages.ts';
 
 // Reads: cohere internal/types/source_name/source_name.go, TreatedAs and IsTestFile.

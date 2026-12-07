@@ -1,6 +1,6 @@
 // Port of pinned Go cohere's no-empty-pattern.
 import type { RuleContext } from '../../context.ts';
-import type { ParseNode } from '../../../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import { messageEmptyObjectPattern, messageEmptyArrayPattern } from './messages.a';
 
 export class Rule {

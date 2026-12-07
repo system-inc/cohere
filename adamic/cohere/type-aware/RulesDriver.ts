@@ -1,7 +1,7 @@
 import { panic, programArguments, readTextFile, tsgoProgram, tsgoRelease } from 'adamic';
-import { written } from '../../typescript/parser/nodes.ts';
-import { Parser } from '../../typescript/parser/parser.ts';
-import { Scanner } from '../../typescript/scanner/scanner.ts';
+import { written } from '../../typescript/parser/ParseNode.ts';
+import { Parser } from '../../typescript/parser/Parser.ts';
+import { Scanner } from '../../typescript/scanner/Scanner.ts';
 import { UnaryMinus, byteOffsets } from './UnaryMinus.ts';
 import { Rules } from './Rules.ts';
 

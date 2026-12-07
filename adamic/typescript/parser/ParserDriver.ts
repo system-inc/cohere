@@ -1,6 +1,6 @@
 import { panic, programArguments, readTextFile, utf8Length } from 'adamic';
-import { Parser } from './parser.ts';
-import { countTree, printTree } from './nodes.ts';
+import { Parser } from './Parser.ts';
+import { countTree, printTree } from './ParseNode.ts';
 
 function run(path: string, countOnly: boolean, whole: boolean, docTypes: boolean): number {
     const source = readTextFile(path);

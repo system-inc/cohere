@@ -1,4 +1,4 @@
-import type { ParseNode } from '../../../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import type { RuleContext } from '../../context.ts';
 import { abbreviation } from './abbreviation_vocabulary.a';
 import { betweenToken, emit, first, foreign, last, name, parent } from './helpers.a';

@@ -1,7 +1,7 @@
 // Statement and declaration descent follows typescript-go's parser.
 import { panic } from 'adamic';
-import { Scanner } from '../../typescript/scanner/scanner.ts';
-import type { ParseNode } from '../../typescript/parser/nodes.ts';
+import { Scanner } from '../../typescript/scanner/Scanner.ts';
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import { reservedKinds } from './SourceGrammar.ts';
 import { keywordSuggestion } from './SourceSpelling.ts';
 import {

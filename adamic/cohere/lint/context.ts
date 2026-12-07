@@ -1,7 +1,7 @@
 import { panic } from 'adamic';
-import type { Parser } from '../../typescript/parser/parser.ts';
-import type { ParseNode } from '../../typescript/parser/nodes.ts';
-import type { Scanner } from '../../typescript/scanner/scanner.ts';
+import type { Parser } from '../../typescript/parser/Parser.ts';
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
+import type { Scanner } from '../../typescript/scanner/Scanner.ts';
 
 import { Finding } from './finding.ts';
 import type { Settings } from './settings.ts';

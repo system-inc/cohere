@@ -1,6 +1,6 @@
 import { panic } from 'adamic';
 import type { Arena } from './Arena.ts';
-import type { ParseNode } from '../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import { absent, boolValue, childValue, listValue, stringValue } from './Value.ts';
 import { jsxText } from './JsxEntities.ts';
 export function convertJsx(

@@ -1,7 +1,7 @@
 import { panic, programArguments, readTextFile } from 'adamic';
 import { OptionsJson } from '../options_json.ts';
-import { Parser } from '../../../../typescript/parser/parser.ts';
-import { ParseNode, written } from '../../../../typescript/parser/nodes.ts';
+import { Parser } from '../../../../typescript/parser/Parser.ts';
+import { ParseNode, written } from '../../../../typescript/parser/ParseNode.ts';
 import { all } from './all.ts';
 import { forFile, FileCommentCache } from './for_file.ts';
 import { canBeginAt } from './can_begin_at.ts';

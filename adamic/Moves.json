@@ -656,6 +656,31 @@
                 "valueConjunction.ts": "ValueConjunction.ts",
                 "valuePresence.ts": "ValuePresence.ts"
             }
+        },
+        {
+            "from": "typescript/parser",
+            "to": "typescript/parser",
+            "files": {
+                "LICENSE": "TypeScriptGo.NOTICE",
+                "grammar.ts": "Grammar.ts",
+                "jsx.ts": "Jsx.ts",
+                "lookahead.ts": "Lookahead.ts",
+                "main.ts": "ParserDriver.ts",
+                "nodes.ts": "ParseNode.ts",
+                "parser.ts": "Parser.ts",
+                "statements.ts": "Statements.ts"
+            }
+        },
+        {
+            "from": "typescript/scanner",
+            "to": "typescript/scanner",
+            "files": {
+                "LICENSE": "TypeScriptGo.NOTICE",
+                "characters.ts": "Characters.ts",
+                "main.ts": "ScannerDriver.ts",
+                "scanner.ts": "Scanner.ts",
+                "tokens.ts": "Tokens.ts"
+            }
         }
     ]
 }

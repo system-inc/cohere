@@ -1,4 +1,4 @@
-import type { ParseNode } from '../../../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import type { RuleContext } from '../../context.ts';
 // Shared regex table rows nexus/consistency_no_ambiguous_identifier.go:17-19.
 // MatchString asks only for existence; no global iteration state is needed.

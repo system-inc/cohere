@@ -1,9 +1,9 @@
 // Default production cohere judgments. The external library supplies facts only.
 import { panic, tsgoInspect } from 'adamic';
-import type { Parser } from '../../typescript/parser/parser.ts';
-import type { Scanner } from '../../typescript/scanner/scanner.ts';
-import type { ParseNode } from '../../typescript/parser/nodes.ts';
-import { isIdentifierStart, isIdentifierPart } from '../../typescript/scanner/characters.ts';
+import type { Parser } from '../../typescript/parser/Parser.ts';
+import type { Scanner } from '../../typescript/scanner/Scanner.ts';
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
+import { isIdentifierStart, isIdentifierPart } from '../../typescript/scanner/Characters.ts';
 import { Diagnostic } from './Diagnostic.ts';
 import { Frames, header } from './Frames.ts';
 import { types } from './CheckerFacts.ts';

@@ -3,9 +3,9 @@ import { assertionRank, bindsBeforeAssertion } from './SourceBinary.ts';
 import { readJsx } from './JsxParser.ts';
 // Expression descent follows cohere/TypeScript/tsc/internal/parser/parser.go.
 import { panic } from 'adamic';
-import { Scanner } from '../../typescript/scanner/scanner.ts';
+import { Scanner } from '../../typescript/scanner/Scanner.ts';
 import { Statements } from './SourceStatements.ts';
-import { ParseNode } from '../../typescript/parser/nodes.ts';
+import { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import { modifierKinds, precedence, reservedKinds, tokenSpelling, expressionKinds } from './SourceGrammar.ts';
 import {
     arrowAhead,

@@ -1,8 +1,8 @@
 // a-check: checked
 import { panic, programArguments, readTextFile } from 'adamic';
-import { Parser } from '../../typescript/parser/parser.ts';
-import { Scanner } from '../../typescript/scanner/scanner.ts';
-import { ParseNode, written } from '../../typescript/parser/nodes.ts';
+import { Parser } from '../../typescript/parser/Parser.ts';
+import { Scanner } from '../../typescript/scanner/Scanner.ts';
+import { ParseNode, written } from '../../typescript/parser/ParseNode.ts';
 import { Context } from './Context.a';
 import { visit } from './RuleRegistry.a';
 function collect(source: string, path: string, selected: string, spans: string): Context {

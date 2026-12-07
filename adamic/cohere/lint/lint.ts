@@ -3,12 +3,12 @@
 import { RuleContext } from './context.ts';
 import { createRuleSet, type RuleSet } from './.generated/registry.ts';
 import { panic, utf8Length } from 'adamic';
-import { Parser } from '../../typescript/parser/parser.ts';
-import type { ParseNode } from '../../typescript/parser/nodes.ts';
-import type { Scanner } from '../../typescript/scanner/scanner.ts';
+import { Parser } from '../../typescript/parser/Parser.ts';
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
+import type { Scanner } from '../../typescript/scanner/Scanner.ts';
 
 import { Finding } from './finding.ts';
-import { Scanner as SourceScanner } from '../../typescript/scanner/scanner.ts';
+import { Scanner as SourceScanner } from '../../typescript/scanner/Scanner.ts';
 import type { Settings } from './settings.ts';
 
 // passBudget and passBudgetMessage are cohere's edit engine's DefaultMaxPasses and ReasonPassesReached.

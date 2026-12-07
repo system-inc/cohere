@@ -1,4 +1,4 @@
-import type { ParseNode } from '../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 export function validTemplate(id: number, nodes: readonly ParseNode[], parents: readonly number[]): boolean {
     let parent = parents[id] ?? -1;
     if((nodes[parent]?.kind ?? '') === 'TemplateSpan') {

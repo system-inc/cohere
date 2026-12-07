@@ -1,8 +1,8 @@
 // Port of cohere/TypeScript/tsc/internal/scanner/scanner.go.
 // Positions inside the scanner are UTF-16; byte offsets are supplied by the driver.
 import { panic } from 'adamic';
-import { digit, isIdentifierPart, isIdentifierStart, isLineBreak, isSpace } from './characters.ts';
-import { keywords, punctuators } from './tokens.ts';
+import { digit, isIdentifierPart, isIdentifierStart, isLineBreak, isSpace } from './Characters.ts';
+import { keywords, punctuators } from './Tokens.ts';
 
 // tokenText is a token kind's spelling, as scanner.go's TokenToString gives it to a parser diagnostic.
 export function tokenText(kind: string): string {

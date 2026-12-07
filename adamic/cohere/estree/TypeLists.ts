@@ -1,6 +1,6 @@
 import { panic } from 'adamic';
-import { Scanner } from '../../typescript/scanner/scanner.ts';
-import type { ParseNode } from '../../typescript/parser/nodes.ts';
+import { Scanner } from '../../typescript/scanner/Scanner.ts';
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import type { Arena } from './Arena.ts';
 import { listValue } from './Value.ts';
 

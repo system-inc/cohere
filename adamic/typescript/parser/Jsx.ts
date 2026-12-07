@@ -1,7 +1,7 @@
 // JSX descent and scanner transitions follow typescript-go's parser.go.
 import { panic } from 'adamic';
-import type { Scanner } from '../scanner/scanner.ts';
-import type { ParseNode } from './nodes.ts';
+import type { Scanner } from '../scanner/Scanner.ts';
+import type { ParseNode } from './ParseNode.ts';
 
 export interface JsxContextInterface {
     readonly scanner: Scanner;

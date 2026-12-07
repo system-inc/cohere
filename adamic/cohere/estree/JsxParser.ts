@@ -1,6 +1,6 @@
 import { panic } from 'adamic';
-import { ParseNode } from '../../typescript/parser/nodes.ts';
-import type { Scanner } from '../../typescript/scanner/scanner.ts';
+import { ParseNode } from '../../typescript/parser/ParseNode.ts';
+import type { Scanner } from '../../typescript/scanner/Scanner.ts';
 class JsxParser {
     readonly scanner: Scanner;
     readonly nodes: ParseNode[];

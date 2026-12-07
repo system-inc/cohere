@@ -1,5 +1,5 @@
 import type { RuleContext } from '../../context.ts';
-import type { ParseNode } from '../../../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import { Settings } from '../../settings.ts';
 
 // The batch initializer helper scans punctuation between children, including typed declarations.

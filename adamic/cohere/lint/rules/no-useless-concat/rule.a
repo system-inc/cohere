@@ -1,6 +1,6 @@
 import { panic } from 'adamic';
 import type { RuleContext } from '../../context.ts';
-import type { ParseNode } from '../../../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import { messageUnexpectedConcat } from './messages.a';
 
 // Only descendant expressions need a kind check; the driver hands visit a binary expression.

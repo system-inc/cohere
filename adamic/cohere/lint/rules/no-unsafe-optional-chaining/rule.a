@@ -1,4 +1,4 @@
-import type { ParseNode } from '../../../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import { panic } from 'adamic';
 import type { RuleContext } from '../../context.ts';
 const unsafe =

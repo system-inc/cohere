@@ -1,6 +1,6 @@
 import type { RuleContext } from '../../context.ts';
-import type { ParseNode } from '../../../../typescript/parser/nodes.ts';
-import { isLineBreak, isSpace } from '../../../../typescript/scanner/characters.ts';
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+import { isLineBreak, isSpace } from '../../../../typescript/scanner/Characters.ts';
 
 function isParameterListKind(kind: string): boolean {
     switch(kind) {

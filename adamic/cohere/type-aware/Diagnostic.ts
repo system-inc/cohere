@@ -1,6 +1,6 @@
 import type { Repair } from './Repair.ts';
 import type { Suggestion } from './Suggestion.ts';
-import { written } from '../../typescript/parser/nodes.ts';
+import { written } from '../../typescript/parser/ParseNode.ts';
 export class Diagnostic {
     readonly rule: string;
     readonly id: string;

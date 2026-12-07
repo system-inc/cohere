@@ -1,4 +1,4 @@
-import type { ParseNode } from '../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import { Property } from './Property.ts';
 import { Value, absent, boolValue, stringValue, numberValue, goNumber, bigintDecimal } from './Value.ts';
 export const literalKinds = [

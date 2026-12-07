@@ -1,5 +1,5 @@
 // a-check: checked
-import { isIdentifierPart } from '../../typescript/scanner/characters.ts';
+import { isIdentifierPart } from '../../typescript/scanner/Characters.ts';
 import type { Context } from './Context.a';
 import {
     messageUnexpectedMultilineDivision,

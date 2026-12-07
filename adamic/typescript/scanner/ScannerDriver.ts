@@ -1,6 +1,6 @@
 // File driver. --manifest runs many independent files in one process for the corpus and timings.
 import { panic, programArguments, readTextFile, utf8Length } from 'adamic';
-import { Scanner } from './scanner.ts';
+import { Scanner } from './Scanner.ts';
 
 function written(text: string): string {
     let result = '';

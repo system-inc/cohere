@@ -1,12 +1,12 @@
 // Expression descent follows cohere/TypeScript/tsc/internal/parser/parser.go.
 import { panic, utf8Length } from 'adamic';
-import { Scanner, tokenText } from '../scanner/scanner.ts';
-import { Statements } from './statements.ts';
-import { Jsx } from './jsx.ts';
-import { ParseNode } from './nodes.ts';
-import { precedence, reservedKinds } from './grammar.ts';
-import { arrowAhead, typeArgumentsAhead, jsxArrowAhead } from './lookahead.ts';
-import type { ParserStateInterface } from './lookahead.ts';
+import { Scanner, tokenText } from '../scanner/Scanner.ts';
+import { Statements } from './Statements.ts';
+import { Jsx } from './Jsx.ts';
+import { ParseNode } from './ParseNode.ts';
+import { precedence, reservedKinds } from './Grammar.ts';
+import { arrowAhead, typeArgumentsAhead, jsxArrowAhead } from './Lookahead.ts';
+import type { ParserStateInterface } from './Lookahead.ts';
 
 export class Parser {
     readonly scanner: Scanner;

@@ -1,8 +1,8 @@
 // a-check: checked
 import { panic } from 'adamic';
-import type { Parser } from '../../typescript/parser/parser.ts';
-import type { Scanner } from '../../typescript/scanner/scanner.ts';
-import type { ParseNode } from '../../typescript/parser/nodes.ts';
+import type { Parser } from '../../typescript/parser/Parser.ts';
+import type { Scanner } from '../../typescript/scanner/Scanner.ts';
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 
 import { Edit } from './Edit.a';
 import type { Suggestion } from './Suggestion.a';

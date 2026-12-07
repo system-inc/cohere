@@ -1,5 +1,5 @@
 import { utf8Length } from 'adamic';
-import { isLineBreak } from '../../typescript/scanner/characters.ts';
+import { isLineBreak } from '../../typescript/scanner/Characters.ts';
 
 function lineIndex(lines: readonly number[], position: number): number {
     let left = 0;

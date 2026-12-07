@@ -1,6 +1,6 @@
 // Migrated from batch4:nexus_consistency_no_stuttering_name.ts.
 import type { RuleContext } from '../../context.ts';
-import type { ParseNode } from '../../../../typescript/parser/nodes.ts';
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import { stutteringName } from './messages.a';
 
 export class Rule {

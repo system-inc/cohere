@@ -1,7 +1,7 @@
 // The checker supplies constrained union parts; the rule decision stays in Adamic.
 import { panic, tsgoTypeParts } from 'adamic';
-import type { Parser } from '../../typescript/parser/parser.ts';
-import type { Scanner } from '../../typescript/scanner/scanner.ts';
+import type { Parser } from '../../typescript/parser/Parser.ts';
+import type { Scanner } from '../../typescript/scanner/Scanner.ts';
 import { Finding } from '../lint/finding.ts';
 
 // Pinned TypeFlags: Any | Never | Number | NumberLiteral | Enum | BigInt | BigIntLiteral.

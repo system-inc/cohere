@@ -1,7 +1,7 @@
 // Operator precedence and argument-shape classification, independent of document layout.
 import { panic } from 'adamic';
-import type { Parser } from '../../typescript/parser/parser.ts';
-import type { ParseNode } from '../../typescript/parser/nodes.ts';
+import type { Parser } from '../../typescript/parser/Parser.ts';
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import { stringWidth } from './StringWidth.ts';
 export const assignmentOperators: readonly string[] = [
     '=',
