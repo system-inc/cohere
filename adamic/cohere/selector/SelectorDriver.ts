@@ -40,8 +40,8 @@ function unescape(line: string): string {
     parts.push(line.slice(start));
     return parts.join('');
 }
-const args = programArguments();
-const read = readTextFile(args[0] ?? panic('usage: main.ts <cases file> [count]'));
+const commandArguments = programArguments();
+const read = readTextFile(commandArguments[0] ?? panic('usage: main.ts <cases file> [count]'));
 if(read.kind === 'Error') {
     panic(read.message);
 }
@@ -54,10 +54,10 @@ for(const line of read.text.split('\n')) {
 let count = 0;
 let parsed = 0;
 let nodes = 0;
-for(let round = 0; round < (args[2] === 'repeat' ? 10 : 1); round++) {
+for(let round = 0; round < (commandArguments[2] === 'repeat' ? 10 : 1); round++) {
     for(const css of texts) {
         const result = parse(css);
-        if(args[1] !== 'count') {
+        if(commandArguments[1] !== 'count') {
             console.log(`case ${count}`);
             console.log(result.kind === 'Refused' ? `error ${result.message}` : render(result.nodes, 0, css));
         }
@@ -68,6 +68,6 @@ for(let round = 0; round < (args[2] === 'repeat' ? 10 : 1); round++) {
         }
     }
 }
-if(args[1] === 'count') {
+if(commandArguments[1] === 'count') {
     console.log(`${parsed} of ${count} selectors parsed, ${nodes} nodes`);
 }
