@@ -1,6 +1,6 @@
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { ambiguousDeclarationName, eventContext, foreignName, singleLowercaseLetter } from './AmbiguousNames.a';
+import { ambiguousDeclarationName, eventContext, foreignName, SingleLowercaseLetter } from './AmbiguousNames.a';
 import { messageNoAmbiguousE, messageNoSingleLetter } from './NexusConsistencyNoAmbiguousIdentifierMessages.a';
 const name = 'nexus/consistency-no-ambiguous-identifier';
 export class Rule {
@@ -9,7 +9,7 @@ export class Rule {
         this.context = context;
     }
     visit(node: ParseNode, index: number): void {
-        if(!singleLowercaseLetter.test(node.text)) {
+        if(!SingleLowercaseLetter.test(node.text)) {
             return;
         }
         if(!ambiguousDeclarationName(this.context, index)) {

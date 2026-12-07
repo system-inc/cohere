@@ -2,7 +2,7 @@ import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import { SuggestionEdit } from '../../SuggestionEdit.a';
 import { Suggestion } from '../../Suggestion.a';
-import { messageNoIterator, messageUseSymbolIterator } from './NoIteratorMessages.a';
+import { MessageNoIterator, MessageUseSymbolIterator } from './NoIteratorMessages.a';
 
 const noEdits: readonly SuggestionEdit[] = [];
 
@@ -31,10 +31,10 @@ export class Rule {
             node.end,
             'no-iterator',
             'noIterator',
-            messageNoIterator,
+            MessageNoIterator,
             noEdits,
             [
-                new Suggestion('useSymbolIterator', messageUseSymbolIterator, [
+                new Suggestion('useSymbolIterator', MessageUseSymbolIterator, [
                     new SuggestionEdit(this.context.node(object).end, node.end, '[Symbol.iterator]'),
                 ]),
             ],

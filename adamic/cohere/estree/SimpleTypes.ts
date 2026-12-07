@@ -1,4 +1,4 @@
-export const keywordTypes = new Map<string, string>([
+export const KeywordTypes = new Map<string, string>([
     ['AnyKeyword', 'TSAnyKeyword'],
     ['BigIntKeyword', 'TSBigIntKeyword'],
     ['BooleanKeyword', 'TSBooleanKeyword'],
@@ -13,7 +13,7 @@ export const keywordTypes = new Map<string, string>([
     ['IntrinsicKeyword', 'TSIntrinsicKeyword'],
     ['AbstractKeyword', 'TSAbstractKeyword'],
 ]);
-export const unaryTypes = new Map<string, string[]>([
+export const UnaryTypes = new Map<string, string[]>([
     ['ReturnStatement', ['ReturnStatement', 'argument']],
     ['BreakStatement', ['BreakStatement', 'label']],
     ['ContinueStatement', ['ContinueStatement', 'label']],

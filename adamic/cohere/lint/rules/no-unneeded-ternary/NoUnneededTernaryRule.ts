@@ -2,8 +2,8 @@ import { panic } from 'adamic';
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import {
-    messageNoUnneededTernaryConditionalExpression,
-    messageNoUnneededTernaryConditionalAssignment,
+    MessageNoUnneededTernaryConditionalExpression,
+    MessageNoUnneededTernaryConditionalAssignment,
 } from './NoUnneededTernaryMessages.ts';
 
 export class Rule {
@@ -37,7 +37,7 @@ export class Rule {
                 index,
                 'no-unneeded-ternary',
                 'unnecessaryConditionalExpression',
-                messageNoUnneededTernaryConditionalExpression,
+                MessageNoUnneededTernaryConditionalExpression,
                 repair,
                 replacement,
                 '',
@@ -64,7 +64,7 @@ export class Rule {
                 index,
                 'no-unneeded-ternary',
                 'unnecessaryConditionalAssignment',
-                messageNoUnneededTernaryConditionalAssignment,
+                MessageNoUnneededTernaryConditionalAssignment,
                 'fix',
                 `${this.context.raw(test)} || ${alternate}`,
                 '',

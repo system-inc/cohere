@@ -1,7 +1,7 @@
 // a-check: checked
 import { Edit } from './Edit.a';
 import { Suggestion } from './Suggestion.a';
-import { space, noEdits } from './Context.a';
+import { space, NoEdits } from './Context.a';
 import type { Context } from './Context.a';
 import {
     MessageForwardReferenceAddReferenceParameter,
@@ -109,7 +109,7 @@ export function forwardReferenceUsesReference(context: Context, index: number): 
         'react/forward-ref-uses-ref',
         'forwardRefUsesRef',
         MessageForwardReferenceUsesReference,
-        noEdits,
+        NoEdits,
         suggestions,
     );
 }

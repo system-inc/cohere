@@ -1,7 +1,7 @@
 import { SuggestionEdit } from '../../SuggestionEdit.a';
 import { space } from '../../RuleContext.ts';
 import type { RuleContext } from '../../RuleContext.ts';
-import { messagePreferTemplateUnexpectedStringConcatenation } from './PreferTemplateMessages.ts';
+import { MessagePreferTemplateUnexpectedStringConcatenation } from './PreferTemplateMessages.ts';
 function tokenStart(context: RuleContext, index: number): number {
     let position = context.node(index).position;
     const end = context.node(index).end;
@@ -170,7 +170,7 @@ export function preferTemplate(context: RuleContext, reported: ReadonlySet<numbe
             top,
             'prefer-template',
             'unexpectedStringConcatenation',
-            messagePreferTemplateUnexpectedStringConcatenation,
+            MessagePreferTemplateUnexpectedStringConcatenation,
         );
         return top;
     }
@@ -192,7 +192,7 @@ export function preferTemplate(context: RuleContext, reported: ReadonlySet<numbe
         top,
         'prefer-template',
         'unexpectedStringConcatenation',
-        messagePreferTemplateUnexpectedStringConcatenation,
+        MessagePreferTemplateUnexpectedStringConcatenation,
         [new SuggestionEdit(tokenStart(context, top), context.node(top).end, replacement)],
     );
     return top;

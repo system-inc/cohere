@@ -1,5 +1,5 @@
 import type { RuleContext } from '../../RuleContext.ts';
-import { blockMessage, switchMessage } from './NoEmptyMessages.ts';
+import { BlockMessage, SwitchMessage } from './NoEmptyMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -24,7 +24,7 @@ export class Rule {
                 !(this.context.allowCatch && parentKind === 'CatchClause') &&
                 !this.context.comment(index)
             ) {
-                this.context.report(index, 'no-empty', 'unexpectedBlock', blockMessage, '', '', '');
+                this.context.report(index, 'no-empty', 'unexpectedBlock', BlockMessage, '', '', '');
             }
         }
         if(node.kind === 'SwitchStatement') {
@@ -34,7 +34,7 @@ export class Rule {
                     this.context.node(child).children.length === 0 &&
                     !this.context.comment(child)
                 ) {
-                    this.context.report(index, 'no-empty', 'unexpectedSwitch', switchMessage, '', '', '');
+                    this.context.report(index, 'no-empty', 'unexpectedSwitch', SwitchMessage, '', '', '');
                 }
             }
         }

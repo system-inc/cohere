@@ -1,6 +1,6 @@
 // a-check: checked
 import type { Context } from './Context.a';
-import { messageOctalEscape } from './Messages.a';
+import { MessageOctalEscape } from './Messages.a';
 export function noOctalEscape(context: Context, index: number): void {
     if(!context.enabled('no-octal-escape')) {
         return;
@@ -49,7 +49,7 @@ export function noOctalEscape(context: Context, index: number): void {
                 index,
                 'no-octal-escape',
                 'octalEscapeSequence',
-                `Do not use the octal escape \`\\${raw.slice(start, start + width)}\`. ${messageOctalEscape}`,
+                `Do not use the octal escape \`\\${raw.slice(start, start + width)}\`. ${MessageOctalEscape}`,
             );
             return;
         }

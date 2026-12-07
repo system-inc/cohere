@@ -3,7 +3,7 @@
 import { panic } from 'adamic';
 import type { GraphNode, ValueType } from '../GraphNode.ts';
 import { parse, type DocumentInterface, type CommentInterface } from '../Parser.ts';
-import { Documents, defaults, type SettingsOptions } from './Documents.ts';
+import { Documents, Defaults, type SettingsOptions } from './Documents.ts';
 const absent: ValueType = { kind: 'Undefined' };
 function field(node: GraphNode, key: string): ValueType {
     for(const property of node.fields) {
@@ -641,7 +641,7 @@ class Printer {
 }
 export type ResultType =
     { readonly kind: 'Ok'; readonly text: string } | { readonly kind: 'Error'; readonly message: string };
-export function format(source: string, settings: SettingsOptions = defaults): ResultType {
+export function format(source: string, settings: SettingsOptions = Defaults): ResultType {
     // cohere/internal/format/native's file wrapper: normalize before parsing and
     // restore the leading BOM after printing. Parser offsets name this normalized text.
     const bom = source.startsWith('\ufeff');

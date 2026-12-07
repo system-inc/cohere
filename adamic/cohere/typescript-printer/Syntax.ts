@@ -3,7 +3,7 @@ import { panic } from 'adamic';
 import type { Parser } from '../../typescript/parser/Parser.ts';
 import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import { stringWidth } from './StringWidth.ts';
-export const assignmentOperators: readonly string[] = [
+export const AssignmentOperators: readonly string[] = [
     '=',
     '+=',
     '-=',
@@ -292,7 +292,7 @@ export function syntaxAssignment(parser: Parser, index: number): boolean {
     return (
         index >= 0 &&
         syntaxNode(parser, index).kind === 'BinaryExpression' &&
-        assignmentOperators.includes(syntaxOperator(parser, index))
+        AssignmentOperators.includes(syntaxOperator(parser, index))
     );
 }
 

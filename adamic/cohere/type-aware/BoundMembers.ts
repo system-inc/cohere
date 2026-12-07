@@ -1,5 +1,5 @@
 // Frozen alongside the pinned Go cohere table.
-export const boundMembers: readonly string[] = [
+export const BoundMembers: readonly string[] = [
     'Number.isFinite',
     'Number.isInteger',
     'Number.isNaN',

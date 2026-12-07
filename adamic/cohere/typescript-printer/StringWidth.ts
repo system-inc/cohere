@@ -1,6 +1,6 @@
 // cohere/internal/format/doc/width.go, using the same captured Unicode tables and emoji RE2 programs.
 import { panic } from 'adamic';
-import { emoji, emojiStart, narrow, narrowStart, wideRanges } from './StringWidthTables.ts';
+import { Emoji, EmojiStart, Narrow, NarrowStart, WideRanges } from './StringWidthTables.ts';
 function mapped(code: number): number {
     return code >= 0xd800 && code <= 0xdfff ? 0x100000 + code - 0xd800 : code;
 }
@@ -52,10 +52,10 @@ function match(program: readonly (readonly number[])[], instruction: number, tex
 }
 function wide(code: number): boolean {
     let left = 0;
-    let right = wideRanges.length;
+    let right = WideRanges.length;
     while(left < right) {
         const middle = Math.floor((left + right) / 2);
-        const range = wideRanges[middle] ?? panic('missing wide range');
+        const range = WideRanges[middle] ?? panic('missing wide range');
         if((range[1] ?? panic('missing wide end')) < code) {
             left = middle + 1;
         }
@@ -63,7 +63,7 @@ function wide(code: number): boolean {
             right = middle;
         }
     }
-    const range = wideRanges[left];
+    const range = WideRanges[left];
     return range !== undefined && (range[0] ?? panic('missing wide start')) <= code;
 }
 export function stringWidth(text: string): number {
@@ -80,10 +80,10 @@ export function stringWidth(text: string): number {
     }
     let width = 0;
     for(let index = 0; index < text.length;) {
-        const end = match(emoji, emojiStart, text, index);
+        const end = match(Emoji, EmojiStart, text, index);
         if(end > index) {
             const found = text.slice(index, end);
-            width += match(narrow, narrowStart, found, 0) === found.length ? 1 : 2;
+            width += match(Narrow, NarrowStart, found, 0) === found.length ? 1 : 2;
             index = end;
             continue;
         }

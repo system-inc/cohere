@@ -77,7 +77,7 @@ const maximumFileSize = 100 << 20;
 // gitignore.go: ErrNestedRepository's text. An error carrying it is a refusal to enter a directory that
 // is a repository of its own: its ignore files govern it, through its own newMatcher, and the parent's
 // patterns do not.
-export const nestedRepositoryText = 'is a repository of its own';
+export const NestedRepositoryText = 'is a repository of its own';
 
 // An error, as the Go's error values are: its text, and whether it is ErrNestedRepository, which the Go
 // tells by errors.Is.

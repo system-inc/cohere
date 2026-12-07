@@ -1,7 +1,7 @@
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import { SuggestionEdit } from '../../SuggestionEdit.a';
-import { messageDivRegex } from './NoDivRegexMessages.ts';
+import { MessageDivRegex } from './NoDivRegexMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -12,7 +12,7 @@ export class Rule {
         const start = this.context.start(index);
         if(node.end - start >= 2 && this.context.source[start + 1] === '=') {
             // The repair replaces the equals sign alone, inside the reported literal.
-            this.context.reportRange(start, node.end, 'no-div-regex', 'unexpected', messageDivRegex, [
+            this.context.reportRange(start, node.end, 'no-div-regex', 'unexpected', MessageDivRegex, [
                 new SuggestionEdit(start + 1, start + 2, '[=]'),
             ]);
         }

@@ -1,7 +1,7 @@
 import { panic } from 'adamic';
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageUnexpectedCommaExpression } from './NoSequencesMessages.ts';
+import { MessageUnexpectedCommaExpression } from './NoSequencesMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -32,7 +32,7 @@ export class Rule {
             this.context.node(cursor).children[1] ?? panic('comma'),
             'no-sequences',
             'unexpectedCommaExpression',
-            messageUnexpectedCommaExpression,
+            MessageUnexpectedCommaExpression,
             '',
             '',
             '',

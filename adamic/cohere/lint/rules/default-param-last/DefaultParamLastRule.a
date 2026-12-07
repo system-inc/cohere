@@ -1,6 +1,6 @@
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import type { RuleContext } from '../../RuleContext.ts';
-import { description } from './DefaultParamLastMessages.a';
+import { Description } from './DefaultParamLastMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -57,7 +57,7 @@ export class Rule {
             const rest = this.token(parameter, 'DotDotDotToken');
             if(defaulted || optional || rest) {
                 if(hasPlain) {
-                    this.context.report(parameter, 'default-param-last', 'shouldBeLast', description, '', '', '');
+                    this.context.report(parameter, 'default-param-last', 'shouldBeLast', Description, '', '', '');
                 }
             }
             else if(!rest) {

@@ -1,5 +1,5 @@
 // XHTML entities from typescript-estree 8.65.0, through the pinned Go table.
-export const xhtmlEntities = new Map<string, string>([
+export const XhtmlEntities = new Map<string, string>([
     ['Aacute', 'Á'],
     ['aacute', 'á'],
     ['Acirc', 'Â'],

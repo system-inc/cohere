@@ -1,6 +1,6 @@
 // Keyword suggestions follow typescript-go's weighted spelling distance.
 import { panic } from 'adamic';
-import { keywords } from '../../typescript/scanner/Tokens.ts';
+import { Keywords } from '../../typescript/scanner/Tokens.ts';
 
 function characters(text: string): string[] {
     const result: string[] = [];
@@ -62,7 +62,7 @@ export function keywordSuggestion(text: string): string {
     const maximumDifference = Math.max(2, Math.floor(name.length * 0.34));
     let bestDistance = Math.floor(name.length * 0.4) + 0.9;
     let best = '';
-    for(const candidate of keywords.keys()) {
+    for(const candidate of Keywords.keys()) {
         if(
             candidate.length <= 2 ||
             candidate === text ||
@@ -79,7 +79,7 @@ export function keywordSuggestion(text: string): string {
     if(best !== '') {
         return best;
     }
-    for(const candidate of keywords.keys()) {
+    for(const candidate of Keywords.keys()) {
         if(candidate.length > 2 && text.length > candidate.length + 2 && text.startsWith(candidate)) {
             return `${candidate} ${text.slice(candidate.length)}`;
         }

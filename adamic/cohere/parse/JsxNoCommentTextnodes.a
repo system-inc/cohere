@@ -1,6 +1,6 @@
 // a-check: checked
 import type { Context } from './Context.a';
-import { messageJsxNoCommentTextnodes } from './Messages.a';
+import { MessageJsxNoCommentTextnodes } from './Messages.a';
 // The listener is held to synthetic JsxText nodes; the parser's TSX gap is explicit in the tests.
 export function jsxNoCommentTextnodes(context: Context, index: number): void {
     if(!context.enabled('react/jsx-no-comment-textnodes')) {
@@ -27,7 +27,7 @@ export function jsxNoCommentTextnodes(context: Context, index: number): void {
                 node.end,
                 'react/jsx-no-comment-textnodes',
                 'putCommentInBraces',
-                messageJsxNoCommentTextnodes,
+                MessageJsxNoCommentTextnodes,
             );
             return;
         }

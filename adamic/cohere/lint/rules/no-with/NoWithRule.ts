@@ -1,6 +1,6 @@
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageWith } from './NoWithMessages.ts';
+import { MessageWith } from './NoWithMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -10,7 +10,7 @@ export class Rule {
     visit(node: ParseNode, index: number): void {
         // Upstream underlines the `with` keyword alone, not the statement up to node.end.
         const start = this.context.start(index);
-        this.context.reportRange(start, start + 4, 'no-with', 'noWith', messageWith);
+        this.context.reportRange(start, start + 4, 'no-with', 'noWith', MessageWith);
     }
 }
 

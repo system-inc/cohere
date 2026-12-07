@@ -5,7 +5,7 @@
  * the suffix matcher, replacement and advice, whether it has a segment form, the segment style, and from
  * column 12 its further expansions. A keyword term row is the term and then its spellings.
  */
-export const vocabulary: string[][] = [
+export const Vocabulary: string[][] = [
     ['prop', 'property', '', 'orDescriptive', 'late', '', 'true', '', '', '', 'false', ''],
     ['props', 'properties', '', 'orDescriptive', 'late', '', 'true', '', '', '', 'false', ''],
     ['param', 'parameter', '', 'orDescriptive', 'late', '', 'true', '', '', '', 'false', ''],
@@ -189,8 +189,8 @@ export const vocabulary: string[][] = [
     ['anon', 'anonymous', '', 'orDescriptive', 'late', '', 'false', '', '', '', 'true', ''],
     ['deref', 'dereference', '', 'orDescriptive', 'late', '', 'false', '', '', '', 'true', ''],
 ];
-export const allowedNames: string[] = ['URLSearchParams'];
-export const allowedSegments: string[] = ['InnoDb'];
-export const keywordTerms: string[][] = [
+export const AllowedNames: string[] = ['URLSearchParams'];
+export const AllowedSegments: string[] = ['InnoDb'];
+export const KeywordTerms: string[][] = [
     ['var', 'VarDeclaration', 'VarDeclarations', 'VarDeclared', 'VarKeyword', 'VarScoped'],
 ];

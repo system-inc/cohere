@@ -1,6 +1,6 @@
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageAwait } from './NoAwaitInLoopMessages.ts';
+import { MessageAwait } from './NoAwaitInLoopMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -24,7 +24,7 @@ export class Rule {
             this.context.node(parent).kind === 'VariableStatement'
                 ? parent
                 : index;
-        this.context.report(subject, 'no-await-in-loop', 'unexpectedAwait', messageAwait, '', '', '');
+        this.context.report(subject, 'no-await-in-loop', 'unexpectedAwait', MessageAwait, '', '', '');
     }
     // awaitedLoop is whether the node repeats with a loop, stopping at the function, static block or
     // for-await that owns it.

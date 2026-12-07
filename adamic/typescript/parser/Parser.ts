@@ -4,7 +4,7 @@ import { Scanner, tokenText } from '../scanner/Scanner.ts';
 import { Statements } from './Statements.ts';
 import { Jsx } from './Jsx.ts';
 import { ParseNode } from './ParseNode.ts';
-import { precedence, reservedKinds } from './Grammar.ts';
+import { precedence, ReservedKinds } from './Grammar.ts';
 import { arrowAhead, typeArgumentsAhead, jsxArrowAhead } from './Lookahead.ts';
 import type { ParserStateInterface } from './Lookahead.ts';
 
@@ -265,11 +265,11 @@ export class Parser {
         if((kind === 'YieldKeyword' && this.yieldContext) || (kind === 'AwaitKeyword' && this.awaitContext)) {
             return false;
         }
-        return kind.endsWith('Keyword') && !reservedKinds.includes(kind);
+        return kind.endsWith('Keyword') && !ReservedKinds.includes(kind);
     }
     bindingIdentifier(): boolean {
         return (
-            this.kind() === 'Identifier' || (this.kind().endsWith('Keyword') && !reservedKinds.includes(this.kind()))
+            this.kind() === 'Identifier' || (this.kind().endsWith('Keyword') && !ReservedKinds.includes(this.kind()))
         );
     }
     nextIdentifierSameLine(): boolean {

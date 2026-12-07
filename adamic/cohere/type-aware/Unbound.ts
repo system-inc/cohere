@@ -4,7 +4,7 @@ import type { Types } from './Types.ts';
 import type { TypeFact } from './TypeFact.ts';
 import { types } from './CheckerFacts.ts';
 import { Frames, header } from './Frames.ts';
-import { boundMembers } from './BoundMembers.ts';
+import { BoundMembers } from './BoundMembers.ts';
 
 export class Unbound {
     readonly rules: Rules;
@@ -150,7 +150,7 @@ export class Unbound {
         if(
             node.kind === 'Identifier' &&
             property.kind === 'Identifier' &&
-            boundMembers.includes(`${node.text}.${property.text}`)
+            BoundMembers.includes(`${node.text}.${property.text}`)
         ) {
             const frames = new Frames(this.rules.ask(object, 'symbol-origin'));
             header(frames, 'symbol-origin');

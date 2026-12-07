@@ -1,7 +1,7 @@
 import { panic } from 'adamic';
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageMaximum } from './MaxClassesPerFileMessages.a';
+import { MessageMaximum } from './MaxClassesPerFileMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -57,7 +57,7 @@ export class Rule {
             this.context.node(last).end,
             'max-classes-per-file',
             'maximumExceeded',
-            messageMaximum.replace('%d', `${this.count}`).replace('%d', `${this.maximum}`),
+            MessageMaximum.replace('%d', `${this.count}`).replace('%d', `${this.maximum}`),
         );
     }
 }

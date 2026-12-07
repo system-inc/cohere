@@ -1,6 +1,6 @@
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageUnexpectedEmptyStaticBlock } from './NoEmptyStaticBlockMessages.a';
+import { MessageUnexpectedEmptyStaticBlock } from './NoEmptyStaticBlockMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -18,7 +18,7 @@ export class Rule {
                 index,
                 'no-empty-static-block',
                 'unexpectedEmptyStaticBlock',
-                messageUnexpectedEmptyStaticBlock,
+                MessageUnexpectedEmptyStaticBlock,
                 '',
                 '',
                 '',

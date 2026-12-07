@@ -7,7 +7,7 @@ import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import { Edit } from './Edit.a';
 import type { Suggestion } from './Suggestion.a';
 import { Diagnostic } from './Diagnostic.a';
-export const noEdits: readonly Edit[] = [];
+export const NoEdits: readonly Edit[] = [];
 const noSuggestions: readonly Suggestion[] = [];
 function lines(source: string): number[] {
     const starts: number[] = [0];
@@ -110,7 +110,7 @@ export class Context {
         rule: string,
         id: string,
         message: string,
-        edits: readonly Edit[] = noEdits,
+        edits: readonly Edit[] = NoEdits,
         suggestions: readonly Suggestion[] = noSuggestions,
     ): Diagnostic {
         return this.range(this.start(index), this.node(index).end, rule, id, message, edits, suggestions);
@@ -121,7 +121,7 @@ export class Context {
         rule: string,
         id: string,
         message: string,
-        edits: readonly Edit[] = noEdits,
+        edits: readonly Edit[] = NoEdits,
         suggestions: readonly Suggestion[] = noSuggestions,
     ): Diagnostic {
         const finding = new Diagnostic(rule, id, message, start, end, edits, suggestions);

@@ -1,16 +1,16 @@
 import { ordinaryBinary } from './BinaryConverter.ts';
-import { modifierKinds } from './SourceGrammar.ts';
+import { ModifierKinds } from './SourceGrammar.ts';
 import { accessibility, dataChildren, emptyIdentifier } from './Modifiers.ts';
 import { typeList } from './TypeLists.ts';
 import { convertJsx } from './JsxConverter.ts';
-import { keywordTypes, unaryTypes } from './SimpleTypes.ts';
+import { KeywordTypes, UnaryTypes } from './SimpleTypes.ts';
 import { validTemplate } from './TemplateValidation.ts';
-import { literalFields, literalKinds } from './Literal.ts';
+import { literalFields, LiteralKinds } from './Literal.ts';
 // Conversion reads indexed TypeScript nodes. Unrepresented syntax fails before output.
 import { panic } from 'adamic';
 import type { Parser } from './SourceParser.ts';
 import { Scanner } from '../../typescript/scanner/Scanner.ts';
-import { keywords, punctuators } from '../../typescript/scanner/Tokens.ts';
+import { Keywords, Punctuators } from '../../typescript/scanner/Tokens.ts';
 import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import { Arena } from './Arena.ts';
 import type { Value } from './Value.ts';
@@ -40,10 +40,10 @@ export class Converter {
                 this.parents[child] = index;
             }
         }
-        for(const [spelling, kind] of keywords) {
+        for(const [spelling, kind] of Keywords) {
             this.spellings.set(kind, spelling);
         }
-        for(const [spelling, kind] of punctuators) {
+        for(const [spelling, kind] of Punctuators) {
             this.spellings.set(kind, spelling);
         }
     }
@@ -724,7 +724,7 @@ export class Converter {
         let scanStart = name >= 0 ? this.ts(name).end : this.ts(id).position;
         if(constructor) {
             for(const child of this.ts(id).children) {
-                if(modifierKinds.includes(this.kind(child))) {
+                if(ModifierKinds.includes(this.kind(child))) {
                     scanStart = this.ts(child).end;
                 }
                 else {
@@ -1421,7 +1421,7 @@ export class Converter {
             this.set(result, 'prefix', boolValue(node.kind !== 'PostfixUnaryExpression'));
             return result;
         }
-        if(literalKinds.includes(node.kind)) {
+        if(LiteralKinds.includes(node.kind)) {
             const result = this.create(id, 'Literal');
             for(const field of literalFields(node, this.raw(id))) {
                 this.set(result, field.key, field.value);
@@ -1544,11 +1544,11 @@ export class Converter {
             this.set(result, 'test', this.converted(this.child(id, 0), false, id));
             return result;
         }
-        const keywordType = keywordTypes.get(node.kind);
+        const keywordType = KeywordTypes.get(node.kind);
         if(keywordType !== undefined) {
             return this.create(id, keywordType);
         }
-        const unary = unaryTypes.get(node.kind);
+        const unary = UnaryTypes.get(node.kind);
         if(unary !== undefined) {
             const result = this.create(id, unary[0] ?? panic('missing unary type'));
             this.set(result, unary[1] ?? panic('missing unary key'), this.converted(first, false, id));

@@ -1,10 +1,10 @@
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import {
-    messageUnsafeFinallyReturn,
-    messageUnsafeFinallyThrow,
-    messageUnsafeFinallyBreak,
-    messageUnsafeFinallyContinue,
+    MessageUnsafeFinallyReturn,
+    MessageUnsafeFinallyThrow,
+    MessageUnsafeFinallyBreak,
+    MessageUnsafeFinallyContinue,
 } from './NoUnsafeFinallyMessages.a';
 
 export class Rule {
@@ -59,12 +59,12 @@ export class Rule {
                             ? 'unsafeReturn'
                             : 'unsafeThrow';
                     const message = isBreak
-                        ? messageUnsafeFinallyBreak
+                        ? MessageUnsafeFinallyBreak
                         : isContinue
-                          ? messageUnsafeFinallyContinue
+                          ? MessageUnsafeFinallyContinue
                           : node.kind === 'ReturnStatement'
-                            ? messageUnsafeFinallyReturn
-                            : messageUnsafeFinallyThrow;
+                            ? MessageUnsafeFinallyReturn
+                            : MessageUnsafeFinallyThrow;
                     this.context.report(index, 'no-unsafe-finally', id, message, '', '', '');
                     return;
                 }

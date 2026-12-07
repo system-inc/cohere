@@ -1,6 +1,6 @@
 // cohere/internal/format/estree/parse_json.go. Raw literals are retained for both printers.
 import { panic } from 'adamic';
-import { letters, continuations } from './IdentifierTables.ts';
+import { Letters, Continuations } from './IdentifierTables.ts';
 export interface JsonNodeInterface {
     kind: string;
     start: number;
@@ -84,7 +84,7 @@ function nameStart(code: number): boolean {
         code === 95 ||
         (code >= 65 && code <= 90) ||
         (code >= 97 && code <= 122) ||
-        (code >= 128 && inRanges(code, letters))
+        (code >= 128 && inRanges(code, Letters))
     );
 }
 export function numericValue(raw: string): number {
@@ -200,7 +200,7 @@ export class Reader {
                 (digit(code) < 10 ||
                     code === 0x200c ||
                     code === 0x200d ||
-                    (code >= 128 && inRanges(code, continuations)));
+                    (code >= 128 && inRanges(code, Continuations)));
             if(!isStart && !continuation) {
                 break;
             }

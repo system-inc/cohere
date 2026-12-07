@@ -1,5 +1,5 @@
 import type { RuleContext } from '../../RuleContext.ts';
-import { messageJsxNoCommentTextnodes } from './ReactJsxNoCommentTextnodesMessages.ts';
+import { MessageJsxNoCommentTextnodes } from './ReactJsxNoCommentTextnodesMessages.ts';
 // Visit real JsxText nodes produced by the stage1 parser.
 export function jsxNoCommentTextnodes(context: RuleContext, index: number): void {
     if(context.kind(index) !== 'JsxText') {
@@ -23,7 +23,7 @@ export function jsxNoCommentTextnodes(context: RuleContext, index: number): void
                 node.end,
                 'react/jsx-no-comment-textnodes',
                 'putCommentInBraces',
-                messageJsxNoCommentTextnodes,
+                MessageJsxNoCommentTextnodes,
             );
             return;
         }

@@ -1,1 +1,1 @@
-export const boundaryNoGlobalContainerMessage = "Usage of 'getGlobalContainer' is not allowed.";
+export const BoundaryNoGlobalContainerMessage = "Usage of 'getGlobalContainer' is not allowed.";

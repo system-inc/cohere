@@ -1,7 +1,7 @@
 // Pinned cohere named entities, from its micromark package's entities_table_part_1.go and entities_table_part_2.go,
 // joined in entities_table.go.
 // Regenerate: go run ./stage1/cohere/markdown_blocks/tools/generate_entities
-export const upperEntityNames: readonly string[] = [
+export const UpperEntityNames: readonly string[] = [
     'AElig',
     'AMP',
     'Aacute',

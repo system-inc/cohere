@@ -1,7 +1,7 @@
 import { panic } from 'adamic';
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageUnexpectedConcat } from './NoUselessConcatMessages.a';
+import { MessageUnexpectedConcat } from './NoUselessConcatMessages.a';
 
 // Only descendant expressions need a kind check; the driver hands visit a binary expression.
 function concatenation(context: RuleContext, index: number): boolean {
@@ -50,7 +50,7 @@ export class Rule {
             operatorNode.end,
             'no-useless-concat',
             'unexpectedConcat',
-            messageUnexpectedConcat,
+            MessageUnexpectedConcat,
         );
     }
 }

@@ -2,7 +2,7 @@
 import { panic } from 'adamic';
 import { Scanner } from '../../typescript/scanner/Scanner.ts';
 import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
-import { reservedKinds } from './SourceGrammar.ts';
+import { ReservedKinds } from './SourceGrammar.ts';
 import { keywordSuggestion } from './SourceSpelling.ts';
 import {
     declarationAhead,
@@ -427,7 +427,7 @@ export class Statements {
         let phase = 'Unknown';
         if(
             this.parser.kind() === 'Identifier' ||
-            (this.parser.kind().endsWith('Keyword') && !reservedKinds.includes(this.parser.kind()))
+            (this.parser.kind().endsWith('Keyword') && !ReservedKinds.includes(this.parser.kind()))
         ) {
             name = this.parser.identifier();
         }
@@ -641,7 +641,7 @@ export class Statements {
         if(
             !defaulted ||
             this.parser.kind() === 'Identifier' ||
-            (this.parser.kind().endsWith('Keyword') && !reservedKinds.includes(this.parser.kind()))
+            (this.parser.kind().endsWith('Keyword') && !ReservedKinds.includes(this.parser.kind()))
         ) {
             children.push(this.parser.bindingIdentifier());
         }
@@ -759,7 +759,7 @@ export class Statements {
         if(
             this.parser.kind() === 'Identifier' ||
             (this.parser.kind().endsWith('Keyword') &&
-                !reservedKinds.includes(this.parser.kind()) &&
+                !ReservedKinds.includes(this.parser.kind()) &&
                 this.parser.kind() !== 'ExtendsKeyword' &&
                 (this.parser.kind() !== 'ImplementsKeyword' ||
                     !(this.parser.peek() === 'Identifier' || this.parser.peek().endsWith('Keyword'))))
@@ -1054,7 +1054,7 @@ export class Statements {
         const next = this.parser.peek();
         return (
             next === 'Identifier' ||
-            (next.endsWith('Keyword') && !reservedKinds.includes(next)) ||
+            (next.endsWith('Keyword') && !ReservedKinds.includes(next)) ||
             next === 'OpenBraceToken' ||
             next === 'OpenBracketToken'
         );

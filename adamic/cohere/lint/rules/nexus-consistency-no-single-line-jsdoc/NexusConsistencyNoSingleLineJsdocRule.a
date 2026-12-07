@@ -1,4 +1,4 @@
-import { noEdits } from '../../RuleContext.ts';
+import { NoEdits } from '../../RuleContext.ts';
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import type { CommentRange } from './CommentRanges.a';
@@ -6,7 +6,7 @@ import { comments } from './CommentRanges.a';
 import { CommentAnchors } from './CommentAnchors.a';
 import { trim } from './TrimWhitespace.a';
 import { SuggestionEdit } from '../../SuggestionEdit.a';
-import { messageUseSimpleComment } from './NexusConsistencyNoSingleLineJsdocMessages.a';
+import { MessageUseSimpleComment } from './NexusConsistencyNoSingleLineJsdocMessages.a';
 
 function noSingleLineJsdoc(context: RuleContext, ranges: readonly CommentRange[]): void {
     const rule = 'nexus/consistency-no-single-line-jsdoc';
@@ -49,8 +49,8 @@ function noSingleLineJsdoc(context: RuleContext, ranges: readonly CommentRange[]
             comment.end,
             rule,
             'useSimpleComment',
-            messageUseSimpleComment,
-            fixes ? [new SuggestionEdit(comment.start, comment.end, `// ${description}`)] : noEdits,
+            MessageUseSimpleComment,
+            fixes ? [new SuggestionEdit(comment.start, comment.end, `// ${description}`)] : NoEdits,
         );
     }
 }

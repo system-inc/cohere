@@ -1,7 +1,7 @@
 import { panic } from 'adamic';
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageArrowAssignment, messageReturnAssignment } from './NoReturnAssignMessages.ts';
+import { MessageArrowAssignment, MessageReturnAssignment } from './NoReturnAssignMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -55,7 +55,7 @@ export class Rule {
                         parent,
                         'no-return-assign',
                         kind === 'ReturnStatement' ? 'returnAssignment' : 'arrowAssignment',
-                        kind === 'ReturnStatement' ? messageReturnAssignment : messageArrowAssignment,
+                        kind === 'ReturnStatement' ? MessageReturnAssignment : MessageArrowAssignment,
                         '',
                         '',
                         '',

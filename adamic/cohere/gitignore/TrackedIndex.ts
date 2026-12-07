@@ -36,7 +36,7 @@ import { compareCodePoints, cutPrefix, decodeUtf8, equalFold, trimSpace } from '
  *
  * noIndexText is a root with no `.git`, a repository with no index yet, or an index that could not be read.
  */
-export const noIndexText = 'no index says what is tracked';
+export const NoIndexText = 'no index says what is tracked';
 
 // splitIndexText is an index whose `link` extension keeps most entries in a shared index.
 const splitIndexText = 'is a split index, whose entries live partly in a shared index this reader does not merge';
@@ -232,7 +232,7 @@ function objectFormat(gitDirectory: string): ResultType<string> {
             return { kind: 'Ok', value: 'sha1' };
         }
         return failure(
-            `${noIndexText}: reading ${configurationPath} for the repository's object format: ${configuration.message}`,
+            `${NoIndexText}: reading ${configurationPath} for the repository's object format: ${configuration.message}`,
         );
     }
     const format = configurationObjectFormat(configuration.text);
@@ -253,7 +253,7 @@ function objectFormatOf(gitDirectory: string): ResultType<number> {
             return { kind: 'Ok', value: 32 };
     }
     return failure(
-        `${noIndexText}: ${join(commonDirectoryOf(gitDirectory), 'config')} names the object format ${quote(format.value)}, which git writes no index in`,
+        `${NoIndexText}: ${join(commonDirectoryOf(gitDirectory), 'config')} names the object format ${quote(format.value)}, which git writes no index in`,
     );
 }
 
@@ -532,7 +532,7 @@ export function readRepositoryIndex(marker: string, isDirectory: boolean): Index
         return {
             index: undefined,
             file: join(marker, 'index'),
-            fallback: `${noIndexText}: ${gitDirectory.error.message}`,
+            fallback: `${NoIndexText}: ${gitDirectory.error.message}`,
         };
     }
     const indexPath = join(gitDirectory.value, 'index');
@@ -546,13 +546,13 @@ export function readRepositoryIndex(marker: string, isDirectory: boolean): Index
             return {
                 index: undefined,
                 file: indexPath,
-                fallback: `${noIndexText}: ${indexPath} does not exist, so nothing is tracked yet`,
+                fallback: `${NoIndexText}: ${indexPath} does not exist, so nothing is tracked yet`,
             };
         }
         return {
             index: undefined,
             file: indexPath,
-            fallback: `${noIndexText}: reading ${indexPath}: ${contents.message}`,
+            fallback: `${NoIndexText}: reading ${indexPath}: ${contents.message}`,
         };
     }
     const parsed = parseIndex(contents.bytes, hashSize.value);

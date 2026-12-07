@@ -2,16 +2,16 @@
 // Positions inside the scanner are UTF-16; byte offsets are supplied by the driver.
 import { panic } from 'adamic';
 import { digit, isIdentifierPart, isIdentifierStart, isLineBreak, isSpace } from './Characters.ts';
-import { keywords, punctuators } from './Tokens.ts';
+import { Keywords, Punctuators } from './Tokens.ts';
 
 // tokenText is a token kind's spelling, as scanner.go's TokenToString gives it to a parser diagnostic.
 export function tokenText(kind: string): string {
-    for(const [text, spelled] of punctuators) {
+    for(const [text, spelled] of Punctuators) {
         if(spelled === kind) {
             return text;
         }
     }
-    for(const [text, spelled] of keywords) {
+    for(const [text, spelled] of Keywords) {
         if(spelled === kind) {
             return text;
         }
@@ -665,7 +665,7 @@ export class Scanner {
                 return this.kind;
             }
             if((isIdentifierStart(code) || code === 92) && this.identifier(0)) {
-                this.kind = keywords.get(this.value) ?? 'Identifier';
+                this.kind = Keywords.get(this.value) ?? 'Identifier';
                 return this.kind;
             }
             if(code === 0xfffd) {
@@ -675,7 +675,7 @@ export class Scanner {
                 return this.kind;
             }
             const spelling = this.punctuation(code);
-            const kind = punctuators.get(spelling);
+            const kind = Punctuators.get(spelling);
             if(kind !== undefined) {
                 this.position += spelling.length;
                 this.kind = kind;
@@ -839,7 +839,7 @@ export class Scanner {
             if(spelling.length !== length) {
                 continue;
             }
-            const kind = punctuators.get(spelling);
+            const kind = Punctuators.get(spelling);
             if(kind !== undefined) {
                 this.kind = kind;
                 this.position = this.start + length;
@@ -959,7 +959,7 @@ export class Scanner {
             this.advance(this.code());
         }
         this.value += this.text.slice(start, this.position);
-        this.kind = keywords.get(this.value) ?? 'Identifier';
+        this.kind = Keywords.get(this.value) ?? 'Identifier';
     }
     // Attribute strings preserve backslashes, entities and line endings.
     scanJsxAttributeValue(): void {

@@ -4,7 +4,7 @@ import type { Arena } from './Arena.ts';
 import { absent, childValue, stringValue } from './Value.ts';
 import { locStart, locEnd, shouldAddContentEnd } from './Location.ts';
 import { StrippedText, byteUnit, trimEndGo } from './StrippedText.ts';
-import { visitorKeys } from './VisitorKeys.ts';
+import { VisitorKeys } from './VisitorKeys.ts';
 export function indentableLines(arena: Arena, id: number): string[] {
     const comment = arena.node(id);
     const empty: string[] = [];
@@ -145,7 +145,7 @@ export class Postprocessor {
                     phases.push(0);
                     continue;
                 }
-                const keys: readonly string[] = visitorKeys.get(node.type) ?? [];
+                const keys: readonly string[] = VisitorKeys.get(node.type) ?? [];
                 const children: number[] = [];
                 for(const key of keys) {
                     const value = node.get(key);
@@ -170,7 +170,7 @@ export class Postprocessor {
                 completed.set(id, completed.get(unwrap) ?? unwrap);
             }
             else {
-                const keys: readonly string[] = visitorKeys.get(node.type) ?? [];
+                const keys: readonly string[] = VisitorKeys.get(node.type) ?? [];
                 for(const key of keys) {
                     const value = node.get(key);
                     if(value.kind === 'node') {

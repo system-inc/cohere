@@ -21,7 +21,7 @@ export interface SettingsOptions {
     readonly useTabs: boolean;
     readonly bracketSpacing: boolean;
 }
-export const defaults: SettingsOptions = {
+export const Defaults: SettingsOptions = {
     printWidth: 120,
     tabWidth: 4,
     useTabs: false,

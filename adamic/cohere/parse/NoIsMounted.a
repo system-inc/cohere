@@ -1,6 +1,6 @@
 // a-check: checked
 import type { Context } from './Context.a';
-import { messageNoIsMounted } from './Messages.a';
+import { MessageNoIsMounted } from './Messages.a';
 export function noIsMounted(context: Context, index: number): void {
     if(!context.enabled('react/no-is-mounted')) {
         return;
@@ -28,7 +28,7 @@ export function noIsMounted(context: Context, index: number): void {
     let ancestor = context.parent(index);
     while(ancestor >= 0) {
         if(['PropertyAssignment', 'MethodDeclaration', 'GetAccessor', 'SetAccessor'].includes(context.kind(ancestor))) {
-            context.report(index, 'react/no-is-mounted', 'noIsMounted', messageNoIsMounted);
+            context.report(index, 'react/no-is-mounted', 'noIsMounted', MessageNoIsMounted);
             return;
         }
         ancestor = context.parent(ancestor);

@@ -1,5 +1,5 @@
 import type { RuleContext } from '../../RuleContext.ts';
-import { messageNoFindDOMNode } from './ReactNoFindDomNodeMessages.ts';
+import { MessageNoFindDOMNode } from './ReactNoFindDomNodeMessages.ts';
 export function noFindDomNode(context: RuleContext, index: number): void {
     if(context.kind(index) !== 'CallExpression') {
         return;
@@ -26,7 +26,7 @@ export function noFindDomNode(context: RuleContext, index: number): void {
         }
     }
     if(name >= 0 && context.node(name).text === 'findDOMNode') {
-        context.reportNode(name, 'react/no-find-dom-node', 'noFindDOMNode', messageNoFindDOMNode);
+        context.reportNode(name, 'react/no-find-dom-node', 'noFindDOMNode', MessageNoFindDOMNode);
     }
 }
 

@@ -2,8 +2,8 @@ import { panic } from 'adamic';
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import {
-    messagePreferLiteralEnumMemberNotLiteral,
-    messagePreferLiteralEnumMemberNotLiteralOrBitwise,
+    MessagePreferLiteralEnumMemberNotLiteral,
+    MessagePreferLiteralEnumMemberNotLiteralOrBitwise,
 } from './TypeScriptPreferLiteralEnumMemberMessages.ts';
 
 export class Rule {
@@ -25,7 +25,7 @@ export class Rule {
                 node.children[0] ?? panic('enum name'),
                 '@typescript-eslint/prefer-literal-enum-member',
                 bitwise ? 'notLiteralOrBitwiseExpression' : 'notLiteral',
-                bitwise ? messagePreferLiteralEnumMemberNotLiteralOrBitwise : messagePreferLiteralEnumMemberNotLiteral,
+                bitwise ? MessagePreferLiteralEnumMemberNotLiteralOrBitwise : MessagePreferLiteralEnumMemberNotLiteral,
                 '',
                 '',
                 '',

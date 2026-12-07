@@ -1,6 +1,6 @@
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { comparingToSelf } from './NoSelfCompareMessages.a';
+import { ComparingToSelf } from './NoSelfCompareMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -36,7 +36,7 @@ export class Rule {
             ['ArrayLiteralExpression', 'ObjectLiteralExpression'].includes(leftNode.kind) &&
             leftNode.kind === rightNode.kind;
         if(empty || this.context.signature(left) === this.context.signature(right)) {
-            this.context.report(index, 'no-self-compare', 'comparingToSelf', comparingToSelf, '', '', '');
+            this.context.report(index, 'no-self-compare', 'comparingToSelf', ComparingToSelf, '', '', '');
         }
     }
 }

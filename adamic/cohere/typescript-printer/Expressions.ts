@@ -8,7 +8,7 @@ import { isKeyName } from './KeyNames.ts';
 import { parenthesize } from './Parentheses.ts';
 import { stringWidth } from './StringWidth.ts';
 import {
-    assignmentOperators,
+    AssignmentOperators,
     unsupported,
     statementUnsupported,
     functionUnsupported,
@@ -264,7 +264,7 @@ export class Expressions {
     }
     isAssignment(index: number): boolean {
         if(index < 0 || this.node(index).kind !== 'BinaryExpression') return false;
-        return assignmentOperators.includes(this.operator(index));
+        return AssignmentOperators.includes(this.operator(index));
     }
     inlineLogical(index: number): boolean {
         return (

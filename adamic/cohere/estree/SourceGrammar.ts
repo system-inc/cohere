@@ -46,7 +46,7 @@ export function precedence(kind: string): number {
     }
 }
 
-export const reservedKinds: readonly string[] = [
+export const ReservedKinds: readonly string[] = [
     'BreakKeyword',
     'CaseKeyword',
     'CatchKeyword',
@@ -126,7 +126,7 @@ export function tokenSpelling(kind: string): string {
     }
 }
 
-export const modifierKinds: readonly string[] = [
+export const ModifierKinds: readonly string[] = [
     'AbstractKeyword',
     'AccessorKeyword',
     'AsyncKeyword',
@@ -144,7 +144,7 @@ export const modifierKinds: readonly string[] = [
     'StaticKeyword',
 ];
 
-export const expressionKinds: readonly string[] = [
+export const ExpressionKinds: readonly string[] = [
     'ThisKeyword',
     'SuperKeyword',
     'NullKeyword',

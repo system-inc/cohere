@@ -7,7 +7,7 @@ import { isIdentifierStart, isIdentifierPart } from '../../typescript/scanner/Ch
 import { Diagnostic } from './Diagnostic.ts';
 import { Frames, header } from './Frames.ts';
 import { types } from './CheckerFacts.ts';
-import { unionFlag, intersectionFlag, numberLike, bigintLike, stringLike, booleanLike, nullish } from './TypeFlags.ts';
+import { UnionFlag, IntersectionFlag, NumberLike, BigintLike, StringLike, BooleanLike, Nullish } from './TypeFlags.ts';
 import type { TypeFact } from './TypeFact.ts';
 import type { Types } from './Types.ts';
 import { Parameters } from './Parameters.ts';
@@ -286,7 +286,7 @@ export class Rules {
         const rightFacts = types(this.ask(right, 'base-type'), 'base-type');
         const leftType = leftFacts.root();
         const rightType = rightFacts.root();
-        if(leftType.id === rightType.id && (leftType.flags & (numberLike | bigintLike | stringLike)) !== 0) {
+        if(leftType.id === rightType.id && (leftType.flags & (NumberLike | BigintLike | StringLike)) !== 0) {
             return;
         }
         let complaint = false;
@@ -302,10 +302,10 @@ export class Rules {
             }
             for(const partID of facts.parts(root)) {
                 const part = facts.type(partID);
-                const parts = facts.parts(part, (part.flags & intersectionFlag) !== 0 ? intersectionFlag : unionFlag);
+                const parts = facts.parts(part, (part.flags & IntersectionFlag) !== 0 ? IntersectionFlag : UnionFlag);
                 const invalid =
                     part.name === 'RegExp'
-                        ? other.has(other.root(), numberLike)
+                        ? other.has(other.root(), NumberLike)
                         : parts.length > 0 && parts.every((id) => (facts.type(id).flags & 1048576) !== 0);
                 if(invalid) {
                     this.plusInvalid(operand, part.name);
@@ -317,8 +317,8 @@ export class Rules {
             return;
         }
         if(
-            (leftFacts.has(leftType, numberLike) && rightFacts.has(rightType, bigintLike)) ||
-            (rightFacts.has(rightType, numberLike) && leftFacts.has(leftType, bigintLike))
+            (leftFacts.has(leftType, NumberLike) && rightFacts.has(rightType, BigintLike)) ||
+            (rightFacts.has(rightType, NumberLike) && leftFacts.has(leftType, BigintLike))
         ) {
             this.add(
                 'restrict-plus-operands',
@@ -475,14 +475,14 @@ export class Rules {
         }
         const facts = types(this.ask(expression, 'type-shape'), 'type-shape');
         const type = facts.root();
-        const plain = (type.flags & booleanLike) !== 0;
+        const plain = (type.flags & BooleanLike) !== 0;
         const parts = facts.parts(type);
-        const survivors = parts.filter((id) => (facts.type(id).flags & nullish) === 0);
+        const survivors = parts.filter((id) => (facts.type(id).flags & Nullish) === 0);
         const nullable =
-            (type.flags & unionFlag) !== 0 &&
+            (type.flags & UnionFlag) !== 0 &&
             survivors.length > 0 &&
             survivors.length < parts.length &&
-            survivors.every((id) => (facts.type(id).flags & booleanLike) !== 0);
+            survivors.every((id) => (facts.type(id).flags & BooleanLike) !== 0);
         // Both nullable comparison allowances are true in the production defaults.
         if(!plain || nullable) {
             return;

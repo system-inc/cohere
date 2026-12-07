@@ -1,5 +1,5 @@
 import { SegmentPatterns } from './SegmentPatterns.a';
-import { allowedSegments } from './PolicyData.a';
+import { AllowedSegments } from './PolicyData.a';
 import { Abbreviation } from './Abbreviation.a';
 import { Policy } from './Policy.a';
 import { capitalized, type Word } from './Word.a';
@@ -181,7 +181,7 @@ export function abbreviation(text: string, binds: boolean): Abbreviation | undef
     const prefix = prefixEntry(text);
     if(prefix !== undefined && prefix.entry[4] === 'early') {
         let allowed = false;
-        for(const segment of allowedSegments) {
+        for(const segment of AllowedSegments) {
             if(text.includes(segment) && segment.toLowerCase().includes(prefix.word)) {
                 allowed = true;
             }
@@ -220,7 +220,7 @@ export function abbreviation(text: string, binds: boolean): Abbreviation | undef
     if(prefix !== undefined && prefix.entry[4] === 'late') {
         return prefixFinding(text, prefix);
     }
-    for(const segment of allowedSegments) {
+    for(const segment of AllowedSegments) {
         if(text.includes(segment)) {
             return undefined;
         }

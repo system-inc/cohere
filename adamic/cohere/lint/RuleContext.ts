@@ -8,7 +8,7 @@ import type { Settings } from './Settings.ts';
 import { SuggestionEdit } from './SuggestionEdit.a';
 import type { Suggestion } from './Suggestion.a';
 
-export const noEdits: readonly SuggestionEdit[] = [];
+export const NoEdits: readonly SuggestionEdit[] = [];
 const noSuggestions: readonly Suggestion[] = [];
 
 // lineStartsOf is where each line begins, breaking on every line terminator ECMAScript names.
@@ -152,7 +152,7 @@ export class RuleContext {
         rule: string,
         id: string,
         message: string,
-        edits: readonly SuggestionEdit[] = noEdits,
+        edits: readonly SuggestionEdit[] = NoEdits,
         suggestions: readonly Suggestion[] = noSuggestions,
     ): Finding {
         return this.reportRange(this.start(index), this.node(index).end, rule, id, message, edits, suggestions);
@@ -163,7 +163,7 @@ export class RuleContext {
         rule: string,
         id: string,
         message: string,
-        edits: readonly SuggestionEdit[] = noEdits,
+        edits: readonly SuggestionEdit[] = NoEdits,
         suggestions: readonly Suggestion[] = noSuggestions,
     ): Finding {
         const edit = edits[0];

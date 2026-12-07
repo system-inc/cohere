@@ -6,7 +6,7 @@ import { panic } from 'adamic';
 import { Scanner } from '../../typescript/scanner/Scanner.ts';
 import { Statements } from './SourceStatements.ts';
 import { ParseNode } from '../../typescript/parser/ParseNode.ts';
-import { modifierKinds, precedence, reservedKinds, tokenSpelling, expressionKinds } from './SourceGrammar.ts';
+import { ModifierKinds, precedence, ReservedKinds, tokenSpelling, ExpressionKinds } from './SourceGrammar.ts';
 import {
     arrowAhead,
     functionTypeAhead,
@@ -99,7 +99,7 @@ export class Parser {
         return (
             this.bindingIdentifier() ||
             (precedence(this.kind()) >= 0 && !(this.kind() === 'InKeyword' && this.disallowIn)) ||
-            expressionKinds.includes(this.kind())
+            ExpressionKinds.includes(this.kind())
         );
     }
     literalPropertyName(): boolean {
@@ -114,7 +114,7 @@ export class Parser {
         return (
             this.bindingIdentifier() ||
             this.typeStart(true) ||
-            modifierKinds.includes(this.kind()) ||
+            ModifierKinds.includes(this.kind()) ||
             [
                 'DotDotDotToken',
                 'OpenBraceToken',
@@ -326,7 +326,7 @@ export class Parser {
         if(!allowReserved && this.kind() === 'PrivateIdentifier') {
             this.error(18016, 'Private identifiers are not allowed as bindings.');
         }
-        if(!allowReserved && reservedKinds.includes(this.kind())) {
+        if(!allowReserved && ReservedKinds.includes(this.kind())) {
             return this.missingIdentifier(
                 1359,
                 `Identifier expected. '${tokenSpelling(this.kind())}' is a reserved word that cannot be used here.`,
@@ -456,7 +456,7 @@ export class Parser {
     }
     bindingIdentifier(): boolean {
         return (
-            this.kind() === 'Identifier' || (this.kind().endsWith('Keyword') && !reservedKinds.includes(this.kind()))
+            this.kind() === 'Identifier' || (this.kind().endsWith('Keyword') && !ReservedKinds.includes(this.kind()))
         );
     }
     nextIdentifierSameLine(): boolean {
@@ -1122,7 +1122,7 @@ export class Parser {
         }
         const name = this.kind() === 'ThisKeyword' ? this.identifier() : this.bindingName();
         const node = this.node(name);
-        if(node.position === node.end && children.length === 0 && modifierKinds.includes(this.kind())) {
+        if(node.position === node.end && children.length === 0 && ModifierKinds.includes(this.kind())) {
             this.next();
         }
         children.push(name);

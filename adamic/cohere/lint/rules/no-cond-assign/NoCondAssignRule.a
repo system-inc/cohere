@@ -1,6 +1,6 @@
 import { panic } from 'adamic';
 import type { RuleContext } from '../../RuleContext.ts';
-import { messageAssignmentAsCondition, messageAssignmentInCondition } from './NoCondAssignMessages.a';
+import { MessageAssignmentAsCondition, MessageAssignmentInCondition } from './NoCondAssignMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -91,7 +91,7 @@ export class Rule {
     visit(index: number): void {
         if(this.always) {
             if(this.assignment(index) && this.inTest(index)) {
-                this.report(index, 'unexpected', messageAssignmentInCondition);
+                this.report(index, 'unexpected', MessageAssignmentInCondition);
             }
             return;
         }
@@ -104,7 +104,7 @@ export class Rule {
             test = this.context.unwrap(test);
         }
         if(this.assignment(test)) {
-            this.report(test, 'missing', messageAssignmentAsCondition);
+            this.report(test, 'missing', MessageAssignmentAsCondition);
         }
     }
 }

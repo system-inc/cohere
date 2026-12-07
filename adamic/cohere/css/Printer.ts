@@ -35,7 +35,7 @@ export type PrintOptions = {
     readonly single: boolean;
     readonly trailingComma: string;
 };
-export const defaults: PrintOptions = { width: 80, tabWidth: 2, tabs: false, single: false, trailingComma: 'all' };
+export const Defaults: PrintOptions = { width: 80, tabWidth: 2, tabs: false, single: false, trailingComma: 'all' };
 const knownUnits: readonly string[] =
     'em rem ex rex cap rcap ch rch ic ric lh rlh vw svw lvw dvw vh svh lvh dvh vi svi lvi dvi vb svb lvb dvb vmin svmin lvmin dvmin vmax svmax lvmax dvmax cm mm q in pt pc px deg grad rad turn s ms hz khz dpi dpcm dppx x cqw cqh cqi cqb cqmin cqmax fr'.split(
         ' ',
@@ -918,7 +918,7 @@ export class Printer {
 }
 export type FormatResultType =
     { readonly kind: 'Formatted'; readonly text: string } | { readonly kind: 'Refused'; readonly message: string };
-export function format(text: string, scss = false, options: PrintOptions = defaults): FormatResultType {
+export function format(text: string, scss = false, options: PrintOptions = Defaults): FormatResultType {
     // cohere's formatWithParser, as core.js's normalizeInputAndOptions: a leading `U+FEFF` comes off before the
     // parser and the printer see the text, and stays off. postcss drops it too, so a printer handed it would slice
     // comments one character off the offsets postcss gave.

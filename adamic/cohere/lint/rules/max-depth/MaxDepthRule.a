@@ -1,6 +1,6 @@
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageTooDeeply } from './MaxDepthMessages.a';
+import { MessageTooDeeply } from './MaxDepthMessages.a';
 import { integer } from './MaxDepthOptions.a';
 
 export class Rule {
@@ -68,7 +68,7 @@ export class Rule {
             end,
             'max-depth',
             'tooDeeply',
-            `Blocks are nested too deeply (${depth}). Maximum allowed is ${this.maximum}. ${messageTooDeeply}`,
+            `Blocks are nested too deeply (${depth}). Maximum allowed is ${this.maximum}. ${MessageTooDeeply}`,
         );
     }
 }

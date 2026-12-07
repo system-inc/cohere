@@ -1,6 +1,6 @@
 import { panic } from 'adamic';
 import type { RuleContext } from '../../RuleContext.ts';
-import { duplicateMessage } from './NoDuplicateCaseMessages.ts';
+import { DuplicateMessage } from './NoDuplicateCaseMessages.ts';
 
 function duplicateCases(context: RuleContext, index: number): void {
     const seen = new Set<string>();
@@ -11,7 +11,7 @@ function duplicateCases(context: RuleContext, index: number): void {
         const expression = context.node(clause).children[0] ?? panic('case without expression');
         const signature = context.signature(expression);
         if(seen.has(signature)) {
-            context.report(expression, 'no-duplicate-case', 'unexpected', duplicateMessage, '', '', '');
+            context.report(expression, 'no-duplicate-case', 'unexpected', DuplicateMessage, '', '', '');
         }
         seen.add(signature);
     }

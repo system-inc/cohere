@@ -1,7 +1,7 @@
 // Cohere utilities.go splitText, on source text without RegExp or AST fixtures.
 import { panic } from 'adamic';
 import { inRanges } from './EmojiMatcher.ts';
-import { cjkRanges, variationSelectorRanges, punctuationRanges, hangulRanges } from './TextClasses.ts';
+import { CjkRanges, VariationSelectorRanges, PunctuationRanges, HangulRanges } from './TextClasses.ts';
 import { TextTokens, type TextTokenInterface } from './TextTokens.ts';
 function contains(value: string, ranges: readonly number[]): boolean {
     for(const character of value) {
@@ -15,8 +15,8 @@ function nonCJK(tokens: TextTokens, value: string): void {
         value,
         'non-cjk',
         false,
-        inRanges(value.charCodeAt(0), punctuationRanges),
-        inRanges(value.charCodeAt(value.length - 1), punctuationRanges),
+        inRanges(value.charCodeAt(0), PunctuationRanges),
+        inRanges(value.charCodeAt(value.length - 1), PunctuationRanges),
     );
 }
 function word(tokens: TextTokens, value: string): void {
@@ -25,7 +25,7 @@ function word(tokens: TextTokens, value: string): void {
     while(index < value.length) {
         const point = value.codePointAt(index) ?? panic('split code point');
         const size = point > 0xffff ? 2 : 1;
-        if(!inRanges(point, cjkRanges)) {
+        if(!inRanges(point, CjkRanges)) {
             index += size;
             continue;
         }
@@ -34,11 +34,11 @@ function word(tokens: TextTokens, value: string): void {
         index += size;
         if(index < value.length) {
             const selector = value.codePointAt(index) ?? panic('variation code point');
-            if(inRanges(selector, variationSelectorRanges)) index += selector > 0xffff ? 2 : 1;
+            if(inRanges(selector, VariationSelectorRanges)) index += selector > 0xffff ? 2 : 1;
         }
         const text = value.slice(match, index);
-        if(contains(text, punctuationRanges)) tokens.word(text, 'cjk-punctuation', true, true, true);
-        else if(contains(text, hangulRanges)) tokens.word(text, 'k-letter', false, false, false);
+        if(contains(text, PunctuationRanges)) tokens.word(text, 'cjk-punctuation', true, true, true);
+        else if(contains(text, HangulRanges)) tokens.word(text, 'k-letter', false, false, false);
         else tokens.word(text, 'cj-letter', true, false, false);
         start = index;
     }

@@ -1,7 +1,7 @@
 // Index links avoid owning parent/child cycles.
 import { panic } from 'adamic';
 import { Node } from './Node.ts';
-import { visitorKeys } from './VisitorKeys.ts';
+import { VisitorKeys } from './VisitorKeys.ts';
 export class Arena {
     readonly nodes: Node[] = [];
     newNode(type: string, start: number, end: number): number {
@@ -16,7 +16,7 @@ export class Arena {
     }
     children(id: number): number[] {
         const children: number[] = [];
-        const keys: readonly string[] = visitorKeys.get(this.type(id)) ?? [];
+        const keys: readonly string[] = VisitorKeys.get(this.type(id)) ?? [];
         const node = this.node(id);
         for(const key of keys) {
             const value = node.get(key);

@@ -14,7 +14,7 @@ import {
     joinRelative,
     lastMatching,
     lstat,
-    nestedRepositoryText,
+    NestedRepositoryText,
     parseRules,
     readExcludeFile,
     readIgnoreFile,
@@ -27,7 +27,7 @@ import { base, dir, join } from './Path.ts';
 import type { Rule } from './Rule.ts';
 import { type VerdictType, zeroSource } from './Source.ts';
 import { cutPrefix } from './GoStrings.ts';
-import { excludeFileOf, noIndexText, readRepositoryIndex, type TrackedIndex } from './TrackedIndex.ts';
+import { excludeFileOf, NoIndexText, readRepositoryIndex, type TrackedIndex } from './TrackedIndex.ts';
 
 /*
  * gitignore.go: Matcher. It is one directory's view of a repository's ignore rules: those of every
@@ -148,7 +148,7 @@ export class Matcher {
                 return {
                     kind: 'Error',
                     error: {
-                        message: `gitignore: ${absolute(this.#tree, child)} ${nestedRepositoryText}`,
+                        message: `gitignore: ${absolute(this.#tree, child)} ${NestedRepositoryText}`,
                         nestedRepository: true,
                     },
                 };
@@ -258,7 +258,7 @@ export function newMatcher(tree: WorkingTreeInterface): ResultType<Matcher> {
 
     const git = stat(tree, '.git');
     if(git === undefined) {
-        const fallback = `${noIndexText}: ${tree.disk} holds no .git`;
+        const fallback = `${NoIndexText}: ${tree.disk} holds no .git`;
         return { kind: 'Ok', value: new Matcher(tree, '', files, [], undefined, undefined, '', fallback) };
     }
     const marker = join(tree.disk, '.git');

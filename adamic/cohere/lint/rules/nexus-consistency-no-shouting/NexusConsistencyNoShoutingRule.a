@@ -4,8 +4,8 @@ import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import type { CommentRange } from './FileComments.a';
 import { fileComments } from './FileComments.a';
 import { maskCodeAndCommands, accepts } from './Masking.a';
-import { digitOrUnderscore, vowel, generatedMarker } from './ShoutingPatterns.a';
-import { allowedUppercaseTokens, shoutedTwoLetterWords } from './PolicyData.a';
+import { DigitOrUnderscore, Vowel, GeneratedMarker } from './ShoutingPatterns.a';
+import { AllowedUppercaseTokens, ShoutedTwoLetterWords } from './PolicyData.a';
 import { shoutingMessage } from './NexusConsistencyNoShoutingMessages.a';
 import { sourceOffset, byteSlice } from './ByteOffsets.a';
 import { CommentBodySpan } from './CommentBodySpan.a';
@@ -13,13 +13,13 @@ import { TextSpan } from './TextSpan.a';
 
 // Reads: cohere internal/shouting/shouting.go, isShoutedToken.
 function isShoutedToken(token: string): boolean {
-    if(allowedUppercaseTokens.includes(token)) {
+    if(AllowedUppercaseTokens.includes(token)) {
         return false;
     }
-    if(accepts(digitOrUnderscore, token) || token.length < 2) {
+    if(accepts(DigitOrUnderscore, token) || token.length < 2) {
         return false;
     }
-    return token.length === 2 ? shoutedTwoLetterWords.includes(token) : accepts(vowel, token);
+    return token.length === 2 ? ShoutedTwoLetterWords.includes(token) : accepts(Vowel, token);
 }
 
 // Reads: shouting.isAsciiWordCharacter, a word character to the `\b` of a Go regular expression. No UTF-16 unit of a
@@ -217,7 +217,7 @@ export class Rule {
         const firstToken = this.context.scanStart();
         let run: CommentRange[] = [];
         for(const comment of fileComments(this.context, node)) {
-            if(comment.end <= firstToken && accepts(generatedMarker, comment.text)) {
+            if(comment.end <= firstToken && accepts(GeneratedMarker, comment.text)) {
                 continue;
             }
             if(run.length > 0 && !continuesLineCommentRun(this.context.source, run, comment)) {

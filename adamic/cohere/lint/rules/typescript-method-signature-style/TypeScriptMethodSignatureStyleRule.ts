@@ -2,9 +2,9 @@ import { panic } from 'adamic';
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 import {
-    messageMethodSignatureStyleConvertToMethod,
-    messageMethodSignatureStyleErrorMethod,
-    messageMethodSignatureStyleErrorProperty,
+    MessageMethodSignatureStyleConvertToMethod,
+    MessageMethodSignatureStyleErrorMethod,
+    MessageMethodSignatureStyleErrorProperty,
 } from './TypeScriptMethodSignatureStyleMessages.ts';
 
 const rule = '@typescript-eslint/method-signature-style';
@@ -41,7 +41,7 @@ export class Rule {
         }
         const type = this.returnType(index);
         const skip = inModule || (type >= 0 && this.containsKind(type, 'ThisType'));
-        const message = messageMethodSignatureStyleErrorMethod;
+        const message = MessageMethodSignatureStyleErrorMethod;
         if(skip) {
             this.report(index, 'errorMethod', message);
             return;
@@ -106,7 +106,7 @@ export class Rule {
         if(type < 0 || this.context.node(type).kind !== 'FunctionType') {
             return;
         }
-        const message = messageMethodSignatureStyleErrorProperty;
+        const message = MessageMethodSignatureStyleErrorProperty;
         const parameters = this.parametersText(type);
         if(parameters === '') {
             this.report(index, 'errorProperty', message);
@@ -121,7 +121,7 @@ export class Rule {
             message,
             readonly ? 'suggestion' : 'fix',
             `${key}${parameters}: ${returnType < 0 ? 'any' : this.context.raw(returnType)}${this.delimiter(index)}`,
-            readonly ? messageMethodSignatureStyleConvertToMethod : '',
+            readonly ? MessageMethodSignatureStyleConvertToMethod : '',
         );
     }
     report(index: number, id: string, message: string): void {

@@ -1,6 +1,6 @@
 import { SuggestionEdit } from '../../SuggestionEdit.a';
 import { Suggestion } from '../../Suggestion.a';
-import { space, noEdits } from '../../RuleContext.ts';
+import { space, NoEdits } from '../../RuleContext.ts';
 import type { RuleContext } from '../../RuleContext.ts';
 import {
     MessageForwardReferenceAddReferenceParameter,
@@ -105,7 +105,7 @@ export function forwardReferenceUsesReference(context: RuleContext, index: numbe
         'react/forward-ref-uses-ref',
         'forwardRefUsesRef',
         MessageForwardReferenceUsesReference,
-        noEdits,
+        NoEdits,
         suggestions,
     );
 }

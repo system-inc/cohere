@@ -1,7 +1,7 @@
 import { utf8Length } from 'adamic';
 import type { RuleContext } from '../../RuleContext.ts';
 import { forFile } from '../../helpers/comments/CommentsForFile.ts';
-import { unnecessarilyRenamed } from './NoUselessRenameMessages.a';
+import { UnnecessarilyRenamed } from './NoUselessRenameMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -60,7 +60,7 @@ export class Rule {
             repair = 'fix';
             text = this.context.source.slice(start, end);
         }
-        this.context.report(index, 'no-useless-rename', 'unnecessarilyRenamed', unnecessarilyRenamed, repair, text, '');
+        this.context.report(index, 'no-useless-rename', 'unnecessarilyRenamed', UnnecessarilyRenamed, repair, text, '');
     }
     visit(index: number): void {
         const kind = this.context.kind(index);

@@ -1,5 +1,5 @@
 import type { RuleContext } from '../../RuleContext.ts';
-import { debuggerMessage } from './NoDebuggerMessages.ts';
+import { DebuggerMessage } from './NoDebuggerMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -17,7 +17,7 @@ export class Rule {
                 index,
                 'no-debugger',
                 'unexpectedDebugger',
-                debuggerMessage,
+                DebuggerMessage,
                 removable ? 'fix' : '',
                 '',
                 '',

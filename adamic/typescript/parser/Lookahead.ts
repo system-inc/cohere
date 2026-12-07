@@ -1,6 +1,6 @@
 // Speculation saves and restores scanner state without building a tree.
 import type { Scanner } from '../scanner/Scanner.ts';
-import { precedence, reservedKinds } from './Grammar.ts';
+import { precedence, ReservedKinds } from './Grammar.ts';
 
 export interface ParserStateInterface {
     readonly position: number;
@@ -106,7 +106,7 @@ export function arrowAhead(scanner: Scanner, allowReturn: boolean): boolean {
         }
         if(
             kind(scanner) === 'Identifier' ||
-            (kind(scanner).endsWith('Keyword') && !reservedKinds.includes(kind(scanner)))
+            (kind(scanner).endsWith('Keyword') && !ReservedKinds.includes(kind(scanner)))
         ) {
             state.next();
             result = kind(scanner) === 'EqualsGreaterThanToken' && (scanner.flags & 1) === 0;

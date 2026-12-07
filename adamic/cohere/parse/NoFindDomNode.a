@@ -1,6 +1,6 @@
 // a-check: checked
 import type { Context } from './Context.a';
-import { messageNoFindDOMNode } from './Messages.a';
+import { MessageNoFindDOMNode } from './Messages.a';
 export function noFindDomNode(context: Context, index: number): void {
     if(!context.enabled('react/no-find-dom-node')) {
         return;
@@ -30,6 +30,6 @@ export function noFindDomNode(context: Context, index: number): void {
         }
     }
     if(name >= 0 && context.node(name).text === 'findDOMNode') {
-        context.report(name, 'react/no-find-dom-node', 'noFindDOMNode', messageNoFindDOMNode);
+        context.report(name, 'react/no-find-dom-node', 'noFindDOMNode', MessageNoFindDOMNode);
     }
 }

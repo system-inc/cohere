@@ -1,6 +1,6 @@
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageYield } from './RequireYieldMessages.ts';
+import { MessageYield } from './RequireYieldMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -17,7 +17,7 @@ export class Rule {
                 this.context.node(child).children.length > 0 &&
                 !this.containsYield(child)
             ) {
-                this.context.report(index, 'require-yield', 'missingYield', messageYield, '', '', '');
+                this.context.report(index, 'require-yield', 'missingYield', MessageYield, '', '', '');
             }
         }
     }

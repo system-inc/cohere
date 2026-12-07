@@ -1,7 +1,7 @@
 import { utf8Length } from 'adamic';
 import type { RuleContext } from '../../RuleContext.ts';
 import { forFile, FileCommentCache } from '../../helpers/comments/CommentsForFile.ts';
-import { messageUnusedLabel } from './NoUnusedLabelsMessages.a';
+import { MessageUnusedLabel } from './NoUnusedLabelsMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -40,7 +40,7 @@ export class Rule {
                 label,
                 'no-unused-labels',
                 'unusedLabel',
-                messageUnusedLabel,
+                MessageUnusedLabel,
                 safe ? 'fix' : '',
                 safe ? this.context.source.slice(end, retainedEnd) : '',
                 '',

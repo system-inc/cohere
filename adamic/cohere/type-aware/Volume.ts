@@ -7,7 +7,7 @@ import type { Types } from './Types.ts';
 import { Frames, header } from './Frames.ts';
 import { Repair } from './Repair.ts';
 import { Suggestion } from './Suggestion.ts';
-import { unionFlag, intersectionFlag, numberLike, stringLike } from './TypeFlags.ts';
+import { UnionFlag, IntersectionFlag, NumberLike, StringLike } from './TypeFlags.ts';
 
 export class Volume {
     readonly rules: Rules;
@@ -180,7 +180,7 @@ export class Volume {
         return facts
             .parts(facts.root())
             .every((id) =>
-                facts.parts(facts.type(id), intersectionFlag).some((part) => (facts.type(part).flags & flag) !== 0),
+                facts.parts(facts.type(id), IntersectionFlag).some((part) => (facts.type(part).flags & flag) !== 0),
             );
     }
     enumPair(index: number, left: number, right: number, isCase: boolean): void {
@@ -201,10 +201,10 @@ export class Volume {
         const bn = bp.some((id) => (second.type(id).flags & 98304) !== 0 && (second.type(id).flags & 2048) !== 0);
         const bs = bp.some((id) => (second.type(id).flags & 98304) !== 0 && (second.type(id).flags & 2048) === 0);
         if(!(
-            (an && this.primitive(second, numberLike)) ||
-            (as && this.primitive(second, stringLike)) ||
-            (bn && this.primitive(first, numberLike)) ||
-            (bs && this.primitive(first, stringLike))
+            (an && this.primitive(second, NumberLike)) ||
+            (as && this.primitive(second, StringLike)) ||
+            (bn && this.primitive(first, NumberLike)) ||
+            (bs && this.primitive(first, StringLike))
         )) {
             return;
         }
@@ -219,7 +219,7 @@ export class Volume {
     }
     literalParts(facts: Types, id: number): number[] {
         const type = facts.type(id);
-        if((type.flags & (unionFlag | intersectionFlag)) === 0) {
+        if((type.flags & (UnionFlag | IntersectionFlag)) === 0) {
             return [id];
         }
         const parts: number[] = [];

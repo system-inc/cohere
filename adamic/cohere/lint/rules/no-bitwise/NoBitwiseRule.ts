@@ -1,7 +1,7 @@
 import { panic } from 'adamic';
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageBitwise } from './NoBitwiseMessages.ts';
+import { MessageBitwise } from './NoBitwiseMessages.ts';
 
 // bitwiseOperator is a hot kind test, so it switches rather than allocating a lookup table.
 function bitwiseOperator(kind: string): string {
@@ -63,7 +63,7 @@ export class Rule {
                 index,
                 'no-bitwise',
                 'unexpected',
-                `Unexpected use of '${operator}'. ${messageBitwise}`,
+                `Unexpected use of '${operator}'. ${MessageBitwise}`,
                 '',
                 '',
                 '',

@@ -1,6 +1,6 @@
 // Same line transport as GraphQL; canonical own-property JSON for comparisons.
 import { panic, programArguments, readTextFile } from 'adamic';
-import { format, defaults, type PrintOptions } from './Printer.ts';
+import { format, Defaults, type PrintOptions } from './Printer.ts';
 import { quote } from '../selector/SelectorNode.ts';
 
 // gap 5: panic is a statement in this helper, not a conditional expression.
@@ -62,7 +62,7 @@ for(let round = 0; round < (commandArguments[2] === 'repeat' ? 10 : 1); round++)
         const options: PrintOptions =
             commandArguments[3] === 'narrow'
                 ? { width: 24, tabWidth: 4, tabs: true, single: true, trailingComma: 'none' }
-                : defaults;
+                : Defaults;
         const result = format(css, modes[index] ?? false, options);
         if(commandArguments[1] !== 'count') {
             console.log(`case ${count}`);

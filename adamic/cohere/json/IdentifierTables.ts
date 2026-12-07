@@ -1,5 +1,5 @@
 // Generated from Go Unicode tables, as cohere's JSON parser classifies identifiers.
-export const letters: readonly (readonly number[])[] = [
+export const Letters: readonly (readonly number[])[] = [
     [65, 90, 1],
     [97, 122, 1],
     [170, 181, 11],
@@ -660,7 +660,7 @@ export const letters: readonly (readonly number[])[] = [
     [74752, 74862, 1],
     [94196, 94198, 1],
 ];
-export const continuations: readonly (readonly number[])[] = [
+export const Continuations: readonly (readonly number[])[] = [
     [48, 57, 1],
     [1632, 1641, 1],
     [1776, 1785, 1],

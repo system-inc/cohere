@@ -2,7 +2,7 @@
 import { Edit } from './Edit.a';
 import { space } from './Context.a';
 import type { Context } from './Context.a';
-import { messagePreferTemplateUnexpectedStringConcatenation } from './Messages.a';
+import { MessagePreferTemplateUnexpectedStringConcatenation } from './Messages.a';
 function tokenStart(context: Context, index: number): number {
     let position = context.node(index).position;
     const end = context.node(index).end;
@@ -173,7 +173,7 @@ export function preferTemplate(context: Context, index: number): void {
             top,
             'prefer-template',
             'unexpectedStringConcatenation',
-            messagePreferTemplateUnexpectedStringConcatenation,
+            MessagePreferTemplateUnexpectedStringConcatenation,
         );
         return;
     }
@@ -195,7 +195,7 @@ export function preferTemplate(context: Context, index: number): void {
         top,
         'prefer-template',
         'unexpectedStringConcatenation',
-        messagePreferTemplateUnexpectedStringConcatenation,
+        MessagePreferTemplateUnexpectedStringConcatenation,
         [new Edit(tokenStart(context, top), context.node(top).end, replacement)],
     );
 }

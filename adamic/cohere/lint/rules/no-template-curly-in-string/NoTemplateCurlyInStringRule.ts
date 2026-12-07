@@ -1,6 +1,6 @@
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageTemplateCurly } from './NoTemplateCurlyInStringMessages.ts';
+import { MessageTemplateCurly } from './NoTemplateCurlyInStringMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -20,7 +20,7 @@ export class Rule {
                     index,
                     'no-template-curly-in-string',
                     'unexpectedTemplateExpression',
-                    messageTemplateCurly,
+                    MessageTemplateCurly,
                     '',
                     '',
                     '',

@@ -1,6 +1,6 @@
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageUnnecessaryCatch, messageUnnecessaryCatchClause } from './NoUselessCatchMessages.a';
+import { MessageUnnecessaryCatch, MessageUnnecessaryCatchClause } from './NoUselessCatchMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -44,7 +44,7 @@ export class Rule {
             hasFinally ? index : parent,
             'no-useless-catch',
             hasFinally ? 'unnecessaryCatchClause' : 'unnecessaryCatch',
-            hasFinally ? messageUnnecessaryCatchClause : messageUnnecessaryCatch,
+            hasFinally ? MessageUnnecessaryCatchClause : MessageUnnecessaryCatch,
             '',
             '',
             '',
