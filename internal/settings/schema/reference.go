@@ -20,6 +20,7 @@ var examples = map[string]string{
 	"overrides":      `[{ "files": ["**/*.test.ts"], "rules": { "no-console": "off" }, "reason": "Tests print their fixtures." }]`,
 	"ignorePatterns": `["dist/**", { "pattern": "data/**", "reason": "Exports, kept as given.", "kind": "Input" }]`,
 	"cohere":         `"^1.0.0"`,
+	"project":        `"Library"`,
 	"plugins":        `["react"]`,
 	"jsPlugins":      `["./code-quality/lint/rules/index.js"]`,
 	"settings":       `{ "better-tailwindcss": { "entryPoint": "./app/theme.css", "callees": ["cn", "clsx"] } }`,

@@ -23,6 +23,7 @@ import (
 	go_settings "github.com/system-inc/cohere/internal/go_language/settings"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/our_tiers"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // The files Build produces, relative to the module root.
@@ -216,6 +217,12 @@ func typeShape(name string, fieldType reflect.Type) (*schemaNode, error) {
 			source,
 			{Type: "array", MinimumItems: 1, Items: source},
 		}}, nil
+	case fieldType == settings.ProjectKindType:
+		kinds := make([]string, 0, len(rule.ProjectKinds))
+		for _, kind := range rule.ProjectKinds {
+			kinds = append(kinds, string(kind))
+		}
+		return &schemaNode{Type: "string", Enum: kinds}, nil
 	case fieldType == settings.IgnoreEntryListType:
 		return &schemaNode{Type: "array", Items: ignoreEntryShape()}, nil
 	case fieldType.Kind() == reflect.String:

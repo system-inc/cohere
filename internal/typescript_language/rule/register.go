@@ -118,6 +118,10 @@ type OptionsBase struct {
 	// ProjectRoot is the absolute root of the project being checked, as cohere discovered it.
 	ProjectRoot string
 
+	// ProjectKind is what the project's own settings file declares it is, ProjectKindApplication when it declares
+	// nothing. Empty means the caller does not know, which a decoder reads as an application.
+	ProjectKind ProjectKind
+
 	// Settings is the project's own `settings`, keyed by plugin namespace, each value as written. A
 	// decoder reads only its own plugin's, and only a namespace some package registered with
 	// RegisterSettings is ever here: the run refuses any other before a rule decodes (see

@@ -86,6 +86,7 @@ var keyFixtures = map[string]map[string]string{
 	},
 	"ignorePatterns": {"Cohere.jsonc": `{"ignorePatterns": ["dist/**"]}`},
 	"cohere":         {"Cohere.jsonc": `{"cohere": "^1.0.0"}`},
+	"project":        {"Cohere.jsonc": `{"project": "Library"}`},
 	"plugins":        {"Cohere.jsonc": `{"plugins": ["react"]}`},
 	"jsPlugins":      {"Cohere.jsonc": `{"jsPlugins": ["./rules.js"]}`},
 	"settings":       {"Cohere.jsonc": `{"settings": {"better-tailwindcss": {"callees": ["cn"]}}}`},

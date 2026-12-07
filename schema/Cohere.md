@@ -46,6 +46,7 @@ never something it silently ignores.
 | [`output`](#output)                 | object                     | the file cohere reads first                                                                            |
 | [`overrides`](#overrides)           | array of blocks            | any settings file                                                                                      |
 | [`plugins`](#plugins)               | array of strings           | any settings file                                                                                      |
+| [`project`](#project)               | string                     | any settings file                                                                                      |
 | [`reasons`](#reasons)               | object of reasons          | any settings file                                                                                      |
 | [`rules`](#rules)                   | object of rule settings    | any settings file                                                                                      |
 | [`settings`](#settings)             | object                     | the file cohere reads first                                                                            |
@@ -183,6 +184,14 @@ Rule namespaces whose rules apply without a rules entry naming them, at warn, as
 
 ```json
 { "plugins": ["react"] }
+```
+
+### `project`
+
+What this project is: "Application", which nothing outside it imports, or "Library", whose files other projects import, so its own program holds only some of their importers. A rule that judges a file by who imports it reads this: the test material rule judges a single file of test support only in an application, and a library's run says it left them unjudged. Application when absent. Only the project's own file may declare it, never a set or a file it extends.
+
+```json
+{ "project": "Library" }
 ```
 
 ### `reasons`

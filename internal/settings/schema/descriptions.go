@@ -39,6 +39,12 @@ var topLevelDescriptions = map[string]string{
 		"\">=1.2.0 <2.0.0\"). A release outside it refuses to run and names both versions, since rule names, options " +
 		"and sets are part of a release's contract. Only the project's own file may pin, never a file it extends.",
 
+	"project": "What this project is: \"Application\", which nothing outside it imports, or \"Library\", whose " +
+		"files other projects import, so its own program holds only some of their importers. A rule that judges a " +
+		"file by who imports it reads this: the test material rule judges a single file of test support only in an " +
+		"application, and a library's run says it left them unjudged. Application when absent. Only the project's " +
+		"own file may declare it, never a set or a file it extends.",
+
 	"ignorePatterns": "Paths cohere never checks and the formatter never offers, one list for both, as globs " +
 		"relative to the directory of the settings file cohere reads first: * within a path segment, ** across " +
 		"any number of segments, ? one character, {a,b} alternation. A file's patterns follow those of the " +
