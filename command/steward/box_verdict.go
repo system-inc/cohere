@@ -79,6 +79,10 @@ type boxVerdict struct {
 	race *boxVerdict
 	// refused is why the box refused to run the tests at all (sharedBoxRefusedMarker), empty when it ran them.
 	refused string
+	// verbRefused is the first way the runner's go-test verb refused a run or didn't run it (verbRefusal), empty when
+	// it ran every run asked of it. readBoxRun makes it the box's refusal when nothing failed, and failureReport names
+	// it beside the failures when something did.
+	verbRefused string
 	// unread is why the run's output was read only in part, a line past the reader's buffer, nil when it was read
 	// whole: a run read in part is no verdict, since a failure past the line would read as a pass.
 	unread error
@@ -163,6 +167,14 @@ func readTestJson(output []byte) boxVerdict {
 		line := scanner.Text()
 		if why, isRefusal := strings.CutPrefix(line, sharedBoxRefusedMarker); isRefusal {
 			verdict.refused = strings.TrimSpace(why)
+			continue
+		}
+		// The runner's go-test verb refusing, or not running, is never a failing test's (#stewverb): the first one
+		// said is kept for readBoxRun.
+		if refusal, isVerb := verbRefusal(line); isVerb {
+			if verdict.verbRefused == "" {
+				verdict.verbRefused = refusal
+			}
 			continue
 		}
 		if stopped, isStopped := strings.CutPrefix(line, boxStoppedMarker); isStopped {
@@ -491,6 +503,14 @@ func readBoxRun(output []byte, runError error, box string, commit string, races 
 		}
 	}
 	raceFailed := verdict.race != nil && verdict.race.failed()
+	// A refusal of the runner's go-test verb is the box's refusal when nothing failed, and is named beside the
+	// failures when something did, so neither a red test nor the road's failure hides the other (#stewverb).
+	if verdict.race != nil && verdict.verbRefused == "" && verdict.race.verbRefused != "" {
+		verdict.verbRefused = "its -race run: " + verdict.race.verbRefused
+	}
+	if verdict.verbRefused != "" && verdict.refused == "" && !verdict.failed() && !raceFailed {
+		verdict.refused = verdict.verbRefused
+	}
 	// A run stopped at its first red names the jobs it stopped in either half, and is red whichever half held the red.
 	stopped := slices.Clone(verdict.stopped)
 	if verdict.race != nil {
@@ -685,6 +705,9 @@ func (verdict boxVerdict) failureReport() string {
 				fmt.Fprintf(&report, "      %s", line)
 			}
 		}
+	}
+	if verdict.verbRefused != "" {
+		fmt.Fprintf(&report, "  and a run the runner's go-test verb was asked for never ran: %s\n", verdict.verbRefused)
 	}
 	return report.String()
 }

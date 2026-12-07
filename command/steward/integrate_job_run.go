@@ -320,6 +320,13 @@ type integrateJobRun struct {
 	running   string
 	candidate string
 	merge     string
+	// base is the merge's first parent as the preflight read it from the history, empty for a fill, which judges the
+	// commit it runs at, and goTestRunner the runner whose go-test verb the tests run through, kept once the work was
+	// held to the merge (workHeldToMerge), empty when the job hands no verb and the tests run go themselves.
+	base         string
+	goTestRunner string
+	// goTestEnd is the verb's end steward was handed, kept beside goTestRunner, nil with no verb (goTestHanded).
+	goTestEnd *os.File
 	// historyRepository is the bare repository of the job's history Loom's runner laid, STEWARD_HISTORY or
 	// integrateJobHistoryVariable's cohere.git, with TypeScript.git beside it when the merge moves the pin, directory
 	// the job's own working directory, holding the TypeScript its tree laid, and scratch the integrate job's own: its
@@ -790,7 +797,7 @@ func (job *integrateJobRun) preflight() (string, int) {
 			shortCommit(job.running))
 		return "", 1
 	}
-	job.candidate = fields[2]
+	job.base, job.candidate = fields[1], fields[2]
 	job.sayHistoryCount()
 	message := job.options.Message
 	if message == "" {
@@ -1414,7 +1421,8 @@ func (job *integrateJobRun) testWork() string {
 // gateScript is macBoxScript as the integrate job runs it, its build and its tests alike, so the build's compiles are
 // keyed in the tests' own environment and the tests find them (#kyrtfvq): the tree the lay stamped, each go test's work
 // directory kept in testWork, the integrate job's own setting, the tests' Go cache in the runner's steward folder when
-// one is declared, and the integrate job's git first on its path.
+// one is declared, the integrate job's git first on its path, and, when the job hands one, the recorded runs through
+// the runner's go-test verb (throughGoTestVerb).
 func (job *integrateJobRun) gateScript() (string, error) {
 	// The tree the lay stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
 	script, scriptError := replacedOnce(macBoxScript, macBoxCopiedTreeLine, "copiedTree="+shellQuoted(job.tree))
@@ -1434,6 +1442,11 @@ func (job *integrateJobRun) gateScript() (string, error) {
 	}
 	if scriptError == nil {
 		script, scriptError = withIntegrateJobGit(script, sharedBoxPathLine, job.git)
+	}
+	if scriptError == nil && job.goTestRunner != "" {
+		// The recorded runs through the runner's go-test verb, once the preflight held the work to the merge
+		// (workHeldToMerge); with no verb the script is the one every other road runs, byte for byte.
+		script, scriptError = throughGoTestVerb(script, job.goTestRunner)
 	}
 	return script, scriptError
 }
@@ -1559,6 +1572,19 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	gated.listing.packages = packages
 	// A reader's -race run is keyed apart, so its token leaves the -race run's, skipped or due (job.wholeTree).
 	gated.races = racesLeft(gated.races, job.wholeTreeRacesTaken)
+	// Under the verb a whole tree reader's tests would run in the recorded runs, on the work's copy and with no gate,
+	// so the tests refuse before any runs (#stewverb, M2); and the Swift shard the account's own go keeps is said.
+	if job.goTestRunner != "" {
+		if named := wholeTreeReadersInRecordedRuns(wholeTreeReaders, gated.listing.packages, gated.races,
+			job.wholeTreeGating.keyed); len(named) > 0 {
+			fmt.Fprintf(job.errorStream, "steward: under the runner's go-test verb these whole tree readers' tests "+
+				"would run in the recorded runs, so no test ran: %s\n", strings.Join(named, "; "))
+			return "", 1
+		}
+		if said := goTestVerbUnrecordedSaid(gated.listing.packages); said != "" {
+			job.say("%s", said)
+		}
+	}
 	// Read before the tests, from what the job already holds, so a change that reruns more than a handful still has
 	// the whole box for each part (testsForecast, #ca09g8n).
 	forecastStarted := time.Now()
@@ -1576,7 +1602,8 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
 	var testsEnvironment []string
 	if scriptError == nil {
-		script, testsEnvironment, scriptError = job.testsGated(wholeTreeReaders, script, wholeTreeLine, os.Environ())
+		script, testsEnvironment, scriptError = job.testsGated(wholeTreeReaders, gated.listing.packages, script,
+			wholeTreeLine, os.Environ())
 	}
 	if scriptError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", scriptError)
@@ -1610,8 +1637,10 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}()
 	before, verdictsBefore := job.readCache(), job.verdictCountsBefore()
 	swiftBefore, testsStarted := job.swiftEngineLayerBefore(), time.Now()
-	output, runError := runIntegrateJobScript(job.scratch, script, arguments,
-		withTestsSwiftToolchain(testsEnvironment, job.testsSwiftToolchain()),
+	// The verb's end handed to the script when the tests run through it (goTestHanded), and nothing else.
+	handedEnvironment, handed := job.goTestHanded(withTestsSwiftToolchain(testsEnvironment,
+		job.testsSwiftToolchain()))
+	output, runError := runIntegrateJobScriptHanding(job.scratch, script, arguments, handedEnvironment, handed,
 		job.errorStream)
 	if releaseError := releaseTree(); releaseError != nil {
 		fmt.Fprintf(job.errorStream, "steward: giving the copied tree back its modes after the tests: %v, so nothing "+
@@ -1650,9 +1679,17 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			return "", 1
 		}
 	}
-	job.sayWhy(output, slices.Concat(gated.listing.packages, job.wholeTreeTaken),
-		slices.Concat(gated.races, job.wholeTreeRacesTaken), moved, testEnvironment(output),
-		gateEnvironment(share("the test binaries")), reads)
+	// The verb keeps no test log of a run it records, so under it the account says what isn't read rather than read
+	// nothing as passed.
+	if job.goTestRunner != "" {
+		for _, said := range goTestVerbLogsUnread {
+			job.say("%s", said)
+		}
+	} else {
+		job.sayWhy(output, slices.Concat(gated.listing.packages, job.wholeTreeTaken),
+			slices.Concat(gated.races, job.wholeTreeRacesTaken), moved, testEnvironment(output),
+			gateEnvironment(share("the test binaries")), reads)
+	}
 	// A due reader's -race run is a -race part of the run, though its token left gated.races, so a run that says
 	// nothing of its -race run is one that ended short whichever tokens ask for one.
 	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge,
@@ -1844,12 +1881,21 @@ func shellQuoted(value string) string {
 // outlive the step, since the tree they read is given back its modes right after.
 func runIntegrateJobScript(directory string, script string, arguments []string, environment []string,
 	errorStream *bufio.Writer) ([]byte, error) {
+	return runIntegrateJobScriptHanding(directory, script, arguments, environment, nil, errorStream)
+}
+
+// runIntegrateJobScriptHanding is runIntegrateJobScript handing the script handed after its standard streams, the
+// first at descriptor 3: the tests' script is handed the runner's go-test verb's end so (goTestHanded), and every
+// other script nothing.
+func runIntegrateJobScriptHanding(directory string, script string, arguments []string, environment []string,
+	handed []*os.File, errorStream *bufio.Writer) ([]byte, error) {
 	shell := "bash"
 	if standIn := os.Getenv(integrateJobShellVariable); standIn != "" {
 		shell = standIn
 	}
 	command := exec.Command(shell, append([]string{"-s", "--"}, arguments...)...)
 	command.Dir, command.Stdin, command.Env = directory, strings.NewReader(script), environment
+	command.ExtraFiles = handed
 	command.SysProcAttr = ownGroup()
 	var output bytes.Buffer
 	command.Stdout, command.Stderr = &output, &output

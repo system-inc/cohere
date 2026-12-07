@@ -1,0 +1,421 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+
+	release "github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/testing/needs"
+)
+
+// The runner's go-test verb (#stewverb): a proof whose script runs as a pool Mac's second account, B, has its tests'
+// verdicts recorded only when the runner's own go ran them, which the script asks for as
+// `loom-job-runner go-test [-race] [-run=<pattern>] <pattern>...` on the end the runner names in goTestFileVariable
+// (loom-node job_wrapper/go_test_client.go). Root runs `go test -json` with the job kind's own flags and environment
+// in a fresh copy of the job's work, one verb at a time, and streams go's output and exit back. So when the job hands
+// steward that end, and only then, the gate's recorded runs, the module's, each shard's and the -race runs, go through
+// the verb, one after another (throughGoTestVerb); the shard listing, the whole tree readers, the test binaries'
+// builds, the checks' own go tests and the tests the verb can't carry (goTestVerbUncarried) stay on the account's own
+// go.
+// The verb tests a copy of the work, never the tree the lay copies, and the runner proves that copy is the job's commit
+// (#verbcopy): the second account runs the merge's code, so nothing steward checks of the work can vouch for it.
+// Steward only refuses early a work that isn't the commit it judges (workHeldToMerge, road (c)), and refuses the verb
+// while a whole tree reader's tests would run in the recorded runs (wholeTreeReadersInRecordedRuns).
+
+// goTestFileVariable names the descriptor of the runner's go-test verb, which the runner sets in a second account's
+// script alone.
+const goTestFileVariable = "LOOM_GO_TEST_FD"
+
+// goTestRunner is where loom-node's release lays the runner, root:root 0755, on Linux and on a Mac alike: its
+// runnerPath (loom-node job_wrapper/jobwrapper.go), the path every job's sudoers line and a Mac's LaunchDaemon run
+// it by. goTestRunnerVariable names another in its place, for a test.
+const (
+	goTestRunner         = "/usr/local/sbin/loom-job-runner"
+	goTestRunnerVariable = "COHERE_DEV_INTEGRATE_JOB_RUNNER"
+)
+
+// goTestEndInScript is the descriptor the verb's end lands at in the tests' script, past the few a tool opens of its
+// own, which only goTestVerb lends at 3 (goTestVerbBlock).
+const goTestEndInScript = 9
+
+// goTestVerbSwiftPackage is the package whose darwin pin the account's own go runs under the verb
+// (goTestVerbSwiftShard).
+const goTestVerbSwiftPackage = "github.com/system-inc/cohere/internal/driver"
+
+// goTestVerbUncarried is every package whose tests the verb can't carry, and why: the account's own go runs them
+// beside the verb, in the laid tree with today's environment, recorded nowhere, and the account names them
+// (goTestVerbUnrecordedSaid). The verb's go reads root's environment alone and a copy of the work with no `.git` at
+// any depth, so a test that reads what only the script's environment or the repository's git holds would skip green
+// or fail red there. darwinPin says the package's darwin pin's shard alone is the account's (goTestVerbSwiftShard),
+// and its other shards go through the verb; else the whole package is, taken out of the module's run (goTestModule in
+// goTestVerbBlock). A whole package here is no race token, which TestTheVerbsUncarriedPackagesAreTheOnesTheCensusNamed
+// holds, since the -race runs hand none to the account's go.
+var goTestVerbUncarried = []struct {
+	importPath string
+	darwinPin  bool
+	why        string
+}{
+	{goTestVerbSwiftPackage, true, "its real Swift tests read " + needs.SwiftToolchainVariable + " and " +
+		release.SwiftResolvedVariable + ", the Mac's own and the merge's, which the verb's environment can't carry"},
+	{"github.com/system-inc/cohere/internal/release/changelog", false, "TestSetsAtACommitMatchTheTree reads the " +
+		"module's git status, which the verb's copy lacks, and skips green on any git error"},
+	{"github.com/system-inc/cohere/internal/release/notices", false, "TestNoGplFileIsTracked greps the module's " +
+		"tracked files with git, which the verb's copy lacks, and fails red without it"},
+}
+
+// goTestVerbUncarriedPackages is the whole packages of goTestVerbUncarried, each once.
+func goTestVerbUncarriedPackages() []string {
+	packages := []string{}
+	for _, uncarried := range goTestVerbUncarried {
+		if !uncarried.darwinPin {
+			packages = append(packages, uncarried.importPath)
+		}
+	}
+	return packages
+}
+
+// goTestVerbRunner is the runner whose go-test verb the tests run through, read from lookup, the job's environment:
+// empty when goTestFileVariable is empty or unset, so the tests run as they always have, and else goTestRunner, or
+// the one goTestRunnerVariable names, which must stand there as an executable file, or why it doesn't, naming both.
+func goTestVerbRunner(lookup func(string) string) (string, error) {
+	if strings.TrimSpace(lookup(goTestFileVariable)) == "" {
+		return "", nil
+	}
+	runner := goTestRunner
+	if standIn := strings.TrimSpace(lookup(goTestRunnerVariable)); standIn != "" {
+		runner = standIn
+	}
+	information, statError := os.Stat(runner)
+	switch {
+	case statError != nil:
+		return "", fmt.Errorf("%s is set, so the tests run through the runner's go-test verb, and the runner "+
+			"isn't at %s: %w", goTestFileVariable, runner, statError)
+	case !information.Mode().IsRegular() || information.Mode().Perm()&0o111 == 0:
+		return "", fmt.Errorf("%s is set, so the tests run through the runner's go-test verb, and %s is no "+
+			"executable file but %s", goTestFileVariable, runner, information.Mode())
+	}
+	return runner, nil
+}
+
+// workHeldToMerge is the preflight's last part when the job hands the tests the runner's go-test verb
+// (goTestVerbRunner, read from lookup), and nothing otherwise: the verb's end read as a descriptor's number
+// (goTestEndNumber), the work's `HEAD` and first parent read in the job's own directory, held to the merge and its
+// base (workHeld), and then the runner kept as the one the tests run through (gateScript) and the end taken as the
+// file their script is handed (takeGoTestEnd, goTestHanded). It is steward's early check: a runner that isn't there,
+// an end that isn't a descriptor's number, a work that doesn't read, or one whose `HEAD` isn't the merge refuses the
+// job before any test, saying why. That the copy the verb tests is the merge's is the runner's to prove (#verbcopy).
+func (job *integrateJobRun) workHeldToMerge(lookup func(string) string) (string, int) {
+	runner, runnerError := goTestVerbRunner(lookup)
+	if runnerError != nil {
+		fmt.Fprintf(job.errorStream, "steward: %v, so no test runs\n", runnerError)
+		return "", 1
+	}
+	if runner == "" {
+		return "", 0
+	}
+	number, numberError := goTestEndNumber(lookup(goTestFileVariable))
+	if numberError != nil {
+		fmt.Fprintf(job.errorStream, "steward: %v, so no test runs\n", numberError)
+		return "", 1
+	}
+	parents, parentsError := trustedGit(job.directory, "rev-list", "--parents", "-n", "1", "HEAD")
+	if parentsError != nil {
+		fmt.Fprintf(job.errorStream, "steward: the job's work at %s has no HEAD to read (%v), and the runner's "+
+			"go-test verb tests the work, so no test runs\n", job.directory, parentsError)
+		return "", 1
+	}
+	if refusal := workHeld(parents, job.merge, job.base); refusal != "" {
+		fmt.Fprintf(job.errorStream, "steward: %s, so no test runs\n", refusal)
+		return "", 1
+	}
+	job.goTestRunner, job.goTestEnd = runner, takeGoTestEnd(number)
+	return "the tests through " + runner + "'s go-test verb; the work's HEAD is the merge " + shortCommit(job.merge) +
+		", steward's early check, and the runner proves its copy is", 0
+}
+
+// workHeld is why the work, whose `HEAD` and parents parents says as `git rev-list --parents -n 1 HEAD` prints them,
+// isn't the tree the job judges, empty when it is: its `HEAD` must be merge by its whole sha, and its first parent
+// base, the merge's first parent as the preflight read it from the job's history. A fill judges the commit it runs
+// at and read no base, so with base empty the first parent isn't held. Each refusal names both commits.
+func workHeld(parents string, merge string, base string) string {
+	fields := strings.Fields(parents)
+	if len(fields) == 0 || fields[0] != merge {
+		head := "nothing"
+		if len(fields) > 0 {
+			head = fields[0]
+		}
+		return fmt.Sprintf("the job's work is at %s, and the job judges %s: the runner's go-test verb tests the "+
+			"work, so its verdicts would be another tree's", head, merge)
+	}
+	if base == "" {
+		return ""
+	}
+	if len(fields) < 2 || fields[1] != base {
+		first := "no parent"
+		if len(fields) >= 2 {
+			first = fields[1]
+		}
+		return fmt.Sprintf("the job's work at %s has %s as its first parent, and the preflight read the merge onto "+
+			"%s: the runner's go-test verb tests the work, so its verdicts would be another base's", merge, first,
+			base)
+	}
+	return ""
+}
+
+// goTestVerbBlock is the part of the gate's script, before sharedBoxRunnerVariablesBlock, that defines goTestVerb, the
+// one call that holds the verb's end: runner's go-test verb, handed its arguments, the end lent at 3 from
+// goTestEndInScript, where the tests' script alone is handed it (goTestHanded), and named in its own environment
+// alone. bash 3.2 can't mark a descriptor close-on-exec, so every go the script starts from this block on runs with
+// the end closed, and so does every test, listing and reader binary, the merge's own code. What runs before the
+// block holds the end at goTestEndInScript, `go env`, `go mod download` and `go mod verify`, and `git rev-parse`:
+// the pinned toolchain and git, never the merge's code. And goTestShard, each shard's
+// run: through the verb, but swiftShard, the Swift pin's package and run (goTestVerbSwiftShard), on the account's own
+// go as every shard ran before; and goTestModule, the module's run: through the verb, but wholePackages, the whole
+// packages the verb can't carry (goTestVerbUncarried), on the account's own go after it.
+func goTestVerbBlock(runner string, swiftShard string, wholePackages []string) string {
+	end := strconv.Itoa(goTestEndInScript)
+	return `# The runner's go-test verb (#stewverb): its end lent at 3 to the verb's own call alone, and closed for
+# every go started from here, so no test, listing or reader binary, the merge's code, holds it.
+goTestRunner=` + shellQuoted(runner) + `
+goTestVerb() { ` + goTestFileVariable + `=3 "$goTestRunner" go-test "$@" 3<&` + end + ` ` + end + `<&-; }
+if { true <&` + end + `; } 2>/dev/null; then go() { command go "$@" ` + end + `<&-; }; fi
+# goTestShard runs one shard, its tests' run $1 and its package $2, through the verb, but internal/driver's Swift
+# pin, whose tests read what the verb's environment can't carry, on the account's own go, recorded nowhere.
+goTestShard() {
+  if [ "$2 $1" = ` + shellQuoted(swiftShard) + ` ]; then
+    GOMAXPROCS=2 go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json -run "$1" "$2"
+  else
+    goTestVerb ${raceFlag:-} -run="$1" "$2"
+  fi
+}
+# goTestModule runs the module's packages, its arguments, through the verb, but those the verb can't carry, which run
+# on the account's own go after them, recorded nowhere; either failing fails it.
+goTestUncarried=' ` + strings.Join(wholePackages, " ") + ` '
+goTestModule() {
+  verbPackages=(); ownPackages=(); moduleFailed=0
+  for package in "$@"; do
+    case "$goTestUncarried" in *" $package "*) ownPackages+=("$package") ;; *) verbPackages+=("$package") ;; esac
+  done
+  [ "${#verbPackages[@]}" = 0 ] || goTestVerb "${verbPackages[@]}" || moduleFailed=1
+  [ "${#ownPackages[@]}" = 0 ] ||
+    go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json "${ownPackages[@]}" || moduleFailed=1
+  return "$moduleFailed"
+}
+`
+}
+
+// goTestVerbSeriesMarker is the series line the gate's script says when its test jobs run one after another because
+// the verb runs one go test at a time (boxSeriesMarker).
+const goTestVerbSeriesMarker = boxSeriesMarker + "the runner's go-test verb runs one go test at a time, so the " +
+	"test jobs run one after another"
+
+// goTestVerbRewrites are what throughGoTestVerb replaces in the gate's script, each from with to, and how many times
+// from must stand there: each recorded go test's own flags, the count, -work, -timeout and -json, which the kind's row
+// and the verb carry, left to the verb, its `-run` joined to its pattern, as the client carries only a joined one;
+// the shards of a sharded package run each waiting for the one before; and the test jobs choose to run one after
+// another before any other choice is read. A gate script that holds any of them another number of times is not the one
+// this was written for, so the job refuses rather than run part of it beside the verb.
+var goTestVerbRewrites = []struct {
+	from  string
+	to    string
+	count int
+}{
+	// The module's run, handed every package (sharedBoxGate), the packages the verb can't carry on the account's go.
+	{`go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json "$@"`, `goTestModule "$@"`, 1},
+	// The module's run beside the shard table's packages.
+	{`go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json $others`, `goTestModule $others`, 1},
+	// The -race run of the plain race tokens.
+	{`go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -race $plainRaces`,
+		`goTestVerb -race $plainRaces`, 1},
+	// Each narrowed -race run, its run joined to -run.
+	{`go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -race -run "${race#*` + raceRunSeparator + `}"`,
+		`goTestVerb -race -run="${race#*` + raceRunSeparator + `}"`, 1},
+	// A sharded package whose listing held no test, run whole, in a stage's job and alone, under the plain run's and
+	// the -race run's shards each (sharedBoxShards).
+	{`go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json "$sharded"`,
+		`goTestVerb ${raceFlag:-} "$sharded"`, 4},
+	// Each shard, its tests' run and its package handed to goTestShard: through the verb, on the root's threads
+	// rather than two of its own, but the Swift pin.
+	{`GOMAXPROCS=2 go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json \` + "\n" +
+		`        -run "^(${shardNames[shard]// /|})$"`,
+		`goTestShard \` + "\n" + `        "^(${shardNames[shard]// /|})$"`, 2},
+	// The shards run one after another: each is waited for as it ends, and a red one remembered.
+	{"    ) &\n    shardProcesses=\"$shardProcesses $!\"", `    ) || shardsFailedInSeries=1`, 2},
+	{`  for shardProcess in $shardProcesses; do wait "$shardProcess" || shardsFailed=1; done`,
+		`  [ -z "${shardsFailedInSeries:-}" ] || shardsFailed=1`, 2},
+	// The test jobs one after another, whatever the forecast, the box or its budget asks.
+	{`besideAtOnce=""` + "\n" + `if [ -n "${` + boxCoreBudgetVariable + `:-}" ]; then`,
+		`besideAtOnce=""` + "\n" + `if [ -n "${goTestRunner:-}" ]; then` + "\n" +
+			`  echo "` + goTestVerbSeriesMarker + `"` + "\n" +
+			`elif [ -n "${` + boxCoreBudgetVariable + `:-}" ]; then`, 1},
+}
+
+// throughGoTestVerb is script, the gate's (sharedBoxGate, as macBoxScript holds it), with its recorded go tests run
+// through runner's go-test verb (goTestVerbRewrites), the verb's end held for them alone (goTestVerbBlock), or why it
+// can't be: a script holding a rewritten part another number of times than the verb's road expects, or a shard table
+// whose Swift pin can't be read.
+func throughGoTestVerb(script string, runner string) (string, error) {
+	_, swiftShard, swiftError := goTestVerbSwiftShard()
+	held := []error{swiftError}
+	if count := strings.Count(script, sharedBoxRunnerVariablesBlock); count != 1 {
+		held = append(held, fmt.Errorf("the gate's script holds the runner's variables' block %d times, not once",
+			count))
+	}
+	for _, rewrite := range goTestVerbRewrites {
+		if count := strings.Count(script, rewrite.from); count != rewrite.count {
+			held = append(held, fmt.Errorf("the gate's script holds %q %d times, not %d", rewrite.from, count,
+				rewrite.count))
+		}
+	}
+	if heldError := errors.Join(held...); heldError != nil {
+		return "", fmt.Errorf("the tests can't run through the runner's go-test verb: %w", heldError)
+	}
+	verbScript := strings.Replace(script, sharedBoxRunnerVariablesBlock,
+		goTestVerbBlock(runner, goTestVerbSwiftPackage+" "+swiftShard, goTestVerbUncarriedPackages())+
+			sharedBoxRunnerVariablesBlock, 1)
+	for _, rewrite := range goTestVerbRewrites {
+		verbScript = strings.ReplaceAll(verbScript, rewrite.from, rewrite.to)
+	}
+	return verbScript, nil
+}
+
+// goTestEndNumber is the descriptor named, goTestFileVariable's value in steward's own process, as a number: one of 3
+// or more, since 0 to 2 are steward's standard streams, or why named isn't one, quoting it.
+func goTestEndNumber(named string) (int, error) {
+	number, numberError := strconv.Atoi(strings.TrimSpace(named))
+	if numberError != nil || number < 3 {
+		return 0, fmt.Errorf("%s is %q, and the runner's go-test verb's end is a descriptor's number of 3 or more",
+			goTestFileVariable, named)
+	}
+	return number, nil
+}
+
+// goTestHanded is the environment and the files the tests' script starts with: environment as it is and none with no
+// verb, and with the verb its end handed at goTestEndInScript, every descriptor between 3 and it closed, and
+// goTestFileVariable naming that number in place of the one steward holds it at. os/exec hands a child its standard
+// streams and its handed files alone, each at 3 and on by its place, so an end that is only named never reaches the
+// script.
+func (job *integrateJobRun) goTestHanded(environment []string) ([]string, []*os.File) {
+	if job.goTestEnd == nil {
+		return environment, nil
+	}
+	handed := make([]*os.File, goTestEndInScript-3+1)
+	handed[len(handed)-1] = job.goTestEnd
+	return append(release.WithoutVariable(environment, goTestFileVariable),
+		goTestFileVariable+"="+strconv.Itoa(goTestEndInScript)), handed
+}
+
+// goTestVerbRefusedMarker opens the line the client of the runner's go-test verb says on its standard error when the
+// verb didn't run: refused, `loom-job-runner: go-test: <word> <why>`, unanswered, or never asked (loom-node
+// job_wrapper/go_test_client.go), and goTestVerbRefusedSaid opens the box's refusal it reads as (verbRefusal).
+const (
+	goTestVerbRefusedMarker = "loom-job-runner: go-test"
+	goTestVerbRefusedSaid   = "the runner's go-test verb refused it in "
+	goTestVerbFailedSaid    = "the runner's go-test verb didn't run: "
+)
+
+// verbRefusal is the box's refusal a line of the verb's client says, and whether it is one: a refusal in its word,
+// `GoTest` and the rest, said with its why, or any other way the verb didn't run, said in the client's words. Either
+// is the road's failure, never a test's, so the run reads as the box refusing to test the landing (readTestJson).
+func verbRefusal(line string) (string, bool) {
+	said, isVerb := strings.CutPrefix(line, goTestVerbRefusedMarker)
+	if !isVerb {
+		return "", false
+	}
+	said = strings.TrimSpace(strings.TrimPrefix(said, ":"))
+	word, why, _ := strings.Cut(said, " ")
+	if strings.HasPrefix(word, "GoTest") {
+		return goTestVerbRefusedSaid + word + ": " + why, true
+	}
+	return goTestVerbFailedSaid + said, true
+}
+
+// goTestVerbSwiftShard is goTestVerbSwiftPackage's row of boxShardTable and the run of its darwin pin, `^(A|B|C)$`, as
+// the gate's shard reads it, or why it can't be read. That pin is the shard of the package's real Swift tests, which
+// the verb can't carry (goTestVerbUncarried), so the shard runs on the account's own go, as it always has, recorded
+// nowhere.
+func goTestVerbSwiftShard() (string, string, error) {
+	for _, row := range strings.Split(boxShardTable, "\n") {
+		fields := strings.Fields(row)
+		if len(fields) < 2 || fields[0] != goTestVerbSwiftPackage {
+			continue
+		}
+		for _, pin := range fields[2:] {
+			if names, darwin := strings.CutPrefix(pin, "darwin:"); darwin {
+				return row, "^(" + strings.ReplaceAll(names, "+", "|") + ")$", nil
+			}
+		}
+	}
+	return "", "", fmt.Errorf("the shard table holds no darwin pin of %s, the Swift shard the account's own go runs "+
+		"beside the verb", goTestVerbSwiftPackage)
+}
+
+// goTestVerbUnrecordedSaid is the account's line, under the verb, of the tests the account's own go runs unrecorded
+// (goTestVerbUncarried), each of packages, the tests', the list holds, with why, and empty when packages hold none.
+func goTestVerbUnrecordedSaid(packages []string) string {
+	said := []string{}
+	for _, uncarried := range goTestVerbUncarried {
+		if !slices.Contains(packages, uncarried.importPath) {
+			continue
+		}
+		what := uncarried.importPath
+		if uncarried.darwinPin {
+			what += "'s darwin pin"
+		}
+		said = append(said, what+", since "+uncarried.why)
+	}
+	if len(said) == 0 {
+		return ""
+	}
+	return "tests unrecorded, run on the account's own go beside the verb: " + strings.Join(said, "; ")
+}
+
+// goTestVerbLogsUnread are the account's lines, under the verb, of what the tests' logs would have shown: the verb
+// keeps no test log of a run it records, so nothing is read of them, and the account says so rather than read empty
+// as passed.
+var goTestVerbLogsUnread = []string{
+	"why tests not read: the runner's go-test verb keeps no test log of the runs it records, so no rerun's cause is " +
+		"read and no record is left for the next job",
+	"whole tree walkers held to the readers' own runs alone: the runner's go-test verb keeps no test log, so no " +
+		"package it ran is held to the list and no gated reader's Tests run to opening no root",
+}
+
+// wholeTreeReadersInRecordedRuns is each keyed whole tree reader of readers whose tests would run through the verb,
+// with why, empty when none would: one whose package is among packages, the tests' after the whole tree readers left
+// them, but a gated reader keyed this job (gated), whose package stays in Tests with its gate unset; and one whose
+// -race token is among races, the -race run's. The verb copies the work, which holds no `.git` and no TypeScript
+// testdata, where its key and the old road read the laid tree, and its go reads no gate the script opens. A reader
+// never keyed is held apart (TestTheVerbRoadLetsOnlyTheSizeGuardRunUnkeyed).
+func wholeTreeReadersInRecordedRuns(readers []wholeTreeReader, packages []string, races []string,
+	gated map[string]wholeTreeReader) []string {
+	named := []string{}
+	for _, reader := range readers {
+		if !reader.keyed {
+			continue
+		}
+		inTests := slices.ContainsFunc(packages, func(importPath string) bool {
+			_, keyedThisJob := gated[importPath]
+			return strings.HasSuffix(importPath, "/"+reader.directory) && !keyedThisJob
+		})
+		switch {
+		case inTests && reader.gate != "":
+			named = append(named, reader.directory+" in Tests, not keyed this job: its gate "+reader.gate+
+				" can't reach the verb's go, so its tree tests would skip")
+		case inTests:
+			named = append(named, reader.directory+" in Tests, failed closed: the verb's copy of the work holds no "+
+				"`.git` and no TypeScript testdata, unlike the tree its key reads")
+		}
+		if slices.ContainsFunc(races, func(token string) bool {
+			directory, _, _ := strings.Cut(strings.TrimPrefix(token, "./"), raceRunSeparator)
+			return directory == reader.directory
+		}) {
+			named = append(named, reader.directory+" under -race, failed closed: the verb's copy of the work holds "+
+				"no `.git` and no TypeScript testdata, unlike the tree its key reads")
+		}
+	}
+	return named
+}
