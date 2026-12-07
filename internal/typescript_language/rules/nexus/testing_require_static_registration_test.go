@@ -193,7 +193,9 @@ func TestTestingRequireStaticRegistrationLeavesALiteralName(test *testing.T) {
 
 // Rule 3: a table's rows that are not written out are reported on the rows, with options given before them or not:
 // rows a call builds, a `let`, a const another statement assigns to, a const declared in another file, a const inside
-// a function, and a let bound over a top-level const.
+// a function, and a let bound over a top-level const. A const is reported, too, when the file writes through it, with
+// a mutating method or an assignment to an element, its length or a row, or hands it where the rule does not follow:
+// an argument to another call, an alias, a spread, or a property of an object.
 func TestTestingRequireStaticRegistrationReportsComputedRows(test *testing.T) {
 	test.Parallel()
 
@@ -210,6 +212,16 @@ func TestTestingRequireStaticRegistrationReportsComputedRows(test *testing.T) {
 			`let rows = [{ name: 'empty' }]; Test.table('reads each form', { skip: 'later' }, rows, function() {});`,
 			"rows",
 		},
+		"a const pushed onto":        {"rows.push({ name: 'full' });", "rows"},
+		"a const sorted":             {"rows.sort();", "rows"},
+		"a const's element assigned": {"rows[0] = { name: 'full' };", "rows"},
+		"a const's length assigned":  {"rows.length = 0;", "rows"},
+		"a const's row renamed":      {"rows[0].name = 'full';", "rows"},
+		"a const's element deleted":  {"delete rows[0];", "rows"},
+		"a const handed to a helper": {"helper(rows);", "rows"},
+		"a const aliased":            {"const others = rows;", "rows"},
+		"a const spread":             {"const others = [...rows];", "rows"},
+		"a const held by an object":  {"const held = { rows };", "rows"},
 		"a reassigned const": {
 			`const rows = [{ name: 'empty' }]; rows = [{ name: 'full' }];
 Test.table('reads each form', rows, function() {});`,
@@ -229,7 +241,15 @@ Test.table('reads each form', rows, function() {});`,
 	for name, given := range cases {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			result := runStaticRegistration(test, staticRegistrationImport+given[0])
+			source := given[0]
+			if !strings.Contains(source, "Test.table") {
+				// A use of a const that changes it, or hands it where the rule does not follow, between the const
+				// and the table that reads it.
+				source = "function helper(rows: { name: string }[]): void { rows.length; }\n" +
+					"const rows: { name: string }[] = [{ name: 'empty' }];\n" + source +
+					"\nTest.table('reads each form', rows, function() {});"
+			}
+			result := runStaticRegistration(test, staticRegistrationImport+source)
 			expectStaticRegistrationFinding(test, result, testingRequireStaticRegistrationRowsId, given[1])
 		})
 	}
@@ -263,7 +283,8 @@ export function register(): void {
 
 // Rule 3: rows written out are silent: an array literal, after options, through `as const`, `satisfies` and
 // parentheses, and a const at the file's top level holding one, exported or not, read by tables at the top level and
-// in a group body. Another binding of the same name assigned in a function is not the const.
+// in a group body, and read by its members, `forms.length`, `forms[0]` and `forms.map(...)`, and by a type query.
+// Another binding of the same name assigned in a function is not the const.
 func TestTestingRequireStaticRegistrationLeavesLiteralRows(test *testing.T) {
 	test.Parallel()
 
@@ -272,6 +293,10 @@ const forms = [{ name: 'empty' }, { name: 'full' }];
 export const constantForms = [{ name: 'empty' }] as const;
 const checkedForms = ([{ name: 'empty' }] satisfies { name: string }[]);
 export function reset(): void { let forms: { name: string }[] = []; forms = [{ name: 'later' }]; forms.length; }
+const formCount = forms.length;
+const formNames = forms.map(function(form) { return form.name; });
+const firstForm = forms[0]?.name;
+type FormType = (typeof forms)[number];
 Test.table('reads each form', [{ name: 'empty' }, { name: 'full' }], function() {});
 Test.table('reads each skipped form', { skip: 'later' }, [{ name: 'empty' }], function() {});
 Test.table('reads each constant form', [{ name: 'empty' }] as const, function() {});

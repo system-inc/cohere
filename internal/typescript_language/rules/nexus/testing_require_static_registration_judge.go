@@ -135,7 +135,8 @@ func (judge testingRequireStaticRegistrationJudge) groupBody(body *ast.Node) {
 }
 
 // rowsAreWrittenOut reports whether a table's rows can be read from the file: an array literal, or a name that
-// resolves to a const at the file's top level whose initializer is one, which nothing in the file assigns to.
+// resolves to a const at the file's top level whose initializer is one, which the file never writes through
+// (testingRequireStaticRegistrationOnlyReads).
 //
 // The const is looked for among the file's own top-level statements, then the checker is asked whether the name
 // resolves to it, so nothing outside the file is read: rows imported from a module, or a global another script
@@ -160,12 +161,75 @@ func (judge testingRequireStaticRegistrationJudge) rowsAreWrittenOut(argument *a
 	if symbol == nil || judge.ruleContext.TypeChecker.GetSymbolAtLocation(rows) != symbol {
 		return false
 	}
-	// A const can't be assigned to and still compile, but the rule reads files that don't, so a write is looked for
-	// rather than trusted away.
 	for _, use := range reference.IdentifiersNamed(judge.ruleContext, rows.Text()) {
-		if reference.WritesToBinding(use) && judge.ruleContext.TypeChecker.GetSymbolAtLocation(use) == symbol {
+		if use == declaration.Name() {
+			continue
+		}
+		// A shorthand property and an export specifier resolve to their own symbols rather than the const's, so
+		// one naming the const is taken as a use of it, whichever binding it reads.
+		parent := use.Parent
+		if parent.Kind != ast.KindShorthandPropertyAssignment && parent.Kind != ast.KindExportSpecifier &&
+			judge.ruleContext.TypeChecker.GetSymbolAtLocation(use) != symbol {
+			continue
+		}
+		if !judge.onlyReads(use) {
 			return false
 		}
+	}
+	return true
+}
+
+// testingRequireStaticRegistrationMutatingMethods are an array's methods that change it where it stands.
+var testingRequireStaticRegistrationMutatingMethods = map[string]bool{
+	"copyWithin": true,
+	"fill":       true,
+	"pop":        true,
+	"push":       true,
+	"reverse":    true,
+	"shift":      true,
+	"sort":       true,
+	"splice":     true,
+	"unshift":    true,
+}
+
+// onlyReads reports whether one use of a rows const leaves the array as it was written (#2wb09jk, Test's author's
+// ruling): the rows of a `Test.table`, a type query, or a plain read of a member, `rows.length`, `rows[0]` or
+// `rows.map(...)`. A mutating method anywhere along a member chain, `rows.push(...)`, and a write at its end,
+// `rows[0] = row` or `rows.length = 0`, change it. Any other use is refused, since it hands the array somewhere the
+// rule does not follow: an argument to any other call, an alias, a spread, a property of an object, an export, or
+// an assignment to the name itself.
+func (judge testingRequireStaticRegistrationJudge) onlyReads(use *ast.Node) bool {
+	outer := use
+	for outer.Parent != nil && ast.IsOuterExpression(outer.Parent, ast.OEKAll) {
+		outer = outer.Parent
+	}
+	parent := outer.Parent
+	switch parent.Kind {
+	case ast.KindTypeQuery:
+		return true
+	case ast.KindCallExpression:
+		arguments := parent.Arguments()
+		return judge.registration(parent) == "table" && len(arguments) >= 3 && arguments[len(arguments)-2] == outer
+	case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression:
+		if parent.Expression() != outer {
+			return false
+		}
+	default:
+		return false
+	}
+	chain := outer
+	for chain.Parent != nil {
+		switch {
+		case chain.Parent.Kind == ast.KindPropertyAccessExpression && chain.Parent.Expression() == chain:
+			if testingRequireStaticRegistrationMutatingMethods[chain.Parent.Name().Text()] {
+				return false
+			}
+		case chain.Parent.Kind == ast.KindElementAccessExpression && chain.Parent.Expression() == chain,
+			ast.IsOuterExpression(chain.Parent, ast.OEKAll):
+		default:
+			return !ast.IsWriteAccess(chain) && chain.Parent.Kind != ast.KindDeleteExpression
+		}
+		chain = chain.Parent
 	}
 	return true
 }
