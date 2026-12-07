@@ -103,11 +103,14 @@ func goTestVerbRunner(lookup func(string) string) (string, error) {
 
 // workHeldToMerge is the preflight's last part when the job hands the tests the runner's go-test verb
 // (goTestVerbRunner, read from lookup), and nothing otherwise: the verb's end read as a descriptor's number
-// (goTestEndNumber), the work's `HEAD` and first parent read in the job's own directory, held to the merge and its
-// base (workHeld), and then the runner kept as the one the tests run through (gateScript) and the end taken as the
-// file their script is handed (takeGoTestEnd, goTestHanded). It is steward's early check: a runner that isn't there,
-// an end that isn't a descriptor's number, a work that doesn't read, or one whose `HEAD` isn't the merge refuses the
-// job before any test, saying why. That the copy the verb tests is the merge's is the runner's to prove (#verbcopy).
+// (goTestEndNumber), the work's commit and first parent held to the merge and its base (workHeld), and then the
+// runner kept as the one the tests run through (gateScript) and the end taken as the file their script is handed
+// (takeGoTestEnd, goTestHanded). The runner lays no `.git` in the work, on any road: it hands the work's commit as
+// LOOM_JOB_COMMIT, which steward keeps as job.running, and its history beside the tree, so the commit's parents are
+// read there (historyGit), as the preflight reads the merge's, and never in the job's own directory. It is steward's
+// early check: a runner that isn't there, an end that isn't a descriptor's number, a commit the history doesn't hold,
+// or one that isn't the merge refuses the job before any test, saying why. That the copy the verb tests is the
+// merge's is the runner's to prove (#verbcopy).
 func (job *integrateJobRun) workHeldToMerge(lookup func(string) string) (string, int) {
 	runner, runnerError := goTestVerbRunner(lookup)
 	if runnerError != nil {
@@ -122,10 +125,11 @@ func (job *integrateJobRun) workHeldToMerge(lookup func(string) string) (string,
 		fmt.Fprintf(job.errorStream, "steward: %v, so no test runs\n", numberError)
 		return "", 1
 	}
-	parents, parentsError := trustedGit(job.directory, "rev-list", "--parents", "-n", "1", "HEAD")
+	parents, parentsError := job.historyGit("rev-list", "--parents", "-n", "1", job.running)
 	if parentsError != nil {
-		fmt.Fprintf(job.errorStream, "steward: the job's work at %s has no HEAD to read (%v), and the runner's "+
-			"go-test verb tests the work, so no test runs\n", job.directory, parentsError)
+		fmt.Fprintf(job.errorStream, "steward: the job's commit %s, the work the runner's go-test verb tests, "+
+			"doesn't read in its history %s (%v), so no test runs\n", job.running, job.historyRepository,
+			parentsError)
 		return "", 1
 	}
 	if refusal := workHeld(parents, job.merge, job.base); refusal != "" {
@@ -133,14 +137,15 @@ func (job *integrateJobRun) workHeldToMerge(lookup func(string) string) (string,
 		return "", 1
 	}
 	job.goTestRunner, job.goTestEnd = runner, takeGoTestEnd(number)
-	return "the tests through " + runner + "'s go-test verb; the work's HEAD is the merge " + shortCommit(job.merge) +
+	return "the tests through " + runner + "'s go-test verb; the job's commit is the merge " + shortCommit(job.merge) +
 		", steward's early check, and the runner proves its copy is", 0
 }
 
-// workHeld is why the work, whose `HEAD` and parents parents says as `git rev-list --parents -n 1 HEAD` prints them,
-// isn't the tree the job judges, empty when it is: its `HEAD` must be merge by its whole sha, and its first parent
-// base, the merge's first parent as the preflight read it from the job's history. A fill judges the commit it runs
-// at and read no base, so with base empty the first parent isn't held. Each refusal names both commits.
+// workHeld is why the work, whose commit and parents parents says as `git rev-list --parents -n 1` prints them, read
+// from the job's history, isn't the tree the job judges, empty when it is: its commit must be merge by its whole sha,
+// and its first parent base, the merge's first parent as the preflight read it from the job's history. A fill judges
+// the commit it runs at and read no base, so with base empty the first parent isn't held. Each refusal names both
+// commits.
 func workHeld(parents string, merge string, base string) string {
 	fields := strings.Fields(parents)
 	if len(fields) == 0 || fields[0] != merge {

@@ -349,25 +349,33 @@ func TestWithoutTheVerbsEndTheGateScriptIsTheOneItWasByteForByte(test *testing.T
 }
 
 // The verb tests the job's work, so before any test the work must be the merge the job judges, by its whole sha, and
-// its first parent the base the preflight read (road (c) on #stewverb). Read from a real work's `git rev-list
-// --parents`, each guard refuses naming both commits, and a fill, which read no base, holds its `HEAD` alone.
+// its first parent the base the preflight read (road (c) on #stewverb). The runner lays no `.git` in the work and
+// hands its commit and its history instead, so the commit's parents are read from a bare history, as the job reads
+// them (historyGit). Each guard refuses naming both commits, and a fill, which read no base, holds its commit alone.
 func TestTheWorkIsHeldToTheMergeAndItsBaseBeforeTheVerbTestsIt(test *testing.T) {
 	test.Parallel()
-	needs.Tool(test, "git", "the work's commits are read with it")
-	work := test.TempDir()
+	needs.Tool(test, "git", "the job's commits are read with it")
+	made := test.TempDir()
 	// os.Environ carries TestMain's GIT_CONFIG_PARAMETERS, so this git runs without automatic maintenance.
 	environment := append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
 		"GIT_COMMITTER_EMAIL=test@example.com")
-	fixtureGit(test, environment, work, "", "init", "-q")
-	writeFixtureFile(test, filepath.Join(work, "a.txt"), "main\n")
-	fixtureGit(test, environment, work, "", "add", ".")
-	fixtureGit(test, environment, work, "", "commit", "-q", "-m", "main")
-	base := fixtureGit(test, environment, work, "", "rev-parse", "HEAD")
-	writeFixtureFile(test, filepath.Join(work, "a.txt"), "merged\n")
-	fixtureGit(test, environment, work, "", "commit", "-q", "-am", "the merge")
-	merge := fixtureGit(test, environment, work, "", "rev-parse", "HEAD")
-	parents := fixtureGit(test, environment, work, "", "rev-list", "--parents", "-n", "1", "HEAD")
+	fixtureGit(test, environment, made, "", "init", "-q")
+	writeFixtureFile(test, filepath.Join(made, "a.txt"), "main\n")
+	fixtureGit(test, environment, made, "", "add", ".")
+	fixtureGit(test, environment, made, "", "commit", "-q", "-m", "main")
+	base := fixtureGit(test, environment, made, "", "rev-parse", "HEAD")
+	writeFixtureFile(test, filepath.Join(made, "a.txt"), "merged\n")
+	fixtureGit(test, environment, made, "", "commit", "-q", "-am", "the merge")
+	merge := fixtureGit(test, environment, made, "", "rev-parse", "HEAD")
+	history := filepath.Join(test.TempDir(), "cohere.git")
+	fixtureGit(test, environment, made, "", "init", "-q", "--bare", history)
+	fixtureGit(test, environment, made, "", "push", "-q", history, merge+":refs/heads/merge")
+	job := &integrateJobRun{historyRepository: history}
+	parents, parentsError := job.historyGit("rev-list", "--parents", "-n", "1", merge)
+	if parentsError != nil {
+		test.Fatalf("the merge's parents don't read in the history: %v", parentsError)
+	}
 	other := strings.Repeat("e", 40)
 	for _, row := range []struct {
 		name, parents, merge, base string
@@ -380,7 +388,7 @@ func TestTheWorkIsHeldToTheMergeAndItsBaseBeforeTheVerbTestsIt(test *testing.T) 
 			refuses: []string{merge, other}},
 		{name: "the work onto another base", parents: parents, merge: merge, base: other,
 			refuses: []string{base, other}},
-		{name: "a work whose HEAD didn't read", merge: merge, base: base, refuses: []string{"nothing", merge}},
+		{name: "a commit whose parents didn't read", merge: merge, base: base, refuses: []string{"nothing", merge}},
 	} {
 		refusal := workHeld(row.parents, row.merge, row.base)
 		if (refusal == "") != (len(row.refuses) == 0) {
