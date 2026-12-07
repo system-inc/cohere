@@ -8,7 +8,7 @@
  * It reads what gitignore(5) names for a working tree: every `.gitignore` from the repository root down,
  * each scoped to its own directory, and the repository's info/exclude: `.git/info/exclude` when `.git` is
  * a directory, and a worktree's, the one in the common directory it shares with its main checkout, when
- * `.git` is a file naming its git directory (tracked_index.ts). The user's global
+ * `.git` is a file naming its git directory (TrackedIndex.ts). The user's global
  * core.excludesFile is not read: it is configuration on one machine, not the repository's, so a check that
  * read it would pass on one machine and fail on another. Matching is case sensitive, as git's is unless
  * core.ignorecase is set, which is likewise a property of a clone rather than of the repository.
@@ -26,7 +26,7 @@
  *     pattern.
  *
  * A path git tracks is never ignored (gitignore(5): "Files already tracked by Git are not affected"), so
- * newMatcher reads the repository's index too (tracked_index.ts), and ignored answers false for a tracked
+ * newMatcher reads the repository's index too (TrackedIndex.ts), and ignored answers false for a tracked
  * path and for a directory holding one, as git check-ignore does. An index the port cannot read
  * faithfully (none yet, a split index, a sparse one, or one that is not what git writes) is not guessed
  * at: the matcher decides by the ignore files alone, as before it read the index, and indexFallback says
@@ -50,19 +50,19 @@
  *     the disk where the tree is (the WorkingTree's disk) with 'adamic''s file functions.
  *   - 0.1 has no exceptions, so the Go's (value, error) is a ResultType. Its other two results are
  *     tuples: (bool, Source) is a VerdictType, and strings.CutPrefix's (after, found) is [after, found].
- *   - The Go's one file is several here, one to a class: source.ts, rule.ts, matcher.ts and
- *     patterns.ts, with strings.ts for the Go strings functions it calls. This file holds the rest,
+ *   - The Go's one file is several here, one to a class: Source.ts, Rule.ts, Matcher.ts and
+ *     Patterns.ts, with GoStrings.ts for the Go strings functions it calls. This file holds the rest,
  *     which the classes share.
  *   - The Go's unexported fields are #private fields, and a Matcher's are written only while enter
  *     builds a new one, as the Go writes only its copy.
  */
 
 import { fileStatus, panic, readTextFile, utf8Length } from 'adamic';
-import { compileGlob } from './glob.ts';
-import { clean, dir } from './path.ts';
-import { Rule } from './rule.ts';
-import { Source } from './source.ts';
-import { trimPrefix, trimSuffix } from './strings.ts';
+import { compileGlob } from './Glob.ts';
+import { clean, dir } from './Path.ts';
+import { Rule } from './Rule.ts';
+import { Source } from './Source.ts';
+import { trimPrefix, trimSuffix } from './GoStrings.ts';
 
 // gitignore.go: IgnoreFileName, the per-directory ignore file.
 export const IgnoreFileName = '.gitignore';

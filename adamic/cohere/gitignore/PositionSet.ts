@@ -1,6 +1,6 @@
 /*
  * Part of the port of cohere's internal/gitignore/glob.go to Adamic 0.1: the set of pattern positions a
- * match has reached. glob.ts says what the port is.
+ * match has reached. Glob.ts says what the port is.
  */
 
 // glob.go: positionSet, a set over a glob's positions, and its add, has and clear. The Go's is a bit set

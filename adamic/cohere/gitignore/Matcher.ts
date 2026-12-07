@@ -1,6 +1,6 @@
 /*
  * Part of the port of cohere's internal/gitignore/gitignore.go to Adamic 0.1: Matcher, one directory's
- * view of the rules, and New, which makes the root's. gitignore.ts says what the port is and where it
+ * view of the rules, and New, which makes the root's. Gitignore.ts says what the port is and where it
  * differs from the Go.
  */
 
@@ -22,12 +22,12 @@ import {
     type ResultType,
     stat,
     type WorkingTreeInterface,
-} from './gitignore.ts';
-import { base, dir, join } from './path.ts';
-import type { Rule } from './rule.ts';
-import { type VerdictType, zeroSource } from './source.ts';
-import { cutPrefix } from './strings.ts';
-import { excludeFileOf, noIndexText, readRepositoryIndex, type TrackedIndex } from './tracked_index.ts';
+} from './Gitignore.ts';
+import { base, dir, join } from './Path.ts';
+import type { Rule } from './Rule.ts';
+import { type VerdictType, zeroSource } from './Source.ts';
+import { cutPrefix } from './GoStrings.ts';
+import { excludeFileOf, noIndexText, readRepositoryIndex, type TrackedIndex } from './TrackedIndex.ts';
 
 /*
  * gitignore.go: Matcher. It is one directory's view of a repository's ignore rules: those of every
@@ -90,7 +90,7 @@ export class Matcher {
     }
 
     // gitignore.go: (*Matcher).IndexFallback, why the matcher read no tracked paths from the repository's
-    // index, after one of tracked_index.ts's Err texts, and '' when it read them, where the Go's is nil. A
+    // index, after one of TrackedIndex.ts's Err texts, and '' when it read them, where the Go's is nil. A
     // matcher that fell back decides by the ignore files alone.
     indexFallback(): string {
         return this.#indexFallback;

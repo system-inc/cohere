@@ -1,6 +1,6 @@
 /*
  * Part of the port of cohere's internal/gitignore/gitignore.go to Adamic 0.1: Source, the rule that
- * decided a path, and a path's answer. gitignore.ts says what the port is and where it differs from the
+ * decided a path, and a path's answer. Gitignore.ts says what the port is and where it differs from the
  * Go.
  */
 

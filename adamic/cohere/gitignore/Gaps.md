@@ -4,7 +4,7 @@ The port beside this file is cohere's `internal/gitignore` (gitignore.go and glo
 
 Each program here typechecks under stage 0's options and runs on Node 24.21.0 with the output shown. Stage 0 refuses it with `NotYet` at the place shown: first at main 7055396, and checked again at 80c3098. None of them reached clang, and none compiled wrong.
 
-The programs are also in `gaps/`, and `gaps_test.go` holds them to this file. An open gap must still be refused with the words recorded here. A closed one must lower and print natively what it prints on Node, leaking nothing. So the stream that closes a gap sees this test fail, and the message tells it to mark the gap closed and undo the port's workaround.
+The programs are also in `tests/gaps/`, and `gaps_test.go` holds them to this file. An open gap must still be refused with the words recorded here. A closed one must lower and print natively what it prints on Node, leaking nothing. So the stream that closes a gap sees this test fail, and the message tells it to mark the gap closed and undo the port's workaround.
 
 Every gap is closed. Gaps 5, 6 and 7 closed when the language-gaps stream landed on main at 80c3098, and this stream closed 1, 2, 3, 4, 8 and 9 in stage 0 itself, each with an oracle fixture and a mutant it catches. Each time the port went back to writing those places as the Go does, so it now reads side by side with the Go, with no workaround left. Closed gaps stay below, marked so, and the record is whole.
 
@@ -174,7 +174,7 @@ stage 0 can't lower a value of type [string, number] where an array goes yet
 
 The Go returns two results in several places: `strings.CutPrefix`'s `(after, found)`, and `(bool, Source)` from `Ignored` and `Excluded`. A tuple is how TypeScript says that.
 
-**Around it, until it closed:** named fields. `Cut { after, found }` (strings.CutPrefix's own result names), and `Verdict { ignored, source }` (cohere's differential test names the pair `verdict`). While the cases were constants, a tree's entries were written `new Map<string, Entry>([...])`, the one place tuple literals lower. case.ts now builds the map with `set` as it reads them.
+**Around it, until it closed:** named fields. `Cut { after, found }` (strings.CutPrefix's own result names), and `Verdict { ignored, source }` (cohere's differential test names the pair `verdict`). While the cases were constants, a tree's entries were written `new Map<string, Entry>([...])`, the one place tuple literals lower. Cases.ts now builds the map with `set` as it reads them.
 
 **Closed** twice, on this branch and on cloud/collections-fs, and joined when main 4ff4657 was merged: this branch's lowering of a tuple literal and of `const [a, , c] = tuple` is kept, since it also fills a left-out optional element with undefined and lowers `[a, b] = tuple`, and main's `.length` of a fixed-length tuple and its JavaScript (a tuple written as an array) are kept with it. An array literal the checker types as a tuple is an object of its elements, `"0"`, `"1"`, ..., as Map entries already were; a destructuring takes the tuple whole first, then each name from its field, read as the element's type and fitted to the name's. Fixture: `tuple_values.a`. Still refused rather than read as missing fields: an array's methods on a tuple, and a tuple where an array goes, since a tuple isn't an array yet. Holes in a pattern (`[, b]`) crashed stage 0 on main, in `for...of` too: typescript-go's hole is a binding element with no name.
 
@@ -202,7 +202,7 @@ stage 0 can't lower reading panic yet        (Node prints 1)
 
 ## Not a stage 0 gap: input
 
-When this port began, 0.1 had no input, so the Go's reads through `os` (`os.Lstat`, `os.Stat` and `os.ReadFile` of ignore files and `.git` entries) became reads of a `WorkingTreeInterface` the program is given, and the cases were constants. `readTextFile` and `programArguments` have since landed on main. The driver now reads its cases from the file its argument names (`main.ts`, and the format in `case.ts`), so the port compiles once, whatever it's asked. Reading a real tree also needs lstat, stat, symbolic links and directory listing, which 'adamic' doesn't have yet. When it does, a working tree read from disk can take the in-memory one's place, and nothing else in the port changes.
+When this port began, 0.1 had no input, so the Go's reads through `os` (`os.Lstat`, `os.Stat` and `os.ReadFile` of ignore files and `.git` entries) became reads of a `WorkingTreeInterface` the program is given, and the cases were constants. `readTextFile` and `programArguments` have since landed on main. The driver now reads its cases from the file its argument names (`GitignoreDriver.ts`, and the format in `Cases.ts`), so the port compiles once, whatever it's asked. Reading a real tree also needs lstat, stat, symbolic links and directory listing, which 'adamic' doesn't have yet. When it does, a working tree read from disk can take the in-memory one's place, and nothing else in the port changes.
 
 ## Bytes, read in place
 
@@ -280,9 +280,9 @@ These lowered and answered correctly, but they're the numbers to beat on the way
 
 ## Path cleaning (added by stream P2)
 
-`path.ts`'s `clean` split every path at its slashes and joined it again, so it copied even a path already clean, which is most of what it is asked. In the format walk (stage1/cohere/format_files), which cleans every path it builds, that was 40% of native's instructions. Go's `path.Clean` returns a clean path as itself.
+`Path.ts`'s `clean` split every path at its slashes and joined it again, so it copied even a path already clean, which is most of what it is asked. In the format walk (stage1/cohere/format_files), which cleans every path it builds, that was 40% of native's instructions. Go's `path.Clean` returns a clean path as itself.
 
-First try, Go's way: one pass over the units into a lazy buffer that copies nothing until the output first differs from the input, comparing by `charCodeAt`. It answered as Go does, and the walk took 4.72 s where it had taken 2.7 s. Under callgrind, `adamic_string_char_code_at` was 47% of the run: each call goes out of line, and on a short string holding anything but ASCII it walks the UTF-8 from the start (media_query's GAPS.md, the third performance shape), about 200 instructions a unit. In stage 0 today a loop over a string's units, written in the program, loses to the string library's own calls, which run in C.
+First try, Go's way: one pass over the units into a lazy buffer that copies nothing until the output first differs from the input, comparing by `charCodeAt`. It answered as Go does, and the walk took 4.72 s where it had taken 2.7 s. Under callgrind, `adamic_string_char_code_at` was 47% of the run: each call goes out of line, and on a short string holding anything but ASCII it walks the UTF-8 from the start (media_query's Gaps.md, the third performance shape), about 200 instructions a unit. In stage 0 today a loop over a string's units, written in the program, loses to the string library's own calls, which run in C.
 
 So `clean` asks first whether the path is clean, with the library's scans (`includes('//')`, `startsWith('./')`, `endsWith('/..')` and the rest, `isClean`), returns it as it is when it is, and takes it apart only when it isn't. `dir` cleans what comes before the last slash without that slash, which cleans to the same path and then is usually clean already. The walk takes 2.26 s (from 2.7), and this slice's own run is unchanged within noise (0.66 to 0.77 s, from 0.71 to 0.73; Node 0.77 to 0.80). Of what remains in `clean`, most is `adamic_string_index_of`, which compares at every position with a call to `memcmp`.
 

@@ -27,7 +27,7 @@
  */
 
 import { panic, programArguments, readTextFile } from 'adamic';
-import { compareCodePoints } from '../gitignore/strings.ts';
+import { compareCodePoints } from '../gitignore/GoStrings.ts';
 import {
     enumerate,
     hasOwnRepository,

@@ -1,7 +1,7 @@
 /*
  * A port of cohere's internal/gitignore/tracked_index.go to Adamic 0.1: the paths a repository's index
  * tracks, which are never ignored, read from the index git writes; the git directory a repository's `.git`
- * names; and the directory its worktrees share. gitignore.ts says what the port is and where it differs
+ * names; and the directory its worktrees share. Gitignore.ts says what the port is and where it differs
  * from the Go.
  *
  * What is read here lies outside the working tree, in the git directory, so it is read from the disk with
@@ -18,16 +18,16 @@
  *     U+FFFD in place of each bad sequence, so it matches no path asked about, as in the Go.
  *   - Version 4's prefix lengths are numbers, exact to 2^53, where the Go's are uint64s that refuse an
  *     encoding past 2^64. Either is far past any path, so both refuse it with the same words.
- *   - The digests are sha.ts's, since 'adamic' has none.
+ *   - The digests are SecureHashAlgorithm.ts's, since 'adamic' has none.
  *   - TrackedPaths and IndexFile, which nothing the port runs calls, and each entry's mode, which only
  *     TrackedIgnoredDigest reads, are left out.
  */
 
 import { panic, readBinaryFile, readTextFile } from 'adamic';
-import { ExcludeFile, failure, quote, type ResultType } from './gitignore.ts';
-import { clean, dir, join } from './path.ts';
-import { sha1Sum, sha256Sum } from './sha.ts';
-import { compareCodePoints, cutPrefix, decodeUtf8, equalFold, trimSpace } from './strings.ts';
+import { ExcludeFile, failure, quote, type ResultType } from './Gitignore.ts';
+import { clean, dir, join } from './Path.ts';
+import { sha1Sum, sha256Sum } from './SecureHashAlgorithm.ts';
+import { compareCodePoints, cutPrefix, decodeUtf8, equalFold, trimSpace } from './GoStrings.ts';
 
 /*
  * tracked_index.go: ErrNoIndex, ErrSplitIndex, ErrSparseIndex and ErrMalformedIndex, by their text: why a
@@ -563,7 +563,7 @@ export function readRepositoryIndex(marker: string, isDirectory: boolean): Index
 }
 
 /*
- * gitignore.go: ExcludeFileOf, here beside the two functions it calls, which gitignore.ts can't import
+ * gitignore.go: ExcludeFileOf, here beside the two functions it calls, which Gitignore.ts can't import
  * from this file without the two importing each other. It is the exclude file git reads for the repository
  * whose `.git` is marker, an absolute path on the disk, and the name a Source gives it: ExcludeFile below a
  * `.git` directory, and below a `.git` file, `info/exclude` in the common directory of the git directory it

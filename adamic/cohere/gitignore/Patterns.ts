@@ -1,6 +1,6 @@
 /*
  * Part of the port of cohere's internal/gitignore/gitignore.go to Adamic 0.1: Patterns, ignore-file
- * lines that are not a file in the tree, and CompilePatterns. gitignore.ts says what the port is and
+ * lines that are not a file in the tree, and CompilePatterns. Gitignore.ts says what the port is and
  * where it differs from the Go.
  */
 
@@ -13,11 +13,11 @@ import {
     quote,
     type ResultType,
     trimTrailingSpaces,
-} from './gitignore.ts';
-import { base } from './path.ts';
-import type { Rule } from './rule.ts';
-import { type VerdictType, zeroSource } from './source.ts';
-import { trimSuffix } from './strings.ts';
+} from './Gitignore.ts';
+import { base } from './Path.ts';
+import type { Rule } from './Rule.ts';
+import { type VerdictType, zeroSource } from './Source.ts';
+import { trimSuffix } from './GoStrings.ts';
 
 // gitignore.go: Patterns. It is a list of ignore-file lines that is not a file in the tree, read with the
 // same syntax and relative to the root it is applied at: a project setting that says what to skip in the

@@ -22,7 +22,7 @@
  */
 
 import { panic, utf8At, utf8Length } from 'adamic';
-import { PositionSet } from './position_set.ts';
+import { PositionSet } from './PositionSet.ts';
 
 // glob.go: [256]bool, a set of bytes.
 type ByteSetType = readonly boolean[];

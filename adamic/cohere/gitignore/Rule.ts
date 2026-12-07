@@ -1,11 +1,11 @@
 /*
  * Part of the port of cohere's internal/gitignore/gitignore.go to Adamic 0.1: rule, one compiled
- * pattern line. gitignore.ts says what the port is and where it differs from the Go.
+ * pattern line. Gitignore.ts says what the port is and where it differs from the Go.
  */
 
-import type { Glob } from './glob.ts';
-import type { Source } from './source.ts';
-import { cutPrefix } from './strings.ts';
+import type { Glob } from './Glob.ts';
+import type { Source } from './Source.ts';
+import { cutPrefix } from './GoStrings.ts';
 
 // gitignore.go: rule, one compiled pattern line.
 //

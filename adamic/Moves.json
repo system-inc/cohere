@@ -38,6 +38,110 @@
             "to": "cohere/css-strings/CssStrings.ts"
         },
         {
+            "from": "cohere/gitignore/GAPS.md",
+            "to": "cohere/gitignore/Gaps.md"
+        },
+        {
+            "from": "cohere/gitignore/case.ts",
+            "to": "cohere/gitignore/Cases.ts"
+        },
+        {
+            "from": "cohere/gitignore/gaps/1_from_char_code.ts",
+            "to": "cohere/gitignore/tests/gaps/Gap1FromCharCode.ts"
+        },
+        {
+            "from": "cohere/gitignore/gaps/2_bitwise.ts",
+            "to": "cohere/gitignore/tests/gaps/Gap2Bitwise.ts"
+        },
+        {
+            "from": "cohere/gitignore/gaps/3_later_function.ts",
+            "to": "cohere/gitignore/tests/gaps/Gap3LaterFunction.ts"
+        },
+        {
+            "from": "cohere/gitignore/gaps/3_later_method.ts",
+            "to": "cohere/gitignore/tests/gaps/Gap3LaterMethod.ts"
+        },
+        {
+            "from": "cohere/gitignore/gaps/4_function_value.ts",
+            "to": "cohere/gitignore/tests/gaps/Gap4FunctionValue.ts"
+        },
+        {
+            "from": "cohere/gitignore/gaps/5_array_from.ts",
+            "to": "cohere/gitignore/tests/gaps/Gap5ArrayFrom.ts"
+        },
+        {
+            "from": "cohere/gitignore/gaps/6_boolean_element.ts",
+            "to": "cohere/gitignore/tests/gaps/Gap6BooleanElement.ts"
+        },
+        {
+            "from": "cohere/gitignore/gaps/7_maybe_number_compared.ts",
+            "to": "cohere/gitignore/tests/gaps/Gap7MaybeNumberCompared.ts"
+        },
+        {
+            "from": "cohere/gitignore/gaps/8_tuple_value.ts",
+            "to": "cohere/gitignore/tests/gaps/Gap8TupleValue.ts"
+        },
+        {
+            "from": "cohere/gitignore/gaps/9_return_panic.ts",
+            "to": "cohere/gitignore/tests/gaps/Gap9ReturnPanic.ts"
+        },
+        {
+            "from": "cohere/gitignore/gitignore.ts",
+            "to": "cohere/gitignore/Gitignore.ts"
+        },
+        {
+            "from": "cohere/gitignore/glob.ts",
+            "to": "cohere/gitignore/Glob.ts"
+        },
+        {
+            "from": "cohere/gitignore/main.ts",
+            "to": "cohere/gitignore/GitignoreDriver.ts"
+        },
+        {
+            "from": "cohere/gitignore/matcher.ts",
+            "to": "cohere/gitignore/Matcher.ts"
+        },
+        {
+            "from": "cohere/gitignore/path.ts",
+            "to": "cohere/gitignore/Path.ts"
+        },
+        {
+            "from": "cohere/gitignore/pathsweep.ts",
+            "to": "cohere/gitignore/PathDriver.ts"
+        },
+        {
+            "from": "cohere/gitignore/patterns.ts",
+            "to": "cohere/gitignore/Patterns.ts"
+        },
+        {
+            "from": "cohere/gitignore/position_set.ts",
+            "to": "cohere/gitignore/PositionSet.ts"
+        },
+        {
+            "from": "cohere/gitignore/rule.ts",
+            "to": "cohere/gitignore/Rule.ts"
+        },
+        {
+            "from": "cohere/gitignore/sample-cases.txt",
+            "to": "cohere/gitignore/SampleCases.txt"
+        },
+        {
+            "from": "cohere/gitignore/sha.ts",
+            "to": "cohere/gitignore/SecureHashAlgorithm.ts"
+        },
+        {
+            "from": "cohere/gitignore/source.ts",
+            "to": "cohere/gitignore/Source.ts"
+        },
+        {
+            "from": "cohere/gitignore/strings.ts",
+            "to": "cohere/gitignore/GoStrings.ts"
+        },
+        {
+            "from": "cohere/gitignore/tracked_index.ts",
+            "to": "cohere/gitignore/TrackedIndex.ts"
+        },
+        {
             "from": "cohere/media_query/GAPS.md",
             "to": "cohere/media-query/Gaps.md"
         },

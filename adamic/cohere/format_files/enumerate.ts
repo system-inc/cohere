@@ -23,11 +23,11 @@
  */
 
 import { panic, readDirectory } from 'adamic';
-import { ExcludeFile, IgnoreFileName } from '../gitignore/gitignore.ts';
-import { type Matcher, newMatcher } from '../gitignore/matcher.ts';
-import { compilePatterns, type Patterns } from '../gitignore/patterns.ts';
-import { base, clean, dir } from '../gitignore/path.ts';
-import { excludeFileOf } from '../gitignore/tracked_index.ts';
+import { ExcludeFile, IgnoreFileName } from '../gitignore/Gitignore.ts';
+import { type Matcher, newMatcher } from '../gitignore/Matcher.ts';
+import { compilePatterns, type Patterns } from '../gitignore/Patterns.ts';
+import { base, clean, dir } from '../gitignore/Path.ts';
+import { excludeFileOf } from '../gitignore/TrackedIndex.ts';
 import {
     DiskTree,
     lstat,

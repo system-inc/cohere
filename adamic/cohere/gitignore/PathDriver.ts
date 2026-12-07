@@ -1,9 +1,9 @@
-// A driver for path.ts alone: it reads the paths file named by its one argument, one path a line with a
+// A driver for Path.ts alone: it reads the paths file named by its one argument, one path a line with a
 // backslash and a newline written \\ and \n, and prints clean, base and dir of each, tab separated, so
 // path_test.go can hold them to Go's path.Clean, path.Base and path.Dir.
 
 import { panic, programArguments, readTextFile } from 'adamic';
-import { base, clean, dir } from './path.ts';
+import { base, clean, dir } from './Path.ts';
 
 // unescape reads a line's escapes.
 function unescape(line: string): string {

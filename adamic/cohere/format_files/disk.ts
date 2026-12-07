@@ -17,8 +17,8 @@
  */
 
 import { fileStatus, readDirectory, readTextFile } from 'adamic';
-import type { EntryType, WorkingTreeInterface } from '../gitignore/gitignore.ts';
-import { base, dir } from '../gitignore/path.ts';
+import type { EntryType, WorkingTreeInterface } from '../gitignore/Gitignore.ts';
+import { base, dir } from '../gitignore/Path.ts';
 
 // What os.Lstat says of a path: whether something is there, whether it is a directory (a link never is),
 // and whether it is a symbolic link.

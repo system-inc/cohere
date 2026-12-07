@@ -1,25 +1,25 @@
 /*
- * The port's driver: it reads the cases file named by its one argument (case.ts says the format), decides
+ * The port's driver: it reads the cases file named by its one argument (Cases.ts says the format), decides
  * every query of every tree and every pattern list in it, and matches every glob, in the words git
  * check-ignore --verbose --non-matching uses, so its output can be held byte for byte to Go cohere's and
  * to git's. Each answer line is `<ignored> <file>:<line>:<pattern><TAB><path>`, with `::` for a path no
  * rule decided, and `<ignored>` 1 or 0. A tree's answers open with `index<TAB><file><TAB><fallback>`, the
  * index its matcher read or looked for and why it read no tracked path from it, empty when it did. Each
- * digest is `digest <n> <hexadecimal sum>`, the sum sha.ts gives, which Go's crypto/sha1 and
+ * digest is `digest <n> <hexadecimal sum>`, the sum SecureHashAlgorithm.ts gives, which Go's crypto/sha1 and
  * crypto/sha256 are held to on short messages before an index's checksum leans on them.
  *
- * 	node oracle/node.mjs stage1/cohere/gitignore/main.ts stage1/cohere/gitignore/sample-cases.txt
+ * 	node oracle/node.mjs adamic/cohere/gitignore/GitignoreDriver.ts adamic/cohere/gitignore/SampleCases.txt
  */
 
 import { panic, programArguments, readTextFile, utf8At, utf8Length } from 'adamic';
-import { parseCases, type TreeCaseInterface } from './case.ts';
-import type { ResultType } from './gitignore.ts';
-import { compileGlob } from './glob.ts';
-import { type Matcher, newMatcher } from './matcher.ts';
-import { dir } from './path.ts';
-import { compilePatterns } from './patterns.ts';
-import { sha1Sum, sha256Sum } from './sha.ts';
-import type { VerdictType } from './source.ts';
+import { parseCases, type TreeCaseInterface } from './Cases.ts';
+import type { ResultType } from './Gitignore.ts';
+import { compileGlob } from './Glob.ts';
+import { type Matcher, newMatcher } from './Matcher.ts';
+import { dir } from './Path.ts';
+import { compilePatterns } from './Patterns.ts';
+import { sha1Sum, sha256Sum } from './SecureHashAlgorithm.ts';
+import type { VerdictType } from './Source.ts';
 
 // verdictLine is a verdict in check-ignore's verbose words, without the path.
 function verdictLine(verdict: VerdictType): string {

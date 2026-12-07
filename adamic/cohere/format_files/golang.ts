@@ -3,7 +3,7 @@
 // paths a walk on Linux makes. Clean, Dir and Base come from the gitignore slice's path.ts, and the order
 // sort.Strings and Go's map printing put strings in from its strings.ts.
 
-import { clean } from '../gitignore/path.ts';
+import { clean } from '../gitignore/Path.ts';
 
 /*
  * strings.ToLower maps each character on its own, with Unicode's simple lowercase mapping. JavaScript's

@@ -1,7 +1,7 @@
 /*
- * What main.ts is asked: working trees with the paths to decide in each, pattern lists with theirs, and
+ * What GitignoreDriver.ts is asked: working trees with the paths to decide in each, pattern lists with theirs, and
  * globs with the text to match; and how they are read from a cases file. The test (gitignore_test.go)
- * writes one from cohere's tests and git's, and sample-cases.txt is a small one to run by hand.
+ * writes one from cohere's tests and git's, and SampleCases.txt is a small one to run by hand.
  *
  * A cases file is lines of fields separated by tabs, the first field naming the record:
  *
@@ -20,7 +20,7 @@
  */
 
 import { panic } from 'adamic';
-import type { EntryType } from './gitignore.ts';
+import type { EntryType } from './Gitignore.ts';
 
 // One path to decide, and whether it is a directory.
 export interface QueryInterface {
