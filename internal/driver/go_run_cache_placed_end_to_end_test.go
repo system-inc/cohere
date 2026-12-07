@@ -96,24 +96,25 @@ func TestAPlacedGoRunReplays(test *testing.T) {
 	}
 }
 
-// TestAPlacedFilesFormattingIsAGapEveryOutputNames: gofmt reads no placed file of ours (#wb98e07), so no output reads
-// as if it had. The account's format scope names the placed files gofmt leaves out and says their build checks them
-// for types and lint alone, the footer marks formatting not checked, and `--json`'s Go summary carries
-// gaps.formattingNotChecked.
-func TestAPlacedFilesFormattingIsAGapEveryOutputNames(test *testing.T) {
+// TestAPlacedFilesFormattingIsChecked: gofmt reads a placed file of ours as it reads every file of ours (#wb98e07),
+// so no output names its formatting as a gap. The account's format scope is the module's every Go file, the reason
+// names the placed build alone, the footer marks nothing unchecked, and `--json`'s Go summary carries
+// gaps.formattingNotChecked false.
+func TestAPlacedFilesFormattingIsChecked(test *testing.T) {
 	test.Parallel()
 	fixture := newPlacedReplayFixture(test)
 	verbose := fixture.run(false, "--no-fix", "--verbose")
 	alpha := filepath.Join(fixture.root, "oracles", "rules", "alpha", "oracle.go")
 	for _, said := range []string{
-		"format scope: every Go file in the module, but not the 5 placed files of ours, which gofmt does not check\n",
-		"  checked by the placed package tool/placed_oracle build for types and lint, and not for formatting: " +
-			alpha + "\n",
-		"💅 formatting not checked",
+		"format scope: every Go file in the module\n",
+		"  checked by the placed package tool/placed_oracle build: " + alpha + "\n",
 	} {
 		if !strings.Contains(verbose.stdout, said) {
 			test.Errorf("the verbose run does not say %q:\n%s%s", said, verbose.stdout, verbose.stderr)
 		}
+	}
+	if strings.Contains(verbose.stdout, "formatting not checked") {
+		test.Errorf("the verbose run marks formatting not checked:\n%s%s", verbose.stdout, verbose.stderr)
 	}
 	asJson := fixture.run(false, "--no-fix", "--json")
 	goSummaries := 0
@@ -122,8 +123,8 @@ func TestAPlacedFilesFormattingIsAGapEveryOutputNames(test *testing.T) {
 			continue
 		}
 		goSummaries++
-		if !strings.Contains(line, `"formattingNotChecked":true`) {
-			test.Errorf("the Go summary does not mark formatting not checked:\n%s", line)
+		if !strings.Contains(line, `"formattingNotChecked":false`) {
+			test.Errorf("the Go summary marks formatting not checked:\n%s", line)
 		}
 	}
 	if goSummaries != 1 {
