@@ -142,7 +142,7 @@ func cohereProject(job *integrateJobRun) steward.Project {
 					Phase: report.PhaseTest,
 					Description: "the module's tests as a gate box runs them, then the packages race_gated.go names " +
 						"under -race, on the runner's Go cache",
-					Run: func(*steward.Context) error { return job.testsStep() },
+					Run: func(stepContext *steward.Context) error { return job.testsStep(stepContext) },
 				},
 				{
 					Name: "Documentation",
@@ -343,8 +343,10 @@ func (job *integrateJobRun) boxIsTheRuns() bool {
 		(job.options.Event == report.RunEventLand || job.options.Event == report.RunEventFill)
 }
 
-// testsStep runs the tests on the box the checks before them took, giving it back when they refuse.
-func (job *integrateJobRun) testsStep() error {
+// testsStep runs the tests on the box the checks before them took, giving it back when they refuse, then reports
+// their test-result cache gets as the step's Counts (countVerdicts), on a refusal too when the gets were read. A
+// failed Count write fails the step, beside any refusal of the tests'.
+func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 	if job.token == nil {
 		return errors.New("the tests hold no box to run on, since the checks before them took none")
 	}
@@ -352,7 +354,7 @@ func (job *integrateJobRun) testsStep() error {
 	if code != 0 {
 		job.releaseToken()
 	}
-	return verifyOutcome("tests", code)
+	return errors.Join(verifyOutcome("tests", code), job.countVerdicts(stepContext))
 }
 
 // releaseToken gives back the pool token the checks and the tests ran through, when one is held, and waits for the

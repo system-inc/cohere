@@ -373,6 +373,9 @@ type integrateJobRun struct {
 	verdictProgram string
 	// verdictWaits are the bounds on each session with that program, each 0 for its default, which a test shortens.
 	verdictWaits verdictCacheWaits
+	// verdictCounts are the tests' test-result cache gets by where they were answered, read after the tests when the
+	// verdicts line says them (sayVerdicts), and nil when it says them unread or there was no snapshot to count.
+	verdictCounts *verdictCounts
 	// git is the git every git the job starts runs (integrateJobGit), first on its own path and on its scripts'.
 	git string
 	// steps is each step that ended, `<step> <seconds>`, for the landing's body, in the order they ran, each check by

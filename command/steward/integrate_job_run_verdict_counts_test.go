@@ -3,10 +3,16 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/system-inc/steward-go/report"
+	"github.com/system-inc/steward-go/steward"
 )
 
 // recordedCountsBefore is a notes folder's loomCountsName as earlier jobs left it, and recordedCountsDuring the lines
@@ -119,9 +125,14 @@ func TestTheVerdictsLineSaysWhereTheTestsResultsCameFrom(test *testing.T) {
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
-			said := verdictsSaid(row.start(test), row.ran, row.read)
+			said, counts := verdictsSaid(row.start(test), row.ran, row.read)
 			if !strings.HasPrefix(said, row.want) {
 				test.Errorf("the verdicts line says %q, want %q", said, row.want)
+			}
+			saysGets := strings.HasPrefix(row.want, "verdicts: test-result cache gets: ")
+			if (counts != nil) != saysGets {
+				test.Errorf("the verdicts line %q hands back the gets %+v, want them exactly when it says them",
+					said, counts)
 			}
 			if strings.HasPrefix(row.want, "verdicts: test-result cache gets unread") &&
 				(strings.Contains(said, " 0 from") || strings.Contains(said, " 7 from") ||
@@ -155,4 +166,101 @@ func TestTheVerdictsLineCountsWhatRanHereFromThePackagesLines(test *testing.T) {
 		test.Errorf("sayPackages counts %d ran, read %t, and the account doesn't say %q:\n%s", ran, read, want,
 			account.String())
 	}
+}
+
+// The Tests step reports the gets the verdicts line says as three Counts on the Tests step, each column summed and
+// each name once, since Loom's framed report reader leaves the group out when a name comes twice; and none when the
+// line says none: the counts unread, no snapshot, or no snapshot program. The step runs what testsStep runs after the
+// tests, the verdicts line and then its Counts, through the library, and the report it writes is read back.
+func TestTheTestsStepReportsTheVerdictCountsOnceEach(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name  string
+		start func(test *testing.T) verdictCountsStart
+		want  []report.Count
+	}{
+		{name: "two lines summed per column",
+			start: func(test *testing.T) verdictCountsStart {
+				return startedOver(test, "/snapshots/main", "3 5 1\n2 0 4\n")
+			},
+			want: []report.Count{
+				{Name: verdictsSnapshotCount, Value: 5, Step: new("Tests")},
+				{Name: verdictsLocalCount, Value: 5, Step: new("Tests")},
+				{Name: verdictsMissedCount, Value: 5, Step: new("Tests")},
+			}},
+		{name: "three lines summed per column",
+			start: func(test *testing.T) verdictCountsStart {
+				return startedOver(test, "/snapshots/main", recordedCountsDuring)
+			},
+			want: []report.Count{
+				{Name: verdictsSnapshotCount, Value: 19, Step: new("Tests")},
+				{Name: verdictsLocalCount, Value: 5, Step: new("Tests")},
+				{Name: verdictsMissedCount, Value: 5, Step: new("Tests")},
+			}},
+		{name: "the counts unread",
+			start: func(test *testing.T) verdictCountsStart {
+				return startedOver(test, "/snapshots/main", "3 5 1\n2 0\n")
+			},
+			want: []report.Count{}},
+		{name: "no snapshot",
+			start: func(test *testing.T) verdictCountsStart {
+				return startedOver(test, "-", recordedCountsDuring)
+			},
+			want: []report.Count{}},
+		{name: "no snapshot program",
+			start: func(*testing.T) verdictCountsStart { return verdictCountsBeforeProgram("") },
+			want:  []report.Count{}},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			start := row.start(test)
+			job := &integrateJobRun{account: bufio.NewWriter(&bytes.Buffer{}), errorStream: discarded()}
+			project := steward.Project{Name: "cohere", Verify: &steward.Command{Steps: []steward.Step{{Name: "Tests",
+				Phase: report.PhaseTest, Run: func(stepContext *steward.Context) error {
+					job.sayVerdicts(start, 3, true)
+					return job.countVerdicts(stepContext)
+				}}}}}
+			var output bytes.Buffer
+			environment := steward.Environment{StandardOutput: &output, StandardError: &output,
+				Variables: map[string]string{}, WorkingDirectory: test.TempDir(), Now: time.Now}
+			reported := filepath.Join(test.TempDir(), "report.jsonl")
+			exit := steward.Run(project, []string{"verify", "--report", reported}, environment)
+			if exit != 0 {
+				test.Fatalf("the steps exited %d, want 0:\n%s", exit, output.String())
+			}
+			contents, readError := os.ReadFile(reported)
+			if readError != nil {
+				test.Fatal(readError)
+			}
+			result, readFileError := report.ReadFile(bytes.NewReader(contents), report.ReadOptions{Exit: &exit})
+			if readFileError != nil || result.Answer != report.AnswerRead {
+				test.Fatalf("the report doesn't read (%v, %v):\n%s", readFileError, result.Refusal, contents)
+			}
+			counts := []report.Count{}
+			for _, object := range result.Objects {
+				if count, isCount := object.Object.(report.Count); isCount {
+					counts = append(counts, count)
+				}
+			}
+			if !slices.EqualFunc(counts, row.want, func(got report.Count, want report.Count) bool {
+				return got.Name == want.Name && got.Value == want.Value && got.Step != nil && *got.Step == *want.Step
+			}) {
+				test.Errorf("the report holds the Counts %s, want %s:\n%s", countsSaid(counts), countsSaid(row.want),
+					contents)
+			}
+		})
+	}
+}
+
+// countsSaid is counts as a failure says them, each its name, value and step.
+func countsSaid(counts []report.Count) string {
+	said := []string{}
+	for _, count := range counts {
+		step := "no step"
+		if count.Step != nil {
+			step = *count.Step
+		}
+		said = append(said, fmt.Sprintf("%s=%d on %s", count.Name, count.Value, step))
+	}
+	return "[" + strings.Join(said, ", ") + "]"
 }
