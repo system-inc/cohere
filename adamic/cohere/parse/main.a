@@ -4,7 +4,7 @@ import { Parser } from '../../typescript/parser/parser.ts';
 import { Scanner } from '../../typescript/scanner/scanner.ts';
 import { ParseNode, written } from '../../typescript/parser/nodes.ts';
 import { Context } from './context.a';
-import { visit } from './registry.a';
+import { visit } from './RuleRegistry.a';
 function collect(source: string, path: string, selected: string, spans: string): Context {
     const parser = new Parser(source, path);
     const scanner = new Scanner(source);

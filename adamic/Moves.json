@@ -214,6 +214,10 @@
             "to": "cohere/media-query/Whitespace.ts"
         },
         {
+            "from": "cohere/parse/registry.a",
+            "to": "cohere/parse/RuleRegistry.a"
+        },
+        {
             "from": "cohere/selector/GAPS.md",
             "to": "cohere/selector/Gaps.md"
         },
