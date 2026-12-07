@@ -9503,7 +9503,7 @@
                 "elements": "one",
                 "anchorsPaths": true
             },
-            "messageIds": ["testMaterialOutsideTestsFolder"],
+            "messageIds": ["testMaterialOutsideTestsFolder", "testSupportOutsideTestsFolder"],
             "swift": {
                 "verdict": "NotApplicable"
             }

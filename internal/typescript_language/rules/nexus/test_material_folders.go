@@ -25,10 +25,14 @@ const (
 	testMaterialConfiguration
 )
 
-// testMaterialFolders is the run's verdict: the folders holding only what tests read, outermost first, absolute.
+// testMaterialFolders is the run's verdict: the folders holding only what tests read, outermost first, absolute, and
+// the files of test support kept outside them and outside any `tests` folder.
 type testMaterialFolders struct {
 	reported []string
 	set      map[string]bool
+	// files are the test support files reported alone, absolute, in order (testMaterialSupportFilesOf).
+	files   []string
+	fileSet map[string]bool
 	// reaches are each test's reaches, kept from the build so a test's walk reads them rather than finding them
 	// again: the build read every test's whole tree for them.
 	reaches map[string][]testMaterialReach
@@ -48,27 +52,27 @@ func (folders *testMaterialFolders) folderOf(target string) (string, bool) {
 	}
 }
 
-// testMaterialFoldersCache holds one verdict per program and project root, for the reason
+// testMaterialFoldersCache holds one verdict per program and project root and kind, for the reason
 // `boundary_no_project_theme_value.go` gives: the file cache is per file, the program does not exist at
 // registration, and the verdict is a fact about the whole run.
 var testMaterialFoldersCache struct {
 	sync.Mutex
-	program     rule.ProgramIdentity
-	projectRoot string
-	folders     *testMaterialFolders
+	program rule.ProgramIdentity
+	options TestMaterialOptions
+	folders *testMaterialFolders
 }
 
 // testMaterialFoldersOf returns the run's verdict, built on the first ask.
-func testMaterialFoldersOf(program rule.Program, projectRoot string) *testMaterialFolders {
+func testMaterialFoldersOf(program rule.Program, options TestMaterialOptions) *testMaterialFolders {
 	testMaterialFoldersCache.Lock()
 	defer testMaterialFoldersCache.Unlock()
 	if testMaterialFoldersCache.folders != nil && testMaterialFoldersCache.program == program.Identity() &&
-		testMaterialFoldersCache.projectRoot == projectRoot {
+		testMaterialFoldersCache.options == options {
 		return testMaterialFoldersCache.folders
 	}
-	folders := buildTestMaterialFolders(program, projectRoot)
+	folders := buildTestMaterialFolders(program, options)
 	testMaterialFoldersCache.program = program.Identity()
-	testMaterialFoldersCache.projectRoot = projectRoot
+	testMaterialFoldersCache.options = options
 	testMaterialFoldersCache.folders = folders
 	return folders
 }
@@ -76,17 +80,19 @@ func testMaterialFoldersOf(program rule.Program, projectRoot string) *testMateri
 // buildTestMaterialFolders decides which folders hold only what tests read. See
 // ConsistencyRequireTestMaterialInTestsFolder for the judgment; this is its order, cheapest first, so the file
 // system is listed only for the few folders every other test has left standing.
-func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMaterialFolders {
+func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions) *testMaterialFolders {
 	survey := &testMaterialSurvey{
-		projectRoot:     strings.TrimSuffix(projectRoot, "/"),
-		fileSystem:      program.FileSystem(),
-		kinds:           map[string]testMaterialFileKind{},
-		imports:         map[string][]string{},
-		reachedByName:   map[string]bool{},
-		directoriesRead: map[string]bool{},
-		ownTested:       map[string]bool{},
-		materialTests:   map[string]bool{},
-		stemsByFolder:   map[string]map[string]bool{},
+		projectRoot:       strings.TrimSuffix(options.ProjectRoot, "/"),
+		fileSystem:        program.FileSystem(),
+		kinds:             map[string]testMaterialFileKind{},
+		imports:           map[string][]string{},
+		importers:         map[string][]string{},
+		reachedByName:     map[string]bool{},
+		directoriesRead:   map[string]bool{},
+		ownTested:         map[string]bool{},
+		materialTests:     map[string]bool{},
+		stemsByFolder:     map[string]map[string]bool{},
+		otherRepositories: map[string]bool{},
 	}
 	for _, sourceFile := range program.SourceFiles() {
 		if sourceFile == nil || sourceFile.IsDeclarationFile ||
@@ -103,7 +109,7 @@ func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMat
 		}
 	}
 
-	importers := map[string][]string{}
+	importers := survey.importers
 	importReaches := map[string][]testMaterialReach{}
 	besideStems := map[string]bool{}
 	for _, sourceFile := range survey.files {
@@ -305,13 +311,21 @@ func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMat
 		}
 	}
 
-	folders := &testMaterialFolders{set: map[string]bool{}, reaches: testReaches}
+	folders := &testMaterialFolders{set: map[string]bool{}, fileSet: map[string]bool{}, reaches: testReaches}
 	for _, candidate := range slices.Sorted(maps.Keys(candidates)) {
 		if _, inside := folders.folderOf(candidate); inside {
 			continue
 		}
 		folders.reported = append(folders.reported, candidate)
 		folders.set[candidate] = true
+	}
+	// A library's files are imported by other projects too, so its own program holds only some of their importers,
+	// and a file only its tests import here may be another project's: the file half is an application's alone.
+	if options.ProjectKind != rule.ProjectKindLibrary {
+		folders.files = testMaterialSupportFilesOf(survey, folders)
+	}
+	for _, fileName := range folders.files {
+		folders.fileSet[fileName] = true
 	}
 	return folders
 }

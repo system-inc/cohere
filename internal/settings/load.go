@@ -7,9 +7,12 @@ import (
 	"maps"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 const (
@@ -304,6 +307,11 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 				"own file may pin a release, since every project extending %s would inherit the pin. Move it "+
 				"to the project's own file", layer.path, layers[len(layers)-1].path, layer.path)
 		}
+		if (isBase || IsSet(layer.path)) && layer.present["project"] {
+			return nil, fmt.Errorf("lint config %s declares \"project\", and only a project's own file may say "+
+				"what the project is: a set is never a project, and every project extending %s would inherit "+
+				"the kind. Move it to the project's own file", layer.path, layer.path)
+		}
 		if isBase && layer.present["output"] {
 			return nil, fmt.Errorf("lint config %s declares \"output\", and it is extended by %s: "+
 				"the run reads \"output\" from the project's own file only, so the value would be ignored "+
@@ -516,6 +524,15 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 		return nil, settingsOfError
 	}
 	loaded.Settings = mergedSettings
+
+	loaded.ProjectKind = rule.ProjectKindApplication
+	if own := layers[len(layers)-1]; own.present["project"] {
+		if !slices.Contains(rule.ProjectKinds, own.raw.Project) {
+			return nil, fmt.Errorf("lint config %s declares \"project\" as %q, and a project is %q or %q",
+				own.path, own.raw.Project, rule.ProjectKindApplication, rule.ProjectKindLibrary)
+		}
+		loaded.ProjectKind = own.raw.Project
+	}
 
 	if own := layers[len(layers)-1]; own.present["cohere"] {
 		versionRange, parseVersionRangeError := ParseVersionRange(own.raw.Cohere)
@@ -1073,6 +1090,7 @@ type rawConfiguration struct {
 	IgnorePatterns []IgnoreEntry              `json:"ignorePatterns"`
 	Overrides      []rawOverride              `json:"overrides"`
 	Cohere         string                     `json:"cohere"`
+	Project        rule.ProjectKind           `json:"project"`
 	Settings       map[string]json.RawMessage `json:"settings"`
 }
 
@@ -1086,6 +1104,7 @@ var parsedTopLevelKeys = map[string]bool{
 	"ignorePatterns": true,
 	"overrides":      true,
 	"cohere":         true,
+	"project":        true,
 	"settings":       true,
 }
 

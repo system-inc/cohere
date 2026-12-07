@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"crypto/sha256"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,9 +13,18 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// testMaterialAtFixture is the rule's options for a fixture rooted where it was written.
+// testMaterialAtFixture is the folder rules' options for a fixture rooted where it was written, which the rules
+// beside this one take too.
 func testMaterialAtFixture(directory string) ProjectRootOptions {
 	return ProjectRootOptions{ProjectRoot: tspath.NormalizePath(filepath.ToSlash(directory))}
+}
+
+// testMaterialOptionsAtFixture is this rule's options for a fixture rooted where it was written, an application.
+func testMaterialOptionsAtFixture(directory string) TestMaterialOptions {
+	return TestMaterialOptions{
+		ProjectRoot: tspath.NormalizePath(filepath.ToSlash(directory)),
+		ProjectKind: rule.ProjectKindApplication,
+	}
 }
 
 // runTestMaterial runs the rule on one file of a fixture tree written to disk, so the folders it lists are there.
@@ -25,7 +35,7 @@ func runTestMaterial(test *testing.T, files map[string]string, subject string) r
 		ConsistencyRequireTestMaterialInTestsFolder,
 		files,
 		subject,
-		testMaterialAtFixture,
+		testMaterialOptionsAtFixture,
 	)
 }
 
@@ -36,19 +46,63 @@ func testMaterialReportedOf(test *testing.T, files map[string]string, subject st
 	var reported []string
 	ran := false
 	probe := ConsistencyRequireTestMaterialInTestsFolder
-	probe.Run = func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
+	probe.Run = func(ruleContext rule.Context, options rule.Given[TestMaterialOptions]) rule.Listeners {
 		settings, _ := options.Read()
 		ran = true
-		for _, folder := range testMaterialFoldersOf(ruleContext.Program, settings.ProjectRoot).reported {
+		for _, folder := range testMaterialFoldersOf(ruleContext.Program, settings).reported {
 			reported = append(reported, strings.TrimPrefix(folder, settings.ProjectRoot+"/"))
 		}
 		return nil
 	}
-	rule_testing.RunTypedFilesWithOptionsFor(test, probe, files, subject, testMaterialAtFixture)
+	rule_testing.RunTypedFilesWithOptionsFor(test, probe, files, subject, testMaterialOptionsAtFixture)
 	if !ran {
 		test.Fatal("the probe never ran, so no folder was read")
 	}
 	return reported
+}
+
+// testMaterialSupportFilesReportedOf is the run's reported files of test support over a fixture, relative to its
+// root, read as testMaterialReportedOf reads the folders, so a file the walk is never handed is seen too.
+func testMaterialSupportFilesReportedOf(
+	test *testing.T,
+	files map[string]string,
+	subject string,
+	optionsAt func(directory string) TestMaterialOptions,
+) []string {
+	test.Helper()
+	var reported []string
+	ran := false
+	probe := ConsistencyRequireTestMaterialInTestsFolder
+	probe.Run = func(ruleContext rule.Context, options rule.Given[TestMaterialOptions]) rule.Listeners {
+		settings, _ := options.Read()
+		ran = true
+		for _, fileName := range testMaterialFoldersOf(ruleContext.Program, settings).files {
+			reported = append(reported, strings.TrimPrefix(fileName, settings.ProjectRoot+"/"))
+		}
+		return nil
+	}
+	rule_testing.RunTypedFilesWithOptionsFor(test, probe, files, subject, optionsAt)
+	if !ran {
+		test.Fatal("the probe never ran, so no file was read")
+	}
+	return reported
+}
+
+// expectTestSupportFinding holds a result to one finding, the file's own, at its start and naming the module's
+// `tests/` folder.
+func expectTestSupportFinding(test *testing.T, result rule_testing.Result) {
+	test.Helper()
+	rule_testing.ExpectFindings(test, result, "testSupportOutsideTestsFolder")
+	for _, diagnostic := range result.Diagnostics {
+		if diagnostic.Range.Pos() != 0 || diagnostic.Range.End() != 0 {
+			test.Errorf("the finding spans %d to %d, want the file's start", diagnostic.Range.Pos(),
+				diagnostic.Range.End())
+		}
+		if message := diagnostic.Message.Description; !strings.HasPrefix(message,
+			"This file holds only what tests use, so it is test support and moves into the module's `tests/` folder.") {
+			test.Errorf("the finding reads %q, want it to send the file to the module's tests folder", message)
+		}
+	}
 }
 
 // expectTestMaterialFindings holds a result to one finding per folder, in order, each on the reach whose source
@@ -512,7 +566,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderJudgesOnlyTestsWithARoot(tes
 		ConsistencyRequireTestMaterialInTestsFolder,
 		codecModule("fixtures"),
 		"codec/Codec.test.ts",
-		func(string) rule.Given[ProjectRootOptions] { return rule.Given[ProjectRootOptions]{} },
+		func(string) rule.Given[TestMaterialOptions] { return rule.Given[TestMaterialOptions]{} },
 	)
 	rule_testing.ExpectClean(test, unconfigured)
 }
@@ -544,20 +598,20 @@ func testMaterialFingerprintOf(test *testing.T, files map[string]string, subject
 	test.Helper()
 	var fingerprint [sha256.Size]byte
 	probe := ConsistencyRequireTestMaterialInTestsFolder
-	probe.Run = func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
+	probe.Run = func(ruleContext rule.Context, options rule.Given[TestMaterialOptions]) rule.Listeners {
 		fingerprint = ConsistencyRequireTestMaterialInTestsFolder.ProgramFingerprint(ruleContext.Program, options)
 		return nil
 	}
-	rule_testing.RunTypedFilesWithOptionsFor(test, probe, files, subject, testMaterialAtFixture)
+	rule_testing.RunTypedFilesWithOptionsFor(test, probe, files, subject, testMaterialOptionsAtFixture)
 	if fingerprint == ([sha256.Size]byte{}) {
 		test.Fatal("the probe never ran, so no fingerprint was read")
 	}
 	return fingerprint
 }
 
-// The fingerprint is the set of reported folders, proven both ways: a file joining the folder that no test reads, a
-// product import of it, or a test's reach that completes another folder moves it; an edit that changes no reach
-// leaves it, so the findings cache replays across it.
+// The fingerprint is the set of reported folders and files, proven both ways: a file joining the folder that no test
+// reads, a product import of it, a test's reach that completes another folder, or a helper reported or renamed moves
+// it; an edit that changes no reach leaves it, so the findings cache replays across it.
 func TestConsistencyRequireTestMaterialInTestsFolderFingerprintsTheReportedFolders(test *testing.T) {
 	test.Parallel()
 
@@ -594,6 +648,24 @@ export const read = other + readFileSync('./samples/a.txt', 'utf8');`
 			}
 		})
 	}
+
+	test.Run("a helper only a test imports joins the module, or is renamed", func(test *testing.T) {
+		test.Parallel()
+		withHelper := func(helper string) map[string]string {
+			files := codecModule("fixtures")
+			files["codec/"+helper+".ts"] = `export const vector = 'a';`
+			files["codec/Codec.test.ts"] = "import { vector } from './" + helper + "';\n" +
+				files["codec/Codec.test.ts"] + "export const both = vector;\n"
+			return files
+		}
+		vectors := testMaterialFingerprintOf(test, withHelper("Vectors"), "codec/Codec.ts")
+		if vectors == original {
+			test.Error("a file was reported and the fingerprint did not move")
+		}
+		if testMaterialFingerprintOf(test, withHelper("Samples"), "codec/Codec.ts") == vectors {
+			test.Error("another file was reported in its place and the fingerprint did not move")
+		}
+	})
 
 	test.Run("an edit that changes no reach", func(test *testing.T) {
 		test.Parallel()
@@ -648,5 +720,318 @@ func TestTestMaterialCandidateNamesFindWholeSegments(test *testing.T) {
 		if !many.holdsAny(text) {
 			test.Errorf("%q holds a candidate's name as a segment, and the pass did not find it", text)
 		}
+	}
+}
+
+// vectorsModule is a module whose two tests import one helper kept beside the product, the shape Loom's stand-ins and
+// secrets' `SecretsUnreachableImport.ts` were found in.
+func vectorsModule(helper string) map[string]string {
+	importPath := "./" + strings.TrimSuffix(helper, ".ts")
+	return map[string]string{
+		"codec/Codec.ts":  `export function decode(text: string): string { return text; }`,
+		"codec/" + helper: `export const vector = 'a';`,
+		"codec/Codec.test.ts": `import { decode } from './Codec'; import { vector } from '` + importPath +
+			`'; export const decoded = decode(vector);`,
+		"codec/Codec.stream.test.ts": `import { decode } from './Codec'; import { vector } from '` + importPath +
+			`'; export const streamed = decode(vector + vector);`,
+	}
+}
+
+// A helper only tests import, beside product code, is test support kept out of place. Its folder holds product, so
+// the folder is silent, and the file is reported at its start.
+func TestConsistencyRequireTestMaterialInTestsFolderReportsAHelperBesideTheProduct(test *testing.T) {
+	test.Parallel()
+
+	files := vectorsModule("Vectors.ts")
+	expectTestSupportFinding(test, runTestMaterial(test, files, "codec/Vectors.ts"))
+	// The tests and the product carry nothing: the finding is the file's own, and no folder is reported.
+	for _, subject := range []string{"codec/Codec.test.ts", "codec/Codec.stream.test.ts", "codec/Codec.ts"} {
+		rule_testing.ExpectClean(test, runTestMaterial(test, files, subject))
+	}
+	if reported := testMaterialReportedOf(test, files, "codec/Vectors.ts"); len(reported) != 0 {
+		test.Errorf("reported folders %v, want none", reported)
+	}
+
+	// A stand-in a test imports, and that another helper only tests import imports too, is reported, and so is the
+	// helper. A file only the stand-in imports is test material too, though no test imports it itself.
+	standIn := map[string]string{
+		"store/Store.ts":       `export interface Store { read(key: string): string }`,
+		"store/MemoryStore.ts": `import type { Store } from './Store'; import { clock } from './Clock'; export class MemoryStore implements Store { read(key: string): string { return key + clock; } }`,
+		"store/Seed.ts":        `import { MemoryStore } from './MemoryStore'; export function seed(): MemoryStore { return new MemoryStore(); }`,
+		"store/Clock.ts":       `export const clock = 1;`,
+		"store/Store.test.ts":  `import type { Store } from './Store'; import { MemoryStore } from './MemoryStore'; import { seed } from './Seed'; export const stores: Store[] = [new MemoryStore(), seed()];`,
+	}
+	expectTestSupportFinding(test, runTestMaterial(test, standIn, "store/MemoryStore.ts"))
+	expectTestSupportFinding(test, runTestMaterial(test, standIn, "store/Seed.ts"))
+	reported := testMaterialSupportFilesReportedOf(test, standIn, "store/Store.test.ts", testMaterialOptionsAtFixture)
+	if !slices.Equal(reported, []string{"store/Clock.ts", "store/MemoryStore.ts", "store/Seed.ts"}) {
+		test.Errorf("reported %v, want the clock, the stand-in and the helper", reported)
+	}
+	expectTestSupportFinding(test, runTestMaterial(test, standIn, "store/Clock.ts"))
+
+	// Once the stand-in and the helper sit in `tests/`, the clock they import is reported alone.
+	moved := map[string]string{
+		"store/Store.ts": standIn["store/Store.ts"],
+		"store/Clock.ts": standIn["store/Clock.ts"],
+		"store/tests/MemoryStore.ts": strings.NewReplacer("'./Store'", "'../Store'", "'./Clock'", "'../Clock'").
+			Replace(standIn["store/MemoryStore.ts"]),
+		"store/tests/Seed.ts": standIn["store/Seed.ts"],
+		"store/Store.test.ts": strings.NewReplacer("'./MemoryStore'", "'./tests/MemoryStore'", "'./Seed'",
+			"'./tests/Seed'").Replace(standIn["store/Store.test.ts"]),
+	}
+	reported = testMaterialSupportFilesReportedOf(test, moved, "store/Store.test.ts", testMaterialOptionsAtFixture)
+	if !slices.Equal(reported, []string{"store/Clock.ts"}) {
+		test.Errorf("reported %v, want the clock alone", reported)
+	}
+}
+
+// A helper is silent in `tests/`, where it belongs, when the product imports it too, and inside a folder already
+// reported, which moves whole and is reported once as a folder. An entry point only its own test imports is the
+// module's, not test support, and a test another test imports is a test.
+func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperThatBelongsAlone(test *testing.T) {
+	test.Parallel()
+
+	inTests := vectorsModule("tests/Vectors.ts")
+	rule_testing.ExpectClean(test, runTestMaterial(test, inTests, "codec/tests/Vectors.ts"))
+
+	usedByTheProduct := vectorsModule("Vectors.ts")
+	usedByTheProduct["codec/Sample.ts"] = `import { vector } from './Vectors'; export const sample = vector;`
+	rule_testing.ExpectClean(test, runTestMaterial(test, usedByTheProduct, "codec/Vectors.ts"))
+
+	entryPoint := map[string]string{
+		"run/Run.ts":      `export function run(): number { return 1; }`,
+		"run/Run.test.ts": `import { run } from './Run'; export const ran = run();`,
+	}
+	rule_testing.ExpectClean(test, runTestMaterial(test, entryPoint, "run/Run.ts"))
+
+	inAReportedFolder := map[string]string{
+		"thing/Thing.ts":        `export const thing = 1;`,
+		"thing/Thing.test.ts":   `import { make } from './helpers/Make'; import { thing } from './Thing'; export const made = make(thing);`,
+		"thing/helpers/Make.ts": `export function make(value: number): number { return value + 1; }`,
+	}
+	rule_testing.ExpectClean(test, runTestMaterial(test, inAReportedFolder, "thing/helpers/Make.ts"))
+	expectTestMaterialFindings(test, runTestMaterial(test, inAReportedFolder, "thing/Thing.test.ts"),
+		[2]string{"'./helpers/Make'", "thing/helpers"})
+
+	importedTest := map[string]string{
+		"codec/Codec.ts":       `export function decode(text: string): string { return text; }`,
+		"codec/Shared.test.ts": `export const shared = 'a';`,
+		"codec/Codec.test.ts":  `import { decode } from './Codec'; import { shared } from './Shared.test'; export const decoded = decode(shared);`,
+	}
+	rule_testing.ExpectClean(test, runTestMaterial(test, importedTest, "codec/Shared.test.ts"))
+}
+
+// A product file naming a helper in a path runs it, so the helper is the product's, and so is everything only it
+// imports: a command a dispatcher names by its path, `'modules/ai/AiCommandLineInterface.ts'`, which only a test that
+// loads every command imports, as ahra's command lines are run.
+func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperTheProductNamesAlone(test *testing.T) {
+	test.Parallel()
+
+	commands := map[string]string{
+		"modules/ahra/Dispatch.ts":             `export const commands = { ai: 'modules/ai/AiCommandLineInterface.ts' };`,
+		"modules/ai/AiCommandLineInterface.ts": `import { adapter } from './AiAdapter'; export const run = adapter;`,
+		"modules/ai/AiAdapter.ts":              `export const adapter = 1;`,
+		// A file no test reaches holds the folder for the product, so the files are judged alone.
+		"modules/ai/AiArguments.ts": `export const verbs = ['ask'];`,
+		"modules/ai/AiLoad.test.ts": `export const loaded = [import('./AiCommandLineInterface'), import('./AiAdapter')];`,
+	}
+	for name, spelling := range map[string]string{
+		"by its path":           `'modules/ai/AiCommandLineInterface.ts'`,
+		"by its name alone":     "`AiCommandLineInterface.ts`",
+		"as a module spells it": `'./ai/AiCommandLineInterface.js'`,
+		"in a template's piece": "`${process.cwd()}/modules/ai/AiCommandLineInterface.ts`",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := maps.Clone(commands)
+			files["modules/ahra/Dispatch.ts"] = `export const commands = { ai: ` + spelling + ` };`
+			reported := testMaterialSupportFilesReportedOf(test, files, "modules/ai/AiLoad.test.ts",
+				testMaterialOptionsAtFixture)
+			if len(reported) != 0 {
+				test.Errorf("reported %v, want none", reported)
+			}
+		})
+	}
+
+	// A name inside a longer one, or written in prose, names no path, and neither does a test or a tool's
+	// configuration writing it.
+	for name, contents := range map[string]map[string]string{
+		"a longer name": {
+			"modules/ahra/Dispatch.ts": `export const commands = { ai: 'modules/ai/OldAiCommandLineInterface.ts' };`,
+		},
+		"a longer extension": {
+			"modules/ahra/Dispatch.ts": `export const maps = { ai: 'modules/ai/AiCommandLineInterface.ts.map' };`,
+		},
+		"prose": {
+			"modules/ahra/Dispatch.ts": "// Run `AiCommandLineInterface.ts` by hand.\nexport const commands = {};",
+		},
+		"a test": {
+			"modules/ahra/Dispatch.test.ts": `export const commands = { ai: 'modules/ai/AiCommandLineInterface.ts' };`,
+		},
+		"a tool": {
+			"vitest.config.ts": `export default { setupFiles: ['modules/ai/AiCommandLineInterface.ts'] };`,
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := maps.Clone(commands)
+			delete(files, "modules/ahra/Dispatch.ts")
+			maps.Copy(files, contents)
+			reported := testMaterialSupportFilesReportedOf(test, files, "modules/ai/AiLoad.test.ts",
+				testMaterialOptionsAtFixture)
+			if !slices.Equal(reported, []string{"modules/ai/AiAdapter.ts", "modules/ai/AiCommandLineInterface.ts"}) {
+				test.Errorf("reported %v, want the command and its adapter", reported)
+			}
+		})
+	}
+}
+
+// A helper in another repository kept inside the project, a submodule holding its own `.git`, is a library's, which
+// other programs read too, so the importers here are not all its readers: Nexus's `MonetaryDecimalTransformer.ts` is
+// Base's, though only its test imports it in ahra.
+func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysHelperAlone(test *testing.T) {
+	test.Parallel()
+
+	files := map[string]string{
+		"libraries/kit/source/money/Money.ts":            `export const money = 1;`,
+		"libraries/kit/source/money/MoneyTransformer.ts": `import { money } from './Money'; export const transform = money;`,
+		"libraries/kit/source/money/Money.test.ts":       `import { money } from './Money'; import { transform } from './MoneyTransformer'; export const same = money === transform;`,
+	}
+	reported := testMaterialSupportFilesReportedOf(test, files, "libraries/kit/source/money/Money.test.ts",
+		testMaterialOptionsAtFixture)
+	if !slices.Equal(reported, []string{"libraries/kit/source/money/MoneyTransformer.ts"}) {
+		test.Fatalf("reported %v with no repository inside, want the transformer", reported)
+	}
+
+	for marker, contents := range map[string]string{
+		"libraries/kit/.git":        "gitdir: ../../.git/modules/kit\n",
+		"libraries/kit/.git/HEAD":   "ref: refs/heads/main\n",
+		"libraries/kit/source/.git": "gitdir: ../../../.git/modules/source\n",
+	} {
+		test.Run(marker, func(test *testing.T) {
+			test.Parallel()
+			inside := maps.Clone(files)
+			inside[marker] = contents
+			reported := testMaterialSupportFilesReportedOf(test, inside, "libraries/kit/source/money/Money.test.ts",
+				testMaterialOptionsAtFixture)
+			if len(reported) != 0 {
+				test.Errorf("reported %v, want none", reported)
+			}
+		})
+	}
+}
+
+// A file the rule cannot report on is never in the verdict: a JSON file only tests import, which no walk is handed,
+// and a helper outside the project. A helper at the project's root is judged, even when the root sits in a folder
+// whose name starts with a dot, which only a folder inside the project is refused for.
+func TestConsistencyRequireTestMaterialInTestsFolderReportsOnlyScriptsInTheProject(test *testing.T) {
+	test.Parallel()
+
+	jsonHelper := vectorsModule("Vectors.ts")
+	jsonHelper["tsconfig.json"] = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022"],
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"resolveJsonModule": true,
+		"moduleDetection": "force",
+		"types": []
+	},
+	"include": ["**/*.ts"]
+}`
+	jsonHelper["codec/vector.json"] = `{ "input": "a" }`
+	jsonHelper["codec/Codec.test.ts"] = `import vectorJson from './vector.json'; ` + jsonHelper["codec/Codec.test.ts"] +
+		` export const json = vectorJson.input;`
+	reported := testMaterialSupportFilesReportedOf(test, jsonHelper, "codec/Codec.test.ts",
+		testMaterialOptionsAtFixture)
+	if !slices.Equal(reported, []string{"codec/Vectors.ts"}) {
+		test.Errorf("reported %v, want the script alone", reported)
+	}
+
+	rooted := map[string]string{
+		"tsconfig.json": `{
+	"compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], "moduleDetection": "force", "types": [] },
+	"include": [".project/**/*.ts"]
+}`,
+		".project/codec/Codec.ts":      `export function decode(text: string): string { return text; }`,
+		".project/Vectors.ts":          `export const vector = 'a';`,
+		"outside/Sample.ts":            `export const sample = 'b';`,
+		".project/codec/Codec.test.ts": `import { decode } from './Codec'; import { vector } from '../Vectors'; import { sample } from '../../outside/Sample'; export const decoded = decode(vector + sample);`,
+	}
+	atProject := func(directory string) TestMaterialOptions {
+		return TestMaterialOptions{
+			ProjectRoot: tspath.NormalizePath(filepath.ToSlash(directory)) + "/.project",
+			ProjectKind: rule.ProjectKindApplication,
+		}
+	}
+	reported = testMaterialSupportFilesReportedOf(test, rooted, ".project/codec/Codec.test.ts", atProject)
+	if !slices.Equal(reported, []string{"Vectors.ts"}) {
+		test.Errorf("reported %v, want the helper at the project's root alone", reported)
+	}
+}
+
+// A library's files are imported by projects its own program never holds, so a library's run judges no single file
+// of test support, and judges its folders as any project's run does.
+func TestConsistencyRequireTestMaterialInTestsFolderJudgesSupportFilesOnlyInAnApplication(test *testing.T) {
+	test.Parallel()
+
+	files := vectorsModule("Vectors.ts")
+	for name, contents := range codecModule("fixtures") {
+		if name != "codec/Codec.test.ts" {
+			files[name] = contents
+		}
+	}
+	files["codec/Codec.read.test.ts"] = codecModule("fixtures")["codec/Codec.test.ts"]
+	asLibrary := func(directory string) TestMaterialOptions {
+		options := testMaterialOptionsAtFixture(directory)
+		options.ProjectKind = rule.ProjectKindLibrary
+		return options
+	}
+
+	applicationFiles := testMaterialSupportFilesReportedOf(test, files, "codec/Codec.test.ts",
+		testMaterialOptionsAtFixture)
+	if !slices.Equal(applicationFiles, []string{"codec/Vectors.ts"}) {
+		test.Fatalf("an application reported %v, want the helper", applicationFiles)
+	}
+	if libraryFiles := testMaterialSupportFilesReportedOf(test, files, "codec/Codec.test.ts", asLibrary); len(
+		libraryFiles,
+	) != 0 {
+		test.Errorf("a library reported %v, want no single file", libraryFiles)
+	}
+	library := rule_testing.RunTypedFilesWithOptionsFor(test, ConsistencyRequireTestMaterialInTestsFolder, files,
+		"codec/Vectors.ts", asLibrary)
+	rule_testing.ExpectClean(test, library)
+	folders := rule_testing.RunTypedFilesWithOptionsFor(test, ConsistencyRequireTestMaterialInTestsFolder, files,
+		"codec/Codec.read.test.ts", asLibrary)
+	expectTestMaterialFindings(test, folders,
+		[2]string{"new URL('./fixtures/vector.json', import.meta.url)", "codec/fixtures"})
+}
+
+// The rule takes the project's kind from the run, and a run that does not say reads as an application's.
+func TestConsistencyRequireTestMaterialInTestsFolderTakesTheProjectsKind(test *testing.T) {
+	test.Parallel()
+
+	for given, want := range map[rule.ProjectKind]rule.ProjectKind{
+		"":                          rule.ProjectKindApplication,
+		rule.ProjectKindApplication: rule.ProjectKindApplication,
+		rule.ProjectKindLibrary:     rule.ProjectKindLibrary,
+	} {
+		options, decodeError := decodeTestMaterialOptions(nil, rule.OptionsBase{
+			ProjectRoot: "/project",
+			ProjectKind: given,
+		})
+		if decodeError != nil {
+			test.Fatal(decodeError)
+		}
+		if options.ProjectKind != want || options.ProjectRoot != "/project" {
+			test.Errorf("given %q, decoded %+v, want the kind %q at /project", given, options, want)
+		}
+	}
+	if _, decodeError := decodeTestMaterialOptions([]byte(`{"project": "Library"}`), rule.OptionsBase{
+		ProjectRoot: "/project",
+	}); decodeError == nil {
+		test.Error("an option element declaring the kind was decoded; the kind is the project's to say")
 	}
 }

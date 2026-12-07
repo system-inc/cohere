@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // What a settings file may say, exported for the JSON schema and the reference generated from it
@@ -70,6 +72,10 @@ var RuleValueType = reflect.TypeOf(rawConfiguration{}).Field(
 // ExtendsListType is the type `extends` decodes into: one path or rule set, or a list of them. The
 // schema renders it as either shape.
 var ExtendsListType = reflect.TypeOf(extendsList{})
+
+// ProjectKindType is the type `project` decodes into, whose values are rule.ProjectKinds: the schema renders it as
+// a string of those values alone.
+var ProjectKindType = reflect.TypeOf(rule.ProjectKindApplication)
 
 // IgnoreEntryListType is the type `ignorePatterns` decodes into: entries that are each a glob, or an object
 // with the glob and why it is ignored. The schema renders each entry as either shape.

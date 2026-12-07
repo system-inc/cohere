@@ -46,6 +46,11 @@ type runGaps struct {
 	// (#xd2q11d): it judges a whole project's folders, so a narrowed run skips it, and says so rather than pass
 	// quietly. Empty on every other run, and on one whose project turns the check off.
 	FolderCheckSkipped string `json:"folderCheckSkipped,omitempty"`
+	// TestSupportFilesNotJudged is the sentence a library's run says when its project turns the test material rule
+	// on: the rule judges a single file of test support only in an application, since a library's files are
+	// imported by projects its program never holds, so a library's run leaves them to the cross-repository census.
+	// Empty on every other run.
+	TestSupportFilesNotJudged string `json:"testSupportFilesNotJudged,omitempty"`
 	// ModifiedBuild is a binary built from a modified tree, which no commit reproduces.
 	ModifiedBuild bool `json:"modifiedBuild"`
 	// Unread is files the run could not check for any other reason, said as the run said it.

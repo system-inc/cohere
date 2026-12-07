@@ -159,6 +159,7 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	}
 	// Recorded, since the key covers the paths and the settings that decide it, so a replay names it too.
 	summary.Gaps.FolderCheckSkipped = invocation.folderCheckSkipped
+	summary.Gaps.TestSupportFilesNotJudged = invocation.testSupportFilesNotJudged
 	// In a repository with several projects each is its own run, told its path, the root's as ".".
 	if label := invocation.environmentValue(projectLabelVariable); label != "" {
 		summary.Label = label
@@ -185,6 +186,10 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 			printInvocation(invocation, out, "%s\n", line)
 		}
 		writeDiscoveredIgnores(invocation, out)
+		// The footer marks the gap in a word; the account says it whole.
+		if summary.Gaps.TestSupportFilesNotJudged != "" {
+			printInvocation(invocation, out, "%s\n", summary.Gaps.TestSupportFilesNotJudged)
+		}
 		printInvocation(invocation, out, "%s\n",
 			footer(summary, invocation.output.Style, footerOptions{Phases: invocation.output.Phases, Verbose: true}))
 	case outputJson:

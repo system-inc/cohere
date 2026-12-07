@@ -8,19 +8,27 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// consistencyRequireTestMaterialInTestsFolderText is the rule's message, whose wording lives in
+// consistencyRequireTestMaterialInTestsFolderText is the rule's message for a folder, whose wording lives in
 // `policy/messages/consistency-require-test-material-in-tests-folder.json`.
 var consistencyRequireTestMaterialInTestsFolderText = policy.MessageOf(
 	"nexus/consistency-require-test-material-in-tests-folder",
 	"testMaterialOutsideTestsFolder",
 )
 
+// consistencyRequireTestSupportInTestsFolderText is the rule's message for a file of test support, in the same
+// catalog.
+var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
+	"nexus/consistency-require-test-material-in-tests-folder",
+	"testSupportOutsideTestsFolder",
+)
+
 // ConsistencyRequireTestMaterialInTestsFolder reports a folder that holds only what tests read and is not named
-// `tests` (#8ky1g33, Kirk's ruling of Dec 5). A test sits beside the file it tests, and everything else tests need,
-// fixtures and helpers alike, sits in a `tests/` folder beside the module, so a mind looking for a test's material
-// never has to guess between `fixtures/`, `testdata/`, `data/` and `samples/`. A crowded `tests/` takes a subfolder
-// named for its contents in kebab-case, `tests/recorded-streams/`, which this rule leaves alone. Go keeps
-// `testdata/`, since its toolchain skips that name, so a `testdata` beside a Go package's files is never judged.
+// `tests`, and a file of test support kept outside one (#8ky1g33, Kirk's ruling of Dec 5). A test sits beside the
+// file it tests, and everything else tests need, fixtures and helpers alike, sits in a `tests/` folder beside the
+// module, so a mind looking for a test's material never has to guess between `fixtures/`, `testdata/`, `data/` and
+// `samples/`. A crowded `tests/` takes a subfolder named for its contents in kebab-case, `tests/recorded-streams/`,
+// which this rule leaves alone. Go keeps `testdata/`, since its toolchain skips that name, so a `testdata` beside a
+// Go package's files is never judged.
 //
 // A folder is test material by what reads it, never by its name: a product's `data/` is silent, and so is a `test/`
 // holding a page the product routes to. A folder F is reported when all of these hold:
@@ -52,13 +60,22 @@ var consistencyRequireTestMaterialInTestsFolderText = policy.MessageOf(
 // per folder, since moving F is what clears them all, and each test names it where it reads it. A test inside F that
 // never reaches into it is reported once, at its start.
 //
+// A folder holding product is never material, so a single helper kept beside product code is judged as a file
+// (testMaterialSupportFilesOf). A file is reported, once, at its start, when it is test support with no test of its
+// own, no product file names it in a path or imports a file that does, and it sits outside any `tests` folder and
+// outside every reported folder, which moves whole and is reported once as a folder. A command a dispatcher runs by
+// its path, which only its load test imports, is the product's, and so is all it imports. Files are judged only in
+// an application: a project whose own settings declare `"project": "Library"` has its files imported by projects its
+// program never holds, so its run judges its folders alone and says it left the files to the cross-repository census.
+//
 // The verdict is a fact about the whole program, built once per run (test_material_folders.go), and each test's reaches
 // are kept from it, so a test's walk only looks them up. It reads every file's imports and their resolutions, this
 // file's among them, and the files of the folders it judges through the program's file system, which is
-// ReadsModuleResolution and ReadsOtherFiles; its fingerprint names the reported folders relative to the run's
-// directory, which is ReadsCompilerOptions. A file's verdict is its own reaches, from its bytes and its own
-// resolution, against the reported folders, so the findings cache replays it while its bytes and that set hold, and
-// walks it again once a folder joins or leaves the set.
+// ReadsModuleResolution and ReadsOtherFiles; its fingerprint names the reported folders and files relative to the
+// run's directory, which is ReadsCompilerOptions. A test's verdict is its own reaches, from its bytes and its own
+// resolution, against the reported folders, and any other file's is whether it is a reported file, so the findings
+// cache replays it while its bytes and those sets hold, and walks it again once a folder or a file joins or leaves
+// them.
 //
 // The fingerprint is the verdict, so a run that replays every file still builds it once. The build reads what the
 // judgment needs and no more: every file's resolved imports, which tell test support from the product and the
@@ -66,14 +83,14 @@ var consistencyRequireTestMaterialInTestsFolderText = policy.MessageOf(
 // of the folders still standing. On ahra that is about 75 ms of the walk's CPU, against about 300 ms before two
 // costs were found: a test's absolute path outside the project was asked about on disk, `/home/ahra/...` an automount
 // that answered in tens of milliseconds, and every product file was searched once per candidate folder.
-var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[ProjectRootOptions]{
+var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]{
 	Name:               "nexus/consistency-require-test-material-in-tests-folder",
 	NoListener:         rule.NoListenerAnswersInRun,
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: testMaterialInTestsFolderFingerprint,
 	Run: func(
 		ruleContext rule.Context,
-		options rule.Given[ProjectRootOptions],
+		options rule.Given[TestMaterialOptions],
 	) rule.Listeners {
 		if ruleContext.SourceFile == nil || ruleContext.Program == nil {
 			return nil
@@ -85,11 +102,19 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[ProjectRootOptions]{
 		}
 		fileName := ruleContext.SourceFile.FileName().AsString()
 		projectRoot := strings.TrimSuffix(settings.ProjectRoot, "/") + "/"
-		if !isTestFileName(fileName) || !strings.HasPrefix(fileName, projectRoot) {
+		if !strings.HasPrefix(fileName, projectRoot) {
 			return nil
 		}
-		folders := testMaterialFoldersOf(ruleContext.Program, settings.ProjectRoot)
-		if len(folders.reported) == 0 {
+		folders := testMaterialFoldersOf(ruleContext.Program, settings)
+		// A file of test support is reported at its start; the verdict holds what makes it one, never a test.
+		if folders.fileSet[fileName] {
+			start := ruleContext.SourceFile.AsNode().Loc
+			ruleContext.ReportRange(start.WithEnd(start.Pos()), rule.Message{
+				Id:          consistencyRequireTestSupportInTestsFolderText.Id,
+				Description: consistencyRequireTestSupportInTestsFolderText.Render(nil),
+			})
+		}
+		if !isTestFileName(fileName) || len(folders.reported) == 0 {
 			return nil
 		}
 		message := func(folder string) rule.Message {
@@ -119,19 +144,26 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[ProjectRootOptions]{
 	},
 }
 
-// testMaterialInTestsFolderFingerprint is the rule's program fingerprint: the reported folders, each named relative
-// to the run's directory, in order. A test's verdict reads its own reaches, which its bytes and its own resolution
-// key, and whether each lands in a reported folder, which this holds. A file added to a reported folder that no test
-// reaches, an import of one from the product, or a new test's reach that completes a folder moves the set, and so
-// this.
+// testMaterialInTestsFolderFingerprint is the rule's program fingerprint: the reported folders, then the reported
+// files, each named relative to the run's directory, in order. A test's verdict reads its own reaches, which its
+// bytes and its own resolution key, and whether each lands in a reported folder, which this holds; any other file's
+// is whether it is a reported file, which this holds too. A file added to a reported folder that no test reaches, an
+// import of one from the product, or a new test's reach that completes a folder moves the set, and so this.
 func testMaterialInTestsFolderFingerprint(
 	program rule.Program,
-	options rule.Given[ProjectRootOptions],
+	options rule.Given[TestMaterialOptions],
 ) [sha256.Size]byte {
 	hash := sha256.New()
 	if settings, configured := options.Read(); configured {
-		for _, folder := range testMaterialFoldersOf(program, settings.ProjectRoot).reported {
+		folders := testMaterialFoldersOf(program, settings)
+		for _, folder := range folders.reported {
 			hash.Write([]byte(rule.FingerprintPath(program, folder)))
+			hash.Write([]byte{0})
+		}
+		// A separator no path holds, so a folder and a file of one name never hash alike.
+		hash.Write([]byte{1})
+		for _, fileName := range folders.files {
+			hash.Write([]byte(rule.FingerprintPath(program, fileName)))
 			hash.Write([]byte{0})
 		}
 	}

@@ -966,6 +966,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			return runEnd{}, configureLintError
 		}
 		lintConfiguration = loaded
+		// What a library's run leaves of the test material rule, for the summary's gaps.
+		invocation.testSupportFilesNotJudged = testSupportFilesNotJudged(lintConfiguration)
 		writeSetsLine(accountOutput(invocation, invocation.streams.output), lintConfiguration)
 		// The run cache's second layer, attached once the config is known and before anything walks.
 		attachFindingsCache(invocation, graph, location)
@@ -1873,6 +1875,7 @@ func optionsBase(lintConfiguration *settings.Configuration, projectRoot string) 
 	if lintConfiguration != nil {
 		base.ConfigurationDirectory = lintConfiguration.Root
 		base.Settings = lintConfiguration.Settings
+		base.ProjectKind = lintConfiguration.ProjectKind
 	}
 	return base
 }

@@ -58,6 +58,9 @@ type cohereInvocation struct {
 	// folderCheckSkipped is why this run's folder check judged no folder though its project turns the check on, for the
 	// summary's gaps (runGaps.FolderCheckSkipped), and empty when the check ran or is off.
 	folderCheckSkipped string
+	// testSupportFilesNotJudged is what a library's run leaves of the test material rule to the cross-repository
+	// census, for the summary's gaps (runGaps.TestSupportFilesNotJudged), and empty for every other run.
+	testSupportFilesNotJudged string
 	// namedRunLeftOutExtensions are the extensions a run that names its project, rather than one discovery started,
 	// leaves out of its format walk under the two flags, set by run; a project's run one of several reads its own from
 	// its yield instead.

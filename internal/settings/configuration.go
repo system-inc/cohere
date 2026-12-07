@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"sync/atomic"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // Configuration is a resolved lint configuration: what runs everywhere, what never runs, and what changes
@@ -56,6 +58,11 @@ type Configuration struct {
 	// pins none. Only the project's own file may pin: a set is read by every project that extends it,
 	// and a range there would decide for all of them which release they run.
 	CohereVersion *VersionRange
+
+	// ProjectKind is what the project's own file declares under `project`, rule.ProjectKindApplication when it
+	// declares nothing. Only the project's own file may declare it: a set or a file another extends is read by
+	// every project extending it, and a set is never a project.
+	ProjectKind rule.ProjectKind
 
 	// Settings is the project's own `settings`, keyed by plugin namespace, each value as written. Only
 	// the project's own file may write it, for the reason only it may pin a release: a value in a set
