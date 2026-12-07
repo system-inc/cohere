@@ -65,16 +65,17 @@ func TestAnIntegrateJobRemovesTheTestsLeftoversBesideItsChecks(test *testing.T) 
 	if ran.exit != 0 {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
-	for _, said := range []string{integrateJobMarker + "disk leftovers a job before left at " + leftovers +
-		" removed in ", integrateJobMarker + "disk leftovers waited for "} {
+	for _, said := range []string{integrateJobAccount + "disk leftovers a job before left at " + leftovers +
+		" removed in ", integrateJobAccount + "disk leftovers waited for "} {
 		if !strings.Contains(ran.errors, said) {
 			test.Errorf("the job doesn't say %q:\n%s", said, ran.errors)
 		}
 	}
-	// The checks run around the tests, and the leftovers are removed beside the run after them.
-	checks := strings.LastIndex(ran.errors, integrateJobMarker+"step swift-tests ")
+	// The checks run around the tests, and the leftovers are removed beside the run after them, the Swift tests'
+	// account line, said as their step passes, the last of them.
+	checks := strings.LastIndex(ran.errors, integrateJobAccount+"swift-tests ")
 	for _, what := range []string{"tests' work directories", "tests' temporary directory"} {
-		at := strings.Index(ran.errors, integrateJobMarker+"disk "+what+" ")
+		at := strings.Index(ran.errors, integrateJobAccount+"disk "+what+" ")
 		line, _, _ := strings.Cut(ran.errors[max(at, 0):], "\n")
 		if at < checks || !strings.Contains(line, " removed beside the checks in ") {
 			test.Errorf("the job doesn't say the %s removed beside the checks, after their step:\n%s", what,
@@ -152,7 +153,7 @@ func setAsideAtOnce(test *testing.T, jobs []*integrateJobRun, accounts []*string
 	for index, job := range jobs {
 		said := accounts[index].String()
 		for _, leftover := range leftovers[index] {
-			at := strings.Index(said, integrateJobMarker+"disk "+leftover[0]+" ")
+			at := strings.Index(said, integrateJobAccount+"disk "+leftover[0]+" ")
 			line, _, _ := strings.Cut(said[max(at, 0):], "\n")
 			if at < 0 || !strings.Contains(line, " at "+leftover[1]+" ") ||
 				!strings.Contains(line, " removed beside the checks in ") || strings.Contains(line, "failed") {

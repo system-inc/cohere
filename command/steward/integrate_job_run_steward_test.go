@@ -68,6 +68,93 @@ func stepNames(ends []report.StepEnded) []string {
 	return names
 }
 
+// stepEnd is the end the report an integrate job framed on its standard output says of its step named name, failing
+// the test when it says none.
+func (fixture *integrateJobFixture) stepEnd(ran integrateJobRan, name string) report.StepEnded {
+	fixture.test.Helper()
+	_, ends := fixture.stepEnds(ran)
+	for _, ended := range ends {
+		if ended.Name == name {
+			return ended
+		}
+	}
+	fixture.test.Fatalf("the report says no end of a %s step, only of %q", name, stepNames(ends))
+	return report.StepEnded{}
+}
+
+// stepFailed, stepPassed and stepSkipped report whether the report an integrate job framed on its standard output ends
+// its step named name Failed, Passed or Skipped.
+func (fixture *integrateJobFixture) stepFailed(ran integrateJobRan, name string) bool {
+	fixture.test.Helper()
+	return fixture.stepEnd(ran, name).Outcome == report.StepFailed
+}
+
+func (fixture *integrateJobFixture) stepPassed(ran integrateJobRan, name string) bool {
+	fixture.test.Helper()
+	return fixture.stepEnd(ran, name).Outcome == report.StepPassed
+}
+
+func (fixture *integrateJobFixture) stepSkipped(ran integrateJobRan, name string) bool {
+	fixture.test.Helper()
+	return fixture.stepEnd(ran, name).Outcome == report.StepSkipped
+}
+
+// endReason is what ended says of why it ended as it did, empty when it says nothing.
+func endReason(ended report.StepEnded) string {
+	if ended.Reason == nil {
+		return ""
+	}
+	return *ended.Reason
+}
+
+// ranSteps are the names of the steps the report an integrate job framed says ran, in order: each that ended other
+// than Skipped.
+func (fixture *integrateJobFixture) ranSteps(ran integrateJobRan) []string {
+	fixture.test.Helper()
+	_, ends := fixture.stepEnds(ran)
+	names := []string{}
+	for _, ended := range ends {
+		if ended.Outcome != report.StepSkipped {
+			names = append(names, ended.Name)
+		}
+	}
+	return names
+}
+
+// droppedLine reports whether line is one an integrate job's log no longer holds, since the report it frames says
+// each (#tp6rjn3): a step's seconds, a red's failed step, a step skipped and why, under the marker or the account's
+// word, and a step's line on the error stream. A box's timed part, `step box <part> <seconds>`, is the account's
+// still, since the report has no word for it.
+func droppedLine(line string) bool {
+	if strings.HasPrefix(line, "steward: verify step ") {
+		return true
+	}
+	for _, opening := range []string{integrateJobMarker, integrateJobAccount} {
+		rest, found := strings.CutPrefix(line, opening)
+		if !found {
+			continue
+		}
+		if strings.HasPrefix(rest, "failed step ") ||
+			(strings.HasPrefix(rest, "step ") && !strings.HasPrefix(rest, "step box ")) {
+			return true
+		}
+		if name, _, skipped := strings.Cut(rest, " skipped: "); skipped && !strings.Contains(name, " ") {
+			return true
+		}
+	}
+	return false
+}
+
+// noDroppedLines fails the test when log, a job's error stream or its whole log, holds a line droppedLine names.
+func noDroppedLines(test *testing.T, log string) {
+	test.Helper()
+	for line := range strings.SplitSeq(log, "\n") {
+		if droppedLine(line) {
+			test.Errorf("the job's log holds a line its report says instead: %q", line)
+		}
+	}
+}
+
 // noReportFrames fails the test when errors, a job's error stream, holds a line of the report framed, which the
 // library frames on standard output alone.
 func noReportFrames(test *testing.T, errors string) {
@@ -102,9 +189,10 @@ func TestAPassingIntegrateJobFramesItsReport(test *testing.T) {
 	}
 }
 
-// A fill's report has its Measure step Skipped, saying a fill measures nothing, as its account says it once, and the
-// checks a fill leaves out Skipped saying why, the isolation and the integration's own, and still reads Passed, every
-// other step Passed, and the fill's one line of its own is still its last, `filled <tree>`.
+// A fill's report has its Measure step Skipped, saying a fill measures nothing, and the checks a fill leaves out
+// Skipped saying why, the isolation and the integration's own, and still reads Passed, every other step Passed, while
+// its log says none of those skips in a line of its own, and the fill's one line of its own is still its last, `filled
+// <tree>`.
 func TestAFillsReportSkipsItsMeasurement(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -117,9 +205,7 @@ func TestAFillsReportSkipsItsMeasurement(test *testing.T) {
 		test.Errorf("the fill's last line is %q, want %q", ran.lastLine, "filled "+tree)
 	}
 	noReportFrames(test, ran.errors)
-	if said := integrateJobMarker + "measure skipped: a fill measures nothing\n"; strings.Count(ran.errors, said) != 1 {
-		test.Errorf("the fill's account doesn't say %q once:\n%s", said, ran.errors)
-	}
+	noDroppedLines(test, ran.errors)
 	outcome, ends := fixture.stepEnds(ran)
 	if outcome != report.OutcomePassed || !slices.Equal(stepNames(ends), verifySteps) {
 		test.Fatalf("the report reads %s with the steps %q, want Passed with %q", outcome, stepNames(ends), verifySteps)
@@ -134,21 +220,17 @@ func TestAFillsReportSkipsItsMeasurement(test *testing.T) {
 		case "SelfCheck", "Documentation", "SwiftTests":
 			want, reason = report.StepSkipped, goVerdictsOnly
 		}
-		said := ""
-		if ended.Reason != nil {
-			said = *ended.Reason
-		}
-		if ended.Outcome != want || said != reason {
+		if ended.Outcome != want || endReason(ended) != reason {
 			test.Errorf("the report's %s step ended %s, saying %q, want %s, saying %q", ended.Name, ended.Outcome,
-				said, want, reason)
+				endReason(ended), want, reason)
 		}
 	}
 }
 
-// A job whose tests fail exits 1, and every line Loom reads of its log is the job's own as it was (#38xq1ba): each
-// step's account line, each step's line on the error stream, the tests' refusal among them, and its report line; the
-// library's report, framed on standard output alone, reads Failed, the tests Failed and the checks after them and the
-// measurement Skipped. The pool token it took is given back, its holder's line removed,
+// A job whose tests fail exits 1, and its report, framed on standard output alone, says what it did (#tp6rjn3): it
+// reads Failed, the tests Failed and the checks after them and the measurement Skipped. Its log says no step's seconds,
+// failed step or step line of its own, which the report says instead, and still says the account's start of each
+// step that ran, its report line and its refusal. The pool token it took is given back, its holder's line removed,
 // before the job ends.
 func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 	test.Parallel()
@@ -160,25 +242,18 @@ func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 		test.Fatalf("the integrate job exited %d, want 1:\n%s", ran.exit, ran.errors)
 	}
 	noReportFrames(test, ran.errors)
-	stepLines := []string{}
+	noDroppedLines(test, ran.errors)
+	started := []string{}
 	for line := range strings.SplitSeq(ran.errors, "\n") {
-		if name, found := strings.CutPrefix(line, "steward: verify step "); found {
-			stepLines = append(stepLines, strings.Fields(name)[0]+" "+map[bool]string{false: "passed",
-				true: "refused"}[strings.Contains(name, " refused in ")])
+		if name, found := strings.CutPrefix(line, integrateJobAccount+"start "); found {
+			started = append(started, name)
 		}
 	}
-	if want := []string{"preflight passed", "lay passed", "build passed", "vet passed", "rule-cpu passed",
-		"isolation passed", "self-check passed", "tests refused"}; !slices.Equal(stepLines, want) {
-		test.Errorf("the job's step lines say %q, want %q:\n%s", stepLines, want, ran.errors)
+	if want := []string{"preflight", "lay", "build", "vet", "rule-cpu", "isolation", "self-check",
+		"tests"}; !slices.Equal(started, want) {
+		test.Errorf("the job's account starts the steps %q, want %q:\n%s", started, want, ran.errors)
 	}
-	for _, want := range []string{
-		integrateJobMarker + "step preflight ",
-		integrateJobMarker + "step lay ",
-		integrateJobMarker + "step build ",
-		integrateJobMarker + "step tests ",
-		integrateJobMarker + "report ",
-		"steward: verify refused after ",
-	} {
+	for _, want := range []string{integrateJobMarker + "report ", "steward: verify refused after "} {
 		if !strings.Contains(ran.errors, "\n"+want) {
 			test.Errorf("the job's log lacks a line opening %q:\n%s", want, ran.errors)
 		}
@@ -329,7 +404,8 @@ func TestStewardVerifyHelpRunsNothing(test *testing.T) {
 			test.Errorf("steward verify --help doesn't say %q:\n%s", want, output.String())
 		}
 	}
-	if errorOutput.Len() > 0 || strings.Contains(output.String(), integrateJobMarker) {
+	if errorOutput.Len() > 0 || strings.Contains(output.String(), integrateJobMarker) ||
+		strings.Contains(output.String(), integrateJobAccount) {
 		test.Errorf("steward verify --help said something of a job:\n%s%s", output.String(), errorOutput.String())
 	}
 	if _, statError := os.Stat(filepath.Join(home, integrateJobScratch)); !errors.Is(statError, os.ErrNotExist) {
@@ -418,7 +494,8 @@ func TestAnIntegrateJobRefusesTheLibrarysStepFlag(test *testing.T) {
 				!strings.Contains(ran.errors, said) {
 				test.Errorf("the integrate job doesn't refuse saying %q:\n%s", said, ran.errors)
 			}
-			if strings.Contains(ran.output, integrateJobMarker) || strings.Contains(ran.errors, "verify step ") {
+			if strings.Contains(ran.output, integrateJobMarker) || strings.Contains(ran.errors,
+				integrateJobAccount+"start ") {
 				test.Errorf("the integrate job ran a step or said a landing's line:\n%s%s", ran.output, ran.errors)
 			}
 			if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch)); !errors.Is(statError,
@@ -710,7 +787,7 @@ func TestAnIntegrateJobExitsWithTheLibrarysRefusal(test *testing.T) {
 					test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
 				}
 			}
-			if strings.Contains(ran.errors, "steward: verify step ") {
+			if strings.Contains(ran.errors, integrateJobAccount+"start ") {
 				test.Errorf("a step ran in a run the library refused:\n%s", ran.errors)
 			}
 		})
@@ -740,9 +817,10 @@ func (fixture *integrateJobFixture) runJobInOneLog(arguments []string, environme
 }
 
 // An integrate job's log, its output and its errors in one, as Loom's runner keeps it, holds the library's report
-// framed beside every line Loom reads today (#tp6rjn3): the log reads whole as a report whose End is the job's exit,
-// Passed for a green, Failed for a red and Refused for a run the library refused, and no line holds a frame, an
-// account line or a step's line anywhere but at its start, so neither stream cut a line of the other.
+// framed beside the lines Loom's finisher reads (#tp6rjn3): the log reads whole as a report whose End is the job's
+// exit, Passed for a green, Failed for a red and Refused for a run the library refused; no line holds a frame, a marker
+// or an account line anywhere but at its start, so neither stream cut a line of the other; and no line says what the
+// report says instead, a step's seconds, a failed step, a skip or a step's line on the error stream.
 func TestAnIntegrateJobsLogHoldsItsReportBesideItsMarkers(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -782,12 +860,13 @@ func TestAnIntegrateJobsLogHoldsItsReportBesideItsMarkers(test *testing.T) {
 					result.Outcome, ends, row.outcome, log)
 			}
 			for line := range strings.SplitSeq(log, "\n") {
-				for _, word := range []string{reportFrameWord, integrateJobMarker, "steward: verify step "} {
+				for _, word := range []string{reportFrameWord, integrateJobMarker, integrateJobAccount} {
 					if strings.Index(line, word) > 0 {
 						test.Errorf("a line of the log holds %q past its start, so a line was cut:\n%s", word, line)
 					}
 				}
 			}
+			noDroppedLines(test, log)
 			if !strings.Contains(log, "\n"+integrateJobMarker+"report ") {
 				test.Errorf("the log lacks the job's report line:\n%s", log)
 			}
@@ -814,7 +893,7 @@ func TestTheLibrarysOutputWritesEachFrameWhole(test *testing.T) {
 	output, errorStream := streams.Over(&log), streams.Over(&log)
 	unshown := strings.Repeat("o", 99)
 	output.WriteString(strings.Repeat(unshown+"\n", 40))
-	accountLine := integrateJobMarker + "step says 0.1s"
+	accountLine := integrateJobAccount + "start says"
 	childWords := "a child's words, unended"
 	project := steward.Project{Name: "cohere", Verify: &steward.Command{Steps: []steward.Step{{Name: "Says",
 		Phase: report.PhaseCheck, Run: func(*steward.Context) error {
@@ -845,7 +924,7 @@ func TestTheLibrarysOutputWritesEachFrameWhole(test *testing.T) {
 		whole := line == "" || line == unshown || line == accountLine || line == childWords ||
 			line == "Says Passed 0.0s" || strings.HasPrefix(line, "verify Passed in ") ||
 			strings.HasPrefix(line, reportFrameWord)
-		if !whole || strings.Index(line, reportFrameWord) > 0 || strings.Index(line, integrateJobMarker) > 0 {
+		if !whole || strings.Index(line, reportFrameWord) > 0 || strings.Index(line, integrateJobAccount) > 0 {
 			test.Errorf("a line of the log is no line said whole, so one was cut:\n%s", line)
 		}
 	}
@@ -905,6 +984,29 @@ func TestWithoutReportFlagTakesOutTheLibrarysReport(test *testing.T) {
 		kept, named := withoutReportFlag(row.arguments)
 		if !slices.Equal(kept, row.kept) || named != row.named {
 			test.Errorf("withoutReportFlag(%q) is %q, %t, want %q, %t", row.arguments, kept, named, row.kept, row.named)
+		}
+	}
+}
+
+// verify hands the library `--report Log` only when its arguments name no --report and standard output isn't a
+// terminal, so a job's log holds the report framed, while a person running verify by hand at a terminal is left the
+// library's own rule and never has frames on their screen; a --report they named is theirs either way.
+func TestVerifyFramesItsReportOnlyOffATerminal(test *testing.T) {
+	test.Parallel()
+	given := []string{"--merge", "m", "--task", "t"}
+	for _, row := range []struct {
+		reportNamed bool
+		terminal    bool
+		want        []string
+	}{
+		{want: []string{"verify", "--report", verifyReportFramed, "--merge", "m", "--task", "t"}},
+		{terminal: true, want: []string{"verify", "--merge", "m", "--task", "t"}},
+		{reportNamed: true, want: []string{"verify", "--merge", "m", "--task", "t"}},
+		{reportNamed: true, terminal: true, want: []string{"verify", "--merge", "m", "--task", "t"}},
+	} {
+		if got := verifyArguments(given, row.reportNamed, row.terminal); !slices.Equal(got, row.want) {
+			test.Errorf("verifyArguments(%q, %t, %t) is %q, want %q", given, row.reportNamed, row.terminal, got,
+				row.want)
 		}
 	}
 }

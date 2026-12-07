@@ -64,7 +64,7 @@ func partsRun(plain string, race string) string {
 // partSaid is the cause the account gives for ranPackage's rerun in part, after `why tests <package> <part>: `, and
 // whether it gave one.
 func partSaid(errors string, ranPackage string, part string) (string, bool) {
-	found := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(integrateJobMarker+"why tests "+ranPackage+" "+part+": ") +
+	found := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(integrateJobAccount+"why tests "+ranPackage+" "+part+": ") +
 		`(.*)$`).FindStringSubmatch(errors)
 	if found == nil {
 		return "", false
@@ -203,7 +203,7 @@ func TestAPartWhoseLogIsMissingSaysSo(test *testing.T) {
 				ran.errors)
 		}
 	}
-	want := integrateJobMarker + "why tests the plain run's test logs weren't found, so no read of its reruns is " +
+	want := integrateJobAccount + "why tests the plain run's test logs weren't found, so no read of its reruns is " +
 		"named: its work directory go-build1 isn't in " + work + "\n"
 	if !strings.Contains(ran.errors, want) {
 		test.Errorf("the account doesn't say %q:\n%s", want, ran.errors)

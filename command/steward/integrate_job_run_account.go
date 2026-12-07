@@ -19,8 +19,8 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 )
 
-// The integrate job's account (#ged8ew1): plain lines, each opening with integrateJobMarker, which Kirk's Square rows
-// from the first landings' logs. Each step's wall seconds and the job's total; the runner's declared Go cache's size
+// The integrate job's account (#ged8ew1): plain lines, each opening with integrateJobAccount, which Kirk's Square rows
+// from the first landings' logs. What each step said of itself as it passed; the runner's declared Go cache's size
 // and entries before and after the tests, which say how much was compiled against how much was cached, read that way
 // rather than counted compile by compile; how many test packages ran and how many replayed `(cached)`, for the plain
 // run and the -race run, and each package that ran by name with its test binary's seconds, a sharded one's summed over
@@ -28,16 +28,35 @@ import (
 // (treeOffTheStamp); the history's count of the candidate's commits from main, beside the pull request whose count on
 // GitHub it should equal (sayHistoryCount); every step the replay store skipped; the cohere cache the self-check ran on
 // (linkCohereCache); and the volume's free space and the integrate path's size before and after. A line that reads the
-// disk says its own seconds beside it, since `du` of a big cache is what may cost.
+// disk says its own seconds beside it, since `du` of a big cache is what may cost. Each step's name as it starts is
+// said too, so a person reading the log sees where each step's lines begin. Each step's end, seconds and outcome, and
+// why a step was skipped, are the library's report's (StepEnded), framed on the job's log, so the account says none of
+// them.
 
-// say prints one account line, integrateJobMarker and what follows, to the job's account stream as it happens: its
+// integrateJobAccount opens each line of the integrate job's account. It is a word of the job's own, never
+// integrateJobMarker, so no reader of the job's log takes an account line for one of the lines Loom's finisher reads,
+// and a person reading the log still tells the job's account from what its tools print, which shares the stream.
+const integrateJobAccount = "integrate: "
+
+// say prints one account line, integrateJobAccount and what follows, to the job's account stream as it happens: its
 // errorStream, its log, unless the run was handed an account of its own.
 func (job *integrateJobRun) say(format string, arguments ...any) {
+	job.sayOpening(integrateJobAccount, format, arguments...)
+}
+
+// sayMarker prints one line Loom's finisher reads, integrateJobMarker and what follows, where say prints the account,
+// so it lands among the account's lines in the order it was said.
+func (job *integrateJobRun) sayMarker(format string, arguments ...any) {
+	job.sayOpening(integrateJobMarker, format, arguments...)
+}
+
+// sayOpening prints one line, opening and what follows, to the job's account stream, and shows it.
+func (job *integrateJobRun) sayOpening(opening string, format string, arguments ...any) {
 	account := job.account
 	if account == nil {
 		account = job.errorStream
 	}
-	fmt.Fprintf(account, integrateJobMarker+format+"\n", arguments...)
+	fmt.Fprintf(account, opening+format+"\n", arguments...)
 	streams.Show(account)
 }
 

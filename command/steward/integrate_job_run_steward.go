@@ -13,8 +13,8 @@ import (
 // cohere's steward as the house's steward contract declares it (#1tbvfes, #38xq1ba): every project's steward follows
 // one contract, its commands, their steps, their report and their exit codes, on a library per language, and cohere's
 // verify, the integrate job Loom's runner runs on every pull request, is the Go library's first user. Its steps are the
-// integrate job's own, each one job.step of today's name and work, so every line Loom reads of the job's log is the
-// job's as it was; the library orders them, writes their report and says what cohere checks to `steward explain`.
+// integrate job's own, each one job.step of today's name and work; the library orders them, writes their report, which
+// says each step's end and outcome where Loom reads them, and says what cohere checks to `steward explain`.
 
 // goModVersion is the Go cohere's go.mod names, the toolchain its declaration says it needs.
 const goModVersion = "1.27"
@@ -308,7 +308,7 @@ func (job *integrateJobRun) takeBox() error {
 // ends the job in seconds rather than after the tests' minutes (#1j7qd09): J-424p486 spent 778 s in its tests, then
 // refused in its checks in 17 s on one long line the self-check found. A check that refuses gives the box back, and
 // the last gives it back whatever it did, so the measurement runs with it free. A check the run leaves out
-// (checkSkipped) is skipped, saying why once.
+// (checkSkipped) is skipped, its report's step Skipped saying why.
 func (job *integrateJobRun) checkStep(name string) error {
 	last := name == integrateJobCheckNames[len(integrateJobCheckNames)-1]
 	if name == integrateJobCheckNames[0] {
@@ -317,7 +317,6 @@ func (job *integrateJobRun) checkStep(name string) error {
 		}
 	}
 	if skipped := job.checkSkipped(name); skipped != "" {
-		job.say("%s skipped: %s", name, skipped)
 		if last {
 			job.releaseToken()
 		}
@@ -371,8 +370,9 @@ func (job *integrateJobRun) releaseToken() {
 // #mqnd074, steward-go#24): one that refused, or whose record couldn't be written, the library records Skipped as a
 // measurement that failed, with its MeasurementFailed finding, and the landing's lines are made without a record
 // (notMeasured), so the merge integrates and a later landing measures; a quiet window over it is Skipped saying so,
-// the same way. A box that wasn't quiet is Skipped with its reason, its NotQuiet record still on the landing's lines.
-// A fill and a proof measure nothing, their account saying so once, and the step is skipped.
+// the same way. A box that wasn't quiet is Skipped with its reason, its NotQuiet record still on the landing's lines,
+// and a merge that builds main's binary, or a tree with no cohere to measure, is Skipped saying so, its landing's lines
+// made as a measured merge's are. A fill and a proof measure nothing, and the step is Skipped saying so.
 func (job *integrateJobRun) measureStep() error {
 	skipped := ""
 	switch {
@@ -382,7 +382,6 @@ func (job *integrateJobRun) measureStep() error {
 		skipped = "a proof measures nothing"
 	}
 	if skipped != "" {
-		job.say("measure skipped: %s", skipped)
 		return steward.Skip(skipped)
 	}
 	var measurementError error
@@ -397,9 +396,14 @@ func (job *integrateJobRun) measureStep() error {
 		job.landing = lines
 		// A box that wasn't quiet took no numbers, so the step is Skipped saying why, as the contract's busy box is,
 		// while the landing's lines carry the record that says so and the report line its NotQuiet, as Loom reads
-		// them today: what Loom keeps after such a record is Loom's to settle (#pxdcbdv).
-		if job.measuredAs == "NotQuiet" && job.record != nil {
+		// them today: what Loom keeps after such a record is Loom's to settle (#pxdcbdv). A merge that builds main's
+		// binary, or a tree with no cohere, took none either, and its step is Skipped saying why in the measurement's
+		// words, the report's only place for them.
+		switch {
+		case job.measuredAs == "NotQuiet" && job.record != nil:
 			return steward.Skip(job.record.Skipped)
+		case job.measuredAs != "Measured":
+			return steward.Skip(report.OneLine(job.measured))
 		}
 		return nil
 	case quietRefusedExitCode:
@@ -419,7 +423,6 @@ func (job *integrateJobRun) landUnmeasured(why error) error {
 	job.record, job.measuredAs = nil, ""
 	job.measured = "Not measured: " + job.notMeasured + ", so this landing carries no record, and a later landing " +
 		"measures."
-	job.say("measure skipped: %s", job.notMeasured)
 	// Ignored: with no record there is nothing to render, which is the lines' one error.
 	job.landing, _ = job.landingLines()
 	return why

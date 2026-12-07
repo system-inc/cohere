@@ -46,9 +46,9 @@ func TestAnIntegrateJobSaysEachSwiftEngineItsTestsBuilt(test *testing.T) {
 			if ran.exit != 0 {
 				test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 			}
-			said := regexp.MustCompile(`(?m)^`+regexp.QuoteMeta(integrateJobMarker+"swift engine built ")+`.*$`).
+			said := regexp.MustCompile(`(?m)^`+regexp.QuoteMeta(integrateJobAccount+"swift engine built ")+`.*$`).
 				FindAllString(ran.errors, -1)
-			want := regexp.MustCompile(`^` + regexp.QuoteMeta(integrateJobMarker+"swift engine built "+row.built+
+			want := regexp.MustCompile(`^` + regexp.QuoteMeta(integrateJobAccount+"swift engine built "+row.built+
 				", finished ") + `-?[0-9]+\.[0-9]s into the tests, ` + regexp.QuoteMeta(row.want) + `$`)
 			if len(said) != 1 || !want.MatchString(said[0]) {
 				test.Errorf("the account says %q, want one line matching %s:\n%s", said, want, ran.errors)
@@ -81,9 +81,9 @@ func TestAnIntegrateJobSaysEachSwiftEngineItsTestsBuilt(test *testing.T) {
 			if ran.exit != 0 {
 				test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 			}
-			said := regexp.MustCompile(`(?m)^`+regexp.QuoteMeta(integrateJobMarker+"swift engine ")+`.*$`).
+			said := regexp.MustCompile(`(?m)^`+regexp.QuoteMeta(integrateJobAccount+"swift engine ")+`.*$`).
 				FindAllString(ran.errors, -1)
-			want := regexp.MustCompile(`^` + regexp.QuoteMeta(integrateJobMarker+"swift engine built "+row.built+
+			want := regexp.MustCompile(`^` + regexp.QuoteMeta(integrateJobAccount+"swift engine built "+row.built+
 				", finished ") + `-?[0-9]+\.[0-9]s into the tests, ` + regexp.QuoteMeta(row.want) + `$`)
 			if len(said) != 1 || !want.MatchString(said[0]) {
 				test.Errorf("the account says %q, want one line matching %s:\n%s", said, want, ran.errors)
@@ -93,7 +93,7 @@ func TestAnIntegrateJobSaysEachSwiftEngineItsTestsBuilt(test *testing.T) {
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	ran := fixture.integrateJob(fixture.merged())
-	if ran.exit != 0 || !strings.Contains(ran.errors, integrateJobMarker+"swift engine not read: the runner names "+
+	if ran.exit != 0 || !strings.Contains(ran.errors, integrateJobAccount+"swift engine not read: the runner names "+
 		"no shared folder and no layer\n") {
 		test.Errorf("a job with no folder exited %d and said:\n%s", ran.exit, ran.errors)
 	}

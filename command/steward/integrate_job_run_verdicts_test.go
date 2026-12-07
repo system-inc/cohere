@@ -324,12 +324,12 @@ func TestTheVerdictCountsAreSaidOnTheReadersLine(test *testing.T) {
 		want string
 	}{
 		{name: "a run that left counts", each: dueWholeTreeReader{reader: keeping, binary: binary, verdicts: folder},
-			want: integrateJobMarker + "whole tree internal/load: judged 1 of 3 directories\n" + integrateJobMarker +
+			want: integrateJobAccount + "whole tree internal/load: judged 1 of 3 directories\n" + integrateJobAccount +
 				"whole tree internal/load: judged 2 of 9 files, replayed 7\n"},
 		{name: "its -race run", each: dueWholeTreeReader{reader: keeping, binary: binary, verdicts: folder,
-			race: true}, want: integrateJobMarker + "whole tree internal/load -race: judged 4 of 9 files\n"},
+			race: true}, want: integrateJobAccount + "whole tree internal/load -race: judged 4 of 9 files\n"},
 		{name: "a binary with no count", each: dueWholeTreeReader{reader: keeping, binary: strings.Repeat("c", 64),
-			verdicts: folder}, want: integrateJobMarker + "whole tree internal/load left no verdict count\n"},
+			verdicts: folder}, want: integrateJobAccount + "whole tree internal/load left no verdict count\n"},
 		{name: "a reader handed no folder", each: dueWholeTreeReader{reader: keeping, binary: binary}},
 	} {
 		if got := said(row.each); got != row.want {

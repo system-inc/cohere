@@ -17,11 +17,11 @@ func countsSharded(prefix string, first bool, second bool) string {
 		partsPassed(partsCommand, second, "TestTwo"), boxStepMarker + "sharded:" + partsCommand + " 2"}, "\n")
 }
 
-// accountMissing is each of lines, an account line after integrateJobMarker, that errors doesn't hold whole.
+// accountMissing is each of lines, an account line after integrateJobAccount, that errors doesn't hold whole.
 func accountMissing(errors string, lines ...string) []string {
 	missing := []string{}
 	for _, line := range lines {
-		if !strings.Contains(errors, "\n"+integrateJobMarker+line+"\n") {
+		if !strings.Contains(errors, "\n"+integrateJobAccount+line+"\n") {
 			missing = append(missing, line)
 		}
 	}
@@ -71,7 +71,7 @@ func TestAPackageReplaysOnlyWhenEveryPartReplayed(test *testing.T) {
 		"ran -race "+partsCommand+" 2.0s"); len(missing) > 0 {
 		test.Errorf("the account doesn't say %q:\n%s", missing, ran.errors)
 	}
-	if strings.Contains(ran.errors, integrateJobMarker+"ran tests "+partsCommand+" ") {
+	if strings.Contains(ran.errors, integrateJobAccount+"ran tests "+partsCommand+" ") {
 		test.Errorf("the command, every shard of it replayed, is said to have run:\n%s", ran.errors)
 	}
 	report, _ := readReportLine(test, ran.errors)

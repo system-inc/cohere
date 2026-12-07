@@ -33,9 +33,9 @@ func (fixture *integrateJobFixture) everyCheckRuns() {
 }
 
 // A red in each check ends the job at that check's own step: the library's record reads that step Failed and every
-// step after it Skipped, the account says the failed step as the report line does, `{step: "checks", check}` in the
-// words Loom's reader takes, or the checks step alone for the Swift tests, which it has no word for, and the report
-// line's steps are the six it takes, the checks among them.
+// step after it Skipped, which the log says in no line of its own, the report line says the failed step, `{step:
+// "checks", check}` in the words Loom's reader takes, or the checks step alone for the Swift tests, which it has no
+// word for, and the report line's steps are the six it takes, the checks among them.
 func TestARedCheckNamesItsOwnStep(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -102,10 +102,7 @@ func TestARedCheckNamesItsOwnStep(test *testing.T) {
 			if marshalError != nil {
 				test.Fatal(marshalError)
 			}
-			if want := integrateJobMarker + "failed step " + string(said) + "\n"; !strings.Contains(ran.errors,
-				want) {
-				test.Errorf("the account doesn't say %q:\n%s", want, ran.errors)
-			}
+			noDroppedLines(test, ran.errors)
 			line, keys := readReportLine(test, ran.errors)
 			read := reportFailedStep{}
 			if unmarshalError := json.Unmarshal(keys["failedStep"], &read); unmarshalError != nil || read != failed {
@@ -131,8 +128,9 @@ func isSubsetOf(names []string, allowed []string) bool {
 }
 
 // A step the report names otherwise than its lines do, each check under the checks, is said by its own name on the
-// account and in the landing's steps, and its seconds are added to the reported step's, each check's to the checks'
-// that came before it, so the report's checks step is all of them. One that refuses is recorded as the reported step.
+// account, its start and what it said as it passed, and in the landing's steps, and its seconds are added to the
+// reported step's, each check's to the checks' that came before it, so the report's checks step is all of them. One
+// that refuses is recorded as the reported step, and the account says no line of its end, which the report says.
 //
 // Not parallel: a step shows what it said on its job's error stream, through the package's streams.
 func TestAStepReportedAsAnotherAddsItsSeconds(test *testing.T) {
@@ -163,10 +161,14 @@ func TestAStepReportedAsAnotherAddsItsSeconds(test *testing.T) {
 		!strings.HasPrefix(job.steps[1], "documentation ") {
 		test.Errorf("the landing's steps are %q, want each check's own name", job.steps)
 	}
-	for _, want := range []string{integrateJobMarker + "step vet ", integrateJobMarker + "step documentation ",
-		"steward: verify step swift-tests refused in "} {
-		if !strings.Contains(buffer.String(), want) {
+	for _, want := range []string{"start vet", "vet go vet", "start documentation",
+		"documentation the documentation", "start swift-tests"} {
+		if !strings.Contains(buffer.String(), integrateJobAccount+want+"\n") {
 			test.Errorf("the job's lines don't say %q:\n%s", want, buffer.String())
 		}
 	}
+	if strings.Contains(buffer.String(), integrateJobAccount+"swift-tests ") {
+		test.Errorf("the job's lines say what a refused step said as though it passed:\n%s", buffer.String())
+	}
+	noDroppedLines(test, buffer.String())
 }

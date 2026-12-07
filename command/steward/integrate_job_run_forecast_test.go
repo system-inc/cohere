@@ -26,9 +26,9 @@ func TestAnIntegrateJobRunsItsTestPartsAsItsForecastSays(test *testing.T) {
 		says    string
 		setting string
 	}{
-		{"the first job", integrateJobMarker + "test parts in series: no record of the last job's tree at ",
+		{"the first job", integrateJobAccount + "test parts in series: no record of the last job's tree at ",
 			"besideAsked=off"},
-		{"the second job", integrateJobMarker + "test parts beside: 0 of 3 test packages and 0 of 1 -race runs are " +
+		{"the second job", integrateJobAccount + "test parts beside: 0 of 3 test packages and 0 of 1 -race runs are " +
 			"forecast to rerun, from 0 paths changed", "besideAsked=on"},
 	} {
 		ran := fixture.integrateJob(merge, kept...)
@@ -90,7 +90,7 @@ func TestAnIntegrateJobHandsWhatItsForecastSaysRerunsFirst(test *testing.T) {
 	if strings.Join(after, " ") != strings.Join(want, " ") {
 		test.Errorf("the second job handed the tests %q, want %q", after, want)
 	}
-	if !strings.Contains(said, integrateJobMarker+"test order: the 1 test packages and ") {
+	if !strings.Contains(said, integrateJobAccount+"test order: the 1 test packages and ") {
 		test.Errorf("the second job doesn't say its order:\n%s", said)
 	}
 }
