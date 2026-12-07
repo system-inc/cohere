@@ -23,20 +23,20 @@
  * `without-reason`. Names and reasons are quoted with \\, \", \n, \r, \t, and \u00XX for any other
  * control character.
  *
- * 	node oracle/node.mjs stage1/cohere/suppression/main.ts stage1/cohere/suppression/sample-cases.txt
+ * 	node oracle/node.mjs adamic/cohere/suppression/SuppressionDriver.ts adamic/cohere/suppression/SampleCases.txt
  */
 
 import { panic, programArguments, readTextFile } from 'adamic';
-import type { Directive } from './directive.ts';
-import { recognize, registerSubject } from './directives.ts';
-import { scanComments } from './scan.ts';
-import { build, type Index } from './suppression.ts';
+import type { Directive } from './Directive.ts';
+import { recognize, registerSubject } from './Directives.ts';
+import { scanComments } from './CommentScanner.ts';
+import { build, type Index } from './Suppression.ts';
 
 const hexDigits = '0123456789abcdef';
 
 // escapeOf is how quote writes a character, or '' for a character written as itself. It would say
 // undefined for that, but stage 0 writes `return undefined` from a function returning string | undefined
-// as C that clang refuses (media_query's `GAPS.md`, gap 2).
+// as C that clang refuses (media_query's `Gaps.md`, gap 2).
 function escapeOf(character: string): string {
     switch(character) {
         case '\\':
@@ -85,7 +85,7 @@ function unescapeOf(letter: string, field: string): string {
         case 'r':
             return '\r';
     }
-    // return panic(...), but stage 0 doesn't lower that yet (gitignore's `GAPS.md`, gap 9).
+    // return panic(...), but stage 0 doesn't lower that yet (gitignore's `Gaps.md`, gap 9).
     panic(`an unknown escape \\${letter} in ${field}`);
 }
 

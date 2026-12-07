@@ -106,6 +106,42 @@
             "to": "cohere/selector/Tokenizer.ts"
         },
         {
+            "from": "cohere/suppression/GAPS.md",
+            "to": "cohere/suppression/Gaps.md"
+        },
+        {
+            "from": "cohere/suppression/directive.ts",
+            "to": "cohere/suppression/Directive.ts"
+        },
+        {
+            "from": "cohere/suppression/directives.ts",
+            "to": "cohere/suppression/Directives.ts"
+        },
+        {
+            "from": "cohere/suppression/gaps/1_mutual_recursion.ts",
+            "to": "cohere/suppression/tests/gaps/Gap1MutualRecursion.ts"
+        },
+        {
+            "from": "cohere/suppression/gaps/2_return_undefined_array.ts",
+            "to": "cohere/suppression/tests/gaps/Gap2ReturnUndefinedArray.ts"
+        },
+        {
+            "from": "cohere/suppression/main.ts",
+            "to": "cohere/suppression/SuppressionDriver.ts"
+        },
+        {
+            "from": "cohere/suppression/sample-cases.txt",
+            "to": "cohere/suppression/SampleCases.txt"
+        },
+        {
+            "from": "cohere/suppression/scan.ts",
+            "to": "cohere/suppression/CommentScanner.ts"
+        },
+        {
+            "from": "cohere/suppression/suppression.ts",
+            "to": "cohere/suppression/Suppression.ts"
+        },
+        {
             "from": "cohere/values/GAPS.md",
             "to": "cohere/values/Gaps.md"
         },

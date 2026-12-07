@@ -1,6 +1,6 @@
 /*
  * A port of cohere's internal/lint/suppression/suppression.go's Directive to Adamic 0.1: one suppression
- * comment, resolved to the lines and rules it covers, and how it matches a rule's name. suppression.ts
+ * comment, resolved to the lines and rules it covers, and how it matches a rule's name. Suppression.ts
  * builds them and asks them.
  *
  * Go's Kind is an int enum with a String method; here it is the union of those strings.

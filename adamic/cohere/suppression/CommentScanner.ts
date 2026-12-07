@@ -8,7 +8,7 @@
  * decisions; the test converts the Go's offsets to UTF-16 indexes before comparing.
  */
 
-import { parseEnable } from './directives.ts';
+import { parseEnable } from './Directives.ts';
 
 // scan.go: commentSpan, one comment's range in a file.
 export interface CommentSpanInterface {
@@ -156,7 +156,7 @@ function scanCode(text: string, start: number, inInterpolation: boolean): CodeSc
             // scan.go: skipTemplate advances past a template literal, lexing each `${...}` as code,
             // because a comment, a string or a regular expression can live inside an interpolation. It
             // is written here rather than as its own function: it and scanCode call each other, and
-            // stage 0 lowers no pair of functions that do (gap 1 in `GAPS.md`).
+            // stage 0 lowers no pair of functions that do (gap 1 in `Gaps.md`).
             index++;
             while(index < text.length) {
                 const inTemplate = text[index];

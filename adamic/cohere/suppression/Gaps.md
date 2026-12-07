@@ -1,8 +1,8 @@
 # What stage 0 couldn't lower in cohere's suppression index, and where Go cohere and ESLint disagree
 
-The port beside this file is cohere's `internal/lint/suppression` (suppression.go, scan.go, parse.go and directive_subject.go) with the grammar it reads, `internal/lint/ecmascript/directives` (directives.go and subject.go), written as 0.1 Adamic. It is stage 1's fourth slice, after `gitignore`, `media_query` and `values`, whose GAPS.md files this one follows and refers to. The gaps were found at main 4ddd17f.
+The port beside this file is cohere's `internal/lint/suppression` (suppression.go, scan.go, parse.go and directive_subject.go) with the grammar it reads, `internal/lint/ecmascript/directives` (directives.go and subject.go), written as 0.1 Adamic. It is stage 1's fourth slice, after `gitignore`, `media_query` and `values`, whose Gaps.md files this one follows and refers to. The gaps were found at main 4ddd17f.
 
-Every place stage 0 refused the port, or took it and made C that clang refused, is below, as the smallest program that shows it, stage 0's own message, and the way the port went around it. Each workaround is marked in the port with its gap number (`grep -n "gap N" *.ts`), and a workaround for another slice's gap names that slice's GAPS.md. The programs are in `gaps/`, and `gaps_test.go` holds them to this file.
+Every place stage 0 refused the port, or took it and made C that clang refused, is below, as the smallest program that shows it, stage 0's own message, and the way the port went around it. Each workaround is marked in the port with its gap number (`grep -n "gap N" *.ts`), and a workaround for another slice's gap names that slice's Gaps.md. The programs are in `tests/gaps/`, and `gaps_test.go` holds them to this file.
 
 ## Why this slice
 
@@ -16,7 +16,7 @@ The first three slices were parsers: a string in, a tree out, nothing kept. Ahra
 
 Closed: stage 0 now writes every function's signature before it lowers any body, so a call knows what a function declared below it returns, and the gap program prints natively what it prints on Node. The port's workaround (gap 1) still stands; stream P2 undoes it.
 
-gitignore's gap 3 is a call to a function declared later, taken for a void call. Its GAPS.md says that taking signatures from the checker up front "would also make mutual recursion possible, which no order can give today", and this is that program:
+gitignore's gap 3 is a call to a function declared later, taken for a void call. Its Gaps.md says that taking signatures from the checker up front "would also make mutual recursion possible, which no order can give today", and this is that program:
 
 ```ts
 function isEven(value: number): boolean {
@@ -32,11 +32,11 @@ console.log(`${isEven(4)} ${isOdd(4)}`);
 stage 0 can't lower a void call used as a value yet        (Node prints true false)
 ```
 
-**Around it:** scan.go's `scanCode` calls `skipTemplate` for a template literal, and `skipTemplate` calls `scanCode` for each `${...}`, because an interpolation is code. The port writes `skipTemplate`'s loop inside `scanCode`'s template case (scan.ts), where the recursion is a function calling itself, which lowers.
+**Around it:** scan.go's `scanCode` calls `skipTemplate` for a template literal, and `skipTemplate` calls `scanCode` for each `${...}`, because an interpolation is code. The port writes `skipTemplate`'s loop inside `scanCode`'s template case (CommentScanner.ts), where the recursion is a function calling itself, which lowers.
 
 ## 2. `return undefined` from a function returning an array or undefined (closed by stream B2's af5e41e, in integration 10)
 
-Closed: the program prints natively what it prints on Node. The port's workarounds (directives.ts and main.ts, gap 2) still stand; stream P2 undoes them.
+Closed: the program prints natively what it prints on Node. The port's workarounds (Directives.ts and SuppressionDriver.ts, gap 2) still stand; stream P2 undoes them.
 
 media_query's gap 2 is `return undefined` from a function returning `string | undefined`, which lowers to C that clang refuses. It is not only strings: an array does the same.
 
@@ -59,7 +59,7 @@ main.c: error: incompatible pointer types returning 'adamic_object *' (aka 'stru
 
 An object or undefined (`DisableInterface | undefined`, here) lowers and runs right.
 
-**Around it:** the Go's `ParseEnable` returns `(rules, found)`, and `splitDirective` `(rest, found)`; the natural ports return the list or undefined and the string or undefined, which this gap and media_query's refuse. They return an `EnableInterface { rules }` and a `DirectiveRestInterface { rest }` instead (directives.ts), and `Recognize` returns `''` for a comment that is no directive.
+**Around it:** the Go's `ParseEnable` returns `(rules, found)`, and `splitDirective` `(rest, found)`; the natural ports return the list or undefined and the string or undefined, which this gap and media_query's refuse. They return an `EnableInterface { rules }` and a `DirectiveRestInterface { rest }` instead (Directives.ts), and `Recognize` returns `''` for a comment that is no directive.
 
 ## The other slices' gaps, met again
 
@@ -67,13 +67,13 @@ An object or undefined (`DisableInterface | undefined`, here) lowers and runs ri
 - **gitignore gap 9, `return panic(...)`**: the driver's `unescapeOf` ends with `panic(...)` as a statement.
 - **media_query gap 2**: above, and the driver's `escapeOf`.
 
-The cycle finder (media_query's GAPS.md, "The cycle rule's cost") had nothing to say here: a Directive holds strings and numbers, the Index holds lists of Directives and a closure over a list of numbers, and nothing reaches back.
+The cycle finder (media_query's Gaps.md, "The cycle rule's cost") had nothing to say here: a Directive holds strings and numbers, the Index holds lists of Directives and a closure over a list of numbers, and nothing reaches back.
 
 ## Go cohere and ESLint disagreed on two whitespace characters (fixed by cohere 8e30b756)
 
 The bump to cohere `cbe755d3` carries `8e30b756`, which fixes the grammar to JavaScript whitespace: U+FEFF is trimmed, U+0085 is retained, and all JavaScript whitespace ends a directive word, for disables and enables alike. The port now uses that same set. Its mutants restore Go whitespace and the old space-or-tab word boundary, and the comparison must catch both. The observations below describe the earlier disagreement.
 
-directives.go trims a comment's body, its rule names and its reason with Go's `strings.TrimSpace`, which trims what Go's `unicode.IsSpace` calls space. ESLint is JavaScript and trims with JavaScript's whitespace. The two sets differ by two characters: Go takes U+0085 (NEL) and leaves U+FEFF; JavaScript takes U+FEFF and leaves U+0085. The natural TypeScript port, calling `trim()`, answers as ESLint does; this port writes Go's trim as `goTrimSpace` (directives.ts), on purpose, and the test's U+0085 mutant shows the cases reach the difference.
+directives.go trims a comment's body, its rule names and its reason with Go's `strings.TrimSpace`, which trims what Go's `unicode.IsSpace` calls space. ESLint is JavaScript and trims with JavaScript's whitespace. The two sets differ by two characters: Go takes U+0085 (NEL) and leaves U+FEFF; JavaScript takes U+FEFF and leaves U+0085. The natural TypeScript port, calling `trim()`, answers as ESLint does; this port writes Go's trim as `goTrimSpace` (Directives.ts), on purpose, and the test's U+0085 mutant shows the cases reach the difference.
 
 Measured on ESLint 10.12.0 (`npm install eslint`; `testdata/eslint_whitespace.cjs`, the Linter API with `no-debugger` on), against Go cohere's `Build` and `Suppresses` on the same eight sources, each a comment and then `debugger;` on the next line:
 
@@ -124,7 +124,7 @@ On 20,125 sources (123 read out of cohere's tests, 2 fixed and 20,000 generated,
 
 Native is a little faster than Node here, the first slice where it is. Go cohere's time is the same records answered and formatted into memory, so it does what the port does but read its cases and write its 70 MB: the most favourable to Go. Native was 6.1 s before the driver's `unescape` copied the runs between escapes whole, rather than appending a source a character at a time; under callgrind that loop had been a quarter of the run.
 
-Under callgrind now, on a 3 MB slice of the cases, the index's own work (`scanCode`, the scanner) is a fifth, and the rest is the driver's reading and writing: `adamic_string_slice` 25% with what it calls, `adamic_string_at` 20% (`text[index]` makes a one-unit string every read, media_query's first shape), `adamic_string_concat` 19%, `adamic_string_split` 15%, and turning offsets into text 8% (`adamic_string_from_number`). media_query's GAPS.md has the shapes and their fixes.
+Under callgrind now, on a 3 MB slice of the cases, the index's own work (`scanCode`, the scanner) is a fifth, and the rest is the driver's reading and writing: `adamic_string_slice` 25% with what it calls, `adamic_string_at` 20% (`text[index]` makes a one-unit string every read, media_query's first shape), `adamic_string_concat` 19%, `adamic_string_split` 15%, and turning offsets into text 8% (`adamic_string_from_number`). media_query's Gaps.md has the shapes and their fixes.
 
 ## What the cases reach
 
