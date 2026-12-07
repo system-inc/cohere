@@ -96,6 +96,41 @@ func TestAPlacedGoRunReplays(test *testing.T) {
 	}
 }
 
+// TestAPlacedFilesFormattingIsAGapEveryOutputNames: gofmt reads no placed file of ours (#wb98e07), so no output reads
+// as if it had. The account's format scope names the placed files gofmt leaves out and says their build checks them
+// for types and lint alone, the footer marks formatting not checked, and `--json`'s Go summary carries
+// gaps.formattingNotChecked.
+func TestAPlacedFilesFormattingIsAGapEveryOutputNames(test *testing.T) {
+	test.Parallel()
+	fixture := newPlacedReplayFixture(test)
+	verbose := fixture.run(false, "--no-fix", "--verbose")
+	alpha := filepath.Join(fixture.root, "oracles", "rules", "alpha", "oracle.go")
+	for _, said := range []string{
+		"format scope: every Go file in the module, but not the 5 placed files of ours, which gofmt does not check\n",
+		"  checked by the placed package tool/placed_oracle build for types and lint, and not for formatting: " +
+			alpha + "\n",
+		"💅 formatting not checked",
+	} {
+		if !strings.Contains(verbose.stdout, said) {
+			test.Errorf("the verbose run does not say %q:\n%s%s", said, verbose.stdout, verbose.stderr)
+		}
+	}
+	asJson := fixture.run(false, "--no-fix", "--json")
+	goSummaries := 0
+	for line := range strings.Lines(asJson.stdout) {
+		if !strings.HasPrefix(line, `{"kind":"summary"`) || !strings.Contains(line, `"language":"Go"`) {
+			continue
+		}
+		goSummaries++
+		if !strings.Contains(line, `"formattingNotChecked":true`) {
+			test.Errorf("the Go summary does not mark formatting not checked:\n%s", line)
+		}
+	}
+	if goSummaries != 1 {
+		test.Errorf("%d Go summaries, want 1:\n%s%s", goSummaries, asJson.stdout, asJson.stderr)
+	}
+}
+
 // TestAPlacedGoRunWithAStaleInputIsNeverReplayed: for each kind of input a placed package's verdict depends on beyond
 // the workspace's own load, a module that replays is changed in that input alone, and the next run is not a replay
 // and prints what a cold run prints: a file of the module's own package, which only the placed load reads; a placed

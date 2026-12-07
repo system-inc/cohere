@@ -46,9 +46,11 @@ func (placed Placed) Label() string {
 }
 
 // CheckedByPlaced is the project record's reason for a file a placed package holds, which the driver reads as a
-// file checked, as it reads every reason opening with CheckedByBuildPrefix.
+// file checked, as it reads every reason opening with CheckedByBuildPrefix. The build type-checks and lints it, and
+// nothing formats it, which the reason says, and the fix record names as formatting not checked (#wb98e07).
 func CheckedByPlaced(placed Placed) string {
-	return CheckedByBuildPrefix + "placed package " + placed.Label() + " build"
+	return CheckedByBuildPrefix + "placed package " + placed.Label() + " build for types and lint, and not for " +
+		"formatting"
 }
 
 // NotCheckedPlaced is the project record's reason for a file of a placed package that no build checks, why saying
