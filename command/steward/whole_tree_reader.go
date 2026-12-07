@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/git_tree"
 	"github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/go_language/load/tree_tests"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
@@ -123,6 +124,21 @@ type wholeTreeReader struct {
 	// package holds TestItsWalkEntersNoDotDirectory, which plants files in dot directories and shows its walk passes
 	// them by (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy).
 	skipsDotDirectories bool
+	// namesJudged are the paths, patterns as judges' are, whose names its walks act on, for a reader whose walks list
+	// every directory they enter and pass by each other name unread (#83fbr26). Then its names part holds only the
+	// paths matching one, each symbolic link and gitlink, since a walk can reach judged files through either and its
+	// name says nothing of what is behind it, the paths statedByName names, and every directory holding one of those at
+	// any depth (namesKeyed), so a folder of Markdown alone moves nothing and a new folder holding a Go file moves it.
+	// None declared keeps every path. A pattern matching no path is no error, unlike a judges pattern: a name the tree
+	// doesn't hold yet is one whose arrival the key must still see. A file the reader judges by content is in the
+	// contents part by its path whatever these say. The read proof can't show a listing narrow, since a walk lists
+	// everything it enters, so the reader's package holds TestItsWalkPassesByUnjudgedNames, which plants a folder of
+	// names these don't match and shows its answer is the same with and without it
+	// (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy); and the proof vouches for an absence only of a path its key
+	// would hold were it to arrive (absenceKeyed).
+	namesJudged []string
+	// namesJudgedReason is why its walks act on no name but namesJudged, which a reader declaring them must say.
+	namesJudgedReason string
 	// gate is the variable a keyed reader's tests that read the tree skip without, empty for a reader that has none
 	// (#unexpl1). A gated reader's package stays in Tests, run there with its gate unset under go's own key, so its
 	// tests that read nothing of the tree replay as any package's do, and its Tests log must open no root
@@ -150,6 +166,30 @@ func (reader wholeTreeReader) belowSkipped(entryPath string) bool {
 	return slices.ContainsFunc(segments[:len(segments)-1], func(segment string) bool {
 		return strings.HasPrefix(segment, ".")
 	})
+}
+
+// namesKeyed reports which paths of listing reader's names part holds, before belowSkipped leaves out its own: every
+// path for a reader that declares no namesJudged, and for one that does, each path matching one of them or
+// statedByName, each symbolic link and gitlink, which a walk can reach judged files through and whose names say nothing
+// of what is behind them, and every directory holding one of those at any depth, the listings a walk reads on its way
+// to them.
+func (reader wholeTreeReader) namesKeyed(listing *treeListing) func(entryPath string) bool {
+	if len(reader.namesJudged) == 0 {
+		return func(string) bool { return true }
+	}
+	keyed := map[string]bool{}
+	for entryPath, mode := range listing.modes {
+		matches := func(pattern string) bool { return matchesTreePattern(pattern, entryPath) }
+		if mode != git_tree.ModeSymbolicLink && mode != git_tree.ModeGitlink &&
+			!slices.ContainsFunc(reader.namesJudged, matches) && !slices.ContainsFunc(reader.statedByName, matches) {
+			continue
+		}
+		keyed[entryPath] = true
+		for directory := path.Dir(entryPath); directory != "."; directory = path.Dir(directory) {
+			keyed[directory] = true
+		}
+	}
+	return func(entryPath string) bool { return keyed[entryPath] }
 }
 
 // gatedRun is the -test.run pattern a gated reader's keyed run runs gatedTests by: each name exactly, anchored.
@@ -308,6 +348,19 @@ var wholeTreeReaders = []wholeTreeReader{
 			"**/.gitignore", typescript_submodule.Path},
 		judgesBuildLineKinds: true,
 		judgesGoHeaders:      []string{"**/*.go"},
+		namesJudged: slices.Concat([]string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum",
+			"**/vendor", "**/vendor/modules.txt", "Cohere.jsonc", "**/.gitignore"},
+			everyFileEndingIn(buildSourceSuffixes)),
+		namesJudgedReason: "its walks, the lister's, go/build's reads of each directory, the census's and go's walk " +
+			"of ./..., act on a name only as go/build and go match it: a Go file, a kind go/build reads a build line " +
+			"of or lists by name, a .syso among them (buildSourceSuffixes), a module file, a `vendor` directory, " +
+			"whose presence beside a go.mod puts go in vendor mode and which its lister stats at each module's root, " +
+			"a vendored build's modules.txt, and the ignore files and Cohere.jsonc it reads, the kinds its header " +
+			"differential lays by content (copiedContents); every other name each lists and passes by, as go/build " +
+			"does. A directory's name, testdata or a leading dot or underscore, decides only whether the Go files " +
+			"below it are read, which their names key. A file of any name below a package that embeds is keyed by " +
+			"content and so by its path through its go child's reads (goChildReads), and a submodule's through its " +
+			"gitlink, which the names part keeps",
 		environment: []string{"COHERE_TEST_POOL_NESTED", tree_tests.Gate, "GOTMPDIR", "PATH", "PWD",
 			"TMPDIR", "COHERE_TESTS_GO_CACHE"},
 		// Its tree tests are the ones that reach cohere's root through coheresRoot, which skips each unless the gate is
@@ -391,6 +444,15 @@ var wholeTreeReaders = []wholeTreeReader{
 			"script, Swift file and editor extension its walk reads is the corpus; an extension its walk comes to " +
 			"read that no pattern judges is refused by the proof (#a7n5308)",
 	},
+}
+
+// everyFileEndingIn is a pattern for each of suffixes, matching a file that ends in it at any depth.
+func everyFileEndingIn(suffixes []string) []string {
+	patterns := make([]string, 0, len(suffixes))
+	for _, suffix := range suffixes {
+		patterns = append(patterns, "**/*"+suffix)
+	}
+	return patterns
 }
 
 // judgedBy is the first of reader's judges that matches entryPath, a slash-separated path from the repository's root,
