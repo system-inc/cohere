@@ -5,14 +5,14 @@ import { Scanner } from '../../typescript/scanner/Scanner.ts';
 import { UnaryMinus, byteOffsets } from './UnaryMinus.ts';
 import { Rules } from './Rules.ts';
 
-const args = programArguments();
-const config = args[0] ?? panic('usage: main.ts tsconfig manifest [--count]');
-const manifest = readTextFile(args[1] ?? panic('missing manifest'));
+const commandArguments = programArguments();
+const tsconfigPath = commandArguments[0] ?? panic('usage: main.ts tsconfig manifest [--count]');
+const manifest = readTextFile(commandArguments[1] ?? panic('missing manifest'));
 if(manifest.kind === 'Error') {
     panic(manifest.message);
 }
 const paths = manifest.text.split('\n').filter((path) => path !== '');
-const program = tsgoProgram(config, paths);
+const program = tsgoProgram(tsconfigPath, paths);
 let findings = 0;
 for(const path of paths) {
     const source = readTextFile(path);
@@ -26,7 +26,7 @@ for(const path of paths) {
     const linter = new Rules(program, path, parser, scanner, offsets, unary);
     linter.run();
     findings += linter.findings.length;
-    if(!args.includes('--count')) {
+    if(!commandArguments.includes('--count')) {
         console.log(`file\t${written(path)}`);
         for(const finding of linter.findings) {
             console.log(finding.written());

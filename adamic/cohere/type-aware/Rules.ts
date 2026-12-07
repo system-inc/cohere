@@ -87,8 +87,8 @@ export class Rules {
         this.offsets = offsets;
         this.unary = unary;
     }
-    byte(pos: number): number {
-        return this.offsets[pos] ?? panic('position outside source');
+    byte(position: number): number {
+        return this.offsets[position] ?? panic('position outside source');
     }
     start(node: ParseNode): number {
         this.scanner.pos = node.pos;
@@ -243,7 +243,7 @@ export class Rules {
         header(frames, 'declarations');
         const present = frames.yes();
         const count = frames.natural();
-        let earliestPos = 9007199254740991;
+        let earliestPosition = 9007199254740991;
         let earliestKind = '';
         let start = 0;
         let end = 0;
@@ -252,18 +252,18 @@ export class Rules {
             const length = list === 0 ? count : frames.natural();
             const use = localPresent && (list === 0 || length > count);
             if(list === 1 && use) {
-                earliestPos = 9007199254740991;
+                earliestPosition = 9007199254740991;
                 earliestKind = '';
             }
             for(let at = 0; at < length; at++) {
                 const kind = frames.field();
-                const pos = frames.natural();
+                const position = frames.natural();
                 frames.natural();
                 frames.field();
                 const nameStart = frames.natural();
                 const nameEnd = frames.natural();
-                if(use && pos < earliestPos) {
-                    earliestPos = pos;
+                if(use && position < earliestPosition) {
+                    earliestPosition = position;
                     earliestKind = kind;
                     start = nameStart;
                     end = nameEnd;
