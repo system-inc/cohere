@@ -6,6 +6,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/control_flow_graph"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -66,12 +67,9 @@ func (judgment *narrowCatchJudgment) refusal(block *ast.Node, bindingSymbol *ast
 		return narrowCatchEmpty, false
 	}
 
-	opener := firstStatementCall(block)
-	opensWithBugCheck := opener != nil && judgment.isBugCheckCall(opener, bindingSymbol)
-	if !opensWithBugCheck {
-		opener = nil
-	}
-	// The opening check is not a report: it is the check.
+	opener := judgment.bugCheckOpener(block, bindingSymbol)
+	opensWithBugCheck := opener != nil
+	// The opener is not a report: it is the check, and a bug branch it holds runs only for a bug.
 	reports := judgment.reportsBinding(block, bindingSymbol, opener)
 	if opensWithBugCheck && reports {
 		return "", false
@@ -280,26 +278,133 @@ func skipCasts(expression *ast.Node) *ast.Node {
 	}
 }
 
+// bugCheckOpener is what a catch opens with when its first statement is the bug check, or nil: the check,
+// `rethrowIfBug(error);`, or the report of a bug, `reportIfBug(error, 'where');`, or its record, `recordIfBug(error,
+// record);`, as a call of its own or as the test of an `if` with no `else` whose branch never falls into the code
+// below it, `if(reportIfBug(error, 'where')) return;`, or as the negated test of an `if` with no `else`, whose branch
+// is the failure's path, `if(!recordIfBug(error, record)) { report(error); }`. It is the call, or the whole `if` of
+// the first two, since that branch runs only for a bug the call already took: a use of the binding in it,
+// `firstFailure ??= error`, reports nothing the catch goes on to take. A negated test's branch is where the catch
+// reports the rest, so only its call is the opener.
+func (judgment *narrowCatchJudgment) bugCheckOpener(block *ast.Node, bindingSymbol *ast.Symbol) *ast.Node {
+	statements := block.AsBlock().Statements
+	if statements == nil || len(statements.Nodes) == 0 {
+		return nil
+	}
+	first := statements.Nodes[0]
+	switch first.Kind {
+	case ast.KindExpressionStatement:
+		call := plainCall(first.AsExpressionStatement().Expression)
+		if call != nil &&
+			(judgment.isBugCheckCall(call, bindingSymbol) || judgment.isBugReportCall(call, bindingSymbol)) {
+			return call
+		}
+	case ast.KindIfStatement:
+		ifStatement := first.AsIfStatement()
+		if ifStatement.ElseStatement != nil {
+			return nil
+		}
+		if negated := negatedCall(ifStatement.Expression); negated != nil {
+			if judgment.isBugReportCall(negated, bindingSymbol) {
+				return negated
+			}
+			return nil
+		}
+		call := plainCall(ifStatement.Expression)
+		if call != nil && judgment.isBugReportCall(call, bindingSymbol) &&
+			judgment.bugBranchLeaves(ifStatement.ThenStatement, bindingSymbol) {
+			return first
+		}
+	}
+	return nil
+}
+
+// negatedCall is the call a `!` sits directly on, through parentheses either side, `!recordIfBug(error, record)`, or
+// nil.
+func negatedCall(expression *ast.Node) *ast.Node {
+	negation := ast.SkipParentheses(expression)
+	if negation.Kind != ast.KindPrefixUnaryExpression ||
+		negation.AsPrefixUnaryExpression().Operator != ast.KindExclamationToken {
+		return nil
+	}
+	return plainCall(negation.AsPrefixUnaryExpression().Operand)
+}
+
 // isBugCheckCall says whether a call is nexus's bug check called with the binding alone.
 func (judgment *narrowCatchJudgment) isBugCheckCall(call *ast.Node, bindingSymbol *ast.Symbol) bool {
 	arguments := call.AsCallExpression().Arguments
 	if arguments == nil || len(arguments.Nodes) != 1 || !judgment.isBinding(arguments.Nodes[0], bindingSymbol) {
 		return false
 	}
-	return judgment.isBugCheck(judgment.calleeSymbol(call))
+	return judgment.isBugModuleExport(judgment.calleeSymbol(call), narrowCatchBugCheck)
 }
 
-// firstStatementCall is the block's first statement when it is a plain call, not an optional one, or nil.
-func firstStatementCall(block *ast.Node) *ast.Node {
-	statements := block.AsBlock().Statements
-	if statements == nil || len(statements.Nodes) == 0 || statements.Nodes[0].Kind != ast.KindExpressionStatement {
+// isBugReportCall says whether a call is nexus's report of a bug, or its record of one, called with the binding
+// first and a second argument, whatever follows. The record's second argument is the function a bug is handed to,
+// any one. The report's is the where, which must name a place, whereSaysSomething.
+func (judgment *narrowCatchJudgment) isBugReportCall(call *ast.Node, bindingSymbol *ast.Symbol) bool {
+	arguments := call.AsCallExpression().Arguments
+	if arguments == nil || len(arguments.Nodes) < 2 || !judgment.isBinding(arguments.Nodes[0], bindingSymbol) {
+		return false
+	}
+	callee := judgment.calleeSymbol(call)
+	if judgment.isBugModuleExport(callee, narrowCatchBugRecord) {
+		return true
+	}
+	return whereSaysSomething(arguments.Nodes[1]) && judgment.isBugModuleExport(callee, narrowCatchBugReport)
+}
+
+// whereSaysSomething says whether a report's where names a place in its own text: a string literal, or a template
+// whose literal parts, its head and the text after each substitution, hold something other than whitespace,
+// `a thread status listener for ${threadId}`. A where read from a value, or a template of substitutions alone,
+// `${name}`, can't be told from an empty one.
+func whereSaysSomething(where *ast.Node) bool {
+	literal := ast.SkipParentheses(where)
+	var written strings.Builder
+	switch literal.Kind {
+	case ast.KindStringLiteral, ast.KindNoSubstitutionTemplateLiteral:
+		written.WriteString(literal.Text())
+	case ast.KindTemplateExpression:
+		template := literal.AsTemplateExpression()
+		written.WriteString(template.Head.Text())
+		for _, span := range template.TemplateSpans.Nodes {
+			written.WriteString(span.AsTemplateSpan().Literal.Text())
+		}
+	default:
+		return false
+	}
+	return text.TrimWhitespace(written.String()) != ""
+}
+
+// plainCall is an expression when it is a call, through parentheses, and not an optional one, or nil.
+func plainCall(expression *ast.Node) *ast.Node {
+	call := ast.SkipParentheses(expression)
+	if call.Kind != ast.KindCallExpression || call.Flags&ast.NodeFlagsOptionalChain != 0 {
 		return nil
 	}
-	expression := ast.SkipParentheses(statements.Nodes[0].AsExpressionStatement().Expression)
-	if expression.Kind != ast.KindCallExpression || expression.Flags&ast.NodeFlagsOptionalChain != 0 {
-		return nil
+	return call
+}
+
+// bugBranchLeaves says whether the branch a reported bug takes never falls into the code below it: a lone
+// `return`, `continue` or `break`, or a block whose every path ends in one, read off the block's own exits, with no
+// throw but of the binding.
+func (judgment *narrowCatchJudgment) bugBranchLeaves(branch *ast.Node, bindingSymbol *ast.Symbol) bool {
+	switch branch.Kind {
+	case ast.KindReturnStatement, ast.KindContinueStatement, ast.KindBreakStatement:
+		return true
+	case ast.KindBlock:
+		exits := control_flow_graph.ExitsOf(branch, nil)
+		if exits.EndReachable {
+			return false
+		}
+		for _, throw := range exits.Throws {
+			if !judgment.isBinding(throw.AsThrowStatement().Expression, bindingSymbol) {
+				return false
+			}
+		}
+		return true
 	}
-	return expression
+	return false
 }
 
 // calleeSymbol is the symbol a call's callee names: a bare name, or a property of a namespace.
@@ -317,7 +422,7 @@ func (judgment *narrowCatchJudgment) calleeSymbol(call *ast.Node) *ast.Symbol {
 // exportsBugCheck says whether one of the module's files exports the bug check a call is known by, read
 // through the checker: the file's module symbol, and among its exports one of the check's name that is, through any
 // alias, the module's own declaration of it. A module that exports another function under the check's name, or the
-// check only under another name, has no call isBugCheck would know.
+// check only under another name, has no call isBugModuleExport would know.
 func (judgment *narrowCatchJudgment) exportsBugCheck(moduleFiles []*ast.SourceFile) bool {
 	for _, moduleFile := range moduleFiles {
 		module := judgment.ruleContext.TypeChecker.GetSymbolOfDeclaration(moduleFile.AsNode())
@@ -326,7 +431,7 @@ func (judgment *narrowCatchJudgment) exportsBugCheck(moduleFiles []*ast.SourceFi
 			continue
 		}
 		for _, exported := range judgment.ruleContext.TypeChecker.GetExportsOfModule(module) {
-			if exported.Name() == narrowCatchBugCheck && judgment.isBugCheck(exported) {
+			if exported.Name() == narrowCatchBugCheck && judgment.isBugModuleExport(exported, narrowCatchBugCheck) {
 				return true
 			}
 		}
@@ -334,8 +439,9 @@ func (judgment *narrowCatchJudgment) exportsBugCheck(moduleFiles []*ast.SourceFi
 	return false
 }
 
-// isBugCheck says whether a symbol, through any import alias, is the bug check the module declares.
-func (judgment *narrowCatchJudgment) isBugCheck(symbol *ast.Symbol) bool {
+// isBugModuleExport says whether a symbol, through any import alias, is the function of a name the module declares:
+// the bug check, or the report of a bug.
+func (judgment *narrowCatchJudgment) isBugModuleExport(symbol *ast.Symbol, name string) bool {
 	if symbol == nil {
 		return false
 	}
@@ -343,7 +449,7 @@ func (judgment *narrowCatchJudgment) isBugCheck(symbol *ast.Symbol) bool {
 	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		resolved = checker.SkipAlias(symbol, judgment.ruleContext.TypeChecker)
 	}
-	if resolved == nil || resolved.Name() != narrowCatchBugCheck || len(resolved.Declarations()) == 0 {
+	if resolved == nil || resolved.Name() != name || len(resolved.Declarations()) == 0 {
 		return false
 	}
 	for _, declaration := range resolved.Declarations() {
