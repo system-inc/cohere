@@ -219,9 +219,14 @@ func TestTestingRequireStaticRegistrationReportsComputedRows(test *testing.T) {
 		"a const's row renamed":      {"rows[0].name = 'full';", "rows"},
 		"a const's element deleted":  {"delete rows[0];", "rows"},
 		"a const handed to a helper": {"helper(rows);", "rows"},
-		"a const aliased":            {"const others = rows;", "rows"},
-		"a const spread":             {"const others = [...rows];", "rows"},
-		"a const held by an object":  {"const held = { rows };", "rows"},
+		"a const spread into a call": {"spreadHelper(...rows);", "rows"},
+		"a const read through a member it does not know": {
+			"(rows as unknown as { renameAll(): void }).renameAll();",
+			"rows",
+		},
+		"a const aliased":           {"const others = rows;", "rows"},
+		"a const spread":            {"const others = [...rows];", "rows"},
+		"a const held by an object": {"const held = { rows };", "rows"},
 		"a reassigned const": {
 			`const rows = [{ name: 'empty' }]; rows = [{ name: 'full' }];
 Test.table('reads each form', rows, function() {});`,
@@ -246,6 +251,7 @@ Test.table('reads each form', rows, function() {});`,
 				// A use of a const that changes it, or hands it where the rule does not follow, between the const
 				// and the table that reads it.
 				source = "function helper(rows: { name: string }[]): void { rows.length; }\n" +
+					"function spreadHelper(...rows: { name: string }[]): void { rows.length; }\n" +
 					"const rows: { name: string }[] = [{ name: 'empty' }];\n" + source +
 					"\nTest.table('reads each form', rows, function() {});"
 			}
@@ -283,7 +289,8 @@ export function register(): void {
 
 // Rule 3: rows written out are silent: an array literal, after options, through `as const`, `satisfies` and
 // parentheses, and a const at the file's top level holding one, exported or not, read by tables at the top level and
-// in a group body, and read by its members, `forms.length`, `forms[0]` and `forms.map(...)`, and by a type query.
+// in a group body, and read through its members, `forms.length`, `forms[0]`, `forms.map(...)`, `forms.filter(...)` and
+// `forms.slice()`, and by a type query.
 // Another binding of the same name assigned in a function is not the const.
 func TestTestingRequireStaticRegistrationLeavesLiteralRows(test *testing.T) {
 	test.Parallel()
@@ -295,6 +302,8 @@ const checkedForms = ([{ name: 'empty' }] satisfies { name: string }[]);
 export function reset(): void { let forms: { name: string }[] = []; forms = [{ name: 'later' }]; forms.length; }
 const formCount = forms.length;
 const formNames = forms.map(function(form) { return form.name; });
+const emptyForms = forms.filter(function(form) { return form.name === 'empty'; });
+const formCopy = forms.slice();
 const firstForm = forms[0]?.name;
 type FormType = (typeof forms)[number];
 Test.table('reads each form', [{ name: 'empty' }, { name: 'full' }], function() {});

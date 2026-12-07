@@ -179,7 +179,42 @@ func (judge testingRequireStaticRegistrationJudge) rowsAreWrittenOut(argument *a
 	return true
 }
 
-// testingRequireStaticRegistrationMutatingMethods are an array's methods that change it where it stands.
+// testingRequireStaticRegistrationReadingMembers are the members of an array a rows const may be read through: each
+// reads the array and leaves it as it was, handing back a value or a new array. A member not listed, one an array
+// declares later among them, refuses the const until it is read and listed here.
+var testingRequireStaticRegistrationReadingMembers = map[string]bool{
+	"at":            true,
+	"concat":        true,
+	"entries":       true,
+	"every":         true,
+	"filter":        true,
+	"find":          true,
+	"findIndex":     true,
+	"findLast":      true,
+	"findLastIndex": true,
+	"flat":          true,
+	"flatMap":       true,
+	"forEach":       true,
+	"includes":      true,
+	"indexOf":       true,
+	"join":          true,
+	"keys":          true,
+	"lastIndexOf":   true,
+	"length":        true,
+	"map":           true,
+	"reduce":        true,
+	"reduceRight":   true,
+	"slice":         true,
+	"some":          true,
+	"toReversed":    true,
+	"toSorted":      true,
+	"toSpliced":     true,
+	"values":        true,
+	"with":          true,
+}
+
+// testingRequireStaticRegistrationMutatingMethods are an array's methods that change it where it stands, refused
+// deeper along a member chain, where the value is a row or what a row holds rather than the rows themselves.
 var testingRequireStaticRegistrationMutatingMethods = map[string]bool{
 	"copyWithin": true,
 	"fill":       true,
@@ -193,11 +228,14 @@ var testingRequireStaticRegistrationMutatingMethods = map[string]bool{
 }
 
 // onlyReads reports whether one use of a rows const leaves the array as it was written (#2wb09jk, Test's author's
-// ruling): the rows of a `Test.table`, a type query, or a plain read of a member, `rows.length`, `rows[0]` or
-// `rows.map(...)`. A mutating method anywhere along a member chain, `rows.push(...)`, and a write at its end,
-// `rows[0] = row` or `rows.length = 0`, change it. Any other use is refused, since it hands the array somewhere the
-// rule does not follow: an argument to any other call, an alias, a spread, a property of an object, an export, or
-// an assignment to the name itself.
+// ruling). It is an allow-list, so a use it does not know refuses the const. A use may be the rows of a `Test.table`,
+// a type query, an element read, `rows[0]`, or a member the array is read through
+// (testingRequireStaticRegistrationReadingMembers): `rows.length` read, or `rows.map(...)` whose result goes
+// elsewhere. Along the chain past it, a mutating method and a write or `delete` at its end refuse it too:
+// `rows[0] = row`, `rows.length = 0`, `rows[0].tags.push(tag)`. Every other use is refused, since it changes the
+// array or hands it somewhere the rule does not follow: a member not on the list, `rows.push(...)` among them, an
+// argument to any other call, a spread, an alias, a property of an object, an export, or an assignment to the name
+// itself.
 func (judge testingRequireStaticRegistrationJudge) onlyReads(use *ast.Node) bool {
 	outer := use
 	for outer.Parent != nil && ast.IsOuterExpression(outer.Parent, ast.OEKAll) {
@@ -210,7 +248,11 @@ func (judge testingRequireStaticRegistrationJudge) onlyReads(use *ast.Node) bool
 	case ast.KindCallExpression:
 		arguments := parent.Arguments()
 		return judge.registration(parent) == "table" && len(arguments) >= 3 && arguments[len(arguments)-2] == outer
-	case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression:
+	case ast.KindPropertyAccessExpression:
+		if parent.Expression() != outer || !testingRequireStaticRegistrationReadingMembers[parent.Name().Text()] {
+			return false
+		}
+	case ast.KindElementAccessExpression:
 		if parent.Expression() != outer {
 			return false
 		}
