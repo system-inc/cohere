@@ -485,8 +485,8 @@ func TestNoKeyedWholeTreeReaderReadsAGitlinksPin(test *testing.T) {
 			patterns = append(patterns, "./"+reader.directory)
 			// The load types every file each reader's test binary is built from, which go list names in a process of
 			// its own: recorded, so a file added to a package already linked reruns the guard (#tbhxvrw), as the
-			// link check records its listing.
-			build_inputs.Record(test, root, "-test", "./"+reader.directory)
+			// link check records its listing, with the link check's fields so the two share one listing.
+			build_inputs.Listing(test, root, wholeTreeReaderListedFields, "-test", "./"+reader.directory)
 		}
 	}
 	loaded, loadError := packages.Load(&packages.Config{

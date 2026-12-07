@@ -3,15 +3,10 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -80,6 +75,11 @@ func linkMakersOf(importPath string, fileSet *token.FileSet, file *ast.File) []s
 	return linkMakers(fileSet, file)
 }
 
+// wholeTreeReaderListedFields are what the link check reads of a keyed reader's listing beside what Record lists: each
+// package's path, which names temporaryLinksPackage, and the reader's own test files. The gitlinks guard records each
+// reader with the same fields, so the two share one listing and one recording.
+var wholeTreeReaderListedFields = []string{"ImportPath", "TestGoFiles", "XTestGoFiles"}
+
 // A link a keyed reader's test makes inside its temporary root and reads through would pass the proof wherever it
 // points, the tree's unjudged files or an unpinned module among them, since a read is judged by the path its test log
 // names and the testing package removes a test's t.TempDir before anything could walk it (#a7n5308). So no keyed
@@ -100,29 +100,10 @@ func TestNoKeyedWholeTreeReaderCanMakeALink(test *testing.T) {
 			continue
 		}
 		// The listing names every file the reader's test binary is built from, which the check below reads: recorded,
-		// so an edit to one reruns it.
-		build_inputs.Record(test, root, "-test", "./"+reader.directory)
-		listing := exec.Command("go", "list", "-deps", "-test", "-json=ImportPath,Dir,Standard,Module,GoFiles,"+
-			"TestGoFiles,XTestGoFiles", "./"+reader.directory)
-		listing.Dir = root
-		output, listError := listing.Output()
-		if listError != nil {
-			test.Fatalf("listing %s's test binary: %v", reader.directory, listError)
-		}
-		decoder := json.NewDecoder(bytes.NewReader(output))
-		for {
-			var listed struct {
-				ImportPath                         string
-				Directory                          string `json:"Dir"`
-				Standard                           bool
-				Module                             *struct{ Path string }
-				GoFiles, TestGoFiles, XTestGoFiles []string
-			}
-			if decodeError := decoder.Decode(&listed); errors.Is(decodeError, io.EOF) {
-				break
-			} else if decodeError != nil {
-				test.Fatal(decodeError)
-			}
+		// so an edit to one reruns it. It is the listing the record is made from, so the test starts no go list of its
+		// own in the repository's root, a start the test's process would stat the root for.
+		for _, listed := range build_inputs.Listing(test, root, wholeTreeReaderListedFields, "-test",
+			"./"+reader.directory) {
 			if listed.Standard || listed.Module == nil || !strings.HasPrefix(listed.Module.Path,
 				"github.com/system-inc/cohere") {
 				continue
