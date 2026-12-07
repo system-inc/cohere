@@ -79,8 +79,12 @@ elif [ -n "$runnerSharedCache" ]; then
   [ -z "$runnerSharedCacheProgram" ] || export GOCACHEPROG="$runnerSharedCacheProgram"
   countFlag=""; keepCache=1
 elif [ -n "${integrateJob:-}" ]; then
-  # One folder for every run of the job, so the build and the tests, separate runs, name one cache.
-  gocache="${TMPDIR:-/tmp}/cohere-gate-gocache"
+  # One folder for every run of the job, so the build and the tests, separate runs, name one cache. It lies only in the
+  # job's own temporary directory, never a shared one, and is never a link: a fixed name anywhere another account can
+  # write is a cache someone else could fill, and a cache that answers is a pass it hands back.
+  [ -n "${TMPDIR:-}" ] || refuse "an integrate job's Go cache lies in its own temporary directory, and none is set"
+  gocache="$TMPDIR/cohere-gate-gocache"
+  [ ! -L "$gocache" ] || refuse "an integrate job's Go cache $gocache is a link, not a folder of the job's own"
   mkdir -p "$gocache"
 else
   gocache=$(mktemp -d "${TMPDIR:-/tmp}/cohere-gate-gocache.XXXXXX")
