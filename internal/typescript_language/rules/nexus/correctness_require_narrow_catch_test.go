@@ -12,8 +12,8 @@ import (
 // narrowCatchSubject is the file each case judges, a module of the product.
 const narrowCatchSubject = "source/orders/Orders.ts"
 
-// narrowCatchDefectFile is where the fixture's `paths` map `@nexus/source/errors/Defect`.
-const narrowCatchDefectFile = "libraries/nexus/source/errors/Defect.ts"
+// narrowCatchBugFile is where the fixture's `paths` map `@nexus/source/errors/Bug`.
+const narrowCatchBugFile = "libraries/nexus/source/errors/Bug.ts"
 
 // narrowCatchTsconfig is a project that reaches nexus by its alias, as every Structure project does.
 const narrowCatchTsconfig = `{
@@ -28,14 +28,14 @@ const narrowCatchTsconfig = `{
 	"include": ["**/*.ts"]
 }`
 
-// narrowCatchDefect stands in for nexus's Defect module: the test of a defect, and the check that rethrows one, so a
+// narrowCatchBug stands in for nexus's Bug module: the test of a bug, and the check that rethrows one, so a
 // file can import something else from the module first.
-const narrowCatchDefect = `
-export function isDefect(value: unknown): boolean {
-    return value instanceof TypeError || (value instanceof Error && 'defect' in value && value.defect === true);
+const narrowCatchBug = `
+export function isBug(value: unknown): boolean {
+    return value instanceof TypeError || (value instanceof Error && 'bug' in value && value.bug === true);
 }
-export function rethrowDefect(error: unknown): void {
-    if(isDefect(error)) throw error;
+export function rethrowIfBug(error: unknown): void {
+    if(isBug(error)) throw error;
 }
 `
 
@@ -83,15 +83,15 @@ const narrowCatchWorldImport = "// Dependencies - Local Components\n" +
 	"    isTransient,\n" +
 	"    log,\n    NotFoundError,\n    read,\n    write,\n} from '../world/World';\n"
 
-// narrowCatchNexusImport is how a case's file reaches the defect check, in its organized group.
+// narrowCatchNexusImport is how a case's file reaches the bug check, in its organized group.
 const narrowCatchNexusImport = "// Dependencies - Nexus\n" +
-	"import { rethrowDefect } from '@nexus/source/errors/Defect';\n\n"
+	"import { rethrowIfBug } from '@nexus/source/errors/Bug';\n\n"
 
 // narrowCatchFiles is the fixture's program with source as the subject, and any other files a case adds.
 func narrowCatchFiles(source string, others map[string]string) map[string]string {
 	files := map[string]string{
 		"tsconfig.json":         narrowCatchTsconfig,
-		narrowCatchDefectFile:   narrowCatchDefect,
+		narrowCatchBugFile:      narrowCatchBug,
 		"source/world/World.ts": narrowCatchWorld,
 		narrowCatchSubject:      source,
 	}
@@ -329,14 +329,14 @@ export function save(order: string, strict: boolean): void {
 `, nil),
 		},
 		{
-			name: "a boundary that opens with the defect check and logs",
+			name: "a boundary that opens with the bug check and logs",
 			files: narrowCatchFiles(narrowCatchNexusImport+narrowCatchWorldImport+`
 export function save(order: string): void {
     try {
         write(order);
     }
     catch(error) {
-        rethrowDefect(error);
+        rethrowIfBug(error);
         log(error);
     }
 }
@@ -350,7 +350,7 @@ export function save(order: string): void {
         write(order);
     }
     catch(error) {
-        rethrowDefect(error);
+        rethrowIfBug(error);
         throw new Error('the order was not saved', { cause: error });
     }
 }
@@ -365,7 +365,7 @@ export function attempt(order: string): { outcome: 'Success' } | { outcome: 'Fai
         return { outcome: 'Success' };
     }
     catch(error) {
-        rethrowDefect(error);
+        rethrowIfBug(error);
         return { outcome: 'Failure', error };
     }
 }
@@ -379,7 +379,7 @@ export function save(order: string): void {
         write(order);
     }
     catch(error) {
-        rethrowDefect(error);
+        rethrowIfBug(error);
         log(`+"`the order was not saved: ${String(error)}`"+`);
     }
 }
@@ -395,7 +395,7 @@ export function saveAll(orders: string[]): unknown {
             write(order);
         }
         catch(error) {
-            rethrowDefect(error);
+            rethrowIfBug(error);
             firstError ??= error;
         }
     }
@@ -412,7 +412,7 @@ export function prepare(order: string): () => void {
         return cleanup;
     }
     catch(error) {
-        rethrowDefect(error);
+        rethrowIfBug(error);
         return function() {
             throw error;
         };
@@ -423,8 +423,8 @@ export function prepare(order: string): () => void {
 		{
 			name: "a boundary that opens with the check imported under another name",
 			files: narrowCatchFiles(`import {
-    rethrowDefect as rethrowBug,
-} from '@nexus/source/errors/Defect';
+    rethrowIfBug as rethrowBug,
+} from '@nexus/source/errors/Bug';
 import { log, write } from '../world/World';
 
 export function save(order: string): void {
@@ -440,7 +440,7 @@ export function save(order: string): void {
 		},
 		{
 			name: "a boundary that opens with the check through a namespace import",
-			files: narrowCatchFiles(`import * as Defects from '@nexus/source/errors/Defect';
+			files: narrowCatchFiles(`import * as Bugs from '@nexus/source/errors/Bug';
 import { log, write } from '../world/World';
 
 export function save(order: string): void {
@@ -448,7 +448,7 @@ export function save(order: string): void {
         write(order);
     }
     catch(error) {
-        Defects.rethrowDefect(error);
+        Bugs.rethrowIfBug(error);
         log(error);
     }
 }
@@ -456,7 +456,7 @@ export function save(order: string): void {
 		},
 		{
 			name: "a boundary that opens with the check reached through a module that re-exports it",
-			files: narrowCatchFiles(`import { rethrowDefect } from '../errors/Errors';
+			files: narrowCatchFiles(`import { rethrowIfBug } from '../errors/Errors';
 import { log, write } from '../world/World';
 
 export function save(order: string): void {
@@ -464,12 +464,12 @@ export function save(order: string): void {
         write(order);
     }
     catch(error) {
-        rethrowDefect(error);
+        rethrowIfBug(error);
         log(error);
     }
 }
 `, map[string]string{
-				"source/errors/Errors.ts": "export { rethrowDefect } from '@nexus/source/errors/Defect';\n",
+				"source/errors/Errors.ts": "export { rethrowIfBug } from '@nexus/source/errors/Bug';\n",
 			}),
 		},
 		{
@@ -479,11 +479,11 @@ export function save(order: string): void {
 					`"paths": { "@nexus/*": ["./libraries/nexus/*"] }`,
 					`"paths": { "@nexus/source/errors/*": ["./libraries/nexus/source/errors/*"], "@nexus/*": ["./decoy/*"] }`,
 					1),
-				narrowCatchDefectFile: narrowCatchDefect,
-				"decoy/source/errors/Defect.ts": "export function rethrowDefect(error: unknown): void {\n" +
+				narrowCatchBugFile: narrowCatchBug,
+				"decoy/source/errors/Bug.ts": "export function rethrowIfBug(error: unknown): void {\n" +
 					"    void error;\n}\n",
 				"source/world/World.ts": narrowCatchWorld,
-				narrowCatchSubject: `import { rethrowDefect } from '@nexus/source/errors/Defect';
+				narrowCatchSubject: `import { rethrowIfBug } from '@nexus/source/errors/Bug';
 import { log, write } from '../world/World';
 
 export function save(order: string): void {
@@ -491,7 +491,7 @@ export function save(order: string): void {
         write(order);
     }
     catch(error) {
-        rethrowDefect(error);
+        rethrowIfBug(error);
         log(error);
     }
 }
@@ -533,22 +533,22 @@ throw error;
 `), nil),
 		},
 		{
-			name: "the defect check's own module, calling the check it declares",
+			name: "the bug check's own module, calling the check it declares",
 			files: narrowCatchFiles(swallowing, map[string]string{
-				narrowCatchDefectFile: narrowCatchDefect + `
+				narrowCatchBugFile: narrowCatchBug + `
 export function attempt(work: () => void): unknown {
     try {
         work();
         return undefined;
     }
     catch(error) {
-        rethrowDefect(error);
+        rethrowIfBug(error);
         return error;
     }
 }
 `,
 			}),
-			subject: narrowCatchDefectFile,
+			subject: narrowCatchBugFile,
 		},
 		{
 			name:    "a swallowing catch in a test",
@@ -680,7 +680,7 @@ export function load(path: string, expected: string): string | undefined {
 			kind:   narrowCatchFallback,
 		},
 		{
-			name: "a log and drop with no defect check",
+			name: "a log and drop with no bug check",
 			source: narrowCatchWorldImport + `
 export function save(order: string): void {
     try {
@@ -695,7 +695,7 @@ export function save(order: string): void {
 			handsOn: true,
 		},
 		{
-			name: "a defect check whose block never hands the binding on",
+			name: "a bug check whose block never hands the binding on",
 			source: narrowCatchNexusImport + narrowCatchWorldImport + `
 export function count(order: string): number {
     try {
@@ -703,7 +703,7 @@ export function count(order: string): number {
         return 1;
     }
     catch(error) {
-        rethrowDefect(error);
+        rethrowIfBug(error);
         return 0;
     }
 }
@@ -711,14 +711,14 @@ export function count(order: string): number {
 			kind: narrowCatchUnreported,
 		},
 		{
-			name: "a defect check followed only by void",
+			name: "a bug check followed only by void",
 			source: narrowCatchNexusImport + narrowCatchWorldImport + `
 export function save(order: string): void {
     try {
         write(order);
     }
     catch(error) {
-        rethrowDefect(error);
+        rethrowIfBug(error);
         void error;
     }
 }
@@ -726,14 +726,14 @@ export function save(order: string): void {
 			kind: narrowCatchUnreported,
 		},
 		{
-			name: "a defect check followed only by a narrowing test",
+			name: "a bug check followed only by a narrowing test",
 			source: narrowCatchNexusImport + narrowCatchWorldImport + `
 export function load(path: string): string | undefined {
     try {
         return read(path);
     }
     catch(error) {
-        rethrowDefect(error);
+        rethrowIfBug(error);
         if(error instanceof NotFoundError) return undefined;
         return '';
     }
@@ -790,7 +790,7 @@ export function load(path: string): string | undefined {
 			kind: narrowCatchNarrowsSome,
 		},
 		{
-			name: "a wrap with no defect check",
+			name: "a wrap with no bug check",
 			source: narrowCatchWorldImport + `
 export function save(order: string): void {
     try {
@@ -823,14 +823,14 @@ return undefined;
 			kind: narrowCatchFallback,
 		},
 		{
-			name: "a defect check whose only later use is a test inside a callback",
+			name: "a bug check whose only later use is a test inside a callback",
 			source: narrowCatchNexusImport + narrowCatchWorldImport + `
 export function save(order: string): () => boolean {
     try {
         write(order);
     }
     catch(error) {
-        rethrowDefect(error);
+        rethrowIfBug(error);
         return () => error instanceof HttpError;
     }
     return () => false;
@@ -909,18 +909,26 @@ throw error;
 	}
 }
 
-// narrowCatchDefectBeforeTheCheck stands in for a Defect module without the check: its test of a defect, and no
-// `rethrowDefect`.
-const narrowCatchDefectBeforeTheCheck = `
-export function isDefect(value: unknown): boolean {
+// narrowCatchBugBeforeTheCheck stands in for a Bug module without the check: its test of a bug, and no
+// `rethrowIfBug`.
+const narrowCatchBugBeforeTheCheck = `
+export function isBug(value: unknown): boolean {
     return value instanceof TypeError;
 }
 `
 
-// narrowCatchAssertBeforeDefect stands in for the Assert module of a Nexus older than the Defect module, whose helper
-// the defect check replaced.
-const narrowCatchAssertBeforeDefect = `
+// narrowCatchAssertBeforeBug stands in for the Assert module of a Nexus older than the Bug module, whose helper
+// the bug check replaced.
+const narrowCatchAssertBeforeBug = `
 export function rethrowAssertionError(error: unknown): void {
+    void error;
+}
+`
+
+// narrowCatchDefectBeforeBug stands in for the Defect module of a Nexus between the two, whose `rethrowDefect` the
+// Bug module's `rethrowIfBug` renamed.
+const narrowCatchDefectBeforeBug = `
+export function rethrowDefect(error: unknown): void {
     void error;
 }
 `
@@ -937,12 +945,12 @@ export function save(order: string): void {
 }
 `
 
-// The rule judges a program whose `paths` map the module to a file that exports the defect check, and declines
+// The rule judges a program whose `paths` map the module to a file that exports the bug check, and declines
 // every file of any other: with no check the boundary shape names a call the program can't make.
-func TestCorrectnessRequireNarrowCatchJudgesOnlyAProgramWithTheDefectCheck(test *testing.T) {
+func TestCorrectnessRequireNarrowCatchJudgesOnlyAProgramWithTheBugCheck(test *testing.T) {
 	test.Parallel()
-	withDefect := func(defect string) map[string]string {
-		return narrowCatchFiles(narrowCatchSwallowing, map[string]string{narrowCatchDefectFile: defect})
+	withBug := func(bug string) map[string]string {
+		return narrowCatchFiles(narrowCatchSwallowing, map[string]string{narrowCatchBugFile: bug})
 	}
 	for _, testCase := range []struct {
 		name     string
@@ -984,40 +992,49 @@ func TestCorrectnessRequireNarrowCatchJudgesOnlyAProgramWithTheDefectCheck(test 
 			name: "a project on a Nexus older than the check, whose Assert module has the helper it replaced",
 			files: map[string]string{
 				"tsconfig.json": narrowCatchTsconfig,
-				"libraries/nexus/source/errors/Assert.ts": narrowCatchAssertBeforeDefect,
+				"libraries/nexus/source/errors/Assert.ts": narrowCatchAssertBeforeBug,
+				"source/world/World.ts":                   narrowCatchWorld,
+				narrowCatchSubject:                        narrowCatchSwallowing,
+			},
+		},
+		{
+			name: "a project on a Nexus whose Defect module has the check under its earlier name",
+			files: map[string]string{
+				"tsconfig.json": narrowCatchTsconfig,
+				"libraries/nexus/source/errors/Defect.ts": narrowCatchDefectBeforeBug,
 				"source/world/World.ts":                   narrowCatchWorld,
 				narrowCatchSubject:                        narrowCatchSwallowing,
 			},
 		},
 		{
 			name:  "a mapped module without the check",
-			files: withDefect(narrowCatchDefectBeforeTheCheck),
+			files: withBug(narrowCatchBugBeforeTheCheck),
 		},
 		{
 			name: "a mapped module that exports the check under another name only",
-			files: withDefect(narrowCatchDefectBeforeTheCheck + `
-function rethrowDefect(error: unknown): void {
-    if(isDefect(error)) throw error;
+			files: withBug(narrowCatchBugBeforeTheCheck + `
+function rethrowIfBug(error: unknown): void {
+    if(isBug(error)) throw error;
 }
-export { rethrowDefect as rethrowBug };
+export { rethrowIfBug as rethrowBug };
 `),
 		},
 		{
 			name: "a mapped module that exports another function under the check's name",
-			files: withDefect(narrowCatchDefectBeforeTheCheck + `
+			files: withBug(narrowCatchBugBeforeTheCheck + `
 function rethrowBug(error: unknown): void {
-    if(isDefect(error)) throw error;
+    if(isBug(error)) throw error;
 }
-export { rethrowBug as rethrowDefect };
+export { rethrowBug as rethrowIfBug };
 `),
 		},
 		{
 			name: "a mapped module that declares the check and doesn't export it",
-			files: withDefect(narrowCatchDefectBeforeTheCheck + `
-function rethrowDefect(error: unknown): void {
-    if(isDefect(error)) throw error;
+			files: withBug(narrowCatchBugBeforeTheCheck + `
+function rethrowIfBug(error: unknown): void {
+    if(isBug(error)) throw error;
 }
-void rethrowDefect;
+void rethrowIfBug;
 `),
 		},
 	} {
@@ -1050,13 +1067,13 @@ func narrowCatchFingerprintOf(test *testing.T, files map[string]string) [sha256.
 	return fingerprint
 }
 
-// The module gaining the defect check turns a file the rule declined into one it reports, with the file's own
+// The module gaining the bug check turns a file the rule declined into one it reports, with the file's own
 // bytes unchanged, so the module is the cache's input: the fingerprint moves with it, and holds across an edit that
 // can't change whether any file is judged.
 func TestCorrectnessRequireNarrowCatchFingerprintsTheModuleItReads(test *testing.T) {
 	test.Parallel()
 	before := narrowCatchFiles(narrowCatchSwallowing,
-		map[string]string{narrowCatchDefectFile: narrowCatchDefectBeforeTheCheck})
+		map[string]string{narrowCatchBugFile: narrowCatchBugBeforeTheCheck})
 	after := narrowCatchFiles(narrowCatchSwallowing, nil)
 
 	rule_testing.ExpectClean(test, runNarrowCatch(test, before, narrowCatchSubject))
@@ -1069,7 +1086,7 @@ func TestCorrectnessRequireNarrowCatchFingerprintsTheModuleItReads(test *testing
 	}
 	edited := func(name string, contents string) map[string]string {
 		files := narrowCatchFiles(narrowCatchSwallowing,
-			map[string]string{narrowCatchDefectFile: narrowCatchDefectBeforeTheCheck})
+			map[string]string{narrowCatchBugFile: narrowCatchBugBeforeTheCheck})
 		files[name] = contents
 		return files
 	}
@@ -1083,11 +1100,11 @@ func TestCorrectnessRequireNarrowCatchFingerprintsTheModuleItReads(test *testing
 	}
 }
 
-// A local function named like the defect check is not nexus's, so the catch that opens with it reports.
+// A local function named like the bug check is not nexus's, so the catch that opens with it reports.
 func TestCorrectnessRequireNarrowCatchReportsALocalCheck(test *testing.T) {
 	test.Parallel()
 	result := runNarrowCatch(test, narrowCatchFiles(narrowCatchWorldImport+`
-function rethrowDefect(error: unknown): void {
+function rethrowIfBug(error: unknown): void {
     log(error);
 }
 
@@ -1096,7 +1113,7 @@ export function save(order: string): void {
         write(order);
     }
     catch(error) {
-        rethrowDefect(error);
+        rethrowIfBug(error);
         log(error);
     }
 }
@@ -1127,7 +1144,7 @@ export function save(order: string): unknown {
         write(order);
     }
     catch(error) {
-        rethrowDefect(error);
+        rethrowIfBug(error);
         cleanup();
     }
     try {
@@ -1205,8 +1222,8 @@ func TestCorrectnessRequireNarrowCatchOffersNoFix(test *testing.T) {
 // does, doesn't.
 func TestCorrectnessRequireNarrowCatchReadsTheModuleFileByTheHostsCase(test *testing.T) {
 	test.Parallel()
-	modulePaths := []string{"/repository/Libraries/nexus/source/errors/Defect"}
-	fileName := "/repository/libraries/nexus/source/errors/Defect.ts"
+	modulePaths := []string{"/repository/Libraries/nexus/source/errors/Bug"}
+	fileName := "/repository/libraries/nexus/source/errors/Bug.ts"
 	insensitive := &narrowCatchJudgment{modulePaths: modulePaths, caseSensitive: false}
 	if !insensitive.isModuleFile(fileName) {
 		test.Errorf("a case-insensitive host reads %s as another file than %s", fileName, modulePaths[0])
@@ -1215,7 +1232,7 @@ func TestCorrectnessRequireNarrowCatchReadsTheModuleFileByTheHostsCase(test *tes
 	if sensitive.isModuleFile(fileName) {
 		test.Errorf("a case-sensitive host reads %s as the file %s", fileName, modulePaths[0])
 	}
-	if !sensitive.isModuleFile("/repository/Libraries/nexus/source/errors/Defect/index.ts") {
+	if !sensitive.isModuleFile("/repository/Libraries/nexus/source/errors/Bug/index.ts") {
 		test.Error("the index file of a mapped directory is not read as the module")
 	}
 }
@@ -1244,7 +1261,7 @@ func TestCorrectnessRequireNarrowCatchReadsTestsFoldersBelowTheRoot(test *testin
 	subject := "tests/app/source/orders/Orders.ts"
 	files := map[string]string{
 		"tsconfig.json":                   narrowCatchTsconfig,
-		narrowCatchDefectFile:             narrowCatchDefect,
+		narrowCatchBugFile:                narrowCatchBug,
 		"tests/app/source/world/World.ts": narrowCatchWorld,
 		subject:                           narrowCatchSwallowing,
 	}
