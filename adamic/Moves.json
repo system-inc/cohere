@@ -2,6 +2,58 @@
     "source": "adamic 7cd9a8fbe7f66e1aa10fedf0bc82f4eacf30f595 stage1/<path>",
     "moves": [
         {
+            "from": "cohere/media_query/GAPS.md",
+            "to": "cohere/media-query/Gaps.md"
+        },
+        {
+            "from": "cohere/media_query/gaps/1_generic_parameter.ts",
+            "to": "cohere/media-query/tests/gaps/Gap1GenericParameter.ts"
+        },
+        {
+            "from": "cohere/media_query/gaps/1_generic_return.ts",
+            "to": "cohere/media-query/tests/gaps/Gap1GenericReturn.ts"
+        },
+        {
+            "from": "cohere/media_query/gaps/2_return_undefined.ts",
+            "to": "cohere/media-query/tests/gaps/Gap2ReturnUndefined.ts"
+        },
+        {
+            "from": "cohere/media_query/gaps/3_optional_chaining_array.ts",
+            "to": "cohere/media-query/tests/gaps/Gap3OptionalChainingArray.ts"
+        },
+        {
+            "from": "cohere/media_query/gaps/4_mutable_child_array.ts",
+            "to": "cohere/media-query/tests/gaps/Gap4MutableChildArray.ts"
+        },
+        {
+            "from": "cohere/media_query/gaps/5_local_children_array.ts",
+            "to": "cohere/media-query/tests/gaps/Gap5LocalChildrenArray.ts"
+        },
+        {
+            "from": "cohere/media_query/index.ts",
+            "to": "cohere/media-query/MediaQuery.ts"
+        },
+        {
+            "from": "cohere/media_query/main.ts",
+            "to": "cohere/media-query/MediaQueryDriver.ts"
+        },
+        {
+            "from": "cohere/media_query/nodes.ts",
+            "to": "cohere/media-query/MediaNode.ts"
+        },
+        {
+            "from": "cohere/media_query/parsers.ts",
+            "to": "cohere/media-query/Parsers.ts"
+        },
+        {
+            "from": "cohere/media_query/sample-cases.txt",
+            "to": "cohere/media-query/SampleCases.txt"
+        },
+        {
+            "from": "cohere/media_query/whitespace.ts",
+            "to": "cohere/media-query/Whitespace.ts"
+        },
+        {
             "from": "cohere/values/GAPS.md",
             "to": "cohere/values/Gaps.md"
         },

@@ -8,10 +8,10 @@
  * selector-unknown node when the library throws, belong to the language-css glue, not here.
  */
 
-import type { MediaNode } from './nodes.ts';
-import { newContainer } from './nodes.ts';
-import { parseMediaList, type ResultType } from './parsers.ts';
-import { trim } from './whitespace.ts';
+import type { MediaNode } from './MediaNode.ts';
+import { newContainer } from './MediaNode.ts';
+import { parseMediaList, type ResultType } from './Parsers.ts';
+import { trim } from './Whitespace.ts';
 
 /**
  * index.go: Parse.

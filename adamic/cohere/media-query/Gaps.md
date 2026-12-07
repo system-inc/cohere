@@ -1,10 +1,10 @@
 # What stage 0 couldn't lower in cohere's media query parser, and a bug in Go cohere
 
-The port beside this file is cohere's `internal/format/css/mediaquery` (index.go, nodes.go, parsers.go and whitespace.go), itself a port of postcss-media-query-parser 0.2.3, written as 0.1 Adamic. It is stage 1's second slice; the first is `stage1/cohere/gitignore`, whose GAPS.md this one follows and refers to.
+The port beside this file is cohere's `internal/format/css/mediaquery` (index.go, nodes.go, parsers.go and whitespace.go), itself a port of postcss-media-query-parser 0.2.3, written as 0.1 Adamic. It is stage 1's second slice; the first is `stage1/cohere/gitignore`, whose Gaps.md this one follows and refers to.
 
 Every place stage 0 refused the port, or took it and made C that clang refused, is below, as the smallest program that shows it, stage 0's own message, and the way the port went around it. Each workaround is marked in the port with its gap number (`grep -n "gap N" *.ts`). Each program typechecks under stage 0's options and runs on Node 24.21.0 with the output shown. They were found at main 2385966.
 
-The programs are in `gaps/`, and `gaps_test.go` holds them to this file: an open gap must still be refused with the words recorded here (or, for gap 2, still make the C clang refuses), and a closed one must lower and print natively what it prints on Node, leaking nothing.
+The programs are in `tests/gaps/`, and `gaps_test.go` holds them to this file: an open gap must still be refused with the words recorded here (or, for gap 2, still make the C clang refuses), and a closed one must lower and print natively what it prints on Node, leaking nothing.
 
 ## Why this slice
 
@@ -13,7 +13,7 @@ Chosen from cohere's internal packages for being self-contained and held by test
 - **format/css/mediaquery** (chosen): 589 lines of Go, with no regular expressions, generators, goroutines or unsafe, and a standard library surface of `errors`, `strings` and `unicode/utf8`. cohere holds it to the JavaScript library it came from with an oracle test: 95 inline fixtures, golden trees and refusals. It is a real piece of Prettier's CSS path (the params of every `@media` and `@custom-media`), and a parser over strings, which is what most of cohere is.
 - **format/css/values** (runner-up): postcss-value-parser, a tokenizer and a parser, about 1,100 lines, also with an oracle test against the library. Twice the size and the same shape, so it's the natural third slice. selector, its neighbour, needs regexp.
 - **lint/ecmascript/text** (runner-up): the edit distance and grapheme counting the lint rules use. Pure and small, but held only by unit tests, and too small to tell us much.
-- Looked at and left: format/yaml/cst returns iter.Seq; format/doc's string width matches emoji with regexp; the markdown entity tables are data, and constant data compiles slowly (gitignore's GAPS.md).
+- Looked at and left: format/yaml/cst returns iter.Seq; format/doc's string width matches emoji with regexp; the markdown entity tables are data, and constant data compiles slowly (gitignore's Gaps.md).
 
 ## 1. A generic function isn't instantiated per call (closed by stream P's generic functions (293976f, a1f90d0), in integration 11)
 
@@ -48,11 +48,11 @@ stage 0 can't lower a value of type Item yet        (Node prints 3)
 
 A generic function that only reads an array's length (`function count<Item>(list: readonly Item[]): number`) lowers.
 
-**Around it:** the port checks the Go's in-range indexes with `list[index] ?? panic(...)` through one helper per element type, `nodeAt` and `modeAt` (parsers.ts), where one generic `element<Item>` would do.
+**Around it:** the port checks the Go's in-range indexes with `list[index] ?? panic(...)` through one helper per element type, `nodeAt` and `modeAt` (Parsers.ts), where one generic `element<Item>` would do.
 
 ## 2. `return undefined` from a function returning `string | undefined` is bad C (closed by stream B2's af5e41e, in integration 10)
 
-Closed: stage 0 now returns undefined as a string's, and the program prints natively what it prints on Node. The port's workaround (main.ts, gap 2) still stands; stream P2 undoes it.
+Closed: stage 0 now returns undefined as a string's, and the program prints natively what it prints on Node. The port's workaround (MediaQueryDriver.ts, gap 2) still stands; stream P2 undoes it.
 
 This one isn't refused: stage 0 lowers it, and the C it writes returns an `adamic_object *` from a function declared to return `adamic_string *`. clang refuses it under `-Werror`, so it never runs, but it is the one thing stage 0 promises never to do: reach clang with C that's wrong.
 
@@ -71,7 +71,7 @@ main.c:15:9: error: incompatible pointer types returning 'adamic_object *' (aka 
 
 The emitted function is `adamic_object * adamic_temporary_1 = adamic_retain(NULL); return adamic_temporary_1;`. The `undefined` literal takes the representation of `undefined` on its own, not the function's return type. Returning a local declared `string | undefined` that holds undefined compiles and runs right, and so does `let found: string | undefined = 'a'; found = undefined;`.
 
-**Around it:** the driver's `escapeOf` (main.ts) returns `''` for a character written as itself, where it would return undefined.
+**Around it:** the driver's `escapeOf` (MediaQueryDriver.ts) returns `''` for a character written as itself, where it would return undefined.
 
 ## 3. `?.` on an array or a string (closed by stream P's `?.length` (293976f, a1f90d0), in integration 11)
 
@@ -92,7 +92,7 @@ stage 0 can't lower optional chaining on a value yet        (Node prints 1 0)
 
 On a `string | undefined`, `text?.length` reads `stage 0 can't lower optional chaining on a string yet`.
 
-**Around it:** the driver's count mode (main.ts) narrows `parsed.value.nodes` into a local and tests it for undefined.
+**Around it:** the driver's count mode (MediaQueryDriver.ts) narrows `parsed.value.nodes` into a local and tests it for undefined.
 
 ## 4. A tree with mutable child arrays is refused as cycle-capable (closed by stream B3's fresh-write relaxation (8f30be5, 952ccbe), in integration 11)
 
@@ -148,13 +148,13 @@ Adamic 0.1 refuses TreeNode[], an array whose elements can reach back to an arra
 
 A rule that let a local mutable array be handed to a `readonly` slot as its last use (moved, not shared) would accept this program and still refuse `children.push(root)` after it. That's for @system_adamic and stream B2 to weigh; the port doesn't wait on it.
 
-**Around both:** the parser built each list of nodes in a local `MediaNode[]` with `push` and handed that array to the container as its `nodes`, which is gap 5's shape. Now the lists are `readonly MediaNode[]` from the start, and `appended` (parsers.ts) grows one by copying, `[...list, node]`: nothing writes a list once it exists. Each list holds a handful of nodes; on the generated params the copying costs about a tenth (2.15 s before, 2.3 to 2.5 s after). The finder also refused the Go's `mediaQueryElement`, rightly: with a `nodes` field it had every field a MediaNode has, so a MediaNode could be seen as one and given itself through that mutable field. Its nodes are now a local, `elementNodes`, reset with it. The values slice, whose lists can be long, keeps each container's children in a table instead (its GAPS.md, "The cycle rule's cost"). Every answer is byte for byte what it was.
+**Around both:** the parser built each list of nodes in a local `MediaNode[]` with `push` and handed that array to the container as its `nodes`, which is gap 5's shape. Now the lists are `readonly MediaNode[]` from the start, and `appended` (Parsers.ts) grows one by copying, `[...list, node]`: nothing writes a list once it exists. Each list holds a handful of nodes; on the generated params the copying costs about a tenth (2.15 s before, 2.3 to 2.5 s after). The finder also refused the Go's `mediaQueryElement`, rightly: with a `nodes` field it had every field a MediaNode has, so a MediaNode could be seen as one and given itself through that mutable field. Its nodes are now a local, `elementNodes`, reset with it. The values slice, whose lists can be long, keeps each container's children in a table instead (its Gaps.md, "The cycle rule's cost"). Every answer is byte for byte what it was.
 
 ## The first slice's gaps, met again
 
 Two of gitignore's open gaps (stream P is closing them) shaped this port too, and are marked where they did:
 
-- **gitignore gap 3, a call to a function declared later**: parsers.ts is ordered callee first (`parseMediaFeature`, `parseMediaQuery`, `matchUrlStart`, `parseMediaList`), which happens to be the Go's order already.
+- **gitignore gap 3, a call to a function declared later**: Parsers.ts is ordered callee first (`parseMediaFeature`, `parseMediaQuery`, `matchUrlStart`, `parseMediaList`), which happens to be the Go's order already.
 - **gitignore gap 8, a tuple as a value**: the Go's `matchUrlStart` returns `(int, string)`, and the port returns a `UrlStartInterface { length, before }`.
 
 ## A bug in Go cohere, found by the port
