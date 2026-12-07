@@ -42,9 +42,10 @@ func treeBytes(test *testing.T, directory string) map[string]string {
 	return files
 }
 
-// A placed package's files are checked at their own paths, each counted as built by its placed package's build, so a
-// summary reads them as covered rather than as a gap; and the run writes nothing below the module it places them in,
-// whose tree is byte for byte what it was, with no directory at the place the package was placed (#hkd0np1).
+// A placed package's files are checked at their own paths, each counted as built by its placed package's build for
+// types and lint, so a summary reads them as covered there rather than as a gap; and the run writes nothing below the
+// module it places them in, whose tree is byte for byte what it was, with no directory at the place the package was
+// placed (#hkd0np1).
 func TestAPlacedPackageIsCheckedAtItsOwnPathsAndItsModuleIsNeverWritten(test *testing.T) {
 	test.Parallel()
 	root := copyFixture(test, placedFixture)
@@ -56,7 +57,8 @@ func TestAPlacedPackageIsCheckedAtItsOwnPathsAndItsModuleIsNeverWritten(test *te
 	}
 	for _, oracle := range []string{"alpha", "beta", "gamma"} {
 		reason := `{"file":"` + filepath.Join(root, "oracles", "rules", oracle, "oracle.go") +
-			`","reason":"checked by the placed package tool/placed_oracle build"}`
+			`","reason":"checked by the placed package tool/placed_oracle build for types and lint, and not for ` +
+			`formatting"}`
 		if !strings.Contains(ran.stream, reason) {
 			test.Errorf("the project record holds no %s, so the %s oracle is not counted as built", reason, oracle)
 		}
@@ -88,6 +90,26 @@ func TestAPlacedPackageIsCheckedAtItsOwnPathsAndItsModuleIsNeverWritten(test *te
 	}
 	if _, statError := os.Lstat(filepath.Join(module, "placed_oracle")); !errors.Is(statError, fs.ErrNotExist) {
 		test.Errorf("the run left the placed package's directory on the disk (%v)", statError)
+	}
+}
+
+// gofmt reads no placed file of ours, so no record reads as if it had (#wb98e07): the fix record says formatting was
+// not checked, which the driver marks on the footer and as gaps.formattingNotChecked, its format scope names the
+// placed files gofmt leaves out, and the project record says their build checks them for types and lint alone.
+func TestAPlacedFileIsNamedAsNotFormatChecked(test *testing.T) {
+	test.Parallel()
+	root := copyFixture(test, placedFixture)
+	ran, _ := runNoting(test, root, standardLibrarySource{}, rules.All(), nil)
+	for _, said := range []string{
+		`"formatScope":"every Go file in the module, but not the 5 placed files of ours, which gofmt does not check"`,
+		`"formattingNotChecked":"gofmt does not check the 5 placed files of ours, which only a placed package's ` +
+			`build reads"`,
+		`{"file":"` + filepath.Join(root, "oracles", "rules", "alpha", "oracle.go") + `","reason":"checked by the ` +
+			`placed package tool/placed_oracle build for types and lint, and not for formatting"}`,
+	} {
+		if !strings.Contains(ran.stream, said) {
+			test.Errorf("the run holds no %s:\n%s", said, ran.stream)
+		}
 	}
 }
 

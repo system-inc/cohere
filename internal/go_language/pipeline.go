@@ -835,6 +835,12 @@ func (pipeline *pipeline) runFix(wraps bool) {
 		held.elapsed = time.Since(started)
 		return
 	}
+	// gofmt reads the workspace's files alone, so the record says the placed files of ours went unformatted, and the
+	// driver marks the run's formatting not checked rather than read their build's check as covering it (#wb98e07).
+	if count := len(pipeline.described.placedNotFormatted); count > 0 {
+		held.record.FormattingNotChecked = fmt.Sprintf("gofmt does not check %s, which only a placed package's "+
+			"build reads", placedFilesOfOurs(count))
+	}
 
 	severity, reported := pipeline.severityOf(ruleRequireFormatting)
 	held.known = pipeline.knownFiles()
