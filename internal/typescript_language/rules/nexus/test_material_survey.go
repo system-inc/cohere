@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/microsoft/TypeScript/tsc/shim/vfs"
+	"github.com/system-inc/cohere/internal/text"
 )
 
 // testMaterialSurvey is what the build reads of the program, gathered once.
@@ -97,10 +98,10 @@ func testMaterialSubmodulesOf(fileSystem vfs.FS, projectRoot string) map[string]
 	}
 	for _, line := range strings.Split(contents, "\n") {
 		key, value, assigned := strings.Cut(line, "=")
-		if !assigned || strings.TrimSpace(key) != "path" {
+		if !assigned || text.TrimWhitespace(key) != "path" {
 			continue
 		}
-		if folder := strings.Trim(strings.TrimSpace(value), "/"); folder != "" {
+		if folder := strings.Trim(text.TrimWhitespace(value), "/"); folder != "" {
 			submodules[tspath.CombinePaths(projectRoot, folder)] = true
 		}
 	}
