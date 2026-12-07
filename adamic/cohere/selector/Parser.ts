@@ -1,11 +1,15 @@
-/* eslint-disable nexus/correctness-no-caller-data-mutation -- As in cohere, append and newNode take ownership of fresh nodes in the parser arena. */
 // Cohere's parser.go, postcss-selector-parser 2.2.3 dist/parser.js.
 // Lossless defaults only, as Prettier calls it. Methods are callee first;
 // parentheses and parse share one recursion (GraphQL's forward-method gap).
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { byteOffsets, byteSourceIndex, SelectorNode } from './SelectorNode.ts';
 import { Source } from './Source.ts';
 import { type Token, tokenize } from './Tokenizer.ts';
+
+/* eslint-disable nexus/correctness-no-caller-data-mutation -- As in cohere, append and newNode take ownership of fresh nodes in the parser arena. */
 
 const loopsForever =
     'postcss-selector-parser 2.2.3 never returns on this selector: a namespace bar it does not consume';
