@@ -35,8 +35,8 @@ import (
 // macOS's shim. It reads the merge from the history Loom's runner lays for the job, which integrateJobHistoryVariable
 // names, refuses one whose first parent isn't the commit it runs at, and lays the merge's tree under its scratch. Its
 // steps are cohere's verify as the house's steward contract declares it (cohereProject,
-// integrate_job_run_steward.go), run in order by the steward library, which writes their report. Each step says one
-// line with its seconds, and the first refusal stops it:
+// integrate_job_run_steward.go), run in order by the steward library, which writes their report, each step's end,
+// seconds and outcome in it, and the first refusal stops it:
 //
 //  1. Preflight: the job's own mirrors laid, borrowing the history, and what no gate needs to run for, refused in
 //     seconds (integrateJobPreflight), and the laid resolved set of cohere-swift's packages named for every child
@@ -64,9 +64,9 @@ import (
 // runner lets fill the shared Go cache does the same work at main an integration does, so its verdict compares with an
 // integration's at the same tree step by step. Its preflight lays the mirrors, waits for the commit to reach them, and
 // runs only what reads the tree, the gitlinks and the laid set; what judges a candidate has nothing new to judge
-// (fillPreflight). It lays that commit's tree as a merge's is laid and builds it, measures nothing, its account saying
-// so once, and writes no record, runs the tests and the checks as an integration does, and its last line is `filled
-// <tree>`, with no finisher's lines, nothing committed or pushed.
+// (fillPreflight). It lays that commit's tree as a merge's is laid and builds it, measures nothing, its report's
+// Measure step Skipped saying so, and writes no record, runs the tests and the checks as an integration does, and its
+// last line is `filled <tree>`, with no finisher's lines, nothing committed or pushed.
 //
 // With --preflight-only it judges no merge Loom made, but one it makes itself on the machine it runs on, of a pull
 // request's head onto main, or the newest merge group of GitHub's queue fetched, shaped as the queue makes it, and runs
@@ -131,14 +131,15 @@ const integrateJobBox = performanceBox
 // own scratch.
 var integrateJobScratch = filepath.Join(strings.TrimPrefix(macBoxScratch, "~/"), "integrate-job")
 
-// integrateJobMarker opens each of the integrate job's lines Loom's finisher reads. Its value is the finisher's grammar
-// (IntegrateJobMarkers.ts in loom), which reads this word and the old `land-job: `, one of them through a whole job's
-// log, never a mix, so every line takes this one constant (#je6yfxt).
+// integrateJobMarker opens each of the integrate job's lines Loom's finisher reads, the landing's (landingLines) and
+// the report line (sayReport), and no other: the job's account takes a word of its own (integrateJobAccount). Its value
+// is the finisher's grammar (IntegrateJobMarkers.ts in loom), which reads this word and the old `land-job: `, one of
+// them through a whole job's log, never a mix, so every line takes this one constant (#je6yfxt).
 const integrateJobMarker = "integrate-job: "
 
 // verifyReportFramed is the library's --report destination that frames the report on standard output, the job's log,
 // where Loom reads it beside the job's own lines (#tp6rjn3). verify hands it to the library when --report names no
-// other.
+// other and standard output isn't a terminal (verifyArguments).
 const verifyReportFramed = "Log"
 
 // fullCommit is a commit as `--merge` names it, whole.
@@ -456,10 +457,11 @@ type integrateJobRun struct {
 // needs and the very last `integrated <tree>`, 1 when a step refused, the reason in its last lines, and the quiet
 // window's 75 when one held the machine. Its steps run through the steward library, as cohere's verify declares them
 // (cohereProject), which frames their report on standard output (verifyReportFramed) unless --report names another
-// place. With --help as its one argument the library says what verify takes and nothing runs. Beside any other, --help
-// is read as every argument is: the value of a flag that takes one, as in --message --help, and refused otherwise
-// (parseIntegrateJobOptions), so no argument reaches the library's help with no job to run its steps on. With
-// --preflight-only it is integrateJobPreflightOnly's, which needs none of a job's history, scratch or git.
+// place or standard output is a terminal (verifyArguments). With --help as its one argument the library says what
+// verify takes and nothing runs. Beside any other, --help is read as every argument is: the value of a flag that takes
+// one, as in --message --help, and refused otherwise (parseIntegrateJobOptions), so no argument reaches the library's
+// help with no job to run its steps on. With --preflight-only it is integrateJobPreflightOnly's, which needs none of a
+// job's history, scratch or git.
 func integrateJob(arguments []string) int {
 	if len(arguments) == 1 && arguments[0] == "--help" {
 		return steward.Run(cohereProject(nil), append([]string{"verify"}, arguments...), stewardEnvironment())
@@ -482,13 +484,8 @@ func integrateJob(arguments []string) int {
 	if job == nil {
 		return code
 	}
-	stewardArguments := []string{"verify"}
-	if !reportNamed {
-		stewardArguments = append(stewardArguments, "--report", verifyReportFramed)
-	}
-	code = job.runVerify(append(stewardArguments, arguments...))
+	code = job.runVerify(verifyArguments(arguments, reportNamed, process.StandardOutputIsTerminal))
 	job.keepTree()
-	job.say("step total %s", integrateJobSeconds(time.Since(job.started)))
 	job.sayReport(code)
 	job.sayDisk("after")
 	if code != 0 {
@@ -497,6 +494,18 @@ func integrateJob(arguments []string) int {
 		return code
 	}
 	return 0
+}
+
+// verifyArguments are what verify hands the library, `verify` and arguments, with `--report Log` (verifyReportFramed)
+// before them when reportNamed says they name no --report and terminal says standard output isn't a terminal, so a
+// job's log holds the report framed whatever the library's own rule. At a terminal verify hands none, leaving the
+// library its default, so a person running verify by hand never has the frames on their screen.
+func verifyArguments(arguments []string, reportNamed bool, terminal bool) []string {
+	stewardArguments := []string{"verify"}
+	if !reportNamed && !terminal {
+		stewardArguments = append(stewardArguments, "--report", verifyReportFramed)
+	}
+	return append(stewardArguments, arguments...)
 }
 
 // withoutReportFlag is arguments without the library's --report and its value, `--report <destination>` or
@@ -701,9 +710,9 @@ func settingOr(variable string, fallback string) string {
 	return fallback
 }
 
-// step runs work, the step named name, and says one line of it with its seconds: what work said when it passed, or
-// that it refused, work having said why. It returns work's exit code, any refusal 1 but the quiet window's 75, which
-// says try again later.
+// step runs work, the step named name, saying on the account that it starts and, when it passes, what work said of
+// it. Its end, seconds and outcome are the library's report's, and a refusal's reason is what work said on the job's
+// log. It returns work's exit code, any refusal 1 but the quiet window's 75, which says try again later.
 func (job *integrateJobRun) step(name string, work func() (string, int)) int {
 	return job.stepReportedAs(name, name, work)
 }
@@ -712,7 +721,7 @@ func (job *integrateJobRun) step(name string, work func() (string, int)) int {
 // check is a step of its own (checkStep), and the report's checks step is all of them, its seconds theirs added, since
 // Loom's reader takes those six steps alone and refuses a report naming any other.
 func (job *integrateJobRun) stepReportedAs(name string, reported string, work func() (string, int)) int {
-	// Said the moment the step begins, so a job page names the step that is running before it ends (#jaassw5).
+	// Said the moment the step begins, so a person reading the log sees where the step's lines begin.
 	job.say("start %s", name)
 	started := time.Now()
 	// What the step says of itself is kept, so a red that names no failure says the step's own last lines (stepTail).
@@ -724,28 +733,23 @@ func (job *integrateJobRun) stepReportedAs(name string, reported string, work fu
 	}
 	job.stepOutputs[reported] = stepOutput.Bytes()
 	elapsed := time.Since(started)
-	spent := integrateJobSeconds(elapsed)
 	if job.stepSeconds == nil {
 		job.stepSeconds = map[string]float64{}
 	}
 	// Added, since the report's checks step is every check's, before the tests and after them.
 	job.stepSeconds[reported] += elapsed.Round(100 * time.Millisecond).Seconds()
-	job.say("step %s %s", name, spent)
 	if code != 0 {
 		// A check names itself, where it refused, so a step recorded already is kept.
 		if job.failedStep == nil {
 			job.failedStep = &reportFailedStep{Step: reported}
 		}
-		fmt.Fprintf(job.errorStream, "steward: verify step %s refused in %s\n", name, spent)
-		streams.Show(job.errorStream)
 		if code == quietRefusedExitCode {
 			return code
 		}
 		return 1
 	}
-	job.steps = append(job.steps, name+" "+spent)
-	fmt.Fprintf(job.errorStream, "steward: verify step %s %s: %s\n", name, spent, said)
-	streams.Show(job.errorStream)
+	job.steps = append(job.steps, name+" "+integrateJobSeconds(elapsed))
+	job.say("%s %s", name, said)
 	return 0
 }
 
@@ -1288,9 +1292,6 @@ func (job *integrateJobRun) measure() (string, int) {
 	said, measurable, code := cohereToMeasure(gitOutput, job.repository, job.merge)
 	if !measurable {
 		job.measured = said
-		if code == 0 {
-			job.say("measure skipped: %s", said)
-		}
 		return said, code
 	}
 	baseline := readPerformanceBaseline(job.baseline)
@@ -1313,7 +1314,6 @@ func (job *integrateJobRun) measure() (string, int) {
 		}
 		said := "Not measured: " + record.Skipped + ", so it is main's binary."
 		job.record, job.measured, job.measuredAs = &record, said, "MainsBinary"
-		job.say("measure skipped: %s", said)
 		return said, 0
 	}
 	// The reference's tag is read in the history alone, where Loom's runner lays it held to the tag object's sha
@@ -1358,9 +1358,6 @@ func (job *integrateJobRun) measure() (string, int) {
 		job.measuredAs = "NotQuiet"
 	default:
 		job.measuredAs = "MainsBinary"
-	}
-	if !record.Measured {
-		job.say("measure skipped: %s", measured)
 	}
 	return measured, 0
 }
@@ -1510,7 +1507,6 @@ func (job *integrateJobRun) build() (string, int) {
 		}
 		return "", 1
 	}
-	job.say("build %s", built)
 	return built, 0
 }
 

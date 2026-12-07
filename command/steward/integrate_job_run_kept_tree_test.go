@@ -307,8 +307,8 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 			test.Fatal(changeError)
 		}
 	})
-	if !strings.Contains(ran.errors, integrateJobMarker+"lay afresh: no tree was kept at ") ||
-		!strings.Contains(ran.errors, integrateJobMarker+"kept tree "+shortCommit(first)+"'s files at ") {
+	if !strings.Contains(ran.errors, integrateJobAccount+"lay afresh: no tree was kept at ") ||
+		!strings.Contains(ran.errors, integrateJobAccount+"kept tree "+shortCommit(first)+"'s files at ") {
 		test.Fatalf("the first job didn't copy its tree afresh and keep it:\n%s", ran.errors)
 	}
 	tree := fixture.keptTree()
@@ -334,7 +334,7 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 	if want := "the last job's files moved onto it"; !strings.Contains(ran.errors, want) {
 		test.Fatalf("the second job didn't move the kept files, %q unsaid:\n%s", want, ran.errors)
 	}
-	if want := integrateJobMarker + "laid tree before tests 0 off the stamp"; !strings.Contains(ran.errors, want) {
+	if want := integrateJobAccount + "laid tree before tests 0 off the stamp"; !strings.Contains(ran.errors, want) {
 		test.Errorf("the second job's tests didn't find the moved tree on its stamp, %q unsaid:\n%s", want,
 			ran.errors)
 	}
@@ -443,7 +443,7 @@ func TestAKeptTreesLinkWhereAFileStoodIsCopiedAfresh(test *testing.T) {
 			before := listingOf(test, outside)
 			next := fixture.nextMerge()
 			ran := fixture.keptJob(next, nil)
-			want := integrateJobMarker + "lay afresh: 1 symbolic link(s) stand where the merge tracks no link: " +
+			want := integrateJobAccount + "lay afresh: 1 symbolic link(s) stand where the merge tracks no link: " +
 				row.path + " where the merge has a "
 			if !strings.Contains(ran.errors, want) {
 				test.Errorf("the job didn't copy its tree afresh saying %q:\n%s", want, ran.errors)
@@ -563,7 +563,7 @@ func TestACorruptKeptTreeIsCopiedAfresh(test *testing.T) {
 	next := fixture.nextMerge()
 	ran := fixture.keptJob(next, nil)
 	if want := "couldn't be moved into their fresh checkout"; !strings.Contains(ran.errors,
-		integrateJobMarker+"lay afresh: ") || !strings.Contains(ran.errors, want) {
+		integrateJobAccount+"lay afresh: ") || !strings.Contains(ran.errors, want) {
 		test.Errorf("the job didn't copy its tree afresh saying %q:\n%s", want, ran.errors)
 	}
 	checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
