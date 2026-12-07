@@ -2,7 +2,7 @@
 import { panic, tsgoTypeParts } from 'adamic';
 import type { Parser } from '../../typescript/parser/Parser.ts';
 import type { Scanner } from '../../typescript/scanner/Scanner.ts';
-import { Finding } from '../lint/finding.ts';
+import { Finding } from '../lint/Finding.ts';
 
 // Pinned TypeFlags: Any | Never | Number | NumberLiteral | Enum | BigInt | BigIntLiteral.
 const numericOrExempt = 1 | 262144 | 64 | 2048 | 65536 | 128 | 4096;

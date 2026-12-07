@@ -1,6 +1,20 @@
 {
     "source": "adamic 7cd9a8fbe7f66e1aa10fedf0bc82f4eacf30f595 stage1/",
-    "patterns": [],
+    "patterns": [
+        {
+            "pattern": "cohere/lint/rules/<id>/",
+            "id": "the folder name in PascalCase, with typescript written TypeScript",
+            "files": {
+                "messages.a": "<Id>Messages.a",
+                "messages.ts": "<Id>Messages.ts",
+                "mutant.json": "<Id>Mutant.json",
+                "profile.a": "<Id>Profile.a",
+                "rule.a": "<Id>Rule.a",
+                "rule.json": "<Id>Rule.json",
+                "rule.ts": "<Id>Rule.ts"
+            }
+        }
+    ],
     "folders": [
         {
             "from": "cohere/css",
@@ -255,6 +269,165 @@
                 "multiplePush.ts": "MultiplePush.ts",
                 "numeric-separators.json": "NumericSeparators.json",
                 "repeatInTry.ts": "RepeatInTry.ts"
+            }
+        },
+        {
+            "from": "cohere/lint",
+            "to": "cohere/lint",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "comment_ranges.a": "CommentRanges.a",
+                "comments.ts": "CommentText.ts",
+                "context.ts": "RuleContext.ts",
+                "finding.ts": "Finding.ts",
+                "lint.ts": "Linter.ts",
+                "main.ts": "LintDriver.ts",
+                "settings.ts": "Settings.ts",
+                "suggestion_edit.a": "SuggestionEdit.a",
+                "suggestions.a": "Suggestion.a",
+                "unicode.ts": "Unicode.ts"
+            }
+        },
+        {
+            "from": "cohere/lint/.generated",
+            "to": "cohere/lint",
+            "files": {
+                "registry.ts": "LintRegistry.generated.ts"
+            }
+        },
+        {
+            "from": "cohere/lint/gaps",
+            "to": "cohere/lint/tests/gaps",
+            "files": {
+                "1_nested_constructor.ts": "Gap1NestedConstructor.ts",
+                "2_optional_index.ts": "Gap2OptionalIndex.ts",
+                "3_numeric_or.ts": "Gap3NumericOr.ts",
+                "4_last_index_position.ts": "Gap4LastIndexPosition.ts",
+                "5_parser_recovery.ts": "Gap5ParserRecovery.ts"
+            }
+        },
+        {
+            "from": "cohere/lint/helpers",
+            "to": "cohere/lint/helpers",
+            "files": {
+                "main.ts": "OptionHelpersDriver.ts",
+                "option_schema.ts": "OptionSchema.ts",
+                "options_json.ts": "OptionsJson.ts",
+                "policy_message.ts": "PolicyMessage.ts",
+                "strict_options.ts": "StrictOptions.ts"
+            }
+        },
+        {
+            "from": "cohere/lint/helpers/comments",
+            "to": "cohere/lint/helpers/comments",
+            "files": {
+                "all.ts": "AllComments.ts",
+                "can_begin_at.ts": "CanBeginAt.ts",
+                "collect_list_interiors.ts": "ListInteriors.ts",
+                "comment.ts": "Comment.ts",
+                "for_file.ts": "CommentsForFile.ts",
+                "main.ts": "CommentsDriver.ts",
+                "sort_by_position.ts": "PositionOrder.ts"
+            }
+        },
+        {
+            "from": "cohere/lint/regex",
+            "to": "cohere/lint/regex",
+            "files": {
+                "gaps.md": "Gaps.md",
+                "options.a": "OptionPattern.a",
+                "patterns.a": "FixedPatterns.a"
+            }
+        },
+        {
+            "from": "cohere/lint/rules/base-consistency-require-pagination-argument-name",
+            "to": "cohere/lint/rules/base-consistency-require-pagination-argument-name",
+            "files": {
+                "patterns.a": "PaginationPatterns.a"
+            }
+        },
+        {
+            "from": "cohere/lint/rules/max-depth",
+            "to": "cohere/lint/rules/max-depth",
+            "files": {
+                "options.a": "MaxDepthOptions.a"
+            }
+        },
+        {
+            "from": "cohere/lint/rules/nexus-consistency-no-abbreviated-identifier",
+            "to": "cohere/lint/rules/nexus-consistency-no-abbreviated-identifier",
+            "files": {
+                "abbreviation.a": "Abbreviation.a",
+                "abbreviation_vocabulary.a": "AbbreviationVocabulary.a",
+                "helpers.a": "IdentifierSyntax.a",
+                "patterns.a": "SegmentPatterns.a",
+                "policy.a": "Policy.a",
+                "policy_data.a": "PolicyData.a",
+                "word.a": "Word.a"
+            }
+        },
+        {
+            "from": "cohere/lint/rules/nexus-consistency-no-ambiguous-identifier",
+            "to": "cohere/lint/rules/nexus-consistency-no-ambiguous-identifier",
+            "files": {
+                "helpers.a": "AmbiguousNames.a"
+            }
+        },
+        {
+            "from": "cohere/lint/rules/nexus-consistency-no-long-line-comment",
+            "to": "cohere/lint/rules/nexus-consistency-no-long-line-comment",
+            "files": {
+                "comments.a": "ReachableComments.a"
+            }
+        },
+        {
+            "from": "cohere/lint/rules/nexus-consistency-no-multiline-arrow-function",
+            "to": "cohere/lint/rules/nexus-consistency-no-multiline-arrow-function",
+            "files": {
+                "helpers.a": "NodeBounds.a"
+            }
+        },
+        {
+            "from": "cohere/lint/rules/nexus-consistency-no-shouting",
+            "to": "cohere/lint/rules/nexus-consistency-no-shouting",
+            "files": {
+                "comment_body_span.a": "CommentBodySpan.a",
+                "comments.a": "FileComments.a",
+                "masking.a": "Masking.a",
+                "offsets.a": "ByteOffsets.a",
+                "patterns.a": "ShoutingPatterns.a",
+                "policy_data.a": "PolicyData.a",
+                "text_span.a": "TextSpan.a"
+            }
+        },
+        {
+            "from": "cohere/lint/rules/nexus-consistency-no-single-line-jsdoc",
+            "to": "cohere/lint/rules/nexus-consistency-no-single-line-jsdoc",
+            "files": {
+                "comment_anchors.a": "CommentAnchors.a",
+                "comment_ranges.a": "CommentRanges.a",
+                "trim.a": "TrimWhitespace.a"
+            }
+        },
+        {
+            "from": "cohere/lint/rules/no-empty-character-class",
+            "to": "cohere/lint/rules/no-empty-character-class",
+            "files": {
+                "escapes.a": "PatternEscapes.a"
+            }
+        },
+        {
+            "from": "cohere/lint/rules/prefer-destructuring",
+            "to": "cohere/lint/rules/prefer-destructuring",
+            "files": {
+                "helpers.a": "InitializerScan.a"
+            }
+        },
+        {
+            "from": "cohere/lint/rules/typescript-init-declarations",
+            "to": "cohere/lint/rules/typescript-init-declarations",
+            "files": {
+                "initializer.a": "Initializer.a"
             }
         },
         {

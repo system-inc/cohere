@@ -1,0 +1,6 @@
+{
+    "name": "ordering-relations-ignored",
+    "file": "NoUnsafeNegationRule.a",
+    "from": "this.context.settings.read('enforcefororderingrelations', 'false') === 'true'",
+    "to": "false"
+}

@@ -1,0 +1,24 @@
+import type { RuleContext } from '../../RuleContext.ts';
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+import { forInMessage } from './NexusConsistencyNoForInMessages.a';
+
+// The descriptor selects ForInStatement; the listener never repeats dispatch.
+export class Rule {
+    readonly context: RuleContext;
+    constructor(context: RuleContext) {
+        this.context = context;
+    }
+    visit(node: ParseNode, index: number): void {
+        this.context.reportRange(
+            this.context.start(index),
+            node.end,
+            'nexus/consistency-no-for-in',
+            'forIn',
+            forInMessage,
+        );
+    }
+}
+
+export function create(context: RuleContext): Rule {
+    return new Rule(context);
+}

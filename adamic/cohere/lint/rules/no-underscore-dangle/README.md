@@ -1,6 +1,6 @@
 # no-underscore-dangle
 
-Own-directory .a port of the pinned Go cohere rule, registered by rule.json with no manual dispatch or harness changes. The original claim was pushed before implementation.
+Own-directory .a port of the pinned Go cohere rule, registered by NoUnderscoreDangleRule.json with no manual dispatch or harness changes. The original claim was pushed before implementation.
 
 Validation uses independent parsing and the unmodified upstream Go rule. Source Node, emitted JavaScript and ASan/UBSan native match findings, messages, ranges, suggestion IDs/messages/edit ranges/replacements, and unchanged automatic-fix output byte for byte. There are 93 unique upstream source and repaired-expression literals, with option variants. See evidence/validation.txt and the compressed raw outputs. Options are valid decoded upstream settings; arbitrary invalid configuration diagnostic parity is outside this profile contract.
 
