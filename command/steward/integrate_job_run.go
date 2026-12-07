@@ -325,6 +325,8 @@ type integrateJobRun struct {
 	// held to the merge (workHeldToMerge), empty when the job hands no verb and the tests run go themselves.
 	base         string
 	goTestRunner string
+	// goTestEnd is the verb's end steward was handed, kept beside goTestRunner, nil with no verb (goTestHanded).
+	goTestEnd *os.File
 	// historyRepository is the bare repository of the job's history Loom's runner laid, STEWARD_HISTORY or
 	// integrateJobHistoryVariable's cohere.git, with TypeScript.git beside it when the merge moves the pin, directory
 	// the job's own working directory, holding the TypeScript its tree laid, and scratch the integrate job's own: its
@@ -1621,8 +1623,10 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}()
 	before, verdictsBefore := job.readCache(), job.verdictCountsBefore()
 	swiftBefore, testsStarted := job.swiftEngineLayerBefore(), time.Now()
-	output, runError := runIntegrateJobScript(job.scratch, script, arguments,
-		withTestsSwiftToolchain(testsEnvironment, job.testsSwiftToolchain()),
+	// The verb's end handed to the script when the tests run through it (goTestHanded), and nothing else.
+	handedEnvironment, handed := job.goTestHanded(withTestsSwiftToolchain(testsEnvironment,
+		job.testsSwiftToolchain()))
+	output, runError := runIntegrateJobScriptHanding(job.scratch, script, arguments, handedEnvironment, handed,
 		job.errorStream)
 	if releaseError := releaseTree(); releaseError != nil {
 		fmt.Fprintf(job.errorStream, "steward: giving the copied tree back its modes after the tests: %v, so nothing "+
@@ -1855,12 +1859,21 @@ func shellQuoted(value string) string {
 // outlive the step, since the tree they read is given back its modes right after.
 func runIntegrateJobScript(directory string, script string, arguments []string, environment []string,
 	errorStream *bufio.Writer) ([]byte, error) {
+	return runIntegrateJobScriptHanding(directory, script, arguments, environment, nil, errorStream)
+}
+
+// runIntegrateJobScriptHanding is runIntegrateJobScript handing the script handed after its standard streams, the
+// first at descriptor 3: the tests' script is handed the runner's go-test verb's end so (goTestHanded), and every
+// other script nothing.
+func runIntegrateJobScriptHanding(directory string, script string, arguments []string, environment []string,
+	handed []*os.File, errorStream *bufio.Writer) ([]byte, error) {
 	shell := "bash"
 	if standIn := os.Getenv(integrateJobShellVariable); standIn != "" {
 		shell = standIn
 	}
 	command := exec.Command(shell, append([]string{"-s", "--"}, arguments...)...)
 	command.Dir, command.Stdin, command.Env = directory, strings.NewReader(script), environment
+	command.ExtraFiles = handed
 	command.SysProcAttr = ownGroup()
 	var output bytes.Buffer
 	command.Stdout, command.Stderr = &output, &output

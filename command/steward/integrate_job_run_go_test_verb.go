@@ -4,7 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
+
+	release "github.com/system-inc/cohere/internal/release/packaging"
 )
 
 // The runner's go-test verb (#stewverb): a proof whose script runs as a pool Mac's second account, B, has its tests'
@@ -53,10 +56,12 @@ func goTestVerbRunner(lookup func(string) string) (string, error) {
 }
 
 // workHeldToMerge is the preflight's last part when the job hands the tests the runner's go-test verb
-// (goTestVerbRunner, read from lookup), and nothing otherwise: the work's `HEAD` and first parent read in the job's
-// own directory, held to the merge and its base (workHeld), and then the runner kept as the one the tests run through
-// (gateScript), so they go through the verb only once the work is the tree the job judges. A runner that isn't
-// there, a work that doesn't read, or one that isn't the merge refuses the job before any test, saying why.
+// (goTestVerbRunner, read from lookup), and nothing otherwise: the verb's end read as a descriptor's number
+// (goTestEndNumber), the work's `HEAD` and first parent read in the job's own directory, held to the merge and its
+// base (workHeld), and then the runner kept as the one the tests run through (gateScript) and the end as the file
+// their script is handed (goTestHanded), so they go through the verb only once the work is the tree the job judges.
+// A runner that isn't there, an end that isn't a descriptor's number, a work that doesn't read, or one that isn't the
+// merge refuses the job before any test, saying why.
 func (job *integrateJobRun) workHeldToMerge(lookup func(string) string) (string, int) {
 	runner, runnerError := goTestVerbRunner(lookup)
 	if runnerError != nil {
@@ -65,6 +70,11 @@ func (job *integrateJobRun) workHeldToMerge(lookup func(string) string) (string,
 	}
 	if runner == "" {
 		return "", 0
+	}
+	number, numberError := goTestEndNumber(lookup(goTestFileVariable))
+	if numberError != nil {
+		fmt.Fprintf(job.errorStream, "steward: %v, so no test runs\n", numberError)
+		return "", 1
 	}
 	parents, parentsError := trustedGit(job.directory, "rev-list", "--parents", "-n", "1", "HEAD")
 	if parentsError != nil {
@@ -76,7 +86,9 @@ func (job *integrateJobRun) workHeldToMerge(lookup func(string) string) (string,
 		fmt.Fprintf(job.errorStream, "steward: %s, so no test runs\n", refusal)
 		return "", 1
 	}
-	job.goTestRunner = runner
+	// Kept for the job's whole life, so the file's finalizer never closes the end steward was handed while the tests
+	// may still be handed it.
+	job.goTestRunner, job.goTestEnd = runner, os.NewFile(uintptr(number), "the runner's go-test verb's end")
 	return "the tests through " + runner + "'s go-test verb, in the work at " + shortCommit(job.merge), 0
 }
 
@@ -190,4 +202,56 @@ func throughGoTestVerb(script string, runner string) (string, error) {
 		verbScript = strings.ReplaceAll(verbScript, rewrite.from, rewrite.to)
 	}
 	return verbScript, nil
+}
+
+// goTestEndInScript is the descriptor the verb's end lands at in the tests' script: the first of the files it is handed
+// after its standard streams, as os/exec hands them.
+const goTestEndInScript = 3
+
+// goTestEndNumber is the descriptor named, goTestFileVariable's value in steward's own process, as a number: one of 3
+// or more, since 0 to 2 are steward's standard streams, or why named isn't one, quoting it.
+func goTestEndNumber(named string) (int, error) {
+	number, numberError := strconv.Atoi(strings.TrimSpace(named))
+	if numberError != nil || number < 3 {
+		return 0, fmt.Errorf("%s is %q, and the runner's go-test verb's end is a descriptor's number of 3 or more",
+			goTestFileVariable, named)
+	}
+	return number, nil
+}
+
+// goTestHanded is the environment and the files the tests' script starts with: environment as it is and none with no
+// verb, and with the verb its end as the script's first handed file, which lands at goTestEndInScript, and
+// goTestFileVariable naming that number in place of the one steward holds it at. os/exec hands a child its standard
+// streams and its handed files alone, so an end that is only named never reaches the script.
+func (job *integrateJobRun) goTestHanded(environment []string) ([]string, []*os.File) {
+	if job.goTestEnd == nil {
+		return environment, nil
+	}
+	return append(release.WithoutVariable(environment, goTestFileVariable),
+		goTestFileVariable+"="+strconv.Itoa(goTestEndInScript)), []*os.File{job.goTestEnd}
+}
+
+// goTestVerbRefusedMarker opens the line the client of the runner's go-test verb says on its standard error when the
+// verb didn't run: refused, `loom-job-runner: go-test: <word> <why>`, unanswered, or never asked (loom-node
+// job_wrapper/go_test_client.go), and goTestVerbRefusedSaid opens the box's refusal it reads as (verbRefusal).
+const (
+	goTestVerbRefusedMarker = "loom-job-runner: go-test"
+	goTestVerbRefusedSaid   = "the runner's go-test verb refused it in "
+	goTestVerbFailedSaid    = "the runner's go-test verb didn't run: "
+)
+
+// verbRefusal is the box's refusal a line of the verb's client says, and whether it is one: a refusal in its word,
+// `GoTest` and the rest, said with its why, or any other way the verb didn't run, said in the client's words. Either
+// is the road's failure, never a test's, so the run reads as the box refusing to test the landing (readTestJson).
+func verbRefusal(line string) (string, bool) {
+	said, isVerb := strings.CutPrefix(line, goTestVerbRefusedMarker)
+	if !isVerb {
+		return "", false
+	}
+	said = strings.TrimSpace(strings.TrimPrefix(said, ":"))
+	word, why, _ := strings.Cut(said, " ")
+	if strings.HasPrefix(word, "GoTest") {
+		return goTestVerbRefusedSaid + word + ": " + why, true
+	}
+	return goTestVerbFailedSaid + said, true
 }
