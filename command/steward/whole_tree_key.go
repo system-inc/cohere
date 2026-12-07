@@ -473,15 +473,17 @@ func treeReadUnvouched(
 
 // absenceKeyed reports whether reader's key would move were entryPath, a path the tree doesn't hold, to arrive as a
 // file: always for a reader declaring no namesJudged, whose names part holds every path, and for one that does, only
-// for a path its names part would hold by its name (namesKeyed) or its contents part would hold, one it judges or its
+// for a path its names part would hold by its name, its case folded (namesKeyed), or its contents part would hold, one
+// it judges or its
 // go child reads. Any other is a name its walks pass by, whose absence its key can't vouch for. A path with a `.git`
-// segment, which the census and gitignore probe in every directory they enter for a repository of its own, never
-// arrives: git holds no such path in a tree, so the tree keys its absence.
+// segment in any case, which the census and gitignore probe in every directory they enter for a repository of its
+// own, never arrives: git holds no such path in a tree, so the tree keys its absence.
 func absenceKeyed(reader wholeTreeReader, outside wholeTreeOutside, entryPath string) bool {
-	if len(reader.namesJudged) == 0 || slices.Contains(strings.Split(entryPath, "/"), ".git") {
+	isGit := func(segment string) bool { return strings.EqualFold(segment, ".git") }
+	if len(reader.namesJudged) == 0 || slices.ContainsFunc(strings.Split(entryPath, "/"), isGit) {
 		return true
 	}
-	matches := func(pattern string) bool { return matchesTreePattern(pattern, entryPath) }
+	matches := func(pattern string) bool { return matchesTreePatternFolded(pattern, entryPath) }
 	if slices.ContainsFunc(reader.namesJudged, matches) || slices.ContainsFunc(reader.statedByName, matches) {
 		return true
 	}

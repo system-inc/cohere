@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/text/cases"
+
 	"github.com/system-inc/cohere/internal/git_tree"
 	"github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/go_language/load/tree_tests"
@@ -170,16 +172,16 @@ func (reader wholeTreeReader) belowSkipped(entryPath string) bool {
 
 // namesKeyed reports which paths of listing reader's names part holds, before belowSkipped leaves out its own: every
 // path for a reader that declares no namesJudged, and for one that does, each path matching one of them or
-// statedByName, each symbolic link and gitlink, which a walk can reach judged files through and whose names say nothing
-// of what is behind them, and every directory holding one of those at any depth, the listings a walk reads on its way
-// to them.
+// statedByName, its case folded (matchesTreePatternFolded), each symbolic link and gitlink, which a walk can reach
+// judged files through and whose names say nothing of what is behind them, and every directory holding one of those at
+// any depth, the listings a walk reads on its way to them.
 func (reader wholeTreeReader) namesKeyed(listing *treeListing) func(entryPath string) bool {
 	if len(reader.namesJudged) == 0 {
 		return func(string) bool { return true }
 	}
 	keyed := map[string]bool{}
 	for entryPath, mode := range listing.modes {
-		matches := func(pattern string) bool { return matchesTreePattern(pattern, entryPath) }
+		matches := func(pattern string) bool { return matchesTreePatternFolded(pattern, entryPath) }
 		if mode != git_tree.ModeSymbolicLink && mode != git_tree.ModeGitlink &&
 			!slices.ContainsFunc(reader.namesJudged, matches) && !slices.ContainsFunc(reader.statedByName, matches) {
 			continue
@@ -190,6 +192,15 @@ func (reader wholeTreeReader) namesKeyed(listing *treeListing) func(entryPath st
 		}
 	}
 	return func(entryPath string) bool { return keyed[entryPath] }
+}
+
+// matchesTreePatternFolded is matchesTreePattern with pattern and entryPath each case folded first, as Unicode folds
+// them in full, so `Go.mod`, `GO.MOD` and `Vendor` match `**/go.mod` and `**/vendor`. A tree is laid on a
+// case-insensitive volume, APFS's default, where a stat of `go.mod` finds `Go.mod` and go's own walk acts on it as
+// on go.mod, and the volume folds in full (a ligature as the letters it joins), so a name that only differs in case
+// from a judged one is a judged name there. Keying one that is not costs a rerun.
+func matchesTreePatternFolded(pattern string, entryPath string) bool {
+	return matchesTreePattern(cases.Fold().String(pattern), cases.Fold().String(entryPath))
 }
 
 // gatedRun is the -test.run pattern a gated reader's keyed run runs gatedTests by: each name exactly, anchored.

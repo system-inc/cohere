@@ -8,10 +8,11 @@ import (
 	"testing"
 )
 
-// namingReader is keyedReader declaring the names its walks act on, Go files alone (#83fbr26).
+// namingReader is keyedReader declaring the names its walks act on: Go files, and as load does, a go.mod and a vendor
+// directory at any depth (#83fbr26).
 var namingReader = func() wholeTreeReader {
 	reader := keyedReader
-	reader.namesJudged = []string{"**/*.go"}
+	reader.namesJudged = []string{"**/*.go", "**/go.mod", "**/vendor"}
 	reader.namesJudgedReason = "a fixture"
 	return reader
 }()
@@ -47,8 +48,10 @@ func keyWithNames(test *testing.T, tree namesTree, reader wholeTreeReader) (stri
 // Markdown alone, as PR #816's new root folder was, or a document beside a Go file, moves nothing, while a Go file
 // added under a new folder, one added in a new directory below a walked one, one renamed, one made executable, and a
 // link or gitlink added in a folder of Markdown alone each move it, since a walk can reach judged files through either
-// and its name says nothing of what is behind it. The same reader declaring nothing is moved by every change here,
-// as every reader was before.
+// and its name says nothing of what is behind it. So do a go.mod and a vendor directory named in another case, which a
+// case-insensitive volume finds where go looks for go.mod and vendor. A file it judges by content, outside the names it
+// declares, moves its key by its contents part while its names part stays. The same reader declaring nothing is moved
+// by every change here, as every reader was before.
 func TestANamesJudgedKeyMovesOnlyWithTheNamesItsWalksActOn(test *testing.T) {
 	test.Parallel()
 	changed := func(change func(files map[string]string)) namesTree {
@@ -58,9 +61,10 @@ func TestANamesJudgedKeyMovesOnlyWithTheNamesItsWalksActOn(test *testing.T) {
 	}
 	base := namesTree{files: keyedTree}
 	for _, row := range []struct {
-		name        string
-		tree        namesTree
-		namingMoves bool
+		name          string
+		tree          namesTree
+		namingMoves   bool
+		contentsMoves bool
 	}{
 		{name: "a folder of Markdown alone added", tree: changed(func(files map[string]string) {
 			files["notes/README.md"] = "# notes\n"
@@ -81,6 +85,17 @@ func TestANamesJudgedKeyMovesOnlyWithTheNamesItsWalksActOn(test *testing.T) {
 		}), namingMoves: true},
 		{name: "a Go file made executable", tree: namesTree{files: keyedTree, executables: []string{"top.go"}},
 			namingMoves: true},
+		{name: "a go.mod named in another case added", tree: changed(func(files map[string]string) {
+			files["fresh/Go.mod"] = "module example.com/fresh\n"
+		}), namingMoves: true},
+		{name: "a vendor directory named in another case added", tree: changed(func(files map[string]string) {
+			files["Vendor/README.md"] = "# vendored\n"
+		}), namingMoves: true},
+		{name: "a file judged by content added outside the names declared", tree: changed(func(
+			files map[string]string,
+		) {
+			files["internal/reader/testdata/new.txt"] = "new\n"
+		}), contentsMoves: true},
 		{name: "a link added in a folder of Markdown alone", tree: namesTree{files: changed(func(
 			files map[string]string,
 		) {
@@ -100,9 +115,14 @@ func TestANamesJudgedKeyMovesOnlyWithTheNamesItsWalksActOn(test *testing.T) {
 				test.Errorf("the names part of the reader declaring namesJudged moved: %t, want %t", moved,
 					row.namingMoves)
 			}
-			// What its walks pass by moves no part of its key, the contents part among them.
-			if !row.namingMoves && namingKey != baseKey {
-				test.Error("the key of the reader declaring namesJudged moved, want it to stay")
+			// What its walks pass by moves no part of its key, the contents part among them, and what it judges by
+			// content moves it whatever its names part says.
+			if keyMoved := namingKey != baseKey; !row.namingMoves && keyMoved != row.contentsMoves {
+				test.Errorf(
+					"the key of the reader declaring namesJudged moved: %t, want %t",
+					keyMoved,
+					row.contentsMoves,
+				)
 			}
 			_, walkingNames := keyWithNames(test, row.tree, keyedReader)
 			if _, walkingBase := keyWithNames(test, base, keyedReader); walkingNames == walkingBase {
@@ -112,11 +132,11 @@ func TestANamesJudgedKeyMovesOnlyWithTheNamesItsWalksActOn(test *testing.T) {
 	}
 }
 
-// A reader declaring namesJudged has its proof vouch for an absence only of a path its key would hold were it to
-// arrive (absenceKeyed): a stat of an absent document, or of one below a file, is refused, since a document arriving
-// there would move nothing, while an absent Go file, a Go file below a file and a `.git` probed in a directory, which
-// git never holds, are vouched for. The reader declaring nothing is vouched for each, its names part holding every
-// path.
+// A reader declaring namesJudged has its proof vouch for an absence only of a path its key would hold were it to arrive
+// (absenceKeyed): a stat of an absent document, or of one below a file, is refused, since a document arriving there
+// would move nothing, while an absent Go file, a Go file below a file, a go.mod named in another case, a file it judges
+// by content and a `.git` in any case probed in a directory, which git never holds, are vouched for. The reader
+// declaring nothing is vouched for each, its names part holding every path.
 func TestTheProofVouchesForAnAbsenceANamesJudgedKeyHolds(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, keyedTree)
@@ -130,6 +150,9 @@ func TestTheProofVouchesForAnAbsenceANamesJudgedKeyHolds(test *testing.T) {
 		{name: "an absent Go file", line: "stat ../../fresh/fresh.go"},
 		{name: "an absent Go file below a file", line: "stat ../../documentation/guide.md/fresh.go"},
 		{name: "an absent .git in a directory", line: "stat ../../documentation/.git"},
+		{name: "an absent .GIT in a directory", line: "stat ../../documentation/.GIT"},
+		{name: "an absent go.mod named in another case", line: "stat ../../fresh/GO.MOD"},
+		{name: "an absent file it judges by content", line: "stat ../../internal/reader/testdata/new.txt"},
 	} {
 		test.Run(read.name, func(test *testing.T) {
 			test.Parallel()

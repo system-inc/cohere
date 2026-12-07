@@ -19,14 +19,15 @@ var unjudgedNamesModule = map[string]string{
 	"elsewhere/elsewhere.go": "// Package elsewhere is read.\npackage elsewhere\n",
 }
 
-// unjudgedFolder is a folder of names load's namesJudged matches none of, a document, notes, data and a picture's
-// name, one level down and two, as PR #816's new root folder of Markdown was.
+// unjudgedFolder is a folder of names load's namesJudged matches none of, its case folded: a document, notes, data, a
+// picture's name and a document named in capitals, one level down and two, as PR #816's new root folder was.
 var unjudgedFolder = map[string]string{
 	"notes/README.md":        "# notes\n",
 	"notes/plan.txt":         "plan\n",
 	"notes/data.json":        "{}\n",
 	"notes/deeper/table.csv": "a,b\n",
 	"notes/deeper/image.png": "png\n",
+	"notes/deeper/NOTES.MD":  "# NOTES\n",
 }
 
 // walkedAnswer is what load's tree tests make of a workspace, read at its root: the workspace and census
