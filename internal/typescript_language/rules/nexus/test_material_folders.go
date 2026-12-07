@@ -25,10 +25,14 @@ const (
 	testMaterialConfiguration
 )
 
-// testMaterialFolders is the run's verdict: the folders holding only what tests read, outermost first, absolute.
+// testMaterialFolders is the run's verdict: the folders holding only what tests read, outermost first, absolute, and
+// the files of test support kept outside them and outside any `tests` folder.
 type testMaterialFolders struct {
 	reported []string
 	set      map[string]bool
+	// files are the test support files reported alone, absolute, in order (testMaterialSupportFilesOf).
+	files   []string
+	fileSet map[string]bool
 	// reaches are each test's reaches, kept from the build so a test's walk reads them rather than finding them
 	// again: the build read every test's whole tree for them.
 	reaches map[string][]testMaterialReach
@@ -78,15 +82,17 @@ func testMaterialFoldersOf(program rule.Program, projectRoot string) *testMateri
 // system is listed only for the few folders every other test has left standing.
 func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMaterialFolders {
 	survey := &testMaterialSurvey{
-		projectRoot:     strings.TrimSuffix(projectRoot, "/"),
-		fileSystem:      program.FileSystem(),
-		kinds:           map[string]testMaterialFileKind{},
-		imports:         map[string][]string{},
-		reachedByName:   map[string]bool{},
-		directoriesRead: map[string]bool{},
-		ownTested:       map[string]bool{},
-		materialTests:   map[string]bool{},
-		stemsByFolder:   map[string]map[string]bool{},
+		projectRoot:       strings.TrimSuffix(projectRoot, "/"),
+		fileSystem:        program.FileSystem(),
+		kinds:             map[string]testMaterialFileKind{},
+		imports:           map[string][]string{},
+		importers:         map[string][]string{},
+		reachedByName:     map[string]bool{},
+		directoriesRead:   map[string]bool{},
+		ownTested:         map[string]bool{},
+		materialTests:     map[string]bool{},
+		stemsByFolder:     map[string]map[string]bool{},
+		otherRepositories: map[string]bool{},
 	}
 	for _, sourceFile := range program.SourceFiles() {
 		if sourceFile == nil || sourceFile.IsDeclarationFile ||
@@ -103,7 +109,7 @@ func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMat
 		}
 	}
 
-	importers := map[string][]string{}
+	importers := survey.importers
 	importReaches := map[string][]testMaterialReach{}
 	besideStems := map[string]bool{}
 	for _, sourceFile := range survey.files {
@@ -305,13 +311,17 @@ func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMat
 		}
 	}
 
-	folders := &testMaterialFolders{set: map[string]bool{}, reaches: testReaches}
+	folders := &testMaterialFolders{set: map[string]bool{}, fileSet: map[string]bool{}, reaches: testReaches}
 	for _, candidate := range slices.Sorted(maps.Keys(candidates)) {
 		if _, inside := folders.folderOf(candidate); inside {
 			continue
 		}
 		folders.reported = append(folders.reported, candidate)
 		folders.set[candidate] = true
+	}
+	folders.files = testMaterialSupportFilesOf(survey, folders)
+	for _, fileName := range folders.files {
+		folders.fileSet[fileName] = true
 	}
 	return folders
 }

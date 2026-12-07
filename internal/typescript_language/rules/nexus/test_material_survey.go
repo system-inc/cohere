@@ -16,6 +16,8 @@ type testMaterialSurvey struct {
 	files       []*ast.SourceFile
 	kinds       map[string]testMaterialFileKind
 	imports     map[string][]string
+	// importers are the files importing each file, the imports turned around.
+	importers map[string][]string
 	// reachedByName are the paths a test or test support names; directoriesRead are the folders one reads whole.
 	reachedByName   map[string]bool
 	directoriesRead map[string]bool
@@ -26,6 +28,8 @@ type testMaterialSurvey struct {
 	materialTests map[string]bool
 	// stemsByFolder are the stems of the files in each folder hasSubjectBeside has read.
 	stemsByFolder map[string]map[string]bool
+	// otherRepositories are inOtherRepository's answers, by folder.
+	otherRepositories map[string]bool
 }
 
 // isInsideProject reports whether a directory is strictly below the project root.
@@ -60,6 +64,23 @@ func (survey *testMaterialSurvey) hasSubjectBeside(testFile string, stems []stri
 		}
 	}
 	return false
+}
+
+// inOtherRepository reports whether a directory is, or sits in, a folder below the project root holding a `.git`,
+// a submodule's or a clone's. Each folder's answer is kept, so a folder is asked about once.
+func (survey *testMaterialSurvey) inOtherRepository(directory string) bool {
+	if !survey.isInsideProject(directory) {
+		return false
+	}
+	if answer, asked := survey.otherRepositories[directory]; asked {
+		return answer
+	}
+	marker := tspath.CombinePaths(directory, ".git")
+	answer := survey.fileSystem.FileExists(tspath.RootedFilePath(marker)) ||
+		survey.fileSystem.DirectoryExists(tspath.RootedDirectoryPath(marker)) ||
+		survey.inOtherRepository(tspath.GetDirectoryPath(directory))
+	survey.otherRepositories[directory] = answer
+	return answer
 }
 
 // reached reports whether a test or test support reaches a file, by its name or by reading a folder it sits in, or
