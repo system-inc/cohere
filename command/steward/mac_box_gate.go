@@ -33,7 +33,7 @@ const (
 
 // macBoxCopiedTreeLine is macBoxScript's line naming the tree it tests when another laid it: empty on a gate box, which
 // checks the commit out itself under its scratch, and in an integrate job the tree the job laid and stamped by content
-// (stampTreeTimes), which the job alone replaces it with (integrate_job_run.go). Tested in its own checkout, an
+// (treestamp.Stamp), which the job alone replaces it with (integrate_job_run.go). Tested in its own checkout, an
 // integrate job's tests read files the checkout had just written, each at the moment it was written, and go test's
 // cache, which keys a test on the times of the files it opens, missed nearly every package: J-hy1ttx3 stamped its laid
 // tree and tested another, 328 packages run and 110 replayed (#ntrewm3).
@@ -42,7 +42,7 @@ const macBoxCopiedTreeLine = `copiedTree=""`
 // macBoxTestWorkLine is macBoxScript's line naming where each go test keeps its work directory: empty on a gate box,
 // which keeps none, and in an integrate job a folder of the job's scratch, which the job alone replaces it with and
 // empties before and after the tests. There each test that ran leaves testlog.txt, the files and variables it read, or
-// a whole tree reader's run wholeTreeTestLogName, which the job reads to name what a rerun reread (testReads,
+// a whole tree reader's run wholeTreeTestLogName, which the job reads to name what a rerun reread (gotest.TestReads,
 // #d49qcjg).
 const macBoxTestWorkLine = `testWork=""`
 

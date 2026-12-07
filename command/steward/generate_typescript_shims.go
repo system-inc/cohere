@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // typeScriptShimsProgram is the program that writes the shims of TypeScript's Go internals under

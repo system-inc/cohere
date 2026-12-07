@@ -24,7 +24,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
-	"github.com/system-inc/steward-go/report"
+	"github.com/system-inc/steward-go/source/report"
 )
 
 // integrateJobFixture is an integrate job ready to judge a merge in its history: a candidate, worktree a's head,
@@ -75,7 +75,7 @@ type integrateJobFixture struct {
 // `tests.started`, whole (a file of their own moved onto it, so a test that sees it never reads it empty), and wait
 // for `tests.go`, so a test can stop the job while its tests run and wait for them to end. With `tests.work` a
 // directory, it copies it into the script's testWork, as go test -work leaves its work directories there
-// (testReads); its plain run names go-build1 as its work directory either way, as go test -work does first.
+// (gotest.TestReads); its plain run names go-build1 as its work directory either way, as go test -work does first.
 const integrateJobShell = `#!/bin/sh
 replies="$INTEGRATE_JOB_REPLIES"
 staged="$replies/stdin.$$"
@@ -113,7 +113,7 @@ echo "` + boxModulesMarker + `the box's installed modules at /opt/loom-tools/gom
 cached=$(cat "$replies/tests.cached" 2>/dev/null || true)
 [ ! -e "$replies/tests.grows" ] || echo entry > "$(cat "$replies/tests.grows")"
 echo "` + boxMarker + `$commit on $INTEGRATE_JOB_PLATFORM"
-printf '%s\n' '{"ImportPath":"","Action":"build-output","Output":"` + workDirectoryPrefix + `/stand-in/go-build1\n"}'
+printf '%s\n' '{"ImportPath":"","Action":"build-output","Output":"WORK=/stand-in/go-build1\n"}'
 races="$3"
 shift 4
 failed=0
@@ -174,7 +174,8 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 		"echo \"planted: go $* fails\" >&2; exit 1 ;; esac; fi\n" +
 		"if [ \"$1\" = run ]; then pwd -P >> '" + fixture.goRuns + "'; " +
 		"[ -z \"$INTEGRATE_JOB_DOCUMENTATION_FAILS\" ] && [ ! -e documentation/stale ] || exit 1; exit 0; fi\n" +
-		// A listing of the test binaries (testBinaries) answers from the replies' `binaries`, as go list -export would.
+		// A listing of the test binaries (gotest.TestBinaries) answers from the replies' `binaries`, as go list -export
+		// would.
 		"case \" $* \" in *\" -export \"*) cat \"$INTEGRATE_JOB_REPLIES/binaries\" 2>/dev/null; exit 0 ;; esac\n" +
 		// The tree's sampled isolation says what it compared under the seed it was handed, as the real test logs it,
 		// since the step refuses a pass that does not (treeSamplePassed).

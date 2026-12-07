@@ -4,8 +4,8 @@ github.com/dlclark/regexp2/v2 v2.5.2 h1:HAsucWRhsqcDzl6Ua9aR8JwYOTzrZyPrF0/FNxJV
 github.com/dlclark/regexp2/v2 v2.5.2/go.mod h1:avUrQvPaLz2DrFNHJF0taWAFFX2C1GMSSoeiqFjcBmU=
 github.com/google/pprof v0.0.0-20230207041349-798e818bf904 h1:4/hN5RUoecvl+RmJRE2YxKWtnnQls6rQjjW5oV7qg2U=
 github.com/google/pprof v0.0.0-20230207041349-798e818bf904/go.mod h1:uglQLonpP8qtYCYyzA+8c/9qtqgA3qsXGYqCPKARAFg=
-github.com/system-inc/steward-go v0.6.0 h1:l9kKjs3r7GWloTYaZmQLAFYjX+Y1tiQb59tMrPep5pM=
-github.com/system-inc/steward-go v0.6.0/go.mod h1:PzC8pyvUgOHjJJyNssz8baTbeMJ0hwUXzgsS8huYVm8=
+github.com/system-inc/steward-go v0.8.1 h1:xSdc890KyM/Fg/ZApPuNe7JSikYjZcf7DrPMk/Lu+6Y=
+github.com/system-inc/steward-go v0.8.1/go.mod h1:PzC8pyvUgOHjJJyNssz8baTbeMJ0hwUXzgsS8huYVm8=
 golang.org/x/exp v0.0.0-20231110203233-9a3e6036ecaa h1:FRnLl4eNAQl8hwxVVC17teOw8kdjVDVAiFMtgUdTSRQ=
 golang.org/x/exp/typeparams v0.0.0-20231108232855-2478ac86f678 h1:1P7xPZEwZMoBoz0Yze5Nx2/4pxj6nw9ZqHWXqP0iRgQ=
 golang.org/x/exp/typeparams v0.0.0-20231108232855-2478ac86f678/go.mod h1:AbB0pIl9nAr9wVwH+Z2ZpaocVmF5I4GyWCDIsVjR0bk=

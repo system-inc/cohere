@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // loomCountsName is the file in the runner's notes folder, the verdict-cache program's third argument

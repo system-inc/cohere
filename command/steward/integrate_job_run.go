@@ -24,8 +24,9 @@ import (
 	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
-	"github.com/system-inc/steward-go/report"
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/gotest"
+	"github.com/system-inc/steward-go/source/report"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // steward verify: the one command a Loom integrate job runs on Shackler to judge a merge Loom made for main
@@ -1068,7 +1069,7 @@ func (job *integrateJobRun) sayHistoryCount() {
 }
 
 // copyTree lays the merge's tree under the integrate job's scratch, a worktree of its own cohere.git, borrowing the
-// history, with its TypeScript at the pin it records, every tracked file's time its content's (stampTreeTimes). The
+// history, with its TypeScript at the pin it records, every tracked file's time its content's (treestamp.Stamp). The
 // working files the job before kept (restoreKeptTree) are given a fresh checkout's `.git`, hashed against the merge,
 // only what differs written and stamped, and proven the merge's (moveKeptTree); with none kept, or any doubt of what
 // was kept, the tree is laid afresh, the account saying why. Either way one account line says each part's seconds.
@@ -1135,7 +1136,7 @@ func (job *integrateJobRun) copyTree() (string, int) {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", checkSubmodulesError)
 		return "", 1
 	}
-	// Every tracked file's time is its content's (stampTreeTimes), so a test whose inputs this merge didn't change
+	// Every tracked file's time is its content's (treestamp.Stamp), so a test whose inputs this merge didn't change
 	// replays from the Go cache in a job that laid the tree fresh (#e94a6r4).
 	left := []string{}
 	if stampError := times.timed("stamp", func() (stampError error) {
@@ -1413,7 +1414,7 @@ func (job *integrateJobRun) gatePackages(environment []string, nothing string) (
 }
 
 // testWork is the folder each go test of the tests' script keeps its work directory in, its test log among it, emptied
-// before and after the tests (testReads).
+// before and after the tests (gotest.TestReads).
 func (job *integrateJobRun) testWork() string {
 	return filepath.Join(job.scratch, "test-work")
 }
@@ -1546,7 +1547,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	reportWorkspace(gated.covered, job.errorStream)
 	// Each go test's work directory, its test log among it, kept in one folder emptied before and set aside after
-	// (testReads, setAsideLeftovers), and what a job killed before its end left aside removed first.
+	// (gotest.TestReads, setAsideLeftovers), and what a job killed before its end left aside removed first.
 	testWork := job.testWork()
 	job.removeLeftLeftovers()
 	script, scriptError := job.gateScript()
@@ -1663,7 +1664,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	job.sayVerdicts(verdictsBefore, ran, ranRead)
 	job.sayPlainTimeline(output, testsStarted)
 	readsStarted := time.Now()
-	reads, readsError := testReads(testWork)
+	reads, readsError := gotest.TestReads(testWork, wholeTreeTestLogName)
 	job.say("disk tests' work directories' test logs read at %s in %s", testWork,
 		integrateJobSeconds(time.Since(readsStarted)))
 	// Read now, the work directories and the tests' temporary directory are nothing anyone reads again, so they are

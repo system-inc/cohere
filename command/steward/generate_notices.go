@@ -1,6 +1,6 @@
 package main
 
-import "github.com/system-inc/steward-go/steward"
+import "github.com/system-inc/steward-go/source/steward"
 
 // noticesGenerator writes `NOTICE` and THIRD_PARTY_NOTICES.md at the root from cohere's build graph, the module
 // cache's license files and the curated upstreams in internal/release/notices. It is built here rather than with

@@ -6,6 +6,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	treestamp "github.com/system-inc/steward-go/source/tree"
 )
 
 // Whether the integrate job's test parts run beside each other (#ca09g8n). The Tests step runs the module's go test,
@@ -20,12 +22,12 @@ import (
 // proof or shard's accounting reads otherwise.
 //
 // The forecast reads the paths that changed since the tree the last job tested on this cache, from the record that job
-// left (rerunRecord's Tree), and follows them through the laid tree's imports, read from git as the measurement reads
-// them (treeListing), never by running go: a Go file a build reads changes its package and every package importing
-// it; a test file, or a file a test reads, changes its own package's tests; and any file of a package that embeds
-// something is counted as embedded. A path in no package reaches only a test that reads it by path, which no import
-// says, so it is counted and said rather than followed. A module or workspace file, or a submodule's pin, moves what
-// every package is built from, and runs the parts in series.
+// left (gotest.RerunRecord's Tree), and follows them through the laid tree's imports, read from git as the measurement
+// reads them (treeListing), never by running go: a Go file a build reads changes its package and every package
+// importing it; a test file, or a file a test reads, changes its own package's tests; and any file of a package that
+// embeds something is counted as embedded. A path in no package reaches only a test that reads it by path, which no
+// import says, so it is counted and said rather than followed. A module or workspace file, or a submodule's pin, moves
+// what every package is built from, and runs the parts in series.
 //
 // A Build step that compiles the test binaries before the tests and says "<c> compiled, <u> up to date" (#170) would
 // replace the import half of the forecast with its own count, the binaries whose build changed exactly, leaving this
@@ -90,10 +92,11 @@ func (forecast testsForecast) said() string {
 
 // forecastReruns forecasts the test parts from last, the tree the last job tested, and now, the laid tree, each path's
 // `<mode> <type> <object>` as copiedTreeObjects reads it, through graph, the laid tree's imports, and opened, the
-// directories each test package's test opened as the last record holds them (rerunRecord's OpenedDirectories): which
-// of packages, the listed import paths, and of races, the race tokens, rerun rather than replay. They run beside each
-// other when no module or workspace file and no submodule's pin changed, no package of the shard table reruns, and the
-// reruns, plain and -race together, are at most besideRerunBound; otherwise one after another, saying which held them.
+// directories each test package's test opened as the last record holds them (gotest.RerunRecord's OpenedDirectories):
+// which of packages, the listed import paths, and of races, the race tokens, rerun rather than replay. They run beside
+// each other when no module or workspace file and no submodule's pin changed, no package of the shard table reruns, and
+// the reruns, plain and -race together, are at most besideRerunBound; otherwise one after another, saying which held
+// them.
 func forecastReruns(last map[string]string, now map[string]string, graph importGraph, packages []string,
 	races []string, opened map[string][]string,
 ) testsForecast {
@@ -187,7 +190,7 @@ func forecastReruns(last map[string]string, now map[string]string, graph importG
 // openedKeysMoved is each directory whose key moves, for a test that opened it, between last and now, from changed,
 // the paths changedSince found. go test keys a directory a test opened by its own stat and the stat of each entry
 // directly in it (hashOpen), and the laid tree times a directory by the names and kinds it holds and a file by its
-// blob (stampTreeTimes), so the key moves when its listing changed (listingsChanged), when a file directly in it
+// blob (treestamp.Stamp), so the key moves when its listing changed (listingsChanged), when a file directly in it
 // changed, an edit among them, and when a subdirectory directly in it had its listing changed.
 func openedKeysMoved(last map[string]string, now map[string]string, changed []string) map[string]bool {
 	listings := listingsChanged(last, now, changed)
@@ -210,17 +213,21 @@ func openedKeysMoved(last map[string]string, now map[string]string, changed []st
 // adding internal/b/x.txt where internal/b is there changes internal/b alone, since internal and the root already
 // list the names under them. A file edited and still a file changes no listing.
 func listingsChanged(last map[string]string, now map[string]string, changed []string) map[string]bool {
-	kind := func(header string) string {
+	// kind is what the stamp reads of entryPath's entry, header, in its directory's listing: its name and the kind its
+	// mode makes on disk (treestamp.StampInput of the entry alone), so two of one path differ by their kind alone.
+	kind := func(entryPath string, header string) string {
 		if header == "" {
 			return ""
 		}
 		mode, _, _ := strings.Cut(header, " ")
-		return entryKind(mode)
+		return treestamp.StampInput([]treestamp.Entry{{Mode: mode, Path: entryPath}})
 	}
 	listings := map[string]bool{}
 	for _, changedPath := range changed {
-		for child := changedPath; child != "." && kind(last[child]) != kind(now[child]); child = path.Dir(child) {
+		child := changedPath
+		for child != "." && kind(child, last[child]) != kind(child, now[child]) {
 			listings[path.Dir(child)] = true
+			child = path.Dir(child)
 		}
 	}
 	return listings

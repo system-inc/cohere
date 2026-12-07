@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"testing"
+
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // portedTree is keyedTree with a folder its readers' walks may skip by name, holding a port's source and a script,
@@ -119,7 +121,7 @@ func TestTheProofRefusesAReadInADirectoryAReaderSkipsByName(test *testing.T) {
 	} {
 		test.Run(read.name, func(test *testing.T) {
 			test.Parallel()
-			log := []string{testLogHeader, read.line}
+			log := []string{gotest.LogHeaderLine, read.line}
 			outside := wholeTreeReadsOutside(root, listing, directorySkippingReader, wholeTreeOutside{}, log)
 			if refused := len(outside) > 0; refused != read.skipperRefused {
 				test.Errorf("the reader whose walks skip adamic/ was refused %t, want %t: %q", refused,
@@ -178,7 +180,7 @@ func TestTheEnvironmentVariablesKeyLeavesOutThePort(test *testing.T) {
 		test.Error("an edit to TypeScript outside adamic/ left the environment variables guard's key")
 	}
 	root, listing := committedTree(test, files)
-	log := []string{testLogHeader, "open ../../../../" + portPath}
+	log := []string{gotest.LogHeaderLine, "open ../../../../" + portPath}
 	if refused := wholeTreeReadsOutside(root, listing, wholeTreeReaders[index], wholeTreeOutside{},
 		log); len(refused) == 0 {
 		test.Errorf("the proof vouched the open of %s, which the guard's key leaves out", portPath)

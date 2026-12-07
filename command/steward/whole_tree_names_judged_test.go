@@ -6,6 +6,8 @@ import (
 	"maps"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // namingReader is keyedReader declaring the names its walks act on: Go files, and as load does, a go.mod and a vendor
@@ -156,7 +158,7 @@ func TestTheProofVouchesForAnAbsenceANamesJudgedKeyHolds(test *testing.T) {
 	} {
 		test.Run(read.name, func(test *testing.T) {
 			test.Parallel()
-			log := []string{testLogHeader, read.line}
+			log := []string{gotest.LogHeaderLine, read.line}
 			outside := wholeTreeReadsOutside(root, listing, namingReader, wholeTreeOutside{}, log)
 			if refused := len(outside) > 0; refused != read.namingRefused {
 				test.Errorf("the reader declaring namesJudged was refused %t, want %t: %q", refused, read.namingRefused,

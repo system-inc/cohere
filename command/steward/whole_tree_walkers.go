@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // wholeTreeWalkersUnlisted is every package whose test log says it reads the whole tree without the list saying so, or
@@ -20,8 +22,8 @@ import (
 // which must open no root, since its package stays in Tests under go's own key, which would then key it on every
 // root-level file again. Its keyed run's log is held to open the root where it is proven (proveWholeTree).
 //
-// reads is testReads' logs by import path, readers the list, and directoryOf the directory of an import path of our
-// own modules, slash separated from root, which a log's relative paths are read from.
+// reads is gotest.TestReads' logs by import path, readers the list, and directoryOf the directory of an import path of
+// our own modules, slash separated from root, which a log's relative paths are read from.
 func wholeTreeWalkersUnlisted(
 	root string,
 	reads map[string][]string,
@@ -77,8 +79,8 @@ func opensDirectory(root string, directory string, log []string, targets []strin
 	start := filepath.Join(root, filepath.FromSlash(directory))
 	working := start
 	for _, line := range log {
-		// Each log of a package testReads joins starts at its directory again, a log a process.
-		if line == testLogHeader {
+		// Each log of a package gotest.TestReads joins starts at its directory again, a log a process.
+		if line == gotest.LogHeaderLine {
 			working = start
 			continue
 		}

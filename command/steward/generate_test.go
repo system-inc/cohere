@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/system-inc/steward-go/report"
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/report"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // writingTools is a ToolRunner that starts nothing: every program it is asked to run writes made into the directory

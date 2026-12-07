@@ -9,6 +9,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	treestamp "github.com/system-inc/steward-go/source/tree"
 )
 
 // A directory inside the place swapped for a link to a copy of it before the proof is never read through: both the
@@ -81,7 +83,7 @@ func TestAProofNeverReadsThroughADirectorySwappedForALink(test *testing.T) {
 			if stampError != nil || !slices.Equal(missed, want) {
 				test.Errorf("the stamp missed %q (%v), not %q", missed, stampError, want)
 			}
-			stamp, timeError := objectTime(fmt.Sprintf("%x", gitBlobHash([]byte(files["top.txt"]))))
+			stamp, timeError := treestamp.ObjectTime(fmt.Sprintf("%x", gitBlobHash([]byte(files["top.txt"]))))
 			if information, statError := os.Lstat(filepath.Join(place, "top.txt")); timeError != nil ||
 				statError != nil || !information.ModTime().Equal(stamp) {
 				test.Errorf("top.txt, beside the link, isn't at its stamp %v (%v, %v)", stamp, timeError, statError)

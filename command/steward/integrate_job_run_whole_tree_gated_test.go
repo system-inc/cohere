@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // fixtureGate is the gate the gated fixture readers name, which the real fixture's tree tests read.
@@ -157,7 +158,7 @@ func TestEveryGatedTestMustPassByNameInItsKeyedRun(test *testing.T) {
 		output := gatedOutput(testEnd(fixture.corpus, "skip", "TestAWalk")+testEnd(fixture.corpus, "skip",
 			"TestBWalk"), keyedEvents)
 		reads := map[string]map[string][]string{
-			"go-build-tests": {fixture.corpus: {testLogHeader, "open ../../top.go"}},
+			"go-build-tests": {fixture.corpus: {gotest.LogHeaderLine, "open ../../top.go"}},
 			"go-build-keyed": {fixture.corpus: fixture.walked()[fixture.corpus]},
 		}
 		runs, runsError := readGatedRuns(output, reads)
@@ -198,11 +199,11 @@ func TestEveryGatedTestMustPassByNameInItsKeyedRun(test *testing.T) {
 func TestAGatedReadersTestsRunMustOpenNoRoot(test *testing.T) {
 	test.Parallel()
 	notFailed := func(string) bool { return false }
-	opensRoot := []string{testLogHeader, "open ../.."}
-	readsAFile := []string{testLogHeader, "open ../../top.go"}
+	opensRoot := []string{gotest.LogHeaderLine, "open ../.."}
+	readsAFile := []string{gotest.LogHeaderLine, "open ../../top.go"}
 	// A Tests run is keyed by go, so it may read what the keyed run's key doesn't judge: only the keyed run's log is
 	// held to that key.
-	readsADocument := []string{testLogHeader, "open ../../documentation/guide.md"}
+	readsADocument := []string{gotest.LogHeaderLine, "open ../../documentation/guide.md"}
 	for _, row := range []struct {
 		name         string
 		failedClosed bool

@@ -15,8 +15,8 @@ import (
 //   - holdTreeStill makes every directory of the laid tree read-only for the tests, so whatever creates, renames or
 //     removes an entry is refused by the kernel, in its own test, naming its own path, and the landing is refused
 //     with that test named.
-//   - The walk after the tests (treeOffTheStamp) refuses a landing whose tree is off its stamp, which is how a tracked
-//     file rewritten in place shows: a read-only directory still lets a writable file be written.
+//   - The walk after the tests (treestamp.OffTheStamp) refuses a landing whose tree is off its stamp, which is how a
+//     tracked file rewritten in place shows: a read-only directory still lets a writable file be written.
 //
 // Go's test cache keys a directory a test reads on its mode with the rest of its stat, so a key saved under the hold
 // holds `r-x` for every directory of the tree. That is consistent because every integrate job's tests run held, and

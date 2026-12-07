@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // generateStepCoverage is the name of generate's last step, which says how many of its generators were checked.

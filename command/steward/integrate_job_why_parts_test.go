@@ -19,7 +19,7 @@ const (
 
 // partsWork is the line a go test -json -work prints first, naming name, a work directory under the tests' `TMPDIR`.
 func partsWork(name string) string {
-	return `{"ImportPath":"","Action":"build-output","Output":"` + workDirectoryPrefix + `/stand-in/` + name + `\n"}`
+	return `{"ImportPath":"","Action":"build-output","Output":"WORK=/stand-in/` + name + `\n"}`
 }
 
 // partsPassed is a go test's JSON of importPath's test binary passing, its top-level tests passing before it, and
@@ -133,8 +133,8 @@ func TestAShardThatRanOnAReadNamesIt(test *testing.T) {
 	fixture.plantLog("go-build3", partsCommand, "open data.txt\n")
 	errors := fixture.rerunAfterChange(keptSettings(kept),
 		map[string]string{filepath.Join("internal", "driver", "data.txt"): "two\n"})
-	want := "its test binary is the last job's, so an input it reads changed: it reads internal/driver/data.txt, " +
-		"which changed since the last job"
+	want := "its test binary is the last run's, so an input it reads changed: it reads internal/driver/data.txt, " +
+		"which changed since the last run"
 	if said, _ := partSaid(errors, partsCommand, "shard 2 of 2"); said != want {
 		test.Errorf("the second job says shard 2 ran because %q, want %q:\n%s", said, want, errors)
 	}
@@ -168,8 +168,8 @@ func TestARacePartThatRanOnAReadNamesIt(test *testing.T) {
 		{partsAlpha, "-race", "alpha/fixture.txt"},
 		{partsCommand, "-race shard 2 of 2", "internal/driver/data.txt"},
 	} {
-		want := "its test binary is the last job's, so an input it reads changed: it reads " + row.reads +
-			", which changed since the last job"
+		want := "its test binary is the last run's, so an input it reads changed: it reads " + row.reads +
+			", which changed since the last run"
 		if said, _ := partSaid(errors, row.ranPackage, row.part); said != want {
 			test.Errorf("the second job says %s's %s part ran because %q, want %q:\n%s", row.ranPackage, row.part, said,
 				want, errors)
@@ -191,20 +191,19 @@ func TestAPartWhoseLogIsMissingSaysSo(test *testing.T) {
 	if ran.exit != 0 {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
-	work := filepath.Join(fixture.home, integrateJobScratch, "test-work")
 	for _, row := range []struct{ ranPackage, part, missing string }{
-		{partsCommand, "shard 2 of 2", "its work directory go-build3 isn't in " + work},
+		{partsCommand, "shard 2 of 2", "its work directory go-build3 isn't in the work folder"},
 		{partsAlpha, "-race", "its go test named no work directory"},
 		{partsCommand, "-race shard 2 of 2", "its work directory go-build5 holds none of it"},
 	} {
-		want := "its test log wasn't found, so no read is named (" + row.missing + "); no record of the last job's"
+		want := "its test log wasn't found, so no read is named (" + row.missing + "); no record of the last run's"
 		if said, _ := partSaid(ran.errors, row.ranPackage, row.part); !strings.HasPrefix(said, want) {
 			test.Errorf("%s's %s part says %q, want it to open %q:\n%s", row.ranPackage, row.part, said, want,
 				ran.errors)
 		}
 	}
 	want := integrateJobAccount + "why tests the plain run's test logs weren't found, so no read of its reruns is " +
-		"named: its work directory go-build1 isn't in " + work + "\n"
+		"named: its work directory go-build1 isn't in the work folder\n"
 	if !strings.Contains(ran.errors, want) {
 		test.Errorf("the account doesn't say %q:\n%s", want, ran.errors)
 	}

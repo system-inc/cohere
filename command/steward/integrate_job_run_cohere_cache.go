@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
+	treestamp "github.com/system-inc/steward-go/source/tree"
 )
 
 // runnerCohereCacheVariable is Loom's runner's name for the folder it keeps cohere's own cache in across integrate jobs
@@ -101,9 +102,9 @@ func (job *integrateJobRun) absentCohereCacheFolders() []string {
 }
 
 // withdrawCohereCaches removes each of absent the self-check made, the runner's link removed as a link and never what
-// it names, and gives the root of each tree it was made in its stamp back (stampTreeRoot), so the tree the tests run on
-// is the one the lay stamped. It says what it removed and returns the exit code: a folder it can't remove, or a root
-// it can't restamp, refuses the job, which the walk before the tests would refuse anyway, saying less.
+// it names, and gives the root of each tree it was made in its stamp back (treestamp.StampRoot), so the tree the tests
+// run on is the one the lay stamped. It says what it removed and returns the exit code: a folder it can't remove, or a
+// root it can't restamp, refuses the job, which the walk before the tests would refuse anyway, saying less.
 func (job *integrateJobRun) withdrawCohereCaches(absent []string) int {
 	started := time.Now()
 	removed := []string{}
@@ -121,7 +122,7 @@ func (job *integrateJobRun) withdrawCohereCaches(absent []string) int {
 			)
 			return 1
 		}
-		if stampError := stampTreeRoot(filepath.Dir(folder)); stampError != nil {
+		if stampError := treestamp.StampRoot(filepath.Dir(folder), gitOutput); stampError != nil {
 			fmt.Fprintf(
 				job.errorStream,
 				"steward: giving %s its stamp back once the self-check's cache left it: %v\n",

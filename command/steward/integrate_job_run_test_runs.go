@@ -218,7 +218,7 @@ func readTestRuns(output []byte, module string, causes map[string]string, most i
 		}
 		ended, cached, order := map[string]float64{}, map[string]bool{}, []string{}
 		slowest := map[string]reportSlowestTest{}
-		scanner := bufio.NewScanner(bytes.NewReader(part.stream))
+		scanner := bufio.NewScanner(bytes.NewReader(part.Stream))
 		scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 		for scanner.Scan() {
 			var event testEvent

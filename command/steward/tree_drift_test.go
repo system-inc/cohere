@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,53 +15,6 @@ import (
 
 	"github.com/system-inc/cohere/internal/testing/process_reading"
 )
-
-// A stamped tree reads as on its stamp, nothing named. Then a scratch directory a test writes into it reads as
-// untracked, named once with nothing beneath it, the root it was made in as moved, and a tracked file written since
-// as moved, each the way Go's test cache sees it (#ntrewm3). A symbolic link is passed over.
-func TestATreeOffItsStampIsNamed(test *testing.T) {
-	test.Parallel()
-	environment := append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
-		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
-		"GIT_COMMITTER_EMAIL=test@example.com")
-	tree := test.TempDir()
-	writeFixtureFile(test, filepath.Join(tree, "a.txt"), "a\n")
-	writeFixtureFile(test, filepath.Join(tree, "inner", "b.txt"), "b\n")
-	if linkError := os.Symlink("a.txt", filepath.Join(tree, "link")); linkError != nil {
-		test.Fatal(linkError)
-	}
-	for _, arguments := range [][]string{{"init", "-q", "-b", "main"}, {"add", "."}, {"commit", "-q", "-m", "a tree"}} {
-		git := exec.Command("git", arguments...)
-		git.Dir, git.Env = tree, environment
-		if output, gitError := git.CombinedOutput(); gitError != nil {
-			test.Fatalf("git %v: %v\n%s", arguments, gitError, output)
-		}
-	}
-	if unstamped, stampError := stampTreeTimes(tree); stampError != nil || len(unstamped) > 0 {
-		test.Fatalf("stamping the tree: %v, left %v", stampError, unstamped)
-	}
-	if off, offError := treeOffTheStamp(tree); offError != nil || len(off) > 0 {
-		test.Fatalf("a tree just stamped reads %q off its stamp (%v)", off, offError)
-	}
-	writeFixtureFile(test, filepath.Join(tree, "scratch", "deep", "out.txt"), "out\n")
-	now := time.Now()
-	if changeError := os.Chtimes(filepath.Join(tree, "a.txt"), now, now); changeError != nil {
-		test.Fatal(changeError)
-	}
-	off, offError := treeOffTheStamp(tree)
-	if offError != nil {
-		test.Fatal(offError)
-	}
-	kinds := []string{}
-	for _, line := range off {
-		fields := strings.Fields(line)
-		kinds = append(kinds, fields[0]+" "+fields[1])
-	}
-	slices.Sort(kinds)
-	if want := []string{"moved .", "moved a.txt", "untracked scratch/"}; !slices.Equal(kinds, want) {
-		test.Errorf("the tree reads %q off its stamp, want %q", off, want)
-	}
-}
 
 // The account names each package that ran, rather than replayed, with its test binary's seconds, and every path of the
 // laid tree off its stamp before the tests and after (#ntrewm3). A test's scratch written into the tree is refused by

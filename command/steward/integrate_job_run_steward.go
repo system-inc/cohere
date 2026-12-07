@@ -6,8 +6,8 @@ import (
 	"os"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
-	"github.com/system-inc/steward-go/report"
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/report"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // cohere's steward as the house's steward contract declares it (#1tbvfes, #38xq1ba): every project's steward follows

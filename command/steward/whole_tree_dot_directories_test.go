@@ -5,6 +5,8 @@ package main
 import (
 	"maps"
 	"testing"
+
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // dottedTree is keyedTree with a dot directory holding a workflow and a script, as cohere's `.github` does.
@@ -114,7 +116,7 @@ func TestTheProofRefusesAReadInADotDirectoryAReaderSkips(test *testing.T) {
 	} {
 		test.Run(read.name, func(test *testing.T) {
 			test.Parallel()
-			log := []string{testLogHeader, read.line}
+			log := []string{gotest.LogHeaderLine, read.line}
 			outside := wholeTreeReadsOutside(root, listing, dotSkippingReader, wholeTreeOutside{}, log)
 			if refused := len(outside) > 0; refused != read.skipperRefused {
 				test.Errorf("the reader whose walks skip dot directories was refused %t, want %t: %q", refused,

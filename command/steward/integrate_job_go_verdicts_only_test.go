@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/system-inc/steward-go/report"
+	"github.com/system-inc/steward-go/source/report"
 )
 
 // A fill and a proof run the Go tests and the checks before them, and leave out the documentation, cohere on the tree

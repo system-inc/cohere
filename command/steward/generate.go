@@ -3,8 +3,8 @@ package main
 import (
 	"slices"
 
-	"github.com/system-inc/steward-go/report"
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/report"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // generateSteps are the generators of cohere's that run where generate runs, in the order generate runs them. The

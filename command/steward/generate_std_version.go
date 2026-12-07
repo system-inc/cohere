@@ -1,6 +1,6 @@
 package main
 
-import "github.com/system-inc/steward-go/steward"
+import "github.com/system-inc/steward-go/source/steward"
 
 // stdVersionProgram is the program that writes std_version's table, run from the root.
 const stdVersionProgram = "./internal/go_language/rules/vet/std_version/tools/generate_symbols"

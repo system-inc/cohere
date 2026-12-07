@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
-	"github.com/system-inc/steward-go/report"
-	"github.com/system-inc/steward-go/steward"
+	"github.com/system-inc/steward-go/source/report"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // The tests of verify reading the runner's STEWARD_ variables beside its own older names (integrate_job_run_inputs.go,

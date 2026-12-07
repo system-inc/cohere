@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // repositoryReader is keyedReader declaring that its test reads the repository.
@@ -84,7 +85,8 @@ func TestARepositoryIsReadOnlyAsGitignoreReadsIt(test *testing.T) {
 			test.Fatalf("%s: %v", layout.name, repositoryError)
 		}
 		refusals := func(reader wholeTreeReader, outside wholeTreeOutside, read string) []string {
-			return wholeTreeReadsOutside(layout.root, layout.listing, reader, outside, []string{testLogHeader, read})
+			return wholeTreeReadsOutside(layout.root, layout.listing, reader, outside,
+				[]string{gotest.LogHeaderLine, read})
 		}
 		reading := wholeTreeOutside{repository: repository}
 		for _, read := range layout.vouched {

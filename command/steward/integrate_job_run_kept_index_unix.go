@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	treestamp "github.com/system-inc/steward-go/source/tree"
 	"golang.org/x/sys/unix"
 )
 
@@ -21,9 +22,9 @@ import (
 //
 //   - The name must be a regular file, and the handle opened on it, never through a link, the one its lstat saw
 //     (openKeptFile).
-//   - A file off its blob's stamp (objectTime) is stamped through its handle first (stampKeptHandle), and the handle
-//     must then read the stamp. Stamped before its bytes are proven, a file that turns out to differ is unproven, so
-//     the checkout writes it, and the stamp is gone with it.
+//   - A file off its blob's stamp (treestamp.ObjectTime) is stamped through its handle first (stampKeptHandle), and the
+//     handle must then read the stamp. Stamped before its bytes are proven, a file that turns out to differ is
+//     unproven, so the checkout writes it, and the stamp is gone with it.
 //   - Its bytes are hashed, its change time must not be recent and its executable bit must be blob's (hashKeptHandle).
 //
 // The stat returned is the one after the read: the stamp moves a file's change time, which git compares too
@@ -45,7 +46,7 @@ func verifyKeptFile(
 	}
 	// Ignored: the file is only read and stamped.
 	defer file.Close()
-	stamp, timeError := objectTime(blob.id)
+	stamp, timeError := treestamp.ObjectTime(blob.id)
 	if timeError != nil {
 		return keptStat{}, false
 	}
@@ -83,7 +84,7 @@ func confirmKeptFile(
 	// Ignored: the file is only read and stamped.
 	defer file.Close()
 	hashed, proven := hashKeptHandle(file, blob, buffer, between, now, recentWaived)
-	stamp, timeError := objectTime(blob.id)
+	stamp, timeError := treestamp.ObjectTime(blob.id)
 	if !proven || timeError != nil {
 		return false
 	}

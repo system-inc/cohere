@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
-	"github.com/system-inc/steward-go/report"
+	"github.com/system-inc/steward-go/source/report"
 )
 
 // The account the Square rows (#ged8ew1), parsed from a fixture run's log: every step's start, and its seconds and the
