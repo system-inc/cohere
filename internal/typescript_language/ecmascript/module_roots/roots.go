@@ -102,7 +102,6 @@ var buildConfigFiles = map[string]bool{
 	"instrumentation":         true,
 	"instrumentation-client":  true,
 	"Project":                 true,
-	"ProjectRoot":             true,
 	"Tailwind":                true,
 	"LintConfiguration":       true,
 	"TypeScriptConfiguration": true,

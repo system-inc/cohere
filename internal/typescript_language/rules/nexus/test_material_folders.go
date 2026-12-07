@@ -8,6 +8,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/module_roots"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -94,6 +95,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		stemsByFolder:     map[string]map[string]bool{},
 		otherRepositories: map[string]bool{},
 	}
+	survey.submodules = testMaterialSubmodulesOf(survey.fileSystem, survey.projectRoot)
 	for _, sourceFile := range program.SourceFiles() {
 		if sourceFile == nil || sourceFile.IsDeclarationFile ||
 			strings.Contains(sourceFile.FileName().AsString(), "/node_modules/") {
@@ -106,6 +108,17 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 			survey.kinds[fileName] = testMaterialTest
 		case isToolConfigurationFileName(fileName):
 			survey.kinds[fileName] = testMaterialConfiguration
+		}
+	}
+
+	// A module root is a file a framework or a tool loads by its name, a route or `instrumentation.ts`, so it is the
+	// product's whatever imports it, and so is the folder holding it.
+	roots := module_roots.Build(survey.files)
+	moduleRoots := map[string]bool{}
+	for _, sourceFile := range survey.files {
+		fileName := sourceFile.FileName().AsString()
+		if isRoot, _ := roots.IsRoot(fileName); isRoot && survey.kinds[fileName] == testMaterialProduct {
+			moduleRoots[fileName] = true
 		}
 	}
 
@@ -138,13 +151,14 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 	}
 
 	// Test support, to a fixed point: a file whose every importer is a test or test support, with no test of its
-	// own, since an entry point (a command, a route) is often imported by its own test alone.
+	// own, since an entry point (a command, a route) is often imported by its own test alone, and never a module
+	// root, which its loader runs whoever imports it.
 	for changed := true; changed; {
 		changed = false
 		for _, sourceFile := range survey.files {
 			fileName := sourceFile.FileName().AsString()
 			if survey.kinds[fileName] != testMaterialProduct || survey.ownTested[fileName] ||
-				len(importers[fileName]) == 0 {
+				moduleRoots[fileName] || len(importers[fileName]) == 0 {
 				continue
 			}
 			onlyTests := true
@@ -216,8 +230,8 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		}
 	}
 
-	// A folder holding a file no test reaches, a test beside its subject among them, holds something else. A folder
-	// is blocked with every folder above it, so the climb stops at the first one blocked.
+	// A folder holding a file no test reaches, a test beside its subject among them, or a module root holds
+	// something else. A folder is blocked with every folder above it, so the climb stops at the first one blocked.
 	blocked := map[string]bool{}
 	block := func(target string) {
 		for directory := target; survey.isInsideProject(directory) && !blocked[directory]; directory =
@@ -228,13 +242,15 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 	}
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
-		if survey.kinds[fileName] == testMaterialConfiguration || survey.reached(fileName) {
+		if !moduleRoots[fileName] &&
+			(survey.kinds[fileName] == testMaterialConfiguration || survey.reached(fileName)) {
 			continue
 		}
 		block(tspath.GetDirectoryPath(fileName))
 	}
+	// A folder in another repository kept inside the project is that repository's to move.
 	for candidate := range candidates {
-		if !survey.isTestMaterialName(candidate) {
+		if !survey.isTestMaterialName(candidate) || survey.inOtherRepository(candidate) {
 			delete(candidates, candidate)
 		}
 	}

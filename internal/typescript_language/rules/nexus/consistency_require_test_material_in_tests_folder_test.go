@@ -886,6 +886,73 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperTheProductNames
 	}
 }
 
+// moduleRootFiles is a project whose test in `tests/` alone imports one file, kept at path, with what else is given.
+func moduleRootFiles(path string, beside map[string]string) map[string]string {
+	files := map[string]string{
+		path: `export function GET(): string { return 'ok'; }`,
+		"tests/Health.test.ts": `import { GET } from '../` + strings.TrimSuffix(path, ".ts") +
+			`'; export const ok = GET();`,
+	}
+	maps.Copy(files, beside)
+	return files
+}
+
+// A file a framework loads by its name is the product's, though only tests import it: Next.js runs
+// `app/health/route.ts` and `instrumentation.ts` by their names, as loom's are. A helper of another name in the same
+// place, `RouteHelpers.ts` beside a route's product or `ProjectRoot.ts` at the root, is test support.
+func TestConsistencyRequireTestMaterialInTestsFolderLeavesAModuleRootAlone(test *testing.T) {
+	test.Parallel()
+
+	besideProduct := map[string]string{"app/health/Status.ts": `export const status = 'up';`}
+	expectTestSupportFinding(test, runTestMaterial(test,
+		moduleRootFiles("app/health/RouteHelpers.ts", besideProduct), "app/health/RouteHelpers.ts"))
+	expectTestSupportFinding(test, runTestMaterial(test, moduleRootFiles("ProjectRoot.ts", nil), "ProjectRoot.ts"))
+
+	for path, beside := range map[string]map[string]string{
+		"app/health/route.ts": besideProduct,
+		"instrumentation.ts":  nil,
+	} {
+		test.Run(path, func(test *testing.T) {
+			test.Parallel()
+			files := moduleRootFiles(path, beside)
+			rule_testing.ExpectClean(test, runTestMaterial(test, files, path))
+			reported := testMaterialSupportFilesReportedOf(test, files, "tests/Health.test.ts",
+				testMaterialOptionsAtFixture)
+			if len(reported) != 0 {
+				test.Errorf("reported %v, want none", reported)
+			}
+		})
+	}
+}
+
+// A route only tests import holds its folder for the product, alone in it or beside a layout, where a helper of
+// another name leaves its folder test material.
+func TestConsistencyRequireTestMaterialInTestsFolderLeavesAModuleRootsFolderAlone(test *testing.T) {
+	test.Parallel()
+
+	for name, shape := range map[string]struct {
+		beside       map[string]string
+		helperFolder string
+	}{
+		"alone":           {nil, "app"},
+		"beside a layout": {map[string]string{"app/layout.tsx": `export const layout = 1;`}, "app/health"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			reported := testMaterialReportedOf(test, moduleRootFiles("app/health/RouteHelpers.ts", shape.beside),
+				"tests/Health.test.ts")
+			if !slices.Equal(reported, []string{shape.helperFolder}) {
+				test.Errorf("a helper's run reported %v, want %s", reported, shape.helperFolder)
+			}
+			route := moduleRootFiles("app/health/route.ts", shape.beside)
+			if reported := testMaterialReportedOf(test, route, "tests/Health.test.ts"); len(reported) != 0 {
+				test.Errorf("a route's run reported %v, want none", reported)
+			}
+			rule_testing.ExpectClean(test, runTestMaterial(test, route, "tests/Health.test.ts"))
+		})
+	}
+}
+
 // A helper in another repository kept inside the project, a submodule holding its own `.git`, is a library's, which
 // other programs read too, so the importers here are not all its readers: Nexus's `MonetaryDecimalTransformer.ts` is
 // Base's, though only its test imports it in ahra.
@@ -917,6 +984,43 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysHelp
 			if len(reported) != 0 {
 				test.Errorf("reported %v, want none", reported)
 			}
+		})
+	}
+}
+
+// A folder in another repository kept inside the project is that repository's to move, as Nexus's `source/testing`
+// is in loom, so it is never reported: whether a `.git` marks it, or only the project's `.gitmodules` declares it, as
+// in a copied tree whose submodules kept no `.git`.
+func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysFolderAlone(test *testing.T) {
+	test.Parallel()
+
+	files := map[string]string{
+		"libraries/kit/source/Kit.ts":          `export const kit = 1;`,
+		"libraries/kit/source/testing/Test.ts": `export function check(value: boolean): boolean { return value; }`,
+		"modules/core/Core.ts":                 `export const core = 1;`,
+		"modules/core/Core.test.ts":            `import { check } from '../../libraries/kit/source/testing/Test'; import { core } from './Core'; export const ok = check(core === 1);`,
+	}
+	// A `.gitmodules` declaring other paths, one a prefix of the folder's, leaves the folder the project's.
+	undeclared := maps.Clone(files)
+	undeclared[".gitmodules"] = "[submodule \"ki\"]\n\tpath = libraries/ki\n\turl = ../ki.git\n" +
+		"[submodule \"vendor/kit\"]\n\tpath = vendor/kit\n\turl = ../kit.git\n"
+	reported := testMaterialReportedOf(test, undeclared, "modules/core/Core.test.ts")
+	if !slices.Equal(reported, []string{"libraries/kit/source/testing"}) {
+		test.Fatalf("reported %v with no repository inside, want the testing folder", reported)
+	}
+
+	for name, marker := range map[string][2]string{
+		"declared in .gitmodules": {".gitmodules", "[submodule \"kit\"]\n\tpath = libraries/kit\n\turl = ../kit.git\n"},
+		"marked by .git":          {"libraries/kit/.git", "gitdir: ../../.git/modules/kit\n"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			inside := maps.Clone(files)
+			inside[marker[0]] = marker[1]
+			if reported := testMaterialReportedOf(test, inside, "modules/core/Core.test.ts"); len(reported) != 0 {
+				test.Errorf("reported %v, want none", reported)
+			}
+			rule_testing.ExpectClean(test, runTestMaterial(test, inside, "modules/core/Core.test.ts"))
 		})
 	}
 }
