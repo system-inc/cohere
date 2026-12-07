@@ -134,7 +134,8 @@ type guardWalksAnswer struct {
 	sourceFiles      []string
 	ruleFiles        []string
 	exceptionsGone   []string
-	listRefusal      string
+	goListing        string
+	listRefused      bool
 	listedPackages   []listedPackage
 	listedFilesCount int
 	opened           int
@@ -183,8 +184,8 @@ func guardWalksAt(test *testing.T, root string) guardWalksAnswer {
 		test.Fatal(walkError)
 	}
 	answer.exceptionsGone = slices.Sorted(maps.Keys(goneExceptions(root)))
-	answer.listRefusal = goListRefusal(test, root)
-	if answer.listRefusal != "" {
+	answer.goListing, answer.listRefused, answer.opened = goListed(test, root)
+	if answer.listRefused {
 		// build_inputs fails the test on a listing go refuses, as it refuses a vendor directory out of step.
 		return answer
 	}
@@ -203,25 +204,36 @@ func guardWalksAt(test *testing.T, root string) guardWalksAnswer {
 		answer.listedPackages = append(answer.listedPackages, each)
 		answer.listedFilesCount += len(listed.GoFiles) + len(listed.TestGoFiles)
 	}
-	answer.opened = build_inputs.Record(test, root, "-e", "-buildvcs=false", "./...")
 	return answer
 }
 
-// goListRefusal is what go says when it refuses to list the module at root at all, as it refuses a vendor directory
-// out of step with the go.mod, with root's path taken out, and empty when it lists it.
-func goListRefusal(test *testing.T, root string) string {
+// goListedFields are the fields goListed has go print of each package: its import path, every list of its files and
+// its error, and never its directory, whose path go spells as the real one a link leads to.
+var goListedFields = []string{"ImportPath", "GoFiles", "CgoFiles", "CFiles", "CXXFiles", "MFiles", "HFiles", "FFiles",
+	"SFiles", "SwigFiles", "SwigCXXFiles", "SysoFiles", "IgnoredGoFiles", "IgnoredOtherFiles", "TestGoFiles", "Error"}
+
+// goListed is go's listing of the module at root with cgo on, goListedFields of each package, or what it says when it
+// refuses to list the module at all, as it refuses a vendor directory out of step with the go.mod, root's path taken
+// out, whether it refused, and when it didn't, how many files and directories build_inputs.Record opens and stats for
+// the listing build_inputs makes. go runs in root by its -C flag, so this process reads nothing above root to place
+// it: a Dir from build_inputs.OutsideModule would stat a go.mod in every folder up to the file system's root. A listing
+// go refuses reads nothing a Record could, and one it gives is recorded here.
+func goListed(test *testing.T, root string) (string, bool, int) {
 	test.Helper()
-	command := exec.Command("go", "list", "-e", "-buildvcs=false", "./...")
-	command.Dir = build_inputs.OutsideModule(test, root)
+	command := exec.Command("go", "-C", root, "list", "-e", "-buildvcs=false",
+		"-json="+strings.Join(goListedFields, ","), "./...")
+	// go lists a package's C, C++, Objective-C and `swig` files only with cgo on, which it turns off when no C compiler
+	// is on `PATH`, as in the integrate job's run of this package, whose `PATH` is go's own `bin`. Listing needs no
+	// compiler, so cgo is on here whatever the run's.
+	command.Env = append(os.Environ(), "CGO_ENABLED=1")
 	output, listError := command.CombinedOutput()
-	if listError == nil {
-		return ""
+	// A refusal is only ever compared to an answer that holds none, so how a path in it is spelled, root or the real
+	// path a link leads to, moves no comparison.
+	listing := strings.ReplaceAll(string(output), root, "<root>")
+	if listError != nil {
+		return listing, true, 0
 	}
-	refusal := string(output)
-	for _, place := range []string{resolvedPath(root), root} {
-		refusal = strings.ReplaceAll(refusal, place, "<root>")
-	}
-	return refusal
+	return listing, false, build_inputs.Record(test, root, "-e", "-buildvcs=false", "./...")
 }
 
 // layFiles writes files, each named by its slash-separated path, below root.
@@ -298,10 +310,9 @@ func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	if len(withoutAnswer.optionsProblems) != 0 {
 		test.Errorf("the ForDisplay census found %v, want nothing", withoutAnswer.optionsProblems)
 	}
-	if len(withoutAnswer.listedPackages) != 2 || withoutAnswer.listedFilesCount != 3 ||
-		withoutAnswer.listRefusal != "" {
-		test.Errorf("go list read %+v, refusing %q, want the module's two packages and their three files",
-			withoutAnswer.listedPackages, withoutAnswer.listRefusal)
+	if len(withoutAnswer.listedPackages) != 2 || withoutAnswer.listedFilesCount != 3 || withoutAnswer.listRefused {
+		test.Errorf("go list read %+v, saying %s, want the module's two packages and their three files",
+			withoutAnswer.listedPackages, withoutAnswer.goListing)
 	}
 	if want := []string{"libraries/typescript_go", "libraries/typescript_shim"}; !slices.Equal(
 		withoutAnswer.exceptionsGone, want) {
