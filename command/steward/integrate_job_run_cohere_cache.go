@@ -32,7 +32,7 @@ func (job *integrateJobRun) linkCohereCache() int {
 	place := cache_directory.For(job.tree, ".")
 	declared := strings.TrimSpace(os.Getenv(runnerCohereCacheVariable))
 	if declared == "" {
-		job.say("cohere cache the tree's own, %s, emptied by the lay, so the self-check runs cold", place)
+		job.say("cohere cache the tree's own, %s, emptied by the copy, so the self-check runs cold", place)
 		return 0
 	}
 	if !filepath.IsAbs(declared) {
@@ -133,7 +133,7 @@ func (job *integrateJobRun) withdrawCohereCaches(absent []string) int {
 		removed = append(removed, folder)
 	}
 	if len(removed) == 0 {
-		job.say("cohere cache withdrawn none: the self-check made no cache folder in the laid trees")
+		job.say("cohere cache withdrawn none: the self-check made no cache folder in the copied trees")
 		return 0
 	}
 	job.say("cohere cache withdrawn before the tests: %s, each tree's root given its stamp back (%s)",

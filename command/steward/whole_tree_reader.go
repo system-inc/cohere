@@ -376,7 +376,7 @@ var wholeTreeReaders = []wholeTreeReader{
 			"of or lists by name, a .syso among them (buildSourceSuffixes), a module file, a `vendor` directory, " +
 			"whose presence beside a go.mod puts go in vendor mode and which its lister stats at each module's root, " +
 			"a vendored build's modules.txt, and the ignore files and Cohere.jsonc it reads, the kinds its header " +
-			"differential lays by content (copiedContents); every other name each lists and passes by, as go/build " +
+			"differential copies by content (copiedContents); every other name each lists and passes by, as go/build " +
 			"does. A directory's name, testdata or a leading dot or underscore, decides only whether the Go files " +
 			"below it are read, which their names key. A file of any name below a package that embeds is keyed by " +
 			"content and so by its path through its go child's reads (goChildReads), and a submodule's through its " +

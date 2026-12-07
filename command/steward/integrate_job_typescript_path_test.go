@@ -84,7 +84,7 @@ func TestAnIntegrateJobCopiesTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	index := statusOf(test, filepath.Join(kept, "library", "index.ts"))
 	next := fixture.nextMerge()
 	ran = fixture.keptJob(next, nil)
-	if want := "the last job's files moved onto it, its TypeScript's files moved onto its pin " +
+	if want := "updated from the last job's copy, its TypeScript's files moved onto its pin " +
 		shortCommit(pin); !strings.Contains(ran.errors, want) {
 		test.Fatalf(
 			"the second job didn't move the tree with its TypeScript at libraries/typescript_go, %q unsaid:\n%s",
@@ -190,7 +190,7 @@ func TestAnIntegrateJobRefusesACompilerPathACaseCollisionTakesOutside(test *test
 	merge := fixture.mergeWith(fixture.blobEntry("100644", ".gitmodules", typeScriptGitmodules("EVIL/X")),
 		"040000 tree "+compiler+"\tEVIL", fixture.blobEntry("120000", "evil", outside))
 	ran := fixture.integrateJob(merge, fixture.keptSettings...)
-	if ran.exit == 0 || !fixture.stepFailed(ran, "Lay") ||
+	if ran.exit == 0 || !fixture.stepFailed(ran, "Copy") ||
 		!strings.Contains(ran.errors, "one place on a case-insensitive volume") {
 		test.Errorf("the job didn't refuse the merge in its copy for the case collision (exit %d):\n%s", ran.exit,
 			ran.errors)
@@ -211,7 +211,7 @@ func TestAnIntegrateJobReadsTheGitmodulesAsGitReadsIt(test *testing.T) {
 	merge := fixture.mergeWith(fixture.blobEntry("100644", ".gitmodules", hidden),
 		fixture.blobEntry("120000", "evil", outside))
 	ran := fixture.integrateJob(merge, fixture.keptSettings...)
-	if ran.exit == 0 || !fixture.stepFailed(ran, "Lay") ||
+	if ran.exit == 0 || !fixture.stepFailed(ran, "Copy") ||
 		!strings.Contains(ran.errors, "with no path") {
 		test.Errorf("the job didn't refuse the merge in its copy for the path git doesn't see (exit %d):\n%s",
 			ran.exit, ran.errors)
@@ -450,7 +450,7 @@ func TestAnIntegrateJobRefusesALigatureBesideTheKeptCompilersPath(test *testing.
 
 	next := fixture.mergeWith(fixture.blobEntry("120000", "ﬁx", outside))
 	ran := fixture.integrateJob(next, fixture.keptSettings...)
-	if ran.exit == 0 || !fixture.stepFailed(ran, "Lay") ||
+	if ran.exit == 0 || !fixture.stepFailed(ran, "Copy") ||
 		!strings.Contains(ran.errors, "isn't plain ASCII") {
 		test.Errorf("the job didn't refuse the merge in its copy for the ligature beside fix (exit %d):\n%s", ran.exit,
 			ran.errors)

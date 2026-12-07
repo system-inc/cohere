@@ -31,7 +31,8 @@ func TestATreeOffItsStampBeforeTheTestsRunsNoTest(test *testing.T) {
 		"tests") {
 		test.Errorf("the tests ran on a tree already off its stamp: the script was called for %q", calls)
 	}
-	if strings.Contains(ran.errors, integrateJobAccount+"laid tree after tests") {
+	if strings.Contains(ran.errors, integrateJobAccount+"copy after the tests") ||
+		strings.Contains(ran.errors, integrateJobAccount+"copy unchanged after the tests") {
 		test.Errorf("the job walked the tree after tests that never ran:\n%s", ran.errors)
 	}
 }

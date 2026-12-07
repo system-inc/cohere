@@ -75,7 +75,7 @@ func TestAnIntegrateJobCopiesATypeScriptPinHeldBehindTheHistorysAlternates(test 
 	if strings.Contains(ran.errors, "is in none of the object stores") {
 		test.Fatalf("the integrate job said a pin held behind the history's alternates as a gap:\n%s", ran.errors)
 	}
-	if !fixture.stepPassed(ran, "Lay") {
+	if !fixture.stepPassed(ran, "Copy") {
 		test.Fatalf("the integrate job didn't copy the merge:\n%s", ran.errors)
 	}
 	copied := filepath.Join(fixture.home, integrateJobScratch, "tree", filepath.FromSlash(typescript_submodule.Path))

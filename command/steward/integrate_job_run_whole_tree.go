@@ -257,7 +257,7 @@ func (job *integrateJobRun) wholeTree(
 	// else: the lay's own proof and the tests' read-only hold keep it so, and this checks it where a skip is decided.
 	dirty, statusError := gitOutput(job.tree, "status", "--porcelain", "--ignored", "--untracked-files=all")
 	if statusError != nil || strings.TrimSpace(dirty) != "" {
-		job.say("whole tree readers not keyed, so each runs in Tests: the laid tree isn't its `HEAD` alone (%v): %s",
+		job.say("whole tree readers not keyed, so each runs in Tests: the copy isn't its `HEAD` alone (%v): %s",
 			statusError, firstLine(dirty))
 		return packages, nil, macBoxWholeTreeLine, nil
 	}

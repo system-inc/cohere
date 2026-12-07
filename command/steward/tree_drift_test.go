@@ -81,8 +81,8 @@ func TestAnIntegrateJobsAccountNamesWhatRanAndWhatMoved(test *testing.T) {
 	}
 	for _, line := range []string{
 		`ran tests example\.com/fixture/[a-z/]+ 1\.0s`,
-		`laid tree before tests 0 off the stamp \(a walk, [0-9.]+s\)`,
-		`laid tree after tests 0 off the stamp \(a walk, [0-9.]+s\)`,
+		`copy unchanged before the tests \(a walk, [0-9.]+s\)`,
+		`copy unchanged after the tests \(a walk, [0-9.]+s\)`,
 	} {
 		if want := regexp.MustCompile(`(?m)^` + integrateJobAccount + line + `$`); !want.MatchString(ran.errors) {
 			test.Errorf("the account doesn't match %s:\n%s", want, ran.errors)
@@ -121,16 +121,16 @@ func TestAnIntegrateJobsAccountSaysWhatATestRewrote(test *testing.T) {
 		test.Errorf("a refused integration printed its landing:\n%s", ran.output)
 	}
 	for _, line := range []string{
-		`laid tree after tests moved command/cohere/main\.go [0-9T:.Z-]+`,
-		`laid tree after tests difference \+\+\+ b/command/cohere/main\.go`,
-		`laid tree after tests difference \+entry`,
-		`laid tree after tests difference -func main\(\) \{\}`,
+		`copy after the tests moved command/cohere/main\.go [0-9T:.Z-]+`,
+		`copy after the tests difference \+\+\+ b/command/cohere/main\.go`,
+		`copy after the tests difference \+entry`,
+		`copy after the tests difference -func main\(\) \{\}`,
 	} {
 		if want := regexp.MustCompile(`(?m)^` + integrateJobAccount + line + `$`); !want.MatchString(ran.errors) {
 			test.Errorf("the account doesn't match %s:\n%s", want, ran.errors)
 		}
 	}
-	if strings.Contains(ran.errors, integrateJobAccount+"laid tree before tests difference") {
+	if strings.Contains(ran.errors, integrateJobAccount+"copy before the tests difference") {
 		test.Errorf("a tree on its stamp before the tests says a difference:\n%s", ran.errors)
 	}
 }

@@ -303,7 +303,7 @@ func headerDifferentialContext(test *testing.T, root string) []string {
 	host := goEnvironmentOf(test, root, slices.Concat(read.workspace.Environment(), noGoEnvironmentFile))
 	context := []string{"go command " + host.value("GOVERSION"), "built with " + runtime.Version(),
 		"header span version " + strconv.Itoa(copiedbuild.HeaderSpanVersion),
-		"header tail " + strconv.Quote(headerTail), "laid contents " + strings.Join(copiedContents, " ")}
+		"header tail " + strconv.Quote(headerTail), "copied contents " + strings.Join(copiedContents, " ")}
 	for _, each := range read.builds {
 		context = append(context, "build "+each.String())
 	}

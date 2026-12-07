@@ -106,7 +106,7 @@ if [ "$kind" = build ]; then
 fi
 [ "$kind" = tests ] || exit 1
 fails=$(cat "$replies/tests.fails" 2>/dev/null || true)
-echo "` + boxModulesMarker + `the box's laid set at /opt/loom-tools/gomod-cohere, offline"
+echo "` + boxModulesMarker + `the box's installed modules at /opt/loom-tools/gomod-cohere, offline"
 cached=$(cat "$replies/tests.cached" 2>/dev/null || true)
 [ ! -e "$replies/tests.grows" ] || echo entry > "$(cat "$replies/tests.grows")"
 echo "` + boxMarker + `$commit on $INTEGRATE_JOB_PLATFORM"
@@ -555,7 +555,7 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 					test.Errorf("the landing's message lacks %q:\n%s", want, said.message)
 				}
 			}
-			for _, step := range []string{"preflight", "lay", "build", "vet", "self-check", "tests", "documentation",
+			for _, step := range []string{"preflight", "copy", "build", "vet", "self-check", "tests", "documentation",
 				"swift-tests", "measure"} {
 				if !strings.Contains(said.message, ", "+step+" ") &&
 					!strings.Contains(said.message, "Steps: "+step+" ") {
@@ -890,7 +890,7 @@ func TestAnIntegrateJobCopiesAMergeChangingSwiftsOwnPaths(test *testing.T) {
 			// preflight and laid the merge.
 			ran := fixture.integrateJob(fixture.merged())
 			if fixture.stepEnd(ran, "Preflight").Outcome != report.StepPassed ||
-				fixture.stepEnd(ran, "Lay").Outcome != report.StepPassed {
+				fixture.stepEnd(ran, "Copy").Outcome != report.StepPassed {
 				test.Fatalf("a merge changing %s didn't pass the preflight to be copied:\n%s", changed, ran.errors)
 			}
 		})
@@ -1270,7 +1270,7 @@ func TestAnIntegrateJobCopiesTheMergesTypeScriptPin(test *testing.T) {
 			}
 			// The fixture scripts no measurement, so the job stops there: what matters is that it laid the merge.
 			ran := fixture.integrateJob(fixture.merged())
-			if fixture.stepEnd(ran, "Lay").Outcome != report.StepPassed {
+			if fixture.stepEnd(ran, "Copy").Outcome != report.StepPassed {
 				test.Fatalf("the integrate job didn't copy the merge:\n%s", ran.errors)
 			}
 			tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
@@ -1460,7 +1460,7 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 			if row.integrateJob {
 				modules, said = " | modcache "+
 					installed+
-					" | proxy off | sum database off", boxModulesMarker+"the box's laid set at "+installed+
+					" | proxy off | sum database off", boxModulesMarker+"the box's installed modules at "+installed+
 					", offline\n"
 			}
 			if asked[0] != "download"+modules || asked[1] != "verify"+modules ||

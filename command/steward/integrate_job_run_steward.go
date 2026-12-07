@@ -95,13 +95,12 @@ func cohereProject(job *integrateJobRun) steward.Project {
 					Run: func(*steward.Context) error { return job.preflightStep() },
 				},
 				{
-					Name:  "Lay",
+					Name:  "Copy",
 					Phase: report.PhasePreflight,
-					Description: "the merge's tree and its TypeScript pin copied under the scratch, the tree the job " +
-						"before kept moved onto the merge when it proves the merge's, and copied afresh when it " +
-						"doesn't",
+					Description: "the merge's tree and its TypeScript pin copied under the scratch, updated from " +
+						"the copy the job before kept when it proves the merge's, and copied afresh when it doesn't",
 					Run: func(*steward.Context) error {
-						return verifyOutcome("lay", job.step("lay", job.copyTree))
+						return verifyOutcome("copy", job.step("copy", job.copyTree))
 					},
 				},
 				{

@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// copyTimes is each part of one copy with its seconds, in order, for the account's one line of them (`lay parts`).
+// copyTimes is each part of one copy with its seconds, in order, for the account's one line of them (`copy parts`).
 type copyTimes struct {
 	parts []string
 }

@@ -43,7 +43,7 @@ func TestAKeptTreesUnremovablePathIsCopiedAfresh(test *testing.T) {
 	if ran.exit != 0 {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
-	for _, want := range []string{integrateJobAccount + "lay afresh: its clean failed",
+	for _, want := range []string{integrateJobAccount + "copy afresh: its clean failed",
 		"couldn't be removed", "so it is moved whole to " + filepath.Join(fixture.home, integrateJobScratch,
 			keptTreeDiscarded)} {
 		if !strings.Contains(ran.errors, want) {
