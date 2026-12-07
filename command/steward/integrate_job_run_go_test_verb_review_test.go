@@ -200,7 +200,7 @@ func TestInTheTestsScriptOnlyTheVerbsCallHoldsTheEnd(test *testing.T) {
 			strings.HasPrefix(variable, integrateJobShellVariable+"=")
 	}), "PATH="+stand+":/usr/bin:/bin")
 	handedEnvironment, handed := (&integrateJobRun{goTestEnd: writer}).goTestHanded(environment)
-	script := "set -euo pipefail\n" + goTestVerbBlock(runner, "") + sharedBoxRunnerVariablesBlock + "go probe\n" +
+	script := "set -euo pipefail\n" + goTestVerbBlock(runner, "", nil) + sharedBoxRunnerVariablesBlock + "go probe\n" +
 		"goTestVerb probe\n"
 	output, runError := runIntegrateJobScriptHanding(test.TempDir(), script, nil, handedEnvironment, handed,
 		discarded())
@@ -358,7 +358,7 @@ func TestAProofHandedTheVerbHoldsItsWorkToItsMergeBeforeAnyTest(test *testing.T)
 				}
 				return
 			}
-			if ran.exit != 0 || !strings.Contains(script, "goTestVerb \"$@\"") ||
+			if ran.exit != 0 || !strings.Contains(script, "goTestModule \"$@\"") ||
 				!strings.Contains(script, shellQuoted(runner)) {
 				test.Fatalf("a work at the merge exited %d, its tests' script through the verb %t:\n%s", ran.exit,
 					strings.Contains(script, "goTestVerb"), ran.errors)
@@ -369,5 +369,54 @@ func TestAProofHandedTheVerbHoldsItsWorkToItsMergeBeforeAnyTest(test *testing.T)
 				}
 			}
 		})
+	}
+}
+
+// The packages the verb can't carry are the ones the census named (#hfd5x1y): internal/driver's Swift pin, whose tests
+// read what the verb's environment can't carry, and the two whose tests read the module's git, which the verb's copy
+// lacks, TestSetsAtACommitMatchTheTree, which would skip green, and TestNoGplFileIsTracked, which would fail red. Each
+// whole one is no race token, since the -race runs hand none to the account's go. And under the verb the module's run
+// hands those two to the account's own go, beside the verb, and every other package to the verb.
+func TestTheVerbsUncarriedPackagesAreTheOnesTheCensusNamed(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	const module = "github.com/system-inc/cohere/"
+	named := []string{}
+	for _, uncarried := range goTestVerbUncarried {
+		named = append(named, uncarried.importPath+map[bool]string{true: " darwin pin", false: ""}[uncarried.darwinPin])
+	}
+	if want := []string{module + "internal/driver darwin pin", module + "internal/release/changelog",
+		module + "internal/release/notices"}; !slices.Equal(named, want) {
+		test.Errorf("the verb can't carry %q, want the census's %q", named, want)
+	}
+	for _, whole := range goTestVerbUncarriedPackages() {
+		for _, raced := range raceGated {
+			if module+raced.directory == whole {
+				test.Errorf("%s, which the account's go runs whole, is a race token the verb would run", whole)
+			}
+		}
+	}
+	whole := goTestVerbUncarriedPackages()
+	calls, head, output, gateError := verbGateRun(test, verbGate(test, verbShardTable), "",
+		append([]string{module + "internal/edit"}, whole...),
+		[]string{"VERB_ACCOUNT_PACKAGES=" + strings.Join(whole, " ")})
+	if gateError != nil {
+		test.Fatalf("the module's run failed (%v), calling\n%s\n%s", gateError, calls, output)
+	}
+	want := []string{module + "internal/edit fd=3", "the account's go ran " + strings.Join(whole, " ")}
+	if got := strings.Split(strings.TrimSpace(calls), "\n"); !slices.Equal(got, want) {
+		test.Errorf("the module's run called\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	verdict, unavailable := readBoxRun(output, gateError, "the box", head, nil)
+	if unavailable != "" || verdict.failed() || verdict.packagesPassed != 3 {
+		test.Errorf("the module's run read as %q, failed %v, %d passed:\n%s", unavailable, verdict.failed(),
+			verdict.packagesPassed, output)
+	}
+	said := goTestVerbUnrecordedSaid(append([]string{module + "internal/edit"}, whole...))
+	for _, uncarriedPackage := range whole {
+		if !strings.Contains(said, uncarriedPackage+", since ") {
+			test.Errorf("the account doesn't name %s with why: %q", uncarriedPackage, said)
+		}
 	}
 }
