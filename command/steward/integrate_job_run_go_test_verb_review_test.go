@@ -364,7 +364,7 @@ func TestAProofHandedTheVerbHoldsItsWorkToItsMergeBeforeAnyTest(test *testing.T)
 					strings.Contains(script, "goTestVerb"), ran.errors)
 			}
 			for _, said := range goTestVerbLogsUnread {
-				if !strings.Contains(ran.errors, integrateJobMarker+said) {
+				if !strings.Contains(ran.errors, integrateJobAccount+said) {
 					test.Errorf("the account doesn't say %q:\n%s", said, ran.errors)
 				}
 			}
