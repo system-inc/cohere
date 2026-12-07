@@ -1,0 +1,69 @@
+{
+    "source": "adamic 7cd9a8fbe7f66e1aa10fedf0bc82f4eacf30f595 stage1/<path>",
+    "moves": [
+        {
+            "from": "cohere/values/GAPS.md",
+            "to": "cohere/values/Gaps.md"
+        },
+        {
+            "from": "cohere/values/gaps/1_index_of_position.ts",
+            "to": "cohere/values/tests/gaps/Gap1IndexOfPosition.ts"
+        },
+        {
+            "from": "cohere/values/gaps/2_boolean_or_undefined_field.ts",
+            "to": "cohere/values/tests/gaps/Gap2BooleanOrUndefinedField.ts"
+        },
+        {
+            "from": "cohere/values/gaps/3_case_constant.ts",
+            "to": "cohere/values/tests/gaps/Gap3CaseConstant.ts"
+        },
+        {
+            "from": "cohere/values/gaps/4_private_method.ts",
+            "to": "cohere/values/tests/gaps/Gap4PrivateMethod.ts"
+        },
+        {
+            "from": "cohere/values/gaps/5_empty_array_default.ts",
+            "to": "cohere/values/tests/gaps/Gap5EmptyArrayDefault.ts"
+        },
+        {
+            "from": "cohere/values/main.ts",
+            "to": "cohere/values/ValuesDriver.ts"
+        },
+        {
+            "from": "cohere/values/nodes.ts",
+            "to": "cohere/values/ValueNode.ts"
+        },
+        {
+            "from": "cohere/values/parser.ts",
+            "to": "cohere/values/Parser.ts"
+        },
+        {
+            "from": "cohere/values/position.ts",
+            "to": "cohere/values/Position.ts"
+        },
+        {
+            "from": "cohere/values/raws.ts",
+            "to": "cohere/values/Raws.ts"
+        },
+        {
+            "from": "cohere/values/sample-cases.txt",
+            "to": "cohere/values/SampleCases.txt"
+        },
+        {
+            "from": "cohere/values/source.ts",
+            "to": "cohere/values/Source.ts"
+        },
+        {
+            "from": "cohere/values/tokenize.ts",
+            "to": "cohere/values/Tokenizer.ts"
+        },
+        {
+            "from": "cohere/values/value_tree.ts",
+            "to": "cohere/values/ValueTree.ts"
+        },
+        {
+            "from": "cohere/values/values.ts",
+            "to": "cohere/values/Values.ts"
+        }
+    ]
+}

@@ -1,10 +1,10 @@
 # What stage 0 couldn't lower in cohere's CSS value parser
 
-The port beside this file is cohere's `internal/format/css/values` (values.go, nodes.go, tokenize.go and parser.go), itself a port of postcss-values-parser 2.0.1, the parser Prettier's language-css hands every declaration value to, written as 0.1 Adamic. It is stage 1's third slice, after `stage1/cohere/gitignore` and `stage1/cohere/media_query`, whose GAPS.md files this one follows and refers to.
+The port beside this file is cohere's `internal/format/css/values` (values.go, nodes.go, tokenize.go and parser.go), itself a port of postcss-values-parser 2.0.1, the parser Prettier's language-css hands every declaration value to, written as 0.1 Adamic. It is stage 1's third slice, after `stage1/cohere/gitignore` and `stage1/cohere/media_query`, whose Gaps.md files this one follows and refers to.
 
-Every place stage 0 refused the port is below (gap 5 found at main 4ddd17f, the rest at 2385966), as the smallest program that shows it, stage 0's own message, and the way the port went around it. Each workaround is marked in the port with its gap number (`grep -n "gap N" *.ts`), and a workaround for another slice's gap names that slice's GAPS.md. Each program typechecks under stage 0's options and runs on Node 24.21.0 with the output shown.
+Every place stage 0 refused the port is below (gap 5 found at main 4ddd17f, the rest at 2385966), as the smallest program that shows it, stage 0's own message, and the way the port went around it. Each workaround is marked in the port with its gap number (`grep -n "gap N" *.ts`), and a workaround for another slice's gap names that slice's Gaps.md. Each program typechecks under stage 0's options and runs on Node 24.21.0 with the output shown.
 
-The programs are in `gaps/`, and `gaps_test.go` holds them to this file: an open gap must still be refused with the words recorded here, and a closed one must lower and print natively what it prints on Node, leaking nothing.
+The programs are in `tests/gaps/`, and `gaps_test.go` holds them to this file: an open gap must still be refused with the words recorded here, and a closed one must lower and print natively what it prints on Node, leaking nothing.
 
 ## 1. `indexOf` from a position (closed by stream P's indexOf and includes from a position (f34d884), in integration 11)
 
@@ -21,7 +21,7 @@ console.log(`${text.indexOf('"', 2)}`);
 stage 0 can't lower indexOf with these arguments yet        (Node prints 3)
 ```
 
-**Around it:** `indexOfFrom` (tokenize.ts) slices from the position and searches the rest. The tokenizer looks for a closing quote, the end of a comment and the end of a line that way, as upstream does with `css.indexOf(search, from)`. It copies the rest of the value each time, which upstream doesn't.
+**Around it:** `indexOfFrom` (Tokenizer.ts) slices from the position and searches the rest. The tokenizer looks for a closing quote, the end of a comment and the end of a line that way, as upstream does with `css.indexOf(search, from)`. It copies the rest of the value each time, which upstream doesn't.
 
 ## 2. A `boolean | undefined` field (required class storage closed by compiler/scout-unions-main)
 
@@ -42,7 +42,7 @@ stage 0 can't lower a field of type boolean | undefined yet        (Node prints 
 
 An interface field of boolean-or-undefined already lowers on main; the reduced class gap is now closed too.
 
-**Around it:** a node's flags (`inline`, `quoted`, `isHex`, `isColor`) are present on some nodes and absent on others, which is how upstream's classes leave them. The natural port is one optional field each. Instead the node carries a `shape`, which constructor made it, and the shape says which fields it has (`keysOf`, nodes.ts), with the flags as plain booleans. That is upstream's own rule, a node's fields are its class's, so it reads well enough, but it is a second way of saying what the type should.
+**Around it:** a node's flags (`inline`, `quoted`, `isHex`, `isColor`) are present on some nodes and absent on others, which is how upstream's classes leave them. The natural port is one optional field each. Instead the node carries a `shape`, which constructor made it, and the shape says which fields it has (`keysOf`, ValueNode.ts), with the flags as plain booleans. That is upstream's own rule, a node's fields are its class's, so it reads well enough, but it is a second way of saying what the type should.
 
 ## 3. A `case` that names a constant (closed by compiler's area-next, on main as 41791f72)
 
@@ -97,7 +97,7 @@ A `private step()` lowers.
 
 ## 5. An empty array literal as a default (closed by compiler's area-stack, views slice 1, Oct 8)
 
-Closed: an empty array literal as a `??` default now lowers, and the gap program prints natively what it prints on Node. The port's workaround (gap 5, `noChildren` in parser.ts) still stands; retiring it is cohere's change. What it used to record:
+Closed: an empty array literal as a `??` default now lowers, and the gap program prints natively what it prints on Node. The port's workaround (gap 5, `noChildren` in Parser.ts) still stands; retiring it is cohere's change. What it used to record:
 
 ```ts
 function size(list: readonly string[] | undefined): number {
@@ -112,11 +112,11 @@ stage 0 can't lower an array of never yet        (Node prints 1 0)
 
 `(lists[1] ?? []).length` on a `string[][]` reads the same. The checker types the `[]` as `never[]` before the `??` widens it.
 
-**Around it:** `noChildren` (parser.ts), a `readonly ValueTree[]` constant a leaf's tree starts from, found when the cycle rule (below) moved the children out of the nodes.
+**Around it:** `noChildren` (Parser.ts), a `readonly ValueTree[]` constant a leaf's tree starts from, found when the cycle rule (below) moved the children out of the nodes.
 
 ## The cycle rule's cost
 
-Not a NotYet: a rule, the one media_query's GAPS.md records as gaps 4 and 5, "a tree with mutable child arrays is refused as cycle-capable", with their smallest programs. Upstream's Container is gap 4's program exactly. Here it reshaped the parser. Upstream's Container has `nodes`, and the parser appends to it long after it made the node: a func gets its arguments, the value gets its words. A mutable `nodes` field, or a mutable field holding a `readonly` list, can be made to hold its own node, and is refused (adamic/cycle-capable). Copying on every append, as the media query port does, would be quadratic in a long value.
+Not a NotYet: a rule, the one media_query's Gaps.md records as gaps 4 and 5, "a tree with mutable child arrays is refused as cycle-capable", with their smallest programs. Upstream's Container is gap 4's program exactly. Here it reshaped the parser. Upstream's Container has `nodes`, and the parser appends to it long after it made the node: a func gets its arguments, the value gets its words. A mutable `nodes` field, or a mutable field holding a `readonly` list, can be made to hold its own node, and is refused (adamic/cycle-capable). Copying on every append, as the media query port does, would be quadratic in a long value.
 
 So a container has an `id`, the parser keeps each container's children in `#children` by it, a `ValueNode[][]` (a ValueNode no longer reaches a list of nodes, so nothing there can close a cycle), and when the parse is done, `tree` builds the `ValueTree` the parse returns, whose lists are `readonly`. That's the arena documentation/memory.md describes for stage 1, kept by hand: one parse's nodes live in one table until the parse ends. The timings didn't move (2.65 s before, 2.60 to 2.65 s after).
 
@@ -124,8 +124,8 @@ So a container has an `id`, the parser keeps each container's children in `#chil
 
 - **gitignore gap 3, a call to a function or method declared later**: the parser's methods are ordered callee first, so `parseTokens` and `loop` come last. The Go's order is the library's, which is the other way round.
 - **gitignore gap 4, a declared function as a value** (closed since): the Go passes `regexLastIndex` the regex as a function (`wordEnd`, `wordEndNum`, `atEnd`); the port passed its name and switched on it until the gap closed, and passes the function now.
-- **gitignore gap 9, `return panic(...)`**: the driver's `field` (main.ts) ends with `panic(...)` as a statement.
-- **media_query gap 2, `return undefined` from a `string | undefined` function is bad C**: the driver's `escapeOf` (main.ts) returns `''` for no escape, as the media query driver does.
+- **gitignore gap 9, `return panic(...)`**: the driver's `field` (ValuesDriver.ts) ends with `panic(...)` as a statement.
+- **media_query gap 2, `return undefined` from a `string | undefined` function is bad C**: the driver's `escapeOf` (ValuesDriver.ts) returns `''` for no escape, as the media query driver does.
 
 Upstream's token is an array, `[type, value, startLine, ...]`, a tuple (gitignore gap 8). The Go made it a struct and the port follows the Go, so that gap isn't what shaped it.
 

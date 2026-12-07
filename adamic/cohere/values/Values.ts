@@ -13,8 +13,8 @@
  * have nothing to do here.
  */
 
-import { Parser, type ParsedType } from './parser.ts';
-import { tokenize } from './tokenize.ts';
+import { Parser, type ParsedType } from './Parser.ts';
+import { tokenize } from './Tokenizer.ts';
 
 // values.go: Parse, `new Parser(value, options).parse()`: the Root, holding one Value, holding the
 // nodes. Everything the library throws comes back as an Error with upstream's String(error), which the

@@ -1,9 +1,9 @@
 /*
  * Part of the port of cohere's internal/format/css/values/nodes.go to Adamic 0.1: the tree a parse returns.
- * nodes.ts says what the port of that file is.
+ * ValueNode.ts says what the port of that file is.
  */
 
-import type { ValueNode } from './nodes.ts';
+import type { ValueNode } from './ValueNode.ts';
 
 // A node with its children: the tree a parse returns.
 export class ValueTree {

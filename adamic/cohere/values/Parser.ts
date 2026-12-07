@@ -13,12 +13,12 @@
  *     index. The test converts the Go's back with cohere's own utf16IndexOf, as cohere's oracle test
  *     does before comparing with the library.
  *   - The methods come callee first, not in the Go's order: stage 0 takes a call to a method declared
- *     further down for a void one (gitignore's `GAPS.md`, gap 3).
- *   - The Go's unexported fields and methods are #private members (gap 4 in `GAPS.md` is closed).
+ *     further down for a void one (gitignore's `Gaps.md`, gap 3).
+ *   - The Go's unexported fields and methods are #private members (gap 4 in `Gaps.md` is closed).
  */
 
 import { panic } from 'adamic';
-import { alphaNum, type TokenInterface } from './tokenize.ts';
+import { alphaNum, type TokenInterface } from './Tokenizer.ts';
 import {
     leaf,
     newAtWord,
@@ -31,10 +31,10 @@ import {
     newValue,
     newWord,
     type ValueNode,
-} from './nodes.ts';
-import { Position } from './position.ts';
-import { Source } from './source.ts';
-import { ValueTree } from './value_tree.ts';
+} from './ValueNode.ts';
+import { Position } from './Position.ts';
+import { Source } from './Source.ts';
+import { ValueTree } from './ValueTree.ts';
 
 // What a parse gives: the Root, or upstream's String(error) for what it threw.
 export type ParsedType =
@@ -158,7 +158,7 @@ function replaceFirst(value: string, search: string): string {
 
 // A leaf's children in its tree. tree() starts from it and replaces it for a container, where it would
 // write `children ?? []`, since stage 0 doesn't lower an empty array literal as a default yet (gap 5 in
-// `GAPS.md`).
+// `Gaps.md`).
 const noChildren: readonly ValueTree[] = [];
 
 // parser.go: parser.
@@ -172,7 +172,7 @@ export class Parser {
     readonly #root: ValueNode;
     #current: ValueNode;
     // Each container's children, by its id: the Go's Container nodes field, kept here while the parse
-    // runs (nodes.ts says why).
+    // runs (ValueNode.ts says why).
     readonly #children: ValueNode[][] = [];
     readonly #tokens: readonly TokenInterface[];
     #spaces = '';
@@ -180,7 +180,7 @@ export class Parser {
     #thrown = '';
 
     // parser.go: newParser. The Go tokenizes here; the port is handed the tokens, so that a tokenizer's
-    // throw needn't come out of a constructor (values.ts).
+    // throw needn't come out of a constructor (Values.ts).
     constructor(loose: boolean, tokens: readonly TokenInterface[]) {
         this.#loose = loose;
         this.#children.push([]);

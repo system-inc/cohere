@@ -1,9 +1,9 @@
 /*
  * Part of the port of cohere's internal/format/css/values/nodes.go to Adamic 0.1: a node's source range.
- * nodes.ts says what the port of that file is.
+ * ValueNode.ts says what the port of that file is.
  */
 
-import type { Position } from './position.ts';
+import type { Position } from './Position.ts';
 
 // nodes.go: source, { start, end }.
 export class Source {

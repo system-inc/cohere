@@ -1,6 +1,6 @@
 // Prettier's value grouping over the existing postcss-values-parser slice.
 import { panic } from 'adamic';
-import { parse as parseValues } from '../values/values.ts';
+import { parse as parseValues } from '../values/Values.ts';
 import { parse as parseSelectors } from '../selector/parser.ts';
 import { Input } from './input.ts';
 import { fromValue, fromSelector, byteSlice } from './convert.ts';

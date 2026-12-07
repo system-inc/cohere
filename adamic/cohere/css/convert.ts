@@ -6,8 +6,8 @@ import type { Position } from './position.ts';
 import type { CssNode } from './nodes.ts';
 import type { SelectorNode } from '../selector/nodes.ts';
 import type { MediaNode } from '../media_query/nodes.ts';
-import { keysOf, hasNodes } from '../values/nodes.ts';
-import type { ValueTree } from '../values/value_tree.ts';
+import { keysOf, hasNodes } from '../values/ValueNode.ts';
+import type { ValueTree } from '../values/ValueTree.ts';
 
 function position(tree: Tree, pos: Position): number {
     const result = tree.make();

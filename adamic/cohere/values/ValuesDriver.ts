@@ -17,21 +17,21 @@
  * With a second argument, `count`, it prints only how many parses succeeded and how many nodes the
  * values hold, which is the parse alone, to time against Go cohere's Parse over the same cases.
  *
- * 	node oracle/node.mjs stage1/cohere/values/main.ts stage1/cohere/values/sample-cases.txt
+ * 	node oracle/node.mjs adamic/cohere/values/ValuesDriver.ts adamic/cohere/values/SampleCases.txt
  */
 
 import { panic, programArguments, readTextFile } from 'adamic';
-import { parse } from './values.ts';
-import { hasNodes, keysOf, type ValueNode } from './nodes.ts';
-import type { Position } from './position.ts';
-import type { Source } from './source.ts';
-import type { ValueTree } from './value_tree.ts';
+import { parse } from './Values.ts';
+import { hasNodes, keysOf, type ValueNode } from './ValueNode.ts';
+import type { Position } from './Position.ts';
+import type { Source } from './Source.ts';
+import type { ValueTree } from './ValueTree.ts';
 
 const hexDigits = '0123456789abcdef';
 
 // escapeOf is how quote writes a character, or '' for a character written as itself. It would say
 // undefined for that, but stage 0 writes `return undefined` from a function returning string | undefined
-// as C that clang refuses (media_query's `GAPS.md`, gap 2).
+// as C that clang refuses (media_query's `Gaps.md`, gap 2).
 function escapeOf(character: string): string {
     switch(character) {
         case '\\':
@@ -105,7 +105,7 @@ function fieldValue(node: ValueNode, key: string): string {
         case 'value':
             return quote(node.value);
     }
-    // return panic(...), but stage 0 doesn't lower that yet (gitignore's `GAPS.md`, gap 9).
+    // return panic(...), but stage 0 doesn't lower that yet (gitignore's `Gaps.md`, gap 9).
     panic(`no field ${key}`);
 }
 
