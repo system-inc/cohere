@@ -3,10 +3,12 @@
 package main
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -17,7 +19,8 @@ import (
 
 // verbRunner stands in for loom-job-runner's go-test verb (loom-node job_wrapper/go_test_client.go): it appends each
 // call's arguments and the end it was handed to VERB_CALLS, fails a call made while another runs, as root's verb
-// answers GoTestBusy, and refuses any flag but -race and a joined -run=, as root does. Then it replays what root's
+// answers GoTestBusy, refuses any flag but -race and a joined -run=, as root does, and refuses every call in the word
+// VERB_REFUSES names, when it names one, as the client says root's refusal. Then it replays what root's
 // `go test -json` streams back for a passing run: each named test's events under a -run of `^(...)$`, and each
 // pattern's package passing, a module directory read under example.com/module.
 const verbRunner = `#!/bin/bash
@@ -30,6 +33,11 @@ if ! mkdir "$VERB_LOCK" 2>/dev/null; then
   exit 1
 fi
 sleep 0.2
+if [ -n "${VERB_REFUSES:-}" ]; then
+  echo "loom-job-runner: go-test: $VERB_REFUSES a verb of the job's runs, and one runs at a time" >&2
+  rmdir "$VERB_LOCK"
+  exit 1
+fi
 run=""; patterns=()
 for argument in "$@"; do
   case "$argument" in
@@ -361,6 +369,105 @@ func TestTheVerbsRunnerStandsWhereItIsNamedOrTheJobRefuses(test *testing.T) {
 			!strings.Contains(foundError.Error(), row.variables[goTestRunnerVariable])) {
 			test.Errorf("%s: the refusal %q doesn't name %s and the runner's path", row.name, foundError,
 				goTestFileVariable)
+		}
+	}
+}
+
+// A refusal of the runner's verb is the road's failure, never a test's (#stewverb): the client says
+// `loom-job-runner: go-test: <word> <why>` and exits 1, and the run reads as the box refusing to test the landing,
+// quoting the word and why, with no package failing, so the job blames no test and no merge.
+func TestARefusalOfTheRunnersVerbReadsAsTheBoxRefusingNotAsARedTest(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	runner := filepath.Join(test.TempDir(), "loom-job-runner")
+	if writeError := executable_testing.WriteFile(runner, []byte(verbRunner), 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	gate, replaceError := replacedOnce(sharedBoxGate, boxShardTableLine, verbShardTable)
+	if replaceError != nil {
+		test.Fatal(replaceError)
+	}
+	verbGate, verbError := throughGoTestVerb(gate, runner)
+	if verbError != nil {
+		test.Fatal(verbError)
+	}
+	races := "./internal/edit"
+	calls, head, output, gateError := verbGateRun(test, verbGate, races, []string{"./..."},
+		[]string{"VERB_REFUSES=GoTestBusy"})
+	if gateError == nil || !strings.Contains(calls, "./... fd=7") {
+		test.Fatalf("a refused verb ended %v, calling\n%s\nwant it failed after asking the verb:\n%s", gateError,
+			calls, output)
+	}
+	verdict, unavailable := readBoxRun(output, gateError, "the box", head, strings.Split(races, ","))
+	want := goTestVerbRefusedSaid + "GoTestBusy: a verb of the job's runs, and one runs at a time"
+	if unavailable != "" || verdict.refused != want || verdict.failed() {
+		test.Errorf("a refused verb read as unavailable %q, refused %q, failed %v, want refused %q:\n%s",
+			unavailable, verdict.refused, verdict.failed(), want, output)
+	}
+}
+
+// The verb's end is handed to the tests' script as its first extra file, its descriptor 3, which the script's
+// environment names in place of the number steward holds it at (#stewverb): Go's os/exec gives a child nothing but its
+// standard streams and the files it is handed. A real child, writing to the descriptor its environment names, can't
+// reach the end when it is only named, and reaches it when it is handed.
+func TestTheTestsScriptReachesTheVerbsEndOnlyWhenItIsHanded(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the tests' script runs in bash")
+	reader, writer, pipeError := os.Pipe()
+	if pipeError != nil {
+		test.Fatal(pipeError)
+	}
+	defer reader.Close() // Ignored: the test has read what it reads, and the pipe goes with it
+	defer writer.Close() // Ignored: closed already once the child wrote, or the test failed before
+	script := `printf 'reached\n' >&"$` + goTestFileVariable + `"` + "\n"
+	environment := append(slices.DeleteFunc(os.Environ(), func(variable string) bool {
+		return strings.HasPrefix(variable, "LOOM_") || strings.HasPrefix(variable, integrateJobShellVariable+"=")
+	}), goTestFileVariable+"="+strconv.Itoa(int(writer.Fd())))
+	directory := test.TempDir()
+	if output, runError := runIntegrateJobScript(directory, script, nil, environment, discarded()); runError == nil {
+		test.Errorf("a script whose end is only named reached it:\n%s", output)
+	}
+	job := &integrateJobRun{goTestEnd: writer}
+	handedEnvironment, handed := job.goTestHanded(environment)
+	if !slices.Contains(handedEnvironment, goTestFileVariable+"=3") || len(handed) != 1 {
+		test.Fatalf("the script is handed %d files and an environment naming %q", len(handed),
+			slices.DeleteFunc(slices.Clone(handedEnvironment), func(variable string) bool {
+				return !strings.HasPrefix(variable, goTestFileVariable+"=")
+			}))
+	}
+	output, runError := runIntegrateJobScriptHanding(directory, script, nil, handedEnvironment, handed, discarded())
+	if runError != nil {
+		test.Fatalf("a script handed its end didn't reach it (%v):\n%s", runError, output)
+	}
+	if closeError := writer.Close(); closeError != nil {
+		test.Fatal(closeError)
+	}
+	reached, readError := io.ReadAll(reader)
+	if readError != nil || string(reached) != "reached\n" {
+		test.Errorf("the end read %q (%v), want what the script wrote", reached, readError)
+	}
+	job.goTestEnd = nil
+	if plain, files := job.goTestHanded(environment); !slices.Equal(plain, environment) || files != nil {
+		test.Errorf("with no verb the script is handed %d files and another environment", len(files))
+	}
+}
+
+// The verb's end is a descriptor's number of 3 or more, since steward's own standard streams are 0 to 2, and one that
+// isn't refuses the job before any test, naming what the variable holds.
+func TestTheVerbsEndIsADescriptorsNumberOrTheJobRefuses(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		named  string
+		number int
+	}{{named: "7", number: 7}, {named: " 12 ", number: 12}, {named: "2"}, {named: "-1"}, {named: "seven"}} {
+		number, numberError := goTestEndNumber(row.named)
+		if number != row.number || (numberError != nil) != (row.number == 0) {
+			test.Errorf("%q read as %d (%v), want %d", row.named, number, numberError, row.number)
+		}
+		if numberError != nil && (!strings.Contains(numberError.Error(), goTestFileVariable) ||
+			!strings.Contains(numberError.Error(), strconv.Quote(row.named))) {
+			test.Errorf("the refusal %q doesn't name %s and %q", numberError, goTestFileVariable, row.named)
 		}
 	}
 }
