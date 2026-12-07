@@ -375,7 +375,7 @@ esac
 		lined := strings.Replace(bash.Args[2], "shift 5\n", "shift 5\n"+macBoxWholeTreeLine+"\n"+
 			macBoxTestsGatesLine+"\n", 1)
 		lined = strings.Replace(lined, boxShardTableLine, "shardTable='"+sharded+" 1'", 1)
-		script, environment, scriptError := job.testsGated([]wholeTreeReader{keyed, closed}, lined,
+		script, environment, scriptError := job.testsGated([]wholeTreeReader{keyed, closed}, nil, lined,
 			macBoxWholeTreeLine, bash.Env)
 		if scriptError != nil {
 			test.Fatal(scriptError)

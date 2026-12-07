@@ -1564,6 +1564,19 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	gated.listing.packages = packages
 	// A reader's -race run is keyed apart, so its token leaves the -race run's, skipped or due (job.wholeTree).
 	gated.races = racesLeft(gated.races, job.wholeTreeRacesTaken)
+	// Under the verb a whole tree reader's tests would run in the recorded runs, on the work's copy and with no gate,
+	// so the tests refuse before any runs (#stewverb, M2); and the Swift shard the account's own go keeps is said.
+	if job.goTestRunner != "" {
+		if named := wholeTreeReadersInRecordedRuns(wholeTreeReaders, gated.listing.packages, gated.races,
+			job.wholeTreeGating.keyed); len(named) > 0 {
+			fmt.Fprintf(job.errorStream, "steward: under the runner's go-test verb these whole tree readers' tests "+
+				"would run in the recorded runs, so no test ran: %s\n", strings.Join(named, "; "))
+			return "", 1
+		}
+		if said := goTestVerbUnrecordedSaid(gated.listing.packages); said != "" {
+			job.say("%s", said)
+		}
+	}
 	// Read before the tests, from what the job already holds, so a change that reruns more than a handful still has
 	// the whole box for each part (testsForecast, #ca09g8n).
 	forecastStarted := time.Now()
@@ -1581,7 +1594,8 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
 	var testsEnvironment []string
 	if scriptError == nil {
-		script, testsEnvironment, scriptError = job.testsGated(wholeTreeReaders, script, wholeTreeLine, os.Environ())
+		script, testsEnvironment, scriptError = job.testsGated(wholeTreeReaders, gated.listing.packages, script,
+			wholeTreeLine, os.Environ())
 	}
 	if scriptError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", scriptError)
@@ -1657,9 +1671,17 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 			return "", 1
 		}
 	}
-	job.sayWhy(output, slices.Concat(gated.listing.packages, job.wholeTreeTaken),
-		slices.Concat(gated.races, job.wholeTreeRacesTaken), moved, testEnvironment(output),
-		gateEnvironment(share("the test binaries")), reads)
+	// The verb keeps no test log of a run it records, so under it the account says what isn't read rather than read
+	// nothing as passed.
+	if job.goTestRunner != "" {
+		for _, said := range goTestVerbLogsUnread {
+			job.say("%s", said)
+		}
+	} else {
+		job.sayWhy(output, slices.Concat(gated.listing.packages, job.wholeTreeTaken),
+			slices.Concat(gated.races, job.wholeTreeRacesTaken), moved, testEnvironment(output),
+			gateEnvironment(share("the test binaries")), reads)
+	}
 	// A due reader's -race run is a -race part of the run, though its token left gated.races, so a run that says
 	// nothing of its -race run is one that ended short whichever tokens ask for one.
 	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge,

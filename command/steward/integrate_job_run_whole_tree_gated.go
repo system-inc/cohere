@@ -103,24 +103,46 @@ func (job *integrateJobRun) readWholeTreeGatedRuns(output []byte, reads map[stri
 }
 
 // testsGated is script, the tests' script, with wholeTreeLine for its whole tree line and the gates of readers' gated
-// readers not keyed this job opened in its Tests run (withTestsGatesOpened), and environment, the job's own, with
-// every gate of readers taken out (withoutWholeTreeGates): what the tests run with, so a gate reaches the module's run
-// and its plain shards only as the script opens it, and never a keyed reader's.
-func (job *integrateJobRun) testsGated(readers []wholeTreeReader, script string, wholeTreeLine string,
-	environment []string) (string, []string, error) {
+// readers not keyed this job opened in its Tests run (withTestsGatesOpened), packages being the tests' import paths,
+// and environment, the job's own, with every gate of readers taken out (withoutWholeTreeGates): what the tests run
+// with, so a gate reaches the module's run and its plain shards only as the script opens it, and never a keyed
+// reader's.
+func (job *integrateJobRun) testsGated(readers []wholeTreeReader, packages []string, script string,
+	wholeTreeLine string, environment []string) (string, []string, error) {
 	lined, lineError := replacedOnce(script, macBoxWholeTreeLine, wholeTreeLine)
-	gatedScript, scriptError := job.withTestsGatesOpened(readers, lined, lineError)
+	gatedScript, scriptError := job.withTestsGatesOpened(readers, packages, lined, lineError)
 	return gatedScript, withoutWholeTreeGates(environment, readers), scriptError
 }
 
 // withTestsGatesOpened is script, the tests' script with its whole tree line set, or scriptError when it couldn't be,
 // with the gates of readers' gated readers not keyed this job opened in its Tests run (testsGatesOpened,
-// macBoxTestsGatesLine), which it says.
-func (job *integrateJobRun) withTestsGatesOpened(readers []wholeTreeReader, script string,
+// macBoxTestsGatesLine), which it says. Under the runner's go-test verb a gate opened there reaches no test, since the
+// verb's go reads root's environment alone, so the tree tests of such a reader among packages, the tests' import
+// paths, would skip and the run go green without them: it is refused, naming the readers and their gates (#stewverb,
+// M2). One whose package the tests don't hold runs nothing there either way.
+func (job *integrateJobRun) withTestsGatesOpened(readers []wholeTreeReader, packages []string, script string,
 	scriptError error) (string, error) {
 	opened := testsGatesOpened(readers, job.wholeTreeGating.keyed)
 	if scriptError != nil || len(opened) == 0 {
 		return script, scriptError
+	}
+	if job.goTestRunner != "" {
+		skipping := []string{}
+		for _, reader := range readers {
+			keyedThisJob := slices.ContainsFunc(slices.Collect(maps.Values(job.wholeTreeGating.keyed)),
+				func(keyed wholeTreeReader) bool { return keyed.directory == reader.directory })
+			listed := slices.ContainsFunc(packages, func(importPath string) bool {
+				return strings.HasSuffix(importPath, "/"+reader.directory)
+			})
+			if reader.gate != "" && !keyedThisJob && listed {
+				skipping = append(skipping, reader.directory+" ("+reader.gate+")")
+			}
+		}
+		if len(skipping) > 0 {
+			return "", fmt.Errorf("the gated whole tree readers not keyed this job, %s, need their gate open in "+
+				"their Tests run, and the runner's go-test verb's environment can't carry it, so their tree tests "+
+				"would skip", strings.Join(skipping, ", "))
+		}
 	}
 	job.say("whole tree gates open in Tests, for the gated readers not keyed: %s", strings.Join(opened, " "))
 	return replacedOnce(script, macBoxTestsGatesLine, "testsGates="+shellQuoted(strings.Join(opened, " ")))

@@ -3,7 +3,6 @@
 package main
 
 import (
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,10 +18,11 @@ import (
 
 // verbRunner stands in for loom-job-runner's go-test verb (loom-node job_wrapper/go_test_client.go): it appends each
 // call's arguments and the end it was handed to VERB_CALLS, fails a call made while another runs, as root's verb
-// answers GoTestBusy, refuses any flag but -race and a joined -run=, as root does, and refuses every call in the word
-// VERB_REFUSES names, when it names one, as the client says root's refusal. Then it replays what root's
-// `go test -json` streams back for a passing run: each named test's events under a -run of `^(...)$`, and each
-// pattern's package passing, a module directory read under example.com/module.
+// answers GoTestBusy, refuses any flag but -race and a joined -run=, as root does, and refuses in the word
+// VERB_REFUSES names, when it names one, as the client says root's refusal: every call, or only one whose arguments
+// hold VERB_REFUSES_ON. Then it replays what root's `go test -json` streams back: each named test's events under a -run
+// of `^(...)$`, and each pattern's package, a module directory read under example.com/module, passing, but the test
+// VERB_FAILS names as `<package> <test>`, which fails with its package, and the call exits 1.
 const verbRunner = `#!/bin/bash
 [ "$1" = go-test ] || { echo "loom-job-runner: no such word $1" >&2; exit 1; }
 shift
@@ -33,12 +33,13 @@ if ! mkdir "$VERB_LOCK" 2>/dev/null; then
   exit 1
 fi
 sleep 0.2
-if [ -n "${VERB_REFUSES:-}" ]; then
+if [ -n "${VERB_REFUSES:-}" ] && case " $* " in *"${VERB_REFUSES_ON:-}"*) true ;; *) false ;; esac; then
   echo "loom-job-runner: go-test: $VERB_REFUSES a verb of the job's runs, and one runs at a time" >&2
   rmdir "$VERB_LOCK"
   exit 1
 fi
-run=""; patterns=()
+run=""; patterns=(); status=0
+failing="${VERB_FAILS:-}"
 for argument in "$@"; do
   case "$argument" in
   -race) ;;
@@ -54,24 +55,37 @@ for pattern in "${patterns[@]}"; do
   *) package="$pattern" ;;
   esac
   echo '{"Time":"2026-12-06T10:00:00Z","Action":"start","Package":"'"$package"'"}'
-  case "$run" in
-  "^("*")\$")
-    for name in $(printf '%s' "$run" | sed 's/^\^(//; s/)\$$//' | tr '|' ' '); do
-      echo '{"Time":"2026-12-06T10:00:00Z","Action":"run","Package":"'"$package"'","Test":"'"$name"'"}'
+  names=""; failed=""
+  case "$run" in "^("*")\$") names=$(printf '%s' "$run" | sed 's/^\^(//; s/)\$$//' | tr '|' ' ') ;; esac
+  [ -n "$names" ] || [ "$package" != "${failing%% *}" ] || names="${failing#* }"
+  for name in $names; do
+    echo '{"Time":"2026-12-06T10:00:00Z","Action":"run","Package":"'"$package"'","Test":"'"$name"'"}'
+    if [ "$package $name" = "$failing" ]; then
+      echo '{"Action":"output","Package":"'"$package"'","Test":"'"$name"'","Output":"planted: it fails\n"}'
+      echo '{"Time":"2026-12-06T10:00:01Z","Action":"fail","Package":"'"$package"'","Test":"'"$name"'"}'
+      failed=1
+    else
       echo '{"Time":"2026-12-06T10:00:01Z","Action":"pass","Package":"'"$package"'","Test":"'"$name"'","Elapsed":0.1}'
-    done ;;
-  esac
+    fi
+  done
+  if [ -n "$failed" ]; then
+    echo '{"Time":"2026-12-06T10:00:01Z","Action":"fail","Package":"'"$package"'","Elapsed":0.2}'; status=1
+    continue
+  fi
   ok='"Output":"ok  \t'"$package"'\t0.2s\n"'
   echo '{"Time":"2026-12-06T10:00:01Z","Action":"output","Package":"'"$package"'",'"$ok"'}'
   echo '{"Time":"2026-12-06T10:00:01Z","Action":"pass","Package":"'"$package"'","Elapsed":0.2}'
 done
 rmdir "$VERB_LOCK"
+exit "$status"
 `
 
 // verbBoxGo stands in for the account's own go on a box whose tests the verb runs: it answers the toolchain's and the
-// modules' questions, finds a module directory's import path, and lists the sharded package's four tests, failing the
-// listing under VERB_LISTING_FAILS. Any other go test fails, saying so in VERB_CALLS, so a recorded run that didn't go
-// through the verb is red. A go that sees the verb's end in its environment says so there too.
+// modules' questions, finds a module directory's import path, and lists a sharded package's tests, VERB_LISTED's or
+// four of its own, failing the listing under VERB_LISTING_FAILS. A go test of the -run VERB_ACCOUNT_RUN names, the one
+// run the account's go keeps, passes each of its tests, saying so in VERB_CALLS. Any other go test fails, saying so
+// there, so a recorded run that didn't go through the verb is red. A go that holds the verb's end, in its environment
+// or at the descriptor the script is handed it at, says so there too.
 const verbBoxGo = `#!/bin/bash
 case "$1" in
 env) [ "$2" = GOOS ] && echo darwin; [ "$2" = GOARCH ] && echo arm64; exit 0 ;;
@@ -81,13 +95,24 @@ list)
   exit 0 ;;
 test)
   [ -z "${LOOM_GO_TEST_FD+set}" ] || echo "the account's go saw the verb's end: $*" >> "$VERB_CALLS"
+  ! { true >&9; } 2>/dev/null || echo "the account's go held the verb's end: $*" >> "$VERB_CALLS"
   case " $* " in
   *" -list "*)
     if [ -n "${VERB_LISTING_FAILS:-}" ]; then echo "# example.com/module/sharded"; echo "a.go:1:1: no"; exit 1; fi
-    printf '%s\n' TestOne TestTwo TestThree TestFour
+    printf '%s\n' ${VERB_LISTED:-TestOne TestTwo TestThree TestFour}
     printf 'ok  \t%s\t0.1s\n' example.com/module/sharded
     exit 0 ;;
   esac
+  previous=""; run=""; package=""
+  for argument in "$@"; do [ "$previous" != -run ] || run="$argument"; previous="$argument"; package="$argument"; done
+  if [ -n "${VERB_ACCOUNT_RUN:-}" ] && [ "$run" = "$VERB_ACCOUNT_RUN" ]; then
+    echo "the account's go ran $run $package" >> "$VERB_CALLS"
+    for name in $(printf '%s' "$run" | sed 's/^\^(//; s/)\$$//' | tr '|' ' '); do
+      echo '{"Action":"pass","Package":"'"$package"'","Test":"'"$name"'","Elapsed":0.1}'
+    done
+    echo '{"Action":"pass","Package":"'"$package"'","Elapsed":0.3}'
+    exit 0
+  fi
   echo "the account's go ran a test: $*" >> "$VERB_CALLS"
   echo '{"Action":"fail","Package":"example.com/module/account"}'
   exit 1 ;;
@@ -171,7 +196,7 @@ func TestTheRecordedRunsGoThroughTheRunnersGoTestVerbOneAtATime(test *testing.T)
 			}
 			want := []string{}
 			for _, call := range row.calls {
-				want = append(want, call+" fd=7")
+				want = append(want, call+" fd=3")
 			}
 			if got := strings.Split(strings.TrimSpace(calls), "\n"); !slices.Equal(got, want) {
 				test.Errorf("the gate called\n%s\nwant, one after another, the end handed to each\n%s",
@@ -229,14 +254,22 @@ func verbGateRun(test *testing.T, gate string, races string, packages []string, 
 		installedNodeDigest, races}, packages...)...)
 	bash.Dir = tree
 	calls := filepath.Join(test.TempDir(), "calls")
-	// The runner's variables the test itself runs under are never the run's, as gateRunWithGo says; the verb's end
-	// is the one this run names, a descriptor's number the stand-in runner only carries.
+	// The runner's variables the test itself runs under are never the run's, as gateRunWithGo says.
 	inherited := slices.DeleteFunc(withoutModuleCache(os.Environ()), func(variable string) bool {
 		return strings.HasPrefix(variable, "LOOM_")
 	})
-	bash.Env = append(append(own_go_cache.Environment(inherited, test.TempDir()), "TMPDIR="+test.TempDir(),
-		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", goTestFileVariable+"=7", "VERB_CALLS="+calls,
-		"VERB_LOCK="+filepath.Join(test.TempDir(), "running"), boxBesideVariable+"=on"), environment...)
+	// The end, a file of the test's own standing for the verb's pair, handed as the tests' script is handed it
+	// (goTestHanded), so the script's own descriptor and variable name it.
+	end, openError := os.OpenFile(filepath.Join(test.TempDir(), "end"), os.O_CREATE|os.O_WRONLY, 0o600)
+	if openError != nil {
+		test.Fatal(openError)
+	}
+	defer end.Close() // Ignored: only the child wrote to it, and the test reads nothing of it
+	handedEnvironment, handed := (&integrateJobRun{goTestEnd: end}).goTestHanded(append(append(
+		own_go_cache.Environment(inherited, test.TempDir()), "TMPDIR="+test.TempDir(), "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_CONFIG_GLOBAL=/dev/null", "VERB_CALLS="+calls, "VERB_LOCK="+filepath.Join(test.TempDir(), "running"),
+		boxBesideVariable+"=on"), environment...))
+	bash.Env, bash.ExtraFiles = handedEnvironment, handed
 	output, gateError := bash.CombinedOutput()
 	return string(readMaybeMissing(test, calls)), head, output, gateError
 }
@@ -279,7 +312,12 @@ func TestWithoutTheVerbsEndTheGateScriptIsTheOneItWasByteForByte(test *testing.T
 	if verbError != nil {
 		test.Fatal(verbError)
 	}
-	if !strings.Contains(verbScript, goTestVerbBlock(goTestRunner)+sharedBoxRunnerVariablesBlock) {
+	_, swiftShard, swiftError := goTestVerbSwiftShard()
+	if swiftError != nil {
+		test.Fatal(swiftError)
+	}
+	if !strings.Contains(verbScript, goTestVerbBlock(goTestRunner, goTestVerbSwiftPackage+" "+swiftShard)+
+		sharedBoxRunnerVariablesBlock) {
 		test.Errorf("through the verb the script keeps no end aside before the runner's variables go")
 	}
 	for _, rewrite := range goTestVerbRewrites {
@@ -395,7 +433,7 @@ func TestARefusalOfTheRunnersVerbReadsAsTheBoxRefusingNotAsARedTest(test *testin
 	races := "./internal/edit"
 	calls, head, output, gateError := verbGateRun(test, verbGate, races, []string{"./..."},
 		[]string{"VERB_REFUSES=GoTestBusy"})
-	if gateError == nil || !strings.Contains(calls, "./... fd=7") {
+	if gateError == nil || !strings.Contains(calls, "./... fd=3") {
 		test.Fatalf("a refused verb ended %v, calling\n%s\nwant it failed after asking the verb:\n%s", gateError,
 			calls, output)
 	}
@@ -404,52 +442,6 @@ func TestARefusalOfTheRunnersVerbReadsAsTheBoxRefusingNotAsARedTest(test *testin
 	if unavailable != "" || verdict.refused != want || verdict.failed() {
 		test.Errorf("a refused verb read as unavailable %q, refused %q, failed %v, want refused %q:\n%s",
 			unavailable, verdict.refused, verdict.failed(), want, output)
-	}
-}
-
-// The verb's end is handed to the tests' script as its first extra file, its descriptor 3, which the script's
-// environment names in place of the number steward holds it at (#stewverb): Go's os/exec gives a child nothing but its
-// standard streams and the files it is handed. A real child, writing to the descriptor its environment names, can't
-// reach the end when it is only named, and reaches it when it is handed.
-func TestTheTestsScriptReachesTheVerbsEndOnlyWhenItIsHanded(test *testing.T) {
-	test.Parallel()
-	needs.Tool(test, "bash", "the tests' script runs in bash")
-	reader, writer, pipeError := os.Pipe()
-	if pipeError != nil {
-		test.Fatal(pipeError)
-	}
-	defer reader.Close() // Ignored: the test has read what it reads, and the pipe goes with it
-	defer writer.Close() // Ignored: closed already once the child wrote, or the test failed before
-	script := `printf 'reached\n' >&"$` + goTestFileVariable + `"` + "\n"
-	environment := append(slices.DeleteFunc(os.Environ(), func(variable string) bool {
-		return strings.HasPrefix(variable, "LOOM_") || strings.HasPrefix(variable, integrateJobShellVariable+"=")
-	}), goTestFileVariable+"="+strconv.Itoa(int(writer.Fd())))
-	directory := test.TempDir()
-	if output, runError := runIntegrateJobScript(directory, script, nil, environment, discarded()); runError == nil {
-		test.Errorf("a script whose end is only named reached it:\n%s", output)
-	}
-	job := &integrateJobRun{goTestEnd: writer}
-	handedEnvironment, handed := job.goTestHanded(environment)
-	if !slices.Contains(handedEnvironment, goTestFileVariable+"=3") || len(handed) != 1 {
-		test.Fatalf("the script is handed %d files and an environment naming %q", len(handed),
-			slices.DeleteFunc(slices.Clone(handedEnvironment), func(variable string) bool {
-				return !strings.HasPrefix(variable, goTestFileVariable+"=")
-			}))
-	}
-	output, runError := runIntegrateJobScriptHanding(directory, script, nil, handedEnvironment, handed, discarded())
-	if runError != nil {
-		test.Fatalf("a script handed its end didn't reach it (%v):\n%s", runError, output)
-	}
-	if closeError := writer.Close(); closeError != nil {
-		test.Fatal(closeError)
-	}
-	reached, readError := io.ReadAll(reader)
-	if readError != nil || string(reached) != "reached\n" {
-		test.Errorf("the end read %q (%v), want what the script wrote", reached, readError)
-	}
-	job.goTestEnd = nil
-	if plain, files := job.goTestHanded(environment); !slices.Equal(plain, environment) || files != nil {
-		test.Errorf("with no verb the script is handed %d files and another environment", len(files))
 	}
 }
 

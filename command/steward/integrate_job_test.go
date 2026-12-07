@@ -56,6 +56,9 @@ type integrateJobFixture struct {
 	house               string
 	job                 string
 	reference           string
+	// handed is the files the job is started with after its standard streams, the first at descriptor 3, as Loom's
+	// runner hands a second account's script the go-test verb's end, nil for none.
+	handed []*os.File
 }
 
 // integrateJobShell stands in for bash in the integrate job's scripts. It keeps the script it was handed in
@@ -338,7 +341,7 @@ func (fixture *integrateJobFixture) runJob(arguments []string, environment ...st
 		"rev-parse", "main")), environment...)
 	var output bytes.Buffer
 	var errorOutput bytes.Buffer
-	job.Stdout, job.Stderr = &output, &errorOutput
+	job.Stdout, job.Stderr, job.ExtraFiles = &output, &errorOutput, fixture.handed
 	ran := integrateJobRan{}
 	if runError := job.Run(); runError != nil {
 		var exited *exec.ExitError
