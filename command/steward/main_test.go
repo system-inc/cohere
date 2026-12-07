@@ -104,7 +104,8 @@ func TestASecondWholeModuleRunWaitsAndSaysForWhom(test *testing.T) {
 	home := privatePool(test)
 	// The second looks at the line every 10ms rather than every second, so taking the freed slot costs no wall time.
 	environment := append(outsideThePool(os.Environ()), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-		homeVariable+"="+home, tokensVariable+"=1", lineLookVariable+"=10ms")
+		homeVariable+"="+home, tokensVariable+"=1", packagesVariable+"=2", threadsVariable+"=2",
+		lineLookVariable+"=10ms")
 
 	// run writes what a run says to output as it says it, where the stand-in go reads whether the second waits.
 	run := func(output string, arguments ...string) (string, error) {
@@ -180,7 +181,7 @@ func TestASecondWholeModuleRunWaitsAndSaysForWhom(test *testing.T) {
 		filepath.Join(bin, "one-package-output"),
 		"-count=1",
 		"./internal/edit",
-	); runError != nil || !strings.Contains(output, "tested test -vet=all -count=1 ./internal/edit") {
+	); runError != nil || !strings.Contains(output, "tested test -p=2 -vet=all -count=1 ./internal/edit") {
 		test.Errorf("a -count=1 run of one package was held back:\n%s (%v)", output, runError)
 	}
 }
@@ -342,7 +343,8 @@ func TestARunIsNiceUnlessItAsksForFullPriority(test *testing.T) {
 		test.Helper()
 		command := exec.Command(wrapper, append([]string{"test"}, arguments...)...)
 		command.Env = append(outsideThePool(os.Environ()), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
-			homeVariable+"="+home, nicenessVariable+"=19")
+			homeVariable+"="+home, nicenessVariable+"=19", tokensVariable+"=1", packagesVariable+"=2",
+			threadsVariable+"=2")
 		output, outputError := command.CombinedOutput()
 		if outputError != nil {
 			test.Fatalf("steward test %v: %v\n%s", arguments, outputError, output)
@@ -372,18 +374,18 @@ func TestARunIsNiceUnlessItAsksForFullPriority(test *testing.T) {
 	if own == 19 {
 		test.Skip("this test already runs at nice 19, the most a run can lower itself, so lowering cannot be seen")
 	}
-	if nice, asked := niceOf("./internal/edit"); nice != 19 || asked != "test -vet=all ./internal/edit" {
+	if nice, asked := niceOf("./internal/edit"); nice != 19 || asked != "test -p=2 -vet=all ./internal/edit" {
 		test.Errorf(
 			"a default run's go ran at nice %d asked %q, want nice 19 asked %q",
 			nice,
 			asked,
-			"test -vet=all ./internal/edit",
+			"test -p=2 -vet=all ./internal/edit",
 		)
 	}
 	if nice, asked := niceOf(
 		"--full-priority",
 		"./internal/edit",
-	); nice != own || asked != "test -vet=all ./internal/edit" {
+	); nice != own || asked != "test -p=2 -vet=all ./internal/edit" {
 		test.Errorf(
 			"a --full-priority run's go ran at nice %d asked %q, want this test's own nice %d and the flag left out",
 			nice,
@@ -403,6 +405,7 @@ func outsideThePool(environment []string) []string {
 		// that runs these tests is handed main's real record, which a fixture's measurement would read.
 		if !strings.HasPrefix(variable, heldTokenVariable+"=") &&
 			!strings.HasPrefix(variable, "GOMAXPROCS=") &&
+			!strings.HasPrefix(variable, coresVariable+"=") &&
 			!strings.HasPrefix(variable, "GOFLAGS=") &&
 			!strings.HasPrefix(variable, homeVariable+"=") &&
 			!strings.HasPrefix(variable, gateCohereVariable+"=") &&
@@ -417,31 +420,49 @@ func outsideThePool(environment []string) []string {
 	return kept
 }
 
-// A token's run starts its commands with Go held to the token's packages and threads, the token named, and
-// the cores it is worth for a runner that is not Go,
-// replacing any -p and `GOMAXPROCS` the caller had and keeping its other `GOFLAGS`, so every go command and test
-// binary beneath it stays in its share (#qhg0ntb).
+// A token's run starts its commands with Go held to the token's threads, the token held, and the cores it is worth
+// for a runner that is not Go, replacing any -p, `GOMAXPROCS` and token the caller had and keeping its other `GOFLAGS`,
+// so every go command and test binary beneath it stays in its share (#qhg0ntb). Its packages go on each go command's
+// own line, a caller's later -p standing, and nothing in the environment names the width but `GOMAXPROCS` and the
+// cores, which no test reads, nor the slot, so a run that borrowed tokens or held another slot moves no test's cached
+// result (#h99gvfj).
 func TestABudgetHoldsGoToTheTokensThreads(test *testing.T) {
 	test.Parallel()
 	environment := budgetEnvironment(
 		[]string{"HOME=/home", "GOMAXPROCS=16", "GOFLAGS=-trimpath -p=16 -buildvcs=false", heldTokenVariable + "=9"},
-		2,
 		poolShape{tokens: 4, packages: 3, threads: 5},
 	)
 	want := []string{
 		"HOME=/home",
-		"GOFLAGS=-trimpath -buildvcs=false -p=3",
+		"GOFLAGS=-trimpath -buildvcs=false",
 		"GOMAXPROCS=5",
-		heldTokenVariable + "=2",
+		heldTokenVariable + "=" + heldTokenValue,
 		coresVariable + "=15",
 	}
 	if strings.Join(environment, "|") != strings.Join(want, "|") {
 		test.Errorf("the budget environment is %q, want %q", environment, want)
 	}
+	for _, row := range []struct {
+		arguments []string
+		want      string
+	}{
+		{[]string{"test", "./..."}, "test -p=3 ./..."},
+		{[]string{"vet", "-p=8", "./..."}, "vet -p=3 -p=8 ./..."},
+		{[]string{"build"}, "build -p=3"},
+	} {
+		if got := strings.Join(goShareArguments(environment, row.arguments), " "); got != row.want {
+			test.Errorf("go %q in the budget runs as %q, want %q", row.arguments, got, row.want)
+		}
+	}
+	// Outside any token there is no share to name, and go's default -p is `GOMAXPROCS`'s.
+	if got := goShareArguments([]string{"HOME=/home", "GOMAXPROCS=5"}, []string{"test", "./..."}); !slices.Equal(got,
+		[]string{"test", "./..."}) {
+		test.Errorf("go outside a token runs as %q, want no -p added", got)
+	}
 	// A caller with no `GOFLAGS`, the usual shell, still gets -trimpath: setting `GOFLAGS` overrides the
 	// machine's go env, which is how every run dropped it (#system_cohere_tools).
-	bare := budgetEnvironment([]string{"HOME=/home"}, 1, poolShape{tokens: 4, packages: 2, threads: 2})
-	if !slices.Contains(bare, "GOFLAGS=-trimpath -p=2") {
+	bare := budgetEnvironment([]string{"HOME=/home"}, poolShape{tokens: 4, packages: 2, threads: 2})
+	if !slices.Contains(bare, "GOFLAGS=-trimpath") {
 		test.Errorf("a run from a shell with no GOFLAGS has %q, want -trimpath in it", bare)
 	}
 }
@@ -454,11 +475,11 @@ func TestATestRunStampsNoVcs(test *testing.T) {
 		environment []string
 		want        string
 	}{
-		{[]string{"HOME=/home", "GOFLAGS=-trimpath -p=2"}, "HOME=/home|GOFLAGS=-trimpath -p=2 -buildvcs=false"},
+		{[]string{"HOME=/home", "GOFLAGS=-trimpath -tags=x"}, "HOME=/home|GOFLAGS=-trimpath -tags=x -buildvcs=false"},
 		{[]string{"HOME=/home"}, "HOME=/home|GOFLAGS=-buildvcs=false"},
 		{[]string{"GOFLAGS="}, "GOFLAGS=-buildvcs=false"},
-		{[]string{"GOFLAGS=-buildvcs=true -p=2"}, "GOFLAGS=-buildvcs=true -p=2"},
-		{[]string{"GOFLAGS=-p=2 -buildvcs"}, "GOFLAGS=-p=2 -buildvcs"},
+		{[]string{"GOFLAGS=-buildvcs=true -tags=x"}, "GOFLAGS=-buildvcs=true -tags=x"},
+		{[]string{"GOFLAGS=-tags=x -buildvcs"}, "GOFLAGS=-tags=x -buildvcs"},
 	} {
 		if got := strings.Join(withoutVcsStamping(row.environment), "|"); got != row.want {
 			test.Errorf("withoutVCSStamping(%q) is %q, want %q", row.environment, got, row.want)
@@ -466,8 +487,8 @@ func TestATestRunStampsNoVcs(test *testing.T) {
 	}
 }
 
-// The pool runs as many commands at once as it has tokens, each held to its threads and named by its
-// token, and the next waits; a command started beneath a token's run runs in that share and takes no
+// The pool runs as many commands at once as it has tokens, each held to its share and its token held, and the next
+// waits; a command started beneath a token's run runs in that share and takes no
 // second token, which would wait forever in a pool its parent fills. Shown through every verb.
 func TestThePoolRunsAsManyAsItHasTokens(test *testing.T) {
 	test.Parallel()
@@ -592,16 +613,17 @@ func TestThePoolRunsAsManyAsItHasTokens(test *testing.T) {
 	if most != 2 {
 		test.Errorf("at most %d ran at once on a two-token pool, want 2:\n%s", most, contents)
 	}
-	// test and vet run without VCS stamping (withoutVCSStamping); build and exec keep it, for a binary kept.
+	// test and vet run without VCS stamping (withoutVCSStamping); build and exec keep it, for a binary kept. A go
+	// command steward starts has the token's packages on its line; a command exec starts has its threads alone, which
+	// go's default -p follows.
 	for name, want := range map[string]string{
-		"test":  "flags=-trimpath -p=4 -buildvcs=false threads=3 test -vet=all ./internal/edit",
-		"build": "flags=-trimpath -p=4 threads=3 build ./command/cohere",
-		"vet":   "flags=-trimpath -p=4 -buildvcs=false threads=3 vet ./...",
-		"exec":  "flags=-trimpath -p=4 threads=3 --flag",
+		"test":  "token=held flags=-trimpath -buildvcs=false threads=3 test -p=4 -vet=all ./internal/edit",
+		"build": "token=held flags=-trimpath threads=3 build -p=4 ./command/cohere",
+		"vet":   "token=held flags=-trimpath -buildvcs=false threads=3 vet -p=4 ./...",
+		"exec":  "token=held flags=-trimpath threads=3 --flag",
 	} {
-		if got := started[name]; !strings.HasSuffix(got, want) ||
-			(!strings.HasPrefix(got, "token=1 ") && !strings.HasPrefix(got, "token=2 ")) {
-			test.Errorf("%s ran with %q, want a token of the two and %q", name, got, want)
+		if got := started[name]; got != want {
+			test.Errorf("%s ran with %q, want %q", name, got, want)
 		}
 	}
 	if !strings.Contains(

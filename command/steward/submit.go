@@ -415,7 +415,8 @@ func submitCohere(worktree string, head string, changed []string) (int, string) 
 			// Ignored: a temporary directory left behind costs a binary's worth of disk, and the verdict is decided.
 			defer os.RemoveAll(directory)
 			binary = filepath.Join(directory, "cohere")
-			building := exec.Command("go", "build", "-o", binary, cohereSource)
+			building := exec.Command("go", goShareArguments(environment,
+				[]string{"build", "-o", binary, cohereSource})...)
 			building.Dir, building.Env = worktree, gateEnvironment(environment)
 			building.Stdout, building.Stderr = streams.Errors, streams.Errors
 			if buildError := building.Run(); buildError != nil {
@@ -476,7 +477,7 @@ func submitTests(worktree string, head string) (int, string) {
 			"moved, and leaves %d to the job\n", len(tested), len(left))
 		streams.Show(streams.Errors)
 		return runAttached(nil, tree, append(slices.Clone(base), fastTierVariable+"=1"), "go",
-			fastTierArguments(nil, tested))
+			goShareArguments(base, fastTierArguments(nil, tested)))
 	})
 	return code, note
 }

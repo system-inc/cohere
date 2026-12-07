@@ -62,8 +62,8 @@ func (child *wholeTreeGo) buildCaches() []string {
 // poolMovedVariables are what moves between two runs of one toolchain over one tree, so no part of a key or a digest
 // holds them: `GOMAXPROCS`, which steward's pool sets by its load, and `GOGCCFLAGS`, which go env reports with a
 // -ffile-prefix-map naming a build directory of its own each run (golang/go#42628), and whose rest follows `GOARCH`
-// and `CC`, which the settings hold, as load leaves it out (CgoToolchainNames). `GOFLAGS`' -p is the pool's other,
-// taken out by withoutPoolFlags.
+// and `CC`, which the settings hold, as load leaves it out (CgoToolchainNames). `GOFLAGS`' -p, which a box's core
+// budget sets (sharedBoxGate), is the other, taken out by withoutPoolFlags.
 var poolMovedVariables = []string{"GOMAXPROCS", "GOGCCFLAGS"}
 
 // readWholeTreeGo is the go the build of the readers said (boxWholeTreeGoMarker), or why output says none: a build
@@ -155,8 +155,9 @@ func variablesDigest(values map[string]string) string {
 	return hex.EncodeToString(hash.Sum(nil))
 }
 
-// withoutPoolFlags is goFlags less the pool's -p, as `-p=N` or `-p N`, which says how many packages go builds at once
-// and never what it builds.
+// withoutPoolFlags is goFlags less any -p, as `-p=N` or `-p N`, which says how many packages go builds at once and
+// never what it builds: a box's core budget sets one there (sharedBoxGate), and steward's pool puts its own on each go
+// command's line instead (goShareArguments).
 func withoutPoolFlags(goFlags string) string {
 	fields := strings.Fields(goFlags)
 	kept := []string{}

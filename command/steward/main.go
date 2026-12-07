@@ -259,7 +259,8 @@ func run(verb string, arguments []string) int {
 	case "build":
 		return withToken("go build "+strings.Join(commandArguments, " "), func(environment []string) int {
 			return bounded(func() int {
-				return runAttached(limit, "", environment, "go", append([]string{"build"}, commandArguments...))
+				return runAttached(limit, "", environment, "go",
+					goShareArguments(environment, append([]string{"build"}, commandArguments...)))
 			})
 		})
 	case "vet":
@@ -270,7 +271,7 @@ func run(verb string, arguments []string) int {
 					"",
 					withoutVcsStamping(environment),
 					"go",
-					append([]string{"vet"}, commandArguments...),
+					goShareArguments(environment, append([]string{"vet"}, commandArguments...)),
 				)
 			})
 		})
@@ -476,9 +477,10 @@ func countsOnce(arguments []string) bool {
 	return false
 }
 
-// goTest runs go test with the caller's terminal, under the bound when there is one, and returns its exit code.
+// goTest runs go test with the caller's terminal, under the bound when there is one, at base's share's -p, and returns
+// its exit code.
 func goTest(base []string, arguments []string, limit *bound) int {
-	return runAttached(limit, "", base, "go", append([]string{"test"}, arguments...))
+	return runAttached(limit, "", base, "go", goShareArguments(base, append([]string{"test"}, arguments...)))
 }
 
 // holderLine describes the run holding a token: who, where, since when and what it runs.

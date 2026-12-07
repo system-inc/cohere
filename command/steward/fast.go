@@ -114,7 +114,7 @@ func fastTest(root string, base []string, arguments []string, limit *bound) int 
 		root,
 		append(slices.Clone(base), fastTierVariable+"=1"),
 		"go",
-		fastTierArguments(arguments, selected),
+		goShareArguments(base, fastTierArguments(arguments, selected)),
 	)
 
 	fmt.Fprintln(streams.Errors, "steward: the fast tier left these to the integrate job:")

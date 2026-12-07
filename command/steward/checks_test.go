@@ -67,13 +67,13 @@ func TestTheLandingNamesTheModulesItTested(test *testing.T) {
 	}
 }
 
-// The gate runs the same for every landing, whatever the caller's shell sets: `GOFLAGS` carries only the pool's -p,
-// -buildvcs=false and -trimpath, and every other variable is kept. A caller's -tags or the like once changed what a
-// gate tested.
+// The gate runs the same for every landing, whatever the caller's shell sets: `GOFLAGS` carries only -buildvcs=false
+// and -trimpath, and every other variable is kept. A caller's -tags or the like once changed what a gate tested, and
+// its -p stays out as the pool's does, on each go command's line instead (goShareArguments).
 func TestTheGateIgnoresTheCallersGoFlags(test *testing.T) {
 	test.Parallel()
 	environment := gateEnvironment([]string{"HOME=/home/test", "GOFLAGS=-trimpath -buildvcs=false -tags=extra -p=2"})
-	want := []string{"HOME=/home/test", "GOFLAGS=-p=2 -buildvcs=false " + trimpathFlag}
+	want := []string{"HOME=/home/test", "GOFLAGS=-buildvcs=false " + trimpathFlag}
 	if !slices.Equal(environment, want) {
 		test.Errorf("the gate's environment is %q, want %q", environment, want)
 	}

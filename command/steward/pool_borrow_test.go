@@ -50,7 +50,7 @@ func TestALoneRunBorrowsAllButOneFreeToken(test *testing.T) {
 		heldTokenVariable +
 		" flags=$GOFLAGS threads=$GOMAXPROCS cores=$" +
 		coresVariable +
-		"\" >> '" +
+		" $*\" >> '" +
 		log +
 		"'\n" +
 		"[ \"$COHERE_DEV_TEST_RUN\" = first ] && while [ ! -e '" +
@@ -100,7 +100,7 @@ func TestALoneRunBorrowsAllButOneFreeToken(test *testing.T) {
 	}
 
 	first, firstOutput := start("first")
-	if line := waitFor("first"); !strings.Contains(line, "flags=-trimpath -p=4 threads=3 cores=12") {
+	if line := waitFor("first"); !strings.Contains(line, "flags=-trimpath threads=3 cores=12 build -p=4 ") {
 		test.Errorf(
 			"a lone run on an idle four-token pool ran with %q, want three tokens' share: -p=4, 3 threads, 12 cores",
 			line,
@@ -121,7 +121,7 @@ func TestALoneRunBorrowsAllButOneFreeToken(test *testing.T) {
 
 	// The token left free: the next run starts while the first still runs, at the pool's own shape.
 	second, secondOutput := start("second")
-	if line := waitFor("second"); !strings.Contains(line, "flags=-trimpath -p=2 threads=2 cores=4") {
+	if line := waitFor("second"); !strings.Contains(line, "flags=-trimpath threads=2 cores=4 build -p=2 ") {
 		test.Errorf("the run after a borrower ran with %q, want one token's share", line)
 	}
 	if waitError := second.Wait(); waitError != nil {

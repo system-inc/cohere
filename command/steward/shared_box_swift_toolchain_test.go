@@ -80,7 +80,6 @@ func TestABudgetHandsTheTestsTheSwiftToolchain(test *testing.T) {
 		testSwiftToolchain = func() string { return swiftToolchainOn(row.path) }
 		environment := budgetEnvironment(
 			[]string{"HOME=/home", needs.SwiftToolchainVariable + "=Apple Swift version 1.0"},
-			1,
 			poolShape{tokens: 4, packages: 2, threads: 2},
 		)
 		handed := slices.DeleteFunc(slices.Clone(environment), func(variable string) bool {

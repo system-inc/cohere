@@ -32,7 +32,7 @@ func testedNamed(covered project.Workspace) string {
 // it (preflightOnlyVetBound), and the job's own vet passes a context that never does. What it printed is kept in kept
 // as well, when it is not nil, so a red vet's report says go vet's own lines.
 func goVet(bounded context.Context, worktree string, patterns []string, environment []string, kept *checkOutput) int {
-	vet := exec.CommandContext(bounded, "go", append([]string{"vet"}, patterns...)...)
+	vet := exec.CommandContext(bounded, "go", goShareArguments(environment, append([]string{"vet"}, patterns...))...)
 	vet.Dir, vet.Env = worktree, environment
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
@@ -72,16 +72,16 @@ func checkRuleCpu(worktree string, environment func() []string, kept *checkOutpu
 	started := time.Now()
 	// Uncached: the budget is thread CPU measured on this machine now, which the cache does not key on, so a
 	// cached pass would replay an old measurement as this landing's.
-	check := exec.Command(
-		"go",
+	ruleCpuEnvironment := environment()
+	check := exec.Command("go", goShareArguments(ruleCpuEnvironment, []string{
 		"test",
 		"-count=1",
 		"-timeout=30s",
-		"-run=^"+ruleCpuTest+"$",
+		"-run=^" + ruleCpuTest + "$",
 		"-v",
-		"./"+filepath.ToSlash(filepath.Dir(ruleCpuCheck)),
-	)
-	check.Dir, check.Env = worktree, environment()
+		"./" + filepath.ToSlash(filepath.Dir(ruleCpuCheck)),
+	})...)
+	check.Dir, check.Env = worktree, ruleCpuEnvironment
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
@@ -117,8 +117,10 @@ func checkDocumentation(worktree string, environment func() []string, kept *chec
 		return 1, true
 	}
 	started := time.Now()
-	check := exec.Command("go", "run", documentationGenerator, "-check")
-	check.Dir, check.Env = worktree, environment()
+	documentationEnvironment := environment()
+	check := exec.Command("go", goShareArguments(documentationEnvironment,
+		[]string{"run", documentationGenerator, "-check"})...)
+	check.Dir, check.Env = worktree, documentationEnvironment
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
@@ -138,31 +140,24 @@ func checkDocumentation(worktree string, environment func() []string, kept *chec
 	return 0, true
 }
 
-// gateEnvironment is the budget's environment with `GOFLAGS` reduced to the pool's own -p, -buildvcs=false and
-// -trimpath, so every landing is gated the same way, whatever its caller's shell has set. A caller's -tags or
-// the like once changed what a gate tested. -trimpath is the pool's own (budgetEnvironment): it once failed
-// tests that found their fixtures from their own source path (2026-10-05), and since they find them from
-// the module instead, it lets every gate share compiles with every other worktree.
+// gateEnvironment is the budget's environment with `GOFLAGS` reduced to -buildvcs=false and -trimpath, so every
+// landing is gated the same way, whatever its caller's shell has set. A caller's -tags or the like once changed what a
+// gate tested. The share's -p is on each go command's own line (goShareArguments), never here. -trimpath is the pool's
+// own (budgetEnvironment): it once failed tests that found their fixtures from their own source path (2026-10-05), and
+// since they find them from the module instead, it lets every gate share compiles with every other worktree.
 //
 // -buildvcs=false because most worktrees are made with TypeScript a symlink to another checkout's, and git
 // status refuses that tree, so every go build a test runs failed "error obtaining VCS status": cache's land
-// at 04:15 on 2026-10-06, after a full gate. Callers used to pass it themselves, and the reduction to -p
-// dropped it. Nothing the gate runs reads its own stamp: a build with none says so (packaging's version.go).
+// at 04:15 on 2026-10-06, after a full gate. Nothing the gate runs reads its own stamp: a build with none says so
+// (packaging's version.go).
 func gateEnvironment(budget []string) []string {
 	environment := make([]string, 0, len(budget))
 	for _, variable := range budget {
-		value, isFlags := strings.CutPrefix(variable, "GOFLAGS=")
-		if !isFlags {
+		if !strings.HasPrefix(variable, "GOFLAGS=") {
 			environment = append(environment, variable)
 			continue
 		}
-		kept := []string{}
-		for _, flag := range strings.Fields(value) {
-			if strings.HasPrefix(flag, "-p=") {
-				kept = append(kept, flag)
-			}
-		}
-		environment = append(environment, "GOFLAGS="+strings.Join(append(kept, "-buildvcs=false", trimpathFlag), " "))
+		environment = append(environment, "GOFLAGS=-buildvcs=false "+trimpathFlag)
 	}
 	return environment
 }

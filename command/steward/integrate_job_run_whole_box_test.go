@@ -53,8 +53,8 @@ func TestTheRunsEventDecidesWhetherItTakesTheWholeBox(test *testing.T) {
 }
 
 // Work given the whole box takes no token from a pool its tokens all hold, and waits on no one: its commands run on
-// every token's width, -p and `GOMAXPROCS` widened over the pool's two tokens, with -trimpath and the held token a
-// token's run hands them, the held token one no slot has. Giving it back frees nothing, the pool's holders as they
+// every token's width, -p and `GOMAXPROCS` widened over the pool's two tokens, -p on each go command's line, with
+// -trimpath and the held token a token's run hands them. Giving it back frees nothing, the pool's holders as they
 // were. A quiet window still refuses it, with the quiet window's 75.
 //
 // Not parallel: it sets the pool's home and shape in the process's own environment, which takeWholeBox reads, and it
@@ -86,16 +86,17 @@ func TestWorkGivenTheWholeBoxTakesNoToken(test *testing.T) {
 		test.Errorf("taking the whole box left someone in line: %q", line)
 	}
 	share := token.share("go vet")
-	for _, want := range []string{"GOMAXPROCS=2", heldTokenVariable + "=0", coresVariable + "=8"} {
+	for _, want := range []string{"GOMAXPROCS=2", heldTokenVariable + "=" + heldTokenValue, coresVariable + "=8"} {
 		if !slices.Contains(share, want) {
 			test.Errorf("the whole box's share lacks %s: %q", want, share)
 		}
 	}
-	if flags := slices.IndexFunc(share, func(variable string) bool {
-		return strings.HasPrefix(variable, "GOFLAGS=") && strings.Contains(variable, " -p=4") &&
-			strings.Contains(variable, trimpathFlag)
-	}); flags < 0 {
-		test.Errorf("the whole box's share doesn't hold Go to -p=4 with %s: %q", trimpathFlag, share)
+	if flags := environmentValue(share, "GOFLAGS"); strings.Contains(flags, "-p") ||
+		!strings.Contains(flags, trimpathFlag) {
+		test.Errorf("the whole box's share has GOFLAGS %q, want %s and no -p", flags, trimpathFlag)
+	}
+	if got := strings.Join(goShareArguments(share, []string{"vet", "./..."}), " "); got != "vet -p=4 ./..." {
+		test.Errorf("go vet in the whole box's share runs as %q, want it held to -p=4", got)
 	}
 	token.release()
 	if after := holders(directory, 2); !slices.Equal(after, before) {

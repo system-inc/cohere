@@ -90,9 +90,10 @@ func TestCheckCohereTimesItsBuildApartFromItsRun(test *testing.T) {
 		`"gaps":{}}'`+"\n"), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
-	// go builds by copying that cohere to where it was asked to write one.
+	// go builds by copying that cohere to where it was asked to write one, past the share's -p (goShareArguments).
 	if writeError := executable_testing.WriteFile(filepath.Join(tools, "go"), []byte("#!/bin/sh\n"+
-		"[ \"$1\" = build ] && [ \"$2\" = -o ] || exit 1\nsleep 0.5\ncp "+shellQuoted(built)+" \"$3\"\n"),
+		"[ \"$1\" = build ] || exit 1\nshift\ncase \"$1\" in -p=*) shift ;; esac\n"+
+		"[ \"$1\" = -o ] || exit 1\nsleep 0.5\ncp "+shellQuoted(built)+" \"$2\"\n"),
 		0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
@@ -188,7 +189,7 @@ func TestSubmitsCohereIsToldTheTreeItBuildsFrom(test *testing.T) {
 		test.Fatal(writeError)
 	}
 	test.Setenv(gateCohereVariable, cohere)
-	test.Setenv(heldTokenVariable, "1")
+	test.Setenv(heldTokenVariable, heldTokenValue)
 	for _, inherited := range []string{"", "/somewhere/else"} {
 		test.Setenv(dispatch.SourceVariable, inherited)
 		if inherited == "" {
