@@ -7,19 +7,20 @@ cohere written in Adamic, the language that compiles TypeScript's syntax to nati
 The port of cohere into Adamic: every tool cohere's Go runs (the lint rules, the formatters for TypeScript, CSS,
 JSON, YAML, Markdown and GraphQL, gitignore, suppression and the rest), rewritten as `.a` files Adamic compiles,
 with `.ts` where a piece still has to reach Node. It was written inside Adamic's own repository, under
-`stage1/cohere`, as Adamic's first real program, and moves here so it lives beside the Go it has to match.
+`stage1/cohere`, as Adamic's first real program, and lives here now beside the Go it has to match.
 
-It arrives in steps, each its own change:
+It was copied from Adamic's repository at adamic 7cd9a8fbe7f66e1aa10fedf0bc82f4eacf30f595: the `.a`, `.ts` and
+`.mjs` sources, each rule's descriptors, the gaps inputs and the upstream license files. At that commit, Adamic's
+repository keeps the rest: the port's history (`git log` there is its blame), its Go tests that hold it to
+cohere's Go, the fixtures and recordings those tests read, and the records of its past runs.
 
-1. This folder and its README.
-2. The port and the fixtures it reads, copied from Adamic's repository at a named commit, with no Go.
-3. A step in steward that runs this folder's tests as a Loom job.
-4. The Go test suite that holds the port to cohere's Go, as its own module here, listed in `go.work`, with the
-   Adamic compiler pinned as the submodule `libraries/adamic`. Adamic pins cohere in turn, so that submodule is
-   marked `update = none` and a plain `git clone --recurse-submodules` of cohere never follows the loop.
+## It sits here untouched until Adamic is ready
 
-Adamic's repository keeps the port's history: `git log` there, at the commit each step names, is its blame. The
-records of the port's past runs (logs, evidence, validation) stay there too.
+The port type-checks only against Adamic's prelude, and its tests run only through the Adamic compiler. cohere
+neither pins Adamic nor runs it, so until Adamic is ready nothing here can judge the port whole, and cohere's
+Cohere.jsonc leaves `adamic/` out of its checks with that reason. Adamic is ready when it lowers TypeScript's own
+compiler natively and passes all of TypeScript's tests (#3xnakvg). Then cohere starts judging the port, its Go
+tests come back from Adamic's history, and the work of making it byte for byte resumes.
 
 ## Why `.ts` is still here
 
@@ -31,11 +32,7 @@ the pieces that have to are `.ts`. Each becomes `.a` once the library can carry 
 
 cohere's Go is the oracle. Every port answers byte for byte as the Go does: findings, fixes, suggestions and
 formatting. Where they differ, the port is fixed, or the Go's owner is told the Go is wrong. The port is never
-made to disagree with the Go on purpose.
-
-The tests need clang, Node, TypeScript's source and the Adamic compiler, so they run as a Loom job, never on
-Shackler or a developer's machine. A change to anything they read needs a green job at its own commit before it
-integrates.
+made to disagree with the Go on purpose. That holds from the day cohere starts judging it again.
 
 ## Where it's going
 

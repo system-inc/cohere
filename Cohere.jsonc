@@ -6,14 +6,9 @@
             "kind": "ThirdParty",
         },
         {
-            "pattern": "adamic/**/gaps/**",
-            "reason": "Each port's gaps/ under adamic/ holds the smallest programs its GAPS.md names, each the input that shows one place Adamic refused the port or one difference between cohere's Go, the original library and the port. The program's shape is what it records, down to its bytes (adamic/cohere/estree/gaps/crlf.ts holds a CRLF), so a lint or format rewrite would stop it showing the gap. Ignored in adamic's repository too, as stage1/**/gaps/**.",
+            "pattern": "adamic/**",
+            "reason": "cohere written in Adamic, copied from adamic's stage1 at adamic 7cd9a8fbe7 (#sh1e777), sits here untouched until Adamic is ready: Kirk's word, Dec 6. It type-checks only against Adamic's prelude and runs only through the Adamic compiler, and cohere neither pins Adamic nor runs it, so nothing here can judge it whole. Adamic is ready, and cohere starts judging the port, when Adamic lowers tsc and passes all of TypeScript's tests, the bar on #3xnakvg; this entry goes then. Its Go tests and their data stay in adamic's history at 7cd9a8fbe7 until that day.",
             "kind": "Input",
-        },
-        {
-            "pattern": "adamic/cohere/lint/.generated/registry.ts",
-            "reason": "Written by the lint registry's Render, stage1/cohere/lint/registry in adamic's repository, whose Stale check holds it to Render's bytes in every lint test there. Copied byte for byte from adamic 7cd9a8fbe7, with the Go that writes and checks it left there until the port's Go tests come here.",
-            "kind": "Generated",
         },
     ],
     "go": {
