@@ -744,7 +744,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsAHelperBesideTheProdu
 	}
 
 	// A stand-in a test imports, and that another helper only tests import imports too, is reported, and so is the
-	// helper. A file only that helper imports is reached through it, never by a test, so it is not.
+	// helper. A file only the stand-in imports is test material too, though no test imports it itself.
 	standIn := map[string]string{
 		"store/Store.ts":       `export interface Store { read(key: string): string }`,
 		"store/MemoryStore.ts": `import type { Store } from './Store'; import { clock } from './Clock'; export class MemoryStore implements Store { read(key: string): string { return key + clock; } }`,
@@ -755,8 +755,24 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsAHelperBesideTheProdu
 	expectTestSupportFinding(test, runTestMaterial(test, standIn, "store/MemoryStore.ts"))
 	expectTestSupportFinding(test, runTestMaterial(test, standIn, "store/Seed.ts"))
 	reported := testMaterialSupportFilesReportedOf(test, standIn, "store/Store.test.ts", testMaterialAtFixture)
-	if !slices.Equal(reported, []string{"store/MemoryStore.ts", "store/Seed.ts"}) {
-		test.Errorf("reported %v, want the stand-in and the helper alone", reported)
+	if !slices.Equal(reported, []string{"store/Clock.ts", "store/MemoryStore.ts", "store/Seed.ts"}) {
+		test.Errorf("reported %v, want the clock, the stand-in and the helper", reported)
+	}
+	expectTestSupportFinding(test, runTestMaterial(test, standIn, "store/Clock.ts"))
+
+	// Once the stand-in and the helper sit in `tests/`, the clock they import is reported alone.
+	moved := map[string]string{
+		"store/Store.ts": standIn["store/Store.ts"],
+		"store/Clock.ts": standIn["store/Clock.ts"],
+		"store/tests/MemoryStore.ts": strings.NewReplacer("'./Store'", "'../Store'", "'./Clock'", "'../Clock'").
+			Replace(standIn["store/MemoryStore.ts"]),
+		"store/tests/Seed.ts": standIn["store/Seed.ts"],
+		"store/Store.test.ts": strings.NewReplacer("'./MemoryStore'", "'./tests/MemoryStore'", "'./Seed'",
+			"'./tests/Seed'").Replace(standIn["store/Store.test.ts"]),
+	}
+	reported = testMaterialSupportFilesReportedOf(test, moved, "store/Store.test.ts", testMaterialAtFixture)
+	if !slices.Equal(reported, []string{"store/Clock.ts"}) {
+		test.Errorf("reported %v, want the clock alone", reported)
 	}
 }
 

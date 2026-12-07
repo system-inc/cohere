@@ -14,12 +14,11 @@ import (
 //
 //   - It is test support, as the survey reads it to a fixed point: not a test, imported by at least one file, every
 //     importer a test or test support, and no test of its own, so an entry point its own test alone imports is the
-//     module's.
+//     module's. A helper only another helper imports is test material as surely as the helper is, so a test need
+//     not import it itself.
 //   - No product file names it in a path (testMaterialSupportUnnamedByProduct), and none imports a file that does,
 //     so a command a dispatcher runs by its path, `'modules/ai/AiCommandLineInterface.ts'`, is the product's, with
 //     everything only it imports.
-//   - A test reaches it itself, by an import or a path the survey resolves, so the finding names a file a test
-//     reads. A file only other support imports is reached through them.
 //   - It is a script the rule reports on, `.ts` or `.js` and their kin, since a finding sits in the file.
 //   - It sits in the project, outside any `tests` folder and outside the folders the rule never judges
 //     (isTestMaterialName), and outside every reported folder, which moves whole and is reported once as a folder.
@@ -28,18 +27,12 @@ import (
 //     program holds are not all its readers. Nexus's `MonetaryDecimalTransformer.ts`, which only its test imports in
 //     ahra, is Base's.
 func testMaterialSupportFilesOf(survey *testMaterialSurvey, folders *testMaterialFolders) []string {
-	testReached := map[string]bool{}
-	for _, reaches := range folders.reaches {
-		for _, reach := range reaches {
-			testReached[reach.target] = true
-		}
-	}
 	support := testMaterialSupportUnnamedByProduct(survey)
 	var files []string
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
 		base := tspath.GetBaseFileName(fileName)
-		if !support[fileName] || !testReached[fileName] ||
+		if !support[fileName] ||
 			!testScriptExtensions[base[strings.LastIndexByte(base, '.')+1:]] ||
 			!strings.HasPrefix(fileName, survey.projectRoot+"/") {
 			continue

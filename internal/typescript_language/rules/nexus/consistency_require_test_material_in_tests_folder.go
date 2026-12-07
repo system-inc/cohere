@@ -62,9 +62,9 @@ var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
 //
 // A folder holding product is never material, so a single helper kept beside product code is judged as a file
 // (testMaterialSupportFilesOf). A file is reported, once, at its start, when it is test support with no test of its
-// own, no product file names it in a path or imports a file that does, a test reaches it itself, and it sits outside
-// any `tests` folder and outside every reported folder, which moves whole and is reported once as a folder. A command
-// a dispatcher runs by its path, which only its load test imports, is the product's, and so is all it imports.
+// own, no product file names it in a path or imports a file that does, and it sits outside any `tests` folder and
+// outside every reported folder, which moves whole and is reported once as a folder. A command a dispatcher runs by
+// its path, which only its load test imports, is the product's, and so is all it imports.
 //
 // The verdict is a fact about the whole program, built once per run (test_material_folders.go), and each test's reaches
 // are kept from it, so a test's walk only looks them up. It reads every file's imports and their resolutions, this
