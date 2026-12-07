@@ -787,8 +787,8 @@ type heldFix struct {
 	// wraps is whether the long-line wrap runs after the load: a run that writes, formats and has the rule on.
 	wraps bool
 
-	// formatted are the readable files in scope that gofmt formatted or found formatted, the files the wrap may change:
-	// never one gofmt could not format, nor a generated one.
+	// formatted are the host build's readable files in scope that gofmt formatted or found formatted, the files the
+	// wrap may change: never one gofmt could not format, nor a generated one, nor one outside the host's build.
 	formatted []string
 
 	// known is gofmt's verdicts, which the wrap reads and adds to before the run keeps them.
@@ -802,11 +802,11 @@ type heldFix struct {
 	wrapKnown   int
 }
 
-// runFix is the fix and format phase's gofmt: over every readable file in scope, written unless `--no-fix`, and
-// under `--no-fix` one finding per file gofmt would change, at the first line it would change. It holds the phase's
-// record unwritten in pipeline.fix, so the long-line wrap after the load (wrapAfterLoad) and the renames the naming
-// rules ask for (runRename) can add to it, and writeFix writes it before the types phase. No other analyzer fix is
-// applied.
+// runFix is the fix and format phase's gofmt: over every readable file of ours in scope (formatCandidates), the host
+// build's, the ones another build compiles and the placed ones, written unless `--no-fix`, and under `--no-fix` one
+// finding per file gofmt would change, at the first line it would change. It holds the phase's record unwritten in
+// pipeline.fix, so the long-line wrap after the load (wrapAfterLoad) and the renames the naming rules ask for
+// (runRename) can add to it, and writeFix writes it before the types phase. No other analyzer fix is applied.
 func (pipeline *pipeline) runFix(wraps bool) {
 	pipeline.watch(preludeFixBegan)
 	defer pipeline.watch(preludeFixReturned)
@@ -815,7 +815,7 @@ func (pipeline *pipeline) runFix(wraps bool) {
 		return
 	}
 	started := time.Now()
-	candidates := pipeline.described.readable()
+	candidates := pipeline.described.formatCandidates()
 	held := &heldFix{record: contract.FixRecord{
 		FilesConsidered:     len(candidates),
 		RefusalsByReason:    map[string]int{},
@@ -834,12 +834,6 @@ func (pipeline *pipeline) runFix(wraps bool) {
 		held.record.FormatScope = noFormatScope
 		held.elapsed = time.Since(started)
 		return
-	}
-	// gofmt reads the workspace's files alone, so the record says the placed files of ours went unformatted, and the
-	// driver marks the run's formatting not checked rather than read their build's check as covering it (#wb98e07).
-	if count := len(pipeline.described.placedNotFormatted); count > 0 {
-		held.record.FormattingNotChecked = fmt.Sprintf("gofmt does not check %s, which only a placed package's "+
-			"build reads", placedFilesOfOurs(count))
 	}
 
 	severity, reported := pipeline.severityOf(ruleRequireFormatting)
@@ -870,8 +864,10 @@ func (pipeline *pipeline) runFix(wraps bool) {
 		skipped[withheld.File] = true
 		pipeline.withhold(withheld.File, withheld.RealPath)
 	}
+	// The wrap reads the host's load, so it is given the host build's files alone, never one only another build or a
+	// placed package's build compiles.
 	for _, file := range candidates {
-		if !skipped[file] {
+		if !skipped[file] && pipeline.described.inScopeSet[file] {
 			held.formatted = append(held.formatted, file)
 		}
 	}
