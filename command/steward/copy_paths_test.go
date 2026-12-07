@@ -126,6 +126,13 @@ func TestTheFactsFilesCopyPathsCoverTheListStewardGenerates(test *testing.T) {
 	if factsError != nil {
 		test.Fatal(factsError)
 	}
+	// A file that names no layOnly has a runner copy the whole tree, which holds every path steward's build reads: the
+	// facts file goes without one across Loom's cutover from layOnly to copyPaths, since one server refuses each name
+	// (#04r3869).
+	if len(factsPaths) == 0 {
+		test.Logf("%s names no layOnly, so a runner copies the whole tree", integrateFactsPath)
+		return
+	}
 	generated, generatedError := generatedCopyPaths(root, os.Environ(), runGoListed)
 	if generatedError != nil {
 		test.Fatal(generatedError)
