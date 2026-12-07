@@ -139,13 +139,21 @@ func fastTest(root string, base []string, arguments []string, limit *bound) int 
 // It is listed in the environment the run's tests get. It once listed in the caller's own, so in a worktree with
 // TypeScript a symlink, from a shell with no go flags, go list failed on VCS stamping and the fast tier
 // stopped there (2026-11-05). go's stderr goes in the error, which said only "exit status 1" without it.
+//
+// go is told root with -C rather than started in it, because starting a process in a directory stats that directory in
+// this process, and Go's test cache keys that stat on the directory's size and time: the module's root would rerun a
+// test for any new entry there.
 func modulePackagesIn(root string, environment []string, patterns []string) (map[string]bool, error) {
 	// Tab-separated, since a directory's path may hold a space, and the ignored files joined by a zero byte, which no
 	// file name holds. They sit before the go.mod, which every line has, so trimming the output's end trims no field.
-	command := exec.Command("go", append([]string{"list", "-f",
+	arguments := append([]string{"list", "-f",
 		"{{.ImportPath}}\t{{.Module.Path}}\t{{.Dir}}\t{{join .IgnoredGoFiles \"\\x00\"}}\t{{.Module.GoMod}}"},
-		patterns...)...)
-	command.Dir = root
+		patterns...)
+	// -C must be go's first argument, before the subcommand. An empty root is the working directory, go's own.
+	if root != "" {
+		arguments = append([]string{"-C", root}, arguments...)
+	}
+	command := exec.Command("go", arguments...)
 	command.Env = environment
 	output, outputError := command.Output()
 	if outputError != nil {
