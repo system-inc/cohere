@@ -303,7 +303,8 @@ func reportTailLines(output []string) ([]string, int) {
 	for _, chunk := range output {
 		for _, line := range strings.Split(strings.TrimRight(chunk, "\n"), "\n") {
 			trimmed := strings.TrimSpace(line)
-			if trimmed == "" || strings.HasPrefix(trimmed, integrateJobMarker) || strings.HasPrefix(trimmed, "{") {
+			if trimmed == "" || strings.HasPrefix(trimmed, integrateJobAccount) ||
+				strings.HasPrefix(trimmed, integrateJobMarker) || strings.HasPrefix(trimmed, "{") {
 				continue
 			}
 			kept = append(kept, trimmed)

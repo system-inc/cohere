@@ -19,7 +19,7 @@ func (fixture *integrateJobFixture) copiedCohereCache() string {
 // withdrawnSaid is what the integrate job's account says once the self-check's cache folder at the root of the tree the
 // fixture lays is withdrawn before the tests (withdrawCohereCaches).
 func (fixture *integrateJobFixture) withdrawnSaid() string {
-	return integrateJobMarker +
+	return integrateJobAccount +
 		"cohere cache withdrawn before the tests: " +
 		filepath.Dir(fixture.copiedCohereCache()) +
 		", each tree's root given its stamp back ("
@@ -39,7 +39,7 @@ func TestTheSelfCheckRunsOnTheRunnersKeptCohereCache(test *testing.T) {
 	kept := filepath.Join(test.TempDir(), "cohere cache")
 	declared := runnerCohereCacheVariable + "=" + kept
 	place := fixture.copiedCohereCache()
-	want := integrateJobMarker + "cohere cache the runner's kept cohere cache, " + kept + ", linked at " + place +
+	want := integrateJobAccount + "cohere cache the runner's kept cohere cache, " + kept + ", linked at " + place +
 		" and kept between integrations\n"
 	for _, run := range []struct {
 		name        string
@@ -79,7 +79,7 @@ func TestTheSelfCheckWithNoKeptCohereCacheRunsOnTheTreesOwn(test *testing.T) {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
 	place := fixture.copiedCohereCache()
-	want := integrateJobMarker + "cohere cache the tree's own, " + place + ", emptied by the lay, so the self-check " +
+	want := integrateJobAccount + "cohere cache the tree's own, " + place + ", emptied by the lay, so the self-check " +
 		"runs cold\n"
 	if !strings.Contains(ran.errors, want) || strings.Contains(ran.errors, "the runner's kept cohere cache") {
 		test.Errorf("the account doesn't say %q alone:\n%s", want, ran.errors)

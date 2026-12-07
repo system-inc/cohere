@@ -90,7 +90,7 @@ func TestARedStepThatNamesNoFailureSaysItsLastLines(test *testing.T) {
 			continue
 		}
 		if slices.ContainsFunc(report.FirstFailure.Lines, func(line string) bool {
-			return strings.HasPrefix(line, integrateJobMarker) || strings.HasPrefix(line, "{")
+			return strings.HasPrefix(line, integrateJobAccount) || strings.HasPrefix(line, "{")
 		}) {
 			test.Errorf("%s: the lines hold the account's or an event's: %q", row.name, report.FirstFailure.Lines)
 		}

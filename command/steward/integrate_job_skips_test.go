@@ -4,9 +4,10 @@ package main
 
 import (
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/steward-go/report"
 )
 
 // A gate's skip count is kept for the next job only once the whole job passes (#fqq150p): a job whose tests pass and
@@ -27,9 +28,8 @@ func TestAnIntegrateJobKeepsItsSkipCountOnlyOnceItPassesWhole(test *testing.T) {
 	fixture.reply("swift.exit", "1")
 	merge := fixture.merged()
 	refused := fixture.integrateJob(merge, environment...)
-	if refused.exit != 1 || !regexp.MustCompile(`verify step tests [0-9]`).MatchString(refused.errors) ||
-		!strings.Contains(refused.errors, integrateJobMarker+"step swift-tests ") ||
-		!strings.Contains(refused.errors, "verify step swift-tests refused in ") {
+	if refused.exit != 1 || fixture.stepEnd(refused, "Tests").Outcome != report.StepPassed ||
+		fixture.stepEnd(refused, "SwiftTests").Outcome != report.StepFailed {
 		test.Fatalf("the job exited %d, want its tests passed and its checks refused:\n%s", refused.exit,
 			refused.errors)
 	}

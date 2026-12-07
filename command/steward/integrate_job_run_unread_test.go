@@ -53,8 +53,8 @@ func TestAStreamPastTheReadersBufferIsNeverReadAsAPass(test *testing.T) {
 		test.Fatal(flushError)
 	}
 	for _, want := range []string{
-		integrateJobMarker + "report tests unread, so its packages, tests and first failure are left out: ",
-		integrateJobMarker + "packages tests unread: ",
+		integrateJobAccount + "report tests unread, so its packages, tests and first failure are left out: ",
+		integrateJobAccount + "packages tests unread: ",
 	} {
 		if !strings.Contains(account.String(), want) {
 			test.Errorf("the account doesn't say %q:\n%s", want, account.String())
@@ -89,8 +89,8 @@ func TestEveryReaderSaysALinePastItsBuffer(test *testing.T) {
 		test.Fatal(flushError)
 	}
 	for _, want := range []string{
-		integrateJobMarker + "timeline tests unread past a line, so it times what came before: ",
-		integrateJobMarker + "verify leaves out selfCheck's projects and format: cohere's records are unread past a " +
+		integrateJobAccount + "timeline tests unread past a line, so it times what came before: ",
+		integrateJobAccount + "verify leaves out selfCheck's projects and format: cohere's records are unread past a " +
 			"line: ",
 	} {
 		if !strings.Contains(account.String(), want) {

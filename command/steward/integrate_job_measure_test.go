@@ -6,12 +6,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/steward-go/report"
 )
 
 // A merge that changes nothing the measured cohere is built from is main's binary, so the integrate job builds and
-// times nothing, and says so (#0g9pbgt): here a change to a test of alpha, a package command/cohere doesn't import,
-// onto a main that already holds the command. A change to the command itself is measured. J-ttynkm3 spent 115 s
-// timing a test-only change, since the baseline's own same-binary skip needs a baseline taken on a quiet box.
+// times nothing, its report's Measure step Skipped saying so (#0g9pbgt): here a change to a test of alpha, a package
+// command/cohere doesn't import, onto a main that already holds the command. A change to the command itself is
+// measured, its Measure step Passed. J-ttynkm3 spent 115 s timing a test-only change, since the baseline's own
+// same-binary skip needs a baseline taken on a quiet box.
 func TestAMergeOfMainsBinaryIsNeverMeasured(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -48,15 +51,20 @@ func TestAMergeOfMainsBinaryIsNeverMeasured(test *testing.T) {
 			if ran.exit != 0 {
 				test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 			}
-			skipped := integrateJobMarker + "measure skipped: Not measured: nothing the measured cohere is built " +
-				"from changed since "
+			skipped := "Not measured: nothing the measured cohere is built from changed since "
 			if timed := fixture.arguments("measure") != nil; timed != row.measured {
 				test.Errorf("the measurement's script ran %t, want %t:\n%s", timed, row.measured, ran.errors)
 			}
-			if said := strings.Contains(ran.errors, skipped); said == row.measured {
-				test.Errorf("the account says main's binary went unmeasured %t, want %t:\n%s", said, !row.measured,
-					ran.errors)
+			measure := fixture.stepEnd(ran, "Measure")
+			if said := measure.Outcome == report.StepSkipped &&
+				strings.HasPrefix(endReason(measure), skipped); said == row.measured {
+				test.Errorf("the report says main's binary went unmeasured %t, want %t: Measure ended %s saying %q",
+					said, !row.measured, measure.Outcome, endReason(measure))
 			}
+			if row.measured && measure.Outcome != report.StepPassed {
+				test.Errorf("the report's Measure step ended %s of a measured merge, want Passed", measure.Outcome)
+			}
+			noDroppedLines(test, ran.errors)
 		})
 	}
 }

@@ -26,7 +26,7 @@ func fixtureBinaries(alphaBuild string, commandBuild string, commandDirectory st
 
 // whySaid is the cause the account gives for ranPackage, one of the fixture's, after `why tests <package>: `.
 func whySaid(errors string, ranPackage string) string {
-	found := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(integrateJobMarker+"why tests "+ranPackage+": ") +
+	found := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(integrateJobAccount+"why tests "+ranPackage+": ") +
 		`(.*)$`).FindStringSubmatch(errors)
 	if found == nil {
 		return ""

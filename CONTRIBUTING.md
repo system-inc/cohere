@@ -134,9 +134,12 @@ cohere itself on the tree (#06g3f7x): it builds cohere at that tree and refuses 
 `cohere --no-fix` there reads 0 findings, 0 type errors and no gap, every language, printing what it found. A test the
 run skipped is named on the job's account as run nowhere. The job commits and pushes nothing: its last lines say what
 Loom's finisher needs to make the landing, the measurement's record, the tested tree's hash, the merge's own and the
-landing's whole message (`landingLines`). Main's first-parent line gains one commit per landing, and the branch's own
-history, its merges of main included, stays one hop off it (#4v9pmef). With `--fill` the job judges main's tip itself,
-measures nothing and makes no landing, filling the Go cache the runner shares (#fnrchck).
+landing's whole message (`landingLines`), each opening `integrate-job: `, the word Loom's finisher reads. Beside them
+the job's log holds the steward library's report, framed on standard output whenever that isn't a terminal (`--report
+Log`), where Loom reads each step's end, seconds and outcome and why a step was skipped, and the job's account, plain
+lines opening `integrate: `, which Loom never reads as its own. Main's first-parent line gains one commit per landing,
+and the branch's own history, its merges of main included, stays one hop off it (#4v9pmef). With `--fill` the job
+judges main's tip itself, measures nothing and makes no landing, filling the Go cache the runner shares (#fnrchck).
 
 Shackler is a shared box: every org there runs as loom, so the tests' run trusts nothing the box kept
 (`shared_box_gate.go`, #adbkt5t). Its Go toolchain must digest to the one pinned there before any of it runs. Its
@@ -174,7 +177,7 @@ spliced in as `Performance.jsonc`): Loom hands the integrate job its baseline in
 `COHERE_PERFORMANCE_BASELINE`, the record's JSON in base64, and the job prints its own record the same way on its last
 lines once its checks pass, `integrate-job: performance <base64>`, which Loom reads from the job's log and keeps by
 main's commit. There is no kept file, and a job that refuses, or a fill, prints no record. A tree with no
-`command/cohere` has nothing to measure, and the job says so. Each phase's seconds are on the job's account.
+`command/cohere` has nothing to measure, and the job's report says so. Each step's seconds are in that report.
 `steward measure [<commit>]` runs the measurement alone, from any worktree: it pushes the commit to Loom's feed, runs
 the script in Shackler's gap, and prints its record, landing nothing. With no baseline in `STEWARD_BASELINE` or
 `COHERE_PERFORMANCE_BASELINE` its note says none was handed and compares with nothing. While another holds Shackler,
