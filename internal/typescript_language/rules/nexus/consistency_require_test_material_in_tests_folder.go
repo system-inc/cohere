@@ -34,7 +34,8 @@ var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
 // holding a page the product routes to. A folder F is reported when all of these hold:
 //
 //   - F is not named `tests` and sits inside no `tests` folder, nor inside node_modules or a folder whose name a
-//     tool gives with a dot (`.github`, `.next`).
+//     tool gives with a dot (`.github`, `.next`), nor inside another repository kept in the project, a folder holding
+//     its own `.git` or one the project's `.gitmodules` declares, which is that repository's to move.
 //   - A test reaches F. A test is a `*.test.*` or `*.spec.*` file; it reaches a file by an import, `import()` or
 //     `require` the program's module resolution resolves into F, or by a path it writes that resolves into F
 //     (testMaterialReachesOf lists the forms). A path that resolves to a folder reads the folder whole, unless the
@@ -45,7 +46,9 @@ var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
 //     its subject or of no single file (an integration test), which moves with its helpers. A test beside its
 //     subject is the module's, so a folder holding one stays silent. A folder holding such tests is a candidate
 //     as a folder a test reaches is. A folder a test names that holds nothing is one it writes as it runs. Test
-//     support is a file only tests and other test support import, with no test of its own. A tool's configuration
+//     support is a file only tests and other test support import, with no test of its own, and never a module root,
+//     a file a framework or a tool loads by its name (`app/health/route.ts`, `instrumentation.ts`), which is the
+//     product's with the folder holding it. A tool's configuration
 //     (`vitest.config.ts`) need not be reached, and its own reaches count for nothing. A name starting with a dot,
 //     `.DS_Store` or `.gitkeep`, is the system's or a tool's and need not be reached either.
 //   - Nothing else reaches F: no import or path of the product's lands in it, and no product file names it in a

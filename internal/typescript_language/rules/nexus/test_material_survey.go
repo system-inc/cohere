@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/microsoft/TypeScript/tsc/shim/vfs"
+	"github.com/system-inc/cohere/internal/text"
 )
 
 // testMaterialSurvey is what the build reads of the program, gathered once.
@@ -30,6 +31,8 @@ type testMaterialSurvey struct {
 	stemsByFolder map[string]map[string]bool
 	// otherRepositories are inOtherRepository's answers, by folder.
 	otherRepositories map[string]bool
+	// submodules are the folders the project's `.gitmodules` declares, absolute (testMaterialSubmodulesOf).
+	submodules map[string]bool
 }
 
 // isInsideProject reports whether a directory is strictly below the project root.
@@ -67,7 +70,8 @@ func (survey *testMaterialSurvey) hasSubjectBeside(testFile string, stems []stri
 }
 
 // inOtherRepository reports whether a directory is, or sits in, a folder below the project root holding a `.git`,
-// a submodule's or a clone's. Each folder's answer is kept, so a folder is asked about once.
+// a submodule's or a clone's, or one the project's `.gitmodules` declares, since a copied tree, a runner's job, can
+// hold a submodule's files with no `.git` beside them. Each folder's answer is kept, so a folder is asked about once.
 func (survey *testMaterialSurvey) inOtherRepository(directory string) bool {
 	if !survey.isInsideProject(directory) {
 		return false
@@ -76,11 +80,32 @@ func (survey *testMaterialSurvey) inOtherRepository(directory string) bool {
 		return answer
 	}
 	marker := tspath.CombinePaths(directory, ".git")
-	answer := survey.fileSystem.FileExists(tspath.RootedFilePath(marker)) ||
+	answer := survey.submodules[directory] ||
+		survey.fileSystem.FileExists(tspath.RootedFilePath(marker)) ||
 		survey.fileSystem.DirectoryExists(tspath.RootedDirectoryPath(marker)) ||
 		survey.inOtherRepository(tspath.GetDirectoryPath(directory))
 	survey.otherRepositories[directory] = answer
 	return answer
+}
+
+// testMaterialSubmodulesOf is the folders the `.gitmodules` at the project root declares, each `path = ...` line's
+// folder, absolute. A project with no `.gitmodules` declares none.
+func testMaterialSubmodulesOf(fileSystem vfs.FS, projectRoot string) map[string]bool {
+	submodules := map[string]bool{}
+	contents, readable := fileSystem.ReadFile(tspath.RootedFilePath(tspath.CombinePaths(projectRoot, ".gitmodules")))
+	if !readable {
+		return submodules
+	}
+	for _, line := range strings.Split(contents, "\n") {
+		key, value, assigned := strings.Cut(line, "=")
+		if !assigned || text.TrimWhitespace(key) != "path" {
+			continue
+		}
+		if folder := strings.Trim(text.TrimWhitespace(value), "/"); folder != "" {
+			submodules[tspath.CombinePaths(projectRoot, folder)] = true
+		}
+	}
+	return submodules
 }
 
 // reached reports whether a test or test support reaches a file, by its name or by reading a folder it sits in, or

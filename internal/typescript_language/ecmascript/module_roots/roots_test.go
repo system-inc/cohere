@@ -72,6 +72,8 @@ func TestSetDoesNotSpareOrdinaryFiles(test *testing.T) {
 		// file nobody deleted.
 		"/repo/ProjectSettings.tsx",
 		"/repo/TailwindConfiguration.ts",
+		// Nothing loads ProjectRoot.ts by its name: the product imports it, or only tests do.
+		"/repo/ProjectRoot.ts",
 		// Structure's own theme module keeps the old name, and the root Tailwind.ts imports it, so it
 		// is judged by its importers like any other module.
 		"/repo/libraries/structure/source/theme/TailwindConfiguration.ts",
