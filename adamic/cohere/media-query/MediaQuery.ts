@@ -31,14 +31,14 @@ import { trim } from './Whitespace.ts';
  * printing.Syntax, and Prettier catches it and prints the params as they are. sourceIndex is in UTF-16
  * units, the library's own, where the Go's is in bytes.
  */
-export function parse(params: string): ResultType<MediaNode> {
-    const nodes = parseMediaList(params);
+export function parse(parameters: string): ResultType<MediaNode> {
+    const nodes = parseMediaList(parameters);
     if(nodes.kind === 'Error') {
         return nodes;
     }
     // after, before and sourceIndex are undefined in the options, so Container derives them.
     return {
         kind: 'Ok',
-        value: newContainer(undefined, undefined, 'media-query-list', trim(params), undefined, nodes.value),
+        value: newContainer(undefined, undefined, 'media-query-list', trim(parameters), undefined, nodes.value),
     };
 }

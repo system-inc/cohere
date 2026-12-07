@@ -32,11 +32,11 @@ export type ResultType<Value> =
 
 // parsers.go: errorReadingMode, the TypeError V8 throws on modesEntered[lastModeIndex].mode with
 // lastModeIndex -1.
-export const errorReadingMode = "Cannot read properties of undefined (reading 'mode')";
+const errorReadingMode = "Cannot read properties of undefined (reading 'mode')";
 
 // parsers.go: errorUnclosedUrl, which stands for the infinite loop on an unclosed `url(`, where the
 // library never returns.
-export const errorUnclosedUrl =
+const errorUnclosedUrl =
     'postcss-media-query-parser never returns on an unclosed url(: its parentheses loop reads past the end forever';
 
 // nodeAt and modeAt are list[index] where the Go's index is in range by construction, checked as a Go

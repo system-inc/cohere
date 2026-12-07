@@ -138,9 +138,9 @@ if(lines.at(-1) === '') {
 let parsedCount = 0;
 let nodeCount = 0;
 for(let index = 0; index < lines.length; index++) {
-    const params = unescape(lines[index] ?? '');
+    const parameters = unescape(lines[index] ?? '');
     if(countOnly) {
-        const parsed = parse(params);
+        const parsed = parse(parameters);
         if(parsed.kind === 'Ok') {
             parsedCount++;
             // parsed.value.nodes?.length ?? 0, but stage 0 doesn't lower ?. on an array yet (gap 3 in `Gaps.md`).
@@ -150,7 +150,7 @@ for(let index = 0; index < lines.length; index++) {
         continue;
     }
     console.log(`case ${index}`);
-    const parsed = parse(params);
+    const parsed = parse(parameters);
     if(parsed.kind === 'Error') {
         console.log(`error ${parsed.message}`);
         continue;
