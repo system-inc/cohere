@@ -214,8 +214,76 @@
             "to": "cohere/media-query/Whitespace.ts"
         },
         {
+            "from": "cohere/parse/context.a",
+            "to": "cohere/parse/Context.a"
+        },
+        {
+            "from": "cohere/parse/diagnostic.a",
+            "to": "cohere/parse/Diagnostic.a"
+        },
+        {
+            "from": "cohere/parse/edit.a",
+            "to": "cohere/parse/Edit.a"
+        },
+        {
+            "from": "cohere/parse/forward_ref_uses_ref.a",
+            "to": "cohere/parse/ForwardRefUsesRef.a"
+        },
+        {
+            "from": "cohere/parse/jsx_no_comment_textnodes.a",
+            "to": "cohere/parse/JsxNoCommentTextnodes.a"
+        },
+        {
+            "from": "cohere/parse/main.a",
+            "to": "cohere/parse/ParseRulesDriver.a"
+        },
+        {
+            "from": "cohere/parse/messages.a",
+            "to": "cohere/parse/Messages.a"
+        },
+        {
+            "from": "cohere/parse/no_find_dom_node.a",
+            "to": "cohere/parse/NoFindDomNode.a"
+        },
+        {
+            "from": "cohere/parse/no_is_mounted.a",
+            "to": "cohere/parse/NoIsMounted.a"
+        },
+        {
+            "from": "cohere/parse/no_octal_escape.a",
+            "to": "cohere/parse/NoOctalEscape.a"
+        },
+        {
+            "from": "cohere/parse/no_redundant_should_component_update.a",
+            "to": "cohere/parse/NoRedundantShouldComponentUpdate.a"
+        },
+        {
+            "from": "cohere/parse/no_unexpected_multiline.a",
+            "to": "cohere/parse/NoUnexpectedMultiline.a"
+        },
+        {
+            "from": "cohere/parse/no_unused_private_class_members.a",
+            "to": "cohere/parse/NoUnusedPrivateClassMembers.a"
+        },
+        {
+            "from": "cohere/parse/no_useless_constructor.a",
+            "to": "cohere/parse/NoUselessConstructor.a"
+        },
+        {
+            "from": "cohere/parse/parse.a",
+            "to": "cohere/parse/ParseOnlyDriver.a"
+        },
+        {
+            "from": "cohere/parse/prefer_template.a",
+            "to": "cohere/parse/PreferTemplate.a"
+        },
+        {
             "from": "cohere/parse/registry.a",
             "to": "cohere/parse/RuleRegistry.a"
+        },
+        {
+            "from": "cohere/parse/suggestion.a",
+            "to": "cohere/parse/Suggestion.a"
         },
         {
             "from": "cohere/selector/GAPS.md",

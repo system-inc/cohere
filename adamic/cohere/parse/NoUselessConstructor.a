@@ -1,8 +1,8 @@
 // a-check: checked
-import { Suggestion } from './suggestion.a';
-import { space, noEdits } from './context.a';
-import type { Context } from './context.a';
-import { messageNoUselessConstructor, messageNoUselessConstructorRemove } from './messages.a';
+import { Suggestion } from './Suggestion.a';
+import { space, noEdits } from './Context.a';
+import type { Context } from './Context.a';
+import { messageNoUselessConstructor, messageNoUselessConstructorRemove } from './Messages.a';
 function forwarding(context: Context, body: number, parameters: readonly number[]): boolean {
     if(context.node(body).children.length !== 1) {
         return false;

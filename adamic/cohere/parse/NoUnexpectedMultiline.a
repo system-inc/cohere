@@ -1,12 +1,12 @@
 // a-check: checked
 import { isIdentifierPart } from '../../typescript/scanner/characters.ts';
-import type { Context } from './context.a';
+import type { Context } from './Context.a';
 import {
     messageUnexpectedMultilineDivision,
     messageUnexpectedMultilineFunction,
     messageUnexpectedMultilineProperty,
     messageUnexpectedMultilineTaggedTemplate,
-} from './messages.a';
+} from './Messages.a';
 
 function after(context: Context, expression: number, id: string, message: string): void {
     context.scanAt(context.node(expression).end);

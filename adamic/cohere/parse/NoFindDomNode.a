@@ -1,6 +1,6 @@
 // a-check: checked
-import type { Context } from './context.a';
-import { messageNoFindDOMNode } from './messages.a';
+import type { Context } from './Context.a';
+import { messageNoFindDOMNode } from './Messages.a';
 export function noFindDomNode(context: Context, index: number): void {
     if(!context.enabled('react/no-find-dom-node')) {
         return;

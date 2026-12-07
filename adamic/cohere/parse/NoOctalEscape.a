@@ -1,6 +1,6 @@
 // a-check: checked
-import type { Context } from './context.a';
-import { messageOctalEscape } from './messages.a';
+import type { Context } from './Context.a';
+import { messageOctalEscape } from './Messages.a';
 export function noOctalEscape(context: Context, index: number): void {
     if(!context.enabled('no-octal-escape')) {
         return;

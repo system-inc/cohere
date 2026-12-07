@@ -1,5 +1,5 @@
 // a-check: checked
-import type { Edit } from './edit.a';
+import type { Edit } from './Edit.a';
 export class Suggestion {
     readonly recordKind = 'suggestion';
     readonly id: string;

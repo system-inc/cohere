@@ -1,5 +1,5 @@
 // a-check: checked
-import type { Context } from './context.a';
+import type { Context } from './Context.a';
 export function noRedundantShouldComponentUpdate(context: Context, index: number): void {
     if(!context.enabled('react/no-redundant-should-component-update')) {
         return;

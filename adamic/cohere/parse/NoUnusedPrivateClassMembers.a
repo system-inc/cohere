@@ -1,5 +1,5 @@
 // a-check: checked
-import type { Context } from './context.a';
+import type { Context } from './Context.a';
 function assignment(context: Context, index: number): boolean {
     return (
         context.kind(index) === 'BinaryExpression' &&

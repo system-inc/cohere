@@ -1,6 +1,6 @@
 // a-check: checked
-import type { Edit } from './edit.a';
-import type { Suggestion } from './suggestion.a';
+import type { Edit } from './Edit.a';
+import type { Suggestion } from './Suggestion.a';
 export class Diagnostic {
     readonly recordKind = 'diagnostic';
     readonly rule: string;

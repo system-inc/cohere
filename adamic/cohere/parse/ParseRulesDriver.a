@@ -2,8 +2,9 @@
 import { panic, programArguments, readTextFile } from 'adamic';
 import { Parser } from '../../typescript/parser/parser.ts';
 import { Scanner } from '../../typescript/scanner/scanner.ts';
-import { ParseNode, written, printTree } from '../../typescript/parser/nodes.ts';
-import { Context } from './context.a';
+import { ParseNode, written } from '../../typescript/parser/nodes.ts';
+import { Context } from './Context.a';
+import { visit } from './RuleRegistry.a';
 function collect(source: string, path: string, selected: string, spans: string): Context {
     const parser = new Parser(source, path);
     const scanner = new Scanner(source);
@@ -29,10 +30,9 @@ function collect(source: string, path: string, selected: string, spans: string):
     else {
         root = parser.file();
     }
-    context.root = root;
     context.parents = parser.nodes.map(() => -1);
     context.mapParents(root, -1);
-    // Parse-only measurement: no rule traversal.
+    visit(context, root);
     context.findings.sort((left, right) => left.start - right.start);
     return context;
 }
@@ -61,7 +61,7 @@ function fixed(initial: Context, path: string): string {
     }
     panic('fixes did not converge');
 }
-function run(row: string, count: boolean, ast: boolean): number {
+function run(row: string, count: boolean): number {
     const fields = row.split('\t');
     const path = fields[0] ?? panic('missing path');
     const read = readTextFile(path);
@@ -70,21 +70,6 @@ function run(row: string, count: boolean, ast: boolean): number {
     }
     const source = read.text;
     const context = collect(source, path, fields[1] ?? 'all', fields[2] ?? '');
-    if(ast) {
-        const offsets: number[] = [0];
-        let bytes = 0;
-        for(let index = 0; index < source.length; index++) {
-            const code = source.codePointAt(index) ?? 0;
-            if(code > 65535) {
-                offsets.push(bytes);
-                index++;
-            }
-            bytes += code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
-            offsets.push(bytes);
-        }
-        console.log('file');
-        return printTree(context.parser.nodes, context.root, offsets, 0, true);
-    }
     if(count) {
         return context.findings.length;
     }
@@ -138,8 +123,7 @@ if(first === '--manifest') {
     if(manifest.kind === 'Error') {
         panic(manifest.message);
     }
-    const ast = args.includes('--ast');
-    const count = args.includes('--count') && !ast;
+    const count = args.includes('--count');
     let total = 0;
     let index = 0;
     for(const row of manifest.text.split('\n')) {
@@ -149,7 +133,7 @@ if(first === '--manifest') {
         if(!count) {
             console.log(`case ${index}`);
         }
-        total += run(row, count, ast);
+        total += run(row, count);
         index++;
     }
     if(count) {
@@ -157,5 +141,5 @@ if(first === '--manifest') {
     }
 }
 else {
-    run(first, false, args.includes('--ast'));
+    run(first, false);
 }

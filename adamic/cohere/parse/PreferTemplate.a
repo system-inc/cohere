@@ -1,8 +1,8 @@
 // a-check: checked
-import { Edit } from './edit.a';
-import { space } from './context.a';
-import type { Context } from './context.a';
-import { messagePreferTemplateUnexpectedStringConcatenation } from './messages.a';
+import { Edit } from './Edit.a';
+import { space } from './Context.a';
+import type { Context } from './Context.a';
+import { messagePreferTemplateUnexpectedStringConcatenation } from './Messages.a';
 function tokenStart(context: Context, index: number): number {
     let position = context.node(index).pos;
     const end = context.node(index).end;

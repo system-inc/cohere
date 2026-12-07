@@ -1,15 +1,15 @@
 // a-check: checked
-import type { Context } from './context.a';
-import { noOctalEscape } from './no_octal_escape.a';
-import { noUnexpectedMultiline } from './no_unexpected_multiline.a';
-import { noUnusedPrivateClassMembers } from './no_unused_private_class_members.a';
-import { noUselessConstructor } from './no_useless_constructor.a';
-import { preferTemplate } from './prefer_template.a';
-import { forwardRefUsesRef } from './forward_ref_uses_ref.a';
-import { jsxNoCommentTextnodes } from './jsx_no_comment_textnodes.a';
-import { noFindDomNode } from './no_find_dom_node.a';
-import { noIsMounted } from './no_is_mounted.a';
-import { noRedundantShouldComponentUpdate } from './no_redundant_should_component_update.a';
+import type { Context } from './Context.a';
+import { noOctalEscape } from './NoOctalEscape.a';
+import { noUnexpectedMultiline } from './NoUnexpectedMultiline.a';
+import { noUnusedPrivateClassMembers } from './NoUnusedPrivateClassMembers.a';
+import { noUselessConstructor } from './NoUselessConstructor.a';
+import { preferTemplate } from './PreferTemplate.a';
+import { forwardRefUsesRef } from './ForwardRefUsesRef.a';
+import { jsxNoCommentTextnodes } from './JsxNoCommentTextnodes.a';
+import { noFindDomNode } from './NoFindDomNode.a';
+import { noIsMounted } from './NoIsMounted.a';
+import { noRedundantShouldComponentUpdate } from './NoRedundantShouldComponentUpdate.a';
 export function visit(context: Context, index: number): void {
     noOctalEscape(context, index);
     noUnexpectedMultiline(context, index);

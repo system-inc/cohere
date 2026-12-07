@@ -4,9 +4,9 @@ import type { Parser } from '../../typescript/parser/parser.ts';
 import type { Scanner } from '../../typescript/scanner/scanner.ts';
 import type { ParseNode } from '../../typescript/parser/nodes.ts';
 
-import { Edit } from './edit.a';
-import type { Suggestion } from './suggestion.a';
-import { Diagnostic } from './diagnostic.a';
+import { Edit } from './Edit.a';
+import type { Suggestion } from './Suggestion.a';
+import { Diagnostic } from './Diagnostic.a';
 export const noEdits: readonly Edit[] = [];
 export const noSuggestions: readonly Suggestion[] = [];
 function lines(source: string): number[] {

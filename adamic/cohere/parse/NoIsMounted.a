@@ -1,6 +1,6 @@
 // a-check: checked
-import type { Context } from './context.a';
-import { messageNoIsMounted } from './messages.a';
+import type { Context } from './Context.a';
+import { messageNoIsMounted } from './Messages.a';
 export function noIsMounted(context: Context, index: number): void {
     if(!context.enabled('react/no-is-mounted')) {
         return;
