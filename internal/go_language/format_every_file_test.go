@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/go_language/rules"
+	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_long_line"
 )
 
 // formatFinding is a finding record as these tests read it: where it stands and which rule made it.
@@ -181,5 +184,45 @@ func TestAnIgnoredFileOnlyAnotherBuildCompilesIsNeverFormatted(test *testing.T) 
 	}
 	if lines := ruleLinesIn(test, fixed, file, ruleRequireFormatting); len(lines) != 0 {
 		test.Errorf("the run reports %s, which the ignore patterns leave out:\n%s", file, fixed)
+	}
+}
+
+// longLineSource is a file of package everyfile declaring function, whose one return line is longer than the
+// long-line rule's limit and is a call the wrap can break across lines.
+func longLineSource(function string) string {
+	return "package everyfile\n\nimport \"fmt\"\n\n// " + function + " is a fixture.\nfunc " + function +
+		"() string {\n\treturn fmt.Sprint(\"alpha alpha alpha alpha\", \"beta beta beta beta\", " +
+		"\"gamma gamma gamma gamma\", \"delta delta delta delta\", \"epsilon\")\n}\n"
+}
+
+// The long-line wrap reads the host's load, whose type check never read a file only another build compiles, so a
+// fixing run leaves such a file's long line as it is, reported where it stands, while it wraps the same line in a file
+// of the host's build (#wb98e07).
+func TestTheWrapLeavesAFileOnlyAnotherBuildCompiles(test *testing.T) {
+	test.Parallel()
+	root := resolvedTempDirectory(test)
+	host := filepath.Join(root, "host.go")
+	windowsOnly := filepath.Join(root, "only_windows.go")
+	writeTreeAt(test, root, map[string]string{
+		"go.mod":          "module example.com/everyfile\n\ngo 1.27\n",
+		"host.go":         longLineSource("Host"),
+		"only_windows.go": longLineSource("Windows"),
+	})
+	if len(strings.Split(longLineSource("Host"), "\n")[6]) <= consistency_no_long_line.Limit {
+		test.Fatal("the planted line is within the limit, so nothing would be wrapped")
+	}
+	// Its exit is read last: a wrap that reached the windows-only file leaves no finding, and the run exits clean.
+	_, fixed, _, exitCode := runOverExiting(test, root, rules.All(), nil, "--no-cache")
+	if readText(test, host) == longLineSource("Host") {
+		test.Errorf("the fixing run left the host build's long line unwrapped, so the wrap never ran:\n%s", fixed)
+	}
+	if written := readText(test, windowsOnly); written != longLineSource("Windows") {
+		test.Errorf("the fixing run changed %s, which only another build compiles:\n%s", windowsOnly, written)
+	}
+	if lines := ruleLinesIn(test, fixed, windowsOnly, consistency_no_long_line.Name); !slices.Equal(lines, []int{7}) {
+		test.Errorf("the long line in %s is reported on lines %v, want [7]:\n%s", windowsOnly, lines, fixed)
+	}
+	if exitCode != exitFindings {
+		test.Errorf("the run exited %d, want %d for the long line it left", exitCode, exitFindings)
 	}
 }
