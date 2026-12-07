@@ -738,9 +738,6 @@
                 "nexus/correctness-no-collection-misuse": {
                     "$ref": "#/$defs/ruleSetting"
                 },
-                "nexus/correctness-no-discarded-outcome": {
-                    "$ref": "#/$defs/ruleSetting"
-                },
                 "nexus/correctness-no-discarded-pure-result": {
                     "$ref": "#/$defs/ruleSetting"
                 },
@@ -793,6 +790,9 @@
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/correctness-require-response-status-check": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
+                "nexus/correctness-require-used-outcome": {
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/import-no-forbidden-source": {

@@ -168,7 +168,7 @@
         "nexus/concurrency-no-check-then-write": "error",
         "nexus/correctness-no-callback-in-parse-try": "error",
         "nexus/correctness-no-collection-misuse": "error",
-        "nexus/correctness-no-discarded-outcome": "error",
+        "nexus/correctness-require-used-outcome": "error",
         "nexus/correctness-no-discarded-pure-result": "error",
         "nexus/correctness-no-global-listener-target-assertion": "error",
         "nexus/correctness-no-implicit-return": "error",

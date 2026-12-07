@@ -1,0 +1,16 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-require-used-outcome"
+    },
+    "messages": {
+        "outcomeDroppedByStatement": {
+            "text": "`{{call}}` returns an outcome and this statement throws it away, so when it fails nobody sees it and the code runs on as if it succeeded. Keep the outcome and check its `outcome`, or return it to a caller that will. If setting it aside is the intent, say why with `// cohere-disable-next-line nexus/correctness-require-used-outcome -- <reason>`; `void` says only that it was dropped."
+        },
+        "outcomeDroppedByVoidCallback": {
+            "text": "`{{call}}` returns an outcome, and this arrow hands it to a caller that expects nothing back, so the outcome is dropped and a failure goes unseen. Give the arrow a body that checks the `outcome`, or say why it is set aside with `// cohere-disable-next-line nexus/correctness-require-used-outcome -- <reason>`."
+        },
+        "outcomeNeverRead": {
+            "text": "`{{call}}` returns an outcome, and nothing afterward reads its `outcome`: the value is kept and never read, or read only for its other fields. A failure goes unseen and the code runs on as if it succeeded. Check the `outcome` before relying on the rest, or say why it is set aside with `// cohere-disable-next-line nexus/correctness-require-used-outcome -- <reason>`."
+        }
+    }
+}

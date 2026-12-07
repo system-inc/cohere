@@ -657,7 +657,6 @@ it records a decision about a rule, and is reported as unported rather than refu
 - `nexus/correctness-no-callback-in-parse-try`
 - `nexus/correctness-no-caller-data-mutation`
 - `nexus/correctness-no-collection-misuse`
-- `nexus/correctness-no-discarded-outcome`
 - `nexus/correctness-no-discarded-pure-result`
 - `nexus/correctness-no-global-listener-target-assertion`
 - `nexus/correctness-no-identical-branches`
@@ -676,6 +675,7 @@ it records a decision about a rule, and is reported as unported rather than refu
 - `nexus/correctness-require-child-process-error-listener`
 - `nexus/correctness-require-drained-child-output`
 - `nexus/correctness-require-response-status-check`
+- `nexus/correctness-require-used-outcome`
 - `nexus/import-no-forbidden-source`
 - `nexus/import-require-module-alias`
 - `nexus/import-require-node-namespace`

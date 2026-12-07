@@ -9707,44 +9707,6 @@
             }
         },
         {
-            "name": "nexus/correctness-no-discarded-outcome",
-            "language": "TypeScript",
-            "namespace": "nexus",
-            "origin": "house",
-            "category": "correctness",
-            "typeAware": true,
-            "messageIds": ["outcomeDiscarded"],
-            "sets": [
-                {
-                    "set": "cohere:next",
-                    "severity": "error"
-                },
-                {
-                    "set": "cohere:react",
-                    "severity": "error"
-                },
-                {
-                    "set": "cohere:system-inc/base",
-                    "severity": "error"
-                },
-                {
-                    "set": "cohere:system-inc/structure",
-                    "severity": "error"
-                },
-                {
-                    "set": "cohere:tailwind",
-                    "severity": "error"
-                },
-                {
-                    "set": "cohere:typescript",
-                    "severity": "error"
-                }
-            ],
-            "swift": {
-                "verdict": "Compiler"
-            }
-        },
-        {
             "name": "nexus/correctness-no-discarded-pure-result",
             "language": "TypeScript",
             "namespace": "nexus",
@@ -10345,6 +10307,44 @@
             "swift": {
                 "verdict": "Ported",
                 "swiftRule": "cohere-swift/correctness-require-response-status-check"
+            }
+        },
+        {
+            "name": "nexus/correctness-require-used-outcome",
+            "language": "TypeScript",
+            "namespace": "nexus",
+            "origin": "house",
+            "category": "correctness",
+            "typeAware": true,
+            "messageIds": ["outcomeDroppedByStatement", "outcomeDroppedByVoidCallback", "outcomeNeverRead"],
+            "sets": [
+                {
+                    "set": "cohere:next",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:react",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:tailwind",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:typescript",
+                    "severity": "error"
+                }
+            ],
+            "swift": {
+                "verdict": "Compiler"
             }
         },
         {

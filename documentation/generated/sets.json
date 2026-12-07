@@ -1004,10 +1004,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-no-discarded-outcome",
-                "severity": "error"
-            },
-            {
                 "name": "nexus/correctness-no-discarded-pure-result",
                 "severity": "error"
             },
@@ -1073,6 +1069,10 @@
             },
             {
                 "name": "nexus/correctness-require-response-status-check",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-used-outcome",
                 "severity": "error"
             },
             {
@@ -2508,10 +2508,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-no-discarded-outcome",
-                "severity": "error"
-            },
-            {
                 "name": "nexus/correctness-no-discarded-pure-result",
                 "severity": "error"
             },
@@ -2573,6 +2569,10 @@
             },
             {
                 "name": "nexus/correctness-require-response-status-check",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-used-outcome",
                 "severity": "error"
             },
             {
@@ -5406,10 +5406,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-no-discarded-outcome",
-                "severity": "error"
-            },
-            {
                 "name": "nexus/correctness-no-discarded-pure-result",
                 "severity": "error"
             },
@@ -5471,6 +5467,10 @@
             },
             {
                 "name": "nexus/correctness-require-response-status-check",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-used-outcome",
                 "severity": "error"
             },
             {
@@ -7163,10 +7163,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-no-discarded-outcome",
-                "severity": "error"
-            },
-            {
                 "name": "nexus/correctness-no-discarded-pure-result",
                 "severity": "error"
             },
@@ -7232,6 +7228,10 @@
             },
             {
                 "name": "nexus/correctness-require-response-status-check",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-used-outcome",
                 "severity": "error"
             },
             {
@@ -8951,10 +8951,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-no-discarded-outcome",
-                "severity": "error"
-            },
-            {
                 "name": "nexus/correctness-no-discarded-pure-result",
                 "severity": "error"
             },
@@ -9016,6 +9012,10 @@
             },
             {
                 "name": "nexus/correctness-require-response-status-check",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-used-outcome",
                 "severity": "error"
             },
             {
@@ -10439,10 +10439,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-no-discarded-outcome",
-                "severity": "error"
-            },
-            {
                 "name": "nexus/correctness-no-discarded-pure-result",
                 "severity": "error"
             },
@@ -10504,6 +10500,10 @@
             },
             {
                 "name": "nexus/correctness-require-response-status-check",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-used-outcome",
                 "severity": "error"
             },
             {

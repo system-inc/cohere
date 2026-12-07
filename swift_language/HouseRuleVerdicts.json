@@ -330,12 +330,6 @@
         "reason": "Swift has no `in` operator, a Dictionary subscript is its real API, a Set has no key subscript and there is no `Object.keys`; the one shape that still compiles, `count < 0`, has 0 sites, which is the case for a small port."
     },
     {
-        "typeScriptRule": "nexus/correctness-no-discarded-outcome",
-        "verdict": "Compiler",
-        "swiftRule": null,
-        "reason": "swiftc warns that the result of a call is unused for any return value not marked @discardableResult, a Result included."
-    },
-    {
         "typeScriptRule": "nexus/correctness-no-discarded-pure-result",
         "verdict": "Compiler",
         "swiftRule": null,
@@ -442,6 +436,12 @@
         "verdict": "Ported",
         "swiftRule": "cohere-swift/correctness-require-response-status-check",
         "reason": null
+    },
+    {
+        "typeScriptRule": "nexus/correctness-require-used-outcome",
+        "verdict": "Compiler",
+        "swiftRule": null,
+        "reason": "swiftc warns that the result of a call is unused for any return value not marked @discardableResult, a Result included, and that a variable is never used."
     },
     {
         "typeScriptRule": "nexus/import-no-forbidden-source",
