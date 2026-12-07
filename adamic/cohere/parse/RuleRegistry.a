@@ -1,0 +1,27 @@
+// a-check: checked
+import type { Context } from './Context.a';
+import { noOctalEscape } from './NoOctalEscape.a';
+import { noUnexpectedMultiline } from './NoUnexpectedMultiline.a';
+import { noUnusedPrivateClassMembers } from './NoUnusedPrivateClassMembers.a';
+import { noUselessConstructor } from './NoUselessConstructor.a';
+import { preferTemplate } from './PreferTemplate.a';
+import { forwardRefUsesRef } from './ForwardRefUsesRef.a';
+import { jsxNoCommentTextnodes } from './JsxNoCommentTextnodes.a';
+import { noFindDomNode } from './NoFindDomNode.a';
+import { noIsMounted } from './NoIsMounted.a';
+import { noRedundantShouldComponentUpdate } from './NoRedundantShouldComponentUpdate.a';
+export function visit(context: Context, index: number): void {
+    noOctalEscape(context, index);
+    noUnexpectedMultiline(context, index);
+    noUnusedPrivateClassMembers(context, index);
+    noUselessConstructor(context, index);
+    preferTemplate(context, index);
+    forwardRefUsesRef(context, index);
+    jsxNoCommentTextnodes(context, index);
+    noFindDomNode(context, index);
+    noIsMounted(context, index);
+    noRedundantShouldComponentUpdate(context, index);
+    for(const child of context.node(index).children) {
+        visit(context, child);
+    }
+}

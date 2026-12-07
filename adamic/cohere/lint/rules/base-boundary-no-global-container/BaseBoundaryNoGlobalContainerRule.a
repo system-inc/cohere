@@ -1,0 +1,26 @@
+import type { RuleContext } from '../../RuleContext.ts';
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+import { boundaryNoGlobalContainerMessage } from './BaseBoundaryNoGlobalContainerMessages.a';
+
+export class Rule {
+    readonly context: RuleContext;
+    constructor(context: RuleContext) {
+        this.context = context;
+    }
+    visit(node: ParseNode, index: number): void {
+        if(node.text !== 'getGlobalContainer') {
+            return;
+        }
+        this.context.reportRange(
+            this.context.start(index),
+            node.end,
+            'base/boundary-no-global-container',
+            'boundaryNoGlobalContainer',
+            boundaryNoGlobalContainerMessage,
+        );
+    }
+}
+
+export function create(context: RuleContext): Rule {
+    return new Rule(context);
+}

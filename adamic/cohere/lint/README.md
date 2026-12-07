@@ -25,11 +25,11 @@ parser and scanner:
 | `no-warning-comments`                           | comments, terms/location/decoration and self-directives                | none                                                                        |
 | `no-unneeded-ternary`                           | boolean branches, precedence, source-preserving inversion/default      | rewrite whole expression                                                    |
 | `base/consistency-no-console`                   | unwrapped member receiver                                              | none                                                                        |
-| `nexus/consistency-require-type-suffix`         | declarations and const-enum objects; lib restatements wait (GAPS.md 7) | none                                                                        |
+| `nexus/consistency-require-type-suffix`         | declarations and const-enum objects; lib restatements wait (Gaps.md 7) | none                                                                        |
 | `adamic/no-type-predicate`                      | type predicate                                                         | none                                                                        |
 | `no-plusplus`                                   | update operators and optional for-incrementor exemption                | none                                                                        |
 | `@typescript-eslint/method-signature-style`     | type-member signatures, overload groups, module ancestry               | rewrite member, merge overloads, readonly suggestion; valid-source coverage |
-| `@typescript-eslint/no-wrapper-object-types`    | Go's no-checker branch: reports nothing until #45rq89s (GAPS.md 6)     | lowercase primitive except implements, once a checker reaches it            |
+| `@typescript-eslint/no-wrapper-object-types`    | Go's no-checker branch: reports nothing until #45rq89s (Gaps.md 6)     | lowercase primitive except implements, once a checker reaches it            |
 | `@typescript-eslint/prefer-literal-enum-member` | enum initializer recursion with bitwise option                         | none                                                                        |
 | `nexus/consistency-no-enum`                     | enum declaration name                                                  | none                                                                        |
 | `no-negated-condition`                          | if and ternary conditions, else-if exemption                           | none                                                                        |
@@ -43,7 +43,7 @@ no type checker, binder, inferred type, or symbol lookup.
 
 ## Driver and answer protocol
 
-Build `main.ts` with stage 0, or run the same source through `oracle/node.mjs`.
+Build `LintDriver.ts` with stage 0, or run the same source through `oracle/node.mjs`.
 The driver accepts a source path, or `--manifest <path> [--count]`.
 A manifest row is tab-separated:
 
@@ -122,7 +122,7 @@ but the throughput count check catches the wrong count on Node and native.
 `TestThroughput` runs compiler count mode in five interleaved rounds when
 `ADAMIC_LINT_BENCH=1`. Set `ADAMIC_TYPESCRIPT_SOURCE` to the pinned checkout.
 See [REPORT.md](REPORT.md) for commands, results and measurement limits, and
-[GAPS.md](GAPS.md) for the proving program and inherited representation gaps.
+[Gaps.md](Gaps.md) for the proving program and inherited representation gaps.
 
 Performance follow-up: [PERFORMANCE.md](PERFORMANCE.md) records Callgrind cost
 attribution and port changes. `TestProfileArtifacts` saves reproducible snapshots
@@ -130,3 +130,5 @@ when `ADAMIC_LINT_PROFILE_DIR` is set; `TestProfileSnapshotsAgree` checks releas
 debug and Node snapshots when `ADAMIC_LINT_PROFILE_SNAPSHOTS` lists directories.
 `profile.py` measures five interleaved count-mode rounds and checks deterministic
 instruction accounting. `TestCommentFoldMutant` covers scalar case folding.
+
+It mirrors Go cohere's `internal/typescript_language/linter` (the harness), `internal/typescript_language/rule` (context, findings, strict options), `internal/typescript_language/rules/*` (the 79 rules, from core, base, nexus, react, typescript, adamic); `lint/helpers` ports `internal/typescript_language/option_schema` and `rule/strict_options.go`; `lint/helpers/comments` ports `internal/typescript_language/ecmascript/comments`; `lint/regex` ports Go regexp call sites across cohere, no one package.

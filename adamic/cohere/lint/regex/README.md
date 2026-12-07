@@ -3,9 +3,9 @@
 `table.json` is the single site table: source file and line, source-unit slug,
 compile operation, Go expression, fixed pattern when statically evaluable, feature
 class, JS pattern and flags, and the runtime option constructor contract.
-`sites.json` is its unmodified Go AST provenance. `patterns.a` contains the 82 fixed
+`sites.json` is its unmodified Go AST provenance. `FixedPatterns.a` contains the 82 fixed
 patterns as JS RegExp literals. The two fixed comment expressions are also exported
-by name. `options.a` holds the required constructor and its native gap.
+by name. `OptionPattern.a` holds the required constructor and its native gap.
 
 The pinned cohere revision is 0183ccf8c57a775f874ca73be1adfc06e9ad1562. It has 30
 non-test files importing regexp, 29 containing compile calls, 88 MustCompile sites
@@ -17,7 +17,7 @@ Helpers and tooling retain their source-unit slug instead of inventing a rule ow
 
 An arbitrary accepted option-pattern language is infinite. The table inventories
 all compile sites and source expressions, including each runtime option family;
-it cannot enumerate every possible user string. See [gaps.md](gaps.md) for the
+it cannot enumerate every possible user string. See [Gaps.md](Gaps.md) for the
 measured constructor and dialect blockers and the incomplete rule migrations.
 
 | Feature class               |    Table rows |

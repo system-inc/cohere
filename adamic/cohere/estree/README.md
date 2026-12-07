@@ -14,8 +14,8 @@ no owning parent/child cycles. Own fields retain insertion order and absence
 is distinct from an explicitly stored null. The visitor table preserves all
 337 type entries from Go, including entries not yet produced by this driver.
 
-`main.ts <file.ts>` prints the canonical converted tree to stdout.
-`main.ts --manifest <file>` reads one input path per line. This boundary is
+`EstreeDriver.ts <file.ts>` prints the canonical converted tree to stdout.
+`EstreeDriver.ts --manifest <file>` reads one input path per line. This boundary is
 an ESTree tree, not formatted JavaScript source. Output includes every own
 field and field order, node ranges in UTF-8 bytes, content ends, parenthesis
 flags, printer-visible locations, ignored-node semicolon behavior, merged
@@ -117,11 +117,11 @@ uninstrumented driver, sanitized native and emitted JS; it does not turn exclusi
 or mismatches into passes.
 
 A failed interface-based converter refactor also exposed a compiler gap. Its
-minimal program is `gaps/interfaceTypeMethod.ts`: source Node prints 1, while
+minimal program is `tests/gaps/InterfaceTypeMethod.ts`: source Node prints 1, while
 lowering refuses with a typed `*lower.NotYet` before native emission because the
 interface view erases the concrete method's prototype origin.
 `TestInterfaceTypeMethodGap` checks that refusal and its default-free control.
-The port uses concrete model classes and simple tables instead. See `GAPS.md`.
+The port uses concrete model classes and simple tables instead. See `Gaps.md`.
 This gap is not one of the three qualifying port mutants.
 
 ## Final audit and throughput
@@ -140,7 +140,7 @@ files and 126,324 canonical bytes across Go, source Node, sanitized native and
 emitted JS. The original-library gate checks 78 general files and five finite
 scalar/bigint files: 83 raw agreements, 80 postprocessed agreements and the exact
 three known postprocessed deltas. Two numeric range differences from the original
-library are separately proved and documented in `GAPS.md`.
+library are separately proved and documented in `Gaps.md`.
 
 Release throughput medians: native 5,709, source Node 4,601, Go 11,345 texts/s.
 Each run processes the 78-case manifest 20 times: 1,560 texts and 2,407,100 identical
@@ -155,8 +155,8 @@ sample, and `REPORT.md` for commands, commits and the precise limits.
 The largest baseline cause was the JSX extension refusal. Go also selects TSX
 mode for .js/.mjs/.cjs; matching that dispatch rescues 523 frozen repository files.
 The current source census is 15,222 identical, 338 refused Go answers, 123 accepted
-Go refusals, 92 different, 11,594 both refused. The ESTree-local sourceParser.ts
-copies the parser from main 5d4c801 and adds JSX through jsxParser.ts; shared
+Go refusals, 92 different, 11,594 both refused. The ESTree-local SourceParser.ts
+copies the parser from main 5d4c801 and adds JSX through JsxParser.ts; shared
 parser files remain unchanged. Conversion preserves fragments, names, attributes,
 spread, comments, HTML entities, ranges and empty type argument lists. This does
 not complete diagnostic parity. See FOLLOWUP.md for current checks and counts.
@@ -171,3 +171,5 @@ stalls now terminate and follow Go's acceptance outcome. Source diagnostics and
 remaining recovery cases still prevent full acceptance parity; raw input bytes
 remain unavailable. Historical checkpoint claims above describe their own
 revisions. FOLLOWUP.md is the current report.
+
+It mirrors Go cohere's `internal/format/estree`, all but parse_json.go.
