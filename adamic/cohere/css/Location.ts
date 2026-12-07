@@ -104,7 +104,7 @@ function valueOffset(tree: Tree, index: number): number {
     }
     return result;
 }
-function paramsOffset(tree: Tree, index: number): number {
+function parametersOffset(tree: Tree, index: number): number {
     const node = tree.at(index);
     let result = source(tree, index).number('startOffset');
     if(node.type() === 'css-atrule' && node.strings.has('name')) {
@@ -155,7 +155,7 @@ function selectorOffset(tree: Tree, parentIndex: number, index: number, text: st
         return source(tree, parentIndex).number('startOffset') + stringOffset(parentRaw.string('selector'), text);
     }
     if(parentRaw.strings.has('params')) {
-        return paramsOffset(tree, parentIndex) + stringOffset(parentRaw.string('params'), text);
+        return parametersOffset(tree, parentIndex) + stringOffset(parentRaw.string('params'), text);
     }
     if(parent.type() === 'css-decl' && parentRaw.strings.has('value')) {
         return valueOffset(tree, parentIndex) + stringOffset(parentRaw.string('value'), text);
@@ -294,7 +294,7 @@ export function calculateLoc(tree: Tree, index: number, text: string, rootOffset
                     raws(tree, index).string('params') !== ''
                         ? raws(tree, index).string('params')
                         : childNode.string('value'),
-                    paramsOffset(tree, index),
+                    parametersOffset(tree, index),
                     true,
                 );
             }

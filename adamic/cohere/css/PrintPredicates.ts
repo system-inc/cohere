@@ -47,7 +47,7 @@ export class Path {
     insideRule(names: readonly string[]): boolean {
         return names.includes(this.ancestor('css-atrule').string('name').toLowerCase());
     }
-    insideFunc(name: string): boolean {
+    insideFunction(name: string): boolean {
         return this.ancestor('value-func').string('value').toLowerCase() === name;
     }
     icss(): boolean {

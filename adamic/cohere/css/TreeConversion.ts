@@ -9,12 +9,12 @@ import type { MediaNode } from '../media-query/MediaNode.ts';
 import { keysOf, hasNodes } from '../values/ValueNode.ts';
 import type { ValueTree } from '../values/ValueTree.ts';
 
-function position(tree: Tree, pos: Position): number {
+function position(tree: Tree, sourcePosition: Position): number {
     const result = tree.make();
     const node = tree.at(result);
-    node.setNumber('column', pos.column);
-    node.setNumber('line', pos.line);
-    node.setNumber('offset', pos.offset);
+    node.setNumber('column', sourcePosition.column);
+    node.setNumber('line', sourcePosition.line);
+    node.setNumber('offset', sourcePosition.offset);
     return result;
 }
 export function fromCSS(tree: Tree, nodes: readonly CssNode[], index: number, input: Input): number {

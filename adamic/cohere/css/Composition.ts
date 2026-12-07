@@ -120,9 +120,9 @@ function nestedCSS(tree: Tree, index: number, text: string, scss: boolean): void
     }
     const rawsIndex = tree.ensure(index, 'raws');
     const raws = tree.at(rawsIndex);
-    const prop = node.string('prop');
+    const property = node.string('prop');
     const originalValue = node.string('value');
-    if(node.type() === 'css-decl' && prop.startsWith('--') && originalValue.startsWith('{')) {
+    if(node.type() === 'css-decl' && property.startsWith('--') && originalValue.startsWith('{')) {
         let rules: number[] | undefined;
         if(originalValue.trimEnd().endsWith('}')) {
             const source = tree.at(node.object('source'));
@@ -130,8 +130,8 @@ function nestedCSS(tree: Tree, index: number, text: string, scss: boolean): void
             const end = tree.at(source.object('end')).number('offset');
             const fake =
                 blank(byteSlice(text, 0, start)) +
-                repeatText('a', utf8Length(prop)) +
-                byteSlice(text, start + utf8Length(prop), end);
+                repeatText('a', utf8Length(property)) +
+                byteSlice(text, start + utf8Length(property), end);
             const parsed = compose(fake, scss);
             if(parsed.kind === 'Composed') {
                 const children = parsed.tree.at(parsed.tree.root).list('nodes');
@@ -176,17 +176,17 @@ function nestedCSS(tree: Tree, index: number, text: string, scss: boolean): void
         value = rawText(tree, rawsIndex, 'value', originalValue);
         raws.setString('value', value.trim());
     }
-    let params = '';
+    let parameters = '';
     if(node.strings.has('params')) {
-        params = rawText(tree, rawsIndex, 'params', node.string('params'));
+        parameters = rawText(tree, rawsIndex, 'params', node.string('params'));
         if(raws.string('afterName').trim() !== '') {
-            params = raws.string('afterName') + params;
+            parameters = raws.string('afterName') + parameters;
         }
         if(raws.string('between').trim() !== '') {
-            params += raws.string('between');
+            parameters += raws.string('between');
         }
-        params = params.trim();
-        raws.setString('params', params);
+        parameters = parameters.trim();
+        raws.setString('params', parameters);
     }
     if(selector.trim() !== '') {
         if(selector.startsWith('@') && selector.endsWith(':')) {
@@ -245,31 +245,31 @@ function nestedCSS(tree: Tree, index: number, text: string, scss: boolean): void
         node.remove('params');
         return;
     }
-    if(params === '') {
+    if(parameters === '') {
         return;
     }
     if(name === 'warn' || name === 'error') {
         const result = tree.make('media-unknown');
-        tree.at(result).setString('value', params);
+        tree.at(result).setString('value', parameters);
         node.setObject('params', result);
     }
     else if(name === 'extend' || name === 'nest') {
-        node.setObject('selector', parseSelector(tree, params));
+        node.setObject('selector', parseSelector(tree, parameters));
         node.remove('params');
     }
     else if(name === 'at-root') {
-        if(/^\(\s*(?:without|with)\s*:[\s\S]+\)$/.test(params)) {
-            node.setObject('params', parseValue(tree, params, scss));
+        if(/^\(\s*(?:without|with)\s*:[\s\S]+\)$/.test(parameters)) {
+            node.setObject('params', parseValue(tree, parameters, scss));
         }
         else {
-            node.setObject('selector', parseSelector(tree, params));
+            node.setObject('selector', parseSelector(tree, parameters));
             node.remove('params');
         }
     }
     else if(name.toLowerCase() === 'import' || name.toLowerCase() === 'use' || name.toLowerCase() === 'forward') {
         node.setBoolean('import', true);
         node.remove('filename');
-        node.setObject('params', parseValue(tree, params, scss));
+        node.setObject('params', parseValue(tree, parameters, scss));
     }
     else if(
         [
@@ -289,29 +289,29 @@ function nestedCSS(tree: Tree, index: number, text: string, scss: boolean): void
             'add-mixin',
         ].includes(name)
     ) {
-        params = params.replace(/(\$\S+?)(\s+)?\.{3}/, '$1...$2');
-        if(!params.startsWith('if')) {
-            params = params.replace(/^([^"'\s(]+)(\s+)\(/, '$1($2');
+        parameters = parameters.replace(/(\$\S+?)(\s+)?\.{3}/, '$1...$2');
+        if(!parameters.startsWith('if')) {
+            parameters = parameters.replace(/^([^"'\s(]+)(\s+)\(/, '$1($2');
         }
-        node.setObject('value', parseValue(tree, params, scss));
+        node.setObject('value', parseValue(tree, parameters, scss));
         node.remove('params');
     }
     else if(name.toLowerCase() === 'media' || name.toLowerCase() === 'custom-media') {
-        if(params.includes('#{')) {
+        if(parameters.includes('#{')) {
             return;
         }
-        const parsed = parseMedia(params);
+        const parsed = parseMedia(parameters);
         if(parsed.kind === 'Ok') {
-            node.setObject('params', fromMedia(tree, parsed.value, new Input(params, false)));
+            node.setObject('params', fromMedia(tree, parsed.value, new Input(parameters, false)));
         }
         else {
             const result = tree.make('selector-unknown');
-            tree.at(result).setString('value', params);
+            tree.at(result).setString('value', parameters);
             node.setObject('params', result);
         }
     }
     else {
-        node.setString('params', params);
+        node.setString('params', parameters);
     }
 }
 export class Composed {

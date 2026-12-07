@@ -15,9 +15,9 @@ function tokenString(tokens: readonly Token[], from = 0, to: number = tokens.len
 }
 function lastPosition(tokens: readonly Token[]): number {
     for(let index = tokens.length - 1; index >= 0; index--) {
-        const pos = (tokens[index] ?? panic('missing token')).endOrStart();
-        if(pos > 0) {
-            return pos;
+        const position = (tokens[index] ?? panic('missing token')).endOrStart();
+        if(position > 0) {
+            return position;
         }
     }
     return -1;
@@ -91,7 +91,7 @@ export class Parser {
         throw new Error(this.input.error(`Unknown word ${first.value}`, first.start, first.start + first.value.length));
     }
     /** @mutates node the parser records prop's cleaned and raw value on a node it built */
-    raw(node: CssNode, prop: string, tokens: readonly Token[], customProperty = false): void {
+    raw(node: CssNode, property: string, tokens: readonly Token[], customProperty = false): void {
         let value = '';
         let clean = true;
         for(let index = 0; index < tokens.length; index++) {
@@ -134,9 +134,9 @@ export class Parser {
                     raw.scss = original;
                 }
             }
-            node.rawValues.set(prop, raw);
+            node.rawValues.set(property, raw);
         }
-        node.set(prop, value);
+        node.set(property, value);
     }
     colon(tokens: readonly Token[]): number {
         let brackets = 0;
@@ -204,7 +204,7 @@ export class Parser {
         }
         node.rawStrings.set('before', node.raw('before') + tokenString(declaration, 0, start));
         node.start = this.input.position((declaration[start] ?? panic('missing property start')).start);
-        const propStart = start;
+        const propertyStart = start;
         while(start < declaration.length) {
             const partKind = (declaration[start] ?? panic('missing property part')).kind;
             if(partKind === ':' || partKind === 'space' || partKind === 'comment') {
@@ -212,7 +212,7 @@ export class Parser {
             }
             start++;
         }
-        node.set('prop', tokenString(declaration, propStart, start));
+        node.set('prop', tokenString(declaration, propertyStart, start));
         const betweenStart = start;
         while(start < declaration.length) {
             const token = declaration[start] ?? panic('missing colon part');
@@ -225,10 +225,10 @@ export class Parser {
             }
         }
         node.rawStrings.set('between', tokenString(declaration, betweenStart, start));
-        const prop = node.get('prop');
-        if(prop[0] === '_' || prop[0] === '*') {
-            node.rawStrings.set('before', node.raw('before') + prop.slice(0, 1));
-            node.set('prop', prop.slice(1));
+        const property = node.get('prop');
+        if(property[0] === '_' || property[0] === '*') {
+            node.rawStrings.set('before', node.raw('before') + property.slice(0, 1));
+            node.set('prop', property.slice(1));
         }
         const firstSpacesStart = start;
         while(start < declaration.length) {
@@ -358,16 +358,16 @@ export class Parser {
             throw new Error(`{"notCssSyntaxError":"TypeError: Cannot read properties of undefined (reading '0')"}`);
         }
         node.start = this.input.position((rest[0] ?? panic('missing nested start')).start);
-        let prop = '';
+        let property = '';
         while(rest.length > 0) {
             const token = rest[0] ?? panic('missing nested property part');
             if(token.kind === ':' || token.kind === 'space' || token.kind === 'comment') {
                 break;
             }
-            prop += token.value;
+            property += token.value;
             rest.splice(0, 1);
         }
-        node.set('prop', prop);
+        node.set('prop', property);
         let between = '';
         while(rest.length > 0) {
             const token = rest[0] ?? panic('missing nested colon');
@@ -377,9 +377,9 @@ export class Parser {
                 break;
             }
         }
-        if(prop[0] === '_' || prop[0] === '*') {
-            node.rawStrings.set('before', node.raw('before') + prop.slice(0, 1));
-            node.set('prop', prop.slice(1));
+        if(property[0] === '_' || property[0] === '*') {
+            node.rawStrings.set('before', node.raw('before') + property.slice(0, 1));
+            node.set('prop', property.slice(1));
         }
         const leading = leadingSpaces(rest);
         node.rawStrings.set('between', between + tokenString(rest, 0, leading));
@@ -473,11 +473,11 @@ export class Parser {
         this.spaces += token.value;
         const current = this.node(this.current);
         if(current.keys.includes('nodes') && current.children.length > 0) {
-            const prev = this.node(current.children[current.children.length - 1] ?? panic('missing previous node'));
-            if(prev.type === 'rule' && prev.raw('ownSemicolon') === '') {
-                prev.rawStrings.set('ownSemicolon', this.spaces);
+            const previous = this.node(current.children[current.children.length - 1] ?? panic('missing previous node'));
+            if(previous.type === 'rule' && previous.raw('ownSemicolon') === '') {
+                previous.rawStrings.set('ownSemicolon', this.spaces);
                 this.spaces = '';
-                this.finish(prev, token.start, prev.raw('ownSemicolon').length);
+                this.finish(previous, token.start, previous.raw('ownSemicolon').length);
             }
         }
     }
@@ -508,7 +508,7 @@ export class Parser {
         if(node.get('name') === '') {
             throw new Error(this.input.error('At-rule without name', at.start, at.start + at.value.length));
         }
-        const params: Token[] = [];
+        const parameters: Token[] = [];
         const brackets: string[] = [];
         let last = false;
         let open = false;
@@ -534,38 +534,38 @@ export class Parser {
                     break;
                 }
                 else if(token.kind === '}') {
-                    let shift = params.length - 1;
-                    while(shift >= 0 && (params[shift] ?? panic('missing param')).kind === 'space') {
+                    let shift = parameters.length - 1;
+                    while(shift >= 0 && (parameters[shift] ?? panic('missing param')).kind === 'space') {
                         shift--;
                     }
                     if(shift >= 0) {
-                        this.finish(node, (params[shift] ?? panic('missing final param')).endOrStart());
+                        this.finish(node, (parameters[shift] ?? panic('missing final param')).endOrStart());
                     }
                     this.end(token);
                     break;
                 }
                 else {
-                    params.push(token);
+                    parameters.push(token);
                 }
             }
             else {
-                params.push(token);
+                parameters.push(token);
             }
             if(this.tokenizer.endOfFile()) {
                 last = true;
                 break;
             }
         }
-        const trailing = trailingSpaces(params);
-        node.rawStrings.set('between', tokenString(params, params.length - trailing));
-        params.splice(params.length - trailing, trailing);
-        if(params.length > 0) {
-            const leading = leadingSpaces(params);
-            node.rawStrings.set('afterName', tokenString(params, 0, leading));
-            params.splice(0, leading);
-            this.raw(node, 'params', params);
+        const trailing = trailingSpaces(parameters);
+        node.rawStrings.set('between', tokenString(parameters, parameters.length - trailing));
+        parameters.splice(parameters.length - trailing, trailing);
+        if(parameters.length > 0) {
+            const leading = leadingSpaces(parameters);
+            node.rawStrings.set('afterName', tokenString(parameters, 0, leading));
+            parameters.splice(0, leading);
+            this.raw(node, 'params', parameters);
             if(last) {
-                this.finish(node, (params[params.length - 1] ?? panic('missing params end')).endOrStart());
+                this.finish(node, (parameters[parameters.length - 1] ?? panic('missing params end')).endOrStart());
                 this.spaces = node.raw('between');
                 node.rawStrings.set('between', '');
             }
@@ -683,7 +683,7 @@ export class Parser {
             current.rawBooleans.set('semicolon', this.semicolon);
         }
         current.rawStrings.set('after', current.raw('after') + this.spaces);
-        this.finish(this.node(0), this.tokenizer.pos, 0);
+        this.finish(this.node(0), this.tokenizer.position, 0);
     }
     // toBytePositions crosses every node's positions from tokenizer units to public byte positions, as Go's
     // toEstree does, once the parse is done.
