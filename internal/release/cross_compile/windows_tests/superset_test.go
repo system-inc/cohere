@@ -64,16 +64,11 @@ func requireSuperset(test *testing.T, root string) ([]string, []string) {
 	return walked, listed
 }
 
-// Every package go list names for windows in cohere's module is in windows_tests' walk (#hrk1t4h). It walks the
-// module's root, so it runs only where TestEveryPackagesTestsTypeCheckForWindows uses the walk, with a verdict store
-// (storeNamed).
+// Every package go list names for windows in cohere's module is in windows_tests' walk (#hrk1t4h). Both of
+// TestEveryPackagesTestsTypeCheckForWindows's paths judge only what the walk lists, with a verdict store or without
+// one, so this runs on every run: a package the walk missed would be judged by no one (#7k9v4mx).
 func TestTheWalkHoldsEveryWindowsPackageOfTheModule(test *testing.T) {
 	test.Parallel()
-	if !storeNamed() {
-		test.Skip(
-			"NOT MEASURED: without a verdict store windows_tests type-checks ./... whole and never walks, so whether its walk holds every Windows package of the module goes unproven, and walking the root here would open it for nothing",
-		)
-	}
 	root, rootError := filepath.Abs(filepath.Join("..", "..", "..", ".."))
 	if rootError != nil {
 		test.Fatal(rootError)

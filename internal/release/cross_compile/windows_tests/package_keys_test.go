@@ -311,7 +311,8 @@ func TestADirectoryWindowsLeavesOutPassesReadByNoReader(test *testing.T) {
 
 // A fresh store judges a fixture as the path without a store does: both pass a clean fixture, and both fail one with a
 // planted Windows-only break, naming its file. The fresh store judges every package it covers and replays none
-// (#hrk1t4h).
+// (#hrk1t4h). Both judge what the walk lists, through judgeForWindows, so this pins the two paths to one verdict; that
+// the walk holds every package go list names is the superset tests' to prove (#7k9v4mx).
 //
 // Not parallel: it sets the store's variables, which test.Setenv refuses in a parallel test.
 func TestAFreshStoreJudgesAsNoStore(test *testing.T) {
@@ -328,7 +329,7 @@ func TestAFreshStoreJudgesAsNoStore(test *testing.T) {
 		test.Run(step.name, func(test *testing.T) {
 			root := fixtureModule(test)
 			writeFixture(test, root, step.plant...)
-			without := judgeWithoutStore(root, fixtureWindows)
+			without := judgeWithoutStore(test, root, fixtureWindows)
 			test.Setenv(verdict_store.StoreVariable, test.TempDir())
 			test.Setenv(verdict_store.PendingVariable, "")
 			count, with := judgeWithStore(test, "windows_tests fixture, "+step.name, root, fixtureWindows)
