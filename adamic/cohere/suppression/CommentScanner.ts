@@ -12,7 +12,7 @@ import { parseEnable } from './Directives.ts';
 
 // scan.go: commentSpan, one comment's range in a file.
 export interface CommentSpanInterface {
-    readonly pos: number;
+    readonly position: number;
     readonly end: number;
 }
 
@@ -132,7 +132,7 @@ function scanCode(text: string, start: number, inInterpolation: boolean): CodeSc
             while(index < text.length && text[index] !== '\n') {
                 index++;
             }
-            comments.push({ pos: commentStart, end: index });
+            comments.push({ position: commentStart, end: index });
         }
         else if(character === '/' && text[index + 1] === '*') {
             const commentStart = index;
@@ -146,7 +146,7 @@ function scanCode(text: string, start: number, inInterpolation: boolean): CodeSc
             else {
                 index = text.length;
             }
-            comments.push({ pos: commentStart, end: index });
+            comments.push({ position: commentStart, end: index });
         }
         else if(character === '"' || character === "'") {
             index = skipQuoted(text, index, character);
@@ -222,11 +222,11 @@ export function scanEnables(text: string, lineOf: (offset: number) => number): E
     const found: EnableSpanInterface[] = [];
 
     for(const comment of scanComments(text)) {
-        const enable = parseEnable(text.slice(comment.pos, comment.end));
+        const enable = parseEnable(text.slice(comment.position, comment.end));
         if(enable === undefined) {
             continue;
         }
-        found.push({ line: lineOf(comment.pos), rules: enable.rules });
+        found.push({ line: lineOf(comment.position), rules: enable.rules });
     }
 
     return found;

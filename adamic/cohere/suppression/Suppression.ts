@@ -43,7 +43,7 @@ function parseDirective(commentText: string): Directive | undefined {
 // range. Enables are included because ESLint checks them too.
 export interface RuleReferenceInterface {
     readonly name: string;
-    readonly pos: number;
+    readonly position: number;
     readonly end: number;
 }
 
@@ -165,24 +165,24 @@ export function build(sourceText: string): Index {
     const references: RuleReferenceInterface[] = [];
 
     for(const comment of scanComments(sourceText)) {
-        const commentText = sourceText.slice(comment.pos, comment.end);
+        const commentText = sourceText.slice(comment.position, comment.end);
         const parsed = parseDirective(commentText);
         if(parsed === undefined) {
             const enable = parseEnable(commentText);
             if(enable !== undefined) {
                 for(const name of enable.rules) {
-                    references.push({ name, pos: comment.pos, end: comment.end });
+                    references.push({ name, position: comment.position, end: comment.end });
                 }
             }
             continue;
         }
         for(const name of parsed.rules) {
-            references.push({ name, pos: comment.pos, end: comment.end });
+            references.push({ name, position: comment.position, end: comment.end });
         }
 
-        parsed.pos = comment.pos;
+        parsed.position = comment.position;
         parsed.end = comment.end;
-        parsed.line = lineOf(comment.pos);
+        parsed.line = lineOf(comment.position);
 
         switch(parsed.kind) {
             case 'next-line':
