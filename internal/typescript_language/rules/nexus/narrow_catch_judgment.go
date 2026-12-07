@@ -109,7 +109,8 @@ func (judgment *narrowCatchJudgment) refusal(block *ast.Node, bindingSymbol *ast
 // reportsBinding says whether the block hands its binding on anywhere but the call skip, nil for none: passes it,
 // or a property read off it, to a call, returns it, puts it in an object or an array, interpolates it, concatenates
 // it, or stores it. A reference inside a nested function counts, since a callback that reports is how a boundary
-// often reports. Testing it, `instanceof`, `typeof`, `void` or a comparison, hands nothing on, and neither does
+// often reports. Testing it, `instanceof`, `typeof`, `void`, a comparison or a call that answers a boolean, hands
+// nothing on, and neither does
 // rethrowing it on the block's own path: a rethrow on some paths is how a fallback reads that takes the rest
 // silently. A rethrow inside a function the block makes does hand it on, to whoever calls the function.
 func (judgment *narrowCatchJudgment) reportsBinding(block *ast.Node, bindingSymbol *ast.Symbol, skip *ast.Node) bool {
@@ -119,7 +120,8 @@ func (judgment *narrowCatchJudgment) reportsBinding(block *ast.Node, bindingSymb
 		if reports || node == skip {
 			return reports
 		}
-		if node.Kind == ast.KindIdentifier && judgment.referencesBinding(node, bindingSymbol) && handsOn(node, block) {
+		if node.Kind == ast.KindIdentifier && judgment.referencesBinding(node, bindingSymbol) &&
+			judgment.handsOn(node, block) {
 			reports = true
 			return true
 		}
@@ -150,7 +152,7 @@ func (judgment *narrowCatchJudgment) referencesBinding(identifier *ast.Node, bin
 // an interpolation, or a stored value. The walk climbs through what carries the value on unchanged or reads off it,
 // parentheses, casts, property reads, a method's result, a conditional's branches, `??`, `||`, the right of `&&`,
 // and `+`, which joins it into a message.
-func handsOn(reference *ast.Node, block *ast.Node) bool {
+func (judgment *narrowCatchJudgment) handsOn(reference *ast.Node, block *ast.Node) bool {
 	current := reference
 	for parent := current.Parent; parent != nil; current, parent = parent, parent.Parent {
 		switch parent.Kind {
@@ -163,11 +165,12 @@ func handsOn(reference *ast.Node, block *ast.Node) bool {
 			}
 			return false
 		case ast.KindCallExpression:
-			// The callee's own result carries the value on, `error.toString()`; an argument hands it on.
+			// The callee's own result carries the value on, `error.toString()`; an argument hands it on, unless the
+			// call is a test of it, which answers a question and keeps the error.
 			if parent.AsCallExpression().Expression == current {
 				continue
 			}
-			return true
+			return !judgment.isTestCall(parent)
 		case ast.KindNewExpression:
 			return parent.Expression() != current
 		case ast.KindConditionalExpression:
@@ -229,6 +232,20 @@ func (judgment *narrowCatchJudgment) isRethrow(throw *ast.Node, block *ast.Node,
 		}
 	}
 	return false
+}
+
+// isTestCall says whether a call is a test: the signature the checker resolves for it answers a type predicate or a
+// boolean, `isNotFound(error)`.
+func (judgment *narrowCatchJudgment) isTestCall(call *ast.Node) bool {
+	typeChecker := judgment.ruleContext.TypeChecker
+	signature := typeChecker.GetResolvedSignature(call)
+	if signature == nil {
+		return false
+	}
+	if typeChecker.GetTypePredicateOfSignature(signature) != nil {
+		return true
+	}
+	return typeChecker.GetReturnTypeOfSignature(signature).Flags()&checker.TypeFlagsBooleanLike != 0
 }
 
 // insideNestedFunction says whether a node sits in a function or class body the block holds, code that runs when

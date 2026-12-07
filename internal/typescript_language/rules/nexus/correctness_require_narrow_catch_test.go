@@ -65,6 +65,13 @@ export class NotFoundError extends Error {
 export function isNotFound(value: unknown): value is NotFoundError {
     return value instanceof NotFoundError;
 }
+export class EmptyError extends Error {}
+export function isCoded(value: unknown): value is { code: string } {
+    return typeof value === 'object' && value !== null && 'code' in value && typeof value.code === 'string';
+}
+export function isObjectRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null;
+}
 export function isTransient(value: unknown): boolean {
     return value instanceof HttpError;
 }
@@ -83,7 +90,10 @@ export function cleanup(): void {}
 
 // narrowCatchWorldImport is how a case's file reaches the world module, in its organized group.
 const narrowCatchWorldImport = "// Dependencies - Local Components\n" +
-	"import { cleanup, HttpError, isNotFound, isTransient, log, NotFoundError, read, write } from '../world/World';\n"
+	"import {\n" +
+	"    cleanup,\n    EmptyError,\n    HttpError,\n    isCoded,\n    isNotFound,\n    isObjectRecord,\n" +
+	"    isTransient,\n" +
+	"    log,\n    NotFoundError,\n    read,\n    write,\n} from '../world/World';\n"
 
 // narrowCatchNexusImport is how a case's file reaches the defect check, in its organized group.
 const narrowCatchNexusImport = "// Dependencies - Nexus\n" +
@@ -101,6 +111,29 @@ func narrowCatchFiles(source string, others map[string]string) map[string]string
 		files[name] = contents
 	}
 	return files
+}
+
+// narrowCatchLoad is a read whose catch binds binding and runs body, written unindented, so a case states only the
+// catch it is about.
+func narrowCatchLoad(binding string, body string) string {
+	lines := strings.Split(strings.Trim(body, "\n"), "\n")
+	indented := "        " + strings.Join(lines, "\n        ")
+	return narrowCatchWorldImport + `
+export function load(path: string): string | undefined {
+    try {
+        return read(path);
+    }
+    catch(` + binding + `) {
+` + indented + `
+    }
+}
+`
+}
+
+// narrowCatchLoadWith is a read whose catch returns a fallback where the test holds and rethrows the rest, so the
+// test alone decides whether the catch narrows.
+func narrowCatchLoadWith(test string) string {
+	return narrowCatchLoad("error", "if("+test+") return undefined;\nthrow error;\n")
 }
 
 // runNarrowCatch runs the rule over the subject of a fixture, rooted where the fixture was written.
@@ -131,152 +164,89 @@ export function save(order: string): void {
 	}{
 		{
 			name: "a narrowing test that handles one kind and rethrows the rest",
-			files: narrowCatchFiles(narrowCatchWorldImport+`
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error) {
-        if(error instanceof NotFoundError) {
-            return undefined;
-        }
-        throw error;
-    }
+			files: narrowCatchFiles(narrowCatchLoad("error", `
+if(error instanceof NotFoundError) {
+    return undefined;
 }
-`, nil),
+throw error;
+`), nil),
 		},
 		{
 			name: "a narrowing test after other statements",
-			files: narrowCatchFiles(narrowCatchWorldImport+`
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error) {
-        cleanup();
-        if(error instanceof NotFoundError) {
-            return undefined;
-        }
-        throw error;
-    }
+			files: narrowCatchFiles(narrowCatchLoad("error", `
+cleanup();
+if(error instanceof NotFoundError) {
+    return undefined;
 }
-`, nil),
+throw error;
+`), nil),
 		},
 		{
 			name: "a narrowing test before other statements",
-			files: narrowCatchFiles(narrowCatchWorldImport+`
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error) {
-        if(error instanceof NotFoundError) {
-            return undefined;
-        }
-        cleanup();
-        throw error;
-    }
+			files: narrowCatchFiles(narrowCatchLoad("error", `
+if(error instanceof NotFoundError) {
+    return undefined;
 }
-`, nil),
+cleanup();
+throw error;
+`), nil),
 		},
 		{
 			name: "a negated narrowing test that rethrows first, then handles",
-			files: narrowCatchFiles(narrowCatchWorldImport+`
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error) {
-        if(!(error instanceof NotFoundError)) {
-            throw error;
-        }
-        return undefined;
-    }
+			files: narrowCatchFiles(narrowCatchLoad("error", `
+if(!(error instanceof NotFoundError)) {
+    throw error;
 }
-`, nil),
+return undefined;
+`), nil),
 		},
 		{
 			name: "a type predicate called with the binding",
-			files: narrowCatchFiles(narrowCatchWorldImport+`
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error) {
-        if(isNotFound(error)) {
-            return undefined;
-        }
-        throw error;
-    }
+			files: narrowCatchFiles(narrowCatchLoad("error", `
+if(isNotFound(error)) {
+    return undefined;
 }
-`, nil),
+throw error;
+`), nil),
 		},
 		{
 			name: "a property compared with a literal, after an in test",
-			files: narrowCatchFiles(narrowCatchWorldImport+`
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error) {
-        if(typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
-            return undefined;
-        }
-        throw error;
-    }
+			files: narrowCatchFiles(narrowCatchLoad("error", `
+if(typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
+    return undefined;
 }
-`, nil),
+throw error;
+`), nil),
 		},
 		{
 			name: "a literal on the left of the comparison",
-			files: narrowCatchFiles(narrowCatchWorldImport+`
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error: any) {
-        if('ENOENT' == error.code) return undefined;
-        throw error;
-    }
-}
-`, nil),
+			files: narrowCatchFiles(narrowCatchLoad("error: any", `
+if('ENOENT' == error.code) return undefined;
+throw error;
+`), nil),
 		},
 		{
 			name: "an inequality that rethrows where it holds",
-			files: narrowCatchFiles(narrowCatchWorldImport+`
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error: any) {
-        if(error.kind !== 'Timeout') {
-            throw error;
-        }
-        return undefined;
-    }
+			files: narrowCatchFiles(narrowCatchLoad("error: any", `
+if(error.kind !== 'Timeout') {
+    throw error;
 }
-`, nil),
+return undefined;
+`), nil),
 		},
 		{
 			name: "a switch on a property, whose default rethrows",
-			files: narrowCatchFiles(narrowCatchWorldImport+`
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error: any) {
-        switch(error.code) {
-            case 'ENOENT':
-                return undefined;
-            case 'EACCES':
-                log(error);
-                return '';
-            default:
-                throw error;
-        }
-    }
+			files: narrowCatchFiles(narrowCatchLoad("error: any", `
+switch(error.code) {
+    case 'ENOENT':
+        return undefined;
+    case 'EACCES':
+        log(error);
+        return '';
+    default:
+        throw error;
 }
-`, nil),
+`), nil),
 		},
 		{
 			name: "a switch case that falls through into the default that rethrows",
@@ -298,31 +268,17 @@ export function load(path: string): string {
 		},
 		{
 			name: "a boolean test of the binding",
-			files: narrowCatchFiles(narrowCatchWorldImport+`
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error) {
-        if(!isTransient(error)) throw error;
-        return undefined;
-    }
-}
-`, nil),
+			files: narrowCatchFiles(narrowCatchLoad("error", `
+if(!isTransient(error)) throw error;
+return undefined;
+`), nil),
 		},
 		{
 			name: "a property read through a cast, compared with a literal",
-			files: narrowCatchFiles(narrowCatchWorldImport+`
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error) {
-        if((error as { code?: string }).code !== 'EEXIST') throw error;
-        return undefined;
-    }
-}
-`, nil),
+			files: narrowCatchFiles(narrowCatchLoad("error", `
+if((error as { code?: string }).code !== 'EEXIST') throw error;
+return undefined;
+`), nil),
 		},
 		{
 			name: "a test named in a constant and read at the branch",
@@ -338,6 +294,18 @@ export function load(path: string, attempt: number): string | undefined {
     }
 }
 `, nil),
+		},
+		{
+			name:  "instanceof a lib subclass of Error",
+			files: narrowCatchFiles(narrowCatchLoadWith("error instanceof TypeError"), nil),
+		},
+		{
+			name:  "instanceof a subclass of Error that adds no member",
+			files: narrowCatchFiles(narrowCatchLoadWith("error instanceof EmptyError"), nil),
+		},
+		{
+			name:  "a predicate to a type with a member Error lacks",
+			files: narrowCatchFiles(narrowCatchLoadWith("isCoded(error)"), nil),
 		},
 		{
 			name: "a catch that rethrows on every path",
@@ -544,51 +512,37 @@ export function save(order: string): void {
 		},
 		{
 			name: "a catch inside a catch, each narrowing on what it handles",
-			files: narrowCatchFiles(narrowCatchWorldImport+`
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error) {
-        try {
-            cleanup();
-        }
-        catch(cleanupError) {
-            if(!(cleanupError instanceof HttpError)) {
-                throw cleanupError;
-            }
-        }
-        if(error instanceof NotFoundError) {
-            return undefined;
-        }
-        throw error;
+			files: narrowCatchFiles(narrowCatchLoad("error", `
+try {
+    cleanup();
+}
+catch(cleanupError) {
+    if(!(cleanupError instanceof HttpError)) {
+        throw cleanupError;
     }
 }
-`, nil),
+if(error instanceof NotFoundError) {
+    return undefined;
+}
+throw error;
+`), nil),
 		},
 		{
 			name: "a narrowing branch that holds a try of its own",
-			files: narrowCatchFiles(narrowCatchWorldImport+`
-export function load(path: string): string | undefined {
+			files: narrowCatchFiles(narrowCatchLoad("error", `
+if(error instanceof NotFoundError) {
     try {
-        return read(path);
+        return read(path + '.default');
     }
-    catch(error) {
-        if(error instanceof NotFoundError) {
-            try {
-                return read(path + '.default');
-            }
-            catch(fallbackError) {
-                if(isNotFound(fallbackError)) {
-                    return undefined;
-                }
-                throw fallbackError;
-            }
+    catch(fallbackError) {
+        if(isNotFound(fallbackError)) {
+            return undefined;
         }
-        throw error;
+        throw fallbackError;
     }
 }
-`, nil),
+throw error;
+`), nil),
 		},
 		{
 			name: "the defect check's own module, calling the check it declares",
@@ -685,16 +639,9 @@ export function save(order: string): void {
 		},
 		{
 			name: "a blanket fallback",
-			source: narrowCatchWorldImport + `
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error) {
-        return undefined;
-    }
-}
-`,
+			source: narrowCatchLoad("error", `
+return undefined;
+`),
 			kind: narrowCatchFallback,
 		},
 		{
@@ -728,6 +675,21 @@ export function load(path: string, expected: string): string | undefined {
 }
 `,
 			kind: narrowCatchFallback,
+		},
+		{
+			name:   "instanceof Error narrows nothing, since every error is one",
+			source: narrowCatchLoadWith("error instanceof Error"),
+			kind:   narrowCatchFallback,
+		},
+		{
+			name:   "instanceof Object narrows nothing",
+			source: narrowCatchLoadWith("error instanceof Object"),
+			kind:   narrowCatchFallback,
+		},
+		{
+			name:   "a predicate to Record<string, unknown> narrows nothing",
+			source: narrowCatchLoadWith("isObjectRecord(error)"),
+			kind:   narrowCatchFallback,
 		},
 		{
 			name: "a log and drop with no defect check",
@@ -856,36 +818,21 @@ export function save(order: string): void {
 		},
 		{
 			name: "a narrowing branch that wraps",
-			source: narrowCatchWorldImport + `
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error) {
-        if(error instanceof NotFoundError) return undefined;
-        throw new HttpError(error);
-    }
-}
-`,
+			source: narrowCatchLoad("error", `
+if(error instanceof NotFoundError) return undefined;
+throw new HttpError(error);
+`),
 			kind:    narrowCatchWraps,
 			fixable: true,
 		},
 		{
 			name: "a test held in a let, which may hold something else by the branch",
-			source: narrowCatchWorldImport + `
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error) {
-        let isMissing = isNotFound(error);
-        if(!isMissing) throw error;
-        return undefined;
-    }
-}
-`,
-			kind:    narrowCatchDrops,
-			fixable: true,
+			source: narrowCatchLoad("error", `
+let isMissing = isNotFound(error);
+if(!isMissing) throw error;
+return undefined;
+`),
+			kind: narrowCatchFallback,
 		},
 		{
 			name: "a defect check whose only later use is a test inside a callback",
@@ -937,44 +884,30 @@ func TestCorrectnessRequireNarrowCatchJudgesNestedCatchesApart(test *testing.T) 
 	}{
 		{
 			name: "a swallowing catch inside a narrowing one",
-			source: narrowCatchWorldImport + `
-export function load(path: string): string | undefined {
-    try {
-        return read(path);
-    }
-    catch(error) {
-        try {
-            cleanup();
-        }
-        catch(cleanupError) {
-            log(cleanupError);
-        }
-        if(error instanceof NotFoundError) return undefined;
-        throw error;
-    }
+			source: narrowCatchLoad("error", `
+try {
+    cleanup();
 }
-`,
+catch(cleanupError) {
+    log(cleanupError);
+}
+if(error instanceof NotFoundError) return undefined;
+throw error;
+`),
 		},
 		{
 			name: "a swallowing catch inside a narrowing branch",
-			source: narrowCatchWorldImport + `
-export function load(path: string): string | undefined {
+			source: narrowCatchLoad("error", `
+if(error instanceof NotFoundError) {
     try {
-        return read(path);
+        return read(path + '.default');
     }
-    catch(error) {
-        if(error instanceof NotFoundError) {
-            try {
-                return read(path + '.default');
-            }
-            catch(fallbackError) {
-                return undefined;
-            }
-        }
-        throw error;
+    catch(fallbackError) {
+        return undefined;
     }
 }
-`,
+throw error;
+`),
 		},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {

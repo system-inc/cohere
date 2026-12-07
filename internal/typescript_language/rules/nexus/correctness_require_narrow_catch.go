@@ -64,14 +64,17 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 // It narrows and rethrows the rest. Every path through the block either throws the clause's own binding, or first
 // takes the edge a narrowing test of the binding takes when the test holds. The tests that narrow are `binding
 // instanceof X`; a call that tests the binding, passed it and answering a type predicate on it or a boolean,
-// `isNotFound(error)`, its signature resolved through the checker; a property read off the binding, through any
-// cast, compared with a literal, `error.code === 'ENOENT'`; and a `switch` on such a property, whose `case`
-// literals narrow into their bodies, so its default, or the fall into it, must rethrow. A constant the block
-// declares stands for the test it holds, `const isGone = isNotFound(error)`, so a test named once and read at the
-// branch narrows there. The paths are the block's control-flow graph (control_flow_graph.ExitsOf), whose edges
-// carry each test's truth, so a test negated, `!(error instanceof X)`, narrows where it fails, `error.kind !==
-// 'Timeout'` narrows on its false edge, and a test in an `&&` narrows its chain wherever it sits in it. An `if` on
-// anything else narrows nothing: its branches are paths like any other.
+// `isNotFound(error)`, its signature resolved through the checker; a property read off the binding, through any cast,
+// compared with a literal, `error.code === 'ENOENT'`; and a `switch` on such a property, whose `case` literals narrow
+// into their bodies, so its default, or the fall into it, must rethrow. A constant the block declares stands for the
+// test it holds, `const isGone = isNotFound(error)`, so a test named once and read at the branch narrows there. A test
+// whose type takes every Error narrows nothing, read through the checker: `instanceof Error` or `Object`, or a
+// predicate to `Record<string, unknown>`, holds for every error the catch could meet. A subclass of Error narrows even
+// when it adds no member, since `instanceof` tells it apart at run time. A boolean test's answer can't be read, so one
+// that holds for every error still narrows, a known limit. The paths are the block's control-flow graph
+// (control_flow_graph.ExitsOf), whose edges carry each test's truth, so a test negated, `!(error instanceof X)`,
+// narrows where it fails, `error.kind !== 'Timeout'` narrows on its false edge, and a test in an `&&` narrows its chain
+// wherever it sits in it. An `if` on anything else narrows nothing: its branches are paths like any other.
 //
 // It rethrows on every path, `catch(error) { cleanup(); throw error; }`, which is the first shape with no test.
 // A throw of anything else, a wrap like `throw new HttpError(error)`, isn't a rethrow: it turns every error, a bug

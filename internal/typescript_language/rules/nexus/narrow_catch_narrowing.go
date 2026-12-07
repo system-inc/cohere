@@ -10,6 +10,10 @@ import (
 // name, and a bound on a chain that never ends.
 const narrowCatchConstantDepth = 4
 
+// narrowCatchBaseDepth is how many bases deep a class is followed to Error, past any hierarchy the house writes and
+// short of a cycle a broken program could declare.
+const narrowCatchBaseDepth = 16
+
 // narrowCatchNarrowing is one catch's guard over its block's graph: it closes the edge each narrowing test of the
 // binding takes when the test holds, and remembers whether any did, so a catch that narrows on one kind and lets the
 // rest out is told from a blanket fallback.
@@ -18,6 +22,9 @@ type narrowCatchNarrowing struct {
 	block         *ast.Node
 	bindingSymbol *ast.Symbol
 	seen          bool
+	// errorType is the global `Error` as the block sees it, read once and only when a test names a type.
+	errorType *checker.Type
+	errorRead bool
 }
 
 // guards says whether a test's edge is the one a narrowing test of the binding takes. A test negated reaches here
@@ -78,7 +85,8 @@ func (narrowing *narrowCatchNarrowing) narrowingOf(expression *ast.Node, depth i
 			rightOnTrue, rightOnFalse := narrowing.narrowingOf(binary.Right, depth)
 			return leftOnTrue && rightOnTrue, leftOnFalse || rightOnFalse
 		case ast.KindInstanceOfKeyword:
-			return narrowing.judgment.isBinding(binary.Left, narrowing.bindingSymbol), false
+			return narrowing.judgment.isBinding(binary.Left, narrowing.bindingSymbol) &&
+				!narrowing.instancesTakeEveryError(binary.Right), false
 		case ast.KindEqualsEqualsEqualsToken, ast.KindEqualsEqualsToken:
 			return narrowing.comparesPropertyWithLiteral(binary), false
 		case ast.KindExclamationEqualsEqualsToken, ast.KindExclamationEqualsToken:
@@ -150,7 +158,9 @@ func (narrowing *narrowCatchNarrowing) isPropertyOfBinding(expression *ast.Node)
 // predicate on the parameter the binding is passed to, `isNotFound(value: unknown): value is NotFoundError`, or
 // answers a boolean and is passed the binding, `isSqliteBusyError(error: unknown): boolean`. The house is retiring
 // type predicates (adamic/no-type-predicate), so a boolean test is how most catches name what they handle. An
-// assertion signature, `asserts value is T`, is no test.
+// assertion signature, `asserts value is T`, is no test, and neither is a predicate to a type every Error is, such
+// as `value is Record<string, unknown>`. A boolean test's answer can't be read, so one that holds for every error,
+// `isObjectRecord(error): boolean`, still narrows: a known limit, which only its name gives away.
 func (narrowing *narrowCatchNarrowing) isTestOfBinding(call *ast.Node) bool {
 	arguments := call.AsCallExpression().Arguments
 	if arguments == nil || len(arguments.Nodes) == 0 {
@@ -167,7 +177,8 @@ func (narrowing *narrowCatchNarrowing) isTestOfBinding(call *ast.Node) bool {
 		}
 		index := int(predicate.ParameterIndex())
 		return index >= 0 && index < len(arguments.Nodes) &&
-			narrowing.judgment.isBinding(arguments.Nodes[index], narrowing.bindingSymbol)
+			narrowing.judgment.isBinding(arguments.Nodes[index], narrowing.bindingSymbol) &&
+			!narrowing.takesEveryError(predicate.Type())
 	}
 	if typeChecker.GetReturnTypeOfSignature(signature).Flags()&checker.TypeFlagsBooleanLike == 0 {
 		return false
@@ -191,4 +202,113 @@ func isNarrowingLiteral(expression *ast.Node) bool {
 		return true
 	}
 	return false
+}
+
+// instancesTakeEveryError says whether an `instanceof` test's right side constructs a type every Error is, so the
+// test holds for every error and narrows nothing: `Error` itself, `Object`, or a value typed `any`. The instances
+// are read as the checker narrows by them: the type of its `prototype`, else what its construct signatures return.
+// The prototype comes first because a lib constructor inherits Error's signatures, so `TypeError` also constructs
+// an Error by signature while its prototype is a TypeError. A right side the checker can't read narrows, since
+// nothing says it doesn't.
+func (narrowing *narrowCatchNarrowing) instancesTakeEveryError(constructor *ast.Node) bool {
+	typeChecker := narrowing.judgment.ruleContext.TypeChecker
+	constructorType := typeChecker.GetTypeAtLocation(constructor)
+	if constructorType == nil {
+		return false
+	}
+	if constructorType.Flags()&checker.TypeFlagsAny != 0 {
+		return true
+	}
+	if prototype := typeChecker.GetPropertyOfType(constructorType, "prototype"); prototype != nil {
+		if prototypeType := typeChecker.GetTypeOfSymbol(prototype); prototypeType.Flags()&checker.TypeFlagsAny == 0 {
+			return narrowing.takesEveryError(prototypeType)
+		}
+	}
+	for _, signature := range typeChecker.GetSignaturesOfType(constructorType, checker.SignatureKindConstruct) {
+		if narrowing.takesEveryError(typeChecker.GetReturnTypeOfSignature(signature)) {
+			return true
+		}
+	}
+	return false
+}
+
+// takesEveryError says whether every Error is of a type, read through the checker and never by a name: `any` or
+// `unknown`; a union with such a member; a type the global Error is assignable to, `Error` or `Object`; or an object
+// type with no required member Error lacks, `Record<string, unknown>` or `{ message: string }`. A class or interface
+// derived from Error, `TypeError` or `class NotFoundError extends Error {}`, is told apart at run time by
+// `instanceof` even when it adds no member, so it takes only its own errors.
+func (narrowing *narrowCatchNarrowing) takesEveryError(candidate *checker.Type) bool {
+	errorType := narrowing.globalErrorType()
+	if candidate == nil || errorType == nil {
+		return false
+	}
+	typeChecker := narrowing.judgment.ruleContext.TypeChecker
+	switch {
+	case candidate.Flags()&(checker.TypeFlagsAny|checker.TypeFlagsUnknown) != 0:
+		return true
+	case candidate.Flags()&checker.TypeFlagsUnion != 0:
+		for _, member := range candidate.Types() {
+			if narrowing.takesEveryError(member) {
+				return true
+			}
+		}
+		return false
+	case narrowing.derivesFromError(candidate, errorType.Symbol(), 0):
+		return false
+	case typeChecker.IsTypeAssignableTo(errorType, candidate):
+		return true
+	case candidate.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0:
+		return false
+	}
+	for _, property := range typeChecker.GetPropertiesOfType(candidate) {
+		isRequired := property.Flags()&ast.SymbolFlagsOptional == 0
+		if isRequired && typeChecker.GetPropertyOfType(errorType, property.Name()) == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// derivesFromError says whether a class or interface has the global Error among its bases, through any number of
+// them, without being Error itself.
+func (narrowing *narrowCatchNarrowing) derivesFromError(
+	candidate *checker.Type,
+	errorSymbol *ast.Symbol,
+	depth int,
+) bool {
+	if candidate == nil || errorSymbol == nil || depth > narrowCatchBaseDepth {
+		return false
+	}
+	declared := candidate
+	if candidate.ObjectFlags()&checker.ObjectFlagsReference != 0 && candidate.Target() != nil {
+		declared = candidate.Target()
+	}
+	if declared.Symbol() == errorSymbol {
+		return false
+	}
+	for _, base := range narrowing.judgment.ruleContext.TypeChecker.GetBaseTypes(declared) {
+		baseDeclared := base
+		if base.ObjectFlags()&checker.ObjectFlagsReference != 0 && base.Target() != nil {
+			baseDeclared = base.Target()
+		}
+		if baseDeclared.Symbol() == errorSymbol || narrowing.derivesFromError(base, errorSymbol, depth+1) {
+			return true
+		}
+	}
+	return false
+}
+
+// globalErrorType is the `Error` the block's names resolve to, the lib's interface in every program the rule
+// judges, or nil in one without it.
+func (narrowing *narrowCatchNarrowing) globalErrorType() *checker.Type {
+	if narrowing.errorRead {
+		return narrowing.errorType
+	}
+	narrowing.errorRead = true
+	typeChecker := narrowing.judgment.ruleContext.TypeChecker
+	symbol := typeChecker.ResolveName("Error", narrowing.block, ast.SymbolFlagsType, false)
+	if symbol != nil {
+		narrowing.errorType = typeChecker.GetDeclaredTypeOfSymbol(symbol)
+	}
+	return narrowing.errorType
 }
