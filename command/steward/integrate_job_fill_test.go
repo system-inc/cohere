@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/steward-go/report"
+	"github.com/system-inc/steward-go/steward"
 )
 
 // The fill's tests, beside the integrate job's (integrate_job_test.go): a fill judges main's own tip and lands
@@ -137,5 +140,34 @@ func TestAFillSaysTheStepsAnIntegrationDoes(test *testing.T) {
 		!slices.Contains(got, "build") {
 		test.Errorf("the fill's steps are %q, want the integration's but the measurement and the integration's own "+
 			"checks, %q", got, want)
+	}
+}
+
+// A runner may hand a fill its own commit as STEWARD_CANDIDATE, since the contract's candidate is the commit to judge:
+// the fill runs as it does without one. A candidate that isn't the commit the fill runs at would be judged in its
+// place, so it is refused, exiting 2, before anything is laid or run.
+func TestAFillTakesItsOwnCommitAsItsCandidate(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	tip := fixture.landedMain()
+	ran := fixture.fill(steward.VariableEvent+"="+string(report.RunEventFill), steward.VariableCandidate+"="+tip)
+	if ran.exit != 0 || !strings.HasPrefix(ran.lastLine, "filled ") {
+		test.Fatalf("a fill handed its own commit exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
+	}
+}
+
+// TestAFillRefusesAnotherCandidate hands a fill a candidate other than the commit it runs at.
+func TestAFillRefusesAnotherCandidate(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	tip := fixture.landedMain()
+	other := fixture.git(fixture.repository, "rev-parse", tip+"^1")
+	ran := fixture.fill(steward.VariableEvent+"="+string(report.RunEventFill), steward.VariableCandidate+"="+other)
+	want := steward.VariableCandidate + " is " + other + ", and a fill judges the commit it runs at, " + tip
+	if ran.exit != 2 || !strings.Contains(ran.errors, want) {
+		test.Fatalf("a fill handed %s exited %d, want 2 saying %q:\n%s", other, ran.exit, want, ran.errors)
+	}
+	if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch)); statError == nil {
+		test.Errorf("a fill handed another candidate made its scratch before it refused")
 	}
 }

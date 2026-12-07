@@ -155,11 +155,14 @@ var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
 // Fill for a fill, and for a proof the Land or Ask STEWARD_EVENT says, an Ask when it says none. --preflight-only
 // reads no event, and its Event is empty.
 type integrateJobOptions struct {
-	Event           report.RunEvent
-	Merge           string
-	Task            string
-	Message         string
-	Fill            bool
+	Event   report.RunEvent
+	Merge   string
+	Task    string
+	Message string
+	Fill    bool
+	// FillCandidate is the STEWARD_CANDIDATE a fill was handed, which names the commit the fill runs at or is
+	// refused once that commit is read (startIntegrateJob), since a fill judges no candidate of its own.
+	FillCandidate   string
 	Proof           string
 	PreflightOnly   bool
 	PullRequestHead string
@@ -617,6 +620,13 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 		return nil, 1
 	}
 	if options.Fill {
+		// A runner may name the fill's own commit as its candidate, since the contract's candidate is the commit to
+		// judge; any other commit would be judged in place of the one the fill runs at, so it is refused.
+		if options.FillCandidate != "" && !strings.EqualFold(options.FillCandidate, job.running) {
+			fmt.Fprintf(streams.Errors, "steward: %s is %s, and a fill judges the commit it runs at, %s, so it "+
+				"takes no other candidate\n", steward.VariableCandidate, options.FillCandidate, job.running)
+			return nil, 2
+		}
 		job.merge = job.running
 	}
 	if options.Proof != "" {
