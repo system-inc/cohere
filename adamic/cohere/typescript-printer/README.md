@@ -26,8 +26,9 @@ and trailing commas. The first differential expression corpus uses width 80.
 ## Build and run
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 source /workspace/adamic-tools/env.sh
-go run ./cmd/adamic build stage1/cohere/typescript_printer/main.ts -o /tmp/ts-expression-printer
+go run ./cmd/adamic build adamic/cohere/typescript-printer/ExpressionsDriver.ts -o /tmp/ts-expression-printer
 /tmp/ts-expression-printer /path/to/single-expression.ts
 ```
 
@@ -45,6 +46,7 @@ The TypeScript source pin is 6.0.3, `050880ce59e30b356b686bd3144efe24f875ebc8`.
 Install upstream Prettier in a scratch directory and point the test at it:
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 mkdir -p /tmp/ts-printer-prettier
 npm install --prefix /tmp/ts-printer-prettier --no-audit --no-fund prettier@3.9.6
 export ADAMIC_TS_PRETTIER=/tmp/ts-printer-prettier
@@ -52,7 +54,7 @@ export ADAMIC_TYPESCRIPT_SOURCE=/path/to/pinned/TypeScript
 # Optional: retain corpus metadata and a release binary outside the repository.
 export ADAMIC_TS_PRINTER_KEEP=/tmp/ts-printer-corpus
 export ADAMIC_TS_PRINTER_ARTIFACTS=/tmp/ts-printer-artifacts
-go test -v -count=1 -timeout 30m ./stage1/cohere/typescript_printer > /tmp/ts-printer-test.log 2>&1
+go test -v -count=1 -timeout 30m ./adamic/cohere/typescript-printer > /tmp/ts-printer-test.log 2>&1
 ```
 
 The tests overlay helpers into cohere without changing its checkout. Go selects maximal supported
@@ -213,7 +215,8 @@ untyped function declarations, including async and generators. Files with unsupp
 are refused as a whole. Directives, empty files and program statement separators are preserved.
 
 ```sh
-go run ./cmd/adamic build stage1/cohere/typescript_printer/statementsMain.ts -o /tmp/ts-statement-printer
+# Runs in adamic at 7cd9a8fbe7.
+go run ./cmd/adamic build adamic/cohere/typescript-printer/StatementsDriver.ts -o /tmp/ts-statement-printer
 /tmp/ts-statement-printer /path/to/supported-file.ts
 ```
 

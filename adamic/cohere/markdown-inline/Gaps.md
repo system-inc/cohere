@@ -17,8 +17,9 @@ changed here.
 ## Driver and integration boundary
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 source /workspace/adamic-tools/env.sh
-go run ./cmd/adamic build stage1/cohere/markdown_inline/main.ts -o /tmp/markdown-inline
+go run ./cmd/adamic build adamic/cohere/markdown-inline/MarkdownInlineDriver.ts -o /tmp/markdown-inline
 /tmp/markdown-inline input.md w
 ```
 
@@ -90,10 +91,11 @@ and force a present backtick fence; each must lower, build, exit zero with empty
 stderr and be caught solely by its output on native and Node.
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 npm install --prefix /tmp/adamic-markdown-prettier --save-exact prettier@3.9.6
 ADAMIC_MARKDOWNINLINE_LIBRARY=/tmp/adamic-markdown-prettier/node_modules/prettier \
   ADAMIC_MARKDOWNINLINE_KEEP=/tmp/markdown-cases.txt \
-  go test -count=1 -v -timeout=30m ./stage1/cohere/markdown_inline > /tmp/markdown-test.log 2>&1
+  go test -count=1 -v -timeout=30m ./adamic/cohere/markdown-inline > /tmp/markdown-test.log 2>&1
 ```
 
 Measurements are three fresh process runs per implementation, including startup,

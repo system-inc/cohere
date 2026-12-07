@@ -49,7 +49,7 @@ or changing the requirement for runtime translation. This unit does neither.
 
 Current main has no directory registration foundation. Its lint tests copy a fixed
 `portFiles` list, which excludes `regex/FixedPatterns.a`. Adding a table import to the
-existing `comments.ts` would break those tests. No shared harness files were edited;
+existing `../CommentText.ts` would break those tests. No shared harness files were edited;
 the existing no-warning-comments matcher remains intact. The table exports the
 fixed `warningSelfDirective` and `inlineCommentDirective` literals for integration.
 

@@ -17,7 +17,8 @@ An IR uses it the way cohere's high-level IR uses the Go: implement `GraphInterf
 ## Running it
 
 ```sh
-go test -v -count=1 -timeout 30m ./stage1/cohere/static_single_assignment > "$TMPDIR/ssa.log" 2>&1; echo "exit=$?"
+# Runs in adamic at 7cd9a8fbe7.
+go test -v -count=1 -timeout 30m ./adamic/cohere/static-single-assignment > "$TMPDIR/ssa.log" 2>&1; echo "exit=$?"
 ```
 
 It needs the cohere submodule at a commit that holds the module (7945d10 or later) and `go`, `node` and clang on the path, as the rest of the gate does. The test runs `testdata/cohere_side_test.go` inside cohere's module by overlay (with `GOWORK=off`, since the module is one of its own), which writes the cases and Go's answers. Then it runs the port on the same cases natively under ASan and UBSan, on Node and through the JavaScript backend, compares all three with Go byte for byte, checks the native port for leaks, and runs fourteen mutants, each of which must be caught. `gaps_test.go` holds Gaps.md's programs where Gaps.md says they stand.
@@ -31,10 +32,11 @@ It needs the cohere submodule at a commit that holds the module (7945d10 or late
 By hand, from the repository's root:
 
 ```sh
-node oracle/node.mjs stage1/cohere/static_single_assignment/main.ts stage1/cohere/static_single_assignment/sample-cases.txt
+# Runs in adamic at 7cd9a8fbe7.
+node oracle/node.mjs adamic/cohere/static-single-assignment/StaticSingleAssignmentDriver.ts adamic/cohere/static-single-assignment/SampleCases.txt
 go build -o /tmp/adamic ./cmd/adamic
-/tmp/adamic build stage1/cohere/static_single_assignment/main.ts -o /tmp/ssa
-/tmp/ssa stage1/cohere/static_single_assignment/sample-cases.txt
+/tmp/adamic build adamic/cohere/static-single-assignment/StaticSingleAssignmentDriver.ts -o /tmp/ssa
+/tmp/ssa adamic/cohere/static-single-assignment/SampleCases.txt
 ```
 
 `StaticSingleAssignmentDriver.ts` says what a cases file holds and what the port prints for each function. The IR it builds them on is its own, a class to a file: `OracleInstruction.ts`, `OracleBlock.ts` and `OracleFunction.ts`.

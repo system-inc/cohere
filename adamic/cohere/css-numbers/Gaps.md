@@ -38,12 +38,13 @@ agree too. Three mutants must compile, finish and disagree solely by output,
 both natively and on Node.
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 source /workspace/adamic-tools/env.sh
 npm install --prefix /tmp/adamic-cssstrings-prettier --save-exact prettier@3.9.6
 ADAMIC_CSSNUMBERS_LIBRARY=/tmp/adamic-cssstrings-prettier \
   ADAMIC_CSSNUMBERS_KEEP=/tmp/cssnumbers-cases.txt \
-  go test -count=1 -v -timeout=30m ./stage1/cohere/css_numbers > /tmp/cssnumbers-test.log 2>&1
-go run ./cmd/adamic build stage1/cohere/css_numbers/main.ts -o /tmp/cssnumbers
+  go test -count=1 -v -timeout=30m ./adamic/cohere/css-numbers > /tmp/cssnumbers-test.log 2>&1
+go run ./cmd/adamic build adamic/cohere/css-numbers/CssNumbersDriver.ts -o /tmp/cssnumbers
 /tmp/cssnumbers value.css
 /tmp/cssnumbers value.css --single
 ```

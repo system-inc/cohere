@@ -251,8 +251,9 @@ which lowers it. The port still compares the token type to the contextual
 indicator before switching over constant types.
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library go test -v -count=1 -timeout=15m ./stage1/cohere/yaml -run 'TestProps|TestLexerGaps' > /tmp/stage1-yaml-props-final.log 2>&1
-/tmp/stage1-yaml-cohere --no-fix stage1/cohere/yaml/props.ts stage1/cohere/yaml/propsResolver.ts stage1/cohere/yaml/props_main.ts > /tmp/stage1-yaml-props-lint.log 2>&1
+/tmp/stage1-yaml-cohere --no-fix adamic/cohere/yaml/Properties.ts adamic/cohere/yaml/PropertiesResolver.ts adamic/cohere/yaml/PropertiesDriver.ts > /tmp/stage1-yaml-props-lint.log 2>&1
 go vet ./stage1/cohere/yaml > /tmp/stage1-yaml-props-vet.log 2>&1
 ```
 
@@ -329,8 +330,9 @@ Native is 3.30 times slower than Go and 1.91 times slower than source Node.
 Go uses buffered output; the port uses `console.log`.
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library ADAMIC_YAML_ARTIFACTS=/tmp/stage1-yaml-artifacts go test -v -count=1 -timeout=15m ./stage1/cohere/yaml -run 'TestScalar|TestSharedSliceAppendGap|TestLexerGaps' > /tmp/stage1-yaml-scalars-final.log 2>&1
-go run ./cmd/adamic build stage1/cohere/yaml/scalar_main.ts -o /tmp/stage1-yaml-artifacts/native-scalar > /tmp/stage1-yaml-scalar-release-build.log 2>&1
+go run ./cmd/adamic build adamic/cohere/yaml/ScalarDriver.ts -o /tmp/stage1-yaml-artifacts/native-scalar > /tmp/stage1-yaml-scalar-release-build.log 2>&1
 python3 stage1/cohere/yaml/benchmark_lexer.py /tmp/stage1-yaml-artifacts /tmp/stage1-yaml-library --layer scalar > /tmp/stage1-yaml-scalar-timing.log 2>&1
 ```
 
@@ -460,13 +462,14 @@ on these inputs. This includes different output implementations: buffered Go
 ### Commands and evidence
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 source /workspace/adamic-tools/env.sh
 ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library ADAMIC_YAML_ARTIFACTS=/tmp/stage1-yaml-artifacts go test -v -count=1 -timeout 30m ./stage1/cohere/yaml > /tmp/stage1-yaml-lexer-final.log 2>&1
-go run ./cmd/adamic build stage1/cohere/yaml/lex_main.ts -o /tmp/stage1-yaml-artifacts/native-lexer > /tmp/stage1-yaml-lexer-build.log 2>&1
+go run ./cmd/adamic build adamic/cohere/yaml/LexerDriver.ts -o /tmp/stage1-yaml-artifacts/native-lexer > /tmp/stage1-yaml-lexer-build.log 2>&1
 python3 stage1/cohere/yaml/benchmark_lexer.py /tmp/stage1-yaml-artifacts /tmp/stage1-yaml-library > /tmp/stage1-yaml-lexer-timing.log 2>&1
 go test -v -count=1 -timeout 30m ./internal/oracle -run 'TestNativeAgreesWithNode/internal/oracle/testdata/(strings|strings_more|collections|exceptions|bitwise)\.a$' > /tmp/stage1-yaml-filtered-oracle.log 2>&1
-/tmp/stage1-yaml-cohere --no-fix --format-only --format-all stage1/cohere/yaml/lexer.ts stage1/cohere/yaml/lex_main.ts > /tmp/stage1-yaml-format-check.log 2>&1
-/tmp/stage1-yaml-cohere --no-fix --no-format stage1/cohere/yaml/lexer.ts stage1/cohere/yaml/lex_main.ts > /tmp/stage1-yaml-lint.log 2>&1
+/tmp/stage1-yaml-cohere --no-fix --format-only --format-all adamic/cohere/yaml/Lexer.ts adamic/cohere/yaml/LexerDriver.ts > /tmp/stage1-yaml-format-check.log 2>&1
+/tmp/stage1-yaml-cohere --no-fix --no-format adamic/cohere/yaml/Lexer.ts adamic/cohere/yaml/LexerDriver.ts > /tmp/stage1-yaml-lint.log 2>&1
 ```
 
 The filtered oracle passed in 4.097s. Cohere reported 276 rules, two files

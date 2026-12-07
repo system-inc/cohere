@@ -3,8 +3,9 @@
 Build and format a file to stdout:
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 source /workspace/adamic-tools/env.sh
-go run ./cmd/adamic build stage1/cohere/yaml/main.ts -o /tmp/adamic-yaml
+go run ./cmd/adamic build adamic/cohere/yaml/YamlDriver.ts -o /tmp/adamic-yaml
 /tmp/adamic-yaml input.yaml
 ```
 

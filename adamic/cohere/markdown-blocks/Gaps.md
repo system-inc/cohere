@@ -616,11 +616,12 @@ line-oriented approximation is the same parser. No compiler files were modified.
 ## Reproduction and scope of the checks
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 source /workspace/adamic-tools/env.sh
 (cd cohere && go build -o /tmp/cssstrings-cohere ./command/cohere)
 ADAMIC_MARKDOWNWIDTH_DEPS=/tmp/adamic-markdown-width \
   ADAMIC_MARKDOWNBLOCKS_KEEP=/tmp/markdown-blocks-audit \
-  go test -count=1 -v -timeout=30m ./stage1/cohere/markdown_blocks > /tmp/markdown-blocks-test.log 2>&1
+  go test -count=1 -v -timeout=30m ./adamic/cohere/markdown-blocks > /tmp/markdown-blocks-test.log 2>&1
 ```
 
 `ADAMIC_MARKDOWNBLOCKS_CENSUS` widens the corpus from this unit's own Markdown files, read from

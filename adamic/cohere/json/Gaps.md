@@ -113,11 +113,12 @@ method restrictions. This unit does not change any compiler files.
 From the repository root, after `bash cloud/setup.sh`:
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 source /workspace/adamic-tools/env.sh
 mkdir -p /tmp/adamic-json-prettier
 printf '{\n  "name": "adamic-gate-json-prettier",\n  "version": "1.0.0",\n  "private": true,\n  "dependencies": {\n    "prettier": "3.9.6"\n  }\n}\n' > /tmp/adamic-json-prettier/package.json
 npm install --prefix /tmp/adamic-json-prettier > /tmp/adamic-json-npm.log 2>&1
-go run ./cmd/adamic build stage1/cohere/json/main.ts -o /tmp/adamic-json-port > /tmp/adamic-json-build.log 2>&1
+go run ./cmd/adamic build adamic/cohere/json/JsonDriver.ts -o /tmp/adamic-json-port > /tmp/adamic-json-build.log 2>&1
 /tmp/adamic-json-port CohereSettings.json > /tmp/adamic-json-formatted.txt 2>/tmp/adamic-json-driver-error.log
 ADAMIC_JSON_PRETTIER=/tmp/adamic-json-prettier ADAMIC_JSON_REPORT=/tmp/adamic-json-known.txt go test -v -count=1 -timeout 30m ./stage1/cohere/json > /tmp/adamic-json-final.log 2>&1
 ```

@@ -11,8 +11,9 @@ The file wrapper matches cohere's BOM and line-ending normalization.
 Build and format one file to stdout from the repository root:
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 source /workspace/adamic-tools/env.sh
-go run ./cmd/adamic build stage1/cohere/graphql/printer/main.ts -o /tmp/adamic-graphql-printer > /tmp/graphql-printer-build.log 2>&1
+go run ./cmd/adamic build adamic/cohere/graphql/printer/GraphQlPrinterDriver.ts -o /tmp/adamic-graphql-printer > /tmp/graphql-printer-build.log 2>&1
 /tmp/adamic-graphql-printer example.graphql > /tmp/formatted.graphql
 ```
 
