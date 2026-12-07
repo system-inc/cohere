@@ -50,7 +50,7 @@ export interface ResolutionInterface {
 
 // format_options.ErrPrettierConfigRemains and NexusTierFileName, which the refusal of a .prettierignore
 // names.
-const errPrettierConfigRemains = 'Prettier config remains where cohere no longer reads it';
+const errorPrettierConfigurationRemains = 'Prettier config remains where cohere no longer reads it';
 const nexusTierFileName = 'NexusCohere.jsonc';
 
 // enumerate.go: the names the walk's layers are counted under. GitignoreLayer counts every git ignore
@@ -177,7 +177,7 @@ function walkDirectories(path: string, status: LinkStatusInterface, visit: Visit
 }
 
 // filepath.WalkDir.
-function walkDir(root: string, visit: VisitType): WalkStepType {
+function walkDirectory(root: string, visit: VisitType): WalkStepType {
     const status = lstat(root);
     const step = status.exists ? walkDirectories(root, status, visit) : visit(root, status, true);
     return step.kind === 'SkipDirectory' ? proceed : step;
@@ -309,7 +309,7 @@ export function nestedRepositoriesBelow(
         scopes.set(relative, entered.value);
         return proceed;
     };
-    const walked = walkDir(root, visit);
+    const walked = walkDirectory(root, visit);
     if(walked.kind === 'Error') {
         return { kind: 'Error', message: `walking ${root} for nested repositories: ${walked.message}` };
     }
@@ -331,7 +331,7 @@ export function enumerate(
     if(lstat(leftover).exists) {
         return {
             kind: 'Error',
-            message: `${leftover}: ${errPrettierConfigRemains}; delete it, since the format block's "ignore" in the Nexus tier (${nexusTierFileName}) and the ignorePatterns of Cohere.jsonc say what the walk skips`,
+            message: `${leftover}: ${errorPrettierConfigurationRemains}; delete it, since the format block's "ignore" in the Nexus tier (${nexusTierFileName}) and the ignorePatterns of Cohere.jsonc say what the walk skips`,
         };
     }
 
