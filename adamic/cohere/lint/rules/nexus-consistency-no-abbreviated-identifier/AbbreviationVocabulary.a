@@ -1,4 +1,4 @@
-import { segmentMatches, replaceSegment } from './SegmentPatterns.a';
+import { SegmentPatterns } from './SegmentPatterns.a';
 import { allowedSegments } from './PolicyData.a';
 import { Abbreviation } from './Abbreviation.a';
 import { Policy } from './Policy.a';
@@ -129,6 +129,17 @@ function unbindable(text: string): boolean {
         'arguments',
         'eval',
     ].includes(text);
+}
+// Whether the word stands as a segment of the text, by its entry's boundary or camel pattern. A word with no entry
+// matches nothing.
+function segmentMatches(word: string, text: string): boolean {
+    const patterns = SegmentPatterns.get(word);
+    return patterns !== undefined && (patterns.boundary.test(text) || patterns.camel.test(text));
+}
+// The text with the word's first right-bounded occurrence replaced. A word with no entry leaves the text as it is.
+function replaceSegment(word: string, text: string, replacement: string): string {
+    const patterns = SegmentPatterns.get(word);
+    return patterns === undefined ? text : text.replace(patterns.replace, `${replacement}$1`);
 }
 function prefixFinding(text: string, item: Word): Abbreviation {
     const advisory = item.entry[5] === 'advice';
