@@ -28,7 +28,7 @@ func (job *integrateJobRun) proofPreflight() (string, int) {
 			job.historyRepository, job.merge, parentsError)
 		return "", 1
 	}
-	job.candidate = fields[2]
+	job.base, job.candidate = fields[1], fields[2]
 	if checkGitlinksError := checkGitlinks(job.repository, job.merge); checkGitlinksError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", checkGitlinksError)
 		return "", 1

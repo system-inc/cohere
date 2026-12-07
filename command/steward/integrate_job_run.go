@@ -319,6 +319,11 @@ type integrateJobRun struct {
 	running   string
 	candidate string
 	merge     string
+	// base is the merge's first parent as the preflight read it from the history, empty for a fill, which judges the
+	// commit it runs at, and goTestRunner the runner whose go-test verb the tests run through, kept once the work was
+	// held to the merge (workHeldToMerge), empty when the job hands no verb and the tests run go themselves.
+	base         string
+	goTestRunner string
 	// historyRepository is the bare repository of the job's history Loom's runner laid, STEWARD_HISTORY or
 	// integrateJobHistoryVariable's cohere.git, with TypeScript.git beside it when the merge moves the pin, directory
 	// the job's own working directory, holding the TypeScript its tree laid, and scratch the integrate job's own: its
@@ -774,7 +779,7 @@ func (job *integrateJobRun) preflight() (string, int) {
 			shortCommit(job.running))
 		return "", 1
 	}
-	job.candidate = fields[2]
+	job.base, job.candidate = fields[1], fields[2]
 	job.sayHistoryCount()
 	message := job.options.Message
 	if message == "" {
@@ -1405,7 +1410,8 @@ func (job *integrateJobRun) testWork() string {
 // gateScript is macBoxScript as the integrate job runs it, its build and its tests alike, so the build's compiles are
 // keyed in the tests' own environment and the tests find them (#kyrtfvq): the tree the lay stamped, each go test's work
 // directory kept in testWork, the integrate job's own setting, the tests' Go cache in the runner's steward folder when
-// one is declared, and the integrate job's git first on its path.
+// one is declared, the integrate job's git first on its path, and, when the job hands one, the recorded runs through
+// the runner's go-test verb (throughGoTestVerb).
 func (job *integrateJobRun) gateScript() (string, error) {
 	// The tree the lay stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
 	script, scriptError := replacedOnce(macBoxScript, macBoxCopiedTreeLine, "copiedTree="+shellQuoted(job.tree))
@@ -1425,6 +1431,11 @@ func (job *integrateJobRun) gateScript() (string, error) {
 	}
 	if scriptError == nil {
 		script, scriptError = withIntegrateJobGit(script, sharedBoxPathLine, job.git)
+	}
+	if scriptError == nil && job.goTestRunner != "" {
+		// The recorded runs through the runner's go-test verb, once the preflight held the work to the merge
+		// (workHeldToMerge); with no verb the script is the one every other road runs, byte for byte.
+		script, scriptError = throughGoTestVerb(script, job.goTestRunner)
 	}
 	return script, scriptError
 }
