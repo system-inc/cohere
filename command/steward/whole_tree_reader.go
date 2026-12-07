@@ -312,7 +312,12 @@ var wholeTreeReaders = []wholeTreeReader{
 		keyed:               true,
 		skipsDotDirectories: true,
 		judges:              []string{"**/*.go"},
-		environment:         []string{"GOTMPDIR", "PWD", "TMPDIR", "COHERE_TESTS_GO_CACHE"},
+		namesJudged:         []string{"**/*.go"},
+		namesJudgedReason: "its walk acts on a file's name only by its extension, reading each .go file and passing " +
+			"every other name by unread; the directories it leaves unentered, node_modules and the TypeScript " +
+			"submodule, decide only whether the Go files below them are read, which their paths key, and the " +
+			"submodule's gitlink the names part keeps",
+		environment: []string{"GOTMPDIR", "PWD", "TMPDIR", "COHERE_TESTS_GO_CACHE"},
 		verdictStore: "it keeps a verdict per Go file, keyed by the file's bytes, all either scanner reads of it, so " +
 			"a run after an edit judges the files that moved and replays the rest (#mzcpwa1)",
 		reason: "every Go file's generated marker is read as staticcheck reads it, the repository being the corpus",
