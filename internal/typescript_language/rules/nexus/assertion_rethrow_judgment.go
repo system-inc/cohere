@@ -13,12 +13,14 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// assertionRethrowJudgment is one file's state: what the rule read of the program for it.
+// assertionRethrowModuleExtensions are the extensions a file the module's name maps to is written with, Adamic's
+// `.a` among them, the declaration file's first so its `.ts` is cut whole.
+var assertionRethrowModuleExtensions = []string{".d.ts", ".ts", ".tsx", ".mts", ".cts", ".a"}
+
+// assertionRethrowJudgment is one file's state: what the rule read of the program for it, read before the file is
+// judged, since a program without the helper declines every file.
 type assertionRethrowJudgment struct {
 	ruleContext rule.Context
-	// readProgram reads where the module maps and the host's case, once programRead says it has not yet.
-	readProgram func() ([]string, bool)
-	programRead bool
 	// modulePaths is where the program's `paths` map the module's name, each without an extension, and empty when
 	// they don't map it.
 	modulePaths []string
@@ -28,10 +30,6 @@ type assertionRethrowJudgment struct {
 
 // check judges one catch clause.
 func (judgment *assertionRethrowJudgment) check(node *ast.Node) {
-	if !judgment.programRead {
-		judgment.modulePaths, judgment.caseSensitive = judgment.readProgram()
-		judgment.programRead = true
-	}
 	clause := node.AsCatchClause()
 	if clause.Block == nil {
 		return
@@ -165,6 +163,26 @@ func (judgment *assertionRethrowJudgment) namesAssertionError(block *ast.Node) b
 	return names
 }
 
+// exportsHelper says whether one of the module's files exports the helper a call is known by, read through the
+// checker: the file's module symbol, and among its exports one of the helper's name that is, through any alias, the
+// module's own declaration of it. A module that exports another function under the helper's name, or the helper
+// only under another name, has no call isHelper would know.
+func (judgment *assertionRethrowJudgment) exportsHelper(moduleFiles []*ast.SourceFile) bool {
+	for _, moduleFile := range moduleFiles {
+		module := judgment.ruleContext.TypeChecker.GetSymbolOfDeclaration(moduleFile.AsNode())
+		if module == nil {
+			// A file that isn't a module exports nothing.
+			continue
+		}
+		for _, exported := range judgment.ruleContext.TypeChecker.GetExportsOfModule(module) {
+			if exported.Name() == assertionRethrowHelper && judgment.isHelper(exported) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // isHelper says whether a symbol, through any import alias, is the helper the module declares.
 func (judgment *assertionRethrowJudgment) isHelper(symbol *ast.Symbol) bool {
 	return judgment.isModuleExport(symbol, assertionRethrowHelper)
@@ -196,7 +214,7 @@ func (judgment *assertionRethrowJudgment) isModuleExport(symbol *ast.Symbol, nam
 // or the index file of a mapped directory.
 func (judgment *assertionRethrowJudgment) isModuleFile(fileName string) bool {
 	stem := normalizedPathText(fileName)
-	for _, extension := range []string{".d.ts", ".ts", ".tsx", ".mts", ".cts", ".a"} {
+	for _, extension := range assertionRethrowModuleExtensions {
 		if trimmed, cut := strings.CutSuffix(stem, extension); cut {
 			stem = trimmed
 			break
@@ -210,6 +228,22 @@ func (judgment *assertionRethrowJudgment) isModuleFile(fileName string) bool {
 		}
 	}
 	return false
+}
+
+// assertionRethrowModuleFiles are the program's files that isModuleFile reads as the module, looked up by name: each
+// mapped path, or the index of a mapped directory, with each of the module's extensions.
+func assertionRethrowModuleFiles(program rule.Program, modulePaths []string) []*ast.SourceFile {
+	moduleFiles := []*ast.SourceFile{}
+	for _, modulePath := range modulePaths {
+		for _, stem := range []string{modulePath, modulePath + "/index"} {
+			for _, extension := range assertionRethrowModuleExtensions {
+				if moduleFile := program.GetSourceFile(stem + extension); moduleFile != nil {
+					moduleFiles = append(moduleFiles, moduleFile)
+				}
+			}
+		}
+	}
+	return moduleFiles
 }
 
 // assertionRethrowModulePaths maps the module's name through compiler `paths` as the compiler does: a key equal
@@ -264,9 +298,6 @@ func assertionRethrowModulePaths(options *core.CompilerOptions, currentDirectory
 // the same pass. That matters because a run asks a rule that needs the type checker on its first pass only: a
 // fix that waited for a later pass would wait for the next run.
 func (judgment *assertionRethrowJudgment) fixes(catchNode *ast.Node, bindingName *ast.Node) ([]rule.Fix, bool) {
-	if len(judgment.modulePaths) == 0 {
-		return nil, false
-	}
 	block := catchNode.AsCatchClause().Block
 	fixes := []rule.Fix{}
 
