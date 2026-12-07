@@ -420,3 +420,71 @@ func TestTheVerbsUncarriedPackagesAreTheOnesTheCensusNamed(test *testing.T) {
 		}
 	}
 }
+
+// A red in the Swift pin's shard, which runs on the account's own go beside the verb, reads red, the failing test
+// named, as any shard's red does, and the run fails.
+func TestARedInTheSwiftPinOnTheAccountsOwnGoReadsRed(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	row, pin, rowError := goTestVerbSwiftShard()
+	if rowError != nil {
+		test.Fatal(rowError)
+	}
+	pinned := strings.Fields(strings.NewReplacer("^(", "", ")$", "", "|", " ").Replace(pin))
+	calls, head, output, gateError := verbGateRun(test, verbGate(test, "shardTable='"+row+"'"), "",
+		[]string{goTestVerbSwiftPackage}, []string{"VERB_LISTED=" + strings.Join(append([]string{"TestDriverOne"},
+			pinned...), " "), "VERB_ACCOUNT_RUN=" + pin, "VERB_ACCOUNT_FAILS=" + pinned[0]})
+	if gateError == nil || !strings.Contains(calls, "the account's go ran "+pin) {
+		test.Fatalf("a red Swift pin ended %v, calling\n%s\n%s", gateError, calls, output)
+	}
+	verdict, unavailable := readBoxRun(output, gateError, "the box", head, nil)
+	if unavailable != "" || !verdict.failed() || !strings.Contains(verdict.failureReport(), pinned[0]) {
+		test.Errorf("a red Swift pin read as unavailable %q, failed %v, report:\n%s\n%s", unavailable,
+			verdict.failed(), verdict.failureReport(), output)
+	}
+}
+
+// Under the verb a job whose tests hold a whole tree reader that would run in the recorded runs refuses in its tests
+// step before any test runs, naming the reader (M2's wiring in tests()): here the guard's, keyed, which fails closed
+// into Tests since the fixture's stand-in builds no reader's binary. The gated reader, load, lies under
+// internal/go_language, whose race tokens the fixture's module can't hold, so its refusal is held where it is read
+// (TestUnderTheVerbTheReadersThatWouldRunInTheRecordedRunsAreNamed) and where its gate would open
+// (TestUnderTheVerbAGatedReaderNotKeyedRefusesTheTests); this holds the one call in tests() both reach through.
+func TestUnderTheVerbAJobWithAReaderInTheRecordedRunsRefusesBeforeAnyTest(test *testing.T) {
+	test.Parallel()
+	for _, reader := range []string{"internal/testing/guard"} {
+		test.Run(reader, func(test *testing.T) {
+			test.Parallel()
+			fixture := newIntegrateJobFixture(test)
+			writeFixtureFile(test, filepath.Join(fixture.worktree("a"), filepath.FromSlash(reader), "reader_test.go"),
+				"package reader\n\nimport \"testing\"\n\nfunc TestReads(test *testing.T) {}\n")
+			fixture.git(fixture.worktree("a"), "add", ".")
+			fixture.git(fixture.worktree("a"), "commit", "-q", "-m", fixtureSubject("a whole tree reader"))
+			merge := fixture.merged()
+			fixture.git(fixture.job, "init", "-q")
+			fixture.git(fixture.job, "fetch", "-q", fixture.historyRepository(), "refs/heads/merge")
+			fixture.git(fixture.job, "checkout", "-q", "--detach", merge)
+			runner := filepath.Join(test.TempDir(), "loom-job-runner")
+			if writeError := executable_testing.WriteFile(runner, []byte(verbRunner), 0o755); writeError != nil {
+				test.Fatal(writeError)
+			}
+			end, openError := os.OpenFile(filepath.Join(test.TempDir(), "end"), os.O_CREATE|os.O_WRONLY, 0o600)
+			if openError != nil {
+				test.Fatal(openError)
+			}
+			defer end.Close() // Ignored: the job wrote nothing to it, and the test reads nothing of it
+			fixture.handed = []*os.File{end}
+			candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
+			ran := fixture.runJob([]string{"--proof", merge, "--task", fixtureTask},
+				integrateJobCommitVariable+"="+candidate, goTestFileVariable+"=3", goTestRunnerVariable+"="+runner)
+			refused := "steward: under the runner's go-test verb these whole tree readers' tests would run in the " +
+				"recorded runs, so no test ran: " + reader + " in Tests"
+			if ran.exit == 0 || !strings.Contains(ran.errors, refused) ||
+				strings.Contains(ran.errors, "steward: testing ") {
+				test.Errorf("a job with %s in the recorded runs exited %d, want it refused before any test:\n%s",
+					reader, ran.exit, ran.errors)
+			}
+		})
+	}
+}

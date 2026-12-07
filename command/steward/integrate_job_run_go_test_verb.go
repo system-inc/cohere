@@ -169,15 +169,17 @@ func workHeld(parents string, merge string, base string) string {
 // goTestVerbBlock is the part of the gate's script, before sharedBoxRunnerVariablesBlock, that defines goTestVerb, the
 // one call that holds the verb's end: runner's go-test verb, handed its arguments, the end lent at 3 from
 // goTestEndInScript, where the tests' script alone is handed it (goTestHanded), and named in its own environment
-// alone. bash 3.2 can't mark a descriptor close-on-exec, so once the script holds the end every go it starts runs
-// with it closed: no test, listing or reader binary, the merge's own code, holds it. And goTestShard, each shard's
+// alone. bash 3.2 can't mark a descriptor close-on-exec, so every go the script starts from this block on runs with
+// the end closed, and so does every test, listing and reader binary, the merge's own code. What runs before the
+// block holds the end at goTestEndInScript, `go env`, `go mod download` and `go mod verify`, and `git rev-parse`:
+// the pinned toolchain and git, never the merge's code. And goTestShard, each shard's
 // run: through the verb, but swiftShard, the Swift pin's package and run (goTestVerbSwiftShard), on the account's own
 // go as every shard ran before; and goTestModule, the module's run: through the verb, but wholePackages, the whole
 // packages the verb can't carry (goTestVerbUncarried), on the account's own go after it.
 func goTestVerbBlock(runner string, swiftShard string, wholePackages []string) string {
 	end := strconv.Itoa(goTestEndInScript)
 	return `# The runner's go-test verb (#stewverb): its end lent at 3 to the verb's own call alone, and closed for
-# every go the script starts, so no test, listing or reader binary holds it.
+# every go started from here, so no test, listing or reader binary, the merge's code, holds it.
 goTestRunner=` + shellQuoted(runner) + `
 goTestVerb() { ` + goTestFileVariable + `=3 "$goTestRunner" go-test "$@" 3<&` + end + ` ` + end + `<&-; }
 if { true <&` + end + `; } 2>/dev/null; then go() { command go "$@" ` + end + `<&-; }; fi
