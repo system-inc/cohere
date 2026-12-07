@@ -1,6 +1,6 @@
 # CSS numeric adjustment
 
-`numbers.ts` ports the `adjustNumbers` dependency chain from
+`CssNumbers.ts` ports the `adjustNumbers` dependency chain from
 `cohere/internal/format/css/print_misc.go`, with the canonical unit list from
 `css_units.go` (css-units-list 2.1.0). Its public composition `formatValue` is
 `adjustNumbers(adjustStrings(value, single))`, the media-value/type printer's

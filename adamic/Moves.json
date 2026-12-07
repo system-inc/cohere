@@ -2,6 +2,22 @@
     "source": "adamic 7cd9a8fbe7f66e1aa10fedf0bc82f4eacf30f595 stage1/<path>",
     "moves": [
         {
+            "from": "cohere/css_numbers/GAPS.md",
+            "to": "cohere/css-numbers/Gaps.md"
+        },
+        {
+            "from": "cohere/css_numbers/LICENSE",
+            "to": "cohere/css-numbers/Prettier.NOTICE"
+        },
+        {
+            "from": "cohere/css_numbers/main.ts",
+            "to": "cohere/css-numbers/CssNumbersDriver.ts"
+        },
+        {
+            "from": "cohere/css_numbers/numbers.ts",
+            "to": "cohere/css-numbers/CssNumbers.ts"
+        },
+        {
             "from": "cohere/media_query/GAPS.md",
             "to": "cohere/media-query/Gaps.md"
         },
