@@ -3,9 +3,9 @@
 // Lossless defaults only, as Prettier calls it. Methods are callee first;
 // parentheses and parse share one recursion (GraphQL's forward-method gap).
 import { panic } from 'adamic';
-import { byteOffsets, byteSourceIndex, SelectorNode } from './nodes.ts';
-import { Source } from './source.ts';
-import { type Token, tokenize } from './tokenize.ts';
+import { byteOffsets, byteSourceIndex, SelectorNode } from './SelectorNode.ts';
+import { Source } from './Source.ts';
+import { type Token, tokenize } from './Tokenizer.ts';
 
 export const loopsForever =
     'postcss-selector-parser 2.2.3 never returns on this selector: a namespace bar it does not consume';

@@ -3,7 +3,7 @@ import type { Tree } from './tree.ts';
 import { compose } from './compose.ts';
 import { ByteView } from './byte_view.ts';
 import { utf8Length } from 'adamic';
-import { quote } from '../selector/nodes.ts';
+import { quote } from '../selector/SelectorNode.ts';
 import { adjustStrings, printString } from '../css_strings/strings.ts';
 import { adjustNumbers } from '../css_numbers/numbers.ts';
 import { Documents } from './print_doc.ts';

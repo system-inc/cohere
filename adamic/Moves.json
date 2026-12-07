@@ -54,6 +54,58 @@
             "to": "cohere/media-query/Whitespace.ts"
         },
         {
+            "from": "cohere/selector/GAPS.md",
+            "to": "cohere/selector/Gaps.md"
+        },
+        {
+            "from": "cohere/selector/LICENSE-MIT",
+            "to": "cohere/selector/PostCssSelectorParser.NOTICE"
+        },
+        {
+            "from": "cohere/selector/gaps/1_multiple_push.ts",
+            "to": "cohere/selector/tests/gaps/Gap1MultiplePush.ts"
+        },
+        {
+            "from": "cohere/selector/gaps/2_mixed_field.ts",
+            "to": "cohere/selector/tests/gaps/Gap2MixedField.ts"
+        },
+        {
+            "from": "cohere/selector/gaps/3_optional_boolean.ts",
+            "to": "cohere/selector/tests/gaps/Gap3OptionalBoolean.ts"
+        },
+        {
+            "from": "cohere/selector/gaps/4_array_from_iterator.ts",
+            "to": "cohere/selector/tests/gaps/Gap4ArrayFromIterator.ts"
+        },
+        {
+            "from": "cohere/selector/gaps/5_conditional_panic.ts",
+            "to": "cohere/selector/tests/gaps/Gap5ConditionalPanic.ts"
+        },
+        {
+            "from": "cohere/selector/gaps/6_undefined_case.ts",
+            "to": "cohere/selector/tests/gaps/Gap6UndefinedCase.ts"
+        },
+        {
+            "from": "cohere/selector/main.ts",
+            "to": "cohere/selector/SelectorDriver.ts"
+        },
+        {
+            "from": "cohere/selector/nodes.ts",
+            "to": "cohere/selector/SelectorNode.ts"
+        },
+        {
+            "from": "cohere/selector/parser.ts",
+            "to": "cohere/selector/Parser.ts"
+        },
+        {
+            "from": "cohere/selector/source.ts",
+            "to": "cohere/selector/Source.ts"
+        },
+        {
+            "from": "cohere/selector/tokenize.ts",
+            "to": "cohere/selector/Tokenizer.ts"
+        },
+        {
             "from": "cohere/values/GAPS.md",
             "to": "cohere/values/Gaps.md"
         },

@@ -4,7 +4,7 @@ import { ByteView } from './byte_view.ts';
 import type { Input } from './input.ts';
 import type { Position } from './position.ts';
 import type { CssNode } from './nodes.ts';
-import type { SelectorNode } from '../selector/nodes.ts';
+import type { SelectorNode } from '../selector/SelectorNode.ts';
 import type { MediaNode } from '../media-query/MediaNode.ts';
 import { keysOf, hasNodes } from '../values/ValueNode.ts';
 import type { ValueTree } from '../values/ValueTree.ts';

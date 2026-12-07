@@ -1,7 +1,7 @@
 // The composed tree has heterogeneous properties. Each kind has its own table;
 // object links remain integer handles, with one strong arena owner.
 import { panic } from 'adamic';
-import { quote } from '../selector/nodes.ts';
+import { quote } from '../selector/SelectorNode.ts';
 import { ObjectNode } from './object_node.ts';
 
 export class Tree {

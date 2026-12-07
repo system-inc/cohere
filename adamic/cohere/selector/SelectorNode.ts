@@ -2,7 +2,7 @@
 // indexes into a table, as in the GraphQL slice. No strong ownership cycle.
 import { panic, utf8Length } from 'adamic';
 
-import type { Source } from './source.ts';
+import type { Source } from './Source.ts';
 
 export class SelectorNode {
     readonly type: string;
