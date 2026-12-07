@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -122,20 +123,22 @@ func (fixture *integrateJobFixture) ranSteps(ran integrateJobRan) []string {
 }
 
 // droppedLine reports whether line is one an integrate job's log no longer holds, since the report it frames says
-// each (#tp6rjn3): a step's seconds, a red's failed step, a step skipped and why, under the marker or the account's
-// word, and a step's line on the error stream. A box's timed part, `step box <part> <seconds>`, is the account's
-// still, since the report has no word for it.
+// each (#tp6rjn3): a red's failed step and a step skipped and why, under the marker or the account's word, any step
+// line under the account's word, and a passed step's line on the error stream. The step lines Loom's job page builds
+// its timeline from (JobSteps.ts) are kept under the marker until the page reads the report in their place: each
+// step's seconds, `step total`, a box's timed part, `step box <part> <seconds>`, and a refused step's `steward: verify
+// step <name> refused in <seconds>` on the error stream.
 func droppedLine(line string) bool {
-	if strings.HasPrefix(line, "steward: verify step ") {
-		return true
+	if rest, found := strings.CutPrefix(line, "steward: verify step "); found {
+		return !refusedInLine.MatchString(rest)
 	}
 	for _, opening := range []string{integrateJobMarker, integrateJobAccount} {
 		rest, found := strings.CutPrefix(line, opening)
 		if !found {
 			continue
 		}
-		if strings.HasPrefix(rest, "failed step ") ||
-			(strings.HasPrefix(rest, "step ") && !strings.HasPrefix(rest, "step box ")) {
+		if strings.HasPrefix(rest, "failed step ") || (opening == integrateJobAccount && strings.HasPrefix(rest,
+			"step ")) {
 			return true
 		}
 		if name, _, skipped := strings.Cut(rest, " skipped: "); skipped && !strings.Contains(name, " ") {
@@ -144,6 +147,9 @@ func droppedLine(line string) bool {
 	}
 	return false
 }
+
+// refusedInLine is a refused step's line on the error stream after `steward: verify step `, its name and its seconds.
+var refusedInLine = regexp.MustCompile(`^[a-z-]+ refused in [0-9]+\.[0-9]s$`)
 
 // noDroppedLines fails the test when log, a job's error stream or its whole log, holds a line droppedLine names.
 func noDroppedLines(test *testing.T, log string) {
@@ -228,10 +234,12 @@ func TestAFillsReportSkipsItsMeasurement(test *testing.T) {
 }
 
 // A job whose tests fail exits 1, and its report, framed on standard output alone, says what it did (#tp6rjn3): it
-// reads Failed, the tests Failed and the checks after them and the measurement Skipped. Its log says no step's seconds,
-// failed step or step line of its own, which the report says instead, and still says the account's start of each
-// step that ran, its report line and its refusal. The pool token it took is given back, its holder's line removed,
-// before the job ends.
+// reads Failed, the tests Failed and the checks after them and the measurement Skipped. Its log says no failed step
+// or passed step's line on the error stream, which the report says instead, and still says the account's start of
+// each step that ran, its report line and its refusal, and the lines Loom's job page builds its timeline from: each
+// step's seconds under the marker, the tests' among them, the job's total, and the tests' refusal on the error
+// stream, its one step line there. The pool token it took is given back, its holder's line removed, before the job
+// ends.
 func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -253,7 +261,26 @@ func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 		"tests"}; !slices.Equal(started, want) {
 		test.Errorf("the job's account starts the steps %q, want %q:\n%s", started, want, ran.errors)
 	}
-	for _, want := range []string{integrateJobMarker + "report ", "steward: verify refused after "} {
+	stepLines := []string{}
+	for line := range strings.SplitSeq(ran.errors, "\n") {
+		if name, found := strings.CutPrefix(line, "steward: verify step "); found {
+			stepLines = append(stepLines, name)
+		}
+	}
+	if len(stepLines) != 1 || !refusedInLine.MatchString(stepLines[0]) ||
+		!strings.HasPrefix(stepLines[0], "tests refused in ") {
+		test.Errorf("the job's step lines on the error stream are %q, want the tests' refusal alone:\n%s", stepLines,
+			ran.errors)
+	}
+	for _, want := range []string{
+		integrateJobMarker + "step preflight ",
+		integrateJobMarker + "step lay ",
+		integrateJobMarker + "step build ",
+		integrateJobMarker + "step tests ",
+		integrateJobMarker + "step total ",
+		integrateJobMarker + "report ",
+		"steward: verify refused after ",
+	} {
 		if !strings.Contains(ran.errors, "\n"+want) {
 			test.Errorf("the job's log lacks a line opening %q:\n%s", want, ran.errors)
 		}
@@ -820,7 +847,7 @@ func (fixture *integrateJobFixture) runJobInOneLog(arguments []string, environme
 // framed beside the lines Loom's finisher reads (#tp6rjn3): the log reads whole as a report whose End is the job's
 // exit, Passed for a green, Failed for a red and Refused for a run the library refused; no line holds a frame, a marker
 // or an account line anywhere but at its start, so neither stream cut a line of the other; and no line says what the
-// report says instead, a step's seconds, a failed step, a skip or a step's line on the error stream.
+// report says instead, a failed step, a skip or a passed step's line on the error stream (droppedLine).
 func TestAnIntegrateJobsLogHoldsItsReportBesideItsMarkers(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {

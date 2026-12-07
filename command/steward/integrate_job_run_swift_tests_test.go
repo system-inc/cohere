@@ -138,7 +138,8 @@ func TestTheIntegrateJobRefusesTheSwiftTestsFailingOrNone(test *testing.T) {
 					ran.lastLine, ran.errors)
 			}
 			wants := []string{row.want, ", so nothing integrates.", " Its last 60 lines, of `swift test " +
-				"--package-path swift_language", strings.TrimSpace(lastLines([]byte(row.reply), 1))}
+				"--package-path swift_language", strings.TrimSpace(lastLines([]byte(row.reply), 1)),
+				"verify step swift-tests refused in "}
 			// Loom's schema 7 reader takes no check word for the Swift tests, so the red names its step alone.
 			if said := failedStepSaid(test, ran.errors); said != (reportFailedStep{Step: "checks"}) ||
 				!fixture.stepFailed(ran, "SwiftTests") {

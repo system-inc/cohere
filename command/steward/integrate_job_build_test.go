@@ -75,9 +75,12 @@ func TestAnIntegrateJobRefusesABuildThatFailsInGosWords(test *testing.T) {
 		test.Fatalf("the integrate job exited %d and said %q, want 1 and no landing:\n%s", ran.exit, ran.output,
 			ran.errors)
 	}
-	if want := "steward: the build of " + shortCommit(merge) + " refused, so no test ran: " + refusal +
-		"\n# example.com/fixture/alpha\nalpha/alpha.go:3:2: undefined: missing\n"; !strings.Contains(ran.errors, want) {
-		test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
+	for _, want := range []string{"steward: the build of " + shortCommit(merge) + " refused, so no test ran: " +
+		refusal + "\n# example.com/fixture/alpha\nalpha/alpha.go:3:2: undefined: missing\n",
+		"verify step build refused in "} {
+		if !strings.Contains(ran.errors, want) {
+			test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
+		}
 	}
 	if !fixture.stepFailed(ran, "Build") {
 		test.Errorf("the integrate job's report doesn't end its Build step Failed")
