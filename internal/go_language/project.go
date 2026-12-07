@@ -111,6 +111,20 @@ func describeProject(request invocation) (described *describedProject, describeE
 	if censusError != nil {
 		return nil, fmt.Errorf("taking the census of %s: %w", root, censusError)
 	}
+	// A go flags overlay's virtual files are members of the census, each at its replacement's path (#b5shc3f). The
+	// flags are the process's, as every go command of the run reads them (placedEnvironment reads them alike).
+	census, flagsOverlay, overlayError := project.ReadFlagsOverlay(root, strings.Fields(os.Getenv("GOFLAGS")), census,
+		ignores)
+	if overlayError != nil {
+		return nil, fmt.Errorf("describing %s: %w", root, overlayError)
+	}
+	if len(flagsOverlay.Files) > 0 && request.requests(contract.PhaseFix) && !request.switches["no-fix"] &&
+		request.stdinPath == "" {
+		return nil, fmt.Errorf("the overlay %s the go flags name places %d files in the workspace, %s first, read "+
+			"from %s, and a fix or a format there would write to a name no disk holds, so a run under it fixes "+
+			"nothing: run it with --no-fix", flagsOverlay.File, len(flagsOverlay.Files),
+			flagsOverlay.Files[0].Virtual, flagsOverlay.Files[0].Real)
+	}
 	placed, placedError := project.ResolvePlaced(request.placedFrom, request.placedPackages)
 	if placedError != nil {
 		return nil, fmt.Errorf("describing %s: %w", root, placedError)
@@ -151,6 +165,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 		shardStamps:        shardStamps,
 		placed:             placed,
 		placedFiles:        placedFiles,
+		flagsOverlay:       flagsOverlay,
 	}
 	described.record = contract.ProjectRecord{
 		Root:             root,
@@ -179,13 +194,22 @@ func describeProject(request invocation) (described *describedProject, describeE
 		early.startReadingBuilds(workspace, withoutPlaced(census, placedFiles), request.targets, !timed, children,
 			reads.read)
 	}
+	// A go flags overlay's member is in scope where its virtual name is, the place go reads it at, as well as where it
+	// stands.
+	overlaidInScope := map[string]bool{}
+	for _, file := range flagsOverlay.Files {
+		overlaidInScope[file.Real] = insideScope(file.Virtual, scope)
+	}
+	inScope := func(file string) bool {
+		return insideScope(file, scope) || overlaidInScope[file]
+	}
 	var readable []string
 	var unread []unreadFile
 	readable, contents, unread = readOurs(census.Ours, reads, request.read, request.switches["single-threaded"])
 	for _, failed := range unread {
 		// A file nothing could read is ours until something says otherwise; inside the scope it is a gap the run
 		// names, and outside it the load says what it makes of the file.
-		if insideScope(failed.file, scope) {
+		if inScope(failed.file) {
 			described.unreadable = append(described.unreadable,
 				contract.UnreadableRecord{File: failed.file, Error: unreadableSentence(failed.readError)})
 			described.inScope = append(described.inScope, failed.file)
@@ -236,7 +260,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 			}
 			described.record.Excluded = append(described.record.Excluded,
 				contract.ExcludedFile{File: file, Reason: reason})
-			if why == "" && insideScope(file, scope) {
+			if why == "" && inScope(file) {
 				described.placedInScope[file] = true
 				described.contents[file] = contents[file]
 			}
@@ -258,7 +282,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 			}
 			described.record.Excluded = append(described.record.Excluded,
 				contract.ExcludedFile{File: file, Reason: reason})
-			if insideScope(file, scope) {
+			if inScope(file) {
 				described.constrainedInScope[file] = true
 				// Kept for another build that compiles it, whose //cohere:ignore comments here the merge across
 				// builds reads (#72n9mq0); no phase of the host's build reads it.
@@ -267,7 +291,7 @@ func describeProject(request invocation) (described *describedProject, describeE
 			continue
 		}
 		described.record.FilesOurs++
-		if insideScope(file, scope) {
+		if inScope(file) {
 			described.inScope = append(described.inScope, file)
 			described.contents[file] = contents[file]
 		}

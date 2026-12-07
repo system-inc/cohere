@@ -298,8 +298,9 @@ func TestAPlacedFileTheBuildNeverCompiledFailsItByName(test *testing.T) {
 	_, ran, _, _ := runOverRequest(test, request, rules.All(), func(pipeline *pipeline) {
 		pipeline.placedLoaded = func(loaded *load.Loaded) {
 			for _, each := range loaded.Packages {
+				// The load names each placed file at its path on the disk (load.Caching.FileNames).
 				each.GoFiles = slices.DeleteFunc(slices.Clone(each.GoFiles), func(file string) bool {
-					return strings.HasPrefix(filepath.Base(file), "placed0_")
+					return file == alpha
 				})
 			}
 		}
@@ -307,5 +308,33 @@ func TestAPlacedFileTheBuildNeverCompiledFailsItByName(test *testing.T) {
 	if !strings.Contains(ran, alpha+" is placed in it, and its build never compiled it") ||
 		!strings.Contains(ran, `"complete":false`) || strings.Contains(ran, "alphaUrl") {
 		test.Errorf("a file the placed build never compiled did not fail it by name:\n%s", ran)
+	}
+}
+
+// go list's own error in a placed file, an import nothing provides, is a compiler finding at the file's own path, and
+// the package is not failed as though the error were outside its files of ours, though go prints the error's position
+// relative to the module's directory, where it runs (#hkd0np1, #b5shc3f).
+func TestGoListsErrorInAPlacedFileIsAtItsOwnPath(test *testing.T) {
+	test.Parallel()
+	root := copyFixture(test, placedFixture)
+	alpha := filepath.Join(root, "oracles", "rules", "alpha", "oracle.go")
+	contents, readError := os.ReadFile(alpha)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	missing := strings.Replace(string(contents), `import "example.com/tool/internal/thing"`,
+		"import (\n\t\"example.com/tool/internal/missing\"\n\t\"example.com/tool/internal/thing\"\n)", 1) +
+		"\n// missingName reads the package nothing provides.\nvar missingName = missing.Name\n"
+	if writeError := os.WriteFile(alpha, []byte(missing), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	ran, noted := runNoting(test, root, standardLibrarySource{}, rules.All(), nil)
+	if !strings.Contains(ran.stream, `"source":"compiler","file":"`+alpha+`","line":6`) {
+		test.Errorf("go list's error is not a compiler finding at %s:6:\n%s\n%s", alpha, ran.stream, noted)
+	}
+	said := ran.stream + noted
+	if strings.Contains(said, "outside its files of ours") || strings.Contains(said, "placed0_") {
+		test.Errorf("the error was read as outside the placed files, or named at a virtual name:\n%s\n%s", ran.stream,
+			noted)
 	}
 }

@@ -132,8 +132,8 @@ func (pipeline *pipeline) lintOnePlaced(placed project.Placed, ours map[string]b
 		failed(fmt.Sprintf("writing its overlay: %v", writeError))
 		return run
 	}
+	// Each file's bytes by its path on the disk, which the load names it by from its listing on (load.PackagesPlaced).
 	overlay := make(map[string][]byte, len(placed.Files))
-	names := make(map[string]string, len(placed.Files))
 	for _, file := range placed.Files {
 		contents, isHeld := pipeline.held(file.Real)
 		if !isHeld {
@@ -144,13 +144,12 @@ func (pipeline *pipeline) lintOnePlaced(placed project.Placed, ours map[string]b
 				return run
 			}
 		}
-		overlay[file.Virtual] = contents
-		names[file.Virtual] = file.Real
+		overlay[file.Real] = contents
 	}
 	loaded, loadError := pipeline.loadPackages(loadRequest{
 		environment: placedEnvironment(placed, overlayFile),
 		overlay:     overlay,
-		fileNames:   names,
+		fileNames:   project.RealNames(placed.Files),
 		root:        placed.ModuleDirectory,
 		patterns:    []string{"./" + placed.Entry.As},
 	})
@@ -170,8 +169,8 @@ func (pipeline *pipeline) lintOnePlaced(placed project.Placed, ours map[string]b
 	for _, each := range loaded.Packages {
 		holdsOurs := false
 		for _, file := range each.GoFiles {
-			if real := names[file]; ours[real] {
-				compiled[real] = true
+			if ours[file] {
+				compiled[file] = true
 				holdsOurs = true
 			}
 		}
@@ -186,13 +185,6 @@ func (pipeline *pipeline) lintOnePlaced(placed project.Placed, ours map[string]b
 	}
 	var moduleErrors []string
 	for _, diagnostic := range loaded.Diagnostics {
-		// go list's own errors name a placed file at its virtual name, which the record names at the file's path.
-		if real, isVirtual := names[diagnostic.File]; isVirtual {
-			diagnostic.File = real
-		}
-		for virtual, real := range names {
-			diagnostic.Message = strings.ReplaceAll(diagnostic.Message, virtual, real)
-		}
 		if ours[diagnostic.File] {
 			run.compiler = append(run.compiler, pipeline.compilerFinding(diagnostic))
 			continue
@@ -219,12 +211,6 @@ func (pipeline *pipeline) lintOnePlaced(placed project.Placed, ours map[string]b
 	if checkError != nil {
 		failed(fmt.Sprintf("its rules could not run: %v", checkError))
 		return run
-	}
-	// check names a crash at its package's first listed file, a virtual name, so it is named at the file's own path.
-	for index, crash := range result.Crashes {
-		if real, isNamed := names[crash.File]; isNamed {
-			result.Crashes[index].File = real
-		}
 	}
 	run.result, run.ran = result, true
 	for _, finding := range result.Findings {
@@ -274,10 +260,7 @@ func placedEnvironment(placed project.Placed, overlayFile string) []string {
 // directory is named but the directory itself, as absent: no disk holds it, ResolvePlaced refuses a run once one
 // does, and a directory created there misses.
 func placedLoadInputs(inputs load.Inputs, placed project.Placed, temporary string) load.Inputs {
-	reals := make(map[string]string, len(placed.Files))
-	for _, file := range placed.Files {
-		reals[file.Virtual] = file.Real
-	}
+	reals := project.RealNames(placed.Files)
 	// The temporary directory as the overlay's flag spells it and with its links resolved, as go may report either.
 	unnamed := []string{filepath.Clean(temporary), placed.Directory}
 	if resolved, resolveError := filepath.EvalSymlinks(temporary); resolveError == nil {

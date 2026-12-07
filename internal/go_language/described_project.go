@@ -89,6 +89,11 @@ type describedProject struct {
 	placed      []project.Placed
 	placedFiles map[string]project.Placed
 
+	// flagsOverlay is the overlay the run's go flags name, read into the census (project.ReadFlagsOverlay, #b5shc3f):
+	// each of its members is counted, read, judged and named at its replacement's path, and every load of the workspace
+	// names it there (flagsOverlayNames). A FlagsOverlay of no File when the go flags name none.
+	flagsOverlay project.FlagsOverlay
+
 	// placedInScope are the placed files of ours inside the paths that a placed package's build checks
 	// (project.CheckedByPlaced). No build of the workspace reads them, and no writer of the run writes one: they are
 	// apart from constrainedInScope, which the workspace's builds, their merge and the rename read.
@@ -102,6 +107,15 @@ type describedProject struct {
 
 	// unreadable are the in-scope files that could not be read, each written before the first phase.
 	unreadable []contract.UnreadableRecord
+}
+
+// flagsOverlayNames is the go flags overlay's path map (project.RealNames) that every load of the workspace is handed,
+// nil when the overlay has no member.
+func (described *describedProject) flagsOverlayNames() map[string]string {
+	if described == nil || len(described.flagsOverlay.Files) == 0 {
+		return nil
+	}
+	return project.RealNames(described.flagsOverlay.Files)
 }
 
 // awaitStarted joins every go command describeProject started beside its census and its reads (#q9ezwvw), each to its

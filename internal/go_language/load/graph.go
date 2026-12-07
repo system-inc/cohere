@@ -1,6 +1,7 @@
 package load
 
 import (
+	"cmp"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -75,6 +76,63 @@ func newGraph(listed *listing, workspace string, compiled map[string]*compiledPa
 		}
 	}
 	return built
+}
+
+// renameFiles names each file go list listed at a virtual name by its path on the disk, names's value for it
+// (Caching.FileNames), in every package's files and in go list's own errors, which name a file as go list listed it,
+// so the parse reads the file's bytes there and nothing the load returns names a file no disk holds. go prints an
+// error's position relative to workspace, where it runs, when the file isn't on the disk, as no virtual file is, so a
+// position is matched once it is absolute (diagnosticOf reads it so), and an error's text has each virtual name
+// rewritten in both spellings, the longest first, so one name that ends another is never cut in two.
+func (graph *graph) renameFiles(names map[string]string, workspace string) {
+	if len(names) == 0 {
+		return
+	}
+	renamed := func(files []string) []string {
+		if !slices.ContainsFunc(files, func(file string) bool { _, isVirtual := names[file]; return isVirtual }) {
+			return files
+		}
+		real := slices.Clone(files)
+		for index, file := range real {
+			if named, isVirtual := names[file]; isVirtual {
+				real[index] = named
+			}
+		}
+		return real
+	}
+	spelled := map[string]string{}
+	for virtual, real := range names {
+		spelled[virtual] = real
+		if relative, relativeError := filepath.Rel(workspace, virtual); relativeError == nil &&
+			!strings.HasPrefix(relative, "..") {
+			spelled[relative] = real
+		}
+	}
+	var pairs []string
+	for _, spelling := range slices.SortedFunc(maps.Keys(spelled), func(left string, right string) int {
+		return cmp.Or(cmp.Compare(len(right), len(left)), strings.Compare(left, right))
+	}) {
+		pairs = append(pairs, spelling, spelled[spelling])
+	}
+	rewriter := strings.NewReplacer(pairs...)
+	for _, each := range graph.nodes {
+		loaded := each.loaded
+		loaded.GoFiles = renamed(loaded.GoFiles)
+		loaded.CompiledGoFiles = renamed(loaded.CompiledGoFiles)
+		loaded.IgnoredFiles = renamed(loaded.IgnoredFiles)
+		for index, packageError := range loaded.Errors {
+			if file, _, _ := position(packageError.Pos); file != "" {
+				absolute := file
+				if !filepath.IsAbs(absolute) {
+					absolute = filepath.Join(workspace, absolute)
+				}
+				if real, isVirtual := names[absolute]; isVirtual {
+					loaded.Errors[index].Pos = real + strings.TrimPrefix(packageError.Pos, file)
+				}
+			}
+			loaded.Errors[index].Msg = rewriter.Replace(packageError.Msg)
+		}
+	}
 }
 
 // dropTestVariants leaves out every test variant newGraph built, the roots and the packages built again for a root's

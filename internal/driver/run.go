@@ -107,7 +107,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	noFix := commandLine.Bool("no-fix", false,
 		"mutate no source in the checked project: report what would change, fixes and formatting both, without "+
 			"writing a byte of it, and exit nonzero if anything would (cohere still keeps its own cache in the "+
-			"project's .cache/cohere, unless --no-cache)")
+			"project's .cache/cohere, unless --no-cache). A Go run whose GOFLAGS name an -overlay that places files "+
+			"in the workspace checks them at their replacements' paths and runs only with --no-fix; an overlay set "+
+			"only through go env -w is not read")
 	// The opt-out from formatting by default, for a run that wants fixes, types and lint alone.
 	noFormat := commandLine.Bool("no-format", false,
 		"leave formatting out of a bare run, --fix or --no-fix: fix, type-check and lint only")
