@@ -22,9 +22,9 @@ import (
 // as moved, each the way Go's test cache sees it (#ntrewm3). A symbolic link is passed over.
 func TestATreeOffItsStampIsNamed(test *testing.T) {
 	test.Parallel()
-	environment := append(append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+	environment := append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
-		"GIT_COMMITTER_EMAIL=test@example.com"), gitWithoutMaintenance...)
+		"GIT_COMMITTER_EMAIL=test@example.com")
 	tree := test.TempDir()
 	writeFixtureFile(test, filepath.Join(tree, "a.txt"), "a\n")
 	writeFixtureFile(test, filepath.Join(tree, "inner", "b.txt"), "b\n")

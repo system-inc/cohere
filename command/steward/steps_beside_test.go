@@ -241,9 +241,9 @@ func gateRunWithGo(test *testing.T, goScript string, races string, hold func(tre
 	digest := toolchainDigest(test, goroot)
 	tree := test.TempDir()
 	writeFixtureFile(test, filepath.Join(tree, "go.mod"), "module example.com/module\n\ngo 1.27\n")
-	gitEnvironment := append(append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+	gitEnvironment := append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
-		"GIT_COMMITTER_EMAIL=test@example.com"), gitWithoutMaintenance...)
+		"GIT_COMMITTER_EMAIL=test@example.com")
 	for _, arguments := range [][]string{{"init", "-q"}, {"add", "."}, {"commit", "-q", "-m", "a module"}} {
 		git := exec.Command("git", arguments...)
 		git.Dir, git.Env = tree, gitEnvironment

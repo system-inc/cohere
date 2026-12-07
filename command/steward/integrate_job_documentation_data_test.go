@@ -81,9 +81,9 @@ func TestTheDocumentationCheckReplaysWhenNothingItReadsChanged(test *testing.T) 
 func TestTheDocumentationKeyRefusesATreeWithNothingToRecapture(test *testing.T) {
 	test.Parallel()
 	tree := test.TempDir()
-	environment := append(append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+	environment := append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
-		"GIT_COMMITTER_EMAIL=test@example.com"), gitWithoutMaintenance...)
+		"GIT_COMMITTER_EMAIL=test@example.com")
 	commit := func(message string) {
 		test.Helper()
 		for _, arguments := range [][]string{{"add", "."}, {"commit", "-q", "-m", message}} {

@@ -22,7 +22,6 @@ func gitlinkRepository(test *testing.T) (string, func(directory string, argument
 		"GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_CONFIG_NOSYSTEM=1",
 	)
-	environment = append(environment, gitWithoutMaintenance...)
 	git := func(directory string, arguments ...string) string {
 		test.Helper()
 		command := exec.Command("git", arguments...)
