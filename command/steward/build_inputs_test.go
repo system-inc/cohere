@@ -72,7 +72,7 @@ func TestAnEditOnlyABuiltBinaryReachesMissesTheTestCache(test *testing.T) {
 		}
 	}
 	environment := append(
-		withoutVcsStamping(budgetEnvironment(os.Environ(), 1, poolShape{tokens: 1, packages: 2, threads: 2})),
+		withoutVcsStamping(budgetEnvironment(os.Environ(), poolShape{tokens: 1, packages: 2, threads: 2})),
 		"GOWORK=off",
 	)
 	run := func() (string, bool) {

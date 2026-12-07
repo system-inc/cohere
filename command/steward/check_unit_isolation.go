@@ -740,7 +740,7 @@ func runIsolationTest(worktree string, name string, environment []string, kept *
 	flags ...string,
 ) (int, string) {
 	arguments := append(append([]string{"test"}, flags...), "-run=^"+name+"$", "./"+unitIsolationPackage)
-	check := exec.Command("go", arguments...)
+	check := exec.Command("go", goShareArguments(environment, arguments)...)
 	check.Dir = worktree
 	check.Env = environment
 	var output bytes.Buffer

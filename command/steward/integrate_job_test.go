@@ -164,7 +164,11 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	// in holds documentation/stale, so a test can tell which tree was checked. With INTEGRATE_JOB_GO_FAILS set, any
 	// call whose arguments hold its value fails, saying so, so a test can make one check red: ` vet `, a -run pattern.
 	fixture.goRuns = filepath.Join(stand, "go-runs")
-	goStandIn := "#!/bin/sh\necho \"$* | proxy ${GOPROXY:-} | sum database ${GOSUMDB:-}\" >> '" + fixture.goCalls +
+	// The share's -p after the subcommand (goShareArguments) is set aside first, since it is the pool's width and not
+	// what a check asked of go.
+	goStandIn := "#!/bin/sh\nif [ $# -gt 1 ]; then case \"$2\" in -p=*) subcommand=$1; shift 2; " +
+		"set -- \"$subcommand\" \"$@\" ;; esac; fi\n" +
+		"echo \"$* | proxy ${GOPROXY:-} | sum database ${GOSUMDB:-}\" >> '" + fixture.goCalls +
 		"'\n" +
 		"if [ -n \"${INTEGRATE_JOB_GO_FAILS:-}\" ]; then case \" $* \" in *\"$INTEGRATE_JOB_GO_FAILS\"*) " +
 		"echo \"planted: go $* fails\" >&2; exit 1 ;; esac; fi\n" +

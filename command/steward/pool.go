@@ -29,11 +29,18 @@ import (
 // tests failed, and Kirk's typing lagged.
 //
 // A token is a slot lock (slot-N.lock in the pool directory), taken in arrival order (queueTicket). Go is
-// held to the token's share twice over: `GOFLAGS`' -p bounds how many packages it compiles and how many test
-// binaries it runs at once, and `GOMAXPROCS` bounds the threads each of those processes uses, so a token
-// costs about -p times `GOMAXPROCS` threads. Both are inherited by every go command a test or script starts
-// beneath it. `GOMAXPROCS` alone is not a budget: go's -p defaults to it, so 8 meant up to eight test binaries
-// at eight threads each, and the measured load stayed at 107 to 140 on sixteen cores (#qhg0ntb).
+// held to the token's share twice over: -p bounds how many packages it compiles and how many test binaries it
+// runs at once, and `GOMAXPROCS` bounds the threads each of those processes uses, so a token costs about -p times
+// `GOMAXPROCS` threads. `GOMAXPROCS` alone is not a budget: go's -p defaults to it, so 8 meant up to eight test
+// binaries at eight threads each, and the measured load stayed at 107 to 140 on sixteen cores (#qhg0ntb).
+//
+// -p goes on the command line of each go command steward starts (goShareArguments), never in `GOFLAGS`, so no test's
+// environment holds the width. Go keys a test's cached result on the value of every variable the test reads, and
+// every test that records what it builds reads `GOFLAGS` (build_inputs), so a -p there reran each of them whenever a
+// run borrowed tokens or gave them back, its code unchanged (#h99gvfj). `GOMAXPROCS` stays in the environment, since
+// no test reads it (the runtime's own read is not one Go keys on), and it is inherited by every go command a test or
+// script starts beneath the token, `steward exec`'s among them, which go's default -p then holds to the token's
+// threads: at or under its packages (poolShape.widened), so the budget holds, a little narrower when the run is wide.
 // A command that already runs under a token, a test that runs go build, say, runs inside its parent's share
 // and takes no second token, which would also deadlock a pool its parent has already filled.
 //
@@ -59,12 +66,19 @@ const packagesVariable = "COHERE_DEV_PACKAGES"
 // threadsVariable sets how many threads each of those processes may use: `GOMAXPROCS`.
 const threadsVariable = "COHERE_DEV_THREADS"
 
-// heldTokenVariable is set, to the token's number, in the environment of everything a token's run starts.
+// heldTokenVariable is set, to heldTokenValue, in the environment of everything a token's run starts, so a steward
+// started beneath it runs inside its share rather than taking a token of its own.
 const heldTokenVariable = "COHERE_DEV_TOKEN"
+
+// heldTokenValue is heldTokenVariable's one value, for every token and for work given the whole box. Its readers ask
+// only whether it is set, and a value naming the slot would move the cached result of every test that reads it
+// whenever its run held another slot. The slot is said where a person reads it: the holder file and steward status.
+const heldTokenValue = "held"
 
 // coresVariable is set, in the environment of everything a token's run starts, to the cores the token is
 // worth: its packages times its threads. A runner that is not Go (Jest's workers, node's test concurrency)
-// sizes itself by it, through `steward exec --`, without knowing Go's split (#wrawfdb).
+// sizes itself by it, through `steward exec --`, without knowing Go's split (#wrawfdb). steward reads its packages
+// back from it and `GOMAXPROCS` for the -p of each go command it starts (goShareArguments); no test reads it.
 const coresVariable = "COHERE_DEV_CORES"
 
 // The pool's shape: four runs at once, each two packages at a time on two threads, sixteen threads on a
@@ -231,10 +245,6 @@ func takeSteppedToken(what string) (*steppedToken, int) {
 	}
 	return &steppedToken{run: &tokenRun{directory: directory, shape: shape, held: held, what: what}}, 0
 }
-
-// wholeBoxToken is the held token work given the whole box names to everything it starts (heldTokenVariable), a
-// number no slot has, so a command started beneath it runs inside its width rather than taking a token of its own.
-const wholeBoxToken = 0
 
 // takeWholeBox is takeSteppedToken for work whose runner gave it the whole box, an integrate job's Land or Fill: it
 // takes no token, joins no line and waits on no one, since nothing else runs on the box the runner gave it, and the
@@ -471,9 +481,11 @@ func printSwiftToolchain(path string, output io.Writer) int {
 	return 0
 }
 
-// budgetEnvironment is the environment a token's run starts its commands in: Go held to the token's packages
-// and threads, the caller's other `GOFLAGS` kept, -trimpath always, and the token named, so a command started
-// beneath it runs in this share rather than taking another.
+// budgetEnvironment is the environment a token's run starts its commands in: Go held to the token's threads, the
+// cores it is worth, which name its packages too (goShareArguments), the caller's `GOFLAGS` kept less any -p,
+// -trimpath always, and the token held, so a command started beneath it runs in this share rather than taking another.
+// Nothing in it moves with the share but `GOMAXPROCS` and coresVariable, which no test reads: the packages go on each
+// go command's own line, so a run that borrowed tokens moves no test's cached result (#h99gvfj).
 //
 // -trimpath because without it Go keys every compile on the source's directory, so each member's worktree,
 // and each gate's, compiled cohere from nothing: a fresh worktree's first fast tier took 211s and 1,630s
@@ -491,7 +503,7 @@ func printSwiftToolchain(path string, output io.Writer) int {
 // leaves out its directory, so a cgo translation cached from one worktree comes back in another carrying the
 // first one's `//line` paths, which may name files that are gone. cohere has no cgo outside fixtures. A
 // package that adds some should be tested with -trimpath=false, as cohere-go's load does.
-func budgetEnvironment(base []string, token int, shape poolShape) []string {
+func budgetEnvironment(base []string, shape poolShape) []string {
 	environment := make([]string, 0, len(base)+4)
 	flags := []string{}
 	for _, variable := range base {
@@ -512,13 +524,37 @@ func budgetEnvironment(base []string, token int, shape poolShape) []string {
 	if !slices.Contains(flags, trimpathFlag) {
 		flags = append(flags, trimpathFlag)
 	}
-	flags = append(flags, "-p="+strconv.Itoa(shape.packages))
 	environment = append(environment, "GOFLAGS="+strings.Join(flags, " "), "GOMAXPROCS="+strconv.Itoa(shape.threads),
-		heldTokenVariable+"="+strconv.Itoa(token), coresVariable+"="+strconv.Itoa(shape.packages*shape.threads))
+		heldTokenVariable+"="+heldTokenValue, coresVariable+"="+strconv.Itoa(shape.packages*shape.threads))
 	if toolchain := testSwiftToolchain(); toolchain != "" {
 		environment = append(environment, needs.SwiftToolchainVariable+"="+toolchain)
 	}
 	return environment
+}
+
+// goShareArguments is arguments, a go command's from its subcommand on, with the -p of the share environment holds
+// after the subcommand: the packages its cores are worth at its threads, coresVariable over `GOMAXPROCS`, which
+// budgetEnvironment wrote as packages times threads. A -p of the caller's own, later on the line, stands, as go takes a
+// flag's last value. An environment that names no share, a command's outside any token, adds none, and go's default
+// holds it to `GOMAXPROCS`.
+func goShareArguments(environment []string, arguments []string) []string {
+	cores, coresError := strconv.Atoi(environmentValue(environment, coresVariable))
+	threads, threadsError := strconv.Atoi(environmentValue(environment, "GOMAXPROCS"))
+	if len(arguments) == 0 || coresError != nil || threadsError != nil || threads < 1 || cores < threads {
+		return arguments
+	}
+	return slices.Concat(arguments[:1], []string{"-p=" + strconv.Itoa(cores/threads)}, arguments[1:])
+}
+
+// environmentValue is name's value in environment as a child reads it, the last one named, or "".
+func environmentValue(environment []string, name string) string {
+	value := ""
+	for _, variable := range environment {
+		if named, isNamed := strings.CutPrefix(variable, name+"="); isNamed {
+			value = named
+		}
+	}
+	return value
 }
 
 // status prints the pool: its shape, who holds each token, and who waits in line, oldest first.

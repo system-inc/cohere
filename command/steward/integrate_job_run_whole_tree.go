@@ -684,7 +684,7 @@ func (job *integrateJobRun) readerDirectory(reader wholeTreeReader) string {
 // where it lies (#zbaxvhs): `PWD`, its directory, by keyedReaderDirectory, since the key's reader input names it from
 // the tree's root; `TMPDIR` and `GOTMPDIR`, the temporary root its wrapper makes fresh for each run, by
 // keyedTemporaryRoot; `PATH`, what its wrapper gives it, by the role of each directory (wholeTreePathDirectories); any
-// other, the value the build of the readers found (wholeTreeGo), `GOFLAGS` less the pool's -p, which says how many
+// other, the value the build of the readers found (wholeTreeGo), `GOFLAGS` less any -p, which says how many
 // packages go builds at once and never what (withoutPoolFlags). The real paths are the wrapper's and the read proof's
 // alone. wholeTreeEnvironmentUnknown has said, before this is asked, that each is known. A reader's -race run, race
 // set, has tool directories of its own, beside its -race binary.

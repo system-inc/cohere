@@ -146,8 +146,10 @@ func checkCohere(
 		defer os.RemoveAll(directory)
 		binary = filepath.Join(directory, "cohere")
 		buildStarted := time.Now()
-		building := exec.Command("go", "build", "-o", binary, cohereSource)
-		building.Dir, building.Env = worktree, build()
+		buildEnvironment := build()
+		building := exec.Command("go", goShareArguments(buildEnvironment,
+			[]string{"build", "-o", binary, cohereSource})...)
+		building.Dir, building.Env = worktree, buildEnvironment
 		streams.Show(streams.Output)
 		streams.Show(streams.Errors)
 		building.Stdout, building.Stderr = checkStreams(kept)
