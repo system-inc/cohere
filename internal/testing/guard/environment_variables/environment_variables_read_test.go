@@ -47,7 +47,7 @@ func TestEveryCohereVariableATestSetsIsRead(test *testing.T) {
 	if rootError != nil {
 		test.Fatal(rootError)
 	}
-	testFiles := repository.OurTestFiles(test, module)
+	testFiles := repository.OurTestFiles(test, module, source_extensions.LeftOut...)
 	sets := map[string][]string{}
 	readByTests := map[string]bool{}
 	// One directory's constants, read once for all of its test files.
@@ -314,10 +314,11 @@ func TestItsWalkEntersNoDotDirectory(test *testing.T) {
 	}
 }
 
-// The walk enters no directory source_extensions.LeftOut names, which this reader's whole tree key leaves out on its
-// word (command/steward's skipsDirectories, #sh1e777): a script planted in each, mentioning a name, is no mention,
-// and each is sealed, so a walk that lists one fails; while the same script in a directory of the same name one level
-// down, which the walk reads, is found, so the skip is by the path from the root.
+// Both walks enter no directory source_extensions.LeftOut names, which this reader's whole tree key leaves out on its
+// word (command/steward's skipsDirectories, #sh1e777): a script planted in each, mentioning a name, is no mention, and
+// a test file planted beside it is not found, and each is sealed, so a walk that lists one fails; while the same
+// script and test file in a directory of the same name one level down, which the walks read, are found, so the skip
+// is by the path from the root.
 func TestItsWalkEntersNoSkippedDirectory(test *testing.T) {
 	test.Parallel()
 	sources := test.TempDir()
@@ -330,6 +331,10 @@ func TestItsWalkEntersNoSkippedDirectory(test *testing.T) {
 			test.Fatal(makeError)
 		}
 		if writeError := os.WriteFile(filepath.Join(place, "planted.sh"), []byte("echo \"$"+planted+"\"\n"),
+			0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		if writeError := os.WriteFile(filepath.Join(place, "planted_test.go"), []byte("package planted\n"),
 			0o644); writeError != nil {
 			test.Fatal(writeError)
 		}
@@ -350,11 +355,20 @@ func TestItsWalkEntersNoSkippedDirectory(test *testing.T) {
 		test.Errorf("%s is mentioned with only %q planted, so the walk read a directory it leaves out", planted,
 			source_extensions.LeftOut)
 	}
+	if found := repository.OurTestFiles(test, sources, source_extensions.LeftOut...); len(found) != 0 {
+		test.Errorf("the test files found are %q with only %q planted, so the walk listed a directory it leaves out",
+			found, source_extensions.LeftOut)
+	}
+	kept := []string{}
 	for _, directory := range source_extensions.LeftOut {
 		plant("kept/" + directory)
+		kept = append(kept, filepath.Join(sources, "kept", filepath.FromSlash(directory), "planted_test.go"))
 	}
 	if !mentionedOutsideTests(test, sources, names)[planted] {
 		test.Errorf("a script below kept/ mentions %s and the walk didn't find it", planted)
+	}
+	if found := repository.OurTestFiles(test, sources, source_extensions.LeftOut...); !slices.Equal(found, kept) {
+		test.Errorf("the test files found are %q, want the ones below kept/, %q", found, kept)
 	}
 }
 
