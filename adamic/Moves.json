@@ -106,6 +106,70 @@
             "to": "cohere/selector/Tokenizer.ts"
         },
         {
+            "from": "cohere/static_single_assignment/GAPS.md",
+            "to": "cohere/static-single-assignment/Gaps.md"
+        },
+        {
+            "from": "cohere/static_single_assignment/README.md",
+            "to": "cohere/static-single-assignment/README.md"
+        },
+        {
+            "from": "cohere/static_single_assignment/construct.ts",
+            "to": "cohere/static-single-assignment/Construct.ts"
+        },
+        {
+            "from": "cohere/static_single_assignment/eliminate.ts",
+            "to": "cohere/static-single-assignment/Eliminate.ts"
+        },
+        {
+            "from": "cohere/static_single_assignment/gaps/1_block_arrow_returning_class.ts",
+            "to": "cohere/static-single-assignment/tests/gaps/Gap1BlockArrowReturningClass.ts"
+        },
+        {
+            "from": "cohere/static_single_assignment/gaps/2_call_through_optional_chain.ts",
+            "to": "cohere/static-single-assignment/tests/gaps/Gap2CallThroughOptionalChain.ts"
+        },
+        {
+            "from": "cohere/static_single_assignment/graph.ts",
+            "to": "cohere/static-single-assignment/Graph.ts"
+        },
+        {
+            "from": "cohere/static_single_assignment/main.ts",
+            "to": "cohere/static-single-assignment/StaticSingleAssignmentDriver.ts"
+        },
+        {
+            "from": "cohere/static_single_assignment/oracle_block.ts",
+            "to": "cohere/static-single-assignment/OracleBlock.ts"
+        },
+        {
+            "from": "cohere/static_single_assignment/oracle_function.ts",
+            "to": "cohere/static-single-assignment/OracleFunction.ts"
+        },
+        {
+            "from": "cohere/static_single_assignment/oracle_instruction.ts",
+            "to": "cohere/static-single-assignment/OracleInstruction.ts"
+        },
+        {
+            "from": "cohere/static_single_assignment/phi.ts",
+            "to": "cohere/static-single-assignment/Phi.ts"
+        },
+        {
+            "from": "cohere/static_single_assignment/phi_components.ts",
+            "to": "cohere/static-single-assignment/PhiComponents.ts"
+        },
+        {
+            "from": "cohere/static_single_assignment/sample-cases.txt",
+            "to": "cohere/static-single-assignment/SampleCases.txt"
+        },
+        {
+            "from": "cohere/static_single_assignment/static_single_assignment.ts",
+            "to": "cohere/static-single-assignment/StaticSingleAssignment.ts"
+        },
+        {
+            "from": "cohere/static_single_assignment/verify.ts",
+            "to": "cohere/static-single-assignment/Verifier.ts"
+        },
+        {
             "from": "cohere/suppression/GAPS.md",
             "to": "cohere/suppression/Gaps.md"
         },

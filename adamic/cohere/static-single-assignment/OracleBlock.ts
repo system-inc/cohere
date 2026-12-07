@@ -1,16 +1,16 @@
 /*
- * The driver's block (main.ts says what the driver is): its instructions, the edges its terminal names,
+ * The driver's block (StaticSingleAssignmentDriver.ts says what the driver is): its instructions, the edges its terminal names,
  * and what the passes write onto it.
  */
 
-import { type OracleInstruction, type OraclePlaceInterface, visitAll } from './oracle_instruction.ts';
+import { type OracleInstruction, type OraclePlaceInterface, visitAll } from './OracleInstruction.ts';
 import type {
     BlockIdType,
     EdgeType,
     EvaluationOrderType,
     PhiInterface,
     PlaceVisitorType,
-} from './static_single_assignment.ts';
+} from './StaticSingleAssignment.ts';
 
 export interface OracleEdgeInterface {
     readonly to: BlockIdType;

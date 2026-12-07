@@ -29,13 +29,13 @@
  * around the cycle.
  *
  * What is deliberately not here: redundant-phi elimination is a separate pass, eliminateRedundantPhis,
- * in eliminate.ts, which construct runs. Recursion into nested functions is each IR's own, around this.
+ * in Eliminate.ts, which construct runs. Recursion into nested functions is each IR's own, around this.
  */
 
 import { panic } from 'adamic';
-import { eliminateRedundantPhis } from './eliminate.ts';
-import { edgesOf, type EdgeToInterface } from './graph.ts';
-import { withPhiOperand } from './phi.ts';
+import { eliminateRedundantPhis } from './Eliminate.ts';
+import { edgesOf, type EdgeToInterface } from './Graph.ts';
+import { withPhiOperand } from './Phi.ts';
 import type {
     BlockIdType,
     DeclarationIdType,
@@ -43,8 +43,8 @@ import type {
     IdentifierIdType,
     PhiOperandInterface,
     RoleType,
-} from './static_single_assignment.ts';
-import { entryPredecessors } from './verify.ts';
+} from './StaticSingleAssignment.ts';
+import { entryPredecessors } from './Verifier.ts';
 
 // SingleAssignmentState is one block's view: what each original binding currently resolves to, and the
 // phis whose operands are still waiting on an unprocessed predecessor.

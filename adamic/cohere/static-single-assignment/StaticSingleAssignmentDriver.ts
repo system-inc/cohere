@@ -40,17 +40,17 @@
  * values> <uses>`, and `dominators <block>=<every block in order that dominates it>` per block. A place
  * prints as `<identifier>:<tag>`.
  *
- * 	node oracle/node.mjs stage1/cohere/static_single_assignment/main.ts stage1/cohere/static_single_assignment/sample-cases.txt
+ * 	node oracle/node.mjs adamic/cohere/static-single-assignment/StaticSingleAssignmentDriver.ts adamic/cohere/static-single-assignment/SampleCases.txt
  */
 
 import { panic, programArguments, readTextFile } from 'adamic';
-import { construct } from './construct.ts';
-import { markEvaluationOrder, markPredecessors, reversePostorder } from './graph.ts';
-import { OracleBlock } from './oracle_block.ts';
-import { OracleFunction } from './oracle_function.ts';
-import { OracleInstruction, type OraclePlaceInterface } from './oracle_instruction.ts';
-import type { EdgeType, GraphInterface } from './static_single_assignment.ts';
-import { collectSingleAssignmentStats, computeDominance, verifySingleAssignment } from './verify.ts';
+import { construct } from './Construct.ts';
+import { markEvaluationOrder, markPredecessors, reversePostorder } from './Graph.ts';
+import { OracleBlock } from './OracleBlock.ts';
+import { OracleFunction } from './OracleFunction.ts';
+import { OracleInstruction, type OraclePlaceInterface } from './OracleInstruction.ts';
+import type { EdgeType, GraphInterface } from './StaticSingleAssignment.ts';
+import { collectSingleAssignmentStats, computeDominance, verifySingleAssignment } from './Verifier.ts';
 
 function instructionOf(block: OracleBlock, index: number): OracleInstruction {
     return block.instructions[index] ?? panic(`no instruction ${index} in bb${block.id}`);

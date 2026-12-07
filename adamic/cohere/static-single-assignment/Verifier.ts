@@ -29,8 +29,8 @@
  */
 
 import { panic } from 'adamic';
-import { edgesOf } from './graph.ts';
-import type { BlockIdType, GraphInterface, IdentifierIdType, PlaceVisitorType } from './static_single_assignment.ts';
+import { edgesOf } from './Graph.ts';
+import type { BlockIdType, GraphInterface, IdentifierIdType, PlaceVisitorType } from './StaticSingleAssignment.ts';
 
 // Dominance is the immediate-dominator array over a function's blocks, by position in the order
 // computeDominance made.

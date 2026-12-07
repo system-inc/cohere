@@ -18,7 +18,7 @@
  */
 
 import { panic } from 'adamic';
-import type { BlockIdType, EdgeType, GraphInterface } from './static_single_assignment.ts';
+import type { BlockIdType, EdgeType, GraphInterface } from './StaticSingleAssignment.ts';
 
 // inRange reports whether an id is under the function's block bound, which every set is as long as.
 function inRange(id: BlockIdType, bound: number): boolean {

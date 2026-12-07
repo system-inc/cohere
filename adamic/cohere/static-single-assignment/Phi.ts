@@ -10,7 +10,7 @@
  * caller stores it back in the phi.
  */
 
-import type { BlockIdType, PhiInterface, PhiOperandInterface } from './static_single_assignment.ts';
+import type { BlockIdType, PhiInterface, PhiOperandInterface } from './StaticSingleAssignment.ts';
 
 // operandIndex is where predecessor's entry is in operands, or where it would go, and whether it is
 // there.

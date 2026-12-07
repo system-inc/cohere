@@ -4,15 +4,15 @@ cohere's `static_single_assignment` module in Adamic: the graph orderings (rever
 
 | Go                            | Here                                                                                                |
 | ----------------------------- | --------------------------------------------------------------------------------------------------- |
-| `static_single_assignment.go` | `static_single_assignment.ts`: the ids, `EdgeType`, `RoleType`, `PhiInterface` and `GraphInterface` |
-| `graph.go`                    | `graph.ts`: `reversePostorder`, `markPredecessors`, `markEvaluationOrder`                           |
-| `phi.go`                      | `phi.ts`: a phi's operands, sorted by predecessor                                                   |
-| `construct.go`                | `construct.ts`: `construct`                                                                         |
-| `eliminate.go`                | `eliminate.ts`: `eliminateRedundantPhis`                                                            |
-| `phi_components.go`           | `phi_components.ts`: `PhiComponents`, Algorithm 5's strongly connected components of phis           |
-| `verify.go`                   | `verify.ts`: `verifySingleAssignment`, `collectSingleAssignmentStats`, `computeDominance`           |
+| `static_single_assignment.go` | `StaticSingleAssignment.ts`: the ids, `EdgeType`, `RoleType`, `PhiInterface` and `GraphInterface` |
+| `graph.go`                    | `Graph.ts`: `reversePostorder`, `markPredecessors`, `markEvaluationOrder`                           |
+| `phi.go`                      | `Phi.ts`: a phi's operands, sorted by predecessor                                                   |
+| `construct.go`                | `Construct.ts`: `construct`                                                                         |
+| `eliminate.go`                | `Eliminate.ts`: `eliminateRedundantPhis`                                                            |
+| `phi_components.go`           | `PhiComponents.ts`: `PhiComponents`, Algorithm 5's strongly connected components of phis           |
+| `verify.go`                   | `Verifier.ts`: `verifySingleAssignment`, `collectSingleAssignmentStats`, `computeDominance`           |
 
-An IR uses it the way cohere's high-level IR uses the Go: implement `GraphInterface` once, then finalize (`reversePostorder`, `markPredecessors`, `markEvaluationOrder`, in that order) and `construct`, recursing into nested functions itself. Import each file directly; there is no index. The one seam that differs from Go's is how a pass renames a place: a visitor returns the place, and the adapter writes it back, since 0.1 has no pointers. The types carry the house suffixes, each comment naming the Go type it mirrors. Each file's header says where it differs from the Go and why, and GAPS.md what stage 0 couldn't lower.
+An IR uses it the way cohere's high-level IR uses the Go: implement `GraphInterface` once, then finalize (`reversePostorder`, `markPredecessors`, `markEvaluationOrder`, in that order) and `construct`, recursing into nested functions itself. Import each file directly; there is no index. The one seam that differs from Go's is how a pass renames a place: a visitor returns the place, and the adapter writes it back, since 0.1 has no pointers. The types carry the house suffixes, each comment naming the Go type it mirrors. Each file's header says where it differs from the Go and why, and Gaps.md what stage 0 couldn't lower.
 
 ## Running it
 
@@ -20,7 +20,7 @@ An IR uses it the way cohere's high-level IR uses the Go: implement `GraphInterf
 go test -v -count=1 -timeout 30m ./stage1/cohere/static_single_assignment > "$TMPDIR/ssa.log" 2>&1; echo "exit=$?"
 ```
 
-It needs the cohere submodule at a commit that holds the module (7945d10 or later) and `go`, `node` and clang on the path, as the rest of the gate does. The test runs `testdata/cohere_side_test.go` inside cohere's module by overlay (with `GOWORK=off`, since the module is one of its own), which writes the cases and Go's answers. Then it runs the port on the same cases natively under ASan and UBSan, on Node and through the JavaScript backend, compares all three with Go byte for byte, checks the native port for leaks, and runs fourteen mutants, each of which must be caught. `gaps_test.go` holds GAPS.md's programs where GAPS.md says they stand.
+It needs the cohere submodule at a commit that holds the module (7945d10 or later) and `go`, `node` and clang on the path, as the rest of the gate does. The test runs `testdata/cohere_side_test.go` inside cohere's module by overlay (with `GOWORK=off`, since the module is one of its own), which writes the cases and Go's answers. Then it runs the port on the same cases natively under ASan and UBSan, on Node and through the JavaScript backend, compares all three with Go byte for byte, checks the native port for leaks, and runs fourteen mutants, each of which must be caught. `gaps_test.go` holds Gaps.md's programs where Gaps.md says they stand.
 
 | Variable                                    | What it does                                                              |
 | ------------------------------------------- | ------------------------------------------------------------------------- |
@@ -37,7 +37,7 @@ go build -o /tmp/adamic ./cmd/adamic
 /tmp/ssa stage1/cohere/static_single_assignment/sample-cases.txt
 ```
 
-`main.ts` says what a cases file holds and what the port prints for each function. The IR it builds them on is its own, a class to a file: `oracle_instruction.ts`, `oracle_block.ts` and `oracle_function.ts`.
+`StaticSingleAssignmentDriver.ts` says what a cases file holds and what the port prints for each function. The IR it builds them on is its own, a class to a file: `OracleInstruction.ts`, `OracleBlock.ts` and `OracleFunction.ts`.
 
 ## The corpus
 
@@ -53,3 +53,5 @@ go build -o /tmp/adamic ./cmd/adamic
     Go's answers are computed fresh from it on every run, so it's a corpus of shapes, not an expectation; re-export it when the lowering changes enough to matter.
 
 3. **Generated functions.** 2,000 from a fixed seed: diamonds, loops, self loops, unreachable blocks, structural fallthroughs, exceptional edges, edges to blocks that aren't there, gaps in block ids, parameters, a returns place, captured bindings written by context stores, terminals with places, and temporaries read where their definition may not dominate or defined twice, for the verifier.
+
+It mirrors Go cohere's `modules/static_single_assignment`, a Go module of its own in `go.work`, not under `internal/`.

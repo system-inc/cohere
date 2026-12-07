@@ -1,9 +1,9 @@
 /*
- * The driver's instruction (main.ts says what the driver is): the places it uses and defines, whether it
+ * The driver's instruction (StaticSingleAssignmentDriver.ts says what the driver is): the places it uses and defines, whether it
  * is a context store, and the evaluation order the finalizer gives it.
  */
 
-import type { EvaluationOrderType, IdentifierIdType, PlaceVisitorType, RoleType } from './static_single_assignment.ts';
+import type { EvaluationOrderType, IdentifierIdType, PlaceVisitorType, RoleType } from './StaticSingleAssignment.ts';
 
 export interface OraclePlaceInterface {
     readonly id: IdentifierIdType;

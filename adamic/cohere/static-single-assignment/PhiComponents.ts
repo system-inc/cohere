@@ -1,7 +1,7 @@
 /*
  * phi_components.go: Algorithm 5's working state over one function's phis, each named by its index in
  * phis, which is the block array's order and each block's phi order, so the same function always gives
- * the same components in the same order. eliminate.ts says what the step is for.
+ * the same components in the same order. Eliminate.ts says what the step is for.
  *
  * Where the port differs from the Go: the Go answers a phi's index and whether an operand names one as a
  * pair, and here it's the index or undefined. The Go makes its working arrays after checking that some
@@ -10,7 +10,7 @@
  */
 
 import { panic } from 'adamic';
-import type { GraphInterface, IdentifierIdType, PhiInterface } from './static_single_assignment.ts';
+import type { GraphInterface, IdentifierIdType, PhiInterface } from './StaticSingleAssignment.ts';
 
 // PhiComponents is Algorithm 5's working state over one function's phis (Go's phiComponents).
 export class PhiComponents<F, B, P> {

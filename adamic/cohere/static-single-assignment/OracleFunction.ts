@@ -1,12 +1,12 @@
 /*
- * The driver's function (main.ts says what the driver is): its blocks, the table that finds them by id,
+ * The driver's function (StaticSingleAssignmentDriver.ts says what the driver is): its blocks, the table that finds them by id,
  * its identifiers, parameters and return place, and what the passes write onto it.
  */
 
 import { panic } from 'adamic';
-import { OracleBlock } from './oracle_block.ts';
-import type { OraclePlaceInterface } from './oracle_instruction.ts';
-import type { BlockIdType, DeclarationIdType, IdentifierIdType } from './static_single_assignment.ts';
+import { OracleBlock } from './OracleBlock.ts';
+import type { OraclePlaceInterface } from './OracleInstruction.ts';
+import type { BlockIdType, DeclarationIdType, IdentifierIdType } from './StaticSingleAssignment.ts';
 
 export interface OracleIdentifierInterface {
     readonly declaration: DeclarationIdType;

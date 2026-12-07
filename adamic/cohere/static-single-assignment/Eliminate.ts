@@ -35,12 +35,12 @@
  *
  * The trivial rule then runs again, since a collapsed component can leave a phi trivial, and the two
  * alternate until neither removes anything. JavaScript and TypeScript have no `goto`, so their flow is
- * reducible and this step should find nothing there; it is here for Go and for Adamic. phi_components.ts
+ * reducible and this step should find nothing there; it is here for Go and for Adamic. PhiComponents.ts
  * holds its working state.
  */
 
-import { PhiComponents } from './phi_components.ts';
-import type { GraphInterface, IdentifierIdType, PhiInterface, PlaceVisitorType } from './static_single_assignment.ts';
+import { PhiComponents } from './PhiComponents.ts';
+import type { GraphInterface, IdentifierIdType, PhiInterface, PlaceVisitorType } from './StaticSingleAssignment.ts';
 
 /*
  * redundantPhiValue is the single value a phi collapses to, or undefined when it does not collapse.
@@ -79,7 +79,7 @@ function applyRewrites<F, B, P>(
 ): void {
     // It takes the role it ignores: written (place) => ..., its type could be seen as Graph's
     // withIdentifier, and since it captures graph, stage 0's cycle finder would see the graph holding it
-    // (`GAPS.md`, "The cycle rule's cost").
+    // (`Gaps.md`, "The cycle rule's cost").
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the parameter is what keeps the visitor from being seen as withIdentifier
     const rewrite: PlaceVisitorType<P> = (place, _role) =>
         graph.withIdentifier(place, resolve(graph.identifierOf(place)));
