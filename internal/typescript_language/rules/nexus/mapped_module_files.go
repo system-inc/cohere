@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"crypto/sha256"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -12,8 +13,9 @@ import (
 // How a rule asks whether its program has one of nexus's modules: where the program's `paths` map the module's
 // name, and which of the program's files sit there. Every file reaches nexus by its alias, so a program whose
 // `paths` don't map the name, or map it to no file in the program, has no such module for a file to use.
-// nexus/correctness-require-narrow-catch reads its bug check's module this way, and
-// nexus/import-no-forbidden-source the module an entry points to instead.
+// nexus/correctness-require-narrow-catch reads its bug check's module this way,
+// nexus/import-no-forbidden-source the module an entry points to instead, and nexus/consistency-no-node-buffer
+// the byte encodings it sends a file to.
 //
 // Both are reads beyond the file a rule was handed: the `paths` are ReadsCompilerOptions, and a file looked up by
 // name is ReadsOtherFiles, so a rule calling these declares both and puts the files it found in its program
@@ -80,4 +82,24 @@ func mappedModulePaths(options *core.CompilerOptions, currentDirectory string, m
 		paths = append(paths, tspath.NormalizePath(tspath.ResolvePath(basePath, substituted)))
 	}
 	return paths
+}
+
+// mappedModuleFilesFingerprint is the program fingerprint of a rule that asks only whether its program has some
+// modules: for each module's name, the path of each file it maps to. Whether a file sits there is all such a rule
+// reads of it, so its text is left out, and an edit to the module doesn't walk every file again. The paths that
+// map it are compiler options, which the findings key already holds.
+func mappedModuleFilesFingerprint(program rule.Program, moduleNames []string) [sha256.Size]byte {
+	hash := sha256.New()
+	for _, moduleName := range moduleNames {
+		hash.Write([]byte(moduleName))
+		hash.Write([]byte{0})
+		modulePaths := mappedModulePaths(program.Options(), program.GetCurrentDirectory(), moduleName)
+		for _, moduleFile := range mappedModuleFiles(program, modulePaths) {
+			hash.Write([]byte(rule.FingerprintPath(program, moduleFile.FileName().AsString())))
+			hash.Write([]byte{0})
+		}
+	}
+	var fingerprint [sha256.Size]byte
+	copy(fingerprint[:], hash.Sum(nil))
+	return fingerprint
 }

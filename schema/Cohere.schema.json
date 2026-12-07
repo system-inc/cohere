@@ -669,6 +669,9 @@
                 "nexus/consistency-no-multiline-arrow-function": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/consistency-no-node-buffer": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/consistency-no-property-alias": {
                     "$ref": "#/$defs/ruleSetting"
                 },

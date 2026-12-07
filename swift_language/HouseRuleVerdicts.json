@@ -192,6 +192,12 @@
         "reason": "Swift closures (trailing closures, SwiftUI builders) are the idiom, with no hoisting difference and no function-identity listener removal."
     },
     {
+        "typeScriptRule": "nexus/consistency-no-node-buffer",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "Node's Buffer is a JavaScript runtime type, and Swift's bytes are already Data and [UInt8] in every runtime."
+    },
+    {
         "typeScriptRule": "nexus/consistency-no-property-alias",
         "verdict": "Ported",
         "swiftRule": "cohere-swift/consistency-no-property-alias",

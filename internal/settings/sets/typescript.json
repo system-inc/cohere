@@ -188,6 +188,7 @@
         "nexus/correctness-no-process-exit-after-output": "off",
         "@typescript-eslint/no-unsafe-type-assertion": "off",
         "nexus/correctness-no-caller-data-mutation": "error",
+        "nexus/consistency-no-node-buffer": "error",
         "@typescript-eslint/no-base-to-string": "error",
         "@typescript-eslint/restrict-template-expressions": [
             "error",

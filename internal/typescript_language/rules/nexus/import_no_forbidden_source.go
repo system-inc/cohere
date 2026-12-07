@@ -215,21 +215,7 @@ func programHasModule(program rule.Program, moduleName string) bool {
 }
 
 // forbiddenSourceFingerprint is the rule's program fingerprint: for each module an entry requires, the path of
-// each file its name maps to. Whether a file sits there is all the rule reads of it, so its text is left out,
-// and an edit to the module doesn't walk every file again. The paths that map it are compiler options, which
-// the findings key already holds.
+// each file its name maps to.
 func forbiddenSourceFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	hash := sha256.New()
-	for _, moduleName := range forbiddenSourceRequiredModules {
-		hash.Write([]byte(moduleName))
-		hash.Write([]byte{0})
-		modulePaths := mappedModulePaths(program.Options(), program.GetCurrentDirectory(), moduleName)
-		for _, moduleFile := range mappedModuleFiles(program, modulePaths) {
-			hash.Write([]byte(rule.FingerprintPath(program, moduleFile.FileName().AsString())))
-			hash.Write([]byte{0})
-		}
-	}
-	var fingerprint [sha256.Size]byte
-	copy(fingerprint[:], hash.Sum(nil))
-	return fingerprint
+	return mappedModuleFilesFingerprint(program, forbiddenSourceRequiredModules)
 }

@@ -178,7 +178,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 312,
+        "rulesOn": 313,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -925,6 +925,10 @@
             },
             {
                 "name": "nexus/consistency-no-multiline-arrow-function",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-node-buffer",
                 "severity": "error"
             },
             {
@@ -1770,7 +1774,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 377,
+        "rulesOn": 378,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -2429,6 +2433,10 @@
             },
             {
                 "name": "nexus/consistency-no-multiline-arrow-function",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-node-buffer",
                 "severity": "error"
             },
             {
@@ -4408,7 +4416,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 304,
+        "rulesOn": 305,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5311,6 +5319,10 @@
             },
             {
                 "name": "nexus/consistency-no-multiline-arrow-function",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-node-buffer",
                 "severity": "error"
             },
             {
@@ -6279,7 +6291,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 314,
+        "rulesOn": 315,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7046,6 +7058,10 @@
             },
             {
                 "name": "nexus/consistency-no-multiline-arrow-function",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-node-buffer",
                 "severity": "error"
             },
             {
@@ -8165,7 +8181,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 301,
+        "rulesOn": 302,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -8872,6 +8888,10 @@
             },
             {
                 "name": "nexus/consistency-no-multiline-arrow-function",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-node-buffer",
                 "severity": "error"
             },
             {
@@ -9701,7 +9721,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 289,
+        "rulesOn": 290,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -10360,6 +10380,10 @@
             },
             {
                 "name": "nexus/consistency-no-multiline-arrow-function",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-node-buffer",
                 "severity": "error"
             },
             {
