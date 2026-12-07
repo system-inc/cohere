@@ -18,8 +18,9 @@ import (
 func windowsDirectories(test *testing.T, root string) []string {
 	test.Helper()
 	build_inputs.Record(test, root, "./...")
-	command := exec.Command("go", "list", "-e", "-pgo=off", "-f", "{{.Dir}}", "./...")
-	command.Dir = root
+	// go changes into root itself, by -C, rather than being started there, since that start stats root and keys this
+	// result on every entry added there (#z15hs2d).
+	command := exec.Command("go", "-C", root, "list", "-e", "-pgo=off", "-f", "{{.Dir}}", "./...")
 	command.Env = append(os.Environ(), "GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0")
 	output, listError := command.Output()
 	if listError != nil {

@@ -118,8 +118,10 @@ func judgeWithStore(
 // (package_walk.MembershipLines over windows_tests.ModuleDirectories, which runs no git).
 func windowsContext(test *testing.T, root string, windows release.Target) []string {
 	test.Helper()
-	command := exec.Command("go", "env", "GOVERSION", "GOROOT")
-	command.Dir = root
+	// go changes into root itself, by -C, rather than being started there, since that start stats root and keys this
+	// result on every entry added there (#z15hs2d). PWD names root, as a start there would set it.
+	command := exec.Command("go", "-C", root, "env", "GOVERSION", "GOROOT")
+	command.Env = append(os.Environ(), "PWD="+root)
 	output, goError := command.Output()
 	if goError != nil {
 		test.Fatalf("go env GOVERSION GOROOT: %v", goError)
