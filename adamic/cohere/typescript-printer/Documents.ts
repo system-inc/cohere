@@ -1,6 +1,6 @@
 // cohere/internal/format/doc: indexed docs preserve shared-group identity without owning cycles.
 import { panic } from 'adamic';
-import { stringWidth } from './width.ts';
+import { stringWidth } from './StringWidth.ts';
 const supportedKinds: readonly string[] = [
     'text',
     'concat',

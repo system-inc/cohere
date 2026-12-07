@@ -2,11 +2,11 @@
 import { panic } from 'adamic';
 import { Parser } from '../../typescript/parser/parser.ts';
 import { ParseNode, externalModule } from '../../typescript/parser/nodes.ts';
-import { Documents, type SettingsOptions } from './doc.ts';
-import { numberText, stringText } from './literals.ts';
-import { isKeyName } from './keys.ts';
-import { parenthesize } from './parentheses.ts';
-import { stringWidth } from './width.ts';
+import { Documents, type SettingsOptions } from './Documents.ts';
+import { numberText, stringText } from './Literals.ts';
+import { isKeyName } from './KeyNames.ts';
+import { parenthesize } from './Parentheses.ts';
+import { stringWidth } from './StringWidth.ts';
 import {
     assignmentOperators,
     unsupported,
@@ -23,7 +23,7 @@ import {
     functionComposition,
     hookArguments,
     numericArray,
-} from './syntax.ts';
+} from './Syntax.ts';
 export type ResultType =
     { readonly kind: 'Ok'; readonly text: string } | { readonly kind: 'NotYet'; readonly reason: string };
 export class Expressions {

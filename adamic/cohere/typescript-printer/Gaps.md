@@ -93,8 +93,8 @@ The following remaining gaps are rechecked against main b6b1538b. `TestCompilerG
 
 | Program                                           | Node output | Stage 0                                                                                                                         | Port treatment                                                |
 | ------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| [prefixUpdateValue.ts](gaps/prefixUpdateValue.ts) | `2`         | Closed by compiler/area-stack (views slice 1); `TestClosedPrefixUpdateValueGap` holds native and the JavaScript backend to Node | Decrement as its own statement, then read the resulting index |
-| [defaultSort.ts](gaps/defaultSort.ts)             | `im`        | `Refused`: sort without comparator                                                                                              | Supply an explicit lexical comparator for regex flags         |
+| [PrefixUpdateValue.ts](tests/gaps/PrefixUpdateValue.ts) | `2`         | Closed by compiler/area-stack (views slice 1); `TestClosedPrefixUpdateValueGap` holds native and the JavaScript backend to Node | Decrement as its own statement, then read the resulting index |
+| [DefaultSort.ts](tests/gaps/DefaultSort.ts)             | `im`        | `Refused`: sort without comparator                                                                                              | Supply an explicit lexical comparator for regex flags         |
 
 The last is an intentional 0.1 rule, not a compiler gap to relax. Logical assignment is intentionally
 refused too; array classifiers write `false` when an element fails their predicate. Array `length`
@@ -221,8 +221,8 @@ scanner/parser base are recorded with standalone programs: these are not claims 
 
 | Program                                                               | Node     | Stage 0/native observation                                                                                  | Port accommodation                                                                                            |
 | --------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| [classInterfaceMethod.ts.txt](gaps/classInterfaceMethod.ts.txt)       | `17`     | Lowering and clang succeed; native exits 70, `compiler bug: a field the checker proved is there is missing` | Keep stateful methods on the concrete printer; the proving workaround constructs explicit function properties |
-| [optionalBooleanFunction.ts.txt](gaps/optionalBooleanFunction.ts.txt) | `absent` | Closed by `f69bf6082b6db19ec0037ef8d2a51a9a5d46a8d8`                                                        | Required-parameter proving workaround removed; the final layout has no optional callback contract             |
+| [ClassInterfaceMethod.ts.txt](tests/gaps/ClassInterfaceMethod.ts.txt)       | `17`     | Lowering and clang succeed; native exits 70, `compiler bug: a field the checker proved is there is missing` | Keep stateful methods on the concrete printer; the proving workaround constructs explicit function properties |
+| [OptionalBooleanFunction.ts.txt](tests/gaps/OptionalBooleanFunction.ts.txt) | `absent` | Closed by `f69bf6082b6db19ec0037ef8d2a51a9a5d46a8d8`                                                        | Required-parameter proving workaround removed; the final layout has no optional callback contract             |
 
 `TestClassInterfaceMethodGap` still requires its recorded failure and checks the
 explicit-function-property workaround. `TestClosedOptionalBooleanFunctionGap`
@@ -266,7 +266,7 @@ Anonymous function expressions retain their existing proving program and exact n
 Untyped methods, getters and setters are implemented, including async/generator method prefixes,
 numeric and quoted names, computed names, defaults/rest and supported body statements. The former
 method proving gap is now `({method(x:number){return x;}})` / `function-types`; typed signatures
-remain outside this slice. The blank-line predicate is a pure helper in `syntax.ts`.
+remain outside this slice. The blank-line predicate is a pure helper in `Syntax.ts`.
 
 The computed-short-key audit proved a missed layout: `[x]` and `[1]` with a long string or member
 chain broke after the colon on both Node and the previous native release, while Go kept the value
@@ -311,7 +311,7 @@ Typed await operands remain the explicit `AsExpression` proving gap. No compiler
 
 The top level is read as Go reads it since cohere 576cea7d54b: as a module first, so `await (x)`
 there is an await of x, and as a script when that reading fails (`read` in
-[expressions.ts](expressions.ts), held by [readings_test.go](readings_test.go)). The script reading
+[Expressions.ts](Expressions.ts), held by [readings_test.go](readings_test.go)). The script reading
 it falls back to leans on the shared parser's choice of when `await` outside an await context is an
 operator, which takes only an identifier after it where typescript-go takes any identifier, keyword
 or literal on the same line (#rp91hyf). Every corpus text Go accepts reads the same either way.

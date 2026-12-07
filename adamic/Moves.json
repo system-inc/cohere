@@ -1082,6 +1082,106 @@
             "to": "cohere/suppression/Suppression.ts"
         },
         {
+            "from": "cohere/typescript_printer/GAPS.md",
+            "to": "cohere/typescript-printer/Gaps.md"
+        },
+        {
+            "from": "cohere/typescript_printer/NOTICE",
+            "to": "cohere/typescript-printer/NOTICE"
+        },
+        {
+            "from": "cohere/typescript_printer/README.md",
+            "to": "cohere/typescript-printer/README.md"
+        },
+        {
+            "from": "cohere/typescript_printer/doc.ts",
+            "to": "cohere/typescript-printer/Documents.ts"
+        },
+        {
+            "from": "cohere/typescript_printer/docMain.ts",
+            "to": "cohere/typescript-printer/DocumentsDriver.ts"
+        },
+        {
+            "from": "cohere/typescript_printer/expressions.ts",
+            "to": "cohere/typescript-printer/Expressions.ts"
+        },
+        {
+            "from": "cohere/typescript_printer/files.ts",
+            "to": "cohere/typescript-printer/FileFormatter.ts"
+        },
+        {
+            "from": "cohere/typescript_printer/gaps/classInterfaceMethod.ts.txt",
+            "to": "cohere/typescript-printer/tests/gaps/ClassInterfaceMethod.ts.txt"
+        },
+        {
+            "from": "cohere/typescript_printer/gaps/defaultSort.ts",
+            "to": "cohere/typescript-printer/tests/gaps/DefaultSort.ts"
+        },
+        {
+            "from": "cohere/typescript_printer/gaps/optionalBooleanFunction.ts.txt",
+            "to": "cohere/typescript-printer/tests/gaps/OptionalBooleanFunction.ts.txt"
+        },
+        {
+            "from": "cohere/typescript_printer/gaps/prefixUpdateValue.ts",
+            "to": "cohere/typescript-printer/tests/gaps/PrefixUpdateValue.ts"
+        },
+        {
+            "from": "cohere/typescript_printer/keys.ts",
+            "to": "cohere/typescript-printer/KeyNames.ts"
+        },
+        {
+            "from": "cohere/typescript_printer/licenses/emoji-regex.txt",
+            "to": "cohere/typescript-printer/EmojiRegex.NOTICE"
+        },
+        {
+            "from": "cohere/typescript_printer/licenses/get-east-asian-width.txt",
+            "to": "cohere/typescript-printer/GetEastAsianWidth.NOTICE"
+        },
+        {
+            "from": "cohere/typescript_printer/licenses/narrow-emojis.txt",
+            "to": "cohere/typescript-printer/NarrowEmojis.NOTICE"
+        },
+        {
+            "from": "cohere/typescript_printer/licenses/prettier.txt",
+            "to": "cohere/typescript-printer/Prettier.NOTICE"
+        },
+        {
+            "from": "cohere/typescript_printer/licenses/unicode.txt",
+            "to": "cohere/typescript-printer/Unicode.NOTICE"
+        },
+        {
+            "from": "cohere/typescript_printer/literals.ts",
+            "to": "cohere/typescript-printer/Literals.ts"
+        },
+        {
+            "from": "cohere/typescript_printer/main.ts",
+            "to": "cohere/typescript-printer/ExpressionsDriver.ts"
+        },
+        {
+            "from": "cohere/typescript_printer/parentheses.ts",
+            "to": "cohere/typescript-printer/Parentheses.ts"
+        },
+        {
+            "from": "cohere/typescript_printer/statementsMain.ts",
+            "to": "cohere/typescript-printer/StatementsDriver.ts"
+        },
+        {
+            "from": "cohere/typescript_printer/syntax.ts",
+            "to": "cohere/typescript-printer/Syntax.ts"
+        },
+        {
+            "from": "cohere/typescript_printer/transport.ts",
+            "to": "cohere/typescript-printer/Transport.ts"
+        },
+        {
+            "from": "cohere/typescript_printer/width.ts",
+            "to": "cohere/typescript-printer/StringWidth.ts"
+        },
+        {
+            "from": "cohere/typescript_printer/widthTables.ts",
+            "to": "cohere/typescript-printer/StringWidthTables.ts"
+        },
+        {
             "from": "cohere/values/GAPS.md",
             "to": "cohere/values/Gaps.md"
         },

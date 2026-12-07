@@ -6,16 +6,16 @@ This is a **partial port** of cohere's `internal/format/javascript`, composed wi
 TypeScript parser on `codex/typescript-scanner`. The document engine is ported; the expression core
 is the first printer increment. A separate statement driver formats complete files whose statements are supported.
 Control flow, typed declarations and types remain later families. Remaining expression families are listed in
-[GAPS.md](GAPS.md), with proving inputs. Nothing falls back to printing the input unchanged.
+[Gaps.md](Gaps.md), with proving inputs. Nothing falls back to printing the input unchanged.
 
-`doc.ts` implements cohere's shared Prettier document interpreter, including group, indent, line,
+`Documents.ts` implements cohere's shared Prettier document interpreter, including group, indent, line,
 softline, ifBreak and fill. It also implements conditional groups, keyed and shared groups,
 indentIfBreak, alignment, root indentation, hard and literal lines, suffixes, suffix boundaries,
 trim, labels and break propagation. Docs are table indexes; shared groups retain their identity.
-Unknown doc kinds and forward or cyclic edges panic. `width.ts` and `widthTables.ts` are the already
+Unknown doc kinds and forward or cyclic edges panic. `StringWidth.ts` and `StringWidthTables.ts` are the already
 proven JSON slice's Unicode width implementation, copied from `origin/codex/stage1-json-format`.
 
-`expressions.ts` reads the real parser's indexed nodes. It implements literals, ordinary and logical
+`Expressions.ts` reads the real parser's indexed nodes. It implements literals, ordinary and logical
 binary operators, sequence expressions, assignments, conditionals, object literals, precedence and parentheses, unary and update operators, arrays including holes
 and spreads, property and computed accesses including optional access, non-null assertions, and
 calls, member-call chains and constructors without type arguments, including expanded object and array arguments. It
@@ -34,7 +34,7 @@ go run ./cmd/adamic build stage1/cohere/typescript_printer/main.ts -o /tmp/ts-ex
 The file must contain one supported expression, with an optional semicolon. The formatted expression
 statement goes to stdout. An unsupported shape is a loud failure. `--cases <file> [width]` is the test
 batch protocol; it returns `ok` with escaped formatting, or `notyet` with its reason, for each input.
-`docMain.ts` is the independent document-protocol driver.
+`DocumentsDriver.ts` is the independent document-protocol driver.
 
 ## Independent oracles
 
@@ -158,10 +158,10 @@ return/throw arguments, empty statements and debugger/jump statements. Directive
 their original status; parenthesized strings do not become directives. This still is an expression
 driver, not a claim to complete statement or whole-file printing.
 
-Stateful layout stays in `Expressions`. `syntax.ts` contains pure AST classification helpers, and
+Stateful layout stays in `Expressions`. `Syntax.ts` contains pure AST classification helpers, and
 `Documents` owns document analysis. This avoids callback allocation and interface dispatch in the
 hot path. An earlier callback split exposed two stage-0 gaps; their failing programs and working
-forms remain independently tested in GAPS.md.
+forms remain independently tested in Gaps.md.
 
 ## Optional-chain boundary increment
 
@@ -191,7 +191,7 @@ Ordinary tagged templates compose with supported tags, multiline raw quasis, int
 assignments, arrows, calls, member chains and constructors. Required tag parentheses and optional
 chain stopping boundaries are retained. Tagged assignment values follow Go's rule that avoids a
 break after the operator. Jest `each` tables and type arguments are explicit proving gaps.
-Syntax classification is now pure code in `syntax.ts`; document state remains on the concrete printer.
+Syntax classification is now pure code in `Syntax.ts`; document state remains on the concrete printer.
 
 ## Await/yield increment
 
@@ -207,7 +207,7 @@ the original corpus totals above describe the initial slice rather than the late
 
 ## Composed statement files
 
-`statementsMain.ts` formats complete files containing supported statements: expression statements,
+`StatementsDriver.ts` formats complete files containing supported statements: expression statements,
 blocks, return/throw, empty/debugger/break/continue, identifier variable declarations and named
 untyped function declarations, including async and generators. Files with unsupported children
 are refused as a whole. Directives, empty files and program statement separators are preserved.

@@ -2,7 +2,7 @@
 import { panic } from 'adamic';
 import type { Parser } from '../../typescript/parser/parser.ts';
 import type { ParseNode } from '../../typescript/parser/nodes.ts';
-import { stringWidth } from './width.ts';
+import { stringWidth } from './StringWidth.ts';
 export const assignmentOperators: readonly string[] = [
     '=',
     '+=',

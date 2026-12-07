@@ -12,7 +12,7 @@ import {
     syntaxLeftmost,
     rank,
     flatten,
-} from './syntax.ts';
+} from './Syntax.ts';
 export function parenthesize(
     parser: Parser,
     statementRoot: number,

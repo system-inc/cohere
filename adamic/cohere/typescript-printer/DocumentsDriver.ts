@@ -1,6 +1,6 @@
 import { panic, programArguments, readTextFile } from 'adamic';
-import { Documents } from './doc.ts';
-import { escaped, unescaped } from './transport.ts';
+import { Documents } from './Documents.ts';
+import { escaped, unescaped } from './Transport.ts';
 const args = programArguments();
 const input = readTextFile(args[0] ?? panic('usage: docMain.ts <doc-protocol>'));
 if(input.kind === 'Error') panic(input.message);

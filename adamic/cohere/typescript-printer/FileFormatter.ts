@@ -1,7 +1,7 @@
 // Complete files over supported statement shapes; unsupported syntax fails loudly.
-import type { SettingsOptions } from './doc.ts';
-import { formatProgram, read, type ResultType } from './expressions.ts';
-import { hasBlankLine } from './syntax.ts';
+import type { SettingsOptions } from './Documents.ts';
+import { formatProgram, read, type ResultType } from './Expressions.ts';
+import { hasBlankLine } from './Syntax.ts';
 export function formatFile(source: string, settings: SettingsOptions): ResultType {
     if(source.startsWith('#!') || source.startsWith('\ufeff#!') || source.includes('/*') || source.includes('//'))
         return { kind: 'NotYet', reason: 'comment-attachment' };
