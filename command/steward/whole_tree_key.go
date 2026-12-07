@@ -38,7 +38,9 @@ import (
 //   - names: every path of the tree and its mode, so a file added, removed, renamed or made another kind moves it,
 //     and an edit to one doesn't. This is what a walk's directory listings judge, read from git rather than from each
 //     entry's size and time as go's test cache reads a listing. For a reader whose walks skip dot directories
-//     (wholeTreeReader.skipsDotDirectories), every path but those below one, whose listings it never reads.
+//     (wholeTreeReader.skipsDotDirectories), every path but those below one, whose listings it never reads. For a
+//     reader that declares the names its walks act on (wholeTreeReader.namesJudged), only those paths, each link and
+//     gitlink, and every directory holding one (namesKeyed), so a folder of names it passes by moves nothing.
 //   - contents: the object of every path the reader judges by content, which its test reads as it runs, a judged
 //     gitlink's commit among them, which holds all its submodule holds; and for a reader that starts go every path its
 //     go child reads (goChildReads) and every gitlink's commit, since its go child reads a submodule's modules
@@ -107,13 +109,15 @@ func wholeTreeKey(
 	}
 	names, contents := sha256.New(), sha256.New()
 	judged, headers, matched, headersMatched := 0, 0, map[string]bool{}, map[string]bool{}
+	namesKeyed := reader.namesKeyed(listing)
 	for _, entryPath := range slices.Sorted(maps.Keys(listing.objects)) {
 		// The commit itself, which listing keeps under the empty path, is what every part already says of the tree.
 		if entryPath == "" {
 			continue
 		}
-		// A path below a directory the reader's walks never enter is no name any listing it reads shows.
-		if !reader.belowSkipped(entryPath) {
+		// A path below a directory the reader's walks never enter is no name any listing it reads shows, and one its
+		// walks pass by unread is no name they act on.
+		if !reader.belowSkipped(entryPath) && namesKeyed(entryPath) {
 			fmt.Fprintf(names, "%s %s\x00", listing.modes[entryPath], entryPath)
 		}
 		pattern, isJudged := reader.judgedBy(entryPath)
@@ -326,7 +330,9 @@ func matchesTreeSegments(pattern []string, segments []string) bool {
 //
 // A read is vouched for when it is:
 //   - the getenv of a variable reader declares;
-//   - the open or stat of a directory of the tree, the root's included, whose listing the names part keys;
+//   - the open or stat of a directory of the tree, the root's included, whose listing the names part keys, or for a
+//     reader declaring namesJudged keys as far as its walks act on it, which its own package's test shows, since no
+//     log can (wholeTreeReader.namesJudged);
 //   - of a path the tree doesn't hold and the disk doesn't either, an absence the names part keys;
 //   - of a path below a file the tree holds, regular or executable, which can't exist while the tree holds the file,
 //     an absence the names part keys too;
@@ -334,7 +340,8 @@ func matchesTreeSegments(pattern []string, segments []string) bool {
 //   - inside a submodule whose gitlink reader judges, whose commit the contents part keys.
 //
 // For a reader whose walks skip dot directories none of these vouches for a read of a dot directory of the tree or of
-// a path below one, which its key leaves out.
+// a path below one, which its key leaves out. For a reader declaring namesJudged neither absence is vouched for but of
+// a path its key would hold were it to arrive (absenceKeyed), since its names part keys no other.
 //
 // Outside root, a read is vouched for only under the roots outside names (wholeTreeOutside): the test's own temporary
 // root, for a reader that starts go, that go's root, its build cache and the module versions a judged go.sum pins,
@@ -390,6 +397,9 @@ func wholeTreeReadsOutside(
 	return refused
 }
 
+// absenceUnkeyed is why an absence a reader declaring namesJudged read is refused: the path would arrive unkeyed.
+const absenceUnkeyed = "an absence of a name its walks declare they pass by, so its key wouldn't move were it to arrive"
+
 // treeReadUnvouched is why reader's key can't vouch for an open of absolute, or a stat when stat is set, empty when it
 // can (wholeTreeReadsOutside).
 func treeReadUnvouched(
@@ -433,11 +443,17 @@ func treeReadUnvouched(
 			// (#tbhxvrw: go's module probe stats `<embedded file>/go.mod`). It is decided from the listing, never from
 			// the read's error, which an absence below a file gives as `ENOTDIR` and no excuse could trust. A symbolic
 			// link is not one: a path below a link to a directory exists.
+			if !absenceKeyed(reader, outside, entryPath) {
+				return absenceUnkeyed
+			}
 			return ""
 		}
 	}
 	if listing.objects[entryPath] == "" {
 		if _, statError := os.Lstat(absolute); errors.Is(statError, fs.ErrNotExist) {
+			if !absenceKeyed(reader, outside, entryPath) {
+				return absenceUnkeyed
+			}
 			return ""
 		}
 		return "on the disk and not in the tree, so no part of the key names it"
@@ -454,6 +470,28 @@ func treeReadUnvouched(
 		return ""
 	}
 	return "a file of the tree it doesn't judge"
+}
+
+// absenceKeyed reports whether reader's key would move were entryPath, a path the tree doesn't hold, to arrive as a
+// file: always for a reader declaring no namesJudged, whose names part holds every path, and for one that does, only
+// for a path its names part would hold by its name, its case folded (namesKeyed), or its contents part would hold, one
+// it judges or its
+// go child reads. Any other is a name its walks pass by, whose absence its key can't vouch for. A path with a `.git`
+// segment in any case, which the census and gitignore probe in every directory they enter for a repository of its
+// own, never arrives: git holds no such path in a tree, so the tree keys its absence.
+func absenceKeyed(reader wholeTreeReader, outside wholeTreeOutside, entryPath string) bool {
+	isGit := func(segment string) bool { return strings.EqualFold(segment, ".git") }
+	if len(reader.namesJudged) == 0 || slices.ContainsFunc(strings.Split(entryPath, "/"), isGit) {
+		return true
+	}
+	matches := func(pattern string) bool { return matchesTreePatternFolded(pattern, entryPath) }
+	if slices.ContainsFunc(reader.namesJudged, matches) || slices.ContainsFunc(reader.statedByName, matches) {
+		return true
+	}
+	if _, isJudged := reader.judgedBy(entryPath); isJudged {
+		return true
+	}
+	return outside.childReads != nil && outside.childReads(entryPath)
 }
 
 // treeRelative is absolute's path below root, and whether it lies at or below root, read against root as given and

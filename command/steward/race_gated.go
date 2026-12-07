@@ -379,6 +379,11 @@ var raceGated = []raceEntry{
 					reason: "it starts goroutines itself (header_share_test.go)",
 				},
 				{
+					test: "TestItsWalkPassesByUnjudgedNames",
+					reason: "it starts goroutines itself, reading its directories as the builds' shared reads do " +
+						"(unjudged_names_test.go)",
+				},
+				{
 					test:   "TestTheLoadParsesTheLongestPathFirst",
 					reason: "it starts goroutines itself (load_order_test.go)",
 				},
