@@ -19,6 +19,8 @@ public struct ProcessRunner: Sendable {
          exit code too, so only this tells a compiler that crashed with signal 11 from one that exited with status 11.
          */
         public var terminatingSignal: Int32?
+        /* How long the process ran, from its launch to its end, or nil for a result no run measured. */
+        public var elapsedSeconds: Double?
 
         public var succeeded: Bool { exitCode == 0 && terminatingSignal == nil }
     }
@@ -62,6 +64,7 @@ public struct ProcessRunner: Sendable {
         if !environment.isEmpty {
             process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, added in added }
         }
+        let launched = Date()
         do {
             process.standardOutput = try FileHandle(forWritingTo: outputFile)
             process.standardError = try FileHandle(forWritingTo: errorFile)
@@ -71,6 +74,7 @@ public struct ProcessRunner: Sendable {
             throw LaunchFailure(command: ([executable] + arguments).joined(separator: " "), underlying: "\(error)")
         }
         process.waitUntilExit()
+        let elapsedSeconds = Date().timeIntervalSince(launched)
 
         /*
          A file that cannot be read back is an error rather than an empty answer: empty output from `swift
@@ -83,6 +87,7 @@ public struct ProcessRunner: Sendable {
             standardOutput: output,
             standardError: errorText,
             terminatingSignal: process.terminationReason == .uncaughtSignal ? process.terminationStatus : nil,
+            elapsedSeconds: elapsedSeconds,
         )
     }
 

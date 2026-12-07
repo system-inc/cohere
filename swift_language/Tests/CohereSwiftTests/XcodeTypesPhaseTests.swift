@@ -346,7 +346,10 @@ struct XcodeTypesPhaseTests {
         ProcessRunner.Result(exitCode: exitCode, standardOutput: Data(output.utf8), standardError: "")
     }
 
-    /* The failed build commands xcodebuild lists, or its own error with the lines under it, never only "it failed". */
+    /*
+     The failed build commands xcodebuild lists, or its own error with the lines under it, never only "it failed", and
+     how it ended.
+     */
     @Test func namesTheStepThatFailed() throws {
         try Self.withFolder { folder in
             let phase = Self.phase([], in: folder)
@@ -363,14 +366,14 @@ struct XcodeTypesPhaseTests {
             )
             #expect(
                 phase.failedStep(of: linked)
-                    == "Ld /dd/Build/Products/Debug-iphoneos/App.app/App normal (in target 'App' from project 'Fixture') / Building project Fixture with scheme App"
+                    == "Ld /dd/Build/Products/Debug-iphoneos/App.app/App normal (in target 'App' from project 'Fixture') / Building project Fixture with scheme App; xcodebuild exited with status 65"
             )
             let scheme = Self.result(
                 "xcodebuild: error: The project named \"Fixture\" does not contain a scheme named \"App\".\n"
             )
             #expect(
                 phase.failedStep(of: scheme)
-                    == "xcodebuild: error: The project named \"Fixture\" does not contain a scheme named \"App\"."
+                    == "xcodebuild: error: The project named \"Fixture\" does not contain a scheme named \"App\".; xcodebuild exited with status 65"
             )
         }
     }
@@ -392,14 +395,120 @@ struct XcodeTypesPhaseTests {
             let checking = Self.phase([], in: folder, resolutionAllowed: false, kind: .xcodeProject)
             let said =
                 "xcodebuild: error: Could not resolve package dependencies: an out-of-date resolved file was detected at /scratch/Package.resolved, which is not allowed when automatic dependency resolution is disabled"
-            #expect(checking.failedStep(of: stale) == said)
+            let ended = "; xcodebuild exited with status 74"
+            #expect(checking.failedStep(of: stale) == said + ended)
             try Self.write("{}", to: checking.resolvedInBundle)
             #expect(
                 checking.failedStep(of: stale)
-                    == "\(said) (under --no-fix the build is held to the resolution the repository commits, \(checking.resolvedInBundle.path), and a check never moves it)"
+                    == "\(said) (under --no-fix the build is held to the resolution the repository commits, \(checking.resolvedInBundle.path), and a check never moves it)\(ended)"
             )
-            #expect(Self.phase([], in: folder, kind: .xcodeProject).failedStep(of: stale) == said)
+            #expect(Self.phase([], in: folder, kind: .xcodeProject).failedStep(of: stale) == said + ended)
         }
+    }
+
+    /*
+     J-5w2pkw0's build, as Shackler's job ran it (#e0nbrqs): xcodebuild stopped 0.7s in, right after echoing the
+     settings it was given, where a build of the fixture next prints `Resolve Package Graph`, and wrote only the
+     simulator's lines to standard error. The record quoted the last line of its standard output and these four lines
+     of standard error, byte for byte; the output above that last line is the echo every build of the fixture begins
+     with (J-w70172q).
+     */
+    static let jobBuildOutput = """
+        Command line invocation:
+            /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -project /scratch/xcode/Fixture.xcodeproj -scheme App -destination generic/platform=iOS build
+
+        Build settings from command line:
+            CODE_SIGNING_ALLOWED = NO
+            ENABLE_USER_SCRIPT_SANDBOXING = YES
+            OTHER_SWIFT_FLAGS = $(inherited) -disable-sandbox
+
+        """
+
+    static let jobBuildErrors =
+        [
+            #"2026-12-07 14:25:25.829 xcodebuild[42888:171318937] Error Domain=com.apple.CoreSimulator.SimError Code=400 "Unable to determine SimDeviceSet for subscriptions, set_path=/var/empty/Library/Developer/CoreSimulator/Devices" UserInfo={NSLocalizedDescription=Unable to determine SimDeviceSet for subscriptions, set_path=/var/empty/Library/Developer/CoreSimulator/Devices, NSUnderlyingError=0x790774c5a0 {Error Domain=NSPOSIXErrorDomain Code=12 "Cannot allocate memory" UserInfo={NSLocalizedFailureReason=Allocation or initialization failed., NSLocalizedDescription=Failed to initialize simulator device set.}}}"#,
+            #"2026-12-07 14:25:25.830 xcodebuild[42888:171318937]  IDESimulatorAvailability: startObservingSimulatorUpdates() FAILED to register SimDeviceSet observer"#,
+            #"2026-12-07 14:25:25.831 xcodebuild[42888:171319005] Error Domain=com.apple.CoreSimulator.SimError Code=400 "Unable to determine SimDeviceSet for subscriptions, set_path=/var/empty/Library/Developer/CoreSimulator/Devices" UserInfo={NSLocalizedDescription=Unable to determine SimDeviceSet for subscriptions, set_path=/var/empty/Library/Developer/CoreSimulator/Devices, NSUnderlyingError=0x790774c0f0 {Error Domain=NSPOSIXErrorDomain Code=12 "Cannot allocate memory" UserInfo={NSLocalizedFailureReason=Allocation or initialization failed., NSLocalizedDescription=Failed to initialize simulator device set.}}}"#,
+            #"2026-12-07 14:25:25.832 xcodebuild[42888:171319005]  iOSSimulator: [SimServiceContext defaultDeviceSetWithError:] returned nil (Error Domain=com.apple.CoreSimulator.SimError Code=400 "Failed to initialize simulator device set." UserInfo={NSLocalizedFailureReason=Failed to subscribe to notifications from CoreSimulatorService., NSLocalizedDescription=Failed to initialize simulator device set., NSUnderlyingError=0x790774c270 {Error Domain=com.apple.CoreSimulator.SimError Code=400 "Unable to determine SimDeviceSet for subscriptions, set_path=/var/empty/Library/Developer/CoreSimulator/Devices" UserInfo={NSLocalizedDescription=Unable to determine SimDeviceSet for subscriptions, set_path=/var/empty/Library/Developer/CoreSimulator/Devices, NSUnderlyingError=0x790774c0f0 {Error Domain=NSPOSIXErrorDomain Code=12 "Cannot allocate memory" UserInfo={NSLocalizedFailureReason=Allocation or initialization failed., NSLocalizedDescription=Failed to initialize simulator device set.}}}}}). Simulator device support disabled."#,
+        ].joined(separator: "\n") + "\n"
+
+    /*
+     A build that printed no error says how xcodebuild ended, its exit status or the signal that ended it, and how far
+     it got, and never quotes the simulator's lines in its place.
+     */
+    @Test func aBuildThatSaidNoErrorNamesHowItEndedAndHowFarItGot() {
+        let reached =
+            "its last output: Build settings from command line, its last line OTHER_SWIFT_FLAGS = $(inherited) -disable-sandbox"
+        let exited = ProcessRunner.Result(
+            exitCode: 1,
+            standardOutput: Data(Self.jobBuildOutput.utf8),
+            standardError: Self.jobBuildErrors,
+            elapsedSeconds: 0.7,
+        )
+        #expect(
+            XcodeTypesPhase.failedStep(of: exited, heldTo: nil)
+                == "xcodebuild exited with status 1 after 0.7s and printed no error; \(reached)"
+        )
+        /* Foundation reports a signal's number as the exit code too. */
+        let killed = ProcessRunner.Result(
+            exitCode: 9,
+            standardOutput: Data(Self.jobBuildOutput.utf8),
+            standardError: Self.jobBuildErrors,
+            terminatingSignal: 9,
+            elapsedSeconds: 0.7,
+        )
+        #expect(
+            XcodeTypesPhase.failedStep(of: killed, heldTo: nil)
+                == "xcodebuild was ended by signal 9 (killed) after 0.7s and printed no error; \(reached)"
+        )
+        let crashed = ProcessRunner.Result(
+            exitCode: 6,
+            standardOutput: Data(),
+            standardError: Self.jobBuildErrors + "Assertion failed: (graph != nil)\n",
+            terminatingSignal: 6,
+        )
+        #expect(
+            XcodeTypesPhase.failedStep(of: crashed, heldTo: nil)
+                == "xcodebuild was ended by signal 6 (abort) and printed no error; it printed nothing on standard output; on standard error: Assertion failed: (graph != nil)"
+        )
+    }
+
+    /*
+     With no failed commands listed and no error of xcodebuild's own, its `error:` lines and failure lines are quoted,
+     a few of them, and the simulator's lines never are, even one that holds `error:`.
+     */
+    @Test func quotesErrorsAndFailureLinesWithoutTheSimulatorsLines() {
+        let archive = ProcessRunner.Result(
+            exitCode: 65,
+            standardOutput: Data(Self.jobBuildOutput.utf8),
+            standardError: Self.jobBuildErrors + "\n** ARCHIVE FAILED **\n",
+        )
+        #expect(
+            XcodeTypesPhase.failedStep(of: archive, heldTo: nil)
+                == "** ARCHIVE FAILED **; xcodebuild exited with status 65"
+        )
+        let simulatorError = "2026-12-07 14:25:25.833 xcodebuild[42888:171319005]  iOSSimulator: error: no device set\n"
+        let one = ProcessRunner.Result(
+            exitCode: 65,
+            standardOutput: Data("/src/File.swift:1:1: error: cannot find 'x' in scope\n\n** BUILD FAILED **\n".utf8),
+            standardError: Self.jobBuildErrors + simulatorError,
+        )
+        #expect(
+            XcodeTypesPhase.failedStep(of: one, heldTo: nil)
+                == "/src/File.swift:1:1: error: cannot find 'x' in scope / ** BUILD FAILED **; xcodebuild exited with status 65"
+        )
+        let errors = (1...7).map { "/src/File\($0).swift:1:1: error: cannot find 'x\($0)' in scope" }
+        let compiled = ProcessRunner.Result(
+            exitCode: 65,
+            standardOutput: Data((errors + ["", "** BUILD FAILED **", ""]).joined(separator: "\n").utf8),
+            standardError: Self.jobBuildErrors + simulatorError,
+            elapsedSeconds: 12.34,
+        )
+        #expect(
+            XcodeTypesPhase.failedStep(of: compiled, heldTo: nil)
+                == (errors.prefix(5) + ["** BUILD FAILED **"]).joined(separator: " / ")
+                + "; xcodebuild exited with status 65 after 12.3s"
+        )
     }
 
     /*
