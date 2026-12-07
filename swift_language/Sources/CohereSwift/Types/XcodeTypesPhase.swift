@@ -429,8 +429,22 @@ struct XcodeTypesPhase {
     /*
      What failed, in xcodebuild's words, for any xcodebuild cohere-swift runs: a project's build (above), or the build
      settings asked of it (`XcodeBuildSettings`). `heldTo` is the resolution a `--no-fix` build was held to, if any.
+     How xcodebuild ended always follows, its exit status or the signal that ended it, since a build ended from outside
+     prints no failure of its own. When it said no error at all, its last output says how far it got.
      */
     static func failedStep(of result: ProcessRunner.Result, heldTo committed: URL?) -> String {
+        if let said = said(by: result, heldTo: committed) {
+            return "\(said); \(ending(of: result))"
+        }
+        return "\(ending(of: result)) and printed no error; \(lastOutput(of: result))"
+    }
+
+    /*
+     xcodebuild's own account of what failed: the build commands it lists as failed, its error with the lines that
+     explain it, or else the `error:` lines and failure lines (`** BUILD FAILED **`) it printed, the simulator's
+     lines left out (`simulatorNoise`). Nil when it printed none of them.
+     */
+    static func said(by result: ProcessRunner.Result, heldTo committed: URL?) -> String? {
         let text = String(decoding: result.standardOutput, as: UTF8.self) + "\n" + result.standardError
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         if let header = lines.firstIndex(where: { $0.hasPrefix("The following build commands failed:") }) {
@@ -458,7 +472,96 @@ struct XcodeTypesPhase {
             }
             return fetched.isEmpty ? said : "\(said) (while fetching \(fetched.joined(separator: ", ")))"
         }
-        return TypesPhase.tail(of: result)
+        let printed =
+            (plainLines(String(decoding: result.standardOutput, as: UTF8.self))
+            + plainLines(result.standardError)).filter { !isSimulatorNoise($0) }
+        let errors = printed.filter { $0.contains("error:") }.prefix(5)
+        let failures = printed.filter(isFailureLine).prefix(2)
+        guard !errors.isEmpty || !failures.isEmpty else { return nil }
+        return (errors + failures).joined(separator: " / ")
+    }
+
+    /*
+     How xcodebuild ended: the signal that ended it, named, or its exit status, with how long it ran when the run was
+     measured. A signal is said apart from a status, since a build killed from outside (out of memory, a job's bound)
+     exits with no failure of its own to quote.
+     */
+    static func ending(of result: ProcessRunner.Result) -> String {
+        let after = result.elapsedSeconds.map { " after \(TypesPhase.CheckRun.seconds($0))" } ?? ""
+        if let signal = result.terminatingSignal {
+            let name = signalNames[signal].map { " (\($0))" } ?? ""
+            return "xcodebuild was ended by signal \(signal)\(name)\(after)"
+        }
+        return "xcodebuild exited with status \(result.exitCode)\(after)"
+    }
+
+    /* The signals a process is commonly ended by, in the words a reader knows them by. */
+    static let signalNames: [Int32: String] = [
+        SIGHUP: "hangup", SIGINT: "interrupt", SIGQUIT: "quit", SIGILL: "illegal instruction", SIGTRAP: "trace trap",
+        SIGABRT: "abort", SIGFPE: "floating point exception", SIGKILL: "killed", SIGBUS: "bus error",
+        SIGSEGV: "segmentation fault", SIGPIPE: "broken pipe", SIGALRM: "alarm", SIGTERM: "terminated",
+        SIGXCPU: "CPU time limit exceeded", SIGXFSZ: "file size limit exceeded",
+    ]
+
+    /*
+     How far a build that said no error got, read from standard output: the last step xcodebuild began, a line it
+     prints flush left (`Build settings from command line:`, `Resolve Package Graph`, `CompileSwift ...`), and the last
+     line under it. Standard error is quoted only for what is left of it once the simulator's lines are gone.
+     */
+    static func lastOutput(of result: ProcessRunner.Result) -> String {
+        let output = plainLines(String(decoding: result.standardOutput, as: UTF8.self))
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        var words: String
+        if let last = output.last {
+            let step = output.last { !($0.first?.isWhitespace ?? true) } ?? last
+            let stepName = step.hasSuffix(":") ? String(step.dropLast()) : step
+            words = "its last output: \(stepName.trimmingCharacters(in: .whitespaces))"
+            if last != step {
+                words += ", its last line \(last.trimmingCharacters(in: .whitespaces))"
+            }
+        }
+        else {
+            words = "it printed nothing on standard output"
+        }
+        let errors = plainLines(result.standardError).filter {
+            !isSimulatorNoise($0) && !$0.trimmingCharacters(in: .whitespaces).isEmpty
+        }
+        if !errors.isEmpty {
+            words +=
+                "; on standard error: \(errors.suffix(3).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " / "))"
+        }
+        return words
+    }
+
+    /*
+     What xcodebuild writes to standard error on every run whose account's home holds no simulator device set, a job's
+     at `/var/empty` among them. They say the simulator service could not start, which no device build needs: Machines'
+     probe built a generic iOS app under that home through them, and J-w70172q printed 23 of them on a build of the
+     Xcode fixture that succeeded (#e0nbrqs). Quoted, they crowd out whatever did fail.
+     */
+    static let simulatorNoise = [
+        "com.apple.CoreSimulator", "IDESimulatorAvailability", "iOSSimulator:", "Simulator device support disabled",
+    ]
+
+    static func isSimulatorNoise(_ line: String) -> Bool {
+        simulatorNoise.contains { line.contains($0) }
+    }
+
+    /* xcodebuild's own last word on an action that failed: `** BUILD FAILED **`, `** ARCHIVE FAILED **` and the like. */
+    static func isFailureLine(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return trimmed.hasPrefix("** ") && trimmed.hasSuffix(" **")
+            && (trimmed.contains(" FAILED") || trimmed.contains(" INTERRUPTED"))
+    }
+
+    /* The lines of a tool's output, its colours and links stripped. */
+    static func plainLines(_ text: String) -> [String] {
+        text.replacingOccurrences(
+            of: #"\u{1B}\[[0-9;]*m|\u{1B}\]8;;[^\u{1B}]*\u{1B}\\"#,
+            with: "",
+            options: .regularExpression,
+        )
+        .split(separator: "\n").map(String.init)
     }
 
     /* xcodebuild's words when it stopped before building because the packages would not resolve. */

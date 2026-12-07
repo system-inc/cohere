@@ -1643,16 +1643,4 @@ struct TypesPhase {
         guard let lastDash = base.lastIndex(of: "-") else { return base }
         return String(base[..<lastDash])
     }
-
-    /* The last lines of the build's own output, colours stripped, for a failure no file carries. */
-    static func tail(of build: ProcessRunner.Result) -> String {
-        let text = String(decoding: build.standardOutput, as: UTF8.self) + build.standardError
-        let plain = text.replacingOccurrences(
-            of: #"\u{1B}\[[0-9;]*m|\u{1B}\]8;;[^\u{1B}]*\u{1B}\\"#,
-            with: "",
-            options: .regularExpression,
-        )
-        let errors = plain.split(separator: "\n").filter { $0.contains("error:") }
-        return (errors.isEmpty ? plain.split(separator: "\n").suffix(5) : errors.prefix(5)).joined(separator: " / ")
-    }
 }
