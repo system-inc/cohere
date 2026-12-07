@@ -178,7 +178,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 310,
+        "rulesOn": 311,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -1106,7 +1106,7 @@
             },
             {
                 "name": "nexus/testing-require-static-registration",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "no-alert",
@@ -1770,7 +1770,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 375,
+        "rulesOn": 376,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -2606,7 +2606,7 @@
             },
             {
                 "name": "nexus/testing-require-static-registration",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "no-alert",
@@ -3617,7 +3617,7 @@
     },
     {
         "name": "cohere:style",
-        "rulesOn": 146,
+        "rulesOn": 147,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4077,7 +4077,7 @@
             },
             {
                 "name": "nexus/testing-require-static-registration",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "no-bitwise",
@@ -4408,7 +4408,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 302,
+        "rulesOn": 303,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5508,7 +5508,7 @@
             },
             {
                 "name": "nexus/testing-require-static-registration",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "no-alert",
@@ -6279,7 +6279,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 312,
+        "rulesOn": 313,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7278,7 +7278,7 @@
             },
             {
                 "name": "nexus/testing-require-static-registration",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "no-alert",
@@ -8165,7 +8165,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 299,
+        "rulesOn": 300,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -9049,7 +9049,7 @@
             },
             {
                 "name": "nexus/testing-require-static-registration",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "no-alert",
@@ -9701,7 +9701,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 287,
+        "rulesOn": 288,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -10537,7 +10537,7 @@
             },
             {
                 "name": "nexus/testing-require-static-registration",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "no-alert",
