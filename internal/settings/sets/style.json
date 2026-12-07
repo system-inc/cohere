@@ -45,7 +45,6 @@
         "nexus/consistency-require-test-beside-subject": "off",
         "nexus/consistency-require-sorted-named-imports": "error",
         "nexus/correctness-require-assertion-rethrow": "off",
-        "nexus/correctness-require-used-outcome": "error",
         "nexus/testing-require-static-registration": "error",
         "consistency-no-abbreviated-folder-name": "error",
         "nexus/consistency-require-type-suffix": "error",

@@ -178,7 +178,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 312,
+        "rulesOn": 311,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -1004,10 +1004,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-no-discarded-outcome",
-                "severity": "error"
-            },
-            {
                 "name": "nexus/correctness-no-discarded-pure-result",
                 "severity": "error"
             },
@@ -1774,7 +1770,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 377,
+        "rulesOn": 376,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -2509,10 +2505,6 @@
             },
             {
                 "name": "nexus/correctness-no-collection-misuse",
-                "severity": "error"
-            },
-            {
-                "name": "nexus/correctness-no-discarded-outcome",
                 "severity": "error"
             },
             {
@@ -3625,7 +3617,7 @@
     },
     {
         "name": "cohere:style",
-        "rulesOn": 148,
+        "rulesOn": 147,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4067,10 +4059,6 @@
                 "severity": "off"
             },
             {
-                "name": "nexus/correctness-require-used-outcome",
-                "severity": "error"
-            },
-            {
                 "name": "nexus/import-require-module-alias",
                 "severity": "error"
             },
@@ -4420,7 +4408,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 304,
+        "rulesOn": 303,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5418,10 +5406,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-no-discarded-outcome",
-                "severity": "error"
-            },
-            {
                 "name": "nexus/correctness-no-discarded-pure-result",
                 "severity": "error"
             },
@@ -6295,7 +6279,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 314,
+        "rulesOn": 313,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7176,10 +7160,6 @@
             },
             {
                 "name": "nexus/correctness-no-collection-misuse",
-                "severity": "error"
-            },
-            {
-                "name": "nexus/correctness-no-discarded-outcome",
                 "severity": "error"
             },
             {
@@ -8185,7 +8165,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 301,
+        "rulesOn": 300,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -8971,10 +8951,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-no-discarded-outcome",
-                "severity": "error"
-            },
-            {
                 "name": "nexus/correctness-no-discarded-pure-result",
                 "severity": "error"
             },
@@ -9725,7 +9701,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 289,
+        "rulesOn": 288,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -10460,10 +10436,6 @@
             },
             {
                 "name": "nexus/correctness-no-collection-misuse",
-                "severity": "error"
-            },
-            {
-                "name": "nexus/correctness-no-discarded-outcome",
                 "severity": "error"
             },
             {
