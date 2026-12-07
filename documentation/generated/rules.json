@@ -9354,7 +9354,7 @@
                 "elements": "one",
                 "anchorsPaths": true
             },
-            "messageIds": ["folderNotKebabCase"],
+            "messageIds": ["folderNotKebabCase", "parameterNotCamelCase"],
             "swift": {
                 "verdict": "NotApplicable"
             }

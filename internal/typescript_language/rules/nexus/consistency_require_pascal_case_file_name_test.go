@@ -37,9 +37,20 @@ func TestConsistencyRequirePascalCaseFileNameFires(test *testing.T) {
 		// An Adamic file is TypeScript, read as the `.ts` it stands for.
 		{"/project/source/astArena.a", "astArena.a", "AstArena.a"},
 		{"/project/workers/apple/cert/AppleRootCA-G2.ts", "AppleRootCA-G2.ts", "AppleRootCAG2.ts"},
+		// A hook-shaped name whose file exports no function of that name.
 		{"/project/source/useWindowSize.ts", "useWindowSize.ts", "UseWindowSize.ts"},
+		// A declaration file no tool writes, the vendored ones among them.
 		{"/project/source/global.d.ts", "global.d.ts", "Global.d.ts"},
+		{"/project/wasm/photon/core/photon_loader.d.ts", "photon_loader.d.ts", "PhotonLoader.d.ts"},
+		// An index file, which no tool the census found requires.
 		{"/project/modules/data/index.ts", "index.ts", "Index.ts"},
+		{"/project/source/translations/index.ts", "index.ts", "Index.ts"},
+		// A word in a translations folder that is no locale's tag.
+		{"/project/source/translations/api.ts", "api.ts", "Api.ts"},
+		{"/project/source/translations/fs.ts", "fs.ts", "Fs.ts"},
+		{"/project/source/translations/locales.ts", "locales.ts", "Locales.ts"},
+		// A listed brand whose rest is not PascalCase keeps the brand in the spelling it asks for.
+		{"/project/modules/apple/imessage/iMessage_bridge.ts", "iMessage_bridge.ts", "iMessageBridge.ts"},
 		// A name Next.js reads at the project's root is the project's own anywhere else.
 		{"/project/source/server/middleware.ts", "middleware.ts", "Middleware.ts"},
 		// A locale's tag outside a translations folder is the project's own name.
@@ -78,12 +89,12 @@ func TestConsistencyRequirePascalCaseFileNameFiresWithoutASpelling(test *testing
 	result := rule_testing.RunWithOptions(
 		test,
 		ConsistencyRequirePascalCaseFileName,
-		"/project/migrations/2026-05-24-22-42-56-CreateKingdomSchemaTables.ts",
+		"/project/migrations/2026-05-24-create-tables.ts",
 		"export const Value = 1;\n",
 		pascalCaseFileNameAtProject,
 	)
 	rule_testing.ExpectFindings(test, result, "fileNotPascalCaseUnspelled")
-	want := `File name "2026-05-24-22-42-56-CreateKingdomSchemaTables.ts" is not PascalCase, and its name opens ` +
+	want := `File name "2026-05-24-create-tables.ts" is not PascalCase, and its name opens ` +
 		"on no letter to capitalize. Name it for what it holds, a capital first and then letters and digits. " +
 		pascalCaseFileNameReasoning
 	if got := result.Diagnostics[0].Message.Description; got != want {
@@ -116,8 +127,12 @@ func TestConsistencyRequirePascalCaseFileNameStaysSilent(test *testing.T) {
 		"/project/source/Board.node.test.ts",
 		"/project/source/Board.stories.tsx",
 		"/project/source/Environment.d.ts",
-		// A brand opens the name as its owner spells it.
+		// A brand opens the name as its owner spells it, Kirk's to confirm.
 		"/project/modules/apple/imessage/iMessageBridge.ts",
+		"/project/modules/apple/imessage/iMessageWherePlace.ts",
+		"/project/modules/apple/imessage/iMessage.ts",
+		// A timestamped migration with a PascalCase rest, Kirk's to confirm.
+		"/project/modules/os/migrations/2026-05-24-22-42-56-CreateKingdomSchemaTables.ts",
 		// Next.js route and convention files, and the file it writes.
 		"/project/app/(main-layout)/[id]/page.tsx",
 		"/project/app/layout.tsx",
@@ -139,6 +154,7 @@ func TestConsistencyRequirePascalCaseFileNameStaysSilent(test *testing.T) {
 		"/project/source/translations/zh-TW.ts",
 		"/project/app/_translations/pt-BR.ts",
 		"/project/source/modules/email-templates/translations/account/ckb.ts",
+		"/project/source/translations/tl.ts",
 		// No TypeScript.
 		"/project/scripts/build-thing.js",
 		"/project/scripts/build-thing.mjs",
@@ -161,6 +177,93 @@ func TestConsistencyRequirePascalCaseFileNameStaysSilent(test *testing.T) {
 				"export const Value = 1;\n",
 				pascalCaseFileNameAtProject,
 			)
+			rule_testing.ExpectClean(test, result)
+		})
+	}
+}
+
+// A React hook's file passes when it exports a function of exactly its name, Kirk's to confirm, and is reported
+// otherwise: the export is read, never the name alone. The baseline first, a hook-shaped name exporting nothing of
+// its name.
+func TestConsistencyRequirePascalCaseFileNameReadsAHooksExport(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name     string
+		fileName string
+		source   string
+		reported bool
+	}{
+		{"no export of its name", "/project/source/useWindowSize.ts", "export const Value = 1;\n", true},
+		{
+			"an exported function declaration",
+			"/project/source/useWindowSize.ts",
+			"export function useWindowSize(): number { return 1; }\n",
+			false,
+		},
+		{
+			"an exported const arrow function",
+			"/project/source/useWindowSize.tsx",
+			"export const useWindowSize = (): number => 1;\n",
+			false,
+		},
+		{
+			"a local function named in an export clause",
+			"/project/source/useWindowSize.ts",
+			"function useWindowSize(): number { return 1; }\nexport { useWindowSize };\n",
+			false,
+		},
+		{
+			"a default export",
+			"/project/source/useWindowSize.ts",
+			"export default function useWindowSize(): number { return 1; }\n",
+			true,
+		},
+		{
+			"an export clause that renames it",
+			"/project/source/useWindowSize.ts",
+			"function useWindowSize(): number { return 1; }\nexport { useWindowSize as useSize };\n",
+			true,
+		},
+		{
+			"a re-export from another module",
+			"/project/source/useWindowSize.ts",
+			"export { useWindowSize } from './Other';\n",
+			true,
+		},
+		{
+			"an exported const that is no function",
+			"/project/source/useWindowSize.ts",
+			"export const useWindowSize = 1;\n",
+			true,
+		},
+		{
+			"a function of a longer name",
+			"/project/source/useWindowSize.ts",
+			"export function useWindowSizeValue(): number { return 1; }\n",
+			true,
+		},
+		{
+			"a stem that only starts with the letters",
+			"/project/source/useful.ts",
+			"export function useful(): number { return 1; }\n",
+			true,
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunWithOptions(
+				test,
+				ConsistencyRequirePascalCaseFileName,
+				testCase.fileName,
+				testCase.source,
+				pascalCaseFileNameAtProject,
+			)
+			if testCase.reported {
+				rule_testing.ExpectFindings(test, result, "fileNotPascalCase")
+				return
+			}
 			rule_testing.ExpectClean(test, result)
 		})
 	}

@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"crypto/sha256"
+	"path"
 	"slices"
 	"strings"
 
@@ -12,12 +13,16 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// consistencyRequireKebabCaseFolderNameText is the rule's message, whose wording lives in
-// `policy/messages/consistency-require-kebab-case-folder-name.json`.
-var consistencyRequireKebabCaseFolderNameText = policy.MessageOf(
-	"nexus/consistency-require-kebab-case-folder-name",
-	"folderNotKebabCase",
-)
+// consistencyRequireKebabCaseFolderNameText are the rule's two messages, whose wording lives in
+// `policy/messages/consistency-require-kebab-case-folder-name.json`: one for a folder whose name is not kebab-case, and
+// one for a dynamic segment whose parameter is not camelCase.
+var consistencyRequireKebabCaseFolderNameText = struct {
+	folder    policy.MessageHandle
+	parameter policy.MessageHandle
+}{
+	folder:    policy.MessageOf("nexus/consistency-require-kebab-case-folder-name", "folderNotKebabCase"),
+	parameter: policy.MessageOf("nexus/consistency-require-kebab-case-folder-name", "parameterNotCamelCase"),
+}
 
 // nextPrivateFolderPrefix opens an App Router private folder, `_components`, which Next.js leaves out of routing. The
 // underscore is Next's, and the name after it is the project's.
@@ -40,35 +45,41 @@ const routeSegmentExtensionSeparator = "."
 // nexus/consistency-require-separated-folder-words' question, and whether a word is abbreviated is the folder check's
 // in discovery, so each shape has one rule that owns it: `formatoptions` is kebab-case, and passes here.
 //
-// The folders judged are the ones nexus/consistency-require-separated-folder-words judges, told the same way, by
-// structure and never by a list:
+// The folders judged are the ones nexus/consistency-require-separated-folder-words judges, between the project root
+// and the file, and nothing below node_modules, which holds packages, not the project's source. The root's own name is
+// the checkout's, which nobody inside can rename. Each exception is told by structure, never by a list of paths, and
+// the App Router's are the ones the folder and file casing census of 2026-12-06 found in the house's trees (#c3rekvk):
 //
-//   - Folders between the project root and the file. The root's own name is the checkout's, which nobody inside can
-//     rename.
-//   - Nothing below node_modules, which holds packages, not the project's source.
-//   - No App Router folder, which Next.js reads by its punctuation (next_js.IsRoutingFolder): `[entityKey]` is a key
-//     the code reads as `params.entityKey`, an identifier whose spelling is the identifier rules' to judge, and a
-//     group, an interception or a slot is told by its opening character. A private folder's underscore is Next's,
-//     and the name after it is the project's, so `_components` passes and `_formFields` asks for `_form-fields`.
-//   - A folder below an `app` folder is a URL's segment, and a URL may carry an extension after a dot, so each part
-//     between its dots is judged on its own: `products.csv`, `me.json` and `web-socket-shared-worker.js` are route
-//     handlers serving a file of that name, six of them in the house's trees by the census of 2026-12-06 (#c3rekvk).
-//     Outside an App Router tree a dot is no separator a folder's name may use.
-//   - No dot folder, `.storybook` or `.github`, whose name a tool reads by its exact spelling. The folders below one
-//     are still the project's, and judged.
-//   - No Go package's folder, nor any folder inside one, which Go's build owns, as the separated-folder-words rule
+//   - A private folder, `_components`, is judged by the name after its underscore, which opts it out of routing and
+//     is Next's, so `_form-fields` passes and `_formFields` asks for `_form-fields`. The census found 262, every one
+//     kebab-case after its underscore.
+//   - A route group, `(main-layout)`, is judged by the name inside its parentheses (next_js.RouteGroup), which never
+//     reaches the URL. The census found 12, every one kebab-case inside.
+//   - A dynamic segment, `[accountId]`, `[...slug]` or `[[...path]]`, passes when the parameter inside its brackets
+//     is camelCase (next_js.DynamicSegment), since the code reads it as `params.accountId`, an identifier, and an
+//     identifier is camelCase. Any other spelling is reported with the camelCase parameter it asks for, `[entity_key]`
+//     asking for `[entityKey]`. The census found 107.
+//   - A folder below an `app` folder that directly holds a route handler, `route.ts` or `route.tsx`, answers at a URL
+//     named for its folder, so a kebab-case name and one dotted extension pass: `products.csv`, `me.json` and
+//     `web-socket-shared-worker.js` serve a file of that name. The census found 6. A dotted folder that holds no
+//     route handler, or sits outside an App Router tree, is no URL, and its dot is reported.
+//   - Any other App Router folder, a parallel route's slot, `@modal`, or an intercepting route, `(..)photo`, is told
+//     by its punctuation (next_js.IsRoutingFolder) and not judged. The census found none.
+//   - A dot folder, `.storybook` or `.github`, whose name a tool reads by its exact spelling, is not judged. The
+//     folders below one are still the project's, and judged.
+//   - A Go package's folder, and any folder inside one, is Go's build's to name, as the separated-folder-words rule
 //     leaves them to its cohere-go twin (goPackageFolders): a folder holding a file go reads as source, in the module
 //     of the nearest go.mod above it.
 //
-// The finding is one per file, at the file's start, for the outermost folder that is not kebab-case, as the
-// separated-folder-words rule's is: a per-file cache keeps one file's findings, so a finding that sat once per folder
-// would move to another file whenever the first was renamed. Renaming the folder clears every file's finding in it at
-// once.
+// The finding is one per file, at the file's start, for the outermost folder that fails, as the separated-folder-words
+// rule's is: a per-file cache keeps one file's findings, so a finding that sat once per folder would move to another
+// file whenever the first was renamed. Renaming the folder clears every file's finding in it at once.
 //
-// The rule decides before any node is visited and declines the file there. It reads the path, and for a path with a
-// folder that is not kebab-case, the directories above that folder through the program's file system, which is
-// ReadsOtherFiles, and those directories' Go packages are its program fingerprint (goPackageFingerprint), as the
-// separated-folder-words rule's are. Naming them relative to the run's directory is ReadsCompilerOptions.
+// The rule decides before any node is visited and declines the file there. It reads the path, and through the
+// program's file system, which is ReadsOtherFiles, whether a dotted App Router folder holds a route handler and, for a
+// path with a folder that fails, whether the directories down to it are Go packages. Both are its program fingerprint
+// (kebabCaseFolderNameFingerprint), so the findings cache replays a file's verdict while they hold. Naming them
+// relative to the run's directory is ReadsCompilerOptions.
 var ConsistencyRequireKebabCaseFolderName = rule.Rule[ProjectRootOptions]{
 	Name:               "nexus/consistency-require-kebab-case-folder-name",
 	NoListener:         rule.NoListenerDeclinesIrrelevantFiles,
@@ -88,9 +99,11 @@ var ConsistencyRequireKebabCaseFolderName = rule.Rule[ProjectRootOptions]{
 			return nil
 		}
 
+		holdsRouteHandler := routeHandlerReader(ruleContext.Program)
 		folders, index, found := outermostNonKebabFolder(
 			settings.ProjectRoot,
 			ruleContext.SourceFile.FileName().AsString(),
+			holdsRouteHandler,
 		)
 		if !found {
 			// Declining costs one walk of the path. Listening would cost a walk of the whole file to learn the
@@ -101,13 +114,14 @@ var ConsistencyRequireKebabCaseFolderName = rule.Rule[ProjectRootOptions]{
 			return nil
 		}
 
+		message, replacement := requestedFolderName(settings.ProjectRoot, folders, index, holdsRouteHandler)
 		return rule.Listeners{
 			ast.KindSourceFile: func(node *ast.Node) {
 				ruleContext.ReportRange(node.Loc.WithEnd(node.Loc.Pos()), rule.Message{
-					Id: consistencyRequireKebabCaseFolderNameText.Id,
-					Description: consistencyRequireKebabCaseFolderNameText.Render(map[string]string{
+					Id: message.Id,
+					Description: message.Render(map[string]string{
 						"folder":      folders[index],
-						"replacement": kebabCaseFolderName(folders[index], isRouteSegment(folders, index)),
+						"replacement": replacement,
 					}),
 				})
 			},
@@ -115,44 +129,150 @@ var ConsistencyRequireKebabCaseFolderName = rule.Rule[ProjectRootOptions]{
 	},
 }
 
-// kebabCaseFolderNameFingerprint is the rule's program fingerprint, the Go packages among the folders down to each
-// file's outermost folder that is not kebab-case (goPackageFingerprint).
+// kebabCaseFolderNameFingerprint is the rule's program fingerprint: the Go packages among the folders down to each
+// file's outermost folder that fails (goPackageFingerprint), and the dotted App Router folders that hold a route
+// handler (routeHandlerFolderFingerprint), the two things a verdict reads past the file's own path.
 func kebabCaseFolderNameFingerprint(program rule.Program, options rule.Given[ProjectRootOptions]) [sha256.Size]byte {
-	return goPackageFingerprint(program, options, outermostNonKebabFolder)
+	holdsRouteHandler := routeHandlerReader(program)
+	outermost := func(projectRoot string, fileName string) ([]string, int, bool) {
+		return outermostNonKebabFolder(projectRoot, fileName, holdsRouteHandler)
+	}
+	goPackages := goPackageFingerprint(program, options, outermost)
+	routeHandlers := routeHandlerFolderFingerprint(program, options)
+	hash := sha256.New()
+	hash.Write(goPackages[:])
+	hash.Write(routeHandlers[:])
+	var fingerprint [sha256.Size]byte
+	copy(fingerprint[:], hash.Sum(nil))
+	return fingerprint
+}
+
+// routeHandlerFolderFingerprint is the dotted App Router folders in the program's paths that hold a route handler,
+// each named relative to the run's directory (rule.FingerprintPath), sorted. A route handler coming or going in one
+// moves it, and an edit anywhere else leaves it.
+func routeHandlerFolderFingerprint(program rule.Program, options rule.Given[ProjectRootOptions]) [sha256.Size]byte {
+	hash := sha256.New()
+	if settings, configured := options.Read(); configured {
+		holdsRouteHandler := routeHandlerReader(program)
+		judged := map[string]bool{}
+		var holders []string
+		for _, sourceFile := range program.SourceFiles() {
+			fileName := sourceFile.FileName().AsString()
+			if judged[path.Dir(fileName)] {
+				continue
+			}
+			judged[path.Dir(fileName)] = true
+			folders, under := foldersInProject(settings.ProjectRoot, fileName)
+			if !under {
+				continue
+			}
+			directories := enclosingDirectories(settings.ProjectRoot, folders)
+			for index := range folders {
+				if isDottedRouteSegment(folders, index) && holdsRouteHandler(directories[index]) {
+					holders = append(holders, rule.FingerprintPath(program, directories[index]))
+				}
+			}
+		}
+		slices.Sort(holders)
+		for _, directory := range slices.Compact(holders) {
+			hash.Write([]byte(directory))
+			hash.Write([]byte{0})
+		}
+	}
+	var fingerprint [sha256.Size]byte
+	copy(fingerprint[:], hash.Sum(nil))
+	return fingerprint
 }
 
 // outermostNonKebabFolder is the folders between the project root and the file, outermost first, and the index of the
-// first the rule judges whose name is not kebab-case, and false when there is none, when the file is not under the
-// root, or when the file sits below node_modules. Whether that folder or one above it is a Go package is the caller's
-// to ask, since only a file that would be reported needs the tree read.
-func outermostNonKebabFolder(projectRoot string, fileName string) ([]string, int, bool) {
+// first whose name fails (folderNamePasses), and false when there is none, when the file is not under the root, or
+// when the file sits below node_modules. Whether that folder or one above it is a Go package is the caller's to ask,
+// since only a file that would be reported needs the tree read.
+func outermostNonKebabFolder(
+	projectRoot string,
+	fileName string,
+	holdsRouteHandler func(directory string) bool,
+) ([]string, int, bool) {
 	folders, under := foldersInProject(projectRoot, fileName)
 	if !under || slices.Contains(folders, nodeModulesFolder) {
 		return nil, 0, false
 	}
-	for index, folder := range folders {
-		if strings.HasPrefix(folder, ".") || next_js.IsRoutingFolder(folder) {
-			continue
-		}
-		name := strings.TrimPrefix(folder, nextPrivateFolderPrefix)
-		if !isRouteSegment(folders, index) {
-			if !isKebabCase(name) {
-				return folders, index, true
-			}
-			continue
-		}
-		for part := range strings.SplitSeq(name, routeSegmentExtensionSeparator) {
-			if !isKebabCase(part) {
-				return folders, index, true
-			}
+	for index := range folders {
+		if !folderNamePasses(projectRoot, folders, index, holdsRouteHandler) {
+			return folders, index, true
 		}
 	}
 	return nil, 0, false
 }
 
-// isRouteSegment reports whether folders[index] sits below an App Router folder, so its name is a URL's segment.
-func isRouteSegment(folders []string, index int) bool {
-	return slices.Contains(folders[:index], appRouterFolder)
+// folderNamePasses reports whether folders[index] passes, by the rule's doc comment: a dynamic segment's parameter
+// camelCase, a route group's name kebab-case, any other App Router folder and any dot folder passing unjudged, and
+// any other folder kebab-case after a private folder's underscore, or a kebab-case name with one extension where it is
+// a route handler's URL.
+func folderNamePasses(projectRoot string, folders []string, index int, holdsRouteHandler func(string) bool) bool {
+	folder := folders[index]
+	if _, parameter, _, dynamic := next_js.DynamicSegment(folder); dynamic {
+		return isCamelCase(parameter)
+	}
+	if group, isGroup := next_js.RouteGroup(folder); isGroup {
+		return isKebabCase(group)
+	}
+	if strings.HasPrefix(folder, ".") || next_js.IsRoutingFolder(folder) {
+		return true
+	}
+	if isKebabCase(strings.TrimPrefix(folder, nextPrivateFolderPrefix)) {
+		return true
+	}
+	segment, extension, dotted := strings.Cut(strings.TrimPrefix(folder, nextPrivateFolderPrefix),
+		routeSegmentExtensionSeparator)
+	return dotted && isKebabCase(segment) && isKebabCase(extension) &&
+		isRouteHandlerFolder(projectRoot, folders, index, holdsRouteHandler)
+}
+
+// isDottedRouteSegment reports whether folders[index] sits below an App Router folder and holds a dot, so whether it
+// holds a route handler is what decides it.
+func isDottedRouteSegment(folders []string, index int) bool {
+	return slices.Contains(folders[:index], appRouterFolder) &&
+		strings.Contains(folders[index], routeSegmentExtensionSeparator)
+}
+
+// isRouteHandlerFolder reports whether folders[index] is a dotted App Router folder that directly holds a route
+// handler, so its name is the URL the handler answers at.
+func isRouteHandlerFolder(projectRoot string, folders []string, index int, holdsRouteHandler func(string) bool) bool {
+	return isDottedRouteSegment(folders, index) &&
+		holdsRouteHandler(enclosingDirectories(projectRoot, folders[:index+1])[index])
+}
+
+// requestedFolderName is the message a failing folders[index] is reported with and the name it asks for: a dynamic
+// segment's brackets around its parameter in camelCase, a route group's parentheses around its name in kebab-case, and
+// any other folder in kebab-case (kebabCaseName), keeping a private folder's underscore and, where the folder is a
+// route handler's URL, the dot before its extension.
+func requestedFolderName(
+	projectRoot string,
+	folders []string,
+	index int,
+	holdsRouteHandler func(string) bool,
+) (policy.MessageHandle, string) {
+	folder := folders[index]
+	if opening, parameter, closing, dynamic := next_js.DynamicSegment(folder); dynamic {
+		// The suggestion folds underscores into word boundaries, so a hyphen is folded into one first.
+		camel := constantNameToCamelCase(strings.ReplaceAll(parameter, "-", "_"))
+		return consistencyRequireKebabCaseFolderNameText.parameter, opening + camel + closing
+	}
+	if group, isGroup := next_js.RouteGroup(folder); isGroup {
+		return consistencyRequireKebabCaseFolderNameText.folder, "(" + kebabCaseName(group) + ")"
+	}
+	name, private := strings.CutPrefix(folder, nextPrivateFolderPrefix)
+	kebab := kebabCaseName(name)
+	segment, extension, dotted := strings.Cut(name, routeSegmentExtensionSeparator)
+	if dotted && !strings.Contains(extension, routeSegmentExtensionSeparator) &&
+		isRouteHandlerFolder(projectRoot, folders, index, holdsRouteHandler) {
+		kebab = kebabCaseName(segment) + routeSegmentExtensionSeparator + kebabCaseName(extension)
+	}
+	if private {
+		kebab = nextPrivateFolderPrefix + kebab
+	}
+	return consistencyRequireKebabCaseFolderNameText.folder, kebab
 }
 
 // isKebabCase reports whether name is lowercase ASCII letters and digits in words joined by single hyphens: no
@@ -168,25 +288,6 @@ func isKebabCase(name string) bool {
 		}
 	}
 	return true
-}
-
-// kebabCaseFolderName is the kebab-case spelling the finding asks for. A private folder keeps Next's underscore, and
-// the name after it is respelled, and a route segment keeps its dots, each part between them respelled on its own
-// (kebabCaseName).
-func kebabCaseFolderName(folder string, routeSegment bool) string {
-	name, private := strings.CutPrefix(folder, nextPrivateFolderPrefix)
-	kebab := kebabCaseName(name)
-	if routeSegment {
-		parts := strings.Split(name, routeSegmentExtensionSeparator)
-		for index, part := range parts {
-			parts[index] = kebabCaseName(part)
-		}
-		kebab = strings.Join(parts, routeSegmentExtensionSeparator)
-	}
-	if private {
-		return nextPrivateFolderPrefix + kebab
-	}
-	return kebab
 }
 
 // kebabCaseName is name cut into words at each character that is no letter or digit and at each case boundary,

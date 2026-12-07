@@ -91,6 +91,10 @@ require (
 	golang.org/x/mod v0.43.0
 	golang.org/x/sys v0.50.0
 
+	// nexus/consistency-require-pascal-case-file-name reads a translation table's name as a BCP 47 tag with its
+	// parser, so a locale's tag is told from a word that merely looks like one.
+	golang.org/x/text v0.44.0
+
 	// cohere-go's analysis framework: every Go rule is a go/analysis analyzer (internal/go_language/rule),
 	// so vet's own suite, analysistest and facts across packages work unchanged, and cohere-go loads with
 	// go/packages and runs the rules with go/analysis/checker. Tests use it too: the registry's
@@ -111,5 +115,4 @@ require (
 	// reader for their options (dot import and HTTP status code allow lists).
 	github.com/BurntSushi/toml v1.4.1-0.20240526193622-a339e1f7089c // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
 )

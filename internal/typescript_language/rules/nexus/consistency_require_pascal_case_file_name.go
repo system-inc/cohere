@@ -2,10 +2,14 @@ package nexus
 
 import (
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
+	"golang.org/x/text/language"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/module"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
@@ -32,30 +36,53 @@ var pascalCaseFileExtensions = []string{".ts", ".tsx", ".mts", ".cts", source_na
 // `next.config.ts`, `open-next.config.ts`, `vitest.node.config.ts`.
 const toolConfigurationMarker = "config"
 
+// reactHookPrefix opens a React hook's name, `useWindowSize`, which is how React's own lint rules tell a hook.
+const reactHookPrefix = "use"
+
+// migrationTimestamp opens a timestamped migration's name, `2026-05-24-22-42-56-`, the year, month, day, hour, minute
+// and second it was written, so the runner that applies migrations in name order applies them in the order written.
+var migrationTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-`)
+
 // ConsistencyRequirePascalCaseFileName reports a TypeScript file whose stem, its name up to the first dot, is not
 // PascalCase: a capital first, then letters and digits only (#c3rekvk). `astArena.ts` asks for `AstArena.ts`,
 // `my-file.ts` for `MyFile.ts`, and `Board.node.test.ts` passes, its stem `Board`. A file is named for what it holds,
 // so its name reads as the thing it holds, and one casing means nobody guesses between `astArena.ts`, `ast-arena.ts`
-// and `AstArena.ts`. A stem opening on a brand policy/Brands.json lists, spelled as listed, passes as the identifier
-// rules pass it (isUpperCamelCaseName): `iMessageBridge.ts` holds `iMessageBridge`.
+// and `AstArena.ts`.
 //
 // The files judged are the ones nexus/consistency-no-utils-file-name and nexus/consistency-no-abbreviated-file-name
-// judge (typeScriptFileNameWords): under the project root and under no folder whose files are someone else's, not a
-// generated file's, and not one Next.js reads or writes by its exact spelling, `page.tsx`, `not-found.tsx` and
-// `next-env.d.ts` among them. Beside those, a name a framework or a tool chooses is left alone, each told by
-// structure, never by a list of paths, and each one the folder and file casing census of 2026-12-06 found in the
-// house's trees (#c3rekvk):
+// judge (typeScriptFileNameWords): under the project root and under no folder whose files are someone else's, and not
+// a generated file's. Beside those, a name a framework or a tool chooses is left alone, each told by structure, never
+// by a list of paths, and each one the folder and file casing census of 2026-12-06 found in the house's trees
+// (#c3rekvk):
 //
+//   - A Next.js special file, which Next reads by its name: a route or convention file, `page.tsx`, `route.ts`,
+//     `layout.tsx`, `not-found.tsx`, `error.tsx` or `global-error.tsx` (next_js.IsConventionFile), and a project
+//     entry, `middleware.ts` or `instrumentation.ts`, at the project root or in its `src` folder
+//     (next_js.IsProjectEntryFile). The census found 740.
+//   - A declaration file Next.js writes, `next-env.d.ts` (next_js.IsWrittenByNext), which the next build rewrites
+//     under that name. The census found 5.
 //   - A tool's configuration file, whose last dotted part before the extension is `config`: the tool finds
 //     `next.config.ts` by its name, and the name before the marker is the tool's own (`open-next`, `vitest.node`).
 //     The census found 16.
-//   - A Next.js project entry, `middleware.ts` or `instrumentation.ts`, at the project root or in its `src` folder,
-//     where Next reads it by name (next_js.IsProjectEntryFile). The census found 4.
-//   - A locale's translation table, `en.ts` or `zh-TW.ts` in a translations folder, named for the locale's tag, which
-//     nexus/localization-no-untranslated-value reads off the name (isLocaleTable). The census found 938.
+//   - A locale's translation table in a translations folder, `en.ts`, `ckb.ts` or `zh-TW.ts`, named for the
+//     locale's BCP 47 tag, the name nexus/localization-no-untranslated-value finds a set's English by
+//     (isLocaleTable). The tag is validated as one, so `api.ts` or `fs.ts` there is still the project's own
+//     name. The census found 938.
 //
-// The rule reads only the path, so it decides on a string and declines the file before any node is visited. The
-// finding sits at the file's start, once.
+// Three more are taste rather than a tool's requirement, Kirk's to confirm (#c3rekvk), each its own predicate so it
+// comes out alone:
+//
+//   - A React hook's file, a stem of `use` and a PascalCase rest, when the file exports a function of exactly that
+//     name (exportsFunctionNamed), so the file is named for the hook it holds. The census found 507.
+//   - A timestamped migration, a stem of migrationTimestamp and a PascalCase rest, which its runner orders by name.
+//     The census found 73.
+//   - A stem opening on a brand policy/Brands.json lists, spelled as listed, with a PascalCase rest or none
+//     (opensOnListedBrand): `iMessageWherePlace.ts` keeps the brand as its owner spells it. The census found 12.
+//
+// An `index` file is the project's own name and judged: the census found no tool requiring one.
+//
+// The rule decides on the path before any node is visited and declines most files there. Only a hook-shaped stem
+// listens, to read the file's exports. The finding sits at the file's start, once.
 var ConsistencyRequirePascalCaseFileName = rule.Rule[ProjectRootOptions]{
 	Name:       "nexus/consistency-require-pascal-case-file-name",
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
@@ -80,19 +107,23 @@ var ConsistencyRequirePascalCaseFileName = rule.Rule[ProjectRootOptions]{
 			return nil
 		}
 		stem, rest, _ := strings.Cut(fileName, ".")
-		if isUpperCamelCaseName(stem) {
+		if isPascalCase(stem) || isTimestampedMigration(stem) || opensOnListedBrand(stem) {
 			return nil
 		}
 		message := consistencyRequirePascalCaseFileNameText.unspelled
 		values := map[string]string{"fileName": fileName}
 		// The suggestion folds underscores into word boundaries, so a hyphen is folded into one first.
 		replacement := upperCamelCaseSuggestion(strings.ReplaceAll(stem, "-", "_"))
-		if isUpperCamelCaseName(replacement) {
+		if isPascalCase(replacement) || opensOnListedBrand(replacement) {
 			message = consistencyRequirePascalCaseFileNameText.spelled
 			values["replacement"] = replacement + "." + rest
 		}
+		hook := isReactHookName(stem)
 		return rule.Listeners{
 			ast.KindSourceFile: func(node *ast.Node) {
+				if hook && exportsFunctionNamed(ruleContext.SourceFile, stem) {
+					return
+				}
 				ruleContext.ReportRange(node.Loc.WithEnd(node.Loc.Pos()), rule.Message{
 					Id:          message.Id,
 					Description: message.Render(values),
@@ -103,8 +134,9 @@ var ConsistencyRequirePascalCaseFileName = rule.Rule[ProjectRootOptions]{
 }
 
 // pascalCaseFileNameJudged is a file's own name, and false for a file the rule leaves alone: one the file-name rules
-// leave alone (typeScriptFileNameWords), one that is no TypeScript, one whose name has no stem before its first dot,
-// and one whose name a framework or a tool chooses (the rule's doc comment names each).
+// leave alone (typeScriptFileNameWords, which leaves Next's convention files and next-env.d.ts alone too), one that is
+// no TypeScript, one whose name has no stem before its first dot, and one whose name a framework or a tool chooses
+// (the rule's doc comment names each).
 func pascalCaseFileNameJudged(projectRoot string, filePath string) (string, bool) {
 	fileName, _, judged := typeScriptFileNameWords(projectRoot, filePath)
 	if !judged || !slices.Contains(pascalCaseFileExtensions, path.Ext(fileName)) {
@@ -125,4 +157,111 @@ func pascalCaseFileNameJudged(projectRoot string, filePath string) (string, bool
 		return "", false
 	}
 	return fileName, true
+}
+
+// isLocaleTable reports whether a file is one locale's translation table: in a translation set's directory
+// (isTranslationsDirectory, the directories nexus/localization-no-untranslated-value reads), with a stem that is a BCP
+// 47 tag golang.org/x/text/language parses and knows. Knowing it is the tag's language carrying a likely region in
+// CLDR's data, which the languages of a translation set do, `en`, `ckb` and `zh-TW` among them, and which a
+// well-formed code no translation set uses, `api` or `qaa`, does not.
+func isLocaleTable(directory string, stem string) bool {
+	if !isTranslationsDirectory(directory) {
+		return false
+	}
+	tag, parseError := language.Parse(stem)
+	if parseError != nil {
+		return false
+	}
+	_, baseConfidence := tag.Base()
+	_, regionConfidence := tag.Region()
+	return baseConfidence == language.Exact && regionConfidence != language.No
+}
+
+// isReactHookName reports whether a stem is a React hook's name: `use` and then a PascalCase rest, `useWindowSize`.
+// Kirk's to confirm (#c3rekvk).
+func isReactHookName(stem string) bool {
+	rest, hasPrefix := strings.CutPrefix(stem, reactHookPrefix)
+	return hasPrefix && isPascalCase(rest)
+}
+
+// isTimestampedMigration reports whether a stem is a timestamped migration's name, migrationTimestamp and then a
+// PascalCase rest, `2026-05-24-22-42-56-CreateKingdomSchemaTables`. Kirk's to confirm (#c3rekvk).
+func isTimestampedMigration(stem string) bool {
+	timestamp := migrationTimestamp.FindString(stem)
+	return timestamp != "" && isPascalCase(strings.TrimPrefix(stem, timestamp))
+}
+
+// opensOnListedBrand reports whether a stem opens on a brand policy/Brands.json lists, spelled exactly as listed, with
+// a PascalCase rest or none, `iMessageWherePlace`. Kirk's to confirm (#c3rekvk).
+func opensOnListedBrand(stem string) bool {
+	brand, opensOnBrand := policy.Brands.LeadingBrand(stem)
+	if !opensOnBrand {
+		return false
+	}
+	rest := strings.TrimPrefix(stem, brand)
+	return rest == "" || isPascalCase(rest)
+}
+
+// exportsFunctionNamed reports whether a file exports, under its own name, a function named name: a function
+// declaration with `export`, an exported const whose value is a function (isFunctionValued), or a top-level function or
+// such a const named in a local `export { ... }` without renaming it. A default export reaches no importer by its
+// name, so it does not count.
+func exportsFunctionNamed(sourceFile *ast.SourceFile, name string) bool {
+	locallyDeclared := false
+	for _, statement := range sourceFile.Statements.Nodes {
+		declares := declaresFunctionNamed(statement, name)
+		if declares && module.IsExportedByName(statement.Modifiers()) {
+			return true
+		}
+		locallyDeclared = locallyDeclared || declares
+	}
+	if !locallyDeclared {
+		return false
+	}
+	for _, statement := range sourceFile.Statements.Nodes {
+		if statement.Kind != ast.KindExportDeclaration {
+			continue
+		}
+		declaration := statement.AsExportDeclaration()
+		if declaration.ModuleSpecifier != nil || declaration.ExportClause == nil ||
+			declaration.ExportClause.Kind != ast.KindNamedExports {
+			continue
+		}
+		for _, specifier := range declaration.ExportClause.AsNamedExports().Elements.Nodes {
+			exportSpecifier := specifier.AsExportSpecifier()
+			exported := exportSpecifier.Name()
+			local := exported
+			if exportSpecifier.PropertyName != nil {
+				local = exportSpecifier.PropertyName
+			}
+			if exported != nil && local != nil && exported.Text() == name && local.Text() == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// declaresFunctionNamed reports whether a top-level statement declares a function named name: a function declaration,
+// or a variable statement holding a const of that name whose value is a function.
+func declaresFunctionNamed(statement *ast.Node, name string) bool {
+	switch statement.Kind {
+	case ast.KindFunctionDeclaration:
+		declared := statement.AsFunctionDeclaration().Name()
+		return declared != nil && declared.Text() == name
+	case ast.KindVariableStatement:
+		declarationList := statement.AsVariableStatement().DeclarationList
+		if declarationList == nil {
+			return false
+		}
+		for _, declaration := range declarationList.AsVariableDeclarationList().Declarations.Nodes {
+			variable := declaration.AsVariableDeclaration()
+			declared := variable.Name()
+			if declared != nil && declared.Kind == ast.KindIdentifier && declared.Text() == name &&
+				isFunctionValued(variable.Initializer) {
+				return true
+			}
+		}
+	}
+	return false
 }

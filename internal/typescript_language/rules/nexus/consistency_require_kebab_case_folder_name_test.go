@@ -40,6 +40,9 @@ func TestConsistencyRequireKebabCaseFolderNameFires(test *testing.T) {
 		{"/project/source/net--worth/Thing.ts", "net--worth", "net-worth"},
 		{"/project/source/-drafts/Thing.ts", "-drafts", "drafts"},
 		{"/project/source/text_formatOptions/Thing.mts", "text_formatOptions", "text-format-options"},
+		// A route group's name inside its parentheses is judged, and the parentheses stay.
+		{"/project/app/(mainLayout)/page.tsx", "(mainLayout)", "(main-layout)"},
+		{"/project/app/(main_layout)/about/page.tsx", "(main_layout)", "(main-layout)"},
 		// A private folder's name after its underscore is the project's own, and the underscore stays.
 		{"/project/app/_formFields/Thing.tsx", "_formFields", "_form-fields"},
 		{"/project/app/_form_fields/Thing.tsx", "_form_fields", "_form-fields"},
@@ -47,11 +50,10 @@ func TestConsistencyRequireKebabCaseFolderNameFires(test *testing.T) {
 		{"/project/app/[id]/netWorth/page.tsx", "netWorth", "net-worth"},
 		// A folder inside a dot folder is still the project's.
 		{"/project/.storybook/Decorators/Theme.tsx", "Decorators", "decorators"},
-		// A route segment's parts between its dots are each judged, and its dots kept.
-		{"/project/app/api/Products.CSV/route.ts", "Products.CSV", "products.csv"},
-		{"/project/app/api/product_feed.csv/route.ts", "product_feed.csv", "product-feed.csv"},
-		// Outside an App Router tree a dot is no separator.
+		// A dotted folder is a route handler's URL only where the program shows the handler, and this harness hands
+		// no program, so its dot is reported.
 		{"/project/source/products.csv/Thing.ts", "products.csv", "products-csv"},
+		{"/project/app/api/products.csv/route.ts", "products.csv", "products-csv"},
 		// Two folders that fail are one finding, for the outermost.
 		{"/project/markdown_blocks/serviceTypes/Thing.ts", "markdown_blocks", "markdown-blocks"},
 	}
@@ -72,6 +74,41 @@ func TestConsistencyRequireKebabCaseFolderNameFires(test *testing.T) {
 			}
 			if position := result.Diagnostics[0].Range; position.Pos() != 0 || position.End() != 0 {
 				test.Errorf("finding at %d to %d, want zero width at the file's start", position.Pos(), position.End())
+			}
+		})
+	}
+}
+
+// A dynamic segment whose parameter is not camelCase is reported with the camelCase parameter it asks for, its
+// brackets kept.
+func TestConsistencyRequireKebabCaseFolderNameAsksForACamelCaseParameter(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		fileName    string
+		folder      string
+		replacement string
+	}{
+		{"/project/app/[entity_key]/page.tsx", "[entity_key]", "[entityKey]"},
+		{"/project/app/[...Slug]/page.tsx", "[...Slug]", "[...slug]"},
+		{"/project/app/[[...slug-path]]/page.tsx", "[[...slug-path]]", "[[...slugPath]]"},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.fileName, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunWithOptions(
+				test,
+				ConsistencyRequireKebabCaseFolderName,
+				testCase.fileName,
+				"export const Value = 1;\n",
+				kebabCaseFolderNameAtProject,
+			)
+			rule_testing.ExpectFindings(test, result, "parameterNotCamelCase")
+			want := `Dynamic segment "` + testCase.folder + `" names its parameter in something other than ` +
+				`camelCase. Use "` + testCase.replacement + `" instead. The name inside the brackets is the key ` +
+				"the code reads off `params`, an identifier, and an identifier is camelCase."
+			if got := result.Diagnostics[0].Message.Description; got != want {
+				test.Errorf("message = %q, want %q", got, want)
 			}
 		})
 	}
@@ -103,17 +140,16 @@ func TestConsistencyRequireKebabCaseFolderNameStaysSilent(test *testing.T) {
 		// A private folder whose name after the underscore is kebab-case.
 		"/project/app/_components/Thing.tsx",
 		"/project/app/_form-fields/Thing.tsx",
-		// App Router folders, told by their punctuation.
+		// A dynamic segment whose parameter is camelCase, in each of its three spellings.
+		"/project/app/[id]/page.tsx",
 		"/project/app/[entityKey]/page.tsx",
 		"/project/app/[...slugPath]/page.tsx",
 		"/project/app/[[...slugPath]]/page.tsx",
-		"/project/app/(osLayout)/page.tsx",
+		// A route group whose name inside its parentheses is kebab-case.
+		"/project/app/(os-layout)/page.tsx",
+		// The App Router folders told by their punctuation alone.
 		"/project/app/(..)photoView/page.tsx",
 		"/project/app/@modalSlot/page.tsx",
-		// Route segments serving a file, whose URL carries the extension.
-		"/project/app/api/google/merchant-center/products.csv/route.ts",
-		"/project/app/(main-layout)/ip-addresses/me.json/route.ts",
-		"/project/app/api/shared-workers/web-socket-shared-worker.js/route.ts",
 		// Dot folders, whose names a tool reads.
 		"/project/.storybook/Preview.tsx",
 		"/project/.github/workflows/Thing.ts",
@@ -285,6 +321,91 @@ func TestConsistencyRequireKebabCaseFolderNameLeavesAGoPackagesFoldersToGo(test 
 	}
 }
 
+// A dotted folder below an `app` folder that directly holds a route handler answers at a URL named for it, so a
+// kebab-case name and one extension pass. The baseline first: the same folder holding no handler reports. These run
+// with a program, since whether the folder holds a handler is read from the tree.
+func TestConsistencyRequireKebabCaseFolderNameLetsARouteHandlerFolderCarryAnExtension(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name  string
+		files map[string]string
+		// subject is the file the rule is run on, and replacement the name it asks for, empty for none.
+		subject     string
+		replacement string
+	}{
+		{
+			name:        "a dotted App Router folder holding no route handler",
+			files:       map[string]string{"app/api/products.csv/Feed.ts": "export const Value = 1;\n"},
+			subject:     "app/api/products.csv/Feed.ts",
+			replacement: "products-csv",
+		},
+		{
+			name:    "a route handler serving a file",
+			files:   map[string]string{"app/api/products.csv/route.ts": "export const Value = 1;\n"},
+			subject: "app/api/products.csv/route.ts",
+		},
+		{
+			name:    "a route handler written in TSX",
+			files:   map[string]string{"app/ip-addresses/me.json/route.tsx": "export const Value = 1;\n"},
+			subject: "app/ip-addresses/me.json/route.tsx",
+		},
+		{
+			name: "a file beside a route handler",
+			files: map[string]string{
+				"app/api/shared-workers/web-socket-shared-worker.js/route.ts":  "export const Value = 1;\n",
+				"app/api/shared-workers/web-socket-shared-worker.js/Script.ts": "export const Value = 1;\n",
+			},
+			subject: "app/api/shared-workers/web-socket-shared-worker.js/Script.ts",
+		},
+		{
+			name:        "a route handler's folder whose name is not kebab-case",
+			files:       map[string]string{"app/api/Products.CSV/route.ts": "export const Value = 1;\n"},
+			subject:     "app/api/Products.CSV/route.ts",
+			replacement: "products.csv",
+		},
+		{
+			name:        "a route handler's folder in snake_case",
+			files:       map[string]string{"app/api/product_feed.csv/route.ts": "export const Value = 1;\n"},
+			subject:     "app/api/product_feed.csv/route.ts",
+			replacement: "product-feed.csv",
+		},
+		{
+			name:        "a route handler's folder with two extensions",
+			files:       map[string]string{"app/api/products.csv.gz/route.ts": "export const Value = 1;\n"},
+			subject:     "app/api/products.csv.gz/route.ts",
+			replacement: "products-csv-gz",
+		},
+		{
+			name:        "a route handler outside an App Router tree",
+			files:       map[string]string{"source/products.csv/route.ts": "export const Value = 1;\n"},
+			subject:     "source/products.csv/route.ts",
+			replacement: "products-csv",
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFilesWithOptionsFor(
+				test,
+				ConsistencyRequireKebabCaseFolderName,
+				testCase.files,
+				testCase.subject,
+				kebabCaseFolderNameAtFixture,
+			)
+			if testCase.replacement == "" {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "folderNotKebabCase")
+			want := `Use "` + testCase.replacement + `" instead.`
+			if got := result.Diagnostics[0].Message.Description; !strings.Contains(got, want) {
+				test.Errorf("message = %q, want it to ask %s", got, want)
+			}
+		})
+	}
+}
+
 // kebabCaseFolderNameFingerprintOf is the rule's program fingerprint over a fixture rooted at its own directory, read
 // through the Program the walk hands the rule, viewed under its own reads.
 func kebabCaseFolderNameFingerprintOf(test *testing.T, files map[string]string, subject string) [sha256.Size]byte {
@@ -302,15 +423,17 @@ func kebabCaseFolderNameFingerprintOf(test *testing.T, files map[string]string, 
 	return fingerprint
 }
 
-// The fingerprint is the Go packages among the folders a verdict reads, proven both ways: the failing folder becoming
-// a package moves it, and an edit that changes no such folder leaves it, so the findings cache replays across it.
+// The fingerprint is the Go packages among the folders a verdict reads and the dotted App Router folders holding a
+// route handler, proven both ways: the failing folder becoming a package or a handler joining a dotted folder moves it,
+// and an edit that changes neither leaves it, so the findings cache replays across it.
 func TestConsistencyRequireKebabCaseFolderNameFingerprintsTheGoPackagesItReads(test *testing.T) {
 	test.Parallel()
 	const subject = "markdown_blocks/Heading.ts"
 	base := map[string]string{
-		"go.mod":                     kebabCaseFolderNameGoModule,
-		"markdown_blocks/Heading.ts": "export const Value = 1;\n",
-		"source/Other.ts":            "export const Other = 1;\n",
+		"go.mod":                       kebabCaseFolderNameGoModule,
+		"markdown_blocks/Heading.ts":   "export const Value = 1;\n",
+		"source/Other.ts":              "export const Other = 1;\n",
+		"app/api/products.csv/Feed.ts": "export const Value = 1;\n",
 	}
 	edited := func(changes map[string]string) map[string]string {
 		files := map[string]string{}
@@ -324,15 +447,26 @@ func TestConsistencyRequireKebabCaseFolderNameFingerprintsTheGoPackagesItReads(t
 	}
 	original := kebabCaseFolderNameFingerprintOf(test, base, subject)
 
-	becomesAPackage := edited(map[string]string{"markdown_blocks/blocks.go": "package markdown_blocks\n"})
-	if kebabCaseFolderNameFingerprintOf(test, becomesAPackage, subject) == original {
-		test.Error("the failing folder becoming a Go package left the fingerprint unchanged, so a stale finding " +
-			"would replay")
+	moves := map[string]map[string]string{
+		"the failing folder becoming a Go package": edited(map[string]string{
+			"markdown_blocks/blocks.go": "package markdown_blocks\n",
+		}),
+		"a route handler joining a dotted App Router folder": edited(map[string]string{
+			"app/api/products.csv/route.ts": "export const Value = 1;\n",
+		}),
+	}
+	for name, files := range moves {
+		if kebabCaseFolderNameFingerprintOf(test, files, subject) == original {
+			test.Errorf("%s left the fingerprint unchanged, so a stale finding would replay", name)
+		}
 	}
 
 	holds := map[string]map[string]string{
 		"a Go file in a folder no verdict reads": edited(map[string]string{"source/source.go": "package source\n"}),
 		"an edit to the subject":                 edited(map[string]string{subject: "export const Value = 2;\n"}),
+		"a route handler in a folder with no dot": edited(map[string]string{
+			"app/api/health/route.ts": "export const Value = 1;\n",
+		}),
 	}
 	for name, files := range holds {
 		if kebabCaseFolderNameFingerprintOf(test, files, subject) != original {
