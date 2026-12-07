@@ -1097,6 +1097,10 @@
                             "type": "string",
                             "description": "Why the folder check judged no folder on a run that named paths below its project's root, which its project turns on. Absent on every other run."
                         },
+                        "testSupportFilesNotJudged": {
+                            "type": "string",
+                            "description": "What a library's run leaves of the test material rule, when its project declares \"project\": \"Library\" and turns the rule on: single files of test support, which the rule judges only in an application, since a library's files are imported by projects its program never holds, so the cross-repository census judges them. Absent on every other run."
+                        },
                         "formattingNotChecked": { "type": "boolean" },
                         "nothingToCheck": { "type": "boolean", "description": "The project had no files to check." },
                         "sourceFiles": {

@@ -13,9 +13,18 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// testMaterialAtFixture is the rule's options for a fixture rooted where it was written.
+// testMaterialAtFixture is the folder rules' options for a fixture rooted where it was written, which the rules
+// beside this one take too.
 func testMaterialAtFixture(directory string) ProjectRootOptions {
 	return ProjectRootOptions{ProjectRoot: tspath.NormalizePath(filepath.ToSlash(directory))}
+}
+
+// testMaterialOptionsAtFixture is this rule's options for a fixture rooted where it was written, an application.
+func testMaterialOptionsAtFixture(directory string) TestMaterialOptions {
+	return TestMaterialOptions{
+		ProjectRoot: tspath.NormalizePath(filepath.ToSlash(directory)),
+		ProjectKind: rule.ProjectKindApplication,
+	}
 }
 
 // runTestMaterial runs the rule on one file of a fixture tree written to disk, so the folders it lists are there.
@@ -26,7 +35,7 @@ func runTestMaterial(test *testing.T, files map[string]string, subject string) r
 		ConsistencyRequireTestMaterialInTestsFolder,
 		files,
 		subject,
-		testMaterialAtFixture,
+		testMaterialOptionsAtFixture,
 	)
 }
 
@@ -37,15 +46,15 @@ func testMaterialReportedOf(test *testing.T, files map[string]string, subject st
 	var reported []string
 	ran := false
 	probe := ConsistencyRequireTestMaterialInTestsFolder
-	probe.Run = func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
+	probe.Run = func(ruleContext rule.Context, options rule.Given[TestMaterialOptions]) rule.Listeners {
 		settings, _ := options.Read()
 		ran = true
-		for _, folder := range testMaterialFoldersOf(ruleContext.Program, settings.ProjectRoot).reported {
+		for _, folder := range testMaterialFoldersOf(ruleContext.Program, settings).reported {
 			reported = append(reported, strings.TrimPrefix(folder, settings.ProjectRoot+"/"))
 		}
 		return nil
 	}
-	rule_testing.RunTypedFilesWithOptionsFor(test, probe, files, subject, testMaterialAtFixture)
+	rule_testing.RunTypedFilesWithOptionsFor(test, probe, files, subject, testMaterialOptionsAtFixture)
 	if !ran {
 		test.Fatal("the probe never ran, so no folder was read")
 	}
@@ -58,16 +67,16 @@ func testMaterialSupportFilesReportedOf(
 	test *testing.T,
 	files map[string]string,
 	subject string,
-	optionsAt func(directory string) ProjectRootOptions,
+	optionsAt func(directory string) TestMaterialOptions,
 ) []string {
 	test.Helper()
 	var reported []string
 	ran := false
 	probe := ConsistencyRequireTestMaterialInTestsFolder
-	probe.Run = func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
+	probe.Run = func(ruleContext rule.Context, options rule.Given[TestMaterialOptions]) rule.Listeners {
 		settings, _ := options.Read()
 		ran = true
-		for _, fileName := range testMaterialFoldersOf(ruleContext.Program, settings.ProjectRoot).files {
+		for _, fileName := range testMaterialFoldersOf(ruleContext.Program, settings).files {
 			reported = append(reported, strings.TrimPrefix(fileName, settings.ProjectRoot+"/"))
 		}
 		return nil
@@ -557,7 +566,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderJudgesOnlyTestsWithARoot(tes
 		ConsistencyRequireTestMaterialInTestsFolder,
 		codecModule("fixtures"),
 		"codec/Codec.test.ts",
-		func(string) rule.Given[ProjectRootOptions] { return rule.Given[ProjectRootOptions]{} },
+		func(string) rule.Given[TestMaterialOptions] { return rule.Given[TestMaterialOptions]{} },
 	)
 	rule_testing.ExpectClean(test, unconfigured)
 }
@@ -589,11 +598,11 @@ func testMaterialFingerprintOf(test *testing.T, files map[string]string, subject
 	test.Helper()
 	var fingerprint [sha256.Size]byte
 	probe := ConsistencyRequireTestMaterialInTestsFolder
-	probe.Run = func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
+	probe.Run = func(ruleContext rule.Context, options rule.Given[TestMaterialOptions]) rule.Listeners {
 		fingerprint = ConsistencyRequireTestMaterialInTestsFolder.ProgramFingerprint(ruleContext.Program, options)
 		return nil
 	}
-	rule_testing.RunTypedFilesWithOptionsFor(test, probe, files, subject, testMaterialAtFixture)
+	rule_testing.RunTypedFilesWithOptionsFor(test, probe, files, subject, testMaterialOptionsAtFixture)
 	if fingerprint == ([sha256.Size]byte{}) {
 		test.Fatal("the probe never ran, so no fingerprint was read")
 	}
@@ -754,7 +763,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsAHelperBesideTheProdu
 	}
 	expectTestSupportFinding(test, runTestMaterial(test, standIn, "store/MemoryStore.ts"))
 	expectTestSupportFinding(test, runTestMaterial(test, standIn, "store/Seed.ts"))
-	reported := testMaterialSupportFilesReportedOf(test, standIn, "store/Store.test.ts", testMaterialAtFixture)
+	reported := testMaterialSupportFilesReportedOf(test, standIn, "store/Store.test.ts", testMaterialOptionsAtFixture)
 	if !slices.Equal(reported, []string{"store/Clock.ts", "store/MemoryStore.ts", "store/Seed.ts"}) {
 		test.Errorf("reported %v, want the clock, the stand-in and the helper", reported)
 	}
@@ -770,7 +779,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsAHelperBesideTheProdu
 		"store/Store.test.ts": strings.NewReplacer("'./MemoryStore'", "'./tests/MemoryStore'", "'./Seed'",
 			"'./tests/Seed'").Replace(standIn["store/Store.test.ts"]),
 	}
-	reported = testMaterialSupportFilesReportedOf(test, moved, "store/Store.test.ts", testMaterialAtFixture)
+	reported = testMaterialSupportFilesReportedOf(test, moved, "store/Store.test.ts", testMaterialOptionsAtFixture)
 	if !slices.Equal(reported, []string{"store/Clock.ts"}) {
 		test.Errorf("reported %v, want the clock alone", reported)
 	}
@@ -837,7 +846,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperTheProductNames
 			files := maps.Clone(commands)
 			files["modules/ahra/Dispatch.ts"] = `export const commands = { ai: ` + spelling + ` };`
 			reported := testMaterialSupportFilesReportedOf(test, files, "modules/ai/AiLoad.test.ts",
-				testMaterialAtFixture)
+				testMaterialOptionsAtFixture)
 			if len(reported) != 0 {
 				test.Errorf("reported %v, want none", reported)
 			}
@@ -869,7 +878,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperTheProductNames
 			delete(files, "modules/ahra/Dispatch.ts")
 			maps.Copy(files, contents)
 			reported := testMaterialSupportFilesReportedOf(test, files, "modules/ai/AiLoad.test.ts",
-				testMaterialAtFixture)
+				testMaterialOptionsAtFixture)
 			if !slices.Equal(reported, []string{"modules/ai/AiAdapter.ts", "modules/ai/AiCommandLineInterface.ts"}) {
 				test.Errorf("reported %v, want the command and its adapter", reported)
 			}
@@ -889,7 +898,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysHelp
 		"libraries/kit/source/money/Money.test.ts":       `import { money } from './Money'; import { transform } from './MoneyTransformer'; export const same = money === transform;`,
 	}
 	reported := testMaterialSupportFilesReportedOf(test, files, "libraries/kit/source/money/Money.test.ts",
-		testMaterialAtFixture)
+		testMaterialOptionsAtFixture)
 	if !slices.Equal(reported, []string{"libraries/kit/source/money/MoneyTransformer.ts"}) {
 		test.Fatalf("reported %v with no repository inside, want the transformer", reported)
 	}
@@ -904,7 +913,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysHelp
 			inside := maps.Clone(files)
 			inside[marker] = contents
 			reported := testMaterialSupportFilesReportedOf(test, inside, "libraries/kit/source/money/Money.test.ts",
-				testMaterialAtFixture)
+				testMaterialOptionsAtFixture)
 			if len(reported) != 0 {
 				test.Errorf("reported %v, want none", reported)
 			}
@@ -935,7 +944,8 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsOnlyScriptsInTheProje
 	jsonHelper["codec/vector.json"] = `{ "input": "a" }`
 	jsonHelper["codec/Codec.test.ts"] = `import vectorJson from './vector.json'; ` + jsonHelper["codec/Codec.test.ts"] +
 		` export const json = vectorJson.input;`
-	reported := testMaterialSupportFilesReportedOf(test, jsonHelper, "codec/Codec.test.ts", testMaterialAtFixture)
+	reported := testMaterialSupportFilesReportedOf(test, jsonHelper, "codec/Codec.test.ts",
+		testMaterialOptionsAtFixture)
 	if !slices.Equal(reported, []string{"codec/Vectors.ts"}) {
 		test.Errorf("reported %v, want the script alone", reported)
 	}
@@ -950,11 +960,78 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsOnlyScriptsInTheProje
 		"outside/Sample.ts":            `export const sample = 'b';`,
 		".project/codec/Codec.test.ts": `import { decode } from './Codec'; import { vector } from '../Vectors'; import { sample } from '../../outside/Sample'; export const decoded = decode(vector + sample);`,
 	}
-	atProject := func(directory string) ProjectRootOptions {
-		return ProjectRootOptions{ProjectRoot: tspath.NormalizePath(filepath.ToSlash(directory)) + "/.project"}
+	atProject := func(directory string) TestMaterialOptions {
+		return TestMaterialOptions{
+			ProjectRoot: tspath.NormalizePath(filepath.ToSlash(directory)) + "/.project",
+			ProjectKind: rule.ProjectKindApplication,
+		}
 	}
 	reported = testMaterialSupportFilesReportedOf(test, rooted, ".project/codec/Codec.test.ts", atProject)
 	if !slices.Equal(reported, []string{"Vectors.ts"}) {
 		test.Errorf("reported %v, want the helper at the project's root alone", reported)
+	}
+}
+
+// A library's files are imported by projects its own program never holds, so a library's run judges no single file
+// of test support, and judges its folders as any project's run does.
+func TestConsistencyRequireTestMaterialInTestsFolderJudgesSupportFilesOnlyInAnApplication(test *testing.T) {
+	test.Parallel()
+
+	files := vectorsModule("Vectors.ts")
+	for name, contents := range codecModule("fixtures") {
+		if name != "codec/Codec.test.ts" {
+			files[name] = contents
+		}
+	}
+	files["codec/Codec.read.test.ts"] = codecModule("fixtures")["codec/Codec.test.ts"]
+	asLibrary := func(directory string) TestMaterialOptions {
+		options := testMaterialOptionsAtFixture(directory)
+		options.ProjectKind = rule.ProjectKindLibrary
+		return options
+	}
+
+	applicationFiles := testMaterialSupportFilesReportedOf(test, files, "codec/Codec.test.ts",
+		testMaterialOptionsAtFixture)
+	if !slices.Equal(applicationFiles, []string{"codec/Vectors.ts"}) {
+		test.Fatalf("an application reported %v, want the helper", applicationFiles)
+	}
+	if libraryFiles := testMaterialSupportFilesReportedOf(test, files, "codec/Codec.test.ts", asLibrary); len(
+		libraryFiles,
+	) != 0 {
+		test.Errorf("a library reported %v, want no single file", libraryFiles)
+	}
+	library := rule_testing.RunTypedFilesWithOptionsFor(test, ConsistencyRequireTestMaterialInTestsFolder, files,
+		"codec/Vectors.ts", asLibrary)
+	rule_testing.ExpectClean(test, library)
+	folders := rule_testing.RunTypedFilesWithOptionsFor(test, ConsistencyRequireTestMaterialInTestsFolder, files,
+		"codec/Codec.read.test.ts", asLibrary)
+	expectTestMaterialFindings(test, folders,
+		[2]string{"new URL('./fixtures/vector.json', import.meta.url)", "codec/fixtures"})
+}
+
+// The rule takes the project's kind from the run, and a run that does not say reads as an application's.
+func TestConsistencyRequireTestMaterialInTestsFolderTakesTheProjectsKind(test *testing.T) {
+	test.Parallel()
+
+	for given, want := range map[rule.ProjectKind]rule.ProjectKind{
+		"":                          rule.ProjectKindApplication,
+		rule.ProjectKindApplication: rule.ProjectKindApplication,
+		rule.ProjectKindLibrary:     rule.ProjectKindLibrary,
+	} {
+		options, decodeError := decodeTestMaterialOptions(nil, rule.OptionsBase{
+			ProjectRoot: "/project",
+			ProjectKind: given,
+		})
+		if decodeError != nil {
+			test.Fatal(decodeError)
+		}
+		if options.ProjectKind != want || options.ProjectRoot != "/project" {
+			test.Errorf("given %q, decoded %+v, want the kind %q at /project", given, options, want)
+		}
+	}
+	if _, decodeError := decodeTestMaterialOptions([]byte(`{"project": "Library"}`), rule.OptionsBase{
+		ProjectRoot: "/project",
+	}); decodeError == nil {
+		test.Error("an option element declaring the kind was decoded; the kind is the project's to say")
 	}
 }

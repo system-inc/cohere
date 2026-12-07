@@ -8,11 +8,11 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 // A file of its own rather than a line in the package's shared `register.go`, so two authors landing at once touch
 // nothing in common.
 //
-// Its decoder is the folder rules' one: no option is read, and the run's project root is taken, so only the folders
-// inside the project are judged.
+// Its decoder reads no option, and takes the run's project root, so only the folders inside the project are judged,
+// and the project's kind, so a single file of test support is judged only in an application.
 func init() {
-	rule.Register(rule.Registration[ProjectRootOptions]{
+	rule.Register(rule.Registration[TestMaterialOptions]{
 		Rule:     ConsistencyRequireTestMaterialInTestsFolder,
-		DecodeAt: decodeProjectRootOptions,
+		DecodeAt: decodeTestMaterialOptions,
 	})
 }

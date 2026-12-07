@@ -52,27 +52,27 @@ func (folders *testMaterialFolders) folderOf(target string) (string, bool) {
 	}
 }
 
-// testMaterialFoldersCache holds one verdict per program and project root, for the reason
+// testMaterialFoldersCache holds one verdict per program and project root and kind, for the reason
 // `boundary_no_project_theme_value.go` gives: the file cache is per file, the program does not exist at
 // registration, and the verdict is a fact about the whole run.
 var testMaterialFoldersCache struct {
 	sync.Mutex
-	program     rule.ProgramIdentity
-	projectRoot string
-	folders     *testMaterialFolders
+	program rule.ProgramIdentity
+	options TestMaterialOptions
+	folders *testMaterialFolders
 }
 
 // testMaterialFoldersOf returns the run's verdict, built on the first ask.
-func testMaterialFoldersOf(program rule.Program, projectRoot string) *testMaterialFolders {
+func testMaterialFoldersOf(program rule.Program, options TestMaterialOptions) *testMaterialFolders {
 	testMaterialFoldersCache.Lock()
 	defer testMaterialFoldersCache.Unlock()
 	if testMaterialFoldersCache.folders != nil && testMaterialFoldersCache.program == program.Identity() &&
-		testMaterialFoldersCache.projectRoot == projectRoot {
+		testMaterialFoldersCache.options == options {
 		return testMaterialFoldersCache.folders
 	}
-	folders := buildTestMaterialFolders(program, projectRoot)
+	folders := buildTestMaterialFolders(program, options)
 	testMaterialFoldersCache.program = program.Identity()
-	testMaterialFoldersCache.projectRoot = projectRoot
+	testMaterialFoldersCache.options = options
 	testMaterialFoldersCache.folders = folders
 	return folders
 }
@@ -80,9 +80,9 @@ func testMaterialFoldersOf(program rule.Program, projectRoot string) *testMateri
 // buildTestMaterialFolders decides which folders hold only what tests read. See
 // ConsistencyRequireTestMaterialInTestsFolder for the judgment; this is its order, cheapest first, so the file
 // system is listed only for the few folders every other test has left standing.
-func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMaterialFolders {
+func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions) *testMaterialFolders {
 	survey := &testMaterialSurvey{
-		projectRoot:       strings.TrimSuffix(projectRoot, "/"),
+		projectRoot:       strings.TrimSuffix(options.ProjectRoot, "/"),
 		fileSystem:        program.FileSystem(),
 		kinds:             map[string]testMaterialFileKind{},
 		imports:           map[string][]string{},
@@ -319,7 +319,11 @@ func buildTestMaterialFolders(program rule.Program, projectRoot string) *testMat
 		folders.reported = append(folders.reported, candidate)
 		folders.set[candidate] = true
 	}
-	folders.files = testMaterialSupportFilesOf(survey, folders)
+	// A library's files are imported by other projects too, so its own program holds only some of their importers,
+	// and a file only its tests import here may be another project's: the file half is an application's alone.
+	if options.ProjectKind != rule.ProjectKindLibrary {
+		folders.files = testMaterialSupportFilesOf(survey, folders)
+	}
 	for _, fileName := range folders.files {
 		folders.fileSet[fileName] = true
 	}

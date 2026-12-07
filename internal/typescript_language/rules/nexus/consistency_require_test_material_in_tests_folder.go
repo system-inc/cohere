@@ -64,7 +64,9 @@ var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
 // (testMaterialSupportFilesOf). A file is reported, once, at its start, when it is test support with no test of its
 // own, no product file names it in a path or imports a file that does, and it sits outside any `tests` folder and
 // outside every reported folder, which moves whole and is reported once as a folder. A command a dispatcher runs by
-// its path, which only its load test imports, is the product's, and so is all it imports.
+// its path, which only its load test imports, is the product's, and so is all it imports. Files are judged only in
+// an application: a project whose own settings declare `"project": "Library"` has its files imported by projects its
+// program never holds, so its run judges its folders alone and says it left the files to the cross-repository census.
 //
 // The verdict is a fact about the whole program, built once per run (test_material_folders.go), and each test's reaches
 // are kept from it, so a test's walk only looks them up. It reads every file's imports and their resolutions, this
@@ -81,14 +83,14 @@ var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
 // of the folders still standing. On ahra that is about 75 ms of the walk's CPU, against about 300 ms before two
 // costs were found: a test's absolute path outside the project was asked about on disk, `/home/ahra/...` an automount
 // that answered in tens of milliseconds, and every product file was searched once per candidate folder.
-var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[ProjectRootOptions]{
+var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]{
 	Name:               "nexus/consistency-require-test-material-in-tests-folder",
 	NoListener:         rule.NoListenerAnswersInRun,
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: testMaterialInTestsFolderFingerprint,
 	Run: func(
 		ruleContext rule.Context,
-		options rule.Given[ProjectRootOptions],
+		options rule.Given[TestMaterialOptions],
 	) rule.Listeners {
 		if ruleContext.SourceFile == nil || ruleContext.Program == nil {
 			return nil
@@ -103,7 +105,7 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[ProjectRootOptions]{
 		if !strings.HasPrefix(fileName, projectRoot) {
 			return nil
 		}
-		folders := testMaterialFoldersOf(ruleContext.Program, settings.ProjectRoot)
+		folders := testMaterialFoldersOf(ruleContext.Program, settings)
 		// A file of test support is reported at its start; the verdict holds what makes it one, never a test.
 		if folders.fileSet[fileName] {
 			start := ruleContext.SourceFile.AsNode().Loc
@@ -149,11 +151,11 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[ProjectRootOptions]{
 // import of one from the product, or a new test's reach that completes a folder moves the set, and so this.
 func testMaterialInTestsFolderFingerprint(
 	program rule.Program,
-	options rule.Given[ProjectRootOptions],
+	options rule.Given[TestMaterialOptions],
 ) [sha256.Size]byte {
 	hash := sha256.New()
 	if settings, configured := options.Read(); configured {
-		folders := testMaterialFoldersOf(program, settings.ProjectRoot)
+		folders := testMaterialFoldersOf(program, settings)
 		for _, folder := range folders.reported {
 			hash.Write([]byte(rule.FingerprintPath(program, folder)))
 			hash.Write([]byte{0})
