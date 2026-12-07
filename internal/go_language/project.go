@@ -53,6 +53,19 @@ func describeProject(request invocation) (described *describedProject, describeE
 	if manifest == "" {
 		return nil, fmt.Errorf("%s holds neither a go.work nor a go.mod, so it is not a Go root", root)
 	}
+	// A go flags overlay spelled through a link names files go, started at the root resolved, never looks up, so every
+	// go command of the run is handed a copy in the resolved form, before the first starts (#rtdekb1). The census, the
+	// inputs record and every message read the overlay as given, givenGoFlags.
+	givenGoFlags := os.Getenv("GOFLAGS")
+	handedGoFlags, handedError := project.ResolvedFlagsOverlay(root, givenGoFlags, os.TempDir())
+	if handedError != nil {
+		return nil, fmt.Errorf("describing %s: %w", root, handedError)
+	}
+	if handedGoFlags != givenGoFlags {
+		if setError := os.Setenv("GOFLAGS", handedGoFlags); setError != nil {
+			return nil, fmt.Errorf("describing %s: handing go the overlay in resolved form: %w", root, setError)
+		}
+	}
 
 	workspace, workspaceError := project.ReadWorkspace(root)
 	if workspaceError != nil {
@@ -112,8 +125,8 @@ func describeProject(request invocation) (described *describedProject, describeE
 		return nil, fmt.Errorf("taking the census of %s: %w", root, censusError)
 	}
 	// A go flags overlay's virtual files are members of the census, each at its replacement's path (#b5shc3f). The
-	// flags are the process's, as every go command of the run reads them (placedEnvironment reads them alike).
-	census, flagsOverlay, overlayError := project.ReadFlagsOverlay(root, strings.Fields(os.Getenv("GOFLAGS")), census,
+	// flags are the process's as given, the overlay the user named and not the copy go is handed (#rtdekb1).
+	census, flagsOverlay, overlayError := project.ReadFlagsOverlay(root, strings.Fields(givenGoFlags), census,
 		ignores)
 	if overlayError != nil {
 		return nil, fmt.Errorf("describing %s: %w", root, overlayError)

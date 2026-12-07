@@ -280,11 +280,12 @@ func TestAFlagsOverlayEntryOutsideTheWorkspaceIsNamed(test *testing.T) {
 	test.Errorf("the run wrote no inputs record:\n%s", stream)
 }
 
-// Under a tree reached through a link, an overlay naming its members by absolute paths in the link form names the
-// workspace's own files, read in the root's resolved form (#81c012z): each member is counted at its replacement's real
-// path and none is noted as outside the workspace's modules, and a save of a member by its link-form path is refused.
-// go, started at the resolved root, looks up no file under the link form, so it loads none of them: the run is
-// incomplete and names each as a file of ours no load read, never a clean run over nothing.
+// Under a tree reached through a link, an overlay naming its members by absolute paths in the link form is judged
+// whole (#rtdekb1): go is handed a copy in the root's resolved form, written once in the temporary directory, so the
+// run is complete, judges each member at its replacement's real path, and reads line for line as the same overlay
+// written in resolved form under the root itself, which writes no copy and leaves `GOFLAGS` as given. A warm rerun of
+// the linked one replays, the copy's name holding every key still. A save of a member by its link-form path is
+// refused (#81c012z).
 // Not parallel: it sets the go environment of the process, which every go command of the run in it reads
 func TestAFlagsOverlayInALinkedTreeNamesItsMembers(test *testing.T) {
 	root := copyFixture(test, flagsOverlayFixture)
@@ -293,25 +294,64 @@ func TestAFlagsOverlayInALinkedTreeNamesItsMembers(test *testing.T) {
 		test.Fatal(linkError)
 	}
 	linkedRoot := filepath.Join(link, filepath.Base(root))
+	temporary := test.TempDir()
+	test.Setenv("TMPDIR", temporary)
+	givenGoFlags := os.Getenv("GOFLAGS")
+	copies := func() []string {
+		matches, globError := filepath.Glob(filepath.Join(temporary, "cohere-go-overlay-*.json"))
+		if globError != nil {
+			test.Fatal(globError)
+		}
+		return matches
+	}
+	// Each run's stream but its inputs record, which names each run's own overlay file, as both roots resolve alike.
+	withoutInputs := func(stream string) string {
+		var kept []string
+		for line := range strings.Lines(stream) {
+			if !strings.HasPrefix(line, `{"kind":"inputs"`) {
+				kept = append(kept, line)
+			}
+		}
+		return strings.Join(kept, "")
+	}
+
 	withFlagsOverlay(test, linkedRoot)
-	stream, noted := runUnderFlagsOverlay(test, linkedRoot)
+	linked, noted := runNoting(test, linkedRoot, standardLibrarySource{}, rules.All(), nil, "--no-cache")
 	if strings.Contains(noted, "outside the workspace's modules") {
 		test.Errorf("the run read a member named through the link as outside the workspace:\n%s", noted)
 	}
-	for line := range strings.Lines(stream) {
-		switch {
-		case strings.HasPrefix(line, `{"kind":"project"`) && !strings.Contains(line, `"filesOurs":3,`):
-			test.Errorf("the census does not count both members beside greeting.go:\n%s", line)
-		case strings.HasPrefix(line, `{"kind":"types"`):
-			for _, real := range flagsOverlayFiles(root) {
-				if !strings.Contains(line, `"`+real+`"`) {
-					test.Errorf("the types record does not name %s as read by no load:\n%s", real, line)
-				}
-			}
-		case strings.HasPrefix(line, `{"kind":"summary"`) && !strings.Contains(line, `"complete":false`):
-			test.Errorf("a run whose load read no member reads complete:\n%s", line)
-		}
+	one := filepath.Join(root, "adapters", "testdata", "one.go")
+	if !strings.Contains(linked.stream, `"file":"`+one+`","line":4`) || !strings.Contains(linked.stream, "oneURL") ||
+		!strings.Contains(linked.stream, `"complete":true`) {
+		test.Errorf("the linked run is not complete with the planted initialism at %s:\n%s", one, linked.stream)
 	}
+	if len(copies()) != 1 {
+		test.Errorf("the linked run left %v in the temporary directory, want one copy", copies())
+	}
+
+	test.Setenv("GOFLAGS", givenGoFlags)
+	withFlagsOverlay(test, root)
+	direct := os.Getenv("GOFLAGS")
+	directRun, _ := runNoting(test, root, standardLibrarySource{}, rules.All(), nil, "--no-cache")
+	if withoutInputs(directRun.stream) != withoutInputs(linked.stream) {
+		test.Errorf("under the root itself\n%s\nthrough the link\n%s", directRun.stream, linked.stream)
+	}
+	if os.Getenv("GOFLAGS") != direct || len(copies()) != 1 {
+		test.Errorf("an overlay already resolved moved GOFLAGS to %q from %q or wrote a copy: %v",
+			os.Getenv("GOFLAGS"), direct, copies())
+	}
+
+	test.Setenv("GOFLAGS", givenGoFlags)
+	withFlagsOverlay(test, linkedRoot)
+	runNoting(test, linkedRoot, standardLibrarySource{}, rules.All(), nil)
+	warm, _ := runNoting(test, linkedRoot, standardLibrarySource{}, rules.All(), nil)
+	if warm.counts.Hit == 0 || warm.counts.Missed != 0 {
+		test.Errorf("a warm rerun through the link replayed %d and missed %d, want every package replayed",
+			warm.counts.Hit, warm.counts.Missed)
+	}
+
+	test.Setenv("GOFLAGS", givenGoFlags)
+	withFlagsOverlay(test, linkedRoot)
 	request, parseError := parseInvocation([]string{"--contract", fmt.Sprint(contract.Version), "--root",
 		linkedRoot, "--fix", "--stdin-filepath", filepath.Join(linkedRoot, "adapters", "testdata", "one.go")})
 	if parseError != nil {
