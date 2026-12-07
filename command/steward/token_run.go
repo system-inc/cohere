@@ -63,7 +63,7 @@ func (run *tokenRun) step(name string) []string {
 		)
 	}
 	run.stepped = true
-	return budgetEnvironment(os.Environ(), run.held.number, wide)
+	return budgetEnvironment(os.Environ(), wide)
 }
 
 // giveBack releases every borrowed token.

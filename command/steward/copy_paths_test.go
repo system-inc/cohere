@@ -65,17 +65,6 @@ func TestTheCopyPathsNameEachPackageDirectoryOnceAndEveryModulesFiles(test *test
 	}
 }
 
-// lastValue is the value of name in environment as a child reads it, the last one named, or "".
-func lastValue(environment []string, name string) string {
-	value := ""
-	for _, variable := range environment {
-		if named, isNamed := strings.CutPrefix(variable, name+"="); isNamed {
-			value = named
-		}
-	}
-	return value
-}
-
 func TestTheCopyPathsAreTheUnionOverEveryPlatformARunnerBuildsOn(test *testing.T) {
 	test.Parallel()
 	top := copyPathsFixture(test)
@@ -85,8 +74,8 @@ func TestTheCopyPathsAreTheUnionOverEveryPlatformARunnerBuildsOn(test *testing.T
 			if slices.Contains(arguments, "-m") {
 				return []byte(top + "\n"), nil
 			}
-			platform := lastValue(environment, "GOOS") + "/" + lastValue(environment, "GOARCH") + " cgo " +
-				lastValue(environment, "CGO_ENABLED")
+			platform := environmentValue(environment, "GOOS") + "/" + environmentValue(environment, "GOARCH") +
+				" cgo " + environmentValue(environment, "CGO_ENABLED")
 			asked = append(asked, platform)
 			packages := []string{filepath.Join(top, "command", "steward")}
 			// Imported only from a file of linux's build, so darwin's listing never names it.

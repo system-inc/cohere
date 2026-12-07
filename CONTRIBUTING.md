@@ -86,7 +86,10 @@ for anything else heavy, a bench or a cohere run. A run that finds every token h
 arrival order and names who holds them; `steward status` shows the pool and the line. Plain `go test`,
 `go build` and `go vet` run unbudgeted on every core, and a dozen of them at once held the machine at load
 110 to 180, made a 27s gate take 7 to 10 minutes, and failed tests on their deadlines. Inside a token's run
-nothing more is held back: its packages and `t.Parallel` tests use the whole share.
+nothing more is held back: its packages and `t.Parallel` tests use the whole share. The share's -p goes on the
+command line of each go command steward starts itself, never in `GOFLAGS`, since a test that reads `GOFLAGS` would
+rerun whenever a run borrowed idle tokens (#h99gvfj). A go started under `exec --`, or by a test, runs under the
+share's `GOMAXPROCS`, and go's default -p follows it: the token's threads, never more than its packages.
 
 A mutant or probe in code that starts processes runs bounded: `steward test --bounded <package>`, or
 `steward exec --bounded -- <command>` (#fp1td9e). On macOS the run's process group may hold 512

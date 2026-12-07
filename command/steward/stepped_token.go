@@ -20,7 +20,7 @@ type steppedToken struct {
 // name names the command in what it says.
 func (token *steppedToken) share(name string) []string {
 	if token.whole != nil {
-		return budgetEnvironment(os.Environ(), wholeBoxToken, *token.whole)
+		return budgetEnvironment(os.Environ(), *token.whole)
 	}
 	if token.run == nil {
 		return os.Environ()
