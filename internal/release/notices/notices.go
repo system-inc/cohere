@@ -201,7 +201,7 @@ func CompiledModules(moduleDirectory string, environment []string) ([]Module, er
 // only tests and tools use. They ship in no package, and are credited because the repository holds code
 // that imports them. go runs in environment.
 func repositoryOnlyModules(moduleDirectory string, compiled []Module, environment []string) ([]Module, error) {
-	// By -C, as CompiledModules runs go, so the module root is never stated in this process.
+	// By -C, as CompiledModules runs go, so the module root is never statted in this process.
 	command := exec.Command("go", "-C", moduleDirectory, "mod", "edit", "-json")
 	command.Env = environment
 	output, outputError := command.Output()

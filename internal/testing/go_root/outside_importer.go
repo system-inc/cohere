@@ -8,6 +8,8 @@ import (
 
 // Importer is go/importer's default importer, which reads each standard-library package's export data through
 // go/build, here looking every path up from a temporary directory of test's, whatever directory the checker names.
+// It serves standard-library imports only: since it looks every path up from a temporary folder, a module or
+// vendored import would resolve differently through it than from the importing file's own directory.
 //
 // go/build resolves the directory it looks a path up from through each of its parents. go/importer looks from the
 // importing file's directory, which is the working directory for a bare name like input.go, and from the working
