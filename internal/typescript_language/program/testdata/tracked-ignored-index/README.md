@@ -1,7 +1,7 @@
 # git indexes for the tracked-ignored run cache
 
 Each `.index` here is a `.git/index` written by real git (2.54.0, Apple Git-157) for one small repository, in
-the three states `run_cache_tracked_ignored_test.go` lays into a temporary tree so that it starts no git
+the three states `run_cache_tracked_ignored_test.go` writes into a temporary tree so that it starts no git
 itself. The repository holds `.gitignore` (`*.log`), `main.go`, `other.go` and an untracked `debug.log`, which
 the ignore file excludes.
 
@@ -10,7 +10,7 @@ the ignore file excludes.
   `git status` refreshed its stat data: the same entries at the same modes, in other bytes.
 - `tracks-ignored.index` is the index after `git add -f debug.log` newly tracks the ignored file.
 
-The worktree test lays the first two as a worktree's index too, since a worktree checked out from that
+The worktree test writes the first two as a worktree's index too, since a worktree checked out from that
 commit tracks the same paths at the same modes. The object format is SHA-1.
 
 They were made with this script, run with `sh make-indexes.sh <directory>`:

@@ -1,7 +1,7 @@
 # The subproject walk's recorded indexes
 
 `subproject.index` is the `.git/index` real git (2.54.0) wrote for the repository that
-`enumerate_subproject_test.go` lays out, and `subproject-split.index` is the same index after
+`enumerate_subproject_test.go` writes, and `subproject-split.index` is the same index after
 `git update-index --split-index`, whose `link` extension the reader refuses. The test writes the tree and places
 one of these as its `.git/index`, so it runs no git. The index tracks exactly these paths:
 
