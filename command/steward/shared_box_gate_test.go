@@ -428,18 +428,7 @@ func TestTheIntegrateJobsTestsRunOnThePathAProofsRowNames(test *testing.T) {
 // with bash against a planted toolchain, on one `TMPDIR`, reading the cache each said.
 func TestAnIntegrateJobsBuildAndTestsNameOneGoCache(test *testing.T) {
 	test.Parallel()
-	needs.Tool(test, "bash", "the gate is a bash script")
-	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
-	goroot := filepath.Join(test.TempDir(), "go")
-	writeFixtureFile(test, filepath.Join(goroot, "src", "fmt", "print.go"), "package fmt\n")
-	if makeError := os.MkdirAll(filepath.Join(goroot, "bin"), 0o755); makeError != nil {
-		test.Fatal(makeError)
-	}
-	if writeError := executable_testing.WriteFile(filepath.Join(goroot, "bin", "go"), []byte(plantedGo),
-		0o755); writeError != nil {
-		test.Fatal(writeError)
-	}
-	digest := toolchainDigest(test, goroot)
+	goroot, digest := plantedGoRoot(test)
 	for _, row := range []struct {
 		name         string
 		integrateJob bool
@@ -503,6 +492,73 @@ func TestAnIntegrateJobsBuildAndTestsNameOneGoCache(test *testing.T) {
 			}
 			if entries := listMaybeMissing(test, temporary); len(entries) != 0 {
 				test.Errorf("the runs left their Go cache behind: %v", entries)
+			}
+		})
+	}
+}
+
+// plantedGoRoot is a toolchain whose go is plantedGo, laid in a folder of the test's own, and its digest as the gate
+// reads it, for a test that runs the gate script itself.
+func plantedGoRoot(test *testing.T) (string, string) {
+	test.Helper()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	goroot := filepath.Join(test.TempDir(), "go")
+	writeFixtureFile(test, filepath.Join(goroot, "src", "fmt", "print.go"), "package fmt\n")
+	if makeError := os.MkdirAll(filepath.Join(goroot, "bin"), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if writeError := executable_testing.WriteFile(filepath.Join(goroot, "bin", "go"), []byte(plantedGo),
+		0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	return goroot, toolchainDigest(test, goroot)
+}
+
+// An integrate job's Go cache, the one fixed folder its runs share, is refused before go runs where it isn't a folder
+// of the job's own: with no temporary directory set, where it would land in a shared one, and where a link stands at
+// its name, which could point at a cache another account filled.
+func TestAnIntegrateJobRefusesAGoCacheItCannotOwn(test *testing.T) {
+	test.Parallel()
+	goroot, digest := plantedGoRoot(test)
+	for _, row := range []struct {
+		name      string
+		temporary func(test *testing.T) string
+		refused   string
+	}{
+		{name: "no temporary directory set", temporary: func(*testing.T) string { return "" },
+			refused: "and none is set"},
+		{name: "a link at the cache's name", temporary: func(test *testing.T) string {
+			temporary := test.TempDir()
+			if linkError := os.Symlink(
+				test.TempDir(),
+				filepath.Join(temporary, "cohere-gate-gocache"),
+			); linkError != nil {
+				test.Fatal(linkError)
+			}
+			return temporary
+		}, refused: "is a link"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			tree := test.TempDir()
+			writeFixtureFile(test, filepath.Join(tree, "go.mod"), "module example.com/module\n\ngo 1.27\n")
+			installedNode, installedNodeDigest := standInNode(test)
+			log := filepath.Join(test.TempDir(), "asked")
+			script := "set -euo pipefail\n" + `goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; ` +
+				`integrateJob="$6"; wholeTreeBuild="$7"; shift 7` + "\n" + sharedBoxGate
+			gate := exec.Command("bash", "-c", script, "gate", goroot, digest, installedNode, installedNodeDigest, "",
+				"1", "", "./...")
+			gate.Dir = tree
+			gate.Env = append(own_go_cache.Environment(withoutModuleCache(os.Environ()), test.TempDir()),
+				"GATE_LOG="+log, "TMPDIR="+row.temporary(test))
+			output, gateError := gate.CombinedOutput()
+			if gateError == nil || !strings.Contains(string(output), sharedBoxRefusedMarker) ||
+				!strings.Contains(string(output), row.refused) {
+				test.Errorf("the gate ended %v, want it refused saying %q:\n%s", gateError, row.refused, output)
+			}
+			if asked := readMaybeMissing(test, log); len(asked) != 0 {
+				test.Errorf("go was asked %q before the refusal, want nothing run", asked)
 			}
 		})
 	}
