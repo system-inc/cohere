@@ -44,7 +44,7 @@ import {
 } from './StringWidthRuneRanges.ts';
 // Generated from cohere StringWidth data, SHA256 c3c39de4751e1b82cfb349edd57c3a35cb4188f9ae4e325d2fdd0ddf3b9de947.
 // emoji-regex 10.6.0; get-east-asian-width 1.6.0; narrow-emojis 0.0.3.
-// Regenerate: go run ./stage1/cohere/markdown_blocks/tools/generate_width
+// Regenerate: go run ./adamic/cohere/markdown-blocks/tools/generate_width, in adamic at 7cd9a8fbe7
 export interface WidthInstructionInterface {
     readonly kind: string;
     readonly out: number;

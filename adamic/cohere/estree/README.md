@@ -33,7 +33,7 @@ indexed/tuple/conditional/union/intersection types and type operators.
 
 ## Checkpoint validation
 
-`go test -count=1 -v ./stage1/cohere/estree` runs generated agreement and
+`go test -count=1 -v ./adamic/cohere/estree`, in adamic at 7cd9a8fbe7, runs generated agreement and
 three successful mutants. Full output is in `validation/step1.log`.
 The member mutant reverses computed access; the postprocess mutant removes
 logical rebalancing; the JSDoc mutant changes the merged comment value.
@@ -75,7 +75,7 @@ and static blocks; imports, exports, enums, modules, mapped and predicate types,
 loops, switch and try/catch. No parser files were changed.
 
 `ADAMIC_ESTREE_LIBRARY=/workspace/scratch/estree-library go test -count=1 -v
-./stage1/cohere/estree > /tmp/stage1-estree-step2.log 2>&1` passed in 68.324s.
+./adamic/cohere/estree > /tmp/stage1-estree-step2.log 2>&1`, in adamic at 7cd9a8fbe7, passed in 68.324s.
 All 75 generated files matched 112,528 canonical bytes in four implementations.
 All three port mutants finished normally on Node and sanitized native and were
 caught again. `TestOriginalLibraries` checks all 75 against the pinned original

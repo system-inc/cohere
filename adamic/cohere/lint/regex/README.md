@@ -57,11 +57,12 @@ the join to `corpus.json`. Comments may contain Unicode; identifier extraction i
 is ASCII. These files are not represented as the quiet hundred.
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 source /workspace/adamic-tools/env.sh
-go run stage1/cohere/lint/regex/testdata/inventory.go cohere/internal/lint/rules > /tmp/regex-sites.json
-python3 stage1/cohere/lint/regex/testdata/generate.py > /tmp/regex-generate.log 2>&1
-go test ./stage1/cohere/lint/regex -count=1 -v -timeout=20m > /tmp/regex-tests.log 2>&1
-go vet ./stage1/cohere/lint/regex > /tmp/regex-vet.log 2>&1
+go run adamic/cohere/lint/regex/testdata/inventory.go cohere/internal/lint/rules > /tmp/regex-sites.json
+python3 adamic/cohere/lint/regex/testdata/generate.py > /tmp/regex-generate.log 2>&1
+go test ./adamic/cohere/lint/regex -count=1 -v -timeout=20m > /tmp/regex-tests.log 2>&1
+go vet ./adamic/cohere/lint/regex > /tmp/regex-vet.log 2>&1
 ```
 
 The corpus generator currently uses the recorded compiler checkout under

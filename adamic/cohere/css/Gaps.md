@@ -127,7 +127,8 @@ candidate.
 Optional boolean closure validation on compiler/area-gaps:
 
 ```sh
-go test -v ./stage1/cohere/css -run '^(TestClosedOptionalBooleanConditionGap|TestTheCanonicalRangeChecksCanFail|TestCompositionMatchesGo)$' -count=1 -timeout 30m
+# Runs in adamic at 7cd9a8fbe7.
+go test -v ./adamic/cohere/css -run '^(TestClosedOptionalBooleanConditionGap|TestTheCanonicalRangeChecksCanFail|TestCompositionMatchesGo)$' -count=1 -timeout 30m
 ```
 
 The retained command passed (180.627s). Composition compares 24,014 cases with Go,

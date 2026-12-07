@@ -15,8 +15,9 @@ overlay was retired with the ledger's losing Tailwind copy. No shared registry,
 compiler, parser or oracle files were edited.
 
 ```
+# Runs in adamic at 7cd9a8fbe7.
 source /workspace/adamic-tools/env.sh
-python3 stage1/cohere/lint/rules/typescript-no-this-alias/validate-owned.py --scratch /tmp/alias-check --compiler /tmp/wave07-typescript > /tmp/alias-check.log 2>&1
+python3 adamic/cohere/lint/rules/typescript-no-this-alias/validate-owned.py --scratch /tmp/alias-check --compiler /tmp/wave07-typescript > /tmp/alias-check.log 2>&1
 ```
 
 Redirect wrapper output to logs. Raw test logs live in evidence/*.txt.

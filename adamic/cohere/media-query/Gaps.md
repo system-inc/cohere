@@ -1,6 +1,6 @@
 # What stage 0 couldn't lower in cohere's media query parser, and a bug in Go cohere
 
-The port beside this file is cohere's `internal/format/css/mediaquery` (index.go, nodes.go, parsers.go and whitespace.go), itself a port of postcss-media-query-parser 0.2.3, written as 0.1 Adamic. It is stage 1's second slice; the first is `stage1/cohere/gitignore`, whose Gaps.md this one follows and refers to.
+The port beside this file is cohere's `internal/format/css/mediaquery` (index.go, nodes.go, parsers.go and whitespace.go), itself a port of postcss-media-query-parser 0.2.3, written as 0.1 Adamic. It is stage 1's second slice; the first is `adamic/cohere/gitignore`, whose Gaps.md this one follows and refers to.
 
 Every place stage 0 refused the port, or took it and made C that clang refused, is below, as the smallest program that shows it, stage 0's own message, and the way the port went around it. Each workaround is marked in the port with its gap number (`grep -n "gap N" *.ts`). Each program typechecks under stage 0's options and runs on Node 24.21.0 with the output shown. They were found at main 2385966.
 

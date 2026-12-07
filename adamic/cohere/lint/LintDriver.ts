@@ -159,8 +159,8 @@ if(first === '--manifest') {
     const countOnly = commandArguments.includes('--count');
     // `--shard <index>/<count>` runs every count-th row starting at index, numbering cases as the whole
     // manifest does, so the shards' outputs merge by case number into exactly the single-process output
-    // (stage1/cohere/lint/shards). Rows are dealt out in turn rather than in blocks, which spreads a
-    // directory of large files across the shards.
+    // (adamic/cohere/lint/shards, in adamic at 7cd9a8fbe7). Rows are dealt out in turn rather than in
+    // blocks, which spreads a directory of large files across the shards.
     let shardIndex = 0;
     let shardCount = 1;
     const shardFlag = commandArguments.indexOf('--shard');

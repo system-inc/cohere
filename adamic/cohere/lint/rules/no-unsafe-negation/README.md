@@ -6,7 +6,7 @@ Validation uses independent parsing and the unmodified upstream Go rule. Source 
 
 The corpus includes TypeScript src/compiler at 050880ce59e30b356b686bd3144efe24f875ebc8 and all stage1 .ts/.a sources. Final corpus evidence includes the Google Font modules added during this completion. The semantic mutant ordering-relations-ignored builds and executes cleanly, then is rejected only by byte comparison on all three Adamic runtimes.
 
-Reproduce with `source /workspace/adamic-tools/env.sh` and `python3 stage1/cohere/lint/rules/no-unsafe-negation/validate.py --scratch /tmp/wave07-negation --compiler /tmp/wave07-typescript`, redirecting test output to a log. The compiler checkout must have the pinned revision. Go overlays expose the actual rule and do not alter cohere sources.
+Reproduce in adamic at 7cd9a8fbe7 with `source /workspace/adamic-tools/env.sh` and `python3 adamic/cohere/lint/rules/no-unsafe-negation/validate.py --scratch /tmp/wave07-negation --compiler /tmp/wave07-typescript`, redirecting test output to a log. The compiler checkout must have the pinned revision. Go overlays expose the actual rule and do not alter cohere sources.
 
 Observed 1,000-finding rates, best of five with startup included:
 

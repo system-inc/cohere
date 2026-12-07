@@ -31,8 +31,9 @@ The comparator checks Go acceptance/refusal, not Go's full schema diagnostic pro
 From the repository root, with the setup environment sourced:
 
 ```
-python3 stage1/cohere/lint/helpers/testdata/regenerate.py > /tmp/lint-helper-regenerate.log 2>&1
-go test ./stage1/cohere/lint/helpers -count=1 -v -timeout=20m > /tmp/lint-helper-tests.log 2>&1
+# Runs in adamic at 7cd9a8fbe7.
+python3 adamic/cohere/lint/helpers/testdata/regenerate.py > /tmp/lint-helper-regenerate.log 2>&1
+go test ./adamic/cohere/lint/helpers -count=1 -v -timeout=20m > /tmp/lint-helper-tests.log 2>&1
 ```
 
 The Go overlay adds oracle-only files to cohere without editing its worktree. `catalog.json` and `descriptors.json` are generated against pinned cohere `0183ccf8c57a775f874ca73be1adfc06e9ad1562`. See `evidence/helpers-final.log`, `evidence/oracle.log`, `evidence/vet.log` and `REPORT.md` for this run.

@@ -21,9 +21,10 @@ oracle. Vet and gofmt are clean; cohere lint and formatting pass for the changed
 source. [Full package log](audit/yaml-2-suite.log).
 
 ```sh
-ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library go test -v -count=1 -timeout=30m ./stage1/cohere/yaml
-go vet ./stage1/cohere/yaml
-gofmt -l stage1/cohere/yaml
+# Runs in adamic at 7cd9a8fbe7.
+ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library go test -v -count=1 -timeout=30m ./adamic/cohere/yaml
+go vet ./adamic/cohere/yaml
+gofmt -l adamic/cohere/yaml
 ```
 
 The initial cold-cache run failed because the strict empty-stderr check saw Go
@@ -108,13 +109,14 @@ Logs: [corrected formatter suite](audit/format-suite.log),
 Validation commands (output redirected to the linked audit logs):
 
 ```sh
-ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library ADAMIC_YAML_ARTIFACTS=/tmp/stage1-yaml-format-artifacts go test -v -count=1 -timeout=30m ./stage1/cohere/yaml
-ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library ADAMIC_YAML_ARTIFACTS=/tmp/stage1-yaml-format-artifacts go test -v -count=1 -timeout=20m ./stage1/cohere/yaml -run 'TestFormatter|TestFileDriver|TestBundledParser'
+# Runs in adamic at 7cd9a8fbe7.
+ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library ADAMIC_YAML_ARTIFACTS=/tmp/stage1-yaml-format-artifacts go test -v -count=1 -timeout=30m ./adamic/cohere/yaml
+ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library ADAMIC_YAML_ARTIFACTS=/tmp/stage1-yaml-format-artifacts go test -v -count=1 -timeout=20m ./adamic/cohere/yaml -run 'TestFormatter|TestFileDriver|TestBundledParser'
 ADAMIC_GATE_UNCACHED=1 go test -v -count=1 -timeout=15m ./internal/oracle -run 'TestNativeAgreesWithNode/internal/oracle/testdata/(strings|strings_more|collections|exceptions|bitwise)\.a$'
-go vet ./stage1/cohere/yaml
-gofmt -l stage1/cohere/yaml
-/tmp/stage1-yaml-cohere --no-fix --no-format stage1/cohere/yaml/*.ts
-/tmp/stage1-yaml-cohere --no-fix --format-only --format-all stage1/cohere/yaml/*.ts
+go vet ./adamic/cohere/yaml
+gofmt -l adamic/cohere/yaml
+/tmp/stage1-yaml-cohere --no-fix --no-format adamic/cohere/yaml/*.ts
+/tmp/stage1-yaml-cohere --no-fix --format-only --format-all adamic/cohere/yaml/*.ts
 ```
 
 Scope: default width 80, tab width 2, double quotes and preserved prose wrapping.
@@ -155,7 +157,8 @@ program as an acceptance witness. The port's distinct `startPoint` and `endPoint
 names remain; removing that workaround is a separate port change.
 
 ```sh
-ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library go test -v -count=1 -timeout=15m ./stage1/cohere/yaml -run 'TestUnist|TestStructuralPosition' > /tmp/stage1-yaml-unist-final.log 2>&1
+# Runs in adamic at 7cd9a8fbe7.
+ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library go test -v -count=1 -timeout=15m ./adamic/cohere/yaml -run 'TestUnist|TestStructuralPosition' > /tmp/stage1-yaml-unist-final.log 2>&1
 ```
 
 Logs: [suite](audit/unist-suite.log), [lint](audit/unist-lint.log).
@@ -183,9 +186,10 @@ lost document start markers (byte 241655), lost mapping values (6896), and
 skipped implicit key limits (13235125).
 
 ```sh
-ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library go test -v -count=1 -timeout=15m ./stage1/cohere/yaml -run TestComposeMatchGo > /tmp/stage1-yaml-compose-test.log 2>&1
-ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library go test -v -count=1 -timeout=15m ./stage1/cohere/yaml -run TestComposeMutants > /tmp/stage1-yaml-compose-mutants.log 2>&1
-go vet ./stage1/cohere/yaml > /tmp/stage1-yaml-compose-vet.log 2>&1
+# Runs in adamic at 7cd9a8fbe7.
+ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library go test -v -count=1 -timeout=15m ./adamic/cohere/yaml -run TestComposeMatchGo > /tmp/stage1-yaml-compose-test.log 2>&1
+ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library go test -v -count=1 -timeout=15m ./adamic/cohere/yaml -run TestComposeMutants > /tmp/stage1-yaml-compose-mutants.log 2>&1
+go vet ./adamic/cohere/yaml > /tmp/stage1-yaml-compose-vet.log 2>&1
 ```
 
 Logs: [comparison](audit/compose-suite.log), [mutants](audit/compose-mutants.log),
@@ -214,7 +218,8 @@ twice at byte 262914. Cohere reported 276 rules and 100% Adamic-ready; package
 vet passed. No compiler or cohere implementation file changed.
 
 ```sh
-ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library go test -v -count=1 -timeout=15m ./stage1/cohere/yaml -run TestSchema > /tmp/stage1-yaml-schema-final.log 2>&1
+# Runs in adamic at 7cd9a8fbe7.
+ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library go test -v -count=1 -timeout=15m ./adamic/cohere/yaml -run TestSchema > /tmp/stage1-yaml-schema-final.log 2>&1
 ```
 
 Logs: [suite](audit/schema-suite.log), [lint](audit/schema-lint.log).
@@ -234,7 +239,7 @@ All 8,732 parser inputs, including the 36 repository YAML files, produce
 1,182,227 identical answer bytes on Go, native under ASan/UBSan/LeakSanitizer,
 source Node, emitted JavaScript and pinned yaml 2.9.0. The property/gap/mutant
 suite passed in 20.930s. Cohere passed 276 rules on all three new files, 100%
-Adamic-ready; `go vet ./stage1/cohere/yaml` passed.
+Adamic-ready; `go vet ./adamic/cohere/yaml`, in adamic at 7cd9a8fbe7, passed.
 
 Three more mutants compile and exit zero with empty stderr on native and Node.
 Only the byte comparisons catch them:
@@ -252,9 +257,9 @@ indicator before switching over constant types.
 
 ```sh
 # Runs in adamic at 7cd9a8fbe7.
-ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library go test -v -count=1 -timeout=15m ./stage1/cohere/yaml -run 'TestProps|TestLexerGaps' > /tmp/stage1-yaml-props-final.log 2>&1
+ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library go test -v -count=1 -timeout=15m ./adamic/cohere/yaml -run 'TestProps|TestLexerGaps' > /tmp/stage1-yaml-props-final.log 2>&1
 /tmp/stage1-yaml-cohere --no-fix adamic/cohere/yaml/Properties.ts adamic/cohere/yaml/PropertiesResolver.ts adamic/cohere/yaml/PropertiesDriver.ts > /tmp/stage1-yaml-props-lint.log 2>&1
-go vet ./stage1/cohere/yaml > /tmp/stage1-yaml-props-vet.log 2>&1
+go vet ./adamic/cohere/yaml > /tmp/stage1-yaml-props-vet.log 2>&1
 ```
 
 Logs: [suite](audit/props-suite.log), [lint](audit/props-lint.log).
@@ -278,7 +283,7 @@ escape, invalid hex and code points, lone surrogates, folded whitespace,
 header permutations, more-indented content, blank lines and all chomping modes.
 The focused suite passed in 28.285s. The complete lexer/CST/scalar/gap/mutant
 package passed in 68.537s; its log is [all parser layers](audit/parser-layers-suite.log). Cohere passed 276 rules on seven files;
-`go vet ./stage1/cohere/yaml` passed.
+`go vet ./adamic/cohere/yaml`, in adamic at 7cd9a8fbe7, passed.
 
 Three further mutants compile, exit zero and have empty stderr on native and
 Node. Only exact answer comparison catches them:
@@ -331,9 +336,9 @@ Go uses buffered output; the port uses `console.log`.
 
 ```sh
 # Runs in adamic at 7cd9a8fbe7.
-ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library ADAMIC_YAML_ARTIFACTS=/tmp/stage1-yaml-artifacts go test -v -count=1 -timeout=15m ./stage1/cohere/yaml -run 'TestScalar|TestSharedSliceAppendGap|TestLexerGaps' > /tmp/stage1-yaml-scalars-final.log 2>&1
+ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library ADAMIC_YAML_ARTIFACTS=/tmp/stage1-yaml-artifacts go test -v -count=1 -timeout=15m ./adamic/cohere/yaml -run 'TestScalar|TestSharedSliceAppendGap|TestLexerGaps' > /tmp/stage1-yaml-scalars-final.log 2>&1
 go run ./cmd/adamic build adamic/cohere/yaml/ScalarDriver.ts -o /tmp/stage1-yaml-artifacts/native-scalar > /tmp/stage1-yaml-scalar-release-build.log 2>&1
-python3 stage1/cohere/yaml/benchmark_lexer.py /tmp/stage1-yaml-artifacts /tmp/stage1-yaml-library --layer scalar > /tmp/stage1-yaml-scalar-timing.log 2>&1
+python3 adamic/cohere/yaml/benchmark_lexer.py /tmp/stage1-yaml-artifacts /tmp/stage1-yaml-library --layer scalar > /tmp/stage1-yaml-scalar-timing.log 2>&1
 ```
 
 The Go test overlay adds an adapter to an unchanged Go source snapshot, calling
@@ -464,9 +469,9 @@ on these inputs. This includes different output implementations: buffered Go
 ```sh
 # Runs in adamic at 7cd9a8fbe7.
 source /workspace/adamic-tools/env.sh
-ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library ADAMIC_YAML_ARTIFACTS=/tmp/stage1-yaml-artifacts go test -v -count=1 -timeout 30m ./stage1/cohere/yaml > /tmp/stage1-yaml-lexer-final.log 2>&1
+ADAMIC_YAML_LIBRARY=/tmp/stage1-yaml-library ADAMIC_YAML_ARTIFACTS=/tmp/stage1-yaml-artifacts go test -v -count=1 -timeout 30m ./adamic/cohere/yaml > /tmp/stage1-yaml-lexer-final.log 2>&1
 go run ./cmd/adamic build adamic/cohere/yaml/LexerDriver.ts -o /tmp/stage1-yaml-artifacts/native-lexer > /tmp/stage1-yaml-lexer-build.log 2>&1
-python3 stage1/cohere/yaml/benchmark_lexer.py /tmp/stage1-yaml-artifacts /tmp/stage1-yaml-library > /tmp/stage1-yaml-lexer-timing.log 2>&1
+python3 adamic/cohere/yaml/benchmark_lexer.py /tmp/stage1-yaml-artifacts /tmp/stage1-yaml-library > /tmp/stage1-yaml-lexer-timing.log 2>&1
 go test -v -count=1 -timeout 30m ./internal/oracle -run 'TestNativeAgreesWithNode/internal/oracle/testdata/(strings|strings_more|collections|exceptions|bitwise)\.a$' > /tmp/stage1-yaml-filtered-oracle.log 2>&1
 /tmp/stage1-yaml-cohere --no-fix --format-only --format-all adamic/cohere/yaml/Lexer.ts adamic/cohere/yaml/LexerDriver.ts > /tmp/stage1-yaml-format-check.log 2>&1
 /tmp/stage1-yaml-cohere --no-fix --no-format adamic/cohere/yaml/Lexer.ts adamic/cohere/yaml/LexerDriver.ts > /tmp/stage1-yaml-lint.log 2>&1
@@ -581,9 +586,9 @@ its explicit nonempty boolean operand because mixed string/boolean `&&` is
 outside this gap (see `ValueConjunction.ts`).
 
 String closure validation: `ADAMIC_YAML_LIBRARY=/tmp/area-gaps-yaml-library
-go test -v ./stage1/cohere/yaml -run
+go test -v ./adamic/cohere/yaml -run
 '^(TestClosedStringPresenceGap|TestLexerMatchesGo|TestLexerMutants)$' -count=1
--timeout 30m` passed (35.223s). The 8,732 complete/chunked cases from 36
+-timeout 30m`, in adamic at 7cd9a8fbe7, passed (35.223s). The 8,732 complete/chunked cases from 36
 repository files agree byte-for-byte with Go, source Node, both backends and
 yaml 2.9.0, including sanitizer/leak checks. Five existing lexer mutants
 (keep chomping, tab whitespace, BOM splitting, cached NUL, numeric whitespace)
@@ -602,9 +607,9 @@ Scalar block-line iteration now tests indexed optional objects directly with
 Each BlockLine object is truthy; an absent array element is undefined.
 
 Value closure validation: `ADAMIC_YAML_LIBRARY=/tmp/area-gaps-yaml-library
-go test -v ./stage1/cohere/yaml -run
+go test -v ./adamic/cohere/yaml -run
 '^(TestClosedValuePresenceGap|TestScalarsMatchGo|TestScalarMutants)$' -count=1
--timeout 30m` passed (33.009s). Across 36 repository files and 9,272 cases,
+-timeout 30m`, in adamic at 7cd9a8fbe7, passed (33.009s). Across 36 repository files and 9,272 cases,
 8,419,050 scalar answer bytes agree on Go, native, source Node, emitted
 JavaScript and yaml 2.9.0; sanitizer/leak checks pass. The existing escaped-LF,
 strip-chomping and flow-folding mutants execute normally with wrong bytes and
