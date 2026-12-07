@@ -20,15 +20,17 @@ import (
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
-// plantedGo stands in for a shared box's go: it answers go env, and records every go mod download, go mod verify and
-// go test it is asked for in GATE_LOG, with the Go settings it ran under (a go mod's its module cache and proxy) and
-// whether its Go cache was empty, so a test can read what the gate asked of it. GATE_VERIFY_FAILS makes go mod verify
-// fail as a tampered module cache would, GATE_DOWNLOAD_FAILS makes go mod download fail as a box cut off from the
-// module proxy would, and GATE_RACE_FAILS makes the -race run of the package it names fail as one that found a race
-// would.
+// plantedGo stands in for a shared box's go: it answers go env, its root and its cache as the gate set them, so a build
+// of the whole tree readers finds it and says its cache, and records every go mod download, go mod verify and go test
+// it is asked for in GATE_LOG, with the Go settings it ran under (a go mod's its module cache and proxy) and whether
+// its Go cache was empty, so a test can read what the gate asked of it. GATE_VERIFY_FAILS makes go mod verify fail as
+// a tampered module cache would, GATE_DOWNLOAD_FAILS makes go mod download fail as a box cut off from the module proxy
+// would, and GATE_RACE_FAILS makes the -race run of the package it names fail as one that found a race would.
 const plantedGo = `#!/bin/sh
 case "$1" in
-env) [ "$2" = GOOS ] && echo linux; [ "$2" = GOARCH ] && echo amd64; exit 0 ;;
+env)
+  [ "$2" = GOOS ] && echo linux; [ "$2" = GOARCH ] && echo amd64
+  [ "$2" = GOROOT ] && echo "$GOROOT"; [ "$2" = GOCACHE ] && echo "$GOCACHE"; exit 0 ;;
 mod)
   echo "$2 | modcache ${GOMODCACHE:-} | proxy ${GOPROXY:-} | sum database ${GOSUMDB:-}" >> "$GATE_LOG"
   if [ "$2" = download ] && [ -n "$GATE_DOWNLOAD_FAILS" ]; then
@@ -414,5 +416,94 @@ func TestTheIntegrateJobsTestsRunOnThePathAProofsRowNames(test *testing.T) {
 	git := "/Applications/Xcode.app/Contents/Developer/usr/bin/git"
 	if path := integrateJobTestsPath(git); path != proofRowPath {
 		test.Errorf("the integrate job's tests run on %q, and a proof's row names %q", path, proofRowPath)
+	}
+}
+
+// The gate's own Go cache in an integrate job whose runner names none is one folder for the whole job, under its
+// temporary directory, which every run of the script in the job names alike (macBoxTemporaryBlock): the build of the
+// whole tree readers and the tests are separate runs of sharedBoxGate, and the read proof vouches for the cache the
+// build said (wholeTreeGoBlock), so on J-vgyzp0t, where each run made a folder of its own, every open the guard reader
+// made in the tests' cache was refused as outside the tree. A gate box still makes one anew each run, since one
+// temporary directory there may hold several gates at once. Shown by running the build and then the tests for real
+// with bash against a planted toolchain, on one `TMPDIR`, reading the cache each said.
+func TestAnIntegrateJobsBuildAndTestsNameOneGoCache(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	goroot := filepath.Join(test.TempDir(), "go")
+	writeFixtureFile(test, filepath.Join(goroot, "src", "fmt", "print.go"), "package fmt\n")
+	if makeError := os.MkdirAll(filepath.Join(goroot, "bin"), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if writeError := executable_testing.WriteFile(filepath.Join(goroot, "bin", "go"), []byte(plantedGo),
+		0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	digest := toolchainDigest(test, goroot)
+	for _, row := range []struct {
+		name         string
+		integrateJob bool
+	}{
+		{name: "an integrate job whose runner names no cache", integrateJob: true},
+		{name: "a gate box"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			tree := test.TempDir()
+			writeFixtureFile(test, filepath.Join(tree, "go.mod"), "module example.com/module\n\ngo 1.27\n")
+			temporary := test.TempDir()
+			integrateJob := ""
+			if row.integrateJob {
+				integrateJob = "1"
+			}
+			installedNode, installedNodeDigest := standInNode(test)
+			// run is one run of the script on the job's one `TMPDIR`: a build of the whole tree readers into the
+			// folder wholeTreeBuild names when it names one, which builds none here, and else the module's tests.
+			// It returns what the run printed and what its go was asked.
+			run := func(wholeTreeBuild string, packages ...string) (string, string) {
+				test.Helper()
+				log := filepath.Join(test.TempDir(), "asked")
+				script := "set -euo pipefail\n" + `goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races="$5"; ` +
+					`integrateJob="$6"; wholeTreeBuild="$7"; shift 7` + "\n" + sharedBoxGate
+				gate := exec.Command("bash", append([]string{"-c", script, "gate", goroot, digest, installedNode,
+					installedNodeDigest, "", integrateJob, wholeTreeBuild}, packages...)...)
+				gate.Dir = tree
+				// The test's own process may run under a runner's cache, so the run starts from a stray one of its own,
+				// which no runner's variable names.
+				gate.Env = append(own_go_cache.Environment(withoutModuleCache(os.Environ()), test.TempDir()),
+					"GATE_LOG="+log, "TMPDIR="+temporary)
+				output, gateError := gate.CombinedOutput()
+				if gateError != nil {
+					test.Fatalf("the gate failed: %v\n%s", gateError, output)
+				}
+				return string(output), string(readMaybeMissing(test, log))
+			}
+			built, _ := run(test.TempDir())
+			_, buildCache, found := strings.Cut(built, boxWholeTreeGoMarker+"cache ")
+			buildCache, _, _ = strings.Cut(buildCache, "\n")
+			if !found || buildCache == "" {
+				test.Fatalf("the build of the whole tree readers said no Go cache:\n%s", built)
+			}
+			_, asked := run("", "./...")
+			_, testsCache, found := strings.Cut(asked, "| cache ")
+			testsCache, _, _ = strings.Cut(testsCache, " empty ")
+			if !found || testsCache == "" {
+				test.Fatalf("the tests' go test said no Go cache:\n%s", asked)
+			}
+			if row.integrateJob {
+				if want := temporary + "/cohere-gate-gocache"; buildCache != want || testsCache != want {
+					test.Errorf("the build named the Go cache %s and the tests %s, want both the job's one %s",
+						buildCache, testsCache, want)
+				}
+			} else if buildCache == testsCache ||
+				!strings.HasPrefix(buildCache, temporary+"/cohere-gate-gocache.") ||
+				!strings.HasPrefix(testsCache, temporary+"/cohere-gate-gocache.") {
+				test.Errorf("on a gate box the runs named the Go caches %s and %s, want a new one each run", buildCache,
+					testsCache)
+			}
+			if entries := listMaybeMissing(test, temporary); len(entries) != 0 {
+				test.Errorf("the runs left their Go cache behind: %v", entries)
+			}
+		})
 	}
 }

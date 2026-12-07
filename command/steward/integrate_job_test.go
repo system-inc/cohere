@@ -1507,8 +1507,13 @@ func TestTheIntegrateJobsCacheIsKeptAndDropsCountOne(test *testing.T) {
 			if entries := listMaybeMissing(test, temporary); len(entries) != 0 {
 				test.Errorf("the gate left its empty cache behind: %v", entries)
 			}
-			if !strings.Contains(asked[2], "test test -count=1 -timeout ") ||
-				!strings.Contains(asked[2], "| cache "+temporary+"/cohere-gate-gocache.") ||
+			// An integrate job's is one folder for every run of the job, a gate box's a new one each run
+			// (TestAnIntegrateJobsBuildAndTestsNameOneGoCache).
+			ownCache := "| cache " + temporary + "/cohere-gate-gocache."
+			if row.integrateJob {
+				ownCache = "| cache " + temporary + "/cohere-gate-gocache empty "
+			}
+			if !strings.Contains(asked[2], "test test -count=1 -timeout ") || !strings.Contains(asked[2], ownCache) ||
 				!strings.Contains(asked[2], " empty yes ") {
 				test.Errorf("the tests ran %q, want -count=1 on an empty cache of the job's own", asked[2])
 			}
