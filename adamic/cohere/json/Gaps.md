@@ -4,7 +4,7 @@ The formatter beside this file is Adamic `.ts`, compiled by stage 0 to native
 code and also run as source on Node. It ports `estree/parse_json.go` and JSON's
 reachable paths through `print_json.go`, `print_object.go`, `print_array.go`,
 `print_expressions.go`, `utility_text.go` and the shared document printer.
-`main.ts` formats one file to stdout; `--cases` is the escaped batch test driver.
+`JsonDriver.ts` formats one file to stdout; `--cases` is the escaped batch test driver.
 Trees and documents use child indexes in tables so their ownership is acyclic.
 
 Ahra's decision: stage 1 agrees byte for byte with **Go cohere**. Prettier parity
@@ -37,17 +37,17 @@ with `filepath` and its defaults. Its report compares acceptance and successful
 bytes; error wording is not compared across those two APIs. Port-to-Go errors
 are compared exactly. Go parity runs without a Prettier installation.
 
-`doc.ts` ports concat, indent, group, break propagation, hard/soft lines, fill,
-line suffixes and blank-line trimming. `width.ts` uses cohere's exact captured
+`Documents.ts` ports concat, indent, group, break propagation, hard/soft lines, fill,
+line suffixes and blank-line trimming. `StringWidth.ts` uses cohere's exact captured
 East Asian width and emoji tables; the latter are compiled into ordered RE2
 instruction programs, matched on the same UTF-16 surrogate mapping. The two Go
-generators in `testdata` reproduce `widthTables.ts` and `identifierTables.ts`;
+generators in `testdata` reproduce `StringWidthTables.ts` and `IdentifierTables.ts`;
 cohere formats their output afterward. These are character/pattern tables,
 never corpus answers. The port invokes no Go, Node or Prettier subprocess.
 
 ## Observations and proving programs
 
-`gaps/numeric-separators.json` is `[1__0]`. At cohere 715ba94 Go formatted it as
+`tests/gaps/NumericSeparators.json` is `[1__0]`. At cohere 715ba94 Go formatted it as
 `[1__0]\n` while Prettier refused it. Since cohere 1ee5f944 (#w6vtsrn, in the pin
 from 0183ccf8) Go refuses it, `[1_]` and `[0x_1]`, under both `probe.json` and
 `package.json`, with Babel's `A numeric separator is only allowed between two digits.`,
@@ -92,14 +92,14 @@ the ordinary and stringify file-to-stdout entry directly.
 `TestDocumentedStageZeroGaps` loads and lowers each of these programs and checks
 its refusal, then runs its source on Node and checks the stated output:
 
-1. `gaps/multiplePush.ts`: closed by spread-shorthand. Node prints `a,b`;
+1. `tests/gaps/MultiplePush.ts`: closed by spread-shorthand. Node prints `a,b`;
    `TestClosedMultiplePushGap` holds both backends and sanitized native to it.
    The port retains its one-push-per-value workaround.
-2. `gaps/emptyFallback.ts`: closed on compiler/area-stack (views slice 1, Oct 8); it used to stop at
+2. `tests/gaps/EmptyFallback.ts`: closed on compiler/area-stack (views slice 1, Oct 8); it used to stop at
    `stage 0 can't lower an array of never yet`. Node prints `0`, and `TestClosedEmptyFallbackGap` holds
    native ASan/UBSan, the JavaScript backend and the leak check to it. The workaround still stands: comment-bearing inputs initialize all comment lists; indexed reads
    use a checked `panic` fallback instead of an untyped `[]`.
-3. `gaps/repeatInTry.ts`: `stage 0 can't lower a try around repeat, whose failure
+3. `tests/gaps/RepeatInTry.ts`: `stage 0 can't lower a try around repeat, whose failure
 is a panic natively but a throw a catch can take on Node (documentation/memory.md) yet`.
    Node prints `xxx` with three arguments. Around it: indentation caches string
    prefixes rather than calling dynamic `repeat` inside caught formatting code.

@@ -2,7 +2,7 @@
 // Children are indexes, preserving acyclic ownership. Width uses the JSON slice's
 // port of cohere's Unicode string-width implementation.
 import { panic } from 'adamic';
-import { stringWidth } from '../../json/width.ts';
+import { stringWidth } from '../../json/StringWidth.ts';
 interface DocInterface {
     readonly kind: string;
     readonly text: string;

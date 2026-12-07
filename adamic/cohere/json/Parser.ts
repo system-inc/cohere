@@ -1,6 +1,6 @@
 // cohere/internal/format/estree/parse_json.go. Raw literals are retained for both printers.
 import { panic } from 'adamic';
-import { letters, continuations } from './identifierTables.ts';
+import { letters, continuations } from './IdentifierTables.ts';
 export interface JsonNodeInterface {
     kind: string;
     start: number;

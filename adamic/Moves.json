@@ -162,6 +162,54 @@
             "to": "cohere/gitignore/TrackedIndex.ts"
         },
         {
+            "from": "cohere/json/GAPS.md",
+            "to": "cohere/json/Gaps.md"
+        },
+        {
+            "from": "cohere/json/doc.ts",
+            "to": "cohere/json/Documents.ts"
+        },
+        {
+            "from": "cohere/json/formatter.ts",
+            "to": "cohere/json/Formatter.ts"
+        },
+        {
+            "from": "cohere/json/gaps/emptyFallback.ts",
+            "to": "cohere/json/tests/gaps/EmptyFallback.ts"
+        },
+        {
+            "from": "cohere/json/gaps/multiplePush.ts",
+            "to": "cohere/json/tests/gaps/MultiplePush.ts"
+        },
+        {
+            "from": "cohere/json/gaps/numeric-separators.json",
+            "to": "cohere/json/tests/gaps/NumericSeparators.json"
+        },
+        {
+            "from": "cohere/json/gaps/repeatInTry.ts",
+            "to": "cohere/json/tests/gaps/RepeatInTry.ts"
+        },
+        {
+            "from": "cohere/json/identifierTables.ts",
+            "to": "cohere/json/IdentifierTables.ts"
+        },
+        {
+            "from": "cohere/json/main.ts",
+            "to": "cohere/json/JsonDriver.ts"
+        },
+        {
+            "from": "cohere/json/parser.ts",
+            "to": "cohere/json/Parser.ts"
+        },
+        {
+            "from": "cohere/json/width.ts",
+            "to": "cohere/json/StringWidth.ts"
+        },
+        {
+            "from": "cohere/json/widthTables.ts",
+            "to": "cohere/json/StringWidthTables.ts"
+        },
+        {
             "from": "cohere/media_query/GAPS.md",
             "to": "cohere/media-query/Gaps.md"
         },

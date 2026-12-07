@@ -1,7 +1,7 @@
 // JSON's reachable subset of cohere/internal/format/doc: concat, indent, group, lines and fill.
 // Documents refer to children by table index, keeping the ownership graph acyclic.
 import { panic } from 'adamic';
-import { stringWidth } from './width.ts';
+import { stringWidth } from './StringWidth.ts';
 export interface DocInterface {
     kind: string;
     text: string;
