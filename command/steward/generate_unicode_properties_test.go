@@ -27,7 +27,8 @@ func TestTheUnicodePropertiesGeneratorOwnsWhatItsProgramWrites(test *testing.T) 
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	var outputDefaults, writes []string
+	var outputDefaults []string
+	var writes []string
 	for _, entry := range entries {
 		if !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
 			continue

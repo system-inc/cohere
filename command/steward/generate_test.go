@@ -36,7 +36,9 @@ func writingTools(made map[string]string) steward.ToolRunner {
 
 // runGenerate runs generate over steps in a checkout at root holding files, with tools, and answers its exit and the
 // JSON text of every object its report holds.
-func runGenerate(test *testing.T, files map[string]string, steps []generateStep, tools steward.ToolRunner) (string, int, []string) {
+func runGenerate(
+	test *testing.T, files map[string]string, steps []generateStep, tools steward.ToolRunner,
+) (string, int, []string) {
 	test.Helper()
 	root := test.TempDir()
 	for name, content := range files {
@@ -48,8 +50,10 @@ func runGenerate(test *testing.T, files map[string]string, steps []generateStep,
 			test.Fatal(writeError)
 		}
 	}
-	var standardOutput, standardError bytes.Buffer
-	exit := steward.Run(steward.Project{Name: "cohere", Generate: generateCommandOf(steps)}, []string{"generate", "--report", "Log"}, steward.Environment{
+	var standardOutput bytes.Buffer
+	var standardError bytes.Buffer
+	project := steward.Project{Name: "cohere", Generate: generateCommandOf(steps)}
+	exit := steward.Run(project, []string{"generate", "--report", "Log"}, steward.Environment{
 		StandardOutput:     &standardOutput,
 		StandardError:      &standardError,
 		Variables:          map[string]string{},
@@ -81,7 +85,8 @@ var plantedStep = generateStep{
 func TestGenerateFailsOnDrift(test *testing.T) {
 	test.Parallel()
 	tools := writingTools(map[string]string{"made/table.txt": "made\n"})
-	root, exit, objects := runGenerate(test, map[string]string{"made/table.txt": "planted\n"}, []generateStep{plantedStep}, tools)
+	root, exit, objects := runGenerate(test, map[string]string{"made/table.txt": "planted\n"},
+		[]generateStep{plantedStep}, tools)
 	if exit != 1 {
 		test.Errorf("generate over a planted file exited %d, want 1\n%s", exit, strings.Join(objects, "\n"))
 	}
@@ -95,7 +100,8 @@ func TestGenerateFailsOnDrift(test *testing.T) {
 		test.Errorf("generate left made/table.txt as %q (%v), want the generator's", content, readError)
 	}
 
-	_, exit, objects = runGenerate(test, map[string]string{"made/table.txt": "made\n"}, []generateStep{plantedStep}, tools)
+	_, exit, objects = runGenerate(test, map[string]string{"made/table.txt": "made\n"},
+		[]generateStep{plantedStep}, tools)
 	if exit != 0 {
 		test.Errorf("generate over a fresh file exited %d, want 0\n%s", exit, strings.Join(objects, "\n"))
 	}
@@ -107,7 +113,8 @@ func TestASkippedGeneratorSaysWhatItNeeds(test *testing.T) {
 	test.Parallel()
 	skipped := generateStep{name: "Corpus", description: "a corpus", skip: "needs the network"}
 	tools := writingTools(map[string]string{"made/table.txt": "made\n"})
-	_, exit, objects := runGenerate(test, map[string]string{"made/table.txt": "made\n"}, []generateStep{skipped, plantedStep}, tools)
+	_, exit, objects := runGenerate(test, map[string]string{"made/table.txt": "made\n"},
+		[]generateStep{skipped, plantedStep}, tools)
 	if exit != 0 {
 		test.Errorf("generate exited %d, want 0\n%s", exit, strings.Join(objects, "\n"))
 	}
