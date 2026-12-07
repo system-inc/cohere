@@ -1,6 +1,6 @@
 // What the formatfiles Go reaches for in Go's standard library and has no JavaScript twin, written here
 // as Go answers it: strings.ToLower, and path/filepath's Ext and Rel for the absolute, slash-separated
-// paths a walk on Linux makes. Clean, Dir and Base come from the gitignore slice's path.ts, and the order
+// paths a walk on Linux makes. Clean, Dir and Base come from the gitignore slice's Path.ts, and the order
 // sort.Strings and Go's map printing put strings in from its strings.ts.
 
 import { clean } from '../gitignore/Path.ts';
@@ -41,7 +41,7 @@ export function join(directory: string, name: string): string {
  * every caller only asks whether it is '..' or starts '../'. Go's error, when one path is absolute and
  * the other isn't, is '', which Rel never answers otherwise. It would be undefined, but stage 0 writes
  * `return undefined` from a function returning string | undefined as C that clang refuses
- * (media_query's `GAPS.md`, gap 2).
+ * (media_query's `Gaps.md`, gap 2).
  */
 export function rel(base: string, target: string): string {
     const cleanBase = clean(base);

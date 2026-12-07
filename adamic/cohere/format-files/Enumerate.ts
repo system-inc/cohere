@@ -13,7 +13,7 @@
  *     (internal/lint/configuration), which this slice doesn't carry: a resolution whose settings name
  *     none is ported whole (the layer is there, and covers nothing), and one that names any is a panic,
  *     said out loud.
- *   - Git's ignore rules are the gitignore slice's port, reading a WorkingTree from disk (disk.ts), and
+ *   - Git's ignore rules are the gitignore slice's port, reading a WorkingTree from disk (DiskTree.ts), and
  *     the repository's index and a `.git` file's git directory from the disk where the tree is, as Go's
  *     gitignore.New reads them: a path the index tracks is never ignored, and a worktree's info/exclude is
  *     the one its main checkout shares.
@@ -35,8 +35,8 @@ import {
     statFindsNonDirectory,
     statIsDirectory,
     type LinkStatusInterface,
-} from './disk.ts';
-import { ext, goToLower, join, rel } from './golang.ts';
+} from './DiskTree.ts';
+import { ext, goToLower, join, rel } from './GoStandardLibrary.ts';
 
 // format_options: what Resolve gives Enumerate. houseIgnore is the format block's `ignore` list, and
 // houseIgnoreDeclared whether any tier declared one; source is the settings file that governs root, ''

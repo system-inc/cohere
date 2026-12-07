@@ -38,6 +38,26 @@
             "to": "cohere/css-strings/CssStrings.ts"
         },
         {
+            "from": "cohere/format_files/GAPS.md",
+            "to": "cohere/format-files/Gaps.md"
+        },
+        {
+            "from": "cohere/format_files/disk.ts",
+            "to": "cohere/format-files/DiskTree.ts"
+        },
+        {
+            "from": "cohere/format_files/enumerate.ts",
+            "to": "cohere/format-files/Enumerate.ts"
+        },
+        {
+            "from": "cohere/format_files/golang.ts",
+            "to": "cohere/format-files/GoStandardLibrary.ts"
+        },
+        {
+            "from": "cohere/format_files/main.ts",
+            "to": "cohere/format-files/FormatFilesDriver.ts"
+        },
+        {
             "from": "cohere/gitignore/GAPS.md",
             "to": "cohere/gitignore/Gaps.md"
         },

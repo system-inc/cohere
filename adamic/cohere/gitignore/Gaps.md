@@ -280,7 +280,7 @@ These lowered and answered correctly, but they're the numbers to beat on the way
 
 ## Path cleaning (added by stream P2)
 
-`Path.ts`'s `clean` split every path at its slashes and joined it again, so it copied even a path already clean, which is most of what it is asked. In the format walk (stage1/cohere/format_files), which cleans every path it builds, that was 40% of native's instructions. Go's `path.Clean` returns a clean path as itself.
+`Path.ts`'s `clean` split every path at its slashes and joined it again, so it copied even a path already clean, which is most of what it is asked. In the format walk (adamic/cohere/format-files), which cleans every path it builds, that was 40% of native's instructions. Go's `path.Clean` returns a clean path as itself.
 
 First try, Go's way: one pass over the units into a lazy buffer that copies nothing until the output first differs from the input, comparing by `charCodeAt`. It answered as Go does, and the walk took 4.72 s where it had taken 2.7 s. Under callgrind, `adamic_string_char_code_at` was 47% of the run: each call goes out of line, and on a short string holding anything but ASCII it walks the UTF-8 from the start (media_query's Gaps.md, the third performance shape), about 200 instructions a unit. In stage 0 today a loop over a string's units, written in the program, loses to the string library's own calls, which run in C.
 

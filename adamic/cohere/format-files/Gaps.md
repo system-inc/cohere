@@ -1,6 +1,6 @@
 # What cohere's format walk needed that Adamic doesn't have yet
 
-The port beside this file is cohere's `internal/format/formatfiles` (enumerate.go): the walk that decides which files a tree offers the formatter, `Enumerate`, with `NestedRepositoriesBelow`, `HasOwnRepository`, `NestedRepositoryContaining` and `repositoryBoundaryBetween`, written as 0.1 Adamic over the file system 'adamic' opened this afternoon (`readDirectory`, `fileStatus`, `readTextFile`, on cloud/collections-fs, merged into this branch at 1b10123). It is stage 1's fifth slice, and the first to read a real disk. Git's ignore rules are the first slice's port, `../gitignore`, reading a working tree from disk (disk.ts), which that slice's GAPS.md waited for: "a WorkingTree read from disk can take the in-memory one's place, and nothing else changes". Nothing else changed: the gitignore port is imported as it is.
+The port beside this file is cohere's `internal/format/formatfiles` (enumerate.go): the walk that decides which files a tree offers the formatter, `Enumerate`, with `NestedRepositoriesBelow`, `HasOwnRepository`, `NestedRepositoryContaining` and `repositoryBoundaryBetween`, written as 0.1 Adamic over the file system 'adamic' opened this afternoon (`readDirectory`, `fileStatus`, `readTextFile`, on cloud/collections-fs, merged into this branch at 1b10123). It is stage 1's fifth slice, and the first to read a real disk. Git's ignore rules are the first slice's port, `../gitignore`, reading a working tree from disk (DiskTree.ts), which that slice's Gaps.md waited for: "a WorkingTree read from disk can take the in-memory one's place, and nothing else changes". Nothing else changed: the gitignore port is imported as it is.
 
 ## Why this slice
 
@@ -18,7 +18,7 @@ Not a stage 0 gap: a gap in 'adamic''s file system. `fileStatus` follows symboli
 
 There's no smallest program: nothing in 'adamic' makes a symbolic link, so a program can't build the case it needs. The test's trees are what show it.
 
-**Around it:** a name its directory lists (`readDirectory`) that `fileStatus` can't follow, for any reason but permission denied, is a symbolic link that can't be followed (`lstat`, disk.ts). Permission denied is the directory refusing the look at all, which refuses `os.Lstat` too. And since there is no `readlink`, a link's gitignore entry names a stand-in sibling whose entry is what `fileStatus` and `readTextFile` find through the link, which is what `os.Stat` and `os.ReadFile` find.
+**Around it:** a name its directory lists (`readDirectory`) that `fileStatus` can't follow, for any reason but permission denied, is a symbolic link that can't be followed (`lstat`, DiskTree.ts). Permission denied is the directory refusing the look at all, which refuses `os.Lstat` too. And since there is no `readlink`, a link's gitignore entry names a stand-in sibling whose entry is what `fileStatus` and `readTextFile` find through the link, which is what `os.Stat` and `os.ReadFile` find.
 
 The port's first try at this treated only `no such file` as a link, and the cases found it: a generated tree held `deep/linked -> linked`, a link to itself, which `fileStatus` calls `failed`. All three of the port's runs agreed with each other and not with Go cohere (`walked 9`, Go `walked 10`). Both rules are mutants in the test now, and both are caught.
 
@@ -30,7 +30,7 @@ Everything else, on the first try but one. Stage 0 refused the driver's resoluti
 
 The cycle finder had nothing to say: a `DiskTree` holds a map of entries, which hold strings; the scopes map holds matchers, which hold the tree; nothing reaches back.
 
-## Go's library, written as Go answers it (golang.ts)
+## Go's library, written as Go answers it (GoStandardLibrary.ts)
 
 Two places where JavaScript's answer differs from Go's, and the port answers as Go does, each with a mutant that answers as JavaScript does and is caught:
 
@@ -47,7 +47,7 @@ Nine mutants, each caught natively and on Node: JavaScript's lowercasing, UTF-16
 
 ## Not a gap here: Node's writev at millions of lines
 
-The suppression slice's GAPS.md has Node 24.21.0 failing a `writev` with EINVAL when it writes millions of short lines into a pipe Go reads, at 2.26 million lines there. This test can't reach it: its 413 trees answer in 21,779 lines, and the 3,013-tree run timed below in 162,350.
+The suppression slice's Gaps.md has Node 24.21.0 failing a `writev` with EINVAL when it writes millions of short lines into a pipe Go reads, at 2.26 million lines there. This test can't reach it: its 413 trees answer in 21,779 lines, and the 3,013-tree run timed below in 162,350.
 
 ## Performance, observed (not refusals)
 
@@ -57,7 +57,7 @@ On 3,013 trees (13 of cohere's and 3,000 generated, seed 20261005), every side's
 | ------------- | -------------- | -------------- | -------------- |
 | the whole run | 2.26 to 2.27 s | 3.56 to 3.65 s | 1.16 to 1.19 s |
 
-Go cohere's time is the same calls, Enumerate and the rest, on the same trees, with every answer formatted into memory, not written out. Native is faster than Node, as in the suppression slice. It was 3.3 s before the driver's `quote` wrote a string with nothing to escape whole (29% of the run under callgrind, visiting every character of every absolute path), and 2.7 s before the gitignore slice's `clean` returned an already-clean path as itself (40% of the run; the gitignore slice's GAPS.md, "Path cleaning", has how, and why Go's own way of writing it was slower here).
+Go cohere's time is the same calls, Enumerate and the rest, on the same trees, with every answer formatted into memory, not written out. Native is faster than Node, as in the suppression slice. It was 3.3 s before the driver's `quote` wrote a string with nothing to escape whole (29% of the run under callgrind, visiting every character of every absolute path), and 2.7 s before the gitignore slice's `clean` returned an already-clean path as itself (40% of the run; the gitignore slice's Gaps.md, "Path cleaning", has how, and why Go's own way of writing it was slower here).
 
 Not system calls: on 145 of the trees, strace counted 23,122 calls natively against Go's 40,016 (26,053 of them file status calls, most of them `formatoptions.Resolve` probing for settings files, which the port is given the answer of). What is left is the walk's string work: `clean`'s scans, a third of the instructions, most of it `includes`, which compares at every position with a call to `memcmp`; and building paths a piece at a time.
 

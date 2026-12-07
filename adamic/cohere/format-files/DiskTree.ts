@@ -1,13 +1,13 @@
 /*
  * The file system as the formatfiles Go sees it through os.Lstat, os.Stat and os.ReadFile, read with
  * 'adamic''s fileStatus, readDirectory and readTextFile; and a gitignore WorkingTree read from disk, which
- * the gitignore slice's `GAPS.md` waited for ("a WorkingTree read from disk can take the in-memory one's
+ * the gitignore slice's `Gaps.md` waited for ("a WorkingTree read from disk can take the in-memory one's
  * place, and nothing else changes").
  *
  * Two things the Go has that 'adamic' doesn't, and how they are stood in for:
  *
  *   - os.Lstat sees a symbolic link that can't be followed, to nothing or round a loop; fileStatus
- *     follows links and calls the first no such file and the second failed (gap 1 in `GAPS.md`). A name
+ *     follows links and calls the first no such file and the second failed (gap 1 in `Gaps.md`). A name
  *     its directory lists that fileStatus can't follow is such a link, which is what Lstat would have
  *     said.
  *   - os.Readlink. The gitignore port follows a link by its target, within its tree; there is no target
@@ -84,7 +84,7 @@ function followedEntry(path: string): EntryType | undefined {
             const read = readTextFile(path);
             if(read.kind === 'Error') {
                 // An ignore file that can't be read: the Go's os.ReadFile error, which no case here reaches
-                // (`GAPS.md`, "Not covered").
+                // (`Gaps.md`, "Not covered").
                 return { kind: 'Other' };
             }
             return { kind: 'File', contents: read.text };

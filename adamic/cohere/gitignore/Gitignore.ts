@@ -45,7 +45,7 @@
  *   - The Go's reads through os of what is in the working tree are reads of a WorkingTreeInterface,
  *     which holds the entries the matcher looks at: ignore files, `.git` entries and symbolic links,
  *     keyed by their slash-separated path below the root. The test describes each tree in its cases,
- *     and the format walk reads one from disk (format_files/disk.ts). What lies in the git directory, a
+ *     and the format walk reads one from disk (format-files/DiskTree.ts). What lies in the git directory, a
  *     `.git` file's target and the exclude file a worktree shares, is outside the tree, and is read from
  *     the disk where the tree is (the WorkingTree's disk) with 'adamic''s file functions.
  *   - 0.1 has no exceptions, so the Go's (value, error) is a ResultType. Its other two results are

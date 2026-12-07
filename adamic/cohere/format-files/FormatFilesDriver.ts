@@ -23,7 +23,7 @@
  * `nested-below <path>` or `nested-below error <message>`; and an answer for each question, in order.
  * Names and paths are quoted with \\, \", \n, \r, \t, and \u00XX for any other control character.
  *
- * 	node oracle/node.mjs stage1/cohere/format_files/main.ts <cases file>
+ * 	node oracle/node.mjs adamic/cohere/format-files/FormatFilesDriver.ts <cases file>
  */
 
 import { panic, programArguments, readTextFile } from 'adamic';
@@ -35,14 +35,14 @@ import {
     nestedRepositoryContaining,
     repositoryBoundaryBetween,
     type ResolutionInterface,
-} from './enumerate.ts';
-import { ext, goToLower } from './golang.ts';
+} from './Enumerate.ts';
+import { ext, goToLower } from './GoStandardLibrary.ts';
 
 const hexDigits = '0123456789abcdef';
 
 // escapeOf is how quote writes a character, or '' for a character written as itself. It would say
 // undefined for that, but stage 0 writes `return undefined` from a function returning string | undefined
-// as C that clang refuses (media_query's `GAPS.md`, gap 2).
+// as C that clang refuses (media_query's `Gaps.md`, gap 2).
 function escapeOf(character: string): string {
     switch(character) {
         case '\\':
@@ -107,7 +107,7 @@ function unescapeOf(letter: string, field: string): string {
         case 'r':
             return '\r';
     }
-    // return panic(...), but stage 0 doesn't lower that yet (gitignore's `GAPS.md`, gap 9).
+    // return panic(...), but stage 0 doesn't lower that yet (gitignore's `Gaps.md`, gap 9).
     panic(`an unknown escape \\${letter} in ${field}`);
 }
 
