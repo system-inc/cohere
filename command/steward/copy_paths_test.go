@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -109,6 +110,86 @@ func TestTheCopyPathsAreTheUnionOverEveryPlatformARunnerBuildsOn(test *testing.T
 	wantAsked := []string{"darwin/arm64 cgo 0", "darwin/arm64 cgo 1", "linux/amd64 cgo 0", "linux/amd64 cgo 1"}
 	if !slices.Equal(asked, wantAsked) {
 		test.Fatalf("go was asked for %q, want %q", asked, wantAsked)
+	}
+}
+
+// copyPathsThroughALinkVariable names the link to the workspace TestCopyPathsThroughALinkChild lists.
+const copyPathsThroughALinkVariable = "COHERE_COPY_PATHS_THROUGH_A_LINK_CHILD"
+
+// A top given through a link is listed whole, as go names its directories below the link, and neither the link nor the
+// folder it leads to is statted: Go's test cache keys a directory's stat on its size and time, so a stat of the top
+// would rerun the test for any entry added there. A child lists it, logging every read its process makes.
+func TestTheCopyPathsOfATopGivenThroughALinkNameItsPackagesAndStatNoTop(test *testing.T) {
+	test.Parallel()
+	folder := test.TempDir()
+	workspace := filepath.Join(folder, "workspace")
+	for name, contents := range map[string]string{
+		"go.work":                   "go 1.27\n\nuse (\n\t.\n\t./modules/kept\n)\n",
+		"go.mod":                    "module example.com/top\n\ngo 1.27\n",
+		"internal/format/format.go": "package format\n",
+		"modules/kept/go.mod":       "module example.com/kept\n\ngo 1.27\n",
+		"modules/kept/kept.go":      "package kept\n",
+		"command/steward/main.go": "package main\n\nimport (\n\t_ \"example.com/kept\"\n" +
+			"\t_ \"example.com/top/internal/format\"\n)\n\nfunc main() {}\n",
+	} {
+		path := filepath.Join(workspace, filepath.FromSlash(name))
+		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	link := filepath.Join(folder, "link")
+	if linkError := os.Symlink("workspace", link); linkError != nil {
+		test.Fatal(linkError)
+	}
+	resolvedWorkspace, resolveError := filepath.EvalSymlinks(workspace)
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	// The workspace's own go.work, no flags of the caller's, no proxy to reach and no toolchain to fetch.
+	environment := []string{}
+	for _, variable := range os.Environ() {
+		if !strings.HasPrefix(variable, "GOFLAGS=") && !strings.HasPrefix(variable, "GOWORK=") {
+			environment = append(environment, variable)
+		}
+	}
+	log := filepath.Join(test.TempDir(), "testlog")
+	child := exec.Command(os.Args[0], "-test.run=^TestCopyPathsThroughALinkChild$", "-test.testlogfile="+log)
+	child.Env = append(environment, "GOPROXY=off", "GOTOOLCHAIN=local", copyPathsThroughALinkVariable+"="+link)
+	if output, childError := child.CombinedOutput(); childError != nil {
+		test.Fatalf("the child that lists %s failed: %v\n%s", link, childError, output)
+	}
+	contents, readError := os.ReadFile(log)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	for line := range strings.SplitSeq(string(contents), "\n") {
+		if path, isStat := strings.CutPrefix(line, "stat "); isStat &&
+			slices.Contains([]string{link, workspace, resolvedWorkspace}, path) {
+			test.Errorf("listing the copy paths statted the top, %s, which keys the test on every entry added there",
+				path)
+		}
+	}
+}
+
+// TestCopyPathsThroughALinkChild is TestTheCopyPathsOfATopGivenThroughALinkNameItsPackagesAndStatNoTop's child, and
+// does nothing in any other run.
+// Not parallel: it is the whole of the child's run, which logs everything the process reads.
+func TestCopyPathsThroughALinkChild(test *testing.T) {
+	link := os.Getenv(copyPathsThroughALinkVariable)
+	if link == "" {
+		return
+	}
+	paths, pathsError := generatedCopyPaths(link, os.Environ(), runGoListed)
+	if pathsError != nil {
+		test.Fatal(pathsError)
+	}
+	want := []string{".gitmodules", "command/steward", "go.mod", "go.sum", "go.work", "go.work.sum",
+		"internal/format", "modules/kept"}
+	if !slices.Equal(paths, want) {
+		test.Fatalf("the list of a top given through a link is %q, want %q", paths, want)
 	}
 }
 

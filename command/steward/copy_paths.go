@@ -83,9 +83,17 @@ var errorCopyPathOutside = errors.New("outside the tree")
 type goListed func(directory string, environment []string, arguments ...string) ([]byte, error)
 
 // runGoListed runs the real go.
+//
+// go is told directory with -C rather than started in it, because starting a process in a directory stats that
+// directory in this process, and Go's test cache keys that stat on the directory's size and time: the tree's top would
+// rerun a test for any new entry there. `PWD` names directory, so go names every directory below it in directory's own
+// form, which copyPathInside compares as text.
 func runGoListed(directory string, environment []string, arguments ...string) ([]byte, error) {
-	command := exec.Command("go", arguments...)
-	command.Dir, command.Env = directory, environment
+	// -C must be go's first argument, before the subcommand.
+	command := exec.Command("go", append([]string{"-C", directory}, arguments...)...)
+	command.Env = environment
+	// Environ is environment, or this process's where it is nil. A variable named twice is read at its last.
+	command.Env = append(command.Environ(), "PWD="+directory)
 	var standardError bytes.Buffer
 	command.Stderr = &standardError
 	output, runError := command.Output()
@@ -101,11 +109,12 @@ func runGoListed(directory string, environment []string, arguments ...string) ([
 // root, on any of copyPathsPlatforms. A directory inside another listed one, and a file inside a listed directory, are
 // left out, since the directory is laid whole. The list is sorted, and held to the runner's grammar.
 func generatedCopyPaths(root string, environment []string, listed goListed) ([]string, error) {
+	// Never resolved: resolving a path stats every directory from `/` down to it, and a stat of the top keys a test on
+	// the top's every entry. go names the directories below the top in this same form (runGoListed).
 	top, absoluteError := filepath.Abs(root)
 	if absoluteError != nil {
 		return nil, absoluteError
 	}
-	top = resolvedPath(top)
 	paths := slices.Clone(copyPathsRootFiles)
 	// -m in a workspace lists its modules: every `use` of go.work, the root's among them.
 	modules, modulesError := listed(top, environment, "list", "-m", "-f", "{{.Dir}}")
@@ -159,17 +168,30 @@ func generatedCopyPaths(root string, environment []string, listed goListed) ([]s
 	return paths, nil
 }
 
-// copyPathInside is directory relative to top, slash separated, or errLayOnlyOutside. The tree's top itself is refused:
-// a package or module at the top would lay the whole tree, which a body says by leaving layOnly out.
+// copyPathInside is directory relative to top, slash separated, or errorCopyPathOutside. The tree's top itself is
+// refused: a package or module at the top would lay the whole tree, which a body says by leaving layOnly out.
+//
+// directory is compared to top as text first, since go names every directory below the top in the top's own form
+// (runGoListed). Only one that misses, a folder of the module cache, is resolved, in case it is named through a link
+// whose target is below the top; resolving it stats its own parents, never the top, so no entry the top gains keys a
+// test.
 func copyPathInside(top string, directory string) (string, error) {
-	relative, relativeError := filepath.Rel(top, resolvedPath(directory))
-	if relativeError != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+	relative, relativeError := filepath.Rel(top, directory)
+	if copyPathOutside(relative, relativeError) {
+		relative, relativeError = filepath.Rel(top, resolvedPath(directory))
+	}
+	if copyPathOutside(relative, relativeError) {
 		return "", errorCopyPathOutside
 	}
 	if relative == "." {
 		return "", nil
 	}
 	return filepath.ToSlash(relative), nil
+}
+
+// copyPathOutside is whether relative, filepath.Rel's answer with its error, leaves the top.
+func copyPathOutside(relative string, relativeError error) bool {
+	return relativeError != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
 
 // pathJoined joins a directory relative to the top, "" for the top itself, and a name.

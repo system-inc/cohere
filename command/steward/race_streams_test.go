@@ -216,23 +216,27 @@ func readPackageCallGraph(directory string, streamsPath string) (*packageCallGra
 	if absoluteError != nil {
 		return nil, absoluteError
 	}
-	resolved, resolveError := filepath.EvalSymlinks(absolute)
-	if resolveError != nil {
-		return nil, resolveError
+	packageDirectory, statError := os.Stat(absolute)
+	if statError != nil {
+		return nil, statError
 	}
 	// The files parsed with their bodies, and whether each directory go list names a file in is the package's, its
-	// links followed, so a package read through a linked path still keeps its own bodies. The load parses files on
-	// goroutines of its own, hence the lock.
+	// links followed, so a package read through a linked path still keeps its own bodies. A directory named as
+	// absolute is the package's as text; any other is when it is the same directory as absolute's, its links followed
+	// by the stat. Nothing is resolved, since resolving a path stats every directory from `/` down, the repository's
+	// root among them, and Go's test cache keys a directory's stat on its size and time, so a new entry at the root
+	// would rerun every test that reads the graph. A stat of a package's own directory is one Record already makes.
+	// The load parses files on goroutines of its own, hence the lock.
 	var parsedLock sync.Mutex
 	withBodies := map[string]bool{}
-	ownDirectories := map[string]bool{absolute: true, resolved: true}
+	ownDirectories := map[string]bool{absolute: true}
 	isOwnDirectory := func(fileDirectory string) bool {
 		parsedLock.Lock()
 		defer parsedLock.Unlock()
 		own, known := ownDirectories[fileDirectory]
 		if !known {
-			fileResolved, fileResolveError := filepath.EvalSymlinks(fileDirectory)
-			own = fileResolveError == nil && fileResolved == resolved
+			fileInformation, fileStatError := os.Stat(fileDirectory)
+			own = fileStatError == nil && os.SameFile(fileInformation, packageDirectory)
 			ownDirectories[fileDirectory] = own
 		}
 		return own
