@@ -244,6 +244,24 @@ func TestConsistencyRequirePascalCaseFileNameReadsAHooksExport(test *testing.T) 
 			true,
 		},
 		{
+			"an export of another hook only",
+			"/project/source/useThing.ts",
+			"export function useOther(): number { return 1; }\n",
+			true,
+		},
+		{
+			"the bare prefix, which names no hook",
+			"/project/source/use.ts",
+			"export function use(): number { return 1; }\n",
+			true,
+		},
+		{
+			"an exported function expression",
+			"/project/source/useThing.ts",
+			"export const useThing = function (): number { return 1; };\n",
+			false,
+		},
+		{
 			"a stem that only starts with the letters",
 			"/project/source/useful.ts",
 			"export function useful(): number { return 1; }\n",
@@ -265,6 +283,43 @@ func TestConsistencyRequirePascalCaseFileNameReadsAHooksExport(test *testing.T) 
 				return
 			}
 			rule_testing.ExpectClean(test, result)
+		})
+	}
+}
+
+// A timestamped migration passes when its timestamp is the six hyphenated fields exactly and its rest is PascalCase,
+// held for Kirk's confirmation at the turn-on, and is reported otherwise. The baseline first, the passing shape.
+func TestConsistencyRequirePascalCaseFileNameReadsAMigrationsTimestamp(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		fileName string
+		reported bool
+	}{
+		{"/project/modules/os/migrations/2026-05-24-22-42-56-CreateKingdomSchemaTables.ts", false},
+		{"/project/modules/os/migrations/2026-05-24-CreateTables.ts", true},
+		{"/project/modules/os/migrations/2026-05-24-22-42-56-createTables.ts", true},
+		{"/project/modules/os/migrations/2026-05-24-22-42-5-CreateTables.ts", true},
+		{"/project/modules/os/migrations/2026_05_24_22_42_56_CreateTables.ts", true},
+		{"/project/modules/os/migrations/2026-05-24-22-42-56-.ts", true},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.fileName, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunWithOptions(
+				test,
+				ConsistencyRequirePascalCaseFileName,
+				testCase.fileName,
+				"export const Value = 1;\n",
+				pascalCaseFileNameAtProject,
+			)
+			if !testCase.reported {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			if len(result.Diagnostics) != 1 {
+				test.Fatalf("got %d findings, want one", len(result.Diagnostics))
+			}
 		})
 	}
 }

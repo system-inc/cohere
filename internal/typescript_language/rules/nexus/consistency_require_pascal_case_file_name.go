@@ -69,8 +69,8 @@ var migrationTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2
 //     (isLocaleTable). The tag is validated as one, so `api.ts` or `fs.ts` there is still the project's own
 //     name. The census found 938.
 //
-// Three more are taste rather than a tool's requirement, Kirk's to confirm (#c3rekvk), each its own predicate so it
-// comes out alone:
+// Three more are taste rather than a tool's requirement, each held for Kirk's confirmation when the rule turns on
+// (#c3rekvk), and each its own predicate so it comes out alone:
 //
 //   - A React hook's file, a stem of `use` and a PascalCase rest, when the file exports a function of exactly that
 //     name (exportsFunctionNamed), so the file is named for the hook it holds. The census found 507.
@@ -178,21 +178,22 @@ func isLocaleTable(directory string, stem string) bool {
 }
 
 // isReactHookName reports whether a stem is a React hook's name: `use` and then a PascalCase rest, `useWindowSize`.
-// Kirk's to confirm (#c3rekvk).
+// Held for Kirk's confirmation at the turn-on (#c3rekvk).
 func isReactHookName(stem string) bool {
 	rest, hasPrefix := strings.CutPrefix(stem, reactHookPrefix)
 	return hasPrefix && isPascalCase(rest)
 }
 
 // isTimestampedMigration reports whether a stem is a timestamped migration's name, migrationTimestamp and then a
-// PascalCase rest, `2026-05-24-22-42-56-CreateKingdomSchemaTables`. Kirk's to confirm (#c3rekvk).
+// PascalCase rest, `2026-05-24-22-42-56-CreateKingdomSchemaTables`. Held for Kirk's confirmation at the turn-on
+// (#c3rekvk).
 func isTimestampedMigration(stem string) bool {
 	timestamp := migrationTimestamp.FindString(stem)
 	return timestamp != "" && isPascalCase(strings.TrimPrefix(stem, timestamp))
 }
 
 // opensOnListedBrand reports whether a stem opens on a brand policy/Brands.json lists, spelled exactly as listed, with
-// a PascalCase rest or none, `iMessageWherePlace`. Kirk's to confirm (#c3rekvk).
+// a PascalCase rest or none, `iMessageWherePlace`. Held for Kirk's confirmation at the turn-on (#c3rekvk).
 func opensOnListedBrand(stem string) bool {
 	brand, opensOnBrand := policy.Brands.LeadingBrand(stem)
 	if !opensOnBrand {
