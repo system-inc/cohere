@@ -1,7 +1,12 @@
 // The checker supplies constrained union parts; the rule decision stays in Adamic.
+// Dependencies - Third-party
 import { panic, tsgoTypeParts } from 'adamic';
+
+// Dependencies - Types
 import type { Parser } from '../../typescript/parser/Parser.ts';
 import type { Scanner } from '../../typescript/scanner/Scanner.ts';
+
+// Dependencies - Local Components
 import { Finding } from '../lint/Finding.ts';
 
 // Pinned TypeFlags: Any | Never | Number | NumberLiteral | Enum | BigInt | BigIntLiteral.
@@ -44,7 +49,7 @@ export class UnaryMinus {
             const parts = tsgoTypeParts(
                 this.program,
                 this.path,
-                this.offsets[operand.pos] ?? panic('operand start outside source'),
+                this.offsets[operand.position] ?? panic('operand start outside source'),
                 this.offsets[operand.end] ?? panic('operand end outside source'),
                 operand.kind,
             );
@@ -80,7 +85,7 @@ export class UnaryMinus {
                 panic('checker returned no type parts');
             }
             if(unsafe) {
-                this.scanner.pos = node.pos;
+                this.scanner.position = node.position;
                 this.scanner.scan();
                 this.findings.push(
                     new Finding(

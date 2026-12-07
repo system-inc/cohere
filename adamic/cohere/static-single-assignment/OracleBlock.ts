@@ -3,7 +3,7 @@
  * and what the passes write onto it.
  */
 
-import { type OracleInstruction, type OraclePlaceInterface, visitAll } from './OracleInstruction.ts';
+// Dependencies - Types
 import type {
     BlockIdType,
     EdgeType,
@@ -11,6 +11,9 @@ import type {
     PhiInterface,
     PlaceVisitorType,
 } from './StaticSingleAssignment.ts';
+
+// Dependencies - Local Components
+import { type OracleInstruction, type OraclePlaceInterface, visitAll } from './OracleInstruction.ts';
 
 export interface OracleEdgeInterface {
     readonly to: BlockIdType;

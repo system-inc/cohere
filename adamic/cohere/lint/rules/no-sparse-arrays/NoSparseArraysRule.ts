@@ -1,7 +1,14 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageSparse } from './NoSparseArraysMessages.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { MessageSparse } from './NoSparseArraysMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -10,7 +17,7 @@ export class Rule {
     }
     visit(node: ParseNode, index: number): void {
         if(!this.assignmentTarget(index) && this.context.has(index, 'OmittedExpression')) {
-            this.context.report(index, 'no-sparse-arrays', 'unexpectedSparseArray', messageSparse, '', '', '');
+            this.context.report(index, 'no-sparse-arrays', 'unexpectedSparseArray', MessageSparse, '', '', '');
         }
     }
     // assignmentTarget is whether the array is written to rather than read, where a hole skips an element.

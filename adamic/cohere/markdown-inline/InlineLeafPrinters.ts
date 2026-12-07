@@ -1,6 +1,9 @@
 // Parser-free leaf printers from cohere/internal/format/markdown/{word,print}.go.
 // Offsets and flank characters are UTF-16 units, as in the original non-u expression.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { punctuation } from './PunctuationClasses.ts';
 
 type MatchType = { preceding: number; run: number; following: number; matched: boolean };

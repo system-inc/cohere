@@ -1,8 +1,13 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { Arena } from './Arena.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
-import { absent, boolValue, childValue, listValue, stringValue } from './Value.ts';
+import type { Arena } from './Arena.ts';
+
+// Dependencies - Local Components
 import { jsxText } from './JsxEntities.ts';
+import { absent, boolValue, childValue, listValue, stringValue } from './Value.ts';
 export function convertJsx(
     arena: Arena,
     nodes: readonly ParseNode[],
@@ -27,16 +32,16 @@ export function convertJsx(
                     : source.kind.slice(0, 3).toUpperCase() + source.kind.slice(3);
     const result = arena.newNode(
         type,
-        offsets[source.pos] ?? panic('JSX start outside source'),
+        offsets[source.position] ?? panic('JSX start outside source'),
         offsets[source.end] ?? panic('JSX end outside source'),
     );
     const node = arena.node(result);
     if(source.kind === 'JsxTypeArguments') {
-        const params: number[] = [];
+        const parameters: number[] = [];
         for(const parameter of source.children) {
-            params.push(convert(parameter));
+            parameters.push(convert(parameter));
         }
-        node.set('params', listValue(params));
+        node.set('params', listValue(parameters));
     }
     else if(source.kind === 'JsxName') {
         node.set('name', stringValue(source.text));
@@ -61,7 +66,11 @@ export function convertJsx(
         node.type = source.kind === 'JsxExpression' ? 'JSXExpressionContainer' : 'JSXSpreadChild';
         const empty =
             first < 0
-                ? arena.newNode('JSXEmptyExpression', (offsets[source.pos] ?? -1) + 1, (offsets[source.end] ?? -1) - 1)
+                ? arena.newNode(
+                      'JSXEmptyExpression',
+                      (offsets[source.position] ?? -1) + 1,
+                      (offsets[source.end] ?? -1) - 1,
+                  )
                 : -1;
         node.set('expression', childValue(first < 0 ? empty : convert(first)));
     }

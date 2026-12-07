@@ -1,5 +1,10 @@
-import type { RuleContext } from '../../RuleContext.ts';
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { exceedMessage } from './MaxNestedCallbacksMessages.a';
 
 export class Rule {
@@ -9,17 +14,17 @@ export class Rule {
     readonly depths = new Map<number, number>();
     constructor(context: RuleContext) {
         this.context = context;
-        const maximum = context.settings.read('maximum', '');
-        const max = context.settings.read('max', '');
+        const deprecatedMaximum = context.settings.read('maximum', '');
+        const maximum = context.settings.read('max', '');
         const option = context.settings.read('option', '');
         // Upstream resolves maximum || max: an explicit zero falls through to a nonzero max.
         this.maximum =
-            maximum !== '' && Number(maximum) !== 0
-                ? Number(maximum)
-                : max !== ''
-                  ? Number(max)
-                  : maximum !== ''
-                    ? Number(maximum)
+            deprecatedMaximum !== '' && Number(deprecatedMaximum) !== 0
+                ? Number(deprecatedMaximum)
+                : maximum !== ''
+                  ? Number(maximum)
+                  : deprecatedMaximum !== ''
+                    ? Number(deprecatedMaximum)
                     : option !== ''
                       ? Number(option)
                       : 10;
@@ -76,7 +81,7 @@ export class Rule {
                     cursor = child.end;
                 }
                 if(child.kind === 'Parameter') {
-                    end = child.pos - 1;
+                    end = child.position - 1;
                     break;
                 }
             }

@@ -1,8 +1,11 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { Documents } from './Documents.ts';
 import { escaped, unescaped } from './Transport.ts';
-const args = programArguments();
-const input = readTextFile(args[0] ?? panic('usage: docMain.ts <doc-protocol>'));
+const commandArguments = programArguments();
+const input = readTextFile(commandArguments[0] ?? panic('usage: docMain.ts <doc-protocol>'));
 if(input.kind === 'Error') panic(input.message);
 let docs = new Documents({ printWidth: 120, tabWidth: 4, useTabs: false });
 for(const line of input.text.split('\n')) {

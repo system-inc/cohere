@@ -45,7 +45,7 @@ export function precedence(kind: string): number {
     }
 }
 
-export const reservedKinds: readonly string[] = [
+export const ReservedKinds: readonly string[] = [
     'BreakKeyword',
     'CaseKeyword',
     'CatchKeyword',

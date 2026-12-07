@@ -16,8 +16,13 @@
  *     names a stand-in with no entry.
  */
 
+// Dependencies - Third-party
 import { fileStatus, readDirectory, readTextFile } from 'adamic';
+
+// Dependencies - Types
 import type { EntryType, WorkingTreeInterface } from '../gitignore/Gitignore.ts';
+
+// Dependencies - Local Components
 import { base, dir } from '../gitignore/Path.ts';
 
 // What os.Lstat says of a path: whether something is there, whether it is a directory (a link never is),

@@ -1,6 +1,6 @@
 // Reads: cohere policy/Shouting.json, through internal/text_rules/shouting/vocabulary.go.
-// Regenerate: python3 stage1/cohere/lint/rules/nexus-consistency-no-shouting/testdata/generate.py
-export const allowedUppercaseTokens: readonly string[] = [
+// Regenerate: python3 adamic/cohere/lint/rules/nexus-consistency-no-shouting/testdata/generate.py, in adamic at 7cd9a8fbe7
+export const AllowedUppercaseTokens: readonly string[] = [
     'AAB',
     'AAC',
     'ACH',
@@ -442,7 +442,7 @@ export const allowedUppercaseTokens: readonly string[] = [
     'ZAP',
 ];
 
-export const shoutedTwoLetterWords: readonly string[] = [
+export const ShoutedTwoLetterWords: readonly string[] = [
     'AM',
     'AN',
     'AS',

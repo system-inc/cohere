@@ -1,30 +1,33 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile, tsgoProgram, tsgoRelease } from 'adamic';
+
+// Dependencies - Local Components
 import { written } from '../../typescript/parser/ParseNode.ts';
 import { Parser } from '../../typescript/parser/Parser.ts';
 import { Scanner } from '../../typescript/scanner/Scanner.ts';
-import { UnaryMinus, byteOffsets } from './UnaryMinus.ts';
+import { Assignment } from './Assignment.ts';
 import { Frames, header } from './Frames.ts';
-import { Rules } from './Rules.ts';
 import { Returns } from './Returns.ts';
+import { Rules } from './Rules.ts';
+import { Shadow } from './Shadow.ts';
+import { UnaryMinus, byteOffsets } from './UnaryMinus.ts';
 import { Unbound } from './Unbound.ts';
 import { VoidRule } from './VoidRule.ts';
-import { Assignment } from './Assignment.ts';
-import { Shadow } from './Shadow.ts';
 import { Volume } from './Volume.ts';
 
-const args = programArguments();
-const config = args[0] ?? panic('usage: volume_suite.ts tsconfig manifest [--count]');
-const manifest = readTextFile(args[1] ?? panic('missing manifest'));
+const commandArguments = programArguments();
+const tsconfigPath = commandArguments[0] ?? panic('usage: volume_suite.ts tsconfig manifest [--count]');
+const manifest = readTextFile(commandArguments[1] ?? panic('missing manifest'));
 if(manifest.kind === 'Error') {
     panic(manifest.message);
 }
 const paths = manifest.text.split('\n').filter((path) => path !== '');
 // --rules names a manifest of rules, as findings name them: only the walks that own one run, and only their findings
 // print, so one file's work splits by rule family (volume_agreement_corpus_shards_test.go). Without it every walk runs.
-const rulesAt = args.indexOf('--rules');
+const rulesAt = commandArguments.indexOf('--rules');
 let selected: string[] = [];
 if(rulesAt >= 0) {
-    const listed = readTextFile(args[rulesAt + 1] ?? panic('missing rules manifest'));
+    const listed = readTextFile(commandArguments[rulesAt + 1] ?? panic('missing rules manifest'));
     if(listed.kind === 'Error') {
         panic(listed.message);
     }
@@ -59,7 +62,7 @@ for(const rule of selected) {
 function runs(walk: string[]): boolean {
     return rulesAt < 0 || walk.some((rule) => selected.includes(rule));
 }
-const program = tsgoProgram(config, paths);
+const program = tsgoProgram(tsconfigPath, paths);
 let findings = 0;
 let optionsChecked = false;
 for(const path of paths) {
@@ -107,7 +110,7 @@ for(const path of paths) {
     volume.run(runs(volumeWalk));
     const printed = linter.findings.filter((finding) => rulesAt < 0 || selected.includes(finding.rule));
     findings += printed.length;
-    if(!args.includes('--count')) {
+    if(!commandArguments.includes('--count')) {
         console.log(`file\t${written(path)}`);
         for(const finding of printed) {
             console.log(finding.written());

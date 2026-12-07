@@ -1,10 +1,13 @@
 // yaml-unist-parser 3.2.0's transforms. Arena indices preserve the identity of shared points and positions.
+// Dependencies - Types
 import type { Composer } from './Composer.ts';
 import type { CSTParser } from './ConcreteSyntaxTreeParser.ts';
-import { Token } from './ConcreteSyntaxTree.ts';
+
+// Dependencies - Local Components
 import { ComposedNode } from './ComposedNode.ts';
-import { UnistNode, hasChildrenField, hasLeadingCommentsField, hasTrailingCommentField } from './UnistNode.ts';
+import { Token } from './ConcreteSyntaxTree.ts';
 import { UnistDocumentData } from './UnistDocumentData.ts';
+import { UnistNode, hasChildrenField, hasLeadingCommentsField, hasTrailingCommentField } from './UnistNode.ts';
 import { UnistPoint } from './UnistPoint.ts';
 import { UnistPosition } from './UnistPosition.ts';
 
@@ -105,9 +108,9 @@ export class UnistContext {
         return rest;
     }
     /** @mutates target Content properties are assigned to this newly allocated syntax node. */
-    content(target: UnistNode, composed: number, props: readonly number[]): void {
+    content(target: UnistNode, composed: number, properties: readonly number[]): void {
         let first = -1;
-        for(const index of props) {
+        for(const index of properties) {
             const token = this.token(index);
             const node = this.composed(composed);
             if(token.type === 'tag' || token.type === 'anchor') {
@@ -146,7 +149,7 @@ export class UnistContext {
             else this.fail(`Unexpected content property token type: ${token.type}`);
         }
     }
-    empty(index: number, props: readonly number[]): boolean {
+    empty(index: number, properties: readonly number[]): boolean {
         if(index < 0) return true;
         const node = this.composed(index);
         if(node.range.length === 0) {
@@ -154,13 +157,13 @@ export class UnistContext {
             return true;
         }
         if(node.range[0] !== node.range[1]) return false;
-        for(const token of props) if(this.token(token).type !== 'comment') return false;
+        for(const token of properties) if(this.token(token).type !== 'comment') return false;
         return true;
     }
-    transform(index: number, props: readonly number[]): number {
+    transform(index: number, properties: readonly number[]): number {
         if(index < 0 || this.errorName !== '') return -1;
         const node = this.composed(index);
-        if(node.kind === 'Map' || node.kind === 'Seq') return this.collection(index, props);
+        if(node.kind === 'Map' || node.kind === 'Seq') return this.collection(index, properties);
         let type: string;
         if(node.kind === 'Alias') type = 'alias';
         else if(node.kind === 'Scalar') {
@@ -218,7 +221,7 @@ export class UnistContext {
         this.node(result).value = type === 'plain' && start === end ? '' : node.source;
         if(block) {
             let header = -1;
-            for(const token of this.tokens(source.props)) {
+            for(const token of this.tokens(source.properties)) {
                 if(this.token(token).type === 'comment') this.node(result).indicatorComment = this.comment(token);
                 else if(this.token(token).type === 'block-scalar-header') header = token;
                 else this.fail(`Unexpected token type in block value end: ${this.token(token).type}`);
@@ -231,26 +234,26 @@ export class UnistContext {
                 else if(character >= '0' && character <= '9') this.node(result).indent = Number(character);
             }
         }
-        this.content(this.node(result), index, props);
+        this.content(this.node(result), index, properties);
         return result;
     }
-    itemValue(index: number, props: readonly number[]): number {
+    itemValue(index: number, properties: readonly number[]): number {
         const node = this.composed(index);
         if(node.kind !== 'Pair') {
-            if(this.empty(index, props)) {
-                this.extractComments(props);
+            if(this.empty(index, properties)) {
+                this.extractComments(properties);
                 return -1;
             }
-            return this.transform(index, props);
+            return this.transform(index, properties);
         }
         const item = this.pair(index, node.sourceItemCollection, node.sourceItem, false);
         if(item < 0) return -1;
         const result = this.make('mapping', this.node(item).position);
         this.node(result).children.push(item);
-        this.content(this.node(result), node.key, props);
+        this.content(this.node(result), node.key, properties);
         return result;
     }
-    collection(index: number, props: readonly number[]): number {
+    collection(index: number, properties: readonly number[]): number {
         const node = this.composed(index);
         const map = node.kind === 'Map';
         const source = this.token(node.sourceToken);
@@ -285,16 +288,16 @@ export class UnistContext {
                 children.push(this.pair(itemNode.items[0] ?? -1, node.sourceToken, itemIndex, true));
             }
             else {
-                const itemProps: number[] = [];
+                const itemProperties: number[] = [];
                 let indicator = -1;
                 for(const token of this.tokens(raw.start)) {
-                    if(this.property(token)) itemProps.push(token);
+                    if(this.property(token)) itemProperties.push(token);
                     else if(this.token(token).type === (node.flow ? 'comma' : 'seq-item-ind')) indicator = token;
                     else this.fail(`Unexpected token type in sequence item start: ${this.token(token).type}`);
                 }
                 const value = node.flow
-                    ? this.transform(itemNodeIndex, itemProps)
-                    : this.itemValue(itemNodeIndex, itemProps);
+                    ? this.transform(itemNodeIndex, itemProperties)
+                    : this.itemValue(itemNodeIndex, itemProperties);
                 if(value < 0 && indicator < 0) {
                     this.typeError('null', 'position');
                     return -1;
@@ -346,7 +349,7 @@ export class UnistContext {
             position,
         );
         this.node(result).children = children;
-        this.content(this.node(result), index, props);
+        this.content(this.node(result), index, properties);
         return result;
     }
     pair(index: number, collection: number, itemIndex: number, flow: boolean): number {
@@ -356,19 +359,19 @@ export class UnistContext {
             return -1;
         }
         const pair = this.composed(index);
-        const keyProps: number[] = [];
-        const valueProps: number[] = [];
+        const keyProperties: number[] = [];
+        const valueProperties: number[] = [];
         let explicit = -1;
         let colon = -1;
         for(const token of this.tokens(raw.start)) {
             const type = this.token(token).type;
-            if(this.property(token)) keyProps.push(token);
+            if(this.property(token)) keyProperties.push(token);
             else if(type === 'explicit-key-ind') explicit = token;
             else if(type !== 'comma') this.fail(`Unexpected token type in collection item start: ${type}`);
         }
         for(const token of this.tokens(raw.sep)) {
             const type = this.token(token).type;
-            if(this.property(token)) valueProps.push(token);
+            if(this.property(token)) valueProperties.push(token);
             else if(type === 'map-value-ind') colon = token;
             else this.fail(`Unexpected token type in collection item sep: ${type}`);
         }
@@ -401,10 +404,10 @@ export class UnistContext {
                       : (this.composed(pair.value).range[0] ?? 0);
         let keyContent = -1;
         let valueContent = -1;
-        if(this.empty(pair.key, keyProps)) this.extractComments(keyProps);
-        else keyContent = this.transform(pair.key, keyProps);
-        if(this.empty(pair.value, valueProps)) this.extractComments(valueProps);
-        else valueContent = this.transform(pair.value, valueProps);
+        if(this.empty(pair.key, keyProperties)) this.extractComments(keyProperties);
+        else keyContent = this.transform(pair.key, keyProperties);
+        if(this.empty(pair.value, valueProperties)) this.extractComments(valueProperties);
+        else valueContent = this.transform(pair.value, valueProperties);
         if(keyContent >= 0) keyEnd = this.end(keyContent).offset;
         const key = this.make('mappingKey', this.range(keyStart, keyEnd));
         if(keyContent >= 0) this.node(key).children.push(keyContent);
@@ -560,9 +563,9 @@ export class UnistContext {
                 between = between.slice(1);
             }
         }
-        const props: number[] = [];
+        const properties: number[] = [];
         for(const index of between) {
-            if(this.property(index)) props.push(index);
+            if(this.property(index)) properties.push(index);
             else this.fail(`Unexpected token type: ${this.token(index).type}`);
         }
         for(const index of this.extractComments(data.after))
@@ -590,12 +593,12 @@ export class UnistContext {
             );
         let hasContent = document.contents >= 0 && (composed.range[0] ?? 0) < (composed.range[1] ?? 0);
         if(document.contents >= 0)
-            for(const token of props)
+            for(const token of properties)
                 if(this.token(token).type === 'tag' || this.token(token).type === 'anchor') hasContent = true;
         let content = -1;
-        if(hasContent) content = this.transform(document.contents, props);
+        if(hasContent) content = this.transform(document.contents, properties);
         else
-            for(const token of this.extractComments(props))
+            for(const token of this.extractComments(properties))
                 this.fail(`Unexpected token type in empty document body: ${this.token(token).type}`);
         let bodyEnd = data.end >= 0 ? Math.max(0, this.token(data.end).offset - 1) : (document.range[2] ?? 0);
         if(data.end < 0) {

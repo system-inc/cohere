@@ -1,13 +1,17 @@
-/* eslint-disable nexus/correctness-no-caller-data-mutation -- As in cohere, append and newNode take ownership of fresh nodes in the parser arena. */
 // Cohere's parser.go, postcss-selector-parser 2.2.3 dist/parser.js.
 // Lossless defaults only, as Prettier calls it. Methods are callee first;
 // parentheses and parse share one recursion (GraphQL's forward-method gap).
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { byteOffsets, byteSourceIndex, SelectorNode } from './SelectorNode.ts';
 import { Source } from './Source.ts';
 import { type Token, tokenize } from './Tokenizer.ts';
 
-export const loopsForever =
+/* eslint-disable nexus/correctness-no-caller-data-mutation -- As in cohere, append and newNode take ownership of fresh nodes in the parser arena. */
+
+const loopsForever =
     'postcss-selector-parser 2.2.3 never returns on this selector: a namespace bar it does not consume';
 
 function added(left: number | undefined, right: number): number {
@@ -81,18 +85,18 @@ class Parser {
         this.position++;
     }
     attribute(): void {
-        let str = '';
+        let attributeText = '';
         const starting = this.curr();
         this.position++;
         while(this.position < this.tokens.length && this.curr().kind !== ']') {
-            str += this.curr().value;
+            attributeText += this.curr().value;
             this.position++;
         }
-        if(this.position === this.tokens.length && !str.includes(']')) {
+        if(this.position === this.tokens.length && !attributeText.includes(']')) {
             throw new Error('Expected a closing square bracket.');
         }
         // The Go's sole regexp, attributeOperator, matched natively by Adamic.
-        const parts = str.split(/([*~^$|]?=)([\s\S]*)/);
+        const parts = attributeText.split(/([*~^$|]?=)([\s\S]*)/);
         const namespace = (parts[0] ?? '').split('|');
         const closing = this.token(this.position);
         if(closing === undefined) {
@@ -221,8 +225,8 @@ class Parser {
     }
     combinator(): void {
         if(this.curr().value === '|') {
-            const prev = this.token(this.position - 1);
-            const before = prev === undefined ? '' : prev.value;
+            const previous = this.token(this.position - 1);
+            const before = previous === undefined ? '' : previous.value;
             this.position++;
             const next = this.token(this.position);
             if(next === undefined) {
@@ -242,7 +246,7 @@ class Parser {
             (this.curr().kind === 'space' || this.curr().kind === 'combinator')
         ) {
             const next = this.token(this.position + 1);
-            const prev = this.token(this.position - 1);
+            const previous = this.token(this.position - 1);
             if(next !== undefined && next.kind === 'combinator') {
                 node.before = this.curr().value;
                 source.startLine = next.at(2);
@@ -251,7 +255,7 @@ class Parser {
                 source.endColumn = next.at(3);
                 node.sourceIndex = next.at(4);
             }
-            else if(prev !== undefined && prev.kind === 'combinator') {
+            else if(previous !== undefined && previous.kind === 'combinator') {
                 node.after = this.curr().value;
             }
             else {
@@ -306,9 +310,9 @@ class Parser {
                 this.position++;
                 break;
             case 'space': {
-                const prev = this.token(this.position - 1);
+                const previous = this.token(this.position - 1);
                 const next = this.token(this.position + 1);
-                if(prev === undefined || prev.kind === ',' || prev.kind === '(') {
+                if(previous === undefined || previous.kind === ',' || previous.kind === '(') {
                     this.spaces = token.value;
                     this.position++;
                 }

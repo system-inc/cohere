@@ -1,6 +1,9 @@
+// Dependencies - Types
 import type { Parser } from '../../../../typescript/parser/Parser.ts';
-import { all } from './AllComments.ts';
 import type { Comment } from './Comment.ts';
+
+// Dependencies - Local Components
+import { all } from './AllComments.ts';
 // One cache object per immutable parsed file, shared by all its rule contexts.
 // No global table retains files. An undefined cache keeps Go's uncached contract.
 export class FileCommentCache {

@@ -1,3 +1,4 @@
+// Dependencies - Types
 import type { Comment } from './Comment.ts';
 export function sortByPosition(comments: Comment[]): void {
     for(let outer = 1; outer < comments.length; outer++) {

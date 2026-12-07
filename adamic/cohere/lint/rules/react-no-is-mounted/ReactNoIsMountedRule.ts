@@ -1,5 +1,8 @@
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
-import { messageNoIsMounted } from './ReactNoIsMountedMessages.ts';
+
+// Dependencies - Local Components
+import { MessageNoIsMounted } from './ReactNoIsMountedMessages.ts';
 export function noIsMounted(context: RuleContext, index: number): void {
     if(context.kind(index) !== 'CallExpression') {
         return;
@@ -24,7 +27,7 @@ export function noIsMounted(context: RuleContext, index: number): void {
     let ancestor = context.parent(index);
     while(ancestor >= 0) {
         if(['PropertyAssignment', 'MethodDeclaration', 'GetAccessor', 'SetAccessor'].includes(context.kind(ancestor))) {
-            context.reportNode(index, 'react/no-is-mounted', 'noIsMounted', messageNoIsMounted);
+            context.reportNode(index, 'react/no-is-mounted', 'noIsMounted', MessageNoIsMounted);
             return;
         }
         ancestor = context.parent(ancestor);

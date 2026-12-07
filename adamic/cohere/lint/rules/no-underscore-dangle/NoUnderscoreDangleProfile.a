@@ -1,8 +1,13 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Context
+import { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { written } from '../../../../typescript/parser/ParseNode.ts';
 import { Parser } from '../../../../typescript/parser/Parser.ts';
 import { Scanner } from '../../../../typescript/scanner/Scanner.ts';
-import { written } from '../../../../typescript/parser/ParseNode.ts';
-import { RuleContext } from '../../RuleContext.ts';
 import { Settings } from '../../Settings.ts';
 import { create, type Rule } from './NoUnderscoreDangleRule.a';
 // ancestry is each node's parent, by index, from the walk down from root: -1 for the root's.
@@ -83,12 +88,12 @@ function run(row: string, countOnly: boolean): number {
     console.log(`fixed\t${written(source)}`);
     return context.findings.length;
 }
-const args = programArguments();
-const read = readTextFile(args[0] ?? panic('missing manifest'));
+const commandArguments = programArguments();
+const read = readTextFile(commandArguments[0] ?? panic('missing manifest'));
 if(read.kind === 'Error') {
     panic(read.message);
 }
-const countOnly = args.includes('--count');
+const countOnly = commandArguments.includes('--count');
 let total = 0;
 let index = 0;
 for(const path of read.text.split('\n')) {

@@ -1,4 +1,5 @@
 // One node of the CSS printer's document IR. Documents.ts holds the arena of them.
+// Dependencies - Local Components
 import { stringWidth } from './StringWidth.ts';
 
 export class DocNode {

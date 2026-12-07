@@ -1,6 +1,11 @@
 // Literal leaves shield slashes in strings, regexp and templates from comment collection.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { Converter } from './Converter.ts';
+
+// Dependencies - Local Components
 import { stringValue } from './Value.ts';
 export function collectComments(converter: Converter, root: number): number[] {
     const starts = new Map<number, number>();
@@ -23,7 +28,7 @@ export function collectComments(converter: Converter, root: number): number[] {
                 'JsxString',
             ].includes(node.kind)
         ) {
-            starts.set(node.kind.startsWith('Jsx') ? node.pos : converter.startUnit(id), node.end);
+            starts.set(node.kind.startsWith('Jsx') ? node.position : converter.startUnit(id), node.end);
         }
         for(const child of node.children) {
             stack.push(child);

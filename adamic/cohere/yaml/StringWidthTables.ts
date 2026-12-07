@@ -1,6 +1,6 @@
 // Generated from cohere/internal/format/doc/string_width_generated.go at 715ba94.
 // RE2 programs retain the upstream emoji pattern's branch order and UTF-16 mapping.
-export const wideRanges: readonly (readonly number[])[] = [
+export const WideRanges: readonly (readonly number[])[] = [
     [0x1100, 0x115f],
     [0x231a, 0x231b],
     [0x2329, 0x232a],
@@ -125,8 +125,8 @@ export const wideRanges: readonly (readonly number[])[] = [
     [0x20000, 0x2fffd],
     [0x30000, 0x3fffd],
 ];
-export const emojiStart = 1469;
-export const emoji: readonly (readonly number[])[] = [
+export const EmojiStart = 1469;
+export const Emoji: readonly (readonly number[])[] = [
     [5, 0, 0],
     [7, 3, 0, 35, 35, 42, 42, 48, 57],
     [8, 4, 0, 65039],
@@ -1738,8 +1738,8 @@ export const emoji: readonly (readonly number[])[] = [
     [0, 1053, 1054],
     [4, 0, 0],
 ];
-export const narrowStart = 1;
-export const narrow: readonly (readonly number[])[] = [
+export const NarrowStart = 1;
+export const Narrow: readonly (readonly number[])[] = [
     [5, 0, 0],
     [3, 8, 4],
     [

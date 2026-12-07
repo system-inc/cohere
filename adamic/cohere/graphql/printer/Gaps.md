@@ -43,8 +43,9 @@ constructor now constructs Documents from the settings itself, and the corpus
 and mutant tests compile and run it.
 
 ```sh
-go test -count=1 ./stage1/cohere/graphql/printer -run '^TestProduct_GraphQlPrinterClosedGapNestedConstructor$'
-go test -v -count=1 ./stage1/cohere/graphql/printer -run '^TestPrinterClosedGaps$'
+# Runs in adamic at 7cd9a8fbe7.
+go test -count=1 ./adamic/cohere/graphql/printer -run '^TestProduct_GraphQlPrinterClosedGapNestedConstructor$'
+go test -v -count=1 ./adamic/cohere/graphql/printer -run '^TestPrinterClosedGaps$'
 ```
 
 ## 2. Go cohere and Prettier disagree on whitespace-only files
@@ -72,7 +73,8 @@ requires exactly five differences in each option set. Every other acceptance or
 formatted-byte mismatch fails.
 
 ```sh
-ADAMIC_GRAPHQL_PRETTIER=/tmp/graphql-printer-prettier go test -v -count=1 ./stage1/cohere/graphql/printer -run '^TestPrinterUpstreamPreflight_000$' -timeout 90s -test.skip '^TestProduct_'
+# Runs in adamic at 7cd9a8fbe7.
+ADAMIC_GRAPHQL_PRETTIER=/tmp/graphql-printer-prettier go test -v -count=1 ./adamic/cohere/graphql/printer -run '^TestPrinterUpstreamPreflight_000$' -timeout 90s -test.skip '^TestProduct_'
 ```
 
 ## Mutants

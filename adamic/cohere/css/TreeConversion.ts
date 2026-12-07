@@ -1,20 +1,25 @@
+// Dependencies - Third-party
 import { panic, utf8Length } from 'adamic';
-import type { Tree } from './Tree.ts';
-import { ByteView } from './ByteView.ts';
+
+// Dependencies - Types
+import type { MediaNode } from '../media-query/MediaNode.ts';
+import type { SelectorNode } from '../selector/SelectorNode.ts';
+import type { ValueTree } from '../values/ValueTree.ts';
+import type { CssNode } from './CssNode.ts';
 import type { Input } from './Input.ts';
 import type { Position } from './Position.ts';
-import type { CssNode } from './CssNode.ts';
-import type { SelectorNode } from '../selector/SelectorNode.ts';
-import type { MediaNode } from '../media-query/MediaNode.ts';
-import { keysOf, hasNodes } from '../values/ValueNode.ts';
-import type { ValueTree } from '../values/ValueTree.ts';
+import type { Tree } from './Tree.ts';
 
-function position(tree: Tree, pos: Position): number {
+// Dependencies - Local Components
+import { keysOf, hasNodes } from '../values/ValueNode.ts';
+import { ByteView } from './ByteView.ts';
+
+function position(tree: Tree, sourcePosition: Position): number {
     const result = tree.make();
     const node = tree.at(result);
-    node.setNumber('column', pos.column);
-    node.setNumber('line', pos.line);
-    node.setNumber('offset', pos.offset);
+    node.setNumber('column', sourcePosition.column);
+    node.setNumber('line', sourcePosition.line);
+    node.setNumber('offset', sourcePosition.offset);
     return result;
 }
 export function fromCSS(tree: Tree, nodes: readonly CssNode[], index: number, input: Input): number {

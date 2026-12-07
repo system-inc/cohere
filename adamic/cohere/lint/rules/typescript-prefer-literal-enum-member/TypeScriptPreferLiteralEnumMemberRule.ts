@@ -1,9 +1,16 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import {
-    messagePreferLiteralEnumMemberNotLiteral,
-    messagePreferLiteralEnumMemberNotLiteralOrBitwise,
+    MessagePreferLiteralEnumMemberNotLiteral,
+    MessagePreferLiteralEnumMemberNotLiteralOrBitwise,
 } from './TypeScriptPreferLiteralEnumMemberMessages.ts';
 
 export class Rule {
@@ -25,7 +32,7 @@ export class Rule {
                 node.children[0] ?? panic('enum name'),
                 '@typescript-eslint/prefer-literal-enum-member',
                 bitwise ? 'notLiteralOrBitwiseExpression' : 'notLiteral',
-                bitwise ? messagePreferLiteralEnumMemberNotLiteralOrBitwise : messagePreferLiteralEnumMemberNotLiteral,
+                bitwise ? MessagePreferLiteralEnumMemberNotLiteralOrBitwise : MessagePreferLiteralEnumMemberNotLiteral,
                 '',
                 '',
                 '',

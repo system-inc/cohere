@@ -1,7 +1,10 @@
 // The CSS-used subset of cohere's document IR and printer. Links are arena handles.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { repeatText } from './TreeConversion.ts';
+
+// Dependencies - Local Components
 import { DocNode } from './DocumentNode.ts';
+import { repeatText } from './TreeConversion.ts';
 type CommandType = { readonly doc: number; readonly indent: number; readonly flat: boolean; readonly offset: number };
 function command(doc: number, indent: number, flat: boolean, offset = 0): CommandType {
     return { doc, indent, flat, offset };

@@ -4,7 +4,7 @@
 
 The 300 git-tracked inputs under `stage3/drivers/tsc/corpus` are now a named corpus root, not
 incidental files found by a filesystem walk. [TSC_CORPUS.md](TSC_CORPUS.md) records the audit,
-and stage1/cohere/tsprinter/results/tsc-corpus-before.json (removed Dec 3, in git history)
+and stage1/cohere/tsprinter/results/tsc-corpus-before.json (removed Dec 3, in adamic's git history)
 preserved every original file-labelled port/Go disagreement: two NotYet results and five text
 differences, with no errors.
 
@@ -12,7 +12,7 @@ Four causes are closed: yield lookahead before literals, a leading block in stan
 text, bodyless untyped function declarations, and top-level ternary grouping in statement files.
 The shared parser's yield predicate now mirrors TypeScript's identifier/keyword/literal lookahead
 on the same line. It does not force a generator context; ordinary calls and newline boundaries
-are independently held to Go in `stage1/typescript/parser/yield_test.go`.
+are independently held to Go in `adamic/typescript/parser/yield_test.go`, in adamic at 7cd9a8fbe7.
 
 The surprising `{}[0]` output is a standalone parsing boundary: Go reads a block followed by an
 array expression. The expression driver follows that program interpretation rather than inventing
@@ -391,7 +391,7 @@ replace the helper with local ASan option switching. Named oracle skips now cite
 
 ## Optional boolean closure validation
 
-On compiler/area-gaps, `go test -v ./stage1/cohere/typescript_printer -run
+On compiler/area-gaps, `go test -v ./adamic/cohere/typescript-printer -run
 '^(TestClosedOptionalBooleanFunctionGap|TestClassInterfaceMethodGap)$' -count=1
 -timeout 30m` passed (2.291s). The closed fixture agrees with Node in both backends
 and is leak-free. No implementation callback workaround remains in the final

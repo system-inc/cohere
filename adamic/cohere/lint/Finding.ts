@@ -1,5 +1,6 @@
-import type { SuggestionEdit } from './SuggestionEdit.a';
+// Dependencies - Types
 import type { Suggestion } from './Suggestion.a';
+import type { SuggestionEdit } from './SuggestionEdit.a';
 
 export class Finding {
     readonly suggestions: Suggestion[] = [];

@@ -3,6 +3,7 @@
  * is a context store, and the evaluation order the finalizer gives it.
  */
 
+// Dependencies - Types
 import type { EvaluationOrderType, IdentifierIdType, PlaceVisitorType, RoleType } from './StaticSingleAssignment.ts';
 
 export interface OraclePlaceInterface {

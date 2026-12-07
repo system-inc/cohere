@@ -1,6 +1,9 @@
 // The composed tree has heterogeneous properties. Each kind has its own table;
 // object links remain integer handles, with one strong arena owner.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { quote } from '../selector/SelectorNode.ts';
 import { ObjectNode } from './ObjectNode.ts';
 

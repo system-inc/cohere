@@ -1,5 +1,8 @@
 // Cohere markdown/list.go and list-related utilities/preprocess, with explicit inputs.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { DocumentArena } from './DocumentArena.ts';
 export interface ListBlockInterface {
     readonly kind: string;

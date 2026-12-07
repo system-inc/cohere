@@ -1,6 +1,11 @@
-import type { RuleContext } from '../../RuleContext.ts';
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageTypePredicate } from './AdamicNoTypePredicateMessages.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { MessageTypePredicate } from './AdamicNoTypePredicateMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -9,7 +14,7 @@ export class Rule {
     }
     // Every written type predicate reports; the driver only dispatches TypePredicate nodes here.
     visit(node: ParseNode, index: number): void {
-        this.context.report(index, 'adamic/no-type-predicate', 'typePredicate', messageTypePredicate, '', '', '');
+        this.context.report(index, 'adamic/no-type-predicate', 'typePredicate', MessageTypePredicate, '', '', '');
     }
 }
 

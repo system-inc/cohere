@@ -1,6 +1,11 @@
 // micromark/create-tokenizer: numeric token identities and owned event frames.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { InputChunkInterface } from './InputChunks.ts';
+
+// Dependencies - Local Components
 import {
     tokenPoint,
     copyTokenPoint,

@@ -1,6 +1,6 @@
 # GraphQL printer
 
-Some records this page links were removed Dec 3 as dead evidence; they are in git history at stage1/cohere/graphql/printer/results/.
+Some records this page links were removed Dec 3 as dead evidence; they are in adamic's git history at stage1/cohere/graphql/printer/results/.
 
 Adamic port of cohere's GraphQL printer, composed with the existing parser in
 `../Parser.ts`. `Printer.ts` maps all 45 visitor node kinds into the small document
@@ -11,27 +11,29 @@ The file wrapper matches cohere's BOM and line-ending normalization.
 Build and format one file to stdout from the repository root:
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 source /workspace/adamic-tools/env.sh
-go run ./cmd/adamic build stage1/cohere/graphql/printer/main.ts -o /tmp/adamic-graphql-printer > /tmp/graphql-printer-build.log 2>&1
+go run ./cmd/adamic build adamic/cohere/graphql/printer/GraphQlPrinterDriver.ts -o /tmp/adamic-graphql-printer > /tmp/graphql-printer-build.log 2>&1
 /tmp/adamic-graphql-printer example.graphql > /tmp/formatted.graphql
 ```
 
 Install the external oracle in a scratch directory, not the repository:
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 mkdir -p /tmp/graphql-printer-prettier
 npm install --prefix /tmp/graphql-printer-prettier --save-exact prettier@3.9.6 graphql@17.0.2 > /tmp/graphql-printer-npm.log 2>&1
 export ADAMIC_GRAPHQL_PRETTIER=/tmp/graphql-printer-prettier
 export ADAMIC_GRAPHQL_LIBRARY=/tmp/graphql-printer-prettier
 mkdir -p /tmp/graphql-printer-corpus
-ADAMIC_GRAPHQL_PRINTER_KEEP=/tmp/graphql-printer-corpus ADAMIC_GRAPHQL_PRINTER_BENCH=1 go test -v -count=1 ./stage1/cohere/graphql/printer > /tmp/graphql-printer-tests.log 2>&1
+ADAMIC_GRAPHQL_PRINTER_KEEP=/tmp/graphql-printer-corpus ADAMIC_GRAPHQL_PRINTER_BENCH=1 go test -v -count=1 ./adamic/cohere/graphql/printer > /tmp/graphql-printer-tests.log 2>&1
 ```
 
 The preflight holds every case to cohere's Prettier 3.9.6 fork through the fork's
 answers, recorded once under `testdata/forkanswers/<mode>/`, a readable file for
 each kind of case (`width.json`, `arguments.json`, `format_cases.json`,
 `generated_tame.json`, `generated_wild.json`, `deep.json`), each entry naming its
-case, read through `stage1/cohere/fork_answers`; the fork's bundles are gone from
+case, read through `adamic/cohere/fork_answers` in adamic at 7cd9a8fbe7; the fork's bundles are gone from
 cohere, so no test runs them. A mismatch shows the line that moved, the fork's
 beside Go's. The parser's 12 hundreds-deep texts (kind `recursion`) hold the
 port's recursion to Go's alone: the fork's comparison reads the same 12 shapes at

@@ -7,6 +7,7 @@
  * so a round reads against the standard letter for letter.
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
 
 // SHA-1's initial hash value.

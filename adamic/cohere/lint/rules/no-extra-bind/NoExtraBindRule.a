@@ -1,8 +1,13 @@
+// Dependencies - Third-party
 import { utf8Length } from 'adamic';
+
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { SuggestionEdit } from '../../SuggestionEdit.a';
 import { forFile } from '../../helpers/comments/CommentsForFile.ts';
-import { messageUnnecessaryBind } from './NoExtraBindMessages.a';
+import { MessageUnnecessaryBind } from './NoExtraBindMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -83,11 +88,11 @@ export class Rule {
         if(this.context.kind(call) !== 'CallExpression' || this.context.child(call, 0) !== callee) {
             return;
         }
-        const args = this.context.arguments(call);
-        if(args.length !== 1) {
+        const callArguments = this.context.arguments(call);
+        if(callArguments.length !== 1) {
             return;
         }
-        const argument = args[0] ?? -1;
+        const argument = callArguments[0] ?? -1;
         if(this.context.kind(argument) === 'SpreadElement') {
             return;
         }
@@ -113,7 +118,7 @@ export class Rule {
                 edits.push(new SuggestionEdit(secondStart, end, ''));
             }
         }
-        this.context.reportNode(property, 'no-extra-bind', 'unexpected', messageUnnecessaryBind, edits);
+        this.context.reportNode(property, 'no-extra-bind', 'unexpected', MessageUnnecessaryBind, edits);
     }
 }
 

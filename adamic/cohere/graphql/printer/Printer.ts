@@ -1,9 +1,14 @@
 // Port of cohere/internal/format/graphql/print.go and print_helpers.go, composed
 // with the existing parser. The reachable shared comment core is below too.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { GraphNode, ValueType } from '../GraphNode.ts';
+
+// Dependencies - Local Components
 import { parse, type DocumentInterface, type CommentInterface } from '../Parser.ts';
-import { Documents, defaults, type SettingsOptions } from './Documents.ts';
+import { Documents, Defaults, type SettingsOptions } from './Documents.ts';
 const absent: ValueType = { kind: 'Undefined' };
 function field(node: GraphNode, key: string): ValueType {
     for(const property of node.fields) {
@@ -641,7 +646,7 @@ class Printer {
 }
 export type ResultType =
     { readonly kind: 'Ok'; readonly text: string } | { readonly kind: 'Error'; readonly message: string };
-export function format(source: string, settings: SettingsOptions = defaults): ResultType {
+export function format(source: string, settings: SettingsOptions = Defaults): ResultType {
     // cohere/internal/format/native's file wrapper: normalize before parsing and
     // restore the leading BOM after printing. Parser offsets name this normalized text.
     const bom = source.startsWith('\ufeff');

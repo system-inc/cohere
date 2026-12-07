@@ -1,22 +1,25 @@
 // a-check: checked
+// Dependencies - Context
 import type { Context } from './Context.a';
+
+// Dependencies - Local Components
+import { forwardReferenceUsesReference } from './ForwardRefUsesRef.a';
+import { jsxNoCommentTextnodes } from './JsxNoCommentTextnodes.a';
+import { noFindDomNode } from './NoFindDomNode.a';
+import { noIsMounted } from './NoIsMounted.a';
 import { noOctalEscape } from './NoOctalEscape.a';
+import { noRedundantShouldComponentUpdate } from './NoRedundantShouldComponentUpdate.a';
 import { noUnexpectedMultiline } from './NoUnexpectedMultiline.a';
 import { noUnusedPrivateClassMembers } from './NoUnusedPrivateClassMembers.a';
 import { noUselessConstructor } from './NoUselessConstructor.a';
 import { preferTemplate } from './PreferTemplate.a';
-import { forwardRefUsesRef } from './ForwardRefUsesRef.a';
-import { jsxNoCommentTextnodes } from './JsxNoCommentTextnodes.a';
-import { noFindDomNode } from './NoFindDomNode.a';
-import { noIsMounted } from './NoIsMounted.a';
-import { noRedundantShouldComponentUpdate } from './NoRedundantShouldComponentUpdate.a';
 export function visit(context: Context, index: number): void {
     noOctalEscape(context, index);
     noUnexpectedMultiline(context, index);
     noUnusedPrivateClassMembers(context, index);
     noUselessConstructor(context, index);
     preferTemplate(context, index);
-    forwardRefUsesRef(context, index);
+    forwardReferenceUsesReference(context, index);
     jsxNoCommentTextnodes(context, index);
     noFindDomNode(context, index);
     noIsMounted(context, index);

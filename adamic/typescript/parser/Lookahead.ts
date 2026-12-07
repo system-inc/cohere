@@ -1,9 +1,12 @@
 // Speculation saves and restores scanner state without building a tree.
+// Dependencies - Types
 import type { Scanner } from '../scanner/Scanner.ts';
-import { precedence, reservedKinds } from './Grammar.ts';
+
+// Dependencies - Local Components
+import { precedence, ReservedKinds } from './Grammar.ts';
 
 export interface ParserStateInterface {
-    readonly pos: number;
+    readonly position: number;
     readonly start: number;
     readonly fullStart: number;
     readonly kind: string;
@@ -18,7 +21,7 @@ function kind(scanner: Scanner): string {
 }
 class Speculation {
     readonly scanner: Scanner;
-    readonly pos: number;
+    readonly position: number;
     readonly start: number;
     readonly fullStart: number;
     readonly kind: string;
@@ -30,7 +33,7 @@ class Speculation {
     previous = '';
     constructor(scanner: Scanner) {
         this.scanner = scanner;
-        this.pos = scanner.pos;
+        this.position = scanner.position;
         this.start = scanner.start;
         this.fullStart = scanner.fullStart;
         this.kind = scanner.kind;
@@ -77,7 +80,7 @@ class Speculation {
         this.prepare();
     }
     restore(): void {
-        this.scanner.pos = this.pos;
+        this.scanner.position = this.position;
         this.scanner.start = this.start;
         this.scanner.fullStart = this.fullStart;
         this.scanner.kind = this.kind;
@@ -106,7 +109,7 @@ export function arrowAhead(scanner: Scanner, allowReturn: boolean): boolean {
         }
         if(
             kind(scanner) === 'Identifier' ||
-            (kind(scanner).endsWith('Keyword') && !reservedKinds.includes(kind(scanner)))
+            (kind(scanner).endsWith('Keyword') && !ReservedKinds.includes(kind(scanner)))
         ) {
             state.next();
             result = kind(scanner) === 'EqualsGreaterThanToken' && (scanner.flags & 1) === 0;

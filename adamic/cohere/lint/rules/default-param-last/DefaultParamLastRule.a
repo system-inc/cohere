@@ -1,6 +1,11 @@
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
-import { description } from './DefaultParamLastMessages.a';
+
+// Dependencies - Local Components
+import { Description } from './DefaultParamLastMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -13,7 +18,7 @@ export class Rule {
         let previous = this.context.start(index);
         for(const child of this.context.node(index).children) {
             const end = this.context.start(child);
-            this.context.scanner.pos = previous;
+            this.context.scanner.position = previous;
             while(this.context.scanner.scan() !== 'EndOfFile' && this.context.scanner.start < end) {
                 if(this.context.scanner.kind === 'EqualsToken') {
                     return true;
@@ -57,7 +62,7 @@ export class Rule {
             const rest = this.token(parameter, 'DotDotDotToken');
             if(defaulted || optional || rest) {
                 if(hasPlain) {
-                    this.context.report(parameter, 'default-param-last', 'shouldBeLast', description, '', '', '');
+                    this.context.report(parameter, 'default-param-last', 'shouldBeLast', Description, '', '', '');
                 }
             }
             else if(!rest) {

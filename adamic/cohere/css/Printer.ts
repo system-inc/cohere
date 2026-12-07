@@ -1,11 +1,16 @@
 // cohere CSS printer-postcss, declaration/rule printers, and value-group printers.
-import type { Tree } from './Tree.ts';
-import { compose } from './Composition.ts';
-import { ByteView } from './ByteView.ts';
+// Dependencies - Third-party
 import { utf8Length } from 'adamic';
-import { quote } from '../selector/SelectorNode.ts';
-import { adjustStrings, printString } from '../css-strings/CssStrings.ts';
+
+// Dependencies - Types
+import type { Tree } from './Tree.ts';
+
+// Dependencies - Local Components
 import { adjustNumbers } from '../css-numbers/CssNumbers.ts';
+import { adjustStrings, printString } from '../css-strings/CssStrings.ts';
+import { quote } from '../selector/SelectorNode.ts';
+import { ByteView } from './ByteView.ts';
+import { compose } from './Composition.ts';
 import { Documents } from './Documents.ts';
 import { Node } from './Node.ts';
 import {
@@ -35,7 +40,7 @@ export type PrintOptions = {
     readonly single: boolean;
     readonly trailingComma: string;
 };
-export const defaults: PrintOptions = { width: 80, tabWidth: 2, tabs: false, single: false, trailingComma: 'all' };
+export const Defaults: PrintOptions = { width: 80, tabWidth: 2, tabs: false, single: false, trailingComma: 'all' };
 const knownUnits: readonly string[] =
     'em rem ex rex cap rcap ch rch ic ric lh rlh vw svw lvw dvw vh svh lvh dvh vi svi lvi dvi vb svb lvb dvb vmin svmin lvmin dvmin vmax svmax lvmax dvmax cm mm q in pt pc px deg grad rad turn s ms hz khz dpi dpcm dppx x cqw cqh cqi cqb cqmin cqmax fr'.split(
         ' ',
@@ -395,7 +400,7 @@ export class Printer {
                 return documents.group(
                     documents.concat([
                         documents.text(value),
-                        path.sibling(-1).string('value').endsWith('\\') || path.insideFunc('url')
+                        path.sibling(-1).string('value').endsWith('\\') || path.insideFunction('url')
                             ? documents.text('')
                             : documents.line(),
                     ]),
@@ -427,7 +432,7 @@ export class Printer {
             value = documents.removeLines(value);
         if(!colon && inlineLast(trimmed) && !breakList(path.child('value').child('group').child('group')))
             value = documents.indent(documents.concat([documents.hard(), documents.dedent(value)]));
-        const prop =
+        const property =
             (parent.type() === 'css-atrule' && parent.truth('variable')) || path.icss()
                 ? node.string('prop')
                 : maybeLower(node.string('prop'));
@@ -463,7 +468,7 @@ export class Printer {
             ending = documents.text('');
         return documents.concat([
             documents.text(node.raw('before').replace(/[\s;]/g, '')),
-            documents.text(prop),
+            documents.text(property),
             documents.text(trimmed.startsWith('//') ? ' ' : ''),
             documents.text(trimmed),
             documents.text(space),
@@ -479,12 +484,12 @@ export class Printer {
         const parent = path.up(1);
         const documents = this.docs;
         const name = node.string('name');
-        const params = node.child('params');
+        const parameters = node.child('params');
         const selector = node.child('selector');
         const template = name.startsWith('prettier-placeholder');
         const detached = /^\(\s*\)$/.test(node.raw('params'));
         const printedName = detached || name.endsWith(':') || template ? name : maybeLower(name);
-        let printedParams = documents.text('');
+        let printedParameters = documents.text('');
         if(node.truth('params')) {
             let leading = documents.text(detached ? '' : ' ');
             if(template) {
@@ -495,7 +500,7 @@ export class Printer {
                     else if(/^\s*\n/.test(after)) leading = documents.hard();
                 }
             }
-            printedParams = documents.concat([
+            printedParameters = documents.concat([
                 leading,
                 node.data().strings.has('params')
                     ? documents.text(node.string('params'))
@@ -548,12 +553,12 @@ export class Printer {
             (template &&
                 !parent.child('raws').truth('semicolon') &&
                 this.bytes.slice(node.end() - 1, node.end()) !== ';') ||
-            (name === 'import' && params.type() === 'value-unknown' && params.string('value').endsWith(';'))
+            (name === 'import' && parameters.type() === 'value-unknown' && parameters.string('value').endsWith(';'))
         )
             ending = documents.text('');
         return documents.concat([
             documents.text(`@${printedName}`),
-            printedParams,
+            printedParameters,
             printedSelector,
             printedValue,
             ending,
@@ -662,7 +667,7 @@ export class Printer {
         const isKey =
             pair(parent) && position >= 0 && new Node(this.tree, pg[position + 1] ?? -1).type() === 'value-colon';
         const previous = new Node(this.tree, pg[position - 1] ?? -1);
-        const config =
+        const isConfiguration =
             parens(node) &&
             groups.every((group) => new Node(this.tree, group).type() === 'value-comma_group') &&
             parent.type() === 'value-comma_group' &&
@@ -675,9 +680,9 @@ export class Printer {
                 documents.boundary(),
                 node.child('close').index < 0 ? documents.text('') : this.print(path.child('close')),
             ]),
-            config || (mapItem(path, this.scss) && !isKey),
+            isConfiguration || (mapItem(path, this.scss) && !isKey),
         );
-        return config || isKey ? documents.dedent(document) : document;
+        return isConfiguration || isKey ? documents.dedent(document) : document;
     }
     comma(path: Path): number {
         const valueNode = path.node();
@@ -686,10 +691,12 @@ export class Printer {
         const documents = this.docs;
         const groups = valueNode.list('groups');
         const printed = this.list(path, 'groups');
-        const prop = lower(path.ancestor('css-decl').string('prop'));
+        const property = lower(path.ancestor('css-decl').string('prop'));
         const at = path.ancestor('css-atrule');
         const grid =
-            prop !== '' && parent.type() === 'value-value' && (prop === 'grid' || prop.startsWith('grid-template'));
+            property !== '' &&
+            parent.type() === 'value-value' &&
+            (property === 'grid' || property.startsWith('grid-template'));
         const directive = control(at, this.scss);
         let parts: number[] = [documents.text('')];
         const append = function(doc: number) {
@@ -734,7 +741,7 @@ export class Printer {
         let interpolation = false;
         let didBreak = false;
         for(let index = 0; index < groups.length; index++) {
-            const prev = atIndex(index - 1);
+            const previous = atIndex(index - 1);
             const current = atIndex(index);
             const next = atIndex(index + 1);
             const nextNext = atIndex(index + 2);
@@ -745,7 +752,7 @@ export class Printer {
                 continue;
             }
             append(printed[index] ?? 0);
-            if(path.insideFunc('url')) {
+            if(path.insideFunction('url')) {
                 if(operator(next, '+') || operator(current, '+')) append(documents.text(' '));
                 continue;
             }
@@ -753,7 +760,7 @@ export class Printer {
                 path.insideRule(['forward']) &&
                 current.type() === 'value-word' &&
                 cv !== '' &&
-                valueWord(prev, 'as') &&
+                valueWord(previous, 'as') &&
                 operator(next, '*')
             )
                 continue;
@@ -784,8 +791,8 @@ export class Printer {
             if(current.type() !== 'value-string' && cv !== '' && cv.includes('\\') && next.type() !== 'value-comment')
                 continue;
             if(
-                prev.string('value') !== '' &&
-                prev.string('value').indexOf('\\') === prev.string('value').length - 1 &&
+                previous.string('value') !== '' &&
+                previous.string('value').indexOf('\\') === previous.string('value').length - 1 &&
                 operator(current, '/')
             )
                 continue;
@@ -809,9 +816,9 @@ export class Printer {
             const math = operator(current);
             const nextMath = operator(next);
             if(((math && valueWord(next, '#')) || (nextMath && valueWord(current, '}'))) && emptyBefore(next)) continue;
-            if(operator(next, '+') && path.insideFunc('type') && emptyBefore(next)) continue;
-            if(prev.index < 0 && operator(current, '/')) continue;
-            if(path.insideFunc('calc') && (operator(current, '+-') || operator(next, '+-')) && emptyBefore(next))
+            if(operator(next, '+') && path.insideFunction('type') && emptyBefore(next)) continue;
+            if(previous.index < 0 && operator(current, '/')) continue;
+            if(path.insideFunction('calc') && (operator(current, '+-') || operator(next, '+-')) && emptyBefore(next))
                 continue;
             if(this.scss && operator(current, '-') && next.type() === 'value-func' && current.end() !== next.start()) {
                 append(documents.text(' '));
@@ -825,10 +832,11 @@ export class Printer {
                 !emptyBefore(next);
             const before =
                 nextNext.type() === 'value-func' || word(nextNext) || current.type() === 'value-func' || word(current);
-            const after = next.type() === 'value-func' || word(next) || prev.type() === 'value-func' || word(prev);
+            const after =
+                next.type() === 'value-func' || word(next) || previous.type() === 'value-func' || word(previous);
             if(
                 !(operator(next, '*') || operator(current, '*')) &&
-                !path.insideFunc('calc') &&
+                !path.insideFunction('calc') &&
                 !adjuster &&
                 ((operator(next, '/') && !before) ||
                     (operator(current, '/') && !after) ||
@@ -836,7 +844,7 @@ export class Printer {
                     (operator(current, '+') && !after) ||
                     operator(next, '-') ||
                     operator(current, '-')) &&
-                (emptyBefore(next) || (math && (prev.index < 0 || operator(prev))))
+                (emptyBefore(next) || (math && (previous.index < 0 || operator(previous))))
             )
                 continue;
             if(this.scss && operator(current, '-') && parens(next) && current.end() === next.child('open').start())
@@ -871,9 +879,9 @@ export class Printer {
                 else append(documents.text(' '));
                 continue;
             }
-            if(prop === 'font' || prop.startsWith('--')) {
+            if(property === 'font' || property.startsWith('--')) {
                 if(operator(next, '/') && emptyBefore(next) && fontSize(current)) continue;
-                if(operator(current, '/') && emptyBefore(current) && fontSize(prev)) continue;
+                if(operator(current, '/') && emptyBefore(current) && fontSize(previous)) continue;
             }
             if(nextMath) {
                 append(documents.text(' '));
@@ -915,7 +923,7 @@ export class Printer {
 }
 export type FormatResultType =
     { readonly kind: 'Formatted'; readonly text: string } | { readonly kind: 'Refused'; readonly message: string };
-export function format(text: string, scss = false, options: PrintOptions = defaults): FormatResultType {
+export function format(text: string, scss = false, options: PrintOptions = Defaults): FormatResultType {
     // cohere's formatWithParser, as core.js's normalizeInputAndOptions: a leading `U+FEFF` comes off before the
     // parser and the printer see the text, and stays off. postcss drops it too, so a printer handed it would slice
     // comments one character off the offsets postcss gave.

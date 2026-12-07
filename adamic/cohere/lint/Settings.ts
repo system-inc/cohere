@@ -1,6 +1,9 @@
 // The corpus carries decoded Go options as JSON. Reuse the source parser for
 // this restricted data grammar; never execute option text.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { Parser } from '../../typescript/parser/Parser.ts';
 
 export class Settings {
@@ -56,7 +59,7 @@ export class Settings {
                             : node.kind === 'FalseKeyword'
                               ? 'false'
                               : node.text
-                        : `(${text});`.slice(node.pos, node.end).trim(),
+                        : `(${text});`.slice(node.position, node.end).trim(),
                 );
             }
             this.values.set(name, values);

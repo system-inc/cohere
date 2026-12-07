@@ -1,15 +1,21 @@
 // The lint harness: parse, one preorder walk that hands each node to the generated rule registry, the
 // stable finding sort, and the converging fixer. Every rule lives in its own directory under rules/.
-import { RuleContext } from './RuleContext.ts';
-import { createRuleSet, type RuleSet } from './LintRegistry.generated.ts';
+// Dependencies - Third-party
 import { panic, utf8Length } from 'adamic';
-import { Parser } from '../../typescript/parser/Parser.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import type { Scanner } from '../../typescript/scanner/Scanner.ts';
-
-import { Finding } from './Finding.ts';
-import { Scanner as SourceScanner } from '../../typescript/scanner/Scanner.ts';
 import type { Settings } from './Settings.ts';
+
+// Dependencies - Context
+import { RuleContext } from './RuleContext.ts';
+
+// Dependencies - Local Components
+import { Parser } from '../../typescript/parser/Parser.ts';
+import { Scanner as SourceScanner } from '../../typescript/scanner/Scanner.ts';
+import { Finding } from './Finding.ts';
+import { createRuleSet, type RuleSet } from './LintRegistry.generated.ts';
 
 // passBudget and passBudgetMessage are cohere's edit engine's DefaultMaxPasses and ReasonPassesReached.
 const passBudget = 10;

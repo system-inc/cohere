@@ -1,6 +1,9 @@
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { SuggestionEdit } from '../../SuggestionEdit.a';
-import { messageUnicodeBomExpected, messageUnicodeBomUnexpected } from './UnicodeBomMessages.ts';
+import { MessageUnicodeBomExpected, MessageUnicodeBomUnexpected } from './UnicodeBomMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -13,12 +16,12 @@ export class Rule {
         const hasMark = this.context.source.startsWith('﻿');
         const require = this.context.settings.read('require', 'never');
         if(require === 'always' && !hasMark) {
-            this.context.reportRange(0, 0, 'unicode-bom', 'expected', messageUnicodeBomExpected, [
+            this.context.reportRange(0, 0, 'unicode-bom', 'expected', MessageUnicodeBomExpected, [
                 new SuggestionEdit(0, 0, '﻿'),
             ]);
         }
         if(require === 'never' && hasMark) {
-            this.context.reportRange(0, 0, 'unicode-bom', 'unexpected', messageUnicodeBomUnexpected, [
+            this.context.reportRange(0, 0, 'unicode-bom', 'unexpected', MessageUnicodeBomUnexpected, [
                 new SuggestionEdit(0, 1, ''),
             ]);
         }

@@ -1,5 +1,8 @@
 // File driver. --manifest runs many independent files in one process for the corpus and timings.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile, utf8Length } from 'adamic';
+
+// Dependencies - Local Components
 import { Scanner } from './Scanner.ts';
 
 function written(text: string): string {
@@ -79,7 +82,7 @@ function run(path: string, mode: string, countOnly: boolean): number {
                 scanner.kind === 'JsxText' ||
                 scanner.kind === 'JsxTextAllWhiteSpaces';
             console.log(
-                `${scanner.kind} ${offsets[scanner.start] ?? panic('token start outside source')} ${offsets[scanner.pos] ?? panic('token end outside source')} ${scanner.flags}${hasValue ? `\t${written(scanner.value)}` : ''}`,
+                `${scanner.kind} ${offsets[scanner.start] ?? panic('token start outside source')} ${offsets[scanner.position] ?? panic('token end outside source')} ${scanner.flags}${hasValue ? `\t${written(scanner.value)}` : ''}`,
             );
         }
         if(scanner.kind === 'EndOfFile') {
@@ -88,15 +91,16 @@ function run(path: string, mode: string, countOnly: boolean): number {
     }
     return count;
 }
-const args = programArguments();
+const commandArguments = programArguments();
 const first =
-    args[0] ?? panic('usage: main.ts <source file> [scan|regex|greater|template|jsx] or --manifest <file> [--count]');
+    commandArguments[0] ??
+    panic('usage: main.ts <source file> [scan|regex|greater|template|jsx] or --manifest <file> [--count]');
 if(first === '--manifest') {
-    const manifest = readTextFile(args[1] ?? panic('missing manifest'));
+    const manifest = readTextFile(commandArguments[1] ?? panic('missing manifest'));
     if(manifest.kind === 'Error') {
         panic(manifest.message);
     }
-    const countOnly = args[2] === '--count';
+    const countOnly = commandArguments[2] === '--count';
     let count = 0;
     let caseNumber = 0;
     for(const line of manifest.text.split('\n')) {
@@ -115,5 +119,5 @@ if(first === '--manifest') {
     }
 }
 else {
-    run(first, args[1] ?? 'scan', false);
+    run(first, commandArguments[1] ?? 'scan', false);
 }

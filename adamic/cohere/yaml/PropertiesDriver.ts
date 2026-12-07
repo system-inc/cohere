@@ -1,5 +1,8 @@
 // Resolve property runs under the same contexts as Go's YAML composer.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { CSTParser } from './ConcreteSyntaxTreeParser.ts';
 import { PropsResolver } from './PropertiesResolver.ts';
 import { ScalarResolution } from './ScalarResolution.ts';
@@ -43,15 +46,15 @@ class PropsOutline {
     ): void {
         const diagnostics = new ScalarResolution();
         const resolver = new PropsResolver(this.parser, diagnostics);
-        const props = resolver.resolve(tokens, flow, indicator, next, offset, indent, newline);
+        const properties = resolver.resolve(tokens, flow, indicator, next, offset, indent, newline);
         const errors: string[] = [];
         for(const error of diagnostics.errors)
             errors.push(`${error.start},${error.end},${error.code},${hex(error.message)}`);
         const warnings: string[] = [];
-        for(const warning of props.warnings)
+        for(const warning of properties.warnings)
             warnings.push(`${warning.start},${warning.end},${warning.code},${hex(warning.message)}`);
         console.log(
-            `${this.token(props.comma)}|${this.token(props.found)}|${props.spaceBefore ? 1 : 0}|${hex(props.comment)}|${props.hasNewline ? 1 : 0}|${this.token(props.anchor)}|${this.token(props.tag)}|${this.token(props.newlineAfterProp)}|${props.end}|${props.start}|${errors.join(';')}|${warnings.join(';')}`,
+            `${this.token(properties.comma)}|${this.token(properties.found)}|${properties.spaceBefore ? 1 : 0}|${hex(properties.comment)}|${properties.hasNewline ? 1 : 0}|${this.token(properties.anchor)}|${this.token(properties.tag)}|${this.token(properties.newlineAfterProperty)}|${properties.end}|${properties.start}|${errors.join(';')}|${warnings.join(';')}`,
         );
     }
     visit(index: number): void {

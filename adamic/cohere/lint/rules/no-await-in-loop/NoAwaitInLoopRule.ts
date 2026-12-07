@@ -1,6 +1,11 @@
-import type { RuleContext } from '../../RuleContext.ts';
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageAwait } from './NoAwaitInLoopMessages.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { MessageAwait } from './NoAwaitInLoopMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -24,7 +29,7 @@ export class Rule {
             this.context.node(parent).kind === 'VariableStatement'
                 ? parent
                 : index;
-        this.context.report(subject, 'no-await-in-loop', 'unexpectedAwait', messageAwait, '', '', '');
+        this.context.report(subject, 'no-await-in-loop', 'unexpectedAwait', MessageAwait, '', '', '');
     }
     // awaitedLoop is whether the node repeats with a loop, stopping at the function, static block or
     // for-await that owns it.
@@ -54,10 +59,10 @@ export class Rule {
             if(node.kind === 'ForStatement') {
                 // Before the initializer there is no semicolon token. Every later
                 // immediate child follows one, including omitted-header forms.
-                this.context.scanner.pos = this.context.start(parent);
+                this.context.scanner.position = this.context.start(parent);
                 while(
                     this.context.scanner.scan() !== 'EndOfFile' &&
-                    this.context.scanner.start < this.context.node(cursor).pos
+                    this.context.scanner.start < this.context.node(cursor).position
                 ) {
                     if(this.context.scanner.kind === 'SemicolonToken') {
                         return true;

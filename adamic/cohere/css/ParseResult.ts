@@ -1,4 +1,5 @@
 // A parse postcss 8.5.16 finished: the parser that holds its nodes, in public byte positions.
+// Dependencies - Types
 import type { Parser } from './Parser.ts';
 
 export class Parsed {

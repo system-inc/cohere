@@ -46,7 +46,7 @@ export class Directive {
     endLine = 0;
 
     // The comment's own range, so an unused directive can be reported where it sits.
-    pos = 0;
+    position = 0;
     end = 0;
 
     // The findings this directive actually withheld.

@@ -1,5 +1,8 @@
 // Canonical traversal includes every own field, ordered keys and printer-visible locations.
+// Dependencies - Types
 import type { Arena } from './Arena.ts';
+
+// Dependencies - Local Components
 import { ignoredSemicolon, locStart, locEnd } from './Location.ts';
 export function written(text: string): string {
     let result = '';

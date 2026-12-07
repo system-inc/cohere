@@ -36,8 +36,9 @@ The Go oracle uses overlays to expose the two private functions and build its dr
 Source `/workspace/adamic-tools/env.sh` first. From the repository root:
 
 ```sh
-python3 stage1/cohere/lint/helpers/comments/testdata/capture.py > /tmp/comments-capture.log 2>&1
-go test -count=1 -timeout 15m -v ./stage1/cohere/lint/helpers/comments > /tmp/comments-tests.log 2>&1
+# Runs in adamic at 7cd9a8fbe7.
+python3 adamic/cohere/lint/helpers/comments/testdata/capture.py > /tmp/comments-capture.log 2>&1
+go test -count=1 -timeout 15m -v ./adamic/cohere/lint/helpers/comments > /tmp/comments-tests.log 2>&1
 ```
 
 Read the logs after completion. Generation needs Go cohere's original rule tests; normal helper tests use the committed consumer corpus. No throughput improvement is claimed from these comparisons.

@@ -1,14 +1,18 @@
 // a-check: checked
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import type { Parser } from '../../typescript/parser/Parser.ts';
 import type { Scanner } from '../../typescript/scanner/Scanner.ts';
-import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
-
-import { Edit } from './Edit.a';
 import type { Suggestion } from './Suggestion.a';
+
+// Dependencies - Local Components
 import { Diagnostic } from './Diagnostic.a';
-export const noEdits: readonly Edit[] = [];
-export const noSuggestions: readonly Suggestion[] = [];
+import { Edit } from './Edit.a';
+export const NoEdits: readonly Edit[] = [];
+const noSuggestions: readonly Suggestion[] = [];
 function lines(source: string): number[] {
     const starts: number[] = [0];
     for(let position = 0; position < source.length; position++) {
@@ -72,20 +76,20 @@ export class Context {
         return this.node(index).children.filter((child) => this.kind(child) === kind);
     }
     scanAt(position: number): string {
-        this.scanner.pos = position;
+        this.scanner.position = position;
         return this.scanner.scan();
     }
     scanStart(): number {
         return this.scanner.start;
     }
     scanEnd(): number {
-        return this.scanner.pos;
+        return this.scanner.position;
     }
     scanKind(): string {
         return this.scanner.kind;
     }
     start(index: number): number {
-        this.scanner.pos = this.node(index).pos;
+        this.scanner.position = this.node(index).position;
         this.scanner.scan();
         return this.scanner.start;
     }
@@ -110,7 +114,7 @@ export class Context {
         rule: string,
         id: string,
         message: string,
-        edits: readonly Edit[] = noEdits,
+        edits: readonly Edit[] = NoEdits,
         suggestions: readonly Suggestion[] = noSuggestions,
     ): Diagnostic {
         return this.range(this.start(index), this.node(index).end, rule, id, message, edits, suggestions);
@@ -121,7 +125,7 @@ export class Context {
         rule: string,
         id: string,
         message: string,
-        edits: readonly Edit[] = noEdits,
+        edits: readonly Edit[] = NoEdits,
         suggestions: readonly Suggestion[] = noSuggestions,
     ): Diagnostic {
         const finding = new Diagnostic(rule, id, message, start, end, edits, suggestions);
@@ -191,7 +195,9 @@ export class Context {
     initializer(index: number): number {
         const children = this.node(index).children;
         const last = children[children.length - 1] ?? -1;
-        return last >= 0 && this.source.slice(this.node(last).pos - 1, this.node(last).pos) === '=' ? last : -1;
+        return last >= 0 && this.source.slice(this.node(last).position - 1, this.node(last).position) === '='
+            ? last
+            : -1;
     }
     extendsClass(index: number): boolean {
         return this.children(index, 'HeritageClause').some((child) => this.node(child).operator === 'ExtendsKeyword');

@@ -1,4 +1,5 @@
 // printing/astpath.go, src/common/ast-path.js: Markdown's node/name/array stack.
+// Dependencies - Types
 import type { AstArena } from './AbstractSyntaxTreeArena.ts';
 export interface PathFrameInterface {
     readonly kind: string;

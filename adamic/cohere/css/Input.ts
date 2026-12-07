@@ -1,5 +1,8 @@
 // PostCSS 8.5.16 Input, with cohere's UTF-16 to byte boundary convention.
+// Dependencies - Third-party
 import { panic, utf8Length } from 'adamic';
+
+// Dependencies - Local Components
 import { quote } from '../selector/SelectorNode.ts';
 import { Position } from './Position.ts';
 

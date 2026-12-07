@@ -1,5 +1,8 @@
 // Cohere whitespace.go and the whitespace dispatch's syntax-leading override.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { DocumentArena } from './DocumentArena.ts';
 export interface WhitespaceTokenInterface {
     readonly present: boolean;

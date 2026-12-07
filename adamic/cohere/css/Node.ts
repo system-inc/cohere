@@ -1,4 +1,5 @@
 // A node of the composed tree as the CSS printer reads it, from cohere/utilities.go.
+// Dependencies - Types
 import type { ObjectNode } from './ObjectNode.ts';
 import type { Tree } from './Tree.ts';
 

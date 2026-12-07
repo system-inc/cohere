@@ -1,7 +1,12 @@
 // markAlignedList's preorder, parent and following-code predicates.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { AstArena } from './AbstractSyntaxTreeArena.ts';
 import type { AstWalk } from './AbstractSyntaxTreeWalk.ts';
+
+// Dependencies - Local Components
 import { listSpaces } from './AbstractSyntaxTreeSource.ts';
 function contentStart(arena: AstArena, item: number): number {
     const child = arena.node(item).children[0];

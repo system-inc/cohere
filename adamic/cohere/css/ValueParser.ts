@@ -1,10 +1,15 @@
 // Prettier's value grouping over the existing postcss-values-parser slice.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { parse as parseValues } from '../values/Values.ts';
+
+// Dependencies - Types
+import type { Tree } from './Tree.ts';
+
+// Dependencies - Local Components
 import { parse as parseSelectors } from '../selector/Parser.ts';
+import { parse as parseValues } from '../values/Values.ts';
 import { Input } from './Input.ts';
 import { fromValue, fromSelector, byteSlice } from './TreeConversion.ts';
-import type { Tree } from './Tree.ts';
 
 export function parseSelector(tree: Tree, text: string): number {
     const comments = /\/[/*]/.test(text.replace(/"[^"]+"|'[^']+'/g, ''));

@@ -1,7 +1,10 @@
 // JSON paths through cohere's print_json.go, print_object.go, print_array.go and utility_text.go.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { Reader, numericValue } from './Parser.ts';
+
+// Dependencies - Local Components
 import { Documents } from './Documents.ts';
+import { Reader, numericValue } from './Parser.ts';
 export function stringifyName(name: string): boolean {
     const pieces = name.split('/');
     const base = pieces[pieces.length - 1] ?? '';
@@ -15,8 +18,12 @@ function numberText(raw: string): string {
     const exponent = value.indexOf('e');
     let decimalPrefix = exponent > 0;
     for(let index = 0; index < exponent; index++) {
-        const char = value.slice(index, index + 1);
-        if((char < '0' || char > '9') && char !== '.' && !(index === 0 && (char === '+' || char === '-'))) {
+        const character = value.slice(index, index + 1);
+        if(
+            (character < '0' || character > '9') &&
+            character !== '.' &&
+            !(index === 0 && (character === '+' || character === '-'))
+        ) {
             decimalPrefix = false;
         }
     }
@@ -56,27 +63,27 @@ function stringText(raw: string): string {
     }
     const parts: string[] = ['"'];
     for(let index = 1; index < raw.length - 1; index++) {
-        const char = raw.slice(index, index + 1);
-        if(char === '\\' && index + 1 < raw.length - 1) {
+        const character = raw.slice(index, index + 1);
+        if(character === '\\' && index + 1 < raw.length - 1) {
             const next = raw.slice(index + 1, index + 2);
             if(next === "'") {
                 parts.push(next);
                 index++;
             }
             else if(next === '"' || next === '\\') {
-                parts.push(char);
+                parts.push(character);
                 parts.push(next);
                 index++;
             }
             else {
-                parts.push(char);
+                parts.push(character);
             }
         }
-        else if(char === '"') {
+        else if(character === '"') {
             parts.push('\\"');
         }
         else {
-            parts.push(char);
+            parts.push(character);
         }
     }
     parts.push('"');
@@ -96,9 +103,9 @@ function cookedTemplate(raw: string): string {
     const text = raw.slice(1, -1).split('\r\n').join('\n').split('\r').join('\n');
     const parts: string[] = [];
     for(let index = 0; index < text.length; index++) {
-        const char = text.slice(index, index + 1);
-        if(char !== '\\') {
-            parts.push(char);
+        const character = text.slice(index, index + 1);
+        if(character !== '\\') {
+            parts.push(character);
             continue;
         }
         index++;
@@ -167,25 +174,25 @@ function cookedTemplate(raw: string): string {
 function jsonQuote(text: string): string {
     const parts: string[] = ['"'];
     for(let index = 0; index < text.length; index++) {
-        const char = text.slice(index, index + 1);
+        const character = text.slice(index, index + 1);
         const code = text.charCodeAt(index);
-        if(char === '"' || char === '\\') {
+        if(character === '"' || character === '\\') {
             parts.push('\\');
-            parts.push(char);
+            parts.push(character);
         }
-        else if(char === '\n') {
+        else if(character === '\n') {
             parts.push('\\n');
         }
-        else if(char === '\r') {
+        else if(character === '\r') {
             parts.push('\\r');
         }
-        else if(char === '\t') {
+        else if(character === '\t') {
             parts.push('\\t');
         }
-        else if(char === '\b') {
+        else if(character === '\b') {
             parts.push('\\b');
         }
-        else if(char === '\f') {
+        else if(character === '\f') {
             parts.push('\\f');
         }
         else if(code < 32) {
@@ -193,7 +200,7 @@ function jsonQuote(text: string): string {
             parts.push(code.toString(16).padStart(4, '0'));
         }
         else {
-            parts.push(char);
+            parts.push(character);
         }
     }
     parts.push('"');

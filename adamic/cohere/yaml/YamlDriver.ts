@@ -1,4 +1,7 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile, writeTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { format } from './Formatter.ts';
 function escaped(text: string): string {
     return text.split('\\').join('\\\\').split('\n').join('\\n').split('\r').join('\\r').split('\t').join('\\t');
@@ -17,9 +20,9 @@ function unescaped(text: string): string {
     parts.push(text.slice(start));
     return parts.join('');
 }
-const args = programArguments();
-const batch = args[0] === '--cases';
-const path = args[batch ? 1 : 0] ?? panic('usage: main.ts <file> | --cases <cases>');
+const commandArguments = programArguments();
+const batch = commandArguments[0] === '--cases';
+const path = commandArguments[batch ? 1 : 0] ?? panic('usage: main.ts <file> | --cases <cases>');
 const read = readTextFile(path);
 if(read.kind === 'Error') panic(read.message);
 if(batch) {

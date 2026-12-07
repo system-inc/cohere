@@ -1,24 +1,29 @@
 // Leading triple-slash pragmas follow typescript-go, including incomplete attributes.
+// Dependencies - Third-party
 import { utf8Length } from 'adamic';
-import { Scanner } from '../../typescript/scanner/Scanner.ts';
+
+// Dependencies - Types
 import type { Arena } from './Arena.ts';
+
+// Dependencies - Local Components
+import { Scanner } from '../../typescript/scanner/Scanner.ts';
 function blanks(text: string, start: number): number {
-    let pos = start;
-    while(pos < text.length && [' ', '\t'].includes(text.slice(pos, pos + 1))) {
-        pos++;
+    let position = start;
+    while(position < text.length && [' ', '\t'].includes(text.slice(position, position + 1))) {
+        position++;
     }
-    return pos;
+    return position;
 }
 function nameEnd(text: string, start: number): number {
-    let pos = start;
-    while(pos < text.length) {
-        const code = text.charCodeAt(pos);
+    let position = start;
+    while(position < text.length) {
+        const code = text.charCodeAt(position);
         if(!((code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 45)) {
             break;
         }
-        pos++;
+        position++;
     }
-    return pos;
+    return position;
 }
 export function referenceError(text: string, arena: Arena, comments: readonly number[]): string {
     const scanner = new Scanner(text);
@@ -33,42 +38,42 @@ export function referenceError(text: string, arena: Arena, comments: readonly nu
         if(!value.startsWith('/')) {
             continue;
         }
-        let pos = blanks(value, 1);
-        if(value.slice(pos, pos + 1) !== '<') {
+        let position = blanks(value, 1);
+        if(value.slice(position, position + 1) !== '<') {
             continue;
         }
-        pos++;
-        const tagEnd = nameEnd(value, pos);
-        if(value.slice(pos, tagEnd).toLowerCase() !== 'reference') {
+        position++;
+        const tagEnd = nameEnd(value, position);
+        if(value.slice(position, tagEnd).toLowerCase() !== 'reference') {
             continue;
         }
-        pos = tagEnd;
+        position = tagEnd;
         const attributes = new Map<string, string>();
         while(true) {
-            pos = blanks(value, pos);
-            if(value.slice(pos, pos + 2) === '/>') {
+            position = blanks(value, position);
+            if(value.slice(position, position + 2) === '/>') {
                 break;
             }
-            const end = nameEnd(value, pos);
-            if(end === pos) {
+            const end = nameEnd(value, position);
+            if(end === position) {
                 break;
             }
-            const name = value.slice(pos, end).toLowerCase();
-            pos = blanks(value, end);
-            if(value.slice(pos, pos + 1) !== '=') {
+            const name = value.slice(position, end).toLowerCase();
+            position = blanks(value, end);
+            if(value.slice(position, position + 1) !== '=') {
                 break;
             }
-            pos = blanks(value, pos + 1);
-            const quote = value.slice(pos, pos + 1);
+            position = blanks(value, position + 1);
+            const quote = value.slice(position, position + 1);
             if(quote !== "'" && quote !== '"') {
                 break;
             }
-            const close = value.indexOf(quote, pos + 1);
+            const close = value.indexOf(quote, position + 1);
             if(close < 0) {
                 break;
             }
-            attributes.set(name, value.slice(pos + 1, close));
-            pos = close + 1;
+            attributes.set(name, value.slice(position + 1, close));
+            position = close + 1;
         }
         if(attributes.get('no-default-lib') === 'true') {
             continue;

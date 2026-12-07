@@ -1,13 +1,16 @@
-import { SuggestionEdit } from '../../SuggestionEdit.a';
-import { Suggestion } from '../../Suggestion.a';
-import { space, noEdits } from '../../RuleContext.ts';
+// Dependencies - Context
+import { space, NoEdits } from '../../RuleContext.ts';
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { Suggestion } from '../../Suggestion.a';
+import { SuggestionEdit } from '../../SuggestionEdit.a';
 import {
-    messageForwardRefAddRefParameter,
-    messageForwardRefRemoveWrapper,
-    messageForwardRefUsesRef,
+    MessageForwardReferenceAddReferenceParameter,
+    MessageForwardReferenceRemoveWrapper,
+    MessageForwardReferenceUsesReference,
 } from './ReactForwardRefUsesRefMessages.ts';
-export function forwardRefUsesRef(context: RuleContext, index: number): void {
+export function forwardReferenceUsesReference(context: RuleContext, index: number): void {
     if(context.kind(index) !== 'CallExpression') {
         return;
     }
@@ -59,21 +62,21 @@ export function forwardRefUsesRef(context: RuleContext, index: number): void {
         context.kind(ancestor) !== 'ExpressionStatement'
     ) {
         suggestions.push(
-            new Suggestion('forwardRefRemoveWrapper', messageForwardRefRemoveWrapper, [
+            new Suggestion('forwardRefRemoveWrapper', MessageForwardReferenceRemoveWrapper, [
                 context.edit(index, context.raw(first)),
             ]),
         );
     }
-    let start = context.node(parameters[0] ?? -1).pos;
+    let start = context.node(parameters[0] ?? -1).position;
     while(space(context.source.slice(start, start + 1))) {
         start++;
     }
     let open = start;
-    while(open > context.node(first).pos && space(context.source.slice(open - 1, open))) {
+    while(open > context.node(first).position && space(context.source.slice(open - 1, open))) {
         open--;
     }
     let end = context.node(parameters[parameters.length - 1] ?? -1).end;
-    if(open > context.node(first).pos && context.source.slice(open - 1, open) === '(') {
+    if(open > context.node(first).position && context.source.slice(open - 1, open) === '(') {
         start = open - 1;
         while(end < context.source.length && context.source.slice(end, end + 1) !== ')') {
             end++;
@@ -96,7 +99,7 @@ export function forwardRefUsesRef(context: RuleContext, index: number): void {
         text = `(${text}`;
     }
     suggestions.push(
-        new Suggestion('forwardRefAddRefParameter', messageForwardRefAddRefParameter, [
+        new Suggestion('forwardRefAddRefParameter', MessageForwardReferenceAddReferenceParameter, [
             new SuggestionEdit(start, end, `${text}, ref)`),
         ]),
     );
@@ -104,8 +107,8 @@ export function forwardRefUsesRef(context: RuleContext, index: number): void {
         first,
         'react/forward-ref-uses-ref',
         'forwardRefUsesRef',
-        messageForwardRefUsesRef,
-        noEdits,
+        MessageForwardReferenceUsesReference,
+        NoEdits,
         suggestions,
     );
 }
@@ -116,7 +119,7 @@ export class Rule {
         this.context = context;
     }
     visit(index: number): void {
-        forwardRefUsesRef(this.context, index);
+        forwardReferenceUsesReference(this.context, index);
     }
 }
 

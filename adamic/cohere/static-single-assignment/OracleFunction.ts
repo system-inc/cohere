@@ -3,10 +3,15 @@
  * its identifiers, parameters and return place, and what the passes write onto it.
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { OracleBlock } from './OracleBlock.ts';
+
+// Dependencies - Types
 import type { OraclePlaceInterface } from './OracleInstruction.ts';
 import type { BlockIdType, DeclarationIdType, IdentifierIdType } from './StaticSingleAssignment.ts';
+
+// Dependencies - Local Components
+import { OracleBlock } from './OracleBlock.ts';
 
 export interface OracleIdentifierInterface {
     readonly declaration: DeclarationIdType;
@@ -20,7 +25,7 @@ export class OracleFunction {
     blocks: readonly OracleBlock[] = [];
     readonly table = new Map<BlockIdType, OracleBlock>();
     readonly identifiers: OracleIdentifierInterface[] = [];
-    readonly params: OraclePlaceInterface[] = [];
+    readonly parameters: OraclePlaceInterface[] = [];
     returns: OraclePlaceInterface | undefined = undefined;
     readonly contextual = new Map<DeclarationIdType, boolean>();
 

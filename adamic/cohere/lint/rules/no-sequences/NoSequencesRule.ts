@@ -1,7 +1,14 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageUnexpectedCommaExpression } from './NoSequencesMessages.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { MessageUnexpectedCommaExpression } from './NoSequencesMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -32,7 +39,7 @@ export class Rule {
             this.context.node(cursor).children[1] ?? panic('comma'),
             'no-sequences',
             'unexpectedCommaExpression',
-            messageUnexpectedCommaExpression,
+            MessageUnexpectedCommaExpression,
             '',
             '',
             '',
@@ -66,7 +73,7 @@ export class Rule {
         // positioned, because building it moves the scanner.
         const literalEnds = this.context.literalEnds();
         const limit = this.context.start(cursor);
-        this.context.scanner.pos = this.context.start(parent);
+        this.context.scanner.position = this.context.start(parent);
         let parens = 0;
         let brackets = 0;
         let braces = 0;
@@ -74,7 +81,7 @@ export class Rule {
         while(this.context.scanner.scan() !== 'EndOfFile' && this.context.scanner.start < limit) {
             const literalEnd = literalEnds[this.context.scanner.start] ?? -1;
             if(literalEnd >= 0) {
-                this.context.scanner.pos = literalEnd;
+                this.context.scanner.position = literalEnd;
                 continue;
             }
             if(this.context.scanner.kind === 'OpenParenToken') {

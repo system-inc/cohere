@@ -3,8 +3,11 @@
  * pattern line. Gitignore.ts says what the port is and where it differs from the Go.
  */
 
+// Dependencies - Types
 import type { Glob } from './Glob.ts';
 import type { Source } from './Source.ts';
+
+// Dependencies - Local Components
 import { cutPrefix } from './GoStrings.ts';
 
 // gitignore.go: rule, one compiled pattern line.

@@ -1,4 +1,5 @@
 // Suggestion ranges use source UTF-16 positions, like findings. The driver writes byte offsets.
+// Dependencies - Types
 import type { SuggestionEdit } from './SuggestionEdit.a';
 
 export class Suggestion {

@@ -1,14 +1,17 @@
 // Expression paths through cohere's print.go, print_binaryish.go, print_array.go and parentheses.go.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { Parser } from '../../typescript/parser/Parser.ts';
+
+// Dependencies - Local Components
 import { ParseNode, externalModule } from '../../typescript/parser/ParseNode.ts';
+import { Parser } from '../../typescript/parser/Parser.ts';
 import { Documents, type SettingsOptions } from './Documents.ts';
-import { numberText, stringText } from './Literals.ts';
 import { isKeyName } from './KeyNames.ts';
+import { numberText, stringText } from './Literals.ts';
 import { parenthesize } from './Parentheses.ts';
 import { stringWidth } from './StringWidth.ts';
 import {
-    assignmentOperators,
+    AssignmentOperators,
     unsupported,
     statementUnsupported,
     functionUnsupported,
@@ -98,7 +101,7 @@ export class Expressions {
         // associative logical expressions into the printer's left-leaning tree.
         const left = new ParseNode(
             'BinaryExpression',
-            this.node(this.child(id, 0)).pos,
+            this.node(this.child(id, 0)).position,
             this.node(this.child(right, 0)).end,
             [this.child(id, 0), node.children[1] ?? panic('missing normalization operator'), this.child(right, 0)],
         );
@@ -154,10 +157,10 @@ export class Expressions {
             this.docs.text('}'),
         ]);
         const first = this.node(node.children[0] ?? panic('missing object property'));
-        const opening = this.source.indexOf('{', node.pos);
-        const prefix = this.source.slice(opening + 1, first.pos);
+        const opening = this.source.indexOf('{', node.position);
+        const prefix = this.source.slice(opening + 1, first.position);
         // The parser's first property position includes leading whitespace.
-        const firstRaw = this.source.slice(first.pos, first.end);
+        const firstRaw = this.source.slice(first.position, first.end);
         const start = firstRaw.length - firstRaw.trimStart().length;
         const leading = prefix + firstRaw.slice(0, start);
         return this.docs.group(content, '', leading.includes('\n'));
@@ -172,7 +175,7 @@ export class Expressions {
                 this.docs.text(']'),
             ]);
         if(key.kind === 'StringLiteral') {
-            const printed = stringText(this.source.slice(key.pos, key.end).trim(), false);
+            const printed = stringText(this.source.slice(key.position, key.end).trim(), false);
             if(printed.slice(1, -1) === key.text && isKeyName(key.text)) return this.docs.text(key.text);
         }
         return this.print(keyIndex, index, 'key');
@@ -264,7 +267,7 @@ export class Expressions {
     }
     isAssignment(index: number): boolean {
         if(index < 0 || this.node(index).kind !== 'BinaryExpression') return false;
-        return assignmentOperators.includes(this.operator(index));
+        return AssignmentOperators.includes(this.operator(index));
     }
     inlineLogical(index: number): boolean {
         return (
@@ -277,7 +280,7 @@ export class Expressions {
     shortArgument(index: number, preferSingle = true): boolean {
         const node = this.node(index);
         const threshold = this.docs.settings.printWidth * 0.25;
-        const raw = this.source.slice(node.pos, node.end).trim();
+        const raw = this.source.slice(node.position, node.end).trim();
         switch(node.kind) {
             case 'ThisKeyword':
                 return true;
@@ -833,7 +836,8 @@ export class Expressions {
         const node = this.node(index);
         if(node.kind === 'TaggedTemplateExpression')
             return this.templateHasLines(this.child(index, node.children.length - 1));
-        if(node.kind === 'NoSubstitutionTemplateLiteral') return this.source.slice(node.pos, node.end).includes('\n');
+        if(node.kind === 'NoSubstitutionTemplateLiteral')
+            return this.source.slice(node.position, node.end).includes('\n');
         if(node.kind !== 'TemplateExpression') return false;
         if(this.node(node.children[0] ?? panic('missing quasi head')).raw.includes('\n')) return true;
         for(let position = 1; position < node.children.length; position++) {
@@ -845,8 +849,8 @@ export class Expressions {
     templateOwnLine(index: number): boolean {
         if(!this.templateHasLines(index)) return false;
         const node = this.node(index);
-        const raw = this.source.slice(node.pos, node.end);
-        let position = node.pos + raw.length - raw.trimStart().length - 1;
+        const raw = this.source.slice(node.position, node.end);
+        let position = node.position + raw.length - raw.trimStart().length - 1;
         while(position >= 0 && [9, 32].includes(this.source.charCodeAt(position))) position--;
         return ![10, 13, 8232, 8233].includes(this.source.charCodeAt(position));
     }
@@ -876,9 +880,9 @@ export class Expressions {
             const expression = this.unwrapped(span.children[0] ?? panic('missing interpolation'));
             const literal = this.node(span.children[1] ?? panic('missing template quasi'));
             let expressionDoc = this.print(expression, index, 'expressions');
-            const tailRaw = this.source.slice(literal.pos, literal.end);
-            const interpolationEnd = literal.pos + tailRaw.length - tailRaw.trimStart().length;
-            let newline = this.source.slice(span.pos, interpolationEnd).includes('\n');
+            const tailRaw = this.source.slice(literal.position, literal.end);
+            const interpolationEnd = literal.position + tailRaw.length - tailRaw.trimStart().length;
+            let newline = this.source.slice(span.position, interpolationEnd).includes('\n');
             if(!newline) {
                 const flatDocs = new Documents({
                     printWidth: 1e15,
@@ -1148,47 +1152,51 @@ export class Expressions {
         const count = Math.max(node.list, 0);
         if(count === 0) return this.docs.group(this.docs.text('()'));
         const first = node.children.length - count;
-        const args: number[] = [];
+        const argumentDocuments: number[] = [];
         for(let position = first; position < node.children.length; position++)
-            args.push(this.print(this.child(index, position), index, 'arguments'));
+            argumentDocuments.push(this.print(this.child(index, position), index, 'arguments'));
         const callee = this.node(this.child(index, 0));
         const name = callee.kind === 'Identifier' ? callee.text : '';
-        const firstArg = this.node(this.child(index, first));
+        const firstArgument = this.node(this.child(index, first));
         if(count === 1 && this.templateOwnLine(this.child(index, first)))
             return this.docs.concat([
                 this.docs.text('('),
-                args[0] ?? panic('missing template argument'),
+                argumentDocuments[0] ?? panic('missing template argument'),
                 this.docs.text(')'),
             ]);
         if(hookArguments(this.parser, index))
             return this.docs.concat([
                 this.docs.text('('),
-                this.docs.join(this.docs.text(', '), args),
+                this.docs.join(this.docs.text(', '), argumentDocuments),
                 this.docs.text(')'),
             ]);
         if(
             node.kind === 'CallExpression' &&
             !node.optional &&
-            ((name === 'require' && (count > 1 || firstArg.kind === 'StringLiteral')) ||
+            ((name === 'require' && (count > 1 || firstArgument.kind === 'StringLiteral')) ||
                 (name === 'define' &&
                     parent < 0 &&
                     (count === 1 ||
-                        (count === 2 && firstArg.kind === 'ArrayLiteralExpression') ||
+                        (count === 2 && firstArgument.kind === 'ArrayLiteralExpression') ||
                         (count === 3 &&
-                            firstArg.kind === 'StringLiteral' &&
+                            firstArgument.kind === 'StringLiteral' &&
                             this.node(this.child(index, first + 1)).kind === 'ArrayLiteralExpression'))))
         )
             return this.docs.concat([
                 this.docs.text('('),
-                this.docs.join(this.docs.text(', '), args),
+                this.docs.join(this.docs.text(', '), argumentDocuments),
                 this.docs.text(')'),
             ]);
         const printed: number[] = [];
-        for(let position = 0; position < args.length; position++)
+        for(let position = 0; position < argumentDocuments.length; position++)
             printed.push(
-                position === args.length - 1
-                    ? (args[position] ?? panic('missing last arg'))
-                    : this.docs.concat([args[position] ?? panic('missing arg'), this.docs.text(','), this.docs.line()]),
+                position === argumentDocuments.length - 1
+                    ? (argumentDocuments[position] ?? panic('missing last arg'))
+                    : this.docs.concat([
+                          argumentDocuments[position] ?? panic('missing arg'),
+                          this.docs.text(','),
+                          this.docs.line(),
+                      ]),
             );
         const trailing = this.docs.ifBreak(this.docs.text(','), this.docs.text(''));
         const lastIndex = this.child(index, node.children.length - 1);
@@ -1219,7 +1227,7 @@ export class Expressions {
         );
         if(functionComposition(this.parser, index)) return allBroken;
         const firstIndex = this.child(index, first);
-        const firstBody = firstArg.children[firstArg.children.length - 1];
+        const firstBody = firstArgument.children[firstArgument.children.length - 1];
         const expandFirst =
             count === 2 &&
             functionArgument(this.parser, firstIndex) &&
@@ -1234,15 +1242,15 @@ export class Expressions {
             !(last.kind === 'CallExpression' && last.list > 1) &&
             !couldExpandArgument(this.parser, lastIndex);
         if(expandFirst) {
-            if(this.docs.willBreak(args[1] ?? panic('missing tail argument'))) return allBroken;
-            for(const child of firstArg.children)
+            if(this.docs.willBreak(argumentDocuments[1] ?? panic('missing tail argument'))) return allBroken;
+            for(const child of firstArgument.children)
                 if(this.node(child).kind === 'Parameter' && this.docs.willBreak(this.parameterDoc(child, firstIndex)))
                     return allBroken;
             const previous = this.state.expandedFirstArrow;
             this.state.expandedFirstArrow = firstIndex;
             const firstDoc = this.print(firstIndex, index, 'arguments');
             this.state.expandedFirstArrow = previous;
-            const tail = args[1] ?? panic('missing tail argument');
+            const tail = argumentDocuments[1] ?? panic('missing tail argument');
             const flat = this.docs.concat([
                 this.docs.text('('),
                 firstDoc,
@@ -1264,7 +1272,7 @@ export class Expressions {
         if(expanded) {
             if(headBroken) return allBroken;
             const head = this.docs.concat(printed.slice(0, -1));
-            let lastDoc = args[args.length - 1] ?? panic('missing expanded arg');
+            let lastDoc = argumentDocuments[argumentDocuments.length - 1] ?? panic('missing expanded arg');
             let expandFunctionParameters = true;
             if(last.kind === 'FunctionExpression')
                 for(const child of last.children)
@@ -1356,7 +1364,7 @@ export class Expressions {
         const node = this.node(id);
         let result = -1;
         this.ancestors.push(id);
-        const raw = this.source.slice(node.pos, node.end).trim();
+        const raw = this.source.slice(node.position, node.end).trim();
         switch(node.kind) {
             case 'Identifier':
             case 'PrivateIdentifier':

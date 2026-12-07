@@ -1,4 +1,7 @@
+// Dependencies - Third-party
 import { utf8Length } from 'adamic';
+
+// Dependencies - Types
 import type { CommentRange } from './FileComments.a';
 
 // Reads: consistency_no_shouting.go, commentBodySpan and commentBody.

@@ -1,7 +1,14 @@
-import type { RuleContext } from '../../RuleContext.ts';
-import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { isSpace } from '../../../../typescript/scanner/Characters.ts';
+// Dependencies - Third-party
 import { utf8Length } from 'adamic';
+
+// Dependencies - Types
+import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { isSpace } from '../../../../typescript/scanner/Characters.ts';
 import { isLineBreak } from '../../../../typescript/scanner/Characters.ts';
 
 function lineIndex(lines: readonly number[], position: number): number {
@@ -132,7 +139,7 @@ function commentAnchors(context: RuleContext, root: ParseNode): boolean[] {
     const anchors = new Array<boolean>(context.source.length + 1).fill(false);
     const pending: ParseNode[] = [root];
     for(let node = pending.pop(); node !== undefined; node = pending.pop()) {
-        anchors[node.pos] = true;
+        anchors[node.position] = true;
         anchors[node.end] = true;
         const parameterList = isParameterListKind(node.kind);
         const argumentsList = node.kind === 'CallExpression' || node.kind === 'NewExpression';
@@ -141,10 +148,10 @@ function commentAnchors(context: RuleContext, root: ParseNode): boolean[] {
         const caseList = node.kind === 'CaseClause' || node.kind === 'DefaultClause';
         if(parameterList || argumentsList || bracedList || arrayList || caseList) {
             const children = new Map<number, number>();
-            context.scanAt(node.pos);
+            context.scanAt(node.position);
             const start = context.scanStart();
             for(const child of node.children) {
-                const childStart = Math.max(start, context.node(child).pos);
+                const childStart = Math.max(start, context.node(child).position);
                 children.set(childStart, Math.max(children.get(childStart) ?? 0, context.node(child).end));
             }
             let depth = 0;

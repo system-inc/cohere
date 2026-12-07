@@ -1,3 +1,4 @@
+// Dependencies - Types
 import type { Repair } from './Repair.ts';
 export class Suggestion {
     readonly suggestionTag = true;

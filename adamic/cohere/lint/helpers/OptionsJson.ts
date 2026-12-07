@@ -1,4 +1,5 @@
 // Strict encoding/json grammar. Flat indices keep the value arena acyclic.
+// Dependencies - Third-party
 import { panic } from 'adamic';
 export interface OptionValueInterface {
     readonly kind: string;
@@ -36,9 +37,9 @@ export class OptionsJson {
         this.position++;
         let result = '';
         while(this.position < this.source.length) {
-            const char = this.source.slice(this.position, this.position + 1);
+            const character = this.source.slice(this.position, this.position + 1);
             this.position++;
-            if(char === '"') {
+            if(character === '"') {
                 // Go replaces unpaired UTF-16 escape halves with U+FFFD.
                 let normalized = '';
                 for(let unitIndex = 0; unitIndex < result.length; unitIndex++) {
@@ -55,12 +56,12 @@ export class OptionsJson {
                 }
                 return normalized;
             }
-            if(char.charCodeAt(0) < 32) {
+            if(character.charCodeAt(0) < 32) {
                 this.error = 'control character';
                 return '';
             }
-            if(char !== '\\') {
-                result += char;
+            if(character !== '\\') {
+                result += character;
                 continue;
             }
             const escape = this.source.slice(this.position, this.position + 1);
@@ -92,8 +93,8 @@ export class OptionsJson {
         return '';
     }
     digit(): boolean {
-        const char = this.source.slice(this.position, this.position + 1);
-        return char !== '' && '0123456789'.includes(char);
+        const character = this.source.slice(this.position, this.position + 1);
+        return character !== '' && '0123456789'.includes(character);
     }
     value(depth: number): number {
         if(depth > 512) {
@@ -101,13 +102,13 @@ export class OptionsJson {
             return -1;
         }
         this.skip();
-        const char = this.source.slice(this.position, this.position + 1);
-        if(char === '"') {
+        const character = this.source.slice(this.position, this.position + 1);
+        if(character === '"') {
             const text = this.string();
             return this.add('string', text, 0, [], []);
         }
-        if(char === '[' || char === '{') {
-            const object = char === '{';
+        if(character === '[' || character === '{') {
+            const object = character === '{';
             const close = object ? '}' : ']';
             this.position++;
             this.skip();
@@ -168,7 +169,7 @@ export class OptionsJson {
             }
         }
         const start = this.position;
-        if(char === '-') {
+        if(character === '-') {
             this.position++;
         }
         if(this.source.slice(this.position, this.position + 1) === '0') {

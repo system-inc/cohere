@@ -1,7 +1,10 @@
 // Go's simple Unicode case mapping differs from JavaScript's full casing.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { identifierCaseKeys } from './IdentifierCaseKeys.ts';
-import { identifierCaseValues } from './IdentifierCaseValues.ts';
+
+// Dependencies - Local Components
+import { IdentifierCaseKeys } from './IdentifierCaseKeys.ts';
+import { IdentifierCaseValues } from './IdentifierCaseValues.ts';
 export function identifier(source: string): string {
     const output: string[] = [];
     let space = false;
@@ -14,15 +17,15 @@ export function identifier(source: string): string {
         if(space) output.push(' ');
         space = false;
         let low = 0;
-        let high = identifierCaseKeys.length;
+        let high = IdentifierCaseKeys.length;
         while(low < high) {
             const middle = Math.floor((low + high) / 2);
-            if((identifierCaseKeys[middle] ?? panic('identifier case key')) < code) low = middle + 1;
+            if((IdentifierCaseKeys[middle] ?? panic('identifier case key')) < code) low = middle + 1;
             else high = middle;
         }
         output.push(
-            identifierCaseKeys[low] === code
-                ? String.fromCodePoint(identifierCaseValues[low] ?? panic('identifier case value'))
+            IdentifierCaseKeys[low] === code
+                ? String.fromCodePoint(IdentifierCaseValues[low] ?? panic('identifier case value'))
                 : character,
         );
     }

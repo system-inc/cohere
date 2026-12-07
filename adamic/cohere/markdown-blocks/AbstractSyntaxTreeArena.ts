@@ -1,4 +1,5 @@
 // Acyclic mdast storage: child edges and shared position identities are numeric.
+// Dependencies - Third-party
 import { panic } from 'adamic';
 export interface AstNodeInterface {
     kind: string;

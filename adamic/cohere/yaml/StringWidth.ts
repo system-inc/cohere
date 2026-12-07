@@ -1,39 +1,42 @@
 // cohere/internal/format/doc/width.go, using the same captured Unicode tables and emoji RE2 programs.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { emoji, emojiStart, narrow, narrowStart, wideRanges } from './StringWidthTables.ts';
+
+// Dependencies - Local Components
+import { Emoji, EmojiStart, Narrow, NarrowStart, WideRanges } from './StringWidthTables.ts';
 function mapped(code: number): number {
     return code >= 0xd800 && code <= 0xdfff ? 0x100000 + code - 0xd800 : code;
 }
 // Ordered alternatives match RE2's leftmost-first choice. The patterns have no capturing effects.
 function match(program: readonly (readonly number[])[], instruction: number, text: string, position: number): number {
     const row = program[instruction] ?? panic('missing width instruction');
-    const op = row[0] ?? panic('missing width operation');
+    const operation = row[0] ?? panic('missing width operation');
     const out = row[1] ?? panic('missing width successor');
-    const arg = row[2] ?? panic('missing width argument');
-    if(op === 0 || op === 1) {
+    const argument = row[2] ?? panic('missing width argument');
+    if(operation === 0 || operation === 1) {
         const first = match(program, out, text, position);
-        return first >= 0 ? first : match(program, arg, text, position);
+        return first >= 0 ? first : match(program, argument, text, position);
     }
-    if(op === 2 || op === 6) {
+    if(operation === 2 || operation === 6) {
         return match(program, out, text, position);
     }
-    if(op === 3) {
-        if((arg & 4) !== 0 && position !== 0) {
+    if(operation === 3) {
+        if((argument & 4) !== 0 && position !== 0) {
             return -1;
         }
-        if((arg & 8) !== 0 && position !== text.length) {
+        if((argument & 8) !== 0 && position !== text.length) {
             return -1;
         }
         return match(program, out, text, position);
     }
-    if(op === 4) {
+    if(operation === 4) {
         return position;
     }
-    if(op === 5 || position >= text.length) {
+    if(operation === 5 || position >= text.length) {
         return -1;
     }
     const code = mapped(text.charCodeAt(position));
-    let accepted = op === 9 || (op === 10 && code !== 10);
+    let accepted = operation === 9 || (operation === 10 && code !== 10);
     if(row.length === 4) {
         accepted = code === row[3];
     }
@@ -52,10 +55,10 @@ function match(program: readonly (readonly number[])[], instruction: number, tex
 }
 function wide(code: number): boolean {
     let left = 0;
-    let right = wideRanges.length;
+    let right = WideRanges.length;
     while(left < right) {
         const middle = Math.floor((left + right) / 2);
-        const range = wideRanges[middle] ?? panic('missing wide range');
+        const range = WideRanges[middle] ?? panic('missing wide range');
         if((range[1] ?? panic('missing wide end')) < code) {
             left = middle + 1;
         }
@@ -63,7 +66,7 @@ function wide(code: number): boolean {
             right = middle;
         }
     }
-    const range = wideRanges[left];
+    const range = WideRanges[left];
     return range !== undefined && (range[0] ?? panic('missing wide start')) <= code;
 }
 // Epsilon paths have no observable captures in this fixed width pattern.
@@ -72,19 +75,20 @@ function emojiEntries(): (number[] | undefined)[] {
     // Direct UTF-16 indexing avoids the runtime's numeric Map hash probes.
     const result: (number[] | undefined)[] = [];
     for(let unit = 0; unit < 65536; unit++) result.push(undefined);
-    const stack: number[] = [emojiStart];
+    const stack: number[] = [EmojiStart];
     while(stack.length > 0) {
         const instruction = stack.pop() ?? -1;
-        const row = emoji[instruction] ?? panic('missing emoji first instruction');
-        const op = row[0] ?? -1;
-        if(op === 0 || op === 1) {
+        const row = Emoji[instruction] ?? panic('missing emoji first instruction');
+        const operation = row[0] ?? -1;
+        if(operation === 0 || operation === 1) {
             stack.push(row[2] ?? -1);
             stack.push(row[1] ?? -1);
         }
-        else if(op === 2 || op === 6) stack.push(row[1] ?? -1);
-        else if(op !== 5) {
+        else if(operation === 2 || operation === 6) stack.push(row[1] ?? -1);
+        else if(operation !== 5) {
             // This pinned unanchored pattern always consumes a rune first.
-            if(op === 3 || op === 4 || op === 9 || op === 10) panic('unexpected emoji first operation');
+            if(operation === 3 || operation === 4 || operation === 9 || operation === 10)
+                panic('unexpected emoji first operation');
             for(let index = 3; index < row.length; index += row.length === 4 ? 1 : 2) {
                 const first = row[index] ?? 0;
                 const last = row.length === 4 ? first : (row[index + 1] ?? first);
@@ -104,7 +108,7 @@ function matchEmoji(text: string, position: number): number {
     const entries = emojiFirst[text.charCodeAt(position)];
     if(entries === undefined) return -1;
     for(const instruction of entries) {
-        const end = match(emoji, instruction, text, position);
+        const end = match(Emoji, instruction, text, position);
         if(end >= 0) return end;
     }
     return -1;
@@ -126,7 +130,7 @@ export function stringWidth(text: string): number {
         const end = matchEmoji(text, index);
         if(end > index) {
             const found = text.slice(index, end);
-            width += match(narrow, narrowStart, found, 0) === found.length ? 1 : 2;
+            width += match(Narrow, NarrowStart, found, 0) === found.length ? 1 : 2;
             index = end;
             continue;
         }

@@ -1,6 +1,9 @@
 // File-to-stdout driver for the CSS quote sub-printer, not the full CSS formatter.
 // CssStringsDriver.ts <file> [--single]; --batch <escaped cases> is the audit/measurement protocol.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile, writeTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { adjustStrings } from './CssStrings.ts';
 
 function decode(text: string): string {
@@ -30,9 +33,9 @@ function encode(text: string): string {
     parts.push(text.slice(start));
     return parts.join('');
 }
-const args = programArguments();
-const batch = args[0] === '--batch';
-const path = args[batch ? 1 : 0] ?? panic('usage: main.ts <file> [--single] or --batch <cases>');
+const commandArguments = programArguments();
+const batch = commandArguments[0] === '--batch';
+const path = commandArguments[batch ? 1 : 0] ?? panic('usage: main.ts <file> [--single] or --batch <cases>');
 const read = readTextFile(path);
 if(read.kind === 'Error') panic(read.message);
 if(batch) {
@@ -43,6 +46,6 @@ if(batch) {
 }
 else {
     // The prelude has no raw stdout function. /dev/stdout preserves terminal newlines on Linux.
-    const written = writeTextFile('/dev/stdout', adjustStrings(read.text, args[1] === '--single'));
+    const written = writeTextFile('/dev/stdout', adjustStrings(read.text, commandArguments[1] === '--single'));
     if(written.kind === 'Error') panic(written.message);
 }

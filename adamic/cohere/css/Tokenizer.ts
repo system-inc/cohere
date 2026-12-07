@@ -1,6 +1,11 @@
 // Cohere's port of postcss 8.5.16 lib/tokenize.js.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { Input } from './Input.ts';
+
+// Dependencies - Local Components
 import { Token } from './Token.ts';
 
 function space(code: number): boolean {
@@ -12,7 +17,7 @@ function hex(code: number): boolean {
 export class Tokenizer {
     readonly input: Input;
     readonly scss: boolean;
-    pos = 0;
+    position = 0;
     readonly buffer: Token[] = [];
     readonly returned: Token[] = [];
     lastBadParen = -1;
@@ -33,7 +38,7 @@ export class Tokenizer {
         this.returned.push(token);
     }
     endOfFile(): boolean {
-        return this.returned.length === 0 && this.pos >= this.input.css.length;
+        return this.returned.length === 0 && this.position >= this.input.css.length;
     }
     interpolation(start: number): number {
         let next = start;
@@ -43,7 +48,7 @@ export class Tokenizer {
         while(deep > 0) {
             next++;
             if(next >= this.input.css.length) {
-                throw new Error(this.input.error('Unclosed interpolation', this.pos));
+                throw new Error(this.input.error('Unclosed interpolation', this.position));
             }
             const code = this.code(next);
             if(stringQuote !== 0) {
@@ -72,14 +77,14 @@ export class Tokenizer {
         if(this.returned.length > 0) {
             return this.returned.pop() ?? panic('missing returned token');
         }
-        const pos = this.pos;
-        if(pos >= this.input.css.length) {
+        const position = this.position;
+        if(position >= this.input.css.length) {
             return undefined;
         }
-        let code = this.code(pos);
-        let next = pos;
+        let code = this.code(position);
+        let next = position;
         let kind = 'word';
-        let start = pos;
+        let start = position;
         let end = -1;
         let inline = false;
         if(space(code)) {
@@ -99,17 +104,17 @@ export class Tokenizer {
             code === 59 ||
             code === 41
         ) {
-            kind = this.input.slice(pos, pos + 1);
+            kind = this.input.slice(position, position + 1);
         }
         else if(this.scss && code === 44) {
-            end = pos + 1;
+            end = position + 1;
         }
         else if(code === 40) {
             const previous = this.buffer.length > 0 ? (this.buffer.pop() ?? panic('missing buffered token')).value : '';
-            const following = this.code(pos + 1);
+            const following = this.code(position + 1);
             if(this.scss && previous === 'url' && following !== 39 && following !== 34) {
                 let brackets = 1;
-                next = pos + 1;
+                next = position + 1;
                 while(next < this.input.css.length) {
                     const character = this.code(next);
                     if(character === 40) {
@@ -130,12 +135,12 @@ export class Tokenizer {
                 for(;;) {
                     next = this.indexOf(')', next + 1);
                     if(next < 0) {
-                        throw new Error(this.input.error('Unclosed bracket', pos));
+                        throw new Error(this.input.error('Unclosed bracket', position));
                     }
                     let escaped = false;
-                    let escapePos = next;
-                    while(this.code(escapePos - 1) === 92) {
-                        escapePos--;
+                    let escapePosition = next;
+                    while(this.code(escapePosition - 1) === 92) {
+                        escapePosition--;
                         escaped = !escaped;
                     }
                     if(!escaped) {
@@ -145,15 +150,15 @@ export class Tokenizer {
                 kind = 'brackets';
                 end = next;
             }
-            else if(!this.scss && pos <= this.lastBadParen) {
+            else if(!this.scss && position <= this.lastBadParen) {
                 kind = '(';
             }
             else {
-                next = this.indexOf(')', pos + 1);
-                if(next < 0 || /.[\r\n"'(/\\]/.test(this.input.slice(pos, next + 1))) {
+                next = this.indexOf(')', position + 1);
+                if(next < 0 || /.[\r\n"'(/\\]/.test(this.input.slice(position, next + 1))) {
                     this.lastBadParen = next < 0 ? this.input.css.length : next;
                     kind = '(';
-                    next = pos;
+                    next = position;
                 }
                 else {
                     kind = 'brackets';
@@ -168,7 +173,7 @@ export class Tokenizer {
                 while(next < this.input.css.length) {
                     next++;
                     if(next === this.input.css.length) {
-                        throw new Error(this.input.error('Unclosed string', pos));
+                        throw new Error(this.input.error('Unclosed string', position));
                     }
                     const character = this.code(next);
                     if(!escaped && character === quoteCode) {
@@ -186,19 +191,19 @@ export class Tokenizer {
                 }
                 kind = 'string';
                 end = next;
-                this.pos = next + 1;
-                return new Token(kind, this.input.slice(pos, next + 1), start, end);
+                this.position = next + 1;
+                return new Token(kind, this.input.slice(position, next + 1), start, end);
             }
             const quote = code === 39 ? "'" : '"';
             for(;;) {
                 next = this.indexOf(quote, next + 1);
                 if(next < 0) {
-                    throw new Error(this.input.error('Unclosed string', pos));
+                    throw new Error(this.input.error('Unclosed string', position));
                 }
                 let escaped = false;
-                let escapePos = next;
-                while(this.code(escapePos - 1) === 92) {
-                    escapePos--;
+                let escapePosition = next;
+                while(this.code(escapePosition - 1) === 92) {
+                    escapePosition--;
                     escaped = !escaped;
                 }
                 if(!escaped) {
@@ -209,7 +214,7 @@ export class Tokenizer {
             end = next;
         }
         else if(code === 64) {
-            next = pos + 1;
+            next = position + 1;
             while(next < this.input.css.length && !/[\t\n\f\r "#'()/;[\\\]{}]/.test(this.input.slice(next, next + 1))) {
                 next++;
             }
@@ -237,12 +242,12 @@ export class Tokenizer {
             }
             end = next;
         }
-        else if(this.scss && code === 35 && this.code(pos + 1) === 123) {
-            next = this.interpolation(pos);
+        else if(this.scss && code === 35 && this.code(position + 1) === 123) {
+            next = this.interpolation(position);
             end = next;
         }
-        else if(this.scss && code === 47 && this.code(pos + 1) === 47) {
-            next = pos + 1;
+        else if(this.scss && code === 47 && this.code(position + 1) === 47) {
+            next = position + 1;
             while(
                 next < this.input.css.length &&
                 this.code(next) !== 10 &&
@@ -256,16 +261,16 @@ export class Tokenizer {
             kind = 'comment';
             inline = true;
         }
-        else if(code === 47 && this.code(pos + 1) === 42) {
-            next = this.indexOf('*/', pos + 2) + 1;
+        else if(code === 47 && this.code(position + 1) === 42) {
+            next = this.indexOf('*/', position + 2) + 1;
             if(next === 0) {
-                throw new Error(this.input.error('Unclosed comment', pos));
+                throw new Error(this.input.error('Unclosed comment', position));
             }
             kind = 'comment';
             end = next;
         }
         else {
-            next = pos + 1;
+            next = position + 1;
             while(
                 next < this.input.css.length &&
                 !(this.scss && this.code(next) === 44) &&
@@ -276,9 +281,9 @@ export class Tokenizer {
             }
             next--;
             end = next;
-            this.buffer.push(new Token(kind, this.input.slice(pos, next + 1), start, end));
+            this.buffer.push(new Token(kind, this.input.slice(position, next + 1), start, end));
         }
-        this.pos = next + 1;
-        return new Token(kind, this.input.slice(pos, next + 1), start, end, inline);
+        this.position = next + 1;
+        return new Token(kind, this.input.slice(position, next + 1), start, end, inline);
     }
 }

@@ -1,7 +1,10 @@
+// Dependencies - Types
 import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Local Components
 import { Property } from './Property.ts';
 import { Value, absent, boolValue, stringValue, numberValue, goNumber, bigintDecimal } from './Value.ts';
-export const literalKinds = [
+export const LiteralKinds = [
     'StringLiteral',
     'NumericLiteral',
     'BigIntLiteral',

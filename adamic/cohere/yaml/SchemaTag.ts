@@ -1,3 +1,4 @@
+// Dependencies - Local Components
 import { SchemaPattern } from './SchemaPattern.ts';
 export class SchemaTag {
     tag: string;

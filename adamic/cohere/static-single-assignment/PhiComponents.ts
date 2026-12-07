@@ -9,7 +9,10 @@
  * Tarjan's search recurses as the Go's does.
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { GraphInterface, IdentifierIdType, PhiInterface } from './StaticSingleAssignment.ts';
 
 // PhiComponents is Algorithm 5's working state over one function's phis (Go's phiComponents).

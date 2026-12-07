@@ -1,6 +1,11 @@
-import type { RuleContext } from '../../RuleContext.ts';
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { message } from './BaseConsistencyNoHandBuiltDeclaredErrorMessages.a';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { Message } from './BaseConsistencyNoHandBuiltDeclaredErrorMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -47,7 +52,7 @@ export class Rule {
                     node.end,
                     'base/consistency-no-hand-built-declared-error',
                     'consistencyNoHandBuiltDeclaredError',
-                    message,
+                    Message,
                 );
                 return;
             }

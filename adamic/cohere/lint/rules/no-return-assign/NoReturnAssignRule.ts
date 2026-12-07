@@ -1,7 +1,14 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageArrowAssignment, messageReturnAssignment } from './NoReturnAssignMessages.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { MessageArrowAssignment, MessageReturnAssignment } from './NoReturnAssignMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -24,11 +31,11 @@ export class Rule {
         ) {
             return;
         }
-        this.context.scanner.pos = node.end;
+        this.context.scanner.position = node.end;
         this.context.scanner.scan();
         if(
             this.context.settings.read('option', 'except-parens') !== 'always' &&
-            this.context.source[node.pos - 1] === '(' &&
+            this.context.source[node.position - 1] === '(' &&
             this.context.source[this.context.scanner.start] === ')'
         ) {
             return;
@@ -55,7 +62,7 @@ export class Rule {
                         parent,
                         'no-return-assign',
                         kind === 'ReturnStatement' ? 'returnAssignment' : 'arrowAssignment',
-                        kind === 'ReturnStatement' ? messageReturnAssignment : messageArrowAssignment,
+                        kind === 'ReturnStatement' ? MessageReturnAssignment : MessageArrowAssignment,
                         '',
                         '',
                         '',

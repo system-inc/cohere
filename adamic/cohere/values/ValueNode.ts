@@ -25,8 +25,11 @@
  * which the parser never calls.
  */
 
-import { Raws } from './Raws.ts';
+// Dependencies - Types
 import type { Source } from './Source.ts';
+
+// Dependencies - Local Components
+import { Raws } from './Raws.ts';
 
 // Which constructor made a node. 'leaf' is colon, comma, operator, unicode-range, and the word parenOpen
 // builds for a url's argument; 'word' is the word splitWord builds, with isHex and isColor.
@@ -154,7 +157,7 @@ export function newNumber(value: string, source: Source, sourceIndex: number, un
 
 // nodes.go: newFunc, Container with type 'func', unbalanced starting at -1 so the parser knows no parens
 // have been added yet.
-export function newFunc(value: string, source: Source, sourceIndex: number, id: number): ValueNode {
+export function newFunction(value: string, source: Source, sourceIndex: number, id: number): ValueNode {
     const node = new ValueNode('func', 'func', value, source, sourceIndex, '', false, id);
     node.unbalanced = -1;
     return node;

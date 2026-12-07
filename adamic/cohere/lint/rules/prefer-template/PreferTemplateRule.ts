@@ -1,9 +1,12 @@
-import { SuggestionEdit } from '../../SuggestionEdit.a';
+// Dependencies - Context
 import { space } from '../../RuleContext.ts';
 import type { RuleContext } from '../../RuleContext.ts';
-import { messagePreferTemplateUnexpectedStringConcatenation } from './PreferTemplateMessages.ts';
+
+// Dependencies - Local Components
+import { SuggestionEdit } from '../../SuggestionEdit.a';
+import { MessagePreferTemplateUnexpectedStringConcatenation } from './PreferTemplateMessages.ts';
 function tokenStart(context: RuleContext, index: number): number {
-    let position = context.node(index).pos;
+    let position = context.node(index).position;
     const end = context.node(index).end;
     while(position < end) {
         if(space(context.source.slice(position, position + 1))) {
@@ -32,7 +35,7 @@ function tokenText(context: RuleContext, index: number): string {
     return context.source.slice(tokenStart(context, index), context.node(index).end);
 }
 function triviaText(context: RuleContext, index: number): string {
-    let position = context.node(index).pos;
+    let position = context.node(index).position;
     while(space(context.source.slice(position, position + 1))) {
         position++;
     }
@@ -59,7 +62,7 @@ function legacy(context: RuleContext, index: number): boolean {
     if(context.kind(node) !== 'StringLiteral') {
         return false;
     }
-    const raw = context.source.slice(context.node(node).pos, context.node(node).end);
+    const raw = context.source.slice(context.node(node).position, context.node(node).end);
     for(let position = 0; position < raw.length; position++) {
         if(raw.slice(position, position + 1) !== '\\') {
             continue;
@@ -170,7 +173,7 @@ export function preferTemplate(context: RuleContext, reported: ReadonlySet<numbe
             top,
             'prefer-template',
             'unexpectedStringConcatenation',
-            messagePreferTemplateUnexpectedStringConcatenation,
+            MessagePreferTemplateUnexpectedStringConcatenation,
         );
         return top;
     }
@@ -192,7 +195,7 @@ export function preferTemplate(context: RuleContext, reported: ReadonlySet<numbe
         top,
         'prefer-template',
         'unexpectedStringConcatenation',
-        messagePreferTemplateUnexpectedStringConcatenation,
+        MessagePreferTemplateUnexpectedStringConcatenation,
         [new SuggestionEdit(tokenStart(context, top), context.node(top).end, replacement)],
     );
     return top;

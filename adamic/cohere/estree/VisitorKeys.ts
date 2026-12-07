@@ -1,5 +1,5 @@
 // Generated from the pinned Go visitor_keys_generated.go. Key order is observable.
-export const visitorKeys = new Map<string, readonly string[]>([
+export const VisitorKeys = new Map<string, readonly string[]>([
     ['AccessorProperty', ['decorators', 'key', 'typeAnnotation', 'value']],
     ['AnyTypeAnnotation', []],
     ['ArgumentPlaceholder', []],

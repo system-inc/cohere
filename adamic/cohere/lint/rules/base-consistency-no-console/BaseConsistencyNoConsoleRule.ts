@@ -1,6 +1,13 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { messageConsistencyNoConsole } from './BaseConsistencyNoConsoleMessages.ts';
 
 // Reads: cohere internal/types/source_name/source_name.go, TreatedAs and IsTestFile.

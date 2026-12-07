@@ -1,6 +1,9 @@
 // The fixed YAML tag tests need alternation, concatenation, ASCII classes and repetition.
 // Matching returns possible end offsets so a later branch can backtrack without callbacks.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { PatternNode } from './PatternNode.ts';
 // The borrowed node arena is stable throughout recursive matching. Returning
 // a node through an accessor would give each recursive frame another owner.

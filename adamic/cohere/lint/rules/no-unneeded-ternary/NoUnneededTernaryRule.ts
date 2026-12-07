@@ -1,9 +1,16 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import {
-    messageNoUnneededTernaryConditionalExpression,
-    messageNoUnneededTernaryConditionalAssignment,
+    MessageNoUnneededTernaryConditionalExpression,
+    MessageNoUnneededTernaryConditionalAssignment,
 } from './NoUnneededTernaryMessages.ts';
 
 export class Rule {
@@ -37,7 +44,7 @@ export class Rule {
                 index,
                 'no-unneeded-ternary',
                 'unnecessaryConditionalExpression',
-                messageNoUnneededTernaryConditionalExpression,
+                MessageNoUnneededTernaryConditionalExpression,
                 repair,
                 replacement,
                 '',
@@ -64,7 +71,7 @@ export class Rule {
                 index,
                 'no-unneeded-ternary',
                 'unnecessaryConditionalAssignment',
-                messageNoUnneededTernaryConditionalAssignment,
+                MessageNoUnneededTernaryConditionalAssignment,
                 'fix',
                 `${this.context.raw(test)} || ${alternate}`,
                 '',

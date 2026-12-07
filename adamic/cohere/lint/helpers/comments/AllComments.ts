@@ -1,11 +1,15 @@
-import type { Parser } from '../../../../typescript/parser/Parser.ts';
+// Dependencies - Third-party
 import { utf8Length } from 'adamic';
+
+// Dependencies - Types
+import type { Parser } from '../../../../typescript/parser/Parser.ts';
+
+// Dependencies - Local Components
 import { isLineBreak, isSpace } from '../../../../typescript/scanner/Characters.ts';
 import { canBeginAt } from './CanBeginAt.ts';
+import { Comment } from './Comment.ts';
 import { collectListInteriors } from './ListInteriors.ts';
 import { sortByPosition } from './PositionOrder.ts';
-
-import { Comment } from './Comment.ts';
 // Parser and root must describe one immutable source file; positions are UTF-16
 // inside the parser and converted to UTF-8 bytes at this public boundary.
 export function all(parser: Parser | undefined, root: number): Comment[] {
@@ -18,7 +22,7 @@ export function all(parser: Parser | undefined, root: number): Comment[] {
     while(pending.length > 0) {
         const index = pending.pop() ?? -1;
         const node = parser.node(index);
-        anchors[node.pos] = true;
+        anchors[node.position] = true;
         anchors[node.end] = true;
         for(const anchor of collectListInteriors(parser, index)) {
             anchors[anchor] = true;

@@ -1,7 +1,10 @@
 // Compare formatter-facing composed trees, document directives, and diagnostics.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
-import { CSTParser } from './ConcreteSyntaxTreeParser.ts';
+
+// Dependencies - Local Components
 import { Composer } from './Composer.ts';
+import { CSTParser } from './ConcreteSyntaxTreeParser.ts';
 function unescaped(text: string): string {
     const parts: string[] = [];
     let start = 0;
@@ -39,7 +42,7 @@ class ComposedOutline {
         }
         const node = this.composer.node(index);
         this.parts.push(
-            `${node.kind}|${node.className}|${node.range.length === 0 ? '-' : node.range.join(',')}|${this.token(node.sourceToken)}|${node.sourceItem >= 0 ? 1 : 0}|${node.anchorPresent ? 1 : 0}|${hex(node.anchor)}|${hex(node.tag)}|${hex(node.comment)}|${hex(node.commentBefore)}|${node.spaceBefore ? 1 : 0}|${node.flow ? 1 : 0}|${node.sourcePresent ? 1 : 0}|${hex(node.source)}|${node.type}|${node.format}|${node.minFractionDigits}|[`,
+            `${node.kind}|${node.className}|${node.range.length === 0 ? '-' : node.range.join(',')}|${this.token(node.sourceToken)}|${node.sourceItem >= 0 ? 1 : 0}|${node.anchorPresent ? 1 : 0}|${hex(node.anchor)}|${hex(node.tag)}|${hex(node.comment)}|${hex(node.commentBefore)}|${node.spaceBefore ? 1 : 0}|${node.flow ? 1 : 0}|${node.sourcePresent ? 1 : 0}|${hex(node.source)}|${node.type}|${node.format}|${node.minimumFractionDigits}|[`,
         );
         for(const item of node.items) {
             this.outline(item);

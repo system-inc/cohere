@@ -1,6 +1,11 @@
-import type { RuleContext } from '../../RuleContext.ts';
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageVars } from './VarsOnTopMessages.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { MessageVarDeclarationsAtTop } from './VarsOnTopMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -51,7 +56,7 @@ export class Rule {
                 }
             }
         }
-        this.context.report(subject, 'vars-on-top', 'top', messageVars, '', '', '');
+        this.context.report(subject, 'vars-on-top', 'top', MessageVarDeclarationsAtTop, '', '', '');
     }
 }
 

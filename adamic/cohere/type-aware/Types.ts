@@ -1,6 +1,11 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { unionFlag } from './TypeFlags.ts';
+
+// Dependencies - Types
 import type { TypeFact } from './TypeFact.ts';
+
+// Dependencies - Local Components
+import { UnionFlag } from './TypeFlags.ts';
 
 export class Types {
     readonly strict: boolean;
@@ -32,7 +37,7 @@ export class Types {
     root(index = 0): TypeFact {
         return this.type(this.roots[index] ?? panic('missing checker root'));
     }
-    parts(type: TypeFact, mask = unionFlag): readonly number[] {
+    parts(type: TypeFact, mask = UnionFlag): readonly number[] {
         return (type.flags & mask) !== 0 ? type.parts : [type.id];
     }
     has(type: TypeFact, mask: number): boolean {

@@ -65,13 +65,13 @@ export function tokenize(css: string): Token[] {
     const tokens: Token[] = [];
     let offset = -1;
     let line = 1;
-    for(let pos = 0; pos < css.length; pos++) {
-        let code = css.charCodeAt(pos);
+    for(let position = 0; position < css.length; position++) {
+        let code = css.charCodeAt(position);
         if(code === 10) {
-            offset = pos;
+            offset = position;
             line++;
         }
-        let next = pos;
+        let next = position;
         if(whitespace(code)) {
             do {
                 next++;
@@ -81,15 +81,15 @@ export function tokenize(css: string): Token[] {
                     line++;
                 }
             } while(whitespace(code));
-            tokens.push(new Token('space', css.slice(pos, next), [line, pos - offset, pos]));
-            pos = next - 1;
+            tokens.push(new Token('space', css.slice(position, next), [line, position - offset, position]));
+            position = next - 1;
         }
         else if(combinator(code)) {
             do {
                 next++;
             } while(combinator(css.charCodeAt(next)));
-            tokens.push(new Token('combinator', css.slice(pos, next), [line, pos - offset, pos]));
-            pos = next - 1;
+            tokens.push(new Token('combinator', css.slice(position, next), [line, position - offset, position]));
+            position = next - 1;
         }
         else if(
             code === 42 ||
@@ -102,37 +102,53 @@ export function tokenize(css: string): Token[] {
             code === 40 ||
             code === 41
         ) {
-            const value = css.slice(pos, pos + 1);
-            tokens.push(new Token(value, value, [line, pos - offset, pos]));
+            const value = css.slice(position, position + 1);
+            tokens.push(new Token(value, value, [line, position - offset, position]));
         }
         else if(code === 39 || code === 34) {
-            const quote = css.slice(pos, pos + 1);
+            const quote = css.slice(position, position + 1);
             while(true) {
                 next = css.indexOf(quote, next + 1);
                 if(next === -1) {
                     throw new Error('Unclosed quote');
                 }
-                let escapePos = next;
+                let escapePosition = next;
                 let escaped = false;
-                while(css.charCodeAt(escapePos - 1) === 92) {
-                    escapePos--;
+                while(css.charCodeAt(escapePosition - 1) === 92) {
+                    escapePosition--;
                     escaped = !escaped;
                 }
                 if(!escaped) {
                     break;
                 }
             }
-            tokens.push(new Token('string', css.slice(pos, next + 1), [line, pos - offset, line, next - offset, pos]));
-            pos = next;
+            tokens.push(
+                new Token('string', css.slice(position, next + 1), [
+                    line,
+                    position - offset,
+                    line,
+                    next - offset,
+                    position,
+                ]),
+            );
+            position = next;
         }
         else if(code === 64) {
-            next = pos + 1;
+            next = position + 1;
             while(next < css.length && !atEnd(css.charCodeAt(next))) {
                 next++;
             }
             next--;
-            tokens.push(new Token('at-word', css.slice(pos, next + 1), [line, pos - offset, line, next - offset, pos]));
-            pos = next;
+            tokens.push(
+                new Token('at-word', css.slice(position, next + 1), [
+                    line,
+                    position - offset,
+                    line,
+                    next - offset,
+                    position,
+                ]),
+            );
+            position = next;
         }
         else if(code === 92) {
             let escape = true;
@@ -144,32 +160,50 @@ export function tokenize(css: string): Token[] {
             if(escape && code !== 47 && !whitespace(code)) {
                 next++;
             }
-            tokens.push(new Token('word', css.slice(pos, next + 1), [line, pos - offset, line, next - offset, pos]));
-            pos = next;
+            tokens.push(
+                new Token('word', css.slice(position, next + 1), [
+                    line,
+                    position - offset,
+                    line,
+                    next - offset,
+                    position,
+                ]),
+            );
+            position = next;
         }
-        else if(code === 47 && css.charCodeAt(pos + 1) === 42) {
-            next = css.indexOf('*/', pos + 2) + 1;
+        else if(code === 47 && css.charCodeAt(position + 1) === 42) {
+            next = css.indexOf('*/', position + 2) + 1;
             if(next === 0) {
                 throw new Error('Unclosed comment');
             }
-            const content = css.slice(pos, next + 1);
+            const content = css.slice(position, next + 1);
             const lines = content.split('\n');
             const last = lines.length - 1;
             const nextLine = line + last;
             const nextOffset = last > 0 ? next - (lines[last] ?? '').length : offset;
-            tokens.push(new Token('comment', content, [line, pos - offset, nextLine, next - nextOffset, pos]));
+            tokens.push(
+                new Token('comment', content, [line, position - offset, nextLine, next - nextOffset, position]),
+            );
             offset = nextOffset;
             line = nextLine;
-            pos = next;
+            position = next;
         }
         else {
-            next = pos + 1;
+            next = position + 1;
             while(next < css.length && !wordEnd(css, next)) {
                 next++;
             }
             next--;
-            tokens.push(new Token('word', css.slice(pos, next + 1), [line, pos - offset, line, next - offset, pos]));
-            pos = next;
+            tokens.push(
+                new Token('word', css.slice(position, next + 1), [
+                    line,
+                    position - offset,
+                    line,
+                    next - offset,
+                    position,
+                ]),
+            );
+            position = next;
         }
     }
     return tokens;

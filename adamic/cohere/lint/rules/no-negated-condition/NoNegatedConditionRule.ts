@@ -1,7 +1,14 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageNoNegatedCondition } from './NoNegatedConditionMessages.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { MessageNoNegatedCondition } from './NoNegatedConditionMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -21,7 +28,7 @@ export class Rule {
                 index,
                 'no-negated-condition',
                 'unexpectedNegated',
-                messageNoNegatedCondition,
+                MessageNoNegatedCondition,
                 '',
                 '',
                 '',

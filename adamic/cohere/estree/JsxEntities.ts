@@ -1,4 +1,5 @@
-import { xhtmlEntities } from './XhtmlEntities.ts';
+// Dependencies - Local Components
+import { XhtmlEntities } from './XhtmlEntities.ts';
 export function jsxText(text: string): string {
     const parts: string[] = [];
     let index = 0;
@@ -15,7 +16,7 @@ export function jsxText(text: string): string {
             continue;
         }
         const item = text.slice(index + 1, end);
-        let replacement = xhtmlEntities.get(item);
+        let replacement = XhtmlEntities.get(item);
         if(/^#(?:[0-9]+|x[0-9a-fA-F]+)$/.test(item)) {
             const value = Number.parseInt(item.slice(item.startsWith('#x') ? 2 : 1), item.startsWith('#x') ? 16 : 10);
             if(value <= 0x10ffff) {

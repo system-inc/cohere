@@ -1,8 +1,13 @@
 // Port of batch2:no_empty_character_class.ts against pinned Go cohere.
-import type { RuleContext } from '../../RuleContext.ts';
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { MessageEmptyCharacterClass } from './NoEmptyCharacterClassMessages.a';
 import { escapeEnd } from './PatternEscapes.a';
-import { messageEmptyCharacterClass } from './NoEmptyCharacterClassMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -41,7 +46,7 @@ export class Rule {
                             start + 2,
                             'no-empty-character-class',
                             'unexpectedEmptyCharacterClass',
-                            messageEmptyCharacterClass,
+                            MessageEmptyCharacterClass,
                         );
                     }
                     empty = [];

@@ -1,9 +1,12 @@
 // Speculation saves and restores scanner state without building a tree.
+// Dependencies - Types
 import type { Scanner } from '../../typescript/scanner/Scanner.ts';
-import { modifierKinds, precedence, reservedKinds } from './SourceGrammar.ts';
+
+// Dependencies - Local Components
+import { ModifierKinds, precedence, ReservedKinds } from './SourceGrammar.ts';
 
 export interface ParserStateInterface {
-    readonly pos: number;
+    readonly position: number;
     readonly start: number;
     readonly fullStart: number;
     readonly kind: string;
@@ -20,7 +23,7 @@ function kind(scanner: Scanner): string {
 }
 class Speculation {
     readonly scanner: Scanner;
-    readonly pos: number;
+    readonly position: number;
     readonly start: number;
     readonly fullStart: number;
     readonly kind: string;
@@ -32,7 +35,7 @@ class Speculation {
     previous = '';
     constructor(scanner: Scanner) {
         this.scanner = scanner;
-        this.pos = scanner.pos;
+        this.position = scanner.position;
         this.start = scanner.start;
         this.fullStart = scanner.fullStart;
         this.kind = scanner.kind;
@@ -79,7 +82,7 @@ class Speculation {
         this.prepare();
     }
     restore(): void {
-        this.scanner.pos = this.pos;
+        this.scanner.position = this.position;
         this.scanner.start = this.start;
         this.scanner.fullStart = this.fullStart;
         this.scanner.kind = this.kind;
@@ -111,7 +114,7 @@ export function arrowAhead(scanner: Scanner, allowReturn: boolean): boolean {
         }
         if(
             kind(scanner) === 'Identifier' ||
-            (kind(scanner).endsWith('Keyword') && !reservedKinds.includes(kind(scanner)))
+            (kind(scanner).endsWith('Keyword') && !ReservedKinds.includes(kind(scanner)))
         ) {
             state.next();
             result = kind(scanner) === 'EqualsGreaterThanToken' && (scanner.flags & 1) === 0;
@@ -143,7 +146,7 @@ export function arrowAhead(scanner: Scanner, allowReturn: boolean): boolean {
         const parameterHead =
             first === 'Identifier' ||
             first === 'ThisKeyword' ||
-            (first.endsWith('Keyword') && !reservedKinds.includes(first));
+            (first.endsWith('Keyword') && !ReservedKinds.includes(first));
         let depth = 0;
         let typed = false;
         let head = 0;
@@ -332,7 +335,7 @@ export function declarationAhead(scanner: Scanner): boolean {
             result =
                 (scanner.flags & 1) === 0 &&
                 (kind(scanner) === 'Identifier' ||
-                    (kind(scanner).endsWith('Keyword') && !reservedKinds.includes(kind(scanner))) ||
+                    (kind(scanner).endsWith('Keyword') && !ReservedKinds.includes(kind(scanner))) ||
                     ((current === 'ModuleKeyword' || current === 'NamespaceKeyword') &&
                         kind(scanner) === 'StringLiteral'));
             break;
@@ -358,7 +361,7 @@ export function declarationAhead(scanner: Scanner): boolean {
                     kind(scanner) === 'AsteriskToken' ||
                     kind(scanner) === 'OpenBraceToken' ||
                     ((kind(scanner) === 'Identifier' ||
-                        (kind(scanner).endsWith('Keyword') && !reservedKinds.includes(kind(scanner)))) &&
+                        (kind(scanner).endsWith('Keyword') && !ReservedKinds.includes(kind(scanner)))) &&
                         (scanner.flags & 1) === 0);
                 break;
             }
@@ -493,7 +496,7 @@ export function statementAhead(scanner: Scanner): boolean {
         ].includes(current) ||
         precedence(current) >= 0 ||
         current === 'Identifier' ||
-        (current.endsWith('Keyword') && !reservedKinds.includes(current))
+        (current.endsWith('Keyword') && !ReservedKinds.includes(current))
     );
 }
 
@@ -503,7 +506,7 @@ export function typeMemberAhead(scanner: Scanner): boolean {
     }
     const state = new Speculation(scanner);
     let identifier = false;
-    while(modifierKinds.includes(kind(scanner))) {
+    while(ModifierKinds.includes(kind(scanner))) {
         identifier = true;
         state.next();
     }
@@ -541,7 +544,7 @@ export function typeMemberAhead(scanner: Scanner): boolean {
 export function typeTokenStart(tokenKind: string): boolean {
     return (
         tokenKind === 'Identifier' ||
-        (tokenKind.endsWith('Keyword') && !reservedKinds.includes(tokenKind)) ||
+        (tokenKind.endsWith('Keyword') && !ReservedKinds.includes(tokenKind)) ||
         [
             'AnyKeyword',
             'UnknownKeyword',
@@ -586,7 +589,7 @@ export function typeTokenStart(tokenKind: string): boolean {
 
 export function modifierAhead(scanner: Scanner, permitConst: boolean): boolean {
     const current = kind(scanner);
-    if(!modifierKinds.includes(current)) {
+    if(!ModifierKinds.includes(current)) {
         return false;
     }
     const state = new Speculation(scanner);
@@ -645,15 +648,15 @@ export function indexSignatureAhead(scanner: Scanner): boolean {
     const state = new Speculation(scanner);
     state.next();
     let result = ['DotDotDotToken', 'CloseBracketToken'].includes(kind(scanner));
-    if(modifierKinds.includes(kind(scanner))) {
+    if(ModifierKinds.includes(kind(scanner))) {
         state.next();
         result =
             kind(scanner) === 'Identifier' ||
-            (kind(scanner).endsWith('Keyword') && !reservedKinds.includes(kind(scanner)));
+            (kind(scanner).endsWith('Keyword') && !ReservedKinds.includes(kind(scanner)));
     }
     else if(
         kind(scanner) === 'Identifier' ||
-        (kind(scanner).endsWith('Keyword') && !reservedKinds.includes(kind(scanner)))
+        (kind(scanner).endsWith('Keyword') && !ReservedKinds.includes(kind(scanner)))
     ) {
         state.next();
         result = kind(scanner) === 'ColonToken' || kind(scanner) === 'CommaToken';
@@ -693,7 +696,7 @@ export function heritageElementAhead(scanner: Scanner): boolean {
     else {
         result =
             current === 'Identifier' ||
-            (current.endsWith('Keyword') && !reservedKinds.includes(current)) ||
+            (current.endsWith('Keyword') && !ReservedKinds.includes(current)) ||
             [
                 'ThisKeyword',
                 'SuperKeyword',
@@ -771,7 +774,7 @@ export function usingDeclarationAhead(scanner: Scanner, disallowOf: boolean): bo
     const binding =
         token === 'OpenBraceToken' ||
         token === 'Identifier' ||
-        (token.endsWith('Keyword') && !reservedKinds.includes(token));
+        (token.endsWith('Keyword') && !ReservedKinds.includes(token));
     let result = using && (scanner.flags & 1) === 0 && binding;
     if(disallowOf && !await_ && token === 'OfKeyword') {
         state.next();
@@ -861,7 +864,7 @@ export function functionTypeAhead(
 
 export function tupleNameAhead(scanner: Scanner): boolean {
     const current = kind(scanner);
-    if(current !== 'Identifier' && (!current.endsWith('Keyword') || reservedKinds.includes(current))) {
+    if(current !== 'Identifier' && (!current.endsWith('Keyword') || ReservedKinds.includes(current))) {
         return false;
     }
     const state = new Speculation(scanner);

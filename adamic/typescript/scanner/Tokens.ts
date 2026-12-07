@@ -1,5 +1,5 @@
 // Token spellings from the pinned Go scanner. No enum is needed at runtime.
-export const keywords = new Map<string, string>([
+export const Keywords = new Map<string, string>([
     ['abstract', 'AbstractKeyword'],
     ['accessor', 'AccessorKeyword'],
     ['any', 'AnyKeyword'],
@@ -87,7 +87,7 @@ export const keywords = new Map<string, string>([
     ['await', 'AwaitKeyword'],
     ['of', 'OfKeyword'],
 ]);
-export const punctuators = new Map<string, string>([
+export const Punctuators = new Map<string, string>([
     ['{', 'OpenBraceToken'],
     ['}', 'CloseBraceToken'],
     ['(', 'OpenParenToken'],

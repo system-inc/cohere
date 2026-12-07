@@ -20,7 +20,10 @@
  * is one form.
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { dedentBlockStringLines } from './BlockString.ts';
 import { isDigit, isNameContinue, isNameStart } from './CharacterClasses.ts';
 import { Token, type TokenKindType } from './Token.ts';

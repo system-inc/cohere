@@ -1,6 +1,6 @@
 # What stage 0 couldn't lower in cohere's CSS value parser
 
-The port beside this file is cohere's `internal/format/css/values` (values.go, nodes.go, tokenize.go and parser.go), itself a port of postcss-values-parser 2.0.1, the parser Prettier's language-css hands every declaration value to, written as 0.1 Adamic. It is stage 1's third slice, after `stage1/cohere/gitignore` and `adamic/cohere/media-query`, whose Gaps.md files this one follows and refers to.
+The port beside this file is cohere's `internal/format/css/values` (values.go, nodes.go, tokenize.go and parser.go), itself a port of postcss-values-parser 2.0.1, the parser Prettier's language-css hands every declaration value to, written as 0.1 Adamic. It is stage 1's third slice, after `adamic/cohere/gitignore` and `adamic/cohere/media-query`, whose Gaps.md files this one follows and refers to.
 
 Every place stage 0 refused the port is below (gap 5 found at main 4ddd17f, the rest at 2385966), as the smallest program that shows it, stage 0's own message, and the way the port went around it. Each workaround is marked in the port with its gap number (`grep -n "gap N" *.ts`), and a workaround for another slice's gap names that slice's Gaps.md. Each program typechecks under stage 0's options and runs on Node 24.21.0 with the output shown.
 

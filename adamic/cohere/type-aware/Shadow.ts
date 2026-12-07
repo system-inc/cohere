@@ -1,9 +1,14 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { Rules } from './Rules.ts';
+
+// Dependencies - Local Components
 import { Binding } from './Binding.ts';
-import { Scope } from './Scope.ts';
-import { Frames, header } from './Frames.ts';
 import { Diagnostic } from './Diagnostic.ts';
+import { Frames, header } from './Frames.ts';
+import { Scope } from './Scope.ts';
 
 export class Shadow {
     readonly rules: Rules;
@@ -20,7 +25,7 @@ export class Shadow {
         while(first < last) {
             const mid = Math.floor((first + last) / 2);
             const node = this.rules.parser.node(this.ordered[mid] ?? -1);
-            if(this.rules.byte(node.pos) < start) {
+            if(this.rules.byte(node.position) < start) {
                 first = mid + 1;
             }
             else {
@@ -30,7 +35,7 @@ export class Shadow {
         for(let at = first; at < this.ordered.length; at++) {
             const index = this.ordered[at] ?? -1;
             const node = this.rules.parser.node(index);
-            if(this.rules.byte(node.pos) !== start) {
+            if(this.rules.byte(node.position) !== start) {
                 break;
             }
             if(this.rules.byte(node.end) === end && node.kind === kind) {
@@ -94,10 +99,10 @@ export class Shadow {
         if(child < 0) {
             return -1;
         }
-        this.rules.scanner.pos = this.rules.parser.node(child).pos;
+        this.rules.scanner.position = this.rules.parser.node(child).position;
         // The equals is consumed before an initializer's leading trivia.
-        let at = this.rules.parser.node(child).pos - 1;
-        while(at >= node.pos && [' ', '\t', '\r', '\n'].includes(this.rules.scanner.text.slice(at, at + 1))) {
+        let at = this.rules.parser.node(child).position - 1;
+        while(at >= node.position && [' ', '\t', '\r', '\n'].includes(this.rules.scanner.text.slice(at, at + 1))) {
             at--;
         }
         return this.rules.scanner.text.slice(at, at + 1) === '=' ? child : -1;
@@ -117,7 +122,7 @@ export class Shadow {
             }
             const scope = this.scopes[candidate] ?? panic('missing scope');
             const node = this.rules.parser.node(scope.container);
-            if(node.pos > container.pos || node.end < container.end) {
+            if(node.position > container.position || node.end < container.end) {
                 continue;
             }
             outerScope = candidate;
@@ -233,7 +238,7 @@ export class Shadow {
         const previous = this.rules.parser.node(outer.identifier);
         const old = this.rules.parser.node(oldDeclaration);
         if(
-            identifier.end < previous.pos &&
+            identifier.end < previous.position &&
             !(
                 (old.kind === 'FunctionDeclaration' && this.body(oldDeclaration)) ||
                 ['InterfaceDeclaration', 'TypeAliasDeclaration'].includes(old.kind)
@@ -308,7 +313,9 @@ export class Shadow {
         for(let index = 0; index < this.rules.parser.nodes.length; index++) {
             this.ordered.push(index);
         }
-        this.ordered.sort((left, right) => this.rules.parser.node(left).pos - this.rules.parser.node(right).pos);
+        this.ordered.sort(
+            (left, right) => this.rules.parser.node(left).position - this.rules.parser.node(right).position,
+        );
         const frames = new Frames(this.rules.ask(this.rules.parser.nodes.length - 1, 'scope-locals'));
         header(frames, 'scope-locals');
         const count = frames.natural();
@@ -390,7 +397,7 @@ export class Shadow {
         this.scopes.sort((left, right) => {
             const x = this.rules.parser.node(left.container);
             const y = this.rules.parser.node(right.container);
-            return x.pos === y.pos ? y.end - x.end : x.pos - y.pos;
+            return x.position === y.position ? y.end - x.end : x.position - y.position;
         });
         // Keep the first binding in each scope, matching the original scan.
         // Candidate order is scope order, not declaration order or a name sort.

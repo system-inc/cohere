@@ -1,7 +1,14 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageUnexpectedLabel, messageUnexpectedLabelInBreak, messageUnexpectedLabelInContinue } from './NoLabelsMessages.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { MessageUnexpectedLabel, MessageUnexpectedLabelInBreak, MessageUnexpectedLabelInContinue } from './NoLabelsMessages.ts';
 
 // Upstream judges the whole file from its SourceFile listener, so every finding exists before the walk
 // reaches any other node. Walking from the file here keeps that order: a labeled `continue` reports
@@ -17,7 +24,7 @@ export class Rule {
     walk(index: number): void {
         const node = this.context.node(index);
         if(node.kind === 'LabeledStatement' && !this.allowedLabel(index)) {
-            this.context.report(index, 'no-labels', 'unexpectedLabel', messageUnexpectedLabel, '', '', '');
+            this.context.report(index, 'no-labels', 'unexpectedLabel', MessageUnexpectedLabel, '', '', '');
         }
         if((node.kind === 'BreakStatement' || node.kind === 'ContinueStatement') && node.children.length > 0) {
             const name = this.context.node(node.children[0] ?? panic('label')).text;
@@ -38,7 +45,7 @@ export class Rule {
                     index,
                     'no-labels',
                     node.kind === 'BreakStatement' ? 'unexpectedLabelInBreak' : 'unexpectedLabelInContinue',
-                    node.kind === 'BreakStatement' ? messageUnexpectedLabelInBreak : messageUnexpectedLabelInContinue,
+                    node.kind === 'BreakStatement' ? MessageUnexpectedLabelInBreak : MessageUnexpectedLabelInContinue,
                     '',
                     '',
                     '',

@@ -1,11 +1,14 @@
+// Dependencies - Types
 import type { Rules } from './Rules.ts';
 import type { Shadow } from './Shadow.ts';
-import { types } from './CheckerFacts.ts';
-import { Frames, header } from './Frames.ts';
-import type { Types } from './Types.ts';
 import type { TypeFact } from './TypeFact.ts';
+import type { Types } from './Types.ts';
+
+// Dependencies - Local Components
+import { types } from './CheckerFacts.ts';
 import { Completion } from './Completion.ts';
 import { Diagnostic } from './Diagnostic.ts';
+import { Frames, header } from './Frames.ts';
 
 export class Returns {
     readonly rules: Rules;
@@ -369,7 +372,7 @@ export class Returns {
                       ? (node.children[1] ?? -1)
                       : -1;
             if(node.kind === 'ForStatement') {
-                this.rules.scanner.pos = this.rules.start(node);
+                this.rules.scanner.position = this.rules.start(node);
                 this.rules.scanner.scan();
                 this.rules.scanner.scan();
                 this.rules.scanner.scan();
@@ -377,7 +380,7 @@ export class Returns {
                 let semi = 0;
                 let conditionStart = -1;
                 while(
-                    this.rules.scanner.start < this.rules.parser.node(bodyIndex).pos &&
+                    this.rules.scanner.start < this.rules.parser.node(bodyIndex).position &&
                     this.rules.scanner.kind !== 'EndOfFileToken'
                 ) {
                     if(semi === 1 && conditionStart < 0 && this.rules.scanner.kind !== 'SemicolonToken') {

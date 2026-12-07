@@ -39,8 +39,11 @@
  * holds its working state.
  */
 
-import { PhiComponents } from './PhiComponents.ts';
+// Dependencies - Types
 import type { GraphInterface, IdentifierIdType, PhiInterface, PlaceVisitorType } from './StaticSingleAssignment.ts';
+
+// Dependencies - Local Components
+import { PhiComponents } from './PhiComponents.ts';
 
 /*
  * redundantPhiValue is the single value a phi collapses to, or undefined when it does not collapse.
@@ -74,7 +77,7 @@ function redundantPhiValue<F, B, P>(
 // applyRewrites rewrites every place in the function through resolve.
 function applyRewrites<F, B, P>(
     graph: GraphInterface<F, B, P>,
-    fn: F,
+    subjectFunction: F,
     resolve: (id: IdentifierIdType) => IdentifierIdType,
 ): void {
     // It takes the role it ignores: written (place) => ..., its type could be seen as Graph's
@@ -83,29 +86,29 @@ function applyRewrites<F, B, P>(
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the parameter is what keeps the visitor from being seen as withIdentifier
     const rewrite: PlaceVisitorType<P> = (place, _role) =>
         graph.withIdentifier(place, resolve(graph.identifierOf(place)));
-    for(const block of graph.blocks(fn)) {
+    for(const block of graph.blocks(subjectFunction)) {
         for(const phi of graph.phis(block)) {
             phi.place = rewrite(phi.place, 'Define');
             for(const operand of phi.operands) {
                 operand.place = rewrite(operand.place, 'Use');
             }
         }
-        const count = graph.instructionCount(fn, block);
+        const count = graph.instructionCount(subjectFunction, block);
         for(let index = 0; index < count; index++) {
-            graph.eachInstructionPlace(fn, block, index, rewrite);
+            graph.eachInstructionPlace(subjectFunction, block, index, rewrite);
         }
         graph.eachTerminalPlace(block, rewrite);
     }
-    const params = graph.params(fn);
-    for(let index = 0; index < params.length; index++) {
-        const param = params[index];
-        if(param !== undefined) {
-            params[index] = rewrite(param, 'Define');
+    const parameters = graph.parameters(subjectFunction);
+    for(let index = 0; index < parameters.length; index++) {
+        const parameter = parameters[index];
+        if(parameter !== undefined) {
+            parameters[index] = rewrite(parameter, 'Define');
         }
     }
-    const returns = graph.returns(fn);
+    const returns = graph.returns(subjectFunction);
     if(returns !== undefined) {
-        graph.setReturns(fn, rewrite(returns, 'Use'));
+        graph.setReturns(subjectFunction, rewrite(returns, 'Use'));
     }
 }
 
@@ -138,11 +141,11 @@ function rewriteChain(rewrites: Map<IdentifierIdType, IdentifierIdType>): (id: I
 
 // eliminateTrivialPhis removes every phi the trivial rule finds redundant in one pass over the function,
 // rewrites the references to them, and reports whether it removed any.
-function eliminateTrivialPhis<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): boolean {
+function eliminateTrivialPhis<F, B, P>(graph: GraphInterface<F, B, P>, subjectFunction: F): boolean {
     // rewrites maps a removed phi's result to what it collapsed to.
     const rewrites = new Map<IdentifierIdType, IdentifierIdType>();
 
-    for(const block of graph.blocks(fn)) {
+    for(const block of graph.blocks(subjectFunction)) {
         const kept: PhiInterface<P>[] = [];
         for(const phi of graph.phis(block)) {
             const collapsed = redundantPhiValue(graph, phi);
@@ -158,25 +161,25 @@ function eliminateTrivialPhis<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): b
     if(rewrites.size === 0) {
         return false;
     }
-    applyRewrites(graph, fn, rewriteChain(rewrites));
+    applyRewrites(graph, subjectFunction, rewriteChain(rewrites));
     return true;
 }
 
 // eliminateRedundantComponents is Braun et al.'s Algorithm 5 over the function's phis, once: it removes
 // every strongly connected component of phis that holds only one value from outside it, rewrites the
 // references to them, and reports whether it removed any. The file comment says why.
-function eliminateRedundantComponents<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): boolean {
+function eliminateRedundantComponents<F, B, P>(graph: GraphInterface<F, B, P>, subjectFunction: F): boolean {
     // A component this step can collapse has two phis at least, each reaching the other. Most functions
     // have fewer, and this runs for every one, so they are counted before anything is gathered.
     let count = 0;
-    for(const block of graph.blocks(fn)) {
+    for(const block of graph.blocks(subjectFunction)) {
         count += graph.phis(block).length;
     }
     if(count < 2) {
         return false;
     }
     const phis: PhiInterface<P>[] = [];
-    for(const block of graph.blocks(fn)) {
+    for(const block of graph.blocks(subjectFunction)) {
         for(const phi of graph.phis(block)) {
             phis.push(phi);
         }
@@ -197,7 +200,7 @@ function eliminateRedundantComponents<F, B, P>(graph: GraphInterface<F, B, P>, f
         return false;
     }
 
-    for(const block of graph.blocks(fn)) {
+    for(const block of graph.blocks(subjectFunction)) {
         const kept: PhiInterface<P>[] = [];
         for(const phi of graph.phis(block)) {
             if(!rewrites.has(graph.identifierOf(phi.place))) {
@@ -206,7 +209,7 @@ function eliminateRedundantComponents<F, B, P>(graph: GraphInterface<F, B, P>, f
         }
         graph.setPhis(block, kept);
     }
-    applyRewrites(graph, fn, resolve);
+    applyRewrites(graph, subjectFunction, resolve);
     return true;
 }
 
@@ -218,12 +221,12 @@ function eliminateRedundantComponents<F, B, P>(graph: GraphInterface<F, B, P>, f
  * runs to its own fixed point first, then the strongly connected step, and the two alternate until
  * neither removes a phi. The phis kept stay in their blocks in the order they were in.
  */
-export function eliminateRedundantPhis<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): void {
+export function eliminateRedundantPhis<F, B, P>(graph: GraphInterface<F, B, P>, subjectFunction: F): void {
     for(;;) {
-        while(eliminateTrivialPhis(graph, fn)) {
+        while(eliminateTrivialPhis(graph, subjectFunction)) {
             // Each pass can leave another phi trivial, so it runs until one removes nothing.
         }
-        if(!eliminateRedundantComponents(graph, fn)) {
+        if(!eliminateRedundantComponents(graph, subjectFunction)) {
             return;
         }
     }

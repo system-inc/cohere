@@ -1,4 +1,5 @@
 // Fixed default tag tests from Go cohere and yaml 2.9.0.
+// Dependencies - Local Components
 import { SchemaTag } from './SchemaTag.ts';
 export function schemaTags(version: string): SchemaTag[] {
     const tags: SchemaTag[] = [];

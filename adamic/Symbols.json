@@ -1,0 +1,1108 @@
+{
+    "source": "adamic 7cd9a8fbe7f66e1aa10fedf0bc82f4eacf30f595 stage1/",
+    "files": {
+        "cohere/css/PrintPredicates.ts": {
+            "Path.insideFunc": {
+                "to": "insideFunction"
+            }
+        },
+        "cohere/css/Printer.ts": {
+            "defaults": {
+                "to": "Defaults"
+            }
+        },
+        "cohere/css/StringWidthTables.ts": {
+            "wideStarts": {
+                "to": "WideStarts",
+                "generated": true
+            },
+            "wideEnds": {
+                "to": "WideEnds",
+                "generated": true
+            },
+            "emojiPatternSource": {
+                "to": "EmojiPatternSource",
+                "upstream": "emojiPatternSource",
+                "generated": true
+            },
+            "narrowEmojiPatternSource": {
+                "to": "NarrowEmojiPatternSource",
+                "upstream": "narrowEmojiPatternSource",
+                "generated": true
+            }
+        },
+        "cohere/css/Tokenizer.ts": {
+            "Tokenizer.pos": {
+                "to": "position",
+                "upstream": "pos"
+            }
+        },
+        "cohere/estree/Literal.ts": {
+            "literalKinds": {
+                "to": "LiteralKinds"
+            }
+        },
+        "cohere/estree/SimpleTypes.ts": {
+            "keywordTypes": {
+                "to": "KeywordTypes"
+            },
+            "unaryTypes": {
+                "to": "UnaryTypes"
+            }
+        },
+        "cohere/estree/SourceGrammar.ts": {
+            "reservedKinds": {
+                "to": "ReservedKinds"
+            },
+            "modifierKinds": {
+                "to": "ModifierKinds"
+            },
+            "expressionKinds": {
+                "to": "ExpressionKinds"
+            }
+        },
+        "cohere/estree/SourceLookahead.ts": {
+            "ParserStateInterface.pos": {
+                "to": "position"
+            }
+        },
+        "cohere/estree/VisitorKeys.ts": {
+            "visitorKeys": {
+                "to": "VisitorKeys",
+                "upstream": "visitorKeys",
+                "generated": true
+            }
+        },
+        "cohere/estree/XhtmlEntities.ts": {
+            "xhtmlEntities": {
+                "to": "XhtmlEntities"
+            }
+        },
+        "cohere/gitignore/Gitignore.ts": {
+            "nestedRepositoryText": {
+                "to": "NestedRepositoryText"
+            }
+        },
+        "cohere/gitignore/TrackedIndex.ts": {
+            "noIndexText": {
+                "to": "NoIndexText"
+            }
+        },
+        "cohere/graphql/printer/Documents.ts": {
+            "defaults": {
+                "to": "Defaults"
+            }
+        },
+        "cohere/json/IdentifierTables.ts": {
+            "letters": {
+                "to": "Letters",
+                "generated": true
+            },
+            "continuations": {
+                "to": "Continuations",
+                "generated": true
+            }
+        },
+        "cohere/json/StringWidthTables.ts": {
+            "wideRanges": {
+                "to": "WideRanges",
+                "upstream": "wideRanges",
+                "generated": true
+            },
+            "emojiStart": {
+                "to": "EmojiStart",
+                "generated": true
+            },
+            "emoji": {
+                "to": "Emoji",
+                "upstream": "emoji",
+                "generated": true
+            },
+            "narrowStart": {
+                "to": "NarrowStart",
+                "generated": true
+            },
+            "narrow": {
+                "to": "Narrow",
+                "upstream": "narrow",
+                "generated": true
+            }
+        },
+        "cohere/lint/RuleContext.ts": {
+            "noEdits": {
+                "to": "NoEdits"
+            }
+        },
+        "cohere/lint/rules/adamic-no-type-predicate/AdamicNoTypePredicateMessages.ts": {
+            "messageTypePredicate": {
+                "to": "MessageTypePredicate"
+            }
+        },
+        "cohere/lint/rules/base-boundary-no-global-container/BaseBoundaryNoGlobalContainerMessages.a": {
+            "boundaryNoGlobalContainerMessage": {
+                "to": "BoundaryNoGlobalContainerMessage"
+            }
+        },
+        "cohere/lint/rules/base-consistency-no-hand-built-declared-error/BaseConsistencyNoHandBuiltDeclaredErrorMessages.a": {
+            "message": {
+                "to": "Message"
+            }
+        },
+        "cohere/lint/rules/base-consistency-require-pagination-argument-name/BaseConsistencyRequirePaginationArgumentNameMessages.a": {
+            "invalidName": {
+                "to": "InvalidName"
+            }
+        },
+        "cohere/lint/rules/default-param-last/DefaultParamLastMessages.a": {
+            "description": {
+                "to": "Description"
+            }
+        },
+        "cohere/lint/rules/max-classes-per-file/MaxClassesPerFileMessages.a": {
+            "messageMaximum": {
+                "to": "MessageMaximum"
+            }
+        },
+        "cohere/lint/rules/max-depth/MaxDepthMessages.a": {
+            "messageTooDeeply": {
+                "to": "MessageTooDeeply"
+            }
+        },
+        "cohere/lint/rules/nexus-consistency-no-abbreviated-identifier/PolicyData.a": {
+            "vocabulary": {
+                "to": "Vocabulary",
+                "generated": true
+            },
+            "allowedNames": {
+                "to": "AllowedNames",
+                "generated": true
+            },
+            "allowedSegments": {
+                "to": "AllowedSegments",
+                "generated": true
+            },
+            "keywordTerms": {
+                "to": "KeywordTerms",
+                "generated": true
+            }
+        },
+        "cohere/lint/rules/nexus-consistency-no-ambiguous-identifier/AmbiguousNames.a": {
+            "singleLowercaseLetter": {
+                "to": "SingleLowercaseLetter",
+                "upstream": "singleLowercaseLetter"
+            }
+        },
+        "cohere/lint/rules/nexus-consistency-no-enum/NexusConsistencyNoEnumMessages.ts": {
+            "messageNoEnum": {
+                "to": "MessageNoEnum"
+            }
+        },
+        "cohere/lint/rules/nexus-consistency-no-for-in/NexusConsistencyNoForInMessages.a": {
+            "forInMessage": {
+                "to": "ForInMessage"
+            }
+        },
+        "cohere/lint/rules/nexus-consistency-no-shouting/PolicyData.a": {
+            "allowedUppercaseTokens": {
+                "to": "AllowedUppercaseTokens",
+                "upstream": "allowedUppercaseTokens",
+                "generated": true
+            },
+            "shoutedTwoLetterWords": {
+                "to": "ShoutedTwoLetterWords",
+                "upstream": "shoutedTwoLetterWords",
+                "generated": true
+            }
+        },
+        "cohere/lint/rules/nexus-consistency-no-shouting/ShoutingPatterns.a": {
+            "digitOrUnderscore": {
+                "to": "DigitOrUnderscore",
+                "upstream": "digitOrUnderscore"
+            },
+            "vowel": {
+                "to": "Vowel",
+                "upstream": "vowel"
+            },
+            "uppercaseToken": {
+                "to": "UppercaseToken",
+                "upstream": "uppercaseToken"
+            },
+            "fencedBlock": {
+                "to": "FencedBlock",
+                "upstream": "fencedBlock"
+            },
+            "inlineBackticks": {
+                "to": "InlineBackticks",
+                "upstream": "inlineBackticks"
+            },
+            "doubleQuoted": {
+                "to": "DoubleQuoted",
+                "upstream": "doubleQuoted"
+            },
+            "singleQuotedToken": {
+                "to": "SingleQuotedToken",
+                "upstream": "singleQuotedToken"
+            },
+            "singleQuotedCapitalPhrase": {
+                "to": "SingleQuotedCapitalPhrase",
+                "upstream": "singleQuotedCapitalPhrase"
+            },
+            "jsDocGutter": {
+                "to": "JsDocGutter",
+                "upstream": "jsDocGutter"
+            },
+            "blockCommentGutter": {
+                "to": "BlockCommentGutter",
+                "upstream": "blockCommentGutter"
+            },
+            "exampleTag": {
+                "to": "ExampleTag",
+                "upstream": "exampleTag"
+            },
+            "anyJsDocTag": {
+                "to": "AnyJsDocTag",
+                "upstream": "anyJsDocTag"
+            },
+            "promptLine": {
+                "to": "PromptLine",
+                "upstream": "promptLine"
+            },
+            "commandWordLine": {
+                "to": "CommandWordLine",
+                "upstream": "commandWordLine"
+            },
+            "lowercaseWord": {
+                "to": "LowercaseWord",
+                "upstream": "lowercaseWord"
+            },
+            "dotBetweenLetters": {
+                "to": "DotBetweenLetters",
+                "upstream": "dotBetweenLetters"
+            },
+            "generatedMarker": {
+                "to": "GeneratedMarker",
+                "upstream": "generatedMarker"
+            }
+        },
+        "cohere/lint/rules/nexus-consistency-no-single-line-jsdoc/NexusConsistencyNoSingleLineJsdocMessages.a": {
+            "messageUseSimpleComment": {
+                "to": "MessageUseSimpleComment"
+            }
+        },
+        "cohere/lint/rules/no-await-in-loop/NoAwaitInLoopMessages.ts": {
+            "messageAwait": {
+                "to": "MessageAwait"
+            }
+        },
+        "cohere/lint/rules/no-bitwise/NoBitwiseMessages.ts": {
+            "messageBitwise": {
+                "to": "MessageBitwise"
+            }
+        },
+        "cohere/lint/rules/no-cond-assign/NoCondAssignMessages.a": {
+            "messageAssignmentAsCondition": {
+                "to": "MessageAssignmentAsCondition"
+            },
+            "messageAssignmentInCondition": {
+                "to": "MessageAssignmentInCondition"
+            }
+        },
+        "cohere/lint/rules/no-continue/NoContinueMessages.ts": {
+            "messageContinue": {
+                "to": "MessageContinue"
+            }
+        },
+        "cohere/lint/rules/no-debugger/NoDebuggerMessages.ts": {
+            "debuggerMessage": {
+                "to": "DebuggerMessage"
+            }
+        },
+        "cohere/lint/rules/no-div-regex/NoDivRegexMessages.ts": {
+            "messageDivRegex": {
+                "to": "MessageDivRegex"
+            }
+        },
+        "cohere/lint/rules/no-duplicate-case/NoDuplicateCaseMessages.ts": {
+            "duplicateMessage": {
+                "to": "DuplicateMessage"
+            }
+        },
+        "cohere/lint/rules/no-empty-character-class/NoEmptyCharacterClassMessages.a": {
+            "messageEmptyCharacterClass": {
+                "to": "MessageEmptyCharacterClass"
+            }
+        },
+        "cohere/lint/rules/no-empty-pattern/NoEmptyPatternMessages.a": {
+            "messageEmptyObjectPattern": {
+                "to": "MessageEmptyObjectPattern"
+            },
+            "messageEmptyArrayPattern": {
+                "to": "MessageEmptyArrayPattern"
+            }
+        },
+        "cohere/lint/rules/no-empty-static-block/NoEmptyStaticBlockMessages.a": {
+            "messageUnexpectedEmptyStaticBlock": {
+                "to": "MessageUnexpectedEmptyStaticBlock"
+            }
+        },
+        "cohere/lint/rules/no-empty/NoEmptyMessages.ts": {
+            "blockMessage": {
+                "to": "BlockMessage"
+            },
+            "switchMessage": {
+                "to": "SwitchMessage"
+            }
+        },
+        "cohere/lint/rules/no-ex-assign/NoExAssignMessages.a": {
+            "messageUnexpectedExceptionAssignment": {
+                "to": "MessageUnexpectedExceptionAssignment"
+            }
+        },
+        "cohere/lint/rules/no-extra-bind/NoExtraBindMessages.a": {
+            "messageUnnecessaryBind": {
+                "to": "MessageUnnecessaryBind"
+            }
+        },
+        "cohere/lint/rules/no-iterator/NoIteratorMessages.a": {
+            "messageNoIterator": {
+                "to": "MessageNoIterator"
+            },
+            "messageUseSymbolIterator": {
+                "to": "MessageUseSymbolIterator"
+            }
+        },
+        "cohere/lint/rules/no-labels/NoLabelsMessages.ts": {
+            "messageUnexpectedLabel": {
+                "to": "MessageUnexpectedLabel"
+            },
+            "messageUnexpectedLabelInBreak": {
+                "to": "MessageUnexpectedLabelInBreak"
+            },
+            "messageUnexpectedLabelInContinue": {
+                "to": "MessageUnexpectedLabelInContinue"
+            }
+        },
+        "cohere/lint/rules/no-multi-assign/NoMultiAssignMessages.a": {
+            "messageNoMultiAssign": {
+                "to": "MessageNoMultiAssign"
+            }
+        },
+        "cohere/lint/rules/no-negated-condition/NoNegatedConditionMessages.ts": {
+            "messageNoNegatedCondition": {
+                "to": "MessageNoNegatedCondition"
+            }
+        },
+        "cohere/lint/rules/no-new/NoNewMessages.ts": {
+            "messageNew": {
+                "to": "MessageNew"
+            }
+        },
+        "cohere/lint/rules/no-octal-escape/NoOctalEscapeMessages.ts": {
+            "messageOctalEscape": {
+                "to": "MessageOctalEscape"
+            }
+        },
+        "cohere/lint/rules/no-plusplus/NoPlusplusMessages.ts": {
+            "messageUnexpectedUnaryOp": {
+                "to": "messageUnexpectedUnaryOperator"
+            }
+        },
+        "cohere/lint/rules/no-proto/NoProtoMessages.a": {
+            "messageNoProto": {
+                "to": "MessageNoProto"
+            }
+        },
+        "cohere/lint/rules/no-return-assign/NoReturnAssignMessages.ts": {
+            "messageReturnAssignment": {
+                "to": "MessageReturnAssignment"
+            },
+            "messageArrowAssignment": {
+                "to": "MessageArrowAssignment"
+            }
+        },
+        "cohere/lint/rules/no-script-url/NoScriptUrlMessages.a": {
+            "messageScriptUrl": {
+                "to": "MessageScriptUrl"
+            }
+        },
+        "cohere/lint/rules/no-self-compare/NoSelfCompareMessages.a": {
+            "comparingToSelf": {
+                "to": "ComparingToSelf"
+            }
+        },
+        "cohere/lint/rules/no-sequences/NoSequencesMessages.ts": {
+            "messageUnexpectedCommaExpression": {
+                "to": "MessageUnexpectedCommaExpression"
+            }
+        },
+        "cohere/lint/rules/no-sparse-arrays/NoSparseArraysMessages.ts": {
+            "messageSparse": {
+                "to": "MessageSparse"
+            }
+        },
+        "cohere/lint/rules/no-template-curly-in-string/NoTemplateCurlyInStringMessages.ts": {
+            "messageTemplateCurly": {
+                "to": "MessageTemplateCurly"
+            }
+        },
+        "cohere/lint/rules/no-unexpected-multiline/NoUnexpectedMultilineMessages.ts": {
+            "messageUnexpectedMultilineDivision": {
+                "to": "MessageUnexpectedMultilineDivision"
+            },
+            "messageUnexpectedMultilineFunction": {
+                "to": "MessageUnexpectedMultilineFunction"
+            },
+            "messageUnexpectedMultilineProperty": {
+                "to": "MessageUnexpectedMultilineProperty"
+            },
+            "messageUnexpectedMultilineTaggedTemplate": {
+                "to": "MessageUnexpectedMultilineTaggedTemplate"
+            }
+        },
+        "cohere/lint/rules/no-unneeded-ternary/NoUnneededTernaryMessages.ts": {
+            "messageNoUnneededTernaryConditionalExpression": {
+                "to": "MessageNoUnneededTernaryConditionalExpression"
+            },
+            "messageNoUnneededTernaryConditionalAssignment": {
+                "to": "MessageNoUnneededTernaryConditionalAssignment"
+            }
+        },
+        "cohere/lint/rules/no-unsafe-finally/NoUnsafeFinallyMessages.a": {
+            "messageUnsafeFinallyReturn": {
+                "to": "MessageUnsafeFinallyReturn"
+            },
+            "messageUnsafeFinallyThrow": {
+                "to": "MessageUnsafeFinallyThrow"
+            },
+            "messageUnsafeFinallyBreak": {
+                "to": "MessageUnsafeFinallyBreak"
+            },
+            "messageUnsafeFinallyContinue": {
+                "to": "MessageUnsafeFinallyContinue"
+            }
+        },
+        "cohere/lint/rules/no-unused-labels/NoUnusedLabelsMessages.a": {
+            "messageUnusedLabel": {
+                "to": "MessageUnusedLabel"
+            }
+        },
+        "cohere/lint/rules/no-useless-catch/NoUselessCatchMessages.a": {
+            "messageUnnecessaryCatch": {
+                "to": "MessageUnnecessaryCatch"
+            },
+            "messageUnnecessaryCatchClause": {
+                "to": "MessageUnnecessaryCatchClause"
+            }
+        },
+        "cohere/lint/rules/no-useless-concat/NoUselessConcatMessages.a": {
+            "messageUnexpectedConcat": {
+                "to": "MessageUnexpectedConcat"
+            }
+        },
+        "cohere/lint/rules/no-useless-constructor/NoUselessConstructorMessages.ts": {
+            "messageNoUselessConstructor": {
+                "to": "MessageNoUselessConstructor"
+            },
+            "messageNoUselessConstructorRemove": {
+                "to": "MessageNoUselessConstructorRemove"
+            }
+        },
+        "cohere/lint/rules/no-useless-rename/NoUselessRenameMessages.a": {
+            "unnecessarilyRenamed": {
+                "to": "UnnecessarilyRenamed"
+            }
+        },
+        "cohere/lint/rules/no-var/NoVarMessages.ts": {
+            "varMessage": {
+                "to": "FunctionScopedDeclarationMessage"
+            }
+        },
+        "cohere/lint/rules/no-with/NoWithMessages.ts": {
+            "messageWith": {
+                "to": "MessageWith"
+            }
+        },
+        "cohere/lint/rules/prefer-destructuring/PreferDestructuringMessages.a": {
+            "explanation": {
+                "to": "Explanation"
+            }
+        },
+        "cohere/lint/rules/prefer-template/PreferTemplateMessages.ts": {
+            "messagePreferTemplateUnexpectedStringConcatenation": {
+                "to": "MessagePreferTemplateUnexpectedStringConcatenation"
+            }
+        },
+        "cohere/lint/rules/react-forward-ref-uses-ref/ReactForwardRefUsesRefMessages.ts": {
+            "messageForwardRefAddRefParameter": {
+                "to": "MessageForwardReferenceAddReferenceParameter"
+            },
+            "messageForwardRefRemoveWrapper": {
+                "to": "MessageForwardReferenceRemoveWrapper"
+            },
+            "messageForwardRefUsesRef": {
+                "to": "MessageForwardReferenceUsesReference"
+            }
+        },
+        "cohere/lint/rules/react-forward-ref-uses-ref/ReactForwardRefUsesRefRule.ts": {
+            "forwardRefUsesRef": {
+                "to": "forwardReferenceUsesReference"
+            }
+        },
+        "cohere/lint/rules/react-jsx-no-comment-textnodes/ReactJsxNoCommentTextnodesMessages.ts": {
+            "messageJsxNoCommentTextnodes": {
+                "to": "MessageJsxNoCommentTextnodes"
+            }
+        },
+        "cohere/lint/rules/react-no-find-dom-node/ReactNoFindDomNodeMessages.ts": {
+            "messageNoFindDOMNode": {
+                "to": "MessageNoFindDOMNode"
+            }
+        },
+        "cohere/lint/rules/react-no-is-mounted/ReactNoIsMountedMessages.ts": {
+            "messageNoIsMounted": {
+                "to": "MessageNoIsMounted"
+            }
+        },
+        "cohere/lint/rules/require-yield/RequireYieldMessages.ts": {
+            "messageYield": {
+                "to": "MessageYield"
+            }
+        },
+        "cohere/lint/rules/typescript-method-signature-style/TypeScriptMethodSignatureStyleMessages.ts": {
+            "messageMethodSignatureStyleErrorMethod": {
+                "to": "MessageMethodSignatureStyleErrorMethod"
+            },
+            "messageMethodSignatureStyleErrorProperty": {
+                "to": "MessageMethodSignatureStyleErrorProperty"
+            },
+            "messageMethodSignatureStyleConvertToMethod": {
+                "to": "MessageMethodSignatureStyleConvertToMethod"
+            }
+        },
+        "cohere/lint/rules/typescript-no-wrapper-object-types/TypeScriptNoWrapperObjectTypesMessages.ts": {
+            "messageBannedWrapperObjectType": {
+                "to": "MessageBannedWrapperObjectType"
+            }
+        },
+        "cohere/lint/rules/typescript-prefer-literal-enum-member/TypeScriptPreferLiteralEnumMemberMessages.ts": {
+            "messagePreferLiteralEnumMemberNotLiteral": {
+                "to": "MessagePreferLiteralEnumMemberNotLiteral"
+            },
+            "messagePreferLiteralEnumMemberNotLiteralOrBitwise": {
+                "to": "MessagePreferLiteralEnumMemberNotLiteralOrBitwise"
+            }
+        },
+        "cohere/lint/rules/unicode-bom/UnicodeBomMessages.ts": {
+            "messageUnicodeBomExpected": {
+                "to": "MessageUnicodeBomExpected"
+            },
+            "messageUnicodeBomUnexpected": {
+                "to": "MessageUnicodeBomUnexpected"
+            }
+        },
+        "cohere/lint/rules/vars-on-top/VarsOnTopMessages.ts": {
+            "messageVars": {
+                "to": "MessageVarDeclarationsAtTop"
+            }
+        },
+        "cohere/markdown-blocks/IdentifierCaseKeys.ts": {
+            "identifierCaseKeys": {
+                "to": "IdentifierCaseKeys"
+            }
+        },
+        "cohere/markdown-blocks/IdentifierCaseValues.ts": {
+            "identifierCaseValues": {
+                "to": "IdentifierCaseValues"
+            }
+        },
+        "cohere/markdown-blocks/LowerCaseEntityNames.ts": {
+            "lowerEntityNames": {
+                "to": "LowerEntityNames",
+                "generated": true
+            }
+        },
+        "cohere/markdown-blocks/LowerCaseEntityValues.ts": {
+            "lowerEntityValues": {
+                "to": "LowerEntityValues",
+                "generated": true
+            }
+        },
+        "cohere/markdown-blocks/StringWidthRuneRanges.ts": {
+            "widthRunes0": {
+                "to": "WidthRunes0",
+                "generated": true
+            },
+            "widthRunes1": {
+                "to": "WidthRunes1",
+                "generated": true
+            },
+            "widthRunes2": {
+                "to": "WidthRunes2",
+                "generated": true
+            },
+            "widthRunes3": {
+                "to": "WidthRunes3",
+                "generated": true
+            },
+            "widthRunes4": {
+                "to": "WidthRunes4",
+                "generated": true
+            },
+            "widthRunes5": {
+                "to": "WidthRunes5",
+                "generated": true
+            },
+            "widthRunes6": {
+                "to": "WidthRunes6",
+                "generated": true
+            },
+            "widthRunes7": {
+                "to": "WidthRunes7",
+                "generated": true
+            },
+            "widthRunes8": {
+                "to": "WidthRunes8",
+                "generated": true
+            },
+            "widthRunes9": {
+                "to": "WidthRunes9",
+                "generated": true
+            },
+            "widthRunes10": {
+                "to": "WidthRunes10",
+                "generated": true
+            },
+            "widthRunes11": {
+                "to": "WidthRunes11",
+                "generated": true
+            },
+            "widthRunes12": {
+                "to": "WidthRunes12",
+                "generated": true
+            },
+            "widthRunes13": {
+                "to": "WidthRunes13",
+                "generated": true
+            },
+            "widthRunes14": {
+                "to": "WidthRunes14",
+                "generated": true
+            },
+            "widthRunes15": {
+                "to": "WidthRunes15",
+                "generated": true
+            },
+            "widthRunes16": {
+                "to": "WidthRunes16",
+                "generated": true
+            },
+            "widthRunes17": {
+                "to": "WidthRunes17",
+                "generated": true
+            },
+            "widthRunes18": {
+                "to": "WidthRunes18",
+                "generated": true
+            },
+            "widthRunes19": {
+                "to": "WidthRunes19",
+                "generated": true
+            },
+            "widthRunes20": {
+                "to": "WidthRunes20",
+                "generated": true
+            },
+            "widthRunes21": {
+                "to": "WidthRunes21",
+                "generated": true
+            },
+            "widthRunes22": {
+                "to": "WidthRunes22",
+                "generated": true
+            },
+            "widthRunes23": {
+                "to": "WidthRunes23",
+                "generated": true
+            },
+            "widthRunes24": {
+                "to": "WidthRunes24",
+                "generated": true
+            },
+            "widthRunes25": {
+                "to": "WidthRunes25",
+                "generated": true
+            },
+            "widthRunes26": {
+                "to": "WidthRunes26",
+                "generated": true
+            },
+            "widthRunes27": {
+                "to": "WidthRunes27",
+                "generated": true
+            },
+            "widthRunes28": {
+                "to": "WidthRunes28",
+                "generated": true
+            },
+            "widthRunes29": {
+                "to": "WidthRunes29",
+                "generated": true
+            },
+            "widthRunes30": {
+                "to": "WidthRunes30",
+                "generated": true
+            },
+            "widthRunes31": {
+                "to": "WidthRunes31",
+                "generated": true
+            },
+            "widthRunes32": {
+                "to": "WidthRunes32",
+                "generated": true
+            },
+            "widthRunes33": {
+                "to": "WidthRunes33",
+                "generated": true
+            },
+            "widthRunes34": {
+                "to": "WidthRunes34",
+                "generated": true
+            },
+            "widthRunes35": {
+                "to": "WidthRunes35",
+                "generated": true
+            },
+            "widthRunes36": {
+                "to": "WidthRunes36",
+                "generated": true
+            },
+            "widthRunes37": {
+                "to": "WidthRunes37",
+                "generated": true
+            },
+            "widthRunes38": {
+                "to": "WidthRunes38",
+                "generated": true
+            },
+            "widthRunes39": {
+                "to": "WidthRunes39",
+                "generated": true
+            },
+            "widthRunes40": {
+                "to": "WidthRunes40",
+                "generated": true
+            }
+        },
+        "cohere/markdown-blocks/StringWidthTables.ts": {
+            "wideRanges": {
+                "to": "WideRanges"
+            },
+            "emojiStart": {
+                "to": "EmojiStart"
+            },
+            "emojiInstructions": {
+                "to": "EmojiInstructions"
+            },
+            "emojiStarts": {
+                "to": "EmojiStarts"
+            },
+            "narrowStart": {
+                "to": "NarrowStart"
+            },
+            "narrowInstructions": {
+                "to": "NarrowInstructions"
+            }
+        },
+        "cohere/markdown-blocks/TextClasses.ts": {
+            "cjkRanges": {
+                "to": "CjkRanges",
+                "generated": true
+            },
+            "variationSelectorRanges": {
+                "to": "VariationSelectorRanges",
+                "generated": true
+            },
+            "punctuationRanges": {
+                "to": "PunctuationRanges",
+                "generated": true
+            },
+            "hangulRanges": {
+                "to": "HangulRanges",
+                "generated": true
+            }
+        },
+        "cohere/markdown-blocks/UpperEntityNames.ts": {
+            "upperEntityNames": {
+                "to": "UpperEntityNames",
+                "generated": true
+            }
+        },
+        "cohere/markdown-blocks/UpperEntityValues.ts": {
+            "upperEntityValues": {
+                "to": "UpperEntityValues",
+                "generated": true
+            }
+        },
+        "cohere/parse/Context.a": {
+            "noEdits": {
+                "to": "NoEdits"
+            }
+        },
+        "cohere/parse/ForwardRefUsesRef.a": {
+            "forwardRefUsesRef": {
+                "to": "forwardReferenceUsesReference"
+            }
+        },
+        "cohere/parse/Messages.a": {
+            "messageForwardRefAddRefParameter": {
+                "to": "MessageForwardReferenceAddReferenceParameter"
+            },
+            "messageForwardRefRemoveWrapper": {
+                "to": "MessageForwardReferenceRemoveWrapper"
+            },
+            "messageForwardRefUsesRef": {
+                "to": "MessageForwardReferenceUsesReference"
+            },
+            "messageOctalEscape": {
+                "to": "MessageOctalEscape"
+            },
+            "messageUnexpectedMultilineFunction": {
+                "to": "MessageUnexpectedMultilineFunction"
+            },
+            "messageUnexpectedMultilineProperty": {
+                "to": "MessageUnexpectedMultilineProperty"
+            },
+            "messageUnexpectedMultilineTaggedTemplate": {
+                "to": "MessageUnexpectedMultilineTaggedTemplate"
+            },
+            "messageUnexpectedMultilineDivision": {
+                "to": "MessageUnexpectedMultilineDivision"
+            },
+            "messageNoUselessConstructor": {
+                "to": "MessageNoUselessConstructor"
+            },
+            "messageNoUselessConstructorRemove": {
+                "to": "MessageNoUselessConstructorRemove"
+            },
+            "messagePreferTemplateUnexpectedStringConcatenation": {
+                "to": "MessagePreferTemplateUnexpectedStringConcatenation"
+            },
+            "messageJsxNoCommentTextnodes": {
+                "to": "MessageJsxNoCommentTextnodes"
+            },
+            "messageNoFindDOMNode": {
+                "to": "MessageNoFindDOMNode"
+            },
+            "messageNoIsMounted": {
+                "to": "MessageNoIsMounted"
+            }
+        },
+        "cohere/static-single-assignment/OracleFunction.ts": {
+            "OracleFunction.params": {
+                "to": "parameters",
+                "upstream": "params"
+            }
+        },
+        "cohere/static-single-assignment/StaticSingleAssignment.ts": {
+            "GraphInterface.params": {
+                "to": "parameters",
+                "upstream": "params"
+            }
+        },
+        "cohere/suppression/CommentScanner.ts": {
+            "CommentSpanInterface.pos": {
+                "to": "position"
+            }
+        },
+        "cohere/suppression/Directive.ts": {
+            "Directive.pos": {
+                "to": "position"
+            }
+        },
+        "cohere/suppression/Suppression.ts": {
+            "RuleReferenceInterface.pos": {
+                "to": "position"
+            }
+        },
+        "cohere/type-aware/BoundMembers.ts": {
+            "boundMembers": {
+                "to": "BoundMembers"
+            }
+        },
+        "cohere/type-aware/TypeFlags.ts": {
+            "unionFlag": {
+                "to": "UnionFlag"
+            },
+            "intersectionFlag": {
+                "to": "IntersectionFlag"
+            },
+            "numberLike": {
+                "to": "NumberLike"
+            },
+            "bigintLike": {
+                "to": "BigintLike"
+            },
+            "stringLike": {
+                "to": "StringLike"
+            },
+            "booleanLike": {
+                "to": "BooleanLike"
+            },
+            "nullish": {
+                "to": "Nullish"
+            }
+        },
+        "cohere/typescript-printer/StringWidthTables.ts": {
+            "wideRanges": {
+                "to": "WideRanges",
+                "upstream": "wideRanges",
+                "generated": true
+            },
+            "emojiStart": {
+                "to": "EmojiStart",
+                "generated": true
+            },
+            "emoji": {
+                "to": "Emoji",
+                "upstream": "emoji",
+                "generated": true
+            },
+            "narrowStart": {
+                "to": "NarrowStart",
+                "generated": true
+            },
+            "narrow": {
+                "to": "Narrow",
+                "upstream": "narrow",
+                "generated": true
+            }
+        },
+        "cohere/typescript-printer/Syntax.ts": {
+            "assignmentOperators": {
+                "to": "AssignmentOperators"
+            }
+        },
+        "cohere/values/Parser.ts": {
+            "Parser.prevToken": {
+                "to": "previousToken",
+                "upstream": "prevToken"
+            }
+        },
+        "cohere/values/Tokenizer.ts": {
+            "alphaNum": {
+                "to": "isAlphanumeric",
+                "upstream": "alphaNum"
+            }
+        },
+        "cohere/values/ValueNode.ts": {
+            "newFunc": {
+                "to": "newFunction",
+                "upstream": "newFunc"
+            }
+        },
+        "cohere/yaml/ComposedNode.ts": {
+            "ComposedNode.minFractionDigits": {
+                "to": "minimumFractionDigits",
+                "upstream": "minFractionDigits"
+            }
+        },
+        "cohere/yaml/ConcreteSyntaxTree.ts": {
+            "Token.props": {
+                "to": "properties",
+                "upstream": "props"
+            }
+        },
+        "cohere/yaml/ConcreteSyntaxTreeParser.ts": {
+            "CSTParser.previousProps": {
+                "to": "previousProperties"
+            },
+            "CSTParser.firstKeyProps": {
+                "to": "firstKeyProperties"
+            }
+        },
+        "cohere/yaml/Lexer.ts": {
+            "Lexer.lineEndPos": {
+                "to": "lineEndPosition",
+                "upstream": "lineEndPos"
+            },
+            "Lexer.pos": {
+                "to": "position",
+                "upstream": "pos"
+            },
+            "Lexer.charAt": {
+                "to": "characterAt",
+                "upstream": "charAt"
+            }
+        },
+        "cohere/yaml/Properties.ts": {
+            "Props": {
+                "to": "Properties",
+                "upstream": "Props"
+            },
+            "Props.newlineAfterProp": {
+                "to": "newlineAfterProperty",
+                "upstream": "newlineAfterProp"
+            }
+        },
+        "cohere/yaml/ScalarText.ts": {
+            "char": {
+                "to": "characterAt"
+            }
+        },
+        "cohere/yaml/StringWidthTables.ts": {
+            "wideRanges": {
+                "to": "WideRanges",
+                "upstream": "wideRanges",
+                "generated": true
+            },
+            "emojiStart": {
+                "to": "EmojiStart",
+                "generated": true
+            },
+            "emoji": {
+                "to": "Emoji",
+                "upstream": "emoji",
+                "generated": true
+            },
+            "narrowStart": {
+                "to": "NarrowStart",
+                "generated": true
+            },
+            "narrow": {
+                "to": "Narrow",
+                "upstream": "narrow",
+                "generated": true
+            }
+        },
+        "typescript/parser/Grammar.ts": {
+            "reservedKinds": {
+                "to": "ReservedKinds"
+            }
+        },
+        "typescript/parser/Lookahead.ts": {
+            "ParserStateInterface.pos": {
+                "to": "position"
+            }
+        },
+        "typescript/parser/ParseNode.ts": {
+            "ParseNode.pos": {
+                "to": "position",
+                "upstream": "pos"
+            }
+        },
+        "typescript/scanner/Scanner.ts": {
+            "Scanner.pos": {
+                "to": "position",
+                "upstream": "pos"
+            }
+        },
+        "typescript/scanner/Tokens.ts": {
+            "keywords": {
+                "to": "Keywords"
+            },
+            "punctuators": {
+                "to": "Punctuators"
+            }
+        }
+    }
+}

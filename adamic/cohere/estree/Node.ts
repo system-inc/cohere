@@ -1,7 +1,10 @@
 // Ordered own fields preserve the converter and postprocessor's observable writes.
-import { absent } from './Value.ts';
+// Dependencies - Types
 import type { Value } from './Value.ts';
+
+// Dependencies - Local Components
 import { Property } from './Property.ts';
+import { absent } from './Value.ts';
 export class Node {
     type: string;
     start: number;

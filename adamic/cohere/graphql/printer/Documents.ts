@@ -1,7 +1,10 @@
 // The subset of cohere/internal/format/doc reached by the GraphQL printer.
 // Children are indexes, preserving acyclic ownership. Width uses the JSON slice's
 // port of cohere's Unicode string-width implementation.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { stringWidth } from '../../json/StringWidth.ts';
 interface DocInterface {
     readonly kind: string;
@@ -21,7 +24,7 @@ export interface SettingsOptions {
     readonly useTabs: boolean;
     readonly bracketSpacing: boolean;
 }
-export const defaults: SettingsOptions = {
+export const Defaults: SettingsOptions = {
     printWidth: 120,
     tabWidth: 4,
     useTabs: false,

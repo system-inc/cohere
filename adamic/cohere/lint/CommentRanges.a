@@ -1,4 +1,7 @@
+// Dependencies - Third-party
 import { utf8Length } from 'adamic';
+
+// Dependencies - Local Components
 import { isLineBreak } from '../../typescript/scanner/Characters.ts';
 
 function lineIndex(lines: readonly number[], position: number): number {

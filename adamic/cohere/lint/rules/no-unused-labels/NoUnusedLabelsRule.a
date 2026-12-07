@@ -1,7 +1,12 @@
+// Dependencies - Third-party
 import { utf8Length } from 'adamic';
+
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
 import { forFile, FileCommentCache } from '../../helpers/comments/CommentsForFile.ts';
-import { messageUnusedLabel } from './NoUnusedLabelsMessages.a';
+import { MessageUnusedLabel } from './NoUnusedLabelsMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -14,7 +19,7 @@ export class Rule {
         this.walk(index);
         const comments = forFile(this.context.parser, index, new FileCommentCache(this.context.parser, index));
         for(const labeled of this.labels) {
-            if(this.used.includes(this.context.node(labeled).pos)) {
+            if(this.used.includes(this.context.node(labeled).position)) {
                 continue;
             }
             const label = this.context.child(labeled, 0);
@@ -40,7 +45,7 @@ export class Rule {
                 label,
                 'no-unused-labels',
                 'unusedLabel',
-                messageUnusedLabel,
+                MessageUnusedLabel,
                 safe ? 'fix' : '',
                 safe ? this.context.source.slice(end, retainedEnd) : '',
                 '',
@@ -70,7 +75,7 @@ export class Rule {
                     this.context.kind(ancestor) === 'LabeledStatement' &&
                     this.context.node(this.context.child(ancestor, 0)).text === name
                 ) {
-                    this.used.push(this.context.node(ancestor).pos);
+                    this.used.push(this.context.node(ancestor).position);
                     break;
                 }
                 ancestor = this.context.parent(ancestor);

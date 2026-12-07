@@ -1,5 +1,8 @@
-import { pathIndex, pathProperty } from './AbstractSyntaxTreePath.ts';
+// Dependencies - Types
 import type { AstPath, PathFrameInterface, PathPredicateInterface } from './AbstractSyntaxTreePath.ts';
+
+// Dependencies - Local Components
+import { pathIndex, pathProperty } from './AbstractSyntaxTreePath.ts';
 export function frameText(frame: PathFrameInterface): string {
     if(frame.kind === 'node') return `N${frame.id}`;
     if(frame.kind === 'array') return `A${frame.id}`;

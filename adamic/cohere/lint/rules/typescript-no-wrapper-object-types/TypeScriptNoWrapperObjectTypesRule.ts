@@ -1,6 +1,11 @@
-import type { RuleContext } from '../../RuleContext.ts';
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageBannedWrapperObjectType } from './TypeScriptNoWrapperObjectTypesMessages.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { MessageBannedWrapperObjectType } from './TypeScriptNoWrapperObjectTypesMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -39,7 +44,7 @@ export class Rule {
             name,
             '@typescript-eslint/no-wrapper-object-types',
             'bannedWrapperObjectType',
-            messageBannedWrapperObjectType,
+            MessageBannedWrapperObjectType,
             implementsHeritage ? '' : 'fix',
             implementsHeritage ? '' : text.toLowerCase(),
             '',

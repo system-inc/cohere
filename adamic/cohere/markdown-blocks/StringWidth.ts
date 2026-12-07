@@ -1,16 +1,19 @@
 // Cohere StringWidth, including its UTF-16 emoji matching and ASCII DEL shortcut.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Local Components
 import { EmojiMatcher, inRanges, mappedUnit } from './EmojiMatcher.ts';
 import {
-    emojiInstructions,
-    emojiStart,
-    emojiStarts,
-    narrowInstructions,
-    narrowStart,
-    wideRanges,
+    EmojiInstructions,
+    EmojiStart,
+    EmojiStarts,
+    NarrowInstructions,
+    NarrowStart,
+    WideRanges,
 } from './StringWidthTables.ts';
-const emoji = new EmojiMatcher(emojiInstructions, emojiStart);
-const narrow = new EmojiMatcher(narrowInstructions, narrowStart);
+const emoji = new EmojiMatcher(EmojiInstructions, EmojiStart);
+const narrow = new EmojiMatcher(NarrowInstructions, NarrowStart);
 export function stringWidth(text: string): number {
     let ascii = true;
     for(let index = 0; index < text.length; index++) {
@@ -25,7 +28,7 @@ export function stringWidth(text: string): number {
     let width = 0;
     for(let index = 0; index < text.length;) {
         const unit = text.charCodeAt(index);
-        const end = inRanges(mappedUnit(unit), emojiStarts) ? emoji.match(text, index, text.length) : -1;
+        const end = inRanges(mappedUnit(unit), EmojiStarts) ? emoji.match(text, index, text.length) : -1;
         if(end >= 0) {
             width += narrow.match(text, index, end) === end ? 1 : 2;
             index = end;
@@ -49,7 +52,7 @@ export function stringWidth(text: string): number {
             (code >= 0xfe00 && code <= 0xfe0f)
         )
             continue;
-        width += inRanges(code, wideRanges) ? 2 : 1;
+        width += inRanges(code, WideRanges) ? 2 : 1;
     }
     return width;
 }

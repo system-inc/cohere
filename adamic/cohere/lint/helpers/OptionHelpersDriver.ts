@@ -1,8 +1,11 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
-import { OptionsJson } from './OptionsJson.ts';
-import { StrictOptions } from './StrictOptions.ts';
+
+// Dependencies - Local Components
 import { OptionSchema } from './OptionSchema.ts';
+import { OptionsJson } from './OptionsJson.ts';
 import { PolicyMessage, type MessageChoiceInterface } from './PolicyMessage.ts';
+import { StrictOptions } from './StrictOptions.ts';
 function read(path: string): string {
     const value = readTextFile(path);
     if(value.kind === 'Error') {
@@ -10,10 +13,10 @@ function read(path: string): string {
     }
     return value.text;
 }
-const args = programArguments();
-const cases = new OptionsJson(read(args[0] ?? panic('cases path')));
+const commandArguments = programArguments();
+const cases = new OptionsJson(read(commandArguments[0] ?? panic('cases path')));
 const root = cases.parse();
-const catalog = new PolicyMessage(read(args[1] ?? panic('catalog path')));
+const catalog = new PolicyMessage(read(commandArguments[1] ?? panic('catalog path')));
 function text(index: number, name: string): string {
     const value = cases.field(index, name);
     return value < 0 ? '' : cases.node(value).text;

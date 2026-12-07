@@ -1,5 +1,8 @@
 // Exhaustive width oracle driver: comma-separated Unicode code points per line.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { stringWidth } from './StringWidth.ts';
 const read = readTextFile(programArguments()[0] ?? panic('usage: width_main.ts <cases>'));
 if(read.kind === 'Error') panic(read.message);

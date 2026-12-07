@@ -1,6 +1,11 @@
 // Test transport projects every field the preprocessing passes read or write.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { AstArena, AstNodeInterface } from './AbstractSyntaxTreeArena.ts';
+
+// Dependencies - Local Components
 import { AstWalk } from './AbstractSyntaxTreeWalk.ts';
 import { decode, encode } from './EscapedLineProtocol.ts';
 export function astInteger(text: string): number {

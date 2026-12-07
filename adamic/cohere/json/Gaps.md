@@ -113,13 +113,14 @@ method restrictions. This unit does not change any compiler files.
 From the repository root, after `bash cloud/setup.sh`:
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 source /workspace/adamic-tools/env.sh
 mkdir -p /tmp/adamic-json-prettier
 printf '{\n  "name": "adamic-gate-json-prettier",\n  "version": "1.0.0",\n  "private": true,\n  "dependencies": {\n    "prettier": "3.9.6"\n  }\n}\n' > /tmp/adamic-json-prettier/package.json
 npm install --prefix /tmp/adamic-json-prettier > /tmp/adamic-json-npm.log 2>&1
-go run ./cmd/adamic build stage1/cohere/json/main.ts -o /tmp/adamic-json-port > /tmp/adamic-json-build.log 2>&1
+go run ./cmd/adamic build adamic/cohere/json/JsonDriver.ts -o /tmp/adamic-json-port > /tmp/adamic-json-build.log 2>&1
 /tmp/adamic-json-port CohereSettings.json > /tmp/adamic-json-formatted.txt 2>/tmp/adamic-json-driver-error.log
-ADAMIC_JSON_PRETTIER=/tmp/adamic-json-prettier ADAMIC_JSON_REPORT=/tmp/adamic-json-known.txt go test -v -count=1 -timeout 30m ./stage1/cohere/json > /tmp/adamic-json-final.log 2>&1
+ADAMIC_JSON_PRETTIER=/tmp/adamic-json-prettier ADAMIC_JSON_REPORT=/tmp/adamic-json-known.txt go test -v -count=1 -timeout 30m ./adamic/cohere/json > /tmp/adamic-json-final.log 2>&1
 ```
 
 The Prettier environment variable points to a scratch npm installation, made
@@ -169,12 +170,13 @@ slower than both Node and Go on this corpus; no performance win is claimed.
 Verification, all output redirected to named log files:
 
 ```sh
-ADAMIC_JSON_PRETTIER=/tmp/adamic-json-prettier ADAMIC_JSON_REPORT=/tmp/adamic-json-known-frozen.txt go test -v -count=1 -timeout 30m ./stage1/cohere/json > /tmp/adamic-json-frozen.log 2>&1
+# Runs in adamic at 7cd9a8fbe7.
+ADAMIC_JSON_PRETTIER=/tmp/adamic-json-prettier ADAMIC_JSON_REPORT=/tmp/adamic-json-known-frozen.txt go test -v -count=1 -timeout 30m ./adamic/cohere/json > /tmp/adamic-json-frozen.log 2>&1
 go test -v -count=1 -timeout 30m ./internal/oracle -run 'TestNativeAgreesWithNode/internal/oracle/testdata/(strings|strings_more|collections|exceptions|bitwise)\.a$' > /tmp/adamic-json-filtered-oracle.log 2>&1
 go vet ./... > /tmp/adamic-json-vet-final.log 2>&1
-gofmt -l cmd internal stage1/cohere/json > /tmp/adamic-json-gofmt-final.log 2>&1
-/tmp/adamic-json-cohere --no-fix --format-only --format-all stage1/cohere/json/*.ts > /tmp/adamic-json-format-check-final.log 2>&1
-/tmp/adamic-json-cohere --no-fix --no-format stage1/cohere/json/*.ts > /tmp/adamic-json-lint-final.log 2>&1
+gofmt -l cmd internal adamic/cohere/json > /tmp/adamic-json-gofmt-final.log 2>&1
+/tmp/adamic-json-cohere --no-fix --format-only --format-all adamic/cohere/json/*.ts > /tmp/adamic-json-format-check-final.log 2>&1
+/tmp/adamic-json-cohere --no-fix --no-format adamic/cohere/json/*.ts > /tmp/adamic-json-lint-final.log 2>&1
 ```
 
 `/tmp/adamic-json-cohere` is built from the pinned submodule with

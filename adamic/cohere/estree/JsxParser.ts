@@ -1,6 +1,11 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { ParseNode } from '../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Types
 import type { Scanner } from '../../typescript/scanner/Scanner.ts';
+
+// Dependencies - Local Components
+import { ParseNode } from '../../typescript/parser/ParseNode.ts';
 class JsxParser {
     readonly scanner: Scanner;
     readonly nodes: ParseNode[];
@@ -37,14 +42,14 @@ class JsxParser {
         if(this.kind() !== 'Identifier' && !this.kind().endsWith('Keyword')) {
             return panic('JSX tag name expected');
         }
-        let end = this.scanner.pos;
+        let end = this.scanner.position;
         while(this.scanner.text.slice(end, end + 1) === '-') {
             end++;
             while(/^[\p{ID_Continue}$]$/u.test(this.scanner.text.slice(end, end + 1))) {
                 end++;
             }
         }
-        this.scanner.pos = end;
+        this.scanner.position = end;
         const text = this.scanner.text.slice(start, end);
         if(text.includes('\\')) {
             return panic('Unicode escape in JSX name');
@@ -86,7 +91,7 @@ class JsxParser {
             parts.push(this.expression());
         }
         this.expect('CloseBraceToken');
-        const end = this.scanner.pos;
+        const end = this.scanner.position;
         if(child) {
             this.scanner.scanJsx();
         }
@@ -146,7 +151,7 @@ class JsxParser {
                         const literalNode = this.nodes[literal] ?? panic('missing JSX literal');
                         literalNode.raw = this.scanner.text.slice(begin, end + 1);
                         fields.push(literal);
-                        this.scanner.pos = end + 1;
+                        this.scanner.position = end + 1;
                         this.scanner.scan();
                     }
                     else if(this.kind() === 'OpenBraceToken') {
@@ -168,7 +173,7 @@ class JsxParser {
             this.scanner.scan();
         }
         this.expect('GreaterThanToken');
-        const openEnd = this.scanner.pos;
+        const openEnd = this.scanner.position;
         const opening = this.add(fragment ? 'JsxOpeningFragment' : 'JsxOpeningElement', start, openEnd, attributes);
         const openingNode = this.nodes[opening] ?? panic('missing opening');
         openingNode.optional = selfClosing;
@@ -195,7 +200,7 @@ class JsxParser {
                 children.push(this.container(true));
             }
             else {
-                children.push(this.leaf('JsxText', this.scanner.start, this.scanner.pos, this.scanner.value));
+                children.push(this.leaf('JsxText', this.scanner.start, this.scanner.position, this.scanner.value));
                 this.scanner.scanJsx();
             }
         }
@@ -206,7 +211,7 @@ class JsxParser {
             closingParts.push(this.name());
         }
         this.expect('GreaterThanToken');
-        const end = this.scanner.pos;
+        const end = this.scanner.position;
         children.push(this.add(fragment ? 'JsxClosingFragment' : 'JsxClosingElement', closeStart, end, closingParts));
         if(child) {
             this.scanner.scanJsx();

@@ -1,8 +1,9 @@
 // What the formatfiles Go reaches for in Go's standard library and has no JavaScript twin, written here
 // as Go answers it: strings.ToLower, and path/filepath's Ext and Rel for the absolute, slash-separated
 // paths a walk on Linux makes. Clean, Dir and Base come from the gitignore slice's Path.ts, and the order
-// sort.Strings and Go's map printing put strings in from its strings.ts.
+// sort.Strings and Go's map printing put strings in from its GoStrings.ts.
 
+// Dependencies - Local Components
 import { clean } from '../gitignore/Path.ts';
 
 /*

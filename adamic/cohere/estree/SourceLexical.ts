@@ -1,4 +1,5 @@
 // Scanner diagnostic text follows the typescript-go English messages.
+// Dependencies - Third-party
 import { panic } from 'adamic';
 
 export function lexicalMessage(code: number): string {

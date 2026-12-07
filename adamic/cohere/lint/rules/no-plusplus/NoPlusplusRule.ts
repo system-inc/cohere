@@ -1,7 +1,14 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageUnexpectedUnaryOp } from './NoPlusplusMessages.ts';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { messageUnexpectedUnaryOperator } from './NoPlusplusMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -19,7 +26,7 @@ export class Rule {
             index,
             'no-plusplus',
             'unexpectedUnaryOp',
-            messageUnexpectedUnaryOp(node.operator === 'MinusMinusToken' ? '--' : '++'),
+            messageUnexpectedUnaryOperator(node.operator === 'MinusMinusToken' ? '--' : '++'),
             '',
             '',
             '',
@@ -47,7 +54,7 @@ export class Rule {
             }
             // Header-level semicolon count distinguishes incrementor from initializer and test.
             const limit = this.context.start(current);
-            this.context.scanner.pos = this.context.start(parent);
+            this.context.scanner.position = this.context.start(parent);
             let depth = 0;
             let count = 0;
             while(this.context.scanner.scan() !== 'EndOfFile' && this.context.scanner.start < limit) {

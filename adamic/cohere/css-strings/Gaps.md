@@ -37,12 +37,13 @@ The upstream implementation is MIT licensed; its notice is in `LICENSE`.
 - `tests/gaps/` and `gaps_test.go`: minimal stage 0 proving program and its observed status.
 
 ```sh
+# Runs in adamic at 7cd9a8fbe7.
 source /workspace/adamic-tools/env.sh
 npm install --prefix /tmp/adamic-cssstrings-prettier --save-exact prettier@3.9.6
 ADAMIC_CSSSTRINGS_LIBRARY=/tmp/adamic-cssstrings-prettier \
   ADAMIC_CSSSTRINGS_KEEP=/tmp/cssstrings-cases.txt \
-  go test -count=1 -v -timeout=30m ./stage1/cohere/css_strings > /tmp/cssstrings-test.log 2>&1
-go run ./cmd/adamic build stage1/cohere/css_strings/main.ts -o /tmp/cssstrings
+  go test -count=1 -v -timeout=30m ./adamic/cohere/css-strings > /tmp/cssstrings-test.log 2>&1
+go run ./cmd/adamic build adamic/cohere/css-strings/CssStringsDriver.ts -o /tmp/cssstrings
 /tmp/cssstrings example.css
 /tmp/cssstrings example.css --single
 ```

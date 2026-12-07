@@ -1,21 +1,26 @@
-import { ordinaryBinary } from './BinaryConverter.ts';
-import { modifierKinds } from './SourceGrammar.ts';
-import { accessibility, dataChildren, emptyIdentifier } from './Modifiers.ts';
-import { typeList } from './TypeLists.ts';
-import { convertJsx } from './JsxConverter.ts';
-import { keywordTypes, unaryTypes } from './SimpleTypes.ts';
-import { validTemplate } from './TemplateValidation.ts';
-import { literalFields, literalKinds } from './Literal.ts';
+// Dependencies - Third-party
 // Conversion reads indexed TypeScript nodes. Unrepresented syntax fails before output.
 import { panic } from 'adamic';
-import type { Parser } from './SourceParser.ts';
-import { Scanner } from '../../typescript/scanner/Scanner.ts';
-import { keywords, punctuators } from '../../typescript/scanner/Tokens.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
-import { Arena } from './Arena.ts';
+import type { Parser } from './SourceParser.ts';
 import type { Value } from './Value.ts';
-import { absent, boolValue, childValue, listValue, stringValue, templateValue } from './Value.ts';
+
+// Dependencies - Local Components
+import { Scanner } from '../../typescript/scanner/Scanner.ts';
+import { Keywords, Punctuators } from '../../typescript/scanner/Tokens.ts';
+import { Arena } from './Arena.ts';
+import { ordinaryBinary } from './BinaryConverter.ts';
+import { convertJsx } from './JsxConverter.ts';
+import { literalFields, LiteralKinds } from './Literal.ts';
+import { accessibility, dataChildren, emptyIdentifier } from './Modifiers.ts';
+import { KeywordTypes, UnaryTypes } from './SimpleTypes.ts';
+import { ModifierKinds } from './SourceGrammar.ts';
 import { byteUnit, unitOffsets } from './StrippedText.ts';
+import { validTemplate } from './TemplateValidation.ts';
+import { typeList } from './TypeLists.ts';
+import { absent, boolValue, childValue, listValue, stringValue, templateValue } from './Value.ts';
 
 export class Converter {
     readonly parser: Parser;
@@ -40,10 +45,10 @@ export class Converter {
                 this.parents[child] = index;
             }
         }
-        for(const [spelling, kind] of keywords) {
+        for(const [spelling, kind] of Keywords) {
             this.spellings.set(kind, spelling);
         }
-        for(const [spelling, kind] of punctuators) {
+        for(const [spelling, kind] of Punctuators) {
             this.spellings.set(kind, spelling);
         }
     }
@@ -58,7 +63,7 @@ export class Converter {
     }
     startUnit(id: number): number {
         const node = this.ts(id);
-        this.scanner.pos = node.pos;
+        this.scanner.position = node.position;
         this.scanner.scan();
         return this.scanner.start;
     }
@@ -110,7 +115,7 @@ export class Converter {
     annotation(id: number): number {
         const result = this.arena.newNode(
             'TSTypeAnnotation',
-            this.byte(this.ts(id).pos - 1),
+            this.byte(this.ts(id).position - 1),
             this.byte(this.ts(id).end),
         );
         this.set(result, 'typeAnnotation', this.converted(id));
@@ -223,7 +228,7 @@ export class Converter {
         }
         const next = children[1] ?? -1;
         const defaulted = this.kind(next) === 'DefaultKeyword';
-        this.scanner.pos = this.ts(defaulted ? next : exported).end;
+        this.scanner.position = this.ts(defaulted ? next : exported).end;
         this.scanner.scan();
         this.arena.node(result).start = this.byte(this.scanner.start);
         const wrapper = this.create(id, defaulted ? 'ExportDefaultDeclaration' : 'ExportNamedDeclaration');
@@ -277,7 +282,7 @@ export class Converter {
         if(left < 0 || right < 0) {
             return false;
         }
-        this.scanner.pos = this.ts(left).end;
+        this.scanner.position = this.ts(left).end;
         this.scanner.scan();
         return this.scanner.kind === token && this.scanner.start < this.startUnit(right);
     }
@@ -363,9 +368,9 @@ export class Converter {
             types.push(children[index] ?? -1);
             index++;
         }
-        const params: number[] = [];
+        const parameters: number[] = [];
         while(this.kind(children[index] ?? -1) === 'Parameter') {
-            params.push(children[index] ?? -1);
+            parameters.push(children[index] ?? -1);
             index++;
         }
         let returnType = -1;
@@ -404,7 +409,7 @@ export class Converter {
         this.set(result, 'expression', boolValue(arrow && this.kind(body) !== 'Block'));
         this.set(result, 'generator', boolValue(!arrow && this.hasModifier(id, 'AsteriskToken')));
         this.set(result, 'id', this.converted(name));
-        this.set(result, 'params', this.parameters(params));
+        this.set(result, 'params', this.parameters(parameters));
         this.set(result, 'returnType', childValue(returnType >= 0 ? this.annotation(returnType) : -1));
         this.set(result, 'typeParameters', childValue(this.wrapper(types, true)));
         return this.kind(id) === 'FunctionDeclaration' ? this.exports(id, result) : result;
@@ -480,10 +485,10 @@ export class Converter {
         return result;
     }
     bodyStart(id: number, after: number): number {
-        this.scanner.pos = after;
+        this.scanner.position = after;
         this.scanner.scan();
         while(this.scanner.kind !== 'OpenBraceToken') {
-            if(this.scanner.pos >= this.ts(id).end) {
+            if(this.scanner.position >= this.ts(id).end) {
                 return panic('unrepresented body start');
             }
             this.scanner.scan();
@@ -533,7 +538,7 @@ export class Converter {
         }
         const extendsTypes: number[] = [];
         const implementsTypes: number[] = [];
-        let after = index > 0 ? this.ts(children[index - 1] ?? -1).end : this.ts(id).pos;
+        let after = index > 0 ? this.ts(children[index - 1] ?? -1).end : this.ts(id).position;
         let extendsSeen = false;
         let implementsSeen = false;
         while(this.kind(children[index] ?? -1) === 'HeritageClause') {
@@ -637,9 +642,9 @@ export class Converter {
             types.push(children[index] ?? -1);
             index++;
         }
-        const params: number[] = [];
+        const parameters: number[] = [];
         while(this.kind(children[index] ?? -1) === 'Parameter') {
-            params.push(children[index] ?? -1);
+            parameters.push(children[index] ?? -1);
             index++;
         }
         let type = -1;
@@ -700,7 +705,7 @@ export class Converter {
         if(this.kind(id) === 'IndexSignature') {
             const result = this.create(id, 'TSIndexSignature');
             this.set(result, 'accessibility', accessibility(this.parser.nodes, id));
-            this.set(result, 'parameters', this.list(params));
+            this.set(result, 'parameters', this.list(parameters));
             this.set(result, 'readonly', boolValue(this.hasModifier(id, 'ReadonlyKeyword')));
             this.set(result, 'static', boolValue(this.hasModifier(id, 'StaticKeyword')));
             this.set(result, 'typeAnnotation', childValue(type >= 0 ? this.annotation(type) : -1));
@@ -714,17 +719,17 @@ export class Converter {
             this.set(result, 'key', this.converted(name));
             this.set(result, 'kind', stringValue(kind));
             this.set(result, 'optional', boolValue(this.kind(marker) === 'QuestionToken'));
-            this.set(result, 'params', this.parameters(params));
+            this.set(result, 'params', this.parameters(parameters));
             this.set(result, 'readonly', boolValue(this.hasModifier(id, 'ReadonlyKeyword')));
             this.set(result, 'returnType', childValue(type >= 0 ? this.annotation(type) : -1));
             this.set(result, 'static', boolValue(this.hasModifier(id, 'StaticKeyword')));
             this.set(result, 'typeParameters', childValue(this.wrapper(types, true)));
             return result;
         }
-        let scanStart = name >= 0 ? this.ts(name).end : this.ts(id).pos;
+        let scanStart = name >= 0 ? this.ts(name).end : this.ts(id).position;
         if(constructor) {
             for(const child of this.ts(id).children) {
-                if(modifierKinds.includes(this.kind(child))) {
+                if(ModifierKinds.includes(this.kind(child))) {
                     scanStart = this.ts(child).end;
                 }
                 else {
@@ -732,13 +737,13 @@ export class Converter {
                 }
             }
         }
-        this.scanner.pos = scanStart;
+        this.scanner.position = scanStart;
         this.scanner.scan();
         const constructorStart = this.scanner.start;
-        const constructorEnd = this.scanner.pos;
+        const constructorEnd = this.scanner.position;
         const constructorKind = this.scanner.kind;
         while(this.scanner.kind !== 'OpenParenToken') {
-            if(this.scanner.pos >= this.ts(id).end) {
+            if(this.scanner.position >= this.ts(id).end) {
                 return panic('unrepresented method parameter start');
             }
             this.scanner.scan();
@@ -759,7 +764,7 @@ export class Converter {
         this.set(
             method,
             'params',
-            this.kind(parent) === 'ObjectLiteralExpression' ? this.list(params) : this.parameters(params),
+            this.kind(parent) === 'ObjectLiteralExpression' ? this.list(parameters) : this.parameters(parameters),
         );
         this.set(method, 'returnType', childValue(type >= 0 ? this.annotation(type) : -1));
         this.set(method, 'typeParameters', childValue(typeParameters));
@@ -983,7 +988,7 @@ export class Converter {
         const parameter = children[index] ?? -1;
         index++;
         let name = -1;
-        this.scanner.pos = this.ts(parameter).end;
+        this.scanner.position = this.ts(parameter).end;
         this.scanner.scan();
         if(this.scanner.kind === 'AsKeyword') {
             name = children[index] ?? -1;
@@ -1015,7 +1020,7 @@ export class Converter {
         const fields = [-1, -1, -1];
         let slot = 0;
         const scan = new Scanner(this.text);
-        scan.pos = this.ts(id).pos;
+        scan.position = this.ts(id).position;
         scan.scan();
         scan.scan();
         scan.scan();
@@ -1031,7 +1036,7 @@ export class Converter {
                 return panic('unrepresented for header');
             }
             fields[slot] = child;
-            scan.pos = this.ts(child).end;
+            scan.position = this.ts(child).end;
             scan.scan();
         }
         const result = this.create(id, 'ForStatement');
@@ -1074,20 +1079,20 @@ export class Converter {
             }
             const value = this.create(attributes, 'ObjectExpression');
             this.set(value, 'properties', listValue(properties));
-            this.scanner.pos = this.ts(argument).end;
+            this.scanner.position = this.ts(argument).end;
             this.scanner.scan();
             this.scanner.scan();
             const open = this.scanner.start;
             this.scanner.scan();
             const keyStart = this.scanner.start;
-            const keyEnd = this.scanner.pos;
+            const keyEnd = this.scanner.position;
             const keyName = this.scanner.kind === 'AssertKeyword' ? 'assert' : 'with';
-            this.scanner.pos = this.ts(attributes).end;
+            this.scanner.position = this.ts(attributes).end;
             this.scanner.scan();
             if(this.scanner.kind === 'CommaToken') {
                 this.scanner.scan();
             }
-            const close = this.scanner.pos;
+            const close = this.scanner.position;
             const key = this.arena.newNode('Identifier', this.byte(keyStart), this.byte(keyEnd));
             this.set(key, 'decorators', listValue([]));
             this.set(key, 'name', stringValue(keyName));
@@ -1106,7 +1111,7 @@ export class Converter {
         }
         const result = this.create(id, 'TSImportType');
         if(this.ts(id).operator === 'TypeOfKeyword') {
-            this.scanner.pos = this.ts(id).pos;
+            this.scanner.position = this.ts(id).position;
             this.scanner.scan();
             this.scanner.scan();
             this.arena.node(result).start = this.byte(this.scanner.start);
@@ -1378,18 +1383,18 @@ export class Converter {
         }
         if(node.kind === 'CallExpression' || node.kind === 'NewExpression') {
             const count = Math.max(0, node.list);
-            const args = node.children.slice(node.children.length - count);
+            const callArguments = node.children.slice(node.children.length - count);
             const prefix = node.children.slice(1, node.children.length - count);
             const question = prefix.length > 0 && this.kind(prefix[0] ?? -1) === 'QuestionDotToken';
             const typeArguments = this.wrapper(prefix.slice(question ? 1 : 0), false);
             const result = this.create(id, node.kind);
             if(this.kind(first) === 'ImportKeyword') {
                 this.arena.node(result).type = 'ImportExpression';
-                this.set(result, 'options', this.converted(args[1] ?? -1));
-                this.set(result, 'source', this.converted(args[0] ?? -1));
+                this.set(result, 'options', this.converted(callArguments[1] ?? -1));
+                this.set(result, 'source', this.converted(callArguments[0] ?? -1));
                 return result;
             }
-            this.set(result, 'arguments', this.list(args));
+            this.set(result, 'arguments', this.list(callArguments));
             this.set(result, 'callee', this.converted(first));
             if(node.kind === 'CallExpression') {
                 this.set(result, 'optional', boolValue(question));
@@ -1421,7 +1426,7 @@ export class Converter {
             this.set(result, 'prefix', boolValue(node.kind !== 'PostfixUnaryExpression'));
             return result;
         }
-        if(literalKinds.includes(node.kind)) {
+        if(LiteralKinds.includes(node.kind)) {
             const result = this.create(id, 'Literal');
             for(const field of literalFields(node, this.raw(id))) {
                 this.set(result, field.key, field.value);
@@ -1500,8 +1505,8 @@ export class Converter {
             this.set(
                 result,
                 'argument',
-                argument.kind === 'Identifier' && argument.text === '' && argument.pos === argument.end
-                    ? childValue(emptyIdentifier(this.arena, this.byte(argument.pos)))
+                argument.kind === 'Identifier' && argument.text === '' && argument.position === argument.end
+                    ? childValue(emptyIdentifier(this.arena, this.byte(argument.position)))
                     : this.converted(first, false, id),
             );
             return result;
@@ -1544,11 +1549,11 @@ export class Converter {
             this.set(result, 'test', this.converted(this.child(id, 0), false, id));
             return result;
         }
-        const keywordType = keywordTypes.get(node.kind);
+        const keywordType = KeywordTypes.get(node.kind);
         if(keywordType !== undefined) {
             return this.create(id, keywordType);
         }
-        const unary = unaryTypes.get(node.kind);
+        const unary = UnaryTypes.get(node.kind);
         if(unary !== undefined) {
             const result = this.create(id, unary[0] ?? panic('missing unary type'));
             this.set(result, unary[1] ?? panic('missing unary key'), this.converted(first, false, id));
@@ -1859,14 +1864,14 @@ export class Converter {
         if(['FunctionType', 'ConstructorType', 'ConstructSignature', 'CallSignature'].includes(node.kind)) {
             const children = dataChildren(this.parser.nodes, id);
             const types: number[] = [];
-            const params: number[] = [];
+            const parameters: number[] = [];
             let resultType = -1;
             for(const child of children) {
                 if(this.isTypeParameter(child)) {
                     types.push(child);
                 }
                 else if(this.kind(child) === 'Parameter') {
-                    params.push(child);
+                    parameters.push(child);
                 }
                 else {
                     resultType = child;
@@ -1885,10 +1890,10 @@ export class Converter {
             if(node.kind === 'ConstructorType') {
                 this.set(result, 'abstract', boolValue(this.hasModifier(id, 'AbstractKeyword')));
             }
-            this.set(result, 'params', this.parameters(params));
+            this.set(result, 'params', this.parameters(parameters));
             const annotation = resultType >= 0 ? this.annotation(resultType) : -1;
             if(annotation >= 0 && (node.kind === 'FunctionType' || node.kind === 'ConstructorType')) {
-                this.arena.node(annotation).start = this.byte(this.ts(resultType).pos - 2);
+                this.arena.node(annotation).start = this.byte(this.ts(resultType).position - 2);
             }
             this.set(result, 'returnType', childValue(annotation));
             this.set(result, 'typeParameters', childValue(this.wrapper(types, true)));
@@ -1964,9 +1969,13 @@ export class Converter {
             return result;
         }
         if(node.kind === 'MetaProperty') {
-            this.scanner.pos = node.pos;
+            this.scanner.position = node.position;
             this.scanner.scan();
-            const meta = this.arena.newNode('Identifier', this.byte(this.scanner.start), this.byte(this.scanner.pos));
+            const meta = this.arena.newNode(
+                'Identifier',
+                this.byte(this.scanner.start),
+                this.byte(this.scanner.position),
+            );
             this.set(meta, 'decorators', listValue([]));
             this.set(meta, 'name', stringValue(this.spellings.get(node.operator) ?? panic('unknown meta keyword')));
             this.set(meta, 'optional', boolValue(false));

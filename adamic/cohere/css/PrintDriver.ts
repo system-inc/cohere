@@ -1,7 +1,10 @@
 // Same line transport as GraphQL; canonical own-property JSON for comparisons.
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
-import { format, defaults, type PrintOptions } from './Printer.ts';
+
+// Dependencies - Local Components
 import { quote } from '../selector/SelectorNode.ts';
+import { format, Defaults, type PrintOptions } from './Printer.ts';
 
 // gap 5: panic is a statement in this helper, not a conditional expression.
 function unescapeLetter(letter: string | undefined): string {
@@ -40,8 +43,8 @@ function unescape(line: string): string {
     parts.push(line.slice(start));
     return parts.join('');
 }
-const args = programArguments();
-const read = readTextFile(args[0] ?? panic('usage: main.ts <cases file> [count]'));
+const commandArguments = programArguments();
+const read = readTextFile(commandArguments[0] ?? panic('usage: main.ts <cases file> [count]'));
 if(read.kind === 'Error') {
     panic(read.message);
 }
@@ -56,15 +59,15 @@ for(const line of read.text.split('\n')) {
 let count = 0;
 let parsed = 0;
 let nodes = 0;
-for(let round = 0; round < (args[2] === 'repeat' ? 10 : 1); round++) {
+for(let round = 0; round < (commandArguments[2] === 'repeat' ? 10 : 1); round++) {
     for(let index = 0; index < texts.length; index++) {
         const css = texts[index] ?? panic('missing stylesheet');
         const options: PrintOptions =
-            args[3] === 'narrow'
+            commandArguments[3] === 'narrow'
                 ? { width: 24, tabWidth: 4, tabs: true, single: true, trailingComma: 'none' }
-                : defaults;
+                : Defaults;
         const result = format(css, modes[index] ?? false, options);
-        if(args[1] !== 'count') {
+        if(commandArguments[1] !== 'count') {
             console.log(`case ${count}`);
             console.log(result.kind === 'Refused' ? `error ${result.message}` : quote(result.text));
         }
@@ -75,6 +78,6 @@ for(let round = 0; round < (args[2] === 'repeat' ? 10 : 1); round++) {
         }
     }
 }
-if(args[1] === 'count') {
+if(commandArguments[1] === 'count') {
     console.log(`${parsed} of ${count} stylesheets formatted, ${nodes} units`);
 }

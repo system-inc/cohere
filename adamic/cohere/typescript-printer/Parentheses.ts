@@ -1,6 +1,11 @@
 // Precedence and required parentheses over the parser's indexed tree.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { Parser } from '../../typescript/parser/Parser.ts';
+
+// Dependencies - Local Components
 import {
     unwrapped,
     syntaxNode,

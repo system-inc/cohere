@@ -1,10 +1,13 @@
-import { isIdentifierPart } from '../../../../typescript/scanner/Characters.ts';
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { isIdentifierPart } from '../../../../typescript/scanner/Characters.ts';
 import {
-    messageUnexpectedMultilineDivision,
-    messageUnexpectedMultilineFunction,
-    messageUnexpectedMultilineProperty,
-    messageUnexpectedMultilineTaggedTemplate,
+    MessageUnexpectedMultilineDivision,
+    MessageUnexpectedMultilineFunction,
+    MessageUnexpectedMultilineProperty,
+    MessageUnexpectedMultilineTaggedTemplate,
 } from './NoUnexpectedMultilineMessages.ts';
 
 function after(context: RuleContext, expression: number, id: string, message: string): void {
@@ -17,10 +20,10 @@ function after(context: RuleContext, expression: number, id: string, message: st
 export function noUnexpectedMultiline(context: RuleContext, index: number): void {
     const kind = context.kind(index);
     if(kind === 'CallExpression' && !context.questionDot(index) && context.node(index).list > 0) {
-        after(context, context.child(index, 0), 'function', messageUnexpectedMultilineFunction);
+        after(context, context.child(index, 0), 'function', MessageUnexpectedMultilineFunction);
     }
     if(kind === 'ElementAccessExpression' && !context.questionDot(index)) {
-        after(context, context.child(index, 0), 'property', messageUnexpectedMultilineProperty);
+        after(context, context.child(index, 0), 'property', MessageUnexpectedMultilineProperty);
     }
     if(kind === 'TaggedTemplateExpression') {
         const children = context.node(index).children;
@@ -37,7 +40,7 @@ export function noUnexpectedMultiline(context: RuleContext, index: number): void
                 start + 1,
                 'no-unexpected-multiline',
                 'taggedTemplate',
-                messageUnexpectedMultilineTaggedTemplate,
+                MessageUnexpectedMultilineTaggedTemplate,
             );
         }
     }
@@ -71,7 +74,7 @@ export function noUnexpectedMultiline(context: RuleContext, index: number): void
             return;
         }
     }
-    after(context, context.child(left, 0), 'division', messageUnexpectedMultilineDivision);
+    after(context, context.child(left, 0), 'division', MessageUnexpectedMultilineDivision);
 }
 
 export class Rule {

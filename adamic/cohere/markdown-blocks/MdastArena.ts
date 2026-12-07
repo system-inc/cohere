@@ -1,7 +1,12 @@
 // Full mdast construction fields, with numeric child edges instead of owning cycles.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { encode } from './EscapedLineProtocol.ts';
+
+// Dependencies - Types
 import type { ParsedFrontMatter } from './PermissiveFrontMatterParser.ts';
+
+// Dependencies - Local Components
+import { encode } from './EscapedLineProtocol.ts';
 import { MdastNode } from './MdastNode.ts';
 export class MdastArena {
     readonly nodes: MdastNode[] = [];

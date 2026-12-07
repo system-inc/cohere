@@ -26,10 +26,15 @@
  * 	node oracle/node.mjs adamic/cohere/suppression/SuppressionDriver.ts adamic/cohere/suppression/SampleCases.txt
  */
 
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Types
 import type { Directive } from './Directive.ts';
-import { recognize, registerSubject } from './Directives.ts';
+
+// Dependencies - Local Components
 import { scanComments } from './CommentScanner.ts';
+import { recognize, registerSubject } from './Directives.ts';
 import { build, type Index } from './Suppression.ts';
 
 const hexDigits = '0123456789abcdef';
@@ -116,19 +121,19 @@ function indexesOf(all: readonly Directive[], some: readonly Directive[]): strin
 // describe prints what an index found, before it is asked anything.
 function describe(source: string, index: Index): void {
     for(const comment of scanComments(source)) {
-        const scopeWord = recognize(source.slice(comment.pos, comment.end));
-        console.log(`comment ${comment.pos} ${comment.end} ${scopeWord === '' ? '-' : scopeWord}`);
+        const scopeWord = recognize(source.slice(comment.position, comment.end));
+        console.log(`comment ${comment.position} ${comment.end} ${scopeWord === '' ? '-' : scopeWord}`);
     }
     const directives = index.directives();
     for(let position = 0; position < directives.length; position++) {
         const directive = directives[position] ?? panic(`no directive ${position}`);
         const rules = directive.rules.map((rule) => quote(rule)).join(',');
         console.log(
-            `directive ${position} ${directive.kind} rules=${rules} reason=${quote(directive.reason)} line=${directive.line} start=${directive.startLine} end=${directive.endLine} pos=${directive.pos} end=${directive.end}`,
+            `directive ${position} ${directive.kind} rules=${rules} reason=${quote(directive.reason)} line=${directive.line} start=${directive.startLine} end=${directive.endLine} pos=${directive.position} end=${directive.end}`,
         );
     }
     for(const reference of index.ruleReferences()) {
-        console.log(`reference ${quote(reference.name)} ${reference.pos} ${reference.end}`);
+        console.log(`reference ${quote(reference.name)} ${reference.position} ${reference.end}`);
     }
 }
 

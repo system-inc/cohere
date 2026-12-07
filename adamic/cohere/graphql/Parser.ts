@@ -31,10 +31,15 @@
  *     undefined lowers to C that clang refuses (suppression's `Gaps.md`, gap 2).
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { isPunctuatorTokenKind, Lexer, syntaxError } from './Lexer.ts';
-import { type FieldInterface, GraphNode, type ValueType } from './GraphNode.ts';
+
+// Dependencies - Types
 import type { Token, TokenKindType } from './Token.ts';
+
+// Dependencies - Local Components
+import { type FieldInterface, GraphNode, type ValueType } from './GraphNode.ts';
+import { isPunctuatorTokenKind, Lexer, syntaxError } from './Lexer.ts';
 
 // Comment is one of parseComments's comments: a Comment token's location and the text after its "#".
 export interface CommentInterface {

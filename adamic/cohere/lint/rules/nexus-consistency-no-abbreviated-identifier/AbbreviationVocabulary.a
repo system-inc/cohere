@@ -1,7 +1,8 @@
-import { segmentMatches, replaceSegment } from './SegmentPatterns.a';
-import { allowedSegments } from './PolicyData.a';
+// Dependencies - Local Components
 import { Abbreviation } from './Abbreviation.a';
 import { Policy } from './Policy.a';
+import { AllowedSegments } from './PolicyData.a';
+import { SegmentPatterns } from './SegmentPatterns.a';
 import { capitalized, type Word } from './Word.a';
 
 // Reads as abbreviation.quoted and useAdvice, preserving every meaning in policy order.
@@ -130,6 +131,17 @@ function unbindable(text: string): boolean {
         'eval',
     ].includes(text);
 }
+// Whether the word stands as a segment of the text, by its entry's boundary or camel pattern. A word with no entry
+// matches nothing.
+function segmentMatches(word: string, text: string): boolean {
+    const patterns = SegmentPatterns.get(word);
+    return patterns !== undefined && (patterns.boundary.test(text) || patterns.camel.test(text));
+}
+// The text with the word's first right-bounded occurrence replaced. A word with no entry leaves the text as it is.
+function replaceSegment(word: string, text: string, replacement: string): string {
+    const patterns = SegmentPatterns.get(word);
+    return patterns === undefined ? text : text.replace(patterns.replace, `${replacement}$1`);
+}
 function prefixFinding(text: string, item: Word): Abbreviation {
     const advisory = item.entry[5] === 'advice';
     const names = item.expansions.map((expansion) => expansion + text.slice(item.word.length));
@@ -170,7 +182,7 @@ export function abbreviation(text: string, binds: boolean): Abbreviation | undef
     const prefix = prefixEntry(text);
     if(prefix !== undefined && prefix.entry[4] === 'early') {
         let allowed = false;
-        for(const segment of allowedSegments) {
+        for(const segment of AllowedSegments) {
             if(text.includes(segment) && segment.toLowerCase().includes(prefix.word)) {
                 allowed = true;
             }
@@ -209,7 +221,7 @@ export function abbreviation(text: string, binds: boolean): Abbreviation | undef
     if(prefix !== undefined && prefix.entry[4] === 'late') {
         return prefixFinding(text, prefix);
     }
-    for(const segment of allowedSegments) {
+    for(const segment of AllowedSegments) {
         if(text.includes(segment)) {
             return undefined;
         }

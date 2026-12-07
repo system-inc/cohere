@@ -1,9 +1,14 @@
 // Cohere Markdown preprocess's six complete non-MDX passes on an owned numeric tree.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { AstArena } from './AbstractSyntaxTreeArena.ts';
-import { AstWalk } from './AbstractSyntaxTreeWalk.ts';
-import { bracketContent, isIndented, quoteRaw, trimHTML } from './AbstractSyntaxTreeSource.ts';
+
+// Dependencies - Local Components
 import { markAlignedList } from './AbstractSyntaxTreeLists.ts';
+import { bracketContent, isIndented, quoteRaw, trimHTML } from './AbstractSyntaxTreeSource.ts';
+import { AstWalk } from './AbstractSyntaxTreeWalk.ts';
 import { splitText } from './TextSplitter.ts';
 export class AstPreprocessor {
     readonly arena: AstArena;

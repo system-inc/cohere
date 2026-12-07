@@ -1,12 +1,18 @@
-import { assertionRank, bindsBeforeAssertion } from './SourceBinary.ts';
-// ESTree-local extension of the parser at main 5d4c801. Original dependency stays unchanged.
-import { readJsx } from './JsxParser.ts';
+// Dependencies - Third-party
 // Expression descent follows cohere/TypeScript/tsc/internal/parser/parser.go.
 import { panic } from 'adamic';
-import { Scanner } from '../../typescript/scanner/Scanner.ts';
-import { Statements } from './SourceStatements.ts';
+
+// Dependencies - Types
+import type { ParserStateInterface } from './SourceLookahead.ts';
+
+// Dependencies - Local Components
 import { ParseNode } from '../../typescript/parser/ParseNode.ts';
-import { modifierKinds, precedence, reservedKinds, tokenSpelling, expressionKinds } from './SourceGrammar.ts';
+import { Scanner } from '../../typescript/scanner/Scanner.ts';
+// ESTree-local extension of the parser at main 5d4c801. Original dependency stays unchanged.
+import { readJsx } from './JsxParser.ts';
+import { assertionRank, bindsBeforeAssertion } from './SourceBinary.ts';
+import { ModifierKinds, precedence, ReservedKinds, tokenSpelling, ExpressionKinds } from './SourceGrammar.ts';
+import { lexicalMessage } from './SourceLexical.ts';
 import {
     arrowAhead,
     functionTypeAhead,
@@ -23,9 +29,8 @@ import {
     typeTokenStart,
     modifierAhead,
 } from './SourceLookahead.ts';
-import type { ParserStateInterface } from './SourceLookahead.ts';
 import { listDiagnostic, listTerminator } from './SourceRecovery.ts';
-import { lexicalMessage } from './SourceLexical.ts';
+import { Statements } from './SourceStatements.ts';
 
 interface ParseDiagnosticInterface {
     readonly code: number;
@@ -49,7 +54,7 @@ export class Parser {
         }
     }
     error(code: number, message: string): void {
-        this.errorAt(code, this.scanner.start, this.scanner.pos, message);
+        this.errorAt(code, this.scanner.start, this.scanner.position, message);
     }
     constructor(text: string, path = 'source') {
         this.path = path;
@@ -69,14 +74,14 @@ export class Parser {
         if(!this.suppressKeywordEscape && this.kind().endsWith('Keyword') && (this.scanner.flags & 1032) !== 0) {
             this.error(1260, 'Keywords cannot contain escape characters.');
         }
-        if(this.lastScanPosition === this.scanner.pos) {
+        if(this.lastScanPosition === this.scanner.position) {
             this.stalledScans++;
             if(this.stalledScans > 32) {
                 panic('ESTree parser stopped advancing');
             }
         }
         else {
-            this.lastScanPosition = this.scanner.pos;
+            this.lastScanPosition = this.scanner.position;
             this.stalledScans = 0;
         }
         const errors = this.scanner.errors.length;
@@ -99,7 +104,7 @@ export class Parser {
         return (
             this.bindingIdentifier() ||
             (precedence(this.kind()) >= 0 && !(this.kind() === 'InKeyword' && this.disallowIn)) ||
-            expressionKinds.includes(this.kind())
+            ExpressionKinds.includes(this.kind())
         );
     }
     literalPropertyName(): boolean {
@@ -114,7 +119,7 @@ export class Parser {
         return (
             this.bindingIdentifier() ||
             this.typeStart(true) ||
-            modifierKinds.includes(this.kind()) ||
+            ModifierKinds.includes(this.kind()) ||
             [
                 'DotDotDotToken',
                 'OpenBraceToken',
@@ -262,8 +267,8 @@ export class Parser {
     node(index: number): ParseNode {
         return this.nodes[index] ?? panic('missing node');
     }
-    make(kind: string, pos: number, children: number[] = []): number {
-        this.nodes.push(new ParseNode(kind, pos, this.scanner.fullStart, children));
+    make(kind: string, position: number, children: number[] = []): number {
+        this.nodes.push(new ParseNode(kind, position, this.scanner.fullStart, children));
         return this.nodes.length - 1;
     }
     token(): number {
@@ -275,7 +280,7 @@ export class Parser {
     expect(kind: string): boolean {
         if(kind === 'LessThanToken' && this.kind() === 'LessThanLessThanToken') {
             this.scanner.kind = 'LessThanToken';
-            this.scanner.pos = this.scanner.start + 1;
+            this.scanner.position = this.scanner.start + 1;
         }
         if(this.kind() !== kind) {
             this.error(1005, `'${tokenSpelling(kind)}' expected.`);
@@ -296,7 +301,7 @@ export class Parser {
         const node = this.node(id);
         node.text = this.scanner.value;
         if(this.kind() === 'NoSubstitutionTemplateLiteral') {
-            node.raw = this.scanner.text.slice(this.scanner.start + 1, this.scanner.pos - 1);
+            node.raw = this.scanner.text.slice(this.scanner.start + 1, this.scanner.position - 1);
         }
         node.literalFlags =
             this.scanner.flags &
@@ -326,7 +331,7 @@ export class Parser {
         if(!allowReserved && this.kind() === 'PrivateIdentifier') {
             this.error(18016, 'Private identifiers are not allowed as bindings.');
         }
-        if(!allowReserved && reservedKinds.includes(this.kind())) {
+        if(!allowReserved && ReservedKinds.includes(this.kind())) {
             return this.missingIdentifier(
                 1359,
                 `Identifier expected. '${tokenSpelling(this.kind())}' is a reserved word that cannot be used here.`,
@@ -335,18 +340,18 @@ export class Parser {
         if(this.kind() !== 'Identifier' && this.kind() !== 'PrivateIdentifier' && !this.kind().endsWith('Keyword')) {
             return this.missingIdentifier(1003, 'Identifier expected.');
         }
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         const text = this.scanner.value;
         const kind = this.kind() === 'PrivateIdentifier' ? 'PrivateIdentifier' : 'Identifier';
         this.suppressKeywordEscape = true;
         this.next();
         this.suppressKeywordEscape = false;
-        const id = this.make(kind, pos);
+        const id = this.make(kind, position);
         this.node(id).text = text;
         return id;
     }
     primary(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         switch(this.kind()) {
             case 'NumericLiteral':
             case 'BigIntLiteral':
@@ -369,7 +374,7 @@ export class Parser {
             case 'PrivateIdentifier': {
                 const id = this.identifier();
                 const old = this.node(id);
-                this.nodes[id] = new ParseNode('PrivateIdentifier', old.pos, old.end, []);
+                this.nodes[id] = new ParseNode('PrivateIdentifier', old.position, old.end, []);
                 this.node(id).text = old.text;
                 return id;
             }
@@ -384,7 +389,7 @@ export class Parser {
                 if(this.kind() === 'DotToken') {
                     this.next();
                     const name = this.identifier();
-                    const id = this.make('MetaProperty', pos, [name]);
+                    const id = this.make('MetaProperty', position, [name]);
                     this.node(id).operator = 'NewKeyword';
                     return id;
                 }
@@ -396,14 +401,14 @@ export class Parser {
                 let list = -1;
                 let trailing = false;
                 if(this.kind() === 'OpenParenToken') {
-                    const args = this.arguments();
-                    for(const argument of args) {
+                    const callArguments = this.arguments();
+                    for(const argument of callArguments) {
                         children.push(argument);
                     }
-                    list = args.length;
+                    list = callArguments.length;
                     trailing = this.lastTrailing;
                 }
-                const id = this.make('NewExpression', pos, children);
+                const id = this.make('NewExpression', position, children);
                 this.node(id).list = list;
                 this.node(id).trailing = trailing;
                 return id;
@@ -413,7 +418,7 @@ export class Parser {
                     this.next();
                     this.next();
                     const name = this.identifier();
-                    const id = this.make('MetaProperty', pos, [name]);
+                    const id = this.make('MetaProperty', position, [name]);
                     this.node(id).operator = 'ImportKeyword';
                     return id;
                 }
@@ -430,10 +435,10 @@ export class Parser {
                 if(this.kind() !== 'ClassKeyword') {
                     return panic('ESTree decorator expression requires a class');
                 }
-                return this.classDeclaration(pos, decorators, true);
+                return this.classDeclaration(position, decorators, true);
             }
             case 'ClassKeyword':
-                return this.classDeclaration(pos, [], true);
+                return this.classDeclaration(position, [], true);
             case 'FunctionKeyword':
                 return this.functionExpression();
             case 'AsyncKeyword':
@@ -445,7 +450,7 @@ export class Parser {
                 this.next();
                 const expression = this.allowInExpression();
                 this.expect('CloseParenToken');
-                return this.make('ParenthesizedExpression', pos, [expression]);
+                return this.make('ParenthesizedExpression', position, [expression]);
             }
             default:
                 if(this.bindingIdentifier()) {
@@ -456,7 +461,7 @@ export class Parser {
     }
     bindingIdentifier(): boolean {
         return (
-            this.kind() === 'Identifier' || (this.kind().endsWith('Keyword') && !reservedKinds.includes(this.kind()))
+            this.kind() === 'Identifier' || (this.kind().endsWith('Keyword') && !ReservedKinds.includes(this.kind()))
         );
     }
     nextIdentifierSameLine(): boolean {
@@ -468,7 +473,7 @@ export class Parser {
     }
     mark(): ParserStateInterface {
         return {
-            pos: this.scanner.pos,
+            position: this.scanner.position,
             start: this.scanner.start,
             fullStart: this.scanner.fullStart,
             kind: this.kind(),
@@ -481,7 +486,7 @@ export class Parser {
         };
     }
     rewind(state: ParserStateInterface): void {
-        this.scanner.pos = state.pos;
+        this.scanner.position = state.position;
         this.scanner.start = state.start;
         this.scanner.fullStart = state.fullStart;
         this.scanner.kind = state.kind;
@@ -524,7 +529,7 @@ export class Parser {
                 }
                 continue;
             }
-            const pos = this.scanner.fullStart;
+            const position = this.scanner.fullStart;
             const children = this.modifiers(false, true);
             children.push(this.identifier(false));
             if(this.kind() === 'ExtendsKeyword') {
@@ -535,7 +540,7 @@ export class Parser {
                 this.next();
                 children.push(this.type());
             }
-            result.push(this.make('TypeParameter', pos, children));
+            result.push(this.make('TypeParameter', position, children));
             if(this.kind() === 'CommaToken') {
                 this.next();
                 continue;
@@ -544,7 +549,7 @@ export class Parser {
                 break;
             }
             this.expect('CommaToken');
-            if(pos === this.scanner.fullStart) {
+            if(position === this.scanner.fullStart) {
                 this.next();
             }
         }
@@ -556,17 +561,17 @@ export class Parser {
         return result;
     }
     entityName(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         let name = this.identifier();
         while(this.kind() === 'DotToken') {
             this.next();
             const right = this.identifier();
-            name = this.make('QualifiedName', pos, [name, right]);
+            name = this.make('QualifiedName', position, [name, right]);
         }
         return name;
     }
     importType(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         const query = this.kind() === 'TypeOfKeyword';
         if(query) {
             this.next();
@@ -599,7 +604,7 @@ export class Parser {
                 children.push(type);
             }
         }
-        const id = this.make('ImportType', pos, children);
+        const id = this.make('ImportType', position, children);
         if(query) {
             this.node(id).operator = 'TypeOfKeyword';
         }
@@ -618,9 +623,9 @@ export class Parser {
         return result;
     }
     type(minimum = 0, conditional = true): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         if(this.kind() === 'EndOfFile') {
-            return this.make('TypeReference', pos, [this.missingIdentifier(1110, 'Type expected.')]);
+            return this.make('TypeReference', position, [this.missingIdentifier(1110, 'Type expected.')]);
         }
         let left: number;
         if((this.kind() === 'BarToken' && minimum < 1) || (this.kind() === 'AmpersandToken' && minimum < 2)) {
@@ -631,7 +636,7 @@ export class Parser {
                 this.next();
                 types.push(this.type(union ? 1 : 2, false));
             }
-            left = this.make(union ? 'UnionType' : 'IntersectionType', pos, types);
+            left = this.make(union ? 'UnionType' : 'IntersectionType', position, types);
         }
         else if(
             this.kind() === 'KeyOfKeyword' ||
@@ -641,27 +646,27 @@ export class Parser {
             const operator = this.kind();
             this.next();
             const operand = this.type(2, false);
-            left = this.make('TypeOperator', pos, [operand]);
+            left = this.make('TypeOperator', position, [operand]);
             this.node(left).operator = operator;
         }
         else if(this.kind() === 'AsteriskToken') {
             this.next();
-            left = this.make('JSDocAllType', pos);
+            left = this.make('JSDocAllType', position);
         }
         else if(this.kind() === 'QuestionToken' || this.kind() === 'ExclamationToken') {
             const nullable = this.kind() === 'QuestionToken';
             this.next();
-            left = this.make(nullable ? 'JSDocNullableType' : 'JSDocNonNullableType', pos, [this.type(2, false)]);
+            left = this.make(nullable ? 'JSDocNullableType' : 'JSDocNonNullableType', position, [this.type(2, false)]);
         }
         else if(this.kind() === 'MinusToken') {
             this.next();
             const operand = this.literal();
-            const expression = this.make('PrefixUnaryExpression', pos, [operand]);
+            const expression = this.make('PrefixUnaryExpression', position, [operand]);
             this.node(expression).operator = 'MinusToken';
             if(this.expressionDepth === 0) {
                 this.roots.push(expression);
             }
-            left = this.make('LiteralType', pos, [expression]);
+            left = this.make('LiteralType', position, [expression]);
         }
         else if(this.kind() === 'InferKeyword') {
             this.next();
@@ -681,7 +686,7 @@ export class Parser {
                 }
             }
             const parameter = this.make('TypeParameter', start, children);
-            left = this.make('InferType', pos, [parameter]);
+            left = this.make('InferType', position, [parameter]);
         }
         else if(
             this.kind() === 'ImportKeyword' ||
@@ -707,7 +712,7 @@ export class Parser {
                     children.push(type);
                 }
             }
-            left = this.make('TypeQuery', pos, children);
+            left = this.make('TypeQuery', position, children);
         }
         else if(this.kind() === 'NewKeyword' || (this.kind() === 'AbstractKeyword' && this.peek() === 'NewKeyword')) {
             const children: number[] = [];
@@ -723,7 +728,7 @@ export class Parser {
             }
             this.expect('EqualsGreaterThanToken');
             children.push(this.returnType());
-            left = this.make('ConstructorType', pos, children);
+            left = this.make('ConstructorType', position, children);
         }
         else if(this.kind() === 'OpenParenToken' || this.kind() === 'LessThanToken') {
             if(this.functionTypeAhead()) {
@@ -733,13 +738,13 @@ export class Parser {
                 }
                 this.expect('EqualsGreaterThanToken');
                 children.push(this.returnType());
-                left = this.make('FunctionType', pos, children);
+                left = this.make('FunctionType', position, children);
             }
             else {
                 this.expect('OpenParenToken');
                 const type = this.type();
                 this.expect('CloseParenToken');
-                left = this.make('ParenthesizedType', pos, [type]);
+                left = this.make('ParenthesizedType', position, [type]);
             }
         }
         else if(this.kind() === 'TemplateHead') {
@@ -786,7 +791,7 @@ export class Parser {
                 this.next();
             }
             this.expect('CloseBracketToken');
-            left = this.make('TupleType', pos, children);
+            left = this.make('TupleType', position, children);
         }
         else if(
             this.kind() === 'StringLiteral' ||
@@ -806,7 +811,7 @@ export class Parser {
             ) {
                 this.roots.push(literal);
             }
-            left = this.make('LiteralType', pos, [literal]);
+            left = this.make('LiteralType', position, [literal]);
         }
         else if(
             this.kind() === 'AnyKeyword' ||
@@ -828,7 +833,7 @@ export class Parser {
                         children.push(type);
                     }
                 }
-                left = this.make('TypeReference', pos, children);
+                left = this.make('TypeReference', position, children);
             }
             else {
                 left = this.token();
@@ -842,10 +847,10 @@ export class Parser {
         }
         else if(this.kind() === 'ThisKeyword') {
             this.next();
-            left = this.make('ThisType', pos);
+            left = this.make('ThisType', position);
             if(this.kind() === 'IsKeyword' && (this.scanner.flags & 1) === 0) {
                 this.next();
-                left = this.make('TypePredicate', pos, [left, this.type()]);
+                left = this.make('TypePredicate', position, [left, this.type()]);
             }
         }
         else {
@@ -862,7 +867,7 @@ export class Parser {
                     children.push(type);
                 }
             }
-            left = this.make('TypeReference', pos, children);
+            left = this.make('TypeReference', position, children);
         }
         while(
             (this.kind() === 'OpenBracketToken' ||
@@ -877,7 +882,7 @@ export class Parser {
             if(this.kind() !== 'OpenBracketToken') {
                 const nullable = this.kind() === 'QuestionToken';
                 this.next();
-                left = this.make(nullable ? 'JSDocNullableType' : 'JSDocNonNullableType', pos, [left]);
+                left = this.make(nullable ? 'JSDocNullableType' : 'JSDocNonNullableType', position, [left]);
                 continue;
             }
             this.next();
@@ -887,7 +892,7 @@ export class Parser {
                 children.push(this.type());
             }
             this.expect('CloseBracketToken');
-            left = this.make(array ? 'ArrayType' : 'IndexedAccessType', pos, children);
+            left = this.make(array ? 'ArrayType' : 'IndexedAccessType', position, children);
         }
         while(this.kind() === 'BarToken' || this.kind() === 'AmpersandToken') {
             const union = this.kind() === 'BarToken';
@@ -900,7 +905,7 @@ export class Parser {
                 this.next();
                 types.push(this.type(rank, false));
             }
-            left = this.make(union ? 'UnionType' : 'IntersectionType', pos, types);
+            left = this.make(union ? 'UnionType' : 'IntersectionType', position, types);
         }
         if(conditional && minimum === 0 && this.kind() === 'ExtendsKeyword' && (this.scanner.flags & 1) === 0) {
             this.next();
@@ -909,7 +914,7 @@ export class Parser {
             const yes = this.type();
             this.expect('ColonToken');
             const no = this.type();
-            left = this.make('ConditionalType', pos, [left, constraint, yes, no]);
+            left = this.make('ConditionalType', position, [left, constraint, yes, no]);
         }
         return left;
     }
@@ -932,7 +937,7 @@ export class Parser {
         return result;
     }
     mappedType(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         this.expect('OpenBraceToken');
         const children: number[] = [];
         if(this.kind() === 'PlusToken' || this.kind() === 'MinusToken') {
@@ -971,16 +976,16 @@ export class Parser {
         const members = this.typeMembers();
         children.push(this.make('MappedMembers', memberStart, members));
         this.expect('CloseBraceToken');
-        return this.make('MappedType', pos, children);
+        return this.make('MappedType', position, children);
     }
     typeLiteral(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         if(!this.expect('OpenBraceToken')) {
-            return this.make('TypeLiteral', pos);
+            return this.make('TypeLiteral', position);
         }
         const members = this.typeMembers();
         this.expect('CloseBraceToken');
-        return this.make('TypeLiteral', pos, members);
+        return this.make('TypeLiteral', position, members);
     }
     typeMembers(): number[] {
         const members: number[] = [];
@@ -1112,7 +1117,7 @@ export class Parser {
         return children;
     }
     parameter(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         const children = this.modifiers(true, false);
         if(this.kind() === 'DotDotDotToken') {
             children.push(this.token());
@@ -1122,7 +1127,7 @@ export class Parser {
         }
         const name = this.kind() === 'ThisKeyword' ? this.identifier() : this.bindingName();
         const node = this.node(name);
-        if(node.pos === node.end && children.length === 0 && modifierKinds.includes(this.kind())) {
+        if(node.position === node.end && children.length === 0 && ModifierKinds.includes(this.kind())) {
             this.next();
         }
         children.push(name);
@@ -1137,7 +1142,7 @@ export class Parser {
             this.next();
             children.push(this.rootAssignment());
         }
-        return this.make('Parameter', pos, children);
+        return this.make('Parameter', position, children);
     }
     bindingElement(object: boolean): number {
         const start = this.scanner.fullStart;
@@ -1166,7 +1171,7 @@ export class Parser {
         if(this.kind() !== 'OpenBracketToken' && this.kind() !== 'OpenBraceToken') {
             return this.identifier(false);
         }
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         const object = this.kind() === 'OpenBraceToken';
         this.next();
         const oldIn = this.disallowIn;
@@ -1176,17 +1181,17 @@ export class Parser {
         );
         this.disallowIn = oldIn;
         this.expect(object ? 'CloseBraceToken' : 'CloseBracketToken');
-        return this.make(object ? 'ObjectBindingPattern' : 'ArrayBindingPattern', pos, children);
+        return this.make(object ? 'ObjectBindingPattern' : 'ArrayBindingPattern', position, children);
     }
     decoratorContext = false;
     decorator(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         this.expect('AtToken');
         const saved = this.decoratorContext;
         this.decoratorContext = true;
         const expression = this.suffix(this.primary(), true);
         this.decoratorContext = saved;
-        return this.make('Decorator', pos, [expression]);
+        return this.make('Decorator', position, [expression]);
     }
     awaitContext = false;
     yieldContext = false;
@@ -1210,7 +1215,7 @@ export class Parser {
         return result;
     }
     arrow(allowReturn: boolean): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         const children: number[] = [];
         let async = false;
         if(this.kind() === 'AsyncKeyword') {
@@ -1233,7 +1238,7 @@ export class Parser {
         }
         else {
             const name = this.identifier();
-            children.push(this.make('Parameter', this.node(name).pos, [name]));
+            children.push(this.make('Parameter', this.node(name).position, [name]));
         }
         if(this.kind() === 'ColonToken') {
             this.next();
@@ -1251,10 +1256,10 @@ export class Parser {
         this.disallowIn = oldIn;
         this.awaitContext = previousAwait;
         this.yieldContext = previousYield;
-        return this.make('ArrowFunction', pos, children);
+        return this.make('ArrowFunction', position, children);
     }
     returnType(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         const children: number[] = [];
         if(this.kind() === 'AssertsKeyword') {
             children.push(this.token());
@@ -1274,7 +1279,7 @@ export class Parser {
             }
             this.next();
             children.push(this.type());
-            return this.make('TypePredicate', pos, children);
+            return this.make('TypePredicate', position, children);
         }
         if(children.length > 0) {
             if(this.kind() === 'ThisKeyword') {
@@ -1285,12 +1290,12 @@ export class Parser {
             else {
                 children.push(this.identifier());
             }
-            return this.make('TypePredicate', pos, children);
+            return this.make('TypePredicate', position, children);
         }
         return this.type();
     }
     functionExpression(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         const children: number[] = [];
         let async = false;
         if(this.kind() === 'AsyncKeyword') {
@@ -1325,7 +1330,7 @@ export class Parser {
         this.disallowIn = oldIn;
         this.awaitContext = oldAwait;
         this.yieldContext = oldYield;
-        return this.make('FunctionExpression', pos, children);
+        return this.make('FunctionExpression', position, children);
     }
     disallowIn = false;
     statements(): Statements {
@@ -1353,7 +1358,7 @@ export class Parser {
             listTerminator: (context) => this.listTerminator(context),
             recoverList: (context) => this.recoverList(context),
             node: (index) => this.node(index),
-            make: (kind, pos, children) => this.make(kind, pos, children),
+            make: (kind, position, children) => this.make(kind, position, children),
             entityName: () => this.entityName(),
             identifier: () => this.identifier(),
             bindingIdentifier: () => this.identifier(false),
@@ -1370,8 +1375,8 @@ export class Parser {
             peek: () => this.peek(),
             nextIdentifierSameLine: () => this.nextIdentifierSameLine(),
             propertyName: () => this.propertyName(),
-            methodBody: (pos, prefix, kind, async, generator) =>
-                this.methodBody(pos, prefix, kind, async, generator, true),
+            methodBody: (position, prefix, kind, async, generator) =>
+                this.methodBody(position, prefix, kind, async, generator, true),
             primary: () => this.primary(),
             suffix: (expression, call) => this.suffix(expression, call),
             typeLiteral: () => this.typeLiteral(),
@@ -1400,12 +1405,12 @@ export class Parser {
     semicolon(): void {
         this.statements().semicolon();
     }
-    classDeclaration(pos: number, prefix: readonly number[], expression: boolean): number {
-        return this.statements().classDeclaration(pos, prefix, expression);
+    classDeclaration(position: number, prefix: readonly number[], expression: boolean): number {
+        return this.statements().classDeclaration(position, prefix, expression);
     }
     lastTrailing = false;
     peek(): string {
-        const pos = this.scanner.pos;
+        const position = this.scanner.position;
         const start = this.scanner.start;
         const fullStart = this.scanner.fullStart;
         const value = this.scanner.value;
@@ -1415,7 +1420,7 @@ export class Parser {
         const diagnostics = this.diagnostics.length;
         this.next();
         const result = this.kind();
-        this.scanner.pos = pos;
+        this.scanner.position = position;
         this.scanner.start = start;
         this.scanner.fullStart = fullStart;
         this.scanner.value = value;
@@ -1441,10 +1446,10 @@ export class Parser {
         return false;
     }
     spread(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         this.next();
         const expression = this.assignment();
-        return this.make('SpreadElement', pos, [expression]);
+        return this.make('SpreadElement', position, [expression]);
     }
     arguments(): number[] {
         const oldIn = this.disallowIn;
@@ -1459,7 +1464,7 @@ export class Parser {
     }
     suffix(expression: number, allowCall: boolean): number {
         let left = expression;
-        const pos = this.node(left).pos;
+        const position = this.node(left).position;
         while(true) {
             if(
                 (this.kind() === 'LessThanToken' || this.kind() === 'LessThanLessThanToken') &&
@@ -1470,7 +1475,7 @@ export class Parser {
                 for(const type of types) {
                     children.push(type);
                 }
-                left = this.make('ExpressionWithTypeArguments', pos, children);
+                left = this.make('ExpressionWithTypeArguments', position, children);
                 continue;
             }
             let question = -1;
@@ -1509,7 +1514,7 @@ export class Parser {
                     children.push(this.identifier());
                 }
                 const optional = question >= 0 || this.optionalChain(left);
-                left = this.make('PropertyAccessExpression', pos, children);
+                left = this.make('PropertyAccessExpression', position, children);
                 this.node(left).optional = optional;
                 continue;
             }
@@ -1534,12 +1539,12 @@ export class Parser {
                 }
                 children.push(argument);
                 const optional = question >= 0 || this.optionalChain(left);
-                left = this.make('ElementAccessExpression', pos, children);
+                left = this.make('ElementAccessExpression', position, children);
                 this.node(left).optional = optional;
                 continue;
             }
             if(allowCall && this.kind() === 'OpenParenToken') {
-                const args = this.arguments();
+                const callArguments = this.arguments();
                 const trailing = this.lastTrailing;
                 const original = this.node(left);
                 const children =
@@ -1557,13 +1562,13 @@ export class Parser {
                 for(const type of optionalTypes) {
                     children.push(type);
                 }
-                for(const argument of args) {
+                for(const argument of callArguments) {
                     children.push(argument);
                 }
                 const optional = question >= 0 || this.optionalChain(children[0] ?? panic('missing callee'));
-                left = this.make('CallExpression', pos, children);
+                left = this.make('CallExpression', position, children);
                 this.node(left).optional = optional;
-                this.node(left).list = args.length;
+                this.node(left).list = callArguments.length;
                 this.node(left).trailing = trailing;
                 continue;
             }
@@ -1584,19 +1589,19 @@ export class Parser {
                 }
                 children.push(template);
                 const optional = question >= 0 || this.optionalChain(children[0] ?? panic('missing tag'));
-                left = this.make('TaggedTemplateExpression', pos, children);
+                left = this.make('TaggedTemplateExpression', position, children);
                 this.node(left).optional = optional;
                 continue;
             }
             if(question >= 0) {
                 const name = this.identifier();
-                left = this.make('PropertyAccessExpression', pos, [left, question, name]);
+                left = this.make('PropertyAccessExpression', position, [left, question, name]);
                 this.node(left).optional = true;
                 return left;
             }
             if(this.kind() === 'ExclamationToken' && (this.scanner.flags & 1) === 0) {
                 this.next();
-                left = this.make('NonNullExpression', pos, [left]);
+                left = this.make('NonNullExpression', position, [left]);
                 continue;
             }
             return left;
@@ -1610,7 +1615,7 @@ export class Parser {
         node.literalFlags = this.scanner.flags & 7180;
         node.raw = this.scanner.text.slice(
             this.scanner.start + 1,
-            this.scanner.pos - ((this.scanner.flags & 4) !== 0 ? 0 : this.kind() === 'TemplateTail' ? 1 : 2),
+            this.scanner.position - ((this.scanner.flags & 4) !== 0 ? 0 : this.kind() === 'TemplateTail' ? 1 : 2),
         );
         this.next();
         node.end = this.scanner.fullStart;
@@ -1627,7 +1632,7 @@ export class Parser {
         return this.make('TemplateTail', this.scanner.fullStart);
     }
     templateType(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         const children = [this.templatePart()];
         while(true) {
             const start = this.scanner.fullStart;
@@ -1639,25 +1644,25 @@ export class Parser {
                 break;
             }
         }
-        return this.make('TemplateLiteralType', pos, children);
+        return this.make('TemplateLiteralType', position, children);
     }
     template(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         const children = [this.templatePart()];
         while(true) {
-            const spanPos = this.scanner.fullStart;
+            const spanPosition = this.scanner.fullStart;
             const expression = this.allowInExpression();
             const literal = this.templateSpanLiteral();
             const tail = this.node(literal).kind === 'TemplateTail';
-            children.push(this.make('TemplateSpan', spanPos, [expression, literal]));
+            children.push(this.make('TemplateSpan', spanPosition, [expression, literal]));
             if(tail) {
                 break;
             }
         }
-        return this.make('TemplateExpression', pos, children);
+        return this.make('TemplateExpression', position, children);
     }
     array(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         this.next();
         const multiLine = (this.scanner.flags & 1) !== 0;
         const children = this.delimitedList('array', () =>
@@ -1669,7 +1674,7 @@ export class Parser {
         );
         const trailing = this.lastTrailing;
         this.expect('CloseBracketToken');
-        const id = this.make('ArrayLiteralExpression', pos, children);
+        const id = this.make('ArrayLiteralExpression', position, children);
         this.node(id).list = children.length;
         this.node(id).trailing = trailing;
         this.node(id).multiLine = multiLine;
@@ -1683,16 +1688,16 @@ export class Parser {
             return this.literal();
         }
         if(this.kind() === 'OpenBracketToken') {
-            const pos = this.scanner.fullStart;
+            const position = this.scanner.fullStart;
             this.next();
             const expression = this.rootExpression();
             this.expect('CloseBracketToken');
-            return this.make('ComputedPropertyName', pos, [expression]);
+            return this.make('ComputedPropertyName', position, [expression]);
         }
         return this.identifier();
     }
     methodBody(
-        pos: number,
+        position: number,
         prefix: readonly number[],
         kind: string,
         async: boolean,
@@ -1737,7 +1742,7 @@ export class Parser {
         this.disallowIn = oldIn;
         this.awaitContext = oldAwait;
         this.yieldContext = oldYield;
-        return this.make(kind, pos, children);
+        return this.make(kind, position, children);
     }
     objectProperty(): number {
         const start = this.scanner.fullStart;
@@ -1779,20 +1784,20 @@ export class Parser {
         return this.make(assignment ? 'PropertyAssignment' : 'ShorthandPropertyAssignment', start, children);
     }
     object(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         this.next();
         const multiLine = (this.scanner.flags & 1) !== 0;
         const properties = this.delimitedList('object', () => this.objectProperty());
         const trailing = this.lastTrailing;
         this.expect('CloseBraceToken');
-        const id = this.make('ObjectLiteralExpression', pos, properties);
+        const id = this.make('ObjectLiteralExpression', position, properties);
         this.node(id).list = properties.length;
         this.node(id).trailing = trailing;
         this.node(id).multiLine = multiLine;
         return id;
     }
     unary(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         const operator = this.kind();
         if(operator === 'LessThanToken' && this.jsx) {
             const element = readJsx(
@@ -1808,12 +1813,12 @@ export class Parser {
             const type = this.type();
             this.expect('GreaterThanToken');
             const expression = this.unary();
-            return this.make('TypeAssertionExpression', pos, [type, expression]);
+            return this.make('TypeAssertionExpression', position, [type, expression]);
         }
         if(operator === 'AwaitKeyword' && (this.awaitContext || nextAwaitOperand(this.scanner))) {
             this.next();
             const expression = this.unary();
-            return this.make('AwaitExpression', pos, [expression]);
+            return this.make('AwaitExpression', position, [expression]);
         }
         if(operator === 'YieldKeyword' && (this.yieldContext || nextAwaitOperand(this.scanner))) {
             this.next();
@@ -1824,7 +1829,7 @@ export class Parser {
                 }
                 children.push(this.assignment());
             }
-            return this.make('YieldExpression', pos, children);
+            return this.make('YieldExpression', position, children);
         }
         if(
             operator === 'PlusToken' ||
@@ -1836,7 +1841,7 @@ export class Parser {
         ) {
             this.next();
             const operand = this.unary();
-            const id = this.make('PrefixUnaryExpression', pos, [operand]);
+            const id = this.make('PrefixUnaryExpression', position, [operand]);
             this.node(id).operator = operator;
             return id;
         }
@@ -1849,7 +1854,7 @@ export class Parser {
                     : operator === 'VoidKeyword'
                       ? 'VoidExpression'
                       : 'TypeOfExpression',
-                pos,
+                position,
                 [operand],
             );
         }
@@ -1857,14 +1862,14 @@ export class Parser {
         const postfix = this.kind();
         if((postfix === 'PlusPlusToken' || postfix === 'MinusMinusToken') && (this.scanner.flags & 1) === 0) {
             this.next();
-            const id = this.make('PostfixUnaryExpression', pos, [operand]);
+            const id = this.make('PostfixUnaryExpression', position, [operand]);
             this.node(id).operator = postfix;
             return id;
         }
         return operand;
     }
     binary(minimum: number): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         let left = this.unary();
         let last = left;
         while(true) {
@@ -1883,7 +1888,10 @@ export class Parser {
                 }
                 this.next();
                 const type = this.type();
-                left = this.make(operator === 'AsKeyword' ? 'AsExpression' : 'SatisfiesExpression', pos, [left, type]);
+                left = this.make(operator === 'AsKeyword' ? 'AsExpression' : 'SatisfiesExpression', position, [
+                    left,
+                    type,
+                ]);
                 this.scanner.rescanGreater();
                 if(bindsBeforeAssertion(this.kind(), assertionRank(this.nodes, last))) {
                     break;
@@ -1892,7 +1900,7 @@ export class Parser {
             }
             const token = this.token();
             const right = this.binary(rank);
-            left = this.make('BinaryExpression', pos, [left, token, right]);
+            left = this.make('BinaryExpression', position, [left, token, right]);
             last = left;
         }
         return left;
@@ -1909,11 +1917,11 @@ export class Parser {
             }
             this.rewind(state);
         }
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         let left = this.binary(0);
         const operator = this.kind();
         if(this.node(left).kind === 'Identifier' && operator === 'EqualsGreaterThanToken') {
-            const parameter = this.make('Parameter', this.node(left).pos, [left]);
+            const parameter = this.make('Parameter', this.node(left).position, [left]);
             const children = [parameter, this.token()];
             const oldAwait = this.awaitContext;
             const oldYield = this.yieldContext;
@@ -1922,7 +1930,7 @@ export class Parser {
             children.push(this.kind() === 'OpenBraceToken' ? this.block() : this.assignment(allowReturn));
             this.awaitContext = oldAwait;
             this.yieldContext = oldYield;
-            return this.make('ArrowFunction', pos, children);
+            return this.make('ArrowFunction', position, children);
         }
         if(
             leftHandSide(this.node(left).kind) &&
@@ -1930,7 +1938,7 @@ export class Parser {
         ) {
             const token = this.token();
             const right = this.assignment();
-            return this.make('BinaryExpression', pos, [left, token, right]);
+            return this.make('BinaryExpression', position, [left, token, right]);
         }
         if(operator === 'QuestionToken') {
             const question = this.token();
@@ -1938,7 +1946,7 @@ export class Parser {
             const present = this.kind() === 'ColonToken';
             const colon = this.expectedToken('ColonToken');
             const no = present ? this.assignment(allowReturn) : this.make('Identifier', this.scanner.fullStart);
-            left = this.make('ConditionalExpression', pos, [left, question, yes, colon, no]);
+            left = this.make('ConditionalExpression', position, [left, question, yes, colon, no]);
         }
         return left;
     }
@@ -1963,12 +1971,12 @@ export class Parser {
         return result;
     }
     expression(): number {
-        const pos = this.scanner.fullStart;
+        const position = this.scanner.fullStart;
         let left = this.assignment();
         while(this.kind() === 'CommaToken') {
             const comma = this.token();
             const right = this.assignment();
-            left = this.make('BinaryExpression', pos, [left, comma, right]);
+            left = this.make('BinaryExpression', position, [left, comma, right]);
         }
         return left;
     }

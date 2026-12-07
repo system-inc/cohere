@@ -1,9 +1,12 @@
 // Cohere micromark DecodeString: escapes and bounded, semicolon-terminated references.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { upperEntityNames } from './UpperEntityNames.ts';
-import { upperEntityValues } from './UpperEntityValues.ts';
-import { lowerEntityNames } from './LowerCaseEntityNames.ts';
-import { lowerEntityValues } from './LowerCaseEntityValues.ts';
+
+// Dependencies - Local Components
+import { LowerEntityNames } from './LowerCaseEntityNames.ts';
+import { LowerEntityValues } from './LowerCaseEntityValues.ts';
+import { UpperEntityNames } from './UpperEntityNames.ts';
+import { UpperEntityValues } from './UpperEntityValues.ts';
 function punctuation(code: number): boolean {
     return (
         (code >= 33 && code <= 47) ||
@@ -35,8 +38,8 @@ function lookupReference(
 }
 export function namedReference(name: string): string | undefined {
     const first = name.charCodeAt(0);
-    if(first >= 65 && first <= 90) return lookupReference(name, upperEntityNames, upperEntityValues);
-    return lookupReference(name, lowerEntityNames, lowerEntityValues);
+    if(first >= 65 && first <= 90) return lookupReference(name, UpperEntityNames, UpperEntityValues);
+    return lookupReference(name, LowerEntityNames, LowerEntityValues);
 }
 // Called only on digit runs validated and bounded by decodeString, like cohere.
 function numericReference(value: string, base: number): string {

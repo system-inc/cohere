@@ -1,6 +1,9 @@
-import { leftHandSide } from './SourceLookahead.ts';
-import { reservedKinds } from './SourceGrammar.ts';
+// Dependencies - Types
 import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Local Components
+import { ReservedKinds } from './SourceGrammar.ts';
+import { leftHandSide } from './SourceLookahead.ts';
 
 // validAssignmentTarget is upstream's isValidAssignmentTarget, node-utils.js, as cohere's estree ports it: an
 // identifier, or a member access that is not part of an optional chain, under any parentheses, type assertions and
@@ -75,7 +78,7 @@ export function syntaxError(nodes: readonly ParseNode[]): string {
             const name = nodes[node.children[node.children.length - 1] ?? -1];
             if(
                 name?.kind === 'StringLiteral' ||
-                reservedKinds.some((kind) => kind.slice(0, -7).toLowerCase() === name?.text)
+                ReservedKinds.some((kind) => kind.slice(0, -7).toLowerCase() === name?.text)
             ) {
                 return 'an import binding must be an identifier';
             }

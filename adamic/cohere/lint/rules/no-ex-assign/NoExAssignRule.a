@@ -1,6 +1,11 @@
-import type { RuleContext } from '../../RuleContext.ts';
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageUnexpectedExceptionAssignment } from './NoExAssignMessages.a';
+
+// Dependencies - Context
+import type { RuleContext } from '../../RuleContext.ts';
+
+// Dependencies - Local Components
+import { MessageUnexpectedExceptionAssignment } from './NoExAssignMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -56,7 +61,7 @@ export class Rule {
                 target,
                 'no-ex-assign',
                 'unexpectedExceptionAssignment',
-                messageUnexpectedExceptionAssignment,
+                MessageUnexpectedExceptionAssignment,
                 '',
                 '',
                 '',

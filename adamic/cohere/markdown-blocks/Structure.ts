@@ -1,5 +1,8 @@
 // Cohere heading.go, sentence.go and paragraph.go on owned document IDs.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { DocumentArena } from './DocumentArena.ts';
 export interface SentenceChildInterface {
     readonly doc: number;

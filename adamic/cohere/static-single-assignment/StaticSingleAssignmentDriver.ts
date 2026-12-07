@@ -43,13 +43,18 @@
  * 	node oracle/node.mjs adamic/cohere/static-single-assignment/StaticSingleAssignmentDriver.ts adamic/cohere/static-single-assignment/SampleCases.txt
  */
 
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Types
+import type { EdgeType, GraphInterface } from './StaticSingleAssignment.ts';
+
+// Dependencies - Local Components
 import { construct } from './Construct.ts';
 import { markEvaluationOrder, markPredecessors, reversePostorder } from './Graph.ts';
 import { OracleBlock } from './OracleBlock.ts';
 import { OracleFunction } from './OracleFunction.ts';
 import { OracleInstruction, type OraclePlaceInterface } from './OracleInstruction.ts';
-import type { EdgeType, GraphInterface } from './StaticSingleAssignment.ts';
 import { collectSingleAssignmentStats, computeDominance, verifySingleAssignment } from './Verifier.ts';
 
 function instructionOf(block: OracleBlock, index: number): OracleInstruction {
@@ -57,18 +62,18 @@ function instructionOf(block: OracleBlock, index: number): OracleInstruction {
 }
 
 const oracleGraph: GraphInterface<OracleFunction, OracleBlock, OraclePlaceInterface> = {
-    entry: (fn) => fn.entry,
-    blockBound: (fn) => fn.bound,
-    block: (fn, id) => fn.table.get(id),
-    blocks: (fn) => fn.blocks,
-    setBlocks: function(fn, blocks) {
-        fn.setBlocks(blocks);
+    entry: (oracleFunction) => oracleFunction.entry,
+    blockBound: (oracleFunction) => oracleFunction.bound,
+    block: (oracleFunction, id) => oracleFunction.table.get(id),
+    blocks: (oracleFunction) => oracleFunction.blocks,
+    setBlocks: function(oracleFunction, blocks) {
+        oracleFunction.setBlocks(blocks);
     },
-    retain: function(fn, keep) {
-        fn.retain(keep);
+    retain: function(oracleFunction, keep) {
+        oracleFunction.retain(keep);
     },
     // A method, since stage 0 refuses an arrow with a block body returning a class (gap 1).
-    placeholder: (fn, block) => fn.placeholderFor(block),
+    placeholder: (oracleFunction, block) => oracleFunction.placeholderFor(block),
     id: (block) => block.id,
     predecessors: (block) => block.predecessors,
     setPredecessors: function(block, predecessors) {
@@ -99,16 +104,16 @@ const oracleGraph: GraphInterface<OracleFunction, OracleBlock, OraclePlaceInterf
     setTerminalOrder: function(block, order) {
         block.setTerminalOrder(order);
     },
-    params: (fn) => fn.params,
-    returns: (fn) => fn.returns,
-    setReturns: function(fn, place) {
-        fn.setReturns(place);
+    parameters: (oracleFunction) => oracleFunction.parameters,
+    returns: (oracleFunction) => oracleFunction.returns,
+    setReturns: function(oracleFunction, place) {
+        oracleFunction.setReturns(place);
     },
-    declaration: (fn, id) => fn.identifierAt(id).declaration,
-    contextual: (fn, declaration) => fn.contextual.get(declaration) === true,
-    mint: (fn, original) => fn.mint(original),
-    named: (fn, id) => fn.identifierAt(id).name !== '',
-    placeString: (fn, id) => `${fn.identifierAt(id).name}$${id}`,
+    declaration: (oracleFunction, id) => oracleFunction.identifierAt(id).declaration,
+    contextual: (oracleFunction, declaration) => oracleFunction.contextual.get(declaration) === true,
+    mint: (oracleFunction, original) => oracleFunction.mint(original),
+    named: (oracleFunction, id) => oracleFunction.identifierAt(id).name !== '',
+    placeString: (oracleFunction, id) => `${oracleFunction.identifierAt(id).name}$${id}`,
     identifierOf: (place) => place.id,
     withIdentifier: (place, id) => ({ id, tag: place.tag }),
 };
@@ -151,10 +156,10 @@ function placesText(places: readonly OraclePlaceInterface[]): string {
 }
 
 // describe prints what the passes made of a function.
-function describe(fn: OracleFunction): void {
-    console.log(`function ${fn.name}`);
-    console.log(`order ${fn.blocks.map((block) => `${block.id}`).join(' ')}`);
-    for(const block of fn.blocks) {
+function describe(oracleFunction: OracleFunction): void {
+    console.log(`function ${oracleFunction.name}`);
+    console.log(`order ${oracleFunction.blocks.map((block) => `${block.id}`).join(' ')}`);
+    for(const block of oracleFunction.blocks) {
         console.log(
             `block ${block.id} ${block.placeholder ? 'placeholder' : '-'} predecessors=${block.predecessors.map((id) => `${id}`).join(',')} terminal=${block.terminalOrder} return=${block.returns ? '1' : '0'}`,
         );
@@ -171,24 +176,24 @@ function describe(fn: OracleFunction): void {
         }
         console.log(`terminal uses=${placesText(block.terminalUses)} defines=${placesText(block.terminalDefines)}`);
     }
-    console.log(`params ${placesText(fn.params)}`);
-    console.log(`returns ${fn.returns === undefined ? '-' : placeText(fn.returns)}`);
+    console.log(`params ${placesText(oracleFunction.parameters)}`);
+    console.log(`returns ${oracleFunction.returns === undefined ? '-' : placeText(oracleFunction.returns)}`);
     const found: string[] = [];
-    for(let id = 0; id < fn.bound; id++) {
-        if(fn.table.has(id)) {
+    for(let id = 0; id < oracleFunction.bound; id++) {
+        if(oracleFunction.table.has(id)) {
             found.push(`${id}`);
         }
     }
     console.log(`table ${found.join(' ')}`);
-    console.log(`identifiers ${fn.identifiers.length}`);
-    for(const violation of verifySingleAssignment(oracleGraph, fn)) {
+    console.log(`identifiers ${oracleFunction.identifiers.length}`);
+    for(const violation of verifySingleAssignment(oracleGraph, oracleFunction)) {
         console.log(`violation ${violation.kind} ${violation.identifier} ${violation.block} ${violation.detail}`);
     }
-    const stats = collectSingleAssignmentStats(oracleGraph, fn);
+    const stats = collectSingleAssignmentStats(oracleGraph, oracleFunction);
     console.log(`stats ${stats.phis} ${stats.namedValues} ${stats.uses}`);
-    const dominance = computeDominance(oracleGraph, fn);
-    for(const block of fn.blocks) {
-        const dominators = fn.blocks
+    const dominance = computeDominance(oracleGraph, oracleFunction);
+    for(const block of oracleFunction.blocks) {
+        const dominators = oracleFunction.blocks
             .filter((candidate) => dominance.dominates(candidate.id, block.id))
             .map((candidate) => `${candidate.id}`);
         console.log(`dominators ${block.id}=${dominators.join(',')}`);
@@ -196,17 +201,17 @@ function describe(fn: OracleFunction): void {
 }
 
 // run runs the passes the function's last record names, then prints what they made.
-function run(fn: OracleFunction, passes: string, line: string): void {
-    reversePostorder(oracleGraph, fn);
-    markPredecessors(oracleGraph, fn);
-    markEvaluationOrder(oracleGraph, fn);
+function run(oracleFunction: OracleFunction, passes: string, line: string): void {
+    reversePostorder(oracleGraph, oracleFunction);
+    markPredecessors(oracleGraph, oracleFunction);
+    markEvaluationOrder(oracleGraph, oracleFunction);
     if(passes === 'construct') {
-        construct(oracleGraph, fn);
+        construct(oracleGraph, oracleFunction);
     }
     else if(passes !== 'finalize') {
         panic(`unknown passes: ${line}`);
     }
-    describe(fn);
+    describe(oracleFunction);
 }
 
 const casesPath = programArguments()[0] ?? panic('usage: main.ts <cases file>');
@@ -230,30 +235,33 @@ for(const line of read.text.split('\n')) {
         currentInstruction = undefined;
         continue;
     }
-    const fn = current ?? panic(`a record before any function: ${line}`);
+    const oracleFunction = current ?? panic(`a record before any function: ${line}`);
     switch(record) {
         case 'entry':
-            fn.entry = numberField(fields, 1, line);
+            oracleFunction.entry = numberField(fields, 1, line);
             break;
         case 'bound':
-            fn.bound = numberField(fields, 1, line);
+            oracleFunction.bound = numberField(fields, 1, line);
             break;
         case 'identifier':
-            fn.identifiers.push({ declaration: numberField(fields, 1, line), name: textField(fields, 2, line) });
+            oracleFunction.identifiers.push({
+                declaration: numberField(fields, 1, line),
+                name: textField(fields, 2, line),
+            });
             break;
         case 'contextual':
-            fn.contextual.set(numberField(fields, 1, line), true);
+            oracleFunction.contextual.set(numberField(fields, 1, line), true);
             break;
         case 'param':
-            fn.params.push(placeField(fields, line));
+            oracleFunction.parameters.push(placeField(fields, line));
             break;
         case 'returns':
-            fn.returns = placeField(fields, line);
+            oracleFunction.returns = placeField(fields, line);
             break;
         case 'block': {
             const block = new OracleBlock(numberField(fields, 1, line), false);
-            fn.blocks = [...fn.blocks, block];
-            fn.table.set(block.id, block);
+            oracleFunction.blocks = [...oracleFunction.blocks, block];
+            oracleFunction.table.set(block.id, block);
             currentBlock = block;
             currentInstruction = undefined;
             break;
@@ -295,7 +303,7 @@ for(const line of read.text.split('\n')) {
             );
             break;
         case 'passes':
-            run(fn, textField(fields, 1, line), line);
+            run(oracleFunction, textField(fields, 1, line), line);
             current = undefined;
             break;
         default:

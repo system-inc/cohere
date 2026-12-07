@@ -1,13 +1,18 @@
 // The next production cohere rules, selected by measured finding volume.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { Rules } from './Rules.ts';
-import { unsafeAssignment } from './Rules.ts';
-import { types } from './CheckerFacts.ts';
 import type { Types } from './Types.ts';
+
+// Dependencies - Local Components
+import { types } from './CheckerFacts.ts';
 import { Frames, header } from './Frames.ts';
 import { Repair } from './Repair.ts';
+import { unsafeAssignment } from './Rules.ts';
 import { Suggestion } from './Suggestion.ts';
-import { unionFlag, intersectionFlag, numberLike, stringLike } from './TypeFlags.ts';
+import { UnionFlag, IntersectionFlag, NumberLike, StringLike } from './TypeFlags.ts';
 
 export class Volume {
     readonly rules: Rules;
@@ -180,7 +185,7 @@ export class Volume {
         return facts
             .parts(facts.root())
             .every((id) =>
-                facts.parts(facts.type(id), intersectionFlag).some((part) => (facts.type(part).flags & flag) !== 0),
+                facts.parts(facts.type(id), IntersectionFlag).some((part) => (facts.type(part).flags & flag) !== 0),
             );
     }
     enumPair(index: number, left: number, right: number, isCase: boolean): void {
@@ -201,10 +206,10 @@ export class Volume {
         const bn = bp.some((id) => (second.type(id).flags & 98304) !== 0 && (second.type(id).flags & 2048) !== 0);
         const bs = bp.some((id) => (second.type(id).flags & 98304) !== 0 && (second.type(id).flags & 2048) === 0);
         if(!(
-            (an && this.primitive(second, numberLike)) ||
-            (as && this.primitive(second, stringLike)) ||
-            (bn && this.primitive(first, numberLike)) ||
-            (bs && this.primitive(first, stringLike))
+            (an && this.primitive(second, NumberLike)) ||
+            (as && this.primitive(second, StringLike)) ||
+            (bn && this.primitive(first, NumberLike)) ||
+            (bs && this.primitive(first, StringLike))
         )) {
             return;
         }
@@ -219,7 +224,7 @@ export class Volume {
     }
     literalParts(facts: Types, id: number): number[] {
         const type = facts.type(id);
-        if((type.flags & (unionFlag | intersectionFlag)) === 0) {
+        if((type.flags & (UnionFlag | IntersectionFlag)) === 0) {
             return [id];
         }
         const parts: number[] = [];
@@ -308,10 +313,10 @@ export class Volume {
                 return parent.children[1] === current;
             }
             else if(parent.kind === 'BinaryExpression') {
-                const op = this.rules.parser.node(parent.children[1] ?? -1).kind;
+                const operator = this.rules.parser.node(parent.children[1] ?? -1).kind;
                 if(
-                    !['BarBarToken', 'AmpersandAmpersandToken', 'QuestionQuestionToken'].includes(op) &&
-                    !(op === 'CommaToken' && parent.children[2] === current)
+                    !['BarBarToken', 'AmpersandAmpersandToken', 'QuestionQuestionToken'].includes(operator) &&
+                    !(operator === 'CommaToken' && parent.children[2] === current)
                 ) {
                     return false;
                 }
@@ -495,7 +500,11 @@ export class Volume {
                 return;
             }
             const consequent = this.rules.parser.node(node.children[1] ?? -1);
-            before = this.comments(assigned.pos, this.rules.start(assigned), consequent.kind === 'Block' ? '\n' : ' ');
+            before = this.comments(
+                assigned.position,
+                this.rules.start(assigned),
+                consequent.kind === 'Block' ? '\n' : ' ',
+            );
             if(consequent.kind === 'Block') {
                 after = this.comments(this.rules.parser.node(statement).end, consequent.end - 1, '\n');
             }
@@ -523,16 +532,17 @@ export class Volume {
             operator = '!';
         }
         else if(testNode.kind === 'BinaryExpression') {
-            const op = this.rules.parser.node(testNode.children[1] ?? -1).kind;
-            if(['BarBarToken', 'AmpersandAmpersandToken'].includes(op)) {
+            const operatorKind = this.rules.parser.node(testNode.children[1] ?? -1).kind;
+            if(['BarBarToken', 'AmpersandAmpersandToken'].includes(operatorKind)) {
                 for(const side of [testNode.children[0] ?? -1, testNode.children[2] ?? -1]) {
                     const comparison = this.rules.parser.node(this.rules.skip(side));
                     if(comparison.kind !== 'BinaryExpression') {
                         return;
                     }
                     const half = this.rules.parser.node(comparison.children[1] ?? -1).kind;
-                    const strict = op === 'BarBarToken' ? 'EqualsEqualsEqualsToken' : 'ExclamationEqualsEqualsToken';
-                    const loose = op === 'BarBarToken' ? 'EqualsEqualsToken' : 'ExclamationEqualsToken';
+                    const strict =
+                        operatorKind === 'BarBarToken' ? 'EqualsEqualsEqualsToken' : 'ExclamationEqualsEqualsToken';
+                    const loose = operatorKind === 'BarBarToken' ? 'EqualsEqualsToken' : 'ExclamationEqualsToken';
                     if(half !== strict && half !== loose) {
                         return;
                     }
@@ -549,9 +559,9 @@ export class Volume {
                     'EqualsEqualsEqualsToken',
                     'ExclamationEqualsToken',
                     'ExclamationEqualsEqualsToken',
-                ].includes(op)
+                ].includes(operatorKind)
             ) {
-                operator = op;
+                operator = operatorKind;
                 compared.push(testNode.children[0] ?? -1);
                 compared.push(testNode.children[2] ?? -1);
             }
@@ -654,7 +664,7 @@ export class Volume {
             this.exhaustive(index);
         }
         if(node.kind === 'BinaryExpression') {
-            const op = this.rules.parser.node(node.children[1] ?? -1).kind;
+            const operator = this.rules.parser.node(node.children[1] ?? -1).kind;
             if(
                 [
                     'EqualsEqualsToken',
@@ -665,7 +675,7 @@ export class Volume {
                     'GreaterThanToken',
                     'LessThanEqualsToken',
                     'GreaterThanEqualsToken',
-                ].includes(op)
+                ].includes(operator)
             ) {
                 this.enumPair(index, node.children[0] ?? -1, node.children[2] ?? -1, false);
             }

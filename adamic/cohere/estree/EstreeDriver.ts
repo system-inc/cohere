@@ -1,4 +1,7 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Local Components
 import { answer } from './Pipeline.ts';
 function run(path: string): void {
     const file = readTextFile(path);
@@ -7,10 +10,10 @@ function run(path: string): void {
     }
     console.log(answer(path, file.text).slice(0, -1));
 }
-const args = programArguments();
-const path = args[0] ?? panic('usage: main.ts <file.ts> | --manifest <file>');
+const commandArguments = programArguments();
+const path = commandArguments[0] ?? panic('usage: main.ts <file.ts> | --manifest <file>');
 if(path === '--manifest') {
-    const manifest = readTextFile(args[1] ?? panic('missing manifest'));
+    const manifest = readTextFile(commandArguments[1] ?? panic('missing manifest'));
     if(manifest.kind === 'Error') {
         panic(manifest.message);
     }

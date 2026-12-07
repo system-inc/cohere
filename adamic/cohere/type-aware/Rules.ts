@@ -1,17 +1,22 @@
 // Default production cohere judgments. The external library supplies facts only.
+// Dependencies - Third-party
 import { panic, tsgoInspect } from 'adamic';
+
+// Dependencies - Types
+import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
 import type { Parser } from '../../typescript/parser/Parser.ts';
 import type { Scanner } from '../../typescript/scanner/Scanner.ts';
-import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
-import { isIdentifierStart, isIdentifierPart } from '../../typescript/scanner/Characters.ts';
-import { Diagnostic } from './Diagnostic.ts';
-import { Frames, header } from './Frames.ts';
-import { types } from './CheckerFacts.ts';
-import { unionFlag, intersectionFlag, numberLike, bigintLike, stringLike, booleanLike, nullish } from './TypeFlags.ts';
 import type { TypeFact } from './TypeFact.ts';
 import type { Types } from './Types.ts';
-import { Parameters } from './Parameters.ts';
 import type { UnaryMinus } from './UnaryMinus.ts';
+
+// Dependencies - Local Components
+import { isIdentifierStart, isIdentifierPart } from '../../typescript/scanner/Characters.ts';
+import { types } from './CheckerFacts.ts';
+import { Diagnostic } from './Diagnostic.ts';
+import { Frames, header } from './Frames.ts';
+import { Parameters } from './Parameters.ts';
+import { UnionFlag, IntersectionFlag, NumberLike, BigintLike, StringLike, BooleanLike, Nullish } from './TypeFlags.ts';
 
 const getterMessage =
     "A getter and its setter name one property, so a caller that reads the property and writes the value straight back has to type-check. The getter here returns a type the setter will not accept, which makes that round trip an error and usually means one of the two annotations is wrong. Widen the setter's parameter, or narrow what the getter returns.";
@@ -87,11 +92,11 @@ export class Rules {
         this.offsets = offsets;
         this.unary = unary;
     }
-    byte(pos: number): number {
-        return this.offsets[pos] ?? panic('position outside source');
+    byte(position: number): number {
+        return this.offsets[position] ?? panic('position outside source');
     }
     start(node: ParseNode): number {
-        this.scanner.pos = node.pos;
+        this.scanner.position = node.position;
         this.scanner.scan();
         return this.scanner.start;
     }
@@ -101,7 +106,7 @@ export class Rules {
     ask(index: number, question: string): string {
         const node = this.parser.node(index);
         this.queries++;
-        return tsgoInspect(this.program, this.path, this.byte(node.pos), this.byte(node.end), node.kind, question);
+        return tsgoInspect(this.program, this.path, this.byte(node.position), this.byte(node.end), node.kind, question);
     }
     name(type: TypeFact, index: number): string {
         const frames = new Frames(this.ask(index, `name\n${type.id}`));
@@ -204,7 +209,7 @@ export class Rules {
             }
             const target = this.parser.node(setter);
             const frames = new Frames(
-                this.ask(getter, `assignable\n${this.byte(target.pos)}\n${this.byte(target.end)}\n${target.kind}`),
+                this.ask(getter, `assignable\n${this.byte(target.position)}\n${this.byte(target.end)}\n${target.kind}`),
             );
             header(frames, 'assignable');
             const assignable = frames.yes();
@@ -243,7 +248,7 @@ export class Rules {
         header(frames, 'declarations');
         const present = frames.yes();
         const count = frames.natural();
-        let earliestPos = 9007199254740991;
+        let earliestPosition = 9007199254740991;
         let earliestKind = '';
         let start = 0;
         let end = 0;
@@ -252,18 +257,18 @@ export class Rules {
             const length = list === 0 ? count : frames.natural();
             const use = localPresent && (list === 0 || length > count);
             if(list === 1 && use) {
-                earliestPos = 9007199254740991;
+                earliestPosition = 9007199254740991;
                 earliestKind = '';
             }
             for(let at = 0; at < length; at++) {
                 const kind = frames.field();
-                const pos = frames.natural();
+                const position = frames.natural();
                 frames.natural();
                 frames.field();
                 const nameStart = frames.natural();
                 const nameEnd = frames.natural();
-                if(use && pos < earliestPos) {
-                    earliestPos = pos;
+                if(use && position < earliestPosition) {
+                    earliestPosition = position;
                     earliestKind = kind;
                     start = nameStart;
                     end = nameEnd;
@@ -286,7 +291,7 @@ export class Rules {
         const rightFacts = types(this.ask(right, 'base-type'), 'base-type');
         const leftType = leftFacts.root();
         const rightType = rightFacts.root();
-        if(leftType.id === rightType.id && (leftType.flags & (numberLike | bigintLike | stringLike)) !== 0) {
+        if(leftType.id === rightType.id && (leftType.flags & (NumberLike | BigintLike | StringLike)) !== 0) {
             return;
         }
         let complaint = false;
@@ -302,10 +307,10 @@ export class Rules {
             }
             for(const partID of facts.parts(root)) {
                 const part = facts.type(partID);
-                const parts = facts.parts(part, (part.flags & intersectionFlag) !== 0 ? intersectionFlag : unionFlag);
+                const parts = facts.parts(part, (part.flags & IntersectionFlag) !== 0 ? IntersectionFlag : UnionFlag);
                 const invalid =
                     part.name === 'RegExp'
-                        ? other.has(other.root(), numberLike)
+                        ? other.has(other.root(), NumberLike)
                         : parts.length > 0 && parts.every((id) => (facts.type(id).flags & 1048576) !== 0);
                 if(invalid) {
                     this.plusInvalid(operand, part.name);
@@ -317,8 +322,8 @@ export class Rules {
             return;
         }
         if(
-            (leftFacts.has(leftType, numberLike) && rightFacts.has(rightType, bigintLike)) ||
-            (rightFacts.has(rightType, numberLike) && leftFacts.has(leftType, bigintLike))
+            (leftFacts.has(leftType, NumberLike) && rightFacts.has(rightType, BigintLike)) ||
+            (rightFacts.has(rightType, NumberLike) && leftFacts.has(leftType, BigintLike))
         ) {
             this.add(
                 'restrict-plus-operands',
@@ -475,14 +480,14 @@ export class Rules {
         }
         const facts = types(this.ask(expression, 'type-shape'), 'type-shape');
         const type = facts.root();
-        const plain = (type.flags & booleanLike) !== 0;
+        const plain = (type.flags & BooleanLike) !== 0;
         const parts = facts.parts(type);
-        const survivors = parts.filter((id) => (facts.type(id).flags & nullish) === 0);
+        const survivors = parts.filter((id) => (facts.type(id).flags & Nullish) === 0);
         const nullable =
-            (type.flags & unionFlag) !== 0 &&
+            (type.flags & UnionFlag) !== 0 &&
             survivors.length > 0 &&
             survivors.length < parts.length &&
-            survivors.every((id) => (facts.type(id).flags & booleanLike) !== 0);
+            survivors.every((id) => (facts.type(id).flags & BooleanLike) !== 0);
         // Both nullable comparison allowances are true in the production defaults.
         if(!plain || nullable) {
             return;

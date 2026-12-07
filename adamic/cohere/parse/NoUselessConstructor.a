@@ -1,8 +1,11 @@
 // a-check: checked
-import { Suggestion } from './Suggestion.a';
-import { space, noEdits } from './Context.a';
+// Dependencies - Context
+import { space, NoEdits } from './Context.a';
 import type { Context } from './Context.a';
-import { messageNoUselessConstructor, messageNoUselessConstructorRemove } from './Messages.a';
+
+// Dependencies - Local Components
+import { MessageNoUselessConstructor, MessageNoUselessConstructorRemove } from './Messages.a';
+import { Suggestion } from './Suggestion.a';
 function forwarding(context: Context, body: number, parameters: readonly number[]): boolean {
     if(context.node(body).children.length !== 1) {
         return false;
@@ -125,7 +128,7 @@ export function noUselessConstructor(context: Context, index: number): void {
             replacement = ';';
         }
     }
-    context.range(start, end, 'no-useless-constructor', 'noUselessConstructor', messageNoUselessConstructor, noEdits, [
-        new Suggestion('removeConstructor', messageNoUselessConstructorRemove, [context.edit(index, replacement)]),
+    context.range(start, end, 'no-useless-constructor', 'noUselessConstructor', MessageNoUselessConstructor, NoEdits, [
+        new Suggestion('removeConstructor', MessageNoUselessConstructorRemove, [context.edit(index, replacement)]),
     ]);
 }

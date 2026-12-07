@@ -1,6 +1,11 @@
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
-import { messageAssignmentAsCondition, messageAssignmentInCondition } from './NoCondAssignMessages.a';
+
+// Dependencies - Local Components
+import { MessageAssignmentAsCondition, MessageAssignmentInCondition } from './NoCondAssignMessages.a';
 
 export class Rule {
     readonly context: RuleContext;
@@ -44,7 +49,7 @@ export class Rule {
             case 'DoStatement':
                 return this.context.child(index, 1);
             case 'ForStatement': {
-                this.context.scanAt(node.pos);
+                this.context.scanAt(node.position);
                 let token = this.context.scanAt(this.context.scanEnd());
                 if(token !== 'OpenParenToken') {
                     panic('missing for opening delimiter');
@@ -76,7 +81,7 @@ export class Rule {
             const test = this.test(ancestor);
             if(test >= 0) {
                 const condition = this.context.node(test);
-                if(condition.pos <= assignment.pos && assignment.end <= condition.end) {
+                if(condition.position <= assignment.position && assignment.end <= condition.end) {
                     return true;
                 }
             }
@@ -91,7 +96,7 @@ export class Rule {
     visit(index: number): void {
         if(this.always) {
             if(this.assignment(index) && this.inTest(index)) {
-                this.report(index, 'unexpected', messageAssignmentInCondition);
+                this.report(index, 'unexpected', MessageAssignmentInCondition);
             }
             return;
         }
@@ -104,7 +109,7 @@ export class Rule {
             test = this.context.unwrap(test);
         }
         if(this.assignment(test)) {
-            this.report(test, 'missing', messageAssignmentAsCondition);
+            this.report(test, 'missing', MessageAssignmentAsCondition);
         }
     }
 }

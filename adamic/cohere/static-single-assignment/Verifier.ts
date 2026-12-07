@@ -28,9 +28,14 @@
  * undefined where the Go's last result is false.
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { edgesOf } from './Graph.ts';
+
+// Dependencies - Types
 import type { BlockIdType, GraphInterface, IdentifierIdType, PlaceVisitorType } from './StaticSingleAssignment.ts';
+
+// Dependencies - Local Components
+import { edgesOf } from './Graph.ts';
 
 // Dominance is the immediate-dominator array over a function's blocks, by position in the order
 // computeDominance made.
@@ -92,11 +97,11 @@ interface RealFrameInterface<B> {
 // visited set, and the walk marks the block when it gets a frame back.
 function enterReal<F, B, P>(
     graph: GraphInterface<F, B, P>,
-    fn: F,
+    subjectFunction: F,
     id: BlockIdType,
     visited: ReadonlyMap<BlockIdType, boolean>,
 ): RealFrameInterface<B> | undefined {
-    const block = graph.block(fn, id);
+    const block = graph.block(subjectFunction, id);
     if(block === undefined || visited.get(id) === true) {
         return undefined;
     }
@@ -112,12 +117,15 @@ function enterReal<F, B, P>(
 // realReversePostorder is the function's blocks in a reverse postorder of the real edges from its entry,
 // then the blocks those edges don't reach, in the block array's order; and how many the edges reach.
 // Fallthroughs are not edges. Exceptional edges are real ones, as everywhere in this module.
-function realReversePostorder<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): RealReversePostorderInterface<B> {
+function realReversePostorder<F, B, P>(
+    graph: GraphInterface<F, B, P>,
+    subjectFunction: F,
+): RealReversePostorderInterface<B> {
     const visited = new Map<BlockIdType, boolean>();
     const postorder: B[] = [];
     const stack: RealFrameInterface<B>[] = [];
-    const entryId = graph.entry(fn);
-    const entry = enterReal(graph, fn, entryId, visited);
+    const entryId = graph.entry(subjectFunction);
+    const entry = enterReal(graph, subjectFunction, entryId, visited);
     if(entry !== undefined) {
         visited.set(entryId, true);
         stack.push(entry);
@@ -131,7 +139,7 @@ function realReversePostorder<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): R
         }
         const next = top.successors[top.next] ?? panic('a frame reading past its successors');
         top.next++;
-        const child = enterReal(graph, fn, next, visited);
+        const child = enterReal(graph, subjectFunction, next, visited);
         if(child !== undefined) {
             visited.set(next, true);
             stack.push(child);
@@ -142,7 +150,7 @@ function realReversePostorder<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): R
     for(let index = postorder.length - 1; index >= 0; index--) {
         blocks.push(postorder[index] ?? panic('a postorder index past its end'));
     }
-    for(const block of graph.blocks(fn)) {
+    for(const block of graph.blocks(subjectFunction)) {
         if(visited.get(graph.id(block)) !== true) {
             blocks.push(block);
         }
@@ -166,8 +174,8 @@ function realReversePostorder<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): R
  * Blocks the real edges don't reach (a fallthrough's placeholder) follow the reverse postorder, in the
  * array's order, with no dominator but themselves.
  */
-export function computeDominance<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): Dominance {
-    const ordered = realReversePostorder(graph, fn);
+export function computeDominance<F, B, P>(graph: GraphInterface<F, B, P>, subjectFunction: F): Dominance {
+    const ordered = realReversePostorder(graph, subjectFunction);
     const position = new Map<BlockIdType, number>();
     for(let index = 0; index < ordered.blocks.length; index++) {
         const block = ordered.blocks[index];
@@ -230,9 +238,12 @@ export interface EnteredEntryInterface {
 // entryPredecessors is the entry block and its predecessors when it has any, which graph.entry rules
 // out: construct's lookup walks back through predecessors until a block has none, and an entry some edge
 // enters can put it on a cycle that never ends. It is undefined for an entry no edge enters.
-export function entryPredecessors<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): EnteredEntryInterface | undefined {
-    const entry = graph.entry(fn);
-    const block = graph.block(fn, entry);
+export function entryPredecessors<F, B, P>(
+    graph: GraphInterface<F, B, P>,
+    subjectFunction: F,
+): EnteredEntryInterface | undefined {
+    const entry = graph.entry(subjectFunction);
+    const block = graph.block(subjectFunction, entry);
     if(block === undefined) {
         return undefined;
     }
@@ -273,15 +284,15 @@ export interface SingleAssignmentViolationInterface {
  */
 export function verifySingleAssignment<F, B, P>(
     graph: GraphInterface<F, B, P>,
-    fn: F,
+    subjectFunction: F,
 ): SingleAssignmentViolationInterface[] {
-    const blocks = graph.blocks(fn);
+    const blocks = graph.blocks(subjectFunction);
     const violations: SingleAssignmentViolationInterface[] = [];
     if(blocks.length === 0) {
         return violations;
     }
 
-    const entered = entryPredecessors(graph, fn);
+    const entered = entryPredecessors(graph, subjectFunction);
     if(entered !== undefined) {
         violations.push({
             kind: 'EntryHasPredecessors',
@@ -291,7 +302,7 @@ export function verifySingleAssignment<F, B, P>(
             detail: `the entry block bb${entered.entry} has predecessors [${entered.predecessors.map((id) => `${id}`).join(' ')}], and no edge may enter it`,
         });
     }
-    const dominance = computeDominance(graph, fn);
+    const dominance = computeDominance(graph, subjectFunction);
 
     // Where each value is defined. A parameter is defined at the entry block.
     const definedIn = new Map<IdentifierIdType, BlockIdType>();
@@ -305,7 +316,7 @@ export function verifySingleAssignment<F, B, P>(
                 kind: 'MultipleDefinitions',
                 identifier: id,
                 block: blockId,
-                detail: `value ${graph.placeString(fn, id)} is defined in bb${previous} and again in bb${blockId}`,
+                detail: `value ${graph.placeString(subjectFunction, id)} is defined in bb${previous} and again in bb${blockId}`,
             });
             return;
         }
@@ -313,9 +324,9 @@ export function verifySingleAssignment<F, B, P>(
         definedAt.set(id, position);
     };
 
-    const entry = graph.entry(fn);
-    for(const param of graph.params(fn)) {
-        recordDefinition(graph.identifierOf(param), entry, -1);
+    const entry = graph.entry(subjectFunction);
+    for(const parameter of graph.parameters(subjectFunction)) {
+        recordDefinition(graph.identifierOf(parameter), entry, -1);
     }
 
     // The visitors read the block and position being walked from these.
@@ -331,7 +342,7 @@ export function verifySingleAssignment<F, B, P>(
         if(
             isContextStore &&
             currentBlock !== undefined &&
-            !graph.contextStoreDefines(fn, currentBlock, position, place)
+            !graph.contextStoreDefines(subjectFunction, currentBlock, position, place)
         ) {
             return place;
         }
@@ -352,7 +363,7 @@ export function verifySingleAssignment<F, B, P>(
         for(const phi of graph.phis(block)) {
             recordDefinition(graph.identifierOf(phi.place), blockId, -1);
         }
-        count = graph.instructionCount(fn, block);
+        count = graph.instructionCount(subjectFunction, block);
         for(position = 0; position < count; position++) {
             /*
              * A context binding is written many times, and upstream's invariant never sees it.
@@ -362,8 +373,8 @@ export function verifySingleAssignment<F, B, P>(
              * it is narrowed to match upstream's subject: an ordinary store still reports, and only the
              * place a context store writes through is exempt.
              */
-            isContextStore = graph.isContextStore(fn, block, position);
-            graph.eachInstructionPlace(fn, block, position, recordInstruction);
+            isContextStore = graph.isContextStore(subjectFunction, block, position);
+            graph.eachInstructionPlace(subjectFunction, block, position, recordInstruction);
         }
         graph.eachTerminalPlace(block, recordTerminal);
     }
@@ -382,7 +393,7 @@ export function verifySingleAssignment<F, B, P>(
                     kind: 'UseNotDominated',
                     identifier: id,
                     block: useBlock,
-                    detail: `${what} in bb${useBlock} reads ${graph.placeString(fn, id)} before it is defined in the same block`,
+                    detail: `${what} in bb${useBlock} reads ${graph.placeString(subjectFunction, id)} before it is defined in the same block`,
                 });
             }
             return;
@@ -392,7 +403,7 @@ export function verifySingleAssignment<F, B, P>(
                 kind: 'UseNotDominated',
                 identifier: id,
                 block: useBlock,
-                detail: `${what} in bb${useBlock} reads ${graph.placeString(fn, id)} defined in bb${definitionBlock}, which does not dominate bb${useBlock}`,
+                detail: `${what} in bb${useBlock} reads ${graph.placeString(subjectFunction, id)} defined in bb${definitionBlock}, which does not dominate bb${useBlock}`,
             });
         }
     };
@@ -416,21 +427,21 @@ export function verifySingleAssignment<F, B, P>(
         // predecessor's exit rather than by the phi's own block. See the file comment.
         for(const phi of graph.phis(block)) {
             for(const operand of phi.operands) {
-                const predecessor = graph.block(fn, operand.predecessor);
+                const predecessor = graph.block(subjectFunction, operand.predecessor);
                 if(predecessor === undefined) {
                     continue;
                 }
                 checkUse(
                     graph.identifierOf(operand.place),
                     operand.predecessor,
-                    graph.instructionCount(fn, predecessor),
+                    graph.instructionCount(subjectFunction, predecessor),
                     `phi operand for bb${operand.predecessor}`,
                 );
             }
         }
-        count = graph.instructionCount(fn, block);
+        count = graph.instructionCount(subjectFunction, block);
         for(position = 0; position < count; position++) {
-            graph.eachInstructionPlace(fn, block, position, checkInstruction);
+            graph.eachInstructionPlace(subjectFunction, block, position, checkInstruction);
         }
         graph.eachTerminalPlace(block, checkTerminal);
     }
@@ -458,7 +469,7 @@ export interface SingleAssignmentStatsInterface {
 // collectSingleAssignmentStats measures one function (Go's CollectSSAStats).
 export function collectSingleAssignmentStats<F, B, P>(
     graph: GraphInterface<F, B, P>,
-    fn: F,
+    subjectFunction: F,
 ): SingleAssignmentStatsInterface {
     let phis = 0;
     let namedValues = 0;
@@ -470,7 +481,7 @@ export function collectSingleAssignmentStats<F, B, P>(
             return;
         }
         seen.set(id, true);
-        if(graph.named(fn, id)) {
+        if(graph.named(subjectFunction, id)) {
             namedValues++;
         }
     };
@@ -488,15 +499,15 @@ export function collectSingleAssignmentStats<F, B, P>(
         }
         return place;
     };
-    for(const block of graph.blocks(fn)) {
+    for(const block of graph.blocks(subjectFunction)) {
         const blockPhis = graph.phis(block);
         phis += blockPhis.length;
         for(const phi of blockPhis) {
             note(phi.place);
         }
-        const count = graph.instructionCount(fn, block);
+        const count = graph.instructionCount(subjectFunction, block);
         for(let index = 0; index < count; index++) {
-            graph.eachInstructionPlace(fn, block, index, instruction);
+            graph.eachInstructionPlace(subjectFunction, block, index, instruction);
         }
         graph.eachTerminalPlace(block, terminal);
     }

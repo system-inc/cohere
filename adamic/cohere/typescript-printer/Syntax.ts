@@ -1,9 +1,14 @@
 // Operator precedence and argument-shape classification, independent of document layout.
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import type { Parser } from '../../typescript/parser/Parser.ts';
+
+// Dependencies - Types
 import type { ParseNode } from '../../typescript/parser/ParseNode.ts';
+import type { Parser } from '../../typescript/parser/Parser.ts';
+
+// Dependencies - Local Components
 import { stringWidth } from './StringWidth.ts';
-export const assignmentOperators: readonly string[] = [
+export const AssignmentOperators: readonly string[] = [
     '=',
     '+=',
     '-=',
@@ -126,7 +131,7 @@ export function simpleArgument(parser: Parser, source: string, index: number, de
     const node = syntaxNode(parser, index);
     if(node.kind === 'NonNullExpression') return simpleArgument(parser, source, syntaxChild(parser, index, 0), depth);
     if(node.kind === 'RegularExpressionLiteral') {
-        const raw = source.slice(node.pos, node.end).trim();
+        const raw = source.slice(node.position, node.end).trim();
         return stringWidth(raw.slice(1, raw.lastIndexOf('/'))) <= 5;
     }
     if(
@@ -144,7 +149,7 @@ export function simpleArgument(parser: Parser, source: string, index: number, de
         ].includes(node.kind)
     )
         return true;
-    if(node.kind === 'NoSubstitutionTemplateLiteral') return !source.slice(node.pos, node.end).includes('\n');
+    if(node.kind === 'NoSubstitutionTemplateLiteral') return !source.slice(node.position, node.end).includes('\n');
     if(node.kind === 'TemplateExpression') {
         if(syntaxNode(parser, node.children[0] ?? panic('missing template head')).raw.includes('\n')) return false;
         for(let position = 1; position < node.children.length; position++) {
@@ -292,7 +297,7 @@ export function syntaxAssignment(parser: Parser, index: number): boolean {
     return (
         index >= 0 &&
         syntaxNode(parser, index).kind === 'BinaryExpression' &&
-        assignmentOperators.includes(syntaxOperator(parser, index))
+        AssignmentOperators.includes(syntaxOperator(parser, index))
     );
 }
 
@@ -362,7 +367,7 @@ export function unsupported(parser: Parser, source: string, index: number): stri
         case 'NoSubstitutionTemplateLiteral':
             return '';
         case 'StringLiteral':
-            if(source.slice(node.pos, node.end).trim().includes('\n')) return 'string-literal-layout';
+            if(source.slice(node.position, node.end).trim().includes('\n')) return 'string-literal-layout';
             return '';
         case 'ArrowFunction':
         case 'FunctionExpression':
@@ -494,7 +499,7 @@ export function statementUnsupported(parser: Parser, source: string, index: numb
                 if(declaration.children.length > 2) return 'variable-types';
                 if(declaration.children.length === 2) {
                     const initializer = declaration.children[1] ?? panic('missing variable value');
-                    if(!source.slice(name.end, syntaxNode(parser, initializer).pos).includes('='))
+                    if(!source.slice(name.end, syntaxNode(parser, initializer).position).includes('='))
                         return 'variable-types';
                     const reason = unsupported(parser, source, initializer);
                     if(reason !== '') return reason;
@@ -552,7 +557,8 @@ export function functionUnsupported(parser: Parser, source: string, index: numbe
             continue;
         }
         if(item.kind === 'Identifier') {
-            if(node.kind === 'ArrowFunction' || source.slice(node.pos, item.pos).includes('(')) return 'function-types';
+            if(node.kind === 'ArrowFunction' || source.slice(node.position, item.position).includes('('))
+                return 'function-types';
             named = true;
         }
         if(['AsyncKeyword', 'AsteriskToken', 'EqualsGreaterThanToken', 'Identifier'].includes(item.kind)) continue;
@@ -564,7 +570,7 @@ export function functionUnsupported(parser: Parser, source: string, index: numbe
         offset++;
         if(item.children.length > offset) {
             const initializer = item.children[offset] ?? panic('missing initializer');
-            const preceding = source.slice(name.end, syntaxNode(parser, initializer).pos);
+            const preceding = source.slice(name.end, syntaxNode(parser, initializer).position);
             if(!preceding.includes('=')) return 'function-types';
             const reason = unsupported(parser, source, initializer);
             if(reason !== '') return reason;

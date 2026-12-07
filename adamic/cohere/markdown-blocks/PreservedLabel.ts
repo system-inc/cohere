@@ -1,6 +1,11 @@
 // printMdast's shouldRemainTheSameContent branch, with preserved prose.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { DocumentArena } from './DocumentArena.ts';
+
+// Dependencies - Local Components
 import { splitText } from './TextSplitter.ts';
 export function printPreservedLabel(arena: DocumentArena, source: string): number {
     const parts: number[] = [arena.text('')];

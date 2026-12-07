@@ -21,9 +21,14 @@
  * 	node oracle/node.mjs adamic/cohere/media-query/MediaQueryDriver.ts adamic/cohere/media-query/SampleCases.txt
  */
 
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
-import { parse } from './MediaQuery.ts';
+
+// Dependencies - Types
 import type { MediaNode } from './MediaNode.ts';
+
+// Dependencies - Local Components
+import { parse } from './MediaQuery.ts';
 
 const hexDigits = '0123456789abcdef';
 
@@ -138,9 +143,9 @@ if(lines.at(-1) === '') {
 let parsedCount = 0;
 let nodeCount = 0;
 for(let index = 0; index < lines.length; index++) {
-    const params = unescape(lines[index] ?? '');
+    const parameters = unescape(lines[index] ?? '');
     if(countOnly) {
-        const parsed = parse(params);
+        const parsed = parse(parameters);
         if(parsed.kind === 'Ok') {
             parsedCount++;
             // parsed.value.nodes?.length ?? 0, but stage 0 doesn't lower ?. on an array yet (gap 3 in `Gaps.md`).
@@ -150,7 +155,7 @@ for(let index = 0; index < lines.length; index++) {
         continue;
     }
     console.log(`case ${index}`);
-    const parsed = parse(params);
+    const parsed = parse(parameters);
     if(parsed.kind === 'Error') {
         console.log(`error ${parsed.message}`);
         continue;

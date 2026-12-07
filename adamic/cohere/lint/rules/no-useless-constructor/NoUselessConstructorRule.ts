@@ -1,7 +1,10 @@
-import { Suggestion } from '../../Suggestion.a';
-import { space, noEdits } from '../../RuleContext.ts';
+// Dependencies - Context
+import { space, NoEdits } from '../../RuleContext.ts';
 import type { RuleContext } from '../../RuleContext.ts';
-import { messageNoUselessConstructor, messageNoUselessConstructorRemove } from './NoUselessConstructorMessages.ts';
+
+// Dependencies - Local Components
+import { Suggestion } from '../../Suggestion.a';
+import { MessageNoUselessConstructor, MessageNoUselessConstructorRemove } from './NoUselessConstructorMessages.ts';
 function forwarding(context: RuleContext, body: number, parameters: readonly number[]): boolean {
     if(context.node(body).children.length !== 1) {
         return false;
@@ -126,9 +129,9 @@ export function noUselessConstructor(context: RuleContext, index: number): void 
         end,
         'no-useless-constructor',
         'noUselessConstructor',
-        messageNoUselessConstructor,
-        noEdits,
-        [new Suggestion('removeConstructor', messageNoUselessConstructorRemove, [context.edit(index, replacement)])],
+        MessageNoUselessConstructor,
+        NoEdits,
+        [new Suggestion('removeConstructor', MessageNoUselessConstructorRemove, [context.edit(index, replacement)])],
     );
 }
 

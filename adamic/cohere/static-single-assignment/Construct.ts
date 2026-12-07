@@ -32,10 +32,10 @@
  * in Eliminate.ts, which construct runs. Recursion into nested functions is each IR's own, around this.
  */
 
+// Dependencies - Third-party
 import { panic } from 'adamic';
-import { eliminateRedundantPhis } from './Eliminate.ts';
-import { edgesOf, type EdgeToInterface } from './Graph.ts';
-import { withPhiOperand } from './Phi.ts';
+
+// Dependencies - Types
 import type {
     BlockIdType,
     DeclarationIdType,
@@ -44,6 +44,11 @@ import type {
     PhiOperandInterface,
     RoleType,
 } from './StaticSingleAssignment.ts';
+
+// Dependencies - Local Components
+import { eliminateRedundantPhis } from './Eliminate.ts';
+import { edgesOf, type EdgeToInterface } from './Graph.ts';
+import { withPhiOperand } from './Phi.ts';
 import { entryPredecessors } from './Verifier.ts';
 
 // SingleAssignmentState is one block's view: what each original binding currently resolves to, and the
@@ -96,7 +101,7 @@ type WalkingType = 'Uses' | 'Definitions' | 'Terminal';
 
 class SingleAssignmentBuilder<F, B, P> {
     private readonly graph: GraphInterface<F, B, P>;
-    private readonly fn: F;
+    private readonly subjectFunction: F;
 
     private readonly states = new Map<BlockIdType, SingleAssignmentStateInterface<P>>();
 
@@ -121,28 +126,28 @@ class SingleAssignmentBuilder<F, B, P> {
     private walkingBlock: BlockIdType = 0;
     private walkingContextStore = false;
 
-    constructor(graph: GraphInterface<F, B, P>, fn: F) {
+    constructor(graph: GraphInterface<F, B, P>, subjectFunction: F) {
         this.graph = graph;
-        this.fn = fn;
+        this.subjectFunction = subjectFunction;
     }
 
     run(): void {
         // Parameters are definitions in the entry block. Renaming them is what makes a reassigned
         // parameter behave like any other binding rather than like a global.
-        const entryId = this.graph.entry(this.fn);
-        if(this.graph.block(this.fn, entryId) === undefined) {
+        const entryId = this.graph.entry(this.subjectFunction);
+        if(this.graph.block(this.subjectFunction, entryId) === undefined) {
             return;
         }
         this.states.set(entryId, newSingleAssignmentState<P>());
-        const params = this.graph.params(this.fn);
-        for(let index = 0; index < params.length; index++) {
-            params[index] = this.defineIn(entryId, params[index] ?? panic('a parameter index past its end'));
+        const parameters = this.graph.parameters(this.subjectFunction);
+        for(let index = 0; index < parameters.length; index++) {
+            parameters[index] = this.defineIn(entryId, parameters[index] ?? panic('a parameter index past its end'));
         }
 
         // One visitor for every place, which reads what to do from this.walking.
         const visit = (place: P, role: RoleType): P => this.visitPlace(place, role);
 
-        for(const block of this.graph.blocks(this.fn)) {
+        for(const block of this.graph.blocks(this.subjectFunction)) {
             const blockId = this.graph.id(block);
             this.walkingBlock = blockId;
             if(!this.states.has(blockId)) {
@@ -150,19 +155,19 @@ class SingleAssignmentBuilder<F, B, P> {
             }
             this.visited.set(blockId, true);
 
-            const count = this.graph.instructionCount(this.fn, block);
+            const count = this.graph.instructionCount(this.subjectFunction, block);
             for(let index = 0; index < count; index++) {
                 // Uses first, then definitions. `x = x + 1` must read the old x before the store mints the
                 // new one; visiting in the other order would make the increment read itself.
                 this.walking = 'Uses';
-                this.graph.eachInstructionPlace(this.fn, block, index, visit);
+                this.graph.eachInstructionPlace(this.subjectFunction, block, index, visit);
                 // Only a context store reuses its binding's definition. The guard keys on the declaration,
                 // and a function expression assigned to the same declaration would otherwise reuse the
                 // identifier too, measured as a duplicate definition of a function value on
                 // `let n = 1; const g = () => n; n = 2`.
                 this.walking = 'Definitions';
-                this.walkingContextStore = this.graph.isContextStore(this.fn, block, index);
-                this.graph.eachInstructionPlace(this.fn, block, index, visit);
+                this.walkingContextStore = this.graph.isContextStore(this.subjectFunction, block, index);
+                this.graph.eachInstructionPlace(this.subjectFunction, block, index, visit);
             }
 
             this.walking = 'Terminal';
@@ -178,7 +183,7 @@ class SingleAssignmentBuilder<F, B, P> {
                 if(edge.edge === 'Fallthrough' || namedEarlier(blockEdges, index, edge.successor)) {
                     continue;
                 }
-                const successor = this.graph.block(this.fn, edge.successor);
+                const successor = this.graph.block(this.subjectFunction, edge.successor);
                 if(successor === undefined) {
                     continue;
                 }
@@ -230,15 +235,15 @@ class SingleAssignmentBuilder<F, B, P> {
      * reuse the identifier too, which is a real duplicate definition.
      */
     private defineInMaybeContext(blockId: BlockIdType, place: P, contextStore: boolean): P {
-        const binding = this.graph.declaration(this.fn, this.graph.identifierOf(place));
+        const binding = this.graph.declaration(this.subjectFunction, this.graph.identifierOf(place));
         const state = this.states.get(blockId) ?? panic('a definition in a block run never entered');
-        if(contextStore && this.graph.contextual(this.fn, binding)) {
+        if(contextStore && this.graph.contextual(this.subjectFunction, binding)) {
             const existing = state.definitions.get(binding);
             if(existing !== undefined) {
                 return this.graph.withIdentifier(place, existing);
             }
         }
-        const renamed = this.graph.mint(this.fn, this.graph.identifierOf(place));
+        const renamed = this.graph.mint(this.subjectFunction, this.graph.identifierOf(place));
         state.definitions.set(binding, renamed);
         return this.graph.withIdentifier(place, renamed);
     }
@@ -265,7 +270,7 @@ class SingleAssignmentBuilder<F, B, P> {
      */
     private valueAt(place: P, blockId: BlockIdType): IdentifierIdType {
         const original = this.graph.identifierOf(place);
-        const binding = this.graph.declaration(this.fn, original);
+        const binding = this.graph.declaration(this.subjectFunction, original);
         if(this.unknown.get(binding) === true) {
             return original;
         }
@@ -280,7 +285,7 @@ class SingleAssignmentBuilder<F, B, P> {
             return defined;
         }
 
-        const block = this.graph.block(this.fn, blockId);
+        const block = this.graph.block(this.subjectFunction, blockId);
         if(block === undefined) {
             return original;
         }
@@ -293,7 +298,7 @@ class SingleAssignmentBuilder<F, B, P> {
 
         const remaining = this.unsealedPredecessors.get(blockId) ?? predecessors.length;
         if(remaining > 0) {
-            const renamed = this.graph.mint(this.fn, original);
+            const renamed = this.graph.mint(this.subjectFunction, original);
             state.definitions.set(binding, renamed);
             state.incompletePhis.push({ original: place, renamed: this.graph.withIdentifier(place, renamed) });
             return renamed;
@@ -305,7 +310,7 @@ class SingleAssignmentBuilder<F, B, P> {
             return renamed;
         }
 
-        const renamed = this.graph.mint(this.fn, original);
+        const renamed = this.graph.mint(this.subjectFunction, original);
         state.definitions.set(binding, renamed);
         this.addPhi(blockId, place, this.graph.withIdentifier(place, renamed));
         return renamed;
@@ -329,7 +334,7 @@ class SingleAssignmentBuilder<F, B, P> {
     // original is the place a lookup reads, and each operand is that place naming the predecessor's
     // value, so whatever else the place carries rides along on every operand.
     private addPhi(blockId: BlockIdType, original: P, renamed: P): void {
-        const block = this.graph.block(this.fn, blockId);
+        const block = this.graph.block(this.subjectFunction, blockId);
         if(block === undefined) {
             return;
         }
@@ -367,15 +372,15 @@ class SingleAssignmentBuilder<F, B, P> {
      * end in a return, which is where the value is observable. An IR with no returns place skips this.
      */
     private renameReturns(): void {
-        const returns = this.graph.returns(this.fn);
+        const returns = this.graph.returns(this.subjectFunction);
         if(returns === undefined) {
             return;
         }
-        const binding = this.graph.declaration(this.fn, this.graph.identifierOf(returns));
+        const binding = this.graph.declaration(this.subjectFunction, this.graph.identifierOf(returns));
         if(this.unknown.get(binding) === true) {
             return;
         }
-        for(const block of this.graph.blocks(this.fn)) {
+        for(const block of this.graph.blocks(this.subjectFunction)) {
             if(!this.graph.endsInReturn(block)) {
                 continue;
             }
@@ -383,7 +388,7 @@ class SingleAssignmentBuilder<F, B, P> {
             const state = this.states.get(this.graph.id(block));
             const renamed = state === undefined ? undefined : state.definitions.get(binding);
             if(renamed !== undefined) {
-                this.graph.setReturns(this.fn, this.graph.withIdentifier(returns, renamed));
+                this.graph.setReturns(this.subjectFunction, this.graph.withIdentifier(returns, renamed));
                 return;
             }
         }
@@ -406,8 +411,8 @@ class SingleAssignmentBuilder<F, B, P> {
  * a bug in its adapter or its lowering, and the panic names it. verifySingleAssignment reports the same
  * thing without constructing.
  */
-export function construct<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): void {
-    const entered = entryPredecessors(graph, fn);
+export function construct<F, B, P>(graph: GraphInterface<F, B, P>, subjectFunction: F): void {
+    const entered = entryPredecessors(graph, subjectFunction);
     if(entered !== undefined) {
         panic(
             `static_single_assignment.construct: the entry block bb${entered.entry} has predecessors [${entered.predecessors.map((id) => `${id}`).join(' ')}]; graph.entry must be a block no edge enters`,
@@ -424,15 +429,15 @@ export function construct<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): void 
      *
      * The Go skips a nil block here; a block array here holds blocks, never nothing.
      */
-    for(const block of graph.blocks(fn)) {
+    for(const block of graph.blocks(subjectFunction)) {
         graph.setPhis(block, []);
     }
 
-    const builder = new SingleAssignmentBuilder(graph, fn);
+    const builder = new SingleAssignmentBuilder(graph, subjectFunction);
     builder.run();
 
     // Elimination is part of construction rather than an optional follow-up, because Braun's placement
     // cannot avoid producing redundant phis and their share is not marginal: measured over 1,945
     // functions of real TypeScript, 24,418 phis before elimination and 2,746 after.
-    eliminateRedundantPhis(graph, fn);
+    eliminateRedundantPhis(graph, subjectFunction);
 }

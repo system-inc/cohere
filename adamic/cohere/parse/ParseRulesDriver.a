@@ -1,9 +1,14 @@
 // a-check: checked
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile } from 'adamic';
+
+// Dependencies - Context
+import { Context } from './Context.a';
+
+// Dependencies - Local Components
+import { ParseNode, written } from '../../typescript/parser/ParseNode.ts';
 import { Parser } from '../../typescript/parser/Parser.ts';
 import { Scanner } from '../../typescript/scanner/Scanner.ts';
-import { ParseNode, written } from '../../typescript/parser/ParseNode.ts';
-import { Context } from './Context.a';
 import { visit } from './RuleRegistry.a';
 function collect(source: string, path: string, selected: string, spans: string): Context {
     const parser = new Parser(source, path);
@@ -116,14 +121,14 @@ function run(row: string, count: boolean): number {
     console.log(`fixed\t${written(fixed(context, path))}`);
     return context.findings.length;
 }
-const args = programArguments();
-const first = args[0] ?? panic('missing path or manifest');
+const commandArguments = programArguments();
+const first = commandArguments[0] ?? panic('missing path or manifest');
 if(first === '--manifest') {
-    const manifest = readTextFile(args[1] ?? panic('missing manifest'));
+    const manifest = readTextFile(commandArguments[1] ?? panic('missing manifest'));
     if(manifest.kind === 'Error') {
         panic(manifest.message);
     }
-    const count = args.includes('--count');
+    const count = commandArguments.includes('--count');
     let total = 0;
     let index = 0;
     for(const row of manifest.text.split('\n')) {

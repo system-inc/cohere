@@ -1,6 +1,9 @@
 // Cohere micromark/block_quote.go start and continuation recognition.
 // The caller owns token/event emission; this primitive reports prefix consumption.
+// Dependencies - Third-party
 import { panic } from 'adamic';
+
+// Dependencies - Types
 import type { ChunkInterface } from './Preprocess.ts';
 export interface QuotePrefixInterface {
     readonly matched: boolean;

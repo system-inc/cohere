@@ -1,5 +1,8 @@
 // Complete files over supported statement shapes; unsupported syntax fails loudly.
+// Dependencies - Types
 import type { SettingsOptions } from './Documents.ts';
+
+// Dependencies - Local Components
 import { formatProgram, read, type ResultType } from './Expressions.ts';
 import { hasBlankLine } from './Syntax.ts';
 export function formatFile(source: string, settings: SettingsOptions): ResultType {

@@ -1,8 +1,11 @@
+// Dependencies - Types
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
+
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
 // Shared regex table rows nexus/consistency_no_ambiguous_identifier.go:17-19.
 // MatchString asks only for existence; no global iteration state is needed.
-export const singleLowercaseLetter = /^[a-z](?![\s\S])/u;
+export const SingleLowercaseLetter = /^[a-z](?![\s\S])/u;
 const handlerNamePattern = /handle|on[A-Z]|event/iu;
 const eventHandlerKeyPattern = /^on[A-Z]/u;
 function classMember(kind: string): boolean {

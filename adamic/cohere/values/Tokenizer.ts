@@ -124,7 +124,7 @@ function wordEnd(css: string, index: number): boolean {
 }
 
 // tokenize.go: wordEndNum, upstream's /[ \n\t\r\(\)\{\}\*:;@!&'"\-\+\|~>,\[\]\\]|\//g at one index.
-function wordEndNum(css: string, index: number): boolean {
+function wordEndNumber(css: string, index: number): boolean {
     switch(css.charCodeAt(index)) {
         case 0x20:
         case 0x0a:
@@ -159,7 +159,7 @@ function wordEndNum(css: string, index: number): boolean {
 
 // tokenize.go: alphaNum, upstream's /^[a-z0-9]/i. JavaScript's case-insensitive class without the u
 // flag folds only within ASCII here, so this is a plain ASCII test. NaN is none of them.
-export function alphaNum(code: number): boolean {
+export function isAlphanumeric(code: number): boolean {
     return (code >= 0x61 && code <= 0x7a) || (code >= 0x41 && code <= 0x5a) || (code >= 0x30 && code <= 0x39);
 }
 
@@ -200,16 +200,16 @@ export function tokenize(input: string, loose: boolean): TokenizedType {
     const css = input;
     let offset = -1;
     let line = 1;
-    let pos = 0;
+    let position = 0;
     let parentCount = 0;
-    let isURLArg = false;
+    let isURLArgument = false;
 
     let code: number;
     // upstream's `next` is undefined until assigned, and undefined - offset is NaN.
     let next = NaN;
     let quote: string;
     let escaped: boolean;
-    let escapePos: number;
+    let escapePosition: number;
 
     const push = function(
         kind: TokenKindType,
@@ -225,14 +225,14 @@ export function tokenize(input: string, loose: boolean): TokenizedType {
 
     const unclosed = (what: string): TokenizedType => ({
         kind: 'Error',
-        message: `TokenizeError: Unclosed ${what} at line: ${line}, column: ${pos - offset}, token: ${pos}`,
+        message: `TokenizeError: Unclosed ${what} at line: ${line}, column: ${position - offset}, token: ${position}`,
     });
 
-    while(pos < css.length) {
-        code = css.charCodeAt(pos);
+    while(position < css.length) {
+        code = css.charCodeAt(position);
 
         if(code === newline) {
-            offset = pos;
+            offset = position;
             line += 1;
         }
 
@@ -244,7 +244,7 @@ export function tokenize(input: string, loose: boolean): TokenizedType {
             case 0x09: // tab
             case 0x0d: // cr
             case 0x0c: // feed
-                next = pos;
+                next = position;
                 do {
                     next += 1;
                     code = css.charCodeAt(next);
@@ -254,77 +254,77 @@ export function tokenize(input: string, loose: boolean): TokenizedType {
                     }
                 } while(code === space || code === newline || code === tab || code === cr || code === feed);
 
-                push('space', css.slice(pos, next), line, pos - offset, line, next - offset, pos);
+                push('space', css.slice(position, next), line, position - offset, line, next - offset, position);
 
-                pos = next - 1;
+                position = next - 1;
                 break;
 
             case 0x3a: // colon
-                next = pos + 1;
-                push('colon', css.slice(pos, next), line, pos - offset, line, next - offset, pos);
+                next = position + 1;
+                push('colon', css.slice(position, next), line, position - offset, line, next - offset, position);
 
-                pos = next - 1;
+                position = next - 1;
                 break;
 
             case 0x2c: // comma
-                next = pos + 1;
-                push('comma', css.slice(pos, next), line, pos - offset, line, next - offset, pos);
+                next = position + 1;
+                push('comma', css.slice(position, next), line, position - offset, line, next - offset, position);
 
-                pos = next - 1;
+                position = next - 1;
                 break;
 
             case 0x7b: // openBracket
-                push('{', '{', line, pos - offset, line, next - offset, pos);
+                push('{', '{', line, position - offset, line, next - offset, position);
                 break;
 
             case 0x7d: // closeBracket
-                push('}', '}', line, pos - offset, line, next - offset, pos);
+                push('}', '}', line, position - offset, line, next - offset, position);
                 break;
 
             case 0x28: {
                 // openParen
                 parentCount++;
                 const previous = tokens.at(-1);
-                isURLArg =
-                    !isURLArg &&
+                isURLArgument =
+                    !isURLArgument &&
                     parentCount === 1 &&
                     previous !== undefined &&
                     previous.kind === 'word' &&
                     previous.value === 'url';
-                push('(', '(', line, pos - offset, line, next - offset, pos);
+                push('(', '(', line, position - offset, line, next - offset, position);
                 break;
             }
 
             case 0x29: // closeParen
                 parentCount--;
-                isURLArg &&= parentCount > 0;
-                push(')', ')', line, pos - offset, line, next - offset, pos);
+                isURLArgument &&= parentCount > 0;
+                push(')', ')', line, position - offset, line, next - offset, position);
                 break;
 
             case 0x27: // singleQuote
             case 0x22: // doubleQuote
                 quote = code === singleQuote ? "'" : '"';
-                next = pos;
+                next = position;
                 do {
                     escaped = false;
                     next = indexOfFrom(css, quote, next + 1);
                     if(next === -1) {
                         return unclosed('quote');
                     }
-                    escapePos = next;
-                    while(css.charCodeAt(escapePos - 1) === backslash) {
-                        escapePos -= 1;
+                    escapePosition = next;
+                    while(css.charCodeAt(escapePosition - 1) === backslash) {
+                        escapePosition -= 1;
                         escaped = !escaped;
                     }
                 } while(escaped);
 
-                push('string', css.slice(pos, next + 1), line, pos - offset, line, next - offset, pos);
-                pos = next;
+                push('string', css.slice(position, next + 1), line, position - offset, line, next - offset, position);
+                position = next;
                 break;
 
             case 0x40: {
                 // at
-                const lastIndex = regexLastIndex(css, pos + 1, atEnd);
+                const lastIndex = regexLastIndex(css, position + 1, atEnd);
 
                 if(lastIndex === 0) {
                     next = css.length - 1;
@@ -333,29 +333,29 @@ export function tokenize(input: string, loose: boolean): TokenizedType {
                     next = lastIndex - 2;
                 }
 
-                push('atword', css.slice(pos, next + 1), line, pos - offset, line, next - offset, pos);
-                pos = next;
+                push('atword', css.slice(position, next + 1), line, position - offset, line, next - offset, position);
+                position = next;
                 break;
             }
 
             case 0x5c: // backslash
-                next = pos;
+                next = position;
 
                 // Upstream reads the next character into code here and then tests an `escape` variable that
                 // nothing assigns, so the backslash is always a one-character word, the branch that would take
                 // the escaped character is dead, and nothing reads that code before the loop reads the next.
 
-                push('word', css.slice(pos, next + 1), line, pos - offset, line, next - offset, pos);
+                push('word', css.slice(position, next + 1), line, position - offset, line, next - offset, position);
 
-                pos = next;
+                position = next;
                 break;
 
             case 0x2b: // plus
             case 0x2d: // minus
             case 0x2a: {
                 // asterisk
-                next = pos + 1;
-                const nextChar = css.charCodeAt(pos + 1);
+                next = position + 1;
+                const nextCharacter = css.charCodeAt(position + 1);
 
                 // Upstream also computes a prevChar here that it never reads.
 
@@ -363,96 +363,105 @@ export function tokenize(input: string, loose: boolean): TokenizedType {
                 // have a prefix of some kind, and should fall-through. eg. -webkit
 
                 // look for --* for custom variables
-                if(code === minus && nextChar === minus) {
+                if(code === minus && nextCharacter === minus) {
                     next++;
 
-                    push('word', css.slice(pos, next), line, pos - offset, line, next - offset, pos);
+                    push('word', css.slice(position, next), line, position - offset, line, next - offset, position);
 
-                    pos = next - 1;
+                    position = next - 1;
                     break;
                 }
 
-                push('operator', css.slice(pos, next), line, pos - offset, line, next - offset, pos);
+                push('operator', css.slice(position, next), line, position - offset, line, next - offset, position);
 
-                pos = next - 1;
+                position = next - 1;
                 break;
             }
 
             default:
                 if(
                     code === slash &&
-                    (css.charCodeAt(pos + 1) === asterisk || (loose && !isURLArg && css.charCodeAt(pos + 1) === slash))
+                    (css.charCodeAt(position + 1) === asterisk ||
+                        (loose && !isURLArgument && css.charCodeAt(position + 1) === slash))
                 ) {
-                    const isStandardComment = css.charCodeAt(pos + 1) === asterisk;
+                    const isStandardComment = css.charCodeAt(position + 1) === asterisk;
 
                     if(isStandardComment) {
-                        next = indexOfFrom(css, '*/', pos + 2) + 1;
+                        next = indexOfFrom(css, '*/', position + 2) + 1;
                         if(next === 0) {
                             return unclosed('comment');
                         }
                     }
                     else {
-                        const newlinePos = indexOfFrom(css, '\n', pos + 2);
+                        const newlinePosition = indexOfFrom(css, '\n', position + 2);
 
-                        if(newlinePos !== -1) {
-                            next = newlinePos - 1;
+                        if(newlinePosition !== -1) {
+                            next = newlinePosition - 1;
                         }
                         else {
                             next = css.length;
                         }
                     }
 
-                    const content = css.slice(pos, next + 1);
+                    const content = css.slice(position, next + 1);
                     const lines = content.split('\n');
                     const last = lines.length - 1;
 
                     const nextLine = last > 0 ? line + last : line;
                     const nextOffset = last > 0 ? next - (lines[last] ?? '').length : offset;
 
-                    push('comment', content, line, pos - offset, nextLine, next - nextOffset, pos);
+                    push('comment', content, line, position - offset, nextLine, next - nextOffset, position);
 
                     offset = nextOffset;
                     line = nextLine;
-                    pos = next;
+                    position = next;
                 }
-                else if(code === pound && !alphaNum(css.charCodeAt(pos + 1))) {
-                    next = pos + 1;
+                else if(code === pound && !isAlphanumeric(css.charCodeAt(position + 1))) {
+                    next = position + 1;
 
-                    push('#', css.slice(pos, next), line, pos - offset, line, next - offset, pos);
+                    push('#', css.slice(position, next), line, position - offset, line, next - offset, position);
 
-                    pos = next - 1;
+                    position = next - 1;
                 }
-                else if((code === lowerU || code === upperU) && css.charCodeAt(pos + 1) === plus) {
-                    next = pos + 2;
+                else if((code === lowerU || code === upperU) && css.charCodeAt(position + 1) === plus) {
+                    next = position + 2;
 
                     do {
                         next += 1;
                         code = css.charCodeAt(next);
                     } while(next < css.length && unicodeRange(code));
 
-                    push('unicoderange', css.slice(pos, next), line, pos - offset, line, next - offset, pos);
-                    pos = next - 1;
+                    push(
+                        'unicoderange',
+                        css.slice(position, next),
+                        line,
+                        position - offset,
+                        line,
+                        next - offset,
+                        position,
+                    );
+                    position = next - 1;
                 }
                 else if(code === slash) {
                     // catch a regular slash, that isn't a comment
-                    next = pos + 1;
+                    next = position + 1;
 
-                    push('operator', css.slice(pos, next), line, pos - offset, line, next - offset, pos);
+                    push('operator', css.slice(position, next), line, position - offset, line, next - offset, position);
 
-                    pos = next - 1;
+                    position = next - 1;
                 }
                 else {
                     let regex = wordEnd;
-                    let isWordEndNum = false;
+                    let isWordEndNumber = false;
 
                     // we're dealing with a word that starts with a number
                     // those get treated differently
                     if(code >= digit0 && code <= digit9) {
-                        regex = wordEndNum;
-                        isWordEndNum = true;
+                        regex = wordEndNumber;
+                        isWordEndNumber = true;
                     }
 
-                    const lastIndex = regexLastIndex(css, pos + 1, regex);
+                    const lastIndex = regexLastIndex(css, position + 1, regex);
 
                     if(lastIndex === 0) {
                         next = css.length - 1;
@@ -462,7 +471,7 @@ export function tokenize(input: string, loose: boolean): TokenizedType {
                     }
 
                     // Exponential number notation with minus or plus: 1e-10, 1e+10
-                    if(isWordEndNum || code === period) {
+                    if(isWordEndNumber || code === period) {
                         const ncode = css.charCodeAt(next);
                         const ncode1 = css.charCodeAt(next + 1);
                         const ncode2 = css.charCodeAt(next + 2);
@@ -473,7 +482,7 @@ export function tokenize(input: string, loose: boolean): TokenizedType {
                             ncode2 >= digit0 &&
                             ncode2 <= digit9
                         ) {
-                            const exponentLastIndex = regexLastIndex(css, next + 2, wordEndNum);
+                            const exponentLastIndex = regexLastIndex(css, next + 2, wordEndNumber);
 
                             if(exponentLastIndex === 0) {
                                 next = css.length - 1;
@@ -484,13 +493,13 @@ export function tokenize(input: string, loose: boolean): TokenizedType {
                         }
                     }
 
-                    push('word', css.slice(pos, next + 1), line, pos - offset, line, next - offset, pos);
-                    pos = next;
+                    push('word', css.slice(position, next + 1), line, position - offset, line, next - offset, position);
+                    position = next;
                 }
                 break;
         }
 
-        pos++;
+        position++;
     }
 
     return { kind: 'Ok', tokens };

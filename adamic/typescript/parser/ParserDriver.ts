@@ -1,6 +1,9 @@
+// Dependencies - Third-party
 import { panic, programArguments, readTextFile, utf8Length } from 'adamic';
-import { Parser } from './Parser.ts';
+
+// Dependencies - Local Components
 import { countTree, printTree } from './ParseNode.ts';
+import { Parser } from './Parser.ts';
 
 function run(path: string, countOnly: boolean, whole: boolean, docTypes: boolean): number {
     const source = readTextFile(path);
@@ -37,14 +40,14 @@ function run(path: string, countOnly: boolean, whole: boolean, docTypes: boolean
     }
     return count;
 }
-const args = programArguments();
-const first = args[0] ?? panic('usage: main.ts <file> or --manifest <file> [--count]');
+const commandArguments = programArguments();
+const first = commandArguments[0] ?? panic('usage: main.ts <file> or --manifest <file> [--count]');
 if(first === '--manifest') {
-    const manifest = readTextFile(args[1] ?? panic('missing manifest'));
+    const manifest = readTextFile(commandArguments[1] ?? panic('missing manifest'));
     if(manifest.kind === 'Error') {
         panic(manifest.message);
     }
-    const countOnly = args.includes('--count');
+    const countOnly = commandArguments.includes('--count');
     let count = 0;
     let caseNumber = 0;
     for(const path of manifest.text.split('\n')) {
@@ -54,7 +57,7 @@ if(first === '--manifest') {
         if(!countOnly) {
             console.log(`case ${caseNumber}`);
         }
-        count += run(path, countOnly, args.includes('--whole'), args.includes('--doc-types'));
+        count += run(path, countOnly, commandArguments.includes('--whole'), commandArguments.includes('--doc-types'));
         caseNumber++;
     }
     if(countOnly) {
@@ -62,5 +65,5 @@ if(first === '--manifest') {
     }
 }
 else {
-    run(first, false, args.includes('--whole'), args.includes('--doc-types'));
+    run(first, false, commandArguments.includes('--whole'), commandArguments.includes('--doc-types'));
 }

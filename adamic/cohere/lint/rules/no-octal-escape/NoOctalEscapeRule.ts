@@ -1,5 +1,8 @@
+// Dependencies - Context
 import type { RuleContext } from '../../RuleContext.ts';
-import { messageOctalEscape } from './NoOctalEscapeMessages.ts';
+
+// Dependencies - Local Components
+import { MessageOctalEscape } from './NoOctalEscapeMessages.ts';
 export function noOctalEscape(context: RuleContext, index: number): void {
     if(context.kind(index) !== 'StringLiteral') {
         return;
@@ -45,7 +48,7 @@ export function noOctalEscape(context: RuleContext, index: number): void {
                 index,
                 'no-octal-escape',
                 'octalEscapeSequence',
-                `Do not use the octal escape \`\\${raw.slice(start, start + width)}\`. ${messageOctalEscape}`,
+                `Do not use the octal escape \`\\${raw.slice(start, start + width)}\`. ${MessageOctalEscape}`,
             );
             return;
         }
