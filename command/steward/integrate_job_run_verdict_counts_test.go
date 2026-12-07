@@ -47,21 +47,23 @@ func startedOver(test *testing.T, snapshot string, during string) verdictCountsS
 	return start
 }
 
-// The gets Loom's snapshot answered are the snapshot column summed over the lines the tests wrote, those past the
-// file's size before them, never the lines earlier jobs left, and never the local or missed columns.
-func TestSnapshotVerdictsSumTheSnapshotColumnPastTheOffset(test *testing.T) {
+// Each column is summed on its own over the lines the tests wrote, those past the file's size before them, never the
+// lines earlier jobs left.
+func TestVerdictCountsSumEachColumnPastTheOffset(test *testing.T) {
 	test.Parallel()
 	start := startedOver(test, "/snapshots/main", recordedCountsDuring)
-	snapshot, snapshotError := snapshotVerdicts(start.counts, start.offset)
-	if snapshotError != nil || snapshot != 19 {
-		test.Errorf("snapshotVerdicts reads %d, %v, want 19, the 7, 12 and 0 past the offset", snapshot,
-			snapshotError)
+	counts, countsError := readVerdictCounts(start.counts, start.offset)
+	want := verdictCounts{snapshot: 19, local: 5, missed: 5}
+	if countsError != nil || counts != want {
+		test.Errorf("readVerdictCounts reads %+v, %v, want %+v, the columns of the three lines past the offset",
+			counts, countsError, want)
 	}
 }
 
-// The verdicts line says each source it can: the snapshot's answers beside the packages that ran here; that the
-// program was handed no snapshot; that there was no program, a stranger's among them; and a
-// counts file it can't read whole as unread, once, never a sum of the lines it could.
+// The verdicts line says each source it can: the snapshot's, the shared folder's and the missed gets, each column
+// summed on its own, beside the packages that ran here; that the program was handed no snapshot; that there was no
+// program, a stranger's among them; and a counts file it can't read whole as unread, once, never a sum of the lines
+// it could.
 func TestTheVerdictsLineSaysWhereTheTestsResultsCameFrom(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -75,7 +77,14 @@ func TestTheVerdictsLineSaysWhereTheTestsResultsCameFrom(test *testing.T) {
 			start: func(test *testing.T) verdictCountsStart {
 				return startedOver(test, "/snapshots/main", recordedCountsDuring)
 			},
-			want: "verdicts: 19 test-result cache gets from Loom's snapshot, 3 test packages ran here"},
+			want: "verdicts: test-result cache gets: 19 from Loom's snapshot, each one the shared folder missed, " +
+				"5 from the shared folder, 5 from neither (about two gets a package), 3 test packages ran here"},
+		{name: "two lines summed per column", ran: 3, read: true,
+			start: func(test *testing.T) verdictCountsStart {
+				return startedOver(test, "/snapshots/main", "3 5 1\n2 0 4\n")
+			},
+			want: "verdicts: test-result cache gets: 5 from Loom's snapshot, each one the shared folder missed, " +
+				"5 from the shared folder, 5 from neither (about two gets a package), 3 test packages ran here"},
 		{name: "a program handed no snapshot", ran: 3, read: true,
 			start: func(test *testing.T) verdictCountsStart {
 				return startedOver(test, "-", recordedCountsDuring)
@@ -93,17 +102,17 @@ func TestTheVerdictsLineSaysWhereTheTestsResultsCameFrom(test *testing.T) {
 			start: func(test *testing.T) verdictCountsStart {
 				return startedOver(test, "/snapshots/main", "7 2 1\n12 0\n4 x 1\n")
 			},
-			want: "verdicts: test-result cache gets from Loom's snapshot unread: 2 of the 3 lines of "},
+			want: "verdicts: test-result cache gets unread: 2 of the 3 lines of "},
 		{name: "a line cut short", ran: 3, read: true,
 			start: func(test *testing.T) verdictCountsStart {
 				return startedOver(test, "/snapshots/main", "7 2 1\n12 0 4")
 			},
-			want: "verdicts: test-result cache gets from Loom's snapshot unread: 1 of the 2 lines of "},
+			want: "verdicts: test-result cache gets unread: 1 of the 2 lines of "},
 		{name: "no line past the offset", ran: 3, read: true,
 			start: func(test *testing.T) verdictCountsStart {
 				return startedOver(test, "/snapshots/main", "")
 			},
-			want: "verdicts: test-result cache gets from Loom's snapshot unread: "},
+			want: "verdicts: test-result cache gets unread: "},
 		{name: "the packages unread", ran: 0, read: false,
 			start: func(*testing.T) verdictCountsStart { return verdictCountsBeforeProgram("") },
 			want:  "verdicts: no snapshot program, the test packages that ran here unread"},
@@ -114,7 +123,7 @@ func TestTheVerdictsLineSaysWhereTheTestsResultsCameFrom(test *testing.T) {
 			if !strings.HasPrefix(said, row.want) {
 				test.Errorf("the verdicts line says %q, want %q", said, row.want)
 			}
-			if strings.HasPrefix(row.want, "verdicts: test-result cache gets from Loom's snapshot unread") &&
+			if strings.HasPrefix(row.want, "verdicts: test-result cache gets unread") &&
 				(strings.Contains(said, " 0 from") || strings.Contains(said, " 7 from") ||
 					!strings.HasSuffix(said, ", 3 test packages ran here")) {
 				test.Errorf("an unread counts file is said as a count, or without what ran here: %q", said)
