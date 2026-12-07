@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -85,8 +86,10 @@ func Path(test testing.TB, relative string) string {
 
 // OurTestFiles is every _test.go file the module's packages hold: the TypeScript submodule, which is upstream's,
 // directories whose name begins with a dot, node_modules and testdata left out, the last since its files are fixtures
-// some test reads, not tests that run.
-func OurTestFiles(test testing.TB, module string) []string {
+// some test reads, not tests that run. leftOut are more directories the walk never enters, each a slash path from
+// module, for a reader whose whole tree key leaves them out (command/steward's skipsDirectories), since its key
+// vouches for no read below them, a directory's listing included.
+func OurTestFiles(test testing.TB, module string, leftOut ...string) []string {
 	test.Helper()
 	files := []string{}
 	walkError := filepath.WalkDir(module, func(path string, entry fs.DirEntry, pathError error) error {
@@ -97,6 +100,11 @@ func OurTestFiles(test testing.TB, module string) []string {
 			if path != module && (path == filepath.Join(module, filepath.FromSlash(typescript_submodule.Path)) ||
 				strings.HasPrefix(entry.Name(), ".") || entry.Name() == "node_modules" ||
 				entry.Name() == "testdata") {
+				return filepath.SkipDir
+			}
+			if slices.ContainsFunc(leftOut, func(directory string) bool {
+				return path == filepath.Join(module, filepath.FromSlash(directory))
+			}) {
 				return filepath.SkipDir
 			}
 			return nil

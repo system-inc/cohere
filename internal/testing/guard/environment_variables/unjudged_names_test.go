@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/testing/guard/environment_variables/source_extensions"
 	"github.com/system-inc/cohere/internal/testing/repository"
 )
 
@@ -96,7 +97,7 @@ func answerAt(test *testing.T, root string) walkedAnswer {
 		test.Fatal(relativeError)
 	}
 	answer.root = filepath.ToSlash(foundFromRoot)
-	for _, path := range repository.OurTestFiles(test, root) {
+	for _, path := range repository.OurTestFiles(test, root, source_extensions.LeftOut...) {
 		relative, relativeError := filepath.Rel(root, path)
 		if relativeError != nil {
 			test.Fatal(relativeError)
