@@ -448,15 +448,11 @@ file counts in `filesNotFormatted`, and `formatScope` says formatting was left o
 formatting ran, so a run that formats writes the bytes it always did, and additive within contract 3: a stream
 without it reads as nothing skipped.
 
-cohere-go's fix record carries `formattingNotChecked` when the run holds placed files of ours in scope (#hkd0np1),
-files that compile only as a package of another module, which gofmt does not read (#wb98e07), as
-`"formattingNotChecked":"gofmt does not check the 5 placed files of ours, which only a placed package's build reads"`.
-`formatScope` names them as left out, and the project record gives each the reason
-`checked by the placed package <module>/<as> build for types and lint, and not for formatting`, which the driver reads
-as a file another build checked, as it reads every reason opening `checked by the `. The driver marks the gap as it
-marks cohere-swift's, `💅 formatting not checked` on the footer and `gaps.formattingNotChecked` under `--json`, and it
-does not move `complete`: every phase ran over every file it reads. The field is absent whenever gofmt checked every
-file of ours in scope, additive within contract 3 as cohere-swift's is.
+cohere-go's gofmt reads every readable file of ours in scope: the host build's, the ones its build constraints leave
+out, which another build may lint, and placed files (#hkd0np1), which compile only as a package of another module
+(#wb98e07). gofmt reads no types and needs no build, so each is formatted, and reported under `--no-fix`, at its
+own path, and cohere-go writes no `formattingNotChecked` for them. The long-line wrap, which reads the host's load,
+changes the host build's files alone.
 
 ### `types`
 
