@@ -456,6 +456,38 @@ func TestAKeptTreesLinkWhereAFileStoodIsCopiedAfresh(test *testing.T) {
 	}
 }
 
+// A merge that renames a file by case alone, alpha/list.ts to alpha/List.ts as #865 renamed 35 (J-msrp4e9, #22amc0v):
+// on a disk that folds case the kept list.ts stands at List.ts, so the checkout writes nothing and the name stays
+// list.ts, and the lay doubts the kept files and lays the tree afresh, naming the tracked path; on a disk that tells
+// case apart the kept list.ts is untracked, the clean removes it and the checkout writes List.ts, so the kept files
+// move. Either way the tree the job judges is the merge's, every name as the merge spells it.
+func TestAKeptTreeMovesOntoAMergeThatRenamesByCaseAlone(test *testing.T) {
+	test.Parallel()
+	fixture := newKeptTreeFixture(test)
+	worktree := fixture.worktree("a")
+	writeFixtureFile(test, filepath.Join(worktree, "alpha", "list.ts"), "export const list = []\n")
+	fixture.git(worktree, "add", ".")
+	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("a file the next merge renames by case"))
+	fixture.keptJob(fixture.merged(), nil)
+	fixture.git(worktree, "mv", filepath.Join("alpha", "list.ts"), filepath.Join("alpha", "List.ts"))
+	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the rename by case alone"))
+	next := fixture.mergedOntoMain()
+	fixture.historyHolds(next)
+	ran := fixture.keptJob(next, nil)
+	probe := filepath.Join(test.TempDir(), "folded")
+	writeFixtureFile(test, probe, "")
+	_, foldedError := os.Lstat(filepath.Join(filepath.Dir(probe), "FOLDED"))
+	want := "updated from the last job's copy"
+	if foldedError == nil {
+		want = integrateJobAccount + "copy afresh: 1 path(s) of it are untracked or unchecked after its move: " +
+			"untracked alpha/list.ts, the merge's alpha/List.ts by case alone"
+	}
+	if !strings.Contains(ran.errors, want) {
+		test.Errorf("the job didn't say %q:\n%s", want, ran.errors)
+	}
+	checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
+}
+
 // listingOf is every path under root with its bytes, one a line, so two readings compare whole.
 func listingOf(test *testing.T, root string) string {
 	test.Helper()

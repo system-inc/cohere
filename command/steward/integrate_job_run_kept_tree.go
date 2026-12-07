@@ -194,16 +194,36 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *copyTimes) (string, 
 			// entry marked assume-unchanged or skip-worktree, which the checkout passes over, whatever bytes stand at
 			// its path. The hash and the stamp above stamped every tracked file and directory, so what is untracked is
 			// all the walk before the tests could still find off the stamp.
-			entries, listError := gitOutput(tree, "ls-files", "-v", "--cached", "--others", "--directory", "-z")
+			//
+			// Listed with names told apart by case, as that walk tells them: on a disk that folds case, a merge that
+			// renames list.ts to List.ts by case alone finds the kept list.ts at List.ts, so the checkout writes
+			// nothing and the name on disk stays list.ts, which git told to ignore case reads as List.ts and the
+			// walk reads as untracked (J-msrp4e9, #22amc0v). Such a tree is laid afresh, and the doubt names the
+			// tracked path each name differs from.
+			entries, listError := gitOutput(tree, "-c", "core.ignorecase=false", "ls-files", "-v", "--cached",
+				"--others", "--directory", "-z")
 			if listError != nil {
 				return listError
+			}
+			tracked := map[string]string{}
+			for _, entry := range strings.Split(entries, "\x00") {
+				// Each tracked file and every directory above it, so a directory renamed by case alone, which the
+				// listing names whole, is named too.
+				for tag, path, _ := strings.Cut(entry, " "); tag == "H" && path != "." &&
+					tracked[strings.ToLower(path)] == ""; path = filepath.ToSlash(filepath.Dir(path)) {
+					tracked[strings.ToLower(path)] = path
+				}
 			}
 			for _, entry := range strings.Split(entries, "\x00") {
 				tag, path, _ := strings.Cut(entry, " ")
 				switch {
 				case entry == "" || tag == "H":
 				case tag == "?":
-					off = append(off, "untracked "+job.copiedPath(tree, path))
+					said := "untracked " + job.copiedPath(tree, path)
+					if twin := tracked[strings.ToLower(strings.TrimSuffix(path, "/"))]; twin != "" {
+						said += ", the merge's " + job.copiedPath(tree, twin) + " by case alone"
+					}
+					off = append(off, said)
 				default:
 					off = append(off, "unchecked "+job.copiedPath(tree, path)+" tagged "+tag)
 				}
