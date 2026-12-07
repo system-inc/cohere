@@ -44,6 +44,7 @@ var verifyInputs = []string{
 	copyRecordVariable,
 	integrateJobCommitVariable,
 	"GOMODCACHE",
+	goTestFileVariable,
 	jobStartedVariable,
 	runnerCohereCacheVariable,
 	runnerSharedCacheVariable,
@@ -265,7 +266,8 @@ func verifyOutcome(name string, code int) error {
 	return fmt.Errorf("the %s step refused, as its lines say", name)
 }
 
-// preflightStep is the job's first step: preflight, or a fill's (fillPreflight) or a proof's (proofPreflight).
+// preflightStep is the job's first step: preflight, or a fill's (fillPreflight) or a proof's (proofPreflight), and
+// then, when the job hands the tests the runner's go-test verb, the work held to the merge (workHeldToMerge).
 func (job *integrateJobRun) preflightStep() error {
 	work := job.preflight
 	if job.options.Fill {
@@ -274,7 +276,17 @@ func (job *integrateJobRun) preflightStep() error {
 	if job.options.Proof != "" {
 		work = job.proofPreflight
 	}
-	return verifyOutcome("preflight", job.step("preflight", work))
+	return verifyOutcome("preflight", job.step("preflight", func() (string, int) {
+		said, code := work()
+		if code != 0 {
+			return said, code
+		}
+		held, heldCode := job.workHeldToMerge(os.Getenv)
+		if heldCode != 0 || held == "" {
+			return said, heldCode
+		}
+		return said + "; " + held, 0
+	}))
 }
 
 // takeBox takes the box the checks and the tests run on, held from the first check's step to the last's. A run whose
