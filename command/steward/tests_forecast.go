@@ -89,12 +89,13 @@ func (forecast testsForecast) said() string {
 }
 
 // forecastReruns forecasts the test parts from last, the tree the last job tested, and now, the laid tree, each path's
-// `<mode> <type> <object>` as copiedTreeObjects reads it, through graph, the laid tree's imports: which of packages,
-// the listed import paths, and of races, the race tokens, rerun rather than replay. They run beside each other when no
-// module or workspace file and no submodule's pin changed, no package of the shard table reruns, and the reruns, plain
-// and -race together, are at most besideRerunBound; otherwise one after another, saying which held them.
+// `<mode> <type> <object>` as copiedTreeObjects reads it, through graph, the laid tree's imports, and opened, the
+// directories each test package's test opened as the last record holds them (rerunRecord's OpenedDirectories): which
+// of packages, the listed import paths, and of races, the race tokens, rerun rather than replay. They run beside each
+// other when no module or workspace file and no submodule's pin changed, no package of the shard table reruns, and the
+// reruns, plain and -race together, are at most besideRerunBound; otherwise one after another, saying which held them.
 func forecastReruns(last map[string]string, now map[string]string, graph importGraph, packages []string,
-	races []string,
+	races []string, opened map[string][]string,
 ) testsForecast {
 	changed := changedSince(last, now)
 	moduleDirectories := map[string]bool{".": true}
@@ -112,36 +113,64 @@ func forecastReruns(last map[string]string, now map[string]string, graph importG
 		}
 	}
 	reruns, unowned := graph.reruns(changed)
-	plain := []string{}
+	// listed is each test package's directory whose test opened a directory the change moves the key of, which reruns
+	// it whatever its imports say; unfollowed counts the packages with no recorded reads, whose listings nothing says.
+	listed, followed, unfollowed := map[string]bool{}, 0, 0
+	moved := openedKeysMoved(last, now, changed)
+	for _, importPath := range packages {
+		directory, ours := ourDirectory(graph.modules, importPath)
+		read, recorded := opened[importPath]
+		switch {
+		case !ours:
+			continue
+		case !recorded:
+			unfollowed++
+			continue
+		}
+		followed++
+		if slices.ContainsFunc(read, func(openedDirectory string) bool { return moved[openedDirectory] }) {
+			listed[directory] = true
+		}
+	}
+	plain, forListings := []string{}, 0
 	for _, importPath := range packages {
 		// A package the graph can't place is counted as a rerun, since nothing says it replays.
-		if directory, ours := ourDirectory(graph.modules, importPath); !ours || reruns[directory] {
+		directory, ours := ourDirectory(graph.modules, importPath)
+		if !ours || reruns[directory] || listed[directory] {
 			plain = append(plain, importPath)
+		}
+		if ours && listed[directory] {
+			forListings++
 		}
 	}
 	raced := []string{}
 	for _, race := range races {
 		directory, _, _ := strings.Cut(race, raceRunSeparator)
-		if reruns[path.Clean(strings.TrimPrefix(directory, "./"))] {
+		if cleaned := path.Clean(strings.TrimPrefix(directory, "./")); reruns[cleaned] || listed[cleaned] {
 			raced = append(raced, race)
 		}
+	}
+	listings := fmt.Sprintf("; %d of the %d test packages whose opened directories the record holds are forecast "+
+		"for one the change moved", forListings, followed)
+	if unfollowed > 0 {
+		listings += fmt.Sprintf(", and %d have none recorded, so no listing of theirs is followed", unfollowed)
 	}
 	for line := range strings.SplitSeq(boxShardTable, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) == 0 || !slices.Contains(packages, fields[0]) {
 			continue
 		}
-		if directory, ours := ourDirectory(graph.modules, fields[0]); !ours || reruns[directory] {
+		if directory, ours := ourDirectory(graph.modules, fields[0]); !ours || reruns[directory] || listed[directory] {
 			return testsForecast{why: fields[0] + " is forecast to rerun, a package of the shard table, whose " +
-				"shards are sized to the whole box", reruns: plain, raceReruns: raced}
+				"shards are sized to the whole box" + listings, reruns: plain, raceReruns: raced}
 		}
 	}
 	counted := fmt.Sprintf("%d of %d test packages and %d of %d -race runs are forecast to rerun, from %d paths "+
 		"changed since the tree the last job tested, %d of them in no package", len(plain), len(packages),
 		len(raced), len(races), len(changed), unowned)
 	if len(plain)+len(raced) > besideRerunBound {
-		return testsForecast{why: fmt.Sprintf("%s, past the bound of %d for running the parts beside each other",
-			counted, besideRerunBound), reruns: plain, raceReruns: raced}
+		return testsForecast{why: fmt.Sprintf("%s, past the bound of %d for running the parts beside each other%s",
+			counted, besideRerunBound, listings), reruns: plain, raceReruns: raced}
 	}
 	named := slices.Concat(plain, raced)
 	if len(named) > 0 {
@@ -151,8 +180,50 @@ func forecastReruns(last map[string]string, now map[string]string, graph importG
 			counted += fmt.Sprintf(" and %d more", rest)
 		}
 	}
-	return testsForecast{beside: true, why: fmt.Sprintf("%s, within the bound of %d", counted, besideRerunBound),
-		reruns: plain, raceReruns: raced}
+	return testsForecast{beside: true, why: fmt.Sprintf("%s, within the bound of %d%s", counted, besideRerunBound,
+		listings), reruns: plain, raceReruns: raced}
+}
+
+// openedKeysMoved is each directory whose key moves, for a test that opened it, between last and now, from changed,
+// the paths changedSince found. go test keys a directory a test opened by its own stat and the stat of each entry
+// directly in it (hashOpen), and the laid tree times a directory by the names and kinds it holds and a file by its
+// blob (stampTreeTimes), so the key moves when its listing changed (listingsChanged), when a file directly in it
+// changed, an edit among them, and when a subdirectory directly in it had its listing changed.
+func openedKeysMoved(last map[string]string, now map[string]string, changed []string) map[string]bool {
+	listings := listingsChanged(last, now, changed)
+	moved := maps.Clone(listings)
+	for _, changedPath := range changed {
+		moved[path.Dir(changedPath)] = true
+	}
+	for directory := range listings {
+		if directory != "." {
+			moved[path.Dir(directory)] = true
+		}
+	}
+	return moved
+}
+
+// listingsChanged is each directory whose listing, the names and kinds of the entries directly in it, differs between
+// last and now, from changed, the paths changedSince found, the root as `.`. A path added, removed or turned another
+// kind changes its parent's listing, and each ancestor's above it only while the directory below that ancestor is
+// itself added, removed or another kind: adding notes/README.md where notes is new changes notes and the root, and
+// adding internal/b/x.txt where internal/b is there changes internal/b alone, since internal and the root already
+// list the names under them. A file edited and still a file changes no listing.
+func listingsChanged(last map[string]string, now map[string]string, changed []string) map[string]bool {
+	kind := func(header string) string {
+		if header == "" {
+			return ""
+		}
+		mode, _, _ := strings.Cut(header, " ")
+		return entryKind(mode)
+	}
+	listings := map[string]bool{}
+	for _, changedPath := range changed {
+		for child := changedPath; child != "." && kind(last[child]) != kind(now[child]); child = path.Dir(child) {
+			listings[path.Dir(child)] = true
+		}
+	}
+	return listings
 }
 
 // changedSince is every path whose entry differs between last and now, or that only one of them holds, in order: a

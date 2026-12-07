@@ -3,7 +3,9 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -343,5 +345,61 @@ func TestAWholeTreeReaderThatRanApartSaysItsKeyMissed(test *testing.T) {
 	}
 	if said := second.rerunCauseOf(fixture.corpus, false, true, binaries, last, nil, nil); said != want {
 		test.Errorf("a gated reader's own run says it ran because %q, want its key's miss %q", said, want)
+	}
+}
+
+// The record keeps the directories each test package's test opened, for the next job's forecast (#83fbr26): every
+// part's log of a package read together, each path from the package's directory and each chdir, a file opened, a
+// directory only stat'd and a path outside the tree left out; a package whose log opened none recorded as none; a
+// package go replayed, so with no log, carried from the last record unchanged, and one the last record never held, or
+// that is no longer listed, left out. With no laid tree read nothing says which path is a directory, so nothing is
+// kept, and the field reads back as written, an empty list held.
+func TestTheRecordKeepsTheDirectoriesEachTestOpened(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	tree := map[string]string{"alpha": "040000 tree 1", "alpha/data.txt": "100644 blob 2", "beta": "040000 tree 3",
+		"beta/data.txt": "100644 blob 4", "docs": "040000 tree 5", "internal": "040000 tree 6",
+		"internal/b": "040000 tree 7"}
+	reads := map[string]map[string][]string{
+		"go-build1": {"example.com/m/alpha": {testLogHeader, "open .", "open ../internal/b", "open data.txt",
+			"stat ../docs", "open /etc"}, "example.com/m/beta": {testLogHeader, "open data.txt"}},
+		"go-build2": {"example.com/m/alpha": {testLogHeader, "chdir ..", "open .", "open internal", "open internal"}},
+		"go-build3": {},
+	}
+	directories := map[string]string{"example.com/m/alpha": filepath.Join(root, "alpha"),
+		"example.com/m/beta": filepath.Join(root, "beta")}
+	last := &rerunRecord{OpenedDirectories: map[string][]string{"example.com/m/beta": {"stale"},
+		"example.com/m/gamma": {"docs"}, "example.com/m/unlisted": {"docs"}}}
+	packages := []string{"example.com/m/alpha", "example.com/m/beta", "example.com/m/gamma", "example.com/m/delta"}
+	recorded := openedDirectories(reads, directories, root, tree, last, packages)
+	want := map[string][]string{"example.com/m/alpha": {".", "alpha", "internal", "internal/b"},
+		"example.com/m/beta": {}, "example.com/m/gamma": {"docs"}}
+	if !maps.EqualFunc(recorded, want, slices.Equal) {
+		test.Errorf("the record keeps %q, want %q", recorded, want)
+	}
+	if fresh := openedDirectories(reads, directories, root, tree, nil, packages); len(fresh) != 2 {
+		test.Errorf("with no last record the record keeps %q, want alpha's and beta's alone", fresh)
+	}
+	if none := openedDirectories(reads, directories, root, nil, last, packages); none != nil {
+		test.Errorf("with no laid tree read the record keeps %q, want nothing", none)
+	}
+	encoded, encodeError := json.Marshal(rerunRecord{OpenedDirectories: recorded})
+	if encodeError != nil {
+		test.Fatal(encodeError)
+	}
+	read := rerunRecord{}
+	if decodeError := json.Unmarshal(encoded, &read); decodeError != nil ||
+		!maps.EqualFunc(read.OpenedDirectories, want, slices.Equal) {
+		test.Errorf(
+			"the record reads back %q (%v) from %s, want %q",
+			read.OpenedDirectories,
+			decodeError,
+			encoded,
+			want,
+		)
+	}
+	if older := (rerunRecord{}); json.Unmarshal([]byte(`{"binaries": {}}`), &older) != nil ||
+		older.OpenedDirectories != nil {
+		test.Errorf("a record from before the field reads %q, want nil", older.OpenedDirectories)
 	}
 }

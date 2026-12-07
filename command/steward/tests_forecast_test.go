@@ -1,8 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -82,7 +84,7 @@ func TestTheForecastRunsTheTestPartsBesideOnlyWhenAHandfulRerun(test *testing.T)
 			if row.changed != "" {
 				now[row.changed] = row.header
 			}
-			forecast := forecastReruns(last, now, graph, packages, races)
+			forecast := forecastReruns(last, now, graph, packages, races, nil)
 			if forecast.beside != row.beside || !strings.Contains(forecast.why, row.says) {
 				test.Errorf("the forecast runs the parts %s because %q, want beside %t saying %q", forecast.said(),
 					forecast.why, row.beside, row.says)
@@ -131,7 +133,7 @@ func TestTheForecastNamesWhatRerunsSoItGoesFirst(test *testing.T) {
 			test.Parallel()
 			now := maps.Clone(last)
 			now[row.changed] = "100644 blob 7777"
-			forecast := forecastReruns(last, now, graph, packages, races)
+			forecast := forecastReruns(last, now, graph, packages, races, nil)
 			if strings.Join(forecast.reruns, " ") != strings.Join(row.reruns, " ") ||
 				strings.Join(forecast.raceReruns, " ") != strings.Join(row.raceReruns, " ") {
 				test.Errorf("the forecast names %q and %q, want %q and %q", forecast.reruns, forecast.raceReruns,
@@ -146,5 +148,125 @@ func TestTheForecastNamesWhatRerunsSoItGoesFirst(test *testing.T) {
 	}
 	if ordered := first([]string{"a", "b", "c", "d"}, []string{"d", "b"}); strings.Join(ordered, " ") != "b d a c" {
 		test.Errorf("first is %q, want the reruns in the listed order, then the rest in theirs", ordered)
+	}
+}
+
+// A directory's listing, the names and kinds directly in it, changes where a path is added, removed or turned another
+// kind, and above it only while the directory below is itself new or gone: notes/README.md, where notes is new,
+// changes notes and the root; internal/b/x.txt, where internal/b is there, changes internal/b alone, since internal
+// and the root already list the names under them; a removal mirrors each; and an edit changes no listing.
+func TestAListingChangesOnlyWhereANameIsNewOrGone(test *testing.T) {
+	test.Parallel()
+	there := map[string]string{"internal": "040000 tree 1111", "internal/b": "040000 tree 2222",
+		"internal/b/y.txt": "100644 blob 3333", "README.md": "100644 blob 4444"}
+	withNotes := maps.Clone(there)
+	withNotes["notes"], withNotes["notes/README.md"] = "040000 tree 5555", "100644 blob 6666"
+	withFile := maps.Clone(there)
+	withFile["internal/b/x.txt"] = "100644 blob 7777"
+	edited := maps.Clone(there)
+	edited["README.md"] = "100755 blob 8888"
+	for _, row := range []struct {
+		name string
+		last map[string]string
+		now  map[string]string
+		want []string
+	}{
+		{"a file in a new directory", there, withNotes, []string{".", "notes"}},
+		{"a file in a directory that's there", there, withFile, []string{"internal/b"}},
+		{"a new directory's file removed", withNotes, there, []string{".", "notes"}},
+		{"a file removed from a directory that stays", withFile, there, []string{"internal/b"}},
+		{"a file edited, its mode too", there, edited, []string{}},
+	} {
+		said := slices.Sorted(maps.Keys(listingsChanged(row.last, row.now, changedSince(row.last, row.now))))
+		if !slices.Equal(said, row.want) {
+			test.Errorf("%s: the listings changed are %q, want %q", row.name, said, row.want)
+		}
+	}
+}
+
+// listedRecord is a record as a job keeps it, read back: alpha's test opened the root, beta's internal/b and gamma's
+// internal, and delta's opened nothing recorded, since go replayed it ever since the record began holding reads. No
+// package lives where the change goes, so no import reaches one, and a rerun is the listing's alone.
+const listedRecord = `{"binaries": {}, "tree": {
+	"alpha": "040000 tree a1", "alpha/alpha.go": "100644 blob a2", "beta": "040000 tree b1",
+	"beta/beta.go": "100644 blob b2", "gamma": "040000 tree c1", "gamma/gamma.go": "100644 blob c2",
+	"delta": "040000 tree d1", "delta/delta.go": "100644 blob d2", "README.md": "100644 blob e1",
+	"docs": "040000 tree f1", "docs/guide.md": "100644 blob f2", "internal": "040000 tree g1",
+	"internal/b": "040000 tree g2", "internal/b/y.txt": "100644 blob g3", "internal/b/z.txt": "100644 blob g4"},
+	"openedDirectories": {"example.com/m/alpha": ["."], "example.com/m/beta": ["internal/b"],
+	"example.com/m/gamma": ["internal"]}}`
+
+// The forecast follows a change through the directories a test opened, as the last record holds them (#83fbr26): go
+// test keys a directory a test opened by its listing and each entry's stat, so a folder added at the root reruns every
+// test that opened the root, which no import says. A file added in internal/b reruns beta, which opened it, and gamma,
+// which opened internal and so stats internal/b, whose listing moved, but not alpha, since the root lists the same
+// names; a removal mirrors it; an edit moves the stat of the file it edits, so the directory directly holding it
+// reruns its openers. A record with no reads follows no listing and says how many it couldn't follow.
+func TestTheForecastFollowsTheDirectoriesATestOpened(test *testing.T) {
+	test.Parallel()
+	record := rerunRecord{}
+	if decodeError := json.Unmarshal([]byte(listedRecord), &record); decodeError != nil {
+		test.Fatal(decodeError)
+	}
+	graph := importGraph{modules: map[string]string{"example.com/m": "."}, packages: map[string]bool{},
+		embeds: map[string]bool{}, imports: map[string][]string{}, testImports: map[string][]string{}}
+	packages := []string{}
+	for _, directory := range []string{"alpha", "beta", "gamma", "delta"} {
+		graph.packages[directory] = true
+		packages = append(packages, "example.com/m/"+directory)
+	}
+	races := []string{"./alpha", "./beta" + raceRunSeparator + "TestBeta"}
+	for _, row := range []struct {
+		name       string
+		added      map[string]string
+		removed    []string
+		opened     map[string][]string
+		reruns     []string
+		raceReruns []string
+		says       string
+	}{
+		{"a new folder at the root", map[string]string{"notes": "040000 tree h1",
+			"notes/README.md": "100644 blob h2"}, nil, record.OpenedDirectories, []string{"example.com/m/alpha"},
+			[]string{"./alpha"}, "; 1 of the 3 test packages whose opened directories the record holds are " +
+				"forecast for one the change moved, and 1 have none recorded, so no listing of theirs is followed"},
+		{"a file in a directory that's there", map[string]string{"internal/b/x.txt": "100644 blob h3"}, nil,
+			record.OpenedDirectories, []string{"example.com/m/beta", "example.com/m/gamma"},
+			[]string{"./beta" + raceRunSeparator + "TestBeta"}, "; 2 of the 3 test packages"},
+		{"a folder removed", nil, []string{"docs", "docs/guide.md"}, record.OpenedDirectories,
+			[]string{"example.com/m/alpha"}, []string{"./alpha"}, "; 1 of the 3 test packages"},
+		{"a file removed from a directory that stays", nil, []string{"internal/b/y.txt"}, record.OpenedDirectories,
+			[]string{"example.com/m/beta", "example.com/m/gamma"}, []string{"./beta" + raceRunSeparator + "TestBeta"},
+			"; 2 of the 3 test packages"},
+		{"a file at the root edited", map[string]string{"README.md": "100644 blob e2"}, nil, record.OpenedDirectories,
+			[]string{"example.com/m/alpha"}, []string{"./alpha"}, "; 1 of the 3 test packages"},
+		{
+			"a file in internal/b edited",
+			map[string]string{"internal/b/y.txt": "100644 blob g5"},
+			nil,
+			record.OpenedDirectories,
+			[]string{"example.com/m/beta"},
+			[]string{"./beta" + raceRunSeparator + "TestBeta"},
+			"; 1 of the 3 test packages",
+		},
+		{"a record with no reads", map[string]string{"notes": "040000 tree h1", "notes/README.md": "100644 blob h2"},
+			nil, nil, []string{}, []string{}, "; 0 of the 0 test packages whose opened directories the record holds " +
+				"are forecast for one the change moved, and 4 have none recorded, so no listing of theirs is followed"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			now := maps.Clone(record.Tree)
+			maps.Copy(now, row.added)
+			for _, removed := range row.removed {
+				delete(now, removed)
+			}
+			forecast := forecastReruns(record.Tree, now, graph, packages, races, row.opened)
+			if !slices.Equal(forecast.reruns, row.reruns) || !slices.Equal(forecast.raceReruns, row.raceReruns) {
+				test.Errorf("the forecast names %q and %q, want %q and %q", forecast.reruns, forecast.raceReruns,
+					row.reruns, row.raceReruns)
+			}
+			if !strings.Contains(forecast.why, row.says) {
+				test.Errorf("the forecast says %q, want it to say %q", forecast.why, row.says)
+			}
+		})
 	}
 }

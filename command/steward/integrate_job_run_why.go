@@ -67,6 +67,10 @@ type rerunRecord struct {
 	// RaceBinaries is every race token's package by its fingerprint under -race, which the -race parts' reruns are
 	// read against, nil in a record from before it, against which a -race part reads no cause.
 	RaceBinaries map[string]string `json:"raceBinaries,omitempty"`
+	// OpenedDirectories is each test package's directories of the laid tree its test opened, by its import path
+	// (openedDirectories), which the next job's forecast follows a change's listings through (forecastReruns), nil in
+	// a record from before it.
+	OpenedDirectories map[string][]string `json:"openedDirectories,omitempty"`
 }
 
 // rerunRecordDirectory is where the record is kept between jobs: the folder the integrate job keeps everything it keeps
@@ -472,7 +476,8 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []str
 		}
 	}
 	encoded, encodeError := json.Marshal(rerunRecord{Binaries: binaries, Moved: moved, Environment: environment,
-		Tree: tree, Stamp: treeStampScheme, RaceBinaries: raceBinaries})
+		Tree: tree, Stamp: treeStampScheme, RaceBinaries: raceBinaries,
+		OpenedDirectories: openedDirectories(reads, directories, job.tree, tree, last, packages)})
 	if encodeError == nil {
 		encodeError = os.MkdirAll(directory, 0o755)
 	}
@@ -606,10 +611,42 @@ func isDirectoryObject(object string) bool {
 // them, each once, as go test's key reads it (computeTestInputsID): a file it opened or stat'd by its mode and blob,
 // since the stamp times it by its blob; a directory it stat'd by the names and kinds in it, since the stamp times it by
 // them (directoryTimes, #166), and its size on APFS follows their count; and a directory it opened by each entry's
-// stat, its entries' names, its files' modes and blobs and each subdirectory's names. A path is the log's own, read
-// from the package's directory and each chdir after it, every log starting from that directory again, and named from
-// the laid tree's root; a path outside the tree, the module cache's or the system's, isn't named.
+// stat, its entries' names, its files' modes and blobs and each subdirectory's names. A path is named as treeReads
+// names it, and one outside the tree isn't named.
 func readsChanged(log []string, directory string, root string, last map[string]string, now map[string]string) []string {
+	before, after := directoryEntries(last), directoryEntries(now)
+	changed, said := []string{}, map[string]bool{}
+	for _, read := range treeReads(log, directory, root) {
+		if said[read.path] {
+			continue
+		}
+		moved := last[read.path] != now[read.path]
+		// The root is no entry of the tree's objects, and a directory all the same.
+		if read.path == "." || isDirectoryObject(last[read.path]) || isDirectoryObject(now[read.path]) {
+			moved = entryStampInput(before[read.path]) != entryStampInput(after[read.path])
+			if read.kind == "open" {
+				moved = !maps.Equal(entryKeys(before, before[read.path]), entryKeys(after, after[read.path]))
+			}
+		}
+		if moved {
+			said[read.path] = true
+			changed = append(changed, read.path)
+		}
+	}
+	return changed
+}
+
+// treeRead is one path a test log says its test opened or stat'd: kind is `open` or `stat`, and path is named from the
+// laid tree's root, `.` for the root itself.
+type treeRead struct {
+	kind string
+	path string
+}
+
+// treeReads is each open and stat a test log holds whose path is in the laid tree at root, in the order the log holds
+// them. A path is the log's own, read from directory, the package's, and each chdir after it, every log starting from
+// that directory again; a path outside the tree, the module cache's or the system's, is left out.
+func treeReads(log []string, directory string, root string) []treeRead {
 	roots := []string{filepath.Clean(root)}
 	if resolved, resolveError := filepath.EvalSymlinks(root); resolveError == nil && resolved != roots[0] {
 		roots = append(roots, resolved)
@@ -623,9 +660,8 @@ func readsChanged(log []string, directory string, root string, last map[string]s
 		}
 		return "", false
 	}
-	before, after := directoryEntries(last), directoryEntries(now)
 	working := directory
-	changed, said := []string{}, map[string]bool{}
+	reads := []treeRead{}
 	for _, line := range log {
 		if line == testLogHeader {
 			working = directory
@@ -643,24 +679,61 @@ func readsChanged(log []string, directory string, root string, last map[string]s
 			working = path
 			continue
 		}
-		relative, inTree := within(path)
-		if !inTree || said[relative] {
-			continue
-		}
-		moved := last[relative] != now[relative]
-		// The root is no entry of the tree's objects, and a directory all the same.
-		if relative == "." || isDirectoryObject(last[relative]) || isDirectoryObject(now[relative]) {
-			moved = entryStampInput(before[relative]) != entryStampInput(after[relative])
-			if kind == "open" {
-				moved = !maps.Equal(entryKeys(before, before[relative]), entryKeys(after, after[relative]))
-			}
-		}
-		if moved {
-			said[relative] = true
-			changed = append(changed, relative)
+		if relative, inTree := within(path); inTree {
+			reads = append(reads, treeRead{kind: kind, path: relative})
 		}
 	}
-	return changed
+	return reads
+}
+
+// openedDirectories is, for each test package with a test log in reads, every part's log of it read together, the
+// laid tree's directories its test opened (treeReads), each once and sorted, the root as `.`, read against tree, this
+// job's laid tree, which says which paths are directories; a package whose log opened none holds an empty list, so it
+// reads as recorded. directories names each package's directory, as testBinaries read it, and a log of a package with
+// none there is passed over, since its paths can't be placed. Each of packages with no log read, since go replayed it,
+// holds the last record's entry unchanged, and one with none there holds nothing. Nil when tree is, since nothing then
+// says which path is a directory. The forecast reads these against the next change (forecastReruns): go test keys a
+// directory a test opened by its listing and its entries' stats, so a change to them reruns the test whatever its
+// imports say.
+func openedDirectories(reads map[string]map[string][]string, directories map[string]string, root string,
+	tree map[string]string, last *rerunRecord, packages []string,
+) map[string][]string {
+	if tree == nil {
+		return nil
+	}
+	opened := map[string]map[string]bool{}
+	for _, logs := range reads {
+		for importPath, log := range logs {
+			directory, placed := directories[importPath]
+			if !placed || directory == "" {
+				continue
+			}
+			if opened[importPath] == nil {
+				opened[importPath] = map[string]bool{}
+			}
+			for _, read := range treeReads(log, directory, root) {
+				if read.kind == "open" && (read.path == "." || isDirectoryObject(tree[read.path])) {
+					opened[importPath][read.path] = true
+				}
+			}
+		}
+	}
+	recorded := map[string][]string{}
+	for importPath, held := range opened {
+		recorded[importPath] = slices.Sorted(maps.Keys(held))
+	}
+	if last == nil {
+		return recorded
+	}
+	for _, importPath := range packages {
+		if _, read := recorded[importPath]; read {
+			continue
+		}
+		if carried, held := last.OpenedDirectories[importPath]; held {
+			recorded[importPath] = carried
+		}
+	}
+	return recorded
 }
 
 // directoryEntries is each directory of a laid tree's objects, the root as `.`, by the entries it holds, each by its
