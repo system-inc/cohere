@@ -303,6 +303,11 @@ func list(directory string, fields []string, arguments []string) ([]go_listing.P
 	}
 	// -C must be go's first argument, before the subcommand.
 	command := exec.Command("go", append([]string{"-C", directory}, listArguments...)...)
+	environment, environmentError := workingEnvironment(directory)
+	if environmentError != nil {
+		return nil, environmentError
+	}
+	command.Env = environment
 	return go_listing.Run(command)
 }
 
@@ -310,9 +315,27 @@ func list(directory string, fields []string, arguments []string) ([]go_listing.P
 // does, so the test's process stats no directory to start it.
 func goEnvironment(directory string, name string) (string, error) {
 	command := exec.Command("go", "-C", directory, "env", name)
+	environment, environmentError := workingEnvironment(directory)
+	if environmentError != nil {
+		return "", environmentError
+	}
+	command.Env = environment
 	output, outputError := command.Output()
 	if outputError != nil {
 		return "", fmt.Errorf("go env %s: %w", name, outputError)
 	}
 	return strings.TrimSpace(string(output)), nil
+}
+
+// workingEnvironment is the test's environment with `PWD` naming directory, made absolute, for a go command told
+// directory with -C. os/exec sets `PWD` so for a command started in a directory, and go names its working directory
+// by a `PWD` that names the directory it is in. Left to the test's own `PWD`, which names another folder, go would
+// name directory and every path under it with symbolic links resolved, so a caller comparing go list's Dir with the
+// path it gave, such as a checkout reached through a link, would stop matching.
+func workingEnvironment(directory string) ([]string, error) {
+	absolute, absoluteError := filepath.Abs(directory)
+	if absoluteError != nil {
+		return nil, absoluteError
+	}
+	return append(os.Environ(), "PWD="+absolute), nil
 }
