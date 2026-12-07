@@ -104,7 +104,44 @@ struct XcodeTypesPhase {
         if !environment.isEmpty {
             try FileManager.default.createDirectory(at: xcodebuildHome, withIntermediateDirectories: true)
         }
-        return try runner.run("xcodebuild", arguments, in: package.root, adding: environment)
+        let started = Date()
+        let result = try runner.run("xcodebuild", arguments, in: package.root, adding: environment)
+        Self.writeDebugRecord(arguments: arguments, environment: environment, started: started, result: result)
+        return result
+    }
+
+    /* Debug only (#e0nbrqs, never to land): every xcodebuild's whole result, written where the variable names. */
+    static func writeDebugRecord(
+        arguments: [String],
+        environment: [String: String],
+        started: Date,
+        result: ProcessRunner.Result,
+    ) {
+        guard let directory = ProcessInfo.processInfo.environment["COHERE_SWIFT_DEBUG_XCODEBUILD"], !directory.isEmpty
+        else { return }
+        let inherited = ProcessInfo.processInfo.environment
+        let names = ["HOME", "TMPDIR", "USER", "LOGNAME", "PATH", "DEVELOPER_DIR", "CFFIXED_USER_HOME"]
+        var text = "started \(started)\nseconds \(Date().timeIntervalSince(started))\n"
+        text += "exitCode \(result.exitCode)\nterminatingSignal \(result.terminatingSignal.map(String.init) ?? "none")\n"
+        text += "arguments xcodebuild \(arguments.joined(separator: " "))\n"
+        text += "added environment \(environment.sorted { $0.key < $1.key })\n"
+        text += names.map { "inherited \($0)=\(inherited[$0] ?? "(unset)")" }.joined(separator: "\n") + "\n"
+        text += "===== standard output (\(result.standardOutput.count) bytes)\n"
+        text += String(decoding: result.standardOutput, as: UTF8.self)
+        text += "\n===== standard error (\(result.standardError.utf8.count) bytes)\n"
+        text += result.standardError + "\n===== end\n"
+        let stamp = Int(started.timeIntervalSince1970 * 1_000_000)
+        let file = URL(fileURLWithPath: directory).appendingPathComponent("xcodebuild-\(stamp)-\(UUID().uuidString).txt")
+        do {
+            try FileManager.default.createDirectory(
+                at: URL(fileURLWithPath: directory),
+                withIntermediateDirectories: true,
+            )
+            try Data(text.utf8).write(to: file)
+        }
+        catch {
+            FileHandle.standardError.write(Data("debug record not written to \(file.path): \(error)\n".utf8))
+        }
     }
 
     /*
