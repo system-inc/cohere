@@ -256,6 +256,12 @@ func TestAFlagsOverlayEntryOutsideTheWorkspaceIsNamed(test *testing.T) {
 		test.Fatal(writeError)
 	}
 	test.Setenv("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -overlay="+overlay))
+	// Named in the root's resolved form, as every overlay path is read, so a temporary directory reached through a link
+	// is named where the link leads.
+	replacement, resolveError := filepath.EvalSymlinks(replacement)
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
 	stream, noted := runUnderFlagsOverlay(test, root)
 	if !strings.Contains(noted, "replaces "+standardFile+", outside the workspace's modules, with "+replacement) {
 		test.Errorf("the run does not name %s's replacement in words:\n%s", standardFile, noted)
@@ -272,4 +278,50 @@ func TestAFlagsOverlayEntryOutsideTheWorkspaceIsNamed(test *testing.T) {
 		return
 	}
 	test.Errorf("the run wrote no inputs record:\n%s", stream)
+}
+
+// Under a tree reached through a link, an overlay naming its members by absolute paths in the link form names the
+// workspace's own files, read in the root's resolved form (#81c012z): each member is counted at its replacement's real
+// path and none is noted as outside the workspace's modules, and a save of a member by its link-form path is refused.
+// go, started at the resolved root, looks up no file under the link form, so it loads none of them: the run is
+// incomplete and names each as a file of ours no load read, never a clean run over nothing.
+// Not parallel: it sets the go environment of the process, which every go command of the run in it reads
+func TestAFlagsOverlayInALinkedTreeNamesItsMembers(test *testing.T) {
+	root := copyFixture(test, flagsOverlayFixture)
+	link := filepath.Join(test.TempDir(), "linked")
+	if linkError := os.Symlink(filepath.Dir(root), link); linkError != nil {
+		test.Fatal(linkError)
+	}
+	linkedRoot := filepath.Join(link, filepath.Base(root))
+	withFlagsOverlay(test, linkedRoot)
+	stream, noted := runUnderFlagsOverlay(test, linkedRoot)
+	if strings.Contains(noted, "outside the workspace's modules") {
+		test.Errorf("the run read a member named through the link as outside the workspace:\n%s", noted)
+	}
+	for line := range strings.Lines(stream) {
+		switch {
+		case strings.HasPrefix(line, `{"kind":"project"`) && !strings.Contains(line, `"filesOurs":3,`):
+			test.Errorf("the census does not count both members beside greeting.go:\n%s", line)
+		case strings.HasPrefix(line, `{"kind":"types"`):
+			for _, real := range flagsOverlayFiles(root) {
+				if !strings.Contains(line, `"`+real+`"`) {
+					test.Errorf("the types record does not name %s as read by no load:\n%s", real, line)
+				}
+			}
+		case strings.HasPrefix(line, `{"kind":"summary"`) && !strings.Contains(line, `"complete":false`):
+			test.Errorf("a run whose load read no member reads complete:\n%s", line)
+		}
+	}
+	request, parseError := parseInvocation([]string{"--contract", fmt.Sprint(contract.Version), "--root",
+		linkedRoot, "--fix", "--stdin-filepath", filepath.Join(linkedRoot, "adapters", "testdata", "one.go")})
+	if parseError != nil {
+		test.Fatal(parseError)
+	}
+	described, describeError := describeProject(request)
+	if described != nil {
+		test.Cleanup(described.awaitStarted)
+	}
+	if describeError == nil || !strings.Contains(describeError.Error(), "--no-fix") {
+		test.Errorf("a save of a member by its link-form path was not refused: %v", describeError)
+	}
 }
