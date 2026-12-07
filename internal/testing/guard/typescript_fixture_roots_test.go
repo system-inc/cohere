@@ -9,6 +9,9 @@ import (
 	"github.com/system-inc/cohere/internal/testing/typescript_fixtures"
 )
 
+// typeScriptExtensions are the kinds of file TestEveryTypeScriptFixtureIsUnderANamedRoot holds under a named root.
+var typeScriptExtensions = []string{".ts", ".tsx", ".mts", ".cts"}
+
 // The format proofs that the fix pass's guard's tree is the tree the formatter would parse read every TypeScript
 // fixture by the directories typescript_fixtures names, so Go's test cache keys estree and native on those files
 // alone, never the whole module (#0zdyk51). That list is only as good as its coverage, so this walks the whole
@@ -24,7 +27,7 @@ func TestEveryTypeScriptFixtureIsUnderANamedRoot(test *testing.T) {
 	for index, relative := range typescript_fixtures.Roots {
 		named[index] = filepath.Join(root, filepath.FromSlash(relative)) + string(filepath.Separator)
 	}
-	files := typescript_fixtures.Under(root, ".ts", ".tsx", ".mts", ".cts")
+	files := typescript_fixtures.Under(root, typeScriptExtensions...)
 	if len(files) < 50 {
 		test.Fatalf("the module holds %d TypeScript files, too few for this walk to have read it", len(files))
 	}

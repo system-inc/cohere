@@ -27,6 +27,13 @@ func Root() (string, error) {
 	if workingDirectoryError != nil {
 		return "", workingDirectoryError
 	}
+	return RootAbove(directory)
+}
+
+// RootAbove is Root found from start rather than the working directory: start itself or the nearest directory above
+// it whose go.mod declares this module, which a test of a reader of the tree finds from a fixture.
+func RootAbove(start string) (string, error) {
+	directory := start
 	for {
 		contents, readError := os.ReadFile(filepath.Join(directory, "go.mod"))
 		if readError == nil {
@@ -41,7 +48,7 @@ func Root() (string, error) {
 		}
 		parent := filepath.Dir(directory)
 		if parent == directory {
-			return "", fmt.Errorf("no go.mod declaring %s above the working directory", module)
+			return "", fmt.Errorf("no go.mod declaring %s above %s", module, start)
 		}
 		directory = parent
 	}

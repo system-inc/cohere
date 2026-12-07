@@ -300,6 +300,11 @@ var wholeTreeReaders = []wholeTreeReader{
 		directory:   "internal/go_language/format/repository_corpus",
 		keyed:       true,
 		judges:      []string{"**/*.go", "**/go.work"},
+		namesJudged: []string{"**/*.go", "**/go.work"},
+		namesJudgedReason: "its walk reads every regular file whose name ends in .go, and the test stats go.work in " +
+			"its own directory and each above it to find the root; every other name the walk lists and passes by. " +
+			"A directory it skips by name, `.git`, node_modules or the compiler submodule, decides only which Go " +
+			"files below it are read, which their names key; the submodule's files are none of its walk's",
 		environment: []string{"PWD", "COHERE_TESTS_GO_CACHE", "TMPDIR"},
 		verdictStore: "it keeps a verdict per Go file, keyed by its bytes alone, since gofmt and go/format.Source " +
 			"read nothing else, so a run after an edit formats only the files that moved and replays the rest " +
@@ -312,7 +317,12 @@ var wholeTreeReaders = []wholeTreeReader{
 		keyed:               true,
 		skipsDotDirectories: true,
 		judges:              []string{"**/*.go"},
-		environment:         []string{"GOTMPDIR", "PWD", "TMPDIR", "COHERE_TESTS_GO_CACHE"},
+		namesJudged:         []string{"**/*.go"},
+		namesJudgedReason: "its walk acts on a file's name only by its extension, reading each .go file and passing " +
+			"every other name by unread; the directories it leaves unentered, node_modules and the TypeScript " +
+			"submodule, decide only whether the Go files below them are read, which their paths key; the " +
+			"submodule's files are none of its walk's",
+		environment: []string{"GOTMPDIR", "PWD", "TMPDIR", "COHERE_TESTS_GO_CACHE"},
 		verdictStore: "it keeps a verdict per Go file, keyed by the file's bytes, all either scanner reads of it, so " +
 			"a run after an edit judges the files that moved and replays the rest (#mzcpwa1)",
 		reason: "every Go file's generated marker is read as staticcheck reads it, the repository being the corpus",
@@ -322,6 +332,11 @@ var wholeTreeReaders = []wholeTreeReader{
 		keyed:               true,
 		skipsDotDirectories: true,
 		judges:              []string{"**/*.go"},
+		namesJudged:         []string{"**/*.go"},
+		namesJudgedReason: "its walk reads every file whose name ends in .go and is no test's, and every other name " +
+			"it lists and passes by. A directory it skips by name, testdata, node_modules or the compiler " +
+			"submodule, decides only which Go files below it are read, which their names key; the submodule's " +
+			"files are none of its walk's",
 		// t.TempDir reads `GOTMPDIR`, and `TMPDIR` through os.TempDir when that is empty, so both are declared for any
 		// test of its that makes a temporary directory
 		// (TestAKeyedReaderWhoseTestsMakeATemporaryDirectoryDeclaresItsVariables).
@@ -333,7 +348,13 @@ var wholeTreeReaders = []wholeTreeReader{
 		keyed:               true,
 		skipsDotDirectories: true,
 		judges:              []string{"**/*.go", "internal/go_language/copied/upstream_text/testdata/upstream/**"},
-		environment:         []string{"GOTMPDIR", "PWD", "TMPDIR", "COHERE_TESTS_GO_CACHE"},
+		namesJudged:         []string{"**/*.go", "internal/go_language/copied/upstream_text/testdata/upstream/**"},
+		namesJudgedReason: "its walk acts on a file's name only by its extension, reading each .go file and passing " +
+			"every other name by unread, and it reads the recorded tree only at the paths SHA256SUMS and the " +
+			"copies' headers name; the directories it leaves unentered, node_modules, testdata and the TypeScript " +
+			"submodule, decide only whether the Go files below them are read, which their paths key; the " +
+			"submodule's files are none of its walk's",
+		environment: []string{"GOTMPDIR", "PWD", "TMPDIR", "COHERE_TESTS_GO_CACHE"},
 		verdictStore: "it keeps a verdict per Go file, a copy keyed by its bytes and the recorded text it names, so " +
 			"a run after an edit holds only the copies that moved to their text and replays the rest (#hzckpge)",
 		reason: "every Go file is read for the copy marker, and each marked copy is held to upstream's recorded text " +
@@ -344,6 +365,14 @@ var wholeTreeReaders = []wholeTreeReader{
 		keyed:     true,
 		judges: []string{"**/*.go", "**/go.mod", "**/go.work", "**/go.work.sum", "**/.gitignore",
 			typescript_submodule.Path},
+		namesJudged: []string{"**/*.go", "**/go.mod", "**/go.work", "**/go.work.sum", "**/.gitignore", "**/.git"},
+		namesJudgedReason: "its walks, the census's of each module and go's start in the root for its targets, act " +
+			"on a name only as go and git match it: a Go file it counts, a go.mod or `.git` it probes in every " +
+			"directory, which make one a module of its own or a repository of its own, the go.work it and go read at " +
+			"the root and the go.work.sum it judges, and the ignore file it reads in every directory it enters; " +
+			"every other name each lists and passes by. A directory's name, testdata, vendor or a leading dot or " +
+			"underscore, decides only whether the Go files below it are counted, which their paths key, and the " +
+			"TypeScript submodule its gitlink, which the names part keeps",
 		environment: []string{"CC", "CGO_ENABLED", "GOFLAGS", "GOTMPDIR", "PATH", "PWD", "COHERE_TESTS_GO_CACHE",
 			"TMPDIR"},
 		startsGo: "project.ReadPorts lists the toolchain's targets with go tool dist list -json, and the host's " +
@@ -421,6 +450,20 @@ var wholeTreeReaders = []wholeTreeReader{
 		judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum",
 			typescript_submodule.Path},
 		statedByName: []string{typescript_submodule.Path},
+		namesJudged: slices.Concat([]string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum",
+			"**/vendor", "**/vendor/modules.txt", "modules/*", "libraries/typescript_shim", "**/*.ts", "**/*.tsx",
+			"**/*.mts", "**/*.cts"}, everyFileEndingIn(buildSourceSuffixes)),
+		namesJudgedReason: "its walks, its own of the module's Go files, the shelf's, the TypeScript fixtures' and " +
+			"go list's of the module's packages, through build_inputs and go_types, act on a name only as one of " +
+			"these: a Go file, a module file, a kind go/build lists by name, a .syso among them " +
+			"(buildSourceSuffixes), a `vendor` directory and its modules.txt, each entry of the modules shelf, " +
+			"which the shelf guard lists to hold that each holds a go.mod, the TypeScript shims it stats by name, " +
+			"and a TypeScript file, whose path TestEveryTypeScriptFixtureIsUnderANamedRoot holds under a named " +
+			"root, by the extensions it passes typescript_fixtures.Under, which folds their case; every other name " +
+			"each lists and passes by. A directory's name, testdata, node_modules, dist, a leading dot or " +
+			"underscore, decides only whether the judged files below it are read, which their names key. A file " +
+			"of any name below a package that embeds is keyed by content and so by its path through its go " +
+			"child's reads (goChildReads), and the submodule through its gitlink, which the names part keeps",
 		environment: []string{"PWD", "TMPDIR", "GOTMPDIR", "PATH", "GOFLAGS", "GOOS", "GOARCH", "GOAMD64", "GOARM64",
 			"GOEXPERIMENT", "GOTOOLCHAIN", "GOWORK", "CGO_ENABLED", "COHERE_LISTED_DIRECTORIES_CHILD",
 			"COHERE_TESTS_GO_CACHE", "COHERE_GUARD_OVERLAY"},
@@ -457,6 +500,14 @@ var wholeTreeReaders = []wholeTreeReader{
 		skipsDotDirectories: true,
 		judges:              []string{"go.mod"},
 		judgesExtensions:    source_extensions.Extensions,
+		namesJudged:         append(everyFileEndingIn(source_extensions.Extensions), "**/go.mod"),
+		namesJudgedReason: "its walks act on a name only by its kind, source_extensions.Extensions, the list its " +
+			"key judges by content: the walk for mentions reads every file of those kinds, the walk for test files " +
+			"reads each _test.go and the Go files beside it, and repository.Root opens the go.mod of each " +
+			"directory from the package's up to the root, so a go.mod's arrival on that line is keyed, and one " +
+			"elsewhere costs a rerun; every other name each lists and passes by. A directory's name, testdata, " +
+			"node_modules or a leading dot, decides only whether the judged files below it are read, which their " +
+			"names key, and the TypeScript submodule's through its gitlink, which the names part keeps",
 		// t.TempDir reads `GOTMPDIR`, and `TMPDIR` through os.TempDir when that is empty, so both are declared for any
 		// test of its that makes a temporary directory
 		// (TestAKeyedReaderWhoseTestsMakeATemporaryDirectoryDeclaresItsVariables).

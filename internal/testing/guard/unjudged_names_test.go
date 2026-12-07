@@ -1,0 +1,334 @@
+package guard
+
+import (
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/cohere/internal/testing/concurrency_tests"
+	"github.com/system-inc/cohere/internal/testing/repository"
+	"github.com/system-inc/cohere/internal/testing/typescript_fixtures"
+	"github.com/system-inc/cohere/modules/go_listing"
+)
+
+// unjudgedNamesModule is a module the guards' walks each find something in, every file a name steward's whole tree
+// key holds for guard (command/steward's namesJudged, #83fbr26): a shelved module, a rule package with a concurrency
+// test, the rule interface's ForDisplay and a reference to it, and a TypeScript fixture. Its go.mod requires the
+// shelved module, replaced by its directory, so go can list it without a vendor directory and refuses it with one out
+// of step.
+var unjudgedNamesModule = map[string]string{
+	"go.mod": "module example.com/unjudged\n\ngo 1.27\n\nrequire example.com/kept v0.0.0\n\n" +
+		"replace example.com/kept => ./modules/kept\n",
+	"modules/kept/go.mod":                               "module example.com/kept\n\ngo 1.27\n",
+	"modules/kept/kept.go":                              "// Package kept is shelved.\npackage kept\n",
+	"internal/typescript_language/rules/probe/probe.go": "// Package probe is a rule.\npackage probe\n",
+	"internal/typescript_language/rules/probe/probe_concurrency_test.go": "package probe\n\nimport \"testing\"\n\n" +
+		"func TestProbesSideBySide(test *testing.T) {}\n",
+	"internal/typescript_language/rule/given.go": "// Package rule holds Given.\npackage rule\n\n" +
+		"type Given struct{}\n\nfunc (given Given) ForDisplay() int { return 0 }\n\n" +
+		"func shown(given Given) int { return given.ForDisplay() }\n",
+	"internal/fixture/testdata/sample.ts": "export const sample = 1;\n",
+}
+
+// unjudgedFolder is a folder of names guard's namesJudged matches none of, its case folded: a document, notes, data, a
+// picture's name and a document named in capitals, one level down and two, as PR #816's new root folder was.
+var unjudgedFolder = map[string]string{
+	"README.md":        "# notes\n",
+	"plan.txt":         "plan\n",
+	"data.json":        "{}\n",
+	"deeper/table.csv": "a,b\n",
+	"deeper/image.png": "png\n",
+	"deeper/NOTES.MD":  "# NOTES\n",
+}
+
+// unjudgedFolderPlaces are where the folder is planted: at the module's root, and inside the rule package, a
+// directory go/build lists.
+var unjudgedFolderPlaces = []string{"notes", "internal/typescript_language/rules/probe/notes"}
+
+// judgedControls are names guard's walks act on, slash paths below the fixture's root, one for each pattern of its
+// namesJudged (command/steward's namesJudged, #83fbr26) the fixture can show acted on: a Go file; a file of each kind
+// go/build lists by name (buildSourceSuffixes), in the rule package, whose listing names it; a go.mod, which makes its
+// folder a stray module; the root's go.sum and go.work, which build_inputs opens beside the module and the workspace
+// it lists through; a vendor directory, out of step with the go.mod's requirement, and a modules.txt in it, each of
+// which has go refuse the listing; a folder on the modules shelf, which the shelf guard finds without a go.mod; the
+// TypeScript shims, which the shelf guard stats by name; and a file of each TypeScript kind, which the fixture guard
+// finds. Steward parses this list and holds each control to a pattern of the declaration
+// (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped from it is red there.
+//
+// One pattern has no control: build_inputs opens a go.work.sum only beside the go.work it lists through, so a
+// go.work.sum planted alone is passed by, and the go.work's control is the one that shows the workspace read.
+var judgedControls = []string{
+	"notes/control.go",
+	"internal/typescript_language/rules/probe/control.c",
+	"internal/typescript_language/rules/probe/control.cc",
+	"internal/typescript_language/rules/probe/control.cxx",
+	"internal/typescript_language/rules/probe/control.cpp",
+	"internal/typescript_language/rules/probe/control.m",
+	"internal/typescript_language/rules/probe/control.h",
+	"internal/typescript_language/rules/probe/control.hh",
+	"internal/typescript_language/rules/probe/control.hpp",
+	"internal/typescript_language/rules/probe/control.hxx",
+	"internal/typescript_language/rules/probe/control.f",
+	"internal/typescript_language/rules/probe/control.F",
+	"internal/typescript_language/rules/probe/control.for",
+	"internal/typescript_language/rules/probe/control.f90",
+	"internal/typescript_language/rules/probe/control.s",
+	"internal/typescript_language/rules/probe/control.S",
+	"internal/typescript_language/rules/probe/control.sx",
+	"internal/typescript_language/rules/probe/control.swig",
+	"internal/typescript_language/rules/probe/control.swigcxx",
+	"internal/typescript_language/rules/probe/control.syso",
+	"notes/go.mod",
+	"go.sum",
+	"go.work",
+	"vendor",
+	"vendor/modules.txt",
+	"modules/control",
+	"libraries/typescript_shim",
+	"notes/control.ts",
+	"notes/control.tsx",
+	"notes/control.mts",
+	"notes/control.cts",
+}
+
+// controlContents are the bytes a control is planted with, where an empty file would not show its name acted on; a
+// control not here is an empty file, and one of controlDirectories an empty directory.
+var controlContents = map[string]string{
+	"notes/control.go": "// Package notes is read.\npackage notes\n",
+	"notes/go.mod":     "module example.com/notes\n\ngo 1.27\n",
+	"go.work":          "go 1.27\n\nuse .\n",
+	// A module the go.mod doesn't require, which go refuses as inconsistent vendoring.
+	"vendor/modules.txt": "# example.com/dependency v1.0.0\n## explicit\nexample.com/dependency\n",
+}
+
+// controlDirectories are the controls the walks act on as a directory, each planted empty.
+var controlDirectories = []string{"vendor", "modules/control", "libraries/typescript_shim"}
+
+// listedPackage is what go list says of one of the module's own packages, its directory from the module's root.
+type listedPackage struct {
+	importPath string
+	directory  string
+	// files are the names in every list build_inputs records, and in its tests'.
+	files []string
+	// failure is the package's own error, as go list's -e reports it.
+	failure string
+}
+
+// guardWalksAnswer is what the guards' walks that take a root make of a module laid there, each path from that root.
+type guardWalksAnswer struct {
+	shelf            moduleShelfReading
+	typeScript       []string
+	sealed           []string
+	unsealed         []string
+	concurrency      map[string]string
+	testFiles        []string
+	importers        []staticcheckIntermediateRepresentationImport
+	read             int
+	optionsProblems  []string
+	sourceFiles      []string
+	ruleFiles        []string
+	exceptionsGone   []string
+	goListing        string
+	listRefused      bool
+	listedPackages   []listedPackage
+	listedFilesCount int
+	opened           int
+}
+
+// guardWalksAt is the guardWalksAnswer of the module at root.
+func guardWalksAt(test *testing.T, root string) guardWalksAnswer {
+	test.Helper()
+	fromRoot := func(paths []string) []string {
+		relative := make([]string, 0, len(paths))
+		for _, path := range paths {
+			native, relativeError := filepath.Rel(root, path)
+			if relativeError != nil {
+				test.Fatal(relativeError)
+			}
+			relative = append(relative, filepath.ToSlash(native))
+		}
+		slices.Sort(relative)
+		return relative
+	}
+	answer := guardWalksAnswer{
+		shelf:           readModuleShelf(test, root),
+		typeScript:      fromRoot(typescript_fixtures.Under(root, typeScriptExtensions...)),
+		testFiles:       fromRoot(repository.OurTestFiles(test, root)),
+		optionsProblems: optionsDisplayProblems(test, root),
+	}
+	var walkError error
+	answer.sealed, answer.unsealed, walkError = unsealedTestMains(root)
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	answer.concurrency, walkError = concurrency_tests.Directories(root)
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	answer.importers, answer.read, walkError = staticcheckIntermediateRepresentationImporters(root)
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	answer.sourceFiles, walkError = goSourceFilesIn(os.DirFS(root))
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	answer.ruleFiles, walkError = goFilesAtDepth(os.DirFS(filepath.Join(root, "internal/typescript_language/rules")), 1)
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	answer.exceptionsGone = slices.Sorted(maps.Keys(goneExceptions(root)))
+	answer.goListing, answer.listRefused, answer.opened = goListed(test, root)
+	if answer.listRefused {
+		// build_inputs fails the test on a listing go refuses, as it refuses a vendor directory out of step.
+		return answer
+	}
+	lists := append(go_listing.BuildFileLists(), go_listing.IgnoredGoFiles, go_listing.IgnoredOtherFiles,
+		go_listing.TestGoFiles)
+	for _, listed := range build_inputs.Listing(test, root, []string{"ImportPath", "Dir", "TestGoFiles", "Error"},
+		"-e", "-buildvcs=false", "./...") {
+		if listed.Standard {
+			continue
+		}
+		each := listedPackage{importPath: listed.ImportPath, directory: fromRoot([]string{listed.Directory})[0],
+			files: listed.SourceFiles(lists)}
+		if listed.Error != nil {
+			each.failure = listed.Error.Message
+		}
+		answer.listedPackages = append(answer.listedPackages, each)
+		answer.listedFilesCount += len(listed.GoFiles) + len(listed.TestGoFiles)
+	}
+	return answer
+}
+
+// goListedFields are the fields goListed has go print of each package: its import path, every list of its files and
+// its error, and never its directory, whose path go spells as the real one a link leads to.
+var goListedFields = []string{"ImportPath", "GoFiles", "CgoFiles", "CFiles", "CXXFiles", "MFiles", "HFiles", "FFiles",
+	"SFiles", "SwigFiles", "SwigCXXFiles", "SysoFiles", "IgnoredGoFiles", "IgnoredOtherFiles", "TestGoFiles", "Error"}
+
+// goListed is go's listing of the module at root with cgo on, goListedFields of each package, or what it says when it
+// refuses to list the module at all, as it refuses a vendor directory out of step with the go.mod, root's path taken
+// out, whether it refused, and when it didn't, how many files and directories build_inputs.Record opens and stats for
+// the listing build_inputs makes. go runs in root by its -C flag, so this process reads nothing above root to place
+// it: a Dir from build_inputs.OutsideModule would stat a go.mod in every folder up to the file system's root. A listing
+// go refuses reads nothing a Record could, and one it gives is recorded here.
+func goListed(test *testing.T, root string) (string, bool, int) {
+	test.Helper()
+	command := exec.Command("go", "-C", root, "list", "-e", "-buildvcs=false",
+		"-json="+strings.Join(goListedFields, ","), "./...")
+	// go lists a package's C, C++, Objective-C and `swig` files only with cgo on, which it turns off when no C compiler
+	// is on `PATH`, as in the integrate job's run of this package, whose `PATH` is go's own `bin`. Listing needs no
+	// compiler, so cgo is on here whatever the run's.
+	command.Env = append(os.Environ(), "CGO_ENABLED=1")
+	output, listError := command.CombinedOutput()
+	// A refusal is only ever compared to an answer that holds none, so how a path in it is spelled, root or the real
+	// path a link leads to, moves no comparison.
+	listing := strings.ReplaceAll(string(output), root, "<root>")
+	if listError != nil {
+		return listing, true, 0
+	}
+	return listing, false, build_inputs.Record(test, root, "-e", "-buildvcs=false", "./...")
+}
+
+// layFiles writes files, each named by its slash-separated path, below root.
+func layFiles(test *testing.T, root string, files map[string]string) {
+	test.Helper()
+	for name, contents := range files {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+}
+
+// layControl plants control, one of judgedControls, below root: a directory of controlDirectories, else a file holding
+// its controlContents.
+func layControl(test *testing.T, root string, control string) {
+	test.Helper()
+	if slices.Contains(controlDirectories, control) {
+		if makeError := os.MkdirAll(filepath.Join(root, filepath.FromSlash(control)), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		return
+	}
+	layFiles(test, root, map[string]string{control: controlContents[control]})
+}
+
+// layFolder plants unjudgedFolder at each of unjudgedFolderPlaces below root.
+func layFolder(test *testing.T, root string) {
+	test.Helper()
+	for _, place := range unjudgedFolderPlaces {
+		layFiles(test, filepath.Join(root, filepath.FromSlash(place)), unjudgedFolder)
+	}
+}
+
+// Guard's walks pass every name its whole tree key leaves out by unread (command/steward's namesJudged, #83fbr26): a
+// folder of names namesJudged matches none of, planted at a module's root and inside one of its packages, leaves what
+// each walk that takes a root makes of the module as it was: the shelf's reading, the TypeScript fixtures found, the
+// test directories and their TestMains, the concurrency tests, the test files, the Go files read for their imports,
+// for ForDisplay and by depth, and go list's packages. Each is laid in a module of its own, since build_inputs
+// records a listing once per directory. So the key, which a folder like it moves no part of, replays an answer the
+// folder could not have changed. The walks written inline in their tests, the gofmt, trim and Go cache guards', act
+// on a name only as staticcheckIntermediateRepresentationImporters does, by its `.go` ending. Each of judgedControls,
+// planted beside the folder alone, moves that answer, so a walk that comes to pass one of those names by is red here,
+// its control's subtest named by it.
+func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
+	test.Parallel()
+	without := test.TempDir()
+	layFiles(test, without, unjudgedNamesModule)
+	with := test.TempDir()
+	layFiles(test, with, unjudgedNamesModule)
+	layFolder(test, with)
+	withoutAnswer := guardWalksAt(test, without)
+	withAnswer := guardWalksAt(test, with)
+	if !reflect.DeepEqual(withAnswer, withoutAnswer) {
+		test.Errorf("the walks moved with the folder:\n  with it    %+v\n  without it %+v", withAnswer, withoutAnswer)
+	}
+	if want := []string{"modules/kept"}; !slices.Equal(withoutAnswer.shelf.modules, want) {
+		test.Errorf("the shelf read %v, want %v", withoutAnswer.shelf.modules, want)
+	}
+	if want := []string{"internal/fixture/testdata/sample.ts"}; !slices.Equal(withoutAnswer.typeScript, want) {
+		test.Errorf("found the TypeScript files %v, want %v", withoutAnswer.typeScript, want)
+	}
+	if len(withoutAnswer.concurrency) != 1 || len(withoutAnswer.testFiles) != 1 || len(withoutAnswer.unsealed) != 1 {
+		test.Errorf("found the concurrency tests %v, the test files %v and the unsealed test mains %v, want the "+
+			"probe's one each", withoutAnswer.concurrency, withoutAnswer.testFiles, withoutAnswer.unsealed)
+	}
+	if withoutAnswer.read != 3 || len(withoutAnswer.sourceFiles) != 3 || len(withoutAnswer.ruleFiles) != 2 {
+		test.Errorf("read %d Go files for their imports, %v as sources and %v as rule files, want 3, 3 and 2",
+			withoutAnswer.read, withoutAnswer.sourceFiles, withoutAnswer.ruleFiles)
+	}
+	if len(withoutAnswer.optionsProblems) != 0 {
+		test.Errorf("the ForDisplay census found %v, want nothing", withoutAnswer.optionsProblems)
+	}
+	if len(withoutAnswer.listedPackages) != 2 || withoutAnswer.listedFilesCount != 3 || withoutAnswer.listRefused {
+		test.Errorf("go list read %+v, saying %s, want the module's two packages and their three files",
+			withoutAnswer.listedPackages, withoutAnswer.goListing)
+	}
+	if want := []string{"libraries/typescript_go", "libraries/typescript_shim"}; !slices.Equal(
+		withoutAnswer.exceptionsGone, want) {
+		test.Errorf("the shelf's exceptions gone are %v, want %v", withoutAnswer.exceptionsGone, want)
+	}
+
+	for _, control := range judgedControls {
+		test.Run(control, func(test *testing.T) {
+			test.Parallel()
+			controlled := test.TempDir()
+			layFiles(test, controlled, unjudgedNamesModule)
+			layFolder(test, controlled)
+			layControl(test, controlled, control)
+			if reflect.DeepEqual(guardWalksAt(test, controlled), withAnswer) {
+				test.Errorf("%s left the walks' answer as it was, so they pass its name by", control)
+			}
+		})
+	}
+}
