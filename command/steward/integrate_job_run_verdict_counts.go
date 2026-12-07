@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/system-inc/steward-go/steward"
 )
 
 // loomCountsName is the file in the runner's notes folder, the verdict-cache program's third argument
@@ -24,6 +26,15 @@ import (
 // start while any job account's process lives), and the runner removes the notes folder at a job's end, so the file
 // holds this job's lines alone, and the offset guards against any it doesn't.
 const loomCountsName = ".loom-counts"
+
+// The Counts the Tests step reports of loomCountsName's columns summed (countVerdicts), named as Loom's framed report
+// reader reads them, exactly these, on the Tests step or none (IntegrateJobFramedReport.ts on loom main). The reader
+// leaves the whole group out when a name comes twice, so each goes out once.
+const (
+	verdictsSnapshotCount = "VerdictsSnapshot"
+	verdictsLocalCount    = "VerdictsLocal"
+	verdictsMissedCount   = "VerdictsMissed"
+)
 
 // verdictCountsStart is where the tests' test-result cache gets are counted, read before the tests' script runs:
 // program is the runner's verdict-cache program when it serves the tests' Go cache and empty when none does, snapshot
@@ -63,9 +74,9 @@ func verdictCountsBeforeProgram(program string) verdictCountsStart {
 
 // verdictCounts is a loomCountsName file's three columns, each summed over its lines.
 type verdictCounts struct {
-	snapshot int64
-	local    int64
-	missed   int64
+	snapshot uint64
+	local    uint64
+	missed   uint64
 }
 
 // readVerdictCounts is each column of counts, a loomCountsName file, summed over its lines past offset, its size
@@ -133,14 +144,14 @@ func countsColumns(line string) (verdictCounts, bool) {
 	if len(columns) != 3 {
 		return verdictCounts{}, false
 	}
-	figures := []int64{}
+	figures := []uint64{}
 	for _, column := range columns {
 		// ParseUint takes only digits in base 10, never a sign, a space or an underscore.
 		figure, parseError := strconv.ParseUint(column, 10, 63)
 		if parseError != nil {
 			return verdictCounts{}, false
 		}
-		figures = append(figures, int64(figure))
+		figures = append(figures, figure)
 	}
 	return verdictCounts{snapshot: figures[0], local: figures[1], missed: figures[2]}, true
 }
@@ -149,43 +160,69 @@ func countsColumns(line string) (verdictCounts, bool) {
 // test-result cache gets Loom's snapshot answered, each one the shared folder missed since it is asked only then,
 // those the shared folder answered and those neither did (readVerdictCounts), beside ran, the test packages the
 // tests' go test ran here rather than replayed, plain and -race (sayPackages), or, when read is false, that those are
-// unread. With no snapshot program, or one handed no snapshot, it says which, never a 0 in place of either.
-func verdictsSaid(start verdictCountsStart, ran int, read bool) string {
+// unread. With no snapshot program, or one handed no snapshot, it says which, never a 0 in place of either. counts
+// are the gets it says, nil when it says none.
+func verdictsSaid(start verdictCountsStart, ran int, read bool) (said string, counts *verdictCounts) {
 	ranHere := fmt.Sprintf("%d test packages ran here", ran)
 	if !read {
 		ranHere = "the test packages that ran here unread"
 	}
 	switch {
 	case start.program == "":
-		return "verdicts: no snapshot program, " + ranHere
+		return "verdicts: no snapshot program, " + ranHere, nil
 	case start.snapshot == "-":
-		return "verdicts: no snapshot for this job, " + ranHere
+		return "verdicts: no snapshot for this job, " + ranHere, nil
 	case start.unread != nil:
 		return fmt.Sprintf(
 			"verdicts: test-result cache gets unread: %v before the tests, %s",
 			start.unread,
 			ranHere,
-		)
+		), nil
 	}
-	counts, countsError := readVerdictCounts(start.counts, start.offset)
-	if countsError != nil {
+	gets, getsError := readVerdictCounts(start.counts, start.offset)
+	if getsError != nil {
 		return fmt.Sprintf(
 			"verdicts: test-result cache gets unread: %v, %s",
-			countsError,
+			getsError,
 			ranHere,
-		)
+		), nil
 	}
 	return fmt.Sprintf(
 		"verdicts: test-result cache gets: %d from Loom's snapshot, each one the shared folder missed, "+
 			"%d from the shared folder, %d from neither (about two gets a package), %s",
-		counts.snapshot,
-		counts.local,
-		counts.missed,
+		gets.snapshot,
+		gets.local,
+		gets.missed,
 		ranHere,
-	)
+	), &gets
 }
 
-// sayVerdicts says verdictsSaid on the integrate job's account, beside its packages lines.
+// sayVerdicts says verdictsSaid on the integrate job's account, beside its packages lines, and keeps the gets it
+// says for the Tests step's Counts (countVerdicts).
 func (job *integrateJobRun) sayVerdicts(start verdictCountsStart, ran int, read bool) {
-	job.say("%s", verdictsSaid(start, ran, read))
+	said, counts := verdictsSaid(start, ran, read)
+	job.say("%s", said)
+	job.verdictCounts = counts
+}
+
+// countVerdicts reports the gets the verdicts line said, each column once as its Count on stepContext, the Tests
+// step's, and nothing when the line said none: no snapshot program, no snapshot, or the counts unread. The first
+// Count the report couldn't take is the error, and none is written after it.
+func (job *integrateJobRun) countVerdicts(stepContext *steward.Context) error {
+	if job.verdictCounts == nil {
+		return nil
+	}
+	for _, count := range []struct {
+		name  string
+		value uint64
+	}{
+		{name: verdictsSnapshotCount, value: job.verdictCounts.snapshot},
+		{name: verdictsLocalCount, value: job.verdictCounts.local},
+		{name: verdictsMissedCount, value: job.verdictCounts.missed},
+	} {
+		if countError := stepContext.Count(count.name, count.value); countError != nil {
+			return fmt.Errorf("the Tests step's %s count couldn't be reported: %w", count.name, countError)
+		}
+	}
+	return nil
 }
