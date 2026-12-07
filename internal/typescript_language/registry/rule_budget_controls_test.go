@@ -188,6 +188,11 @@ func init() { rule.Register(rule.Registration[rule.NoOptions]{Rule: NoCrossEnumN
 		"-run=^TestRegisteredRuleCpuBudget$",
 		"-v",
 	)
+	// go names its own paths from PWD when PWD names the directory it is in, and from the directory's resolved path
+	// otherwise. The overlay's keys are root's paths as given, so go must name them the same way: with the test's own
+	// PWD, another directory, a root reached through a symbolic link would match no key and the overlay would be
+	// dropped silently. Dir used to set PWD to root; -C doesn't, so it is set here.
+	command.Env = append(os.Environ(), "PWD="+root)
 	build_inputs.Record(test, root, "-test", "./internal/typescript_language/registry")
 	output, outputError := command.CombinedOutput()
 	text := string(output)
