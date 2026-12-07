@@ -165,6 +165,14 @@ func readTestJson(output []byte) boxVerdict {
 			verdict.refused = strings.TrimSpace(why)
 			continue
 		}
+		// The runner's go-test verb refusing, or not running, is the box's refusal, the first one said, never a
+		// failing test's (#stewverb).
+		if refusal, isVerb := verbRefusal(line); isVerb {
+			if verdict.refused == "" {
+				verdict.refused = refusal
+			}
+			continue
+		}
 		if stopped, isStopped := strings.CutPrefix(line, boxStoppedMarker); isStopped {
 			verdict.stopped = append(verdict.stopped, strings.TrimSpace(stopped))
 			continue
