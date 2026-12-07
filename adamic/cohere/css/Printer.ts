@@ -1,13 +1,13 @@
 // cohere CSS printer-postcss, declaration/rule printers, and value-group printers.
-import type { Tree } from './tree.ts';
-import { compose } from './compose.ts';
-import { ByteView } from './byte_view.ts';
+import type { Tree } from './Tree.ts';
+import { compose } from './Composition.ts';
+import { ByteView } from './ByteView.ts';
 import { utf8Length } from 'adamic';
 import { quote } from '../selector/SelectorNode.ts';
 import { adjustStrings, printString } from '../css-strings/CssStrings.ts';
 import { adjustNumbers } from '../css-numbers/CssNumbers.ts';
-import { Documents } from './print_doc.ts';
-import { Node } from './node.ts';
+import { Documents } from './Documents.ts';
+import { Node } from './Node.ts';
 import {
     Path,
     lower,
@@ -27,7 +27,7 @@ import {
     precedeSoft,
     hasNewline,
     nextEmpty,
-} from './print_utilities.ts';
+} from './PrintPredicates.ts';
 export type PrintOptions = {
     readonly width: number;
     readonly tabWidth: number;

@@ -1,10 +1,10 @@
 // Cohere's postcss 8.5.16 parser. Token arrays are copied where upstream slices.
 import { panic } from 'adamic';
-import type { Input } from './input.ts';
-import { CssNode } from './nodes.ts';
-import { RawValue } from './raw_value.ts';
-import { Token } from './token.ts';
-import { Tokenizer } from './tokenize.ts';
+import type { Input } from './Input.ts';
+import { CssNode } from './CssNode.ts';
+import { RawValue } from './RawValue.ts';
+import { Token } from './Token.ts';
+import { Tokenizer } from './Tokenizer.ts';
 
 function tokenString(tokens: readonly Token[], from = 0, to: number = tokens.length): string {
     const parts: string[] = [];

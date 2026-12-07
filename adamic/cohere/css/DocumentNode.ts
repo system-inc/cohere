@@ -1,5 +1,5 @@
-// One node of the CSS printer's document IR. print_doc.ts holds the arena of them.
-import { stringWidth } from './string_width.ts';
+// One node of the CSS printer's document IR. Documents.ts holds the arena of them.
+import { stringWidth } from './StringWidth.ts';
 
 export class DocNode {
     readonly kind: string;

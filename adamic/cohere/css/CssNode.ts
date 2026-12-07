@@ -1,9 +1,9 @@
 // Parent and child edges are indexes. The arena is the only strong owner.
 import { panic } from 'adamic';
 import { quote } from '../selector/SelectorNode.ts';
-import type { Input } from './input.ts';
-import type { Position } from './position.ts';
-import type { RawValue } from './raw_value.ts';
+import type { Input } from './Input.ts';
+import type { Position } from './Position.ts';
+import type { RawValue } from './RawValue.ts';
 
 export class CssNode {
     type: string;

@@ -1,6 +1,6 @@
 // A node of the composed tree as the CSS printer reads it, from cohere/utilities.go.
-import type { ObjectNode } from './object_node.ts';
-import type { Tree } from './tree.ts';
+import type { ObjectNode } from './ObjectNode.ts';
+import type { Tree } from './Tree.ts';
 
 export class Node {
     readonly tree: Tree;

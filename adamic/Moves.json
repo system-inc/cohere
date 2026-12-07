@@ -3,6 +3,58 @@
     "patterns": [],
     "folders": [
         {
+            "from": "cohere/css",
+            "to": "cohere/css",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "LICENSE-POSTCSS": "PostCss.NOTICE",
+                "LICENSE-POSTCSS-SCSS": "PostCssScss.NOTICE",
+                "LICENSE-PRETTIER": "Prettier.NOTICE",
+                "NOTICE-WIDTH.md": "StringWidthTables.NOTICE",
+                "byte_view.ts": "ByteView.ts",
+                "compose.ts": "Composition.ts",
+                "compose_main.ts": "ComposeDriver.ts",
+                "convert.ts": "TreeConversion.ts",
+                "doc_node.ts": "DocumentNode.ts",
+                "input.ts": "Input.ts",
+                "list.ts": "List.ts",
+                "location.ts": "Location.ts",
+                "main.ts": "ParseDriver.ts",
+                "node.ts": "Node.ts",
+                "nodes.ts": "CssNode.ts",
+                "object_node.ts": "ObjectNode.ts",
+                "parse.ts": "ParseEntry.ts",
+                "parse_value.ts": "ValueParser.ts",
+                "parsed.ts": "ParseResult.ts",
+                "parser.ts": "Parser.ts",
+                "position.ts": "Position.ts",
+                "print.ts": "Printer.ts",
+                "print_doc.ts": "Documents.ts",
+                "print_main.ts": "PrintDriver.ts",
+                "print_utilities.ts": "PrintPredicates.ts",
+                "print_width_data.ts": "StringWidthTables.ts",
+                "raw_value.ts": "RawValue.ts",
+                "refused.ts": "Refused.ts",
+                "string_width.ts": "StringWidth.ts",
+                "token.ts": "Token.ts",
+                "tokenize.ts": "Tokenizer.ts",
+                "tree.ts": "Tree.ts"
+            }
+        },
+        {
+            "from": "cohere/css/gaps",
+            "to": "cohere/css/tests/gaps",
+            "files": {
+                "1_regex_and_value_tree.ts": "Gap1RegexAndValueTree.ts",
+                "2_array_shift.ts": "Gap2ArrayShift.ts",
+                "3_optional_boolean_condition.ts": "Gap3OptionalBooleanCondition.ts",
+                "4_empty_array_union.ts": "Gap4EmptyArrayUnion.ts",
+                "5_repeat_in_try.ts": "Gap5RepeatInTry.ts",
+                "6_printer_regex_tree.ts": "Gap6PrinterRegexTree.ts",
+                "upstream_surrogate.mjs": "UpstreamSurrogate.mjs"
+            }
+        },
+        {
             "from": "cohere/css_numbers",
             "to": "cohere/css-numbers",
             "files": {

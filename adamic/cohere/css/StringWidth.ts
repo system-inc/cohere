@@ -1,5 +1,5 @@
 // The display width of a string as cohere's document printer measures it.
-import { wideStarts, wideEnds, emojiPatternSource, narrowEmojiPatternSource } from './print_width_data.ts';
+import { wideStarts, wideEnds, emojiPatternSource, narrowEmojiPatternSource } from './StringWidthTables.ts';
 const emojis = new RegExp(emojiPatternSource, 'gu');
 const narrow = new RegExp(narrowEmojiPatternSource, 'u');
 export function stringWidth(text: string): number {

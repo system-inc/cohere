@@ -2,7 +2,7 @@
 // object links remain integer handles, with one strong arena owner.
 import { panic } from 'adamic';
 import { quote } from '../selector/SelectorNode.ts';
-import { ObjectNode } from './object_node.ts';
+import { ObjectNode } from './ObjectNode.ts';
 
 export class Tree {
     readonly nodes: ObjectNode[] = [];

@@ -1,7 +1,7 @@
 // Same line transport as GraphQL; canonical own-property JSON for comparisons.
 import { panic, programArguments, readTextFile } from 'adamic';
-import { compose } from './compose.ts';
-import { renderTree } from './tree.ts';
+import { compose } from './Composition.ts';
+import { renderTree } from './Tree.ts';
 
 // gap 5: panic is a statement in this helper, not a conditional expression.
 function unescapeLetter(letter: string | undefined): string {

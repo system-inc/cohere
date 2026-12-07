@@ -7,7 +7,7 @@ original-library boundary proofs stay below.
 ## 1. Native regexp and recursive readonly trees: closed
 
 The former `ir.RegExpCall` cycle-proof refusal is closed by `32f8106`.
-[gaps/1_regex_and_value_tree.ts](gaps/1_regex_and_value_tree.ts) still prints
+[tests/gaps/Gap1RegexAndValueTree.ts](tests/gaps/Gap1RegexAndValueTree.ts) still prints
 `Parsed` and `Ok`; `TestClosedParserRegexGap` holds it on native ASan/UBSan,
 Node, the JavaScript backend and LeakSanitizer. `TestCompositionMatchesGo`
 holds the full composed tree and error-position corpus on those same backends.
@@ -15,14 +15,14 @@ Readonly recursive ownership is unchanged; no fields were made Weak.
 
 ## 2. Array shift
 
-[gaps/2_array_shift.ts](gaps/2_array_shift.ts) prints `a` and `1` on Node. Adamic
+[tests/gaps/Gap2ArrayShift.ts](tests/gaps/Gap2ArrayShift.ts) prints `a` and `1` on Node. Adamic
 refuses `inherited library member shift read as an own field`: this unsupported
 method must not become a load from a nonexistent own slot. The parser reads the
 front token and removes it with `splice(0, 1)` instead.
 
 ## 3. Optional boolean conditions: closed
 
-[gaps/3_optional_boolean_condition.ts](gaps/3_optional_boolean_condition.ts) prints
+[tests/gaps/Gap3OptionalBooleanCondition.ts](tests/gaps/Gap3OptionalBooleanCondition.ts) prints
 `important` on source Node, native ASan/UBSan and the JavaScript backend,
 with a separate LeakSanitizer check in `TestClosedOptionalBooleanConditionGap`.
 Closed by `320b762dfebed000ca07288e51eb6d78cd29b5f7`, which lowers optional
@@ -32,7 +32,7 @@ printing now use the boolean table read directly. Comparisons used to pass a req
 
 ## 4. Empty array assigned into an optional array: closed
 
-[gaps/4_empty_array_union.ts](gaps/4_empty_array_union.ts) prints `0`. It used to stop at
+[tests/gaps/Gap4EmptyArrayUnion.ts](tests/gaps/Gap4EmptyArrayUnion.ts) prints `0`. It used to stop at
 `stage 0 can't lower an array of never yet`; it lowers on the area-stack slice (compiler, Oct 8),
 and `TestClosedEmptyArrayUnionGap` holds it on native ASan/UBSan, Node, the JavaScript backend
 and LeakSanitizer. The custom-property composition still creates an explicitly typed
@@ -40,7 +40,7 @@ and LeakSanitizer. The custom-property composition still creates an explicitly t
 
 ## 5. Dynamic repeat under catch
 
-[gaps/5_repeat_in_try.ts](gaps/5_repeat_in_try.ts) uses a count from
+[tests/gaps/Gap5RepeatInTry.ts](tests/gaps/Gap5RepeatInTry.ts) uses a count from
 `programArguments`, and prints `a` with no arguments. Adamic reports:
 
 ```text
@@ -53,7 +53,7 @@ from byte lengths or clamped byte-slice boundaries.
 
 ## Go and original JavaScript disagree at a surrogate cut
 
-[gaps/upstream_surrogate.mjs](gaps/upstream_surrogate.mjs) runs PostCSS 8.5.16 and
+[tests/gaps/UpstreamSurrogate.mjs](tests/gaps/UpstreamSurrogate.mjs) runs PostCSS 8.5.16 and
 postcss-scss 4.0.9 on `\😀|a`. Both originals report:
 
 ```json
@@ -81,7 +81,7 @@ oracle or Less composition is implemented here.
 ## 6. Printer native composition: closed
 
 The former `ir.RegExpNew` cycle-proof refusal is closed by `32f8106`.
-[gaps/6_printer_regex_tree.ts](gaps/6_printer_regex_tree.ts) still prints `2`
+[tests/gaps/Gap6PrinterRegexTree.ts](tests/gaps/Gap6PrinterRegexTree.ts) still prints `2`
 and `Ok`, held by `TestClosedPrinterRegexGap` on all backends and LeakSanitizer.
 The complete printer corpus now runs native ASan/UBSan, source Node and the
 JavaScript backend. On Linux one sanitized run also checks leaks. Three native

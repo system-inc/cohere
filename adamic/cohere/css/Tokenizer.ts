@@ -1,7 +1,7 @@
 // Cohere's port of postcss 8.5.16 lib/tokenize.js.
 import { panic } from 'adamic';
-import type { Input } from './input.ts';
-import { Token } from './token.ts';
+import type { Input } from './Input.ts';
+import { Token } from './Token.ts';
 
 function space(code: number): boolean {
     return code === 32 || code === 10 || code === 9 || code === 13 || code === 12;

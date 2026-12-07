@@ -1,5 +1,5 @@
-// One node of the composed tree: its properties, a table for each kind. tree.ts says how the tree owns them.
-import { List } from './list.ts';
+// One node of the composed tree: its properties, a table for each kind. Tree.ts says how the tree owns them.
+import { List } from './List.ts';
 
 export class ObjectNode {
     readonly keys: string[] = [];
