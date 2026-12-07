@@ -82,8 +82,9 @@ exit "$status"
 
 // verbBoxGo stands in for the account's own go on a box whose tests the verb runs: it answers the toolchain's and the
 // modules' questions, finds a module directory's import path, and lists a sharded package's tests, VERB_LISTED's or
-// four of its own, failing the listing under VERB_LISTING_FAILS. A go test of the -run VERB_ACCOUNT_RUN names, the one
-// run the account's go keeps, passes each of its tests, saying so in VERB_CALLS. Any other go test fails, saying so
+// four of its own, failing the listing under VERB_LISTING_FAILS. A go test of the -run VERB_ACCOUNT_RUN names, or of
+// exactly the packages VERB_ACCOUNT_PACKAGES names with no -run, the runs the account's go keeps, passes each of its
+// tests or packages, saying so in VERB_CALLS. Any other go test fails, saying so
 // there, so a recorded run that didn't go through the verb is red. A go that holds the verb's end, in its environment
 // or at the descriptor the script is handed it at, says so there too.
 const verbBoxGo = `#!/bin/bash
@@ -105,6 +106,18 @@ test)
   esac
   previous=""; run=""; package=""
   for argument in "$@"; do [ "$previous" != -run ] || run="$argument"; previous="$argument"; package="$argument"; done
+  if [ -n "${VERB_ACCOUNT_PACKAGES:-}" ] && [ -z "$run" ]; then
+    packages=""; previous=""
+    for argument in "${@:2}"; do
+      case "$previous:$argument" in -timeout:*) ;; *:-*) ;; *) packages="$packages $argument" ;; esac
+      previous="$argument"
+    done
+    if [ "${packages# }" = "$VERB_ACCOUNT_PACKAGES" ]; then
+      echo "the account's go ran${packages}" >> "$VERB_CALLS"
+      for package in $packages; do echo '{"Action":"pass","Package":"'"$package"'","Elapsed":0.3}'; done
+      exit 0
+    fi
+  fi
   if [ -n "${VERB_ACCOUNT_RUN:-}" ] && [ "$run" = "$VERB_ACCOUNT_RUN" ]; then
     echo "the account's go ran $run $package" >> "$VERB_CALLS"
     for name in $(printf '%s' "$run" | sed 's/^\^(//; s/)\$$//' | tr '|' ' '); do
@@ -316,8 +329,8 @@ func TestWithoutTheVerbsEndTheGateScriptIsTheOneItWasByteForByte(test *testing.T
 	if swiftError != nil {
 		test.Fatal(swiftError)
 	}
-	if !strings.Contains(verbScript, goTestVerbBlock(goTestRunner, goTestVerbSwiftPackage+" "+swiftShard)+
-		sharedBoxRunnerVariablesBlock) {
+	if !strings.Contains(verbScript, goTestVerbBlock(goTestRunner, goTestVerbSwiftPackage+" "+swiftShard,
+		goTestVerbUncarriedPackages())+sharedBoxRunnerVariablesBlock) {
 		test.Errorf("through the verb the script keeps no end aside before the runner's variables go")
 	}
 	for _, rewrite := range goTestVerbRewrites {
