@@ -753,6 +753,10 @@ func TestAWalkerThatOpensTheRootsRealPathWalks(test *testing.T) {
 // files in dot directories and shows its walks pass them by (wholeTreeReader.skipsDotDirectories).
 const dotDirectoryGuard = "TestItsWalkEntersNoDotDirectory"
 
+// skippedDirectoryGuard is the test a reader that says its walks skip directories by name holds in its package, which
+// plants a file in each and shows its walks pass them by (wholeTreeReader.skipsDirectories).
+const skippedDirectoryGuard = "TestItsWalkEntersNoSkippedDirectory"
+
 // unjudgedNamesGuard is the test a reader that declares namesJudged holds in its package, which plants a folder of
 // names they don't match and shows its answer is the same with and without it (wholeTreeReader.namesJudged).
 const unjudgedNamesGuard = "TestItsWalkPassesByUnjudgedNames"
@@ -852,9 +856,10 @@ func controlsUnkeyed(reader wholeTreeReader, tests []string) []string {
 }
 
 // guardsMissing is why reader's declarations stand unproven by tests, its package's test files, one line each, empty
-// when they stand: a reader whose walks skip dot directories holds dotDirectoryGuard, and one that declares
-// namesJudged says why, holds unjudgedNamesGuard, and declares judgedControls its key holds each of
-// (controlsUnkeyed), since its key trusts each word only as far as those tests show it.
+// when they stand: a reader whose walks skip dot directories holds dotDirectoryGuard, one whose walks skip directories
+// by name holds skippedDirectoryGuard, and one that declares namesJudged says why, holds unjudgedNamesGuard, and
+// declares judgedControls its key holds each of (controlsUnkeyed), since its key trusts each word only as far as those
+// tests show it.
 func guardsMissing(reader wholeTreeReader, tests []string) []string {
 	holds := func(guard string) bool {
 		return slices.ContainsFunc(tests, func(file string) bool {
@@ -866,6 +871,11 @@ func guardsMissing(reader wholeTreeReader, tests []string) []string {
 	if reader.skipsDotDirectories && !holds(dotDirectoryGuard) {
 		missing = append(missing, "says its walks skip dot directories, and none of its tests is "+dotDirectoryGuard+
 			", which shows they do")
+	}
+	if len(reader.skipsDirectories) > 0 && !holds(skippedDirectoryGuard) {
+		missing = append(missing, fmt.Sprintf(
+			"says its walks skip %q, and none of its tests is %s, which shows they do", reader.skipsDirectories,
+			skippedDirectoryGuard))
 	}
 	if len(reader.namesJudged) > 0 && strings.TrimSpace(reader.namesJudgedReason) == "" {
 		missing = append(missing, "declares namesJudged and says no namesJudgedReason")
@@ -884,7 +894,8 @@ func guardsMissing(reader wholeTreeReader, tests []string) []string {
 // whose tests lack unjudgedNamesGuard, or that says no why, is refused, and so is one whose tests declare no
 // judgedControls, an empty one, one an element of which is no string literal, or one holding a control no pattern of
 // its namesJudged or statedByName matches, its case folded, and one skipping dot directories without
-// dotDirectoryGuard, while one holding the tests, or declaring nothing, stands.
+// dotDirectoryGuard or directories by name without skippedDirectoryGuard, while one holding the tests, or declaring
+// nothing, stands.
 func TestADeclaringReaderWithoutItsGuardIsRefused(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
@@ -895,7 +906,7 @@ func TestADeclaringReaderWithoutItsGuardIsRefused(test *testing.T) {
 	}
 	without := written("without_test.go", "func TestItReads(test *testing.T) {}\n")
 	with := written("with_test.go", "func "+unjudgedNamesGuard+"(test *testing.T) {}\n\nfunc "+dotDirectoryGuard+
-		"(test *testing.T) {}\n")
+		"(test *testing.T) {}\n\nfunc "+skippedDirectoryGuard+"(test *testing.T) {}\n")
 	controlled := written("controlled_test.go", "var "+judgedControlsName+" = []string{\"notes/Control.GO\"}\n")
 	empty := written("empty_test.go", "var "+judgedControlsName+" = []string{}\n")
 	missed := written("missed_test.go", "var "+judgedControlsName+
@@ -909,6 +920,7 @@ func TestADeclaringReaderWithoutItsGuardIsRefused(test *testing.T) {
 	stating := naming
 	stating.statedByName = []string{"notes/marker"}
 	skipping := wholeTreeReader{directory: "reader", skipsDotDirectories: true, reason: "a fixture"}
+	skippingByName := wholeTreeReader{directory: "reader", skipsDirectories: []string{"adamic"}, reason: "a fixture"}
 	for _, row := range []struct {
 		name    string
 		reader  wholeTreeReader
@@ -925,6 +937,9 @@ func TestADeclaringReaderWithoutItsGuardIsRefused(test *testing.T) {
 		{name: "names judged, a control stated by name", reader: stating, tests: []string{with, stated}},
 		{name: "dot directories skipped, its test absent", reader: skipping, tests: []string{without}, missing: 1},
 		{name: "dot directories skipped, its test held", reader: skipping, tests: []string{with}},
+		{name: "directories skipped by name, its test absent", reader: skippingByName, tests: []string{without},
+			missing: 1},
+		{name: "directories skipped by name, its test held", reader: skippingByName, tests: []string{with}},
 		{name: "nothing declared", reader: wholeTreeReader{directory: "reader", reason: "a fixture"},
 			tests: []string{without}},
 	} {
@@ -940,7 +955,8 @@ func TestADeclaringReaderWithoutItsGuardIsRefused(test *testing.T) {
 // Every entry of the list is a test package of the repository that says why it reads the whole tree, once, and a
 // keyed one's patterns, its raceJudges and namesJudged among them, are each one path.Match can read. A reader naming
 // raceJudges says why its -race run reads apart from the tree (raceTree), since forRace reads them for no other, and
-// one that declares a walk's reach holds the test that shows it (guardsMissing).
+// one that declares a walk's reach holds the test that shows it (guardsMissing). Each directory skipped by name is a
+// clean slash path below the root, as belowSkipped reads it.
 func TestEveryWholeTreeReaderIsATestPackageThatSaysWhy(test *testing.T) {
 	test.Parallel()
 	seen := map[string]bool{}
@@ -955,6 +971,12 @@ func TestEveryWholeTreeReaderIsATestPackageThatSaysWhy(test *testing.T) {
 		}
 		for _, missing := range guardsMissing(reader, tests) {
 			test.Errorf("%s: %s", reader.directory, missing)
+		}
+		for _, directory := range reader.skipsDirectories {
+			if directory == "" || path.Clean(directory) != directory || path.IsAbs(directory) || directory == "." ||
+				directory == ".." || strings.HasPrefix(directory, "../") {
+				test.Errorf("%s: skips %q, which is no clean slash path below the root", reader.directory, directory)
+			}
 		}
 		if len(reader.raceJudges) > 0 && strings.TrimSpace(reader.raceTree) == "" {
 			test.Errorf("%s: names raceJudges and says no raceTree, so its -race run never reads by them",

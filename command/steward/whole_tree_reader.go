@@ -133,6 +133,14 @@ type wholeTreeReader struct {
 	// package holds TestItsWalkEntersNoDotDirectory, which plants files in dot directories and shows its walk passes
 	// them by (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy).
 	skipsDotDirectories bool
+	// skipsDirectories are directories, each a slash path from the repository's root, that every walk its test makes
+	// leaves out by name, entering none, as each walk's own rule says (#sh1e777). Then its key holds no path below one,
+	// in the names part or the contents part, so a change only there replays it; each one's own name and mode stay in
+	// the names part as namesKeyed keeps any other, since its parent's listing, which the walk reads, shows them. The
+	// declaration is proven, never trusted, as skipsDotDirectories' is: the read proof refuses any read of one or
+	// below it (treeReadUnvouched), and the reader's package holds TestItsWalkEntersNoSkippedDirectory, which plants a
+	// file in each and shows its walk passes them by (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy).
+	skipsDirectories []string
 	// namesJudged are the paths, patterns as judges' are, whose names its walks act on, for a reader whose walks list
 	// every directory they enter and pass by each other name unread (#83fbr26). Then its names part holds only the
 	// paths matching one, each symbolic link and gitlink, since a walk can reach judged files through either and its
@@ -165,9 +173,14 @@ type wholeTreeReader struct {
 }
 
 // belowSkipped reports whether entryPath, a slash-separated path from the repository's root, lies below a directory
-// reader's walks never enter: for a reader that skips dot directories, a path with a segment before its last that
-// starts with a dot.
+// reader's walks never enter: one of skipsDirectories, or for a reader that skips dot directories, a path with a
+// segment before its last that starts with a dot.
 func (reader wholeTreeReader) belowSkipped(entryPath string) bool {
+	if slices.ContainsFunc(reader.skipsDirectories, func(directory string) bool {
+		return strings.HasPrefix(entryPath, directory+"/")
+	}) {
+		return true
+	}
 	if !reader.skipsDotDirectories {
 		return false
 	}
@@ -498,6 +511,7 @@ var wholeTreeReaders = []wholeTreeReader{
 		directory:           "internal/testing/guard/environment_variables",
 		keyed:               true,
 		skipsDotDirectories: true,
+		skipsDirectories:    source_extensions.LeftOut,
 		judges:              []string{"go.mod"},
 		judgesExtensions:    source_extensions.Extensions,
 		namesJudged:         append(everyFileEndingIn(source_extensions.Extensions), "**/go.mod"),

@@ -38,9 +38,10 @@ import (
 //   - names: every path of the tree and its mode, so a file added, removed, renamed or made another kind moves it,
 //     and an edit to one doesn't. This is what a walk's directory listings judge, read from git rather than from each
 //     entry's size and time as go's test cache reads a listing. For a reader whose walks skip dot directories
-//     (wholeTreeReader.skipsDotDirectories), every path but those below one, whose listings it never reads. For a
-//     reader that declares the names its walks act on (wholeTreeReader.namesJudged), only those paths, each link and
-//     gitlink, and every directory holding one (namesKeyed), so a folder of names it passes by moves nothing.
+//     (wholeTreeReader.skipsDotDirectories) or directories by name (wholeTreeReader.skipsDirectories), every path but
+//     those below one, whose listings it never reads. For a reader that declares the names its walks act on
+//     (wholeTreeReader.namesJudged), only those paths, each link and gitlink, and every directory holding one
+//     (namesKeyed), so a folder of names it passes by moves nothing.
 //   - contents: the object of every path the reader judges by content, which its test reads as it runs, a judged
 //     gitlink's commit among them, which holds all its submodule holds; and for a reader that starts go every path its
 //     go child reads (goChildReads) and every gitlink's commit, since its go child reads a submodule's modules
@@ -340,8 +341,9 @@ func matchesTreeSegments(pattern []string, segments []string) bool {
 //   - inside a submodule whose gitlink reader judges, whose commit the contents part keys.
 //
 // For a reader whose walks skip dot directories none of these vouches for a read of a dot directory of the tree or of
-// a path below one, which its key leaves out. For a reader declaring namesJudged neither absence is vouched for but of
-// a path its key would hold were it to arrive (absenceKeyed), since its names part keys no other.
+// a path below one, which its key leaves out, and likewise for a directory a reader's walks skip by name. For a reader
+// declaring namesJudged neither absence is vouched for but of a path its key would hold were it to arrive
+// (absenceKeyed), since its names part keys no other.
 //
 // Outside root, a read is vouched for only under the roots outside names (wholeTreeOutside): the test's own temporary
 // root, for a reader that starts go, that go's root, its build cache and the module versions a judged go.sum pins,
@@ -420,6 +422,14 @@ func treeReadUnvouched(
 		return outside.vouched(absolute, stat)
 	}
 	entryPath := filepath.ToSlash(relative)
+	// A reader whose walks skip a directory by name has no path below it keyed, nor its listing, so its key vouches
+	// for no read of it or below it, and a walk that comes to enter it is refused here (#sh1e777).
+	if slices.ContainsFunc(reader.skipsDirectories, func(directory string) bool {
+		return strings.HasPrefix(entryPath, directory+"/") ||
+			(entryPath == directory && listing.modes[entryPath] == git_tree.ModeTree)
+	}) {
+		return "in a directory its walks declare they skip by name, and so its key leaves out"
+	}
 	// A reader whose walks skip dot directories has no path below one keyed, nor the listing of one, so its key
 	// vouches for no read of one or below it, and a walk that comes to enter one is refused here (#wk51swm).
 	if reader.belowSkipped(entryPath) || (reader.skipsDotDirectories && entryPath != "." &&
