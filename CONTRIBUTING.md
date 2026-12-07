@@ -127,7 +127,7 @@ words, since verify has no road for either yet. The tests run on the runner's sh
 runner's verdict-cache program serves, and refuses `COHERE_INTEGRATE_CACHE`, a cache of its own, when set at all.
 Before any gate, in seconds, the job refuses a merge whose first parent isn't the commit it runs at, a candidate
 main already holds, commits whose subjects break the house's (below), and a merge that records a submodule as
-anything but a gitlink. Then it lays the merge's tree with its TypeScript pin, measures it (below), runs the whole
+anything but a gitlink. Then it copies the merge's tree with its TypeScript pin, measures it (below), runs the whole
 module's tests and, once they pass, the packages `race_gated.go` names again under `-race` (#bnabymg), and runs
 `go vet`, the rule CPU budget, the unit isolation of the rules the merge touches, the documentation check, and last
 cohere itself on the tree (#06g3f7x): it builds cohere at that tree and refuses the merge unless a bare
@@ -143,18 +143,18 @@ judges main's tip itself, measures nothing and makes no landing, filling the Go 
 
 Shackler is a shared box: every org there runs as loom, so the tests' run trusts nothing the box kept
 (`shared_box_gate.go`, #adbkt5t). Its Go toolchain must digest to the one pinned there before any of it runs. Its
-account's Go settings are left unread, but for the module set Loom lays for the job. `go mod verify` passes before any
+account's Go settings are left unread, but for the module set Loom installs for the job. `go mod verify` passes before any
 test. The job keeps a Go cache no candidate shares, its own or its runner's, so its tests run without `-count=1` and a
 package nothing changed replays (#s50bcnr); with neither, every test runs with `-count=1` on a Go cache made empty for
 the job. A toolchain or module cache the run can't vouch for refuses the merge, in the box's words.
 
-No test reads a checkout of another repository (#5wj23dd): the integrate job lays the merge being judged and its
+No test reads a checkout of another repository (#5wj23dd): the integrate job copies the merge being judged and its
 TypeScript pin, and nothing beside them. A property such a checkout once proved lives on a fixture committed here,
 or its test is gone.
 
 Every landing measures itself (`performance.go`, #6wnsnq2), and a measurement never holds a landing back (Kirk's
 ruling, agreed on #mqnd074): one that fails is recorded skipped, and the landing lands with no record. Before any
-test, the integrate job runs the measurement's script on Shackler, which under `~/scratch/system_cohere_tools/performance` lays
+test, the integrate job runs the measurement's script on Shackler, which under `~/scratch/system_cohere_tools/performance` copies
 the root at the merge and, once, the reference, the tag `performance/2026-12-04` peeled to its commit, checks the pinned Go toolchain, and builds cohere as a release's Go
 build, `CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w'`, on a Go cache she keeps. Over an empty system store for
 that binary it runs cohere-go with a clean environment under `/usr/bin/time -l`: the cold row at the root, 2 fills
