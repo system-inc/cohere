@@ -191,3 +191,85 @@ func TestGoListsErrorInAFlagsOverlaysFileIsAtItsRealPath(test *testing.T) {
 		}
 	}
 }
+
+// An editor's save of a go flags overlay member's file, at its replacement's path or its virtual name, is refused in
+// words before anything is read: it would be loaded apart from the package go reads it in. A save of any other file
+// under the same overlay is described as ever (#81c012z).
+// Not parallel: it sets the go environment of the process, which every go command of the run in it reads
+func TestASaveOfAFlagsOverlaysFileIsRefusedInWords(test *testing.T) {
+	root := copyFixture(test, flagsOverlayFixture)
+	withFlagsOverlay(test, root)
+	describe := func(saved string) error {
+		request, parseError := parseInvocation([]string{"--contract", fmt.Sprint(contract.Version), "--root", root,
+			"--fix", "--stdin-filepath", saved})
+		if parseError != nil {
+			test.Fatal(parseError)
+		}
+		described, describeError := describeProject(request)
+		if described != nil {
+			test.Cleanup(described.awaitStarted)
+		}
+		return describeError
+	}
+	for virtual, real := range flagsOverlayFiles(root) {
+		for _, saved := range []string{real, virtual} {
+			describeError := describe(saved)
+			if describeError == nil || !strings.Contains(describeError.Error(), "--no-fix") ||
+				!strings.Contains(describeError.Error(), real) {
+				test.Errorf("a save of %s was not refused in words naming %s: %v", saved, real, describeError)
+			}
+		}
+	}
+	if describeError := describe(filepath.Join(root, "greeting", "greeting.go")); describeError != nil {
+		test.Errorf("a save of a file the overlay leaves alone was refused: %v", describeError)
+	}
+}
+
+// A go flags overlay entry outside the workspace's modules for a file on the disk, here the toolchain's strings.go, is
+// neither a member nor a refusal: the run names it in words, since go compiles its replacement where the load parses
+// the disk's bytes, and its inputs record names the file and the replacement, so a replay misses when either moves
+// (#81c012z).
+// Not parallel: it sets the go environment of the process, which every go command of the run in it reads
+func TestAFlagsOverlayEntryOutsideTheWorkspaceIsNamed(test *testing.T) {
+	root := copyFixture(test, flagsOverlayFixture)
+	goroot := toolchainRoot()
+	if goroot == "" {
+		test.Fatal("go env named no GOROOT")
+	}
+	standardFile := filepath.Join(goroot, "src", "strings", "strings.go")
+	contents, readError := os.ReadFile(standardFile)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	replacement := filepath.Join(test.TempDir(), "strings.go")
+	if writeError := os.WriteFile(replacement, contents, 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	replace := flagsOverlayFiles(root)
+	replace[standardFile] = replacement
+	encoded, encodeError := json.Marshal(map[string]map[string]string{"Replace": replace})
+	if encodeError != nil {
+		test.Fatal(encodeError)
+	}
+	overlay := filepath.Join(test.TempDir(), "overlay.json")
+	if writeError := os.WriteFile(overlay, encoded, 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	test.Setenv("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -overlay="+overlay))
+	stream, noted := runUnderFlagsOverlay(test, root)
+	if !strings.Contains(noted, "replaces "+standardFile+", outside the workspace's modules, with "+replacement) {
+		test.Errorf("the run does not name %s's replacement in words:\n%s", standardFile, noted)
+	}
+	for line := range strings.Lines(stream) {
+		if !strings.HasPrefix(line, `{"kind":"inputs"`) {
+			continue
+		}
+		for _, file := range []string{standardFile, replacement} {
+			if !strings.Contains(line, `"`+file+`"`) {
+				test.Errorf("the inputs record names no %s:\n%s", file, line)
+			}
+		}
+		return
+	}
+	test.Errorf("the run wrote no inputs record:\n%s", stream)
+}

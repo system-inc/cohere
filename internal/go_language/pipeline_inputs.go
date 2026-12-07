@@ -91,6 +91,14 @@ func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecor
 			fileOrAbsent(file.Real)
 			fileOrAbsent(file.Virtual)
 		}
+		// Each entry outside the workspace's modules too, the file on the disk and its replacement, which go compiles
+		// in its place, so a replay misses when either moves (#81c012z).
+		for _, file := range pipeline.described.flagsOverlay.Outside {
+			fileOrAbsent(file.Virtual)
+			if file.Real != "" {
+				fileOrAbsent(file.Real)
+			}
+		}
 	}
 
 	// The directories the census's ignore rules are read down through, from the root up to the repository's.
