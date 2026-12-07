@@ -3,8 +3,8 @@
 Some records this page links were removed Dec 3 as dead evidence; they are in git history at stage1/cohere/graphql/printer/results/.
 
 Adamic port of cohere's GraphQL printer, composed with the existing parser in
-`../parser.ts`. `printer.ts` maps all 45 visitor node kinds into the small document
-algebra in `doc.ts`; comments, descriptions, block strings and line wrapping are
+`../Parser.ts`. `Printer.ts` maps all 45 visitor node kinds into the small document
+algebra in `Documents.ts`; comments, descriptions, block strings and line wrapping are
 included. Unicode display width comes from the JSON slice's captured Go tables.
 The file wrapper matches cohere's BOM and line-ending normalization.
 
@@ -69,7 +69,7 @@ under ASan, UBSan and a separate LeakSanitizer pass.
 Both Prettier oracles agree on every formatted result and reject 1,046 other
 texts. **Five whitespace texts differ upstream**: Go rejects them; Prettier returns
 empty text. These are explicit assertions, not an unrestricted exception list.
-See [GAPS.md](GAPS.md) for exact inputs and runnable proofs,
+See [Gaps.md](Gaps.md) for exact inputs and runnable proofs,
 [PERFORMANCE.md](PERFORMANCE.md) for throughput, and [VALIDATION.md](VALIDATION.md) for commands and [results](results/) for logs.
 Prettier syntax error code frames are not compared byte for byte; shared refusals
 are checked as refusals. The Go error message is always compared byte for byte.
@@ -79,3 +79,5 @@ Embedded asset SHA-256 values:
 
 - standalone.js: `0c1acd3ad53d96bb66a4c530e4eb6240693f37dd0ecb81f51920edffa8c05567`
 - plugins/graphql.js: `b0faef34893f8033b9adeaad048f4cec9456e95baa05f97b51f8315a5a504fec`
+
+It mirrors Go cohere's `internal/format/graphql` print.go and print_helpers.go, with `internal/format/doc`.

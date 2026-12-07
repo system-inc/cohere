@@ -1,7 +1,7 @@
 // A port of cohere's internal/format/graphql/block_string.go to Adamic 0.1: graphql-js 17.0.2,
 // language/blockString.js, dedentBlockStringLines, which the lexer calls for every block string.
 
-import { isWhiteSpace } from './characterClasses.ts';
+import { isWhiteSpace } from './CharacterClasses.ts';
 
 function leadingWhitespace(text: string): number {
     let index = 0;

@@ -75,7 +75,7 @@ stage 0 can't lower throwing an Error that isn't made where it's thrown or caugh
 
 The gitignore slice's gap 1 again: `String.fromCodePoint` and `String.fromCharCode` are in documentation/0.1.md's library and don't lower on any branch, main at 4ff4657 included. A GraphQL string's `\u` escapes need them: graphql-js cooks each escape into the character it names, and a value can name any of the 1,112,064 scalar values. No table of them is small enough to embed.
 
-**Around it:** every string the lexer gives, a token's value or an error's message, is in the output form the test compares: printable ASCII as itself but a backslash as two, and any other code point as `\u{HEX}` (lexer.ts, `escaped` and `written`). A cooked escape is written straight into that form from its code point, and a raw stretch of the source is put into it by `escaped`; the Go side writes Go cohere's cooked strings in the same form, so the comparison sees every character of every value. Names, numbers and keywords are ASCII letters, digits, `_`, `.`, `+` and `-`, which the form writes as themselves, so every comparison the parser makes on a token's value is unchanged. When `String.fromCodePoint` lowers, the values go back to being the text itself and only the driver writes the form.
+**Around it:** every string the lexer gives, a token's value or an error's message, is in the output form the test compares: printable ASCII as itself but a backslash as two, and any other code point as `\u{HEX}` (Lexer.ts, `escaped` and `written`). A cooked escape is written straight into that form from its code point, and a raw stretch of the source is put into it by `escaped`; the Go side writes Go cohere's cooked strings in the same form, so the comparison sees every character of every value. Names, numbers and keywords are ASCII letters, digits, `_`, `.`, `+` and `-`, which the form writes as themselves, so every comparison the parser makes on a token's value is unchanged. When `String.fromCodePoint` lowers, the values go back to being the text itself and only the driver writes the form.
 
 A lone surrogate, which only an error message's slice through a surrogate pair makes (`"\u{1😀"` quotes the escape up to the cut), is written as U+FFFD: what Node writes for one when the message leaves as UTF-8, and what the Go's `sliceUnits` makes of it. Natively it is a lone surrogate until then, as on Node; the probe that checked this agreed byte for byte.
 
@@ -106,7 +106,7 @@ Sixteen mutants, each caught natively and on Node: the byte order mark not ignor
 
 ## Not a gap here: Node's writev at millions of lines
 
-The suppression slice's GAPS.md has Node 24.21.0 failing a `writev` with EINVAL when it writes millions of short lines into a pipe Go reads, at 2.26 million lines there. This test can't reach it: its 3,426 texts answer in 11,068 lines, and the 30,426-text run timed below in 99,720.
+The suppression slice's Gaps.md has Node 24.21.0 failing a `writev` with EINVAL when it writes millions of short lines into a pipe Go reads, at 2.26 million lines there. This test can't reach it: its 3,426 texts answer in 11,068 lines, and the 30,426-text run timed below in 99,720.
 
 ## Performance, observed (not refusals)
 
@@ -133,5 +133,5 @@ The driver's own reading of the cases was quadratic at first: each escape in a l
 ## Composed printer
 
 The formatter is ported in [printer](printer/README.md), using this parser
-unchanged. Its [gap report](printer/GAPS.md) records a compiler gap since closed,
+unchanged. Its [gap report](printer/Gaps.md) records a compiler gap since closed,
 exact Go parity and five upstream whitespace-only differences with Prettier.

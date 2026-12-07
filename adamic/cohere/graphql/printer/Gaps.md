@@ -20,9 +20,9 @@ nonexistent file corpus.
 
 ## 1. Nested constructor initialization boundary
 
-**Observation:** `gaps/nestedConstructor.ts` imports `gaps/nestedInner.ts` and
+**Observation:** `tests/gaps/NestedConstructor.ts` imports `tests/gaps/NestedInner.ts` and
 constructs Inner while initializing Holder. Node prints `ready`. Stage 0 refused
-Inner.show's call to Inner.read, at nestedInner.ts:5:29, as this escaping a
+Inner.show's call to Inner.read, at NestedInner.ts:5:29, as this escaping a
 constructor before all fields are set. Inner.label was already assigned. The
 fixture's padding comment preserves the source offsets that expose the refusal.
 
@@ -95,7 +95,7 @@ can fail independently.
 
 No general-purpose Prettier document library, cursor/range formatting, embedded
 languages or arbitrary parser options are added. Only operations reachable from
-GraphQL are ported. Parser limitations documented in ../GAPS.md still apply,
+GraphQL are ported. Parser limitations documented in ../Gaps.md still apply,
 including non-UTF-8 byte inputs and non-document parser entry points. The cooked
 parser string transport is decoded explicitly using String.fromCodePoint;
 original parser behavior is unchanged. The fixture corpus cannot establish

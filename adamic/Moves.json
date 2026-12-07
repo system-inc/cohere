@@ -162,6 +162,78 @@
             "to": "cohere/gitignore/TrackedIndex.ts"
         },
         {
+            "from": "cohere/graphql/GAPS.md",
+            "to": "cohere/graphql/Gaps.md"
+        },
+        {
+            "from": "cohere/graphql/blockString.ts",
+            "to": "cohere/graphql/BlockString.ts"
+        },
+        {
+            "from": "cohere/graphql/characterClasses.ts",
+            "to": "cohere/graphql/CharacterClasses.ts"
+        },
+        {
+            "from": "cohere/graphql/gaps/1_throwing_function_value.ts",
+            "to": "cohere/graphql/tests/gaps/Gap1ThrowingFunctionValue.ts"
+        },
+        {
+            "from": "cohere/graphql/gaps/2_error_made_elsewhere.ts",
+            "to": "cohere/graphql/tests/gaps/Gap2ErrorMadeElsewhere.ts"
+        },
+        {
+            "from": "cohere/graphql/graph_node.ts",
+            "to": "cohere/graphql/GraphNode.ts"
+        },
+        {
+            "from": "cohere/graphql/lexer.ts",
+            "to": "cohere/graphql/Lexer.ts"
+        },
+        {
+            "from": "cohere/graphql/main.ts",
+            "to": "cohere/graphql/GraphQlDriver.ts"
+        },
+        {
+            "from": "cohere/graphql/parser.ts",
+            "to": "cohere/graphql/Parser.ts"
+        },
+        {
+            "from": "cohere/graphql/printer/GAPS.md",
+            "to": "cohere/graphql/printer/Gaps.md"
+        },
+        {
+            "from": "cohere/graphql/printer/README.md",
+            "to": "cohere/graphql/printer/README.md"
+        },
+        {
+            "from": "cohere/graphql/printer/doc.ts",
+            "to": "cohere/graphql/printer/Documents.ts"
+        },
+        {
+            "from": "cohere/graphql/printer/gaps/nestedConstructor.ts",
+            "to": "cohere/graphql/printer/tests/gaps/NestedConstructor.ts"
+        },
+        {
+            "from": "cohere/graphql/printer/gaps/nestedInner.ts",
+            "to": "cohere/graphql/printer/tests/gaps/NestedInner.ts"
+        },
+        {
+            "from": "cohere/graphql/printer/main.ts",
+            "to": "cohere/graphql/printer/GraphQlPrinterDriver.ts"
+        },
+        {
+            "from": "cohere/graphql/printer/printer.ts",
+            "to": "cohere/graphql/printer/Printer.ts"
+        },
+        {
+            "from": "cohere/graphql/sample-cases.txt",
+            "to": "cohere/graphql/SampleCases.txt"
+        },
+        {
+            "from": "cohere/graphql/token.ts",
+            "to": "cohere/graphql/Token.ts"
+        },
+        {
             "from": "cohere/json/GAPS.md",
             "to": "cohere/json/Gaps.md"
         },

@@ -1,9 +1,9 @@
 /*
  * Part of the port of cohere's internal/format/graphql/parser.go to Adamic 0.1: a node of graphql-js's AST
- * and what its fields hold. parser.ts says how the port's nodes differ from the Go's.
+ * and what its fields hold. Parser.ts says how the port's nodes differ from the Go's.
  */
 
-// Value is what a node's field holds. Text is in the output form (lexer.ts).
+// Value is what a node's field holds. Text is in the output form (Lexer.ts).
 export type ValueType =
     | { readonly kind: 'Undefined' }
     | { readonly kind: 'Text'; readonly text: string }

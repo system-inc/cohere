@@ -1,4 +1,4 @@
-import { Inner } from './nestedInner.ts';
+import { Inner } from './NestedInner.ts';
 // Positions differ between modules. This padding isolates that condition.
 class Holder {
     readonly inner: Inner;

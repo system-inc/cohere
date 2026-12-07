@@ -8,7 +8,7 @@
  * Not here: Token's prev and next. graphql-js links every token, ignored ones included, into a doubly
  * linked list, and the Go keeps the list. A token holding the token after it and the one before is a
  * cycle, which 0.1's cycle rule refuses, and the parser never walks the list backwards, so the lexer
- * keeps the tokens in an array instead, in the list's order (lexer.ts).
+ * keeps the tokens in an array instead, in the list's order (Lexer.ts).
  */
 
 // TokenKind is the kind of a lexed token; the values are graphql-js's, which its error messages print.
@@ -40,10 +40,10 @@ export type TokenKindType =
 /*
  * Token represents a range of characters represented by a lexical token within a Source.
  *
- * value is in the form the test's output writes every string in (escaped, in lexer.ts): a String
+ * value is in the form the test's output writes every string in (escaped, in Lexer.ts): a String
  * token's value is cooked as graphql-js cooks it, and then written that way, since 0.1's
- * String.fromCodePoint, which cooking a \u escape needs, doesn't lower yet (gitignore's `GAPS.md`, gap 1;
- * `GAPS.md` here, "Cooking a string without String.fromCodePoint"). A Name, Int or Float's value is ASCII
+ * String.fromCodePoint, which cooking a \u escape needs, doesn't lower yet (gitignore's `Gaps.md`, gap 1;
+ * `Gaps.md` here, "Cooking a string without String.fromCodePoint"). A Name, Int or Float's value is ASCII
  * letters, digits, `_`, `.`, `+` and `-`, which that form writes as themselves.
  */
 export class Token {

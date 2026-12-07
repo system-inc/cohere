@@ -10,15 +10,15 @@
  * in the outline form of cohere's parser_test.go (Kind[start,end]{key=value ...}, a list in
  * parentheses, a field written as undefined as `undefined`, one never written left out) and then one
  * line `comment Comment[start,end]{value="..."}` for each comment. Offsets are UTF-16 indexes. Every
- * string, and every message, is in the output form lexer.ts's `escaped` writes: printable ASCII as
+ * string, and every message, is in the output form Lexer.ts's `escaped` writes: printable ASCII as
  * itself but a backslash as two, and any other code point as \u{HEX}.
  *
- * 	node oracle/node.mjs stage1/cohere/graphql/main.ts stage1/cohere/graphql/sample-cases.txt
+ * 	node oracle/node.mjs adamic/cohere/graphql/GraphQlDriver.ts adamic/cohere/graphql/SampleCases.txt
  */
 
 import { panic, programArguments, readTextFile } from 'adamic';
-import type { GraphNode } from './graph_node.ts';
-import { parse } from './parser.ts';
+import type { GraphNode } from './GraphNode.ts';
+import { parse } from './Parser.ts';
 
 // unescapeOf is what an escape's letter stands for.
 function unescapeOf(letter: string, line: string): string {
@@ -32,7 +32,7 @@ function unescapeOf(letter: string, line: string): string {
         case 'r':
             return '\r';
     }
-    // return panic(...), but stage 0 doesn't lower that yet (gitignore's `GAPS.md`, gap 9).
+    // return panic(...), but stage 0 doesn't lower that yet (gitignore's `Gaps.md`, gap 9).
     panic(`an unknown escape \\${letter} in ${line}`);
 }
 
