@@ -1148,47 +1148,51 @@ export class Expressions {
         const count = Math.max(node.list, 0);
         if(count === 0) return this.docs.group(this.docs.text('()'));
         const first = node.children.length - count;
-        const args: number[] = [];
+        const argumentDocuments: number[] = [];
         for(let position = first; position < node.children.length; position++)
-            args.push(this.print(this.child(index, position), index, 'arguments'));
+            argumentDocuments.push(this.print(this.child(index, position), index, 'arguments'));
         const callee = this.node(this.child(index, 0));
         const name = callee.kind === 'Identifier' ? callee.text : '';
-        const firstArg = this.node(this.child(index, first));
+        const firstArgument = this.node(this.child(index, first));
         if(count === 1 && this.templateOwnLine(this.child(index, first)))
             return this.docs.concat([
                 this.docs.text('('),
-                args[0] ?? panic('missing template argument'),
+                argumentDocuments[0] ?? panic('missing template argument'),
                 this.docs.text(')'),
             ]);
         if(hookArguments(this.parser, index))
             return this.docs.concat([
                 this.docs.text('('),
-                this.docs.join(this.docs.text(', '), args),
+                this.docs.join(this.docs.text(', '), argumentDocuments),
                 this.docs.text(')'),
             ]);
         if(
             node.kind === 'CallExpression' &&
             !node.optional &&
-            ((name === 'require' && (count > 1 || firstArg.kind === 'StringLiteral')) ||
+            ((name === 'require' && (count > 1 || firstArgument.kind === 'StringLiteral')) ||
                 (name === 'define' &&
                     parent < 0 &&
                     (count === 1 ||
-                        (count === 2 && firstArg.kind === 'ArrayLiteralExpression') ||
+                        (count === 2 && firstArgument.kind === 'ArrayLiteralExpression') ||
                         (count === 3 &&
-                            firstArg.kind === 'StringLiteral' &&
+                            firstArgument.kind === 'StringLiteral' &&
                             this.node(this.child(index, first + 1)).kind === 'ArrayLiteralExpression'))))
         )
             return this.docs.concat([
                 this.docs.text('('),
-                this.docs.join(this.docs.text(', '), args),
+                this.docs.join(this.docs.text(', '), argumentDocuments),
                 this.docs.text(')'),
             ]);
         const printed: number[] = [];
-        for(let position = 0; position < args.length; position++)
+        for(let position = 0; position < argumentDocuments.length; position++)
             printed.push(
-                position === args.length - 1
-                    ? (args[position] ?? panic('missing last arg'))
-                    : this.docs.concat([args[position] ?? panic('missing arg'), this.docs.text(','), this.docs.line()]),
+                position === argumentDocuments.length - 1
+                    ? (argumentDocuments[position] ?? panic('missing last arg'))
+                    : this.docs.concat([
+                          argumentDocuments[position] ?? panic('missing arg'),
+                          this.docs.text(','),
+                          this.docs.line(),
+                      ]),
             );
         const trailing = this.docs.ifBreak(this.docs.text(','), this.docs.text(''));
         const lastIndex = this.child(index, node.children.length - 1);
@@ -1219,7 +1223,7 @@ export class Expressions {
         );
         if(functionComposition(this.parser, index)) return allBroken;
         const firstIndex = this.child(index, first);
-        const firstBody = firstArg.children[firstArg.children.length - 1];
+        const firstBody = firstArgument.children[firstArgument.children.length - 1];
         const expandFirst =
             count === 2 &&
             functionArgument(this.parser, firstIndex) &&
@@ -1234,15 +1238,15 @@ export class Expressions {
             !(last.kind === 'CallExpression' && last.list > 1) &&
             !couldExpandArgument(this.parser, lastIndex);
         if(expandFirst) {
-            if(this.docs.willBreak(args[1] ?? panic('missing tail argument'))) return allBroken;
-            for(const child of firstArg.children)
+            if(this.docs.willBreak(argumentDocuments[1] ?? panic('missing tail argument'))) return allBroken;
+            for(const child of firstArgument.children)
                 if(this.node(child).kind === 'Parameter' && this.docs.willBreak(this.parameterDoc(child, firstIndex)))
                     return allBroken;
             const previous = this.state.expandedFirstArrow;
             this.state.expandedFirstArrow = firstIndex;
             const firstDoc = this.print(firstIndex, index, 'arguments');
             this.state.expandedFirstArrow = previous;
-            const tail = args[1] ?? panic('missing tail argument');
+            const tail = argumentDocuments[1] ?? panic('missing tail argument');
             const flat = this.docs.concat([
                 this.docs.text('('),
                 firstDoc,
@@ -1264,7 +1268,7 @@ export class Expressions {
         if(expanded) {
             if(headBroken) return allBroken;
             const head = this.docs.concat(printed.slice(0, -1));
-            let lastDoc = args[args.length - 1] ?? panic('missing expanded arg');
+            let lastDoc = argumentDocuments[argumentDocuments.length - 1] ?? panic('missing expanded arg');
             let expandFunctionParameters = true;
             if(last.kind === 'FunctionExpression')
                 for(const child of last.children)

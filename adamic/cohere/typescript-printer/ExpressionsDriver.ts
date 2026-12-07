@@ -1,11 +1,17 @@
 import { panic, programArguments, readTextFile } from 'adamic';
 import { formatExpression } from './Expressions.ts';
 import { escaped, unescaped } from './Transport.ts';
-const args = programArguments();
-const batch = args[0] === '--cases';
-const input = readTextFile(args[batch ? 1 : 0] ?? panic('usage: main.ts <expression-file> | --cases <batch> [width]'));
+const commandArguments = programArguments();
+const batch = commandArguments[0] === '--cases';
+const input = readTextFile(
+    commandArguments[batch ? 1 : 0] ?? panic('usage: main.ts <expression-file> | --cases <batch> [width]'),
+);
 if(input.kind === 'Error') panic(input.message);
-const settings = { printWidth: args[2] === undefined ? 120 : Number(args[2]), tabWidth: 4, useTabs: false };
+const settings = {
+    printWidth: commandArguments[2] === undefined ? 120 : Number(commandArguments[2]),
+    tabWidth: 4,
+    useTabs: false,
+};
 if(batch) {
     for(const line of input.text.split('\n')) {
         if(line === '') continue;

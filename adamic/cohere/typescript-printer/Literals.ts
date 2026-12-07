@@ -7,8 +7,12 @@ export function numberText(raw: string): string {
     const exponent = value.indexOf('e');
     let decimalPrefix = exponent > 0;
     for(let index = 0; index < exponent; index++) {
-        const char = value.slice(index, index + 1);
-        if((char < '0' || char > '9') && char !== '.' && !(index === 0 && (char === '+' || char === '-'))) {
+        const character = value.slice(index, index + 1);
+        if(
+            (character < '0' || character > '9') &&
+            character !== '.' &&
+            !(index === 0 && (character === '+' || character === '-'))
+        ) {
             decimalPrefix = false;
         }
     }
@@ -53,19 +57,19 @@ export function stringText(raw: string, directive: boolean, preferSingle = true)
     if(raw.slice(0, 1) === quote) return raw;
     const parts: string[] = [quote];
     for(let index = 0; index < content.length; index++) {
-        const char = content.slice(index, index + 1);
-        if(char === '\\') {
+        const character = content.slice(index, index + 1);
+        if(character === '\\') {
             const next = content.slice(index + 1, index + 2);
             if(next === '"' || next === "'" || next === '\\') {
                 if(next === quote || next === '\\') parts.push('\\');
                 parts.push(next);
                 index++;
             }
-            else parts.push(char);
+            else parts.push(character);
         }
         else {
-            if(char === quote) parts.push('\\');
-            parts.push(char);
+            if(character === quote) parts.push('\\');
+            parts.push(character);
         }
     }
     parts.push(quote);

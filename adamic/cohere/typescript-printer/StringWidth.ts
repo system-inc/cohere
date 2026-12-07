@@ -7,33 +7,33 @@ function mapped(code: number): number {
 // Ordered alternatives match RE2's leftmost-first choice. The patterns have no capturing effects.
 function match(program: readonly (readonly number[])[], instruction: number, text: string, position: number): number {
     const row = program[instruction] ?? panic('missing width instruction');
-    const op = row[0] ?? panic('missing width operation');
+    const operation = row[0] ?? panic('missing width operation');
     const out = row[1] ?? panic('missing width successor');
-    const arg = row[2] ?? panic('missing width argument');
-    if(op === 0 || op === 1) {
+    const argument = row[2] ?? panic('missing width argument');
+    if(operation === 0 || operation === 1) {
         const first = match(program, out, text, position);
-        return first >= 0 ? first : match(program, arg, text, position);
+        return first >= 0 ? first : match(program, argument, text, position);
     }
-    if(op === 2 || op === 6) {
+    if(operation === 2 || operation === 6) {
         return match(program, out, text, position);
     }
-    if(op === 3) {
-        if((arg & 4) !== 0 && position !== 0) {
+    if(operation === 3) {
+        if((argument & 4) !== 0 && position !== 0) {
             return -1;
         }
-        if((arg & 8) !== 0 && position !== text.length) {
+        if((argument & 8) !== 0 && position !== text.length) {
             return -1;
         }
         return match(program, out, text, position);
     }
-    if(op === 4) {
+    if(operation === 4) {
         return position;
     }
-    if(op === 5 || position >= text.length) {
+    if(operation === 5 || position >= text.length) {
         return -1;
     }
     const code = mapped(text.charCodeAt(position));
-    let accepted = op === 9 || (op === 10 && code !== 10);
+    let accepted = operation === 9 || (operation === 10 && code !== 10);
     if(row.length === 4) {
         accepted = code === row[3];
     }
