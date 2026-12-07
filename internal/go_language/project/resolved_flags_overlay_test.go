@@ -115,8 +115,9 @@ func TestAnOverlaySpelledThroughALinkIsHandedToGoResolved(test *testing.T) {
 
 // A file already at the copy's name is used only when it is a regular file this user owns and no other can write,
 // holding exactly the copy's bytes: a link planted there, a file with other bytes, and one with the right bytes that
-// others can write are each replaced by a copy of this process's own, 0600, and the link's target is never written
-// (#rtdekb1). A file another account owns can't be planted by a test running as one user (ownedHere).
+// the group alone or others alone can write are each replaced by a copy of this process's own, 0600, and the link's
+// target is never written (#rtdekb1). A file another account owns can't be planted by a test running as one user
+// (ownedHere).
 func TestAnOverlayCopysNameIsNeverTrusted(test *testing.T) {
 	test.Parallel()
 	root, _, flags, virtual, replacement := linkedOverlay(test)
@@ -130,7 +131,12 @@ func TestAnOverlayCopysNameIsNeverTrusted(test *testing.T) {
 	if copiedError != nil {
 		test.Fatal(copiedError)
 	}
-	for _, plant := range []string{"a link", "other bytes", "the right bytes writable by others"} {
+	writable := map[string]os.FileMode{
+		"the right bytes writable by the group": 0o664,
+		"the right bytes writable by others":    0o646,
+	}
+	for _, plant := range []string{"a link", "other bytes", "the right bytes writable by the group",
+		"the right bytes writable by others"} {
 		test.Run(plant, func(test *testing.T) {
 			test.Parallel()
 			temporary := resolvedTemporary(test)
@@ -152,8 +158,9 @@ func TestAnOverlayCopysNameIsNeverTrusted(test *testing.T) {
 				if writeError := os.WriteFile(planted, copied, 0o644); writeError != nil {
 					test.Fatal(writeError)
 				}
-				// Set after the write, which the process's umask narrows.
-				if modeError := os.Chmod(planted, 0o666); modeError != nil {
+				// Set after the write, which the process's umask narrows, one write bit apart from the owner's each, so
+				// each half of ownedHere's mask is pinned alone.
+				if modeError := os.Chmod(planted, writable[plant]); modeError != nil {
 					test.Fatal(modeError)
 				}
 			}

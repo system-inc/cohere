@@ -24,8 +24,8 @@ import (
 //
 // temporary is shared on most machines, so a file already at the copy's name is used only when it is a regular file,
 // never a link, that this user owns and no other can write (ownedHere), holding exactly the copy's bytes; anything
-// else there is replaced, by a file of this process's own, written 0600 and renamed onto the name. A rename another
-// account's file refuses, under a sticky directory, refuses the run in words, naming the file.
+// else there is replaced, by a file of this process's own, written 0600 and renamed onto the name. A rename onto
+// another account's file, which a sticky directory refuses, refuses the run in words, naming the file.
 func ResolvedFlagsOverlay(root string, goFlags string, temporary string) (string, error) {
 	fields := strings.Fields(goFlags)
 	overlayIndex := -1
