@@ -281,9 +281,11 @@ func skipCasts(expression *ast.Node) *ast.Node {
 // bugCheckOpener is what a catch opens with when its first statement is the bug check, or nil: the check,
 // `rethrowIfBug(error);`, or the report of a bug, `reportIfBug(error, 'where');`, or its record, `recordIfBug(error,
 // record);`, as a call of its own or as the test of an `if` with no `else` whose branch never falls into the code
-// below it, `if(reportIfBug(error, 'where')) return;`. It is the call, or the whole `if`, since the branch runs only
-// for a bug the call already took: a use of the binding in it, `firstFailure ??= error`, reports nothing the catch
-// goes on to take.
+// below it, `if(reportIfBug(error, 'where')) return;`, or as the negated test of an `if` with no `else`, whose branch
+// is the failure's path, `if(!recordIfBug(error, record)) { report(error); }`. It is the call, or the whole `if` of
+// the first two, since that branch runs only for a bug the call already took: a use of the binding in it,
+// `firstFailure ??= error`, reports nothing the catch goes on to take. A negated test's branch is where the catch
+// reports the rest, so only its call is the opener.
 func (judgment *narrowCatchJudgment) bugCheckOpener(block *ast.Node, bindingSymbol *ast.Symbol) *ast.Node {
 	statements := block.AsBlock().Statements
 	if statements == nil || len(statements.Nodes) == 0 {
@@ -302,6 +304,12 @@ func (judgment *narrowCatchJudgment) bugCheckOpener(block *ast.Node, bindingSymb
 		if ifStatement.ElseStatement != nil {
 			return nil
 		}
+		if negated := negatedCall(ifStatement.Expression); negated != nil {
+			if judgment.isBugReportCall(negated, bindingSymbol) {
+				return negated
+			}
+			return nil
+		}
 		call := plainCall(ifStatement.Expression)
 		if call != nil && judgment.isBugReportCall(call, bindingSymbol) &&
 			judgment.bugBranchLeaves(ifStatement.ThenStatement, bindingSymbol) {
@@ -309,6 +317,17 @@ func (judgment *narrowCatchJudgment) bugCheckOpener(block *ast.Node, bindingSymb
 		}
 	}
 	return nil
+}
+
+// negatedCall is the call a `!` sits directly on, through parentheses either side, `!recordIfBug(error, record)`, or
+// nil.
+func negatedCall(expression *ast.Node) *ast.Node {
+	negation := ast.SkipParentheses(expression)
+	if negation.Kind != ast.KindPrefixUnaryExpression ||
+		negation.AsPrefixUnaryExpression().Operator != ast.KindExclamationToken {
+		return nil
+	}
+	return plainCall(negation.AsPrefixUnaryExpression().Operand)
 }
 
 // isBugCheckCall says whether a call is nexus's bug check called with the binding alone.

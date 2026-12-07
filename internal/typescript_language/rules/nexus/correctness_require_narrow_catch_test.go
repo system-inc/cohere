@@ -712,6 +712,37 @@ export function save(order: string): void {
 `, nil),
 		},
 		{
+			name: "a boundary whose negated record of a bug reports the failure in its branch",
+			files: narrowCatchFiles(narrowCatchRecordImport+narrowCatchWorldImport+`
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(!recordIfBug(error, log)) {
+            log(error);
+        }
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary whose negated report of a bug, in parentheses, reports the failure after its branch",
+			files: narrowCatchFiles(narrowCatchReportImport+narrowCatchWorldImport+`
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(!(reportIfBug(error, 'the order save'))) {
+            cleanup();
+        }
+        log(error);
+    }
+}
+`, nil),
+		},
+		{
 			name: "a boundary that opens with the report of a bug imported under another name",
 			files: narrowCatchFiles(`import {
     reportIfBug as reportBug,
@@ -1081,6 +1112,59 @@ export function save(order: string): void {
 }
 `,
 			kind: narrowCatchUnreported,
+		},
+		{
+			name: "a negated record of a bug, with nothing reporting the binding anywhere",
+			source: narrowCatchRecordImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(!recordIfBug(error, log)) {
+            cleanup();
+        }
+    }
+}
+`,
+			kind: narrowCatchUnreported,
+		},
+		{
+			name: "a negated record of a bug with an else branch, which is not the opener",
+			source: narrowCatchRecordImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(!recordIfBug(error, log)) {
+            log(error);
+        }
+        else {
+            cleanup();
+        }
+    }
+}
+`,
+			kind:    narrowCatchDrops,
+			handsOn: true,
+		},
+		{
+			name: "a negated report of a bug with an empty where",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(!reportIfBug(error, '')) {
+            log(error);
+        }
+    }
+}
+`,
+			kind:    narrowCatchDrops,
+			handsOn: true,
 		},
 		{
 			name: "a report of a bug whose own branch is its only use of the binding",

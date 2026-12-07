@@ -105,13 +105,14 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 // template whose literal parts hold more than whitespace, and which writes a bug loudly and answers true: alone, or
 // as `if(reportIfBug(error, 'where')) return;`, with no `else` and a branch that never falls into the code below,
 // each of its paths ending in a `return`, a `continue`, a `break` or a rethrow. `recordIfBug(error, record)`, which
-// the report is built on and which hands a bug to record, opens a catch in the same two shapes. Any opener then
-// hands the binding on at least once more, past the call and the bug's branch, which runs only for a bug: pass it,
-// or a property read off it, to a call, return it, put it in an object or an array, interpolate it, or store it.
-// `void error`, a test of it, a comparison, or a rethrow on some paths hands nothing on: the last is how a fallback
-// reads that takes the rest silently. The rule can't tell a boundary from a fallback that logs, so this shape is
-// what it asks of one, and a person judges the rest at review. A nexus wrapper turning a throw into an outcome,
-// `return { outcome: 'Failure', error }` after the check, is this shape.
+// the report is built on and which hands a bug to record, opens a catch in the same two shapes. Either may also be
+// negated, `if(!recordIfBug(error, record)) { report(error); }` with no `else`, whose branch is the failure's path.
+// Any opener then hands the binding on at least once more, past the call and a bug's branch, which runs only for a
+// bug: pass it, or a property read off it, to a call, return it, put it in an object or an array, interpolate it, or
+// store it. `void error`, a test of it, a comparison, or a rethrow on some paths hands nothing on: the last is how a
+// fallback reads that takes the rest silently. The rule can't tell a boundary from a fallback that logs, so this
+// shape is what it asks of one, and a person judges the rest at review. A nexus wrapper turning a throw into an
+// outcome, `return { outcome: 'Failure', error }` after the check, is this shape.
 //
 // Each opener is known by the declaration its callee resolves to, through any import alias or a namespace import,
 // never by how the file spells it: a local function of the same name is not nexus's.
