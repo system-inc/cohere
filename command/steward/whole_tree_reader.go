@@ -344,7 +344,8 @@ var wholeTreeReaders = []wholeTreeReader{
 		keyed:     true,
 		judges: []string{"**/*.go", "**/go.mod", "**/go.work", "**/go.work.sum", "**/.gitignore",
 			typescript_submodule.Path},
-		environment: []string{"CC", "CGO_ENABLED", "GOFLAGS", "PATH", "PWD", "COHERE_TESTS_GO_CACHE", "TMPDIR"},
+		environment: []string{"CC", "CGO_ENABLED", "GOFLAGS", "GOTMPDIR", "PATH", "PWD", "COHERE_TESTS_GO_CACHE",
+			"TMPDIR"},
 		startsGo: "project.ReadPorts lists the toolchain's targets with go tool dist list -json, and the host's " +
 			"cgo is decided from the toolchain's own default C compiler, read under its root",
 		startsCc: "go_root.CgoEnabled looks the toolchain's default C compiler up on PATH, as go does, so the host " +
