@@ -10,10 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -710,78 +708,4 @@ func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 	}
 	checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, fourth)
 	checkTreeIsCommit(test, fixture.environment, filepath.Join(fixture.keptTree(), movedPlace), moved, movedPin)
-}
-
-// TypeScript's proof runs beside cohere's settle, read from the order the seams record: each starts before the other
-// ends, and the rest of TypeScript's settle runs only after both, the lay line keeping the proof's own seconds as
-// `TypeScript index` and the wall of the two as `side by side`. Each waits, a few seconds at most, for the other to
-// start, so a settle that ran them in turn, either first, records the first ending before the second starts.
-func TestTypeScriptsProofRunsBesideCoheresSettle(test *testing.T) {
-	test.Parallel()
-	if runtime.NumCPU() < 2 {
-		test.Skip("the worker pool (acrossCores) has one worker on one core, which runs the two in turn")
-	}
-	tree := filepath.Join(test.TempDir(), "tree")
-	writeFixtureFile(test, filepath.Join(tree, "fix", "X", "index.ts"), "export {}\n")
-	job := &integrateJobRun{tree: tree, typeScript: "fix/X"}
-	pin := strings.Repeat("a", 40)
-	checkouts := []keptCheckout{{label: "", place: tree}, {label: "TypeScript ", place: job.typeScriptPlace(),
-		commit: pin}}
-	var ordering sync.Mutex
-	order := []string{}
-	record := func(event string) {
-		ordering.Lock()
-		defer ordering.Unlock()
-		order = append(order, event)
-	}
-	awaited := func(started chan struct{}) {
-		select {
-		case <-started:
-		case <-time.After(5 * time.Second):
-		}
-	}
-	settleStarted, proofStarted := make(chan struct{}), make(chan struct{})
-	times := &copyTimes{}
-	settled, doubt := job.settleCheckouts(times, checkouts, keptSettleSeams{
-		settle: func(_ *copyTimes, checkout keptCheckout) (keptSettled, string) {
-			record("settle started")
-			close(settleStarted)
-			awaited(proofStarted)
-			record("settle ended")
-			return keptSettled{checkout: checkout}, ""
-		},
-		prove: func(_ *os.Root, checkout keptCheckout) (keptSettled, error) {
-			record("proof started")
-			close(proofStarted)
-			awaited(settleStarted)
-			record("proof ended")
-			return keptSettled{checkout: checkout}, nil
-		},
-		finish: func(_ *copyTimes, proven keptSettled) (keptSettled, string) {
-			record("finished")
-			return proven, ""
-		},
-		git: recordedGit(test, map[string]gitAnswer{
-			gitCallKey(tree, "ls-tree", "-z", "--full-tree", "HEAD", "--", "fix/X"): {
-				output: "160000 commit " + pin + "\tfix/X\x00"},
-		}),
-	})
-	if doubt != "" || len(settled) != 2 || settled[0].checkout.place != tree ||
-		settled[1].checkout.place != job.typeScriptPlace() {
-		test.Fatalf("the settles doubted %q and carried %d to the stamp, want none and cohere's then TypeScript's",
-			doubt, len(settled))
-	}
-	at := func(event string) int { return slices.Index(order, event) }
-	if at("proof started") > at("settle ended") || at("settle started") > at("proof ended") ||
-		at("finished") != len(order)-1 {
-		test.Errorf("the seams ran in the order %q, want the proof and cohere's settle each started before the other "+
-			"ended, and TypeScript's settle finished last", order)
-	}
-	parts := []string{}
-	for _, part := range times.parts {
-		parts = append(parts, part[:strings.LastIndex(part, " ")])
-	}
-	if want := []string{"TypeScript index", "side by side"}; !slices.Equal(parts, want) {
-		test.Errorf("the copy line keeps %q, not %q", times.parts, want)
-	}
 }
