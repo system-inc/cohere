@@ -98,7 +98,7 @@ func TestTheIntegrateJobRunsTheSwiftPackagesTests(test *testing.T) {
 	if _, statError := os.Stat(filepath.Join(scratch, "checkouts")); statError != nil {
 		test.Errorf("the installed set wasn't copied into the Swift tests' scratch: %v", statError)
 	}
-	if want := integrateJobMarker + "swift-tests ran 1240 tests in 110 suites in "; !strings.Contains(ran.errors,
+	if want := integrateJobAccount + "swift-tests ran 1240 tests in 110 suites in "; !strings.Contains(ran.errors,
 		want) {
 		test.Errorf("the account doesn't say %q:\n%s", want, ran.errors)
 	}
@@ -139,9 +139,13 @@ func TestTheIntegrateJobRefusesTheSwiftTestsFailingOrNone(test *testing.T) {
 			}
 			wants := []string{row.want, ", so nothing integrates.", " Its last 60 lines, of `swift test " +
 				"--package-path swift_language", strings.TrimSpace(lastLines([]byte(row.reply), 1)),
-				"verify step swift-tests refused in ",
-				// Loom's schema 7 reader takes no check word for the Swift tests, so the red names its step alone.
-				integrateJobMarker + `failed step {"step":"checks"}` + "\n"}
+				"verify step swift-tests refused in "}
+			// Loom's schema 7 reader takes no check word for the Swift tests, so the red names its step alone.
+			if said := failedStepSaid(test, ran.errors); said != (reportFailedStep{Step: "checks"}) ||
+				!fixture.stepFailed(ran, "SwiftTests") {
+				test.Errorf("the integrate job's report line says the failed step %+v, want the checks alone, or "+
+					"its report doesn't end SwiftTests Failed", said)
+			}
 			if row.name == "a failing Swift Testing test" {
 				wants = append(wants, `its first failing test "a planted failure"`)
 			}

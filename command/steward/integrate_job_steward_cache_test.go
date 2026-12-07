@@ -28,7 +28,7 @@ func TestAnIntegrateJobKeepsItsFoldersInTheRunnersStewardFolder(test *testing.T)
 	if ran.exit != 0 {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
-	want := integrateJobMarker + "kept folders in the runner's steward folder, " + steward +
+	want := integrateJobAccount + "kept folders in the runner's steward folder, " + steward +
 		", out of go's cache folder\n"
 	if !strings.Contains(ran.errors, want) {
 		test.Errorf("the account doesn't say %q:\n%s", want, ran.errors)

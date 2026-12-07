@@ -5,7 +5,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -56,7 +55,7 @@ func TestAProofRefusesAMergeAMessageOrAShortSha(test *testing.T) {
 }
 
 // A green proof of a merge says the tree it laid, the merge's, as its one line of output, `proved <tree>`: none of the
-// finisher's lines, never `integrated` or `landed`, and no measurement, which its account says it skipped. It runs
+// finisher's lines, never `integrated` or `landed`, and no measurement, its report's Measure step Skipped. It runs
 // where no main parent is checked: the runner's commit is the candidate here, which an integration would refuse, since
 // a proof's first parent is the main GitHub merged onto. Its tests are handed the merge.
 func TestAProofPassesItsMergeAndSaysProved(test *testing.T) {
@@ -79,10 +78,12 @@ func TestAProofPassesItsMergeAndSaysProved(test *testing.T) {
 			test.Errorf("the proof says %q:\n%s\n%s", refused, ran.output, ran.errors)
 		}
 	}
-	want := integrateJobMarker + "measure skipped: a proof measures nothing\n"
-	if strings.Count(ran.errors, want) != 1 || slices.Contains(accountSteps(ran.errors), "measure") {
-		test.Errorf("the account doesn't say %q once, or says a measure step:\n%s", want, ran.errors)
+	if measure := fixture.stepEnd(ran, "Measure"); measure.Outcome != report.StepSkipped ||
+		endReason(measure) != "a proof measures nothing" {
+		test.Errorf("the report's Measure step ended %s saying %q, want Skipped saying a proof measures nothing",
+			measure.Outcome, endReason(measure))
 	}
+	noDroppedLines(test, ran.errors)
 	if calls := string(readMaybeMissing(test, filepath.Join(fixture.replies, "calls"))); calls != "build\ntests\n" {
 		test.Errorf("the proof's scripts ran %q, want the build and the tests alone", calls)
 	}
@@ -92,7 +93,8 @@ func TestAProofPassesItsMergeAndSaysProved(test *testing.T) {
 }
 
 // The contract's Proof, `STEWARD_EVENT=Proof` with the test merge as STEWARD_CANDIDATE and the task as STEWARD_TASK,
-// runs as --proof does, with no flag beside it: it proves the merge, says `proved <tree>` and measures nothing.
+// runs as --proof does, with no flag beside it: it proves the merge, says `proved <tree>` and measures nothing, its
+// report's Measure step Skipped.
 func TestAProofEventProvesItsCandidate(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -108,9 +110,10 @@ func TestAProofEventProvesItsCandidate(test *testing.T) {
 	if ran.lastLine != "proved "+tree || ran.integrated != "" {
 		test.Errorf("the Proof printed %q, want only `proved %s`", ran.output, tree)
 	}
-	want := integrateJobMarker + "measure skipped: a proof measures nothing\n"
-	if strings.Count(ran.errors, want) != 1 {
-		test.Errorf("the account doesn't say %q once:\n%s", want, ran.errors)
+	if measure := fixture.stepEnd(ran, "Measure"); measure.Outcome != report.StepSkipped ||
+		endReason(measure) != "a proof measures nothing" {
+		test.Errorf("the report's Measure step ended %s saying %q, want Skipped saying a proof measures nothing",
+			measure.Outcome, endReason(measure))
 	}
 	if tested := fixture.arguments("tests"); len(tested) == 0 || tested[0] != merge {
 		test.Errorf("the Proof's tests were handed %q, want the merge %s first", tested, merge)

@@ -156,7 +156,7 @@ func countsColumns(line string) (verdictCounts, bool) {
 	return verdictCounts{snapshot: figures[0], local: figures[1], missed: figures[2]}, true
 }
 
-// verdictsSaid is the integrate job's line of where its tests' results came from, without integrateJobMarker: the
+// verdictsSaid is the integrate job's line of where its tests' results came from, without integrateJobAccount: the
 // test-result cache gets Loom's snapshot answered, each one the shared folder missed since it is asked only then,
 // those the shared folder answered and those neither did (readVerdictCounts), beside ran, the test packages the
 // tests' go test ran here rather than replayed, plain and -race (sayPackages), or, when read is false, that those are

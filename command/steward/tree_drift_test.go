@@ -84,11 +84,11 @@ func TestAnIntegrateJobsAccountNamesWhatRanAndWhatMoved(test *testing.T) {
 		`laid tree before tests 0 off the stamp \(a walk, [0-9.]+s\)`,
 		`laid tree after tests 0 off the stamp \(a walk, [0-9.]+s\)`,
 	} {
-		if want := regexp.MustCompile(`(?m)^` + integrateJobMarker + line + `$`); !want.MatchString(ran.errors) {
+		if want := regexp.MustCompile(`(?m)^` + integrateJobAccount + line + `$`); !want.MatchString(ran.errors) {
 			test.Errorf("the account doesn't match %s:\n%s", want, ran.errors)
 		}
 	}
-	if strings.Contains(ran.errors, integrateJobMarker+"ran tests example.com/fixture/alpha ") {
+	if strings.Contains(ran.errors, integrateJobAccount+"ran tests example.com/fixture/alpha ") {
 		test.Errorf("the account names a package that replayed as one that ran:\n%s", ran.errors)
 	}
 	if _, statError := os.Lstat(filepath.Join(tree, "test-scratch")); !errors.Is(statError, os.ErrNotExist) {
@@ -126,11 +126,11 @@ func TestAnIntegrateJobsAccountSaysWhatATestRewrote(test *testing.T) {
 		`laid tree after tests difference \+entry`,
 		`laid tree after tests difference -func main\(\) \{\}`,
 	} {
-		if want := regexp.MustCompile(`(?m)^` + integrateJobMarker + line + `$`); !want.MatchString(ran.errors) {
+		if want := regexp.MustCompile(`(?m)^` + integrateJobAccount + line + `$`); !want.MatchString(ran.errors) {
 			test.Errorf("the account doesn't match %s:\n%s", want, ran.errors)
 		}
 	}
-	if strings.Contains(ran.errors, integrateJobMarker+"laid tree before tests difference") {
+	if strings.Contains(ran.errors, integrateJobAccount+"laid tree before tests difference") {
 		test.Errorf("a tree on its stamp before the tests says a difference:\n%s", ran.errors)
 	}
 }

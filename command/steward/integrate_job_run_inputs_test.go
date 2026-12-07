@@ -302,7 +302,7 @@ func TestAnIntegrateJobRefusesTwoNamesThatDiffer(test *testing.T) {
 // checkNothingCopied holds ran, a job that refused its inputs, to having run no step and made no scratch.
 func (fixture *integrateJobFixture) checkNothingCopied(ran integrateJobRan) {
 	fixture.test.Helper()
-	if strings.Contains(ran.errors, "verify step ") {
+	if strings.Contains(ran.errors, integrateJobAccount+"start ") {
 		fixture.test.Errorf("a step ran in a job that refused its inputs:\n%s", ran.errors)
 	}
 	if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch)); !errors.Is(statError,
@@ -406,7 +406,7 @@ func TestStewardCacheIsHeldToTheFolderTheVerdictProgramServes(test *testing.T) {
 			if ran.exit != 0 || ran.integrated == "" {
 				test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 			}
-			if want := integrateJobMarker + "build cache the runner's shared Go cache, " + shared + ", read and " +
+			if want := integrateJobAccount + "build cache the runner's shared Go cache, " + shared + ", read and " +
 				"written in place by every integrate job\n"; !strings.Contains(ran.errors, want) {
 				test.Errorf("the account doesn't say %q:\n%s", want, ran.errors)
 			}

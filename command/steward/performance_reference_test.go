@@ -126,6 +126,10 @@ func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
 					test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
 				}
 			}
+			if !fixture.stepSkipped(ran, "Measure") {
+				test.Errorf("the integrate job's report doesn't end its Measure step Skipped, as a measurement that " +
+					"refused is")
+			}
 			if measured := fixture.arguments("measure"); measured != nil {
 				test.Errorf("a reference the job refused was measured, handed %q", measured)
 			}

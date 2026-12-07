@@ -181,7 +181,7 @@ func TestASelfChecksLinesHoldThirtyFindings(test *testing.T) {
 				"value is never read"},
 		want,
 	)
-	if said := integrateJobMarker + "firstFailure's lines leave out the last 1 of cohere's 31 findings: the " +
+	if said := integrateJobAccount + "firstFailure's lines leave out the last 1 of cohere's 31 findings: the " +
 		"report holds the first 30\n"; !strings.Contains(account.String(), said) {
 		test.Errorf("the account doesn't say the finding left out, %q:\n%s", said, account.String())
 	}

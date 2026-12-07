@@ -441,7 +441,7 @@ func TestAnIntegrateJobSaysItsReportGreenOrRed(test *testing.T) {
 		test.Errorf("the green job's selfCheck says %s, want its wall and the root's 0.3", keys["verify"])
 	}
 	// And the log says the machine as it was read whatever the schema, so Shackler's reads are seen before the flip.
-	if !strings.Contains(ran.errors, integrateJobMarker+`machine {"model":`) ||
+	if !strings.Contains(ran.errors, integrateJobAccount+`machine {"model":`) ||
 		!strings.Contains(ran.errors, `"chip":"`+integrateJobFixtureChip+`"`) {
 		test.Errorf("the green job's log doesn't say the machine it read:\n%s", ran.errors)
 	}
@@ -880,7 +880,7 @@ func TestVerifyReadsEachProjectFromCoheresSummaries(test *testing.T) {
 		`verify leaves out ". (folders)": its label is no name Zach takes`,
 		`verify leaves out "backwards": its seconds, -1, are no time`,
 	} {
-		if !strings.Contains(account, integrateJobMarker+want) {
+		if !strings.Contains(account, integrateJobAccount+want) {
 			test.Errorf("the account lacks %q:\n%s", want, account)
 		}
 	}
@@ -920,7 +920,7 @@ func TestVerifyKeepsTheSlowestEightProjects(test *testing.T) {
 	if verify.SelfCheck == nil || !maps.Equal(verify.SelfCheck.Projects, want) {
 		test.Errorf("selfCheck is %+v, want the slowest eight, %v", verify.SelfCheck, want)
 	}
-	if wantSaid := integrateJobMarker + `verify leaves out "project3", 0.5s: selfCheck holds the slowest 8 ` +
+	if wantSaid := integrateJobAccount + `verify leaves out "project3", 0.5s: selfCheck holds the slowest 8 ` +
 		"projects\n"; account != wantSaid {
 		test.Errorf("the account says %q, want %q", account, wantSaid)
 	}

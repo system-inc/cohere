@@ -54,7 +54,7 @@ func TestAnIntegrateJobsBuildRunsTheTestsOwnScript(test *testing.T) {
 		!slices.Equal(built, tested) {
 		test.Errorf("the build was handed %q, want the tests' own %q", built, tested)
 	}
-	if want := integrateJobMarker + "build " + integrateJobFixtureBuilt + "\n"; !strings.Contains(ran.errors, want) {
+	if want := integrateJobAccount + "build " + integrateJobFixtureBuilt + "\n"; !strings.Contains(ran.errors, want) {
 		test.Errorf("the account doesn't say %q:\n%s", want, ran.errors)
 	}
 }
@@ -81,6 +81,9 @@ func TestAnIntegrateJobRefusesABuildThatFailsInGosWords(test *testing.T) {
 		if !strings.Contains(ran.errors, want) {
 			test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
 		}
+	}
+	if !fixture.stepFailed(ran, "Build") {
+		test.Errorf("the integrate job's report doesn't end its Build step Failed")
 	}
 	if calls := string(readMaybeMissing(test, filepath.Join(fixture.replies, "calls"))); calls != "build\n" {
 		test.Errorf("the scripts ran %q, want the build alone", calls)

@@ -75,7 +75,7 @@ func sayReportOf(test *testing.T, job *integrateJobRun, account *bytes.Buffer, c
 func raceLinesOf(account string) []string {
 	lines := []string{}
 	for _, line := range strings.Split(account, "\n") {
-		if said, isRace := strings.CutPrefix(line, integrateJobMarker+"race"); isRace {
+		if said, isRace := strings.CutPrefix(line, integrateJobAccount+"race"); isRace {
 			lines = append(lines, strings.TrimPrefix(said, " "))
 		}
 	}

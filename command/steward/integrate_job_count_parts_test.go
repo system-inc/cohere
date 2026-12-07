@@ -17,11 +17,11 @@ func countsSharded(prefix string, first bool, second bool) string {
 		partsPassed(partsCommand, second, "TestTwo"), boxStepMarker + "sharded:" + partsCommand + " 2"}, "\n")
 }
 
-// accountMissing is each of lines, an account line after integrateJobMarker, that errors doesn't hold whole.
+// accountMissing is each of lines, an account line after integrateJobAccount, that errors doesn't hold whole.
 func accountMissing(errors string, lines ...string) []string {
 	missing := []string{}
 	for _, line := range lines {
-		if !strings.Contains(errors, "\n"+integrateJobMarker+line+"\n") {
+		if !strings.Contains(errors, "\n"+integrateJobAccount+line+"\n") {
 			missing = append(missing, line)
 		}
 	}
@@ -57,7 +57,8 @@ func TestAShardThatRanCountsItsPackageAsRan(test *testing.T) {
 }
 
 // A sharded package whose every shard replayed still counts as replayed, and its ran line is never said; one whose
-// every shard ran says the seconds of them all, summed, on its one ran line.
+// every shard ran says the seconds of them all, summed, on its one ran line. Each timed part the box says is a `step
+// box` line under the marker, the -race run's with `-race`, which Loom's job page reads (JobSteps.ts).
 func TestAPackageReplaysOnlyWhenEveryPartReplayed(test *testing.T) {
 	test.Parallel()
 	fixture, kept := newPartsFixture(test)
@@ -71,8 +72,14 @@ func TestAPackageReplaysOnlyWhenEveryPartReplayed(test *testing.T) {
 		"ran -race "+partsCommand+" 2.0s"); len(missing) > 0 {
 		test.Errorf("the account doesn't say %q:\n%s", missing, ran.errors)
 	}
-	if strings.Contains(ran.errors, integrateJobMarker+"ran tests "+partsCommand+" ") {
+	if strings.Contains(ran.errors, integrateJobAccount+"ran tests "+partsCommand+" ") {
 		test.Errorf("the command, every shard of it replayed, is said to have run:\n%s", ran.errors)
+	}
+	for _, want := range []string{"step box tests 1s", "step box sharded:" + partsCommand + " 2s",
+		"step box -race sharded:" + partsCommand + " 2s"} {
+		if !strings.Contains(ran.errors, "\n"+integrateJobMarker+want+"\n") {
+			test.Errorf("the job's lines don't say %q:\n%s", integrateJobMarker+want, ran.errors)
+		}
 	}
 	report, _ := readReportLine(test, ran.errors)
 	if report.Packages == nil || report.Packages.Run != 2 || report.Packages.Replayed != 1 {

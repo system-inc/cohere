@@ -161,7 +161,7 @@ func TestTheVerdictsLineCountsWhatRanHereFromThePackagesLines(test *testing.T) {
 	if flushError := job.account.Flush(); flushError != nil {
 		test.Fatal(flushError)
 	}
-	want := integrateJobMarker + "verdicts: no snapshot program, 2 test packages ran here\n"
+	want := integrateJobAccount + "verdicts: no snapshot program, 2 test packages ran here\n"
 	if ran != 2 || !read || !strings.Contains(account.String(), want) {
 		test.Errorf("sayPackages counts %d ran, read %t, and the account doesn't say %q:\n%s", ran, read, want,
 			account.String())

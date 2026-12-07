@@ -889,8 +889,8 @@ func TestAnIntegrateJobCopiesAMergeChangingSwiftsOwnPaths(test *testing.T) {
 			// The fixture scripts no measurement, so the job stops there: what matters is that it got past the
 			// preflight and laid the merge.
 			ran := fixture.integrateJob(fixture.merged())
-			if strings.Contains(ran.errors, "preflight refused") ||
-				!strings.Contains(ran.errors, "verify step lay ") {
+			if fixture.stepEnd(ran, "Preflight").Outcome != report.StepPassed ||
+				fixture.stepEnd(ran, "Lay").Outcome != report.StepPassed {
 				test.Fatalf("a merge changing %s didn't pass the preflight to be copied:\n%s", changed, ran.errors)
 			}
 		})
@@ -1107,7 +1107,7 @@ func TestAnIntegrateJobCountsThePullRequestsCommitsInItsHistory(test *testing.T)
 		if ran.exit != 0 {
 			test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 		}
-		line := integrateJobMarker + "history commits " + want + " from main " + shortCommit(main) + " to " +
+		line := integrateJobAccount + "history commits " + want + " from main " + shortCommit(main) + " to " +
 			shortCommit(candidate) + ", rev-list --count in " + fixture.historyRepository() +
 			", for pull request #30\n"
 		if !strings.Contains(ran.errors, line) {
@@ -1152,7 +1152,7 @@ func TestAnIntegrateJobWithNoHistoryRefusesBeforeAnythingIsCopied(test *testing.
 				test.Fatalf("the integrate job exited %d, its last line %q, want 1 and no landing:\n%s", ran.exit,
 					ran.lastLine, ran.errors)
 			}
-			if !strings.Contains(ran.errors, row.want) || strings.Contains(ran.errors, "verify step ") {
+			if !strings.Contains(ran.errors, row.want) || strings.Contains(ran.errors, integrateJobAccount+"start ") {
 				test.Errorf("the integrate job doesn't say %q before any step:\n%s", row.want, ran.errors)
 			}
 			if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch)); !errors.Is(statError,
@@ -1188,6 +1188,9 @@ func TestAnIntegrateJobRefusesAMergeItsHistoryLacks(test *testing.T) {
 		if !strings.Contains(ran.errors, want) {
 			test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
 		}
+	}
+	if !fixture.stepFailed(ran, "Preflight") {
+		test.Errorf("the integrate job's report doesn't end Preflight Failed:\n%s", ran.errors)
 	}
 	if calls := readMaybeMissing(test, filepath.Join(fixture.replies, "calls")); len(calls) > 0 {
 		test.Errorf("a merge the history never held ran %q", calls)
@@ -1267,8 +1270,7 @@ func TestAnIntegrateJobCopiesTheMergesTypeScriptPin(test *testing.T) {
 			}
 			// The fixture scripts no measurement, so the job stops there: what matters is that it laid the merge.
 			ran := fixture.integrateJob(fixture.merged())
-			if !strings.Contains(ran.errors, "verify step lay ") ||
-				strings.Contains(ran.errors, "verify step lay refused") {
+			if fixture.stepEnd(ran, "Lay").Outcome != report.StepPassed {
 				test.Fatalf("the integrate job didn't copy the merge:\n%s", ran.errors)
 			}
 			tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
@@ -1684,10 +1686,11 @@ func TestAnIntegrateJobHandsItsTestsTheTreeItCopied(test *testing.T) {
 	}
 }
 
-// The account the Square rows (#ged8ew1), parsed from a fixture run's log: every step's seconds and the job's total,
-// the runner's declared Go cache's layer before and after with the entries it gained, read from the entry count and
-// said so, the packages that ran and replayed `(cached)` for the plain run and the -race run, and the free space and
-// integrate path size before and after, each disk line with its own seconds.
+// The account the Square rows (#ged8ew1), parsed from a fixture run's log: every step's start, and its seconds and the
+// job's total under the marker, which Loom's job page builds its timeline from (JobSteps.ts), the runner's declared Go
+// cache's layer before and after with the entries it gained, read from the entry count and said so, the packages that
+// ran and replayed `(cached)` for the plain run and the -race run, and the free space and integrate path size before
+// and after, each disk line with its own seconds.
 func TestAnIntegrateJobsAccountLinesParse(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -1702,19 +1705,35 @@ func TestAnIntegrateJobsAccountLinesParse(test *testing.T) {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
 	said := map[string]string{}
+	marked := map[string]string{}
 	for _, line := range strings.Split(ran.errors, "\n") {
-		if rest, found := strings.CutPrefix(line, integrateJobMarker); found {
-			fields := strings.Fields(rest)
-			if len(fields) >= 2 {
-				said[fields[0]+" "+fields[1]] = rest
+		for opening, lines := range map[string]map[string]string{integrateJobAccount: said,
+			integrateJobMarker: marked} {
+			if rest, found := strings.CutPrefix(line, opening); found {
+				fields := strings.Fields(rest)
+				if len(fields) >= 2 {
+					lines[fields[0]+" "+fields[1]] = rest
+				}
 			}
+		}
+	}
+	for _, step := range []string{"preflight", "lay", "build", "measure", "tests", "vet", "rule-cpu", "isolation",
+		"documentation", "self-check", "swift-tests"} {
+		if said["start "+step] != "start "+step {
+			test.Errorf("the account's %s step starts %q", step, said["start "+step])
 		}
 	}
 	seconds := regexp.MustCompile(`^step [a-z-]+ [0-9]+\.[0-9]s$`)
 	for _, step := range []string{"preflight", "lay", "build", "measure", "tests", "vet", "rule-cpu", "isolation",
 		"documentation", "self-check", "swift-tests", "total"} {
-		if !seconds.MatchString(said["step "+step]) {
-			test.Errorf("the account's %s step reads %q", step, said["step "+step])
+		if !seconds.MatchString(marked["step "+step]) {
+			test.Errorf("the marker's %s step reads %q", step, marked["step "+step])
+		}
+	}
+	for _, ended := range fixture.readReport(ran).Objects {
+		if step, isStep := ended.Object.(report.StepEnded); isStep && (step.Outcome != report.StepPassed ||
+			step.Seconds < 0) {
+			test.Errorf("the report's %s step ended %s in %v seconds", step.Name, step.Outcome, step.Seconds)
 		}
 	}
 	for key, want := range map[string]*regexp.Regexp{
@@ -1737,12 +1756,12 @@ func TestAnIntegrateJobsAccountLinesParse(test *testing.T) {
 		}
 	}
 	for _, want := range []*regexp.Regexp{
-		regexp.MustCompile(`(?m)^` + integrateJobMarker +
+		regexp.MustCompile(`(?m)^` + integrateJobAccount +
 			`build cache before [0-9]+ KiB, 1 entries \(du -sk and a count, `),
-		regexp.MustCompile(`(?m)^` + integrateJobMarker +
+		regexp.MustCompile(`(?m)^` + integrateJobAccount +
 			`build cache after [0-9]+ KiB, 2 entries \(du -sk and a count, `),
-		regexp.MustCompile(`(?m)^` + integrateJobMarker + `disk before free [0-9]+ KiB \(df -k, [0-9.]+s\)$`),
-		regexp.MustCompile(`(?m)^` + integrateJobMarker + `disk after free [0-9]+ KiB \(df -k, [0-9.]+s\)$`),
+		regexp.MustCompile(`(?m)^` + integrateJobAccount + `disk before free [0-9]+ KiB \(df -k, [0-9.]+s\)$`),
+		regexp.MustCompile(`(?m)^` + integrateJobAccount + `disk after free [0-9]+ KiB \(df -k, [0-9.]+s\)$`),
 	} {
 		if !want.MatchString(ran.errors) {
 			test.Errorf("the account doesn't match %s:\n%s", want, ran.errors)
@@ -1769,9 +1788,9 @@ func TestAnIntegrateJobsAccountNamesTheRunnersCache(test *testing.T) {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
 	for _, want := range []string{
-		integrateJobMarker + "build cache the runner's declared Go cache, its layer " + layer + " and its program " +
+		integrateJobAccount + "build cache the runner's declared Go cache, its layer " + layer + " and its program " +
 			program + "\n",
-		integrateJobMarker + "build cache gained 1 entries",
+		integrateJobAccount + "build cache gained 1 entries",
 	} {
 		if !strings.Contains(ran.errors, want) {
 			test.Errorf("the account doesn't say %q:\n%s", want, ran.errors)
@@ -1837,9 +1856,9 @@ func TestAnIntegrateJobsAccountNamesTheSharedCache(test *testing.T) {
 				test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 			}
 			for _, want := range []string{
-				integrateJobMarker + "build cache the runner's shared Go cache, " + shared + ", read and written in " +
+				integrateJobAccount + "build cache the runner's shared Go cache, " + shared + ", read and written in " +
 					"place by every integrate job\n",
-				integrateJobMarker + "build cache at start " + row.wantSize,
+				integrateJobAccount + "build cache at start " + row.wantSize,
 				"the runner's shared Go cache",
 			} {
 				if !strings.Contains(ran.errors, want) {
@@ -1851,24 +1870,12 @@ func TestAnIntegrateJobsAccountNamesTheSharedCache(test *testing.T) {
 					test.Errorf("the account on the shared cache says %q:\n%s", refused, ran.errors)
 				}
 			}
-			programSaid := integrateJobMarker + "build cache program the runner's verdict-cache program, " + program
+			programSaid := integrateJobAccount + "build cache program the runner's verdict-cache program, " + program
 			if said := strings.Contains(ran.errors, programSaid); said != row.verdictCache {
 				test.Errorf("the account says %q %v, want %v:\n%s", programSaid, said, row.verdictCache, ran.errors)
 			}
 		})
 	}
-}
-
-// accountSteps are the names of the steps an integrate job's account says, in order: each `step <name> ...` line's
-// name, a box step's `box`.
-func accountSteps(errors string) []string {
-	steps := []string{}
-	for _, line := range strings.Split(errors, "\n") {
-		if rest, found := strings.CutPrefix(line, integrateJobMarker+"step "); found {
-			steps = append(steps, strings.Fields(rest)[0])
-		}
-	}
-	return steps
 }
 
 // An integrate job named no pool home hangs its pool from the job's own home, never the account's home in the system's
