@@ -17,19 +17,19 @@ export interface CommentInterface {
 export function quoted(text: string): string {
     const parts: string[] = ['"'];
     for(let index = 0; index < text.length; index++) {
-        const char = text.slice(index, index + 1);
+        const character = text.slice(index, index + 1);
         const code = text.charCodeAt(index);
-        if(char === '"' || char === '\\') {
+        if(character === '"' || character === '\\') {
             parts.push('\\');
-            parts.push(char);
+            parts.push(character);
         }
-        else if(char === '\n') {
+        else if(character === '\n') {
             parts.push('\\n');
         }
-        else if(char === '\r') {
+        else if(character === '\r') {
             parts.push('\\r');
         }
-        else if(char === '\t') {
+        else if(character === '\t') {
             parts.push('\\t');
         }
         else if(code < 32) {
@@ -37,7 +37,7 @@ export function quoted(text: string): string {
             parts.push(code.toString(16).padStart(2, '0'));
         }
         else {
-            parts.push(char);
+            parts.push(character);
         }
     }
     parts.push('"');
@@ -183,9 +183,9 @@ export class Reader {
         this.skip();
         return this.text.charCodeAt(this.position);
     }
-    expect(char: string): void {
-        if(this.peek() !== char.charCodeAt(0)) {
-            throw new Error(this.message(`expected '${char}'`));
+    expect(character: string): void {
+        if(this.peek() !== character.charCodeAt(0)) {
+            throw new Error(this.message(`expected '${character}'`));
         }
         this.position++;
     }
@@ -294,14 +294,14 @@ export class Reader {
                 continue;
             }
             index++;
-            const char = raw.slice(index, index + 1);
-            if((char >= '1' && char <= '9') || (char === '0' && digit(raw.charCodeAt(index + 1)) < 10)) {
+            const character = raw.slice(index, index + 1);
+            if((character >= '1' && character <= '9') || (character === '0' && digit(raw.charCodeAt(index + 1)) < 10)) {
                 throw new Error(this.message('an octal escape in a string'));
             }
-            if(char === 'x' || char === 'u') {
-                let length = char === 'x' ? 2 : 4;
+            if(character === 'x' || character === 'u') {
+                let length = character === 'x' ? 2 : 4;
                 let digitsStart = index + 1;
-                if(char === 'u' && raw.slice(index + 1, index + 2) === '{') {
+                if(character === 'u' && raw.slice(index + 1, index + 2) === '{') {
                     const closing = raw.indexOf('}', index + 2);
                     if(closing < 0) {
                         throw new Error(this.message('an incomplete \\u{} escape'));
@@ -313,11 +313,11 @@ export class Reader {
                     }
                 }
                 if(digitsStart + length > raw.length - 1) {
-                    throw new Error(this.message(`an incomplete \\${char} escape`));
+                    throw new Error(this.message(`an incomplete \\${character} escape`));
                 }
                 for(let offset = 0; offset < length; offset++) {
                     if(digit(raw.charCodeAt(digitsStart + offset)) >= 16) {
-                        throw new Error(this.message(`an invalid \\${char} escape`));
+                        throw new Error(this.message(`an invalid \\${character} escape`));
                     }
                 }
                 index = digitsStart + length - 1;
@@ -374,7 +374,7 @@ export class Reader {
             return this.string();
         }
         if(!key && (code === 43 || code === 45)) {
-            const char = code === 43 ? '+' : '-';
+            const character = code === 43 ? '+' : '-';
             this.position++;
             const argument = this.value(false);
             const node = this.get(argument);
@@ -382,9 +382,9 @@ export class Reader {
                 node.kind !== 'NumericLiteral' &&
                 !(node.kind === 'Identifier' && (node.raw === 'Infinity' || node.raw === 'NaN'))
             ) {
-                throw new Error(this.message(`Operator '${char}' before '${node.kind}' is not allowed in JSON`));
+                throw new Error(this.message(`Operator '${character}' before '${node.kind}' is not allowed in JSON`));
             }
-            return this.add('UnaryExpression', start, char, [argument]);
+            return this.add('UnaryExpression', start, character, [argument]);
         }
         if(code === 46 || (code >= 48 && code <= 57)) {
             return this.number();
