@@ -466,3 +466,43 @@ func TestARunThatEndedShortIsRefusedForItsOwnReasonBeforeTheReadersAreProven(tes
 		test.Errorf("the integrate job blamed the whole tree readers for a run that ended short:\n%s", ran.errors)
 	}
 }
+
+// A red run's failures are said, each failing test with its output as verdictLine says them on any red, before the
+// whole tree readers' refusal, which is said after them (J-9rpd52j): under the runner's go-test verb the
+// test jobs run one after another, so a red in Tests stops the whole-tree job before it starts, its gated tests never
+// run, and the readers' refusal of that ended the job with eight packages named failed and none of their output said.
+// Here a test fails with its own words, and the one test log the run left opens the repository's root from a package
+// the list doesn't name, which the readers' proof refuses on its own.
+func TestARedRunsFailuresAreSaidBeforeTheReadersRefusal(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	failing := `{"Action":"output","Package":"example.com/fixture/alpha","Test":"TestAlpha","Output":` +
+		`"    alpha_test.go:9: export data version 5 is greater than maximum supported version 4\n"}` + "\n"
+	fixture.reply(
+		"tests.run",
+		boxModulesMarker+"the box's installed modules at /opt/loom-tools/gomod-cohere, offline\n"+
+			boxMarker+"COMMIT on "+runtime.GOOS+"/"+runtime.GOARCH+"\n"+
+			`{"ImportPath":"","Action":"build-output","Output":"WORK=/stand-in/go-build1\n"}`+"\n"+failing+
+			`{"Action":"fail","Package":"example.com/fixture/alpha","Test":"TestAlpha","Elapsed":0.1}`+"\n"+
+			`{"Action":"output","Package":"example.com/fixture/alpha","Output":"FAIL\n"}`+"\n"+
+			`{"Action":"fail","Package":"example.com/fixture/alpha","Elapsed":0.2}`+"\n",
+	)
+	fixture.reply("tests.exit", "1")
+	work := filepath.Join(fixture.replies, "tests.work", "go-build1", "b001")
+	writeFixtureFile(test, filepath.Join(work, "importcfg.link"),
+		"packagefile example.com/fixture/alpha.test=/cache/x-d\n")
+	writeFixtureFile(test, filepath.Join(work, "testlog.txt"), "# test log\nopen ..\n")
+	ran := fixture.integrateJob(fixture.merged())
+	if ran.exit != 1 || ran.integrated != "" {
+		test.Fatalf("the integrate job exited %d, its last line %q, want 1 and nothing integrated:\n%s", ran.exit,
+			ran.lastLine, ran.errors)
+	}
+	failed := strings.Index(ran.errors, "steward: Shackler's tests on "+runtime.GOOS+"/"+runtime.GOARCH+
+		" failed, so nothing landed:\n  example.com/fixture/alpha TestAlpha\n    "+
+		"    alpha_test.go:9: export data version 5 is greater than maximum supported version 4\n")
+	refused := strings.Index(ran.errors, "steward: the whole tree readers and the list disagree")
+	if failed < 0 || refused < failed {
+		test.Errorf("the integrate job said its failing test at %d and the readers' refusal at %d, want the test's "+
+			"output said, then the refusal:\n%s", failed, refused, ran.errors)
+	}
+}

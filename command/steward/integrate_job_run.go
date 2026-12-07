@@ -1748,11 +1748,19 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	job.readWholeTreeGatedRuns(output, reads)
 	proveError := errors.Join(job.proveWholeTree(wholeTreeReaders, dueReaders, logs, failed),
 		job.proveWholeTreeRaces(dueReaders, raceLogsRead, raceFailed))
+	verdict.skipped = gatedSkipsDropped(verdict.skipped, job.wholeTreeGating.keyed)
 	if proveError != nil {
+		// A run that refused or failed says so first, each failing test with its output as verdictLine says it on any
+		// red, and the readers' refusal after it, so neither hides the other. Run one after another, as the runner's
+		// go-test verb runs them, a red in Tests stops the whole-tree job before it starts, and the gated tests it
+		// never ran refused the job with eight packages named failed and none of their output said (J-9rpd52j).
+		if verdict.refused != "" || verdict.failed() || (verdict.race != nil && verdict.race.failed()) {
+			// Ignored: a red verdict's code is 1, which the readers' refusal returns in any case.
+			verdictLine(job.tree, gated.covered, verdict, "shared uid, "+job.cacheSaid(), previousSkips{})
+		}
 		fmt.Fprintf(job.errorStream, "steward: %v\n", proveError)
 		return "", 1
 	}
-	verdict.skipped = gatedSkipsDropped(verdict.skipped, job.wholeTreeGating.keyed)
 	code, where := verdictLine(job.tree, gated.covered, verdict, "shared uid, "+job.cacheSaid(),
 		readGateSkips(job.rerunRecordDirectory()))
 	if code != 0 {
