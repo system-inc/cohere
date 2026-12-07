@@ -1,1497 +1,609 @@
 {
-    "source": "adamic 7cd9a8fbe7f66e1aa10fedf0bc82f4eacf30f595 stage1/<path>",
-    "moves": [
-        {
-            "from": "cohere/css_numbers/GAPS.md",
-            "to": "cohere/css-numbers/Gaps.md"
-        },
-        {
-            "from": "cohere/css_numbers/LICENSE",
-            "to": "cohere/css-numbers/Prettier.NOTICE"
-        },
-        {
-            "from": "cohere/css_numbers/main.ts",
-            "to": "cohere/css-numbers/CssNumbersDriver.ts"
-        },
-        {
-            "from": "cohere/css_numbers/numbers.ts",
-            "to": "cohere/css-numbers/CssNumbers.ts"
-        },
-        {
-            "from": "cohere/css_strings/GAPS.md",
-            "to": "cohere/css-strings/Gaps.md"
-        },
-        {
-            "from": "cohere/css_strings/LICENSE",
-            "to": "cohere/css-strings/Prettier.NOTICE"
-        },
-        {
-            "from": "cohere/css_strings/gaps/1_multi_push.ts",
-            "to": "cohere/css-strings/tests/gaps/Gap1MultiplePush.ts"
-        },
-        {
-            "from": "cohere/css_strings/main.ts",
-            "to": "cohere/css-strings/CssStringsDriver.ts"
-        },
-        {
-            "from": "cohere/css_strings/strings.ts",
-            "to": "cohere/css-strings/CssStrings.ts"
-        },
-        {
-            "from": "cohere/estree/GAPS.md",
-            "to": "cohere/estree/Gaps.md"
-        },
-        {
-            "from": "cohere/estree/README.md",
-            "to": "cohere/estree/README.md"
-        },
-        {
-            "from": "cohere/estree/arena.ts",
-            "to": "cohere/estree/Arena.ts"
-        },
-        {
-            "from": "cohere/estree/binaryConvert.ts",
-            "to": "cohere/estree/BinaryConverter.ts"
-        },
-        {
-            "from": "cohere/estree/comments.ts",
-            "to": "cohere/estree/Comments.ts"
-        },
-        {
-            "from": "cohere/estree/convert.ts",
-            "to": "cohere/estree/Converter.ts"
-        },
-        {
-            "from": "cohere/estree/gaps/cookedSurrogate.ts",
-            "to": "cohere/estree/tests/gaps/CookedSurrogate.ts"
-        },
-        {
-            "from": "cohere/estree/gaps/crlf.ts",
-            "to": "cohere/estree/tests/gaps/CarriageReturnLineFeed.ts"
-        },
-        {
-            "from": "cohere/estree/gaps/deepBinary.ts",
-            "to": "cohere/estree/tests/gaps/DeepBinary.ts"
-        },
-        {
-            "from": "cohere/estree/gaps/emptyGenerics.ts",
-            "to": "cohere/estree/tests/gaps/EmptyGenerics.ts"
-        },
-        {
-            "from": "cohere/estree/gaps/interfaceTypeMethod.ts",
-            "to": "cohere/estree/tests/gaps/InterfaceTypeMethod.ts"
-        },
-        {
-            "from": "cohere/estree/gaps/jsxEmptyArguments.tsx",
-            "to": "cohere/estree/tests/gaps/JsxEmptyArguments.tsx"
-        },
-        {
-            "from": "cohere/estree/gaps/jsxEntities.tsx",
-            "to": "cohere/estree/tests/gaps/JsxEntities.tsx"
-        },
-        {
-            "from": "cohere/estree/gaps/lineSeparator.ts",
-            "to": "cohere/estree/tests/gaps/LineSeparator.ts"
-        },
-        {
-            "from": "cohere/estree/gaps/methodReplacement.ts",
-            "to": "cohere/estree/tests/gaps/MethodReplacement.ts"
-        },
-        {
-            "from": "cohere/estree/gaps/nbsp.ts",
-            "to": "cohere/estree/tests/gaps/NonBreakingSpace.ts"
-        },
-        {
-            "from": "cohere/estree/gaps/parserRecovery.ts",
-            "to": "cohere/estree/tests/gaps/ParserRecovery.ts"
-        },
-        {
-            "from": "cohere/estree/gaps/portParserRecovery.ts",
-            "to": "cohere/estree/tests/gaps/PortParserRecovery.ts"
-        },
-        {
-            "from": "cohere/estree/gaps/postfixValue.mutant.md",
-            "to": "cohere/estree/tests/gaps/PostfixValueMutant.md"
-        },
-        {
-            "from": "cohere/estree/gaps/postfixValue.ts",
-            "to": "cohere/estree/tests/gaps/PostfixValue.ts"
-        },
-        {
-            "from": "cohere/estree/gaps/rawInput.ts",
-            "to": "cohere/estree/tests/gaps/RawInput.ts"
-        },
-        {
-            "from": "cohere/estree/gaps/typeMemberInitializer.ts",
-            "to": "cohere/estree/tests/gaps/TypeMemberInitializer.ts"
-        },
-        {
-            "from": "cohere/estree/jsxConvert.ts",
-            "to": "cohere/estree/JsxConverter.ts"
-        },
-        {
-            "from": "cohere/estree/jsxEntities.ts",
-            "to": "cohere/estree/JsxEntities.ts"
-        },
-        {
-            "from": "cohere/estree/jsxParser.ts",
-            "to": "cohere/estree/JsxParser.ts"
-        },
-        {
-            "from": "cohere/estree/literal.ts",
-            "to": "cohere/estree/Literal.ts"
-        },
-        {
-            "from": "cohere/estree/location.ts",
-            "to": "cohere/estree/Location.ts"
-        },
-        {
-            "from": "cohere/estree/main.ts",
-            "to": "cohere/estree/EstreeDriver.ts"
-        },
-        {
-            "from": "cohere/estree/modifiers.ts",
-            "to": "cohere/estree/Modifiers.ts"
-        },
-        {
-            "from": "cohere/estree/nodes.ts",
-            "to": "cohere/estree/Node.ts"
-        },
-        {
-            "from": "cohere/estree/pipeline.ts",
-            "to": "cohere/estree/Pipeline.ts"
-        },
-        {
-            "from": "cohere/estree/postprocess.ts",
-            "to": "cohere/estree/Postprocessor.ts"
-        },
-        {
-            "from": "cohere/estree/property.ts",
-            "to": "cohere/estree/Property.ts"
-        },
-        {
-            "from": "cohere/estree/protocol.ts",
-            "to": "cohere/estree/Protocol.ts"
-        },
-        {
-            "from": "cohere/estree/simpleTypes.ts",
-            "to": "cohere/estree/SimpleTypes.ts"
-        },
-        {
-            "from": "cohere/estree/sourceBinary.ts",
-            "to": "cohere/estree/SourceBinary.ts"
-        },
-        {
-            "from": "cohere/estree/sourceGrammar.ts",
-            "to": "cohere/estree/SourceGrammar.ts"
-        },
-        {
-            "from": "cohere/estree/sourceLexical.ts",
-            "to": "cohere/estree/SourceLexical.ts"
-        },
-        {
-            "from": "cohere/estree/sourceLookahead.ts",
-            "to": "cohere/estree/SourceLookahead.ts"
-        },
-        {
-            "from": "cohere/estree/sourceParser.ts",
-            "to": "cohere/estree/SourceParser.ts"
-        },
-        {
-            "from": "cohere/estree/sourceRecovery.ts",
-            "to": "cohere/estree/SourceRecovery.ts"
-        },
-        {
-            "from": "cohere/estree/sourceReferences.ts",
-            "to": "cohere/estree/SourceReferences.ts"
-        },
-        {
-            "from": "cohere/estree/sourceSpelling.ts",
-            "to": "cohere/estree/SourceSpelling.ts"
-        },
-        {
-            "from": "cohere/estree/sourceStatements.ts",
-            "to": "cohere/estree/SourceStatements.ts"
-        },
-        {
-            "from": "cohere/estree/sourceValidation.ts",
-            "to": "cohere/estree/SourceValidation.ts"
-        },
-        {
-            "from": "cohere/estree/strippedText.ts",
-            "to": "cohere/estree/StrippedText.ts"
-        },
-        {
-            "from": "cohere/estree/templateValidation.ts",
-            "to": "cohere/estree/TemplateValidation.ts"
-        },
-        {
-            "from": "cohere/estree/typeLists.ts",
-            "to": "cohere/estree/TypeLists.ts"
-        },
-        {
-            "from": "cohere/estree/values.ts",
-            "to": "cohere/estree/Value.ts"
-        },
-        {
-            "from": "cohere/estree/visitorKeys.ts",
-            "to": "cohere/estree/VisitorKeys.ts"
-        },
-        {
-            "from": "cohere/estree/xhtmlEntities.ts",
-            "to": "cohere/estree/XhtmlEntities.ts"
-        },
-        {
-            "from": "cohere/format_files/GAPS.md",
-            "to": "cohere/format-files/Gaps.md"
-        },
-        {
-            "from": "cohere/format_files/disk.ts",
-            "to": "cohere/format-files/DiskTree.ts"
-        },
-        {
-            "from": "cohere/format_files/enumerate.ts",
-            "to": "cohere/format-files/Enumerate.ts"
-        },
-        {
-            "from": "cohere/format_files/golang.ts",
-            "to": "cohere/format-files/GoStandardLibrary.ts"
-        },
-        {
-            "from": "cohere/format_files/main.ts",
-            "to": "cohere/format-files/FormatFilesDriver.ts"
-        },
-        {
-            "from": "cohere/gitignore/GAPS.md",
-            "to": "cohere/gitignore/Gaps.md"
-        },
-        {
-            "from": "cohere/gitignore/case.ts",
-            "to": "cohere/gitignore/Cases.ts"
-        },
-        {
-            "from": "cohere/gitignore/gaps/1_from_char_code.ts",
-            "to": "cohere/gitignore/tests/gaps/Gap1FromCharCode.ts"
-        },
-        {
-            "from": "cohere/gitignore/gaps/2_bitwise.ts",
-            "to": "cohere/gitignore/tests/gaps/Gap2Bitwise.ts"
-        },
-        {
-            "from": "cohere/gitignore/gaps/3_later_function.ts",
-            "to": "cohere/gitignore/tests/gaps/Gap3LaterFunction.ts"
-        },
-        {
-            "from": "cohere/gitignore/gaps/3_later_method.ts",
-            "to": "cohere/gitignore/tests/gaps/Gap3LaterMethod.ts"
-        },
-        {
-            "from": "cohere/gitignore/gaps/4_function_value.ts",
-            "to": "cohere/gitignore/tests/gaps/Gap4FunctionValue.ts"
-        },
-        {
-            "from": "cohere/gitignore/gaps/5_array_from.ts",
-            "to": "cohere/gitignore/tests/gaps/Gap5ArrayFrom.ts"
-        },
-        {
-            "from": "cohere/gitignore/gaps/6_boolean_element.ts",
-            "to": "cohere/gitignore/tests/gaps/Gap6BooleanElement.ts"
-        },
-        {
-            "from": "cohere/gitignore/gaps/7_maybe_number_compared.ts",
-            "to": "cohere/gitignore/tests/gaps/Gap7MaybeNumberCompared.ts"
-        },
-        {
-            "from": "cohere/gitignore/gaps/8_tuple_value.ts",
-            "to": "cohere/gitignore/tests/gaps/Gap8TupleValue.ts"
-        },
-        {
-            "from": "cohere/gitignore/gaps/9_return_panic.ts",
-            "to": "cohere/gitignore/tests/gaps/Gap9ReturnPanic.ts"
-        },
-        {
-            "from": "cohere/gitignore/gitignore.ts",
-            "to": "cohere/gitignore/Gitignore.ts"
-        },
-        {
-            "from": "cohere/gitignore/glob.ts",
-            "to": "cohere/gitignore/Glob.ts"
-        },
-        {
-            "from": "cohere/gitignore/main.ts",
-            "to": "cohere/gitignore/GitignoreDriver.ts"
-        },
-        {
-            "from": "cohere/gitignore/matcher.ts",
-            "to": "cohere/gitignore/Matcher.ts"
-        },
-        {
-            "from": "cohere/gitignore/path.ts",
-            "to": "cohere/gitignore/Path.ts"
-        },
-        {
-            "from": "cohere/gitignore/pathsweep.ts",
-            "to": "cohere/gitignore/PathDriver.ts"
-        },
-        {
-            "from": "cohere/gitignore/patterns.ts",
-            "to": "cohere/gitignore/Patterns.ts"
-        },
-        {
-            "from": "cohere/gitignore/position_set.ts",
-            "to": "cohere/gitignore/PositionSet.ts"
-        },
-        {
-            "from": "cohere/gitignore/rule.ts",
-            "to": "cohere/gitignore/Rule.ts"
-        },
-        {
-            "from": "cohere/gitignore/sample-cases.txt",
-            "to": "cohere/gitignore/SampleCases.txt"
-        },
-        {
-            "from": "cohere/gitignore/sha.ts",
-            "to": "cohere/gitignore/SecureHashAlgorithm.ts"
-        },
-        {
-            "from": "cohere/gitignore/source.ts",
-            "to": "cohere/gitignore/Source.ts"
-        },
-        {
-            "from": "cohere/gitignore/strings.ts",
-            "to": "cohere/gitignore/GoStrings.ts"
-        },
-        {
-            "from": "cohere/gitignore/tracked_index.ts",
-            "to": "cohere/gitignore/TrackedIndex.ts"
-        },
-        {
-            "from": "cohere/graphql/GAPS.md",
-            "to": "cohere/graphql/Gaps.md"
-        },
-        {
-            "from": "cohere/graphql/blockString.ts",
-            "to": "cohere/graphql/BlockString.ts"
-        },
-        {
-            "from": "cohere/graphql/characterClasses.ts",
-            "to": "cohere/graphql/CharacterClasses.ts"
-        },
-        {
-            "from": "cohere/graphql/gaps/1_throwing_function_value.ts",
-            "to": "cohere/graphql/tests/gaps/Gap1ThrowingFunctionValue.ts"
-        },
-        {
-            "from": "cohere/graphql/gaps/2_error_made_elsewhere.ts",
-            "to": "cohere/graphql/tests/gaps/Gap2ErrorMadeElsewhere.ts"
-        },
-        {
-            "from": "cohere/graphql/graph_node.ts",
-            "to": "cohere/graphql/GraphNode.ts"
-        },
-        {
-            "from": "cohere/graphql/lexer.ts",
-            "to": "cohere/graphql/Lexer.ts"
-        },
-        {
-            "from": "cohere/graphql/main.ts",
-            "to": "cohere/graphql/GraphQlDriver.ts"
-        },
-        {
-            "from": "cohere/graphql/parser.ts",
-            "to": "cohere/graphql/Parser.ts"
-        },
-        {
-            "from": "cohere/graphql/printer/GAPS.md",
-            "to": "cohere/graphql/printer/Gaps.md"
-        },
-        {
-            "from": "cohere/graphql/printer/README.md",
-            "to": "cohere/graphql/printer/README.md"
-        },
-        {
-            "from": "cohere/graphql/printer/doc.ts",
-            "to": "cohere/graphql/printer/Documents.ts"
-        },
-        {
-            "from": "cohere/graphql/printer/gaps/nestedConstructor.ts",
-            "to": "cohere/graphql/printer/tests/gaps/NestedConstructor.ts"
-        },
-        {
-            "from": "cohere/graphql/printer/gaps/nestedInner.ts",
-            "to": "cohere/graphql/printer/tests/gaps/NestedInner.ts"
-        },
-        {
-            "from": "cohere/graphql/printer/main.ts",
-            "to": "cohere/graphql/printer/GraphQlPrinterDriver.ts"
-        },
-        {
-            "from": "cohere/graphql/printer/printer.ts",
-            "to": "cohere/graphql/printer/Printer.ts"
-        },
-        {
-            "from": "cohere/graphql/sample-cases.txt",
-            "to": "cohere/graphql/SampleCases.txt"
-        },
-        {
-            "from": "cohere/graphql/token.ts",
-            "to": "cohere/graphql/Token.ts"
-        },
-        {
-            "from": "cohere/json/GAPS.md",
-            "to": "cohere/json/Gaps.md"
-        },
-        {
-            "from": "cohere/json/doc.ts",
-            "to": "cohere/json/Documents.ts"
-        },
-        {
-            "from": "cohere/json/formatter.ts",
-            "to": "cohere/json/Formatter.ts"
-        },
-        {
-            "from": "cohere/json/gaps/emptyFallback.ts",
-            "to": "cohere/json/tests/gaps/EmptyFallback.ts"
-        },
-        {
-            "from": "cohere/json/gaps/multiplePush.ts",
-            "to": "cohere/json/tests/gaps/MultiplePush.ts"
-        },
-        {
-            "from": "cohere/json/gaps/numeric-separators.json",
-            "to": "cohere/json/tests/gaps/NumericSeparators.json"
-        },
-        {
-            "from": "cohere/json/gaps/repeatInTry.ts",
-            "to": "cohere/json/tests/gaps/RepeatInTry.ts"
-        },
-        {
-            "from": "cohere/json/identifierTables.ts",
-            "to": "cohere/json/IdentifierTables.ts"
-        },
-        {
-            "from": "cohere/json/main.ts",
-            "to": "cohere/json/JsonDriver.ts"
-        },
-        {
-            "from": "cohere/json/parser.ts",
-            "to": "cohere/json/Parser.ts"
-        },
-        {
-            "from": "cohere/json/width.ts",
-            "to": "cohere/json/StringWidth.ts"
-        },
-        {
-            "from": "cohere/json/widthTables.ts",
-            "to": "cohere/json/StringWidthTables.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/GAPS.md",
-            "to": "cohere/markdown-blocks/Gaps.md"
-        },
-        {
-            "from": "cohere/markdown_blocks/LICENSE",
-            "to": "cohere/markdown-blocks/Prettier.NOTICE"
-        },
-        {
-            "from": "cohere/markdown_blocks/astArena.ts",
-            "to": "cohere/markdown-blocks/AbstractSyntaxTreeArena.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/astLists.ts",
-            "to": "cohere/markdown-blocks/AbstractSyntaxTreeLists.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/astPath.ts",
-            "to": "cohere/markdown-blocks/AbstractSyntaxTreePath.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/astPreprocess.ts",
-            "to": "cohere/markdown-blocks/AbstractSyntaxTreePreprocessor.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/astProtocol.ts",
-            "to": "cohere/markdown-blocks/AbstractSyntaxTreeProtocol.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/astSource.ts",
-            "to": "cohere/markdown-blocks/AbstractSyntaxTreeSource.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/astWalk.ts",
-            "to": "cohere/markdown-blocks/AbstractSyntaxTreeWalk.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/children.ts",
-            "to": "cohere/markdown-blocks/BlockChildren.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/codeblocks.ts",
-            "to": "cohere/markdown-blocks/CodeBlocks.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/codec.ts",
-            "to": "cohere/markdown-blocks/EscapedLineProtocol.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/commandStack.ts",
-            "to": "cohere/markdown-blocks/CommandStack.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/decodeString.ts",
-            "to": "cohere/markdown-blocks/StringDecoder.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/document.ts",
-            "to": "cohere/markdown-blocks/DocumentArena.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/emojiMatcher.ts",
-            "to": "cohere/markdown-blocks/EmojiMatcher.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/frontmatter.ts",
-            "to": "cohere/markdown-blocks/FrontMatter.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/10_multiple_push.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap10MultiplePush.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/11_function_expression.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap11FunctionExpression.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/12_conditional_empty_array.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap12ConditionalEmptyArray.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/13_array_growth.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap13ArrayGrowth.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/14_missing_path_key.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap14MissingPathKey.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/15_string_or.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap15StringOr.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/16_array_shift.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap16ArrayShift.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/17_long_optional_chain.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap17LongOptionalChain.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/1_recursive_state.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap1RecursiveState.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/2_state_arrow_cycle.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap2StateArrowCycle.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/3_recursive_callable.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap3RecursiveCallable.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/4_structural_ranges.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap4StructuralRanges.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/5_conditional_panic.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap5ConditionalPanic.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/6_uninitialized_optional_string.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap6UninitializedOptionalString.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/7_postfix_property.mutant.md",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap7PostfixPropertyMutant.md"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/7_postfix_property.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap7PostfixProperty.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/8_generic_callback_result.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap8GenericCallbackResult.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/9_mixed_path_names.ts",
-            "to": "cohere/markdown-blocks/tests/gaps/Gap9MixedPathNames.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/embedded_flow.md",
-            "to": "cohere/markdown-blocks/tests/gaps/EmbeddedFlow.md"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/embedded_jsonc.md",
-            "to": "cohere/markdown-blocks/tests/gaps/EmbeddedJsonc.md"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/event_mismatch.txt",
-            "to": "cohere/markdown-blocks/tests/gaps/EventMismatch.txt"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/event_not-open.txt",
-            "to": "cohere/markdown-blocks/tests/gaps/EventNotOpen.txt"
-        },
-        {
-            "from": "cohere/markdown_blocks/gaps/event_unclosed.txt",
-            "to": "cohere/markdown-blocks/tests/gaps/EventUnclosed.txt"
-        },
-        {
-            "from": "cohere/markdown_blocks/htmlblocks.ts",
-            "to": "cohere/markdown-blocks/HtmlBlocks.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/identifier.ts",
-            "to": "cohere/markdown-blocks/Identifier.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/identifierCaseKeys.ts",
-            "to": "cohere/markdown-blocks/IdentifierCaseKeys.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/identifierCaseValues.ts",
-            "to": "cohere/markdown-blocks/IdentifierCaseValues.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/inputChunks.ts",
-            "to": "cohere/markdown-blocks/InputChunks.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/leaves.ts",
-            "to": "cohere/markdown-blocks/Leaves.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/lists.ts",
-            "to": "cohere/markdown-blocks/Lists.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/lowerEntityNames.ts",
-            "to": "cohere/markdown-blocks/LowerCaseEntityNames.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/lowerEntityValues.ts",
-            "to": "cohere/markdown-blocks/LowerCaseEntityValues.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/mdastArena.ts",
-            "to": "cohere/markdown-blocks/MdastArena.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/mdastCompile.ts",
-            "to": "cohere/markdown-blocks/MdastCompiler.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/mdastNode.ts",
-            "to": "cohere/markdown-blocks/MdastNode.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/parseFrontMatter.ts",
-            "to": "cohere/markdown-blocks/PermissiveFrontMatterParser.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/pathObserve.ts",
-            "to": "cohere/markdown-blocks/PathObservation.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/preprocess.ts",
-            "to": "cohere/markdown-blocks/Preprocess.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/preservedLabel.ts",
-            "to": "cohere/markdown-blocks/PreservedLabel.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/quotePrefix.ts",
-            "to": "cohere/markdown-blocks/QuotePrefix.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/quotes.ts",
-            "to": "cohere/markdown-blocks/Quotes.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/root.ts",
-            "to": "cohere/markdown-blocks/Root.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/splitText.ts",
-            "to": "cohere/markdown-blocks/TextSplitter.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/structure.ts",
-            "to": "cohere/markdown-blocks/Structure.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/tables.ts",
-            "to": "cohere/markdown-blocks/Tables.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/textClasses.ts",
-            "to": "cohere/markdown-blocks/TextClasses.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/textTokens.ts",
-            "to": "cohere/markdown-blocks/TextTokens.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/tokenArena.ts",
-            "to": "cohere/markdown-blocks/TokenArena.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/tokenSource.ts",
-            "to": "cohere/markdown-blocks/TokenSource.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/tokenizerEvents.ts",
-            "to": "cohere/markdown-blocks/TokenizerEvents.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/upperEntityNames.ts",
-            "to": "cohere/markdown-blocks/UpperEntityNames.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/upperEntityValues.ts",
-            "to": "cohere/markdown-blocks/UpperEntityValues.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/whitespace.ts",
-            "to": "cohere/markdown-blocks/Whitespace.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/whitespaceCodec.ts",
-            "to": "cohere/markdown-blocks/WhitespaceFrameDecoder.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/width.ts",
-            "to": "cohere/markdown-blocks/StringWidth.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/widthRuneRanges.ts",
-            "to": "cohere/markdown-blocks/StringWidthRuneRanges.ts"
-        },
-        {
-            "from": "cohere/markdown_blocks/widthTables.ts",
-            "to": "cohere/markdown-blocks/StringWidthTables.ts"
-        },
-        {
-            "from": "cohere/markdown_inline/GAPS.md",
-            "to": "cohere/markdown-inline/Gaps.md"
-        },
-        {
-            "from": "cohere/markdown_inline/LICENSE",
-            "to": "cohere/markdown-inline/Prettier.NOTICE"
-        },
-        {
-            "from": "cohere/markdown_inline/classes.ts",
-            "to": "cohere/markdown-inline/PunctuationClasses.ts"
-        },
-        {
-            "from": "cohere/markdown_inline/gaps/1_delimiter_expression.ts",
-            "to": "cohere/markdown-inline/tests/gaps/Gap1DelimiterExpression.ts"
-        },
-        {
-            "from": "cohere/markdown_inline/inline.ts",
-            "to": "cohere/markdown-inline/InlineLeafPrinters.ts"
-        },
-        {
-            "from": "cohere/markdown_inline/main.ts",
-            "to": "cohere/markdown-inline/MarkdownInlineDriver.ts"
-        },
-        {
-            "from": "cohere/media_query/GAPS.md",
-            "to": "cohere/media-query/Gaps.md"
-        },
-        {
-            "from": "cohere/media_query/gaps/1_generic_parameter.ts",
-            "to": "cohere/media-query/tests/gaps/Gap1GenericParameter.ts"
-        },
-        {
-            "from": "cohere/media_query/gaps/1_generic_return.ts",
-            "to": "cohere/media-query/tests/gaps/Gap1GenericReturn.ts"
-        },
-        {
-            "from": "cohere/media_query/gaps/2_return_undefined.ts",
-            "to": "cohere/media-query/tests/gaps/Gap2ReturnUndefined.ts"
-        },
-        {
-            "from": "cohere/media_query/gaps/3_optional_chaining_array.ts",
-            "to": "cohere/media-query/tests/gaps/Gap3OptionalChainingArray.ts"
-        },
-        {
-            "from": "cohere/media_query/gaps/4_mutable_child_array.ts",
-            "to": "cohere/media-query/tests/gaps/Gap4MutableChildArray.ts"
-        },
-        {
-            "from": "cohere/media_query/gaps/5_local_children_array.ts",
-            "to": "cohere/media-query/tests/gaps/Gap5LocalChildrenArray.ts"
-        },
-        {
-            "from": "cohere/media_query/index.ts",
-            "to": "cohere/media-query/MediaQuery.ts"
-        },
-        {
-            "from": "cohere/media_query/main.ts",
-            "to": "cohere/media-query/MediaQueryDriver.ts"
-        },
-        {
-            "from": "cohere/media_query/nodes.ts",
-            "to": "cohere/media-query/MediaNode.ts"
-        },
-        {
-            "from": "cohere/media_query/parsers.ts",
-            "to": "cohere/media-query/Parsers.ts"
-        },
-        {
-            "from": "cohere/media_query/sample-cases.txt",
-            "to": "cohere/media-query/SampleCases.txt"
-        },
-        {
-            "from": "cohere/media_query/whitespace.ts",
-            "to": "cohere/media-query/Whitespace.ts"
-        },
-        {
-            "from": "cohere/parse/context.a",
-            "to": "cohere/parse/Context.a"
-        },
-        {
-            "from": "cohere/parse/diagnostic.a",
-            "to": "cohere/parse/Diagnostic.a"
-        },
-        {
-            "from": "cohere/parse/edit.a",
-            "to": "cohere/parse/Edit.a"
-        },
-        {
-            "from": "cohere/parse/forward_ref_uses_ref.a",
-            "to": "cohere/parse/ForwardRefUsesRef.a"
-        },
-        {
-            "from": "cohere/parse/jsx_no_comment_textnodes.a",
-            "to": "cohere/parse/JsxNoCommentTextnodes.a"
-        },
-        {
-            "from": "cohere/parse/main.a",
-            "to": "cohere/parse/ParseRulesDriver.a"
-        },
-        {
-            "from": "cohere/parse/messages.a",
-            "to": "cohere/parse/Messages.a"
-        },
-        {
-            "from": "cohere/parse/no_find_dom_node.a",
-            "to": "cohere/parse/NoFindDomNode.a"
-        },
-        {
-            "from": "cohere/parse/no_is_mounted.a",
-            "to": "cohere/parse/NoIsMounted.a"
-        },
-        {
-            "from": "cohere/parse/no_octal_escape.a",
-            "to": "cohere/parse/NoOctalEscape.a"
-        },
-        {
-            "from": "cohere/parse/no_redundant_should_component_update.a",
-            "to": "cohere/parse/NoRedundantShouldComponentUpdate.a"
-        },
-        {
-            "from": "cohere/parse/no_unexpected_multiline.a",
-            "to": "cohere/parse/NoUnexpectedMultiline.a"
-        },
-        {
-            "from": "cohere/parse/no_unused_private_class_members.a",
-            "to": "cohere/parse/NoUnusedPrivateClassMembers.a"
-        },
-        {
-            "from": "cohere/parse/no_useless_constructor.a",
-            "to": "cohere/parse/NoUselessConstructor.a"
-        },
-        {
-            "from": "cohere/parse/parse.a",
-            "to": "cohere/parse/ParseOnlyDriver.a"
-        },
-        {
-            "from": "cohere/parse/prefer_template.a",
-            "to": "cohere/parse/PreferTemplate.a"
-        },
-        {
-            "from": "cohere/parse/registry.a",
-            "to": "cohere/parse/RuleRegistry.a"
-        },
-        {
-            "from": "cohere/parse/suggestion.a",
-            "to": "cohere/parse/Suggestion.a"
-        },
-        {
-            "from": "cohere/selector/GAPS.md",
-            "to": "cohere/selector/Gaps.md"
-        },
-        {
-            "from": "cohere/selector/LICENSE-MIT",
-            "to": "cohere/selector/PostCssSelectorParser.NOTICE"
-        },
-        {
-            "from": "cohere/selector/gaps/1_multiple_push.ts",
-            "to": "cohere/selector/tests/gaps/Gap1MultiplePush.ts"
-        },
-        {
-            "from": "cohere/selector/gaps/2_mixed_field.ts",
-            "to": "cohere/selector/tests/gaps/Gap2MixedField.ts"
-        },
-        {
-            "from": "cohere/selector/gaps/3_optional_boolean.ts",
-            "to": "cohere/selector/tests/gaps/Gap3OptionalBoolean.ts"
-        },
-        {
-            "from": "cohere/selector/gaps/4_array_from_iterator.ts",
-            "to": "cohere/selector/tests/gaps/Gap4ArrayFromIterator.ts"
-        },
-        {
-            "from": "cohere/selector/gaps/5_conditional_panic.ts",
-            "to": "cohere/selector/tests/gaps/Gap5ConditionalPanic.ts"
-        },
-        {
-            "from": "cohere/selector/gaps/6_undefined_case.ts",
-            "to": "cohere/selector/tests/gaps/Gap6UndefinedCase.ts"
-        },
-        {
-            "from": "cohere/selector/main.ts",
-            "to": "cohere/selector/SelectorDriver.ts"
-        },
-        {
-            "from": "cohere/selector/nodes.ts",
-            "to": "cohere/selector/SelectorNode.ts"
-        },
-        {
-            "from": "cohere/selector/parser.ts",
-            "to": "cohere/selector/Parser.ts"
-        },
-        {
-            "from": "cohere/selector/source.ts",
-            "to": "cohere/selector/Source.ts"
-        },
-        {
-            "from": "cohere/selector/tokenize.ts",
-            "to": "cohere/selector/Tokenizer.ts"
-        },
-        {
-            "from": "cohere/static_single_assignment/GAPS.md",
-            "to": "cohere/static-single-assignment/Gaps.md"
-        },
-        {
-            "from": "cohere/static_single_assignment/README.md",
-            "to": "cohere/static-single-assignment/README.md"
-        },
-        {
-            "from": "cohere/static_single_assignment/construct.ts",
-            "to": "cohere/static-single-assignment/Construct.ts"
-        },
-        {
-            "from": "cohere/static_single_assignment/eliminate.ts",
-            "to": "cohere/static-single-assignment/Eliminate.ts"
-        },
-        {
-            "from": "cohere/static_single_assignment/gaps/1_block_arrow_returning_class.ts",
-            "to": "cohere/static-single-assignment/tests/gaps/Gap1BlockArrowReturningClass.ts"
-        },
-        {
-            "from": "cohere/static_single_assignment/gaps/2_call_through_optional_chain.ts",
-            "to": "cohere/static-single-assignment/tests/gaps/Gap2CallThroughOptionalChain.ts"
-        },
-        {
-            "from": "cohere/static_single_assignment/graph.ts",
-            "to": "cohere/static-single-assignment/Graph.ts"
-        },
-        {
-            "from": "cohere/static_single_assignment/main.ts",
-            "to": "cohere/static-single-assignment/StaticSingleAssignmentDriver.ts"
-        },
-        {
-            "from": "cohere/static_single_assignment/oracle_block.ts",
-            "to": "cohere/static-single-assignment/OracleBlock.ts"
-        },
-        {
-            "from": "cohere/static_single_assignment/oracle_function.ts",
-            "to": "cohere/static-single-assignment/OracleFunction.ts"
-        },
-        {
-            "from": "cohere/static_single_assignment/oracle_instruction.ts",
-            "to": "cohere/static-single-assignment/OracleInstruction.ts"
-        },
-        {
-            "from": "cohere/static_single_assignment/phi.ts",
-            "to": "cohere/static-single-assignment/Phi.ts"
-        },
-        {
-            "from": "cohere/static_single_assignment/phi_components.ts",
-            "to": "cohere/static-single-assignment/PhiComponents.ts"
-        },
-        {
-            "from": "cohere/static_single_assignment/sample-cases.txt",
-            "to": "cohere/static-single-assignment/SampleCases.txt"
-        },
-        {
-            "from": "cohere/static_single_assignment/static_single_assignment.ts",
-            "to": "cohere/static-single-assignment/StaticSingleAssignment.ts"
-        },
-        {
-            "from": "cohere/static_single_assignment/verify.ts",
-            "to": "cohere/static-single-assignment/Verifier.ts"
-        },
-        {
-            "from": "cohere/suppression/GAPS.md",
-            "to": "cohere/suppression/Gaps.md"
-        },
-        {
-            "from": "cohere/suppression/directive.ts",
-            "to": "cohere/suppression/Directive.ts"
-        },
-        {
-            "from": "cohere/suppression/directives.ts",
-            "to": "cohere/suppression/Directives.ts"
-        },
-        {
-            "from": "cohere/suppression/gaps/1_mutual_recursion.ts",
-            "to": "cohere/suppression/tests/gaps/Gap1MutualRecursion.ts"
-        },
-        {
-            "from": "cohere/suppression/gaps/2_return_undefined_array.ts",
-            "to": "cohere/suppression/tests/gaps/Gap2ReturnUndefinedArray.ts"
-        },
-        {
-            "from": "cohere/suppression/main.ts",
-            "to": "cohere/suppression/SuppressionDriver.ts"
-        },
-        {
-            "from": "cohere/suppression/sample-cases.txt",
-            "to": "cohere/suppression/SampleCases.txt"
-        },
-        {
-            "from": "cohere/suppression/scan.ts",
-            "to": "cohere/suppression/CommentScanner.ts"
-        },
-        {
-            "from": "cohere/suppression/suppression.ts",
-            "to": "cohere/suppression/Suppression.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/GAPS.md",
-            "to": "cohere/typescript-printer/Gaps.md"
-        },
-        {
-            "from": "cohere/typescript_printer/NOTICE",
-            "to": "cohere/typescript-printer/NOTICE"
-        },
-        {
-            "from": "cohere/typescript_printer/README.md",
-            "to": "cohere/typescript-printer/README.md"
-        },
-        {
-            "from": "cohere/typescript_printer/doc.ts",
-            "to": "cohere/typescript-printer/Documents.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/docMain.ts",
-            "to": "cohere/typescript-printer/DocumentsDriver.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/expressions.ts",
-            "to": "cohere/typescript-printer/Expressions.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/files.ts",
-            "to": "cohere/typescript-printer/FileFormatter.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/gaps/classInterfaceMethod.ts.txt",
-            "to": "cohere/typescript-printer/tests/gaps/ClassInterfaceMethod.ts.txt"
-        },
-        {
-            "from": "cohere/typescript_printer/gaps/defaultSort.ts",
-            "to": "cohere/typescript-printer/tests/gaps/DefaultSort.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/gaps/optionalBooleanFunction.ts.txt",
-            "to": "cohere/typescript-printer/tests/gaps/OptionalBooleanFunction.ts.txt"
-        },
-        {
-            "from": "cohere/typescript_printer/gaps/prefixUpdateValue.ts",
-            "to": "cohere/typescript-printer/tests/gaps/PrefixUpdateValue.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/keys.ts",
-            "to": "cohere/typescript-printer/KeyNames.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/licenses/emoji-regex.txt",
-            "to": "cohere/typescript-printer/EmojiRegex.NOTICE"
-        },
-        {
-            "from": "cohere/typescript_printer/licenses/get-east-asian-width.txt",
-            "to": "cohere/typescript-printer/GetEastAsianWidth.NOTICE"
-        },
-        {
-            "from": "cohere/typescript_printer/licenses/narrow-emojis.txt",
-            "to": "cohere/typescript-printer/NarrowEmojis.NOTICE"
-        },
-        {
-            "from": "cohere/typescript_printer/licenses/prettier.txt",
-            "to": "cohere/typescript-printer/Prettier.NOTICE"
-        },
-        {
-            "from": "cohere/typescript_printer/licenses/unicode.txt",
-            "to": "cohere/typescript-printer/Unicode.NOTICE"
-        },
-        {
-            "from": "cohere/typescript_printer/literals.ts",
-            "to": "cohere/typescript-printer/Literals.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/main.ts",
-            "to": "cohere/typescript-printer/ExpressionsDriver.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/parentheses.ts",
-            "to": "cohere/typescript-printer/Parentheses.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/statementsMain.ts",
-            "to": "cohere/typescript-printer/StatementsDriver.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/syntax.ts",
-            "to": "cohere/typescript-printer/Syntax.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/transport.ts",
-            "to": "cohere/typescript-printer/Transport.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/width.ts",
-            "to": "cohere/typescript-printer/StringWidth.ts"
-        },
-        {
-            "from": "cohere/typescript_printer/widthTables.ts",
-            "to": "cohere/typescript-printer/StringWidthTables.ts"
-        },
-        {
-            "from": "cohere/values/GAPS.md",
-            "to": "cohere/values/Gaps.md"
-        },
-        {
-            "from": "cohere/values/gaps/1_index_of_position.ts",
-            "to": "cohere/values/tests/gaps/Gap1IndexOfPosition.ts"
-        },
-        {
-            "from": "cohere/values/gaps/2_boolean_or_undefined_field.ts",
-            "to": "cohere/values/tests/gaps/Gap2BooleanOrUndefinedField.ts"
-        },
-        {
-            "from": "cohere/values/gaps/3_case_constant.ts",
-            "to": "cohere/values/tests/gaps/Gap3CaseConstant.ts"
-        },
-        {
-            "from": "cohere/values/gaps/4_private_method.ts",
-            "to": "cohere/values/tests/gaps/Gap4PrivateMethod.ts"
-        },
-        {
-            "from": "cohere/values/gaps/5_empty_array_default.ts",
-            "to": "cohere/values/tests/gaps/Gap5EmptyArrayDefault.ts"
-        },
-        {
-            "from": "cohere/values/main.ts",
-            "to": "cohere/values/ValuesDriver.ts"
-        },
-        {
-            "from": "cohere/values/nodes.ts",
-            "to": "cohere/values/ValueNode.ts"
-        },
-        {
-            "from": "cohere/values/parser.ts",
-            "to": "cohere/values/Parser.ts"
-        },
-        {
-            "from": "cohere/values/position.ts",
-            "to": "cohere/values/Position.ts"
-        },
-        {
-            "from": "cohere/values/raws.ts",
-            "to": "cohere/values/Raws.ts"
-        },
-        {
-            "from": "cohere/values/sample-cases.txt",
-            "to": "cohere/values/SampleCases.txt"
-        },
-        {
-            "from": "cohere/values/source.ts",
-            "to": "cohere/values/Source.ts"
-        },
-        {
-            "from": "cohere/values/tokenize.ts",
-            "to": "cohere/values/Tokenizer.ts"
-        },
-        {
-            "from": "cohere/values/value_tree.ts",
-            "to": "cohere/values/ValueTree.ts"
-        },
-        {
-            "from": "cohere/values/values.ts",
-            "to": "cohere/values/Values.ts"
-        },
-        {
-            "from": "cohere/yaml/GAPS.md",
-            "to": "cohere/yaml/Gaps.md"
-        },
-        {
-            "from": "cohere/yaml/LICENSE-yaml",
-            "to": "cohere/yaml/Yaml.NOTICE"
-        },
-        {
-            "from": "cohere/yaml/README.md",
-            "to": "cohere/yaml/README.md"
-        },
-        {
-            "from": "cohere/yaml/blockLine.ts",
-            "to": "cohere/yaml/BlockLine.ts"
-        },
-        {
-            "from": "cohere/yaml/collectionItem.ts",
-            "to": "cohere/yaml/CollectionItem.ts"
-        },
-        {
-            "from": "cohere/yaml/composeError.ts",
-            "to": "cohere/yaml/ComposeError.ts"
-        },
-        {
-            "from": "cohere/yaml/compose_main.ts",
-            "to": "cohere/yaml/ComposeDriver.ts"
-        },
-        {
-            "from": "cohere/yaml/composedDocument.ts",
-            "to": "cohere/yaml/ComposedDocument.ts"
-        },
-        {
-            "from": "cohere/yaml/composedNode.ts",
-            "to": "cohere/yaml/ComposedNode.ts"
-        },
-        {
-            "from": "cohere/yaml/composer.ts",
-            "to": "cohere/yaml/Composer.ts"
-        },
-        {
-            "from": "cohere/yaml/cst.ts",
-            "to": "cohere/yaml/ConcreteSyntaxTree.ts"
-        },
-        {
-            "from": "cohere/yaml/cstParser.ts",
-            "to": "cohere/yaml/ConcreteSyntaxTreeParser.ts"
-        },
-        {
-            "from": "cohere/yaml/cst_main.ts",
-            "to": "cohere/yaml/ConcreteSyntaxTreeDriver.ts"
-        },
-        {
-            "from": "cohere/yaml/directives.ts",
-            "to": "cohere/yaml/Directives.ts"
-        },
-        {
-            "from": "cohere/yaml/format.ts",
-            "to": "cohere/yaml/Formatter.ts"
-        },
-        {
-            "from": "cohere/yaml/formatResult.ts",
-            "to": "cohere/yaml/FormatResult.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/arenaNodeRead.ts",
-            "to": "cohere/yaml/tests/gaps/ArenaNodeRead.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/assignmentValue.ts",
-            "to": "cohere/yaml/tests/gaps/AssignmentValue.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/bundledParser.mjs",
-            "to": "cohere/yaml/tests/gaps/BundledParser.mjs"
-        },
-        {
-            "from": "cohere/yaml/gaps/dynamicCase.ts",
-            "to": "cohere/yaml/tests/gaps/DynamicCase.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/emptyAlternative.ts",
-            "to": "cohere/yaml/tests/gaps/EmptyAlternative.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/multiplePush.ts",
-            "to": "cohere/yaml/tests/gaps/MultiplePush.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/negativeCase.ts",
-            "to": "cohere/yaml/tests/gaps/NegativeCase.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/numericMapLookup.ts",
-            "to": "cohere/yaml/tests/gaps/NumericMapLookup.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/prefixIncrement.ts",
-            "to": "cohere/yaml/tests/gaps/PrefixIncrement.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/sharedSliceAppend.ts",
-            "to": "cohere/yaml/tests/gaps/SharedSliceAppend.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/stringFallback.ts",
-            "to": "cohere/yaml/tests/gaps/StringFallback.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/stringPresence.ts",
-            "to": "cohere/yaml/tests/gaps/StringPresence.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/stringUnitScan.ts",
-            "to": "cohere/yaml/tests/gaps/StringUnitScan.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/structuralPosition.ts",
-            "to": "cohere/yaml/tests/gaps/StructuralPosition.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/valueConjunction.ts",
-            "to": "cohere/yaml/tests/gaps/ValueConjunction.ts"
-        },
-        {
-            "from": "cohere/yaml/gaps/valuePresence.ts",
-            "to": "cohere/yaml/tests/gaps/ValuePresence.ts"
-        },
-        {
-            "from": "cohere/yaml/layout.ts",
-            "to": "cohere/yaml/Layout.ts"
-        },
-        {
-            "from": "cohere/yaml/layoutCommand.ts",
-            "to": "cohere/yaml/LayoutCommand.ts"
-        },
-        {
-            "from": "cohere/yaml/layoutIndent.ts",
-            "to": "cohere/yaml/LayoutIndent.ts"
-        },
-        {
-            "from": "cohere/yaml/layoutNode.ts",
-            "to": "cohere/yaml/LayoutNode.ts"
-        },
-        {
-            "from": "cohere/yaml/lex_main.ts",
-            "to": "cohere/yaml/LexerDriver.ts"
-        },
-        {
-            "from": "cohere/yaml/lexer.ts",
-            "to": "cohere/yaml/Lexer.ts"
-        },
-        {
-            "from": "cohere/yaml/main.ts",
-            "to": "cohere/yaml/YamlDriver.ts"
-        },
-        {
-            "from": "cohere/yaml/newlineFold.ts",
-            "to": "cohere/yaml/NewlineFold.ts"
-        },
-        {
-            "from": "cohere/yaml/patternNode.ts",
-            "to": "cohere/yaml/PatternNode.ts"
-        },
-        {
-            "from": "cohere/yaml/printer.ts",
-            "to": "cohere/yaml/YamlPrinter.ts"
-        },
-        {
-            "from": "cohere/yaml/props.ts",
-            "to": "cohere/yaml/Properties.ts"
-        },
-        {
-            "from": "cohere/yaml/propsResolver.ts",
-            "to": "cohere/yaml/PropertiesResolver.ts"
-        },
-        {
-            "from": "cohere/yaml/props_main.ts",
-            "to": "cohere/yaml/PropertiesDriver.ts"
-        },
-        {
-            "from": "cohere/yaml/scalar.ts",
-            "to": "cohere/yaml/ScalarResolver.ts"
-        },
-        {
-            "from": "cohere/yaml/scalarResolution.ts",
-            "to": "cohere/yaml/ScalarResolution.ts"
-        },
-        {
-            "from": "cohere/yaml/scalarText.ts",
-            "to": "cohere/yaml/ScalarText.ts"
-        },
-        {
-            "from": "cohere/yaml/scalar_main.ts",
-            "to": "cohere/yaml/ScalarDriver.ts"
-        },
-        {
-            "from": "cohere/yaml/schemaPattern.ts",
-            "to": "cohere/yaml/SchemaPattern.ts"
-        },
-        {
-            "from": "cohere/yaml/schemaTag.ts",
-            "to": "cohere/yaml/SchemaTag.ts"
-        },
-        {
-            "from": "cohere/yaml/schemaTags.ts",
-            "to": "cohere/yaml/SchemaTags.ts"
-        },
-        {
-            "from": "cohere/yaml/schema_main.ts",
-            "to": "cohere/yaml/SchemaDriver.ts"
-        },
-        {
-            "from": "cohere/yaml/unistContext.ts",
-            "to": "cohere/yaml/UnistContext.ts"
-        },
-        {
-            "from": "cohere/yaml/unistDocumentData.ts",
-            "to": "cohere/yaml/UnistDocumentData.ts"
-        },
-        {
-            "from": "cohere/yaml/unistNode.ts",
-            "to": "cohere/yaml/UnistNode.ts"
-        },
-        {
-            "from": "cohere/yaml/unistPoint.ts",
-            "to": "cohere/yaml/UnistPoint.ts"
-        },
-        {
-            "from": "cohere/yaml/unistPosition.ts",
-            "to": "cohere/yaml/UnistPosition.ts"
-        },
-        {
-            "from": "cohere/yaml/unist_main.ts",
-            "to": "cohere/yaml/UnistDriver.ts"
-        },
-        {
-            "from": "cohere/yaml/width.ts",
-            "to": "cohere/yaml/StringWidth.ts"
-        },
-        {
-            "from": "cohere/yaml/widthTables.ts",
-            "to": "cohere/yaml/StringWidthTables.ts"
-        },
-        {
-            "from": "cohere/yaml/width_main.ts",
-            "to": "cohere/yaml/StringWidthDriver.ts"
+    "source": "adamic 7cd9a8fbe7f66e1aa10fedf0bc82f4eacf30f595 stage1/",
+    "patterns": [],
+    "folders": [
+        {
+            "from": "cohere/css_numbers",
+            "to": "cohere/css-numbers",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "LICENSE": "Prettier.NOTICE",
+                "main.ts": "CssNumbersDriver.ts",
+                "numbers.ts": "CssNumbers.ts"
+            }
+        },
+        {
+            "from": "cohere/css_strings",
+            "to": "cohere/css-strings",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "LICENSE": "Prettier.NOTICE",
+                "main.ts": "CssStringsDriver.ts",
+                "strings.ts": "CssStrings.ts"
+            }
+        },
+        {
+            "from": "cohere/css_strings/gaps",
+            "to": "cohere/css-strings/tests/gaps",
+            "files": {
+                "1_multi_push.ts": "Gap1MultiplePush.ts"
+            }
+        },
+        {
+            "from": "cohere/estree",
+            "to": "cohere/estree",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "arena.ts": "Arena.ts",
+                "binaryConvert.ts": "BinaryConverter.ts",
+                "comments.ts": "Comments.ts",
+                "convert.ts": "Converter.ts",
+                "jsxConvert.ts": "JsxConverter.ts",
+                "jsxEntities.ts": "JsxEntities.ts",
+                "jsxParser.ts": "JsxParser.ts",
+                "literal.ts": "Literal.ts",
+                "location.ts": "Location.ts",
+                "main.ts": "EstreeDriver.ts",
+                "modifiers.ts": "Modifiers.ts",
+                "nodes.ts": "Node.ts",
+                "pipeline.ts": "Pipeline.ts",
+                "postprocess.ts": "Postprocessor.ts",
+                "property.ts": "Property.ts",
+                "protocol.ts": "Protocol.ts",
+                "simpleTypes.ts": "SimpleTypes.ts",
+                "sourceBinary.ts": "SourceBinary.ts",
+                "sourceGrammar.ts": "SourceGrammar.ts",
+                "sourceLexical.ts": "SourceLexical.ts",
+                "sourceLookahead.ts": "SourceLookahead.ts",
+                "sourceParser.ts": "SourceParser.ts",
+                "sourceRecovery.ts": "SourceRecovery.ts",
+                "sourceReferences.ts": "SourceReferences.ts",
+                "sourceSpelling.ts": "SourceSpelling.ts",
+                "sourceStatements.ts": "SourceStatements.ts",
+                "sourceValidation.ts": "SourceValidation.ts",
+                "strippedText.ts": "StrippedText.ts",
+                "templateValidation.ts": "TemplateValidation.ts",
+                "typeLists.ts": "TypeLists.ts",
+                "values.ts": "Value.ts",
+                "visitorKeys.ts": "VisitorKeys.ts",
+                "xhtmlEntities.ts": "XhtmlEntities.ts"
+            }
+        },
+        {
+            "from": "cohere/estree/gaps",
+            "to": "cohere/estree/tests/gaps",
+            "files": {
+                "cookedSurrogate.ts": "CookedSurrogate.ts",
+                "crlf.ts": "CarriageReturnLineFeed.ts",
+                "deepBinary.ts": "DeepBinary.ts",
+                "emptyGenerics.ts": "EmptyGenerics.ts",
+                "interfaceTypeMethod.ts": "InterfaceTypeMethod.ts",
+                "jsxEmptyArguments.tsx": "JsxEmptyArguments.tsx",
+                "jsxEntities.tsx": "JsxEntities.tsx",
+                "lineSeparator.ts": "LineSeparator.ts",
+                "methodReplacement.ts": "MethodReplacement.ts",
+                "nbsp.ts": "NonBreakingSpace.ts",
+                "parserRecovery.ts": "ParserRecovery.ts",
+                "portParserRecovery.ts": "PortParserRecovery.ts",
+                "postfixValue.mutant.md": "PostfixValueMutant.md",
+                "postfixValue.ts": "PostfixValue.ts",
+                "rawInput.ts": "RawInput.ts",
+                "typeMemberInitializer.ts": "TypeMemberInitializer.ts"
+            }
+        },
+        {
+            "from": "cohere/format_files",
+            "to": "cohere/format-files",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "disk.ts": "DiskTree.ts",
+                "enumerate.ts": "Enumerate.ts",
+                "golang.ts": "GoStandardLibrary.ts",
+                "main.ts": "FormatFilesDriver.ts"
+            }
+        },
+        {
+            "from": "cohere/gitignore",
+            "to": "cohere/gitignore",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "case.ts": "Cases.ts",
+                "gitignore.ts": "Gitignore.ts",
+                "glob.ts": "Glob.ts",
+                "main.ts": "GitignoreDriver.ts",
+                "matcher.ts": "Matcher.ts",
+                "path.ts": "Path.ts",
+                "pathsweep.ts": "PathDriver.ts",
+                "patterns.ts": "Patterns.ts",
+                "position_set.ts": "PositionSet.ts",
+                "rule.ts": "Rule.ts",
+                "sample-cases.txt": "SampleCases.txt",
+                "sha.ts": "SecureHashAlgorithm.ts",
+                "source.ts": "Source.ts",
+                "strings.ts": "GoStrings.ts",
+                "tracked_index.ts": "TrackedIndex.ts"
+            }
+        },
+        {
+            "from": "cohere/gitignore/gaps",
+            "to": "cohere/gitignore/tests/gaps",
+            "files": {
+                "1_from_char_code.ts": "Gap1FromCharCode.ts",
+                "2_bitwise.ts": "Gap2Bitwise.ts",
+                "3_later_function.ts": "Gap3LaterFunction.ts",
+                "3_later_method.ts": "Gap3LaterMethod.ts",
+                "4_function_value.ts": "Gap4FunctionValue.ts",
+                "5_array_from.ts": "Gap5ArrayFrom.ts",
+                "6_boolean_element.ts": "Gap6BooleanElement.ts",
+                "7_maybe_number_compared.ts": "Gap7MaybeNumberCompared.ts",
+                "8_tuple_value.ts": "Gap8TupleValue.ts",
+                "9_return_panic.ts": "Gap9ReturnPanic.ts"
+            }
+        },
+        {
+            "from": "cohere/graphql",
+            "to": "cohere/graphql",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "blockString.ts": "BlockString.ts",
+                "characterClasses.ts": "CharacterClasses.ts",
+                "graph_node.ts": "GraphNode.ts",
+                "lexer.ts": "Lexer.ts",
+                "main.ts": "GraphQlDriver.ts",
+                "parser.ts": "Parser.ts",
+                "sample-cases.txt": "SampleCases.txt",
+                "token.ts": "Token.ts"
+            }
+        },
+        {
+            "from": "cohere/graphql/gaps",
+            "to": "cohere/graphql/tests/gaps",
+            "files": {
+                "1_throwing_function_value.ts": "Gap1ThrowingFunctionValue.ts",
+                "2_error_made_elsewhere.ts": "Gap2ErrorMadeElsewhere.ts"
+            }
+        },
+        {
+            "from": "cohere/graphql/printer",
+            "to": "cohere/graphql/printer",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "doc.ts": "Documents.ts",
+                "main.ts": "GraphQlPrinterDriver.ts",
+                "printer.ts": "Printer.ts"
+            }
+        },
+        {
+            "from": "cohere/graphql/printer/gaps",
+            "to": "cohere/graphql/printer/tests/gaps",
+            "files": {
+                "nestedConstructor.ts": "NestedConstructor.ts",
+                "nestedInner.ts": "NestedInner.ts"
+            }
+        },
+        {
+            "from": "cohere/json",
+            "to": "cohere/json",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "doc.ts": "Documents.ts",
+                "formatter.ts": "Formatter.ts",
+                "identifierTables.ts": "IdentifierTables.ts",
+                "main.ts": "JsonDriver.ts",
+                "parser.ts": "Parser.ts",
+                "width.ts": "StringWidth.ts",
+                "widthTables.ts": "StringWidthTables.ts"
+            }
+        },
+        {
+            "from": "cohere/json/gaps",
+            "to": "cohere/json/tests/gaps",
+            "files": {
+                "emptyFallback.ts": "EmptyFallback.ts",
+                "multiplePush.ts": "MultiplePush.ts",
+                "numeric-separators.json": "NumericSeparators.json",
+                "repeatInTry.ts": "RepeatInTry.ts"
+            }
+        },
+        {
+            "from": "cohere/markdown_blocks",
+            "to": "cohere/markdown-blocks",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "LICENSE": "Prettier.NOTICE",
+                "astArena.ts": "AbstractSyntaxTreeArena.ts",
+                "astLists.ts": "AbstractSyntaxTreeLists.ts",
+                "astPath.ts": "AbstractSyntaxTreePath.ts",
+                "astPreprocess.ts": "AbstractSyntaxTreePreprocessor.ts",
+                "astProtocol.ts": "AbstractSyntaxTreeProtocol.ts",
+                "astSource.ts": "AbstractSyntaxTreeSource.ts",
+                "astWalk.ts": "AbstractSyntaxTreeWalk.ts",
+                "children.ts": "BlockChildren.ts",
+                "codeblocks.ts": "CodeBlocks.ts",
+                "codec.ts": "EscapedLineProtocol.ts",
+                "commandStack.ts": "CommandStack.ts",
+                "decodeString.ts": "StringDecoder.ts",
+                "document.ts": "DocumentArena.ts",
+                "emojiMatcher.ts": "EmojiMatcher.ts",
+                "frontmatter.ts": "FrontMatter.ts",
+                "htmlblocks.ts": "HtmlBlocks.ts",
+                "identifier.ts": "Identifier.ts",
+                "identifierCaseKeys.ts": "IdentifierCaseKeys.ts",
+                "identifierCaseValues.ts": "IdentifierCaseValues.ts",
+                "inputChunks.ts": "InputChunks.ts",
+                "leaves.ts": "Leaves.ts",
+                "lists.ts": "Lists.ts",
+                "lowerEntityNames.ts": "LowerCaseEntityNames.ts",
+                "lowerEntityValues.ts": "LowerCaseEntityValues.ts",
+                "mdastArena.ts": "MdastArena.ts",
+                "mdastCompile.ts": "MdastCompiler.ts",
+                "mdastNode.ts": "MdastNode.ts",
+                "parseFrontMatter.ts": "PermissiveFrontMatterParser.ts",
+                "pathObserve.ts": "PathObservation.ts",
+                "preprocess.ts": "Preprocess.ts",
+                "preservedLabel.ts": "PreservedLabel.ts",
+                "quotePrefix.ts": "QuotePrefix.ts",
+                "quotes.ts": "Quotes.ts",
+                "root.ts": "Root.ts",
+                "splitText.ts": "TextSplitter.ts",
+                "structure.ts": "Structure.ts",
+                "tables.ts": "Tables.ts",
+                "textClasses.ts": "TextClasses.ts",
+                "textTokens.ts": "TextTokens.ts",
+                "tokenArena.ts": "TokenArena.ts",
+                "tokenSource.ts": "TokenSource.ts",
+                "tokenizerEvents.ts": "TokenizerEvents.ts",
+                "upperEntityNames.ts": "UpperEntityNames.ts",
+                "upperEntityValues.ts": "UpperEntityValues.ts",
+                "whitespace.ts": "Whitespace.ts",
+                "whitespaceCodec.ts": "WhitespaceFrameDecoder.ts",
+                "width.ts": "StringWidth.ts",
+                "widthRuneRanges.ts": "StringWidthRuneRanges.ts",
+                "widthTables.ts": "StringWidthTables.ts"
+            }
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps",
+            "to": "cohere/markdown-blocks/tests/gaps",
+            "files": {
+                "10_multiple_push.ts": "Gap10MultiplePush.ts",
+                "11_function_expression.ts": "Gap11FunctionExpression.ts",
+                "12_conditional_empty_array.ts": "Gap12ConditionalEmptyArray.ts",
+                "13_array_growth.ts": "Gap13ArrayGrowth.ts",
+                "14_missing_path_key.ts": "Gap14MissingPathKey.ts",
+                "15_string_or.ts": "Gap15StringOr.ts",
+                "16_array_shift.ts": "Gap16ArrayShift.ts",
+                "17_long_optional_chain.ts": "Gap17LongOptionalChain.ts",
+                "1_recursive_state.ts": "Gap1RecursiveState.ts",
+                "2_state_arrow_cycle.ts": "Gap2StateArrowCycle.ts",
+                "3_recursive_callable.ts": "Gap3RecursiveCallable.ts",
+                "4_structural_ranges.ts": "Gap4StructuralRanges.ts",
+                "5_conditional_panic.ts": "Gap5ConditionalPanic.ts",
+                "6_uninitialized_optional_string.ts": "Gap6UninitializedOptionalString.ts",
+                "7_postfix_property.mutant.md": "Gap7PostfixPropertyMutant.md",
+                "7_postfix_property.ts": "Gap7PostfixProperty.ts",
+                "8_generic_callback_result.ts": "Gap8GenericCallbackResult.ts",
+                "9_mixed_path_names.ts": "Gap9MixedPathNames.ts",
+                "embedded_flow.md": "EmbeddedFlow.md",
+                "embedded_jsonc.md": "EmbeddedJsonc.md",
+                "event_mismatch.txt": "EventMismatch.txt",
+                "event_not-open.txt": "EventNotOpen.txt",
+                "event_unclosed.txt": "EventUnclosed.txt"
+            }
+        },
+        {
+            "from": "cohere/markdown_inline",
+            "to": "cohere/markdown-inline",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "LICENSE": "Prettier.NOTICE",
+                "classes.ts": "PunctuationClasses.ts",
+                "inline.ts": "InlineLeafPrinters.ts",
+                "main.ts": "MarkdownInlineDriver.ts"
+            }
+        },
+        {
+            "from": "cohere/markdown_inline/gaps",
+            "to": "cohere/markdown-inline/tests/gaps",
+            "files": {
+                "1_delimiter_expression.ts": "Gap1DelimiterExpression.ts"
+            }
+        },
+        {
+            "from": "cohere/media_query",
+            "to": "cohere/media-query",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "index.ts": "MediaQuery.ts",
+                "main.ts": "MediaQueryDriver.ts",
+                "nodes.ts": "MediaNode.ts",
+                "parsers.ts": "Parsers.ts",
+                "sample-cases.txt": "SampleCases.txt",
+                "whitespace.ts": "Whitespace.ts"
+            }
+        },
+        {
+            "from": "cohere/media_query/gaps",
+            "to": "cohere/media-query/tests/gaps",
+            "files": {
+                "1_generic_parameter.ts": "Gap1GenericParameter.ts",
+                "1_generic_return.ts": "Gap1GenericReturn.ts",
+                "2_return_undefined.ts": "Gap2ReturnUndefined.ts",
+                "3_optional_chaining_array.ts": "Gap3OptionalChainingArray.ts",
+                "4_mutable_child_array.ts": "Gap4MutableChildArray.ts",
+                "5_local_children_array.ts": "Gap5LocalChildrenArray.ts"
+            }
+        },
+        {
+            "from": "cohere/parse",
+            "to": "cohere/parse",
+            "files": {
+                "context.a": "Context.a",
+                "diagnostic.a": "Diagnostic.a",
+                "edit.a": "Edit.a",
+                "forward_ref_uses_ref.a": "ForwardRefUsesRef.a",
+                "jsx_no_comment_textnodes.a": "JsxNoCommentTextnodes.a",
+                "main.a": "ParseRulesDriver.a",
+                "messages.a": "Messages.a",
+                "no_find_dom_node.a": "NoFindDomNode.a",
+                "no_is_mounted.a": "NoIsMounted.a",
+                "no_octal_escape.a": "NoOctalEscape.a",
+                "no_redundant_should_component_update.a": "NoRedundantShouldComponentUpdate.a",
+                "no_unexpected_multiline.a": "NoUnexpectedMultiline.a",
+                "no_unused_private_class_members.a": "NoUnusedPrivateClassMembers.a",
+                "no_useless_constructor.a": "NoUselessConstructor.a",
+                "parse.a": "ParseOnlyDriver.a",
+                "prefer_template.a": "PreferTemplate.a",
+                "registry.a": "RuleRegistry.a",
+                "suggestion.a": "Suggestion.a"
+            }
+        },
+        {
+            "from": "cohere/selector",
+            "to": "cohere/selector",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "LICENSE-MIT": "PostCssSelectorParser.NOTICE",
+                "main.ts": "SelectorDriver.ts",
+                "nodes.ts": "SelectorNode.ts",
+                "parser.ts": "Parser.ts",
+                "source.ts": "Source.ts",
+                "tokenize.ts": "Tokenizer.ts"
+            }
+        },
+        {
+            "from": "cohere/selector/gaps",
+            "to": "cohere/selector/tests/gaps",
+            "files": {
+                "1_multiple_push.ts": "Gap1MultiplePush.ts",
+                "2_mixed_field.ts": "Gap2MixedField.ts",
+                "3_optional_boolean.ts": "Gap3OptionalBoolean.ts",
+                "4_array_from_iterator.ts": "Gap4ArrayFromIterator.ts",
+                "5_conditional_panic.ts": "Gap5ConditionalPanic.ts",
+                "6_undefined_case.ts": "Gap6UndefinedCase.ts"
+            }
+        },
+        {
+            "from": "cohere/static_single_assignment",
+            "to": "cohere/static-single-assignment",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "construct.ts": "Construct.ts",
+                "eliminate.ts": "Eliminate.ts",
+                "graph.ts": "Graph.ts",
+                "main.ts": "StaticSingleAssignmentDriver.ts",
+                "oracle_block.ts": "OracleBlock.ts",
+                "oracle_function.ts": "OracleFunction.ts",
+                "oracle_instruction.ts": "OracleInstruction.ts",
+                "phi.ts": "Phi.ts",
+                "phi_components.ts": "PhiComponents.ts",
+                "sample-cases.txt": "SampleCases.txt",
+                "static_single_assignment.ts": "StaticSingleAssignment.ts",
+                "verify.ts": "Verifier.ts"
+            }
+        },
+        {
+            "from": "cohere/static_single_assignment/gaps",
+            "to": "cohere/static-single-assignment/tests/gaps",
+            "files": {
+                "1_block_arrow_returning_class.ts": "Gap1BlockArrowReturningClass.ts",
+                "2_call_through_optional_chain.ts": "Gap2CallThroughOptionalChain.ts"
+            }
+        },
+        {
+            "from": "cohere/suppression",
+            "to": "cohere/suppression",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "directive.ts": "Directive.ts",
+                "directives.ts": "Directives.ts",
+                "main.ts": "SuppressionDriver.ts",
+                "sample-cases.txt": "SampleCases.txt",
+                "scan.ts": "CommentScanner.ts",
+                "suppression.ts": "Suppression.ts"
+            }
+        },
+        {
+            "from": "cohere/suppression/gaps",
+            "to": "cohere/suppression/tests/gaps",
+            "files": {
+                "1_mutual_recursion.ts": "Gap1MutualRecursion.ts",
+                "2_return_undefined_array.ts": "Gap2ReturnUndefinedArray.ts"
+            }
+        },
+        {
+            "from": "cohere/type_aware",
+            "to": "cohere/type-aware",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "LICENSE": "TypeScriptEslint.NOTICE",
+                "assignment.ts": "Assignment.ts",
+                "binding.ts": "Binding.ts",
+                "bound.ts": "BoundMembers.ts",
+                "completion.ts": "Completion.ts",
+                "diagnostic.ts": "Diagnostic.ts",
+                "facts.ts": "CheckerFacts.ts",
+                "flags.ts": "TypeFlags.ts",
+                "frames.ts": "Frames.ts",
+                "main.ts": "UnaryMinusDriver.ts",
+                "parameters.ts": "Parameters.ts",
+                "repair.ts": "Repair.ts",
+                "returns.ts": "Returns.ts",
+                "rules.ts": "Rules.ts",
+                "scope.ts": "Scope.ts",
+                "shadow.ts": "Shadow.ts",
+                "suggestion.ts": "Suggestion.ts",
+                "suite.ts": "RulesDriver.ts",
+                "type_fact.ts": "TypeFact.ts",
+                "types.ts": "Types.ts",
+                "unary_minus.ts": "UnaryMinus.ts",
+                "unbound.ts": "Unbound.ts",
+                "void.ts": "VoidRule.ts",
+                "volume.ts": "Volume.ts",
+                "volume_suite.ts": "VolumeDriver.ts"
+            }
+        },
+        {
+            "from": "cohere/typescript_printer",
+            "to": "cohere/typescript-printer",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "doc.ts": "Documents.ts",
+                "docMain.ts": "DocumentsDriver.ts",
+                "expressions.ts": "Expressions.ts",
+                "files.ts": "FileFormatter.ts",
+                "keys.ts": "KeyNames.ts",
+                "literals.ts": "Literals.ts",
+                "main.ts": "ExpressionsDriver.ts",
+                "parentheses.ts": "Parentheses.ts",
+                "statementsMain.ts": "StatementsDriver.ts",
+                "syntax.ts": "Syntax.ts",
+                "transport.ts": "Transport.ts",
+                "width.ts": "StringWidth.ts",
+                "widthTables.ts": "StringWidthTables.ts"
+            }
+        },
+        {
+            "from": "cohere/typescript_printer/gaps",
+            "to": "cohere/typescript-printer/tests/gaps",
+            "files": {
+                "classInterfaceMethod.ts.txt": "ClassInterfaceMethod.ts.txt",
+                "defaultSort.ts": "DefaultSort.ts",
+                "optionalBooleanFunction.ts.txt": "OptionalBooleanFunction.ts.txt",
+                "prefixUpdateValue.ts": "PrefixUpdateValue.ts"
+            }
+        },
+        {
+            "from": "cohere/typescript_printer/licenses",
+            "to": "cohere/typescript-printer",
+            "files": {
+                "emoji-regex.txt": "EmojiRegex.NOTICE",
+                "get-east-asian-width.txt": "GetEastAsianWidth.NOTICE",
+                "narrow-emojis.txt": "NarrowEmojis.NOTICE",
+                "prettier.txt": "Prettier.NOTICE",
+                "unicode.txt": "Unicode.NOTICE"
+            }
+        },
+        {
+            "from": "cohere/values",
+            "to": "cohere/values",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "main.ts": "ValuesDriver.ts",
+                "nodes.ts": "ValueNode.ts",
+                "parser.ts": "Parser.ts",
+                "position.ts": "Position.ts",
+                "raws.ts": "Raws.ts",
+                "sample-cases.txt": "SampleCases.txt",
+                "source.ts": "Source.ts",
+                "tokenize.ts": "Tokenizer.ts",
+                "value_tree.ts": "ValueTree.ts",
+                "values.ts": "Values.ts"
+            }
+        },
+        {
+            "from": "cohere/values/gaps",
+            "to": "cohere/values/tests/gaps",
+            "files": {
+                "1_index_of_position.ts": "Gap1IndexOfPosition.ts",
+                "2_boolean_or_undefined_field.ts": "Gap2BooleanOrUndefinedField.ts",
+                "3_case_constant.ts": "Gap3CaseConstant.ts",
+                "4_private_method.ts": "Gap4PrivateMethod.ts",
+                "5_empty_array_default.ts": "Gap5EmptyArrayDefault.ts"
+            }
+        },
+        {
+            "from": "cohere/yaml",
+            "to": "cohere/yaml",
+            "files": {
+                "GAPS.md": "Gaps.md",
+                "LICENSE-yaml": "Yaml.NOTICE",
+                "blockLine.ts": "BlockLine.ts",
+                "collectionItem.ts": "CollectionItem.ts",
+                "composeError.ts": "ComposeError.ts",
+                "compose_main.ts": "ComposeDriver.ts",
+                "composedDocument.ts": "ComposedDocument.ts",
+                "composedNode.ts": "ComposedNode.ts",
+                "composer.ts": "Composer.ts",
+                "cst.ts": "ConcreteSyntaxTree.ts",
+                "cstParser.ts": "ConcreteSyntaxTreeParser.ts",
+                "cst_main.ts": "ConcreteSyntaxTreeDriver.ts",
+                "directives.ts": "Directives.ts",
+                "format.ts": "Formatter.ts",
+                "formatResult.ts": "FormatResult.ts",
+                "layout.ts": "Layout.ts",
+                "layoutCommand.ts": "LayoutCommand.ts",
+                "layoutIndent.ts": "LayoutIndent.ts",
+                "layoutNode.ts": "LayoutNode.ts",
+                "lex_main.ts": "LexerDriver.ts",
+                "lexer.ts": "Lexer.ts",
+                "main.ts": "YamlDriver.ts",
+                "newlineFold.ts": "NewlineFold.ts",
+                "patternNode.ts": "PatternNode.ts",
+                "printer.ts": "YamlPrinter.ts",
+                "props.ts": "Properties.ts",
+                "propsResolver.ts": "PropertiesResolver.ts",
+                "props_main.ts": "PropertiesDriver.ts",
+                "scalar.ts": "ScalarResolver.ts",
+                "scalarResolution.ts": "ScalarResolution.ts",
+                "scalarText.ts": "ScalarText.ts",
+                "scalar_main.ts": "ScalarDriver.ts",
+                "schemaPattern.ts": "SchemaPattern.ts",
+                "schemaTag.ts": "SchemaTag.ts",
+                "schemaTags.ts": "SchemaTags.ts",
+                "schema_main.ts": "SchemaDriver.ts",
+                "unistContext.ts": "UnistContext.ts",
+                "unistDocumentData.ts": "UnistDocumentData.ts",
+                "unistNode.ts": "UnistNode.ts",
+                "unistPoint.ts": "UnistPoint.ts",
+                "unistPosition.ts": "UnistPosition.ts",
+                "unist_main.ts": "UnistDriver.ts",
+                "width.ts": "StringWidth.ts",
+                "widthTables.ts": "StringWidthTables.ts",
+                "width_main.ts": "StringWidthDriver.ts"
+            }
+        },
+        {
+            "from": "cohere/yaml/gaps",
+            "to": "cohere/yaml/tests/gaps",
+            "files": {
+                "arenaNodeRead.ts": "ArenaNodeRead.ts",
+                "assignmentValue.ts": "AssignmentValue.ts",
+                "bundledParser.mjs": "BundledParser.mjs",
+                "dynamicCase.ts": "DynamicCase.ts",
+                "emptyAlternative.ts": "EmptyAlternative.ts",
+                "multiplePush.ts": "MultiplePush.ts",
+                "negativeCase.ts": "NegativeCase.ts",
+                "numericMapLookup.ts": "NumericMapLookup.ts",
+                "prefixIncrement.ts": "PrefixIncrement.ts",
+                "sharedSliceAppend.ts": "SharedSliceAppend.ts",
+                "stringFallback.ts": "StringFallback.ts",
+                "stringPresence.ts": "StringPresence.ts",
+                "stringUnitScan.ts": "StringUnitScan.ts",
+                "structuralPosition.ts": "StructuralPosition.ts",
+                "valueConjunction.ts": "ValueConjunction.ts",
+                "valuePresence.ts": "ValuePresence.ts"
+            }
         }
     ]
 }

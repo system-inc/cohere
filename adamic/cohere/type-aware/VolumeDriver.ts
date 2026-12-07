@@ -2,15 +2,15 @@ import { panic, programArguments, readTextFile, tsgoProgram, tsgoRelease } from 
 import { written } from '../../typescript/parser/nodes.ts';
 import { Parser } from '../../typescript/parser/parser.ts';
 import { Scanner } from '../../typescript/scanner/scanner.ts';
-import { UnaryMinus, byteOffsets } from './unary_minus.ts';
-import { Frames, header } from './frames.ts';
-import { Rules } from './rules.ts';
-import { Returns } from './returns.ts';
-import { Unbound } from './unbound.ts';
-import { VoidRule } from './void.ts';
-import { Assignment } from './assignment.ts';
-import { Shadow } from './shadow.ts';
-import { Volume } from './volume.ts';
+import { UnaryMinus, byteOffsets } from './UnaryMinus.ts';
+import { Frames, header } from './Frames.ts';
+import { Rules } from './Rules.ts';
+import { Returns } from './Returns.ts';
+import { Unbound } from './Unbound.ts';
+import { VoidRule } from './VoidRule.ts';
+import { Assignment } from './Assignment.ts';
+import { Shadow } from './Shadow.ts';
+import { Volume } from './Volume.ts';
 
 const args = programArguments();
 const config = args[0] ?? panic('usage: volume_suite.ts tsconfig manifest [--count]');

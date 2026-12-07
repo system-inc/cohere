@@ -1,11 +1,11 @@
-import type { Rules } from './rules.ts';
-import type { Shadow } from './shadow.ts';
-import { types } from './facts.ts';
-import { Frames, header } from './frames.ts';
-import type { Types } from './types.ts';
-import type { TypeFact } from './type_fact.ts';
-import { Completion } from './completion.ts';
-import { Diagnostic } from './diagnostic.ts';
+import type { Rules } from './Rules.ts';
+import type { Shadow } from './Shadow.ts';
+import { types } from './CheckerFacts.ts';
+import { Frames, header } from './Frames.ts';
+import type { Types } from './Types.ts';
+import type { TypeFact } from './TypeFact.ts';
+import { Completion } from './Completion.ts';
+import { Diagnostic } from './Diagnostic.ts';
 
 export class Returns {
     readonly rules: Rules;

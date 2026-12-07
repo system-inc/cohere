@@ -1,10 +1,10 @@
-import type { Rules } from './rules.ts';
-import type { Shadow } from './shadow.ts';
-import type { Types } from './types.ts';
-import type { TypeFact } from './type_fact.ts';
-import { types } from './facts.ts';
-import { Frames, header } from './frames.ts';
-import { boundMembers } from './bound.ts';
+import type { Rules } from './Rules.ts';
+import type { Shadow } from './Shadow.ts';
+import type { Types } from './Types.ts';
+import type { TypeFact } from './TypeFact.ts';
+import { types } from './CheckerFacts.ts';
+import { Frames, header } from './Frames.ts';
+import { boundMembers } from './BoundMembers.ts';
 
 export class Unbound {
     readonly rules: Rules;

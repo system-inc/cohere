@@ -1,13 +1,13 @@
 // The next production cohere rules, selected by measured finding volume.
 import { panic } from 'adamic';
-import type { Rules } from './rules.ts';
-import { unsafeAssignment } from './rules.ts';
-import { types } from './facts.ts';
-import type { Types } from './types.ts';
-import { Frames, header } from './frames.ts';
-import { Repair } from './repair.ts';
-import { Suggestion } from './suggestion.ts';
-import { unionFlag, intersectionFlag, numberLike, stringLike } from './flags.ts';
+import type { Rules } from './Rules.ts';
+import { unsafeAssignment } from './Rules.ts';
+import { types } from './CheckerFacts.ts';
+import type { Types } from './Types.ts';
+import { Frames, header } from './Frames.ts';
+import { Repair } from './Repair.ts';
+import { Suggestion } from './Suggestion.ts';
+import { unionFlag, intersectionFlag, numberLike, stringLike } from './TypeFlags.ts';
 
 export class Volume {
     readonly rules: Rules;

@@ -1,6 +1,6 @@
 import { panic } from 'adamic';
-import { unionFlag } from './flags.ts';
-import type { TypeFact } from './type_fact.ts';
+import { unionFlag } from './TypeFlags.ts';
+import type { TypeFact } from './TypeFact.ts';
 
 export class Types {
     readonly strict: boolean;

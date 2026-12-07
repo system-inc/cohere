@@ -1,4 +1,4 @@
-import type { Repair } from './repair.ts';
+import type { Repair } from './Repair.ts';
 export class Suggestion {
     readonly suggestionTag = true;
     readonly id: string;

@@ -2,8 +2,7 @@ import { panic, programArguments, readTextFile, tsgoProgram, tsgoRelease } from 
 import { written } from '../../typescript/parser/nodes.ts';
 import { Parser } from '../../typescript/parser/parser.ts';
 import { Scanner } from '../../typescript/scanner/scanner.ts';
-import { UnaryMinus, byteOffsets } from './unary_minus.ts';
-import { Rules } from './rules.ts';
+import { UnaryMinus, byteOffsets } from './UnaryMinus.ts';
 
 const args = programArguments();
 const config = args[0] ?? panic('usage: main.ts tsconfig manifest [--count]');
@@ -14,6 +13,7 @@ if(manifest.kind === 'Error') {
 const paths = manifest.text.split('\n').filter((path) => path !== '');
 const program = tsgoProgram(config, paths);
 let findings = 0;
+let queries = 0;
 for(const path of paths) {
     const source = readTextFile(path);
     if(source.kind === 'Error') {
@@ -21,17 +21,18 @@ for(const path of paths) {
     }
     const parser = new Parser(source.text, path);
     const scanner = new Scanner(source.text);
-    const offsets = byteOffsets(source.text);
-    const unary = new UnaryMinus(program, path, parser, scanner, offsets);
-    const linter = new Rules(program, path, parser, scanner, offsets, unary);
+    const linter = new UnaryMinus(program, path, parser, scanner, byteOffsets(source.text));
     linter.run();
     findings += linter.findings.length;
+    queries += linter.queries;
     if(!args.includes('--count')) {
         console.log(`file\t${written(path)}`);
         for(const finding of linter.findings) {
-            console.log(finding.written());
+            console.log(
+                `${finding.start}\t${finding.end}\t${finding.rule}\t${finding.id}\t${written(finding.message)}\t0\t0`,
+            );
         }
     }
 }
-console.log(`findings ${findings}`);
+console.log(`findings ${findings} queries ${queries}`);
 tsgoRelease(program);

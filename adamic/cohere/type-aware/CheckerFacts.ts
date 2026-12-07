@@ -1,8 +1,8 @@
 // Decode checker metadata, validating every field and graph link.
 import { panic } from 'adamic';
-import { Frames, header } from './frames.ts';
-import { TypeFact } from './type_fact.ts';
-import { Types } from './types.ts';
+import { Frames, header } from './Frames.ts';
+import { TypeFact } from './TypeFact.ts';
+import { Types } from './Types.ts';
 
 function contains(records: readonly TypeFact[], id: number): boolean {
     for(const record of records) {

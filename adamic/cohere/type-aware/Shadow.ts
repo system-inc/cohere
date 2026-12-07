@@ -1,9 +1,9 @@
 import { panic } from 'adamic';
-import type { Rules } from './rules.ts';
-import { Binding } from './binding.ts';
-import { Scope } from './scope.ts';
-import { Frames, header } from './frames.ts';
-import { Diagnostic } from './diagnostic.ts';
+import type { Rules } from './Rules.ts';
+import { Binding } from './Binding.ts';
+import { Scope } from './Scope.ts';
+import { Frames, header } from './Frames.ts';
+import { Diagnostic } from './Diagnostic.ts';
 
 export class Shadow {
     readonly rules: Rules;

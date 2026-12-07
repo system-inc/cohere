@@ -1,4 +1,4 @@
-import type { Types } from './types.ts';
+import type { Types } from './Types.ts';
 
 export class Parameters {
     readonly facts: Types;

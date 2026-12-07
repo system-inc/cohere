@@ -1,6 +1,6 @@
-import type { Rules } from './rules.ts';
-import type { Volume } from './volume.ts';
-import { Repair } from './repair.ts';
+import type { Rules } from './Rules.ts';
+import type { Volume } from './Volume.ts';
+import { Repair } from './Repair.ts';
 
 export class VoidRule {
     readonly rules: Rules;

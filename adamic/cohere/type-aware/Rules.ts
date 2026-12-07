@@ -4,14 +4,14 @@ import type { Parser } from '../../typescript/parser/parser.ts';
 import type { Scanner } from '../../typescript/scanner/scanner.ts';
 import type { ParseNode } from '../../typescript/parser/nodes.ts';
 import { isIdentifierStart, isIdentifierPart } from '../../typescript/scanner/characters.ts';
-import { Diagnostic } from './diagnostic.ts';
-import { Frames, header } from './frames.ts';
-import { types } from './facts.ts';
-import { unionFlag, intersectionFlag, numberLike, bigintLike, stringLike, booleanLike, nullish } from './flags.ts';
-import type { TypeFact } from './type_fact.ts';
-import type { Types } from './types.ts';
-import { Parameters } from './parameters.ts';
-import type { UnaryMinus } from './unary_minus.ts';
+import { Diagnostic } from './Diagnostic.ts';
+import { Frames, header } from './Frames.ts';
+import { types } from './CheckerFacts.ts';
+import { unionFlag, intersectionFlag, numberLike, bigintLike, stringLike, booleanLike, nullish } from './TypeFlags.ts';
+import type { TypeFact } from './TypeFact.ts';
+import type { Types } from './Types.ts';
+import { Parameters } from './Parameters.ts';
+import type { UnaryMinus } from './UnaryMinus.ts';
 
 const getterMessage =
     "A getter and its setter name one property, so a caller that reads the property and writes the value straight back has to type-check. The getter here returns a type the setter will not accept, which makes that round trip an error and usually means one of the two annotations is wrong. Widen the setter's parameter, or narrow what the getter returns.";
@@ -605,7 +605,7 @@ export class Rules {
             this.walk(child);
         }
     }
-    // walk false prepares the links and options every other walk reads, without this walk's own rules (volume_suite.ts).
+    // walk false prepares the links and options every other walk reads, without this walk's own rules (VolumeDriver.ts).
     run(walk = true): void {
         const root = this.parser.file();
         while(this.parents.length < this.parser.nodes.length) {

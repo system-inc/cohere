@@ -67,7 +67,7 @@ See [REPORT.md](REPORT.md) for measurements, commands, mutant results and limits
 
 ## The next five rules
 
-`suite.ts` runs the unary-minus rule and five more production cohere rules under
+`RulesDriver.ts` runs the unary-minus rule and five more production cohere rules under
 **their default options**:
 
 | Rule                                     | Checker question                                              |
@@ -136,7 +136,7 @@ instrument native phases. Earlier six-rule measurements remain in
 
 ## Ten rules selected by finding volume
 
-`volume_suite.ts` runs the original six and the next ten default TypeScript
+`VolumeDriver.ts` runs the original six and the next ten default TypeScript
 rules. Selection began with Go counts of all 62 checker-dependent
 `@typescript-eslint` rules. The counter now also records all 197 checker-dependent
 rules across every family. These are the ten highest combined counts among the
@@ -191,3 +191,5 @@ bridge overhead, before/after/Go measurements, byte comparisons and mutants.
 `bridge/typescript_go/profile/volume_phases.py` instruments scratch generated C only;
 `volume_bench.py --before /path/unchanged-native` measures an unchanged baseline
 alongside the current native binary and independent production Go oracle.
+
+It mirrors type-aware rules in `internal/typescript_language/rules/typescript` (no_unsafe_unary_minus.go, no_unsafe_argument.go, restrict_plus_operands.go, related_getter_setter_pairs.go and more), with facts from the pinned typescript-go checker.
