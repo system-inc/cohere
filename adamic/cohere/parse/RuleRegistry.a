@@ -5,7 +5,7 @@ import { noUnexpectedMultiline } from './NoUnexpectedMultiline.a';
 import { noUnusedPrivateClassMembers } from './NoUnusedPrivateClassMembers.a';
 import { noUselessConstructor } from './NoUselessConstructor.a';
 import { preferTemplate } from './PreferTemplate.a';
-import { forwardRefUsesRef } from './ForwardRefUsesRef.a';
+import { forwardReferenceUsesReference } from './ForwardRefUsesRef.a';
 import { jsxNoCommentTextnodes } from './JsxNoCommentTextnodes.a';
 import { noFindDomNode } from './NoFindDomNode.a';
 import { noIsMounted } from './NoIsMounted.a';
@@ -16,7 +16,7 @@ export function visit(context: Context, index: number): void {
     noUnusedPrivateClassMembers(context, index);
     noUselessConstructor(context, index);
     preferTemplate(context, index);
-    forwardRefUsesRef(context, index);
+    forwardReferenceUsesReference(context, index);
     jsxNoCommentTextnodes(context, index);
     noFindDomNode(context, index);
     noIsMounted(context, index);

@@ -4,11 +4,11 @@ import { Suggestion } from './Suggestion.a';
 import { space, noEdits } from './Context.a';
 import type { Context } from './Context.a';
 import {
-    messageForwardRefAddRefParameter,
-    messageForwardRefRemoveWrapper,
-    messageForwardRefUsesRef,
+    MessageForwardReferenceAddReferenceParameter,
+    MessageForwardReferenceRemoveWrapper,
+    MessageForwardReferenceUsesReference,
 } from './Messages.a';
-export function forwardRefUsesRef(context: Context, index: number): void {
+export function forwardReferenceUsesReference(context: Context, index: number): void {
     if(!context.enabled('react/forward-ref-uses-ref')) {
         return;
     }
@@ -63,7 +63,7 @@ export function forwardRefUsesRef(context: Context, index: number): void {
         context.kind(ancestor) !== 'ExpressionStatement'
     ) {
         suggestions.push(
-            new Suggestion('forwardRefRemoveWrapper', messageForwardRefRemoveWrapper, [
+            new Suggestion('forwardRefRemoveWrapper', MessageForwardReferenceRemoveWrapper, [
                 context.edit(index, context.raw(first)),
             ]),
         );
@@ -100,7 +100,7 @@ export function forwardRefUsesRef(context: Context, index: number): void {
         text = `(${text}`;
     }
     suggestions.push(
-        new Suggestion('forwardRefAddRefParameter', messageForwardRefAddRefParameter, [
+        new Suggestion('forwardRefAddRefParameter', MessageForwardReferenceAddReferenceParameter, [
             new Edit(start, end, `${text}, ref)`),
         ]),
     );
@@ -108,7 +108,7 @@ export function forwardRefUsesRef(context: Context, index: number): void {
         first,
         'react/forward-ref-uses-ref',
         'forwardRefUsesRef',
-        messageForwardRefUsesRef,
+        MessageForwardReferenceUsesReference,
         noEdits,
         suggestions,
     );

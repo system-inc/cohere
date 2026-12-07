@@ -131,15 +131,15 @@ function run(row: string, count: boolean, ast: boolean): number {
     console.log(`fixed\t${written(fixed(context, path))}`);
     return context.findings.length;
 }
-const args = programArguments();
-const first = args[0] ?? panic('missing path or manifest');
+const commandArguments = programArguments();
+const first = commandArguments[0] ?? panic('missing path or manifest');
 if(first === '--manifest') {
-    const manifest = readTextFile(args[1] ?? panic('missing manifest'));
+    const manifest = readTextFile(commandArguments[1] ?? panic('missing manifest'));
     if(manifest.kind === 'Error') {
         panic(manifest.message);
     }
-    const ast = args.includes('--ast');
-    const count = args.includes('--count') && !ast;
+    const ast = commandArguments.includes('--ast');
+    const count = commandArguments.includes('--count') && !ast;
     let total = 0;
     let index = 0;
     for(const row of manifest.text.split('\n')) {
@@ -157,5 +157,5 @@ if(first === '--manifest') {
     }
 }
 else {
-    run(first, false, args.includes('--ast'));
+    run(first, false, commandArguments.includes('--ast'));
 }
