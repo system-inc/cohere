@@ -1,0 +1,373 @@
+//go:build unix
+
+package main
+
+import (
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/executable_testing"
+	"github.com/system-inc/cohere/internal/testing/needs"
+)
+
+// The verb road's checks from #854's review (#stewverb): the whole tree readers it refuses, the end each process may
+// hold, a red read as red beside a refusal, one red shard among several, the preflight's hold on the work, the Swift
+// shard the account's own go keeps, and the account of the logs the verb keeps none of.
+
+// verbGate is the gate's script with the shard table table in place of its own and its recorded runs through the
+// verbRunner stand-in, written for the test.
+func verbGate(test *testing.T, table string) string {
+	test.Helper()
+	runner := filepath.Join(test.TempDir(), "loom-job-runner")
+	if writeError := executable_testing.WriteFile(runner, []byte(verbRunner), 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	gate, replaceError := replacedOnce(sharedBoxGate, boxShardTableLine, table)
+	if replaceError != nil {
+		test.Fatal(replaceError)
+	}
+	throughVerb, verbError := throughGoTestVerb(gate, runner)
+	if verbError != nil {
+		test.Fatal(verbError)
+	}
+	return throughVerb
+}
+
+// Under the verb a gated whole tree reader that wasn't keyed this job, its package among the tests', refuses them
+// before any runs: its gate would be exported for the recorded runs, and the verb's go reads root's environment alone,
+// so its tree tests would skip and the run go green without them (M2). With no verb the same reader's gate is opened
+// in Tests, as before.
+func TestUnderTheVerbAGatedReaderNotKeyedRefusesTheTests(test *testing.T) {
+	test.Parallel()
+	readers := []wholeTreeReader{{directory: "internal/go_language/load", keyed: true, gate: "COHERE_TREE_TESTS",
+		gatedTests: []string{"TestATreeTest"}}}
+	job := &integrateJobRun{tree: "/scratch/tree", scratch: "/scratch", git: "/developer/usr/bin/git",
+		errorStream: discarded()}
+	script, scriptError := job.gateScript()
+	if scriptError != nil {
+		test.Fatal(scriptError)
+	}
+	packages := []string{"github.com/system-inc/cohere/internal/edit",
+		"github.com/system-inc/cohere/internal/go_language/load"}
+	opened, _, openedError := job.testsGated(readers, packages, script, macBoxWholeTreeLine, nil)
+	if openedError != nil || !strings.Contains(opened, "testsGates='COHERE_TREE_TESTS=1'") {
+		test.Fatalf("with no verb the gate wasn't opened in Tests (%v)", openedError)
+	}
+	job.goTestRunner = goTestRunner
+	verbScript, verbError := job.gateScript()
+	if verbError != nil {
+		test.Fatal(verbError)
+	}
+	gated, _, gatedError := job.testsGated(readers, packages, verbScript, macBoxWholeTreeLine, nil)
+	if gatedError == nil || !strings.Contains(gatedError.Error(), "COHERE_TREE_TESTS") ||
+		!strings.Contains(gatedError.Error(), "internal/go_language/load") {
+		test.Errorf("under the verb a gated reader not keyed returned a script (%v):\n%s", gatedError,
+			firstLine(gated))
+	}
+	// One whose package the tests don't hold runs nothing through the verb, so nothing is refused.
+	if _, _, unlistedError := job.testsGated(readers, packages[:1], verbScript, macBoxWholeTreeLine,
+		nil); unlistedError != nil {
+		test.Errorf("under the verb a gated reader the tests don't hold refused them: %v", unlistedError)
+	}
+}
+
+// Under the verb every whole tree reader whose tests would run in the recorded runs is named before any test, so the
+// job refuses: a keyed reader that failed closed into Tests, a gated one not keyed, and a keyed reader's -race token
+// left in the -race run. A reader keyed this job, a gated one keyed this job, whose package stays in Tests with its
+// gate unset, and a reader that is never keyed are not.
+func TestUnderTheVerbTheReadersThatWouldRunInTheRecordedRunsAreNamed(test *testing.T) {
+	test.Parallel()
+	const module = "github.com/system-inc/cohere/"
+	census := wholeTreeReader{directory: "internal/go_language/project/own_census", keyed: true}
+	load := wholeTreeReader{directory: "internal/go_language/load", keyed: true, gate: "COHERE_TREE_TESTS"}
+	sizes := wholeTreeReader{directory: "internal/testing/guard/file_size"}
+	readers := []wholeTreeReader{census, load, sizes}
+	for _, row := range []struct {
+		name     string
+		packages []string
+		races    []string
+		gated    map[string]wholeTreeReader
+		named    []string
+	}{
+		{name: "every reader keyed", packages: []string{module + "internal/edit", module + load.directory,
+			module + sizes.directory}, gated: map[string]wholeTreeReader{module + load.directory: load}},
+		{name: "a keyed reader failed closed", packages: []string{module + census.directory},
+			named: []string{census.directory + " in Tests"}},
+		{name: "a gated reader not keyed", packages: []string{module + load.directory},
+			named: []string{load.directory + " in Tests"}},
+		{name: "a keyed reader's -race token left", races: []string{"./" + load.directory + "@TestRaced"},
+			gated: map[string]wholeTreeReader{module + load.directory: load},
+			named: []string{load.directory + " under -race"}},
+	} {
+		named := wholeTreeReadersInRecordedRuns(readers, row.packages, row.races, row.gated)
+		if len(named) != len(row.named) {
+			test.Errorf("%s: named %q, want %q", row.name, named, row.named)
+			continue
+		}
+		for index, want := range row.named {
+			if !strings.HasPrefix(named[index], want) {
+				test.Errorf("%s: named %q, want it opening %q", row.name, named[index], want)
+			}
+		}
+	}
+}
+
+// The one whole tree reader never keyed, which the verb road lets run in the recorded runs, is the size guard: its walk
+// passes over every directory whose name begins with a dot and over the TypeScript submodule, the two parts of the
+// tree the verb's copy holds otherwise than the laid tree. A reader added unkeyed has to be weighed here first.
+func TestTheVerbRoadLetsOnlyTheSizeGuardRunUnkeyed(test *testing.T) {
+	test.Parallel()
+	unkeyed := []string{}
+	for _, reader := range wholeTreeReaders {
+		if !reader.keyed {
+			unkeyed = append(unkeyed, reader.directory)
+		}
+	}
+	if !slices.Equal(unkeyed, []string{"internal/testing/guard/file_size"}) {
+		test.Errorf("the unkeyed whole tree readers are %q, want the size guard alone", unkeyed)
+	}
+}
+
+// Steward marks the verb's end it was handed close-on-exec as it takes it (S1), so no child it starts holds it, the
+// checks', git's and cohere's among them; only the tests' script is handed it. An end whose close-on-exec is cleared,
+// as one inherited from the runner is, reaches no child once taken.
+func TestTheVerbsEndStewardTakesReachesNoChildItStarts(test *testing.T) {
+	test.Parallel()
+	stat := needs.Tool(test, "stat", "the child stats the end's descriptor, which it holds only when inherited")
+	reader, writer, pipeError := os.Pipe()
+	if pipeError != nil {
+		test.Fatal(pipeError)
+	}
+	defer reader.Close() // Ignored: the test reads nothing more of it
+	defer writer.Close() // Ignored: the taken end is closed on its own below
+	// Duplicated with no close-on-exec under the fork lock, as the runner hands it, and taken under it, so no child of
+	// another test inherits it in between.
+	syscall.ForkLock.Lock()
+	number, duplicateError := syscall.Dup(int(writer.Fd()))
+	var taken *os.File
+	if duplicateError == nil {
+		taken = takeGoTestEnd(number)
+	}
+	syscall.ForkLock.Unlock()
+	if duplicateError != nil {
+		test.Fatal(duplicateError)
+	}
+	defer taken.Close() // Ignored: the end is the test's own and nothing reads it after
+	// stat, which opens nothing of its own before it reads the descriptor: a shell keeps descriptors of its own from 10
+	// up, so a shell's redirection to the end's number could reach one of the shell's in its place.
+	child := exec.Command(stat, "/dev/fd/"+strconv.Itoa(number))
+	if output, childError := child.CombinedOutput(); childError == nil {
+		test.Errorf("a child steward started reached the verb's end at %d:\n%s", number, output)
+	}
+}
+
+// In the tests' script the verb's end is held at goTestEndInScript and lent at 3 to the verb's own call alone (S1):
+// the runner reaches it, and a go the script starts holds it at neither descriptor, so no test, listing or reader
+// binary, the merge's own code, can ask the verb. Before, the end stood at 3 for every command the script started.
+func TestInTheTestsScriptOnlyTheVerbsCallHoldsTheEnd(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the tests' script runs in bash")
+	stand := test.TempDir()
+	records := filepath.Join(stand, "records")
+	goStandIn := "#!/bin/sh\n" +
+		"! { printf go >&3; } 2>/dev/null || echo 'go held 3' >> " + shellQuoted(records) + "\n" +
+		"! { printf go >&" + strconv.Itoa(goTestEndInScript) + "; } 2>/dev/null || echo 'go held the end' >> " +
+		shellQuoted(records) + "\n"
+	runner := filepath.Join(stand, "loom-job-runner")
+	runnerStandIn := "#!/bin/sh\nprintf verb >&\"$" + goTestFileVariable + "\"\n" +
+		"! { true >&" + strconv.Itoa(goTestEndInScript) + "; } 2>/dev/null || " +
+		"echo 'the runner held the end twice' >> " + shellQuoted(records) + "\n"
+	for place, contents := range map[string]string{filepath.Join(stand, "go"): goStandIn, runner: runnerStandIn} {
+		if writeError := executable_testing.WriteFile(place, []byte(contents), 0o755); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	reader, writer, pipeError := os.Pipe()
+	if pipeError != nil {
+		test.Fatal(pipeError)
+	}
+	defer reader.Close() // Ignored: the test has read what it reads, and the pipe goes with it
+	defer writer.Close() // Ignored: closed already once the script ended, or the test failed before
+	environment := append(slices.DeleteFunc(os.Environ(), func(variable string) bool {
+		return strings.HasPrefix(variable, "LOOM_") || strings.HasPrefix(variable, "PATH=") ||
+			strings.HasPrefix(variable, integrateJobShellVariable+"=")
+	}), "PATH="+stand+":/usr/bin:/bin")
+	handedEnvironment, handed := (&integrateJobRun{goTestEnd: writer}).goTestHanded(environment)
+	script := "set -euo pipefail\n" + goTestVerbBlock(runner, "") + sharedBoxRunnerVariablesBlock + "go probe\n" +
+		"goTestVerb probe\n"
+	output, runError := runIntegrateJobScriptHanding(test.TempDir(), script, nil, handedEnvironment, handed,
+		discarded())
+	if runError != nil {
+		test.Fatalf("the script failed (%v):\n%s", runError, output)
+	}
+	if closeError := writer.Close(); closeError != nil {
+		test.Fatal(closeError)
+	}
+	reached, readError := io.ReadAll(reader)
+	if readError != nil || string(reached) != "verb" {
+		test.Errorf("the end read %q (%v), want the verb's call alone", reached, readError)
+	}
+	if held := string(readMaybeMissing(test, records)); held != "" {
+		test.Errorf("a command other than the verb's call held the end:\n%s", held)
+	}
+}
+
+// A test that fails through the verb reads red, the test named, and no refusal (S2). A run in which the verb refused
+// one call and a test failed in another reads red too, naming the failing test and the refusal both, so neither the
+// red nor the road's failure hides the other.
+func TestARedTestThroughTheVerbReadsRedNamingItBesideAnyRefusal(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	for _, row := range []struct {
+		name        string
+		packages    []string
+		environment []string
+		refused     bool
+	}{
+		{name: "a red test", packages: []string{"./..."},
+			environment: []string{"VERB_FAILS=example.com/module TestPlantedFailure"}},
+		{name: "a red test and a refusal", packages: []string{"example.com/module/plain",
+			"example.com/module/sharded"}, environment: []string{"VERB_FAILS=example.com/module/plain " +
+			"TestPlantedFailure", "VERB_REFUSES=GoTestBusy", "VERB_REFUSES_ON=TestTwo"}, refused: true},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			calls, head, output, gateError := verbGateRun(test, verbGate(test, verbShardTable), "", row.packages,
+				row.environment)
+			if gateError == nil {
+				test.Fatalf("a red through the verb ended green, calling\n%s\n%s", calls, output)
+			}
+			verdict, unavailable := readBoxRun(output, gateError, "the box", head, nil)
+			report := verdict.failureReport()
+			if unavailable != "" || !verdict.failed() || verdict.refused != "" ||
+				!strings.Contains(report, "TestPlantedFailure") {
+				test.Fatalf("a red through the verb read as unavailable %q, failed %v, refused %q, report:\n%s\n%s",
+					unavailable, verdict.failed(), verdict.refused, report, output)
+			}
+			if named := strings.Contains(report, "GoTestBusy"); named != row.refused {
+				test.Errorf("the red's report names the refusal %t, want %t:\n%s", named, row.refused, report)
+			}
+		})
+	}
+}
+
+// One shard that fails through the verb fails its package's job and the run, while every other shard still runs, one
+// after another (S3): the shards are waited for in series and a red one is remembered.
+func TestOneRedShardThroughTheVerbFailsTheRunAndTheOthersStillRun(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	calls, head, output, gateError := verbGateRun(test, verbGate(test, verbShardTable), "",
+		[]string{"example.com/module/plain", "example.com/module/sharded"},
+		[]string{"VERB_FAILS=example.com/module/sharded TestTwo"})
+	want := []string{"example.com/module/plain fd=3", "-run=^(TestOne|TestThree)$ example.com/module/sharded fd=3",
+		"-run=^(TestTwo|TestFour)$ example.com/module/sharded fd=3"}
+	if got := strings.Split(strings.TrimSpace(calls), "\n"); !slices.Equal(got, want) {
+		test.Errorf("the gate called\n%s\nwant every shard, one after another\n%s", strings.Join(got, "\n"),
+			strings.Join(want, "\n"))
+	}
+	if gateError == nil || !strings.Contains(string(output), boxStepMarker+"sharded:example.com/module/sharded ") {
+		test.Fatalf("a red shard ended the run %v:\n%s", gateError, output)
+	}
+	verdict, unavailable := readBoxRun(output, gateError, "the box", head, nil)
+	if unavailable != "" || !strings.Contains(verdict.failureReport(), "TestTwo") {
+		test.Errorf("a red shard read as unavailable %q, report:\n%s", unavailable, verdict.failureReport())
+	}
+}
+
+// internal/driver's darwin pin, whose real Swift tests read the Swift toolchain's key and the laid Swift set, which the
+// verb's environment can't carry, runs on the account's own go beside the verb, unrecorded, with today's environment,
+// and never holds the verb's end; the package's other shards go through the verb.
+func TestUnderTheVerbTheSwiftPinRunsOnTheAccountsOwnGo(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	row, pin, rowError := goTestVerbSwiftShard()
+	if rowError != nil {
+		test.Fatal(rowError)
+	}
+	pinned := strings.Fields(strings.NewReplacer("^(", "", ")$", "", "|", " ").Replace(pin))
+	listed := slices.Concat([]string{"TestDriverOne", "TestDriverTwo"}, pinned)
+	calls, head, output, gateError := verbGateRun(test, verbGate(test, "shardTable='"+row+"'"), "",
+		[]string{goTestVerbSwiftPackage}, []string{"VERB_LISTED=" + strings.Join(listed, " "),
+			"VERB_ACCOUNT_RUN=" + pin})
+	if gateError != nil {
+		test.Fatalf("the driver's shards failed (%v), calling\n%s\n%s", gateError, calls, output)
+	}
+	want := []string{"the account's go ran " + pin + " " + goTestVerbSwiftPackage,
+		"-run=^(TestDriverOne)$ " + goTestVerbSwiftPackage + " fd=3",
+		"-run=^(TestDriverTwo)$ " + goTestVerbSwiftPackage + " fd=3"}
+	if got := strings.Split(strings.TrimSpace(calls), "\n"); !slices.Equal(got, want) {
+		test.Errorf("the driver's shards called\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	verdict, unavailable := readBoxRun(output, gateError, "the box", head, nil)
+	if unavailable != "" || verdict.failed() || verdict.shardRefusal() != "" {
+		test.Errorf("the driver's shards read as %q, failed %v, shards %q:\n%s", unavailable, verdict.failed(),
+			verdict.shardRefusal(), output)
+	}
+	if said := goTestVerbUnrecordedSaid([]string{goTestVerbSwiftPackage}); !strings.Contains(said,
+		goTestVerbSwiftPackage) || goTestVerbUnrecordedSaid([]string{"example.com/module"}) != "" {
+		test.Errorf("the account says %q of the driver's unrecorded shard", said)
+	}
+}
+
+// The preflight holds a proof's work to its merge before any test once the job is handed the verb (S4): a work at the
+// merge is tested through the verb, its tests' script calling goTestVerb, and its account says what the verb keeps no
+// log of (S5); a work at no commit refuses the job in the preflight, and no test runs.
+func TestAProofHandedTheVerbHoldsItsWorkToItsMergeBeforeAnyTest(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name    string
+		atMerge bool
+	}{{name: "a work at the merge", atMerge: true}, {name: "a work at no commit"}} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newIntegrateJobFixture(test)
+			merge := fixture.merged()
+			if row.atMerge {
+				fixture.git(fixture.job, "init", "-q")
+				fixture.git(fixture.job, "fetch", "-q", fixture.historyRepository(), "refs/heads/merge")
+				fixture.git(fixture.job, "checkout", "-q", "--detach", merge)
+			}
+			runner := filepath.Join(test.TempDir(), "loom-job-runner")
+			if writeError := executable_testing.WriteFile(runner, []byte(verbRunner), 0o755); writeError != nil {
+				test.Fatal(writeError)
+			}
+			end, openError := os.OpenFile(filepath.Join(test.TempDir(), "end"), os.O_CREATE|os.O_WRONLY, 0o600)
+			if openError != nil {
+				test.Fatal(openError)
+			}
+			defer end.Close() // Ignored: the job wrote nothing to it, and the test reads nothing of it
+			fixture.handed = []*os.File{end}
+			candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
+			ran := fixture.runJob([]string{"--proof", merge, "--task", fixtureTask},
+				integrateJobCommitVariable+"="+candidate, goTestFileVariable+"=3", goTestRunnerVariable+"="+runner)
+			script := string(readMaybeMissing(test, filepath.Join(fixture.replies, "tests.script")))
+			if !row.atMerge {
+				if ran.exit == 0 || script != "" || !strings.Contains(ran.errors, "has no HEAD to read") {
+					test.Errorf("a work at no commit exited %d, its tests' script %d bytes:\n%s", ran.exit,
+						len(script), ran.errors)
+				}
+				return
+			}
+			if ran.exit != 0 || !strings.Contains(script, "goTestVerb \"$@\"") ||
+				!strings.Contains(script, shellQuoted(runner)) {
+				test.Fatalf("a work at the merge exited %d, its tests' script through the verb %t:\n%s", ran.exit,
+					strings.Contains(script, "goTestVerb"), ran.errors)
+			}
+			for _, said := range goTestVerbLogsUnread {
+				if !strings.Contains(ran.errors, integrateJobMarker+said) {
+					test.Errorf("the account doesn't say %q:\n%s", said, ran.errors)
+				}
+			}
+		})
+	}
+}
