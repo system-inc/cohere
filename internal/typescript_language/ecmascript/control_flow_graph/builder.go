@@ -15,6 +15,11 @@
 //   - `helpers.go` no longer imports rslint's shared `internal/utils`. It reached for exactly two
 //     functions; one was dropped as a no-op on our parser and one was inlined. The measurement
 //     that separates them is recorded at `isAlwaysTruthyTest`.
+//   - A `Test` hook, called where a test's two edges are laid: at each test `condition` takes
+//     whole, and at each `case` of a switch. Upstream's edges carry no truth, and a rule that asks
+//     which paths pass a test's true branch (nexus/correctness-require-narrow-catch) has no other
+//     way to tell the two edges apart. The field, its caller and the four lines that call it are
+//     the whole change.
 //
 // # Added here, and absent upstream
 //
@@ -110,12 +115,21 @@ type Graph[E any] struct {
 //
 // Statement runs as each statement is reached, before it is laid out. Loop runs
 // where control flows back into a loop for another iteration of it.
+//
+// Test runs once a test's value is taken and its two edges are laid from
+// Builder.Current: whenTrue is the block its truth leads to, whenFalse the one
+// its falsity does. A test is an operand `condition` can't split further, so
+// `!`, `&&`, `||` and `?:` hand their operands on with the edges swapped or
+// chained, and a test negated reaches the hook with its edges the other way
+// round. Each `case` of a switch is a test too: its node is the clause, true
+// leads to its body, and false to the next case's test.
 type Hooks[E any] struct {
 	Expression func(builder *Builder[E], node *ast.Node)
 	Read       func(builder *Builder[E], node *ast.Node)
 	Write      func(builder *Builder[E], node *ast.Node)
 	Statement  func(builder *Builder[E], node *ast.Node)
 	Loop       func(builder *Builder[E], loop *ast.Node)
+	Test       func(builder *Builder[E], node *ast.Node, whenTrue, whenFalse *Block[E])
 }
 
 // tryPosition is where in a `try` statement construction currently is.
@@ -392,6 +406,12 @@ func (builder *Builder[E]) reachedStatement(node *ast.Node) {
 func (builder *Builder[E]) loop(node *ast.Node) {
 	if builder.hooks.Loop != nil && node != nil {
 		builder.hooks.Loop(builder, node)
+	}
+}
+
+func (builder *Builder[E]) test(node *ast.Node, whenTrue, whenFalse *Block[E]) {
+	if builder.hooks.Test != nil {
+		builder.hooks.Test(builder, node, whenTrue, whenFalse)
 	}
 }
 

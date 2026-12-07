@@ -8,7 +8,7 @@ import (
 
 // OrganizedGroupOrder is the canonical sequence of import groups structure/consistency-require-organized-imports
 // renders, and it is the whole specification of that rule's ordering: a file is organized when its imports appear
-// in this order, under these headers. nexus/correctness-require-assertion-rethrow reads it too, so the import its fix
+// in this order, under these headers. nexus/correctness-require-narrow-catch reads it too, so the import its fix
 // writes lands where the organized section renders it.
 //
 // Copied from `groups` in the original rather than reasoned about. The sequence is not alphabetical

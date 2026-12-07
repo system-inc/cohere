@@ -352,6 +352,7 @@ func (builder *Builder[E]) switchStatement(node *ast.Node) {
 		dispatchEdge[index] = builder.linkWithCycleBarrier(builder.current, bodies[index], false)
 		nextTest := builder.newBlock()
 		builder.link(builder.current, nextTest)
+		builder.test(clause, bodies[index], nextTest)
 		builder.enter(nextTest)
 		testCur = builder.current
 	}
