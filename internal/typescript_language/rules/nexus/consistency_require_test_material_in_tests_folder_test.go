@@ -1023,6 +1023,26 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysFold
 			rule_testing.ExpectClean(test, runTestMaterial(test, inside, "modules/core/Core.test.ts"))
 		})
 	}
+
+	// Loom's shape on a runner: Nexus is a submodule of Structure, declared in Structure's own `.gitmodules`, and no
+	// `.git` is left in either. The root declaring Structure holds every folder below it, Nexus's among them.
+	nested := map[string]string{
+		".gitmodules":                                                "[submodule \"libraries/structure\"]\n\tpath = libraries/structure\n\turl = ../structure.git\n",
+		"libraries/structure/.gitmodules":                            "[submodule \"libraries/nexus\"]\n\tpath = libraries/nexus\n\turl = ../nexus.git\n",
+		"libraries/structure/libraries/nexus/source/Nexus.ts":        `export const nexus = 1;`,
+		"libraries/structure/libraries/nexus/source/testing/Test.ts": `export function check(value: boolean): boolean { return value; }`,
+		"modules/core/Core.ts":                                       `export const core = 1;`,
+		"modules/core/Core.test.ts":                                  `import { check } from '../../libraries/structure/libraries/nexus/source/testing/Test'; import { core } from './Core'; export const ok = check(core === 1);`,
+	}
+	undeclaredStructure := maps.Clone(nested)
+	delete(undeclaredStructure, ".gitmodules")
+	reported = testMaterialReportedOf(test, undeclaredStructure, "modules/core/Core.test.ts")
+	if !slices.Equal(reported, []string{"libraries/structure/libraries/nexus/source/testing"}) {
+		test.Errorf("reported %v with Structure undeclared, want Nexus's testing folder", reported)
+	}
+	if reported := testMaterialReportedOf(test, nested, "modules/core/Core.test.ts"); len(reported) != 0 {
+		test.Errorf("a nested submodule's folder was reported: %v, want none", reported)
+	}
 }
 
 // A file the rule cannot report on is never in the verdict: a JSON file only tests import, which no walk is handed,
