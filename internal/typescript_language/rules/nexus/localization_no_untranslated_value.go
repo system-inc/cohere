@@ -450,15 +450,20 @@ func translationFileInformation(sourceFile *ast.SourceFile) (string, string, boo
 	baseName := fileName[lastSlash+1:]
 
 	localeCode := strings.TrimSuffix(source_name.TreatedAs(baseName), ".ts")
-	if localeCode == "en" || !localeCodeStem.MatchString(localeCode) {
-		return "", "", false
-	}
-
-	if !isTranslationsDirectory(directory) {
+	if localeCode == "en" || !isLocaleTable(directory, localeCode) {
 		return "", "", false
 	}
 
 	return localeCode, directory, true
+}
+
+// isLocaleTable reports whether a file is one locale's translation table, English's among them: its stem, its name
+// without its extension, is a locale code (localeCodeStem), and its directory is a translation set's
+// (isTranslationsDirectory). The stem is the locale's tag, which this rule reads off the name, finding a set's English
+// by the name en, so it is the language's spelling rather than the author's, and
+// nexus/consistency-require-pascal-case-file-name leaves it alone.
+func isLocaleTable(directory string, stem string) bool {
+	return localeCodeStem.MatchString(stem) && isTranslationsDirectory(directory)
 }
 
 // isTranslationsDirectory is whether a directory holds a translation set: one with a `translations` or

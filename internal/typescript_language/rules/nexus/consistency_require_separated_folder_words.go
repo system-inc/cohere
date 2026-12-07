@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"crypto/sha256"
 	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -106,14 +107,8 @@ var ConsistencyRequireSeparatedFolderWords = rule.Rule[ProjectRootOptions]{
 			// same thing.
 			return nil
 		}
-		// A harness that parses a file alone hands no program, and so no tree a Go module could stand in.
-		if ruleContext.Program != nil {
-			goPackages := goPackageFoldersOf(ruleContext.Program)
-			for _, directory := range enclosingDirectories(settings.ProjectRoot, folders[:index+1]) {
-				if goPackages.isPackage(directory) {
-					return nil
-				}
-			}
+		if inGoPackage(ruleContext.Program, settings.ProjectRoot, folders[:index+1]) {
+			return nil
 		}
 
 		return rule.Listeners{
@@ -148,4 +143,17 @@ func outermostRunTogetherFolder(projectRoot string, fileName string) ([]string, 
 		}
 	}
 	return nil, 0, "", false
+}
+
+// separatedFolderWordsFingerprint is the rule's program fingerprint, the Go packages among the folders down to each
+// file's outermost run-together one (goPackageFingerprint).
+func separatedFolderWordsFingerprint(program rule.Program, options rule.Given[ProjectRootOptions]) [sha256.Size]byte {
+	return goPackageFingerprint(program, options, outermostRunTogetherFolderIndex)
+}
+
+// outermostRunTogetherFolderIndex is outermostRunTogetherFolder without the name it asks for, the folder the rule's
+// program fingerprint reads the Go packages down to.
+func outermostRunTogetherFolderIndex(projectRoot string, fileName string) ([]string, int, bool) {
+	folders, index, _, runTogether := outermostRunTogetherFolder(projectRoot, fileName)
+	return folders, index, runTogether
 }

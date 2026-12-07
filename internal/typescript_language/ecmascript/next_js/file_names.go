@@ -61,6 +61,31 @@ var writtenFileNames = map[string]bool{
 	"next-env.d.ts": true,
 }
 
+// projectEntryBaseNames are the files Next.js reads by name at the project's root, or in its `src` folder, rather than
+// in a route: `middleware.ts`, run before a request reaches a route, and `instrumentation.ts`, whose `register` Next
+// calls once as the server starts. Each is the house's trees' own, measured by the folder and file casing census on
+// 2026-12-06 (#c3rekvk): middleware in two apps, instrumentation in two.
+//
+// They are not conventionFileBaseNames, which every rule reading IsConventionFile takes for a route file wherever it
+// sits, and a `middleware.ts` deep in a module is no route and no entry, so it is the project's own name.
+var projectEntryBaseNames = map[string]bool{
+	"middleware":      true,
+	"instrumentation": true,
+}
+
+// sourceFolder is the one folder Next.js looks in for its project entries besides the project root.
+const sourceFolder = "src"
+
+// IsProjectEntryFile reports a base name, the file's name without its folder or its extension, that Next.js reads by
+// name where it sits: at the project root, folders empty, or in the root's `src` folder, folders holding `src` alone.
+// The folders are the ones between the project root and the file, outermost first.
+func IsProjectEntryFile(fileBaseName string, folders []string) bool {
+	if !projectEntryBaseNames[fileBaseName] {
+		return false
+	}
+	return len(folders) == 0 || (len(folders) == 1 && folders[0] == sourceFolder)
+}
+
 // IsConventionFile reports a base name, the file's name without its folder or its extension, that Next.js reads by
 // name.
 func IsConventionFile(fileBaseName string) bool {

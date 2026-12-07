@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-require-kebab-case-folder-name"
+    },
+    "messages": {
+        "folderNotKebabCase": {
+            "text": "Folder name \"{{folder}}\" is not kebab-case. Use \"{{replacement}}\" instead. A folder's name is read on every import line and every path, and one spelling for every folder, lowercase words joined by hyphens as `net-worth` is, means nobody guesses which of `markdown_blocks`, `markdownBlocks` and `markdown-blocks` a folder uses."
+        }
+    }
+}

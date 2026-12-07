@@ -18,9 +18,10 @@ import (
 // goModuleFile marks a Go module's root.
 const goModuleFile = "go.mod"
 
-// goPackageFolders is what one program's file system says of the directories
-// nexus/consistency-require-separated-folder-words asks about: whether each is a Go package's folder, decided once for
-// the run however many files and workers ask, and each module's `ignore` directives, read once for the module.
+// goPackageFolders is what one program's file system says of the directories the folder rules ask about,
+// nexus/consistency-require-separated-folder-words and nexus/consistency-require-kebab-case-folder-name: whether each
+// is a Go package's folder, decided once for the run however many files, rules and workers ask, and each module's
+// `ignore` directives, read once for the module.
 type goPackageFolders struct {
 	fileSystem vfs.FS
 
@@ -29,9 +30,10 @@ type goPackageFolders struct {
 	directives map[string][]string
 }
 
-// separatedFolderWordsGoPackages holds the folders decided for one program, keyed on the program's identity, so the
-// next run's program starts a fresh set rather than reading this one's, as no-html-link-for-pages' route models do.
-var separatedFolderWordsGoPackages struct {
+// goPackageFoldersByProgram holds the folders decided for one program, keyed on the program's identity, so the next
+// run's program starts a fresh set rather than reading this one's, as no-html-link-for-pages' route models do. Both
+// folder rules read the one set, since a folder is a Go package or not whichever rule asks.
+var goPackageFoldersByProgram struct {
 	sync.Mutex
 	program rule.ProgramIdentity
 	folders *goPackageFolders
@@ -39,17 +41,17 @@ var separatedFolderWordsGoPackages struct {
 
 // goPackageFoldersOf is program's goPackageFolders, made on the first ask in this program.
 func goPackageFoldersOf(program rule.Program) *goPackageFolders {
-	separatedFolderWordsGoPackages.Lock()
-	defer separatedFolderWordsGoPackages.Unlock()
-	if separatedFolderWordsGoPackages.folders == nil || separatedFolderWordsGoPackages.program != program.Identity() {
-		separatedFolderWordsGoPackages.program = program.Identity()
-		separatedFolderWordsGoPackages.folders = &goPackageFolders{
+	goPackageFoldersByProgram.Lock()
+	defer goPackageFoldersByProgram.Unlock()
+	if goPackageFoldersByProgram.folders == nil || goPackageFoldersByProgram.program != program.Identity() {
+		goPackageFoldersByProgram.program = program.Identity()
+		goPackageFoldersByProgram.folders = &goPackageFolders{
 			fileSystem: program.FileSystem(),
 			packages:   map[string]bool{},
 			directives: map[string][]string{},
 		}
 	}
-	return separatedFolderWordsGoPackages.folders
+	return goPackageFoldersByProgram.folders
 }
 
 // isPackage reports whether directory, absolute and slash-separated, is a Go package's folder, as the Go side's census
@@ -148,6 +150,28 @@ func (folders *goPackageFolders) ignoreDirectives(moduleRoot string) []string {
 	return directives
 }
 
+// outermostFolderFinding is how a folder rule names the folder it reports in a file's path: the folders between the
+// project root and the file, outermost first, the index of the outermost one it reports, and false when it reports
+// none. Whether that folder or one above it is a Go package is asked after (inGoPackage), since only a file that would
+// be reported needs the tree read.
+type outermostFolderFinding func(projectRoot string, fileName string) ([]string, int, bool)
+
+// inGoPackage reports whether any of folders, each a folder between projectRoot and a file, outermost first, is a Go
+// package's folder, which makes every folder from it down Go's to name. A harness that parses a file alone hands no
+// program, and so no tree a Go module could stand in, and nothing is a package then.
+func inGoPackage(program rule.Program, projectRoot string, folders []string) bool {
+	if program == nil {
+		return false
+	}
+	goPackages := goPackageFoldersOf(program)
+	for _, directory := range enclosingDirectories(projectRoot, folders) {
+		if goPackages.isPackage(directory) {
+			return true
+		}
+	}
+	return false
+}
+
 // enclosingDirectories are the absolute directories of folders, each a folder between projectRoot and a file,
 // outermost first.
 func enclosingDirectories(projectRoot string, folders []string) []string {
@@ -160,13 +184,19 @@ func enclosingDirectories(projectRoot string, folders []string) []string {
 	return directories
 }
 
-// separatedFolderWordsFingerprint is the rule's program fingerprint: the Go packages among the directories a verdict
-// can read, each named relative to the run's directory (rule.FingerprintPath), sorted. A file's verdict reads its own
-// path and whether each folder down to its first run-together one is a Go package, so the fingerprint holds every such
-// folder that is one, over every file of the program. A folder becoming a package or ceasing to be one, as a go.mod or
-// a Go file comes or goes, moves it, and an edit that changes no such folder leaves it, so the findings cache replays
-// across it. Each directory holding program files is judged once, since its files share their folders.
-func separatedFolderWordsFingerprint(program rule.Program, options rule.Given[ProjectRootOptions]) [sha256.Size]byte {
+// goPackageFingerprint is a folder rule's program fingerprint: the Go packages among the directories a verdict can
+// read, each named relative to the run's directory (rule.FingerprintPath), sorted. A file's verdict reads its own path
+// and whether each folder down to the one the rule would report (outermost) is a Go package, so the fingerprint holds
+// every such folder that is one, over every file of the program. A folder becoming a package or ceasing to be one, as a
+// go.mod or a Go file comes or goes, moves it, and an edit that changes no such folder leaves it, so the findings cache
+// replays across it. Each directory holding program files is judged once, since its files share their folders.
+//
+// Each rule hands it the program from a named fingerprint of its own, which the guard on program reads follows.
+func goPackageFingerprint(
+	program rule.Program,
+	options rule.Given[ProjectRootOptions],
+	outermost outermostFolderFinding,
+) [sha256.Size]byte {
 	hash := sha256.New()
 	if settings, configured := options.Read(); configured {
 		goPackages := goPackageFoldersOf(program)
@@ -178,8 +208,8 @@ func separatedFolderWordsFingerprint(program rule.Program, options rule.Given[Pr
 				continue
 			}
 			judged[path.Dir(fileName)] = true
-			folders, index, _, runTogether := outermostRunTogetherFolder(settings.ProjectRoot, fileName)
-			if !runTogether {
+			folders, index, reported := outermost(settings.ProjectRoot, fileName)
+			if !reported {
 				continue
 			}
 			for _, directory := range enclosingDirectories(settings.ProjectRoot, folders[:index+1]) {

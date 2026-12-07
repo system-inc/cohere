@@ -705,7 +705,13 @@
                 "nexus/consistency-require-identifier-casing": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/consistency-require-kebab-case-folder-name": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/consistency-require-matching-return-type": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
+                "nexus/consistency-require-pascal-case-file-name": {
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/consistency-require-separated-folder-words": {

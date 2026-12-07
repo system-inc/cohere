@@ -1,0 +1,16 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-require-pascal-case-file-name"
+    },
+    "phrases": {
+        "reasoning": "A TypeScript file is named in PascalCase for what it holds, as `ThemeVariants.ts` is, so its name reads as the thing it holds on every import line and every path, and nobody guesses which of `astArena.ts`, `ast-arena.ts` and `AstArena.ts` a file uses."
+    },
+    "messages": {
+        "fileNotPascalCase": {
+            "text": "File name \"{{fileName}}\" is not PascalCase. Use \"{{replacement}}\" instead. <<reasoning>>"
+        },
+        "fileNotPascalCaseUnspelled": {
+            "text": "File name \"{{fileName}}\" is not PascalCase, and its name opens on no letter to capitalize. Name it for what it holds, a capital first and then letters and digits. <<reasoning>>"
+        }
+    }
+}

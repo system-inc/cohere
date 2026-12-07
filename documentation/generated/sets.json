@@ -5362,8 +5362,16 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-kebab-case-folder-name",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/consistency-require-matching-return-type",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-pascal-case-file-name",
+                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-separated-folder-words",
@@ -7111,8 +7119,16 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-kebab-case-folder-name",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/consistency-require-matching-return-type",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-pascal-case-file-name",
+                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-separated-folder-words",
