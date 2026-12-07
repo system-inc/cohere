@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/testing/dot_directories"
 	"github.com/system-inc/cohere/internal/testing/go_syntax"
+	"github.com/system-inc/cohere/internal/testing/guard/environment_variables/source_extensions"
 	"github.com/system-inc/cohere/internal/testing/repository"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
@@ -283,13 +285,6 @@ func constantsOf(file *ast.File) map[string]string {
 	return constants
 }
 
-// sourceExtensions are the files a program a test starts may be written in: cohere and its tools,
-// cohere-swift, scripts, and the editor extensions.
-var sourceExtensions = map[string]bool{
-	".go": true, ".swift": true, ".sh": true, ".zsh": true, ".bash": true,
-	".js": true, ".mjs": true, ".cjs": true, ".ts": true, ".py": true,
-}
-
 // Both walks enter no directory whose name starts with a dot, at the root or below, which this reader's whole tree
 // key leaves out on its word (command/steward's skipsDotDirectories, #wk51swm): each dot directory planted is sealed,
 // so a walk that lists one fails; the test files found are the one beside them alone; and a script in each mentioning
@@ -335,7 +330,9 @@ func mentionedOutsideTests(test *testing.T, module string, names map[string][]st
 			}
 			return nil
 		}
-		if !sourceExtensions[filepath.Ext(path)] || strings.HasSuffix(entry.Name(), "_test.go") {
+		// The kinds read are the list command/steward's reader for this package judges, so its key holds each file.
+		if !slices.Contains(source_extensions.Extensions, filepath.Ext(path)) ||
+			strings.HasSuffix(entry.Name(), "_test.go") {
 			return nil
 		}
 		contents, readError := os.ReadFile(path)
