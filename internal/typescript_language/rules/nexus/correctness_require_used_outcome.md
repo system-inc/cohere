@@ -52,12 +52,14 @@ is the only one in ahra before an outcome call; none is before one of the five J
 
 ## Verification
 
-- 73 fixtures, each pinned to its message id and the call's text: 23 silent (every use above, the arrow
+- 75 fixtures, each pinned to its message id and the call's text: 25 silent (every use above, the arrow
   returning to a generic caller or with no contextual type, a contextual return of `unknown`, a single object
-  with an `outcome`, a union on `kind`), 8 statements, 4 void callbacks and 9 never read; and Nexus's JSON
+  with an `outcome` alone or beside `undefined`, two arms naming one outcome, a union on `kind`), 8 statements, 4 void callbacks and 9 never read; and Nexus's JSON
   outcomes, four weather station saves before (reported) and after their fix (silent), 13 dropped shapes (each
   producer, a wrapper inferred or async, a method, an optional call, a wider union, a loop and a branch, a `void`,
   a project's own alias) and 8 silent ones.
 - Mutants, each red by name: accepting any union of objects (`a union discriminated on kind`); treating a
   void-context arrow body as used (the four void callbacks, and `a binding read only in a void callback`);
-  counting any read of a binding as used (`a binding read only for another field`, and its element-access twin).
+  counting any read of a binding as used (`a binding read only for another field`, and its element-access twin);
+  lowering the bounds to one arm and one literal (`a single object with an outcome beside undefined`, `two arms
+naming one outcome`).

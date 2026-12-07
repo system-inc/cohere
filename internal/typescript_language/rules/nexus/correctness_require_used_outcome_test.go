@@ -14,8 +14,9 @@ const correctnessRequireUsedOutcomeFile = "/repository/modules/garden/Correctnes
 // file system result in its own shape, an intersection arm beside an interface arm, so the arms the
 // rule reads are the ones File's calls answer. `readSettings` is another house spelling with a field
 // both arms carry, so a read of that field compiles and is still not a read of the outcome.
-// `single` and `kinded` are the two shapes that must stay silent: one object with an `outcome`
-// property, and a union discriminated on `kind`.
+// `single`, `maybeSingle`, `sameWord` and `kinded` are the shapes that must stay silent: one object
+// with an `outcome` property, alone or beside `undefined`; two arms naming one outcome, so nothing is
+// left to tell apart; and a union discriminated on `kind`.
 var correctnessRequireUsedOutcomePrelude = strings.Join([]string{
 	"interface FailureInterface { readonly outcome: 'Failure'; readonly message: string }",
 	"type ResultType<Fields extends object = object> = ({ readonly outcome: 'Success' } & Fields) | FailureInterface;",
@@ -28,6 +29,8 @@ var correctnessRequireUsedOutcomePrelude = strings.Join([]string{
 	"declare function readSettings(path: string):",
 	"    { outcome: 'Read'; path: string; text: string } | { outcome: 'NoCohere'; path: string };",
 	"declare function single(): { outcome: 'Success'; text: string };",
+	"declare function maybeSingle(): { outcome: 'Success'; value: number } | undefined;",
+	"declare function sameWord(): { outcome: 'Done'; a: number } | { outcome: 'Done'; b: string };",
 	"declare function kinded(): { kind: 'Circle'; radius: number } | { kind: 'Square'; side: number };",
 	"declare function use(value: unknown): void;",
 	"declare function warn(message: string): void;",
@@ -169,6 +172,8 @@ func TestCorrectnessRequireUsedOutcomeUsed(test *testing.T) {
 				"hook(() => File.remove(path));",
 			}},
 			{name: "a single object with an outcome", source: []string{"single();"}},
+			{name: "a single object with an outcome beside undefined", source: []string{"maybeSingle();"}},
+			{name: "two arms naming one outcome", source: []string{"sameWord();"}},
 			{name: "a union discriminated on kind", source: []string{"kinded();"}},
 		},
 	)
