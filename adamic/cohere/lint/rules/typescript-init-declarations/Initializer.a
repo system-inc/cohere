@@ -3,7 +3,7 @@ import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
 
 // Scan between children so whitespace, comments and a preceding type annotation do not hide '='.
 export function hasInitializer(context: RuleContext, declaration: ParseNode): boolean {
-    let previous = declaration.pos;
+    let previous = declaration.position;
     for(const index of declaration.children) {
         const child = context.node(index);
         if(context.scanAt(previous) === 'EqualsToken') {

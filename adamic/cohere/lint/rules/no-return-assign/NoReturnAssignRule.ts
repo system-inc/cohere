@@ -24,11 +24,11 @@ export class Rule {
         ) {
             return;
         }
-        this.context.scanner.pos = node.end;
+        this.context.scanner.position = node.end;
         this.context.scanner.scan();
         if(
             this.context.settings.read('option', 'except-parens') !== 'always' &&
-            this.context.source[node.pos - 1] === '(' &&
+            this.context.source[node.position - 1] === '(' &&
             this.context.source[this.context.scanner.start] === ')'
         ) {
             return;

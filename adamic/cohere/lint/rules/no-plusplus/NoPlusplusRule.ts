@@ -47,7 +47,7 @@ export class Rule {
             }
             // Header-level semicolon count distinguishes incrementor from initializer and test.
             const limit = this.context.start(current);
-            this.context.scanner.pos = this.context.start(parent);
+            this.context.scanner.position = this.context.start(parent);
             let depth = 0;
             let count = 0;
             while(this.context.scanner.scan() !== 'EndOfFile' && this.context.scanner.start < limit) {

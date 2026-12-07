@@ -23,7 +23,7 @@ export function collectComments(converter: Converter, root: number): number[] {
                 'JsxString',
             ].includes(node.kind)
         ) {
-            starts.set(node.kind.startsWith('Jsx') ? node.pos : converter.startUnit(id), node.end);
+            starts.set(node.kind.startsWith('Jsx') ? node.position : converter.startUnit(id), node.end);
         }
         for(const child of node.children) {
             stack.push(child);

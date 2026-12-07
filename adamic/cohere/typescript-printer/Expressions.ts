@@ -98,7 +98,7 @@ export class Expressions {
         // associative logical expressions into the printer's left-leaning tree.
         const left = new ParseNode(
             'BinaryExpression',
-            this.node(this.child(id, 0)).pos,
+            this.node(this.child(id, 0)).position,
             this.node(this.child(right, 0)).end,
             [this.child(id, 0), node.children[1] ?? panic('missing normalization operator'), this.child(right, 0)],
         );
@@ -154,10 +154,10 @@ export class Expressions {
             this.docs.text('}'),
         ]);
         const first = this.node(node.children[0] ?? panic('missing object property'));
-        const opening = this.source.indexOf('{', node.pos);
-        const prefix = this.source.slice(opening + 1, first.pos);
+        const opening = this.source.indexOf('{', node.position);
+        const prefix = this.source.slice(opening + 1, first.position);
         // The parser's first property position includes leading whitespace.
-        const firstRaw = this.source.slice(first.pos, first.end);
+        const firstRaw = this.source.slice(first.position, first.end);
         const start = firstRaw.length - firstRaw.trimStart().length;
         const leading = prefix + firstRaw.slice(0, start);
         return this.docs.group(content, '', leading.includes('\n'));
@@ -172,7 +172,7 @@ export class Expressions {
                 this.docs.text(']'),
             ]);
         if(key.kind === 'StringLiteral') {
-            const printed = stringText(this.source.slice(key.pos, key.end).trim(), false);
+            const printed = stringText(this.source.slice(key.position, key.end).trim(), false);
             if(printed.slice(1, -1) === key.text && isKeyName(key.text)) return this.docs.text(key.text);
         }
         return this.print(keyIndex, index, 'key');
@@ -277,7 +277,7 @@ export class Expressions {
     shortArgument(index: number, preferSingle = true): boolean {
         const node = this.node(index);
         const threshold = this.docs.settings.printWidth * 0.25;
-        const raw = this.source.slice(node.pos, node.end).trim();
+        const raw = this.source.slice(node.position, node.end).trim();
         switch(node.kind) {
             case 'ThisKeyword':
                 return true;
@@ -833,7 +833,8 @@ export class Expressions {
         const node = this.node(index);
         if(node.kind === 'TaggedTemplateExpression')
             return this.templateHasLines(this.child(index, node.children.length - 1));
-        if(node.kind === 'NoSubstitutionTemplateLiteral') return this.source.slice(node.pos, node.end).includes('\n');
+        if(node.kind === 'NoSubstitutionTemplateLiteral')
+            return this.source.slice(node.position, node.end).includes('\n');
         if(node.kind !== 'TemplateExpression') return false;
         if(this.node(node.children[0] ?? panic('missing quasi head')).raw.includes('\n')) return true;
         for(let position = 1; position < node.children.length; position++) {
@@ -845,8 +846,8 @@ export class Expressions {
     templateOwnLine(index: number): boolean {
         if(!this.templateHasLines(index)) return false;
         const node = this.node(index);
-        const raw = this.source.slice(node.pos, node.end);
-        let position = node.pos + raw.length - raw.trimStart().length - 1;
+        const raw = this.source.slice(node.position, node.end);
+        let position = node.position + raw.length - raw.trimStart().length - 1;
         while(position >= 0 && [9, 32].includes(this.source.charCodeAt(position))) position--;
         return ![10, 13, 8232, 8233].includes(this.source.charCodeAt(position));
     }
@@ -876,9 +877,9 @@ export class Expressions {
             const expression = this.unwrapped(span.children[0] ?? panic('missing interpolation'));
             const literal = this.node(span.children[1] ?? panic('missing template quasi'));
             let expressionDoc = this.print(expression, index, 'expressions');
-            const tailRaw = this.source.slice(literal.pos, literal.end);
-            const interpolationEnd = literal.pos + tailRaw.length - tailRaw.trimStart().length;
-            let newline = this.source.slice(span.pos, interpolationEnd).includes('\n');
+            const tailRaw = this.source.slice(literal.position, literal.end);
+            const interpolationEnd = literal.position + tailRaw.length - tailRaw.trimStart().length;
+            let newline = this.source.slice(span.position, interpolationEnd).includes('\n');
             if(!newline) {
                 const flatDocs = new Documents({
                     printWidth: 1e15,
@@ -1360,7 +1361,7 @@ export class Expressions {
         const node = this.node(id);
         let result = -1;
         this.ancestors.push(id);
-        const raw = this.source.slice(node.pos, node.end).trim();
+        const raw = this.source.slice(node.position, node.end).trim();
         switch(node.kind) {
             case 'Identifier':
             case 'PrivateIdentifier':

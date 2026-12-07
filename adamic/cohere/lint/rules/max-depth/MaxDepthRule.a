@@ -60,7 +60,7 @@ export class Rule {
         if(depth <= this.maximum) {
             return;
         }
-        this.context.scanAt(node.pos);
+        this.context.scanAt(node.position);
         const start = this.context.scanStart();
         const end = this.context.scanEnd();
         this.context.reportRange(

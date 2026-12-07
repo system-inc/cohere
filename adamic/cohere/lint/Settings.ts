@@ -56,7 +56,7 @@ export class Settings {
                             : node.kind === 'FalseKeyword'
                               ? 'false'
                               : node.text
-                        : `(${text});`.slice(node.pos, node.end).trim(),
+                        : `(${text});`.slice(node.position, node.end).trim(),
                 );
             }
             this.values.set(name, values);

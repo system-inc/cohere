@@ -66,7 +66,7 @@ export class Rule {
         // positioned, because building it moves the scanner.
         const literalEnds = this.context.literalEnds();
         const limit = this.context.start(cursor);
-        this.context.scanner.pos = this.context.start(parent);
+        this.context.scanner.position = this.context.start(parent);
         let parens = 0;
         let brackets = 0;
         let braces = 0;
@@ -74,7 +74,7 @@ export class Rule {
         while(this.context.scanner.scan() !== 'EndOfFile' && this.context.scanner.start < limit) {
             const literalEnd = literalEnds[this.context.scanner.start] ?? -1;
             if(literalEnd >= 0) {
-                this.context.scanner.pos = literalEnd;
+                this.context.scanner.position = literalEnd;
                 continue;
             }
             if(this.context.scanner.kind === 'OpenParenToken') {

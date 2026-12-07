@@ -58,7 +58,7 @@ export class Converter {
     }
     startUnit(id: number): number {
         const node = this.ts(id);
-        this.scanner.pos = node.pos;
+        this.scanner.position = node.position;
         this.scanner.scan();
         return this.scanner.start;
     }
@@ -110,7 +110,7 @@ export class Converter {
     annotation(id: number): number {
         const result = this.arena.newNode(
             'TSTypeAnnotation',
-            this.byte(this.ts(id).pos - 1),
+            this.byte(this.ts(id).position - 1),
             this.byte(this.ts(id).end),
         );
         this.set(result, 'typeAnnotation', this.converted(id));
@@ -223,7 +223,7 @@ export class Converter {
         }
         const next = children[1] ?? -1;
         const defaulted = this.kind(next) === 'DefaultKeyword';
-        this.scanner.pos = this.ts(defaulted ? next : exported).end;
+        this.scanner.position = this.ts(defaulted ? next : exported).end;
         this.scanner.scan();
         this.arena.node(result).start = this.byte(this.scanner.start);
         const wrapper = this.create(id, defaulted ? 'ExportDefaultDeclaration' : 'ExportNamedDeclaration');
@@ -277,7 +277,7 @@ export class Converter {
         if(left < 0 || right < 0) {
             return false;
         }
-        this.scanner.pos = this.ts(left).end;
+        this.scanner.position = this.ts(left).end;
         this.scanner.scan();
         return this.scanner.kind === token && this.scanner.start < this.startUnit(right);
     }
@@ -480,10 +480,10 @@ export class Converter {
         return result;
     }
     bodyStart(id: number, after: number): number {
-        this.scanner.pos = after;
+        this.scanner.position = after;
         this.scanner.scan();
         while(this.scanner.kind !== 'OpenBraceToken') {
-            if(this.scanner.pos >= this.ts(id).end) {
+            if(this.scanner.position >= this.ts(id).end) {
                 return panic('unrepresented body start');
             }
             this.scanner.scan();
@@ -533,7 +533,7 @@ export class Converter {
         }
         const extendsTypes: number[] = [];
         const implementsTypes: number[] = [];
-        let after = index > 0 ? this.ts(children[index - 1] ?? -1).end : this.ts(id).pos;
+        let after = index > 0 ? this.ts(children[index - 1] ?? -1).end : this.ts(id).position;
         let extendsSeen = false;
         let implementsSeen = false;
         while(this.kind(children[index] ?? -1) === 'HeritageClause') {
@@ -721,7 +721,7 @@ export class Converter {
             this.set(result, 'typeParameters', childValue(this.wrapper(types, true)));
             return result;
         }
-        let scanStart = name >= 0 ? this.ts(name).end : this.ts(id).pos;
+        let scanStart = name >= 0 ? this.ts(name).end : this.ts(id).position;
         if(constructor) {
             for(const child of this.ts(id).children) {
                 if(modifierKinds.includes(this.kind(child))) {
@@ -732,13 +732,13 @@ export class Converter {
                 }
             }
         }
-        this.scanner.pos = scanStart;
+        this.scanner.position = scanStart;
         this.scanner.scan();
         const constructorStart = this.scanner.start;
-        const constructorEnd = this.scanner.pos;
+        const constructorEnd = this.scanner.position;
         const constructorKind = this.scanner.kind;
         while(this.scanner.kind !== 'OpenParenToken') {
-            if(this.scanner.pos >= this.ts(id).end) {
+            if(this.scanner.position >= this.ts(id).end) {
                 return panic('unrepresented method parameter start');
             }
             this.scanner.scan();
@@ -983,7 +983,7 @@ export class Converter {
         const parameter = children[index] ?? -1;
         index++;
         let name = -1;
-        this.scanner.pos = this.ts(parameter).end;
+        this.scanner.position = this.ts(parameter).end;
         this.scanner.scan();
         if(this.scanner.kind === 'AsKeyword') {
             name = children[index] ?? -1;
@@ -1015,7 +1015,7 @@ export class Converter {
         const fields = [-1, -1, -1];
         let slot = 0;
         const scan = new Scanner(this.text);
-        scan.pos = this.ts(id).pos;
+        scan.position = this.ts(id).position;
         scan.scan();
         scan.scan();
         scan.scan();
@@ -1031,7 +1031,7 @@ export class Converter {
                 return panic('unrepresented for header');
             }
             fields[slot] = child;
-            scan.pos = this.ts(child).end;
+            scan.position = this.ts(child).end;
             scan.scan();
         }
         const result = this.create(id, 'ForStatement');
@@ -1074,20 +1074,20 @@ export class Converter {
             }
             const value = this.create(attributes, 'ObjectExpression');
             this.set(value, 'properties', listValue(properties));
-            this.scanner.pos = this.ts(argument).end;
+            this.scanner.position = this.ts(argument).end;
             this.scanner.scan();
             this.scanner.scan();
             const open = this.scanner.start;
             this.scanner.scan();
             const keyStart = this.scanner.start;
-            const keyEnd = this.scanner.pos;
+            const keyEnd = this.scanner.position;
             const keyName = this.scanner.kind === 'AssertKeyword' ? 'assert' : 'with';
-            this.scanner.pos = this.ts(attributes).end;
+            this.scanner.position = this.ts(attributes).end;
             this.scanner.scan();
             if(this.scanner.kind === 'CommaToken') {
                 this.scanner.scan();
             }
-            const close = this.scanner.pos;
+            const close = this.scanner.position;
             const key = this.arena.newNode('Identifier', this.byte(keyStart), this.byte(keyEnd));
             this.set(key, 'decorators', listValue([]));
             this.set(key, 'name', stringValue(keyName));
@@ -1106,7 +1106,7 @@ export class Converter {
         }
         const result = this.create(id, 'TSImportType');
         if(this.ts(id).operator === 'TypeOfKeyword') {
-            this.scanner.pos = this.ts(id).pos;
+            this.scanner.position = this.ts(id).position;
             this.scanner.scan();
             this.scanner.scan();
             this.arena.node(result).start = this.byte(this.scanner.start);
@@ -1500,8 +1500,8 @@ export class Converter {
             this.set(
                 result,
                 'argument',
-                argument.kind === 'Identifier' && argument.text === '' && argument.pos === argument.end
-                    ? childValue(emptyIdentifier(this.arena, this.byte(argument.pos)))
+                argument.kind === 'Identifier' && argument.text === '' && argument.position === argument.end
+                    ? childValue(emptyIdentifier(this.arena, this.byte(argument.position)))
                     : this.converted(first, false, id),
             );
             return result;
@@ -1888,7 +1888,7 @@ export class Converter {
             this.set(result, 'params', this.parameters(parameters));
             const annotation = resultType >= 0 ? this.annotation(resultType) : -1;
             if(annotation >= 0 && (node.kind === 'FunctionType' || node.kind === 'ConstructorType')) {
-                this.arena.node(annotation).start = this.byte(this.ts(resultType).pos - 2);
+                this.arena.node(annotation).start = this.byte(this.ts(resultType).position - 2);
             }
             this.set(result, 'returnType', childValue(annotation));
             this.set(result, 'typeParameters', childValue(this.wrapper(types, true)));
@@ -1964,9 +1964,13 @@ export class Converter {
             return result;
         }
         if(node.kind === 'MetaProperty') {
-            this.scanner.pos = node.pos;
+            this.scanner.position = node.position;
             this.scanner.scan();
-            const meta = this.arena.newNode('Identifier', this.byte(this.scanner.start), this.byte(this.scanner.pos));
+            const meta = this.arena.newNode(
+                'Identifier',
+                this.byte(this.scanner.start),
+                this.byte(this.scanner.position),
+            );
             this.set(meta, 'decorators', listValue([]));
             this.set(meta, 'name', stringValue(this.spellings.get(node.operator) ?? panic('unknown meta keyword')));
             this.set(meta, 'optional', boolValue(false));

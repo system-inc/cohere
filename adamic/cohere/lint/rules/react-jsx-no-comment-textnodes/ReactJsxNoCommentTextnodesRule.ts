@@ -6,7 +6,7 @@ export function jsxNoCommentTextnodes(context: RuleContext, index: number): void
         return;
     }
     const node = context.node(index);
-    const raw = context.source.slice(node.pos, node.end);
+    const raw = context.source.slice(node.position, node.end);
     let atLineStart = true;
     for(let position = 0; position < raw.length; position++) {
         const character = raw.slice(position, position + 1);
@@ -19,7 +19,7 @@ export function jsxNoCommentTextnodes(context: RuleContext, index: number): void
         }
         if(atLineStart && character === '/' && ['/', '*'].includes(raw.slice(position + 1, position + 2))) {
             context.reportRange(
-                node.pos,
+                node.position,
                 node.end,
                 'react/jsx-no-comment-textnodes',
                 'putCommentInBraces',

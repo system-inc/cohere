@@ -28,7 +28,7 @@ export class Rule {
         this.report(node, 'noSingleLetter', messageNoSingleLetter(node.text));
     }
     report(node: ParseNode, id: string, message: string): void {
-        this.context.scanAt(node.pos);
+        this.context.scanAt(node.position);
         this.context.reportRange(this.context.scanStart(), node.end, name, id, message);
     }
 }

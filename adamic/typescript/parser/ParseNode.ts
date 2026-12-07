@@ -3,7 +3,7 @@ import { panic } from 'adamic';
 
 export class ParseNode {
     readonly kind: string;
-    readonly pos: number;
+    readonly position: number;
     end: number;
     readonly children: number[];
     text = '';
@@ -15,9 +15,9 @@ export class ParseNode {
     list = -1;
     trailing = false;
     multiLine = false;
-    constructor(kind: string, pos: number, end: number, children: number[]) {
+    constructor(kind: string, position: number, end: number, children: number[]) {
         this.kind = kind;
-        this.pos = pos;
+        this.position = position;
         this.end = end;
         this.children = children;
     }
@@ -44,7 +44,7 @@ export function printTree(
 ): number {
     const node = nodes[root] ?? panic('missing parse node');
     console.log(
-        `${depth} ${node.kind} ${offsets[node.pos] ?? panic('node start outside source')} ${offsets[node.end] ?? panic('node end outside source')} ${node.optional ? 32 : 0} ${node.literalFlags} ${node.list} ${node.trailing ? 1 : 0} ${node.multiLine ? 1 : 0}\t${node.operator}\t${written(node.text)}\t${written(node.raw)}${whole ? `\t${node.semantic}` : ''}`,
+        `${depth} ${node.kind} ${offsets[node.position] ?? panic('node start outside source')} ${offsets[node.end] ?? panic('node end outside source')} ${node.optional ? 32 : 0} ${node.literalFlags} ${node.list} ${node.trailing ? 1 : 0} ${node.multiLine ? 1 : 0}\t${node.operator}\t${written(node.text)}\t${written(node.raw)}${whole ? `\t${node.semantic}` : ''}`,
     );
     let count = 1;
     for(const child of node.children) {

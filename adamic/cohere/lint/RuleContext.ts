@@ -118,7 +118,7 @@ export class RuleContext {
     }
     start(index: number): number {
         const node = this.node(index);
-        this.scanner.pos = node.pos;
+        this.scanner.position = node.position;
         this.scanner.scan();
         return this.scanner.start;
     }
@@ -258,14 +258,14 @@ export class RuleContext {
         return this.node(index).children.filter((child) => this.kind(child) === kind);
     }
     scanAt(position: number): string {
-        this.scanner.pos = position;
+        this.scanner.position = position;
         return this.scanner.scan();
     }
     scanStart(): number {
         return this.scanner.start;
     }
     scanEnd(): number {
-        return this.scanner.pos;
+        return this.scanner.position;
     }
     scanKind(): string {
         return this.scanner.kind;
@@ -329,7 +329,9 @@ export class RuleContext {
     initializer(index: number): number {
         const children = this.node(index).children;
         const last = children[children.length - 1] ?? -1;
-        return last >= 0 && this.source.slice(this.node(last).pos - 1, this.node(last).pos) === '=' ? last : -1;
+        return last >= 0 && this.source.slice(this.node(last).position - 1, this.node(last).position) === '='
+            ? last
+            : -1;
     }
     extendsClass(index: number): boolean {
         return this.children(index, 'HeritageClause').some((child) => this.node(child).operator === 'ExtendsKeyword');
@@ -341,7 +343,7 @@ export class RuleContext {
             return false;
         }
         // The next token's trivia is the interior of an empty braced node.
-        this.scanner.pos = opening + 1;
+        this.scanner.position = opening + 1;
         this.scanner.scan();
         const trivia = this.source.slice(opening + 1, this.scanner.start);
         return trivia.includes('//') || trivia.includes('/*');
@@ -373,10 +375,10 @@ export class RuleContext {
         }
     }
     tokens(start: number, end: number): string {
-        this.scanner.pos = start;
+        this.scanner.position = start;
         let result = '';
         while(this.scanner.scan() !== 'EndOfFile' && this.scanner.start < end) {
-            result += `${this.source.slice(this.scanner.start, this.scanner.pos)} `;
+            result += `${this.source.slice(this.scanner.start, this.scanner.position)} `;
         }
         return result;
     }

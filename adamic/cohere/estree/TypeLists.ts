@@ -20,7 +20,7 @@ export function typeList(
     const first = nodes[ids[0] ?? -1] ?? panic('missing first type');
     const type = parameters ? 'TSTypeParameterDeclaration' : 'TSTypeParameterInstantiation';
     if(ids.length === 1 && ['EmptyTypeArguments', 'EmptyTypeParameters'].includes(first.kind)) {
-        scanner.pos = first.pos;
+        scanner.position = first.position;
         scanner.scan();
         const result = arena.newNode(
             type,
@@ -31,11 +31,11 @@ export function typeList(
         return result;
     }
     const last = nodes[ids[ids.length - 1] ?? -1] ?? panic('missing last type');
-    const start = first.pos - 1;
+    const start = first.position - 1;
     if(text.slice(start, start + 1) !== '<') {
         return panic('ESTree type list start is not represented');
     }
-    scanner.pos = last.end;
+    scanner.position = last.end;
     scanner.scan();
     if(scanner.kind === 'CommaToken') {
         scanner.scan();
@@ -46,7 +46,7 @@ export function typeList(
     const result = arena.newNode(
         type,
         offsets[start] ?? panic('AST range outside source'),
-        offsets[scanner.pos] ?? panic('AST range outside source'),
+        offsets[scanner.position] ?? panic('AST range outside source'),
     );
     const convertedParameters: number[] = [];
     for(const id of ids) {

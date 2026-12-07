@@ -18,7 +18,7 @@ export function all(parser: Parser | undefined, root: number): Comment[] {
     while(pending.length > 0) {
         const index = pending.pop() ?? -1;
         const node = parser.node(index);
-        anchors[node.pos] = true;
+        anchors[node.position] = true;
         anchors[node.end] = true;
         for(const anchor of collectListInteriors(parser, index)) {
             anchors[anchor] = true;

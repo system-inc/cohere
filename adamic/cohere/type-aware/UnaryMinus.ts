@@ -44,7 +44,7 @@ export class UnaryMinus {
             const parts = tsgoTypeParts(
                 this.program,
                 this.path,
-                this.offsets[operand.pos] ?? panic('operand start outside source'),
+                this.offsets[operand.position] ?? panic('operand start outside source'),
                 this.offsets[operand.end] ?? panic('operand end outside source'),
                 operand.kind,
             );
@@ -80,7 +80,7 @@ export class UnaryMinus {
                 panic('checker returned no type parts');
             }
             if(unsafe) {
-                this.scanner.pos = node.pos;
+                this.scanner.position = node.position;
                 this.scanner.scan();
                 this.findings.push(
                     new Finding(

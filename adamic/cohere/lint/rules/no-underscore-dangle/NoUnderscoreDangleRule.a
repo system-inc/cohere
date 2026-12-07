@@ -46,7 +46,7 @@ export class Rule {
         if(first < 0) {
             return -1;
         }
-        this.context.scanner.pos = this.context.node(first).end;
+        this.context.scanner.position = this.context.node(first).end;
         if(this.context.scanner.scan() === 'ColonToken') {
             return children[offset + 1] ?? -1;
         }

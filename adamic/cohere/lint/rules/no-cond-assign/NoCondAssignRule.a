@@ -44,7 +44,7 @@ export class Rule {
             case 'DoStatement':
                 return this.context.child(index, 1);
             case 'ForStatement': {
-                this.context.scanAt(node.pos);
+                this.context.scanAt(node.position);
                 let token = this.context.scanAt(this.context.scanEnd());
                 if(token !== 'OpenParenToken') {
                     panic('missing for opening delimiter');
@@ -76,7 +76,7 @@ export class Rule {
             const test = this.test(ancestor);
             if(test >= 0) {
                 const condition = this.context.node(test);
-                if(condition.pos <= assignment.pos && assignment.end <= condition.end) {
+                if(condition.position <= assignment.position && assignment.end <= condition.end) {
                     return true;
                 }
             }

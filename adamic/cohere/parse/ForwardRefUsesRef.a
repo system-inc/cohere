@@ -68,16 +68,16 @@ export function forwardReferenceUsesReference(context: Context, index: number): 
             ]),
         );
     }
-    let start = context.node(parameters[0] ?? -1).pos;
+    let start = context.node(parameters[0] ?? -1).position;
     while(space(context.source.slice(start, start + 1))) {
         start++;
     }
     let open = start;
-    while(open > context.node(first).pos && space(context.source.slice(open - 1, open))) {
+    while(open > context.node(first).position && space(context.source.slice(open - 1, open))) {
         open--;
     }
     let end = context.node(parameters[parameters.length - 1] ?? -1).end;
-    if(open > context.node(first).pos && context.source.slice(open - 1, open) === '(') {
+    if(open > context.node(first).position && context.source.slice(open - 1, open) === '(') {
         start = open - 1;
         while(end < context.source.length && context.source.slice(end, end + 1) !== ')') {
             end++;

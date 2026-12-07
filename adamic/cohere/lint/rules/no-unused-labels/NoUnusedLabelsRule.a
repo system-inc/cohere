@@ -14,7 +14,7 @@ export class Rule {
         this.walk(index);
         const comments = forFile(this.context.parser, index, new FileCommentCache(this.context.parser, index));
         for(const labeled of this.labels) {
-            if(this.used.includes(this.context.node(labeled).pos)) {
+            if(this.used.includes(this.context.node(labeled).position)) {
                 continue;
             }
             const label = this.context.child(labeled, 0);
@@ -70,7 +70,7 @@ export class Rule {
                     this.context.kind(ancestor) === 'LabeledStatement' &&
                     this.context.node(this.context.child(ancestor, 0)).text === name
                 ) {
-                    this.used.push(this.context.node(ancestor).pos);
+                    this.used.push(this.context.node(ancestor).position);
                     break;
                 }
                 ancestor = this.context.parent(ancestor);

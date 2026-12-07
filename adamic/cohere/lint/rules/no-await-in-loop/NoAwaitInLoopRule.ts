@@ -54,10 +54,10 @@ export class Rule {
             if(node.kind === 'ForStatement') {
                 // Before the initializer there is no semicolon token. Every later
                 // immediate child follows one, including omitted-header forms.
-                this.context.scanner.pos = this.context.start(parent);
+                this.context.scanner.position = this.context.start(parent);
                 while(
                     this.context.scanner.scan() !== 'EndOfFile' &&
-                    this.context.scanner.start < this.context.node(cursor).pos
+                    this.context.scanner.start < this.context.node(cursor).position
                 ) {
                     if(this.context.scanner.kind === 'SemicolonToken') {
                         return true;

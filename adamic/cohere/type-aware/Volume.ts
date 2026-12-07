@@ -495,7 +495,11 @@ export class Volume {
                 return;
             }
             const consequent = this.rules.parser.node(node.children[1] ?? -1);
-            before = this.comments(assigned.pos, this.rules.start(assigned), consequent.kind === 'Block' ? '\n' : ' ');
+            before = this.comments(
+                assigned.position,
+                this.rules.start(assigned),
+                consequent.kind === 'Block' ? '\n' : ' ',
+            );
             if(consequent.kind === 'Block') {
                 after = this.comments(this.rules.parser.node(statement).end, consequent.end - 1, '\n');
             }

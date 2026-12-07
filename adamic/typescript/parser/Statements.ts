@@ -15,7 +15,7 @@ export interface StatementContextInterface {
     readonly recording: () => boolean;
     readonly isIdentifier: () => boolean;
     readonly node: (index: number) => ParseNode;
-    readonly make: (kind: string, pos: number, children?: number[]) => number;
+    readonly make: (kind: string, position: number, children?: number[]) => number;
     readonly entityName: () => number;
     readonly identifier: () => number;
     readonly token: () => number;
@@ -31,7 +31,7 @@ export interface StatementContextInterface {
     readonly nextIdentifierSameLine: () => boolean;
     readonly propertyName: () => number;
     readonly methodBody: (
-        pos: number,
+        position: number,
         prefix: readonly number[],
         kind: string,
         async: boolean,
@@ -56,14 +56,14 @@ export class Statements {
         this.parser = parser;
     }
     block(): number {
-        const pos = this.parser.scanner.fullStart;
+        const position = this.parser.scanner.fullStart;
         this.parser.expect('OpenBraceToken');
         const children: number[] = [];
         while(this.parser.kind() !== 'CloseBraceToken' && !this.parser.abandoned()) {
             children.push(this.statement());
         }
         this.parser.expect('CloseBraceToken');
-        return this.parser.make('Block', pos, children);
+        return this.parser.make('Block', position, children);
     }
     semicolon(): void {
         if(this.parser.kind() === 'SemicolonToken') {
@@ -83,7 +83,7 @@ export class Statements {
         }
     }
     variableList(): number {
-        const pos = this.parser.scanner.fullStart;
+        const position = this.parser.scanner.fullStart;
         const flags =
             this.parser.kind() === 'ConstKeyword'
                 ? 2
@@ -119,13 +119,13 @@ export class Statements {
             }
             this.parser.next();
         }
-        const id = this.parser.make('VariableDeclarationList', pos, declarations);
+        const id = this.parser.make('VariableDeclarationList', position, declarations);
         this.parser.node(id).semantic = `${flags}`;
         return id;
     }
     lookahead(offset: number): string {
         const saved = {
-            pos: this.parser.scanner.pos,
+            position: this.parser.scanner.position,
             start: this.parser.scanner.start,
             fullStart: this.parser.scanner.fullStart,
             kind: this.parser.scanner.kind,
@@ -137,7 +137,7 @@ export class Statements {
             this.parser.next();
         }
         const result = this.parser.kind();
-        this.parser.scanner.pos = saved.pos;
+        this.parser.scanner.position = saved.position;
         this.parser.scanner.start = saved.start;
         this.parser.scanner.fullStart = saved.fullStart;
         this.parser.scanner.kind = saved.kind;
@@ -157,7 +157,7 @@ export class Statements {
         );
     }
     specifiers(importing: boolean): number {
-        const pos = this.parser.scanner.fullStart;
+        const position = this.parser.scanner.fullStart;
         this.parser.expect('OpenBraceToken');
         const members: number[] = [];
         while(this.parser.kind() !== 'CloseBraceToken' && !this.parser.abandoned()) {
@@ -216,15 +216,15 @@ export class Statements {
             this.parser.next();
         }
         this.parser.expect('CloseBraceToken');
-        return this.parser.make(importing ? 'NamedImports' : 'NamedExports', pos, members);
+        return this.parser.make(importing ? 'NamedImports' : 'NamedExports', position, members);
     }
     attributes(): number {
-        const pos = this.parser.scanner.fullStart;
+        const position = this.parser.scanner.fullStart;
         const operator = this.parser.kind();
         this.parser.next();
-        return this.attributeBody(pos, operator);
+        return this.attributeBody(position, operator);
     }
-    attributeBody(pos: number, operator: string): number {
+    attributeBody(position: number, operator: string): number {
         this.parser.expect('OpenBraceToken');
         const multiLine = (this.parser.scanner.flags & 1) !== 0;
         const children: number[] = [];
@@ -242,7 +242,7 @@ export class Statements {
             this.parser.next();
         }
         this.parser.expect('CloseBraceToken');
-        const id = this.parser.make('ImportAttributes', pos, children);
+        const id = this.parser.make('ImportAttributes', position, children);
         const node = this.parser.node(id);
         node.operator = operator;
         node.list = children.length;
@@ -250,10 +250,10 @@ export class Statements {
         node.multiLine = multiLine;
         return id;
     }
-    importDeclaration(pos: number, prefix: readonly number[]): number {
+    importDeclaration(position: number, prefix: readonly number[]): number {
         const children = prefix.slice();
         this.parser.expect('ImportKeyword');
-        const clausePos = this.parser.scanner.fullStart;
+        const clausePosition = this.parser.scanner.fullStart;
         let name = -1;
         let phase = 'Unknown';
         if(
@@ -305,7 +305,7 @@ export class Statements {
                 children.push(this.parser.entityName());
             }
             this.semicolon();
-            const id = this.parser.make('ImportEqualsDeclaration', pos, children);
+            const id = this.parser.make('ImportEqualsDeclaration', position, children);
             this.parser.node(id).semantic = phase === 'TypeKeyword' ? '1' : '0';
             return id;
         }
@@ -329,7 +329,7 @@ export class Statements {
                     parts.push(this.specifiers(true));
                 }
             }
-            const clause = this.parser.make('ImportClause', clausePos, parts);
+            const clause = this.parser.make('ImportClause', clausePosition, parts);
             this.parser.node(clause).semantic = phase;
             children.push(clause);
             this.parser.expect('FromKeyword');
@@ -339,9 +339,9 @@ export class Statements {
             children.push(this.attributes());
         }
         this.semicolon();
-        return this.parser.make('ImportDeclaration', pos, children);
+        return this.parser.make('ImportDeclaration', position, children);
     }
-    exportDeclaration(pos: number, prefix: readonly number[]): number {
+    exportDeclaration(position: number, prefix: readonly number[]): number {
         const oldAwait = this.parser.getAwait();
         this.parser.setAwait(true);
         const children = prefix.slice();
@@ -351,7 +351,7 @@ export class Statements {
             this.parser.next();
             children.push(this.parser.rootAssignment());
             this.semicolon();
-            const id = this.parser.make('ExportAssignment', pos, children);
+            const id = this.parser.make('ExportAssignment', position, children);
             this.parser.node(id).semantic = equals ? '1' : '0';
             this.parser.setAwait(oldAwait);
             return id;
@@ -362,7 +362,7 @@ export class Statements {
             children.push(this.parser.identifier());
             this.semicolon();
             this.parser.setAwait(oldAwait);
-            return this.parser.make('NamespaceExportDeclaration', pos, children);
+            return this.parser.make('NamespaceExportDeclaration', position, children);
         }
         const typeOnly = this.parser.kind() === 'TypeKeyword';
         if(typeOnly) {
@@ -390,12 +390,12 @@ export class Statements {
             children.push(this.attributes());
         }
         this.semicolon();
-        const id = this.parser.make('ExportDeclaration', pos, children);
+        const id = this.parser.make('ExportDeclaration', position, children);
         this.parser.node(id).semantic = typeOnly ? '1' : '0';
         this.parser.setAwait(oldAwait);
         return id;
     }
-    moduleDeclaration(pos: number, prefix: readonly number[], keyword: string): number {
+    moduleDeclaration(position: number, prefix: readonly number[], keyword: string): number {
         const children = prefix.slice();
         children.push(this.parser.propertyName());
         if(this.parser.kind() === 'WithKeyword') {
@@ -422,7 +422,7 @@ export class Statements {
         else {
             this.semicolon();
         }
-        const id = this.parser.make('ModuleDeclaration', pos, children);
+        const id = this.parser.make('ModuleDeclaration', position, children);
         this.parser.node(id).operator = keyword;
         return id;
     }
@@ -448,7 +448,7 @@ export class Statements {
                 (this.lookahead(2) === 'OpenBraceToken' || this.lookahead(2) === 'AsteriskToken'))
         );
     }
-    functionDeclaration(pos: number, prefix: readonly number[], async: boolean): number {
+    functionDeclaration(position: number, prefix: readonly number[], async: boolean): number {
         const children = prefix.slice();
         this.parser.expect('FunctionKeyword');
         const generator = this.parser.kind() === 'AsteriskToken';
@@ -483,9 +483,9 @@ export class Statements {
         this.parser.setIn(oldIn);
         this.parser.setAwait(oldAwait);
         this.parser.setYield(oldYield);
-        return this.parser.make('FunctionDeclaration', pos, children);
+        return this.parser.make('FunctionDeclaration', position, children);
     }
-    classDeclaration(pos: number, prefix: readonly number[], expression: boolean): number {
+    classDeclaration(position: number, prefix: readonly number[], expression: boolean): number {
         const children = prefix.slice();
         this.parser.expect('ClassKeyword');
         if(
@@ -515,7 +515,11 @@ export class Statements {
                             arguments_.push(type);
                         }
                     }
-                    item = this.parser.make('ExpressionWithTypeArguments', this.parser.node(target).pos, arguments_);
+                    item = this.parser.make(
+                        'ExpressionWithTypeArguments',
+                        this.parser.node(target).position,
+                        arguments_,
+                    );
                 }
                 types.push(item);
                 if(extending && this.parser.depth() === 0) {
@@ -583,11 +587,11 @@ export class Statements {
             }
             if(this.parser.kind() === 'OpenBracketToken' && this.lookahead(2) === 'ColonToken') {
                 this.parser.next();
-                const parameterPos = this.parser.scanner.fullStart;
+                const parameterPosition = this.parser.scanner.fullStart;
                 const parameter = [this.parser.identifier()];
                 this.parser.expect('ColonToken');
                 parameter.push(this.parser.type());
-                member.push(this.parser.make('Parameter', parameterPos, parameter));
+                member.push(this.parser.make('Parameter', parameterPosition, parameter));
                 this.parser.expect('CloseBracketToken');
                 if(this.parser.kind() === 'ColonToken') {
                     this.parser.next();
@@ -644,10 +648,10 @@ export class Statements {
             }
         }
         this.parser.expect('CloseBraceToken');
-        return this.parser.make(expression ? 'ClassExpression' : 'ClassDeclaration', pos, children);
+        return this.parser.make(expression ? 'ClassExpression' : 'ClassDeclaration', position, children);
     }
     forStatement(): number {
-        const pos = this.parser.scanner.fullStart;
+        const position = this.parser.scanner.fullStart;
         this.parser.next();
         const children: number[] = [];
         if(this.parser.kind() === 'AwaitKeyword') {
@@ -674,7 +678,7 @@ export class Statements {
             children.push(of ? this.parser.rootAssignment() : this.parser.rootExpression());
             this.parser.expect('CloseParenToken');
             children.push(this.statement());
-            return this.parser.make(of ? 'ForOfStatement' : 'ForInStatement', pos, children);
+            return this.parser.make(of ? 'ForOfStatement' : 'ForInStatement', position, children);
         }
         this.parser.expect('SemicolonToken');
         if(this.parser.kind() !== 'SemicolonToken') {
@@ -686,10 +690,10 @@ export class Statements {
         }
         this.parser.expect('CloseParenToken');
         children.push(this.statement());
-        return this.parser.make('ForStatement', pos, children);
+        return this.parser.make('ForStatement', position, children);
     }
     switchStatement(): number {
-        const pos = this.parser.scanner.fullStart;
+        const position = this.parser.scanner.fullStart;
         this.parser.next();
         this.parser.expect('OpenParenToken');
         const expression = this.parser.rootExpression();
@@ -698,7 +702,7 @@ export class Statements {
         this.parser.expect('OpenBraceToken');
         const clauses: number[] = [];
         while(this.parser.kind() !== 'CloseBraceToken' && !this.parser.abandoned()) {
-            const clausePos = this.parser.scanner.fullStart;
+            const clausePosition = this.parser.scanner.fullStart;
             const isCase = this.parser.kind() === 'CaseKeyword';
             this.parser.next();
             const statements: number[] = [];
@@ -714,14 +718,14 @@ export class Statements {
             ) {
                 statements.push(this.statement());
             }
-            clauses.push(this.parser.make(isCase ? 'CaseClause' : 'DefaultClause', clausePos, statements));
+            clauses.push(this.parser.make(isCase ? 'CaseClause' : 'DefaultClause', clausePosition, statements));
         }
         this.parser.expect('CloseBraceToken');
         const block = this.parser.make('CaseBlock', start, clauses);
-        return this.parser.make('SwitchStatement', pos, [expression, block]);
+        return this.parser.make('SwitchStatement', position, [expression, block]);
     }
     tryStatement(): number {
-        const pos = this.parser.scanner.fullStart;
+        const position = this.parser.scanner.fullStart;
         this.parser.next();
         const children = [this.block()];
         if(this.parser.kind() === 'CatchKeyword') {
@@ -730,13 +734,13 @@ export class Statements {
             const clause: number[] = [];
             if(this.parser.kind() === 'OpenParenToken') {
                 this.parser.next();
-                const declarationPos = this.parser.scanner.fullStart;
+                const declarationPosition = this.parser.scanner.fullStart;
                 const parts = [this.parser.bindingName()];
                 if(this.parser.kind() === 'ColonToken') {
                     this.parser.next();
                     parts.push(this.parser.type());
                 }
-                clause.push(this.parser.make('VariableDeclaration', declarationPos, parts));
+                clause.push(this.parser.make('VariableDeclaration', declarationPosition, parts));
                 this.parser.expect('CloseParenToken');
             }
             clause.push(this.block());
@@ -746,26 +750,26 @@ export class Statements {
             this.parser.next();
             children.push(this.block());
         }
-        return this.parser.make('TryStatement', pos, children);
+        return this.parser.make('TryStatement', position, children);
     }
     statement(): number {
-        const pos = this.parser.scanner.fullStart;
+        const position = this.parser.scanner.fullStart;
         if(this.parser.kind() === 'WithKeyword') {
             this.parser.next();
             this.parser.expect('OpenParenToken');
             const expression = this.parser.rootExpression();
             this.parser.expect('CloseParenToken');
-            return this.parser.make('WithStatement', pos, [expression, this.statement()]);
+            return this.parser.make('WithStatement', position, [expression, this.statement()]);
         }
         if(this.parser.kind() === 'ExportKeyword' && this.exportedClauseAhead()) {
-            return this.exportDeclaration(pos, []);
+            return this.exportDeclaration(position, []);
         }
         if(this.parser.kind() === 'OpenBraceToken') {
             return this.block();
         }
         if(this.parser.kind() === 'SemicolonToken') {
             this.parser.next();
-            return this.parser.make('EmptyStatement', pos);
+            return this.parser.make('EmptyStatement', position);
         }
         if(this.parser.kind() === 'ReturnKeyword' || this.parser.kind() === 'ThrowKeyword') {
             const returning = this.parser.kind() === 'ReturnKeyword';
@@ -780,7 +784,7 @@ export class Statements {
                 children.push(this.parser.rootExpression());
             }
             this.semicolon();
-            return this.parser.make(returning ? 'ReturnStatement' : 'ThrowStatement', pos, children);
+            return this.parser.make(returning ? 'ReturnStatement' : 'ThrowStatement', position, children);
         }
         if(
             (this.parser.kind() === 'ConstKeyword' && this.parser.peek() !== 'EnumKeyword') ||
@@ -791,7 +795,7 @@ export class Statements {
         ) {
             const list = this.variableList();
             this.semicolon();
-            return this.parser.make('VariableStatement', pos, [list]);
+            return this.parser.make('VariableStatement', position, [list]);
         }
         if(this.parser.kind() === 'IfKeyword' || this.parser.kind() === 'WhileKeyword') {
             const conditional = this.parser.kind() === 'IfKeyword';
@@ -805,7 +809,7 @@ export class Statements {
                 this.parser.next();
                 children.push(this.statement());
             }
-            return this.parser.make(conditional ? 'IfStatement' : 'WhileStatement', pos, children);
+            return this.parser.make(conditional ? 'IfStatement' : 'WhileStatement', position, children);
         }
         if(this.parser.kind() === 'ForKeyword') {
             return this.forStatement();
@@ -826,7 +830,7 @@ export class Statements {
             if(this.parser.kind() === 'SemicolonToken') {
                 this.parser.next();
             }
-            return this.parser.make('DoStatement', pos, [body, condition]);
+            return this.parser.make('DoStatement', position, [body, condition]);
         }
         if(
             this.parser.kind() === 'BreakKeyword' ||
@@ -849,7 +853,7 @@ export class Statements {
                 children.push(this.parser.identifier());
             }
             this.semicolon();
-            return this.parser.make(kind, pos, children);
+            return this.parser.make(kind, position, children);
         }
         // A label is an identifier as typescript-go's isIdentifier reads one: a recording reading asks it, so a module
         // reading refuses `await:` as Go's does; the default reading keeps taking only an Identifier token.
@@ -860,7 +864,7 @@ export class Statements {
             const name = this.parser.identifier();
             this.parser.next();
             const body = this.statement();
-            return this.parser.make('LabeledStatement', pos, [name, body]);
+            return this.parser.make('LabeledStatement', position, [name, body]);
         }
         const modifiers: number[] = [];
         let async = false;
@@ -879,10 +883,10 @@ export class Statements {
             modifiers.push(this.parser.kind() === 'AtToken' ? this.decorator() : this.parser.token());
         }
         if(this.parser.kind() === 'FunctionKeyword') {
-            return this.functionDeclaration(pos, modifiers, async);
+            return this.functionDeclaration(position, modifiers, async);
         }
         if(this.parser.kind() === 'ClassKeyword') {
-            return this.classDeclaration(pos, modifiers, false);
+            return this.classDeclaration(position, modifiers, false);
         }
         if(
             this.parser.kind() === 'ConstKeyword' ||
@@ -893,7 +897,7 @@ export class Statements {
         ) {
             modifiers.push(this.variableList());
             this.semicolon();
-            return this.parser.make('VariableStatement', pos, modifiers);
+            return this.parser.make('VariableStatement', position, modifiers);
         }
         if(
             (this.parser.kind() === 'TypeKeyword' || this.parser.kind() === 'InterfaceKeyword') &&
@@ -942,7 +946,7 @@ export class Statements {
                 );
                 this.semicolon();
             }
-            return this.parser.make(interface_ ? 'InterfaceDeclaration' : 'TypeAliasDeclaration', pos, modifiers);
+            return this.parser.make(interface_ ? 'InterfaceDeclaration' : 'TypeAliasDeclaration', position, modifiers);
         }
         if(this.parser.kind() === 'EnumKeyword') {
             this.parser.next();
@@ -962,7 +966,7 @@ export class Statements {
                 this.parser.next();
             }
             this.parser.expect('CloseBraceToken');
-            return this.parser.make('EnumDeclaration', pos, modifiers);
+            return this.parser.make('EnumDeclaration', position, modifiers);
         }
         if(
             ((this.parser.kind() === 'NamespaceKeyword' || this.parser.kind() === 'ModuleKeyword') &&
@@ -973,17 +977,17 @@ export class Statements {
             if(keyword !== 'GlobalKeyword') {
                 this.parser.next();
             }
-            return this.moduleDeclaration(pos, modifiers, keyword);
+            return this.moduleDeclaration(position, modifiers, keyword);
         }
         if(
             this.parser.kind() === 'ImportKeyword' &&
             this.parser.peek() !== 'OpenParenToken' &&
             this.parser.peek() !== 'DotToken'
         ) {
-            return this.importDeclaration(pos, modifiers);
+            return this.importDeclaration(position, modifiers);
         }
         const expression = this.parser.rootExpression();
         this.semicolon();
-        return this.parser.make('ExpressionStatement', pos, [expression]);
+        return this.parser.make('ExpressionStatement', position, [expression]);
     }
 }

@@ -5,7 +5,7 @@ import { Scanner } from '../../../../typescript/scanner/Scanner.ts';
 import { isLineBreak } from '../../../../typescript/scanner/Characters.ts';
 function tokenStart(parser: Parser, index: number): number {
     const scanner = new Scanner(parser.scanner.text);
-    scanner.pos = parser.node(index).pos;
+    scanner.position = parser.node(index).position;
     scanner.scan();
     return scanner.start;
 }
@@ -61,7 +61,7 @@ export function collectListInteriors(parser: Parser, index: number): number[] {
         const children = new Map<number, number>();
         const start = tokenStart(parser, index);
         for(const child of node.children) {
-            const childStart = Math.max(start, parser.node(child).pos);
+            const childStart = Math.max(start, parser.node(child).position);
             children.set(childStart, Math.max(children.get(childStart) ?? 0, parser.node(child).end));
         }
         let depth = 0;
@@ -107,7 +107,7 @@ export function collectListInteriors(parser: Parser, index: number): number[] {
         }
     }
     if(node.kind === 'JsxExpression' && node.children.length === 0) {
-        anchors.push(node.pos + 1);
+        anchors.push(node.position + 1);
     }
     return anchors;
 }

@@ -68,7 +68,7 @@ export class Rule {
     }
     commentAnchors(index: number): void {
         const node = this.context.node(index);
-        this.anchors[node.pos] = true;
+        this.anchors[node.position] = true;
         this.anchors[node.end] = true;
         const parameterList = isParameterListKind(node.kind);
         const argumentsList = node.kind === 'CallExpression' || node.kind === 'NewExpression';
@@ -79,7 +79,7 @@ export class Rule {
             const children = new Map<number, number>();
             const start = this.context.start(index);
             for(const child of node.children) {
-                const childStart = Math.max(start, this.context.node(child).pos);
+                const childStart = Math.max(start, this.context.node(child).position);
                 children.set(childStart, Math.max(children.get(childStart) ?? 0, this.context.node(child).end));
             }
             let depth = 0;

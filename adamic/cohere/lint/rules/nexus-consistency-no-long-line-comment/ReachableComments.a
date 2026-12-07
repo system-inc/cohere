@@ -64,7 +64,7 @@ export function commentAnchors(context: RuleContext, index: number): boolean[] {
     const pending: number[] = [index];
     for(let current = pending.pop(); current !== undefined; current = pending.pop()) {
         const node = context.node(current);
-        anchors[node.pos] = true;
+        anchors[node.position] = true;
         anchors[node.end] = true;
         const parameterList = isParameterListKind(node.kind);
         const argumentsList = node.kind === 'CallExpression' || node.kind === 'NewExpression';
@@ -75,7 +75,7 @@ export function commentAnchors(context: RuleContext, index: number): boolean[] {
             const children = new Map<number, number>();
             const start = context.start(current);
             for(const child of node.children) {
-                const childStart = Math.max(start, context.node(child).pos);
+                const childStart = Math.max(start, context.node(child).position);
                 children.set(childStart, Math.max(children.get(childStart) ?? 0, context.node(child).end));
             }
             let depth = 0;

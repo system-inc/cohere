@@ -91,7 +91,7 @@ export class Rules {
         return this.offsets[position] ?? panic('position outside source');
     }
     start(node: ParseNode): number {
-        this.scanner.pos = node.pos;
+        this.scanner.position = node.position;
         this.scanner.scan();
         return this.scanner.start;
     }
@@ -101,7 +101,7 @@ export class Rules {
     ask(index: number, question: string): string {
         const node = this.parser.node(index);
         this.queries++;
-        return tsgoInspect(this.program, this.path, this.byte(node.pos), this.byte(node.end), node.kind, question);
+        return tsgoInspect(this.program, this.path, this.byte(node.position), this.byte(node.end), node.kind, question);
     }
     name(type: TypeFact, index: number): string {
         const frames = new Frames(this.ask(index, `name\n${type.id}`));
@@ -204,7 +204,7 @@ export class Rules {
             }
             const target = this.parser.node(setter);
             const frames = new Frames(
-                this.ask(getter, `assignable\n${this.byte(target.pos)}\n${this.byte(target.end)}\n${target.kind}`),
+                this.ask(getter, `assignable\n${this.byte(target.position)}\n${this.byte(target.end)}\n${target.kind}`),
             );
             header(frames, 'assignable');
             const assignable = frames.yes();

@@ -13,7 +13,7 @@ export class Rule {
         let previous = this.context.start(index);
         for(const child of this.context.node(index).children) {
             const end = this.context.start(child);
-            this.context.scanner.pos = previous;
+            this.context.scanner.position = previous;
             while(this.context.scanner.scan() !== 'EndOfFile' && this.context.scanner.start < end) {
                 if(this.context.scanner.kind === 'EqualsToken') {
                     return true;

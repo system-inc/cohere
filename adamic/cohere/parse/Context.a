@@ -72,20 +72,20 @@ export class Context {
         return this.node(index).children.filter((child) => this.kind(child) === kind);
     }
     scanAt(position: number): string {
-        this.scanner.pos = position;
+        this.scanner.position = position;
         return this.scanner.scan();
     }
     scanStart(): number {
         return this.scanner.start;
     }
     scanEnd(): number {
-        return this.scanner.pos;
+        return this.scanner.position;
     }
     scanKind(): string {
         return this.scanner.kind;
     }
     start(index: number): number {
-        this.scanner.pos = this.node(index).pos;
+        this.scanner.position = this.node(index).position;
         this.scanner.scan();
         return this.scanner.start;
     }
@@ -191,7 +191,9 @@ export class Context {
     initializer(index: number): number {
         const children = this.node(index).children;
         const last = children[children.length - 1] ?? -1;
-        return last >= 0 && this.source.slice(this.node(last).pos - 1, this.node(last).pos) === '=' ? last : -1;
+        return last >= 0 && this.source.slice(this.node(last).position - 1, this.node(last).position) === '='
+            ? last
+            : -1;
     }
     extendsClass(index: number): boolean {
         return this.children(index, 'HeritageClause').some((child) => this.node(child).operator === 'ExtendsKeyword');

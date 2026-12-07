@@ -125,7 +125,7 @@ export class Statements {
                 node.children[node.children.length - 1] ?? panic('missing tagged template'),
             );
             const scanner = new Scanner(this.parser.scanner.text);
-            scanner.pos = template.pos;
+            scanner.position = template.position;
             scanner.scan();
             this.parser.errorAt(
                 1443,
@@ -197,7 +197,7 @@ export class Statements {
             this.parser.errorAt(
                 code,
                 this.parser.scanner.start,
-                this.parser.scanner.pos,
+                this.parser.scanner.position,
                 empty ? `${label} must be given a name.` : `${label} name cannot be '${this.parser.scanner.value}'.`,
             );
             return true;
@@ -266,7 +266,7 @@ export class Statements {
     }
     lookahead(offset: number): string {
         const saved = {
-            position: this.parser.scanner.pos,
+            position: this.parser.scanner.position,
             start: this.parser.scanner.start,
             fullStart: this.parser.scanner.fullStart,
             kind: this.parser.scanner.kind,
@@ -278,7 +278,7 @@ export class Statements {
             this.parser.scanner.scan();
         }
         const result = this.parser.kind();
-        this.parser.scanner.pos = saved.position;
+        this.parser.scanner.position = saved.position;
         this.parser.scanner.start = saved.start;
         this.parser.scanner.fullStart = saved.fullStart;
         this.parser.scanner.kind = saved.kind;
@@ -383,7 +383,7 @@ export class Statements {
             this.parser.errorAt(
                 2880,
                 this.parser.scanner.start,
-                this.parser.scanner.pos,
+                this.parser.scanner.position,
                 'Import assertions have been replaced by import attributes. Use with instead of assert.',
             );
         }
@@ -673,7 +673,7 @@ export class Statements {
             this.semicolon();
         }
         else {
-            this.parser.errorAt(1144, this.parser.scanner.start, this.parser.scanner.pos, "'{' or ';' expected.");
+            this.parser.errorAt(1144, this.parser.scanner.start, this.parser.scanner.position, "'{' or ';' expected.");
             children.push(this.make('Block', this.parser.scanner.fullStart));
         }
         this.parser.setIn(oldIn);
@@ -694,7 +694,7 @@ export class Statements {
         if(first < 0) {
             return -1;
         }
-        const result = this.make('QualifiedName', node.pos, [first, node.children[1] ?? -1]);
+        const result = this.make('QualifiedName', node.position, [first, node.children[1] ?? -1]);
         this.parser.node(result).end = node.end;
         return result;
     }
@@ -899,7 +899,7 @@ export class Statements {
                 this.parser.errorAt(
                     1005,
                     this.parser.scanner.start,
-                    this.parser.scanner.pos,
+                    this.parser.scanner.position,
                     'of expected after for await',
                 );
             }
@@ -990,7 +990,7 @@ export class Statements {
                 this.parser.errorAt(
                     1472,
                     this.parser.scanner.start,
-                    this.parser.scanner.pos,
+                    this.parser.scanner.position,
                     "'catch' or 'finally' expected.",
                 );
             }
@@ -1036,7 +1036,7 @@ export class Statements {
             this.parser.errorAt(
                 1357,
                 this.parser.scanner.start,
-                this.parser.scanner.pos,
+                this.parser.scanner.position,
                 `An enum member name must be followed by a ',', '=', or '}'.`,
             );
             if(start === this.parser.scanner.fullStart) {
@@ -1234,7 +1234,7 @@ export class Statements {
             this.parser.errorAt(
                 1069,
                 this.parser.scanner.start,
-                this.parser.scanner.pos,
+                this.parser.scanner.position,
                 'Line break not permitted here.',
             );
         }

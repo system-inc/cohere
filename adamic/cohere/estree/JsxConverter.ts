@@ -27,7 +27,7 @@ export function convertJsx(
                     : source.kind.slice(0, 3).toUpperCase() + source.kind.slice(3);
     const result = arena.newNode(
         type,
-        offsets[source.pos] ?? panic('JSX start outside source'),
+        offsets[source.position] ?? panic('JSX start outside source'),
         offsets[source.end] ?? panic('JSX end outside source'),
     );
     const node = arena.node(result);
@@ -61,7 +61,11 @@ export function convertJsx(
         node.type = source.kind === 'JsxExpression' ? 'JSXExpressionContainer' : 'JSXSpreadChild';
         const empty =
             first < 0
-                ? arena.newNode('JSXEmptyExpression', (offsets[source.pos] ?? -1) + 1, (offsets[source.end] ?? -1) - 1)
+                ? arena.newNode(
+                      'JSXEmptyExpression',
+                      (offsets[source.position] ?? -1) + 1,
+                      (offsets[source.end] ?? -1) - 1,
+                  )
                 : -1;
         node.set('expression', childValue(first < 0 ? empty : convert(first)));
     }

@@ -20,7 +20,7 @@ class BinarySource {
         return node === undefined ? -1 : (node.children[index] ?? -1);
     }
     start(id: number): number {
-        this.scanner.pos = this.nodes[id]?.pos ?? 0;
+        this.scanner.position = this.nodes[id]?.position ?? 0;
         this.scanner.scan();
         return this.scanner.start;
     }

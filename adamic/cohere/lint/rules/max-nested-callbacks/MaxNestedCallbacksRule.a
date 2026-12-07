@@ -76,7 +76,7 @@ export class Rule {
                     cursor = child.end;
                 }
                 if(child.kind === 'Parameter') {
-                    end = child.pos - 1;
+                    end = child.position - 1;
                     break;
                 }
             }

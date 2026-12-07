@@ -67,7 +67,7 @@ function numberValue(text: string): string {
 
 export class Scanner {
     readonly text: string;
-    pos = 0;
+    position = 0;
     start = 0;
     fullStart = 0;
     kind = 'Unknown';
@@ -78,17 +78,17 @@ export class Scanner {
         this.text = text;
     }
     code(offset = 0): number {
-        const unit = this.text.charCodeAt(this.pos + offset);
+        const unit = this.text.charCodeAt(this.position + offset);
         // Most reads need one BMP unit. Only a high surrogate can start a pair.
         if(unit >= 0xd800 && unit <= 0xdbff) {
-            return this.text.codePointAt(this.pos + offset) ?? -1;
+            return this.text.codePointAt(this.position + offset) ?? -1;
         }
         return Number.isNaN(unit) ? -1 : unit;
     }
     advance(code: number): void {
-        this.pos += code > 0xffff ? 2 : 1;
+        this.position += code > 0xffff ? 2 : 1;
     }
-    error(code: number, start: number = this.pos, length = 0): void {
+    error(code: number, start: number = this.position, length = 0): void {
         this.errors.push({ code, start, length });
     }
 
@@ -117,29 +117,29 @@ export class Scanner {
                     if(base === 10) {
                         this.flags |= 16384;
                     }
-                    this.error(previous ? 6189 : 6188, this.pos, 1);
+                    this.error(previous ? 6189 : 6188, this.position, 1);
                 }
             }
             else {
                 break;
             }
-            this.pos++;
+            this.position++;
         }
         if(previous) {
             if(base === 10) {
                 this.flags |= 16384;
             }
-            this.error(6188, this.pos - 1, 1);
+            this.error(6188, this.position - 1, 1);
         }
         return count < minimum ? '' : result;
     }
 
     unicode(report: boolean): number {
-        this.pos += 2;
-        const start = this.pos;
+        this.position += 2;
+        const start = this.position;
         const extended = this.code() === 123;
         if(extended) {
-            this.pos++;
+            this.position++;
         }
         else {
             this.flags |= 1024;
@@ -157,18 +157,18 @@ export class Scanner {
             let invalid = false;
             if(value > 0x10ffff) {
                 if(report) {
-                    this.error(1198, start + 1, this.pos - start - 1);
+                    this.error(1198, start + 1, this.position - start - 1);
                 }
                 invalid = true;
             }
-            if(this.pos >= this.text.length) {
+            if(this.position >= this.text.length) {
                 if(report) {
                     this.error(1126);
                 }
                 invalid = true;
             }
             else if(this.code() === 125) {
-                this.pos++;
+                this.position++;
             }
             else {
                 if(report) {
@@ -186,8 +186,8 @@ export class Scanner {
     }
 
     escape(report: boolean): string {
-        const start = this.pos;
-        this.pos++;
+        const start = this.position;
+        this.position++;
         const code = this.code();
         if(code < 0) {
             this.error(1126);
@@ -199,30 +199,30 @@ export class Scanner {
                 return '\u0000';
             }
             if(code <= 51 && this.code() >= 48 && this.code() <= 55) {
-                this.pos++;
+                this.position++;
             }
             if(this.code() >= 48 && this.code() <= 55) {
-                this.pos++;
+                this.position++;
             }
             this.flags |= 2048;
             if(report) {
-                this.error(1487, start, this.pos - start);
-                return String.fromCharCode(Number.parseInt(this.text.slice(start + 1, this.pos), 8));
+                this.error(1487, start, this.position - start);
+                return String.fromCharCode(Number.parseInt(this.text.slice(start + 1, this.position), 8));
             }
-            return this.text.slice(start, this.pos);
+            return this.text.slice(start, this.position);
         }
         if(code === 56 || code === 57) {
             this.flags |= 2048;
             if(report) {
-                this.error(1488, start, this.pos - start);
+                this.error(1488, start, this.position - start);
                 return String.fromCharCode(code);
             }
-            return this.text.slice(start, this.pos);
+            return this.text.slice(start, this.position);
         }
         if(code === 117) {
-            this.pos = start;
+            this.position = start;
             const point = this.unicode(report);
-            return point < 0 ? this.text.slice(start, this.pos) : String.fromCodePoint(point);
+            return point < 0 ? this.text.slice(start, this.position) : String.fromCodePoint(point);
         }
         if(code === 120) {
             const digits = this.fragment(16, false, 2, 2);
@@ -231,7 +231,7 @@ export class Scanner {
                 if(report) {
                     this.error(1125);
                 }
-                return this.text.slice(start, this.pos);
+                return this.text.slice(start, this.position);
             }
             this.flags |= 4096;
             return String.fromCharCode(Number.parseInt(digits, 16));
@@ -251,7 +251,7 @@ export class Scanner {
                 return '\r';
             case 13:
                 if(this.code() === 10) {
-                    this.pos++;
+                    this.position++;
                 }
                 return '';
             case 10:
@@ -264,8 +264,8 @@ export class Scanner {
     }
 
     identifier(prefix: number): boolean {
-        const start = this.pos;
-        this.pos += prefix;
+        const start = this.position;
+        this.position += prefix;
         let result = '';
         let segment = start;
         let escaped = false;
@@ -273,17 +273,17 @@ export class Scanner {
         for(;;) {
             let code = this.code();
             if(code === 92 && this.code(1) === 117) {
-                const saved = this.pos;
+                const saved = this.position;
                 const flags = this.flags;
                 code = this.unicode(false);
                 if(!(first ? isIdentifierStart(code) : isIdentifierPart(code))) {
-                    this.pos = saved;
+                    this.position = saved;
                     this.flags = flags;
                     break;
                 }
                 result += this.text.slice(segment, saved);
                 result += String.fromCodePoint(code);
-                segment = this.pos;
+                segment = this.position;
                 escaped = true;
             }
             else if(first ? isIdentifierStart(code) : isIdentifierPart(code)) {
@@ -297,24 +297,24 @@ export class Scanner {
         if(first) {
             return false;
         }
-        this.value = escaped ? result + this.text.slice(segment, this.pos) : this.text.slice(start, this.pos);
+        this.value = escaped ? result + this.text.slice(segment, this.position) : this.text.slice(start, this.position);
         return true;
     }
 
     string(): void {
-        const quote = this.text.charCodeAt(this.pos);
+        const quote = this.text.charCodeAt(this.position);
         if(quote === 39) {
             this.flags |= 65536;
         }
-        this.pos++;
-        let start = this.pos;
+        this.position++;
+        let start = this.position;
         const pieces: string[] = [];
         for(;;) {
-            const code = this.text.charCodeAt(this.pos);
-            if(this.pos >= this.text.length || code === 10 || code === 13 || code === quote) {
-                pieces.push(this.text.slice(start, this.pos));
+            const code = this.text.charCodeAt(this.position);
+            if(this.position >= this.text.length || code === 10 || code === 13 || code === quote) {
+                pieces.push(this.text.slice(start, this.position));
                 if(code === quote) {
-                    this.pos++;
+                    this.position++;
                 }
                 else {
                     this.flags |= 4;
@@ -324,12 +324,12 @@ export class Scanner {
             }
             if(code === 92) {
                 // Gap 1: push accepts one value per call in stage 0.
-                pieces.push(this.text.slice(start, this.pos));
+                pieces.push(this.text.slice(start, this.position));
                 pieces.push(this.escape(true));
-                start = this.pos;
+                start = this.position;
             }
             else {
-                this.pos++;
+                this.position++;
             }
         }
         this.kind = 'StringLiteral';
@@ -337,16 +337,16 @@ export class Scanner {
     }
 
     template(report: boolean): void {
-        const backtick = this.text.charCodeAt(this.pos) === 96;
-        this.pos++;
-        let start = this.pos;
+        const backtick = this.text.charCodeAt(this.position) === 96;
+        this.position++;
+        let start = this.position;
         const pieces: string[] = [];
         for(;;) {
-            const code = this.text.charCodeAt(this.pos);
-            if(this.pos >= this.text.length || code === 96) {
-                pieces.push(this.text.slice(start, this.pos));
+            const code = this.text.charCodeAt(this.position);
+            if(this.position >= this.text.length || code === 96) {
+                pieces.push(this.text.slice(start, this.position));
                 if(code === 96) {
-                    this.pos++;
+                    this.position++;
                 }
                 else {
                     this.flags |= 4;
@@ -355,28 +355,28 @@ export class Scanner {
                 this.kind = backtick ? 'NoSubstitutionTemplateLiteral' : 'TemplateTail';
                 break;
             }
-            if(code === 36 && this.text.charCodeAt(this.pos + 1) === 123) {
-                pieces.push(this.text.slice(start, this.pos));
-                this.pos += 2;
+            if(code === 36 && this.text.charCodeAt(this.position + 1) === 123) {
+                pieces.push(this.text.slice(start, this.position));
+                this.position += 2;
                 this.kind = backtick ? 'TemplateHead' : 'TemplateMiddle';
                 break;
             }
             if(code === 92) {
-                pieces.push(this.text.slice(start, this.pos));
+                pieces.push(this.text.slice(start, this.position));
                 pieces.push(this.escape(report));
-                start = this.pos;
+                start = this.position;
             }
             else if(code === 13) {
-                pieces.push(this.text.slice(start, this.pos));
+                pieces.push(this.text.slice(start, this.position));
                 pieces.push('\n');
-                this.pos++;
-                if(this.text.charCodeAt(this.pos) === 10) {
-                    this.pos++;
+                this.position++;
+                if(this.text.charCodeAt(this.position) === 10) {
+                    this.position++;
                 }
-                start = this.pos;
+                start = this.position;
             }
             else {
-                this.pos++;
+                this.position++;
             }
         }
         this.value = pieces.length === 1 ? (pieces[0] ?? panic('missing string piece')) : pieces.join('');
@@ -388,7 +388,7 @@ export class Scanner {
                 this.value = decimalDigits(this.value.slice(2), (this.flags & 128) !== 0 ? 2 : 8);
             }
             this.value += 'n';
-            this.pos++;
+            this.position++;
             this.kind = 'BigIntLiteral';
         }
         else {
@@ -398,14 +398,14 @@ export class Scanner {
     }
 
     number(): void {
-        const start = this.pos;
+        const start = this.position;
         let fixed: string;
         if(this.code() === 48) {
-            this.pos++;
+            this.position++;
             if(this.code() === 95) {
                 this.flags |= 512 | 16384;
-                this.error(6188, this.pos, 1);
-                this.pos = start;
+                this.error(6188, this.position, 1);
+                this.position = start;
                 fixed = this.fragment(10, true);
             }
             else {
@@ -415,8 +415,8 @@ export class Scanner {
                 }
                 else {
                     let octal = true;
-                    for(const ch of digits) {
-                        if(ch === '8' || ch === '9') {
+                    for(const character of digits) {
+                        if(character === '8' || character === '9') {
                             octal = false;
                         }
                     }
@@ -432,7 +432,7 @@ export class Scanner {
                         this.error(
                             1121,
                             this.kind === 'MinusToken' ? start - 1 : start,
-                            this.pos - start + (this.kind === 'MinusToken' ? 1 : 0),
+                            this.position - start + (this.kind === 'MinusToken' ? 1 : 0),
                         );
                         this.kind = 'NumericLiteral';
                         return;
@@ -445,29 +445,29 @@ export class Scanner {
         else {
             fixed = this.fragment(10, true);
         }
-        const fixedEnd = this.pos;
+        const fixedEnd = this.position;
         let fraction = '';
         let preamble = '';
         let exponent = '';
         if(this.code() === 46) {
-            this.pos++;
+            this.position++;
             fraction = this.fragment(10, true);
         }
-        let end = this.pos;
+        let end = this.position;
         if(this.code() === 69 || this.code() === 101) {
-            this.pos++;
+            this.position++;
             this.flags |= 16;
             if(this.code() === 43 || this.code() === 45) {
-                this.pos++;
+                this.position++;
             }
-            const numericStart = this.pos;
+            const numericStart = this.position;
             exponent = this.fragment(10, true);
             if(exponent === '') {
                 this.error(1124);
             }
             else {
                 preamble = this.text.slice(end, numericStart);
-                end = this.pos;
+                end = this.position;
             }
         }
         this.value =
@@ -475,12 +475,12 @@ export class Scanner {
                 ? fixed + (fraction !== '' ? `.${fraction}` : '') + (exponent !== '' ? preamble + exponent : '')
                 : this.text.slice(start, end);
         if((this.flags & 8192) !== 0) {
-            this.error(1489, start, this.pos - start);
+            this.error(1489, start, this.position - start);
             this.value = numberValue(this.value);
             this.kind = 'NumericLiteral';
             return;
         }
-        if(fixedEnd === this.pos) {
+        if(fixedEnd === this.position) {
             this.bigint();
         }
         else {
@@ -488,10 +488,10 @@ export class Scanner {
             this.kind = 'NumericLiteral';
         }
         if(isIdentifierStart(this.code())) {
-            const idStart = this.pos;
+            const idStart = this.position;
             const tokenValue = this.value;
             this.identifier(0);
-            const idEnd = this.pos;
+            const idEnd = this.position;
             const id = this.value;
             this.value = tokenValue;
             if(this.kind !== 'BigIntLiteral' && id === 'n' && ((this.flags & 16) !== 0 || fixedEnd < idStart)) {
@@ -499,16 +499,16 @@ export class Scanner {
             }
             else {
                 this.error(1351, idStart, idEnd - idStart);
-                this.pos = idStart;
+                this.position = idStart;
             }
         }
     }
 
     scan(): string {
-        this.fullStart = this.pos;
+        this.fullStart = this.position;
         this.flags = 0;
         for(;;) {
-            this.start = this.pos;
+            this.start = this.position;
             const code = this.code();
             if(code < 0) {
                 this.kind = 'EndOfFile';
@@ -524,38 +524,38 @@ export class Scanner {
                 continue;
             }
             if(code === 47 && this.code(1) === 47) {
-                this.pos += 2;
-                while(this.pos < this.text.length) {
-                    const current = this.text.charCodeAt(this.pos);
+                this.position += 2;
+                while(this.position < this.text.length) {
+                    const current = this.text.charCodeAt(this.position);
                     if(isLineBreak(current)) {
                         break;
                     }
-                    this.pos++;
+                    this.position++;
                 }
                 continue;
             }
             if(code === 47 && this.code(1) === 42) {
-                this.pos += 2;
+                this.position += 2;
                 const jsdoc = this.code() === 42 && this.code(1) !== 47;
-                while(this.pos < this.text.length) {
-                    const current = this.text.charCodeAt(this.pos);
-                    if(current === 42 && this.text.charCodeAt(this.pos + 1) === 47) {
+                while(this.position < this.text.length) {
+                    const current = this.text.charCodeAt(this.position);
+                    if(current === 42 && this.text.charCodeAt(this.position + 1) === 47) {
                         break;
                     }
                     if(isLineBreak(current)) {
                         this.flags |= 1;
                     }
-                    this.pos++;
+                    this.position++;
                 }
-                if(this.pos === this.text.length) {
+                if(this.position === this.text.length) {
                     this.error(1010);
                 }
                 else {
-                    this.pos += 2;
+                    this.position += 2;
                 }
                 if(jsdoc) {
                     this.flags |= 2;
-                    const comment = this.text.slice(this.start, this.pos);
+                    const comment = this.text.slice(this.start, this.position);
                     const parts = comment.split('@');
                     for(const part of parts.slice(1)) {
                         for(const tag of ['deprecated', 'see', 'link', 'linkcode', 'linkplain']) {
@@ -578,14 +578,14 @@ export class Scanner {
                 continue;
             }
             if(code === 35 && this.code(1) === 33) {
-                this.pos += 2;
+                this.position += 2;
                 if(this.start === 0) {
-                    while(this.pos < this.text.length) {
-                        const current = this.text.charCodeAt(this.pos);
+                    while(this.position < this.text.length) {
+                        const current = this.text.charCodeAt(this.position);
                         if(isLineBreak(current)) {
                             break;
                         }
-                        this.pos++;
+                        this.position++;
                     }
                     continue;
                 }
@@ -600,30 +600,31 @@ export class Scanner {
                 this.start + 7 < this.text.length &&
                 (code === 61 || this.code(7) === 32)
             ) {
-                this.error(1185, this.pos, 7);
-                this.pos += 7;
+                this.error(1185, this.position, 7);
+                this.position += 7;
                 if(code === 60 || code === 62) {
-                    while(this.pos < this.text.length) {
-                        const current = this.text.charCodeAt(this.pos);
+                    while(this.position < this.text.length) {
+                        const current = this.text.charCodeAt(this.position);
                         if(isLineBreak(current)) {
                             break;
                         }
-                        this.pos++;
+                        this.position++;
                     }
                 }
                 else {
-                    while(this.pos < this.text.length) {
-                        const current = this.text.charCodeAt(this.pos);
+                    while(this.position < this.text.length) {
+                        const current = this.text.charCodeAt(this.position);
                         if(
                             (current === 61 || current === 62) &&
                             current !== code &&
-                            (this.pos === 0 || isLineBreak(this.text.charCodeAt(this.pos - 1))) &&
-                            this.text.slice(this.pos, this.pos + 7) === String.fromCharCode(current).repeat(7) &&
+                            (this.position === 0 || isLineBreak(this.text.charCodeAt(this.position - 1))) &&
+                            this.text.slice(this.position, this.position + 7) ===
+                                String.fromCharCode(current).repeat(7) &&
                             (current === 61 || this.code(7) === 32)
                         ) {
                             break;
                         }
-                        this.pos++;
+                        this.position++;
                     }
                 }
                 continue;
@@ -637,9 +638,9 @@ export class Scanner {
                 return this.kind;
             }
             if((code >= 48 && code <= 57) || (code === 46 && this.code(1) >= 48 && this.code(1) <= 57)) {
-                const prefix = this.text.slice(this.pos, this.pos + 2).toLowerCase();
+                const prefix = this.text.slice(this.position, this.position + 2).toLowerCase();
                 if(prefix === '0x' || prefix === '0b' || prefix === '0o') {
-                    this.pos += 2;
+                    this.position += 2;
                     const base = prefix === '0x' ? 16 : prefix === '0b' ? 2 : 8;
                     let digits = this.fragment(base, true, 1);
                     if(digits === '') {
@@ -657,7 +658,7 @@ export class Scanner {
             }
             if(code === 35) {
                 if(!this.identifier(1)) {
-                    this.error(1127, this.pos - 1, 1);
+                    this.error(1127, this.position - 1, 1);
                     this.value = '#';
                 }
                 this.kind = 'PrivateIdentifier';
@@ -669,18 +670,18 @@ export class Scanner {
             }
             if(code === 0xfffd) {
                 this.error(1490, 0);
-                this.pos = this.text.length;
+                this.position = this.text.length;
                 this.kind = 'NonTextFileMarkerTrivia';
                 return this.kind;
             }
             const spelling = this.punctuation(code);
             const kind = punctuators.get(spelling);
             if(kind !== undefined) {
-                this.pos += spelling.length;
+                this.position += spelling.length;
                 this.kind = kind;
                 return kind;
             }
-            this.error(1127, this.pos, code > 0xffff ? 2 : 1);
+            this.error(1127, this.position, code > 0xffff ? 2 : 1);
             this.advance(code);
             this.kind = 'Unknown';
             return this.kind;
@@ -841,13 +842,13 @@ export class Scanner {
             const kind = punctuators.get(spelling);
             if(kind !== undefined) {
                 this.kind = kind;
-                this.pos = this.start + length;
+                this.position = this.start + length;
                 return;
             }
         }
     }
     rescanTemplate(): void {
-        this.pos = this.start;
+        this.position = this.start;
         this.template(true);
     }
 
@@ -942,7 +943,7 @@ export class Scanner {
                 position += (this.text.codePointAt(position) ?? -1) > 0xffff ? 2 : 1;
             }
         }
-        this.pos = position;
+        this.position = position;
         this.value = this.text.slice(this.start, position);
         this.kind = 'RegularExpressionLiteral';
     }
@@ -953,20 +954,20 @@ export class Scanner {
         if(this.kind !== 'Identifier' && !this.kind.endsWith('Keyword')) {
             return;
         }
-        const start = this.pos;
+        const start = this.position;
         while(this.code() === 45 || isIdentifierPart(this.code())) {
             this.advance(this.code());
         }
-        this.value += this.text.slice(start, this.pos);
+        this.value += this.text.slice(start, this.position);
         this.kind = keywords.get(this.value) ?? 'Identifier';
     }
     // Attribute strings preserve backslashes, entities and line endings.
     scanJsxAttributeValue(): void {
-        this.fullStart = this.pos;
+        this.fullStart = this.position;
         while(isSpace(this.code()) || isLineBreak(this.code())) {
             this.advance(this.code());
         }
-        this.start = this.pos;
+        this.start = this.position;
         const quote = this.code();
         if(quote !== 34 && quote !== 39) {
             this.scan();
@@ -975,53 +976,53 @@ export class Scanner {
         if(quote === 39) {
             this.flags |= 65536;
         }
-        this.pos++;
-        const start = this.pos;
-        while(this.pos < this.text.length && this.code() !== quote) {
+        this.position++;
+        const start = this.position;
+        while(this.position < this.text.length && this.code() !== quote) {
             this.advance(this.code());
         }
-        this.value = this.text.slice(start, this.pos);
-        if(this.pos === this.text.length) {
+        this.value = this.text.slice(start, this.position);
+        if(this.position === this.text.length) {
             this.flags |= 4;
             this.error(1002);
         }
         else {
-            this.pos++;
+            this.position++;
         }
         this.kind = 'StringLiteral';
     }
 
     scanJsx(): string {
-        this.start = this.pos;
-        this.fullStart = this.pos;
+        this.start = this.position;
+        this.fullStart = this.position;
         const code = this.code();
         if(code < 0) {
             this.kind = 'EndOfFile';
         }
         else if(code === 60) {
-            this.pos += this.code(1) === 47 ? 2 : 1;
+            this.position += this.code(1) === 47 ? 2 : 1;
             this.kind = this.text.charCodeAt(this.start + 1) === 47 ? 'LessThanSlashToken' : 'LessThanToken';
         }
         else if(code === 123) {
-            this.pos++;
+            this.position++;
             this.kind = 'OpenBraceToken';
         }
         else {
             let first = 0;
-            while(this.pos < this.text.length && this.code() !== 60 && this.code() !== 123) {
+            while(this.position < this.text.length && this.code() !== 60 && this.code() !== 123) {
                 const current = this.code();
                 if(current === 62 || current === 125) {
-                    this.error(current === 62 ? 1382 : 1381, this.pos, 1);
+                    this.error(current === 62 ? 1382 : 1381, this.position, 1);
                 }
                 if(isLineBreak(current) && first === 0) {
                     first = -1;
                 }
                 else if(!isSpace(current) && !isLineBreak(current)) {
-                    first = this.pos;
+                    first = this.position;
                 }
                 this.advance(current);
             }
-            this.value = this.text.slice(this.start, this.pos);
+            this.value = this.text.slice(this.start, this.position);
             this.kind = first === -1 ? 'JsxTextAllWhiteSpaces' : 'JsxText';
         }
         return this.kind;

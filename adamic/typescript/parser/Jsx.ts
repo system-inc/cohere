@@ -11,7 +11,7 @@ export interface JsxContextInterface {
     readonly next: () => void;
     readonly expect: (kind: string) => void;
     readonly node: (index: number) => ParseNode;
-    readonly make: (kind: string, pos: number, children: number[]) => number;
+    readonly make: (kind: string, position: number, children: number[]) => number;
     readonly identifier: () => number;
     readonly token: () => number;
     readonly literal: () => number;
@@ -26,8 +26,8 @@ export class Jsx {
     constructor(parser: JsxContextInterface) {
         this.parser = parser;
     }
-    make(kind: string, pos: number, children: number[] = []): number {
-        return this.parser.make(kind, pos, children);
+    make(kind: string, position: number, children: number[] = []): number {
+        return this.parser.make(kind, position, children);
     }
     identifier(): number {
         if(this.parser.kind() !== 'Identifier' && !this.parser.kind().endsWith('Keyword')) {
@@ -39,7 +39,7 @@ export class Jsx {
         return this.parser.identifier();
     }
     name(tag: boolean): number {
-        const pos = this.parser.scanner.fullStart;
+        const position = this.parser.scanner.fullStart;
         this.parser.scanner.scanJsxIdentifier();
         const isThis = tag && this.parser.kind() === 'ThisKeyword';
         let name = this.identifier();
@@ -47,24 +47,24 @@ export class Jsx {
             this.parser.next();
             this.parser.scanner.scanJsxIdentifier();
             const right = this.identifier();
-            return this.make('JsxNamespacedName', pos, [name, right]);
+            return this.make('JsxNamespacedName', position, [name, right]);
         }
         if(isThis) {
-            name = this.make('ThisKeyword', pos);
+            name = this.make('ThisKeyword', position);
         }
         if(tag) {
             while(this.parser.kind() === 'DotToken') {
                 this.parser.next();
                 const right = this.identifier();
-                name = this.make('PropertyAccessExpression', pos, [name, right]);
+                name = this.make('PropertyAccessExpression', position, [name, right]);
             }
         }
         return name;
     }
     text(): number {
-        const pos = this.parser.scanner.fullStart;
+        const position = this.parser.scanner.fullStart;
         const whitespace = this.parser.kind() === 'JsxTextAllWhiteSpaces';
-        const id = this.make('JsxText', pos);
+        const id = this.make('JsxText', position);
         this.parser.node(id).text = this.parser.scanner.value;
         this.parser.node(id).semantic = whitespace ? '1' : '0';
         this.parser.scanner.scanJsx();
@@ -85,7 +85,7 @@ export class Jsx {
         }
     }
     expression(attribute: boolean): number {
-        const pos = this.parser.scanner.fullStart;
+        const position = this.parser.scanner.fullStart;
         this.parser.expect('OpenBraceToken');
         const children: number[] = [];
         if(this.parser.kind() !== 'CloseBraceToken') {
@@ -103,10 +103,10 @@ export class Jsx {
             }
             this.parser.scanner.scanJsx();
         }
-        return this.make('JsxExpression', pos, children);
+        return this.make('JsxExpression', position, children);
     }
     attributes(): number {
-        const pos = this.parser.scanner.fullStart;
+        const position = this.parser.scanner.fullStart;
         const attributes: number[] = [];
         while(this.parser.kind() !== 'GreaterThanToken' && this.parser.kind() !== 'SlashToken') {
             const start = this.parser.scanner.fullStart;
@@ -136,7 +136,7 @@ export class Jsx {
             }
             attributes.push(this.make('JsxAttribute', start, children));
         }
-        const id = this.make('JsxAttributes', pos, attributes);
+        const id = this.make('JsxAttributes', position, attributes);
         this.parser.node(id).list = attributes.length;
         return id;
     }
@@ -149,7 +149,7 @@ export class Jsx {
         return key;
     }
     element(inExpression: boolean): number {
-        const pos = this.parser.scanner.fullStart;
+        const position = this.parser.scanner.fullStart;
         this.parser.expect('LessThanToken');
         const fragment = this.parser.kind() === 'GreaterThanToken';
         const header: number[] = [];
@@ -170,12 +170,12 @@ export class Jsx {
         if(!fragment && this.parser.kind() === 'SlashToken') {
             this.parser.next();
             this.finishGreater(inExpression);
-            const id = this.make('JsxSelfClosingElement', pos, header);
+            const id = this.make('JsxSelfClosingElement', position, header);
             this.parser.node(id).semantic = `${typeCount}:${typeTrailing ? 1 : 0}`;
             return id;
         }
         this.finishGreater(false);
-        const opening = this.make(fragment ? 'JsxOpeningFragment' : 'JsxOpeningElement', pos, header);
+        const opening = this.make(fragment ? 'JsxOpeningFragment' : 'JsxOpeningElement', position, header);
         if(!fragment) {
             this.parser.node(opening).semantic = `${typeCount}:${typeTrailing ? 1 : 0}`;
         }
@@ -198,19 +198,19 @@ export class Jsx {
             }
             count++;
         }
-        const closePos = this.parser.scanner.fullStart;
+        const closePosition = this.parser.scanner.fullStart;
         this.parser.next();
         const closeChildren: number[] = [];
         if(!fragment) {
             const name = this.name(true);
             if(this.tagKey(name) !== this.tagKey(header[0] ?? panic('missing opening name'))) {
-                panic(`JSX mismatched closing tag at ${closePos} in ${this.parser.path}`);
+                panic(`JSX mismatched closing tag at ${closePosition} in ${this.parser.path}`);
             }
             closeChildren.push(name);
         }
         this.finishGreater(inExpression);
-        children.push(this.make(fragment ? 'JsxClosingFragment' : 'JsxClosingElement', closePos, closeChildren));
-        const id = this.make(fragment ? 'JsxFragment' : 'JsxElement', pos, children);
+        children.push(this.make(fragment ? 'JsxClosingFragment' : 'JsxClosingElement', closePosition, closeChildren));
+        const id = this.make(fragment ? 'JsxFragment' : 'JsxElement', position, children);
         this.parser.node(id).list = count;
         return id;
     }

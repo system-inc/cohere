@@ -49,7 +49,7 @@ export class Parser {
         }
     }
     error(code: number, message: string): void {
-        this.errorAt(code, this.scanner.start, this.scanner.pos, message);
+        this.errorAt(code, this.scanner.start, this.scanner.position, message);
     }
     constructor(text: string, path = 'source') {
         this.path = path;
@@ -69,14 +69,14 @@ export class Parser {
         if(!this.suppressKeywordEscape && this.kind().endsWith('Keyword') && (this.scanner.flags & 1032) !== 0) {
             this.error(1260, 'Keywords cannot contain escape characters.');
         }
-        if(this.lastScanPosition === this.scanner.pos) {
+        if(this.lastScanPosition === this.scanner.position) {
             this.stalledScans++;
             if(this.stalledScans > 32) {
                 panic('ESTree parser stopped advancing');
             }
         }
         else {
-            this.lastScanPosition = this.scanner.pos;
+            this.lastScanPosition = this.scanner.position;
             this.stalledScans = 0;
         }
         const errors = this.scanner.errors.length;
@@ -275,7 +275,7 @@ export class Parser {
     expect(kind: string): boolean {
         if(kind === 'LessThanToken' && this.kind() === 'LessThanLessThanToken') {
             this.scanner.kind = 'LessThanToken';
-            this.scanner.pos = this.scanner.start + 1;
+            this.scanner.position = this.scanner.start + 1;
         }
         if(this.kind() !== kind) {
             this.error(1005, `'${tokenSpelling(kind)}' expected.`);
@@ -296,7 +296,7 @@ export class Parser {
         const node = this.node(id);
         node.text = this.scanner.value;
         if(this.kind() === 'NoSubstitutionTemplateLiteral') {
-            node.raw = this.scanner.text.slice(this.scanner.start + 1, this.scanner.pos - 1);
+            node.raw = this.scanner.text.slice(this.scanner.start + 1, this.scanner.position - 1);
         }
         node.literalFlags =
             this.scanner.flags &
@@ -369,7 +369,7 @@ export class Parser {
             case 'PrivateIdentifier': {
                 const id = this.identifier();
                 const old = this.node(id);
-                this.nodes[id] = new ParseNode('PrivateIdentifier', old.pos, old.end, []);
+                this.nodes[id] = new ParseNode('PrivateIdentifier', old.position, old.end, []);
                 this.node(id).text = old.text;
                 return id;
             }
@@ -468,7 +468,7 @@ export class Parser {
     }
     mark(): ParserStateInterface {
         return {
-            position: this.scanner.pos,
+            position: this.scanner.position,
             start: this.scanner.start,
             fullStart: this.scanner.fullStart,
             kind: this.kind(),
@@ -481,7 +481,7 @@ export class Parser {
         };
     }
     rewind(state: ParserStateInterface): void {
-        this.scanner.pos = state.position;
+        this.scanner.position = state.position;
         this.scanner.start = state.start;
         this.scanner.fullStart = state.fullStart;
         this.scanner.kind = state.kind;
@@ -1122,7 +1122,7 @@ export class Parser {
         }
         const name = this.kind() === 'ThisKeyword' ? this.identifier() : this.bindingName();
         const node = this.node(name);
-        if(node.pos === node.end && children.length === 0 && modifierKinds.includes(this.kind())) {
+        if(node.position === node.end && children.length === 0 && modifierKinds.includes(this.kind())) {
             this.next();
         }
         children.push(name);
@@ -1233,7 +1233,7 @@ export class Parser {
         }
         else {
             const name = this.identifier();
-            children.push(this.make('Parameter', this.node(name).pos, [name]));
+            children.push(this.make('Parameter', this.node(name).position, [name]));
         }
         if(this.kind() === 'ColonToken') {
             this.next();
@@ -1405,7 +1405,7 @@ export class Parser {
     }
     lastTrailing = false;
     peek(): string {
-        const position = this.scanner.pos;
+        const position = this.scanner.position;
         const start = this.scanner.start;
         const fullStart = this.scanner.fullStart;
         const value = this.scanner.value;
@@ -1415,7 +1415,7 @@ export class Parser {
         const diagnostics = this.diagnostics.length;
         this.next();
         const result = this.kind();
-        this.scanner.pos = position;
+        this.scanner.position = position;
         this.scanner.start = start;
         this.scanner.fullStart = fullStart;
         this.scanner.value = value;
@@ -1459,7 +1459,7 @@ export class Parser {
     }
     suffix(expression: number, allowCall: boolean): number {
         let left = expression;
-        const position = this.node(left).pos;
+        const position = this.node(left).position;
         while(true) {
             if(
                 (this.kind() === 'LessThanToken' || this.kind() === 'LessThanLessThanToken') &&
@@ -1610,7 +1610,7 @@ export class Parser {
         node.literalFlags = this.scanner.flags & 7180;
         node.raw = this.scanner.text.slice(
             this.scanner.start + 1,
-            this.scanner.pos - ((this.scanner.flags & 4) !== 0 ? 0 : this.kind() === 'TemplateTail' ? 1 : 2),
+            this.scanner.position - ((this.scanner.flags & 4) !== 0 ? 0 : this.kind() === 'TemplateTail' ? 1 : 2),
         );
         this.next();
         node.end = this.scanner.fullStart;
@@ -1916,7 +1916,7 @@ export class Parser {
         let left = this.binary(0);
         const operator = this.kind();
         if(this.node(left).kind === 'Identifier' && operator === 'EqualsGreaterThanToken') {
-            const parameter = this.make('Parameter', this.node(left).pos, [left]);
+            const parameter = this.make('Parameter', this.node(left).position, [left]);
             const children = [parameter, this.token()];
             const oldAwait = this.awaitContext;
             const oldYield = this.yieldContext;

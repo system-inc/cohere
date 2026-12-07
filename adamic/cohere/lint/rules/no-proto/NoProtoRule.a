@@ -29,7 +29,7 @@ export class Rule {
                   key.kind === 'NoSubstitutionTemplateLiteral' ||
                   key.kind === 'NumericLiteral';
         if(staticKey && key.text === '__proto__') {
-            this.context.scanner.pos = node.pos;
+            this.context.scanner.position = node.position;
             this.context.scanner.scan();
             this.context.reportRange(
                 this.context.scanner.start,

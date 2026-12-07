@@ -3,7 +3,7 @@ import type { Scanner } from '../scanner/Scanner.ts';
 import { precedence, reservedKinds } from './Grammar.ts';
 
 export interface ParserStateInterface {
-    readonly pos: number;
+    readonly position: number;
     readonly start: number;
     readonly fullStart: number;
     readonly kind: string;
@@ -18,7 +18,7 @@ function kind(scanner: Scanner): string {
 }
 class Speculation {
     readonly scanner: Scanner;
-    readonly pos: number;
+    readonly position: number;
     readonly start: number;
     readonly fullStart: number;
     readonly kind: string;
@@ -30,7 +30,7 @@ class Speculation {
     previous = '';
     constructor(scanner: Scanner) {
         this.scanner = scanner;
-        this.pos = scanner.pos;
+        this.position = scanner.position;
         this.start = scanner.start;
         this.fullStart = scanner.fullStart;
         this.kind = scanner.kind;
@@ -77,7 +77,7 @@ class Speculation {
         this.prepare();
     }
     restore(): void {
-        this.scanner.pos = this.pos;
+        this.scanner.position = this.position;
         this.scanner.start = this.start;
         this.scanner.fullStart = this.fullStart;
         this.scanner.kind = this.kind;
