@@ -552,6 +552,7 @@ var names = []string{
 	"nexus/correctness-require-child-process-error-listener",
 	"nexus/correctness-require-drained-child-output",
 	"nexus/correctness-require-response-status-check",
+	"nexus/correctness-require-used-outcome",
 	"nexus/import-no-forbidden-source",
 	"nexus/import-require-module-alias",
 	"nexus/import-require-node-namespace",

@@ -795,6 +795,9 @@
                 "nexus/correctness-require-response-status-check": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/correctness-require-used-outcome": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/import-no-forbidden-source": {
                     "$ref": "#/$defs/ruleSetting"
                 },

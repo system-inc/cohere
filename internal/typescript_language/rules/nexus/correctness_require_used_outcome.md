@@ -1,0 +1,55 @@
+# `nexus/correctness-require-used-outcome`
+
+|                        |                                                                                                                       |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| **Recommendation**     | **Yes, on at `error` in the style set.** The house fixes forward, in the same bump that takes the release carrying it |
+| Findings               | **ahra 30** (measured 2026-12-07): 29 statements, one of them a `void`; 1 field read; 0 void callbacks; 0 bindings    |
+| Measured precision     | 30 of 30 true: each drops a value whose type is an outcome union, and none of them reads that outcome                 |
+| Plugin                 | cohere-native, `nexus`                                                                                                |
+| Auto-fixable           | no                                                                                                                    |
+| Needs type information | yes, to read the call's type, an arrow's contextual type and the binding a reference reads                            |
+
+## What it checks
+
+A call whose value is an outcome, where nothing reads its `outcome`. An outcome is read from the type, never a
+name: after unwrapping one `Promise`, a union of two or more object arms (`undefined` and `null` set aside),
+each with an `outcome` property typed as one string literal, naming at least two literals. Nexus's
+`FileSystemResultType` is one, and so is every other spelling the house uses.
+
+Dropped, under three messages, each at the call:
+
+| Shape         | Examples                                                                                                    |
+| ------------- | ----------------------------------------------------------------------------------------------------------- |
+| Statement     | `File.remove(path);`, `await removeLater(path);`, `File.remove?.(path);`, `void File.remove(path);`         |
+| Void callback | `paths.forEach(path => File.remove(path))`, any concise arrow whose contextual return type is or holds void |
+| Never read    | a binding never read, or read only for other fields; `File.remove(path).removed`; `const { removed } = ...` |
+
+Used: `.outcome` or `['outcome']` on the value or a binding of it, a destructure taking `outcome` or a rest,
+the whole value passed, returned, thrown, spread or assigned onward, and an exported binding. `void` is not an
+opt-out: setting an outcome aside is a `cohere-disable-next-line` with its reason. The doc comment carries the
+declined shapes (outcomes inside containers, a binding written twice, a block-bodied callback returning one).
+
+## Where it came from
+
+Kirk's word on 2026-12-07 (`#yyrmwwf`): a rule like Rust's `#[must_use]`, for outcomes. TypeScript refuses a
+read of a field only one arm carries before the outcome is checked, but lets the whole value be dropped. Nexus's
+File and Directory return outcomes rather than throwing, so a dropped outcome is a swallowed error.
+
+## The census
+
+On ahra, 30 findings, all read. Most are `await run.pass()`-style steps in loom's tests whose outcome the test
+never asserts. The rest: `flagTaskAsIntent` in the wisdom throne, whose comment says a tag failure is logged
+but whose `TaskNotFound` arm is dropped and only a throw is caught; `Directory.remove` in a steward check's
+`finally`; four `postCompletionGesture` calls in the wisdom controls; `readAndSay` before four rethrows in
+loom's gap check; a `void restoreServicesRestartManifest(...)`; and one call in a test read through a cast to
+one arm (`(answered('Golem') as { reading }).reading`) after a twin call's outcome was checked. CPU 180ms over
+6275 files, 1.1% of rule CPU.
+
+## Verification
+
+- 44 fixtures: 23 silent (every use above, the arrow returning to a generic caller or with no contextual type,
+  a contextual return of `unknown`, a single object with an `outcome`, a union on `kind`), 8 statements,
+  4 void callbacks and 9 never read, each pinned to its message id and the call's text.
+- Mutants, each red by name: accepting any union of objects (`a union discriminated on kind`); treating a
+  void-context arrow body as used (the four void callbacks, and `a binding read only in a void callback`);
+  counting any read of a binding as used (`a binding read only for another field`, and its element-access twin).

@@ -444,6 +444,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/correctness-require-used-outcome",
+        "verdict": "Compiler",
+        "swiftRule": null,
+        "reason": "swiftc warns that the result of a call is unused for any return value not marked @discardableResult, a Result included, and that a variable is never used."
+    },
+    {
         "typeScriptRule": "nexus/import-no-forbidden-source",
         "verdict": "NotApplicable",
         "swiftRule": null,
