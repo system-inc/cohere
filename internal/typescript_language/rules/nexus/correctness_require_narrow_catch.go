@@ -17,7 +17,7 @@ const narrowCatchModule = "@nexus/source/errors/Assert"
 const narrowCatchDefectCheck = "rethrowAssertionError"
 
 // The kinds a finding is counted under, as notes, so a census reads them without a second pass, and the count of
-// findings that carry the fix.
+// findings that hand the error on, the catches a person reads first for a boundary that lacks only the check.
 const (
 	narrowCatchNoBinding   = "no binding"
 	narrowCatchEmpty       = "empty"
@@ -26,7 +26,7 @@ const (
 	narrowCatchUnreported  = "defect check, never reported"
 	narrowCatchNarrowsSome = "narrows, and drops the rest"
 	narrowCatchWraps       = "wraps, with no defect check"
-	narrowCatchFixed       = "fixed by the defect check"
+	narrowCatchHandsOn     = "hands the error on"
 )
 
 // correctnessRequireNarrowCatchText is the rule's message, whose wording lives in
@@ -104,31 +104,22 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 // And only in a program that has the defect check: one whose `paths` map `@nexus/source/errors/Assert` to a file in
 // the program that exports `rethrowAssertionError`, read through the checker, the file's module symbol and its
 // exports, never from the text. Every file of any other program is declined before a listener runs: the boundary
-// shape names a call that program can't make, and its fix would import a name that isn't there.
+// shape names a call that program can't make.
 //
 // That read is of another file, so the module's files, each by its path and its text, are the rule's program
 // fingerprint, and the findings cache replays a file's verdict only while they hold.
 //
-// # The finding and its fix
+// # The finding
 //
 // The finding sits on the `catch` keyword, counted under one note for its kind: no binding (none, or a
 // destructured one), an empty block, a blanket fallback that never hands its binding on, a catch that reports and
 // drops with no defect check, a defect check that reports nothing after it, a narrowing that lets the rest out, and
-// a wrap with no defect check.
+// a wrap with no defect check. A finding whose catch hands its error on and doesn't open with the defect check is
+// counted under one more note, since it is the likeliest boundary.
 //
-// A fix is offered only where one edit makes the catch pass for certain: a catch that hands its binding on and
-// doesn't open with the defect check, the log-and-drop and the wrap, becomes a boundary when the check opens it.
-// The fix writes `rethrowAssertionError(<binding>);` as the block's first statement, on a line of its own,
-// indented like the block's statements, and adds the import, into an existing value import from the module at the
-// place nexus/consistency-require-sorted-named-imports sorts it to, or as a declaration where
-// structure/consistency-require-organized-imports renders it. Every catch's fix carries the import while the file
-// lacks it, so no catch's import rests on another catch's fix landing. A catch that already opens with an
-// unresolved call to the check's name, a fix whose import another fix crowded out, gets the import alone. Every
-// other kind gets no fix: what a catch should narrow on, or whether it is a boundary, is a person's call. Those
-// with a fix are counted under a note of their own too.
-//
-// The fix is declined where it can't be written safely: the check's name already bound to something else at the
-// catch, or a file that isn't a module, which an import would turn into one.
+// It offers no fix, for any kind. Opening a catch with the defect check would make one that hands its error on pass
+// by machine, and whether that catch is a boundary or a fallback that logs is a person's call, made where the code
+// says what the catch is for.
 //
 // # Not yet
 //

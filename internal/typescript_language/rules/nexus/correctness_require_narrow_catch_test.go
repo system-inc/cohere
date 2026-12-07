@@ -5,11 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
-	"github.com/system-inc/cohere/internal/typescript_language/rules/structure"
-	"github.com/system-inc/cohere/internal/typescript_language/suppression"
 )
 
 // narrowCatchSubject is the file each case judges, a module of the product.
@@ -587,15 +584,15 @@ export function attempt(work: () => void): unknown {
 	}
 }
 
-// Each of these reports on its `catch` keyword, counted under the kind it is, with the fix only where opening the
-// block with the defect check makes it pass.
+// Each of these reports on its `catch` keyword, counted under the kind it is, and under the note for a catch that
+// hands its error on where it does.
 func TestCorrectnessRequireNarrowCatchRefuses(test *testing.T) {
 	test.Parallel()
 	for _, testCase := range []struct {
 		name    string
 		source  string
 		kind    string
-		fixable bool
+		handsOn bool
 	}{
 		{
 			name: "a catch with no binding",
@@ -704,7 +701,7 @@ export function save(order: string): void {
 }
 `,
 			kind:    narrowCatchDrops,
-			fixable: true,
+			handsOn: true,
 		},
 		{
 			name: "a defect check whose block never hands the binding on",
@@ -814,7 +811,7 @@ export function save(order: string): void {
 }
 `,
 			kind:    narrowCatchWraps,
-			fixable: true,
+			handsOn: true,
 		},
 		{
 			name: "a narrowing branch that wraps",
@@ -823,7 +820,7 @@ if(error instanceof NotFoundError) return undefined;
 throw new HttpError(error);
 `),
 			kind:    narrowCatchWraps,
-			fixable: true,
+			handsOn: true,
 		},
 		{
 			name: "a test held in a let, which may hold something else by the branch",
@@ -863,12 +860,9 @@ export function save(order: string): () => boolean {
 				test.Errorf("the note %q counted %d, want 1 (all: %v)", testCase.kind, result.Notes[testCase.kind],
 					result.Notes)
 			}
-			if fixes := len(result.Diagnostics[0].Fixes); testCase.fixable != (fixes > 0) {
-				test.Errorf("the finding offers %d fixes, want a fix %v", fixes, testCase.fixable)
-			}
-			if testCase.fixable != (result.Notes[narrowCatchFixed] == 1) {
-				test.Errorf("the note %q counted %d, want a fix %v", narrowCatchFixed, result.Notes[narrowCatchFixed],
-					testCase.fixable)
+			if testCase.handsOn != (result.Notes[narrowCatchHandsOn] == 1) {
+				test.Errorf("the note %q counted %d, want it %v", narrowCatchHandsOn, result.Notes[narrowCatchHandsOn],
+					testCase.handsOn)
 			}
 		})
 	}
@@ -924,686 +918,6 @@ throw error;
 	}
 }
 
-// narrowCatchFixCase is a catch that reports, and the file its fix writes.
-type narrowCatchFixCase struct {
-	name   string
-	source string
-	fixed  string
-}
-
-var narrowCatchFixCases = []narrowCatchFixCase{
-	{
-		name: "a catch that logs its error and carries on, in a file that imports nothing from nexus",
-		source: narrowCatchWorldImport + `
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        log(error);
-    }
-}
-`,
-		fixed: narrowCatchNexusImport + narrowCatchWorldImport + `
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        log(error);
-    }
-}
-`,
-	},
-	{
-		name: "a binding named e, on one line with the code it runs",
-		source: narrowCatchWorldImport + `
-export function save(order: string): void {
-    try { write(order); } catch(e) { log(e); }
-}
-`,
-		fixed: narrowCatchNexusImport + narrowCatchWorldImport + `
-export function save(order: string): void {
-    try { write(order); } catch(e) {
-        rethrowAssertionError(e);
-        log(e); }
-}
-`,
-	},
-	{
-		name: "a catch that wraps its error in another",
-		source: narrowCatchWorldImport + `
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        throw new HttpError(error);
-    }
-}
-`,
-		fixed: narrowCatchNexusImport + narrowCatchWorldImport + `
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        throw new HttpError(error);
-    }
-}
-`,
-	},
-	{
-		name: "a catch that rethrows its error on one branch and logs on the other",
-		source: narrowCatchWorldImport + `
-export function save(order: string, strict: boolean): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        if(strict) {
-            throw error;
-        }
-        log(error);
-    }
-}
-`,
-		fixed: narrowCatchNexusImport + narrowCatchWorldImport + `
-export function save(order: string, strict: boolean): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        if(strict) {
-            throw error;
-        }
-        log(error);
-    }
-}
-`,
-	},
-	{
-		name: "a file that already imports something else from the module takes the check into that import",
-		source: `// Dependencies - Nexus
-import { Assert } from '@nexus/source/errors/Assert';
-
-// Dependencies - Local Components
-import { log, write } from '../world/World';
-
-export function save(order: string): void {
-    Assert.true(order !== '', 'an order has text');
-    try {
-        write(order);
-    }
-    catch(error) {
-        log(error);
-    }
-}
-`,
-		fixed: `// Dependencies - Nexus
-import { Assert, rethrowAssertionError } from '@nexus/source/errors/Assert';
-
-// Dependencies - Local Components
-import { log, write } from '../world/World';
-
-export function save(order: string): void {
-    Assert.true(order !== '', 'an order has text');
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        log(error);
-    }
-}
-`,
-	},
-	{
-		name: "a name across lines takes its sorted place among them",
-		source: `// Dependencies - Nexus
-import {
-    Assert,
-    AssertionError,
-} from '@nexus/source/errors/Assert';
-
-// Dependencies - Local Components
-import { log, write } from '../world/World';
-
-export const failureName = AssertionError.name;
-
-export function save(order: string): void {
-    Assert.true(order !== '', 'an order has text');
-    try {
-        write(order);
-    }
-    catch(error) {
-        log(error);
-    }
-}
-`,
-		fixed: `// Dependencies - Nexus
-import {
-    Assert,
-    AssertionError,
-    rethrowAssertionError,
-} from '@nexus/source/errors/Assert';
-
-// Dependencies - Local Components
-import { log, write } from '../world/World';
-
-export const failureName = AssertionError.name;
-
-export function save(order: string): void {
-    Assert.true(order !== '', 'an order has text');
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        log(error);
-    }
-}
-`,
-	},
-	{
-		name: "a name that sorts before one already imported goes in front of it",
-		source: `// Dependencies - Nexus
-import { Assert, verified } from '@nexus/source/errors/Assert';
-
-// Dependencies - Local Components
-import { log, write } from '../world/World';
-
-export function save(order: string): void {
-    Assert.true(verified, 'checks are on');
-    try {
-        write(order);
-    }
-    catch(error) {
-        log(error);
-    }
-}
-`,
-		fixed: `// Dependencies - Nexus
-import { Assert, rethrowAssertionError, verified } from '@nexus/source/errors/Assert';
-
-// Dependencies - Local Components
-import { log, write } from '../world/World';
-
-export function save(order: string): void {
-    Assert.true(verified, 'checks are on');
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        log(error);
-    }
-}
-`,
-	},
-	{
-		name: "a name that sorts before one already imported across lines takes a line in front of it",
-		source: `// Dependencies - Nexus
-import {
-    Assert,
-    verified,
-} from '@nexus/source/errors/Assert';
-
-// Dependencies - Local Components
-import { log, write } from '../world/World';
-
-export function save(order: string): void {
-    Assert.true(verified, 'checks are on');
-    try {
-        write(order);
-    }
-    catch(error) {
-        log(error);
-    }
-}
-`,
-		fixed: `// Dependencies - Nexus
-import {
-    Assert,
-    rethrowAssertionError,
-    verified,
-} from '@nexus/source/errors/Assert';
-
-// Dependencies - Local Components
-import { log, write } from '../world/World';
-
-export function save(order: string): void {
-    Assert.true(verified, 'checks are on');
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        log(error);
-    }
-}
-`,
-	},
-	{
-		name: "a new import joins the Nexus group in module order",
-		source: `// Dependencies - Nexus
-import { AssertionError } from '@nexus/source/aaa/Errors';
-import { Strings } from '@nexus/source/text/Strings';
-
-// Dependencies - Local Components
-import { log, write } from '../world/World';
-
-export function save(order: string): void {
-    try {
-        write(order + Strings + String(AssertionError));
-    }
-    catch(error) {
-        log(error);
-    }
-}
-`,
-		fixed: `// Dependencies - Nexus
-import { AssertionError } from '@nexus/source/aaa/Errors';
-import { rethrowAssertionError } from '@nexus/source/errors/Assert';
-import { Strings } from '@nexus/source/text/Strings';
-
-// Dependencies - Local Components
-import { log, write } from '../world/World';
-
-export function save(order: string): void {
-    try {
-        write(order + Strings + String(AssertionError));
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        log(error);
-    }
-}
-`,
-	},
-	{
-		name: "a new Nexus group goes under its header above the first group that renders below it",
-		source: `// Dependencies - Node
-import * as nodeFileSystem from 'node:fs';
-
-// Dependencies - Local Components
-import { log, write } from '../world/World';
-
-export function save(order: string): void {
-    try {
-        write(order + String(nodeFileSystem));
-    }
-    catch(error) {
-        log(error);
-    }
-}
-`,
-		fixed: `// Dependencies - Node
-import * as nodeFileSystem from 'node:fs';
-
-// Dependencies - Nexus
-import { rethrowAssertionError } from '@nexus/source/errors/Assert';
-
-// Dependencies - Local Components
-import { log, write } from '../world/World';
-
-export function save(order: string): void {
-    try {
-        write(order + String(nodeFileSystem));
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        log(error);
-    }
-}
-`,
-	},
-	{
-		name: "a file with no imports takes the import below the block comment that describes it",
-		source: `/*
- * Orders, saved.
- */
-
-export function save(order: string, write: (order: string) => void): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        write(String(error));
-    }
-}
-`,
-		fixed: `/*
- * Orders, saved.
- */
-
-// Dependencies - Nexus
-import { rethrowAssertionError } from '@nexus/source/errors/Assert';
-
-export function save(order: string, write: (order: string) => void): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        write(String(error));
-    }
-}
-`,
-	},
-	{
-		name: "a call written without its import gets the import alone",
-		source: narrowCatchWorldImport + `
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        log(error);
-    }
-}
-`,
-		fixed: narrowCatchNexusImport + narrowCatchWorldImport + `
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        log(error);
-    }
-}
-`,
-	},
-	{
-		name: "the check after another statement is put first",
-		source: `import { rethrowAssertionError } from '@nexus/source/errors/Assert';
-import { log, write } from '../world/World';
-
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        log(error);
-        rethrowAssertionError(error);
-    }
-}
-`,
-		fixed: `import { rethrowAssertionError } from '@nexus/source/errors/Assert';
-import { log, write } from '../world/World';
-
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        log(error);
-        rethrowAssertionError(error);
-    }
-}
-`,
-	},
-}
-
-func TestCorrectnessRequireNarrowCatchFixes(test *testing.T) {
-	test.Parallel()
-	for _, testCase := range narrowCatchFixCases {
-		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-			result := runNarrowCatch(test, narrowCatchFiles(testCase.source, nil), narrowCatchSubject)
-			rule_testing.ExpectFindings(test, result, "catchTakesAll")
-			rule_testing.ExpectFixedSource(test, result, rule_testing.FixtureText(testCase.fixed))
-		})
-	}
-}
-
-// The fix is run twice over every fix case, the second time over the program holding the text the first wrote, and
-// the second must find nothing, so the one edit settled the catch. The text it wrote must also read clean to the
-// two rules whose places it writes the import into.
-func TestCorrectnessRequireNarrowCatchFixIsIdempotent(test *testing.T) {
-	test.Parallel()
-	for _, testCase := range narrowCatchFixCases {
-		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-			first := runNarrowCatch(test, narrowCatchFiles(testCase.source, nil), narrowCatchSubject)
-			once := applySortedNamedImportsFixes(test, first.SourceFile.Text(), first.Diagnostics)
-			if once == first.SourceFile.Text() {
-				test.Fatal("the first pass changed nothing, so there is no second pass to judge")
-			}
-			second := runNarrowCatch(test, narrowCatchFiles(once, nil), narrowCatchSubject)
-			rule_testing.ExpectClean(test, second)
-			rule_testing.ExpectClean(test, rule_testing.Run(test, ConsistencyRequireSortedNamedImports,
-				narrowCatchSubject, once))
-			if strings.Contains(once, "// Dependencies - ") {
-				rule_testing.ExpectClean(test, rule_testing.Run(test, structure.ConsistencyRequireOrganizedImports,
-					narrowCatchSubject, once))
-			}
-		})
-	}
-}
-
-// narrowCatchUnsuppressed is the rule's findings on the subject's text that no disable comment covers, as the fix
-// phase keeps them: a covered finding is dropped with its fix.
-func narrowCatchUnsuppressed(test *testing.T, text string) []rule.Diagnostic {
-	test.Helper()
-	ran := runNarrowCatch(test, narrowCatchFiles(text, nil), narrowCatchSubject)
-	directives := suppression.Build(text)
-	kept := []rule.Diagnostic{}
-	for _, diagnostic := range ran.Diagnostics {
-		if directives.Suppresses(CorrectnessRequireNarrowCatch.Name, diagnostic.Range.Pos()) {
-			continue
-		}
-		kept = append(kept, diagnostic)
-	}
-	return kept
-}
-
-// narrowCatchFixRun is the subject's text after one `--fix` run, driven through the engine's fix pass as a run
-// drives it: the rule is asked on the run's first pass only, since a run asks a rule that needs the type checker
-// nothing on the passes after it (proposalsForText in the driver), the findings a disable comment covers are
-// dropped with their fixes, and overlapping fixes are resolved by the engine's own policy.
-func narrowCatchFixRun(test *testing.T, source string) string {
-	test.Helper()
-	asked := false
-	result, fixTextError := edit.FixText(
-		narrowCatchSubject,
-		source,
-		func(_ string, text string) ([]edit.Proposal, error) {
-			if asked {
-				return nil, nil
-			}
-			asked = true
-			return edit.ProposalsFrom(narrowCatchUnsuppressed(test, text)), nil
-		},
-		edit.DefaultMaxPasses,
-	)
-	if fixTextError != nil {
-		test.Fatalf("the fix pass failed: %v", fixTextError)
-	}
-	if !result.Converged {
-		test.Fatalf("the fix pass did not converge in %d passes", result.Passes)
-	}
-	return result.Text
-}
-
-// Every fixed catch carries the import, so which catch's fix lands never decides whether the file imports the
-// check. A file's first catch can be one whose fix never lands: a disable comment covers it, or it narrows and
-// needs none. Each case is one `--fix` run through the engine's fix pass, and the text it settles on must call the
-// check only where it resolves, read clean to the two import rules, and come out of a second run unchanged.
-func TestCorrectnessRequireNarrowCatchEveryFixCarriesTheImport(test *testing.T) {
-	test.Parallel()
-	for _, testCase := range []struct {
-		name   string
-		source string
-		fixed  string
-	}{
-		{
-			name: "a file that imports from the module, whose first catch is covered and second narrows",
-			source: `import { Assert, AssertionError } from '@nexus/source/errors/Assert';
-import { log, write } from '../world/World';
-
-export function undoAll(orders: string[]): unknown {
-    let firstError: unknown;
-    for(const order of orders) {
-        /* cohere-disable nexus/correctness-require-narrow-catch -- every undoing runs, and the first failure is handed on */
-        try {
-            write(order);
-        }
-        catch(error) {
-            firstError ??= error;
-        }
-        /* cohere-enable nexus/correctness-require-narrow-catch */
-    }
-    return firstError;
-}
-
-export function judge(order: string): void {
-    try {
-        Assert.true(order !== '', 'an order is named');
-    }
-    catch(error) {
-        if(error instanceof AssertionError) {
-            log(error.message);
-            return;
-        }
-        throw error;
-    }
-}
-
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        log(error);
-    }
-}
-`,
-			fixed: `import { Assert, AssertionError, rethrowAssertionError } from '@nexus/source/errors/Assert';
-import { log, write } from '../world/World';
-
-export function undoAll(orders: string[]): unknown {
-    let firstError: unknown;
-    for(const order of orders) {
-        /* cohere-disable nexus/correctness-require-narrow-catch -- every undoing runs, and the first failure is handed on */
-        try {
-            write(order);
-        }
-        catch(error) {
-            firstError ??= error;
-        }
-        /* cohere-enable nexus/correctness-require-narrow-catch */
-    }
-    return firstError;
-}
-
-export function judge(order: string): void {
-    try {
-        Assert.true(order !== '', 'an order is named');
-    }
-    catch(error) {
-        if(error instanceof AssertionError) {
-            log(error.message);
-            return;
-        }
-        throw error;
-    }
-}
-
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        log(error);
-    }
-}
-`,
-		},
-		{
-			name: "three catches in a file that imports nothing from nexus yet",
-			source: narrowCatchWorldImport + `
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        log(error);
-    }
-    try {
-        cleanup();
-    }
-    catch(error) {
-        // Nothing to clean, so the failure is only told.
-        log(error);
-    }
-    try {
-        write(order);
-    }
-    catch(error) {
-        throw new HttpError(error);
-    }
-}
-`,
-			fixed: narrowCatchNexusImport + narrowCatchWorldImport + `
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        log(error);
-    }
-    try {
-        cleanup();
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        // Nothing to clean, so the failure is only told.
-        log(error);
-    }
-    try {
-        write(order);
-    }
-    catch(error) {
-        rethrowAssertionError(error);
-        throw new HttpError(error);
-    }
-}
-`,
-		},
-	} {
-		test.Run(testCase.name, func(test *testing.T) {
-			test.Parallel()
-			fixed := narrowCatchFixRun(test, testCase.source)
-			if fixed != testCase.fixed {
-				test.Fatalf("the run settled on:\n  %q\nwant:\n  %q", fixed, testCase.fixed)
-			}
-			// A call that resolved to nothing would not be the check, so the rule would report its catch again.
-			if left := narrowCatchUnsuppressed(test, fixed); len(left) > 0 {
-				test.Fatalf("the settled text still has %d findings, so a call it wrote does not resolve to the check",
-					len(left))
-			}
-			rule_testing.ExpectClean(test, rule_testing.Run(test, ConsistencyRequireSortedNamedImports,
-				narrowCatchSubject, fixed))
-			if strings.Contains(fixed, "// Dependencies - ") {
-				rule_testing.ExpectClean(test, rule_testing.Run(test, structure.ConsistencyRequireOrganizedImports,
-					narrowCatchSubject, fixed))
-			}
-			if again := narrowCatchFixRun(test, fixed); again != fixed {
-				test.Fatalf("a second run changed the text:\n  %q\nto\n  %q", fixed, again)
-			}
-		})
-	}
-}
-
 // narrowCatchAssertBeforeTheCheck stands in for a nexus older than the defect check: the module, with its error and
 // its assertions, and no `rethrowAssertionError`.
 const narrowCatchAssertBeforeTheCheck = `
@@ -1630,8 +944,7 @@ export function save(order: string): void {
 `
 
 // The rule judges a program whose `paths` map the module to a file that exports the defect check, and declines
-// every file of any other: with no check the boundary shape names a call the program can't make, and the fix would
-// import a name that isn't there.
+// every file of any other: with no check the boundary shape names a call the program can't make.
 func TestCorrectnessRequireNarrowCatchJudgesOnlyAProgramWithTheDefectCheck(test *testing.T) {
 	test.Parallel()
 	withAssert := func(assert string) map[string]string {
@@ -1767,9 +1080,8 @@ func TestCorrectnessRequireNarrowCatchFingerprintsTheModuleItReads(test *testing
 	}
 }
 
-// A local function named like the defect check is not nexus's, so the catch that opens with it reports, and its
-// fix is declined: an import of the check's name would collide with the local one.
-func TestCorrectnessRequireNarrowCatchReportsALocalCheckWithoutAFix(test *testing.T) {
+// A local function named like the defect check is not nexus's, so the catch that opens with it reports.
+func TestCorrectnessRequireNarrowCatchReportsALocalCheck(test *testing.T) {
 	test.Parallel()
 	result := runNarrowCatch(test, narrowCatchFiles(narrowCatchWorldImport+`
 function rethrowAssertionError(error: unknown): void {
@@ -1787,15 +1099,10 @@ export function save(order: string): void {
 }
 `, nil), narrowCatchSubject)
 	rule_testing.ExpectFindings(test, result, "catchTakesAll")
-	if len(result.Diagnostics[0].Fixes) != 0 {
-		test.Fatalf("the finding offers %d fixes, want none", len(result.Diagnostics[0].Fixes))
-	}
 }
 
-// Each finding is counted under the kind of catch it is, so a census reads the kinds from the notes.
-func TestCorrectnessRequireNarrowCatchCountsEachKind(test *testing.T) {
-	test.Parallel()
-	result := runNarrowCatch(test, narrowCatchFiles(narrowCatchNexusImport+narrowCatchWorldImport+`
+// narrowCatchEveryKind is a file with one catch of every refused kind, in the order narrowCatchKinds names them.
+const narrowCatchEveryKind = narrowCatchNexusImport + narrowCatchWorldImport + `
 export function save(order: string): unknown {
     try {
         write(order);
@@ -1840,16 +1147,24 @@ export function save(order: string): unknown {
     }
     return order;
 }
-`, nil), narrowCatchSubject)
-	kinds := []string{
-		narrowCatchNoBinding,
-		narrowCatchEmpty,
-		narrowCatchDrops,
-		narrowCatchUnreported,
-		narrowCatchNarrowsSome,
-		narrowCatchWraps,
-		narrowCatchFallback,
-	}
+`
+
+// narrowCatchKinds are the refused kinds, in the order narrowCatchEveryKind holds them.
+var narrowCatchKinds = []string{
+	narrowCatchNoBinding,
+	narrowCatchEmpty,
+	narrowCatchDrops,
+	narrowCatchUnreported,
+	narrowCatchNarrowsSome,
+	narrowCatchWraps,
+	narrowCatchFallback,
+}
+
+// Each finding is counted under the kind of catch it is, so a census reads the kinds from the notes.
+func TestCorrectnessRequireNarrowCatchCountsEachKind(test *testing.T) {
+	test.Parallel()
+	result := runNarrowCatch(test, narrowCatchFiles(narrowCatchEveryKind, nil), narrowCatchSubject)
+	kinds := narrowCatchKinds
 	want := make([]string, len(kinds))
 	for index := range want {
 		want[index] = "catchTakesAll"
@@ -1860,9 +1175,26 @@ export function save(order: string): unknown {
 			test.Errorf("the note %q counted %d, want 1 (all: %v)", kind, result.Notes[kind], result.Notes)
 		}
 	}
-	if result.Notes[narrowCatchFixed] != 2 {
-		test.Errorf("the note %q counted %d, want 2 (all: %v)", narrowCatchFixed, result.Notes[narrowCatchFixed],
+	if result.Notes[narrowCatchHandsOn] != 2 {
+		test.Errorf("the note %q counted %d, want 2 (all: %v)", narrowCatchHandsOn, result.Notes[narrowCatchHandsOn],
 			result.Notes)
+	}
+}
+
+// The rule offers no fix for any kind: whether a catch that takes everything is a boundary or a fallback is a
+// person's call, so no edit settles one by machine.
+func TestCorrectnessRequireNarrowCatchOffersNoFix(test *testing.T) {
+	test.Parallel()
+	result := runNarrowCatch(test, narrowCatchFiles(narrowCatchEveryKind, nil), narrowCatchSubject)
+	if len(result.Diagnostics) != len(narrowCatchKinds) {
+		test.Fatalf("the rule reported %d findings, want one of each of the %d kinds", len(result.Diagnostics),
+			len(narrowCatchKinds))
+	}
+	for index, diagnostic := range result.Diagnostics {
+		if diagnostic.Fixes != nil {
+			test.Errorf("the finding of kind %q offers %d fixes, want none", narrowCatchKinds[index],
+				len(diagnostic.Fixes))
+		}
 	}
 }
 

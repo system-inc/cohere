@@ -10303,7 +10303,6 @@
                 "anchorsPaths": true
             },
             "messageIds": ["catchTakesAll"],
-            "fixKind": "fix",
             "sets": [
                 {
                     "set": "cohere:next",

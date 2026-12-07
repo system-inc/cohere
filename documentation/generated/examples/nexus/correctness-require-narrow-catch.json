@@ -1,5 +1,4 @@
 {
     "rule": "nexus/correctness-require-narrow-catch",
-    "assertedMessageIds": ["catchTakesAll"],
-    "assertsFix": true
+    "assertedMessageIds": ["catchTakesAll"]
 }

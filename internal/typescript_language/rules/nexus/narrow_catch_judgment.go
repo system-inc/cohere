@@ -35,30 +35,26 @@ func (judgment *narrowCatchJudgment) check(node *ast.Node) {
 			bindingSymbol = judgment.ruleContext.TypeChecker.GetSymbolAtLocation(bindingName)
 		}
 	}
-	kind, fixable := judgment.refusal(clause.Block, bindingSymbol)
+	kind, handsOn := judgment.refusal(clause.Block, bindingSymbol)
 	if kind == "" {
 		return
 	}
 	judgment.ruleContext.Note(kind)
+	if handsOn {
+		judgment.ruleContext.Note(narrowCatchHandsOn)
+	}
 
 	catchStart := rule.TokenRange(judgment.ruleContext.SourceFile, node).Pos()
 	catchKeyword := core.NewTextRange(catchStart, catchStart+len("catch"))
-	if fixable {
-		if fixes, written := judgment.fixes(clause.Block, bindingName); written {
-			judgment.ruleContext.Note(narrowCatchFixed)
-			judgment.ruleContext.ReportRangeWithFixes(catchKeyword, correctnessRequireNarrowCatchMessage(), fixes...)
-			return
-		}
-	}
 	judgment.ruleContext.ReportRange(catchKeyword, correctnessRequireNarrowCatchMessage())
 }
 
-// refusal is the kind of finding a catch is, empty when it takes an allowed shape, and whether opening it with the
-// defect check would make it pass: true when it reports its binding and doesn't open with the check already.
+// refusal is the kind of finding a catch is, empty when it takes an allowed shape, and whether it hands its binding
+// on without opening with the defect check, the likeliest boundary.
 //
 // The shapes are read cheapest first. A catch that opens with the defect check and reports its binding is a
 // boundary; failing that, one whose every open path ends in a rethrow of its binding, past the narrowing tests'
-// guarded edges, handles only what it names. The kinds are read in the order a fix wave meets them: a catch with
+// guarded edges, handles only what it names. The kinds are read in the order a person meets them: a catch with
 // nothing to judge, then one whose opening check reports nothing, then one that reports and drops.
 func (judgment *narrowCatchJudgment) refusal(block *ast.Node, bindingSymbol *ast.Symbol) (string, bool) {
 	if bindingSymbol == nil {
@@ -72,10 +68,10 @@ func (judgment *narrowCatchJudgment) refusal(block *ast.Node, bindingSymbol *ast
 
 	opener := firstStatementCall(block)
 	opensWithDefectCheck := opener != nil && judgment.isDefectCheckCall(opener, bindingSymbol)
-	if !opensWithDefectCheck && opener != nil && !judgment.callsUnresolvedDefectCheckName(opener) {
+	if !opensWithDefectCheck {
 		opener = nil
 	}
-	// The opening call, resolved or a fix's call whose import is still missing, is not a report: it is the check.
+	// The opening check is not a report: it is the check.
 	reports := judgment.reportsBinding(block, bindingSymbol, opener)
 	if opensWithDefectCheck && reports {
 		return "", false
@@ -110,9 +106,9 @@ func (judgment *narrowCatchJudgment) refusal(block *ast.Node, bindingSymbol *ast
 // or a property read off it, to a call, returns it, puts it in an object or an array, interpolates it, concatenates
 // it, or stores it. A reference inside a nested function counts, since a callback that reports is how a boundary
 // often reports. Testing it, `instanceof`, `typeof`, `void`, a comparison or a call that answers a boolean, hands
-// nothing on, and neither does
-// rethrowing it on the block's own path: a rethrow on some paths is how a fallback reads that takes the rest
-// silently. A rethrow inside a function the block makes does hand it on, to whoever calls the function.
+// nothing on, and neither does rethrowing it on the block's own path: a rethrow on some paths is how a fallback
+// reads that takes the rest silently. A rethrow inside a function the block makes does hand it on, to whoever
+// calls the function.
 func (judgment *narrowCatchJudgment) reportsBinding(block *ast.Node, bindingSymbol *ast.Symbol, skip *ast.Node) bool {
 	reports := false
 	var visit func(node *ast.Node) bool
@@ -291,14 +287,6 @@ func (judgment *narrowCatchJudgment) isDefectCheckCall(call *ast.Node, bindingSy
 		return false
 	}
 	return judgment.isDefectCheck(judgment.calleeSymbol(call))
-}
-
-// callsUnresolvedDefectCheckName says whether a call is written with the defect check's own name and that name
-// resolves to nothing, as a fix's call does while its import is still missing.
-func (judgment *narrowCatchJudgment) callsUnresolvedDefectCheckName(call *ast.Node) bool {
-	callee := ast.SkipParentheses(call.AsCallExpression().Expression)
-	return callee.Kind == ast.KindIdentifier && callee.Text() == narrowCatchDefectCheck &&
-		judgment.ruleContext.TypeChecker.GetSymbolAtLocation(callee) == nil
 }
 
 // firstStatementCall is the block's first statement when it is a plain call, not an optional one, or nil.
