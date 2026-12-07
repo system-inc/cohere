@@ -47,10 +47,10 @@ function inRange(id: BlockIdType, bound: number): boolean {
  * target. An IR whose terminals have only real edges reports no 'Fallthrough', and the walk is then a
  * plain reverse postorder.
  */
-export function reversePostorder<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): void {
+export function reversePostorder<F, B, P>(graph: GraphInterface<F, B, P>, subjectFunction: F): void {
     // The three sets are dense arrays over block ids, bounded by blockBound, and the walk keeps its
     // frames and their successors in two flat stacks rather than a frame and two lists per block.
-    const bound = graph.blockBound(fn);
+    const bound = graph.blockBound(subjectFunction);
     const visited = Array.from({ length: bound }, () => false);
     const used = Array.from({ length: bound }, () => false);
     const usedFallthroughs = Array.from({ length: bound }, () => false);
@@ -89,7 +89,7 @@ export function reversePostorder<F, B, P>(graph: GraphInterface<F, B, P>, fn: F)
             return undefined;
         }
 
-        const block = graph.block(fn, id);
+        const block = graph.block(subjectFunction, id);
         if(block === undefined) {
             return undefined;
         }
@@ -109,7 +109,7 @@ export function reversePostorder<F, B, P>(graph: GraphInterface<F, B, P>, fn: F)
         return { block: id, start, end: successors.length, next: start, ownsAppend: !wasVisited };
     };
 
-    const entry = enter(graph.entry(fn), true);
+    const entry = enter(graph.entry(subjectFunction), true);
     if(entry === undefined) {
         return;
     }
@@ -139,20 +139,20 @@ export function reversePostorder<F, B, P>(graph: GraphInterface<F, B, P>, fn: F)
     for(let index = postorder.length - 1; index >= 0; index--) {
         const id = postorder[index] ?? panic('a postorder index past its end');
         if(inRange(id, bound) && used[id] === true) {
-            const block = graph.block(fn, id);
+            const block = graph.block(subjectFunction, id);
             if(block !== undefined) {
                 blocks.push(block);
             }
         }
         else if(inRange(id, bound) && usedFallthroughs[id] === true) {
-            const block = graph.block(fn, id);
+            const block = graph.block(subjectFunction, id);
             if(block !== undefined) {
-                blocks.push(graph.placeholder(fn, block));
+                blocks.push(graph.placeholder(subjectFunction, block));
             }
         }
     }
-    graph.setBlocks(fn, blocks);
-    graph.retain(fn, (id) => inRange(id, bound) && (used[id] === true || usedFallthroughs[id] === true));
+    graph.setBlocks(subjectFunction, blocks);
+    graph.retain(subjectFunction, (id) => inRange(id, bound) && (used[id] === true || usedFallthroughs[id] === true));
 }
 
 // ReversePostorderSuccessor is one edge reversePostorder will follow, and whether it is executable.
@@ -196,8 +196,8 @@ export function edgesOf<F, B, P>(graph: GraphInterface<F, B, P>, block: B): Edge
  * join by asking each predecessor what it holds, and a missing or spurious predecessor is a wrong phi
  * rather than a crash.
  */
-export function markPredecessors<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): void {
-    const blocks = graph.blocks(fn);
+export function markPredecessors<F, B, P>(graph: GraphInterface<F, B, P>, subjectFunction: F): void {
+    const blocks = graph.blocks(subjectFunction);
     for(const block of blocks) {
         graph.setPredecessors(block, []);
     }
@@ -209,7 +209,7 @@ export function markPredecessors<F, B, P>(graph: GraphInterface<F, B, P>, fn: F)
                 continue;
             }
             seen.set(edge.successor, true);
-            const successor = graph.block(fn, edge.successor);
+            const successor = graph.block(subjectFunction, edge.successor);
             if(successor === undefined) {
                 continue;
             }
@@ -228,12 +228,12 @@ export function markPredecessors<F, B, P>(graph: GraphInterface<F, B, P>, fn: F)
  * Starts at 1: zero means unassigned, and a pass that reads an order of zero has found a block the
  * finalizer did not reach.
  */
-export function markEvaluationOrder<F, B, P>(graph: GraphInterface<F, B, P>, fn: F): void {
+export function markEvaluationOrder<F, B, P>(graph: GraphInterface<F, B, P>, subjectFunction: F): void {
     let order = 1;
-    for(const block of graph.blocks(fn)) {
-        const count = graph.instructionCount(fn, block);
+    for(const block of graph.blocks(subjectFunction)) {
+        const count = graph.instructionCount(subjectFunction, block);
         for(let index = 0; index < count; index++) {
-            graph.setInstructionOrder(fn, block, index, order);
+            graph.setInstructionOrder(subjectFunction, block, index, order);
             order++;
         }
         graph.setTerminalOrder(block, order);

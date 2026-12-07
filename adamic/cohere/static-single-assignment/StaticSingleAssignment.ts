@@ -122,21 +122,21 @@ export interface GraphInterface<F, B, P> {
     // entry is the block control begins at. No edge enters it, so it has no predecessors: construct's
     // lookup ends there, refuses a function whose entry breaks this, and verifySingleAssignment reports
     // one.
-    readonly entry: (fn: F) => BlockIdType;
+    readonly entry: (subjectFunction: F) => BlockIdType;
     // blockBound is one past the largest block id the function has handed out or holds.
-    readonly blockBound: (fn: F) => number;
+    readonly blockBound: (subjectFunction: F) => number;
     // block is the block with an id, and undefined for one the function does not hold.
-    readonly block: (fn: F, id: BlockIdType) => B | undefined;
+    readonly block: (subjectFunction: F, id: BlockIdType) => B | undefined;
     // blocks is the function's block array, in its current order.
-    readonly blocks: (fn: F) => readonly B[];
+    readonly blocks: (subjectFunction: F) => readonly B[];
     // setBlocks replaces the block array.
-    readonly setBlocks: (fn: F, blocks: readonly B[]) => void;
+    readonly setBlocks: (subjectFunction: F, blocks: readonly B[]) => void;
     // retain forgets every block whose id keep declines, so block no longer finds it.
-    readonly retain: (fn: F, keep: (id: BlockIdType) => boolean) => void;
+    readonly retain: (subjectFunction: F, keep: (id: BlockIdType) => boolean) => void;
     // placeholder replaces a block nothing real reaches but a structured terminal still names with an
     // empty unreachable block under the same id, keeping its predecessors, and returns it. Only an IR
     // that reports 'Fallthrough' edges is asked.
-    readonly placeholder: (fn: F, block: B) => B;
+    readonly placeholder: (subjectFunction: F, block: B) => B;
 
     // id is a block's id.
     readonly id: (block: B) => BlockIdType;
@@ -155,39 +155,39 @@ export interface GraphInterface<F, B, P> {
     readonly endsInReturn: (block: B) => boolean;
 
     // instructionCount is how many instructions a block holds.
-    readonly instructionCount: (fn: F, block: B) => number;
+    readonly instructionCount: (subjectFunction: F, block: B) => number;
     // eachInstructionPlace visits the places of a block's instruction at index, uses before
     // definitions, and writes back the place each visit returns, so a pass may rename them.
-    readonly eachInstructionPlace: (fn: F, block: B, index: number, visit: PlaceVisitorType<P>) => void;
+    readonly eachInstructionPlace: (subjectFunction: F, block: B, index: number, visit: PlaceVisitorType<P>) => void;
     // isContextStore reports whether a block's instruction at index writes a binding a closure
     // captures, which single assignment defines once rather than versioning.
-    readonly isContextStore: (fn: F, block: B, index: number) => boolean;
+    readonly isContextStore: (subjectFunction: F, block: B, index: number) => boolean;
     // contextStoreDefines reports whether a place a context store defines is the instruction's own
     // result, the one definition upstream's invariant counts. Asked only of a context store.
-    readonly contextStoreDefines: (fn: F, block: B, index: number, place: P) => boolean;
+    readonly contextStoreDefines: (subjectFunction: F, block: B, index: number, place: P) => boolean;
     // setInstructionOrder sets the evaluation order of a block's instruction at index.
-    readonly setInstructionOrder: (fn: F, block: B, index: number, order: EvaluationOrderType) => void;
+    readonly setInstructionOrder: (subjectFunction: F, block: B, index: number, order: EvaluationOrderType) => void;
     // eachTerminalPlace visits the places of a block's terminal, writing back what each visit returns.
     readonly eachTerminalPlace: (block: B, visit: PlaceVisitorType<P>) => void;
     // setTerminalOrder sets the evaluation order of a block's terminal.
     readonly setTerminalOrder: (block: B, order: EvaluationOrderType) => void;
 
     // params are the function's parameters, defined on entry, in an array whose elements a pass renames.
-    readonly params: (fn: F) => P[];
+    readonly parameters: (subjectFunction: F) => P[];
     // returns is the place every return stores into, or undefined for an IR with none.
-    readonly returns: (fn: F) => P | undefined;
+    readonly returns: (subjectFunction: F) => P | undefined;
     // setReturns replaces it. Asked only of an IR whose returns gave a place.
-    readonly setReturns: (fn: F, place: P) => void;
+    readonly setReturns: (subjectFunction: F, place: P) => void;
     // declaration is the binding an identifier is a value of.
-    readonly declaration: (fn: F, identifier: IdentifierIdType) => DeclarationIdType;
+    readonly declaration: (subjectFunction: F, identifier: IdentifierIdType) => DeclarationIdType;
     // contextual reports whether a binding is one a nested function captures.
-    readonly contextual: (fn: F, declaration: DeclarationIdType) => boolean;
+    readonly contextual: (subjectFunction: F, declaration: DeclarationIdType) => boolean;
     // mint makes a new value of the original's binding and returns its id.
-    readonly mint: (fn: F, original: IdentifierIdType) => IdentifierIdType;
+    readonly mint: (subjectFunction: F, original: IdentifierIdType) => IdentifierIdType;
     // named reports whether a value carries a source name rather than being a temporary.
-    readonly named: (fn: F, identifier: IdentifierIdType) => boolean;
+    readonly named: (subjectFunction: F, identifier: IdentifierIdType) => boolean;
     // placeString renders a value for a message.
-    readonly placeString: (fn: F, identifier: IdentifierIdType) => string;
+    readonly placeString: (subjectFunction: F, identifier: IdentifierIdType) => string;
 
     // identifierOf is the value a place names.
     readonly identifierOf: (place: P) => IdentifierIdType;

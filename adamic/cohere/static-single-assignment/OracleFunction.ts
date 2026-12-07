@@ -20,7 +20,7 @@ export class OracleFunction {
     blocks: readonly OracleBlock[] = [];
     readonly table = new Map<BlockIdType, OracleBlock>();
     readonly identifiers: OracleIdentifierInterface[] = [];
-    readonly params: OraclePlaceInterface[] = [];
+    readonly parameters: OraclePlaceInterface[] = [];
     returns: OraclePlaceInterface | undefined = undefined;
     readonly contextual = new Map<DeclarationIdType, boolean>();
 
