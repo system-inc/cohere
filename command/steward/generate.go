@@ -1,6 +1,8 @@
 package main
 
 import (
+	"slices"
+
 	"github.com/system-inc/steward-go/report"
 	"github.com/system-inc/steward-go/steward"
 )
@@ -21,7 +23,8 @@ type generateStep struct {
 	skip string
 }
 
-// generateSteps are every generator of cohere's, in the order generate runs them.
+// generateSteps are the generators of cohere's that run where generate runs, in the order generate runs them. The
+// rest are skippedGenerateSteps, declared after them.
 var generateSteps = []generateStep{
 	{
 		name:        "SettingsSchema",
@@ -34,7 +37,7 @@ var generateSteps = []generateStep{
 // changes or no longer makes a Generated finding, and the run failing on any drift once every step has run, so a
 // clean checkout that generate changes fails where it is run.
 func generateCommand() *steward.Command {
-	return generateCommandOf(generateSteps)
+	return generateCommandOf(append(slices.Clone(generateSteps), skippedGenerateSteps...))
 }
 
 // generateCommandOf is generate over the steps given, each run as generateCommand says.

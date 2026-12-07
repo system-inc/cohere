@@ -120,3 +120,28 @@ func TestASkippedGeneratorSaysWhatItNeeds(test *testing.T) {
 		}
 	}
 }
+
+// TestEveryGeneratorIsDeclaredOnce holds every declared generator to a step name of its own, and to being either run,
+// with a Generator, or skipped, with what it needs, never both and never neither.
+func TestEveryGeneratorIsDeclaredOnce(test *testing.T) {
+	test.Parallel()
+	seen := map[string]bool{}
+	for _, declared := range append(slices.Clone(generateSteps), skippedGenerateSteps...) {
+		if seen[declared.name] {
+			test.Errorf("two generators are declared as %s", declared.name)
+		}
+		seen[declared.name] = true
+		if (declared.generator == nil) == (declared.skip == "") {
+			test.Errorf("%s is declared with a generator %t and a skip %q; it takes one of them", declared.name,
+				declared.generator != nil, declared.skip)
+		}
+		if declared.description == "" {
+			test.Errorf("%s says nothing of what it makes", declared.name)
+		}
+	}
+	for _, declared := range generateSteps {
+		if declared.generator == nil {
+			test.Errorf("%s runs with generateSteps, and has no generator to run", declared.name)
+		}
+	}
+}
