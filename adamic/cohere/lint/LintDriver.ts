@@ -146,23 +146,23 @@ function run(row: string, countOnly: boolean): number {
     return linter.findings.length;
 }
 
-const args = programArguments();
-const first = args[0] ?? panic('usage: main.ts <file> or --manifest <file> [--count]');
+const commandArguments = programArguments();
+const first = commandArguments[0] ?? panic('usage: main.ts <file> or --manifest <file> [--count]');
 if(first === '--manifest') {
-    const manifest = readTextFile(args[1] ?? panic('missing manifest'));
+    const manifest = readTextFile(commandArguments[1] ?? panic('missing manifest'));
     if(manifest.kind === 'Error') {
         panic(manifest.message);
     }
-    const countOnly = args.includes('--count');
+    const countOnly = commandArguments.includes('--count');
     // `--shard <index>/<count>` runs every count-th row starting at index, numbering cases as the whole
     // manifest does, so the shards' outputs merge by case number into exactly the single-process output
     // (stage1/cohere/lint/shards). Rows are dealt out in turn rather than in blocks, which spreads a
     // directory of large files across the shards.
     let shardIndex = 0;
     let shardCount = 1;
-    const shardFlag = args.indexOf('--shard');
+    const shardFlag = commandArguments.indexOf('--shard');
     if(shardFlag >= 0) {
-        const shard = (args[shardFlag + 1] ?? panic('missing shard')).split('/');
+        const shard = (commandArguments[shardFlag + 1] ?? panic('missing shard')).split('/');
         shardIndex = Number.parseInt(shard[0] ?? panic('missing shard index'), 10);
         shardCount = Number.parseInt(shard[1] ?? panic('missing shard count'), 10);
         if(!(shardCount >= 1 && shardIndex >= 0 && shardIndex < shardCount)) {

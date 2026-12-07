@@ -1,7 +1,7 @@
 import { panic } from 'adamic';
 import type { RuleContext } from '../../RuleContext.ts';
 import type { ParseNode } from '../../../../typescript/parser/ParseNode.ts';
-import { messageUnexpectedUnaryOp } from './NoPlusplusMessages.ts';
+import { messageUnexpectedUnaryOperator } from './NoPlusplusMessages.ts';
 
 export class Rule {
     readonly context: RuleContext;
@@ -19,7 +19,7 @@ export class Rule {
             index,
             'no-plusplus',
             'unexpectedUnaryOp',
-            messageUnexpectedUnaryOp(node.operator === 'MinusMinusToken' ? '--' : '++'),
+            messageUnexpectedUnaryOperator(node.operator === 'MinusMinusToken' ? '--' : '++'),
             '',
             '',
             '',

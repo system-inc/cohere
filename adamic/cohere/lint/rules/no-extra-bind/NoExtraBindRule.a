@@ -83,11 +83,11 @@ export class Rule {
         if(this.context.kind(call) !== 'CallExpression' || this.context.child(call, 0) !== callee) {
             return;
         }
-        const args = this.context.arguments(call);
-        if(args.length !== 1) {
+        const callArguments = this.context.arguments(call);
+        if(callArguments.length !== 1) {
             return;
         }
-        const argument = args[0] ?? -1;
+        const argument = callArguments[0] ?? -1;
         if(this.context.kind(argument) === 'SpreadElement') {
             return;
         }

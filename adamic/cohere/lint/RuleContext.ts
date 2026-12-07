@@ -9,7 +9,7 @@ import { SuggestionEdit } from './SuggestionEdit.a';
 import type { Suggestion } from './Suggestion.a';
 
 export const noEdits: readonly SuggestionEdit[] = [];
-export const noSuggestions: readonly Suggestion[] = [];
+const noSuggestions: readonly Suggestion[] = [];
 
 // lineStartsOf is where each line begins, breaking on every line terminator ECMAScript names.
 function lineStartsOf(source: string): number[] {

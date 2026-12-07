@@ -3,11 +3,11 @@ import { Suggestion } from '../../Suggestion.a';
 import { space, noEdits } from '../../RuleContext.ts';
 import type { RuleContext } from '../../RuleContext.ts';
 import {
-    messageForwardRefAddRefParameter,
-    messageForwardRefRemoveWrapper,
-    messageForwardRefUsesRef,
+    MessageForwardReferenceAddReferenceParameter,
+    MessageForwardReferenceRemoveWrapper,
+    MessageForwardReferenceUsesReference,
 } from './ReactForwardRefUsesRefMessages.ts';
-export function forwardRefUsesRef(context: RuleContext, index: number): void {
+export function forwardReferenceUsesReference(context: RuleContext, index: number): void {
     if(context.kind(index) !== 'CallExpression') {
         return;
     }
@@ -59,7 +59,7 @@ export function forwardRefUsesRef(context: RuleContext, index: number): void {
         context.kind(ancestor) !== 'ExpressionStatement'
     ) {
         suggestions.push(
-            new Suggestion('forwardRefRemoveWrapper', messageForwardRefRemoveWrapper, [
+            new Suggestion('forwardRefRemoveWrapper', MessageForwardReferenceRemoveWrapper, [
                 context.edit(index, context.raw(first)),
             ]),
         );
@@ -96,7 +96,7 @@ export function forwardRefUsesRef(context: RuleContext, index: number): void {
         text = `(${text}`;
     }
     suggestions.push(
-        new Suggestion('forwardRefAddRefParameter', messageForwardRefAddRefParameter, [
+        new Suggestion('forwardRefAddRefParameter', MessageForwardReferenceAddReferenceParameter, [
             new SuggestionEdit(start, end, `${text}, ref)`),
         ]),
     );
@@ -104,7 +104,7 @@ export function forwardRefUsesRef(context: RuleContext, index: number): void {
         first,
         'react/forward-ref-uses-ref',
         'forwardRefUsesRef',
-        messageForwardRefUsesRef,
+        MessageForwardReferenceUsesReference,
         noEdits,
         suggestions,
     );
@@ -116,7 +116,7 @@ export class Rule {
         this.context = context;
     }
     visit(index: number): void {
-        forwardRefUsesRef(this.context, index);
+        forwardReferenceUsesReference(this.context, index);
     }
 }
 

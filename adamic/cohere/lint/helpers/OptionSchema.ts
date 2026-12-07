@@ -119,9 +119,9 @@ export class OptionSchema {
         if(schemaNode.kind === 'boolean') {
             return schemaNode.text === 'true';
         }
-        const ref = this.field(schemaIndex, '$ref');
-        if(ref >= 0) {
-            const target = this.reference(this.schema.node(ref).text);
+        const referenceField = this.field(schemaIndex, '$ref');
+        if(referenceField >= 0) {
+            const target = this.reference(this.schema.node(referenceField).text);
             return target >= 0 && this.validate(target, values, valueIndex, depth + 1);
         }
         const type = this.field(schemaIndex, 'type');

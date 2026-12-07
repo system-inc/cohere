@@ -10,10 +10,10 @@ function read(path: string): string {
     }
     return value.text;
 }
-const args = programArguments();
-const cases = new OptionsJson(read(args[0] ?? panic('cases path')));
+const commandArguments = programArguments();
+const cases = new OptionsJson(read(commandArguments[0] ?? panic('cases path')));
 const root = cases.parse();
-const catalog = new PolicyMessage(read(args[1] ?? panic('catalog path')));
+const catalog = new PolicyMessage(read(commandArguments[1] ?? panic('catalog path')));
 function text(index: number, name: string): string {
     const value = cases.field(index, name);
     return value < 0 ? '' : cases.node(value).text;

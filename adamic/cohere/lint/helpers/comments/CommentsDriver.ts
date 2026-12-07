@@ -13,8 +13,8 @@ function read(path: string): string {
     }
     return result.text;
 }
-const args = programArguments();
-const corpus = new OptionsJson(read(args[0] ?? panic('corpus path')));
+const commandArguments = programArguments();
+const corpus = new OptionsJson(read(commandArguments[0] ?? panic('corpus path')));
 const root = corpus.parse();
 for(const row of corpus.node(root).children) {
     const source = corpus.node(corpus.field(row, 'source')).text;
@@ -34,13 +34,13 @@ for(const row of corpus.node(root).children) {
     else {
         for(const raw of corpus.node(adapted).children) {
             const kind = corpus.node(corpus.field(raw, 'kind')).text;
-            const pos = Number(corpus.node(corpus.field(raw, 'pos')).text);
+            const position = Number(corpus.node(corpus.field(raw, 'pos')).text);
             const end = Number(corpus.node(corpus.field(raw, 'end')).text);
             const children: number[] = [];
             for(const child of corpus.node(corpus.field(raw, 'children')).children) {
                 children.push(Number(corpus.node(child).text));
             }
-            parser.nodes.push(new ParseNode(kind, pos, end, children));
+            parser.nodes.push(new ParseNode(kind, position, end, children));
         }
         tree = Number(corpus.node(corpus.field(row, 'root')).text);
     }
