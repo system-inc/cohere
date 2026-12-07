@@ -158,13 +158,14 @@ var CorrectnessRequireAssertionRethrow = rule.Rule[ProjectRootOptions]{
 		}
 		judgment := &assertionRethrowJudgment{
 			ruleContext: ruleContext,
-			modulePaths: assertionRethrowModulePaths(
+			modulePaths: mappedModulePaths(
 				ruleContext.Program.Options(),
 				ruleContext.Program.GetCurrentDirectory(),
+				assertionRethrowModule,
 			),
 			caseSensitive: ruleContext.Program.UseCaseSensitiveFileNames(),
 		}
-		if !judgment.exportsHelper(assertionRethrowModuleFiles(ruleContext.Program, judgment.modulePaths)) {
+		if !judgment.exportsHelper(mappedModuleFiles(ruleContext.Program, judgment.modulePaths)) {
 			// A program with no nexus has no AssertionError to swallow, and one whose nexus predates the helper
 			// has no call a catch could open with.
 			return nil
@@ -180,8 +181,8 @@ var CorrectnessRequireAssertionRethrow = rule.Rule[ProjectRootOptions]{
 // which the findings key already holds.
 func assertionRethrowFingerprint(program rule.Program, _ rule.Given[ProjectRootOptions]) [sha256.Size]byte {
 	hash := sha256.New()
-	modulePaths := assertionRethrowModulePaths(program.Options(), program.GetCurrentDirectory())
-	for _, moduleFile := range assertionRethrowModuleFiles(program, modulePaths) {
+	modulePaths := mappedModulePaths(program.Options(), program.GetCurrentDirectory(), assertionRethrowModule)
+	for _, moduleFile := range mappedModuleFiles(program, modulePaths) {
 		hash.Write([]byte(rule.FingerprintPath(program, moduleFile.FileName().AsString())))
 		hash.Write([]byte{0})
 		text := sha256.Sum256([]byte(moduleFile.Text()))

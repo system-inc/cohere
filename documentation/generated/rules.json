@@ -10355,6 +10355,7 @@
             "category": "import",
             "typeAware": false,
             "messageIds": [
+                "forbiddenFileSystemImport",
                 "forbiddenImageImport",
                 "forbiddenLinkImport",
                 "forbiddenMotionImport",
