@@ -10,11 +10,12 @@ import (
 )
 
 // narrowCatchModule is the module nexus's defect check lives in, as every file imports it.
-const narrowCatchModule = "@nexus/source/errors/Assert"
+const narrowCatchModule = "@nexus/source/errors/Defect"
 
-// narrowCatchDefectCheck is the name the module exports the defect check under: the call that rethrows an error
-// that is a bug, an AssertionError among them, and lets any other through. Its one home, so a rename is this line.
-const narrowCatchDefectCheck = "rethrowAssertionError"
+// narrowCatchDefectCheck is the name the module exports the defect check under: the call that rethrows a defect, an
+// error that says the code is wrong rather than that the world said no, and lets any other through. Its one home,
+// so a rename is this line.
+const narrowCatchDefectCheck = "rethrowDefect"
 
 // The kinds a finding is counted under, as notes, so a census reads them without a second pass, and the count of
 // findings that hand the error on, the catches a person reads first for a boundary that lacks only the check.
@@ -51,7 +52,7 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 //	invalid: try { return read(path); } catch(error) { if(error instanceof NotFound) return undefined; }
 //	valid:   try { return read(path); } catch(error) { if(error instanceof NotFound) return undefined; throw error; }
 //	valid:   try { save(order); } catch(error) { cleanup(); throw error; }
-//	valid:   try { serve(request); } catch(error) { rethrowAssertionError(error); respond(500, error); }
+//	valid:   try { serve(request); } catch(error) { rethrowDefect(error); respond(500, error); }
 //
 // A catch that takes everything hides bugs as fallbacks: a TypeError in the code the `try` wraps is handled as
 // the network failure the catch meant, and the code carries on returning a default. The rule makes that shape
@@ -82,15 +83,16 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 // counts as a rethrow: it is that catch sending on the rest of what it narrowed on, and it is judged on its own. A
 // call that might throw is the callee's exception, not a path the block chose.
 //
-// Or it is a boundary that reports: a command's entry, a request or message handler, a loop isolating one item,
-// a cleanup that must not mask the first error. Those take everything on purpose, so they open with the defect
-// check, `rethrowAssertionError(error)` from `@nexus/source/errors/Assert`, as their first statement, and hand the
-// binding on at least once more: pass it, or a property read off it, to a call, return it, put it in an object or
-// an array, interpolate it, or store it. `void error`, a test of it, a comparison, or a rethrow on some paths hands
-// nothing on: the last is how a fallback reads that takes the rest silently.
-// The rule can't tell a boundary from a fallback that logs, so this shape is what it asks of one, and a person
-// judges the rest at review. A nexus wrapper turning a throw into an outcome, `return { outcome: 'Failure', error
-// }` after the check, is this shape.
+// Or it is a boundary that reports: a command's entry, a request or message handler, a loop isolating one item, a
+// cleanup that must not mask the first error. Those take everything on purpose, so they open with the defect check,
+// `rethrowDefect(error)` from `@nexus/source/errors/Defect`, as their first statement, which sends a defect on up (an
+// AssertionError, a TypeError, a ReferenceError, a SyntaxError, or an error marked `defect`) and lets the failures the
+// boundary is for through. Then they hand the binding on at least once more: pass it, or a property read off it, to a
+// call, return it, put it in an object or an array, interpolate it, or store it. `void error`, a test of it, a
+// comparison, or a rethrow on some paths hands nothing on: the last is how a fallback reads that takes the rest
+// silently. The rule can't tell a boundary from a fallback that logs, so this shape is what it asks of one, and a
+// person judges the rest at review. A nexus wrapper turning a throw into an outcome, `return { outcome: 'Failure',
+// error }` after the check, is this shape.
 //
 // The defect check is known by the declaration its callee resolves to, through any import alias or a namespace
 // import, never by how the file spells it: a local function of the same name is not nexus's.
@@ -101,10 +103,10 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 // project root, which the run hands in as the folder rules take it. A test's catch is the test's own business,
 // and collectAssertionFailures hears an assertion that fails inside its work even when code swallows it.
 //
-// And only in a program that has the defect check: one whose `paths` map `@nexus/source/errors/Assert` to a file in
-// the program that exports `rethrowAssertionError`, read through the checker, the file's module symbol and its
-// exports, never from the text. Every file of any other program is declined before a listener runs: the boundary
-// shape names a call that program can't make.
+// And only in a program that has the defect check: one whose `paths` map `@nexus/source/errors/Defect` to a file in
+// the program that exports `rethrowDefect`, read through the checker, the file's module symbol and its exports,
+// never from the text. Every file of any other program is declined before a listener runs: the boundary shape names
+// a call that program can't make, as in a project on a Nexus older than the check, which isn't judged.
 //
 // That read is of another file, so the module's files, each by its path and its text, are the rule's program
 // fingerprint, and the findings cache replays a file's verdict only while they hold.

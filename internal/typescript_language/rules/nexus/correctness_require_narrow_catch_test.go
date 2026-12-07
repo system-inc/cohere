@@ -12,8 +12,8 @@ import (
 // narrowCatchSubject is the file each case judges, a module of the product.
 const narrowCatchSubject = "source/orders/Orders.ts"
 
-// narrowCatchAssertFile is where the fixture's `paths` map `@nexus/source/errors/Assert`.
-const narrowCatchAssertFile = "libraries/nexus/source/errors/Assert.ts"
+// narrowCatchDefectFile is where the fixture's `paths` map `@nexus/source/errors/Defect`.
+const narrowCatchDefectFile = "libraries/nexus/source/errors/Defect.ts"
 
 // narrowCatchTsconfig is a project that reaches nexus by its alias, as every Structure project does.
 const narrowCatchTsconfig = `{
@@ -28,24 +28,15 @@ const narrowCatchTsconfig = `{
 	"include": ["**/*.ts"]
 }`
 
-// narrowCatchAssert stands in for nexus's Assert module: the error every assertion throws, the defect check, and
-// one assertion besides, so a file can import something else from the module first.
-const narrowCatchAssert = `
-export class AssertionError extends Error {
-    judged = false;
+// narrowCatchDefect stands in for nexus's Defect module: the test of a defect, and the check that rethrows one, so a
+// file can import something else from the module first.
+const narrowCatchDefect = `
+export function isDefect(value: unknown): boolean {
+    return value instanceof TypeError || (value instanceof Error && 'defect' in value && value.defect === true);
 }
-export function rethrowAssertionError(error: unknown): void {
-    if(error instanceof AssertionError) throw error;
+export function rethrowDefect(error: unknown): void {
+    if(isDefect(error)) throw error;
 }
-export const Assert = {
-    true(condition: boolean, reason: string): void {
-        if(!condition) throw new AssertionError(reason);
-    },
-};
-export function collectAssertionFailures(): AssertionError[] {
-    return [];
-}
-export const verified = true;
 `
 
 // narrowCatchWorld is what the product's code calls, declared in a module of its own so a case's file holds only
@@ -94,13 +85,13 @@ const narrowCatchWorldImport = "// Dependencies - Local Components\n" +
 
 // narrowCatchNexusImport is how a case's file reaches the defect check, in its organized group.
 const narrowCatchNexusImport = "// Dependencies - Nexus\n" +
-	"import { rethrowAssertionError } from '@nexus/source/errors/Assert';\n\n"
+	"import { rethrowDefect } from '@nexus/source/errors/Defect';\n\n"
 
 // narrowCatchFiles is the fixture's program with source as the subject, and any other files a case adds.
 func narrowCatchFiles(source string, others map[string]string) map[string]string {
 	files := map[string]string{
 		"tsconfig.json":         narrowCatchTsconfig,
-		narrowCatchAssertFile:   narrowCatchAssert,
+		narrowCatchDefectFile:   narrowCatchDefect,
 		"source/world/World.ts": narrowCatchWorld,
 		narrowCatchSubject:      source,
 	}
@@ -345,7 +336,7 @@ export function save(order: string): void {
         write(order);
     }
     catch(error) {
-        rethrowAssertionError(error);
+        rethrowDefect(error);
         log(error);
     }
 }
@@ -359,7 +350,7 @@ export function save(order: string): void {
         write(order);
     }
     catch(error) {
-        rethrowAssertionError(error);
+        rethrowDefect(error);
         throw new Error('the order was not saved', { cause: error });
     }
 }
@@ -374,7 +365,7 @@ export function attempt(order: string): { outcome: 'Success' } | { outcome: 'Fai
         return { outcome: 'Success' };
     }
     catch(error) {
-        rethrowAssertionError(error);
+        rethrowDefect(error);
         return { outcome: 'Failure', error };
     }
 }
@@ -388,7 +379,7 @@ export function save(order: string): void {
         write(order);
     }
     catch(error) {
-        rethrowAssertionError(error);
+        rethrowDefect(error);
         log(`+"`the order was not saved: ${String(error)}`"+`);
     }
 }
@@ -404,7 +395,7 @@ export function saveAll(orders: string[]): unknown {
             write(order);
         }
         catch(error) {
-            rethrowAssertionError(error);
+            rethrowDefect(error);
             firstError ??= error;
         }
     }
@@ -421,7 +412,7 @@ export function prepare(order: string): () => void {
         return cleanup;
     }
     catch(error) {
-        rethrowAssertionError(error);
+        rethrowDefect(error);
         return function() {
             throw error;
         };
@@ -432,8 +423,8 @@ export function prepare(order: string): () => void {
 		{
 			name: "a boundary that opens with the check imported under another name",
 			files: narrowCatchFiles(`import {
-    rethrowAssertionError as rethrowDefect,
-} from '@nexus/source/errors/Assert';
+    rethrowDefect as rethrowBug,
+} from '@nexus/source/errors/Defect';
 import { log, write } from '../world/World';
 
 export function save(order: string): void {
@@ -441,7 +432,7 @@ export function save(order: string): void {
         write(order);
     }
     catch(failure) {
-        rethrowDefect(failure);
+        rethrowBug(failure);
         log(failure);
     }
 }
@@ -449,7 +440,7 @@ export function save(order: string): void {
 		},
 		{
 			name: "a boundary that opens with the check through a namespace import",
-			files: narrowCatchFiles(`import * as Assertions from '@nexus/source/errors/Assert';
+			files: narrowCatchFiles(`import * as Defects from '@nexus/source/errors/Defect';
 import { log, write } from '../world/World';
 
 export function save(order: string): void {
@@ -457,7 +448,7 @@ export function save(order: string): void {
         write(order);
     }
     catch(error) {
-        Assertions.rethrowAssertionError(error);
+        Defects.rethrowDefect(error);
         log(error);
     }
 }
@@ -465,7 +456,7 @@ export function save(order: string): void {
 		},
 		{
 			name: "a boundary that opens with the check reached through a module that re-exports it",
-			files: narrowCatchFiles(`import { rethrowAssertionError } from '../errors/Errors';
+			files: narrowCatchFiles(`import { rethrowDefect } from '../errors/Errors';
 import { log, write } from '../world/World';
 
 export function save(order: string): void {
@@ -473,12 +464,12 @@ export function save(order: string): void {
         write(order);
     }
     catch(error) {
-        rethrowAssertionError(error);
+        rethrowDefect(error);
         log(error);
     }
 }
 `, map[string]string{
-				"source/errors/Errors.ts": "export { rethrowAssertionError } from '@nexus/source/errors/Assert';\n",
+				"source/errors/Errors.ts": "export { rethrowDefect } from '@nexus/source/errors/Defect';\n",
 			}),
 		},
 		{
@@ -488,11 +479,11 @@ export function save(order: string): void {
 					`"paths": { "@nexus/*": ["./libraries/nexus/*"] }`,
 					`"paths": { "@nexus/source/errors/*": ["./libraries/nexus/source/errors/*"], "@nexus/*": ["./decoy/*"] }`,
 					1),
-				narrowCatchAssertFile: narrowCatchAssert,
-				"decoy/source/errors/Assert.ts": "export function rethrowAssertionError(error: unknown): void {\n" +
+				narrowCatchDefectFile: narrowCatchDefect,
+				"decoy/source/errors/Defect.ts": "export function rethrowDefect(error: unknown): void {\n" +
 					"    void error;\n}\n",
 				"source/world/World.ts": narrowCatchWorld,
-				narrowCatchSubject: `import { rethrowAssertionError } from '@nexus/source/errors/Assert';
+				narrowCatchSubject: `import { rethrowDefect } from '@nexus/source/errors/Defect';
 import { log, write } from '../world/World';
 
 export function save(order: string): void {
@@ -500,7 +491,7 @@ export function save(order: string): void {
         write(order);
     }
     catch(error) {
-        rethrowAssertionError(error);
+        rethrowDefect(error);
         log(error);
     }
 }
@@ -544,20 +535,20 @@ throw error;
 		{
 			name: "the defect check's own module, calling the check it declares",
 			files: narrowCatchFiles(swallowing, map[string]string{
-				narrowCatchAssertFile: narrowCatchAssert + `
+				narrowCatchDefectFile: narrowCatchDefect + `
 export function attempt(work: () => void): unknown {
     try {
         work();
         return undefined;
     }
     catch(error) {
-        rethrowAssertionError(error);
+        rethrowDefect(error);
         return error;
     }
 }
 `,
 			}),
-			subject: narrowCatchAssertFile,
+			subject: narrowCatchDefectFile,
 		},
 		{
 			name:    "a swallowing catch in a test",
@@ -712,7 +703,7 @@ export function count(order: string): number {
         return 1;
     }
     catch(error) {
-        rethrowAssertionError(error);
+        rethrowDefect(error);
         return 0;
     }
 }
@@ -727,7 +718,7 @@ export function save(order: string): void {
         write(order);
     }
     catch(error) {
-        rethrowAssertionError(error);
+        rethrowDefect(error);
         void error;
     }
 }
@@ -742,7 +733,7 @@ export function load(path: string): string | undefined {
         return read(path);
     }
     catch(error) {
-        rethrowAssertionError(error);
+        rethrowDefect(error);
         if(error instanceof NotFoundError) return undefined;
         return '';
     }
@@ -839,7 +830,7 @@ export function save(order: string): () => boolean {
         write(order);
     }
     catch(error) {
-        rethrowAssertionError(error);
+        rethrowDefect(error);
         return () => error instanceof HttpError;
     }
     return () => false;
@@ -918,17 +909,20 @@ throw error;
 	}
 }
 
-// narrowCatchAssertBeforeTheCheck stands in for a nexus older than the defect check: the module, with its error and
-// its assertions, and no `rethrowAssertionError`.
-const narrowCatchAssertBeforeTheCheck = `
-export class AssertionError extends Error {
-    judged = false;
+// narrowCatchDefectBeforeTheCheck stands in for a Defect module without the check: its test of a defect, and no
+// `rethrowDefect`.
+const narrowCatchDefectBeforeTheCheck = `
+export function isDefect(value: unknown): boolean {
+    return value instanceof TypeError;
 }
-export const Assert = {
-    true(condition: boolean, reason: string): void {
-        if(!condition) throw new AssertionError(reason);
-    },
-};
+`
+
+// narrowCatchAssertBeforeDefect stands in for the Assert module of a Nexus older than the Defect module, whose helper
+// the defect check replaced.
+const narrowCatchAssertBeforeDefect = `
+export function rethrowAssertionError(error: unknown): void {
+    void error;
+}
 `
 
 // narrowCatchSwallowing is a catch that logs its error and carries on, which reports wherever the rule judges.
@@ -947,8 +941,8 @@ export function save(order: string): void {
 // every file of any other: with no check the boundary shape names a call the program can't make.
 func TestCorrectnessRequireNarrowCatchJudgesOnlyAProgramWithTheDefectCheck(test *testing.T) {
 	test.Parallel()
-	withAssert := func(assert string) map[string]string {
-		return narrowCatchFiles(narrowCatchSwallowing, map[string]string{narrowCatchAssertFile: assert})
+	withDefect := func(defect string) map[string]string {
+		return narrowCatchFiles(narrowCatchSwallowing, map[string]string{narrowCatchDefectFile: defect})
 	}
 	for _, testCase := range []struct {
 		name     string
@@ -987,34 +981,43 @@ func TestCorrectnessRequireNarrowCatchJudgesOnlyAProgramWithTheDefectCheck(test 
 			},
 		},
 		{
-			name:  "a mapped module that predates the check",
-			files: withAssert(narrowCatchAssertBeforeTheCheck),
+			name: "a project on a Nexus older than the check, whose Assert module has the helper it replaced",
+			files: map[string]string{
+				"tsconfig.json": narrowCatchTsconfig,
+				"libraries/nexus/source/errors/Assert.ts": narrowCatchAssertBeforeDefect,
+				"source/world/World.ts":                   narrowCatchWorld,
+				narrowCatchSubject:                        narrowCatchSwallowing,
+			},
+		},
+		{
+			name:  "a mapped module without the check",
+			files: withDefect(narrowCatchDefectBeforeTheCheck),
 		},
 		{
 			name: "a mapped module that exports the check under another name only",
-			files: withAssert(narrowCatchAssertBeforeTheCheck + `
-function rethrowAssertionError(error: unknown): void {
-    if(error instanceof AssertionError) throw error;
+			files: withDefect(narrowCatchDefectBeforeTheCheck + `
+function rethrowDefect(error: unknown): void {
+    if(isDefect(error)) throw error;
 }
-export { rethrowAssertionError as rethrowDefect };
+export { rethrowDefect as rethrowBug };
 `),
 		},
 		{
 			name: "a mapped module that exports another function under the check's name",
-			files: withAssert(narrowCatchAssertBeforeTheCheck + `
-function rethrowDefect(error: unknown): void {
-    if(error instanceof AssertionError) throw error;
+			files: withDefect(narrowCatchDefectBeforeTheCheck + `
+function rethrowBug(error: unknown): void {
+    if(isDefect(error)) throw error;
 }
-export { rethrowDefect as rethrowAssertionError };
+export { rethrowBug as rethrowDefect };
 `),
 		},
 		{
 			name: "a mapped module that declares the check and doesn't export it",
-			files: withAssert(narrowCatchAssertBeforeTheCheck + `
-function rethrowAssertionError(error: unknown): void {
-    if(error instanceof AssertionError) throw error;
+			files: withDefect(narrowCatchDefectBeforeTheCheck + `
+function rethrowDefect(error: unknown): void {
+    if(isDefect(error)) throw error;
 }
-void rethrowAssertionError;
+void rethrowDefect;
 `),
 		},
 	} {
@@ -1053,7 +1056,7 @@ func narrowCatchFingerprintOf(test *testing.T, files map[string]string) [sha256.
 func TestCorrectnessRequireNarrowCatchFingerprintsTheModuleItReads(test *testing.T) {
 	test.Parallel()
 	before := narrowCatchFiles(narrowCatchSwallowing,
-		map[string]string{narrowCatchAssertFile: narrowCatchAssertBeforeTheCheck})
+		map[string]string{narrowCatchDefectFile: narrowCatchDefectBeforeTheCheck})
 	after := narrowCatchFiles(narrowCatchSwallowing, nil)
 
 	rule_testing.ExpectClean(test, runNarrowCatch(test, before, narrowCatchSubject))
@@ -1066,7 +1069,7 @@ func TestCorrectnessRequireNarrowCatchFingerprintsTheModuleItReads(test *testing
 	}
 	edited := func(name string, contents string) map[string]string {
 		files := narrowCatchFiles(narrowCatchSwallowing,
-			map[string]string{narrowCatchAssertFile: narrowCatchAssertBeforeTheCheck})
+			map[string]string{narrowCatchDefectFile: narrowCatchDefectBeforeTheCheck})
 		files[name] = contents
 		return files
 	}
@@ -1084,7 +1087,7 @@ func TestCorrectnessRequireNarrowCatchFingerprintsTheModuleItReads(test *testing
 func TestCorrectnessRequireNarrowCatchReportsALocalCheck(test *testing.T) {
 	test.Parallel()
 	result := runNarrowCatch(test, narrowCatchFiles(narrowCatchWorldImport+`
-function rethrowAssertionError(error: unknown): void {
+function rethrowDefect(error: unknown): void {
     log(error);
 }
 
@@ -1093,7 +1096,7 @@ export function save(order: string): void {
         write(order);
     }
     catch(error) {
-        rethrowAssertionError(error);
+        rethrowDefect(error);
         log(error);
     }
 }
@@ -1124,7 +1127,7 @@ export function save(order: string): unknown {
         write(order);
     }
     catch(error) {
-        rethrowAssertionError(error);
+        rethrowDefect(error);
         cleanup();
     }
     try {
@@ -1202,8 +1205,8 @@ func TestCorrectnessRequireNarrowCatchOffersNoFix(test *testing.T) {
 // does, doesn't.
 func TestCorrectnessRequireNarrowCatchReadsTheModuleFileByTheHostsCase(test *testing.T) {
 	test.Parallel()
-	modulePaths := []string{"/repository/Libraries/nexus/source/errors/Assert"}
-	fileName := "/repository/libraries/nexus/source/errors/Assert.ts"
+	modulePaths := []string{"/repository/Libraries/nexus/source/errors/Defect"}
+	fileName := "/repository/libraries/nexus/source/errors/Defect.ts"
 	insensitive := &narrowCatchJudgment{modulePaths: modulePaths, caseSensitive: false}
 	if !insensitive.isModuleFile(fileName) {
 		test.Errorf("a case-insensitive host reads %s as another file than %s", fileName, modulePaths[0])
@@ -1212,7 +1215,7 @@ func TestCorrectnessRequireNarrowCatchReadsTheModuleFileByTheHostsCase(test *tes
 	if sensitive.isModuleFile(fileName) {
 		test.Errorf("a case-sensitive host reads %s as the file %s", fileName, modulePaths[0])
 	}
-	if !sensitive.isModuleFile("/repository/Libraries/nexus/source/errors/Assert/index.ts") {
+	if !sensitive.isModuleFile("/repository/Libraries/nexus/source/errors/Defect/index.ts") {
 		test.Error("the index file of a mapped directory is not read as the module")
 	}
 }
@@ -1241,7 +1244,7 @@ func TestCorrectnessRequireNarrowCatchReadsTestsFoldersBelowTheRoot(test *testin
 	subject := "tests/app/source/orders/Orders.ts"
 	files := map[string]string{
 		"tsconfig.json":                   narrowCatchTsconfig,
-		narrowCatchAssertFile:             narrowCatchAssert,
+		narrowCatchDefectFile:             narrowCatchDefect,
 		"tests/app/source/world/World.ts": narrowCatchWorld,
 		subject:                           narrowCatchSwallowing,
 	}
