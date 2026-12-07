@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/format/native"
+	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
@@ -83,7 +84,10 @@ func submitTested(packages []string) ([]string, []string) {
 // package, `.` for the root's, and each changed file the house formatter formats; and the Swift files it leaves to the
 // job, since checking one builds cohere-swift. A file the change deleted is left out, and so is one in a testdata
 // folder or the compiler's submodule, which cohere never checks as ours, though a deleted Go file's package is still
-// checked, since its siblings may have lost their last use.
+// checked, since its siblings may have lost their last use. So is a file the root's Cohere.jsonc ignorePatterns leave
+// out (submitIgnored): cohere checks a file named by itself whatever its ignores say (#wax4mdn), and the job's run
+// over the whole tree never reads one, so naming it would refuse a change the job passes. A copied port's gaps
+// inputs, kept as their bytes, were refused that way.
 //
 // What the formatter formats is asked of it (native.Formatter.Handles), the question cohere's own format walk keeps a
 // file by, so submit checks every kind the job's cohere does, TypeScript, JavaScript and Adamic's `.a` with Markdown,
@@ -93,12 +97,16 @@ func submitTested(packages []string) ([]string, []string) {
 // format`.
 func submitCohereTargets(root string, changed []string) ([]string, []string) {
 	targets, swift := []string{}, []string{}
+	ignored := submitIgnored(root)
 	for _, changedPath := range changed {
 		if strings.HasPrefix(changedPath, typescript_submodule.Path+"/") ||
 			slices.Contains(strings.Split(changedPath, "/"), "testdata") {
 			continue
 		}
 		extension := filepath.Ext(changedPath)
+		if extension != ".go" && ignored(changedPath) {
+			continue
+		}
 		if extension == ".go" {
 			if directory := path.Dir(changedPath); submitIsDirectory(root, directory) &&
 				!slices.Contains(targets, directory) {
@@ -119,6 +127,21 @@ func submitCohereTargets(root string, changed []string) ([]string, []string) {
 	}
 	slices.Sort(targets)
 	return targets, swift
+}
+
+// submitIgnored reports whether a path, relative to root, is one the root's Cohere.jsonc ignorePatterns leave out, as
+// cohere's own walk asks it (settings.IgnoreScope). A configuration that can't be read leaves nothing out, so cohere
+// reads every file and says what's wrong with it.
+func submitIgnored(root string) func(changedPath string) bool {
+	entries, entriesError := settings.IgnoreEntriesOf(filepath.Join(root, "Cohere.jsonc"))
+	if entriesError != nil {
+		return func(string) bool { return false }
+	}
+	scope := settings.IgnoreScope{From: root, Entries: entries}
+	return func(changedPath string) bool {
+		_, matched := scope.Matching(filepath.Join(root, filepath.FromSlash(changedPath)), false)
+		return matched
+	}
 }
 
 // submitIsDirectory reports whether directory, relative to root, is still a folder of the tree.

@@ -1,0 +1,4 @@
+# estree's crlf.ts gap holds CRLF line endings, the input its gap records, copied byte for byte from adamic,
+# where nothing converts it. The root's `* text=auto eol=lf` would turn them to LF as it is added, so it keeps
+# its bytes.
+cohere/estree/gaps/crlf.ts -text

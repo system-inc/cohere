@@ -5,6 +5,16 @@
             "reason": "The TypeScript submodule, system-inc/TypeScript on its adamic branch: upstream's typescript-go with the house's patches, tested upstream, and in go.work, so the Go engine would lint it without this entry.",
             "kind": "ThirdParty",
         },
+        {
+            "pattern": "adamic/**/gaps/**",
+            "reason": "Each port's gaps/ under adamic/ holds the smallest programs its GAPS.md names, each the input that shows one place Adamic refused the port or one difference between cohere's Go, the original library and the port. The program's shape is what it records, down to its bytes (adamic/cohere/estree/gaps/crlf.ts holds a CRLF), so a lint or format rewrite would stop it showing the gap. Ignored in adamic's repository too, as stage1/**/gaps/**.",
+            "kind": "Input",
+        },
+        {
+            "pattern": "adamic/cohere/lint/.generated/registry.ts",
+            "reason": "Written by the lint registry's Render, stage1/cohere/lint/registry in adamic's repository, whose Stale check holds it to Render's bytes in every lint test there. Copied byte for byte from adamic 7cd9a8fbe7, with the Go that writes and checks it left there until the port's Go tests come here.",
+            "kind": "Generated",
+        },
     ],
     "go": {
         "rules": {},
