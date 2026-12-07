@@ -28,14 +28,25 @@ const narrowCatchTsconfig = `{
 	"include": ["**/*.ts"]
 }`
 
-// narrowCatchBug stands in for nexus's Bug module: the test of a bug, and the check that rethrows one, so a
-// file can import something else from the module first.
+// narrowCatchBug stands in for nexus's Bug module: the test of a bug, the check that rethrows one, the one that
+// hands one to a record where no caller can take it, and the one that writes it, so a file can import something else
+// from the module first.
 const narrowCatchBug = `
 export function isBug(value: unknown): boolean {
     return value instanceof TypeError || (value instanceof Error && 'bug' in value && value.bug === true);
 }
 export function rethrowIfBug(error: unknown): void {
     if(isBug(error)) throw error;
+}
+export function recordIfBug(error: unknown, record: (bug: Error) => void): boolean {
+    if(!isBug(error)) return false;
+    record(error instanceof Error ? error : new Error(String(error)));
+    return true;
+}
+export function reportIfBug(error: unknown, where: string, write: (text: string) => void = () => {}): boolean {
+    if(!isBug(error)) return false;
+    write('bug in ' + where);
+    return true;
 }
 `
 
@@ -86,6 +97,14 @@ const narrowCatchWorldImport = "// Dependencies - Local Components\n" +
 // narrowCatchNexusImport is how a case's file reaches the bug check, in its organized group.
 const narrowCatchNexusImport = "// Dependencies - Nexus\n" +
 	"import { rethrowIfBug } from '@nexus/source/errors/Bug';\n\n"
+
+// narrowCatchReportImport is how a case's file reaches the report of a bug, in its organized group.
+const narrowCatchReportImport = "// Dependencies - Nexus\n" +
+	"import { reportIfBug } from '@nexus/source/errors/Bug';\n\n"
+
+// narrowCatchRecordImport is how a case's file reaches the record of a bug, in its organized group.
+const narrowCatchRecordImport = "// Dependencies - Nexus\n" +
+	"import { recordIfBug } from '@nexus/source/errors/Bug';\n\n"
 
 // narrowCatchFiles is the fixture's program with source as the subject, and any other files a case adds.
 func narrowCatchFiles(source string, others map[string]string) map[string]string {
@@ -473,6 +492,260 @@ export function save(order: string): void {
 			}),
 		},
 		{
+			name: "a boundary that opens with the report of a bug and logs",
+			files: narrowCatchFiles(narrowCatchReportImport+narrowCatchWorldImport+`
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        reportIfBug(error, 'the order save');
+        log(error);
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary that returns where the report of a bug holds, then logs",
+			files: narrowCatchFiles(narrowCatchReportImport+narrowCatchWorldImport+`
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, 'the order save')) return;
+        log(error);
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary that returns from a block where the report of a bug holds",
+			files: narrowCatchFiles(narrowCatchReportImport+narrowCatchWorldImport+`
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, 'the order save')) {
+            return;
+        }
+        log(`+"`the order was not saved: ${String(error)}`"+`);
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary that returns a value where the report of a bug holds",
+			files: narrowCatchFiles(narrowCatchReportImport+narrowCatchLoad("error", `
+if(reportIfBug(error, 'the read')) return undefined;
+log(error);
+return '';
+`), nil),
+		},
+		{
+			name: "a boundary in a loop that goes on to the next item where the report of a bug holds",
+			files: narrowCatchFiles(narrowCatchReportImport+narrowCatchWorldImport+`
+export function saveAll(orders: string[]): void {
+    for(const order of orders) {
+        try {
+            write(order);
+        }
+        catch(error) {
+            if(reportIfBug(error, 'one order save')) continue;
+            log(error);
+        }
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary in a loop that stops where the report of a bug holds",
+			files: narrowCatchFiles(narrowCatchReportImport+narrowCatchWorldImport+`
+export function saveAll(orders: string[]): void {
+    for(const order of orders) {
+        try {
+            write(order);
+        }
+        catch(error) {
+            if(reportIfBug(error, 'one order save')) {
+                break;
+            }
+            log(error);
+        }
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary whose bug branch does more, then returns",
+			files: narrowCatchFiles(narrowCatchReportImport+narrowCatchWorldImport+`
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, 'the order save')) {
+            cleanup();
+            return;
+        }
+        log(error);
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary whose bug branch leaves on every path, one of them a rethrow",
+			files: narrowCatchFiles(narrowCatchReportImport+narrowCatchWorldImport+`
+export function save(order: string, strict: boolean): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, `+"`the order save`"+`)) {
+            if(strict) {
+                throw error;
+            }
+            cleanup();
+            return;
+        }
+        log(error);
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary in a loop whose bug branch does more, then goes on to the next item",
+			files: narrowCatchFiles(narrowCatchReportImport+narrowCatchWorldImport+`
+export function saveAll(orders: string[]): void {
+    for(const order of orders) {
+        try {
+            write(order);
+        }
+        catch(error) {
+            if(reportIfBug(error, 'one order save')) {
+                cleanup();
+                continue;
+            }
+            log(error);
+        }
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary whose bug branch returns on both arms of an if",
+			files: narrowCatchFiles(narrowCatchReportImport+narrowCatchWorldImport+`
+export function save(order: string, strict: boolean): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, 'the order save')) {
+            if(strict) return;
+            else return;
+        }
+        log(error);
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary whose bug branch keeps the bug for the caller, then reports the rest",
+			files: narrowCatchFiles(narrowCatchReportImport+narrowCatchWorldImport+`
+export let firstFailure: unknown;
+
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, 'the order save')) {
+            firstFailure ??= error;
+            return;
+        }
+        log(error);
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary that returns where the record of a bug holds, then logs",
+			files: narrowCatchFiles(narrowCatchRecordImport+narrowCatchWorldImport+`
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(recordIfBug(error, (bug) => log(bug))) return;
+        log(error);
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary that opens with the record of a bug and logs",
+			files: narrowCatchFiles(narrowCatchRecordImport+narrowCatchWorldImport+`
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        recordIfBug(error, log);
+        log(error);
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary whose where is a template that names the place around its substitution",
+			files: narrowCatchFiles(narrowCatchReportImport+narrowCatchWorldImport+`
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, `+"`the save of order ${order}`"+`)) return;
+        log(error);
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary that opens with the report of a bug imported under another name",
+			files: narrowCatchFiles(`import {
+    reportIfBug as reportBug,
+} from '@nexus/source/errors/Bug';
+import { log, write } from '../world/World';
+
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(failure) {
+        if(reportBug(failure, 'the order save')) return;
+        log(failure);
+    }
+}
+`, nil),
+		},
+		{
+			name: "a boundary that opens with the report of a bug through a namespace import",
+			files: narrowCatchFiles(`import * as Bugs from '@nexus/source/errors/Bug';
+import { log, write } from '../world/World';
+
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        Bugs.reportIfBug(error, 'the order save');
+        log(error);
+    }
+}
+`, nil),
+		},
+		{
 			name: "a project whose paths map the module through its longest matching pattern",
 			files: map[string]string{
 				"tsconfig.json": strings.Replace(narrowCatchTsconfig,
@@ -740,6 +1013,295 @@ export function load(path: string): string | undefined {
 }
 `,
 			kind: narrowCatchUnreported,
+		},
+		{
+			name: "a report of a bug whose block never hands the binding on",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function count(order: string): number {
+    try {
+        write(order);
+        return 1;
+    }
+    catch(error) {
+        reportIfBug(error, 'the order count');
+        return 0;
+    }
+}
+`,
+			kind: narrowCatchUnreported,
+		},
+		{
+			name: "a return where the report of a bug holds, and nothing after that hands the binding on",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, 'the order save')) {
+            return;
+        }
+        cleanup();
+    }
+}
+`,
+			kind: narrowCatchUnreported,
+		},
+		{
+			name: "a report of a bug whose branch keeps the bug for the caller, and nothing after it reports the rest",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export let firstFailure: unknown;
+
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, 'the order save')) {
+            firstFailure ??= error;
+            return;
+        }
+        cleanup();
+    }
+}
+`,
+			kind: narrowCatchUnreported,
+		},
+		{
+			name: "a record of a bug whose block never hands the binding on",
+			source: narrowCatchRecordImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(recordIfBug(error, log)) return;
+        cleanup();
+    }
+}
+`,
+			kind: narrowCatchUnreported,
+		},
+		{
+			name: "a report of a bug whose own branch is its only use of the binding",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, 'the order save')) {
+            log(error);
+            return;
+        }
+        cleanup();
+    }
+}
+`,
+			kind: narrowCatchUnreported,
+		},
+		{
+			name: "a report of a bug with an else branch, which is not the opener",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, 'the order save')) {
+            return;
+        }
+        else {
+            log(error);
+        }
+    }
+}
+`,
+			kind:    narrowCatchDrops,
+			handsOn: true,
+		},
+		{
+			name: "a report of a bug whose if runs something other than an exit",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, 'the order save')) cleanup();
+        log(error);
+    }
+}
+`,
+			kind:    narrowCatchDrops,
+			handsOn: true,
+		},
+		{
+			name: "a report of a bug whose block falls into the code below",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, 'the order save')) {
+            cleanup();
+        }
+        log(error);
+    }
+}
+`,
+			kind:    narrowCatchDrops,
+			handsOn: true,
+		},
+		{
+			name: "a report of a bug whose block leaves on one path and falls through on another",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string, strict: boolean): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, 'the order save')) {
+            if(strict) return;
+            cleanup();
+        }
+        log(error);
+    }
+}
+`,
+			kind:    narrowCatchDrops,
+			handsOn: true,
+		},
+		{
+			name: "a report of a bug whose block throws something other than the binding",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, 'the order save')) {
+            throw new HttpError(error);
+        }
+        log(error);
+    }
+}
+`,
+			kind:    narrowCatchDrops,
+			handsOn: true,
+		},
+		{
+			name: "a report of a bug with an empty where",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, '')) return;
+        log(error);
+    }
+}
+`,
+			kind:    narrowCatchDrops,
+			handsOn: true,
+		},
+		{
+			name: "a report of a bug with an empty template for its where",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        reportIfBug(error, ` + "``" + `);
+        log(error);
+    }
+}
+`,
+			kind:    narrowCatchDrops,
+			handsOn: true,
+		},
+		{
+			name: "a report of a bug whose where is a template of a substitution alone",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, ` + "`${order}`" + `)) return;
+        log(error);
+    }
+}
+`,
+			kind:    narrowCatchDrops,
+			handsOn: true,
+		},
+		{
+			name: "a report of a bug whose where is a template of whitespace around its substitutions",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, ` + "` ${order} ${order} `" + `)) return;
+        log(error);
+    }
+}
+`,
+			kind:    narrowCatchDrops,
+			handsOn: true,
+		},
+		{
+			name: "a report of a bug whose where is whitespace",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, '  ')) return;
+        log(error);
+    }
+}
+`,
+			kind:    narrowCatchDrops,
+			handsOn: true,
+		},
+		{
+			name: "a report of a bug whose where is read from a value",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string, where: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, where)) return;
+        log(error);
+    }
+}
+`,
+			kind:    narrowCatchDrops,
+			handsOn: true,
+		},
+		{
+			name: "a report of a bug passed something other than the binding",
+			source: narrowCatchReportImport + narrowCatchWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(order, 'the order save')) return;
+        log(error);
+    }
+}
+`,
+			kind:    narrowCatchDrops,
+			handsOn: true,
 		},
 		{
 			name: "a narrowing that handles one kind and lets the rest fall out the bottom",
@@ -1100,10 +1662,12 @@ func TestCorrectnessRequireNarrowCatchFingerprintsTheModuleItReads(test *testing
 	}
 }
 
-// A local function named like the bug check is not nexus's, so the catch that opens with it reports.
+// A local function named like the bug check, the record of a bug or its report is not nexus's, so the catch that
+// opens with it reports.
 func TestCorrectnessRequireNarrowCatchReportsALocalCheck(test *testing.T) {
 	test.Parallel()
-	result := runNarrowCatch(test, narrowCatchFiles(narrowCatchWorldImport+`
+	for name, source := range map[string]string{
+		"a local rethrowIfBug": narrowCatchWorldImport + `
 function rethrowIfBug(error: unknown): void {
     log(error);
 }
@@ -1117,8 +1681,46 @@ export function save(order: string): void {
         log(error);
     }
 }
-`, nil), narrowCatchSubject)
-	rule_testing.ExpectFindings(test, result, "catchTakesAll")
+`,
+		"a local recordIfBug": narrowCatchWorldImport + `
+function recordIfBug(error: unknown, record: (bug: Error) => void): boolean {
+    record(new Error('recorded'));
+    return error instanceof TypeError;
+}
+
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(recordIfBug(error, log)) return;
+        log(error);
+    }
+}
+`,
+		"a local reportIfBug": narrowCatchWorldImport + `
+function reportIfBug(error: unknown, where: string): boolean {
+    log(where);
+    return error instanceof TypeError;
+}
+
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        if(reportIfBug(error, 'the order save')) return;
+        log(error);
+    }
+}
+`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runNarrowCatch(test, narrowCatchFiles(source, nil), narrowCatchSubject)
+			rule_testing.ExpectFindings(test, result, "catchTakesAll")
+		})
+	}
 }
 
 // narrowCatchEveryKind is a file with one catch of every refused kind, in the order narrowCatchKinds names them.

@@ -4,7 +4,7 @@
     },
     "messages": {
         "catchTakesAll": {
-            "text": "This `catch` takes every error, so a bug thrown inside the `try`, an error that says the code is wrong rather than that the world said no, is handled as the failure it was written for. Narrow on what it handles and rethrow the rest, or, at a boundary that must take everything, open with `{{bugCheck}}(error);` from `{{module}}`, which rethrows a bug, and report the error."
+            "text": "This `catch` takes every error, so a bug thrown inside the `try`, an error that says the code is wrong rather than that the world said no, is handled as the failure it was written for. Narrow on what it handles and rethrow the rest, or, at a boundary that must take everything, open with `{{bugCheck}}(error);` from `{{module}}`, which rethrows a bug, or, where no caller can take a bug, with `if({{bugReport}}(error, 'where')) return;`, which writes one, and report the error."
         }
     }
 }

@@ -17,6 +17,16 @@ const narrowCatchModule = "@nexus/source/errors/Bug"
 // so a rename is this line.
 const narrowCatchBugCheck = "rethrowIfBug"
 
+// narrowCatchBugReport is the name the module exports the report of a bug under: the call that writes a bug where no
+// caller could take it, a timer's callback or one subscriber of many, and answers whether it did, so a catch opens
+// with it as it would with the bug check. The program is judged by the bug check alone, since the two share a
+// module and a Nexus with this one has that one.
+const narrowCatchBugReport = "reportIfBug"
+
+// narrowCatchBugRecord is the name the module exports the record of a bug under: the call the report is built on,
+// which hands a bug to a function the caller names and answers whether it did, opening a catch as the report does.
+const narrowCatchBugRecord = "recordIfBug"
+
 // The kinds a finding is counted under, as notes, so a census reads them without a second pass, and the count of
 // findings that hand the error on, the catches a person reads first for a boundary that lacks only the check.
 const (
@@ -38,8 +48,9 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 	return rule.Message{
 		Id: correctnessRequireNarrowCatchText.Id,
 		Description: correctnessRequireNarrowCatchText.Render(map[string]string{
-			"bugCheck": narrowCatchBugCheck,
-			"module":   narrowCatchModule,
+			"bugCheck":  narrowCatchBugCheck,
+			"bugReport": narrowCatchBugReport,
+			"module":    narrowCatchModule,
 		}),
 	}
 }
@@ -53,6 +64,7 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 //	valid:   try { return read(path); } catch(error) { if(error instanceof NotFound) return undefined; throw error; }
 //	valid:   try { save(order); } catch(error) { cleanup(); throw error; }
 //	valid:   try { serve(request); } catch(error) { rethrowIfBug(error); respond(500, error); }
+//	valid:   try { sweep(); } catch(error) { if(reportIfBug(error, 'the sweep')) return; log(error); }
 //
 // A catch that takes everything hides bugs as fallbacks: a TypeError in the code the `try` wraps is handled as
 // the network failure the catch meant, and the code carries on returning a default. The rule makes that shape
@@ -87,16 +99,22 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 // cleanup that must not mask the first error. Those take everything on purpose, so they open with the bug check,
 // `rethrowIfBug(error)` from `@nexus/source/errors/Bug`, as their first statement, which sends a bug on up (an
 // AssertionError, a TypeError, a ReferenceError, a SyntaxError, a RangeError, or an error marked `bug`, as a
-// BugError is) and lets the failures the
-// boundary is for through. Then they hand the binding on at least once more: pass it, or a property read off it, to a
-// call, return it, put it in an object or an array, interpolate it, or store it. `void error`, a test of it, a
-// comparison, or a rethrow on some paths hands nothing on: the last is how a fallback reads that takes the rest
-// silently. The rule can't tell a boundary from a fallback that logs, so this shape is what it asks of one, and a
-// person judges the rest at review. A nexus wrapper turning a throw into an outcome, `return { outcome: 'Failure',
-// error }` after the check, is this shape.
+// BugError is) and lets the failures the boundary is for through. A boundary with no caller to throw to, a timer's
+// callback, one subscriber of a shared emit, a loader isolating one domain, opens instead with the report of a bug,
+// `reportIfBug(error, 'where')` from the same module, whose where names a place in its own text, a string or a
+// template whose literal parts hold more than whitespace, and which writes a bug loudly and answers true: alone, or
+// as `if(reportIfBug(error, 'where')) return;`, with no `else` and a branch that never falls into the code below,
+// each of its paths ending in a `return`, a `continue`, a `break` or a rethrow. `recordIfBug(error, record)`, which
+// the report is built on and which hands a bug to record, opens a catch in the same two shapes. Any opener then
+// hands the binding on at least once more, past the call and the bug's branch, which runs only for a bug: pass it,
+// or a property read off it, to a call, return it, put it in an object or an array, interpolate it, or store it.
+// `void error`, a test of it, a comparison, or a rethrow on some paths hands nothing on: the last is how a fallback
+// reads that takes the rest silently. The rule can't tell a boundary from a fallback that logs, so this shape is
+// what it asks of one, and a person judges the rest at review. A nexus wrapper turning a throw into an outcome,
+// `return { outcome: 'Failure', error }` after the check, is this shape.
 //
-// The bug check is known by the declaration its callee resolves to, through any import alias or a namespace
-// import, never by how the file spells it: a local function of the same name is not nexus's.
+// Each opener is known by the declaration its callee resolves to, through any import alias or a namespace import,
+// never by how the file spells it: a local function of the same name is not nexus's.
 //
 // # Which files
 //
@@ -116,9 +134,9 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 //
 // The finding sits on the `catch` keyword, counted under one note for its kind: no binding (none, or a
 // destructured one), an empty block, a blanket fallback that never hands its binding on, a catch that reports and
-// drops with no bug check, a bug check that reports nothing after it, a narrowing that lets the rest out, and
-// a wrap with no bug check. A finding whose catch hands its error on and doesn't open with the bug check is
-// counted under one more note, since it is the likeliest boundary.
+// drops with no bug check, an opener, the bug check or the report of a bug, with nothing reported after it, a
+// narrowing that lets the rest out, and a wrap with no bug check. A finding whose catch hands its error on and
+// doesn't open with the bug check is counted under one more note, since it is the likeliest boundary.
 //
 // It offers no fix, for any kind. Opening a catch with the bug check would make one that hands its error on pass
 // by machine, and whether that catch is a boundary or a fallback that logs is a person's call, made where the code
