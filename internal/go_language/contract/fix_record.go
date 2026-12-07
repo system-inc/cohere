@@ -19,11 +19,11 @@ type FixRecord struct {
 	// real path outside the run's root, sorted by file: each is a gap, its findings stand, and the run is
 	// incomplete. Additive within contract 3, and always written, `[]` when there were none, as ChangedFiles is.
 	NotWritten []NotWrittenFile `json:"notWritten"`
-	// FormattingNotChecked is why gofmt checked none of the files in scope. cohere-go writes none today: gofmt reads
-	// every readable file of ours in scope, the host build's, the ones another build compiles and the placed ones
-	// (#wb98e07). The driver reads it as it reads cohere-swift's field of the same name, `💅 formatting not checked`
-	// on the footer and `gaps.formattingNotChecked` under `--json`. Additive within contract 3, and absent whenever
-	// gofmt checked every file of ours in scope, so such a run writes the bytes it always did.
+	// FormattingNotChecked is why gofmt checked none of the files in scope: `--no-format`, which leaves every file out
+	// (#yy6zrs0). gofmt otherwise reads every readable file of ours in scope, the host build's, the ones another build
+	// compiles and the placed ones (#wb98e07). The driver reads it as it reads cohere-swift's field of the same name,
+	// `💅 formatting not checked` on the footer and `gaps.formattingNotChecked` under `--json`. Additive within contract
+	// 3, and absent whenever gofmt checked every file of ours in scope, so such a run writes the bytes it always did.
 	FormattingNotChecked string `json:"formattingNotChecked,omitempty"`
 }
 
