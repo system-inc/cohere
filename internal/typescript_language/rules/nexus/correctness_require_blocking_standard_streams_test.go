@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	correctnessRequireBlockingStandardStreamsNexusFile       = "/repository/libraries/nexus/source/system/StandardStreams.ts"
+	correctnessRequireBlockingStandardStreamsNexusFile       = "/repository/libraries/nexus/source/system/standard-streams/StandardStreams.ts"
 	correctnessRequireBlockingStandardStreamsCommandLineFile = "/repository/libraries/nexus/source/command-line/CommandLineInterface.ts"
 	correctnessRequireBlockingStandardStreamsNodeFile        = "/repository/types/node.d.ts"
 	correctnessRequireBlockingStandardStreamsWebConsoleFile  = "/repository/types/web-console.d.ts"
@@ -19,11 +19,11 @@ const (
 	// below the root beside a vendored Nexus, so its imports read `../../libraries/nexus/...`.
 	correctnessRequireBlockingStandardStreamsSubject = "/repository/modules/subject/Subject.ts"
 
-	correctnessRequireBlockingStandardStreamsImportBlock = "import { blockStandardStreams } from '../../libraries/nexus/source/system/StandardStreams';"
+	correctnessRequireBlockingStandardStreamsImportBlock = "import { blockStandardStreams } from '../../libraries/nexus/source/system/standard-streams/StandardStreams';"
 	correctnessRequireBlockingStandardStreamsImportRun   = "import { CommandLineInterface, runCommandLineInterface } from '../../libraries/nexus/source/command-line/CommandLineInterface';"
 )
 
-// correctnessRequireBlockingStandardStreamsNexus is Nexus's `source/system/StandardStreams.ts`, its
+// correctnessRequireBlockingStandardStreamsNexus is Nexus's `source/system/standard-streams/StandardStreams.ts`, its
 // body reduced to nothing the rule reads: the declaration is what it resolves to.
 var correctnessRequireBlockingStandardStreamsNexus = correctnessNoProcessExitAfterOutputLines(
 	"export function blockStandardStreams(): void {",
@@ -35,7 +35,7 @@ var correctnessRequireBlockingStandardStreamsNexus = correctnessNoProcessExitAft
 // the hand-off the rule's documentation names: it blocks, then runs the command with a last-resort
 // exit.
 var correctnessRequireBlockingStandardStreamsCommandLine = correctnessNoProcessExitAfterOutputLines(
-	"import { blockStandardStreams } from '../system/StandardStreams';",
+	"import { blockStandardStreams } from '../system/standard-streams/StandardStreams';",
 	"export abstract class CommandLineInterface {",
 	"    abstract run(): Promise<void>;",
 	"}",
@@ -451,7 +451,7 @@ func TestCorrectnessRequireBlockingStandardStreamsFires(test *testing.T) {
 		{correctnessRequireBlockingStandardStreamsCase{
 			name: "a local blockStandardStreams in a file that also imports Nexus's",
 			imports: []string{
-				"import { blockStandardStreams as nexusBlockStandardStreams } from '../../libraries/nexus/source/system/StandardStreams';",
+				"import { blockStandardStreams as nexusBlockStandardStreams } from '../../libraries/nexus/source/system/standard-streams/StandardStreams';",
 			},
 			lines: []string{
 				"function blockStandardStreams(): void {",
@@ -488,7 +488,7 @@ func TestCorrectnessRequireBlockingStandardStreamsFires(test *testing.T) {
 			},
 			others: map[string]string{
 				"/repository/modules/shared/Describe.ts": correctnessNoProcessExitAfterOutputLines(
-					"import { blockStandardStreams } from '../../libraries/nexus/source/system/StandardStreams';",
+					"import { blockStandardStreams } from '../../libraries/nexus/source/system/standard-streams/StandardStreams';",
 					"export function describeStreams(): string {",
 					"    return blockStandardStreams.name;",
 					"}",
@@ -522,7 +522,7 @@ func TestCorrectnessRequireBlockingStandardStreamsFires(test *testing.T) {
 			},
 			others: map[string]string{
 				"/repository/modules/shared/StartCommand.ts": correctnessNoProcessExitAfterOutputLines(
-					"import { blockStandardStreams } from '../../libraries/nexus/source/system/StandardStreams';",
+					"import { blockStandardStreams } from '../../libraries/nexus/source/system/standard-streams/StandardStreams';",
 					"export function startCommand(): void {",
 					"    blockStandardStreams();",
 					"}",
@@ -610,7 +610,7 @@ func TestCorrectnessRequireBlockingStandardStreamsStaysSilent(test *testing.T) {
 			"console.log('ready');",
 		}},
 		{name: "blockStandardStreams imported under another name", imports: []string{
-			"import { blockStandardStreams as blockStreams } from '../../libraries/nexus/source/system/StandardStreams';",
+			"import { blockStandardStreams as blockStreams } from '../../libraries/nexus/source/system/standard-streams/StandardStreams';",
 		}, lines: []string{
 			"blockStreams();",
 			"console.error('usage');",
@@ -626,7 +626,7 @@ func TestCorrectnessRequireBlockingStandardStreamsStaysSilent(test *testing.T) {
 			},
 			others: map[string]string{
 				"/repository/modules/shared/StartCommand.ts": correctnessNoProcessExitAfterOutputLines(
-					"import { blockStandardStreams } from '../../libraries/nexus/source/system/StandardStreams';",
+					"import { blockStandardStreams } from '../../libraries/nexus/source/system/standard-streams/StandardStreams';",
 					"export function startCommand(): void {",
 					"    blockStandardStreams();",
 					"}",
@@ -642,7 +642,7 @@ func TestCorrectnessRequireBlockingStandardStreamsStaysSilent(test *testing.T) {
 			},
 			others: map[string]string{
 				"/repository/modules/shared/BlockOnLoad.ts": correctnessNoProcessExitAfterOutputLines(
-					"import { blockStandardStreams } from '../../libraries/nexus/source/system/StandardStreams';",
+					"import { blockStandardStreams } from '../../libraries/nexus/source/system/standard-streams/StandardStreams';",
 					"blockStandardStreams();",
 				),
 			},
