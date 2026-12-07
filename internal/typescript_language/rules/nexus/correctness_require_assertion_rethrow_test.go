@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"crypto/sha256"
 	"strings"
 	"testing"
 
@@ -1102,6 +1103,169 @@ export function attempt(work: () => void): boolean {
 	}
 }
 
+// assertionRethrowAssertBeforeTheHelper stands in for a nexus older than the helper: the module, with its error and
+// its assertions, and no `rethrowAssertionError`.
+const assertionRethrowAssertBeforeTheHelper = `
+export class AssertionError extends Error {
+    judged = false;
+}
+export const Assert = {
+    true(condition: boolean, reason: string): void {
+        if(!condition) throw new AssertionError(reason);
+    },
+};
+`
+
+// assertionRethrowSwallowing is a catch that logs its error and carries on, which reports wherever the rule judges.
+const assertionRethrowSwallowing = assertionRethrowWorldImport + `
+export function save(order: string): void {
+    try {
+        write(order);
+    }
+    catch(error) {
+        log(error);
+    }
+}
+`
+
+// The rule judges a program whose `paths` map the module to a file that exports the helper, and declines every
+// file of any other: with no nexus there is no AssertionError to swallow, and with no helper the fix would import a
+// name that isn't there.
+func TestCorrectnessRequireAssertionRethrowJudgesOnlyAProgramWithTheHelper(test *testing.T) {
+	test.Parallel()
+	withAssert := func(assert string) map[string]string {
+		return assertionRethrowFiles(assertionRethrowSwallowing, map[string]string{assertionRethrowAssertFile: assert})
+	}
+	for _, testCase := range []struct {
+		name     string
+		files    map[string]string
+		findings int
+	}{
+		{
+			name:     "the house's program, whose nexus exports the helper",
+			files:    assertionRethrowFiles(assertionRethrowSwallowing, nil),
+			findings: 1,
+		},
+		{
+			name: "a program whose paths don't map the module",
+			files: map[string]string{
+				"tsconfig.json": strings.Replace(assertionRethrowTsconfig,
+					`"paths": { "@nexus/*": ["./libraries/nexus/*"] }`, `"paths": { "@project/*": ["./*"] }`, 1),
+				"source/world/World.ts": assertionRethrowWorld,
+				assertionRethrowSubject: assertionRethrowSwallowing,
+			},
+		},
+		{
+			name: "a program with no paths at all",
+			files: map[string]string{
+				"tsconfig.json": strings.Replace(assertionRethrowTsconfig,
+					`"paths": { "@nexus/*": ["./libraries/nexus/*"] }`, `"noEmit": true`, 1),
+				"source/world/World.ts": assertionRethrowWorld,
+				assertionRethrowSubject: assertionRethrowSwallowing,
+			},
+		},
+		{
+			name: "a program whose paths map the module to no file",
+			files: map[string]string{
+				"tsconfig.json":         assertionRethrowTsconfig,
+				"source/world/World.ts": assertionRethrowWorld,
+				assertionRethrowSubject: assertionRethrowSwallowing,
+			},
+		},
+		{
+			name:  "a mapped module that predates the helper",
+			files: withAssert(assertionRethrowAssertBeforeTheHelper),
+		},
+		{
+			name: "a mapped module that exports the helper under another name only",
+			files: withAssert(assertionRethrowAssertBeforeTheHelper + `
+function rethrowAssertionError(error: unknown): void {
+    if(error instanceof AssertionError) throw error;
+}
+export { rethrowAssertionError as rethrowBrokenClaim };
+`),
+		},
+		{
+			name: "a mapped module that exports another function under the helper's name",
+			files: withAssert(assertionRethrowAssertBeforeTheHelper + `
+function rethrowBrokenClaim(error: unknown): void {
+    if(error instanceof AssertionError) throw error;
+}
+export { rethrowBrokenClaim as rethrowAssertionError };
+`),
+		},
+		{
+			name: "a mapped module that declares the helper and doesn't export it",
+			files: withAssert(assertionRethrowAssertBeforeTheHelper + `
+function rethrowAssertionError(error: unknown): void {
+    if(error instanceof AssertionError) throw error;
+}
+void rethrowAssertionError;
+`),
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := runAssertionRethrow(test, testCase.files, assertionRethrowSubject)
+			if testCase.findings == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "assertionNotRethrown")
+		})
+	}
+}
+
+// assertionRethrowFingerprintOf is the rule's program fingerprint over a fixture, read through a probe that runs the
+// rule's own ProgramFingerprint with the view and options the walk hands it.
+func assertionRethrowFingerprintOf(test *testing.T, files map[string]string) [sha256.Size]byte {
+	test.Helper()
+	var fingerprint [sha256.Size]byte
+	probe := CorrectnessRequireAssertionRethrow
+	probe.Run = func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
+		fingerprint = CorrectnessRequireAssertionRethrow.ProgramFingerprint(ruleContext.Program, options)
+		return nil
+	}
+	rule_testing.RunTypedFilesWithOptionsFor(test, probe, files, assertionRethrowSubject, testMaterialAtFixture)
+	if fingerprint == ([sha256.Size]byte{}) {
+		test.Fatal("the probe never ran, so no fingerprint was read")
+	}
+	return fingerprint
+}
+
+// The module gaining the helper turns a file the rule declined into one it reports, with the file's own bytes
+// unchanged, so the module is the cache's input: the fingerprint moves with it, and holds across an edit that
+// can't change whether any file is judged.
+func TestCorrectnessRequireAssertionRethrowFingerprintsTheModuleItReads(test *testing.T) {
+	test.Parallel()
+	before := assertionRethrowFiles(assertionRethrowSwallowing,
+		map[string]string{assertionRethrowAssertFile: assertionRethrowAssertBeforeTheHelper})
+	after := assertionRethrowFiles(assertionRethrowSwallowing, nil)
+
+	rule_testing.ExpectClean(test, runAssertionRethrow(test, before, assertionRethrowSubject))
+	rule_testing.ExpectFindings(test, runAssertionRethrow(test, after, assertionRethrowSubject), "assertionNotRethrown")
+
+	original := assertionRethrowFingerprintOf(test, before)
+	if assertionRethrowFingerprintOf(test, after) == original {
+		test.Error("the module gaining the helper left the fingerprint unchanged, so a file's declined verdict " +
+			"would replay")
+	}
+	edited := func(name string, contents string) map[string]string {
+		files := assertionRethrowFiles(assertionRethrowSwallowing,
+			map[string]string{assertionRethrowAssertFile: assertionRethrowAssertBeforeTheHelper})
+		files[name] = contents
+		return files
+	}
+	for name, files := range map[string]map[string]string{
+		"an edit to the subject":                 edited(assertionRethrowSubject, assertionRethrowSwallowing+"\n"),
+		"an edit to a module that isn't nexus's": edited("source/world/World.ts", assertionRethrowWorld+"\n"),
+	} {
+		if assertionRethrowFingerprintOf(test, files) != original {
+			test.Errorf("%s moved the fingerprint, so the findings cache walks files whose verdict can't change", name)
+		}
+	}
+}
+
 // Each of these reports, and none can be fixed safely, so each is reported with no fix.
 func TestCorrectnessRequireAssertionRethrowReportsWithoutAFix(test *testing.T) {
 	test.Parallel()
@@ -1126,24 +1290,6 @@ export function save(order: string): void {
     }
 }
 `, nil),
-		},
-		{
-			name: "a project whose paths don't reach nexus",
-			files: map[string]string{
-				"tsconfig.json": strings.Replace(assertionRethrowTsconfig,
-					`"paths": { "@nexus/*": ["./libraries/nexus/*"] }`, `"paths": { "@project/*": ["./*"] }`, 1),
-				"source/world/World.ts": assertionRethrowWorld,
-				assertionRethrowSubject: assertionRethrowWorldImport + `
-export function save(order: string): void {
-    try {
-        write(order);
-    }
-    catch(error) {
-        log(error);
-    }
-}
-`,
-			},
 		},
 		{
 			name: "a destructured binding, which has no name to pass",

@@ -1,6 +1,8 @@
 package nexus
 
 import (
+	"crypto/sha256"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -85,6 +87,18 @@ const (
 // no helper, since collectAssertionFailures hears an assertion that fails inside a test's work even when code
 // swallows it.
 //
+// And only in a program that has the helper: one whose `paths` map `@nexus/source/errors/Assert` to a file in the
+// program that exports `rethrowAssertionError`, the declaration a call is known by. The export is read through the
+// checker, the file's module symbol and its exports, never from the text. Every file of any other program is
+// declined before a listener runs. With no such module there is no nexus AssertionError for a catch to swallow,
+// as in a project that doesn't use nexus, and with a module that doesn't export the helper, a nexus older than
+// it, the house's answer can't be written: the fix would import a name that isn't there.
+//
+// That read is of another file, so the module's files, each by its path and its text, are the rule's program
+// fingerprint, and the findings cache replays a file's verdict only while they hold: the run after nexus gains
+// the helper judges every file. The text decides the answer because the helper is known only by a declaration
+// in the module's own file.
+//
 // # The finding and its fix
 //
 // The finding sits on the `catch` keyword, and it is counted under one of three notes: the block never throws,
@@ -106,8 +120,8 @@ const (
 // that already opens with an unresolved call to the helper's name, a fix whose import another fix crowded out,
 // gets the import alone, so a second run adds no second call.
 //
-// The fix is declined, and the finding reported without it, where it can't be written safely: a file whose
-// program maps no path to the module, a destructured binding, the helper's name already bound to something
+// The fix is declined, and the finding reported without it, where it can't be written safely: a destructured
+// binding, the helper's name already bound to something
 // else at the catch, or a file that isn't a module, which an import would turn into one.
 //
 // # Not yet
@@ -120,10 +134,13 @@ var CorrectnessRequireAssertionRethrow = rule.Rule[ProjectRootOptions]{
 	// The helper is known by the declaration its callee resolves to, and a binding by its symbol.
 	NeedsTypeChecker: true,
 
-	// The module's file is where the program's `paths` map its name, a compiler option.
-	ProgramReads: rule.ReadsCompilerOptions,
+	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
+	// helper is a read of that other file, so its text is the program fingerprint.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: assertionRethrowFingerprint,
 
-	// Test files are declined, and a file with no catch has nothing to judge.
+	// Test files are declined, so is every file of a program without the helper, and a file with no catch has
+	// nothing to judge.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
@@ -141,17 +158,36 @@ var CorrectnessRequireAssertionRethrow = rule.Rule[ProjectRootOptions]{
 		}
 		judgment := &assertionRethrowJudgment{
 			ruleContext: ruleContext,
-			// Read at the file's first catch, so a file with none reads nothing of the program.
-			readProgram: func() ([]string, bool) {
-				modulePaths := assertionRethrowModulePaths(
-					ruleContext.Program.Options(),
-					ruleContext.Program.GetCurrentDirectory(),
-				)
-				return modulePaths, ruleContext.Program.UseCaseSensitiveFileNames()
-			},
+			modulePaths: assertionRethrowModulePaths(
+				ruleContext.Program.Options(),
+				ruleContext.Program.GetCurrentDirectory(),
+			),
+			caseSensitive: ruleContext.Program.UseCaseSensitiveFileNames(),
+		}
+		if !judgment.exportsHelper(assertionRethrowModuleFiles(ruleContext.Program, judgment.modulePaths)) {
+			// A program with no nexus has no AssertionError to swallow, and one whose nexus predates the helper
+			// has no call a catch could open with.
+			return nil
 		}
 		return rule.Listeners{
 			ast.KindCatchClause: judgment.check,
 		}
 	},
+}
+
+// assertionRethrowFingerprint is the rule's program fingerprint: the path and text of each file the module's name
+// maps to, the files whose exports decide whether any file is judged. The paths that map it are compiler options,
+// which the findings key already holds.
+func assertionRethrowFingerprint(program rule.Program, _ rule.Given[ProjectRootOptions]) [sha256.Size]byte {
+	hash := sha256.New()
+	modulePaths := assertionRethrowModulePaths(program.Options(), program.GetCurrentDirectory())
+	for _, moduleFile := range assertionRethrowModuleFiles(program, modulePaths) {
+		hash.Write([]byte(rule.FingerprintPath(program, moduleFile.FileName().AsString())))
+		hash.Write([]byte{0})
+		text := sha256.Sum256([]byte(moduleFile.Text()))
+		hash.Write(text[:])
+	}
+	var fingerprint [sha256.Size]byte
+	copy(fingerprint[:], hash.Sum(nil))
+	return fingerprint
 }
