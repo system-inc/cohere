@@ -1,7 +1,8 @@
-// Package source_extensions names the kinds of file the environment variables' guard reads as sources (#t46aak9), in
-// one place both readers of the list import: the guard, whose walk reads every file of one of these kinds outside
-// testdata, and command/steward, whose whole tree reader for the guard judges every file of these kinds by content, so
-// the walk and its key read one list and can't drift apart.
+// Package source_extensions names the kinds of file the environment variables' guard reads as sources (#t46aak9), and
+// the directories it leaves out by name (#sh1e777), in one place both readers of the lists import: the guard, whose
+// walk reads every file of one of these kinds outside testdata and those directories, and command/steward, whose whole
+// tree reader for the guard judges every file of these kinds by content and leaves those directories out of its key,
+// so the walk and its key read one list and can't drift apart.
 package source_extensions
 
 import "github.com/system-inc/cohere/internal/typescript_language/source_name"
@@ -14,3 +15,10 @@ import "github.com/system-inc/cohere/internal/typescript_language/source_name"
 var Extensions = []string{
 	".go", ".swift", ".sh", ".zsh", ".bash", ".js", ".mjs", ".cjs", ".ts", source_name.AdamicExtension, ".py",
 }
+
+// LeftOut are the directories, each a slash path from the repository's root, the guard's walk never enters, whatever
+// they hold. adamic/ is cohere's port written in Adamic: nothing in it runs while it sits ignored until Adamic is ready
+// (#3xnakvg), so a name it mentions is read by no program cohere starts. Its entry comes out when the port's programs
+// run. The list is the guard's own, never read from Cohere.jsonc, since a lint setting doesn't move what a guard
+// judges.
+var LeftOut = []string{"adamic"}

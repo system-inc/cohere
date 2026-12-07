@@ -314,6 +314,50 @@ func TestItsWalkEntersNoDotDirectory(test *testing.T) {
 	}
 }
 
+// The walk enters no directory source_extensions.LeftOut names, which this reader's whole tree key leaves out on its
+// word (command/steward's skipsDirectories, #sh1e777): a script planted in each, mentioning a name, is no mention,
+// and each is sealed, so a walk that lists one fails; while the same script in a directory of the same name one level
+// down, which the walk reads, is found, so the skip is by the path from the root.
+func TestItsWalkEntersNoSkippedDirectory(test *testing.T) {
+	test.Parallel()
+	sources := test.TempDir()
+	const planted = "COHERE_SKIPPED_DIRECTORY_PLANTED"
+	names := map[string][]string{planted: nil}
+	plant := func(directory string) {
+		test.Helper()
+		place := filepath.Join(sources, filepath.FromSlash(directory))
+		if makeError := os.MkdirAll(place, 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		if writeError := os.WriteFile(filepath.Join(place, "planted.sh"), []byte("echo \"$"+planted+"\"\n"),
+			0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	for _, directory := range source_extensions.LeftOut {
+		plant(directory)
+		sealed := filepath.Join(sources, filepath.FromSlash(directory))
+		if sealError := os.Chmod(sealed, 0); sealError != nil {
+			test.Fatal(sealError)
+		}
+		test.Cleanup(func() {
+			if liftError := os.Chmod(sealed, 0o755); liftError != nil {
+				test.Errorf("lifting the seal on %s: %v", sealed, liftError)
+			}
+		})
+	}
+	if mentionedOutsideTests(test, sources, names)[planted] {
+		test.Errorf("%s is mentioned with only %q planted, so the walk read a directory it leaves out", planted,
+			source_extensions.LeftOut)
+	}
+	for _, directory := range source_extensions.LeftOut {
+		plant("kept/" + directory)
+	}
+	if !mentionedOutsideTests(test, sources, names)[planted] {
+		test.Errorf("a script below kept/ mentions %s and the walk didn't find it", planted)
+	}
+}
+
 // mentionedOutsideTests reports, of the names given, the ones a source of ours that is not a test mentions.
 func mentionedOutsideTests(test *testing.T, module string, names map[string][]string) map[string]bool {
 	test.Helper()
@@ -326,6 +370,13 @@ func mentionedOutsideTests(test *testing.T, module string, names map[string][]st
 			if path != module && (path == filepath.Join(module, filepath.FromSlash(typescript_submodule.Path)) ||
 				strings.HasPrefix(entry.Name(), ".") || entry.Name() == "node_modules" ||
 				entry.Name() == "testdata") {
+				return filepath.SkipDir
+			}
+			// A directory left out by name runs nothing a test starts, adamic/ while the port sits ignored
+			// (source_extensions.LeftOut), and this reader's key leaves it out on that word.
+			if slices.ContainsFunc(source_extensions.LeftOut, func(directory string) bool {
+				return path == filepath.Join(module, filepath.FromSlash(directory))
+			}) {
 				return filepath.SkipDir
 			}
 			return nil
