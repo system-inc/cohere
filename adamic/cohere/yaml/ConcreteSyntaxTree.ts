@@ -12,7 +12,7 @@ export class Token {
     value = -1;
     end: number[] = [];
     endPresent = false;
-    props: number[] = [];
+    properties: number[] = [];
     items: CollectionItem[] = [];
     constructor(type: string, offset: number, indent: number, source: string, indentPresent: boolean) {
         this.type = type;

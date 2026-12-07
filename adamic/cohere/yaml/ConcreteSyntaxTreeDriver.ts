@@ -8,8 +8,8 @@ function unescaped(text: string): string {
         if(text.slice(index, index + 1) !== '\\') continue;
         parts.push(text.slice(start, index));
         index++;
-        const char = text.slice(index, index + 1);
-        parts.push(char === 'n' ? '\n' : char === 'r' ? '\r' : char === 't' ? '\t' : char);
+        const character = text.slice(index, index + 1);
+        parts.push(character === 'n' ? '\n' : character === 'r' ? '\r' : character === 't' ? '\t' : character);
         start = index + 1;
     }
     parts.push(text.slice(start));
@@ -52,7 +52,7 @@ class Outline {
         if(token.endPresent) this.list(token.end);
         else this.parts.push('-');
         this.parts.push('|');
-        this.list(token.props);
+        this.list(token.properties);
         this.parts.push('|[');
         for(const item of token.items) {
             this.list(item.start);

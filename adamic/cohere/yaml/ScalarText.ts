@@ -1,5 +1,5 @@
 // Flow scalar folding and escape codes from yaml 2.9.0.
-export function char(source: string, index: number): string {
+export function characterAt(source: string, index: number): string {
     return source.slice(index, index + 1);
 }
 export function whitespace(character: string): boolean {
@@ -7,8 +7,8 @@ export function whitespace(character: string): boolean {
 }
 function lineEnd(source: string, from: number, newline: number): number {
     let end = newline;
-    if(end - 1 >= from && char(source, end - 1) === '\r') end--;
-    while(end - 1 >= from && whitespace(char(source, end - 1))) end--;
+    if(end - 1 >= from && characterAt(source, end - 1) === '\r') end--;
+    while(end - 1 >= from && whitespace(characterAt(source, end - 1))) end--;
     return end;
 }
 export function foldLines(source: string): string {
@@ -19,7 +19,7 @@ export function foldLines(source: string): string {
     let position = first + 1;
     while(true) {
         let start = position;
-        while(start < source.length && whitespace(char(source, start))) start++;
+        while(start < source.length && whitespace(characterAt(source, start))) start++;
         const newline = source.indexOf('\n', start);
         if(newline < 0) break;
         const match = source.slice(start, lineEnd(source, start, newline));
@@ -34,7 +34,7 @@ export function foldLines(source: string): string {
         }
         position = newline + 1;
     }
-    while(position < source.length && whitespace(char(source, position))) position++;
+    while(position < source.length && whitespace(characterAt(source, position))) position++;
     result += separator;
     result += source.slice(position);
     return result;

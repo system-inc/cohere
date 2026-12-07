@@ -1,7 +1,7 @@
 import type { CSTParser } from './ConcreteSyntaxTreeParser.ts';
 import type { ScalarResolution } from './ScalarResolution.ts';
 import { ComposeError } from './ComposeError.ts';
-import { Props } from './Properties.ts';
+import { Properties } from './Properties.ts';
 export class PropsResolver {
     parser: CSTParser;
     diagnostics: ScalarResolution;
@@ -17,8 +17,8 @@ export class PropsResolver {
         offset: number,
         parentIndent: number,
         startOnNewline: boolean,
-    ): Props {
-        const result = new Props();
+    ): Properties {
+        const result = new Properties();
         let atNewline = startOnNewline;
         let hasSpace = startOnNewline;
         let commentSeparator = '';
@@ -95,7 +95,7 @@ export class PropsResolver {
                     else commentSeparator += token.source;
                     atNewline = true;
                     result.hasNewline = true;
-                    if(result.anchor >= 0 || result.tag >= 0) result.newlineAfterProp = index;
+                    if(result.anchor >= 0 || result.tag >= 0) result.newlineAfterProperty = index;
                     hasSpace = true;
                     break;
                 case 'anchor':

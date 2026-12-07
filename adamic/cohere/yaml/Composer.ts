@@ -2,7 +2,7 @@
 import { panic } from 'adamic';
 import { Token } from './ConcreteSyntaxTree.ts';
 import type { CSTParser } from './ConcreteSyntaxTreeParser.ts';
-import type { Props } from './Properties.ts';
+import type { Properties } from './Properties.ts';
 import { PropsResolver } from './PropertiesResolver.ts';
 import { ScalarResolver } from './ScalarResolver.ts';
 import { ScalarResolution } from './ScalarResolution.ts';
@@ -69,11 +69,11 @@ export class Composer {
         offset: number,
         parentIndent: number,
         newline: boolean,
-    ): Props {
+    ): Properties {
         const resolver = new PropsResolver(this.parser, this.document.diagnostics);
-        const props = resolver.resolve(tokens, flow, indicator, next, offset, parentIndent, newline);
-        for(const warning of props.warnings) this.document.warnings.push(warning);
-        return props;
+        const properties = resolver.resolve(tokens, flow, indicator, next, offset, parentIndent, newline);
+        for(const warning of properties.warnings) this.document.warnings.push(warning);
+        return properties;
     }
     collectDirectives(): void {
         for(const error of this.document.directives.errors) this.document.diagnostics.errors.push(error);
@@ -172,7 +172,7 @@ export class Composer {
                         .slice(dot + 1)
                         .split('_')
                         .join('');
-                    if(fraction.endsWith('0')) node.minFractionDigits = fraction.length;
+                    if(fraction.endsWith('0')) node.minimumFractionDigits = fraction.length;
                 }
             }
         }
@@ -192,7 +192,7 @@ export class Composer {
         this.scalarValue(node, node.tag, tag >= 0 ? tag : sourceIndex, token.type === 'scalar');
         return index;
     }
-    empty(offset: number, before: readonly number[], props: Props): number {
+    empty(offset: number, before: readonly number[], properties: Properties): number {
         let position = offset;
         for(let index = before.length - 1; index >= 0; index--) {
             const token = this.parser.get(before[index] ?? -1);
@@ -207,21 +207,21 @@ export class Composer {
                 break;
             }
         }
-        const index = this.composeScalar(new Token('scalar', position, -1, '', true), props.tag, -1);
+        const index = this.composeScalar(new Token('scalar', position, -1, '', true), properties.tag, -1);
         const node = this.node(index);
-        if(props.anchor >= 0) {
+        if(properties.anchor >= 0) {
             node.anchorPresent = true;
-            node.anchor = this.parser.get(props.anchor).source.slice(1);
-            if(node.anchor === '') this.tokenError(props.anchor, 'BAD_ALIAS', 'Anchor cannot be an empty string');
+            node.anchor = this.parser.get(properties.anchor).source.slice(1);
+            if(node.anchor === '') this.tokenError(properties.anchor, 'BAD_ALIAS', 'Anchor cannot be an empty string');
         }
-        node.spaceBefore = props.spaceBefore;
-        if(props.comment !== '') {
-            node.comment = props.comment;
-            node.range[2] = props.end;
+        node.spaceBefore = properties.spaceBefore;
+        if(properties.comment !== '') {
+            node.comment = properties.comment;
+            node.range[2] = properties.end;
         }
         return index;
     }
-    composeNode(index: number, props: Props): number {
+    composeNode(index: number, properties: Properties): number {
         const token = this.parser.get(index);
         let result = -1;
         let sourcePresent = true;
@@ -246,7 +246,7 @@ export class Composer {
             for(const error of resolved.errors) this.document.diagnostics.errors.push(error);
             node.range = [token.offset, end, nodeEnd];
             node.comment = resolved.comment;
-            if(props.anchor >= 0 || props.tag >= 0)
+            if(properties.anchor >= 0 || properties.tag >= 0)
                 this.tokenError(index, 'ALIAS_PROPS', 'An alias node must not specify any properties');
         }
         else if(
@@ -255,9 +255,9 @@ export class Composer {
             token.type === 'double-quoted-scalar' ||
             token.type === 'block-scalar'
         )
-            result = this.composeScalar(token, props.tag, index);
+            result = this.composeScalar(token, properties.tag, index);
         else if(token.type === 'block-map' || token.type === 'block-seq' || token.type === 'flow-collection')
-            result = this.collection(index, props);
+            result = this.collection(index, properties);
         else {
             this.tokenError(
                 index,
@@ -266,17 +266,17 @@ export class Composer {
             );
             sourcePresent = false;
         }
-        if(result < 0) return this.empty(token.offset, [], props);
+        if(result < 0) return this.empty(token.offset, [], properties);
         const node = this.node(result);
-        if(token.type !== 'alias' && props.anchor >= 0) {
+        if(token.type !== 'alias' && properties.anchor >= 0) {
             node.anchorPresent = true;
-            node.anchor = this.parser.get(props.anchor).source.slice(1);
-            if(node.anchor === '') this.tokenError(props.anchor, 'BAD_ALIAS', 'Anchor cannot be an empty string');
+            node.anchor = this.parser.get(properties.anchor).source.slice(1);
+            if(node.anchor === '') this.tokenError(properties.anchor, 'BAD_ALIAS', 'Anchor cannot be an empty string');
         }
-        node.spaceBefore = props.spaceBefore;
-        if(props.comment !== '') {
-            if(token.type === 'scalar' && token.source === '') node.comment = props.comment;
-            else node.commentBefore = props.comment;
+        node.spaceBefore = properties.spaceBefore;
+        if(properties.comment !== '') {
+            if(token.type === 'scalar' && token.source === '') node.comment = properties.comment;
+            else node.commentBefore = properties.comment;
         }
         if(sourcePresent) node.sourceToken = index;
         return result;
@@ -317,17 +317,20 @@ export class Composer {
         const node = this.node(index);
         node.comment = node.comment === '' ? comment : `${node.comment}\n${comment}`;
     }
-    collection(index: number, props: Props): number {
+    collection(index: number, properties: Properties): number {
         const token = this.parser.get(index);
-        const name = this.tagName(props.tag);
+        const name = this.tagName(properties.tag);
         if(token.type === 'block-seq') {
-            let last = props.anchor;
-            if(props.tag >= 0 && (last < 0 || this.parser.get(props.tag).offset > this.parser.get(last).offset))
-                last = props.tag;
+            let last = properties.anchor;
+            if(
+                properties.tag >= 0 &&
+                (last < 0 || this.parser.get(properties.tag).offset > this.parser.get(last).offset)
+            )
+                last = properties.tag;
             if(
                 last >= 0 &&
-                (props.newlineAfterProp < 0 ||
-                    this.parser.get(props.newlineAfterProp).offset < this.parser.get(last).offset)
+                (properties.newlineAfterProperty < 0 ||
+                    this.parser.get(properties.newlineAfterProperty).offset < this.parser.get(last).offset)
             )
                 this.tokenError(last, 'MISSING_CHAR', 'Missing newline after block sequence props');
         }
@@ -344,7 +347,7 @@ export class Composer {
         const node = this.node(result);
         node.tag = name === '!' ? `tag:yaml.org,2002:${map ? 'map' : 'seq'}` : name;
         // Explicit non-generic collection tags are resolved after the CST collection has been composed.
-        this.collectionTag(result, props.tag);
+        this.collectionTag(result, properties.tag);
         return result;
     }
     blockMap(index: number): number {
@@ -383,7 +386,7 @@ export class Composer {
                     itemIndex++;
                     continue;
                 }
-                if(properties.newlineAfterProp >= 0 || this.newline(item.key))
+                if(properties.newlineAfterProperty >= 0 || this.newline(item.key))
                     this.tokenError(
                         item.key >= 0 ? item.key : (item.start[item.start.length - 1] ?? -1),
                         'MULTILINE_IMPLICIT_KEY',
@@ -398,7 +401,7 @@ export class Composer {
                     ? this.composeNode(item.key, properties)
                     : this.empty(properties.end, item.start, properties);
             this.atKey = false;
-            const valueProps = this.properties(
+            const valueProperties = this.properties(
                 item.sep,
                 '',
                 'map-value-ind',
@@ -407,17 +410,21 @@ export class Composer {
                 token.indent,
                 item.key < 0 || this.parser.get(item.key).type === 'block-scalar',
             );
-            offset = valueProps.end;
+            offset = valueProperties.end;
             let value = -1;
-            if(valueProps.found >= 0) {
+            if(valueProperties.found >= 0) {
                 if(implicit) {
-                    if(item.value >= 0 && this.parser.get(item.value).type === 'block-map' && !valueProps.hasNewline)
+                    if(
+                        item.value >= 0 &&
+                        this.parser.get(item.value).type === 'block-map' &&
+                        !valueProperties.hasNewline
+                    )
                         this.error(
                             offset,
                             'BLOCK_AS_IMPLICIT_KEY',
                             'Nested mappings are not allowed in compact mappings',
                         );
-                    if(properties.start < this.parser.get(valueProps.found).offset - 1024)
+                    if(properties.start < this.parser.get(valueProperties.found).offset - 1024)
                         this.rangeError(
                             key,
                             'KEY_OVER_1024_CHARS',
@@ -426,14 +433,14 @@ export class Composer {
                 }
                 value =
                     item.value >= 0
-                        ? this.composeNode(item.value, valueProps)
-                        : this.empty(offset, item.sep, valueProps);
+                        ? this.composeNode(item.value, valueProperties)
+                        : this.empty(offset, item.sep, valueProperties);
                 offset = this.node(value).range[2] ?? 0;
             }
             else {
                 if(implicit)
                     this.rangeError(key, 'MISSING_CHAR', 'Implicit map keys need to be followed by map values');
-                this.appendComment(key, valueProps.comment);
+                this.appendComment(key, valueProperties.comment);
             }
             this.node(result).items.push(this.pair(key, value, index, itemIndex));
             itemIndex++;
@@ -451,21 +458,23 @@ export class Composer {
         let offset = token.offset;
         let commentEnd = -1;
         for(const item of token.items) {
-            const props = this.properties(item.start, '', 'seq-item-ind', item.value, offset, token.indent, true);
-            if(props.found < 0) {
-                if(props.anchor >= 0 || props.tag >= 0 || item.value >= 0) {
+            const properties = this.properties(item.start, '', 'seq-item-ind', item.value, offset, token.indent, true);
+            if(properties.found < 0) {
+                if(properties.anchor >= 0 || properties.tag >= 0 || item.value >= 0) {
                     if(item.value >= 0 && this.parser.get(item.value).type === 'block-seq')
-                        this.error(props.end, 'BAD_INDENT', 'All sequence items must start at the same column');
+                        this.error(properties.end, 'BAD_INDENT', 'All sequence items must start at the same column');
                     else this.error(offset, 'MISSING_CHAR', 'Sequence item without - indicator');
                 }
                 else {
-                    commentEnd = props.end;
-                    if(props.comment !== '') this.node(result).comment = props.comment;
+                    commentEnd = properties.end;
+                    if(properties.comment !== '') this.node(result).comment = properties.comment;
                     continue;
                 }
             }
             const value =
-                item.value >= 0 ? this.composeNode(item.value, props) : this.empty(props.end, item.start, props);
+                item.value >= 0
+                    ? this.composeNode(item.value, properties)
+                    : this.empty(properties.end, item.start, properties);
             offset = this.node(value).range[2] ?? 0;
             this.node(result).items.push(value);
         }
@@ -489,7 +498,7 @@ export class Composer {
         let offset = token.offset + this.parser.get(token.flowStart).source.length;
         let itemIndex = 0;
         for(const item of token.items) {
-            const props = this.properties(
+            const properties = this.properties(
                 item.start,
                 name,
                 'explicit-key-ind',
@@ -498,14 +507,14 @@ export class Composer {
                 token.indent,
                 false,
             );
-            if(props.found < 0) {
-                if(props.anchor < 0 && props.tag < 0 && !item.sepPresent && item.value < 0) {
-                    if(itemIndex === 0 && props.comma >= 0)
-                        this.tokenError(props.comma, 'UNEXPECTED_TOKEN', `Unexpected , in ${name}`);
+            if(properties.found < 0) {
+                if(properties.anchor < 0 && properties.tag < 0 && !item.sepPresent && item.value < 0) {
+                    if(itemIndex === 0 && properties.comma >= 0)
+                        this.tokenError(properties.comma, 'UNEXPECTED_TOKEN', `Unexpected , in ${name}`);
                     else if(itemIndex < token.items.length - 1)
-                        this.error(props.start, 'UNEXPECTED_TOKEN', `Unexpected empty item in ${name}`);
-                    this.appendComment(result, props.comment);
-                    offset = props.end;
+                        this.error(properties.start, 'UNEXPECTED_TOKEN', `Unexpected empty item in ${name}`);
+                    this.appendComment(result, properties.comment);
+                    offset = properties.end;
                     itemIndex++;
                     continue;
                 }
@@ -517,11 +526,13 @@ export class Composer {
                     );
             }
             if(itemIndex === 0) {
-                if(props.comma >= 0) this.tokenError(props.comma, 'UNEXPECTED_TOKEN', `Unexpected , in ${name}`);
+                if(properties.comma >= 0)
+                    this.tokenError(properties.comma, 'UNEXPECTED_TOKEN', `Unexpected , in ${name}`);
             }
             else {
-                if(props.comma < 0) this.error(props.start, 'MISSING_CHAR', `Missing , between ${name} items`);
-                if(props.comment !== '') {
+                if(properties.comma < 0)
+                    this.error(properties.start, 'MISSING_CHAR', `Missing , between ${name} items`);
+                if(properties.comment !== '') {
                     let previousComment = '';
                     for(const start of item.start) {
                         const property = this.parser.get(start);
@@ -543,13 +554,15 @@ export class Composer {
                             previous =
                                 this.node(previous).value >= 0 ? this.node(previous).value : this.node(previous).key;
                         this.appendComment(previous, previousComment);
-                        props.comment = props.comment.slice(previousComment.length + 1);
+                        properties.comment = properties.comment.slice(previousComment.length + 1);
                     }
                 }
             }
-            if(!map && !item.sepPresent && props.found < 0) {
+            if(!map && !item.sepPresent && properties.found < 0) {
                 const value =
-                    item.value >= 0 ? this.composeNode(item.value, props) : this.empty(props.end, item.sep, props);
+                    item.value >= 0
+                        ? this.composeNode(item.value, properties)
+                        : this.empty(properties.end, item.sep, properties);
                 this.node(result).items.push(value);
                 offset = this.node(value).range[2] ?? 0;
                 if(this.isBlock(item.value))
@@ -562,11 +575,13 @@ export class Composer {
             else {
                 this.atKey = true;
                 const key =
-                    item.key >= 0 ? this.composeNode(item.key, props) : this.empty(props.end, item.start, props);
+                    item.key >= 0
+                        ? this.composeNode(item.key, properties)
+                        : this.empty(properties.end, item.start, properties);
                 if(this.isBlock(item.key))
                     this.rangeError(key, 'BLOCK_IN_FLOW', 'Block collections are not allowed within flow collections');
                 this.atKey = false;
-                const valueProps = this.properties(
+                const valueProperties = this.properties(
                     item.sep,
                     name,
                     'map-value-ind',
@@ -575,10 +590,10 @@ export class Composer {
                     token.indent,
                     false,
                 );
-                if(valueProps.found >= 0) {
-                    if(!map && props.found < 0) {
+                if(valueProperties.found >= 0) {
+                    if(!map && properties.found < 0) {
                         for(const separator of item.sep) {
-                            if(separator === valueProps.found) break;
+                            if(separator === valueProperties.found) break;
                             if(this.parser.get(separator).type === 'newline') {
                                 this.tokenError(
                                     separator,
@@ -588,9 +603,9 @@ export class Composer {
                                 break;
                             }
                         }
-                        if(props.start < this.parser.get(valueProps.found).offset - 1024)
+                        if(properties.start < this.parser.get(valueProperties.found).offset - 1024)
                             this.tokenError(
-                                valueProps.found,
+                                valueProperties.found,
                                 'KEY_OVER_1024_CHARS',
                                 'The : indicator must be at most 1024 chars after the start of an implicit flow sequence key',
                             );
@@ -599,11 +614,11 @@ export class Composer {
                 else if(item.value >= 0) {
                     if(this.parser.get(item.value).source.startsWith(':'))
                         this.tokenError(item.value, 'MISSING_CHAR', `Missing space after : in ${name}`);
-                    else this.error(valueProps.start, 'MISSING_CHAR', `Missing , or : between ${name} items`);
+                    else this.error(valueProperties.start, 'MISSING_CHAR', `Missing , or : between ${name} items`);
                 }
                 let value = -1;
-                if(item.value >= 0) value = this.composeNode(item.value, valueProps);
-                else if(valueProps.found >= 0) value = this.empty(valueProps.end, item.sep, valueProps);
+                if(item.value >= 0) value = this.composeNode(item.value, valueProperties);
+                else if(valueProperties.found >= 0) value = this.empty(valueProperties.end, item.sep, valueProperties);
                 if(value >= 0) {
                     if(this.isBlock(item.value))
                         this.rangeError(
@@ -612,7 +627,7 @@ export class Composer {
                             'Block collections are not allowed within flow collections',
                         );
                 }
-                else this.appendComment(key, valueProps.comment);
+                else this.appendComment(key, valueProperties.comment);
                 const pair = this.pair(key, value, index, itemIndex);
                 if(map) this.node(result).items.push(pair);
                 else {
@@ -623,7 +638,7 @@ export class Composer {
                     this.node(wrapper).range = [this.node(key).range[0] ?? 0, endRange[1] ?? 0, endRange[2] ?? 0];
                     this.node(result).items.push(wrapper);
                 }
-                offset = value >= 0 ? (this.node(value).range[2] ?? 0) : valueProps.end;
+                offset = value >= 0 ? (this.node(value).range[2] ?? 0) : valueProperties.end;
             }
             itemIndex++;
         }
@@ -848,7 +863,7 @@ export class Composer {
                 this.directives.warnings = [];
                 this.atRoot = true;
                 this.atKey = false;
-                const props = this.properties(
+                const properties = this.properties(
                     token.start,
                     '',
                     'doc-start',
@@ -857,15 +872,17 @@ export class Composer {
                     0,
                     true,
                 );
-                this.document.directives.docStart = props.found >= 0;
-                if(props.found >= 0 && token.value >= 0 && this.isBlock(token.value) && !props.hasNewline)
+                this.document.directives.docStart = properties.found >= 0;
+                if(properties.found >= 0 && token.value >= 0 && this.isBlock(token.value) && !properties.hasNewline)
                     this.error(
-                        props.end,
+                        properties.end,
                         'MISSING_CHAR',
                         'Block collection cannot start on same line with directives-end marker',
                     );
                 this.document.contents =
-                    token.value >= 0 ? this.composeNode(token.value, props) : this.empty(props.end, token.start, props);
+                    token.value >= 0
+                        ? this.composeNode(token.value, properties)
+                        : this.empty(properties.end, token.start, properties);
                 const contentEnd = this.node(this.document.contents).range[2] ?? 0;
                 const resolved = new ScalarResolution();
                 const end = this.scalar.end(token.end, contentEnd, false, resolved);

@@ -8,8 +8,8 @@ function unescaped(text: string): string {
         if(text.slice(index, index + 1) !== '\\') continue;
         parts.push(text.slice(start, index));
         index++;
-        const char = text.slice(index, index + 1);
-        parts.push(char === 'n' ? '\n' : char === 'r' ? '\r' : char === 't' ? '\t' : char);
+        const character = text.slice(index, index + 1);
+        parts.push(character === 'n' ? '\n' : character === 'r' ? '\r' : character === 't' ? '\t' : character);
         start = index + 1;
     }
     parts.push(text.slice(start));

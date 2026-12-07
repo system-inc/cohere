@@ -2,7 +2,7 @@
 import type { Token } from './ConcreteSyntaxTree.ts';
 import type { CSTParser } from './ConcreteSyntaxTreeParser.ts';
 import { ScalarResolution } from './ScalarResolution.ts';
-import { char, whitespace, foldLines, escapeCode, emptyContent } from './ScalarText.ts';
+import { characterAt, whitespace, foldLines, escapeCode, emptyContent } from './ScalarText.ts';
 import { NewlineFold } from './NewlineFold.ts';
 import { BlockLine } from './BlockLine.ts';
 export class ScalarResolver {
@@ -11,7 +11,7 @@ export class ScalarResolver {
         this.parser = parser;
     }
     /** @mutates result The scalar result collects diagnostics and comments from each resolution step. */
-    end(tokens: readonly number[], start: number, reqSpace: boolean, result: ScalarResolution): number {
+    end(tokens: readonly number[], start: number, requiresSpace: boolean, result: ScalarResolution): number {
         let offset = start;
         let hasSpace = false;
         let separator = '';
@@ -22,7 +22,7 @@ export class ScalarResolver {
                     hasSpace = true;
                     break;
                 case 'comment': {
-                    if(reqSpace && !hasSpace)
+                    if(requiresSpace && !hasSpace)
                         result.tokenError(
                             token,
                             'MISSING_CHAR',
@@ -51,7 +51,7 @@ export class ScalarResolver {
         let valid = digits.length === length;
         let code = 0;
         for(let index = 0; index < digits.length; index++) {
-            const value = '0123456789abcdef'.indexOf(char(digits, index).toLowerCase());
+            const value = '0123456789abcdef'.indexOf(characterAt(digits, index).toLowerCase());
             if(value < 0) valid = false;
             code = code * 16 + value;
         }
@@ -64,8 +64,8 @@ export class ScalarResolver {
     doubleQuoted(source: string, base: number, result: ScalarResolution): string {
         let value = '';
         for(let index = 1; index < source.length - 1; index++) {
-            const character = char(source, index);
-            if(character === '\r' && char(source, index + 1) === '\n') continue;
+            const character = characterAt(source, index);
+            if(character === '\r' && characterAt(source, index + 1) === '\n') continue;
             if(character === '\n') {
                 const folded = new NewlineFold(source, index);
                 value += folded.value;
@@ -73,12 +73,12 @@ export class ScalarResolver {
             }
             else if(character === '\\') {
                 index++;
-                const next = char(source, index);
+                const next = characterAt(source, index);
                 const escaped = escapeCode(next);
                 if(escaped !== '') value += escaped;
-                else if(next === '\n' || (next === '\r' && char(source, index + 1) === '\n')) {
+                else if(next === '\n' || (next === '\r' && characterAt(source, index + 1) === '\n')) {
                     if(next === '\r') index++;
-                    while(whitespace(char(source, index + 1))) index++;
+                    while(whitespace(characterAt(source, index + 1))) index++;
                 }
                 else if(next === 'x' || next === 'u' || next === 'U') {
                     const length = next === 'x' ? 2 : next === 'u' ? 4 : 8;
@@ -93,14 +93,14 @@ export class ScalarResolver {
             }
             else if(whitespace(character)) {
                 const start = index;
-                while(whitespace(char(source, index + 1))) index++;
-                const next = char(source, index + 1);
-                if(next !== '\n' && !(next === '\r' && char(source, index + 2) === '\n'))
+                while(whitespace(characterAt(source, index + 1))) index++;
+                const next = characterAt(source, index + 1);
+                if(next !== '\n' && !(next === '\r' && characterAt(source, index + 2) === '\n'))
                     value += source.slice(start, index + 1);
             }
             else value += character;
         }
-        if(char(source, source.length - 1) !== '"' || source.length === 1)
+        if(characterAt(source, source.length - 1) !== '"' || source.length === 1)
             result.error(base + source.length, 'MISSING_CHAR', 'Missing closing "quote');
         return value;
     }
@@ -109,7 +109,7 @@ export class ScalarResolver {
         switch(token.type) {
             case 'scalar': {
                 result.type = 'PLAIN';
-                const first = char(token.source, 0);
+                const first = characterAt(token.source, 0);
                 let bad = '';
                 switch(first) {
                     case '\t':
@@ -136,13 +136,13 @@ export class ScalarResolver {
             }
             case 'single-quoted-scalar': {
                 result.type = 'QUOTE_SINGLE';
-                if(char(token.source, token.source.length - 1) !== "'" || token.source.length === 1)
+                if(characterAt(token.source, token.source.length - 1) !== "'" || token.source.length === 1)
                     result.error(token.offset + token.source.length, 'MISSING_CHAR', "Missing closing 'quote");
                 const folded = foldLines(token.source.slice(1, -1));
                 for(let index = 0; index < folded.length; index++) {
-                    const character = char(folded, index);
+                    const character = characterAt(folded, index);
                     result.value += character;
-                    if(character === "'" && char(folded, index + 1) === "'") index++;
+                    if(character === "'" && characterAt(folded, index + 1) === "'") index++;
                 }
                 break;
             }
@@ -162,18 +162,18 @@ export class ScalarResolver {
     }
     block(token: Token, atRoot: boolean): ScalarResolution {
         const result = new ScalarResolution();
-        const first = this.parser.get(token.props[0] ?? -1);
+        const first = this.parser.get(token.properties[0] ?? -1);
         if(first.type !== 'block-scalar-header') {
             result.tokenError(first, 'IMPOSSIBLE', 'Block scalar header not found');
             result.range = [token.offset, token.offset, token.offset];
             return result;
         }
-        const mode = char(first.source, 0);
+        const mode = characterAt(first.source, 0);
         let indent = 0;
         let chomp = '';
         let errorOffset = -1;
         for(let index = 1; index < first.source.length; index++) {
-            const character = char(first.source, index);
+            const character = characterAt(first.source, index);
             if(chomp === '' && (character === '-' || character === '+')) chomp = character;
             else {
                 const number = '123456789'.indexOf(character) + 1;
@@ -189,8 +189,8 @@ export class ScalarResolver {
             );
         let hasSpace = false;
         let length = first.source.length;
-        for(let index = 1; index < token.props.length; index++) {
-            const property = this.parser.get(token.props[index] ?? -1);
+        for(let index = 1; index < token.properties.length; index++) {
+            const property = this.parser.get(token.properties[index] ?? -1);
             switch(property.type) {
                 case 'space':
                     hasSpace = true;
@@ -275,7 +275,7 @@ export class ScalarResolver {
             let lineIndent = line.indent;
             let content = line.content;
             offset += lineIndent.length + content.length + 1;
-            const crlf = char(content, content.length - 1) === '\r';
+            const crlf = characterAt(content, content.length - 1) === '\r';
             if(crlf) content = content.slice(0, -1);
             if(content !== '' && lineIndent.length < trimIndent) {
                 const origin = indent === 0 ? 'first line' : 'explicit indentation indicator';
@@ -291,7 +291,7 @@ export class ScalarResolver {
                 result.value += separator + trimmed + content;
                 separator = '\n';
             }
-            else if(lineIndent.length > trimIndent || char(content, 0) === '\t') {
+            else if(lineIndent.length > trimIndent || characterAt(content, 0) === '\t') {
                 if(separator === ' ') separator = '\n';
                 else if(!previousMoreIndented && separator === '\n') separator = '\n\n';
                 result.value += separator + trimmed + content;
@@ -313,7 +313,7 @@ export class ScalarResolver {
                 const line = lines[index];
                 if(line) result.value += `\n${line.indent.slice(trimIndent)}`;
             }
-            if(char(result.value, result.value.length - 1) !== '\n') result.value += '\n';
+            if(characterAt(result.value, result.value.length - 1) !== '\n') result.value += '\n';
         }
         else if(chomp !== '-') result.value += '\n';
         return result;

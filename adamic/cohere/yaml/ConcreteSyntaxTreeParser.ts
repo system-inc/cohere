@@ -73,7 +73,7 @@ export class CSTParser {
             type === 'flow-collection'
         );
     }
-    previousProps(parent: Token): number[] {
+    previousProperties(parent: Token): number[] {
         if(parent.type === 'document') return parent.start;
         if(parent.type === 'block-map') {
             const item = this.last(parent);
@@ -83,7 +83,7 @@ export class CSTParser {
         return [];
     }
     /** @mutates previous transfer the final start properties out of the owning list */
-    firstKeyProps(previous: number[]): number[] {
+    firstKeyProperties(previous: number[]): number[] {
         let index = previous.length - 1;
         while(index >= 0) {
             const type = this.get(previous[index] ?? panic('missing previous token')).type;
@@ -157,7 +157,7 @@ export class CSTParser {
                 top.value = index;
                 break;
             case 'block-scalar':
-                top.props.push(index);
+                top.properties.push(index);
                 break;
             case 'block-map': {
                 const item = this.last(top);
@@ -250,7 +250,7 @@ export class CSTParser {
                 return this.flowScalar(this.type);
             case 'block-scalar-header': {
                 const index = this.make('block-scalar', this.offset, this.indent, '', true);
-                this.get(index).props.push(this.sourceToken());
+                this.get(index).properties.push(this.sourceToken());
                 return index;
             }
             case 'flow-map-start':
@@ -267,7 +267,7 @@ export class CSTParser {
             }
             case 'explicit-key-ind': {
                 this.onKeyLine = true;
-                const start = this.firstKeyProps(this.previousProps(parent));
+                const start = this.firstKeyProperties(this.previousProperties(parent));
                 start.push(this.sourceToken());
                 const index = this.make('block-map', this.offset, this.indent, '', true);
                 const item = new CollectionItem(start);
@@ -277,7 +277,7 @@ export class CSTParser {
             }
             case 'map-value-ind': {
                 this.onKeyLine = true;
-                const start = this.firstKeyProps(this.previousProps(parent));
+                const start = this.firstKeyProperties(this.previousProperties(parent));
                 return this.map(start, -1, [this.sourceToken()], this.offset, this.indent);
             }
         }
@@ -336,7 +336,7 @@ export class CSTParser {
             this.lineEnd(token);
             return;
         }
-        const start = this.firstKeyProps(this.previousProps(this.get(this.peek(2))));
+        const start = this.firstKeyProperties(this.previousProperties(this.get(this.peek(2))));
         let sep: number[] = [];
         if(token.endPresent) sep = token.end;
         sep.push(this.sourceToken());
@@ -351,7 +351,7 @@ export class CSTParser {
             case 'space':
             case 'comment':
             case 'newline':
-                token.props.push(this.sourceToken());
+                token.properties.push(this.sourceToken());
                 return;
             case 'scalar':
                 token.source = this.source;
@@ -483,7 +483,7 @@ export class CSTParser {
                         else
                             this.stack.push(
                                 this.map(
-                                    this.firstKeyProps(item.start),
+                                    this.firstKeyProperties(item.start),
                                     -1,
                                     [this.sourceToken()],
                                     this.offset,
@@ -495,7 +495,7 @@ export class CSTParser {
                     else if(this.includes(item.sep, 'map-value-ind'))
                         this.stack.push(this.map(start, -1, [this.sourceToken()], this.offset, this.indent));
                     else if(this.flowToken(item.key) && !this.includes(item.sep, 'newline')) {
-                        const keyStart = this.firstKeyProps(item.start);
+                        const keyStart = this.firstKeyProperties(item.start);
                         const key = item.key;
                         const sep = item.sep;
                         sep.push(this.sourceToken());
@@ -675,7 +675,7 @@ export class CSTParser {
             return;
         }
         if(this.type === 'map-value-ind' && parent.type !== 'flow-collection') {
-            const start = this.firstKeyProps(this.previousProps(parent));
+            const start = this.firstKeyProperties(this.previousProperties(parent));
             this.fixFlowSequence(token);
             const sep = token.end.splice(1, token.end.length);
             sep.push(this.sourceToken());

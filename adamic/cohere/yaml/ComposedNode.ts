@@ -20,7 +20,7 @@ export class ComposedNode {
     sourcePresent = false;
     type = '';
     format = '';
-    minFractionDigits = 0;
+    minimumFractionDigits = 0;
     valueKind = 'null';
     numberValue = 0;
     stringValue = '';

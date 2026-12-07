@@ -110,13 +110,13 @@ export class Lexer {
     flowLevel = 0;
     indentNext = 0;
     indentValue = 0;
-    lineEndPos = -2;
+    lineEndPosition = -2;
     lineAvailable = false;
     next = '';
-    pos = 0;
+    position = 0;
     tokens: string[] = [];
     atLineEnd(): boolean {
-        let index = this.pos;
+        let index = this.position;
         let unit = codeUnit(this.buffer, index);
         while(unit === 32 || unit === 9) {
             index += 1;
@@ -126,8 +126,8 @@ export class Lexer {
         if(unit === 13) return codeUnit(this.buffer, index + 1) === 10;
         return false;
     }
-    charAt(count: number): string {
-        return character(this.buffer, this.pos + count);
+    characterAt(count: number): string {
+        return character(this.buffer, this.position + count);
     }
     continueScalar(offset: number): number {
         let unit = codeUnit(this.buffer, offset);
@@ -150,39 +150,39 @@ export class Lexer {
         return offset;
     }
     getLine(): string {
-        let end = this.lineEndPos;
-        if(end === -2 || (end !== -1 && end < this.pos)) {
-            end = this.buffer.indexOf('\n', this.pos);
-            this.lineEndPos = end;
+        let end = this.lineEndPosition;
+        if(end === -2 || (end !== -1 && end < this.position)) {
+            end = this.buffer.indexOf('\n', this.position);
+            this.lineEndPosition = end;
         }
         this.lineAvailable = end !== -1 || this.atEnd;
-        if(end === -1) return this.atEnd ? this.buffer.slice(this.pos) : '';
+        if(end === -1) return this.atEnd ? this.buffer.slice(this.position) : '';
         if(character(this.buffer, end - 1) === '\r') end -= 1;
-        return this.buffer.slice(this.pos, end);
+        return this.buffer.slice(this.position, end);
     }
     hasChars(count: number): boolean {
-        return this.pos + count <= this.buffer.length;
+        return this.position + count <= this.buffer.length;
     }
     setNext(state: string): string {
-        this.buffer = this.buffer.slice(this.pos);
-        this.pos = 0;
-        this.lineEndPos = -2;
+        this.buffer = this.buffer.slice(this.position);
+        this.position = 0;
+        this.lineEndPosition = -2;
         this.next = state;
         return '';
     }
     peek(count: number): string {
-        return this.buffer.slice(this.pos, this.pos + count);
+        return this.buffer.slice(this.position, this.position + count);
     }
     pushCount(count: number): number {
         if(count > 0) {
-            this.tokens.push(this.buffer.slice(this.pos, this.pos + count));
-            this.pos += count;
+            this.tokens.push(this.buffer.slice(this.position, this.position + count));
+            this.position += count;
             return count;
         }
         return 0;
     }
     pushSpaces(allowTabs: boolean): number {
-        let index = this.pos - 1;
+        let index = this.position - 1;
         while(true) {
             index++;
             const unit = codeUnit(this.buffer, index);
@@ -190,17 +190,17 @@ export class Lexer {
             if(allowTabs && unit === 9) continue;
             break;
         }
-        const count = index - this.pos;
+        const count = index - this.position;
         if(count > 0) {
-            this.tokens.push(this.buffer.slice(this.pos, this.pos + count));
-            this.pos = index;
+            this.tokens.push(this.buffer.slice(this.position, this.position + count));
+            this.position = index;
         }
         return count;
     }
     pushNewline(): number {
-        const unit = codeUnit(this.buffer, this.pos);
+        const unit = codeUnit(this.buffer, this.position);
         if(unit === 10) return this.pushCount(1);
-        else if(unit === 13 && codeUnit(this.buffer, this.pos + 1) === 10) return this.pushCount(2);
+        else if(unit === 13 && codeUnit(this.buffer, this.position + 1) === 10) return this.pushCount(2);
         return 0;
     }
     parseBlockStart(): string {
@@ -221,12 +221,12 @@ export class Lexer {
         return 'doc';
     }
     parseLineStart(): string {
-        const unit = this.charAt(0);
+        const unit = this.characterAt(0);
         if(!unit && !this.atEnd) return this.setNext('line-start');
         if(unit === '-' || unit === '.') {
             if(!this.atEnd && !this.hasChars(4)) return this.setNext('line-start');
             const piece = this.peek(3);
-            if((piece === '---' || piece === '...') && isEmpty(this.charAt(3))) {
+            if((piece === '---' || piece === '...') && isEmpty(this.characterAt(3))) {
                 this.pushCount(3);
                 this.indentValue = 0;
                 this.indentNext = 0;
@@ -234,7 +234,7 @@ export class Lexer {
             }
         }
         this.indentValue = this.pushSpaces(false);
-        if(this.indentNext > this.indentValue && !isEmpty(this.charAt(1))) this.indentNext = this.indentValue;
+        if(this.indentNext > this.indentValue && !isEmpty(this.characterAt(1))) this.indentNext = this.indentValue;
         return this.parseBlockStart();
     }
     parseStream(): string {
@@ -277,18 +277,18 @@ export class Lexer {
         return this.parseLineStart();
     }
     pushToIndex(index: number, allowEmpty: boolean): number {
-        const piece = this.buffer.slice(this.pos, index);
+        const piece = this.buffer.slice(this.position, index);
         if(piece) {
             this.tokens.push(piece);
-            this.pos += piece.length;
+            this.position += piece.length;
             return piece.length;
         }
         if(allowEmpty) this.tokens.push('');
         return 0;
     }
     pushTag(): number {
-        if(this.charAt(1) === '<') {
-            let index = this.pos + 2;
+        if(this.characterAt(1) === '<') {
+            let index = this.position + 2;
             let unit = character(this.buffer, index);
             while(!isEmpty(unit) && unit !== '>') {
                 index += 1;
@@ -296,7 +296,7 @@ export class Lexer {
             }
             return this.pushToIndex(unit === '>' ? index + 1 : index, false);
         }
-        let index = this.pos + 1;
+        let index = this.position + 1;
         let unit = character(this.buffer, index);
         while(unit) {
             if(member(tagChars, unit)) {
@@ -316,7 +316,7 @@ export class Lexer {
         return this.pushToIndex(index, false);
     }
     pushUntil(header: boolean): number {
-        let index = this.pos;
+        let index = this.position;
         let unit = character(this.buffer, index);
         while(!(header ? isEmpty(unit) || unit === '#' : !unit || member(invalidAnchorChars, unit))) {
             index += 1;
@@ -327,7 +327,7 @@ export class Lexer {
     pushIndicators(): number {
         let count = 0;
         while(true) {
-            switch(this.charAt(0)) {
+            switch(this.characterAt(0)) {
                 case '!':
                     count += this.pushTag();
                     count += this.pushSpaces(true);
@@ -340,7 +340,7 @@ export class Lexer {
                 case '?': // this is an error outside flow collections
                 case ':': {
                     const inFlow = this.flowLevel > 0;
-                    const nextUnit = this.charAt(1);
+                    const nextUnit = this.characterAt(1);
                     if(isEmpty(nextUnit) || (inFlow && member(flowIndicatorChars, nextUnit))) {
                         if(!inFlow) this.indentNext = this.indentValue + 1;
                         else this.flowKey = false;
@@ -357,7 +357,7 @@ export class Lexer {
     parseBlockScalarHeader(): number {
         this.blockScalarIndent = -1;
         this.blockScalarKeep = false;
-        let index = this.pos;
+        let index = this.position;
         while(true) {
             index += 1;
             const unit = codeUnit(this.buffer, index);
@@ -368,8 +368,8 @@ export class Lexer {
         return this.pushUntil(true);
     }
     parseQuotedScalar(): string {
-        const quote = this.charAt(0);
-        let end = this.buffer.indexOf(quote, this.pos + 1);
+        const quote = this.characterAt(0);
+        let end = this.buffer.indexOf(quote, this.position + 1);
         if(quote === "'") {
             while(end !== -1 && character(this.buffer, end + 1) === "'") end = this.buffer.indexOf("'", end + 2);
         }
@@ -384,7 +384,7 @@ export class Lexer {
         }
         // Only looking for newlines within the quotes
         const quotedBuffer = this.buffer.slice(0, Math.max(0, end));
-        let newline = quotedBuffer.indexOf('\n', this.pos);
+        let newline = quotedBuffer.indexOf('\n', this.position);
         if(newline !== -1) {
             while(newline !== -1) {
                 const continuationStart = this.continueScalar(newline + 1);
@@ -404,11 +404,11 @@ export class Lexer {
         return this.flowLevel !== 0 ? 'flow' : 'doc';
     }
     parseBlockScalar(): string {
-        let newline = this.pos - 1; // may be -1 if this.pos === 0
+        let newline = this.position - 1; // may be -1 if this.pos === 0
         let indent = 0;
         let unit = -1;
         let scanning = true;
-        for(let index = this.pos; scanning; index++) {
+        for(let index = this.position; scanning; index++) {
             unit = codeUnit(this.buffer, index);
             if(unit === -1) break;
             switch(unit) {
@@ -470,12 +470,13 @@ export class Lexer {
                     lastIndex -= 1;
                     lastUnit = codeUnit(this.buffer, lastIndex);
                 }
-                const lastChar = lastIndex; // Drop the line if last char not more indented
+                const lastCharacter = lastIndex; // Drop the line if last char not more indented
                 while(lastUnit === 32) {
                     lastIndex -= 1;
                     lastUnit = codeUnit(this.buffer, lastIndex);
                 }
-                if(lastUnit === 10 && lastIndex >= this.pos && lastIndex + 1 + indent > lastChar) newline = lastIndex;
+                if(lastUnit === 10 && lastIndex >= this.position && lastIndex + 1 + indent > lastCharacter)
+                    newline = lastIndex;
                 else break;
             }
         }
@@ -485,8 +486,8 @@ export class Lexer {
     }
     parsePlainScalar(): string {
         const inFlow = this.flowLevel > 0;
-        let end = this.pos - 1;
-        let index = this.pos - 1;
+        let end = this.position - 1;
+        let index = this.position - 1;
         let unit: number;
         while(true) {
             index++;
@@ -635,7 +636,7 @@ export class Lexer {
                 this.flowKey = true;
                 return this.parseQuotedScalar();
             case ':': {
-                const next = this.charAt(1);
+                const next = this.characterAt(1);
                 if(this.flowKey || isEmpty(next) || next === ',') {
                     this.flowKey = false;
                     this.pushCount(1);
@@ -675,7 +676,7 @@ export class Lexer {
         this.tokens = [];
         if(source) {
             this.buffer = this.buffer ? this.buffer + source : source;
-            this.lineEndPos = -2;
+            this.lineEndPosition = -2;
         }
         this.atEnd = !incomplete;
         let next = !this.next ? 'stream' : this.next;
