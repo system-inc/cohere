@@ -1,0 +1,38 @@
+{
+    "rule": "nexus/consistency-no-node-buffer",
+    "firing": {
+        "file": "source/settings/Settings.ts",
+        "source": "export const bytes = new Buffer(4);\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 26,
+                "endLine": 1,
+                "endColumn": 32,
+                "messageId": "allocate",
+                "message": "This allocates bytes with Node's `Buffer`, which isn't there in a browser, on Workers or in Adamic. Write `new Uint8Array(size)`, which starts zero-filled; a fill value is `.fill(value)` on it."
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/settings/Settings.ts",
+        "source": "export const shared = new SharedArrayBuffer(8);\n"
+    },
+    "assertedMessageIds": [
+        "allocate",
+        "byteLength",
+        "compare",
+        "concatenate",
+        "fromBase64",
+        "fromBase64Url",
+        "fromBytes",
+        "fromHex",
+        "fromLatin1",
+        "fromUtf8",
+        "importedBuffer",
+        "isBuffer",
+        "noNexusCall",
+        "typeReference",
+        "valueReference"
+    ]
+}

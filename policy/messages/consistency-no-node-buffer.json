@@ -1,0 +1,52 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-no-node-buffer"
+    },
+    "messages": {
+        "importedBuffer": {
+            "text": "This imports Node's `Buffer`, which isn't there in a browser, on Workers or in Adamic. Bytes are a plain `Uint8Array`, and each conversion is a named call in '@nexus/source/encoding/ByteEncoding': import the ones this file needs from there instead."
+        },
+        "typeReference": {
+            "text": "This names Node's `Buffer`, which isn't there in a browser, on Workers or in Adamic. Write `Uint8Array`: `Buffer` is a subclass of it, so a value typed or tested as `Uint8Array` takes plain bytes and every `Buffer` alike."
+        },
+        "valueReference": {
+            "text": "This reads Node's `Buffer` itself, which isn't there in a browser, on Workers or in Adamic. Bytes are a plain `Uint8Array`, and each conversion is a named call in '@nexus/source/encoding/ByteEncoding'."
+        },
+        "fromUtf8": {
+            "text": "This encodes text as UTF-8 with Node's `Buffer`, which isn't there in a browser, on Workers or in Adamic. Write `utf8ToBytes(text)` from '@nexus/source/encoding/ByteEncoding', which answers a plain `Uint8Array`."
+        },
+        "fromBase64": {
+            "text": "This decodes base64 with Node's `Buffer`, which isn't there in a browser, on Workers or in Adamic. Write `base64ToBytes(text)` from '@nexus/source/encoding/ByteEncoding', which answers a plain `Uint8Array`. It is stricter: text that isn't well-formed standard base64 throws, where `Buffer` skips what it can't read."
+        },
+        "fromBase64Url": {
+            "text": "This decodes base64url with Node's `Buffer`, which isn't there in a browser, on Workers or in Adamic. Write `base64UrlToBytes(text)` from '@nexus/source/encoding/ByteEncoding', which answers a plain `Uint8Array`."
+        },
+        "fromHex": {
+            "text": "This decodes hex with Node's `Buffer`, which isn't there in a browser, on Workers or in Adamic. Write `hexToBytes(text)` from '@nexus/source/encoding/ByteEncoding', which answers a plain `Uint8Array`. It is stricter: an odd length or a character that isn't hex throws, where `Buffer` stops quietly at the first one."
+        },
+        "fromLatin1": {
+            "text": "This encodes text one byte per character with Node's `Buffer`, which isn't there in a browser, on Workers or in Adamic. Write `latin1ToBytes(text)` from '@nexus/source/encoding/ByteEncoding', which keeps each character's low byte as `Buffer` does for `latin1`, `binary` and `ascii`."
+        },
+        "fromBytes": {
+            "text": "This copies or views bytes through Node's `Buffer`, which isn't there in a browser, on Workers or in Adamic. Write `new Uint8Array(...)` with the same arguments: given bytes or an array it copies them, and given an `ArrayBuffer`, with an offset and a length or without, it views it, as `Buffer.from` does."
+        },
+        "allocate": {
+            "text": "This allocates bytes with Node's `Buffer`, which isn't there in a browser, on Workers or in Adamic. Write `new Uint8Array(size)`, which starts zero-filled; a fill value is `.fill(value)` on it."
+        },
+        "concatenate": {
+            "text": "This joins bytes with Node's `Buffer`, which isn't there in a browser, on Workers or in Adamic. Write `concatenateBytes(parts)` from '@nexus/source/encoding/ByteEncoding', which joins plain `Uint8Array`s into one."
+        },
+        "byteLength": {
+            "text": "This measures a length with Node's `Buffer`, which isn't there in a browser, on Workers or in Adamic. For text, write `utf8ByteLength(text)` from '@nexus/source/encoding/ByteEncoding'; for bytes, read their own `.byteLength`."
+        },
+        "isBuffer": {
+            "text": "This asks Node's `Buffer` whether a value is bytes, and `Buffer` isn't there in a browser, on Workers or in Adamic. Write `value instanceof Uint8Array`, which every `Buffer` passes too."
+        },
+        "compare": {
+            "text": "This compares bytes with Node's `Buffer`, which isn't there in a browser, on Workers or in Adamic. Where the comparison asks whether they hold the same bytes, write `bytesAreEqual(first, second)` from '@nexus/source/encoding/ByteEncoding'; nexus has no call yet for their order."
+        },
+        "noNexusCall": {
+            "text": "This uses `{{member}}` from Node's `Buffer`, which isn't there in a browser, on Workers or in Adamic, and '@nexus/source/encoding/ByteEncoding' has no call for it yet. Add one there, or keep this with a disable that says why."
+        }
+    }
+}
