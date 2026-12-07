@@ -154,7 +154,7 @@ export function newNumber(value: string, source: Source, sourceIndex: number, un
 
 // nodes.go: newFunc, Container with type 'func', unbalanced starting at -1 so the parser knows no parens
 // have been added yet.
-export function newFunc(value: string, source: Source, sourceIndex: number, id: number): ValueNode {
+export function newFunction(value: string, source: Source, sourceIndex: number, id: number): ValueNode {
     const node = new ValueNode('func', 'func', value, source, sourceIndex, '', false, id);
     node.unbalanced = -1;
     return node;

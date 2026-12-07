@@ -18,12 +18,12 @@
  */
 
 import { panic } from 'adamic';
-import { alphaNum, type TokenInterface } from './Tokenizer.ts';
+import { isAlphanumeric, type TokenInterface } from './Tokenizer.ts';
 import {
     leaf,
     newAtWord,
     newComment,
-    newFunc,
+    newFunction,
     newNumber,
     newParen,
     newRoot,
@@ -112,7 +112,7 @@ function rNoFollow(word: string): boolean {
     if(!word.startsWith('#') && !word.startsWith('{') && !word.startsWith('}')) {
         return false;
     }
-    return !(word.startsWith('#') && alphaNum(word.charCodeAt(1)));
+    return !(word.startsWith('#') && isAlphanumeric(word.charCodeAt(1)));
 }
 
 // parser.go: isHex, /^#(.+)/: '#' and at least one character that is not a line terminator. The
@@ -211,7 +211,7 @@ export class Parser {
         return this.#tokenAt(this.#position + 1);
     }
 
-    #prevToken(): TokenInterface | undefined {
+    #previousToken(): TokenInterface | undefined {
         return this.#tokenAt(this.#position - 1);
     }
 
@@ -403,7 +403,7 @@ export class Parser {
                 node = newNumber(replaceFirst(value, unit), nodeSource, nodeSourceIndex, unit);
             }
             else if(nextToken !== undefined && nextToken.kind === '(') {
-                node = newFunc(value, nodeSource, nodeSourceIndex, this.#nextId());
+                node = newFunction(value, nodeSource, nodeSourceIndex, this.#nextId());
                 this.#cache.push(this.#current);
             }
             else {
@@ -425,14 +425,14 @@ export class Parser {
     #operator(): void {
         // if a +|- operator is followed by a non-word character (. is allowed) and
         // is preceded by a non-word character. (5+5)
-        const char = this.#currToken().value;
+        const character = this.#currToken().value;
 
-        if(char === '+' || char === '-') {
+        if(character === '+' || character === '-') {
             // only inspect if the operator is not the first token, and we're only
             // within a calc() function: the only spec-valid place for math expressions
             if(!this.#loose) {
                 if(this.#position > 0) {
-                    const previous = this.#prevToken() ?? panic('no token before a position past the first');
+                    const previous = this.#previousToken() ?? panic('no token before a position past the first');
                     const next = this.#nextToken();
                     if(this.#current.type === 'func' && this.#current.value === 'calc') {
                         // allow operators to be proceeded by spaces and opening parens
@@ -532,12 +532,12 @@ export class Parser {
     // parser.go: parenOpen.
     #parenOpen(): void {
         let unbalancedCount = 1;
-        let pos = this.#position + 1;
+        let position = this.#position + 1;
         const token = this.#currToken();
 
         // check for balanced parens
-        while(pos < this.#tokens.length && unbalancedCount !== 0) {
-            const tkn = this.#tokens[pos] ?? panic(`no token at ${pos}`);
+        while(position < this.#tokens.length && unbalancedCount !== 0) {
+            const tkn = this.#tokens[position] ?? panic(`no token at ${position}`);
 
             if(tkn.kind === '(') {
                 unbalancedCount++;
@@ -545,7 +545,7 @@ export class Parser {
             if(tkn.kind === ')') {
                 unbalancedCount--;
             }
-            pos++;
+            position++;
         }
 
         if(unbalancedCount !== 0) {
