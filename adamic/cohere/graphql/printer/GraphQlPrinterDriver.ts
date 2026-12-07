@@ -32,22 +32,22 @@ function unescaped(text: string): string {
             parts.push(pieces[index] ?? '');
             continue;
         }
-        const char = piece.slice(0, 1);
-        parts.push(char === 'n' ? '\n' : char === 'r' ? '\r' : char === 't' ? '\t' : char);
+        const character = piece.slice(0, 1);
+        parts.push(character === 'n' ? '\n' : character === 'r' ? '\r' : character === 't' ? '\t' : character);
         parts.push(piece.slice(1));
     }
     return parts.join('');
 }
-const args = programArguments();
-const batch = args[0] === '--cases';
-const mode = args[2] ?? 'defaults';
+const commandArguments = programArguments();
+const batch = commandArguments[0] === '--cases';
+const mode = commandArguments[2] ?? 'defaults';
 const settings: SettingsOptions = {
     printWidth: mode === 'narrow' ? 80 : 120,
     tabWidth: mode === 'narrow' ? 2 : 4,
     useTabs: mode === 'tabs',
     bracketSpacing: mode !== 'tight',
 };
-const path = args[batch ? 1 : 0] ?? panic('usage: main.ts <file> | --cases <cases>');
+const path = commandArguments[batch ? 1 : 0] ?? panic('usage: main.ts <file> | --cases <cases>');
 const read = readTextFile(path);
 if(read.kind === 'Error') {
     panic(read.message);
