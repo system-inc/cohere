@@ -167,6 +167,8 @@
         "nexus/consistency-no-abbreviated-identifier": "error",
         "nexus/consistency-require-constant-casing": "error",
         "nexus/consistency-require-identifier-casing": "error",
+        "nexus/consistency-require-kebab-case-folder-name": "off",
+        "nexus/consistency-require-pascal-case-file-name": "off",
         "@typescript-eslint/no-extraneous-class": [
             "error",
             {
@@ -232,6 +234,8 @@
         "structure/react-element-no-horizontal-rule": "off"
     },
     "reasons": {
+        "nexus/consistency-require-kebab-case-folder-name": "Lands off for its census: the house's trees hold folders it would report, counted on 2026-12-06, and it turns on with Kirk once those are renamed or ruled on (#c3rekvk).",
+        "nexus/consistency-require-pascal-case-file-name": "Lands off for its census: the house's trees hold files it would report, camelCase hooks and timestamped migrations among them, counted on 2026-12-06, and it turns on with Kirk once those are renamed or ruled on (#c3rekvk).",
         "@next/next/google-font-display": "api has no Next.js (#e4cn6wq Block 4).",
         "@next/next/google-font-preconnect": "api has no Next.js (#e4cn6wq Block 4).",
         "@next/next/inline-script-id": "api has no Next.js (#e4cn6wq Block 4).",

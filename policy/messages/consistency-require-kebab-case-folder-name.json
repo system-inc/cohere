@@ -1,0 +1,13 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-require-kebab-case-folder-name"
+    },
+    "messages": {
+        "folderNotKebabCase": {
+            "text": "Folder name \"{{folder}}\" is not kebab-case. Use \"{{replacement}}\" instead. A folder's name is read on every import line and every path, and one spelling for every folder, lowercase words joined by hyphens as `net-worth` is, means nobody guesses which of `markdown_blocks`, `markdownBlocks` and `markdown-blocks` a folder uses."
+        },
+        "parameterNotCamelCase": {
+            "text": "Dynamic segment \"{{folder}}\" names its parameter in something other than camelCase. Use \"{{replacement}}\" instead. The name inside the brackets is the key the code reads off `params`, an identifier, and an identifier is camelCase."
+        }
+    }
+}

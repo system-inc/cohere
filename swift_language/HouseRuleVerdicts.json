@@ -264,10 +264,22 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/consistency-require-kebab-case-folder-name",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "A Swift package's folders are its targets and their groups, named in PascalCase as Swift Package Manager names a target, so kebab-case folders are TypeScript's layout alone."
+    },
+    {
         "typeScriptRule": "nexus/consistency-require-matching-return-type",
         "verdict": "Compiler",
         "swiftRule": null,
         "reason": "A bare `return` in a non-Void Swift function is a compile error and `nil` must always be written, so the two spellings cannot be confused."
+    },
+    {
+        "typeScriptRule": "nexus/consistency-require-pascal-case-file-name",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "A Swift file is named for the type it declares, which cohere-swift/consistency-require-matching-file-name holds, and a Swift type's name is already UpperCamelCase."
     },
     {
         "typeScriptRule": "nexus/consistency-require-separated-folder-words",
