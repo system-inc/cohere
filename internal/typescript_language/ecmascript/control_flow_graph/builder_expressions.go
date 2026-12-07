@@ -87,6 +87,7 @@ func (builder *Builder[E]) condition(node *ast.Node, whenTrue, whenFalse *Block[
 			builder.expression(node)
 			builder.link(builder.current, whenTrue)
 			builder.link(builder.current, whenFalse)
+			builder.test(node, whenTrue, whenFalse)
 			return
 		}
 		if builder.hooks.Expression != nil {
@@ -103,6 +104,7 @@ func (builder *Builder[E]) condition(node *ast.Node, whenTrue, whenFalse *Block[
 			builder.expression(node)
 			builder.link(builder.current, whenTrue)
 			builder.link(builder.current, whenFalse)
+			builder.test(node, whenTrue, whenFalse)
 			return
 		}
 		if builder.hooks.Expression != nil {
@@ -142,6 +144,7 @@ func (builder *Builder[E]) condition(node *ast.Node, whenTrue, whenFalse *Block[
 		builder.expression(node)
 		builder.link(builder.current, whenTrue)
 		builder.link(builder.current, whenFalse)
+		builder.test(node, whenTrue, whenFalse)
 	}
 }
 

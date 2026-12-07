@@ -31,24 +31,57 @@ type BlockExits struct {
 	Throws []*ast.Node
 }
 
-// ExitsOf lays out one block statement as if it were a code path root's body and reports how control leaves it.
+// Guard says whether a test's edge, the one its truth takes when truth is true and its falsity's otherwise,
+// closes the paths through it: an exit reached only through a guarded edge is not one of the block's exits.
+// The test is the node the Test hook names, an operand `condition` can't split or a switch's `case` clause.
+type Guard func(test *ast.Node, truth bool) bool
+
+// ExitsOf lays out one block statement as if it were a code path root's body and reports how control leaves it
+// along the paths from its start that take no edge the guard closes. A nil guard closes none.
 //
 // Only explicit paths are read. The graph forks at a node that could throw only inside a `try` block, so a
 // call that might throw is not an exit here unless a `try` inside the block catches it, and then it is not an
 // exit either. Paths that leave through an implicit throw are the caller's exception, never the block's choice.
-func ExitsOf(block *ast.Node) BlockExits {
-	exits := BlockExits{}
+//
+// The paths are walked over edges rather than read off each block's reachability, since a block a guarded edge
+// alone leads to is still somewhere control arrives, only never along a path the guard leaves open.
+func ExitsOf(block *ast.Node, guard Guard) BlockExits {
+	type edge struct {
+		from *Block[struct{}]
+		to   *Block[struct{}]
+	}
+	type throwAt struct {
+		block *Block[struct{}]
+		node  *ast.Node
+	}
+	closed := map[edge]bool{}
+	throws := []throwAt{}
 	builder := &Builder[struct{}]{blocks: make([]*Block[struct{}], 0, blockChunkSize)}
 	builder.hooks = Hooks[struct{}]{
 		Statement: func(builder *Builder[struct{}], node *ast.Node) {
 			if node.Kind == ast.KindThrowStatement && builder.current.Reachable && !caughtInside(builder) {
-				exits.Throws = append(exits.Throws, node)
+				throws = append(throws, throwAt{block: builder.current, node: node})
 			}
 		},
 	}
-	builder.current = builder.newBlock()
-	builder.current.hasIncoming = true
-	builder.current.Reachable = true
+	if guard != nil {
+		builder.hooks.Test = func(builder *Builder[struct{}], node *ast.Node, whenTrue, whenFalse *Block[struct{}]) {
+			// One block both ways is a test that decides nothing, so neither edge can close a path.
+			if whenTrue == whenFalse {
+				return
+			}
+			if guard(node, true) {
+				closed[edge{from: builder.current, to: whenTrue}] = true
+			}
+			if guard(node, false) {
+				closed[edge{from: builder.current, to: whenFalse}] = true
+			}
+		}
+	}
+	entry := builder.newBlock()
+	entry.hasIncoming = true
+	entry.Reachable = true
+	builder.current = entry
 
 	// Every jump that leaves the block, to a loop, a switch or a label around it, lands here. The target
 	// answers to every label above the block, since a labelled jump that matched no target would end its path
@@ -62,11 +95,41 @@ func ExitsOf(block *ast.Node) BlockExits {
 	})
 
 	builder.statement(block)
+	end := builder.current
 
-	exits.EndReachable = builder.current.Reachable
+	// The open paths, walked from the start. The target of the edge out of an abrupt exit is never entered, so
+	// its reachability is false and the walk stops there; `outside` is never entered either, and is read by
+	// whether the walk lands on it.
+	visited := make([]bool, len(builder.blocks))
+	visited[entry.Index()] = true
+	pending := []*Block[struct{}]{entry}
+	for len(pending) > 0 {
+		from := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		for _, to := range from.Successors {
+			if visited[to.Index()] || closed[edge{from: from, to: to}] || (!to.Reachable && to != outside) {
+				continue
+			}
+			visited[to.Index()] = true
+			if to != outside {
+				pending = append(pending, to)
+			}
+		}
+	}
+
+	exits := BlockExits{}
+	exits.EndReachable = end.Reachable && visited[end.Index()]
 	// No `try` frame encloses the block here, so a `return` or `yield` that leaves it reaches the graph's final
 	// blocks, through any `finally` inside it.
-	exits.Escapes = outside.hasIncoming || len(builder.finals) > 0
+	exits.Escapes = visited[outside.Index()]
+	for _, final := range builder.finals {
+		exits.Escapes = exits.Escapes || visited[final.Index()]
+	}
+	for _, throw := range throws {
+		if visited[throw.block.Index()] {
+			exits.Throws = append(exits.Throws, throw.node)
+		}
+	}
 	return exits
 }
 

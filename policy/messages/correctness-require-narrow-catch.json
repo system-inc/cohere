@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-require-narrow-catch"
+    },
+    "messages": {
+        "catchTakesAll": {
+            "text": "This `catch` takes every error, so a defect thrown inside the `try`, a bug rather than a failure, is handled as the failure it was written for. Narrow on what it handles and rethrow the rest, or, at a boundary that must take everything, open with `{{defectCheck}}(error);` from `{{module}}`, which rethrows a defect, and report the error."
+        }
+    }
+}

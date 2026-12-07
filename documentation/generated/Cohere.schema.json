@@ -777,9 +777,6 @@
                 "nexus/correctness-no-write-only-collection": {
                     "$ref": "#/$defs/ruleSetting"
                 },
-                "nexus/correctness-require-assertion-rethrow": {
-                    "$ref": "#/$defs/ruleSetting"
-                },
                 "nexus/correctness-require-blocking-standard-streams": {
                     "$ref": "#/$defs/ruleSetting"
                 },
@@ -787,6 +784,9 @@
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/correctness-require-drained-child-output": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
+                "nexus/correctness-require-narrow-catch": {
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/correctness-require-response-status-check": {

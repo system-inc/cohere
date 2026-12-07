@@ -12,7 +12,7 @@ import (
 // How a rule asks whether its program has one of nexus's modules: where the program's `paths` map the module's
 // name, and which of the program's files sit there. Every file reaches nexus by its alias, so a program whose
 // `paths` don't map the name, or map it to no file in the program, has no such module for a file to use.
-// nexus/correctness-require-assertion-rethrow reads its helper's module this way, and
+// nexus/correctness-require-narrow-catch reads its defect check's module this way, and
 // nexus/import-no-forbidden-source the module an entry points to instead.
 //
 // Both are reads beyond the file a rule was handed: the `paths` are ReadsCompilerOptions, and a file looked up by

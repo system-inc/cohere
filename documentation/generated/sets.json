@@ -178,7 +178,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 311,
+        "rulesOn": 312,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -1052,10 +1052,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-assertion-rethrow",
-                "severity": "off"
-            },
-            {
                 "name": "nexus/correctness-require-blocking-standard-streams",
                 "severity": "error"
             },
@@ -1065,6 +1061,10 @@
             },
             {
                 "name": "nexus/correctness-require-drained-child-output",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-narrow-catch",
                 "severity": "error"
             },
             {
@@ -1770,7 +1770,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 376,
+        "rulesOn": 377,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -2552,10 +2552,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-assertion-rethrow",
-                "severity": "off"
-            },
-            {
                 "name": "nexus/correctness-require-blocking-standard-streams",
                 "severity": "error"
             },
@@ -2565,6 +2561,10 @@
             },
             {
                 "name": "nexus/correctness-require-drained-child-output",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-narrow-catch",
                 "severity": "error"
             },
             {
@@ -3617,7 +3617,7 @@
     },
     {
         "name": "cohere:style",
-        "rulesOn": 147,
+        "rulesOn": 148,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4055,8 +4055,8 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-assertion-rethrow",
-                "severity": "off"
+                "name": "nexus/correctness-require-narrow-catch",
+                "severity": "error"
             },
             {
                 "name": "nexus/import-require-module-alias",
@@ -4408,7 +4408,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 303,
+        "rulesOn": 304,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5450,10 +5450,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-assertion-rethrow",
-                "severity": "off"
-            },
-            {
                 "name": "nexus/correctness-require-blocking-standard-streams",
                 "severity": "error"
             },
@@ -5463,6 +5459,10 @@
             },
             {
                 "name": "nexus/correctness-require-drained-child-output",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-narrow-catch",
                 "severity": "error"
             },
             {
@@ -6279,7 +6279,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 313,
+        "rulesOn": 314,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7211,10 +7211,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-assertion-rethrow",
-                "severity": "off"
-            },
-            {
                 "name": "nexus/correctness-require-blocking-standard-streams",
                 "severity": "error"
             },
@@ -7224,6 +7220,10 @@
             },
             {
                 "name": "nexus/correctness-require-drained-child-output",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-narrow-catch",
                 "severity": "error"
             },
             {
@@ -8165,7 +8165,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 300,
+        "rulesOn": 301,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -8995,10 +8995,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-assertion-rethrow",
-                "severity": "off"
-            },
-            {
                 "name": "nexus/correctness-require-blocking-standard-streams",
                 "severity": "error"
             },
@@ -9008,6 +9004,10 @@
             },
             {
                 "name": "nexus/correctness-require-drained-child-output",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-narrow-catch",
                 "severity": "error"
             },
             {
@@ -9701,7 +9701,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 288,
+        "rulesOn": 289,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -10483,10 +10483,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-assertion-rethrow",
-                "severity": "off"
-            },
-            {
                 "name": "nexus/correctness-require-blocking-standard-streams",
                 "severity": "error"
             },
@@ -10496,6 +10492,10 @@
             },
             {
                 "name": "nexus/correctness-require-drained-child-output",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-narrow-catch",
                 "severity": "error"
             },
             {
