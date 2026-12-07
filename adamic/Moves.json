@@ -282,6 +282,302 @@
             "to": "cohere/json/StringWidthTables.ts"
         },
         {
+            "from": "cohere/markdown_blocks/GAPS.md",
+            "to": "cohere/markdown-blocks/Gaps.md"
+        },
+        {
+            "from": "cohere/markdown_blocks/LICENSE",
+            "to": "cohere/markdown-blocks/Prettier.NOTICE"
+        },
+        {
+            "from": "cohere/markdown_blocks/astArena.ts",
+            "to": "cohere/markdown-blocks/AbstractSyntaxTreeArena.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/astLists.ts",
+            "to": "cohere/markdown-blocks/AbstractSyntaxTreeLists.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/astPath.ts",
+            "to": "cohere/markdown-blocks/AbstractSyntaxTreePath.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/astPreprocess.ts",
+            "to": "cohere/markdown-blocks/AbstractSyntaxTreePreprocessor.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/astProtocol.ts",
+            "to": "cohere/markdown-blocks/AbstractSyntaxTreeProtocol.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/astSource.ts",
+            "to": "cohere/markdown-blocks/AbstractSyntaxTreeSource.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/astWalk.ts",
+            "to": "cohere/markdown-blocks/AbstractSyntaxTreeWalk.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/children.ts",
+            "to": "cohere/markdown-blocks/BlockChildren.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/codeblocks.ts",
+            "to": "cohere/markdown-blocks/CodeBlocks.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/codec.ts",
+            "to": "cohere/markdown-blocks/EscapedLineProtocol.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/commandStack.ts",
+            "to": "cohere/markdown-blocks/CommandStack.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/decodeString.ts",
+            "to": "cohere/markdown-blocks/StringDecoder.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/document.ts",
+            "to": "cohere/markdown-blocks/DocumentArena.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/emojiMatcher.ts",
+            "to": "cohere/markdown-blocks/EmojiMatcher.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/frontmatter.ts",
+            "to": "cohere/markdown-blocks/FrontMatter.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/10_multiple_push.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap10MultiplePush.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/11_function_expression.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap11FunctionExpression.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/12_conditional_empty_array.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap12ConditionalEmptyArray.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/13_array_growth.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap13ArrayGrowth.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/14_missing_path_key.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap14MissingPathKey.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/15_string_or.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap15StringOr.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/16_array_shift.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap16ArrayShift.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/17_long_optional_chain.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap17LongOptionalChain.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/1_recursive_state.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap1RecursiveState.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/2_state_arrow_cycle.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap2StateArrowCycle.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/3_recursive_callable.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap3RecursiveCallable.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/4_structural_ranges.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap4StructuralRanges.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/5_conditional_panic.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap5ConditionalPanic.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/6_uninitialized_optional_string.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap6UninitializedOptionalString.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/7_postfix_property.mutant.md",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap7PostfixPropertyMutant.md"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/7_postfix_property.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap7PostfixProperty.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/8_generic_callback_result.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap8GenericCallbackResult.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/9_mixed_path_names.ts",
+            "to": "cohere/markdown-blocks/tests/gaps/Gap9MixedPathNames.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/embedded_flow.md",
+            "to": "cohere/markdown-blocks/tests/gaps/EmbeddedFlow.md"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/embedded_jsonc.md",
+            "to": "cohere/markdown-blocks/tests/gaps/EmbeddedJsonc.md"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/event_mismatch.txt",
+            "to": "cohere/markdown-blocks/tests/gaps/EventMismatch.txt"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/event_not-open.txt",
+            "to": "cohere/markdown-blocks/tests/gaps/EventNotOpen.txt"
+        },
+        {
+            "from": "cohere/markdown_blocks/gaps/event_unclosed.txt",
+            "to": "cohere/markdown-blocks/tests/gaps/EventUnclosed.txt"
+        },
+        {
+            "from": "cohere/markdown_blocks/htmlblocks.ts",
+            "to": "cohere/markdown-blocks/HtmlBlocks.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/identifier.ts",
+            "to": "cohere/markdown-blocks/Identifier.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/identifierCaseKeys.ts",
+            "to": "cohere/markdown-blocks/IdentifierCaseKeys.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/identifierCaseValues.ts",
+            "to": "cohere/markdown-blocks/IdentifierCaseValues.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/inputChunks.ts",
+            "to": "cohere/markdown-blocks/InputChunks.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/leaves.ts",
+            "to": "cohere/markdown-blocks/Leaves.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/lists.ts",
+            "to": "cohere/markdown-blocks/Lists.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/lowerEntityNames.ts",
+            "to": "cohere/markdown-blocks/LowerCaseEntityNames.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/lowerEntityValues.ts",
+            "to": "cohere/markdown-blocks/LowerCaseEntityValues.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/mdastArena.ts",
+            "to": "cohere/markdown-blocks/MdastArena.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/mdastCompile.ts",
+            "to": "cohere/markdown-blocks/MdastCompiler.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/mdastNode.ts",
+            "to": "cohere/markdown-blocks/MdastNode.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/parseFrontMatter.ts",
+            "to": "cohere/markdown-blocks/PermissiveFrontMatterParser.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/pathObserve.ts",
+            "to": "cohere/markdown-blocks/PathObservation.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/preprocess.ts",
+            "to": "cohere/markdown-blocks/Preprocess.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/preservedLabel.ts",
+            "to": "cohere/markdown-blocks/PreservedLabel.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/quotePrefix.ts",
+            "to": "cohere/markdown-blocks/QuotePrefix.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/quotes.ts",
+            "to": "cohere/markdown-blocks/Quotes.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/root.ts",
+            "to": "cohere/markdown-blocks/Root.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/splitText.ts",
+            "to": "cohere/markdown-blocks/TextSplitter.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/structure.ts",
+            "to": "cohere/markdown-blocks/Structure.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/tables.ts",
+            "to": "cohere/markdown-blocks/Tables.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/textClasses.ts",
+            "to": "cohere/markdown-blocks/TextClasses.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/textTokens.ts",
+            "to": "cohere/markdown-blocks/TextTokens.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/tokenArena.ts",
+            "to": "cohere/markdown-blocks/TokenArena.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/tokenSource.ts",
+            "to": "cohere/markdown-blocks/TokenSource.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/tokenizerEvents.ts",
+            "to": "cohere/markdown-blocks/TokenizerEvents.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/upperEntityNames.ts",
+            "to": "cohere/markdown-blocks/UpperEntityNames.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/upperEntityValues.ts",
+            "to": "cohere/markdown-blocks/UpperEntityValues.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/whitespace.ts",
+            "to": "cohere/markdown-blocks/Whitespace.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/whitespaceCodec.ts",
+            "to": "cohere/markdown-blocks/WhitespaceFrameDecoder.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/width.ts",
+            "to": "cohere/markdown-blocks/StringWidth.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/widthRuneRanges.ts",
+            "to": "cohere/markdown-blocks/StringWidthRuneRanges.ts"
+        },
+        {
+            "from": "cohere/markdown_blocks/widthTables.ts",
+            "to": "cohere/markdown-blocks/StringWidthTables.ts"
+        },
+        {
             "from": "cohere/markdown_inline/GAPS.md",
             "to": "cohere/markdown-inline/Gaps.md"
         },
