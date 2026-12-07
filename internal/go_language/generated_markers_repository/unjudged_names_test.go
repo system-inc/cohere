@@ -17,11 +17,20 @@ var unjudgedFolder = map[string]string{
 	"notes/deeper/NOTES.MD":  "# NOTES\n",
 }
 
-// The walk passes every name its whole tree key leaves out by unread (command/steward's namesJudged, #83fbr26): a
-// folder of names namesJudged matches none of, planted beside the fixture's Go files, leaves what the walk covers,
-// each file's path and digest, and the marked files it counts as they were, and those are all the judge is handed. So
-// the key, which a folder like it moves no part of, replays an answer the folder could not have changed. Red with a Go
-// file planted in the folder.
+// judgedControls are names this reader's walk acts on, slash paths below the fixture's root, one for each pattern of
+// its namesJudged (command/steward's namesJudged, #83fbr26): a Go file, which the walk covers by its bytes. Steward
+// parses this list and holds each control to a pattern of the declaration
+// (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped from it is red there.
+var judgedControls = []string{
+	"notes/deeper/control.go",
+}
+
+// The walk passes every name its whole tree key leaves out by unread, and acts on a name of each pattern it keeps
+// (command/steward's namesJudged, #83fbr26): a folder of names namesJudged matches none of, planted beside the
+// fixture's Go files, leaves what the walk covers, each file's path and digest, and the marked files it counts as they
+// were, and those are all the judge is handed. So the key, which a folder like it moves no part of, replays an answer
+// the folder could not have changed. Each of judgedControls, planted beside the folder alone, moves what the walk
+// covers, so a walk that comes to pass one of those names by is red here, its control's subtest named by it.
 func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	test.Parallel()
 	root := writeMarkersFixture(test)
@@ -37,5 +46,20 @@ func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	if len(without.covered) != len(markersFixture) || without.marked != 2 {
 		test.Errorf("without the folder the walk covered %d files and counted %d marked, want %d and 2",
 			len(without.covered), without.marked, len(markersFixture))
+	}
+
+	for _, control := range judgedControls {
+		test.Run(control, func(test *testing.T) {
+			test.Parallel()
+			root := writeMarkersFixture(test)
+			for name, contents := range unjudgedFolder {
+				writeFixtureFile(test, filepath.Join(root, filepath.FromSlash(name)), contents)
+			}
+			alone := walkTree(test, root)
+			writeFixtureFile(test, filepath.Join(root, filepath.FromSlash(control)), "package control\n")
+			if reflect.DeepEqual(walkTree(test, root).covered, alone.covered) {
+				test.Errorf("%s left what the walk covers as it was, so the walk passes its name by", control)
+			}
+		})
 	}
 }

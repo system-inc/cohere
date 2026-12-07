@@ -4,12 +4,16 @@ package main
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"maps"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -753,9 +757,104 @@ const dotDirectoryGuard = "TestItsWalkEntersNoDotDirectory"
 // names they don't match and shows its answer is the same with and without it (wholeTreeReader.namesJudged).
 const unjudgedNamesGuard = "TestItsWalkPassesByUnjudgedNames"
 
+// judgedControlsName is the variable a test file of a reader declaring namesJudged holds at its top level: names its
+// walks act on, slash paths below the fixture's root, each a string literal so this reads it by parsing, which
+// unjudgedNamesGuard plants one at a time to show each moves its walk's answer (wholeTreeReader.namesJudged).
+const judgedControlsName = "judgedControls"
+
+// judgedControlsOf is the judgedControls the test files of tests declare at their top level, each element's value,
+// whether any declares it, and why an element or a file can't be read, one line each: a file that doesn't parse, or an
+// element that is no string literal, which only a run could read.
+func judgedControlsOf(tests []string) ([]string, bool, []string) {
+	var controls []string
+	var unread []string
+	declared := false
+	for _, file := range tests {
+		parsed, parseError := parser.ParseFile(token.NewFileSet(), file, nil, parser.SkipObjectResolution)
+		if parseError != nil {
+			unread = append(unread, "its test file "+file+" doesn't parse: "+parseError.Error())
+			continue
+		}
+		for _, declaration := range parsed.Decls {
+			general, isGeneral := declaration.(*ast.GenDecl)
+			if !isGeneral || general.Tok != token.VAR {
+				continue
+			}
+			for _, spec := range general.Specs {
+				value, isValue := spec.(*ast.ValueSpec)
+				if !isValue {
+					continue
+				}
+				for index, name := range value.Names {
+					if name.Name != judgedControlsName {
+						continue
+					}
+					declared = true
+					var literal *ast.CompositeLit
+					if index < len(value.Values) {
+						literal, _ = value.Values[index].(*ast.CompositeLit)
+					}
+					if literal == nil {
+						unread = append(unread, "its "+judgedControlsName+" in "+file+" is no composite literal")
+						continue
+					}
+					for _, element := range literal.Elts {
+						control, unquoteError := stringLiteral(element)
+						if unquoteError != "" {
+							unread = append(unread, "its "+judgedControlsName+" in "+file+" holds "+unquoteError)
+							continue
+						}
+						controls = append(controls, control)
+					}
+				}
+			}
+		}
+	}
+	return controls, declared, unread
+}
+
+// stringLiteral is the value of expression, a Go string literal, or why it is none.
+func stringLiteral(expression ast.Expr) (string, string) {
+	literal, isLiteral := expression.(*ast.BasicLit)
+	if !isLiteral || literal.Kind != token.STRING {
+		return "", fmt.Sprintf("an element that is no string literal, a %T", expression)
+	}
+	value, unquoteError := strconv.Unquote(literal.Value)
+	if unquoteError != nil {
+		return "", "the literal " + literal.Value + ", which doesn't unquote"
+	}
+	return value, ""
+}
+
+// controlsUnkeyed is why the judgedControls of a reader declaring namesJudged, read from tests, its package's test
+// files, don't stand, one line each, empty when they do: it declares none, or none in them, an element can't be read,
+// or a control matches no pattern of its namesJudged or statedByName, its case folded as the key folds it
+// (matchesTreePatternFolded), so a walk that acts on that name moves nothing the key holds.
+func controlsUnkeyed(reader wholeTreeReader, tests []string) []string {
+	controls, declared, unkeyed := judgedControlsOf(tests)
+	if !declared {
+		return append(unkeyed, "declares namesJudged, and none of its tests declares "+judgedControlsName+
+			", the names its walks act on, which "+unjudgedNamesGuard+" plants to show each moves its answer")
+	}
+	if len(controls) == 0 && len(unkeyed) == 0 {
+		unkeyed = append(unkeyed, "declares an empty "+judgedControlsName+", so no name shows its walks act")
+	}
+	keyed := slices.Concat(reader.namesJudged, reader.statedByName)
+	for _, control := range controls {
+		if !slices.ContainsFunc(keyed, func(pattern string) bool {
+			return matchesTreePatternFolded(pattern, control)
+		}) {
+			unkeyed = append(unkeyed, "its control "+control+" matches no pattern of its namesJudged or "+
+				"statedByName, so its walks act on a name its key doesn't hold")
+		}
+	}
+	return unkeyed
+}
+
 // guardsMissing is why reader's declarations stand unproven by tests, its package's test files, one line each, empty
 // when they stand: a reader whose walks skip dot directories holds dotDirectoryGuard, and one that declares
-// namesJudged says why and holds unjudgedNamesGuard, since its key trusts each word only as far as that test shows it.
+// namesJudged says why, holds unjudgedNamesGuard, and declares judgedControls its key holds each of
+// (controlsUnkeyed), since its key trusts each word only as far as those tests show it.
 func guardsMissing(reader wholeTreeReader, tests []string) []string {
 	holds := func(guard string) bool {
 		return slices.ContainsFunc(tests, func(file string) bool {
@@ -775,24 +874,40 @@ func guardsMissing(reader wholeTreeReader, tests []string) []string {
 		missing = append(missing, "declares namesJudged, and none of its tests is "+unjudgedNamesGuard+
 			", which shows its walks pass every other name by")
 	}
+	if len(reader.namesJudged) > 0 {
+		missing = append(missing, controlsUnkeyed(reader, tests)...)
+	}
 	return missing
 }
 
 // A reader's declarations are refused until its package holds the test that proves each: one declaring namesJudged
-// whose tests lack unjudgedNamesGuard, or that says no why, is refused, and so is one skipping dot directories without
-// dotDirectoryGuard, while one holding the test, or declaring nothing, stands.
+// whose tests lack unjudgedNamesGuard, or that says no why, is refused, and so is one whose tests declare no
+// judgedControls, an empty one, one an element of which is no string literal, or one holding a control no pattern of
+// its namesJudged or statedByName matches, its case folded, and one skipping dot directories without
+// dotDirectoryGuard, while one holding the tests, or declaring nothing, stands.
 func TestADeclaringReaderWithoutItsGuardIsRefused(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	without := filepath.Join(directory, "without_test.go")
-	with := filepath.Join(directory, "with_test.go")
-	writeFixtureFile(test, without, "package reader\n\nfunc TestItReads(test *testing.T) {}\n")
-	writeFixtureFile(test, with, "package reader\n\nfunc "+unjudgedNamesGuard+"(test *testing.T) {}\n\nfunc "+
-		dotDirectoryGuard+"(test *testing.T) {}\n")
+	written := func(name string, contents string) string {
+		file := filepath.Join(directory, name)
+		writeFixtureFile(test, file, "package reader\n\n"+contents)
+		return file
+	}
+	without := written("without_test.go", "func TestItReads(test *testing.T) {}\n")
+	with := written("with_test.go", "func "+unjudgedNamesGuard+"(test *testing.T) {}\n\nfunc "+dotDirectoryGuard+
+		"(test *testing.T) {}\n")
+	controlled := written("controlled_test.go", "var "+judgedControlsName+" = []string{\"notes/Control.GO\"}\n")
+	empty := written("empty_test.go", "var "+judgedControlsName+" = []string{}\n")
+	missed := written("missed_test.go", "var "+judgedControlsName+
+		" = []string{\"notes/control.go\", \"notes/README.md\"}\n")
+	computed := written("computed_test.go", "var "+judgedControlsName+" = []string{\"notes/\" + \"control.go\"}\n")
+	stated := written("stated_test.go", "var "+judgedControlsName+" = []string{\"notes/marker\"}\n")
 	naming := wholeTreeReader{directory: "reader", namesJudged: []string{"**/*.go"},
 		namesJudgedReason: "a fixture", reason: "a fixture"}
 	unsaid := naming
 	unsaid.namesJudgedReason = ""
+	stating := naming
+	stating.statedByName = []string{"notes/marker"}
 	skipping := wholeTreeReader{directory: "reader", skipsDotDirectories: true, reason: "a fixture"}
 	for _, row := range []struct {
 		name    string
@@ -800,9 +915,14 @@ func TestADeclaringReaderWithoutItsGuardIsRefused(test *testing.T) {
 		tests   []string
 		missing int
 	}{
-		{name: "names judged, its test absent", reader: naming, tests: []string{without}, missing: 1},
-		{name: "names judged, its test held", reader: naming, tests: []string{without, with}},
-		{name: "names judged with no why", reader: unsaid, tests: []string{with}, missing: 1},
+		{name: "names judged, its test absent", reader: naming, tests: []string{without, controlled}, missing: 1},
+		{name: "names judged, its test held", reader: naming, tests: []string{without, with, controlled}},
+		{name: "names judged with no why", reader: unsaid, tests: []string{with, controlled}, missing: 1},
+		{name: "names judged, no controls", reader: naming, tests: []string{with}, missing: 1},
+		{name: "names judged, its controls empty", reader: naming, tests: []string{with, empty}, missing: 1},
+		{name: "names judged, a control unkeyed", reader: naming, tests: []string{with, missed}, missing: 1},
+		{name: "names judged, a control computed", reader: naming, tests: []string{with, computed}, missing: 1},
+		{name: "names judged, a control stated by name", reader: stating, tests: []string{with, stated}},
 		{name: "dot directories skipped, its test absent", reader: skipping, tests: []string{without}, missing: 1},
 		{name: "dot directories skipped, its test held", reader: skipping, tests: []string{with}},
 		{name: "nothing declared", reader: wholeTreeReader{directory: "reader", reason: "a fixture"},

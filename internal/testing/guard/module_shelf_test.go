@@ -2,6 +2,7 @@ package guard
 
 import (
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -35,11 +36,10 @@ func TestEveryModuleOfItsOwnIsOnTheShelf(test *testing.T) {
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
 	}
-	for _, exception := range typeScriptModules {
-		if _, statError := os.Stat(filepath.Join(root, exception)); statError != nil {
-			test.Errorf("%s, a named exception to the shelf, is gone (%v): the move that took it replaces its "+
-				"entry in typeScriptModules with where it went", exception, statError)
-		}
+	gone := goneExceptions(root)
+	for _, exception := range slices.Sorted(maps.Keys(gone)) {
+		test.Errorf("%s, a named exception to the shelf, is gone (%v): the move that took it replaces its "+
+			"entry in typeScriptModules with where it went", exception, gone[exception])
 	}
 	shelf := readModuleShelf(test, root)
 	// A shelf read from the wrong root would find nothing missing and nothing stray, so it has to hold modules.
@@ -92,6 +92,18 @@ func TestTheModuleShelfGuardSeesAStrayAndAMissingModule(test *testing.T) {
 	if want := []string{"command/stray", "modules/kept/inner"}; !slices.Equal(shelf.stray, want) {
 		test.Errorf("the stray modules are %q, want %q", shelf.stray, want)
 	}
+}
+
+// goneExceptions are the named exceptions to the shelf, typeScriptModules, that root holds nothing at, each with why
+// its stat failed.
+func goneExceptions(root string) map[string]error {
+	gone := map[string]error{}
+	for _, exception := range typeScriptModules {
+		if _, statError := os.Stat(filepath.Join(root, exception)); statError != nil {
+			gone[exception] = statError
+		}
+	}
+	return gone
 }
 
 // moduleShelfReading is what readModuleShelf found, each folder slash-separated and relative to the root, sorted.

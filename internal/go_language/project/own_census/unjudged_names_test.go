@@ -16,8 +16,8 @@ var otherOperatingSystem = map[bool]string{true: "linux", false: "windows"}[runt
 
 // unjudgedNamesRepository is a repository holding one module, each name one steward's whole tree key holds for this
 // reader (command/steward's namesJudged, #83fbr26): a Go file at its root, one built only on another platform than
-// the host's, a package below it, and one Go file there its ignore file leaves out. Its `.git` is planted apart, a
-// directory holding no index, which the census reads as a repository that tracks nothing.
+// the host's, a package below it, and one Go file there its ignore file leaves out. Its `.git` is planted apart
+// (writeCensusFixture).
 var unjudgedNamesRepository = map[string]string{
 	"go.mod":           "module example.com/census\n\ngo 1.27\n",
 	".gitignore":       "inner/ignored.go\n",
@@ -36,6 +36,30 @@ var unjudgedFolder = map[string]string{
 	"notes/deeper/table.csv": "a,b\n",
 	"notes/deeper/image.png": "png\n",
 	"notes/deeper/NOTES.MD":  "# NOTES\n",
+}
+
+// judgedControls are names this reader's walks act on, slash paths below the fixture's root, one for each pattern of
+// its namesJudged but `**/go.work.sum` (command/steward's namesJudged, #83fbr26): a Go file, which the census counts, a
+// go.mod and a `.git` in the inner package's directory, which make it a module of its own and a repository of its own,
+// an ignore file there, which leaves its Go file out, and a go.work at the root, which makes the root a workspace's.
+// A go.work.sum has none: its declaration follows judges, which hold it by content, and neither the census nor
+// ReadWorkspace reads one. Steward parses this list and holds each control to a pattern of the declaration
+// (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped from it is red there.
+var judgedControls = []string{
+	"notes/control.go",
+	"inner/go.mod",
+	"inner/.git",
+	"inner/.gitignore",
+	"go.work",
+}
+
+// controlContents are the bytes each of judgedControls is planted with.
+var controlContents = map[string]string{
+	"notes/control.go": "// Package control is counted.\npackage control\n",
+	"inner/go.mod":     "module example.com/census/inner\n\ngo 1.27\n",
+	"inner/.git":       "gitdir: ../.git/modules/inner\n",
+	"inner/.gitignore": "inner.go\n",
+	"go.work":          "go 1.27\n\nuse .\n",
 }
 
 // censusAnswer is what the census test makes of a root: the workspace and census project reads, and the builds and
@@ -85,18 +109,32 @@ func writeFiles(test *testing.T, root string, files map[string]string) {
 	}
 }
 
-// The census's walk passes every name its whole tree key leaves out by unread (command/steward's namesJudged,
-// #83fbr26): a folder of names namesJudged matches none of, planted beside the repository's module, leaves the
-// workspace, the census's files, those that are ours and those it excludes, and the builds and unbuilt files read from
-// them as they were. So the key, which a folder like it moves no part of, replays an answer the folder could not
-// have changed. Red with a Go file planted in the folder.
+// writeCensusFixture writes unjudgedNamesRepository below root, a repository's root: its `.git` is the least git
+// reads as a repository, a `HEAD` naming a branch and empty `objects` and `refs`, holding no index, which the census
+// reads as a repository that tracks nothing and git's ls-files lists as one listing nothing, so a go.work planted at
+// the root has ReadWorkspace's git answer there. Every lookup of a repository from the fixture stops at its root, so
+// no walk of the census reads above the test's temporary directory.
+func writeCensusFixture(test *testing.T, root string) {
+	test.Helper()
+	for _, directory := range []string{"objects", "refs"} {
+		if makeError := os.MkdirAll(filepath.Join(root, ".git", directory), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+	}
+	writeFiles(test, root, map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+	writeFiles(test, root, unjudgedNamesRepository)
+}
+
+// The census's walk passes every name its whole tree key leaves out by unread, and acts on a name of each pattern it
+// keeps but one (command/steward's namesJudged, #83fbr26). A folder of names namesJudged matches none of, planted
+// beside the repository's module, leaves the workspace, the census's files, those that are ours and those it excludes,
+// and the builds and unbuilt files read from them as they were. So the key, which a folder like it moves no part of,
+// replays an answer the folder could not have changed. Each of judgedControls, planted beside the folder alone, moves
+// that answer, so a walk that comes to pass one of those names by is red here, its control's subtest named by it.
 func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
-	if makeError := os.Mkdir(filepath.Join(root, ".git"), 0o755); makeError != nil {
-		test.Fatal(makeError)
-	}
-	writeFiles(test, root, unjudgedNamesRepository)
+	writeCensusFixture(test, root)
 	without := censusAt(test, root)
 	writeFiles(test, root, unjudgedFolder)
 	with := censusAt(test, root)
@@ -109,5 +147,19 @@ func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 		test.Errorf("without the folder ours are %v, excluded %v and the builds %v, want three files ours, the "+
 			"ignored one excluded, and the host's build and %s's", without.census.Ours, without.census.Excluded,
 			without.builds, otherOperatingSystem)
+	}
+
+	for _, control := range judgedControls {
+		test.Run(control, func(test *testing.T) {
+			test.Parallel()
+			root := test.TempDir()
+			writeCensusFixture(test, root)
+			writeFiles(test, root, unjudgedFolder)
+			alone := censusAt(test, root)
+			writeFiles(test, root, map[string]string{control: controlContents[control]})
+			if reflect.DeepEqual(censusAt(test, root), alone) {
+				test.Errorf("%s left the census's answer as it was, so its walks pass its name by", control)
+			}
+		})
 	}
 }

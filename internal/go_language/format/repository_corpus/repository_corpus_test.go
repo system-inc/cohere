@@ -209,21 +209,32 @@ func judgeGofmt(contents map[string][]byte, batch []verdict_store.Covered, run r
 }
 
 // repositoryRoot is the directory holding the repository's go.work, found from the package's own directory, where a
-// test runs, upward.
+// test runs, upward (rootAbove).
 func repositoryRoot(test *testing.T) string {
 	test.Helper()
 	directory, directoryError := os.Getwd()
 	if directoryError != nil {
 		test.Fatal(directoryError)
 	}
-	for {
-		if _, statError := os.Stat(filepath.Join(directory, "go.work")); statError == nil {
-			return directory
+	root, found := rootAbove(directory, func(file string) bool {
+		_, statError := os.Stat(file)
+		return statError == nil
+	})
+	if !found {
+		test.Fatal("no go.work above the package's directory")
+	}
+	return root
+}
+
+// rootAbove is the nearest of directory and the directories above it that holds a go.work, holds saying whether a
+// file is there, and whether any does.
+func rootAbove(directory string, holds func(file string) bool) (string, bool) {
+	for searched := directory; ; searched = filepath.Dir(searched) {
+		if holds(filepath.Join(searched, "go.work")) {
+			return searched, true
 		}
-		parent := filepath.Dir(directory)
-		if parent == directory {
-			test.Fatal("no go.work above the package's directory")
+		if filepath.Dir(searched) == searched {
+			return "", false
 		}
-		directory = parent
 	}
 }
