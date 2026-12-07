@@ -1105,6 +1105,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/testing-require-static-registration",
+                "severity": "off"
+            },
+            {
                 "name": "no-alert",
                 "severity": "error"
             },
@@ -2601,6 +2605,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/testing-require-static-registration",
+                "severity": "off"
+            },
+            {
                 "name": "no-alert",
                 "severity": "error"
             },
@@ -4068,6 +4076,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/testing-require-static-registration",
+                "severity": "off"
+            },
+            {
                 "name": "no-bitwise",
                 "severity": "off"
             },
@@ -5485,6 +5497,10 @@
             {
                 "name": "nexus/security-no-interpolated-sql-string",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/testing-require-static-registration",
+                "severity": "off"
             },
             {
                 "name": "no-alert",
@@ -7243,6 +7259,10 @@
             {
                 "name": "nexus/security-no-interpolated-sql-string",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/testing-require-static-registration",
+                "severity": "off"
             },
             {
                 "name": "no-alert",
@@ -9012,6 +9032,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/testing-require-static-registration",
+                "severity": "off"
+            },
+            {
                 "name": "no-alert",
                 "severity": "error"
             },
@@ -10494,6 +10518,10 @@
             {
                 "name": "nexus/security-no-interpolated-sql-string",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/testing-require-static-registration",
+                "severity": "off"
             },
             {
                 "name": "no-alert",

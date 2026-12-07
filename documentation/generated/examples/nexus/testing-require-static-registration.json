@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/testing-require-static-registration",
+    "firing": {
+        "file": "source/Parse.test.ts",
+        "source": "import { Test } from '@nexus/source/testing/Test';\nconst name = 'reads'; Test.case(name, function() {});\n",
+        "findings": [
+            {
+                "line": 2,
+                "column": 33,
+                "endLine": 2,
+                "endColumn": 37,
+                "messageId": "computedName",
+                "message": "`Test.case` is named by a value computed as the file runs. Write its name out as a string literal, so every case can be found without running the file, and give values that vary to `Test.table` as rows."
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/Parse.test.ts",
+        "source": "export function register(): void { for(const each of ['a']) { console.log(each); } }\n"
+    },
+    "assertedMessageIds": ["computedName", "computedRows", "registrationNested", "workInGroupBody"]
+}

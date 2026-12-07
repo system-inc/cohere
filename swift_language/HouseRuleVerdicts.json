@@ -480,6 +480,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/testing-require-static-registration",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "Nexus's Test is TypeScript's; a Swift test is Swift Testing's or XCTest's, discovered by its own compiler and runner."
+    },
+    {
         "typeScriptRule": "structure/boundary-no-project-theme-value",
         "verdict": "NotApplicable",
         "swiftRule": null,

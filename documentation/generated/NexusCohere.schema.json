@@ -813,6 +813,9 @@
                 "nexus/security-no-interpolated-sql-string": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/testing-require-static-registration": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "no-alert": {
                     "$ref": "#/$defs/ruleSetting"
                 },

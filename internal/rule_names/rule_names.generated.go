@@ -558,6 +558,7 @@ var names = []string{
 	"nexus/performance-no-independent-await-in-loop",
 	"nexus/security-no-interpolated-shell-command",
 	"nexus/security-no-interpolated-sql-string",
+	"nexus/testing-require-static-registration",
 	"no-alert",
 	"no-async-promise-executor",
 	"no-await-in-loop",

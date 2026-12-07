@@ -232,7 +232,7 @@ A rule's value is a severity, or `[severity, ...options]` for a rule that takes 
 
 ## Rules
 
-cohere implements 509 rules. `cohere --rules` lists them for your project's language, and
+cohere implements 510 rules. `cohere --rules` lists them for your project's language, and
 `cohere --rules-enabled` lists the ones your settings turn on. A name cohere does not implement is accepted:
 it records a decision about a rule, and is reported as unported rather than refused.
 
@@ -607,7 +607,7 @@ it records a decision about a rule, and is reported as unported rather than refu
 
 </details>
 
-<details><summary><code>nexus</code>, 64 rules</summary>
+<details><summary><code>nexus</code>, 65 rules</summary>
 
 - `nexus/boundary-no-internal-import`
 - `nexus/boundary-no-nexus-outside-import`
@@ -673,6 +673,7 @@ it records a decision about a rule, and is reported as unported rather than refu
 - `nexus/performance-no-independent-await-in-loop`
 - `nexus/security-no-interpolated-shell-command`
 - `nexus/security-no-interpolated-sql-string`
+- `nexus/testing-require-static-registration`
 
 </details>
 
