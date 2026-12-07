@@ -1,13 +1,17 @@
 #!/bin/bash
 # Re-runs a release whose only failure is a job GitHub never gave a runner, which it ends at 15 minutes (#sre66t7).
 #
-#     release-retry.sh <run id> [--dry-run]
+#     release-retry.sh <run id | newest> [--dry-run]
 #
 # release-retry.yml runs it when a release run on main fails. GitHub's macOS arm64 runners are short of capacity, and
 # a job no runner takes is ended after 15 minutes with "The job was not acquired by Runner of type hosted even after
 # multiple attempts", before any step. Four releases ended that way on Dec 3 and 4 (47164239405, 47173849696,
 # 47363263980, 47398271055): build-mac got no Mac, everything after it was skipped, and the merge's change waited for
 # the next release. No setting makes GitHub wait longer, so the release is run again instead.
+#
+# It also runs every fifteen minutes with `newest`, which reads the newest release run on main, because GitHub can
+# drop the event that ends a run: 47896459204 failed on Dec 7 with a job no runner took, and no run of release-retry
+# started for it. Only the newest run is worth reading, since a newer run releases an older one's changes too.
 #
 # It re-runs only when all of these hold, and says which one did not otherwise:
 #   - the run failed, on its first or second attempt, so a Mac shortage costs at most two more tries
@@ -25,12 +29,28 @@ dry_run=${2:-}
 repository=${GITHUB_REPOSITORY:-system-inc/cohere}
 notice="was not acquired by Runner"
 
-read -r conclusion attempt created branch event < <(gh api "repos/$repository/actions/runs/$run" \
-    --jq '[.conclusion, .run_attempt, .created_at, .head_branch, .event] | @tsv')
+if [ "$run" = newest ]; then
+    run=$(gh api "repos/$repository/actions/workflows/release.yml/runs?branch=main&event=push&per_page=1" \
+        --jq '.workflow_runs[0].id // empty')
+    if [ -z "$run" ]; then
+        echo "GitHub listed no release run on main, so there is nothing to read"
+        exit 1
+    fi
+    echo "the newest release run on main is $run"
+fi
 
-if [ -z "$conclusion" ]; then
+# A run still going, such as one the other road has just run again, gives its conclusion as an empty field, so the
+# status is read first and the conclusion is read only when the run has ended.
+read -r status attempt created branch event conclusion < <(gh api "repos/$repository/actions/runs/$run" \
+    --jq '[.status, .run_attempt, .created_at, .head_branch, .event, (.conclusion // "none")] | @tsv')
+
+if [ -z "${status:-}" ]; then
     echo "GitHub gave no answer for run $run, so it is left as it is"
     exit 1
+fi
+if [ "$status" != completed ]; then
+    echo "run $run is $status, on attempt $attempt, so there is nothing to retry yet"
+    exit 0
 fi
 if [ "$conclusion" != failure ]; then
     echo "run $run ended $conclusion, so there is nothing to retry"
