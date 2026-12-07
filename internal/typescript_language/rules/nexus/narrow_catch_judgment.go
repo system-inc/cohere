@@ -11,7 +11,7 @@ import (
 )
 
 // narrowCatchJudgment is one file's state: what the rule read of the program for it, read before the file is
-// judged, since a program without the defect check declines every file.
+// judged, since a program without the bug check declines every file.
 type narrowCatchJudgment struct {
 	ruleContext rule.Context
 	// modulePaths is where the program's `paths` map the module's name, each without an extension, and empty when
@@ -50,9 +50,9 @@ func (judgment *narrowCatchJudgment) check(node *ast.Node) {
 }
 
 // refusal is the kind of finding a catch is, empty when it takes an allowed shape, and whether it hands its binding
-// on without opening with the defect check, the likeliest boundary.
+// on without opening with the bug check, the likeliest boundary.
 //
-// The shapes are read cheapest first. A catch that opens with the defect check and reports its binding is a
+// The shapes are read cheapest first. A catch that opens with the bug check and reports its binding is a
 // boundary; failing that, one whose every open path ends in a rethrow of its binding, past the narrowing tests'
 // guarded edges, handles only what it names. The kinds are read in the order a person meets them: a catch with
 // nothing to judge, then one whose opening check reports nothing, then one that reports and drops.
@@ -67,13 +67,13 @@ func (judgment *narrowCatchJudgment) refusal(block *ast.Node, bindingSymbol *ast
 	}
 
 	opener := firstStatementCall(block)
-	opensWithDefectCheck := opener != nil && judgment.isDefectCheckCall(opener, bindingSymbol)
-	if !opensWithDefectCheck {
+	opensWithBugCheck := opener != nil && judgment.isBugCheckCall(opener, bindingSymbol)
+	if !opensWithBugCheck {
 		opener = nil
 	}
 	// The opening check is not a report: it is the check.
 	reports := judgment.reportsBinding(block, bindingSymbol, opener)
-	if opensWithDefectCheck && reports {
+	if opensWithBugCheck && reports {
 		return "", false
 	}
 
@@ -90,7 +90,7 @@ func (judgment *narrowCatchJudgment) refusal(block *ast.Node, bindingSymbol *ast
 	}
 
 	switch {
-	case opensWithDefectCheck:
+	case opensWithBugCheck:
 		return narrowCatchUnreported, false
 	case wraps:
 		return narrowCatchWraps, reports
@@ -280,13 +280,13 @@ func skipCasts(expression *ast.Node) *ast.Node {
 	}
 }
 
-// isDefectCheckCall says whether a call is nexus's defect check called with the binding alone.
-func (judgment *narrowCatchJudgment) isDefectCheckCall(call *ast.Node, bindingSymbol *ast.Symbol) bool {
+// isBugCheckCall says whether a call is nexus's bug check called with the binding alone.
+func (judgment *narrowCatchJudgment) isBugCheckCall(call *ast.Node, bindingSymbol *ast.Symbol) bool {
 	arguments := call.AsCallExpression().Arguments
 	if arguments == nil || len(arguments.Nodes) != 1 || !judgment.isBinding(arguments.Nodes[0], bindingSymbol) {
 		return false
 	}
-	return judgment.isDefectCheck(judgment.calleeSymbol(call))
+	return judgment.isBugCheck(judgment.calleeSymbol(call))
 }
 
 // firstStatementCall is the block's first statement when it is a plain call, not an optional one, or nil.
@@ -314,11 +314,11 @@ func (judgment *narrowCatchJudgment) calleeSymbol(call *ast.Node) *ast.Symbol {
 	return nil
 }
 
-// exportsDefectCheck says whether one of the module's files exports the defect check a call is known by, read
+// exportsBugCheck says whether one of the module's files exports the bug check a call is known by, read
 // through the checker: the file's module symbol, and among its exports one of the check's name that is, through any
 // alias, the module's own declaration of it. A module that exports another function under the check's name, or the
-// check only under another name, has no call isDefectCheck would know.
-func (judgment *narrowCatchJudgment) exportsDefectCheck(moduleFiles []*ast.SourceFile) bool {
+// check only under another name, has no call isBugCheck would know.
+func (judgment *narrowCatchJudgment) exportsBugCheck(moduleFiles []*ast.SourceFile) bool {
 	for _, moduleFile := range moduleFiles {
 		module := judgment.ruleContext.TypeChecker.GetSymbolOfDeclaration(moduleFile.AsNode())
 		if module == nil {
@@ -326,7 +326,7 @@ func (judgment *narrowCatchJudgment) exportsDefectCheck(moduleFiles []*ast.Sourc
 			continue
 		}
 		for _, exported := range judgment.ruleContext.TypeChecker.GetExportsOfModule(module) {
-			if exported.Name() == narrowCatchDefectCheck && judgment.isDefectCheck(exported) {
+			if exported.Name() == narrowCatchBugCheck && judgment.isBugCheck(exported) {
 				return true
 			}
 		}
@@ -334,8 +334,8 @@ func (judgment *narrowCatchJudgment) exportsDefectCheck(moduleFiles []*ast.Sourc
 	return false
 }
 
-// isDefectCheck says whether a symbol, through any import alias, is the defect check the module declares.
-func (judgment *narrowCatchJudgment) isDefectCheck(symbol *ast.Symbol) bool {
+// isBugCheck says whether a symbol, through any import alias, is the bug check the module declares.
+func (judgment *narrowCatchJudgment) isBugCheck(symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
@@ -343,7 +343,7 @@ func (judgment *narrowCatchJudgment) isDefectCheck(symbol *ast.Symbol) bool {
 	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		resolved = checker.SkipAlias(symbol, judgment.ruleContext.TypeChecker)
 	}
-	if resolved == nil || resolved.Name() != narrowCatchDefectCheck || len(resolved.Declarations()) == 0 {
+	if resolved == nil || resolved.Name() != narrowCatchBugCheck || len(resolved.Declarations()) == 0 {
 		return false
 	}
 	for _, declaration := range resolved.Declarations() {

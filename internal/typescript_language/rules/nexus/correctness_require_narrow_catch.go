@@ -9,13 +9,13 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// narrowCatchModule is the module nexus's defect check lives in, as every file imports it.
-const narrowCatchModule = "@nexus/source/errors/Defect"
+// narrowCatchModule is the module nexus's bug check lives in, as every file imports it.
+const narrowCatchModule = "@nexus/source/errors/Bug"
 
-// narrowCatchDefectCheck is the name the module exports the defect check under: the call that rethrows a defect, an
+// narrowCatchBugCheck is the name the module exports the bug check under: the call that rethrows a bug, an
 // error that says the code is wrong rather than that the world said no, and lets any other through. Its one home,
 // so a rename is this line.
-const narrowCatchDefectCheck = "rethrowDefect"
+const narrowCatchBugCheck = "rethrowIfBug"
 
 // The kinds a finding is counted under, as notes, so a census reads them without a second pass, and the count of
 // findings that hand the error on, the catches a person reads first for a boundary that lacks only the check.
@@ -23,10 +23,10 @@ const (
 	narrowCatchNoBinding   = "no binding"
 	narrowCatchEmpty       = "empty"
 	narrowCatchFallback    = "blanket fallback"
-	narrowCatchDrops       = "reports and drops, with no defect check"
-	narrowCatchUnreported  = "defect check, never reported"
+	narrowCatchDrops       = "reports and drops, with no bug check"
+	narrowCatchUnreported  = "bug check, never reported"
 	narrowCatchNarrowsSome = "narrows, and drops the rest"
-	narrowCatchWraps       = "wraps, with no defect check"
+	narrowCatchWraps       = "wraps, with no bug check"
 	narrowCatchHandsOn     = "hands the error on"
 )
 
@@ -38,8 +38,8 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 	return rule.Message{
 		Id: correctnessRequireNarrowCatchText.Id,
 		Description: correctnessRequireNarrowCatchText.Render(map[string]string{
-			"defectCheck": narrowCatchDefectCheck,
-			"module":      narrowCatchModule,
+			"bugCheck": narrowCatchBugCheck,
+			"module":   narrowCatchModule,
 		}),
 	}
 }
@@ -52,7 +52,7 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 //	invalid: try { return read(path); } catch(error) { if(error instanceof NotFound) return undefined; }
 //	valid:   try { return read(path); } catch(error) { if(error instanceof NotFound) return undefined; throw error; }
 //	valid:   try { save(order); } catch(error) { cleanup(); throw error; }
-//	valid:   try { serve(request); } catch(error) { rethrowDefect(error); respond(500, error); }
+//	valid:   try { serve(request); } catch(error) { rethrowIfBug(error); respond(500, error); }
 //
 // A catch that takes everything hides bugs as fallbacks: a TypeError in the code the `try` wraps is handled as
 // the network failure the catch meant, and the code carries on returning a default. The rule makes that shape
@@ -84,9 +84,10 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 // call that might throw is the callee's exception, not a path the block chose.
 //
 // Or it is a boundary that reports: a command's entry, a request or message handler, a loop isolating one item, a
-// cleanup that must not mask the first error. Those take everything on purpose, so they open with the defect check,
-// `rethrowDefect(error)` from `@nexus/source/errors/Defect`, as their first statement, which sends a defect on up (an
-// AssertionError, a TypeError, a ReferenceError, a SyntaxError, or an error marked `defect`) and lets the failures the
+// cleanup that must not mask the first error. Those take everything on purpose, so they open with the bug check,
+// `rethrowIfBug(error)` from `@nexus/source/errors/Bug`, as their first statement, which sends a bug on up (an
+// AssertionError, a TypeError, a ReferenceError, a SyntaxError, a RangeError, or an error marked `bug`, as a
+// BugError is) and lets the failures the
 // boundary is for through. Then they hand the binding on at least once more: pass it, or a property read off it, to a
 // call, return it, put it in an object or an array, interpolate it, or store it. `void error`, a test of it, a
 // comparison, or a rethrow on some paths hands nothing on: the last is how a fallback reads that takes the rest
@@ -94,7 +95,7 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 // person judges the rest at review. A nexus wrapper turning a throw into an outcome, `return { outcome: 'Failure',
 // error }` after the check, is this shape.
 //
-// The defect check is known by the declaration its callee resolves to, through any import alias or a namespace
+// The bug check is known by the declaration its callee resolves to, through any import alias or a namespace
 // import, never by how the file spells it: a local function of the same name is not nexus's.
 //
 // # Which files
@@ -103,8 +104,8 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 // project root, which the run hands in as the folder rules take it. A test's catch is the test's own business,
 // and collectAssertionFailures hears an assertion that fails inside its work even when code swallows it.
 //
-// And only in a program that has the defect check: one whose `paths` map `@nexus/source/errors/Defect` to a file in
-// the program that exports `rethrowDefect`, read through the checker, the file's module symbol and its exports,
+// And only in a program that has the bug check: one whose `paths` map `@nexus/source/errors/Bug` to a file in
+// the program that exports `rethrowIfBug`, read through the checker, the file's module symbol and its exports,
 // never from the text. Every file of any other program is declined before a listener runs: the boundary shape names
 // a call that program can't make, as in a project on a Nexus older than the check, which isn't judged.
 //
@@ -115,11 +116,11 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 //
 // The finding sits on the `catch` keyword, counted under one note for its kind: no binding (none, or a
 // destructured one), an empty block, a blanket fallback that never hands its binding on, a catch that reports and
-// drops with no defect check, a defect check that reports nothing after it, a narrowing that lets the rest out, and
-// a wrap with no defect check. A finding whose catch hands its error on and doesn't open with the defect check is
+// drops with no bug check, a bug check that reports nothing after it, a narrowing that lets the rest out, and
+// a wrap with no bug check. A finding whose catch hands its error on and doesn't open with the bug check is
 // counted under one more note, since it is the likeliest boundary.
 //
-// It offers no fix, for any kind. Opening a catch with the defect check would make one that hands its error on pass
+// It offers no fix, for any kind. Opening a catch with the bug check would make one that hands its error on pass
 // by machine, and whether that catch is a boundary or a fallback that logs is a person's call, made where the code
 // says what the catch is for.
 //
@@ -130,16 +131,16 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 var CorrectnessRequireNarrowCatch = rule.Rule[ProjectRootOptions]{
 	Name: "nexus/correctness-require-narrow-catch",
 
-	// The defect check is known by the declaration its callee resolves to, a binding by its symbol, and a type
+	// The bug check is known by the declaration its callee resolves to, a binding by its symbol, and a type
 	// predicate by the signature a call resolves to.
 	NeedsTypeChecker: true,
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
-	// defect check is a read of that other file, so its text is the program fingerprint.
+	// bug check is a read of that other file, so its text is the program fingerprint.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: narrowCatchFingerprint,
 
-	// Test files are declined, so is every file of a program without the defect check, and a file with no catch
+	// Test files are declined, so is every file of a program without the bug check, and a file with no catch
 	// has nothing to judge.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
@@ -165,8 +166,8 @@ var CorrectnessRequireNarrowCatch = rule.Rule[ProjectRootOptions]{
 			),
 			caseSensitive: ruleContext.Program.UseCaseSensitiveFileNames(),
 		}
-		if !judgment.exportsDefectCheck(mappedModuleFiles(ruleContext.Program, judgment.modulePaths)) {
-			// A program with no nexus, or one whose nexus predates the defect check, has no call a boundary could
+		if !judgment.exportsBugCheck(mappedModuleFiles(ruleContext.Program, judgment.modulePaths)) {
+			// A program with no nexus, or one whose nexus predates the bug check, has no call a boundary could
 			// open with.
 			return nil
 		}
