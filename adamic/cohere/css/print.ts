@@ -4,7 +4,7 @@ import { compose } from './compose.ts';
 import { ByteView } from './byte_view.ts';
 import { utf8Length } from 'adamic';
 import { quote } from '../selector/SelectorNode.ts';
-import { adjustStrings, printString } from '../css_strings/strings.ts';
+import { adjustStrings, printString } from '../css-strings/CssStrings.ts';
 import { adjustNumbers } from '../css-numbers/CssNumbers.ts';
 import { Documents } from './print_doc.ts';
 import { Node } from './node.ts';

@@ -2,7 +2,7 @@
 
 This slice ports `adjustStrings` and its `printString`, `getPreferredQuote`, and
 `makeString` dependencies from `cohere/internal/format/css/print_misc.go`.
-`strings.ts` uses finite scanners, with no TypeScript parser or regex runtime.
+`CssStrings.ts` uses finite scanners, with no TypeScript parser or regex runtime.
 The Go scanner and upstream's two fixed regexes choose the same spans: a quote
 opens a string, a backslash skips the following character, and the first
 unescaped matching quote closes it. Unmatched openers remain unchanged unless a
@@ -19,8 +19,8 @@ The upstream implementation is MIT licensed; its notice is in `LICENSE`.
 
 ## Layout and reproduction
 
-- `strings.ts`: the sub-printer.
-- `main.ts`: file-to-stdout driver; `<file> [--single]` formats that text with this
+- `CssStrings.ts`: the sub-printer.
+- `CssStringsDriver.ts`: file-to-stdout driver; `<file> [--single]` formats that text with this
   sub-printer. It preserves all bytes outside matched strings, including final
   newlines. This does not implement full CSS formatting or CSS parsing.
 - `--batch <file>`: one escaped text per line, prefixed with `d` or `s`. Backslash,
@@ -34,7 +34,7 @@ The upstream implementation is MIT licensed; its notice is in `LICENSE`.
   The native ASan/UBSan build, leak check, Node source, JavaScript backend, pinned
   library, three output mutants and three-round throughput checks use that corpus.
 - `testdata/library.mjs`: invokes the pinned original printer and checks its version.
-- `gaps/` and `gaps_test.go`: minimal stage 0 proving program and its observed status.
+- `tests/gaps/` and `gaps_test.go`: minimal stage 0 proving program and its observed status.
 
 ```sh
 source /workspace/adamic-tools/env.sh
@@ -54,7 +54,7 @@ short-text throughput, not a steady-state full-CSS-formatting benchmark.
 
 ## Gap 1: multi-value Array.push
 
-`gaps/1_multi_push.ts` is accepted by the checker and prints `ab\n` on Node.
+`tests/gaps/Gap1MultiplePush.ts` is accepted by the checker and prints `ab\n` on Node.
 Spread-shorthand admits the fixture. `TestMultiPushGap` compares its output with
 Node in the JavaScript backend and native ASan/UBSan/LSan build. The port retains
 its one-push-per-value workaround; removing it is outside this slice.

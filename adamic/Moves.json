@@ -18,6 +18,26 @@
             "to": "cohere/css-numbers/CssNumbers.ts"
         },
         {
+            "from": "cohere/css_strings/GAPS.md",
+            "to": "cohere/css-strings/Gaps.md"
+        },
+        {
+            "from": "cohere/css_strings/LICENSE",
+            "to": "cohere/css-strings/Prettier.NOTICE"
+        },
+        {
+            "from": "cohere/css_strings/gaps/1_multi_push.ts",
+            "to": "cohere/css-strings/tests/gaps/Gap1MultiplePush.ts"
+        },
+        {
+            "from": "cohere/css_strings/main.ts",
+            "to": "cohere/css-strings/CssStringsDriver.ts"
+        },
+        {
+            "from": "cohere/css_strings/strings.ts",
+            "to": "cohere/css-strings/CssStrings.ts"
+        },
+        {
             "from": "cohere/media_query/GAPS.md",
             "to": "cohere/media-query/Gaps.md"
         },

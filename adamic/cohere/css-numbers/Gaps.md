@@ -51,7 +51,7 @@ go run ./cmd/adamic build stage1/cohere/css_numbers/main.ts -o /tmp/cssnumbers
 ## Gaps and boundaries
 
 No new stage 0 lowering or output gap was observed. The inherited multi-value
-Array.push gap remains recorded and executable in `../css_strings/gaps/` and its
+Array.push gap remains recorded and executable in `../css-strings/tests/gaps/` and its
 gap test; new code uses one-value pushes. This is an observation on the corpus,
 not a universal proof. No upstream output discrepancy was found.
 
