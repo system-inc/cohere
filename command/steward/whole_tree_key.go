@@ -145,7 +145,8 @@ func wholeTreeKey(
 		headers++
 	}
 	// Only the patterns written out are held to match: the build line kinds (judgesBuildLineKinds) come from go/build's
-	// own switch, so a kind the tree holds no file of is no mistyped pattern, and is judged once one lands.
+	// own switch, and judgesExtensions from the list its walk reads by, so a kind the tree holds no file of is no
+	// mistyped pattern, and is judged once one lands.
 	for _, pattern := range reader.judges {
 		if !matched[pattern] {
 			return "", nil, fmt.Errorf("its judges pattern %q matches no path of the tree", pattern)

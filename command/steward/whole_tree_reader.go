@@ -8,6 +8,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/go_language/load/tree_tests"
+	"github.com/system-inc/cohere/internal/testing/guard/environment_variables/source_extensions"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
@@ -35,6 +36,12 @@ type wholeTreeReader struct {
 	// mistyped, and a kind the tree holds no file of names nothing a reader could read: unlike a judges pattern, one
 	// matching no path is no error (wholeTreeKey).
 	judgesBuildLineKinds bool
+	// judgesExtensions are the kinds of file, each an extension with its leading dot, whose every file it judges by
+	// content, `**/*` and the extension, each kind only when the tree holds one, as judgesBuildLineKinds judges
+	// go/build's (#t46aak9). It is the list its walk reads by, imported from where the walk reads it, so the walk and
+	// its key read one list and can't drift; and a kind the tree holds no file of names nothing its walk could read, so
+	// unlike a judges pattern, one matching no path is no error (wholeTreeKey).
+	judgesExtensions []string
 	// judgesGoHeaders are the Go files, patterns as judges' are, that its test, and its go child, read only for their
 	// go/build header (#11p0bcc), so its key holds each one's header span, less the comments and spaces skipped after
 	// its last import but for the error the header's parse reports there (build.HeaderKeyed, #24pasb6), and
@@ -226,6 +233,7 @@ func (reader wholeTreeReader) forRace() wholeTreeReader {
 	raced := reader
 	raced.judges = reader.raceJudges
 	raced.judgesBuildLineKinds = false
+	raced.judgesExtensions = nil
 	raced.judgesGoHeaders = nil
 	raced.statedByName = nil
 	raced.racedApart = true
@@ -382,21 +390,23 @@ var wholeTreeReaders = []wholeTreeReader{
 		directory:           "internal/testing/guard/environment_variables",
 		keyed:               true,
 		skipsDotDirectories: true,
-		judges:              []string{"**/*.go", "**/*.swift", "**/*.sh", "**/*.zsh", "**/*.js", "**/*.mjs", "go.mod"},
+		judges:              []string{"go.mod"},
+		judgesExtensions:    source_extensions.Extensions,
 		// t.TempDir reads `GOTMPDIR`, and `TMPDIR` through os.TempDir when that is empty, so both are declared for any
 		// test of its that makes a temporary directory
 		// (TestAKeyedReaderWhoseTestsMakeATemporaryDirectoryDeclaresItsVariables).
 		environment: []string{"GOTMPDIR", "PWD", "TMPDIR", "COHERE_TESTS_GO_CACHE"},
 		reason: "every `COHERE_` variable a test sets must be read by a source of ours, so every Go file and every " +
-			"script, Swift file and editor extension its walk reads is the corpus; an extension its walk comes to " +
-			"read that no pattern judges is refused by the proof (#a7n5308)",
+			"script, Swift file and editor extension its walk reads is the corpus: its walk reads the kinds " +
+			"source_extensions.Extensions lists and its key judges that list, so a kind the walk comes to read is " +
+			"one its key holds, and a read no part judges is refused by the proof (#a7n5308, #t46aak9)",
 	},
 }
 
 // judgedBy is the first of reader's judges that matches entryPath, a slash-separated path from the repository's root,
-// or for a reader that judges the build line kinds the pattern of entryPath's kind among them, `**/*` and its
-// extension, and whether one does: a path whose content its test reads as it runs. A path below a directory its walks
-// never enter (belowSkipped) is judged by none, since its test never reads it.
+// or for a reader that judges the build line kinds or extensions the pattern of entryPath's kind among them, `**/*`
+// and its extension, and whether one does: a path whose content its test reads as it runs. A path below a directory
+// its walks never enter (belowSkipped) is judged by none, since its test never reads it.
 func (reader wholeTreeReader) judgedBy(entryPath string) (string, bool) {
 	if reader.belowSkipped(entryPath) {
 		return "", false
@@ -406,9 +416,11 @@ func (reader wholeTreeReader) judgedBy(entryPath string) (string, bool) {
 			return pattern, true
 		}
 	}
-	// go/build takes a file's kind from its name's last dot on, as path.Ext does, and tells `.S` from `.s`.
-	if extension := path.Ext(entryPath); reader.judgesBuildLineKinds &&
-		slices.Contains(build.BuildLineExtensions, extension) {
+	// go/build takes a file's kind from its name's last dot on, as path.Ext does, and tells `.S` from `.s`, and so does
+	// a walk that reads a kind by filepath.Ext.
+	extension := path.Ext(entryPath)
+	if (reader.judgesBuildLineKinds && slices.Contains(build.BuildLineExtensions, extension)) ||
+		slices.Contains(reader.judgesExtensions, extension) {
 		return "**/*" + extension, true
 	}
 	return "", false
