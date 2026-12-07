@@ -125,11 +125,14 @@ func CompiledModules(moduleDirectory string, environment []string) ([]Module, er
 	for _, target := range release.Targets {
 		// The files, then the ones the constraints leave out, each joined by a zero byte, which no file name holds,
 		// since a tab between them would make the fields that follow uncountable.
-		command := exec.Command("go", "list", "-deps", "-f",
+		//
+		// go changes into moduleDirectory itself, by -C, rather than being started there: starting a process in a
+		// directory stats it first, and a test's log of that stat keys its cached result on the module root, which
+		// moves whenever any entry is added there (#z15hs2d).
+		command := exec.Command("go", "-C", moduleDirectory, "list", "-deps", "-f",
 			"{{.Dir}}\t{{join .GoFiles \"\\x00\"}}\t{{join .IgnoredGoFiles \"\\x00\"}}\t"+
 				"{{with .Module}}{{.Path}}\t{{.Version}}\t{{.Dir}}{{end}}",
 			"./command/cohere")
-		command.Dir = moduleDirectory
 		command.Env = append(
 			slices.Clip(environment),
 			"GOOS="+target.GoOperatingSystem,
@@ -198,8 +201,8 @@ func CompiledModules(moduleDirectory string, environment []string) ([]Module, er
 // only tests and tools use. They ship in no package, and are credited because the repository holds code
 // that imports them. go runs in environment.
 func repositoryOnlyModules(moduleDirectory string, compiled []Module, environment []string) ([]Module, error) {
-	command := exec.Command("go", "mod", "edit", "-json")
-	command.Dir = moduleDirectory
+	// By -C, as CompiledModules runs go, so the module root is never statted in this process.
+	command := exec.Command("go", "-C", moduleDirectory, "mod", "edit", "-json")
 	command.Env = environment
 	output, outputError := command.Output()
 	if outputError != nil {
@@ -218,8 +221,15 @@ func repositoryOnlyModules(moduleDirectory string, compiled []Module, environmen
 		if isCompiled || isCohere(requirement.Path) || strings.HasPrefix(requirement.Path, compilerModulePrefix) {
 			continue
 		}
-		download := exec.Command("go", "mod", "download", "-json", requirement.Path+"@"+requirement.Version)
-		download.Dir = moduleDirectory
+		download := exec.Command(
+			"go",
+			"-C",
+			moduleDirectory,
+			"mod",
+			"download",
+			"-json",
+			requirement.Path+"@"+requirement.Version,
+		)
 		download.Env = environment
 		var standardError bytes.Buffer
 		download.Stderr = &standardError

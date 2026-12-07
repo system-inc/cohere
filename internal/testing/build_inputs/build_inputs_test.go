@@ -72,6 +72,42 @@ func TestRecordOpensTheFilesABuildConstraintLeavesOut(test *testing.T) {
 	}
 }
 
+// Listing names a package's directory as the path it was given, not with its symbolic links resolved: go is told the
+// directory with -C, and names it as given only when `PWD` names it too, so a caller that compares Dir with its own
+// path, as steward's link check does, matches in a checkout reached through a link.
+//
+// Not parallel: it sets `GOWORK` and `GOFLAGS`, which are the process's, so the fixture is listed as a module of its
+// own whatever workspace and flags the test runs under.
+func TestListingNamesADirectoryReachedThroughALinkAsGiven(test *testing.T) {
+	test.Setenv("GOWORK", "off")
+	test.Setenv("GOFLAGS", "")
+	test.Setenv("GOPROXY", "off")
+	fixture := test.TempDir()
+	module := filepath.Join(fixture, "module")
+	if makeError := os.Mkdir(module, 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	for name, content := range map[string]string{
+		"go.mod": "module example.com/fixture\n\ngo 1.21\n",
+		"lib.go": "package fixture\n",
+	} {
+		if writeError := os.WriteFile(filepath.Join(module, name), []byte(content), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	link := filepath.Join(fixture, "link")
+	if symlinkError := os.Symlink(module, link); symlinkError != nil {
+		test.Fatal(symlinkError)
+	}
+	directories := []string{}
+	for _, listed := range Listing(test, OutsideModule(test, link), nil, ".") {
+		directories = append(directories, listed.Directory)
+	}
+	if !slices.Equal(directories, []string{link}) {
+		test.Errorf("Listing named the fixture's package directories %q, want %q, the path as given", directories, link)
+	}
+}
+
 // recordChildVariable, set, makes TestRecordStatsAPackagesDirectoryAndOpensItsFiles a child that records the module
 // the variable names and ends, so its test log says how Record read each path.
 const recordChildVariable = "COHERE_BUILD_INPUTS_RECORD_CHILD"

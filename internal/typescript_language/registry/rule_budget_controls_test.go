@@ -173,9 +173,13 @@ func init() { rule.Register(rule.Registration[rule.NoOptions]{Rule: NoCrossEnumN
 		test.Fatal(writeError)
 	}
 	// Uncached: the child run measures a rule's CPU time, so it has to run again each time rather than replay a
-	// cached result from a run that happened to land under the budget.
+	// cached result from a run that happened to land under the budget. go changes into root itself, by -C, rather
+	// than being started there, since that start stats root and keys this result on every entry added there
+	// (#z15hs2d).
 	command := exec.Command(
 		"go",
+		"-C",
+		root,
 		"test",
 		"-overlay="+overlayPath,
 		"./internal/typescript_language/registry",
@@ -184,7 +188,11 @@ func init() { rule.Register(rule.Registration[rule.NoOptions]{Rule: NoCrossEnumN
 		"-run=^TestRegisteredRuleCpuBudget$",
 		"-v",
 	)
-	command.Dir = root
+	// go names its own paths from PWD when PWD names the directory it is in, and from the directory's resolved path
+	// otherwise. The overlay's keys are root's paths as given, so go must name them the same way: with the test's own
+	// PWD, another directory, a root reached through a symbolic link would match no key and the overlay would be
+	// dropped silently. Dir used to set PWD to root; -C doesn't, so it is set here.
+	command.Env = append(os.Environ(), "PWD="+root)
 	build_inputs.Record(test, root, "-test", "./internal/typescript_language/registry")
 	output, outputError := command.CombinedOutput()
 	text := string(output)

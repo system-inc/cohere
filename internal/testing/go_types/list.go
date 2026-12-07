@@ -171,8 +171,10 @@ func goCommand(directory string, environment []string, arguments ...string) ([]b
 	if absolutePathError != nil {
 		return nil, absolutePathError
 	}
-	command := exec.Command("go", arguments...)
-	command.Dir = absolute
+	// go changes into the directory itself with -C, its first argument, and the command's Dir stays unset:
+	// starting a child in a directory stats that directory in this process, and the test cache keys a stat
+	// of the module root on its time, so a test would rerun on any entry added at the root.
+	command := exec.Command("go", append([]string{"-C", absolute}, arguments...)...)
 	// PWD names the directory as this process spells it, so go names every file under it the same way and
 	// an overlay's paths match go list's, through a symbolic link too (/tmp is /private/tmp on a Mac).
 	command.Env = append(goEnvironment(environment), "PWD="+absolute)

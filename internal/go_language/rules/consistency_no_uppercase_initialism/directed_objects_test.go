@@ -2,7 +2,6 @@ package consistency_no_uppercase_initialism
 
 import (
 	"go/ast"
-	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -10,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/rule"
+	"github.com/system-inc/cohere/internal/testing/go_root"
 )
 
 // checkedContextOf is a context holding source parsed and type-checked as one package.
@@ -21,7 +21,8 @@ func checkedContextOf(test *testing.T, source string) *rule.Context {
 		test.Fatalf("parsing the case: %v", parseError)
 	}
 	info := &types.Info{Defs: map[*ast.Ident]types.Object{}}
-	checked, checkError := (&types.Config{Importer: importer.Default()}).Check("case", fileSet, []*ast.File{file}, info)
+	checked, checkError := (&types.Config{Importer: go_root.Importer(test)}).Check("case", fileSet, []*ast.File{file},
+		info)
 	if checkError != nil {
 		test.Fatalf("checking the case: %v", checkError)
 	}

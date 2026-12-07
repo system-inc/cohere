@@ -3,7 +3,6 @@ package main
 import (
 	"go/ast"
 	"go/build"
-	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -64,8 +63,7 @@ type fixture struct {
 	files        []*ast.File
 }
 
-// fixtureImporter serves the fixture's sibling packages, and the standard library through the default
-// importer.
+// fixtureImporter serves the fixture's sibling packages, and the standard library through go_root.Importer.
 type fixtureImporter struct {
 	packages map[string]*types.Package
 	fallback types.Importer
@@ -121,14 +119,15 @@ func typeCheck(test *testing.T, source string) fixture {
 // packages.
 func typeCheckAs(test *testing.T, packagePath string, source string) fixture {
 	test.Helper()
-	rule := checkFile(test, fixtureModule+"/rule", rulePackageSource, importer.Default())
-	optionSchema := checkFile(test, fixtureModule+"/optionschema", optionSchemaPackageSource, importer.Default())
+	rule := checkFile(test, fixtureModule+"/rule", rulePackageSource, go_root.Importer(test))
+	optionSchema := checkFile(test, fixtureModule+"/optionschema", optionSchemaPackageSource,
+		go_root.Importer(test))
 	return checkFile(test, packagePath, source, fixtureImporter{
 		packages: map[string]*types.Package{
 			fixtureModule + "/rule":         rule.packageTypes,
 			fixtureModule + "/optionschema": optionSchema.packageTypes,
 		},
-		fallback: importer.Default(),
+		fallback: go_root.Importer(test),
 	})
 }
 
@@ -478,7 +477,7 @@ func TestFormatShimSettingsContext(test *testing.T) {
 	test.Parallel()
 	const shimPath = "github.com/microsoft/TypeScript/tsc/shim/format"
 	// One standard library importer for both packages, so both read the same context.Context.
-	standardLibrary := importer.Default()
+	standardLibrary := go_root.Importer(test)
 	shim := checkFile(test, shimPath, formatShimSource, standardLibrary)
 	words := fixtureWords(test)
 	for call, want := range map[string]candidate{

@@ -6,7 +6,8 @@
 // (cmd/go's base.AppendPATH), so the go found there sits in the root's bin. A root found that way is checked before
 // it is used: one that holds no go in its bin or no runtime source is refused, never guessed past.
 //
-// It reads the toolchain's cgo setting and C compiler in process too (CgoEnabled, CCompiler), by cmd/go's own rules.
+// It reads the toolchain's cgo setting and C compiler in process too (CgoEnabled, CCompiler), by cmd/go's own rules,
+// and gives a test the standard library's importer, looking each path up from outside the module (Importer).
 package go_root
 
 import (
