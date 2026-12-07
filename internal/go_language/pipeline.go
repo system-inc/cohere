@@ -491,6 +491,19 @@ func timingKinds(registered []rule.Rule) timing.Kinds {
 func (pipeline *pipeline) run() int {
 	pipeline.write(provenanceRecord())
 	pipeline.write(pipeline.described.record)
+	// An overlay entry outside the workspace's modules makes go compile other bytes for a file there, or none, where
+	// the load parses the disk's, so the run names each in words (#81c012z).
+	for _, file := range pipeline.described.flagsOverlay.Outside {
+		if file.Real == "" {
+			pipeline.note("the overlay %s the go flags name removes %s, outside the workspace's modules, which go "+
+				"then never compiles, and cohere-go checks the workspace against it as the disk holds it",
+				pipeline.described.flagsOverlay.File, file.Virtual)
+			continue
+		}
+		pipeline.note("the overlay %s the go flags name replaces %s, outside the workspace's modules, with %s, which "+
+			"go compiles in its place, and cohere-go checks the workspace against it as the disk holds it",
+			pipeline.described.flagsOverlay.File, file.Virtual, file.Real)
+	}
 	for _, unreadable := range pipeline.described.unreadable {
 		pipeline.write(unreadable)
 		pipeline.incomplete = true

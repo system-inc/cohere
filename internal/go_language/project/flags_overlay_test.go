@@ -164,3 +164,39 @@ func TestAFlagsOverlayTheCensusCannotTakeIsRefusedInWords(test *testing.T) {
 		}
 	}
 }
+
+// An entry outside the workspace's modules for a file on the disk, replaced or deleted, is no member and no refusal:
+// it is kept in Outside, with its replacement or none, for the run to name, since go compiles other bytes there than
+// the load parses (#81c012z). One outside them for a name no disk holds stays go's alone, in neither.
+func TestAFlagsOverlayOverAFileOutsideTheWorkspaceIsKeptToBeNamed(test *testing.T) {
+	test.Parallel()
+	for _, testCase := range []struct {
+		name     string
+		replaced bool
+	}{{"replaced", true}, {"deleted", false}} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			root, outside := overlayTree(test)
+			onDisk := filepath.Join(outside, "one.go")
+			replacement := ""
+			if testCase.replaced {
+				replacement = filepath.Join(outside, "two.go")
+				if writeError := os.WriteFile(replacement, []byte("package greeting\n"), 0o644); writeError != nil {
+					test.Fatal(writeError)
+				}
+			}
+			_, _, overlay, readError := readOverlay(test, root, map[string]string{
+				onDisk:                              replacement,
+				filepath.Join(outside, "absent.go"): filepath.Join(outside, "one.go"),
+			})
+			if readError != nil {
+				test.Fatal(readError)
+			}
+			want := []PlacedFile{{Real: replacement, Virtual: onDisk}}
+			if !slices.Equal(overlay.Outside, want) || len(overlay.Files) != 0 {
+				test.Errorf("outside %+v and members %+v, want outside %+v and no member", overlay.Outside,
+					overlay.Files, want)
+			}
+		})
+	}
+}

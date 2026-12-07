@@ -125,6 +125,16 @@ func describeProject(request invocation) (described *describedProject, describeE
 			"nothing: run it with --no-fix", flagsOverlay.File, len(flagsOverlay.Files),
 			flagsOverlay.Files[0].Virtual, flagsOverlay.Files[0].Real)
 	}
+	// The editor's save writes nothing, but a save of an overlay member's file, at its replacement's path or its
+	// virtual name, would be loaded where it stands, apart from the package go reads it in, so its format and wrap
+	// would be judged against another package than the one it compiles in (#81c012z).
+	for _, file := range flagsOverlay.Files {
+		if request.stdinPath != "" && (request.stdinPath == file.Real || request.stdinPath == file.Virtual) {
+			return nil, fmt.Errorf("the overlay %s the go flags name places %s at %s, and go reads it only as a file "+
+				"of the package there, so a save of it would be judged against another package: check it with "+
+				"--no-fix, which judges it where go reads it", flagsOverlay.File, file.Real, file.Virtual)
+		}
+	}
 	placed, placedError := project.ResolvePlaced(request.placedFrom, request.placedPackages)
 	if placedError != nil {
 		return nil, fmt.Errorf("describing %s: %w", root, placedError)

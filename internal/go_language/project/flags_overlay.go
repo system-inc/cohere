@@ -27,6 +27,11 @@ type FlagsOverlay struct {
 	// Files are its virtual files that a module of the workspace holds where go's walk of ./... reads them, sorted by
 	// their virtual names, each with its replacement's path on the disk: the census's members of the overlay.
 	Files []PlacedFile
+
+	// Outside are its entries for a file on the disk outside the workspace's modules, a dependency's, a replace
+	// directive's module's or the toolchain's, sorted by Virtual, the file on the disk, each with Real its replacement,
+	// or "" where the entry deletes it: go compiles their bytes, or none, where the load parses the disk's (#81c012z).
+	Outside []PlacedFile
 }
 
 // ReadFlagsOverlay reads the overlay goFlags name, the run's `GOFLAGS`, for census, the workspace's, and returns census
@@ -42,8 +47,10 @@ type FlagsOverlay struct {
 // replacement whose name means another thing to go/build than its virtual name does (load/build.NameMeaning): go list
 // judges a member at its virtual name, and the run judges it, its constraints and whether it is a test, at its own. It
 // refuses a replacement that imports "C" too: the cgo tool's outputs name the file at its virtual name in their //line
-// directives, which nothing maps back. An entry that deletes a file, with no replacement, adds no member. No overlay is
-// the census as it is, and a FlagsOverlay of no File.
+// directives, which nothing maps back. An entry outside the workspace's modules that replaces or deletes a file on the
+// disk is kept in Outside, for the run to name; one outside them for a name no disk holds is go's alone. An entry that
+// deletes a file, with no replacement, adds no member. No overlay is the census as it is, and a FlagsOverlay of no
+// File.
 func ReadFlagsOverlay(
 	root string, goFlags []string, census Census, ignores settings.IgnoreScope,
 ) (Census, FlagsOverlay, error) {
@@ -76,9 +83,23 @@ func ReadFlagsOverlay(
 	census.Excluded = slices.Clone(census.Excluded)
 	for _, virtual := range slices.Sorted(maps.Keys(decoded.Replace)) {
 		replacement := decoded.Replace[virtual]
-		file := PlacedFile{Real: fromRoot(root, replacement), Virtual: fromRoot(root, virtual)}
+		// Both read in the root's resolved form (resolvedForm), and a deleting entry has no replacement.
+		file := PlacedFile{Virtual: resolvedForm(fromRoot(root, virtual))}
+		if replacement != "" {
+			file.Real = resolvedForm(fromRoot(root, replacement))
+		}
 		module, holds := holdingModule(root, census.Modules, file.Virtual)
-		if replacement == "" || !holds {
+		if !holds {
+			// Outside the workspace's modules, in a dependency, a module a replace directive names or the toolchain's
+			// source, an entry for a file on the disk makes go compile other bytes for it, or none, where the load
+			// parses the disk's: kept, so the run names it and its inputs hold it. One for a name no disk holds is
+			// go's alone.
+			if _, statError := os.Lstat(file.Virtual); !errors.Is(statError, fs.ErrNotExist) {
+				overlay.Outside = append(overlay.Outside, file)
+			}
+			continue
+		}
+		if replacement == "" {
 			continue
 		}
 		directives, directivesError := readIgnoreDirectives(module)
@@ -141,6 +162,27 @@ func fromRoot(root string, path string) string {
 		return filepath.Clean(path)
 	}
 	return filepath.Join(root, path)
+}
+
+// resolvedForm is path with every link in its directory resolved, from the longest part of it on the disk, so a path
+// the overlay spells through a link to the workspace, as go spells paths beneath a linked working directory, names the
+// files the census, read from the root resolved, names (#81c012z). The file itself is never followed, and "" or a
+// path no part of which resolves is kept as given.
+func resolvedForm(path string) string {
+	if path == "" {
+		return path
+	}
+	directory, rest := filepath.Dir(path), filepath.Base(path)
+	for {
+		if resolved, resolveError := filepath.EvalSymlinks(directory); resolveError == nil {
+			return filepath.Join(resolved, rest)
+		}
+		parent := filepath.Dir(directory)
+		if parent == directory {
+			return path
+		}
+		directory, rest = parent, filepath.Join(filepath.Base(directory), rest)
+	}
 }
 
 // holdingModule is the directory of the deepest of modules, below root, that holds file, as the walk counts a file
