@@ -40,6 +40,16 @@ func runGenerate(
 	test *testing.T, files map[string]string, steps []generateStep, tools steward.ToolRunner,
 ) (string, int, []string) {
 	test.Helper()
+	root, exit, objects, _ := runGenerateSaying(test, files, steps, tools)
+	return root, exit, objects
+}
+
+// runGenerateSaying is runGenerate, also answering everything the run printed on standard output, the lines a person
+// reads among the report's.
+func runGenerateSaying(
+	test *testing.T, files map[string]string, steps []generateStep, tools steward.ToolRunner,
+) (string, int, []string, string) {
+	test.Helper()
 	root := test.TempDir()
 	for name, content := range files {
 		file := filepath.Join(root, filepath.FromSlash(name))
@@ -70,7 +80,7 @@ func runGenerate(
 	for index, object := range read.Objects {
 		objects[index] = string(object.Text)
 	}
-	return root, exit, objects
+	return root, exit, objects, standardOutput.String()
 }
 
 // plantedStep is a generator step whose program makes made/table.txt, which it owns.
@@ -108,19 +118,44 @@ func TestGenerateFailsOnDrift(test *testing.T) {
 }
 
 // TestASkippedGeneratorSaysWhatItNeeds declares a generator that can't run where generate runs: its step ends Skipped
-// with what it needs, and the generator beside it still runs.
+// with what it needs, the generator beside it still runs, and the run never reads as a plain pass, since it checked
+// only part of the generated files. Its Coverage step counts them and ends the run NotNow, exit 75.
 func TestASkippedGeneratorSaysWhatItNeeds(test *testing.T) {
 	test.Parallel()
 	skipped := generateStep{name: "Corpus", description: "a corpus", skip: "needs the network"}
 	tools := writingTools(map[string]string{"made/table.txt": "made\n"})
 	_, exit, objects := runGenerate(test, map[string]string{"made/table.txt": "made\n"},
 		[]generateStep{skipped, plantedStep}, tools)
-	if exit != 0 {
-		test.Errorf("generate exited %d, want 0\n%s", exit, strings.Join(objects, "\n"))
+	if exit != 75 {
+		test.Errorf("generate with a skipped generator exited %d, want 75\n%s", exit, strings.Join(objects, "\n"))
 	}
+	coverage := "1 of 2 generators checked, 1 skipped for what this box lacks: not every generated file is checked"
 	for _, want := range []string{
 		`{"type":"StepEnded","name":"Corpus","phase":"Build","outcome":"Skipped","seconds":0,"reason":"needs the network"}`,
 		`{"type":"StepEnded","name":"Table","phase":"Build","outcome":"Passed","seconds":0}`,
+		`{"type":"End","outcome":"NotNow","seconds":0,"reason":"not now, said Coverage: ` + coverage + `"}`,
+	} {
+		if !slices.Contains(objects, want) {
+			test.Errorf("the report doesn't hold %s\n%s", want, strings.Join(objects, "\n"))
+		}
+	}
+}
+
+// TestASkippedGeneratorNeverHidesADrift runs a skipped generator beside one that finds drift: the drift fails the run,
+// exit 1, as it does with nothing skipped, and the Coverage step still says how many generators were checked.
+func TestASkippedGeneratorNeverHidesADrift(test *testing.T) {
+	test.Parallel()
+	skipped := generateStep{name: "Corpus", description: "a corpus", skip: "needs the network"}
+	tools := writingTools(map[string]string{"made/table.txt": "made\n"})
+	_, exit, objects := runGenerate(test, map[string]string{"made/table.txt": "planted\n"},
+		[]generateStep{skipped, plantedStep}, tools)
+	if exit != 1 {
+		test.Errorf("generate with a drift and a skip exited %d, want 1\n%s", exit, strings.Join(objects, "\n"))
+	}
+	for _, want := range []string{
+		`{"type":"StepEnded","name":"Coverage","phase":"Build","outcome":"Skipped","seconds":0,"reason":"1 of 2 ` +
+			`generators checked, 1 skipped for what this box lacks; the drift above fails the run"}`,
+		`{"type":"End","outcome":"Failed","seconds":0}`,
 	} {
 		if !slices.Contains(objects, want) {
 			test.Errorf("the report doesn't hold %s\n%s", want, strings.Join(objects, "\n"))
@@ -150,5 +185,46 @@ func TestEveryGeneratorIsDeclaredOnce(test *testing.T) {
 		if declared.generator == nil {
 			test.Errorf("%s runs with generateSteps, and has no generator to run", declared.name)
 		}
+	}
+}
+
+// overlappingOwns names each path two of steps' generators both own, one being the other or under it, as
+// "<first> and <second> both own <path>".
+func overlappingOwns(steps []generateStep) []string {
+	overlaps := []string{}
+	owners := map[string]string{}
+	for _, declared := range steps {
+		if declared.generator == nil {
+			continue
+		}
+		for _, owned := range declared.generator.Owns {
+			for other, owner := range owners {
+				if owned == other || strings.HasPrefix(owned, other+"/") || strings.HasPrefix(other, owned+"/") {
+					// Of two paths one holds, the one holding is its prefix, and so the lesser.
+					overlaps = append(overlaps, owner+" and "+declared.name+" both own "+min(owned, other))
+				}
+			}
+			owners[owned] = declared.name
+		}
+	}
+	slices.Sort(overlaps)
+	return overlaps
+}
+
+// TestNoTwoGeneratorsOwnTheSameFile holds every generator generate runs to Owns of its own: no path one owns is a path
+// another owns, or under one. The library refuses Owns that overlap only among the generators one RunGenerators call
+// is handed, and each step hands it one, so two steps owning one file would each remove what the other makes.
+func TestNoTwoGeneratorsOwnTheSameFile(test *testing.T) {
+	test.Parallel()
+	if overlaps := overlappingOwns(generateSteps); len(overlaps) > 0 {
+		test.Errorf("generators own the same files:\n%s", strings.Join(overlaps, "\n"))
+	}
+	planted := []generateStep{
+		plantedStep,
+		{name: "Tables", description: "tables", generator: new(goRunGenerator("tables", "./tools/tables",
+			[]string{"made"}))},
+	}
+	if overlaps := overlappingOwns(planted); !slices.Equal(overlaps, []string{"Table and Tables both own made"}) {
+		test.Errorf("a directory owned over another generator's file reads as %q", overlaps)
 	}
 }

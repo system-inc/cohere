@@ -2,14 +2,24 @@ package main
 
 import "github.com/system-inc/steward-go/steward"
 
+// documentationExamplesNote is what generate's Documentation step says on every run and in explain: which files it
+// owns it can't find drift in, and what checks them.
+const documentationExamplesNote = "documentation/generated/examples is read back from the committed files, not " +
+	"recaptured, so this step finds no drift in what an example holds; verify's Documentation step recaptures and " +
+	"checks them"
+
 // documentationDataGenerator runs documentationGenerator, which writes the website's data into
 // documentation/generated, a directory the program alone writes, and every language's rule names into
 // internal/rule_names/rule_names.generated.go, owned by name since the tests beside it are written by hand. Every run
 // builds ./command/cohere into a temporary directory for cli.json.
 //
-// It is built by hand rather than by goRunGenerator because its program's -check recaptures the examples from the
-// lint tests, which takes minutes. Its Check is -check-rendering, which reads the committed examples back as the plain
-// write does, so it judges exactly the files the write would change or remove, and takes seconds.
+// Its write runs without -capture, since recapturing the examples from the lint tests takes minutes, so it reads
+// documentation/generated/examples back from the committed files. Generate then finds drift in every file rendered
+// from them, and in an example the write removes as orphaned, but never in what an example holds, and its step says so
+// on every run (documentationExamplesNote). Verify's Documentation step, whose -check recaptures, checks the examples.
+// Owns names the whole directory, examples included, so an orphan the write removes is a Generated finding rather
+// than a change left in the tree unseen. Its Check is -check-rendering, which judges what the write would change
+// without writing.
 var documentationDataGenerator = steward.Generator{
 	Name:    "documentation",
 	Owns:    []string{"documentation/generated", "internal/rule_names/rule_names.generated.go"},

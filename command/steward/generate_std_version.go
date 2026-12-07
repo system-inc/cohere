@@ -8,8 +8,7 @@ const stdVersionProgram = "./internal/go_language/rules/vet/std_version/tools/ge
 // stdVersionGenerator writes std_version's table of the standard library's symbols from the toolchain's
 // `$GOROOT/api/go1.*.txt`: its parts and the file that joins them, each owned by name, since the package's directory
 // also holds the analyzer and its tests, which are written by hand. It is built here rather than with goRunGenerator
-// because its program takes no -check, so it has no Check, and verify judges it by running the program in a scratch
-// tree laid from the candidate.
+// because its program takes no -check, so it has no Check.
 //
 // The number of parts follows the toolchain's API, so a run can write one more part or one fewer. Either moves
 // symbols_generated.go, which names every part and is owned, so generate fails on its drift. A part the program stops

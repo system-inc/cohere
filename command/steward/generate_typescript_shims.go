@@ -68,7 +68,7 @@ func typeScriptShimsGeneratorOwning(owns []string) steward.Generator {
 
 // unownedShimFiles are the shim files, shim.go and shim_part_<n>.go, that each directory owns names holds and owns
 // doesn't, in lexical order. They are listed with find run through the Context, so they are read from the tree the
-// program ran in, which is a scratch tree rather than the project's root when the generator is judged without a Check.
+// Context ran the program in.
 func unownedShimFiles(stepContext *steward.Context, owns []string) ([]string, error) {
 	directories := []string{}
 	for _, owned := range owns {

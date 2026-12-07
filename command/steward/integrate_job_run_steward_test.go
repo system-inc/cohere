@@ -340,8 +340,8 @@ func outsideTheRunner(environment []string) []string {
 }
 
 // steward explain says what cohere checks and needs: verify's steps in order, after the library's own FirstParent, then
-// release's four (release.go) and generate's generators, run and skipped (generate.go), the Go of cohere's go.mod, and
-// its report holds the same declaration.
+// release's four (release.go) and generate's generators, run and skipped, and its Coverage (generate.go), the Go of
+// cohere's go.mod, and its report holds the same declaration.
 func TestStewardExplainSaysCoheresVerifyAndRelease(test *testing.T) {
 	test.Parallel()
 	reported := filepath.Join(test.TempDir(), "explain.jsonl")
@@ -399,6 +399,7 @@ func TestStewardExplainSaysCoheresVerifyAndRelease(test *testing.T) {
 	for _, generator := range slices.Concat(generateSteps, skippedGenerateSteps) {
 		want = append(want, generator.name)
 	}
+	want = append(want, generateStepCoverage)
 	if !slices.Equal(declared, want) {
 		test.Errorf("explain's report declares the steps %q, want %q", declared, want)
 	}
