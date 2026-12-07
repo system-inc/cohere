@@ -180,8 +180,10 @@ func (judge testingRequireStaticRegistrationJudge) rowsAreWrittenOut(argument *a
 }
 
 // testingRequireStaticRegistrationReadingMembers are the members of an array a rows const may be read through: each
-// reads the array and leaves it as it was, handing back a value or a new array. A member not listed, one an array
-// declares later among them, refuses the const until it is read and listed here.
+// reads the array and leaves it as it was, handing back a value or a new array. One that hands its callback the array
+// itself (testingRequireStaticRegistrationCallbackArrayIndexes) leaves it as it was only when the callback can't
+// reach it, so it reads the const only under testingRequireStaticRegistrationCallbackCannotReach. A member not
+// listed, one an array declares later among them, refuses the const until it is read and listed here.
 var testingRequireStaticRegistrationReadingMembers = map[string]bool{
 	"at":            true,
 	"concat":        true,
@@ -213,6 +215,25 @@ var testingRequireStaticRegistrationReadingMembers = map[string]bool{
 	"with":          true,
 }
 
+// testingRequireStaticRegistrationCallbackArrayIndexes are the reading members whose callback is handed the array
+// itself, each with the index of the parameter it arrives in: after the element and its index, and after the
+// accumulator too for reduce and reduceRight. `rows.forEach(function(row, index, array) { array.push(row); })`
+// writes the rows through it.
+var testingRequireStaticRegistrationCallbackArrayIndexes = map[string]int{
+	"every":         2,
+	"filter":        2,
+	"find":          2,
+	"findIndex":     2,
+	"findLast":      2,
+	"findLastIndex": 2,
+	"flatMap":       2,
+	"forEach":       2,
+	"map":           2,
+	"reduce":        3,
+	"reduceRight":   3,
+	"some":          2,
+}
+
 // testingRequireStaticRegistrationMutatingMethods are an array's methods that change it where it stands, refused
 // deeper along a member chain, where the value is a row or what a row holds rather than the rows themselves.
 var testingRequireStaticRegistrationMutatingMethods = map[string]bool{
@@ -231,11 +252,12 @@ var testingRequireStaticRegistrationMutatingMethods = map[string]bool{
 // ruling). It is an allow-list, so a use it does not know refuses the const. A use may be the rows of a `Test.table`,
 // a type query, an element read, `rows[0]`, or a member the array is read through
 // (testingRequireStaticRegistrationReadingMembers): `rows.length` read, or `rows.map(...)` whose result goes
-// elsewhere. Along the chain past it, a mutating method and a write or `delete` at its end refuse it too:
-// `rows[0] = row`, `rows.length = 0`, `rows[0].tags.push(tag)`. Every other use is refused, since it changes the
-// array or hands it somewhere the rule does not follow: a member not on the list, `rows.push(...)` among them, an
-// argument to any other call, a spread, an alias, a property of an object, an export, or an assignment to the name
-// itself.
+// elsewhere, so long as a callback handed the array can't reach it
+// (testingRequireStaticRegistrationCallbackCannotReach). Along the chain past it, a mutating method and a write or
+// `delete` at its end refuse it too: `rows[0] = row`, `rows.length = 0`, `rows[0].tags.push(tag)`. Every other use is
+// refused, since it changes the array or hands it somewhere the rule does not follow: a member not on the list,
+// `rows.push(...)` among them, an argument to any other call, a spread, an alias, a property of an object, an export,
+// or an assignment to the name itself.
 func (judge testingRequireStaticRegistrationJudge) onlyReads(use *ast.Node) bool {
 	outer := use
 	for outer.Parent != nil && ast.IsOuterExpression(outer.Parent, ast.OEKAll) {
@@ -250,6 +272,10 @@ func (judge testingRequireStaticRegistrationJudge) onlyReads(use *ast.Node) bool
 		return judge.registration(parent) == "table" && len(arguments) >= 3 && arguments[len(arguments)-2] == outer
 	case ast.KindPropertyAccessExpression:
 		if parent.Expression() != outer || !testingRequireStaticRegistrationReadingMembers[parent.Name().Text()] {
+			return false
+		}
+		if index, handsOver := testingRequireStaticRegistrationCallbackArrayIndexes[parent.Name().Text()]; handsOver &&
+			!testingRequireStaticRegistrationCallbackCannotReach(parent, index) {
 			return false
 		}
 	case ast.KindElementAccessExpression:
@@ -274,6 +300,58 @@ func (judge testingRequireStaticRegistrationJudge) onlyReads(use *ast.Node) bool
 		chain = chain.Parent
 	}
 	return true
+}
+
+// testingRequireStaticRegistrationCallbackCannotReach reports whether a member that hands its callback the array, at
+// the parameter index given (testingRequireStaticRegistrationCallbackArrayIndexes), is called with a callback the
+// rule can see never receives it: an arrow or a function expression written as the call's first argument, declaring
+// fewer parameters than that index, a `this` parameter aside, none of them a rest parameter. Then no parameter, and
+// no destructuring of one, is bound to the array. A function expression that names `arguments` or `eval` anywhere is
+// refused too, since `arguments[2]` is the array and a direct eval can read `arguments`; an arrow has no `arguments`
+// of its own. A parameter's use is not followed, so a callback declaring the array's parameter is refused even when it
+// never reads it. A callback passed by name, a call's result, a spread of arguments, or the member read without being
+// called refuses the const, as any use the rule does not know does.
+func testingRequireStaticRegistrationCallbackCannotReach(member *ast.Node, index int) bool {
+	callee := member
+	for callee.Parent != nil && ast.IsOuterExpression(callee.Parent, ast.OEKAll) {
+		callee = callee.Parent
+	}
+	call := callee.Parent
+	if call == nil || call.Kind != ast.KindCallExpression || call.Expression() != callee || len(call.Arguments()) == 0 {
+		return false
+	}
+	callback := ast.SkipOuterExpressions(call.Arguments()[0], ast.OEKAll)
+	if !ast.IsFunctionExpressionOrArrowFunction(callback) {
+		return false
+	}
+	declared := 0
+	for _, parameter := range callback.Parameters() {
+		if ast.IsThisParameter(parameter) {
+			continue
+		}
+		if parameter.AsParameterDeclaration().DotDotDotToken != nil {
+			return false
+		}
+		declared++
+	}
+	if declared > index {
+		return false
+	}
+	return callback.Kind == ast.KindArrowFunction || !testingRequireStaticRegistrationNamesArguments(callback)
+}
+
+// testingRequireStaticRegistrationNamesArguments reports whether a function names `arguments` or `eval` anywhere in
+// it, its parameters' defaults and the functions nested in it included, which refuses more than the function's own
+// `arguments` reaches, never less.
+func testingRequireStaticRegistrationNamesArguments(function *ast.Node) bool {
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if node.Kind == ast.KindIdentifier && (node.Text() == "arguments" || node.Text() == "eval") {
+			return true
+		}
+		return node.ForEachChild(visit)
+	}
+	return function.ForEachChild(visit)
 }
 
 // testingRequireStaticRegistrationTopLevelConst is the declaration of a const named name among a file's top-level

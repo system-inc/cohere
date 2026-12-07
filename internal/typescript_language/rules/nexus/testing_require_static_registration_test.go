@@ -319,6 +319,67 @@ Test.group('parse', function() {
 });`))
 }
 
+// staticRegistrationRowsReadBy is a file holding a rows const, the use given, and a table reading the const.
+func staticRegistrationRowsReadBy(use string) string {
+	return staticRegistrationImport + "const rows: { name: string }[] = [{ name: 'empty' }];\n" + use +
+		"\nTest.table('reads each form', rows, function() {});"
+}
+
+// Rule 3: a member that hands its callback the array reads a const when the callback is written inline and declares
+// fewer parameters than the array's place, so none of them can be bound to it.
+func TestTestingRequireStaticRegistrationLeavesACallbackThatCannotReachTheRows(test *testing.T) {
+	test.Parallel()
+
+	cases := map[string]string{
+		"a map whose function takes the row":                `const names = rows.map(function(row) { return row.name; });`,
+		"a forEach whose arrow takes the row and its index": `rows.forEach((row, index) => { row.name.at(index); });`,
+		"a reduce whose function takes three parameters": `const total = rows.reduce(function(count, row, index) {
+    return count + row.name.length + index;
+}, 0);`,
+	}
+	for name, use := range cases {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, runStaticRegistration(test, staticRegistrationRowsReadBy(use)))
+		})
+	}
+}
+
+// Rule 3: a member that hands its callback the array refuses a const when the callback may be handed it: one that
+// declares the array's parameter, whether it writes through it or not, since the rule does not follow a parameter's
+// use, one passed by name, and a function expression reading `arguments`, whose third entry is the array.
+func TestTestingRequireStaticRegistrationReportsACallbackThatMayReachTheRows(test *testing.T) {
+	test.Parallel()
+
+	cases := map[string]string{
+		"a forEach whose function pushes through the array's parameter": `rows.forEach(function(row, index, array) {
+    array.push({ name: 'full' });
+});`,
+		"a forEach whose function declares the array's parameter, " +
+			"refused unread since the rule does not prove non-use": `rows.forEach(function(row, index, array) {
+    row.name.at(index);
+});`,
+		"a reduce whose function takes the array as its fourth parameter": `rows.reduce(function(count, row, index, array) {
+    array.length = 0;
+    return count;
+}, 0);`,
+		"a forEach given a callback by name": `function clear(row: { name: string }, index: number, array: { name: string }[]): void {
+    array.length = index;
+}
+rows.forEach(clear);`,
+		"a forEach whose function reads arguments": `rows.forEach(function(row) {
+    arguments[2].length = 0;
+});`,
+	}
+	for name, use := range cases {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runStaticRegistration(test, staticRegistrationRowsReadBy(use))
+			expectStaticRegistrationFinding(test, result, testingRequireStaticRegistrationRowsId, "rows")
+		})
+	}
+}
+
 // Rule 4: a group body holding anything but registrations and the declarations it may hold is reported on the
 // statement: a const, a let, a class, an enum, a call that does work, an if and a loop of its own.
 func TestTestingRequireStaticRegistrationReportsWorkInAGroupBody(test *testing.T) {
