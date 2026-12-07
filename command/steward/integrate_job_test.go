@@ -1606,9 +1606,9 @@ func TestAnIntegrateJobsTestsRunInTheTreeItCopied(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate's script is a bash script")
 	directory := test.TempDir()
-	environment := append(append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+	environment := append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
-		"GIT_COMMITTER_EMAIL=test@example.com"), gitWithoutMaintenance...)
+		"GIT_COMMITTER_EMAIL=test@example.com")
 	git := func(where string, arguments ...string) string {
 		test.Helper()
 		command := exec.Command("git", arguments...)

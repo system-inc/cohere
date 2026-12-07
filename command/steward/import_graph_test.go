@@ -18,9 +18,9 @@ import (
 func TestTheForecastsImportGraphReadsTheTreeAsGoBuildsIt(test *testing.T) {
 	test.Parallel()
 	tree := test.TempDir()
-	environment := append(append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+	environment := append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
-		"GIT_COMMITTER_EMAIL=test@example.com"), gitWithoutMaintenance...)
+		"GIT_COMMITTER_EMAIL=test@example.com")
 	files := map[string]string{
 		"go.mod":                            "module example.com/fixture\n\ngo 1.27\n",
 		"alpha/alpha.go":                    "package alpha\n",

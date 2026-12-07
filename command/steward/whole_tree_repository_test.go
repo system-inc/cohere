@@ -27,8 +27,7 @@ func worktreeOf(test *testing.T, root string) string {
 	worktree := filepath.Join(resolvedTemporary(test), "copied")
 	command := exec.Command("git", "worktree", "add", "-q", "--detach", worktree)
 	command.Dir = root
-	command.Env = append(append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"),
-		gitWithoutMaintenance...)
+	command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
 	if output, addError := command.CombinedOutput(); addError != nil {
 		test.Fatalf("git worktree add: %v\n%s", addError, output)
 	}
@@ -179,8 +178,7 @@ func TestARepositoryWhoseIndexGitignoreCantReadWholeGetsNoKey(test *testing.T) {
 		test.Helper()
 		command := exec.Command("git", arguments...)
 		command.Dir = root
-		command.Env = append(append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"),
-			gitWithoutMaintenance...)
+		command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
 		if output, runError := command.CombinedOutput(); runError != nil {
 			test.Fatalf("git %v: %v\n%s", arguments, runError, output)
 		}
