@@ -200,8 +200,8 @@ func TestALandingThatMovesARulesFileIsolatesTheRuleItLeft(test *testing.T) {
 	rules := "internal/go_language/rules/"
 	repository := plantedTree(test)
 	run := func(arguments ...string) string {
-		command := exec.Command("git", append([]string{"-c", "user.name=planted", "-c", "user.email=planted@example.com"},
-			arguments...)...)
+		identity := []string{"-c", "user.name=planted", "-c", "user.email=planted@example.com"}
+		command := exec.Command("git", append(identity, arguments...)...)
 		command.Dir = repository
 		output, runError := command.CombinedOutput()
 		if runError != nil {
