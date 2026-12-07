@@ -192,6 +192,40 @@ func TestALandingReadsItsDiffAndTheTableFromGit(test *testing.T) {
 	}
 }
 
+// A merge that moves a rule's file out of the rules lists both of its paths, the old deleted and the new added, so the
+// rule it left is isolated: git finding the rename would list only the new path, which isolates nothing, and would read
+// the blobs of the pair, which a job's parents, laid as commits and trees alone, don't hold.
+func TestALandingThatMovesARulesFileIsolatesTheRuleItLeft(test *testing.T) {
+	test.Parallel()
+	rules := "internal/go_language/rules/"
+	repository := plantedTree(test)
+	run := func(arguments ...string) string {
+		command := exec.Command("git", append([]string{"-c", "user.name=planted", "-c", "user.email=planted@example.com"},
+			arguments...)...)
+		command.Dir = repository
+		output, runError := command.CombinedOutput()
+		if runError != nil {
+			test.Fatalf("git %s: %v\n%s", strings.Join(arguments, " "), runError, output)
+		}
+		return strings.TrimSpace(string(output))
+	}
+	run("init", "-q")
+	run("add", ".")
+	run("commit", "-q", "-m", "base")
+	run("mv", rules+"gamma/analyzer.go", "internal/other/analyzer.go")
+	run("commit", "-q", "-m", "move")
+	commit := run("rev-parse", "HEAD")
+	changed, changedError := changedAgainstMain(repository, commit)
+	want := []string{"internal/go_language/rules/gamma/analyzer.go", "internal/other/analyzer.go"}
+	if changedError != nil || !slices.Equal(changed, want) {
+		test.Errorf("want %q listed, got %q (%v)", want, changed, changedError)
+	}
+	isolated, isolatedError := landingRuleDirectories(repository, commit)
+	if isolatedError != nil || !slices.Contains(isolated, rules+"gamma") {
+		test.Errorf("want %q among the isolated, got %q (%v)", rules+"gamma", isolated, isolatedError)
+	}
+}
+
 // The step runs the isolation test by name and hands it its directories by variable, so the test must have that name
 // and read both variables: a -run that names no test runs none and passes. And the step reads the tree pass's line of
 // what it compared, so the test must log it in the format the step reads.
