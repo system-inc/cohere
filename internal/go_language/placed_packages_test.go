@@ -18,6 +18,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules"
+	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_long_line"
 )
 
 // placedFixture is the placed-packages case's fixture: two oracles placed in its tool module (#hkd0np1).
@@ -167,6 +168,63 @@ func TestARunThatLintsNothingCallsNoPlacedFileChecked(test *testing.T) {
 	}
 	if !strings.Contains(ran.stream, `"placedPackages":["tool/placed_oracle"]`) {
 		test.Errorf("the summary names no placed package:\n%s", ran.stream)
+	}
+}
+
+// placedNote is the note a run that fixes writes for the placed findings of the kinds its fix phase fixes in the
+// workspace's own files (lintPlaced).
+const placedNote = "findings in placed files are renames or long lines, which a run fixes in the workspace's own " +
+	"files, and stay findings: a run writes no placed file"
+
+// A run that fixes writes no placed file, and says so for each placed finding of a kind it fixes in the workspace's own
+// files: the fixture's three initialisms of ours, renames, and a planted long line, but neither the beta oracle's,
+// which its //cohere:ignore withholds, nor the harness's, which is not ours. Every placed file and the module's tree
+// are byte for byte what they were. A run under `--no-fix` fixes nothing anywhere, so it says nothing (#m551fmc).
+func TestARunThatFixesSaysWhichPlacedFindingsItWouldHaveFixed(test *testing.T) {
+	test.Parallel()
+	root := copyFixture(test, placedFixture)
+	epsilon := filepath.Join(root, "oracles", "rules", "epsilon", "oracle.go")
+	if makeError := os.MkdirAll(filepath.Dir(epsilon), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	long := "//go:build placedoracle\n\npackage main\n\n// epsilonName is the epsilon oracle's name, and this " +
+		"comment runs past the line's limit on purpose, so the placed file holds a long line.\nvar epsilonName = " +
+		"\"epsilon\"\n\nfunc init() {\n\t_ = epsilonName\n}\n"
+	if writeError := os.WriteFile(epsilon, []byte(long), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	before := treeBytes(test, root)
+	for _, fixing := range []bool{true, false} {
+		arguments := []string{"--contract", fmt.Sprint(contract.Version), "--root", root}
+		if !fixing {
+			arguments = append(arguments, "--no-fix")
+		}
+		var standardOutput bytes.Buffer
+		var standardError bytes.Buffer
+		if exitCode := runOverlapping(arguments, nil, &standardOutput, &standardError, rules.All(), nil,
+			isolatedSource(test, standardLibrarySource{}), true, nil); exitCode != exitFindings {
+			test.Fatalf("exit %d, want %d; stderr:\n%s", exitCode, exitFindings, standardError.String())
+		}
+		if !strings.Contains(standardOutput.String(), `"file":"`+epsilon+`","line":5`) ||
+			!strings.Contains(standardOutput.String(), consistency_no_long_line.Name) {
+			test.Fatalf("the planted long line is no finding:\n%s", standardOutput.String())
+		}
+		noted := strings.Contains(standardError.String(), "cohere-go: 4 "+placedNote+"\n")
+		if fixing && !noted {
+			test.Errorf("a run that fixes did not say its 4 placed renames and long lines stay findings:\n%s",
+				standardError.String())
+		}
+		if !fixing && strings.Contains(standardError.String(), placedNote) {
+			test.Errorf("a run under --no-fix said a placed finding stays one, though it fixes nothing:\n%s",
+				standardError.String())
+		}
+		// The run's own store is below the root's .cache, which no placed file or module file is.
+		after := treeBytes(test, root)
+		for path, contents := range before {
+			if after[path] != contents {
+				test.Errorf("%s moved under a run (fixing %t)", path, fixing)
+			}
+		}
 	}
 }
 
