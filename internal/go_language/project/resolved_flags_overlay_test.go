@@ -113,9 +113,10 @@ func TestAnOverlaySpelledThroughALinkIsHandedToGoResolved(test *testing.T) {
 	}
 }
 
-// A file already at the copy's name is used only when it is a regular file holding exactly the copy's bytes: a link
-// planted there, and a file with other bytes, are each replaced by the copy, and the link's target is never written
-// (#rtdekb1).
+// A file already at the copy's name is used only when it is a regular file this user owns and no other can write,
+// holding exactly the copy's bytes: a link planted there, a file with other bytes, and one with the right bytes that
+// others can write are each replaced by a copy of this process's own, 0600, and the link's target is never written
+// (#rtdekb1). A file another account owns can't be planted by a test running as one user (ownedHere).
 func TestAnOverlayCopysNameIsNeverTrusted(test *testing.T) {
 	test.Parallel()
 	root, _, flags, virtual, replacement := linkedOverlay(test)
@@ -125,7 +126,11 @@ func TestAnOverlayCopysNameIsNeverTrusted(test *testing.T) {
 	}
 	learnedPath, _ := handedCopy(test, learned)
 	name := filepath.Base(learnedPath)
-	for _, plant := range []string{"a link", "other bytes"} {
+	copied, copiedError := os.ReadFile(learnedPath)
+	if copiedError != nil {
+		test.Fatal(copiedError)
+	}
+	for _, plant := range []string{"a link", "other bytes", "the right bytes writable by others"} {
 		test.Run(plant, func(test *testing.T) {
 			test.Parallel()
 			temporary := resolvedTemporary(test)
@@ -134,12 +139,23 @@ func TestAnOverlayCopysNameIsNeverTrusted(test *testing.T) {
 				test.Fatal(writeError)
 			}
 			planted := filepath.Join(temporary, name)
-			if plant == "a link" {
+			switch plant {
+			case "a link":
 				if linkError := os.Symlink(target, planted); linkError != nil {
 					test.Fatal(linkError)
 				}
-			} else if writeError := os.WriteFile(planted, []byte(`{"Replace":{}}`), 0o644); writeError != nil {
-				test.Fatal(writeError)
+			case "other bytes":
+				if writeError := os.WriteFile(planted, []byte(`{"Replace":{}}`), 0o644); writeError != nil {
+					test.Fatal(writeError)
+				}
+			default:
+				if writeError := os.WriteFile(planted, copied, 0o644); writeError != nil {
+					test.Fatal(writeError)
+				}
+				// Set after the write, which the process's umask narrows.
+				if modeError := os.Chmod(planted, 0o666); modeError != nil {
+					test.Fatal(modeError)
+				}
 			}
 			handed, handedError := ResolvedFlagsOverlay(root, flags, temporary)
 			if handedError != nil {
@@ -149,8 +165,10 @@ func TestAnOverlayCopysNameIsNeverTrusted(test *testing.T) {
 			if copyPath != planted || replace[virtual] != replacement {
 				test.Errorf("go is handed %s replacing %v, want %s replacing %s", copyPath, replace, planted, virtual)
 			}
-			if information, statError := os.Lstat(planted); statError != nil || !information.Mode().IsRegular() {
-				test.Errorf("the copy's name holds %v (%v), want a regular file", information.Mode(), statError)
+			information, statError := os.Lstat(planted)
+			if statError != nil || !information.Mode().IsRegular() || information.Mode().Perm() != 0o600 {
+				test.Errorf("the copy's name holds %v (%v), want a regular file of mode 0600", information.Mode(),
+					statError)
 			}
 			if contents, readError := os.ReadFile(target); readError != nil || string(contents) != `{"Replace":{}}` {
 				test.Errorf("the planted link's target was written: %q (%v)", contents, readError)

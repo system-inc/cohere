@@ -23,8 +23,9 @@ import (
 // decoded, which ReadFlagsOverlay refuses in words, come back as given.
 //
 // temporary is shared on most machines, so a file already at the copy's name is used only when it is a regular file,
-// never a link, holding exactly the copy's bytes; anything else there is replaced, by a file of this process's own,
-// written 0600 and renamed onto the name.
+// never a link, that this user owns and no other can write (ownedHere), holding exactly the copy's bytes; anything
+// else there is replaced, by a file of this process's own, written 0600 and renamed onto the name. A rename another
+// account's file refuses, under a sticky directory, refuses the run in words, naming the file.
 func ResolvedFlagsOverlay(root string, goFlags string, temporary string) (string, error) {
 	fields := strings.Fields(goFlags)
 	overlayIndex := -1
@@ -80,11 +81,12 @@ func ResolvedFlagsOverlay(root string, goFlags string, temporary string) (string
 	return strings.Join(fields, " "), nil
 }
 
-// writeOverlayCopy leaves name holding copied as a regular file: as it stands when it is one with exactly those bytes,
-// and otherwise written afresh, 0600, by a file of its own in the same directory renamed onto name, which replaces a
-// link there rather than writing through it.
+// writeOverlayCopy leaves name holding copied as a regular file: as it stands when it is one this user owns and no
+// other can write, with exactly those bytes, and otherwise written afresh, 0600, by a file of its own in the same
+// directory renamed onto name, which replaces a link there rather than writing through it.
 func writeOverlayCopy(name string, copied []byte) error {
-	if information, statError := os.Lstat(name); statError == nil && information.Mode().IsRegular() {
+	if information, statError := os.Lstat(name); statError == nil && information.Mode().IsRegular() &&
+		ownedHere(information) {
 		if existing, readError := os.ReadFile(name); readError == nil && bytes.Equal(existing, copied) {
 			return nil
 		}
