@@ -455,8 +455,10 @@ files that compile only as a package of another module, which gofmt does not rea
 `checked by the placed package <module>/<as> build for types and lint, and not for formatting`, which the driver reads
 as a file another build checked, as it reads every reason opening `checked by the `. The driver marks the gap as it
 marks cohere-swift's, `💅 formatting not checked` on the footer and `gaps.formattingNotChecked` under `--json`, and it
-does not move `complete`: every phase ran over every file it reads. The field is absent whenever gofmt checked every
-file of ours in scope, additive within contract 3 as cohere-swift's is.
+does not move `complete`: every phase ran over every file it reads. A `--no-format` run's fix record carries it as
+cohere-swift's does, `"formattingNotChecked":"formatting was turned off by --no-format"` (#yy6zrs0), with
+`formatScope` saying formatting was left out. The field is absent whenever gofmt checked every file of ours in scope,
+additive within contract 3 as cohere-swift's is.
 
 ### `types`
 

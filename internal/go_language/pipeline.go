@@ -39,6 +39,11 @@ const detailNotRequested = "not requested"
 // noFormatScope is the fix record's formatScope when `--no-format` left formatting out.
 const noFormatScope = "formatting was left out, by --no-format"
 
+// noFormatNotChecked is the fix record's formattingNotChecked when `--no-format` left formatting out, so the footer
+// marks formatting not checked as it does for a cohere-swift or TypeScript `--no-format` run (#yy6zrs0), in
+// cohere-swift's words.
+const noFormatNotChecked = "formatting was turned off by --no-format"
+
 // pipeline is one checking run, from the provenance record to the summary. It counts what it writes, so the
 // summary's findings are the finding records written, and it remembers every gap, so the summary can never
 // call complete a run whose own records show what it did not check.
@@ -832,6 +837,7 @@ func (pipeline *pipeline) runFix(wraps bool) {
 	}
 	if pipeline.request.switches["no-format"] {
 		held.record.FormatScope = noFormatScope
+		held.record.FormattingNotChecked = noFormatNotChecked
 		held.elapsed = time.Since(started)
 		return
 	}
