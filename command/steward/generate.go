@@ -31,6 +31,36 @@ var generateSteps = []generateStep{
 		description: "the settings schemas and their reference in schema/, from internal/settings/schema",
 		generator:   &settingsSchemaGenerator,
 	},
+	{
+		name:        "Documentation",
+		description: "the website's data in documentation/generated and the rule names, from internal/documentation_data",
+		generator:   &documentationDataGenerator,
+	},
+	{
+		name:        "Notices",
+		description: "NOTICE and THIRD_PARTY_NOTICES.md, from the build graph's modules and internal/release/notices",
+		generator:   &noticesGenerator,
+	},
+	{
+		name:        "PolicySwift",
+		description: "the Swift sources that compile cohere's policy files into cohere-swift, from policy.SwiftFiles",
+		generator:   &policySwiftGenerator,
+	},
+	{
+		name:        "StdVersion",
+		description: "std_version's table of the standard library's symbols, from the toolchain's $GOROOT/api",
+		generator:   &stdVersionGenerator,
+	},
+	{
+		name:        "TypeScriptShims",
+		description: "the shims of TypeScript's Go internals in libraries/typescript_shim, from libraries/typescript_go",
+		generator:   &typeScriptShimsGenerator,
+	},
+	{
+		name:        "UnicodeProperties",
+		description: "the Unicode property tables in modules/unicode_properties, from its vendored Unicode data",
+		generator:   &unicodePropertiesGenerator,
+	},
 }
 
 // generateCommand is cohere's generate: each generator a step of its own, every one run, every file a generator
