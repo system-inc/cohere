@@ -19,7 +19,8 @@ import (
 // in a fresh copy of the job's work, one verb at a time, and streams go's output and exit back. So when the job hands
 // steward that end, and only then, the gate's recorded runs, the module's, each shard's and the -race runs, go through
 // the verb, one after another (throughGoTestVerb); the shard listing, the whole tree readers, the test binaries'
-// builds, the checks' own go tests and internal/driver's Swift pin (goTestVerbSwiftShard) stay on the account's own go.
+// builds, the checks' own go tests and the tests the verb can't carry (goTestVerbUncarried) stay on the account's own
+// go.
 // The verb tests a copy of the work, never the tree the lay copies, and the runner proves that copy is the job's commit
 // (#verbcopy): the second account runs the merge's code, so nothing steward checks of the work can vouch for it.
 // Steward only refuses early a work that isn't the commit it judges (workHeldToMerge, road (c)), and refuses the verb
@@ -44,6 +45,38 @@ const goTestEndInScript = 9
 // goTestVerbSwiftPackage is the package whose darwin pin the account's own go runs under the verb
 // (goTestVerbSwiftShard).
 const goTestVerbSwiftPackage = "github.com/system-inc/cohere/internal/driver"
+
+// goTestVerbUncarried is every package whose tests the verb can't carry, and why: the account's own go runs them
+// beside the verb, in the laid tree with today's environment, recorded nowhere, and the account names them
+// (goTestVerbUnrecordedSaid). The verb's go reads root's environment alone and a copy of the work with no `.git` at
+// any depth, so a test that reads what only the script's environment or the repository's git holds would skip green
+// or fail red there. darwinPin says the package's darwin pin's shard alone is the account's (goTestVerbSwiftShard),
+// and its other shards go through the verb; else the whole package is, taken out of the module's run (goTestModule in
+// goTestVerbBlock). A whole package here is no race token, which TestTheVerbsUncarriedPackagesAreTheOnesTheCensusNamed
+// holds, since the -race runs hand none to the account's go.
+var goTestVerbUncarried = []struct {
+	importPath string
+	darwinPin  bool
+	why        string
+}{
+	{goTestVerbSwiftPackage, true, "its real Swift tests read " + needs.SwiftToolchainVariable + " and " +
+		release.SwiftResolvedVariable + ", the Mac's own and the merge's, which the verb's environment can't carry"},
+	{"github.com/system-inc/cohere/internal/release/changelog", false, "TestSetsAtACommitMatchTheTree reads the " +
+		"module's git status, which the verb's copy lacks, and skips green on any git error"},
+	{"github.com/system-inc/cohere/internal/release/notices", false, "TestNoGplFileIsTracked greps the module's " +
+		"tracked files with git, which the verb's copy lacks, and fails red without it"},
+}
+
+// goTestVerbUncarriedPackages is the whole packages of goTestVerbUncarried, each once.
+func goTestVerbUncarriedPackages() []string {
+	packages := []string{}
+	for _, uncarried := range goTestVerbUncarried {
+		if !uncarried.darwinPin {
+			packages = append(packages, uncarried.importPath)
+		}
+	}
+	return packages
+}
 
 // goTestVerbRunner is the runner whose go-test verb the tests run through, read from lookup, the job's environment:
 // empty when goTestFileVariable is empty or unset, so the tests run as they always have, and else goTestRunner, or
@@ -139,8 +172,9 @@ func workHeld(parents string, merge string, base string) string {
 // alone. bash 3.2 can't mark a descriptor close-on-exec, so once the script holds the end every go it starts runs
 // with it closed: no test, listing or reader binary, the merge's own code, holds it. And goTestShard, each shard's
 // run: through the verb, but swiftShard, the Swift pin's package and run (goTestVerbSwiftShard), on the account's own
-// go as every shard ran before.
-func goTestVerbBlock(runner string, swiftShard string) string {
+// go as every shard ran before; and goTestModule, the module's run: through the verb, but wholePackages, the whole
+// packages the verb can't carry (goTestVerbUncarried), on the account's own go after it.
+func goTestVerbBlock(runner string, swiftShard string, wholePackages []string) string {
 	end := strconv.Itoa(goTestEndInScript)
 	return `# The runner's go-test verb (#stewverb): its end lent at 3 to the verb's own call alone, and closed for
 # every go the script starts, so no test, listing or reader binary holds it.
@@ -155,6 +189,19 @@ goTestShard() {
   else
     goTestVerb ${raceFlag:-} -run="$1" "$2"
   fi
+}
+# goTestModule runs the module's packages, its arguments, through the verb, but those the verb can't carry, which run
+# on the account's own go after them, recorded nowhere; either failing fails it.
+goTestUncarried=' ` + strings.Join(wholePackages, " ") + ` '
+goTestModule() {
+  verbPackages=(); ownPackages=(); moduleFailed=0
+  for package in "$@"; do
+    case "$goTestUncarried" in *" $package "*) ownPackages+=("$package") ;; *) verbPackages+=("$package") ;; esac
+  done
+  [ "${#verbPackages[@]}" = 0 ] || goTestVerb "${verbPackages[@]}" || moduleFailed=1
+  [ "${#ownPackages[@]}" = 0 ] ||
+    go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json "${ownPackages[@]}" || moduleFailed=1
+  return "$moduleFailed"
 }
 `
 }
@@ -175,10 +222,10 @@ var goTestVerbRewrites = []struct {
 	to    string
 	count int
 }{
-	// The module's run, handed every package (sharedBoxGate).
-	{`go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json "$@"`, `goTestVerb "$@"`, 1},
+	// The module's run, handed every package (sharedBoxGate), the packages the verb can't carry on the account's go.
+	{`go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json "$@"`, `goTestModule "$@"`, 1},
 	// The module's run beside the shard table's packages.
-	{`go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json $others`, `goTestVerb $others`, 1},
+	{`go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json $others`, `goTestModule $others`, 1},
 	// The -race run of the plain race tokens.
 	{`go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -race $plainRaces`,
 		`goTestVerb -race $plainRaces`, 1},
@@ -226,7 +273,8 @@ func throughGoTestVerb(script string, runner string) (string, error) {
 		return "", fmt.Errorf("the tests can't run through the runner's go-test verb: %w", heldError)
 	}
 	verbScript := strings.Replace(script, sharedBoxRunnerVariablesBlock,
-		goTestVerbBlock(runner, goTestVerbSwiftPackage+" "+swiftShard)+sharedBoxRunnerVariablesBlock, 1)
+		goTestVerbBlock(runner, goTestVerbSwiftPackage+" "+swiftShard, goTestVerbUncarriedPackages())+
+			sharedBoxRunnerVariablesBlock, 1)
 	for _, rewrite := range goTestVerbRewrites {
 		verbScript = strings.ReplaceAll(verbScript, rewrite.from, rewrite.to)
 	}
@@ -286,9 +334,8 @@ func verbRefusal(line string) (string, bool) {
 
 // goTestVerbSwiftShard is goTestVerbSwiftPackage's row of boxShardTable and the run of its darwin pin, `^(A|B|C)$`, as
 // the gate's shard reads it, or why it can't be read. That pin is the shard of the package's real Swift tests, which
-// read the Swift toolchain's key (needs.SwiftToolchainVariable) and the laid Swift set (release.SwiftResolvedVariable):
-// the first is the Mac's own and the second the merge's, so no row of the verb's can carry them, and the shard runs on
-// the account's own go, as it always has, recorded nowhere.
+// the verb can't carry (goTestVerbUncarried), so the shard runs on the account's own go, as it always has, recorded
+// nowhere.
 func goTestVerbSwiftShard() (string, string, error) {
 	for _, row := range strings.Split(boxShardTable, "\n") {
 		fields := strings.Fields(row)
@@ -305,15 +352,24 @@ func goTestVerbSwiftShard() (string, string, error) {
 		"beside the verb", goTestVerbSwiftPackage)
 }
 
-// goTestVerbUnrecordedSaid is the account's line, under the verb, of the Swift shard the account's own go runs
-// unrecorded, when packages, the tests', hold its package, and empty otherwise.
+// goTestVerbUnrecordedSaid is the account's line, under the verb, of the tests the account's own go runs unrecorded
+// (goTestVerbUncarried), each of packages, the tests', the list holds, with why, and empty when packages hold none.
 func goTestVerbUnrecordedSaid(packages []string) string {
-	if !slices.Contains(packages, goTestVerbSwiftPackage) {
+	said := []string{}
+	for _, uncarried := range goTestVerbUncarried {
+		if !slices.Contains(packages, uncarried.importPath) {
+			continue
+		}
+		what := uncarried.importPath
+		if uncarried.darwinPin {
+			what += "'s darwin pin"
+		}
+		said = append(said, what+", since "+uncarried.why)
+	}
+	if len(said) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("tests unrecorded: %s's darwin pin runs on the account's own go beside the verb, since its "+
-		"real Swift tests read %s and %s, which the verb's environment can't carry", goTestVerbSwiftPackage,
-		needs.SwiftToolchainVariable, release.SwiftResolvedVariable)
+	return "tests unrecorded, run on the account's own go beside the verb: " + strings.Join(said, "; ")
 }
 
 // goTestVerbLogsUnread are the account's lines, under the verb, of what the tests' logs would have shown: the verb
