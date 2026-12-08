@@ -5490,6 +5490,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/import-no-node-builtin",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/import-require-module-alias",
                 "severity": "error"
             },
@@ -7253,6 +7257,10 @@
             {
                 "name": "nexus/import-no-forbidden-source",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/import-no-node-builtin",
+                "severity": "off"
             },
             {
                 "name": "nexus/import-require-module-alias",

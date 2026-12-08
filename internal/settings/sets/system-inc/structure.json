@@ -67,6 +67,7 @@
         ],
         "nexus/correctness-no-write-only-collection": "error",
         "nexus/import-no-forbidden-source": "error",
+        "nexus/import-no-node-builtin": "off",
         "no-restricted-properties": [
             "error",
             {
@@ -225,6 +226,7 @@
         "boundaries/dependencies": "off"
     },
     "reasons": {
+        "nexus/import-no-node-builtin": "Lands off for its census (#4pn2zsj); turns on once each consumer's remaining imports carry reasoned disables.",
         "nexus/consistency-require-kebab-case-folder-name": "Lands off for its census: the house's trees hold folders it would report, counted on 2026-12-06, and it turns on with Kirk once those are renamed or ruled on (#c3rekvk).",
         "nexus/consistency-require-pascal-case-file-name": "Lands off for its census: the house's trees hold files it would report, camelCase hooks and timestamped migrations among them, counted on 2026-12-06, and it turns on with Kirk once those are renamed or ruled on (#c3rekvk).",
         "base/security-require-context-access": "A Structure project has no Base request contexts, so there are no context keys to require access for (#e4cn6wq Block 4).",

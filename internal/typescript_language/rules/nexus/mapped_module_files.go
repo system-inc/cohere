@@ -13,9 +13,8 @@ import (
 // How a rule asks whether its program has one of nexus's modules: where the program's `paths` map the module's
 // name, and which of the program's files sit there. Every file reaches nexus by its alias, so a program whose
 // `paths` don't map the name, or map it to no file in the program, has no such module for a file to use.
-// nexus/correctness-require-narrow-catch reads its bug check's module this way,
-// nexus/import-no-forbidden-source the module an entry points to instead, and nexus/consistency-no-node-buffer
-// the byte encodings it sends a file to.
+// nexus/correctness-require-narrow-catch reads its bug check's module this way, nexus/consistency-no-node-buffer
+// the byte encodings it sends a file to, and nexus/import-no-node-builtin the File that says its nexus wraps Node.
 //
 // Both are reads beyond the file a rule was handed: the `paths` are ReadsCompilerOptions, and a file looked up by
 // name is ReadsOtherFiles, so a rule calling these declares both and puts the files it found in its program
@@ -24,6 +23,16 @@ import (
 // mappedModuleExtensions are the extensions a file a module's name maps to is written with, Adamic's `.a` among
 // them, the declaration file's first so its `.ts` is cut whole.
 var mappedModuleExtensions = []string{".d.ts", ".ts", ".tsx", ".mts", ".cts", ".a"}
+
+// programHasModule says whether the program's `paths` map a module's name to a file in the program. A nil
+// program, one that could not be built, has no module to read.
+func programHasModule(program rule.Program, moduleName string) bool {
+	if program == nil {
+		return false
+	}
+	modulePaths := mappedModulePaths(program.Options(), program.GetCurrentDirectory(), moduleName)
+	return len(mappedModuleFiles(program, modulePaths)) > 0
+}
 
 // mappedModuleFiles are the program's files a module's name maps to, looked up by name: each mapped path, or the
 // index of a mapped directory, with each of the module's extensions.

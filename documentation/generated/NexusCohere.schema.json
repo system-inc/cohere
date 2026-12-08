@@ -801,6 +801,9 @@
                 "nexus/import-no-forbidden-source": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/import-no-node-builtin": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/import-require-module-alias": {
                     "$ref": "#/$defs/ruleSetting"
                 },

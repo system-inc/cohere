@@ -1,0 +1,19 @@
+{
+    "rules": {
+        "TypeScript": "nexus/import-no-node-builtin"
+    },
+    "messages": {
+        "childProcessImport": {
+            "text": "'{{module}}' is Node's child processes, which nexus wraps, so only nexus's own source imports it. Use `Program` from '@nexus/source/system/Program' instead, which answers how a program went as a result the caller handles, where Node's functions throw it."
+        },
+        "fileSystemImport": {
+            "text": "'{{module}}' is Node's file system, which nexus wraps, so only nexus's own source imports it. Use '@nexus/source/file-system/File' or '@nexus/source/file-system/Directory' instead, which return a failure as a value the caller handles, where Node's functions throw it."
+        },
+        "nodeBuiltinImport": {
+            "text": "'{{module}}' is a Node built-in, which nexus wraps, so only nexus's own source imports it. Reach it through the nexus module that wraps it, so the code runs wherever nexus does. Where nexus has none yet, the import carries a `cohere-disable-next-line` that says why."
+        },
+        "pathImport": {
+            "text": "'{{module}}' is Node's path module, which nexus wraps, so only nexus's own source imports it. Use `Path` from '@nexus/source/file-system/Path' instead, or `PortablePath` for a path written with '/' wherever the code runs, which refuse an empty or relative path where Node quietly reads the working directory."
+        }
+    }
+}

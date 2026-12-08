@@ -16,7 +16,7 @@ import (
 const byteEncodingModule = "@nexus/source/encoding/ByteEncoding"
 
 // byteEncodingOwner is nexus's encoding folder, matched as a path substring. ByteEncoding converts through
-// `Buffer` where it must, so the folder is exempt, the way nexus's file system folder is for `node:fs`.
+// `Buffer` where it must, so the folder is exempt, the way nexus's own source is from import-no-node-builtin.
 const byteEncodingOwner = "/source/encoding/"
 
 // nodeBufferName is the name Node declares its byte type and its constructor under, and the package that declares
@@ -105,8 +105,8 @@ type consistencyNoNodeBufferFinding struct {
 // global use, a named import, a renamed import's every use, `NodeBufferModule.Buffer` and `globalThis.Buffer`
 // are all reported, and a local `class Buffer` or `type Buffer`, a property named `Buffer` on another object,
 // `ArrayBuffer`, `SharedArrayBuffer`, a polyfill package's `Buffer`, and the word in a string or a comment are
-// not. The rule is one rule by symbol, not an entry in import-no-forbidden-source's table: that table bans a
-// whole specifier, and `node:buffer` also exports `Blob`, `File` and `constants`, which aren't `Buffer`.
+// not. The rule is one rule by symbol, not by specifier: `node:buffer` also exports `Blob`, `File` and
+// `constants`, which aren't `Buffer`, and the import of the module as a whole is import-no-node-builtin's.
 //
 // An import is reported once, on its specifier, and each use on its own. A use names its replacement where one
 // exists: `Buffer.from` by its argument (text by its encoding, bytes, an array or an `ArrayBuffer` by
@@ -118,7 +118,7 @@ type consistencyNoNodeBufferFinding struct {
 // # Which programs
 //
 // Only a program that has nexus's byte encodings: one whose `paths` map `@nexus/source/encoding/ByteEncoding`
-// to a file in the program, read as import-no-forbidden-source reads nexus's File. A project without it has
+// to a file in the program, read as import-no-node-builtin reads nexus's File. A project without it has
 // nothing to use instead, and isn't judged. That read is of the program, so the files the module's name maps
 // to are the rule's program fingerprint: the run after a project gains the module judges every file again.
 // Nexus's own encoding folder is exempt, since ByteEncoding converts through `Buffer` where it must.
