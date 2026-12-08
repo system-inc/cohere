@@ -11,16 +11,14 @@ import (
 
 // wholeTreeWalkersUnlisted is every package whose test log says it reads the whole tree without the list saying so, or
 // says the list is stale, each said as a reason, empty when the logs and the list agree. A package reads the whole
-// tree when its test opens root, the repository's root, as a directory: go's test cache then keys it on every
-// root-level file's size and time, and an edit to a document at the root reruns it, which is what wholeTreeReaders
-// exists to name. So a package not on the list whose log opens root is refused, and so is a listed reader whose log
-// no longer does. A package that left no log, its test replayed from go's cache, says nothing either way. A test that
-// resolves its root, as the census does (#hd5bsqh), opens it by its real path, and a tree copied under macOS's /var or
-// /tmp is reached through a link to /private (J-t7es39m), so an open of root's real path is an open of root.
+// tree when its test reads root, the repository's root, a stat of it or an open (rootReads): go's test cache then keys
+// it on the root's entries, and an edit to a document at the root reruns it, which is what wholeTreeReaders exists to
+// name. So a package not on the list whose log reads root is refused, and so is a listed reader whose log no longer
+// does. A package that left no log, its test replayed from go's cache, says nothing either way.
 //
 // A gated reader (wholeTreeReader.gate) is held the other way round: its log here is its Tests run's, its gate unset,
-// which must open no root, since its package stays in Tests under go's own key, which would then key it on every
-// root-level file again. Its keyed run's log is held to open the root where it is proven (proveWholeTree).
+// which must read no root, since its package stays in Tests under go's own key, which would then key it on the root's
+// entries again. Its keyed run's log is held to read the root where it is proven (proveWholeTree).
 //
 // reads is gotest.TestReads' logs by import path, readers the list, and directoryOf the directory of an import path of
 // our own modules, slash separated from root, which a log's relative paths are read from.
@@ -38,16 +36,16 @@ func wholeTreeWalkersUnlisted(
 			continue
 		}
 		index := slices.IndexFunc(readers, func(reader wholeTreeReader) bool { return reader.directory == directory })
-		walks := opensDirectory(root, directory, reads[importPath], targets)
+		walks := len(rootReads(root, directory, reads[importPath], targets)) > 0
 		switch {
 		case index >= 0 && readers[index].gate != "":
 			if walks {
-				said = append(said, directory+" is a gated whole tree reader whose test opens the repository's root "+
+				said = append(said, directory+" is a gated whole tree reader whose test reads the repository's root "+
 					"with its gate "+readers[index].gate+" unset, so its gate leaks: its package stays in Tests, "+
 					"whose key would hold every file at the root again")
 			}
 		case walks && index < 0:
-			said = append(said, directory+" opens the repository's root, so an edit to any file there reruns it: "+
+			said = append(said, directory+" reads the repository's root, so an edit to any file there reruns it: "+
 				"name it in wholeTreeReaders with why it reads the whole tree")
 		case !walks && index >= 0:
 			said = append(said, noLongerWalks(directory))
@@ -56,14 +54,14 @@ func wholeTreeWalkersUnlisted(
 	return said
 }
 
-// noLongerWalks is the refusal of a listed reader at directory whose test no longer opens the repository's root.
+// noLongerWalks is the refusal of a listed reader at directory whose test no longer reads the repository's root.
 func noLongerWalks(directory string) string {
-	return directory + " is a whole tree reader whose test no longer opens the repository's root: take it off " +
+	return directory + " is a whole tree reader whose test no longer reads the repository's root: take it off " +
 		"wholeTreeReaders, since a keyed one's key would vouch for reads it no longer makes and a list that names " +
 		"what isn't so is no list"
 }
 
-// rootTargets is root, clean, and its real path when that is another: what an open of the repository's root names.
+// rootTargets is root, clean, and its real path when that is another: what a read of the repository's root names.
 func rootTargets(root string) []string {
 	targets := []string{filepath.Clean(root)}
 	// A root that doesn't resolve has only its own spelling, which the job's reads of it would already have failed on.
@@ -73,11 +71,23 @@ func rootTargets(root string) []string {
 	return targets
 }
 
-// opensDirectory reports whether log, a test's lines read from directory, slash separated from root, opens any of
-// targets, each a clean absolute path.
-func opensDirectory(root string, directory string, log []string, targets []string) bool {
+// rootReads is each read of root, the repository's root, in log, a test's lines read from directory, slash separated
+// from root, and from each chdir after it: each `stat` and `open` of any of targets, root's own spelling and its real
+// path (rootTargets), each once, in order, as `<kind> <path>`, the path absolute, and the log's own line after it when
+// that names the root otherwise, `stat .` after a chdir to it or `open ../..`. It is the one reading of a root read the
+// list (wholeTreeWalkersUnlisted), a gated reader's keyed run (proveWholeTree) and the guard on every test that ran
+// (rootReadsUndeclared) hold a log to.
+//
+// Go's test cache keys a stat of a directory on its size and modification time, and an open of one on its entries
+// (cmd/go's computeTestInputsID), so either reruns the test whenever an entry at the root is added or removed: on #816
+// one README in a new folder reran 52 test packages for 11m52s. A chdir only moves where the paths after it are read
+// from, and go's key reads nothing of it. A test that resolves its root, as the census does (#hd5bsqh), reads it by its
+// real path, and a tree copied under macOS's /var or /tmp is reached through a link to /private (J-t7es39m), so a read
+// of root's real path is a read of root.
+func rootReads(root string, directory string, log []string, targets []string) []string {
 	start := filepath.Join(root, filepath.FromSlash(directory))
 	working := start
+	said := []string{}
 	for _, line := range log {
 		// Each log of a package gotest.TestReads joins starts at its directory again, a log a process.
 		if line == gotest.LogHeaderLine {
@@ -88,11 +98,19 @@ func opensDirectory(root string, directory string, log []string, targets []strin
 		switch kind {
 		case "chdir":
 			working = absoluteFrom(working, value)
-		case "open":
-			if slices.Contains(targets, absoluteFrom(working, value)) {
-				return true
+		case "open", "stat":
+			path := absoluteFrom(working, value)
+			if !slices.Contains(targets, path) {
+				continue
+			}
+			read := kind + " " + path
+			if line != read {
+				read += ", the log's " + line
+			}
+			if !slices.Contains(said, read) {
+				said = append(said, read)
 			}
 		}
 	}
-	return false
+	return said
 }
