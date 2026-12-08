@@ -554,6 +554,7 @@ var names = []string{
 	"nexus/correctness-require-response-status-check",
 	"nexus/correctness-require-used-outcome",
 	"nexus/import-no-forbidden-source",
+	"nexus/import-no-node-builtin",
 	"nexus/import-require-module-alias",
 	"nexus/import-require-node-namespace",
 	"nexus/import-require-path-alias",

@@ -1,0 +1,176 @@
+package nexus
+
+import (
+	"crypto/sha256"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/policy"
+)
+
+// nodeWrappingNexusModule is the module that says a program's nexus wraps Node: its File, where nexus wraps Node's
+// file system. A nexus that predates it wraps none of Node, so a program without it has nothing to use instead.
+const nodeWrappingNexusModule = "@nexus/source/file-system/File"
+
+// importNoNodeBuiltinGeneralId is the message for a built-in nexus has no one module in place of.
+const importNoNodeBuiltinGeneralId = "nodeBuiltinImport"
+
+// importNoNodeBuiltinReplacementIds are the built-ins nexus has a direct replacement for, by the message that names
+// it, each in its bare spelling.
+var importNoNodeBuiltinReplacementIds = map[string]string{
+	"fs":            "fileSystemImport",
+	"fs/promises":   "fileSystemImport",
+	"path":          "pathImport",
+	"path/posix":    "pathImport",
+	"child_process": "childProcessImport",
+}
+
+// importNoNodeBuiltinTexts are the rule's messages by id, whose wording lives in
+// `policy/messages/import-no-node-builtin.json`.
+var importNoNodeBuiltinTexts = func() map[string]policy.MessageHandle {
+	texts := map[string]policy.MessageHandle{}
+	for _, id := range []string{importNoNodeBuiltinGeneralId, "fileSystemImport", "pathImport", "childProcessImport"} {
+		texts[id] = policy.MessageOf("nexus/import-no-node-builtin", id)
+	}
+	return texts
+}()
+
+// ImportNoNodeBuiltin reports a Node built-in imported outside nexus, in a project whose nexus wraps Node. nexus is
+// the house's standard library: it wraps every Node built-in, so the rest of the code reaches Node through nexus and
+// runs wherever nexus does, and an import that nexus can't yet replace carries a reasoned
+// `cohere-disable-next-line`, which the unused-disable check takes out once the import goes.
+//
+//	invalid: import * as NodeFileSystem from 'node:fs';
+//	invalid: import type { Stats } from 'fs';
+//	invalid: export { join } from 'node:path';
+//	invalid: import NodeOs = require('node:os');
+//	invalid: const NodeFileSystem = await import('node:fs');
+//	invalid: const NodePath = require('path');
+//	invalid: const NodeOs = process.getBuiltinModule('node:os');
+//	invalid: type FileSystem = typeof import('node:fs');
+//	valid:   import { File } from '@nexus/source/file-system/File';
+//	valid:   const name = 'node:fs';
+//
+// # Which specifiers
+//
+// A string-literal specifier that is a built-in as import-require-node-namespace reads one under everyNodeImport
+// (isNodeBuiltin): any `node:` specifier, or a bare name Node also loads without the prefix (`fs`, `path`,
+// `fs/promises`). A bare `fsevents`, `buffer/` or `./fs` is a package or a file, not Node. The specifier is read in
+// every form that loads a module or its types: a static import, `import type`, `export ... from`,
+// `import x = require(...)`, a dynamic `import(...)`, `require(...)`, `process.getBuiltinModule(...)`, and an import
+// type, `typeof import(...)` or `import(...).Stats`, which reaches the module's types as `import type` does. A string
+// anywhere else, a test's data or a message that names a module, is never a specifier, so it is never read.
+//
+// The finding names nexus's replacement where there is one module in its place: File and Directory for `fs` and
+// `fs/promises`, Path for `path` and `path/posix`, and Program for `child_process`. Any other built-in gets the
+// general message.
+//
+// # Which programs
+//
+// Only a program whose nexus wraps Node: one whose `paths` map `@nexus/source/file-system/File` to a file in the
+// program, read through programHasModule. A project with no nexus, or whose nexus predates it, has nothing to use
+// instead, and isn't judged. That read is of the program, so the files the module's name maps to are the rule's
+// program fingerprint: the run after a project gains the module judges every file again.
+//
+// Nexus's own source is never judged (isNexusSourceFile), since nexus is where Node is wrapped and so imports it.
+//
+// # No fix
+//
+// nexus's modules answer a failure as a value where Node's functions throw it, so their API is not Node's, and a
+// specifier rewritten to one would leave every binding naming a function that isn't there.
+var ImportNoNodeBuiltin = rule.Rule[rule.NoOptions]{
+	Name: "nexus/import-no-node-builtin",
+
+	// Whether the program's nexus wraps Node is where its `paths` map the module's name, a compiler option, and
+	// whether a file sits there, a read of the program's other files.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: importNoNodeBuiltinFingerprint,
+
+	// Nexus's own source is declined by its path.
+	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
+
+	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		if ruleContext.SourceFile == nil || isNexusSourceFile(ruleContext.SourceFile) {
+			return nil
+		}
+		// Whether the program's nexus wraps Node, read once and only for a file that names a built-in, since most
+		// files import none.
+		programWrapsNode, programRead := false, false
+		report := func(specifier *ast.Node) {
+			if specifier == nil || !ast.IsStringLiteralLike(specifier) || !isNodeBuiltin(specifier.Text(), true) {
+				return
+			}
+			if !programRead {
+				programWrapsNode, programRead = programHasModule(ruleContext.Program, nodeWrappingNexusModule), true
+			}
+			if !programWrapsNode {
+				return
+			}
+			id, hasReplacement := importNoNodeBuiltinReplacementIds[bareModuleName(specifier.Text())]
+			if !hasReplacement {
+				id = importNoNodeBuiltinGeneralId
+			}
+			ruleContext.ReportNode(specifier, rule.Message{
+				Id:          id,
+				Description: importNoNodeBuiltinTexts[id].Render(map[string]string{"module": specifier.Text()}),
+			})
+		}
+
+		return rule.Listeners{
+			// A static import, `import type` among them.
+			ast.KindImportDeclaration: func(node *ast.Node) {
+				report(node.AsImportDeclaration().ModuleSpecifier)
+			},
+			// `export ... from`, which loads the module as an import does. An export with no `from` has no
+			// specifier.
+			ast.KindExportDeclaration: func(node *ast.Node) {
+				report(node.AsExportDeclaration().ModuleSpecifier)
+			},
+			// `import x = require('...')`. The other form, `import x = Namespace.Member`, names no module.
+			ast.KindImportEqualsDeclaration: func(node *ast.Node) {
+				moduleReference := node.AsImportEqualsDeclaration().ModuleReference
+				if moduleReference == nil || moduleReference.Kind != ast.KindExternalModuleReference {
+					return
+				}
+				report(moduleReference.AsExternalModuleReference().Expression)
+			},
+			// An import type, `typeof import('...')` or `import('...').Member`, whose argument is a literal type
+			// holding the specifier.
+			ast.KindImportType: func(node *ast.Node) {
+				argument := node.AsImportTypeNode().Argument
+				if argument == nil || argument.Kind != ast.KindLiteralType {
+					return
+				}
+				report(argument.AsLiteralTypeNode().Literal)
+			},
+			// A dynamic `import(...)`, `require(...)` and `process.getBuiltinModule(...)`.
+			ast.KindCallExpression: func(node *ast.Node) {
+				if _, isImport := imports.CallExpressionSource(node); isImport || isGetBuiltinModuleCall(node) {
+					report(imports.SpecifierNode(node))
+				}
+			},
+		}
+	},
+}
+
+// isGetBuiltinModuleCall says whether a call is `process.getBuiltinModule(...)`, which loads a built-in by its name
+// as `require` does, with at least one argument.
+func isGetBuiltinModuleCall(node *ast.Node) bool {
+	call := node.AsCallExpression()
+	if call.Arguments == nil || len(call.Arguments.Nodes) == 0 {
+		return false
+	}
+	callee := ast.SkipParentheses(call.Expression)
+	if callee.Kind != ast.KindPropertyAccessExpression {
+		return false
+	}
+	receiver := ast.SkipParentheses(callee.Expression())
+	return callee.Name().Text() == "getBuiltinModule" && receiver.Kind == ast.KindIdentifier &&
+		receiver.Text() == "process"
+}
+
+// importNoNodeBuiltinFingerprint is the rule's program fingerprint: the path of each file nexus's File maps to.
+func importNoNodeBuiltinFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mappedModuleFilesFingerprint(program, []string{nodeWrappingNexusModule})
+}

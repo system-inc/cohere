@@ -14,8 +14,8 @@ import (
 // name, and which of the program's files sit there. Every file reaches nexus by its alias, so a program whose
 // `paths` don't map the name, or map it to no file in the program, has no such module for a file to use.
 // nexus/correctness-require-narrow-catch reads its bug check's module this way,
-// nexus/import-no-forbidden-source the module an entry points to instead, and nexus/consistency-no-node-buffer
-// the byte encodings it sends a file to.
+// nexus/import-no-forbidden-source the module an entry points to instead, nexus/consistency-no-node-buffer
+// the byte encodings it sends a file to, and nexus/import-no-node-builtin the File that says its nexus wraps Node.
 //
 // Both are reads beyond the file a rule was handed: the `paths` are ReadsCompilerOptions, and a file looked up by
 // name is ReadsOtherFiles, so a rule calling these declares both and puts the files it found in its program
