@@ -410,7 +410,7 @@ func standInNode(test *testing.T) (string, string) {
 // here moves the row with it, in the same hour.
 func TestTheIntegrateJobsTestsRunOnThePathAProofsRowNames(test *testing.T) {
 	test.Parallel()
-	const proofRowPath = "/Applications/Xcode.app/Contents/Developer/usr/bin:/opt/loom-tools/go1.27.4/bin:" +
+	const proofRowPath = "/Applications/Xcode.app/Contents/Developer/usr/bin:/opt/loom-tools/go1.27.5/bin:" +
 		"/opt/loom-tools/node-v24.19.0/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 	// The git the integrate job runs on a Mac whose developer directory is Xcode's (realGit), as every house Mac's is.
 	git := "/Applications/Xcode.app/Contents/Developer/usr/bin/git"

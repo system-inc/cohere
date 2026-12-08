@@ -10,7 +10,7 @@ from the sets themselves. The sections of releases before the series list their 
 
 ## 0.2
 
-Built with go1.27.4. A cohere lists your Go packages in its own process only when your `go` is that exact
+Built with go1.27.5. A cohere lists your Go packages in its own process only when your `go` is that exact
 release, and otherwise asks `go list`, which costs about 3 s at a large module's root, so matching it is
 worth an upgrade (#10jd42n).
 
