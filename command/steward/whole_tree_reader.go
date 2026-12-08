@@ -552,9 +552,9 @@ var wholeTreeReaders = []wholeTreeReader{
 	},
 	{
 		directory: "internal/testing/library_entry",
-		reason: "it stats the repository's root, and never opens it, because the root package `cohere`, the one a " +
-			"program embeds, is a dependency of command/cohere, which its test builds, and build_inputs.Record " +
-			"stats every non-standard package's directory that build reads so go's test cache keys the test on " +
+		reason: "it stats the repository's root, and never opens it, because its test builds its host, the " +
+			"program that embeds the root package `cohere`, and build_inputs.Record stats the directory of every " +
+			"non-standard package that build reads so go's test cache keys the test on them, the root's among " +
 			"them. The root's stat is a true input: a file added at the root can join the root package, so it " +
 			"reruns. It stays in Tests under go's own key, which holds that stat and every file Record opens",
 	},
