@@ -1,6 +1,8 @@
 package nexus
 
 import (
+	"crypto/sha256"
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -16,7 +18,9 @@ import (
 // added to one list and forgotten in the other.
 type forbiddenSource struct {
 	Specifier string
-	// Replacement is the module the fix rewrites the specifier to.
+	// Replacement is the module the fix rewrites the specifier to, and empty for an entry whose
+	// replacement has another API, where rewriting the string would break every binding: such an entry
+	// reports with no fix, and its message names what to use.
 	Replacement string
 	// Message is the entry's message, whose wording lives in
 	// `policy/messages/import-no-forbidden-source.json`.
@@ -26,6 +30,29 @@ type forbiddenSource struct {
 	// the forbidden source by design, so a file there is exempt, and reporting it would also have the
 	// fix rewrite the wrapper into an import of itself. A package with no wrapper has no owner.
 	Owners []string
+
+	// RequiredModule, when set, is the module the entry sends a file to, and the entry applies only in a
+	// program that has it: one whose `paths` map the name to a file in the program. A program without it
+	// has nothing to use instead, so the entry is skipped there and the others still apply.
+	RequiredModule string
+}
+
+// fileSystemModule is where nexus wraps Node's file system, the module the file system entries require.
+const fileSystemModule = "@nexus/source/file-system/File"
+
+// fileSystemSource is the entry for one name Node's file system is imported by.
+//
+// It has no fix. File and Directory return a failure as a value where Node's functions throw it, so
+// their API is not Node's, and a specifier rewritten to theirs would leave every binding naming a
+// function that isn't there. Nexus's own file system folder is where they wrap Node's, so it is the
+// owner.
+func fileSystemSource(specifier string) forbiddenSource {
+	return forbiddenSource{
+		Specifier:      specifier,
+		Owners:         []string{"/source/file-system/"},
+		Message:        policy.MessageOf("nexus/import-no-forbidden-source", "forbiddenFileSystemImport"),
+		RequiredModule: fileSystemModule,
+	}
 }
 
 var forbiddenSources = []forbiddenSource{
@@ -54,27 +81,58 @@ var forbiddenSources = []forbiddenSource{
 		Replacement: "motion/react",
 		Message:     policy.MessageOf("nexus/import-no-forbidden-source", "forbiddenMotionImport"),
 	},
+	fileSystemSource("node:fs"),
+	fileSystemSource("fs"),
+	fileSystemSource("node:fs/promises"),
+	fileSystemSource("fs/promises"),
 }
 
+// forbiddenSourceRequiredModules are the modules the table's entries require, each once, in the table's order.
+var forbiddenSourceRequiredModules = func() []string {
+	modules := []string{}
+	for _, forbidden := range forbiddenSources {
+		if forbidden.RequiredModule != "" && !slices.Contains(modules, forbidden.RequiredModule) {
+			modules = append(modules, forbidden.RequiredModule)
+		}
+	}
+	return modules
+}()
+
 // ImportNoForbiddenSource replaces framework-coupled packages with the framework-independent
-// equivalents shipped from @structure/source.
+// equivalents shipped from @structure/source, and refuses Node's file system where nexus's File and
+// Directory are there to use instead.
 //
 //	valid:   import Link from '@structure/source/components/navigation/Link'
 //	invalid: import Link from 'next/link'
 //	invalid: const { motion } = require('framer-motion')
 //	invalid: const module = await import('next/image')
+//	invalid: import { readFileSync } from 'node:fs'
 //
 // The fix rewrites only the specifier string, never the import clause, and that restraint is the
 // interesting decision. The TypeScript original rebuilds the whole declaration for the next/image
 // case so a default import becomes a named one, which means the fix is guessing at the replacement
 // module's export shape from inside a rule that cannot see it. Rewriting the string is the part
 // that is always correct; if the bindings also need to change, the compiler says so immediately and
-// a human makes that call with the module in front of them.
+// a human makes that call with the module in front of them. Node's file system is the case where
+// even the string can't be rewritten, since File and Directory are not Node's API under another name,
+// so its entries report with no fix.
 //
-// Node's built-ins are nexus/import-no-node-builtin's, which reads them in every program whose nexus
-// wraps Node.
+// # Which programs
+//
+// The Next and motion entries apply everywhere. The file system entries apply only in a program that
+// has nexus's file system module: one whose `paths` map `@nexus/source/file-system/File` to a file in
+// the program, read through mappedModulePaths and mappedModuleFiles. A project whose nexus predates
+// the module, or that has no nexus, has nothing to use instead, so a file there that imports `node:fs`
+// is not reported. That read is of the program, so the files the module's name maps to are the rule's
+// program fingerprint: the run after a project gains the module judges every file again.
 var ImportNoForbiddenSource = rule.Rule[rule.NoOptions]{
 	Name: "nexus/import-no-forbidden-source",
+
+	// Whether the program has a required module is where its `paths` map the name, a compiler option,
+	// and whether a file sits there, a read of the program's other files.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: forbiddenSourceFingerprint,
+
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// The finding is anchored on the specifier, which is both the thing that gets rewritten and
 		// the thing a reader has to change.
@@ -101,7 +159,15 @@ var ImportNoForbiddenSource = rule.Rule[rule.NoOptions]{
 						return
 					}
 				}
+				// Read only for a file that imports the source, since most import none of them.
+				if forbidden.RequiredModule != "" && !programHasModule(ruleContext.Program, forbidden.RequiredModule) {
+					return
+				}
 				message := rule.Message{Id: forbidden.Message.Id, Description: forbidden.Message.Render(nil)}
+				if forbidden.Replacement == "" {
+					ruleContext.ReportNode(specifierNode, message)
+					return
+				}
 				ruleContext.ReportNodeWithFixes(
 					specifierNode,
 					message,
@@ -136,4 +202,20 @@ var ImportNoForbiddenSource = rule.Rule[rule.NoOptions]{
 			},
 		}
 	},
+}
+
+// programHasModule says whether the program's `paths` map a module's name to a file in the program. A nil
+// program, one that could not be built, has no module to read.
+func programHasModule(program rule.Program, moduleName string) bool {
+	if program == nil {
+		return false
+	}
+	modulePaths := mappedModulePaths(program.Options(), program.GetCurrentDirectory(), moduleName)
+	return len(mappedModuleFiles(program, modulePaths)) > 0
+}
+
+// forbiddenSourceFingerprint is the rule's program fingerprint: for each module an entry requires, the path of
+// each file its name maps to.
+func forbiddenSourceFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mappedModuleFilesFingerprint(program, forbiddenSourceRequiredModules)
 }

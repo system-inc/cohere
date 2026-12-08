@@ -48,6 +48,7 @@ var importNoNodeBuiltinTexts = func() map[string]policy.MessageHandle {
 //	invalid: const NodeFileSystem = await import('node:fs');
 //	invalid: const NodePath = require('path');
 //	invalid: const NodeOs = process.getBuiltinModule('node:os');
+//	invalid: type FileSystem = typeof import('node:fs');
 //	valid:   import { File } from '@nexus/source/file-system/File';
 //	valid:   const name = 'node:fs';
 //
@@ -57,7 +58,8 @@ var importNoNodeBuiltinTexts = func() map[string]policy.MessageHandle {
 // (isNodeBuiltin): any `node:` specifier, or a bare name Node also loads without the prefix (`fs`, `path`,
 // `fs/promises`). A bare `fsevents`, `buffer/` or `./fs` is a package or a file, not Node. The specifier is read in
 // every form that loads a module or its types: a static import, `import type`, `export ... from`,
-// `import x = require(...)`, a dynamic `import(...)`, `require(...)` and `process.getBuiltinModule(...)`. A string
+// `import x = require(...)`, a dynamic `import(...)`, `require(...)`, `process.getBuiltinModule(...)`, and an import
+// type, `typeof import(...)` or `import(...).Stats`, which reaches the module's types as `import type` does. A string
 // anywhere else, a test's data or a message that names a module, is never a specifier, so it is never read.
 //
 // The finding names nexus's replacement where there is one module in its place: File and Directory for `fs` and
@@ -132,6 +134,15 @@ var ImportNoNodeBuiltin = rule.Rule[rule.NoOptions]{
 					return
 				}
 				report(moduleReference.AsExternalModuleReference().Expression)
+			},
+			// An import type, `typeof import('...')` or `import('...').Member`, whose argument is a literal type
+			// holding the specifier.
+			ast.KindImportType: func(node *ast.Node) {
+				argument := node.AsImportTypeNode().Argument
+				if argument == nil || argument.Kind != ast.KindLiteralType {
+					return
+				}
+				report(argument.AsLiteralTypeNode().Literal)
 			},
 			// A dynamic `import(...)`, `require(...)` and `process.getBuiltinModule(...)`.
 			ast.KindCallExpression: func(node *ast.Node) {

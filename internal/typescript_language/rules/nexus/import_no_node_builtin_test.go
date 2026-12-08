@@ -86,6 +86,9 @@ func nodeBuiltinReportedCases() []nodeBuiltinCase {
 		{"require", "const fileSystem = require('node:fs');\nvoid fileSystem;\n", "fileSystemImport", "node:fs"},
 		{"getBuiltinModule", "const fileSystem = process.getBuiltinModule('node:fs');\nvoid fileSystem;\n",
 			"fileSystemImport", "node:fs"},
+		{"typeof import type", "export type FileSystem = typeof import('node:fs');\n", "fileSystemImport", "node:fs"},
+		{"import type member", "export type FileStats = import('node:fs').Stats;\n", "fileSystemImport",
+			"node:fs"},
 		{"bare path", "import * as NodePath from 'path';\nvoid NodePath;\n", "pathImport", "path"},
 		{"bare path through require", "const NodePath = require('path');\nvoid NodePath;\n", "pathImport", "path"},
 		{"node:fs/promises", "import * as NodeFileSystemPromises from 'node:fs/promises';\n" +
@@ -135,8 +138,8 @@ func TestImportNoNodeBuiltinReportsEachForm(test *testing.T) {
 	}
 }
 
-// Each message that names a replacement names nexus's module for it: File and Directory for the file system, as
-// the import-no-forbidden-source entry it replaces did, Path for paths and Program for child processes.
+// Each message that names a replacement names nexus's module for it: File and Directory for the file system, in the
+// words of import-no-forbidden-source's node:fs entry, Path for paths and Program for child processes.
 func TestImportNoNodeBuiltinNamesTheReplacement(test *testing.T) {
 	test.Parallel()
 

@@ -453,7 +453,7 @@
         "typeScriptRule": "nexus/import-no-forbidden-source",
         "verdict": "NotApplicable",
         "swiftRule": null,
-        "reason": "The configured sources are JavaScript packages, Next.js modules and framer-motion, and a Swift banned-module list would be a new rule with its own list."
+        "reason": "The configured sources are JavaScript packages, Next.js modules, framer-motion and Node's file system, and a Swift banned-module list would be a new rule with its own list."
     },
     {
         "typeScriptRule": "nexus/import-no-node-builtin",
