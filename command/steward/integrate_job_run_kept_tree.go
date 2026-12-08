@@ -282,9 +282,9 @@ type keptSettleSeams struct {
 // either settle starts (compilerPin), and cohere's checkout is of the merge, so neither check can find another today;
 // each holds TypeScript's settle to the merge should either come apart.
 //
-// Each settle keeps its parts' seconds in times, TypeScript's named from its label, its proof and its index's write
-// as `TypeScript index`. It returns each settle's keptSettled, cohere's first, or the doubt the tree is copied afresh
-// for.
+// Each settle keeps its parts' seconds in times, TypeScript's named from its label: its commit's listing as
+// `TypeScript listing`, its proof of every file as `TypeScript hash`, and its index's write as `TypeScript index`. It
+// returns each settle's keptSettled, cohere's first, or the doubt the tree is copied afresh for.
 func (job *integrateJobRun) settleCheckouts(
 	times *copyTimes,
 	checkouts []keptCheckout,
@@ -465,11 +465,8 @@ func settleWorkingFiles(
 	now func() time.Time,
 	giveBack func(place string) error,
 ) (keptSettled, string) {
-	settled := keptSettled{}
-	if indexError := times.timed(checkout.label+"index", func() (indexError error) {
-		settled, indexError = writeCheckoutIndex(git, checkout, now)
-		return indexError
-	}); indexError != nil {
+	settled, indexError := writeCheckoutIndex(git, times, checkout, now)
+	if indexError != nil {
 		standing := keptLinksStanding{}
 		switch {
 		case errors.As(indexError, &standing) && checkout.label == "":

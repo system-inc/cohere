@@ -85,49 +85,72 @@ type keptIndexEntry struct {
 // the stamp draws their times from, so the commit is listed once, the time the index was written at, which says the
 // entries it holds no stat of (keptIndexHoldsStat), and every `.git` the proof removed. A symbolic link the proof
 // found where the commit holds a file, a directory or a submodule writes no index, and is returned as
-// keptLinksStanding, the doubt the tree is copied afresh for.
-func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Time) (keptSettled, error) {
-	format, formatError := git(checkout.place, "rev-parse", "--show-object-format")
-	if formatError != nil {
-		return keptSettled{}, fmt.Errorf("%w: %s", formatError, format)
+// keptLinksStanding, the doubt the tree is copied afresh for. Its three parts are timed apart in times, each named for
+// checkout's label: the listing (the object format and the commit's entries), the hash (the proof of every file), and
+// the index (its path and its write), so the copy's account says which of them a slow settle spent its time in.
+func writeCheckoutIndex(
+	git gitReader,
+	times *copyTimes,
+	checkout keptCheckout,
+	now func() time.Time,
+) (keptSettled, error) {
+	var listing string
+	var entries []keptIndexEntry
+	if listingError := times.timed(checkout.label+"listing", func() error {
+		format, formatError := git(checkout.place, "rev-parse", "--show-object-format")
+		if formatError != nil {
+			return fmt.Errorf("%w: %s", formatError, format)
+		}
+		if format != "sha1" {
+			return fmt.Errorf("its objects are named by %q, and the copy writes an index only for sha1", format)
+		}
+		listed, listError := git(checkout.place, "ls-tree", "-r", "-t", "-z", "--full-tree", checkout.commit)
+		if listError != nil {
+			return fmt.Errorf("%w: %s", listError, listed)
+		}
+		listing = listed
+		var entriesError error
+		entries, entriesError = keptIndexEntries(listing)
+		return entriesError
+	}); listingError != nil {
+		return keptSettled{}, listingError
 	}
-	if format != "sha1" {
-		return keptSettled{}, fmt.Errorf("its objects are named by %q, and the copy writes an index only for sha1",
-			format)
+	var removed []string
+	if hashError := times.timed(checkout.label+"hash", func() error {
+		seen, statError := os.Lstat(checkout.place)
+		if statError != nil {
+			return statError
+		}
+		root, openError := openPlaceRoot(checkout.place, seen)
+		if openError != nil {
+			return openError
+		}
+		standing, proofRemoved, proofError := proveKeptEntries(root, entries, nil, now)
+		if proofError = errors.Join(proofError, root.Close()); proofError != nil {
+			return proofError
+		}
+		if len(standing) > 0 {
+			return keptLinksStanding{standing: standing}
+		}
+		removed = proofRemoved
+		return nil
+	}); hashError != nil {
+		return keptSettled{}, hashError
 	}
-	listing, listError := git(checkout.place, "ls-tree", "-r", "-t", "-z", "--full-tree", checkout.commit)
-	if listError != nil {
-		return keptSettled{}, fmt.Errorf("%w: %s", listError, listing)
-	}
-	entries, entriesError := keptIndexEntries(listing)
-	if entriesError != nil {
-		return keptSettled{}, entriesError
-	}
-	seen, statError := os.Lstat(checkout.place)
-	if statError != nil {
-		return keptSettled{}, statError
-	}
-	root, openError := openPlaceRoot(checkout.place, seen)
-	if openError != nil {
-		return keptSettled{}, openError
-	}
-	standing, removed, proofError := proveKeptEntries(root, entries, nil, now)
-	if proofError = errors.Join(proofError, root.Close()); proofError != nil {
-		return keptSettled{}, proofError
-	}
-	if len(standing) > 0 {
-		return keptSettled{}, keptLinksStanding{standing: standing}
-	}
-	index, pathError := git(checkout.place, "rev-parse", "--git-path", "index")
-	if pathError != nil {
-		return keptSettled{}, fmt.Errorf("%w: %s", pathError, index)
-	}
-	if !filepath.IsAbs(index) {
-		index = filepath.Join(checkout.place, index)
-	}
-	written, writeError := writeKeptIndex(index, entries, now)
-	if writeError != nil {
-		return keptSettled{}, writeError
+	var written time.Time
+	if indexError := times.timed(checkout.label+"index", func() error {
+		index, pathError := git(checkout.place, "rev-parse", "--git-path", "index")
+		if pathError != nil {
+			return fmt.Errorf("%w: %s", pathError, index)
+		}
+		if !filepath.IsAbs(index) {
+			index = filepath.Join(checkout.place, index)
+		}
+		var writeError error
+		written, writeError = writeKeptIndex(index, entries, now)
+		return writeError
+	}); indexError != nil {
+		return keptSettled{}, indexError
 	}
 	return keptSettled{checkout: checkout, entries: entries, listing: listing, written: written, removed: removed}, nil
 }
