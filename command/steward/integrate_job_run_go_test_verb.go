@@ -394,7 +394,7 @@ var goTestVerbLogsUnread = []string{
 // them, but a gated reader keyed this job (gated), whose package stays in Tests with its gate unset; and one whose
 // -race token is among races, the -race run's. The verb copies the work, which holds no `.git` and no TypeScript
 // testdata, where its key and the old road read the copied tree, and its go reads no gate the script opens. A reader
-// never keyed is held apart (TestTheVerbRoadLetsOnlyTheSizeGuardRunUnkeyed).
+// never keyed is held apart (TestTheVerbRoadLetsOnlyTheWeighedReadersRunUnkeyed).
 func wholeTreeReadersInRecordedRuns(readers []wholeTreeReader, packages []string, races []string,
 	gated map[string]wholeTreeReader) []string {
 	named := []string{}
