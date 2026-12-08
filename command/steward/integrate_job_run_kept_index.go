@@ -83,7 +83,9 @@ type keptIndexEntry struct {
 // repositories are. now is the clock the proof and the write read, time.Now in a run. It returns what the stamp after
 // every checkout reads (keptSettled): the entries as the proof left them, the listing, its directories among it, which
 // the stamp draws their times from, so the commit is listed once, and the time the index was written at, which says
-// the entries it holds no stat of (keptIndexHoldsStat).
+// the entries it holds no stat of (keptIndexHoldsStat). A symbolic link the proof found where the commit holds a file,
+// a directory or a submodule writes no index, and is returned as keptLinksStanding, the doubt the tree is copied
+// afresh for.
 func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Time) (keptSettled, error) {
 	format, formatError := git(checkout.place, "rev-parse", "--show-object-format")
 	if formatError != nil {
@@ -109,8 +111,12 @@ func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Ti
 	if openError != nil {
 		return keptSettled{}, openError
 	}
-	if proofError := errors.Join(proveKeptEntries(root, entries, nil, now), root.Close()); proofError != nil {
+	standing, proofError := proveKeptEntries(root, entries, nil, now)
+	if proofError = errors.Join(proofError, root.Close()); proofError != nil {
 		return keptSettled{}, proofError
+	}
+	if len(standing) > 0 {
+		return keptSettled{}, keptLinksStanding{standing: standing}
 	}
 	index, pathError := git(checkout.place, "rev-parse", "--git-path", "index")
 	if pathError != nil {
@@ -203,34 +209,66 @@ func keptIndexEntries(listing string) ([]keptIndexEntry, error) {
 
 // proveKeptEntries proves each of entries, a file or a link at its path beneath root, the checkout's place, across
 // every core (acrossCores, verifyKeptFile, verifyKeptLink), and marks proven each one whose bytes are its blob's, with
-// the stat to record. A file is read and stamped through its own directory's root, opened from root a directory at a
-// time (keptRoots), so nothing swapped above the place once root is open, nor any directory beneath it swapped for a
-// link, can take the proof outside it; a file whose directory can't be opened so is unproven. A link is only read,
-// never stamped, by its path from root's name. A gitlink is never proven: its entry holds no stat, as `read-tree`
-// writes one. between is verifyKeptFile's, nil in a run, and now its clock. It returns the error closing the
-// directories' roots gave, once every entry is proven or not.
+// the stat to record. Every entry is read through its own directory's root, opened from root a directory at a time
+// (keptRoots), so nothing swapped above the place once root is open, nor any directory beneath it swapped for a link,
+// can take the proof outside it; an entry whose directory can't be opened so is unproven. A file is read and stamped
+// through that root; a link is only read, never stamped, by its path from root's name, once its directory's root is
+// open. A gitlink is never proven: its entry holds no stat, as `read-tree` writes one. between is verifyKeptFile's,
+// nil in a run, and now its clock.
+//
+// Every directory the commit holds is opened so, since each holds an entry, and every file and gitlink is read by an
+// lstat through it, so the proof also finds every symbolic link standing where the commit holds a file, a directory or
+// a submodule, which only something the last job ran could have put there in its place. It returns each, named from
+// the place with what the commit holds there and sorted, and the error closing the directories' roots gave, once every
+// entry is proven or not.
 func proveKeptEntries(
 	root *os.Root,
 	entries []keptIndexEntry,
 	between func(path string),
 	now func() time.Time,
-) error {
+) ([]string, error) {
 	roots := &keptRoots{place: root}
+	linked := make([]bool, len(entries))
 	acrossCores(len(entries), func(index int, buffer []byte) {
 		entry := &entries[index]
 		name := filepath.FromSlash(entry.blob.path)
+		directory, base, rootError := roots.fileRoot(name)
+		if rootError != nil {
+			return
+		}
 		switch entry.blob.mode {
 		case 0o160000:
+			linked[index] = keptLinkAt(directory, base)
 		case 0o120000:
 			entry.stat, entry.proven = verifyKeptLink(filepath.Join(root.Name(), name), entry.blob)
 		default:
-			directory, base, rootError := roots.fileRoot(name)
-			if rootError == nil {
-				entry.stat, entry.proven = verifyKeptFile(directory, base, entry.blob, buffer, between, now)
-			}
+			entry.stat, entry.proven = verifyKeptFile(directory, base, entry.blob, buffer, between, now)
+			// Read again only when unproven, which a warm move leaves few of, so a proven file costs no lstat more.
+			linked[index] = !entry.proven && keptLinkAt(directory, base)
 		}
 	})
-	return roots.close()
+	standing := []string{}
+	for _, directory := range roots.linkedDirectories() {
+		standing = append(standing, directory+" where the merge has a directory")
+	}
+	for index, entry := range entries {
+		if !linked[index] {
+			continue
+		}
+		kind := "file"
+		if entry.blob.mode == 0o160000 {
+			kind = "submodule"
+		}
+		standing = append(standing, entry.blob.path+" where the merge has a "+kind)
+	}
+	slices.Sort(standing)
+	return standing, roots.close()
+}
+
+// keptLinkAt says whether a symbolic link stands at name in directory, a directory's root, by an lstat through it.
+func keptLinkAt(directory *os.Root, name string) bool {
+	information, statError := directory.Lstat(name)
+	return statError == nil && information.Mode()&fs.ModeSymlink != 0
 }
 
 // gitBlobHash is the id git gives a blob of contents: the sha1 of `blob`, its size, a NUL and the contents.
