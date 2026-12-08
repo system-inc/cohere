@@ -20,6 +20,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules"
+	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 	"github.com/system-inc/cohere/internal/testing/system_cache_testing"
@@ -103,6 +104,13 @@ func TestMain(suite *testing.M) {
 	}
 	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
 	code = test_log.Trim(code, os.Stderr)
+	fixtureCopiesError := fixture_copy.Remove()
+	if fixtureCopiesError != nil {
+		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere
+		// else to go.
+		_, _ = fmt.Fprintln(os.Stderr, fixtureCopiesError)
+		os.Exit(2)
+	}
 	removeSystemCache()
 
 	os.Exit(code)

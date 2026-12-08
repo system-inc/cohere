@@ -95,8 +95,9 @@ func TestNoTestPackageCopiesTheEnvironmentBeforeItsTestMainSeals(test *testing.T
 }
 
 // Each fixture under testdata/seal_guard is a module root holding one test package, refused by the rule its name
-// says, with the reason it says, and passed by the other: a fixture either rule reads wrong shows the rule's check is
-// gone or misreads.
+// says, with the reason it says, and passed by the others: a fixture any rule reads wrong shows the rule's check is
+// gone or misreads. The rule that TestMain removes the fixture copies (unremovedFixtureCopies) reads only a package
+// with one TestMain, so no_test_main is the TestMain rule's alone.
 func TestTheSealGuardReadsEachFixtureAsItsNameSays(test *testing.T) {
 	test.Parallel()
 	for _, each := range []struct {
@@ -105,10 +106,12 @@ func TestTheSealGuardReadsEachFixtureAsItsNameSays(test *testing.T) {
 		testMain string
 		// environment is where and how environmentCopiesAtInit refuses the fixture, empty when it passes it.
 		environment string
+		// copies is the reason unremovedFixtureCopies refuses the fixture for, empty when it passes it.
+		copies string
 	}{
 		{fixture: "no_test_main", testMain: ".: no TestMain among its test files"},
-		{fixture: "never_seals", testMain: ".: main_test.go:10: TestMain never calls own_go_cache.Seal"},
-		{fixture: "seals_after_run", testMain: ".: main_test.go:12: TestMain calls own_go_cache.Seal only once"},
+		{fixture: "never_seals", testMain: ".: main_test.go:12: TestMain never calls own_go_cache.Seal"},
+		{fixture: "seals_after_run", testMain: ".: main_test.go:13: TestMain calls own_go_cache.Seal only once"},
 		{fixture: "sealed"},
 		{
 			fixture: "environment_in_var",
@@ -131,6 +134,12 @@ func TestTheSealGuardReadsEachFixtureAsItsNameSays(test *testing.T) {
 		},
 		{fixture: "getenv_in_init"},
 		{fixture: "environment_in_literal"},
+		{fixture: "never_removes_copies", copies: ".: main_test.go:13: TestMain never calls fixture_copy.Remove"},
+		{
+			fixture: "removes_copies_before_run",
+			copies: ".: main_test.go:13: TestMain calls fixture_copy.Remove only before the statement that runs " +
+				"its tests",
+		},
 	} {
 		root := filepath.Join("testdata", "seal_guard", each.fixture)
 		_, testMainRefusals, testMainError := unsealedTestMains(root)
@@ -143,6 +152,11 @@ func TestTheSealGuardReadsEachFixtureAsItsNameSays(test *testing.T) {
 			test.Fatalf("%s: %v", each.fixture, environmentError)
 		}
 		readsAsNamed(test, each.fixture, "the environment rule", environmentRefusals, each.environment)
+		_, copiesRefusals, copiesError := unremovedFixtureCopies(root)
+		if copiesError != nil {
+			test.Fatalf("%s: %v", each.fixture, copiesError)
+		}
+		readsAsNamed(test, each.fixture, "the fixture copies rule", copiesRefusals, each.copies)
 	}
 }
 
