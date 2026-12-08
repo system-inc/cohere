@@ -163,13 +163,14 @@ func (index *fileUsageIndex) recordDeclaredReturn(name string, returnType *ast.N
 			index.functionsReturningAFunction[name] = true
 			return
 		}
-		// A class-shaped return type, excluding the built-in containers. A singleton routed through
-		// a function to survive module re-evaluation is still a singleton.
+		// A class-shaped return type, excluding the built-in containers and a shape's name. A singleton routed
+		// through a function to survive module re-evaluation is still a singleton, while a factory returning a
+		// `...Interface` builds a capability, as an annotation naming one does (namesAShape).
 		if returnType.Kind == ast.KindTypeReference {
 			reference := returnType.AsTypeReferenceNode()
 			if reference.TypeName != nil && reference.TypeName.Kind == ast.KindIdentifier {
 				typeName := reference.TypeName.Text()
-				if startsUppercase(typeName) && !dataStructureConstructors[typeName] {
+				if startsUppercase(typeName) && !dataStructureConstructors[typeName] && !namesAShape(typeName) {
 					index.functionsReturningAClass[name] = true
 				}
 			}

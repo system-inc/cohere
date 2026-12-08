@@ -162,6 +162,22 @@ func TestConsistencyRequireConstantCasingStaysSilent(test *testing.T) {
 			"camelCase exported instance", constantCasingFile,
 			"class NetworkService {}\nexport const networkService = new NetworkService();\n",
 		},
+		// A factory declared to return a shape builds a capability, named in PascalCase like File, as nexus's FileHash
+		// is. The class-returning resolver beside it in the firing cases still reads as an instance.
+		{
+			"factory returning an interface", constantCasingFile,
+			"interface FileHashInterface { hash(): string }\n" +
+				"function fileHashOver(stream: string): FileHashInterface {\n" +
+				"    return { hash: () => stream };\n}\n" +
+				"export const FileHash: FileHashInterface = fileHashOver('x');\n",
+		},
+		{
+			"factory returning an interface, unannotated", constantCasingFile,
+			"interface StreamCompressionInterface { compress(): string }\n" +
+				"function streamCompressionOver(name: string): StreamCompressionInterface {\n" +
+				"    return { compress: () => name };\n}\n" +
+				"export const StreamCompression = streamCompressionOver('x');\n",
+		},
 
 		// Only const carries the immutability the convention rests on.
 		{"let is not const", constantCasingFile, "let OrderColumns = [1, 2];\n"},

@@ -568,12 +568,19 @@ func hasClassTypeAnnotation(declaration *ast.VariableDeclaration) bool {
 	if !startsUppercase(typeName) || dataStructureConstructors[typeName] {
 		return false
 	}
+	return !namesAShape(typeName)
+}
+
+// namesAShape reports whether a type's name ends in one of shapeTypeSuffixes, so it names a shape rather than a
+// class. A constant annotated with one, or built by a factory declared to return one, holds a shape: nexus's
+// `FileHash: FileHashInterface = fileHashOver(FileStream)` is a capability named like File, not an instance.
+func namesAShape(typeName string) bool {
 	for _, suffix := range shapeTypeSuffixes {
 		if strings.HasSuffix(typeName, suffix) {
-			return false
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 // shadowsCamelCaseSource reports a PascalCase local that reads a camelCase binding of the same name
