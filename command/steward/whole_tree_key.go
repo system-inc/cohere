@@ -42,7 +42,8 @@ import (
 //     (wholeTreeReader.skipsDotDirectories) or directories by name (wholeTreeReader.skipsDirectories), every path but
 //     those below one, whose listings it never reads. For a reader that declares the names its walks act on
 //     (wholeTreeReader.namesJudged), only those paths, each link and gitlink, and every directory holding one
-//     (namesKeyed), so a folder of names it passes by moves nothing.
+//     (gotest.NamesJudged.Keyed), so a folder of names it passes by moves nothing; a name holding a character outside
+//     ASCII, which steward-go doesn't fold as a case-insensitive volume does, is kept whatever they say.
 //   - contents: the object of every path the reader judges by content, which its test reads as it runs, a judged
 //     gitlink's commit among them, which holds all its submodule holds; and for a reader that starts go every path its
 //     go child reads (goChildReads) and every gitlink's commit, since its go child reads a submodule's modules
@@ -109,18 +110,18 @@ func wholeTreeKey(
 	if reader.startsGo != "" && childReads == nil {
 		return "", nil, errors.New("it starts go, and what its go reads in the tree couldn't be read")
 	}
-	names, contents := sha256.New(), sha256.New()
+	// A path below a directory the reader's walks never enter is no name any listing it reads shows, and one its walks
+	// pass by unread is no name they act on (gotest.NamesJudged.Keyed).
+	names, namesError := reader.judgedNames().Key(listing.treeEntries(), reader.belowSkipped)
+	if namesError != nil {
+		return "", nil, namesError
+	}
+	contents := sha256.New()
 	judged, headers, matched, headersMatched := 0, 0, map[string]bool{}, map[string]bool{}
-	namesKeyed := reader.namesKeyed(listing)
 	for _, entryPath := range slices.Sorted(maps.Keys(listing.objects)) {
 		// The commit itself, which listing keeps under the empty path, is what every part already says of the tree.
 		if entryPath == "" {
 			continue
-		}
-		// A path below a directory the reader's walks never enter is no name any listing it reads shows, and one its
-		// walks pass by unread is no name they act on.
-		if !reader.belowSkipped(entryPath) && namesKeyed(entryPath) {
-			fmt.Fprintf(names, "%s %s\x00", listing.modes[entryPath], entryPath)
 		}
 		pattern, isJudged := reader.judgedBy(entryPath)
 		if isJudged {
@@ -170,7 +171,7 @@ func wholeTreeKey(
 		"reader " + reader.directory,
 		"binary " + binary,
 		"run " + hex.EncodeToString(runHash[:]),
-		"names " + hex.EncodeToString(names.Sum(nil)),
+		"names " + names,
 		"root shape " + shape,
 		"host os " + host,
 		fmt.Sprintf("contents %s, %d files", hex.EncodeToString(contents.Sum(nil)), judged),
@@ -297,31 +298,6 @@ func wholeTreeKey(
 func textDigest(text string) string {
 	hash := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(hash[:])
-}
-
-// matchesTreePattern reports whether entryPath matches pattern, both slash separated: each segment by path.Match, and
-// a `**` segment standing for any number of segments, none included. A malformed segment matches nothing.
-func matchesTreePattern(pattern string, entryPath string) bool {
-	return matchesTreeSegments(strings.Split(pattern, "/"), strings.Split(entryPath, "/"))
-}
-
-func matchesTreeSegments(pattern []string, segments []string) bool {
-	if len(pattern) == 0 {
-		return len(segments) == 0
-	}
-	if pattern[0] == "**" {
-		for skipped := 0; skipped <= len(segments); skipped++ {
-			if matchesTreeSegments(pattern[1:], segments[skipped:]) {
-				return true
-			}
-		}
-		return false
-	}
-	if len(segments) == 0 {
-		return false
-	}
-	matched, matchError := path.Match(pattern[0], segments[0])
-	return matchError == nil && matched && matchesTreeSegments(pattern[1:], segments[1:])
 }
 
 // wholeTreeReadsOutside is every read of reader's test log, at root, the copied tree listing reads, that its key can't
@@ -482,7 +458,7 @@ func treeReadUnvouched(
 		return ""
 	}
 	if stat && slices.ContainsFunc(reader.statedByName, func(pattern string) bool {
-		return matchesTreePattern(pattern, entryPath)
+		return gotest.TreePatternMatches(pattern, entryPath)
 	}) {
 		return ""
 	}
@@ -490,19 +466,14 @@ func treeReadUnvouched(
 }
 
 // absenceKeyed reports whether reader's key would move were entryPath, a path the tree doesn't hold, to arrive as a
-// file: always for a reader declaring no namesJudged, whose names part holds every path, and for one that does, only
-// for a path its names part would hold by its name, its case folded (namesKeyed), or its contents part would hold, one
-// it judges or its
-// go child reads. Any other is a name its walks pass by, whose absence its key can't vouch for. A path with a `.git`
-// segment in any case, which the census and gitignore probe in every directory they enter for a repository of its
-// own, never arrives: git holds no such path in a tree, so the tree keys its absence.
+// file: when its names part would hold it (gotest.NamesJudged.AbsenceKeyed), always for a reader declaring no
+// namesJudged, whose names part holds every path, and for one that does, a path it would hold by its name, its ASCII
+// letters folded, a path holding any other character, and one with a `.git` segment in any case, which the census and
+// gitignore probe in every directory they enter for a repository of its own and git never holds in a tree; or when
+// its contents part would, a path it judges or its go child reads. Any other is a name its walks pass by, whose
+// absence its key can't vouch for.
 func absenceKeyed(reader wholeTreeReader, outside wholeTreeOutside, entryPath string) bool {
-	isGit := func(segment string) bool { return strings.EqualFold(segment, ".git") }
-	if len(reader.namesJudged) == 0 || slices.ContainsFunc(strings.Split(entryPath, "/"), isGit) {
-		return true
-	}
-	matches := func(pattern string) bool { return matchesTreePatternFolded(pattern, entryPath) }
-	if slices.ContainsFunc(reader.namesJudged, matches) || slices.ContainsFunc(reader.statedByName, matches) {
+	if reader.judgedNames().AbsenceKeyed(entryPath) {
 		return true
 	}
 	if _, isJudged := reader.judgedBy(entryPath); isJudged {

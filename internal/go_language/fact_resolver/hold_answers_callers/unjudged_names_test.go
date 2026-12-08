@@ -1,10 +1,13 @@
 package hold_answers_callers_test
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // unjudgedFolder is a folder of names this reader's namesJudged matches none of, its case folded (command/steward's
@@ -34,48 +37,59 @@ var callerFile = map[string]string{"kept/caller.go": "package kept\n\nfunc f() {
 // keeps (command/steward's namesJudged, #83fbr26): a folder of names namesJudged matches none of, each holding a call,
 // planted beside a Go file that calls HoldAnswers, leaves the calls the walk finds as they were, that file's alone. So
 // the key, which a folder like it moves no part of, replays an answer the folder could not have changed. Each of
-// judgedControls, planted beside the folder alone and holding the same call, moves that answer, so a walk that comes to
-// pass one of those names by is red here, its control's subtest named by it.
+// judgedControls, planted beside the folder alone and holding the same call, moves that answer
+// (gotest.PlantUnjudgedNames), each read in place before and after its planting, so a walk that comes to pass one of
+// those names by is red here, by its control's name. answerHolders fails the test itself, which on
+// PlantUnjudgedNames' goroutines stops the reading, refused by the control's name.
 func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	test.Parallel()
-	root := test.TempDir()
-	caller := filepath.Join(root, "kept", "caller.go")
-	writeFiles(test, root, callerFile)
-	without := answerHolders(test, root)
-	writeFiles(test, root, unjudgedFolder)
-	with := answerHolders(test, root)
-	if !slices.Equal(with, without) {
-		test.Errorf("the walk found calls in %q with the folder, without it %q", with, without)
-	}
-	if !slices.Equal(without, []string{caller}) {
-		test.Errorf("without the folder the walk found calls in %q, want %s alone", without, caller)
-	}
-
-	for _, control := range judgedControls {
-		test.Run(control, func(test *testing.T) {
-			test.Parallel()
-			root := test.TempDir()
-			writeFiles(test, root, callerFile)
-			writeFiles(test, root, unjudgedFolder)
-			alone := answerHolders(test, root)
-			writeFiles(test, root, map[string]string{control: "resolver.HoldAnswers(nil)\n"})
-			if slices.Equal(answerHolders(test, root), alone) {
-				test.Errorf("%s left the calls found as they were, so the walk passes its name by", control)
+	fixtures := test.TempDir()
+	without, _, failures := gotest.PlantUnjudgedNames(gotest.PlantedNames[[]string]{
+		Lay: func() (string, error) {
+			root, makeError := os.MkdirTemp(fixtures, "fixture")
+			if makeError != nil {
+				return "", makeError
 			}
-		})
+			return root, writeFiles(root, callerFile)
+		},
+		// Each file that calls HoldAnswers, by its slash path below root.
+		Read: func(root string) ([]string, error) {
+			var callers []string
+			for _, caller := range answerHolders(test, root) {
+				relative, relativeError := filepath.Rel(root, caller)
+				if relativeError != nil {
+					return nil, relativeError
+				}
+				callers = append(callers, filepath.ToSlash(relative))
+			}
+			return callers, nil
+		},
+		Unjudged: unjudgedFolder,
+		Controls: judgedControls,
+		InPlace:  true,
+		Plant: func(root string, control string) error {
+			return writeFiles(root, map[string]string{control: "resolver.HoldAnswers(nil)\n"})
+		},
+	})
+	for _, failure := range failures {
+		test.Error(failure)
+	}
+	if want := slices.Collect(maps.Keys(callerFile)); !slices.Equal(without, want) {
+		test.Errorf("without the folder the walk found calls in %q, want %q alone", without, want)
 	}
 }
 
-// writeFiles writes each of files, a slash path below root to its contents, making its directories.
-func writeFiles(test *testing.T, root string, files map[string]string) {
-	test.Helper()
+// writeFiles writes each of files, a slash path below root to its contents, making its directories, or says why it
+// couldn't.
+func writeFiles(root string, files map[string]string) error {
 	for filePath, contents := range files {
 		absolute := filepath.Join(root, filepath.FromSlash(filePath))
 		if makeError := os.MkdirAll(filepath.Dir(absolute), 0o755); makeError != nil {
-			test.Fatal(makeError)
+			return makeError
 		}
 		if writeError := os.WriteFile(absolute, []byte(contents), 0o644); writeError != nil {
-			test.Fatal(writeError)
+			return writeError
 		}
 	}
+	return nil
 }

@@ -51,9 +51,10 @@ func keyWithNames(test *testing.T, tree namesTree, reader wholeTreeReader) (stri
 // added under a new folder, one added in a new directory below a walked one, one renamed, one made executable, and a
 // link or gitlink added in a folder of Markdown alone each move it, since a walk can reach judged files through either
 // and its name says nothing of what is behind it. So do a go.mod and a vendor directory named in another case, which a
-// case-insensitive volume finds where go looks for go.mod and vendor. A file it judges by content, outside the names it
-// declares, moves its key by its contents part while its names part stays. The same reader declaring nothing is moved
-// by every change here, as every reader was before.
+// case-insensitive volume finds where go looks for go.mod and vendor, and a document whose name holds a character
+// outside ASCII, which steward-go doesn't fold as the volume does and so keeps (gotest.NamesJudged). A file it judges
+// by content, outside the names it declares, moves its key by its contents part while its names part stays. The same
+// reader declaring nothing is moved by every change here.
 func TestANamesJudgedKeyMovesOnlyWithTheNamesItsWalksActOn(test *testing.T) {
 	test.Parallel()
 	changed := func(change func(files map[string]string)) namesTree {
@@ -92,6 +93,9 @@ func TestANamesJudgedKeyMovesOnlyWithTheNamesItsWalksActOn(test *testing.T) {
 		}), namingMoves: true},
 		{name: "a vendor directory named in another case added", tree: changed(func(files map[string]string) {
 			files["Vendor/README.md"] = "# vendored\n"
+		}), namingMoves: true},
+		{name: "a document named outside ASCII added", tree: changed(func(files map[string]string) {
+			files["notes/Café.md"] = "# café\n"
 		}), namingMoves: true},
 		{name: "a file judged by content added outside the names declared", tree: changed(func(
 			files map[string]string,
@@ -136,9 +140,10 @@ func TestANamesJudgedKeyMovesOnlyWithTheNamesItsWalksActOn(test *testing.T) {
 
 // A reader declaring namesJudged has its proof vouch for an absence only of a path its key would hold were it to arrive
 // (absenceKeyed): a stat of an absent document, or of one below a file, is refused, since a document arriving there
-// would move nothing, while an absent Go file, a Go file below a file, a go.mod named in another case, a file it judges
-// by content and a `.git` in any case probed in a directory, which git never holds, are vouched for. The reader
-// declaring nothing is vouched for each, its names part holding every path.
+// would move nothing, while an absent Go file, a Go file below a file, a go.mod named in another case, a document named
+// outside ASCII, which its names part keeps, a file it judges by content and a `.git` in any case probed in a
+// directory, which git never holds, are vouched for. The reader declaring nothing is vouched for each, its names part
+// holding every path.
 func TestTheProofVouchesForAnAbsenceANamesJudgedKeyHolds(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, keyedTree)
@@ -154,6 +159,7 @@ func TestTheProofVouchesForAnAbsenceANamesJudgedKeyHolds(test *testing.T) {
 		{name: "an absent .git in a directory", line: "stat ../../documentation/.git"},
 		{name: "an absent .GIT in a directory", line: "stat ../../documentation/.GIT"},
 		{name: "an absent go.mod named in another case", line: "stat ../../fresh/GO.MOD"},
+		{name: "an absent document named outside ASCII", line: "stat ../../docs/Café.md"},
 		{name: "an absent file it judges by content", line: "stat ../../internal/reader/testdata/new.txt"},
 	} {
 		test.Run(read.name, func(test *testing.T) {

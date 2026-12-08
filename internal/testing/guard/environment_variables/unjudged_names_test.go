@@ -8,6 +8,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/testing/guard/environment_variables/source_extensions"
 	"github.com/system-inc/cohere/internal/testing/repository"
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // unjudgedNamesPlanted is the name only the planted folder mentions, so a walk that read any of its files would find
@@ -80,8 +81,11 @@ type walkedAnswer struct {
 	constants map[string]string
 }
 
-// answerAt is the walkedAnswer of the module at root.
-func answerAt(test *testing.T, root string) walkedAnswer {
+// answerAt is the walkedAnswer of the module at root, or why it couldn't be read. It runs on goroutines
+// gotest.PlantUnjudgedNames starts, so what it reads itself fails by its error, which reaches the test; the walk for
+// mentions, the package's constants and the test files' walk fail by stopping their goroutine, which
+// PlantUnjudgedNames refuses by the control's name, never reading it as moved.
+func answerAt(test *testing.T, root string) (walkedAnswer, error) {
 	test.Helper()
 	answer := walkedAnswer{
 		mentioned: mentionedOutsideTests(test, root, map[string][]string{unjudgedNamesKept: nil,
@@ -90,60 +94,79 @@ func answerAt(test *testing.T, root string) walkedAnswer {
 	}
 	found, rootError := repository.RootAbove(filepath.Join(root, "tool"))
 	if rootError != nil {
-		test.Fatal(rootError)
+		return walkedAnswer{}, rootError
 	}
 	foundFromRoot, relativeError := filepath.Rel(root, found)
 	if relativeError != nil {
-		test.Fatal(relativeError)
+		return walkedAnswer{}, relativeError
 	}
 	answer.root = filepath.ToSlash(foundFromRoot)
 	for _, path := range repository.OurTestFiles(test, root, source_extensions.LeftOut...) {
 		relative, relativeError := filepath.Rel(root, path)
 		if relativeError != nil {
-			test.Fatal(relativeError)
+			return walkedAnswer{}, relativeError
 		}
 		answer.testFiles = append(answer.testFiles, filepath.ToSlash(relative))
 	}
-	return answer
+	return answer, nil
 }
 
-// layFiles writes files, each named by its slash-separated path, below root.
-func layFiles(test *testing.T, root string, files map[string]string) {
-	test.Helper()
+// layFiles writes files, each named by its slash-separated path, below root, or says why it couldn't.
+func layFiles(root string, files map[string]string) error {
 	for name, contents := range files {
 		path := filepath.Join(root, filepath.FromSlash(name))
 		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
-			test.Fatal(makeError)
+			return makeError
 		}
 		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
-			test.Fatal(writeError)
+			return writeError
 		}
 	}
+	return nil
 }
 
-// layFolder plants unjudgedFolder at each of unjudgedFolderPlaces below root.
-func layFolder(test *testing.T, root string) {
-	test.Helper()
+// unjudgedFolders is unjudgedFolder at each of unjudgedFolderPlaces, each file by its slash path below the fixture's
+// root.
+func unjudgedFolders() map[string]string {
+	folders := map[string]string{}
 	for _, place := range unjudgedFolderPlaces {
-		layFiles(test, filepath.Join(root, filepath.FromSlash(place)), unjudgedFolder)
+		for name, contents := range unjudgedFolder {
+			folders[place+"/"+name] = contents
+		}
 	}
+	return folders
 }
 
 // This package's walks pass every name its whole tree key leaves out by unread (command/steward's namesJudged,
 // #83fbr26): a folder of names namesJudged matches none of, each mentioning a name nothing else does, planted at a
 // module's root and inside its package, leaves the test files found, the names mentioned outside the tests and the
 // package's constants as they were. So the key, which a folder like it moves no part of, replays an answer the folder
-// could not have changed. Each of judgedControls, planted beside the folder alone, moves that answer, so a walk that
-// comes to pass one of those names by is red here, its control's subtest named by it.
+// could not have changed. Each of judgedControls, planted beside the folder alone, moves that answer
+// (gotest.PlantUnjudgedNames), so a walk that comes to pass one of those names by is red here, by its control's name.
 func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	test.Parallel()
-	root := test.TempDir()
-	layFiles(test, root, unjudgedNamesModule)
-	without := answerAt(test, root)
-	layFolder(test, root)
-	with := answerAt(test, root)
-	if !reflect.DeepEqual(with, without) {
-		test.Errorf("the walks moved with the folder: %+v, without it %+v", with, without)
+	fixtures := test.TempDir()
+	without, _, failures := gotest.PlantUnjudgedNames(gotest.PlantedNames[walkedAnswer]{
+		Lay: func() (string, error) {
+			root, makeError := os.MkdirTemp(fixtures, "fixture")
+			if makeError != nil {
+				return "", makeError
+			}
+			return root, layFiles(root, unjudgedNamesModule)
+		},
+		Read:     func(root string) (walkedAnswer, error) { return answerAt(test, root) },
+		Unjudged: unjudgedFolders(),
+		Controls: judgedControls,
+		Plant: func(root string, control string) error {
+			contents, isListed := controlContents[control]
+			if !isListed {
+				contents = "echo " + unjudgedNamesPlanted + "\n"
+			}
+			return layFiles(root, map[string]string{control: contents})
+		},
+	})
+	for _, failure := range failures {
+		test.Error(failure)
 	}
 	if !without.mentioned[unjudgedNamesKept] || without.mentioned[unjudgedNamesPlanted] {
 		test.Errorf("the names mentioned are %v, want %s alone", without.mentioned, unjudgedNamesKept)
@@ -157,22 +180,5 @@ func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	}
 	if without.root != "." {
 		test.Errorf("the repository's root was found at %s, want the fixture's", without.root)
-	}
-
-	for _, control := range judgedControls {
-		test.Run(control, func(test *testing.T) {
-			test.Parallel()
-			controlled := test.TempDir()
-			layFiles(test, controlled, unjudgedNamesModule)
-			layFolder(test, controlled)
-			contents, isListed := controlContents[control]
-			if !isListed {
-				contents = "echo " + unjudgedNamesPlanted + "\n"
-			}
-			layFiles(test, controlled, map[string]string{control: contents})
-			if reflect.DeepEqual(answerAt(test, controlled), with) {
-				test.Errorf("%s left the walks' answer as it was, so they pass its name by", control)
-			}
-		})
 	}
 }

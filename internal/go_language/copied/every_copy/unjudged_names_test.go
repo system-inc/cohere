@@ -1,11 +1,14 @@
 package every_copy
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
+
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // unjudgedFolder is a folder of names this reader's namesJudged matches none of, its case folded: a document, notes,
@@ -40,12 +43,19 @@ func treeAnswer(test *testing.T, root string) walkedTree {
 	return walkTree(test, root, os.DirFS(filepath.Join(root, filepath.FromSlash(recordedSpelled))))
 }
 
-// writeTree writes each of files below root, a slash path to its contents.
-func writeTree(test *testing.T, root string, files map[string]string) {
-	test.Helper()
+// writeTree writes each of files below root, a slash path to its contents, making the directories it needs, or says
+// why it couldn't.
+func writeTree(root string, files map[string]string) error {
 	for name, contents := range files {
-		writeFixtureFile(test, filepath.Join(root, filepath.FromSlash(name)), []byte(contents))
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+			return makeError
+		}
+		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+			return writeError
+		}
 	}
+	return nil
 }
 
 // The walk passes every name its whole tree key leaves out by unread, and acts on a name of each pattern it keeps
@@ -53,35 +63,36 @@ func writeTree(test *testing.T, root string, files map[string]string) {
 // fixture's copies and its file of ours, leaves what the walk covers, each file's path and digest, the copies it finds,
 // the recorded paths they name and the bytes it keeps of each as they were, and those are all the judge and the
 // questions across files are handed. So the key, which a folder like it moves no part of, replays an answer the folder
-// could not have changed. Each of judgedControls, planted beside the folder alone, moves that answer, so a walk that
-// comes to pass one of those names by is red here, its control's subtest named by it. The fixture's own recorded tree,
+// could not have changed. Each of judgedControls, planted beside the folder alone, moves that answer
+// (gotest.PlantUnjudgedNames), each read in place before and after its planting, so a walk that comes to pass one of
+// those names by is red here, by its control's name. writeCopyFixture and walkTree fail the test themselves, which on
+// PlantUnjudgedNames' goroutines stops the reading, refused by the control's name. The fixture's own recorded tree,
 // apart from it, is left unread: the reader's is read in the tree, where a control can be planted.
 func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	test.Parallel()
-	root := writeCopyFixture(test).root
-	without := treeAnswer(test, root)
-	writeTree(test, root, unjudgedFolder)
-	with := treeAnswer(test, root)
-	if !reflect.DeepEqual(with, without) {
-		test.Errorf("the walk moved with the folder: it covered %v and found the copies %v naming %v, without it %v, "+
-			"%v and %v", with.covered, with.copies, with.named, without.covered, without.copies, without.named)
+	without, _, failures := gotest.PlantUnjudgedNames(gotest.PlantedNames[walkedTree]{
+		Lay:  func() (string, error) { return writeCopyFixture(test).root, nil },
+		Read: func(root string) (walkedTree, error) { return treeAnswer(test, root), nil },
+		Difference: func(with walkedTree, without walkedTree) string {
+			if reflect.DeepEqual(with, without) {
+				return ""
+			}
+			return fmt.Sprintf("it covered %v and found the copies %v naming %v, without it %v, %v and %v",
+				with.covered, with.copies, with.named, without.covered, without.copies, without.named)
+		},
+		Unjudged: unjudgedFolder,
+		Controls: judgedControls,
+		InPlace:  true,
+		Plant: func(root string, control string) error {
+			return writeTree(root, map[string]string{control: controlContents})
+		},
+	})
+	for _, failure := range failures {
+		test.Error(failure)
 	}
 	if want := []string{"copies/faithful.go", "copies/unmarked.go"}; len(without.covered) != 3 ||
 		!slices.Equal(without.copies, want) || !without.named[recordedUrl] {
 		test.Errorf("without the folder the walk covered %v and found the copies %v naming %v, want three files and "+
 			"the copies %v naming %s", without.covered, without.copies, without.named, want, recordedUrl)
-	}
-
-	for _, control := range judgedControls {
-		test.Run(control, func(test *testing.T) {
-			test.Parallel()
-			root := writeCopyFixture(test).root
-			writeTree(test, root, unjudgedFolder)
-			alone := treeAnswer(test, root)
-			writeTree(test, root, map[string]string{control: controlContents})
-			if reflect.DeepEqual(treeAnswer(test, root), alone) {
-				test.Errorf("%s left the walk's answer as it was, so the walk passes its name by", control)
-			}
-		})
 	}
 }
