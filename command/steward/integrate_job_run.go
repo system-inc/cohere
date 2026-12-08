@@ -1541,10 +1541,15 @@ func (job *integrateJobRun) build() (string, int) {
 // declared, its parts beside each other or one after another as forecastTests says, and reads the run as a gate box's
 // (readBoxRun, verdictLine). share is a step's environment, a pool token's or the whole box's.
 func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
+	// Where the step's time goes, said on every way out once the tree is given back (testsPhases, #8p2wqhg).
+	phases := newTestsPhases()
+	defer phases.say(job)
+	phases.enter("listing")
 	gated, code := job.gatePackages(gateEnvironment(share("the test listing")), "so no test ran")
 	if code != 0 {
 		return "", code
 	}
+	phases.enter(testsRestPhase)
 	reportWorkspace(gated.covered, job.errorStream)
 	// Each go test's work directory, its test log among it, kept in one folder emptied before and set aside after
 	// (gotest.TestReads, setAsideLeftovers), and what a job killed before its end left aside removed first.
@@ -1562,10 +1567,14 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	// The whole tree readers leave the module's go test (#zwaj870): each keyed one's test binary is built first, by the
 	// script in its build mode, so its key holds the binary that will run; each whose key matches a pass is skipped,
 	// and each other runs in a go test of its own, its reads held to its key once it ran.
+	phases.enter("whole tree keys")
 	packages, dueReaders, wholeTreeLine, wholeTreeError := job.wholeTree(wholeTreeReaders, gated.listing.packages,
 		gated.races, func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
+			phases.enter("whole tree build")
+			defer phases.enter("whole tree keys")
 			return job.buildWholeTreeReaders(script, pin, importPaths, raceImportPaths)
 		})
+	phases.enter(testsRestPhase)
 	if wholeTreeError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v, so no test ran\n", wholeTreeError)
 		return "", 1
@@ -1588,9 +1597,10 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	// Read before the tests, from what the job already holds, so a change that reruns more than a handful still has
 	// the whole box for each part (testsForecast, #ca09g8n).
-	forecastStarted := time.Now()
+	forecastStarted := phases.enter("forecast")
 	forecast := job.forecastTests(gated.listing.packages, gated.races)
 	job.say("test parts %s: %s (%s)", forecast.said(), forecast.why, integrateJobSeconds(time.Since(forecastStarted)))
+	phases.enter(testsRestPhase)
 	// What the forecast says reruns goes first in each go test (first, #1j7qd09), so a red in what the change reached
 	// starts, and is said, before anything that replays.
 	gated.listing.packages = first(gated.listing.packages, forecast.reruns)
@@ -1615,6 +1625,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		len(gated.listing.packages), job.cacheSaid())
 	streams.Show(job.errorStream)
 	trees := job.copiedTrees(pin)
+	phases.enter("tree walks")
 	// A tree off its stamp before any test runs is refused after them in any case, since the walk after the tests names
 	// every path off it, so no test runs on it (#1j7qd09): J-wxzwxgr's build wrote module sums its merge lacked into
 	// go.work.sum, and its tests ran 16 minutes to be refused for it.
@@ -1626,12 +1637,15 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	// The tests write nothing into the tree they test (holdTreeStill): every directory of it is read-only while they
 	// run, and given back its own mode on every way out.
+	phases.enter("hold")
 	releaseTree, holdError := holdTreeStill(job.tree)
+	phases.enter(testsRestPhase)
 	if holdError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v, so no test ran\n", holdError)
 		return "", 1
 	}
 	defer func() {
+		phases.enter("release")
 		if releaseError := releaseTree(); releaseError != nil {
 			fmt.Fprintf(job.errorStream, "steward: giving the copied tree back its modes: %v\n", releaseError)
 		}
@@ -1641,17 +1655,24 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	// The verb's end handed to the script when the tests run through it (goTestHanded), and nothing else.
 	handedEnvironment, handed := job.goTestHanded(withTestsSwiftToolchain(testsEnvironment,
 		job.testsSwiftToolchain()))
+	phases.enter("script")
 	output, runError := runIntegrateJobScriptHanding(job.scratch, script, arguments, handedEnvironment, handed,
 		job.errorStream)
+	// The run's return, once what the script left in its group was stopped, is read against the script's own end.
+	output, afterEnd := afterScriptEnd(output, phases.enter("release"))
+	job.say("%s", afterEnd)
 	if releaseError := releaseTree(); releaseError != nil {
 		fmt.Fprintf(job.errorStream, "steward: giving the copied tree back its modes after the tests: %v, so nothing "+
 			"integrates\n", releaseError)
 		return "", 1
 	}
+	phases.enter("reading the run")
 	job.testOutput = output
 	job.sayCache(before, job.readCache())
 	job.saySwiftEngines(swiftBefore, testsStarted)
+	phases.enter("tree walks")
 	moved := job.sayTree("after the tests", trees)
+	phases.enter("reading the run")
 	for _, line := range testEnvironment(output) {
 		job.say("test environment %s", line)
 	}
@@ -1663,10 +1684,11 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	ran, ranRead := job.sayPackages(output)
 	job.sayVerdicts(verdictsBefore, ran, ranRead)
 	job.sayPlainTimeline(output, testsStarted)
-	readsStarted := time.Now()
+	readsStarted := phases.enter("test logs")
 	reads, readsError := gotest.TestReads(testWork, wholeTreeTestLogName)
 	job.say("disk tests' work directories' test logs read at %s in %s", testWork,
 		integrateJobSeconds(time.Since(readsStarted)))
+	phases.enter(testsRestPhase)
 	// Read now, the work directories and the tests' temporary directory are nothing anyone reads again, so they are
 	// measured and removed beside the checks rather than on this step's path (setAsideLeftovers).
 	job.setAsideLeftovers([][2]string{{"tests' work directories", testWork},
@@ -1682,6 +1704,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	// The verb keeps no test log of a run it records, so under it the account says what isn't read rather than read
 	// nothing as passed.
+	phases.enter("why")
 	if job.goTestRunner != "" {
 		for _, said := range goTestVerbLogsUnread {
 			job.say("%s", said)
@@ -1693,6 +1716,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	// A due reader's -race run is a -race part of the run, though its token left gated.races, so a run that says
 	// nothing of its -race run is one that ended short whichever tokens ask for one.
+	phases.enter("reading the run")
 	verdict, unavailable := readBoxRun(output, runError, integrateJobBox, job.merge,
 		slices.Concat(gated.races, dueRaceTokens(dueReaders)))
 	for _, step := range verdict.steps {
@@ -1746,8 +1770,10 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	// A due reader's go test that replayed from go's cache started no wrapper, so left no log (#kew2qrw).
 	job.wholeTreeReplays = wholeTreeGoReplays(output)
 	job.readWholeTreeGatedRuns(output, reads)
+	phases.enter("proof")
 	proveError := errors.Join(job.proveWholeTree(wholeTreeReaders, dueReaders, logs, failed),
 		job.proveWholeTreeRaces(dueReaders, raceLogsRead, raceFailed))
+	phases.enter(testsRestPhase)
 	verdict.skipped = gatedSkipsDropped(verdict.skipped, job.wholeTreeGating.keyed)
 	if proveError != nil {
 		// A run that refused or failed says so first, each failing test with its output as verdictLine says it on any
