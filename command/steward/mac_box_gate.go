@@ -44,6 +44,12 @@ const (
 // copied tree and tested another, 328 packages run and 110 replayed (#ntrewm3).
 const macBoxCopiedTreeLine = `copiedTree=""`
 
+// macBoxBaseLine is macBoxScript's line naming the one directory it works in: macBoxScratch under loom's home on a gate
+// box, and in an integrate job the job's own scratch, which the job alone replaces it with, so the tests' temporary
+// directory sits as shallow as the tree they test. macOS's file policy walks every ancestor of a file on each open,
+// about 15 µs an ancestor on Sun2 (#qwm3wc2), so every level above the tests' files is paid on each of their opens.
+const macBoxBaseLine = "base=" + macBoxScratch
+
 // macBoxTestWorkLine is macBoxScript's line naming where each go test keeps its work directory: empty on a gate box,
 // which keeps none, and in an integrate job a folder of the job's scratch, which the job alone replaces it with and
 // empties before and after the tests. There each test that ran leaves testlog.txt, the files and variables it read, or
@@ -178,7 +184,7 @@ commit="$1"; pin="$2"; races="$3"; typeScript="$4"; shift 4
 ` + macBoxBuildOnlyLine + `
 ` + macBoxWholeTreeLine + `
 ` + macBoxTestsGatesLine + `
-base=` + macBoxScratch + `
+` + macBoxBaseLine + `
 mkdir -p "$base"; cd "$base"
 refuse() { echo "` + sharedBoxRefusedMarker + `$*"; exit 1; }
 # The tree the integrate job copied and stamped by content (macBoxCopiedTreeLine), tested where it lies, never checked
