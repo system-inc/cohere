@@ -3,10 +3,14 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,9 +69,10 @@ func TestAProofNeverReadsThroughADirectorySwappedForALink(test *testing.T) {
 				copies[held] = statusOf(test, held)
 			}
 			entries := keptRootsEntries(test, listing)
-			standing, closeError := proveKeptEntries(keptIndexRoot(test, place), entries, nil, keptIndexLater)
-			if closeError != nil {
-				test.Fatal(closeError)
+			standing, removed, closeError := proveKeptEntries(keptIndexRoot(test, place), entries, nil,
+				keptIndexLater)
+			if closeError != nil || len(removed) > 0 {
+				test.Fatalf("the proof removed %q (%v)", removed, closeError)
 			}
 			if want := []string{row.swapped + " where the merge has a directory"}; !slices.Equal(standing, want) {
 				test.Errorf("the proof found links standing at %q, not %q", standing, want)
@@ -94,6 +99,76 @@ func TestAProofNeverReadsThroughADirectorySwappedForALink(test *testing.T) {
 			for held, before := range copies {
 				if after := statusOf(test, held); after != before {
 					test.Errorf("the copy's %s was read through the link: %+v, then %+v", held, before, after)
+				}
+			}
+		})
+	}
+}
+
+// A `.git` in a tracked directory, which git's own walk passes over and so the clean never removes, is removed by the
+// proof through that directory's root (#4ve2x0b): a file, a repository one of whose directories its owner can't write,
+// and a link to a directory outside, removed as the link with what it names left as it was. The place's own `.git`,
+// the checkout's, stays, and so does a gitlink's, its submodule's, there at `sub`; on a volume that folds case, also
+// where the commit spells a directory `SUB` at the gitlink `sub`'s path.
+func TestTheProofRemovesAGitPlantedInATrackedDirectory(test *testing.T) {
+	test.Parallel()
+	gitlink := fmt.Sprintf("160000 commit %s\tsub\x00", strings.Repeat("a", 40))
+	for _, row := range []struct {
+		name    string
+		files   map[string]string
+		plant   func(test *testing.T, place string, outside string)
+		removed []string
+	}{
+		{"planted in tracked directories", map[string]string{"top.txt": "top\n", "alpha/a.txt": "alpha\n",
+			"alpha/deep/b.txt": "beta\n", "beta/c.txt": "gamma\n"}, func(test *testing.T, place string,
+			outside string) {
+			writeFixtureFile(test, filepath.Join(place, "alpha", ".git"), "gitdir: "+outside+"\n")
+			objects := filepath.Join(place, "alpha", "deep", ".git", "objects")
+			writeFixtureFile(test, filepath.Join(objects, "info", "held"), "held\n")
+			if changeError := os.Chmod(objects, 0o555); changeError != nil {
+				test.Fatal(changeError)
+			}
+			if linkError := os.Symlink(outside, filepath.Join(place, "beta", ".git")); linkError != nil {
+				test.Fatal(linkError)
+			}
+		}, []string{"alpha/.git", "alpha/deep/.git", "beta/.git"}},
+		{"at a gitlink spelled another way", map[string]string{"SUB/d.txt": "delta\n"}, func(test *testing.T,
+			place string, _ string) {
+			if !caseInsensitive(test, test.TempDir()) {
+				test.Skip("a directory SUB is the gitlink sub's only on a volume that folds case")
+			}
+		}, []string{}},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			place, outside := filepath.Join(test.TempDir(), "place"), test.TempDir()
+			writeFixtureFile(test, filepath.Join(outside, "sentinel"), "outside every tree\n")
+			writeFixtureFile(test, filepath.Join(place, ".git", "HEAD"), "ref: refs/heads/main\n")
+			writeFixtureFile(test, filepath.Join(place, "sub", ".git"), "gitdir: the submodule's own\n")
+			listing := gitlink
+			for _, path := range slices.Sorted(maps.Keys(row.files)) {
+				writeFixtureFile(test, filepath.Join(place, filepath.FromSlash(path)), row.files[path])
+				listing += fmt.Sprintf("100644 blob %x\t%s\x00", gitBlobHash([]byte(row.files[path])), path)
+			}
+			// So a planted .git left read-only never leaves the test's own directories unremovable.
+			test.Cleanup(func() { giveEveryDirectoryBack(test, place) })
+			row.plant(test, place, outside)
+			standing, removed, proofError := proveKeptEntries(keptIndexRoot(test, place), keptRootsEntries(test,
+				listing), nil, keptIndexLater)
+			if proofError != nil || len(standing) > 0 || !slices.Equal(removed, row.removed) {
+				test.Errorf("the proof removed %q, not %q, and found links standing at %q (%v)", removed, row.removed,
+					standing, proofError)
+			}
+			for _, path := range row.removed {
+				if _, statError := os.Lstat(filepath.Join(place, filepath.FromSlash(path))); !errors.Is(statError,
+					fs.ErrNotExist) {
+					test.Errorf("the planted %s is still there: %v", path, statError)
+				}
+			}
+			for _, kept := range []string{filepath.Join(place, ".git", "HEAD"), filepath.Join(place, "sub", ".git"),
+				filepath.Join(outside, "sentinel")} {
+				if _, statError := os.Lstat(kept); statError != nil {
+					test.Errorf("%s is gone: %v", kept, statError)
 				}
 			}
 		})

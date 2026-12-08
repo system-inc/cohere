@@ -19,7 +19,7 @@ import (
 func keptStampSettled(test *testing.T, reader gitReader, repository string) keptSettled {
 	test.Helper()
 	settled, doubt := settleWorkingFiles(reader, &copyTimes{}, keptCheckout{place: repository, commit: "HEAD"},
-		keptIndexLater)
+		keptIndexLater, giveTreeBack)
 	if doubt != "" {
 		test.Fatalf("the settle doubted: %s", doubt)
 	}

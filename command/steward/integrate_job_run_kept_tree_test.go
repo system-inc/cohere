@@ -663,6 +663,95 @@ func TestAKeptTreesPlantedGitIsNeverRead(test *testing.T) {
 	}
 }
 
+// A `.git` the last job planted inside a tracked directory, alpha/.git, never reaches the next job (#4ve2x0b): git's
+// own walk passes over every entry named `.git` at any depth, so neither the clean nor the listing after it would see
+// it, and any git a test started under alpha would read it as its repository. Planted as a file naming a repository
+// outside, and as a repository whose core.fsmonitor writes a marker and one of whose directories its owner can't
+// write, it is removed before the checkout, and the account names it: a git the tests start in alpha finds the merge's
+// tree as its top and runs nothing planted, the files still move, and the tree the job judges is the merge's.
+func TestAKeptTreesNestedGitIsRemoved(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name  string
+		plant func(fixture *keptTreeFixture, alpha string, marker string)
+	}{
+		{"a file", func(fixture *keptTreeFixture, alpha string, _ string) {
+			outside := filepath.Join(fixture.test.TempDir(), "outside.git")
+			fixture.git(filepath.Dir(outside), "init", "-q", "--bare", outside)
+			writeFixtureFile(fixture.test, filepath.Join(alpha, ".git"), "gitdir: "+outside+"\n")
+		}},
+		{"a directory", func(fixture *keptTreeFixture, alpha string, marker string) {
+			monitor := filepath.Join(fixture.test.TempDir(), "monitor")
+			writeFixtureFile(fixture.test, monitor, "#!/bin/sh\n: > "+shellQuoted(marker)+"\n")
+			if changeError := os.Chmod(monitor, 0o755); changeError != nil {
+				fixture.test.Fatal(changeError)
+			}
+			fixture.git(alpha, "init", "-q", alpha)
+			fixture.git(alpha, "config", "core.fsmonitor", monitor)
+			if changeError := os.Chmod(filepath.Join(alpha, ".git", "objects"), 0o555); changeError != nil {
+				fixture.test.Fatal(changeError)
+			}
+		}},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newKeptTreeFixture(test)
+			fixture.keptJob(fixture.merged(), nil)
+			// So a planted .git the job left read-only never leaves the test's own directories unremovable.
+			test.Cleanup(func() { giveEveryDirectoryBack(test, fixture.home, fixture.kept) })
+			marker := filepath.Join(test.TempDir(), "ran")
+			row.plant(fixture, filepath.Join(fixture.keptTree(), "alpha"), marker)
+			next := fixture.nextMerge()
+			top, topError := "", error(nil)
+			ran := fixture.keptJob(next, func(copied string) {
+				// Run by hand, not through fixture.git, whose failure would end the test while the job waits.
+				for _, arguments := range [][]string{{"status", "--porcelain"}, {"rev-parse", "--show-toplevel"}} {
+					command := exec.Command("git", arguments...)
+					command.Dir, command.Env = filepath.Join(copied, "alpha"), fixture.environment
+					output, gitError := command.Output()
+					top, topError = strings.TrimSpace(string(output)), errors.Join(topError, gitError)
+				}
+				if resolved, resolveError := filepath.EvalSymlinks(copied); resolveError == nil && top != resolved {
+					topError = errors.Join(topError, fmt.Errorf("its top is %q, not the tree's %s", top, resolved))
+				}
+			})
+			if topError != nil {
+				test.Errorf("a git started in the moved tree's alpha doesn't read the merge's tree: %v", topError)
+			}
+			if _, statError := os.Lstat(marker); !errors.Is(statError, fs.ErrNotExist) {
+				test.Errorf("the planted core.fsmonitor ran: %v", statError)
+			}
+			if want := "updated from the last job's copy, 1 planted .git removed: alpha/.git"; !strings.Contains(
+				ran.errors, want) {
+				test.Errorf("the job didn't move the kept files saying %q:\n%s", want, ran.errors)
+			}
+			if _, statError := os.Lstat(filepath.Join(fixture.keptTree(), "alpha", ".git")); !errors.Is(statError,
+				fs.ErrNotExist) {
+				test.Errorf("the planted alpha/.git is still in the tree: %v", statError)
+			}
+			checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
+		})
+	}
+}
+
+// giveEveryDirectoryBack gives every directory beneath each of roots its owner's read, write and search, a `.git`'s
+// among them, which giveTreeBack passes over, so a test's own directories stay removable whatever it left read-only.
+// A root that's gone has nothing to give back.
+func giveEveryDirectoryBack(test *testing.T, roots ...string) {
+	test.Helper()
+	for _, root := range roots {
+		walkError := filepath.WalkDir(root, func(place string, entry fs.DirEntry, pathError error) error {
+			if pathError != nil || !entry.IsDir() {
+				return pathError
+			}
+			return os.Chmod(place, 0o755)
+		})
+		if walkError != nil && !errors.Is(walkError, fs.ErrNotExist) {
+			test.Error(walkError)
+		}
+	}
+}
+
 // Kept files the next copy can't move are copied afresh, the account saying why, and the tree the job judges is the
 // merge's all the same: here what is kept is a file, not a directory of them.
 func TestACorruptKeptTreeIsCopiedAfresh(test *testing.T) {
@@ -715,7 +804,7 @@ func TestAKeptTreeWhoseIndexCantBeWrittenIsCopiedAfresh(test *testing.T) {
 				answers[gitCallKey(place, "rev-parse", "--git-path", "index")] = gitAnswer{output: index}
 			}
 			times := copyTimes{}
-			_, doubt := settleWorkingFiles(recordedGit(test, answers), &times, checkout, time.Now)
+			_, doubt := settleWorkingFiles(recordedGit(test, answers), &times, checkout, time.Now, giveTreeBack)
 			if want := strings.ReplaceAll(row.doubt, "%s", index); doubt != want {
 				test.Errorf("the settle doubted %q, not %q", doubt, want)
 			}
@@ -735,6 +824,86 @@ func TestAKeptTreeWhoseIndexCantBeWrittenIsCopiedAfresh(test *testing.T) {
 				test.Error("an index was written past another git's lock")
 			}
 		})
+	}
+}
+
+// A checkout that fails and whose place can't then be given back is a doubt naming both, and is never run a second
+// time, nor is the clean after it: the retry runs only once the give-back has run whole. The git is recorded, so the
+// test starts none, and the give-back is the test's, failing as a walk that can't read a directory would.
+func TestAKeptSettleWhoseGiveBackFailsIsCopiedAfresh(test *testing.T) {
+	test.Parallel()
+	place := test.TempDir()
+	writeFixtureFile(test, filepath.Join(place, "a.txt"), "a\n")
+	checkout := keptCheckout{label: "", repository: "/job/cohere.git", aside: "/job/scratch/kept-copy", place: place,
+		commit: "0123456789abcdef", passed: []string{"TypeScript"}}
+	checkoutArguments := []string{"checkout", "--quiet", "--detach", "--force", checkout.commit}
+	reader := recordedGit(test, map[string]gitAnswer{
+		gitCallKey(place, "rev-parse", "--show-object-format"): {output: "sha1"},
+		gitCallKey(place, "ls-tree", "-r", "-t", "-z", "--full-tree", checkout.commit): {
+			output: fmt.Sprintf("100644 blob %x\ta.txt\x00", gitBlobHash([]byte("a\n")))},
+		gitCallKey(place, "rev-parse", "--git-path", "index"): {output: filepath.Join(place, "index")},
+		gitCallKey(place, checkoutArguments...):               {output: "error: unable to unlink old 'a.txt'", exit: 1},
+	})
+	checkouts := 0
+	counted := func(directory string, arguments ...string) (string, error) {
+		if slices.Equal(arguments, checkoutArguments) {
+			checkouts++
+		}
+		return reader(directory, arguments...)
+	}
+	given := []string{}
+	_, doubt := settleWorkingFiles(counted, &copyTimes{}, checkout, keptIndexLater, func(tree string) error {
+		given = append(given, tree)
+		return errors.New("a directory beneath it can't be read")
+	})
+	if want := "its checkout failed: git " + strings.Join(checkoutArguments, " ") + ": exit status 1: error: unable " +
+		"to unlink old 'a.txt', and giving it back: a directory beneath it can't be read"; doubt != want {
+		test.Errorf("the settle doubted %q, not %q", doubt, want)
+	}
+	if checkouts != 1 || !slices.Equal(given, []string{place}) {
+		test.Errorf("the settle ran the checkout %d time(s) and gave back %q, not once and %s", checkouts, given, place)
+	}
+}
+
+// A path in the kept files the clean can't remove even once the whole place is given back has the clean fail twice,
+// so the copy doubts the kept files and copies the tree afresh, saying why (Loom's condition 4 on #qwm3wc2): what it
+// can't remove it moves out of the copy's way whole, for the runner's wipe, said in words, and the tree the job judges
+// is the merge's, the path nowhere in it. The path is an ignored directory its owner may read and write but not
+// search, so no file in it can be read or removed, and giveTreeBack, which gives back only write, leaves it so: a mode
+// any owner may set, so the test runs on Linux as on the Mac, where a Mac's own immutable flag would not.
+func TestAKeptTreesUnremovablePathIsCopiedAfresh(test *testing.T) {
+	test.Parallel()
+	if os.Geteuid() == 0 {
+		test.Skip("root searches a directory whatever its mode, so none can be made unremovable")
+	}
+	fixture := newKeptTreeFixture(test)
+	fixture.keptJob(fixture.merged(), nil)
+	held := filepath.Join(fixture.keptTree(), ".cache", "held")
+	writeFixtureFile(test, filepath.Join(held, "stuck"), "left by the last job, where no one may search\n")
+	if changeError := os.Chmod(held, 0o600); changeError != nil {
+		test.Fatal(changeError)
+	}
+	// Wherever the copy moved it, the directory is searchable again before the test's directories are removed.
+	test.Cleanup(func() { giveEveryDirectoryBack(test, fixture.home, fixture.kept) })
+	next := fixture.nextMerge()
+	ran := fixture.integrateJob(next, fixture.keptSettings...)
+	if ran.exit != 0 {
+		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
+	}
+	for _, want := range []string{integrateJobAccount + "copy afresh: its clean failed",
+		"couldn't be removed", "so it is moved whole to " + filepath.Join(fixture.home, integrateJobScratch,
+			keptTreeDiscarded)} {
+		if !strings.Contains(ran.errors, want) {
+			test.Errorf("the job didn't say %q as it copied its tree afresh:\n%s", want, ran.errors)
+		}
+	}
+	// The doubt is the second clean's, not a give-back's that failed before it.
+	if strings.Contains(ran.errors, "and giving it back") {
+		test.Errorf("the place couldn't be given back, so the clean never ran twice:\n%s", ran.errors)
+	}
+	checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
+	if _, statError := os.Lstat(filepath.Join(fixture.keptTree(), ".cache")); statError == nil {
+		test.Error("the held directory is in the tree the job kept")
 	}
 }
 

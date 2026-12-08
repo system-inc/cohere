@@ -28,9 +28,11 @@ import (
 // kept files are handed a fresh checkout's `.git`, made from the job's own mirrors as a fresh copy makes it, with no
 // checkout of its own; the copy writes its index itself (writeCheckoutIndex), hashing every file against the merge's
 // blobs on every core, and gives an entry its file's stat only when it proved the file's bytes are the blob's, so git
-// trusts only what was proven and hashes nothing, and every other entry holds no stat, as a fresh index's do; the
-// forced checkout then writes every file not proven, a file a test rewrote with its stat put back among them, and the
-// clean removes everything untracked, ignored files among them, whatever `.git` the kept files held among them.
+// trusts only what was proven and hashes nothing, and every other entry holds no stat, as a fresh index's do. The same
+// proof opens every tracked directory, and removes any `.git` the kept files hold in one, which git's own walk passes
+// over (keptRoots.removePlantedGits). The forced checkout then writes every file not proven, a file a test rewrote
+// with its stat put back among them, and the clean removes everything untracked, ignored files among them, a
+// repository made in an untracked directory among them.
 // TypeScript is moved the same way onto the merge's pin. Then the stamp: the hash stamped every file it proved, so only
 // what it couldn't, the files the checkout wrote, is hashed again against the merge's blobs and stamped on a match
 // (stampMovedTrees), and every directory, `.git` and the root are stamped from the same listing. Then the proof: no
@@ -137,12 +139,23 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *copyTimes) (string, 
 	}
 	settled, doubt := job.settleCheckouts(times, checkouts, keptSettleSeams{
 		settle: func(times *copyTimes, checkout keptCheckout) (keptSettled, string) {
-			return settleWorkingFiles(gitCombined, times, checkout, time.Now)
+			return settleWorkingFiles(gitCombined, times, checkout, time.Now, giveTreeBack)
 		},
 		git: gitOutput,
 	})
 	if doubt != "" {
 		return "", doubt
+	}
+	removed := []string{}
+	for _, settle := range settled {
+		for _, path := range settle.removed {
+			removed = append(removed, job.copiedPath(settle.checkout.place, path))
+		}
+	}
+	removedSaid := ""
+	if len(removed) > 0 {
+		removedSaid = fmt.Sprintf(", %d planted .git removed: %s", len(removed),
+			strings.Join(firstOf(removed, keptTreeDoubtsSaid), ", "))
 	}
 	typeScriptSaid := ""
 	switch {
@@ -230,7 +243,8 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *copyTimes) (string, 
 			job.mergeTree)
 	}
 	return shortCommit(job.merge) + " at " + job.tree + ", updated from the last job's copy" + typeScriptSaid +
-		", every file hashed, only what changed written and stamped by content, its recency " + waiver.said, ""
+		removedSaid + ", every file hashed, only what changed written and stamped by content, its recency " +
+		waiver.said, ""
 }
 
 // keptSettleSeams are what settleCheckouts runs: settle, a checkout's whole settle (settleWorkingFiles), and git, what
@@ -438,16 +452,18 @@ func giveBackWrite(root *os.Root, name string) error {
 // settleWorkingFiles moves the files placed in checkout onto its commit: its index written for the commit, every file
 // hashed against it and only the proven ones given their stat (writeCheckoutIndex), then the checkout forced, which
 // writes every file not proven, and everything untracked cleaned, what it passes over spared, each of the two run
-// once more when it fails, the place given its owner's write back between. Each run of git is through git:
-// gitCombined in a run, and recorded answers in a test (recordedGit), starting none. now is the clock the hash reads,
-// time.Now in a run. Each part's seconds are kept in times, named so a job's `copy parts` line reads them. It returns
-// what the stamp after every checkout reads (keptSettled), and the doubt the tree is copied afresh for, or nothing: a
-// symbolic link the proof found where the merge tracks no link (keptLinksStanding) is said as itself.
+// once more when it fails, the place given its owner's write back between through giveBack, giveTreeBack in a run, and
+// a part whose give-back fails is a doubt with no second run. Each run of git is through git: gitCombined in a run,
+// and recorded answers in a test (recordedGit), starting none. now is the clock the hash reads, time.Now in a run.
+// Each part's seconds are kept in times, named so a job's `copy parts` line reads them. It returns what the stamp
+// after every checkout reads (keptSettled), and the doubt the tree is copied afresh for, or nothing: a symbolic link
+// the proof found where the merge tracks no link (keptLinksStanding) is said as itself.
 func settleWorkingFiles(
 	git gitReader,
 	times *copyTimes,
 	checkout keptCheckout,
 	now func() time.Time,
+	giveBack func(place string) error,
 ) (keptSettled, string) {
 	settled := keptSettled{}
 	if indexError := times.timed(checkout.label+"index", func() (indexError error) {
@@ -484,7 +500,7 @@ func settleWorkingFiles(
 				// removes beneath it. So the whole place is given back, the walk run only when a part has failed, and
 				// the part run once more: the checkout writes again whatever its index still says differs, and the
 				// clean removes what it left.
-				if giveBackError := giveTreeBack(checkout.place); giveBackError != nil {
+				if giveBackError := giveBack(checkout.place); giveBackError != nil {
 					return fmt.Errorf("%w: %s, and giving it back: %w", gitError, output, giveBackError)
 				}
 				output, gitError = git(checkout.place, part.arguments...)
