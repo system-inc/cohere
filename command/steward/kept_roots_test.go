@@ -16,10 +16,10 @@ import (
 // A directory inside the place swapped for a link to a copy of it before the proof is never read through: both the
 // proof before the checkout (proveKeptEntries) and the stamp after it (stampSettledFiles) leave the copy's files their
 // inode, modification time and change time, and read the files beneath the link as missed, while a file beside it is
-// proven and stamped. Each directory's root is opened from its parent's by its one name (keptRoots), so neither a copy
-// outside the place, linked by its whole path, nor one inside it, linked beside the directory, is reached. A root of
-// the directory opened by its whole path from the place's root follows the second link, and one opened by path outright
-// follows both.
+// proven and stamped, and the proof names the link, only the one nearest the place, where the merge has a directory.
+// Each directory's root is opened from its parent's by its one name (keptRoots), so neither a copy outside the place,
+// linked by its whole path, nor one inside it, linked beside the directory, is reached. A root of the directory opened
+// by its whole path from the place's root follows the second link, and one opened by path outright follows both.
 func TestAProofNeverReadsThroughADirectorySwappedForALink(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{"top.txt": "top\n", "a/b/c.txt": "gamma\n", "a/b/d.txt": "delta\n"}
@@ -65,9 +65,12 @@ func TestAProofNeverReadsThroughADirectorySwappedForALink(test *testing.T) {
 				copies[held] = statusOf(test, held)
 			}
 			entries := keptRootsEntries(test, listing)
-			if closeError := proveKeptEntries(keptIndexRoot(test, place), entries, nil,
-				keptIndexLater); closeError != nil {
+			standing, closeError := proveKeptEntries(keptIndexRoot(test, place), entries, nil, keptIndexLater)
+			if closeError != nil {
 				test.Fatal(closeError)
+			}
+			if want := []string{row.swapped + " where the merge has a directory"}; !slices.Equal(standing, want) {
+				test.Errorf("the proof found links standing at %q, not %q", standing, want)
 			}
 			for _, entry := range entries {
 				want := entry.blob.path == "top.txt"

@@ -261,6 +261,14 @@ func checkTreeIsCommit(test *testing.T, environment []string, tree string, repos
 	}
 }
 
+// skipped is what a walk returns to pass over entry: its whole tree when it is a directory, else nothing more.
+func skipped(entry fs.DirEntry) error {
+	if entry.IsDir() {
+		return fs.SkipDir
+	}
+	return nil
+}
+
 // fileStatus is what a stat of a file says of whether anything wrote or stamped it since: its inode, which a checkout
 // writing it anew changes, its modification time, and its change time, which every write and every stamp moves and
 // no process sets.
@@ -453,6 +461,78 @@ func TestAKeptTreesLinkWhereAFileStoodIsCopiedAfresh(test *testing.T) {
 				test.Errorf("what the link pointed to outside the tree changed:\n%s\nthen\n%s", before, after)
 			}
 			checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
+		})
+	}
+}
+
+// Kept files a directory of which its owner can't write still move onto the next merge, the tree the job judges the
+// merge's, and every directory of it its owner's to write again after, as a fresh copy's are: with no walk of its own,
+// the move gives each directory its rename writes in its write back (moveEntries), the proof each tracked directory it
+// reads (openKeptDirectory), and the checkout and the clean the whole tree when either fails (settleWorkingFiles).
+// Held whole, as a job killed while its tests held its tree leaves it where it was copied (holdTreeStill), the renames
+// write in held directories, the checkout in held alpha and the clean in a held ignored one; one tracked directory
+// held alone, which nothing writes in, is given back only by the proof.
+func TestAKeptTreeWithReadOnlyDirectoriesMovesOntoTheNextMerge(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name string
+		hold func(fixture *keptTreeFixture)
+	}{
+		{"held whole where it was copied", func(fixture *keptTreeFixture) {
+			tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
+			if moveError := errors.Join(os.MkdirAll(filepath.Dir(tree), 0o755), os.Rename(fixture.keptTree(),
+				tree)); moveError != nil {
+				test.Fatal(moveError)
+			}
+			writeFixtureFile(test, filepath.Join(tree, ".cache", "module", "go.mod"), "module left\n")
+			// Never released, as the killed job never released it.
+			if _, holdError := holdTreeStill(tree); holdError != nil {
+				test.Fatal(holdError)
+			}
+		}},
+		{"one tracked directory held", func(fixture *keptTreeFixture) {
+			if changeError := os.Chmod(filepath.Join(fixture.keptTree(), "beta", "deep"), 0o555); changeError != nil {
+				test.Fatal(changeError)
+			}
+		}},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newKeptTreeFixture(test)
+			worktree := fixture.worktree("a")
+			writeFixtureFile(test, filepath.Join(worktree, "beta", "deep", "kept.txt"), "kept\n")
+			fixture.git(worktree, "add", ".")
+			fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("a directory no merge after writes in"))
+			fixture.keptJob(fixture.merged(), nil)
+			// So whatever the job left read-only never leaves the test's own directories unremovable.
+			test.Cleanup(func() {
+				for _, root := range []string{fixture.home, fixture.kept} {
+					if giveBackError := giveTreeBack(root); giveBackError != nil {
+						test.Error(giveBackError)
+					}
+				}
+			})
+			row.hold(fixture)
+			next := fixture.nextMerge()
+			ran := fixture.keptJob(next, nil)
+			if want := "updated from the last job's copy"; !strings.Contains(ran.errors, want) {
+				test.Errorf("the job didn't move the kept files, %q unsaid:\n%s", want, ran.errors)
+			}
+			checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
+			walkError := filepath.WalkDir(fixture.keptTree(), func(place string, entry fs.DirEntry,
+				pathError error) error {
+				if pathError != nil || !entry.IsDir() {
+					return pathError
+				}
+				information, informationError := entry.Info()
+				if informationError == nil && information.Mode().Perm()&0o200 == 0 {
+					test.Errorf("%s is still read-only after the move, %v", place, information.Mode())
+				}
+				return informationError
+			})
+			if walkError != nil {
+				test.Fatal(walkError)
+			}
 		})
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/sha1"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -149,6 +150,36 @@ func TestAPlantedDifferingFileIsWrittenByTheSettle(test *testing.T) {
 		test.Fatalf("the settle doubted: %s", doubt)
 	}
 	checkTreeIsCommit(test, keptIndexEnvironment(), repository, repository, "HEAD")
+}
+
+// A symbolic link standing where the commit holds a file or a submodule, which only something the last job ran could
+// have put there, is found by the proof's own lstat of the path and named with what the commit holds there, and the
+// settle doubts the files for it before its checkout, which leaves both links standing; the commit's own link,
+// link.txt, is never named. TestAKeptTreesLinkWhereAFileStoodIsCopiedAfresh moves a link where a file and a directory
+// stood through a whole job, and TestAProofNeverReadsThroughADirectorySwappedForALink proves the files beneath a
+// directory swapped for one.
+func TestALinkWhereTheCommitHoldsAFileOrASubmoduleIsADoubt(test *testing.T) {
+	test.Parallel()
+	repository, _, reader := keptIndexRepository(test)
+	outside := test.TempDir()
+	for _, path := range []string{"same.txt", "library"} {
+		swapped := filepath.Join(repository, path)
+		if swapError := errors.Join(os.RemoveAll(swapped), os.Symlink(outside, swapped)); swapError != nil {
+			test.Fatal(swapError)
+		}
+	}
+	_, doubt := settleWorkingFiles(reader, &copyTimes{}, keptCheckout{place: repository, commit: "HEAD"},
+		keptIndexLater)
+	if want := "2 symbolic link(s) stand where the merge tracks no link: library where the merge has a submodule, " +
+		"same.txt where the merge has a file"; doubt != want {
+		test.Errorf("the settle doubted %q, not %q", doubt, want)
+	}
+	for _, path := range []string{"same.txt", "library"} {
+		if information, statError := os.Lstat(filepath.Join(repository, path)); statError != nil ||
+			information.Mode()&os.ModeSymlink == 0 {
+			test.Errorf("%s is no longer the link the test put there, so the checkout ran: %v", path, statError)
+		}
+	}
 }
 
 // keptIndexRoot is an os.Root of repository's checkout, as the proof reads one, closed once the test is done.
@@ -355,9 +386,9 @@ func TestARacyKeptEntryIsWrittenWithNoStat(test *testing.T) {
 	if entriesError != nil {
 		test.Fatal(entriesError)
 	}
-	if closeError := proveKeptEntries(keptIndexRoot(test, repository), entries, nil,
-		keptIndexLater); closeError != nil {
-		test.Fatal(closeError)
+	if standing, closeError := proveKeptEntries(keptIndexRoot(test, repository), entries, nil,
+		keptIndexLater); closeError != nil || len(standing) > 0 {
+		test.Fatalf("the proof found links standing at %q (%v)", standing, closeError)
 	}
 	latest := ""
 	written := time.Time{}
@@ -468,9 +499,9 @@ func TestAChangedFileAmongABulkCheckoutsIsUnproven(test *testing.T) {
 	if entriesError != nil {
 		test.Fatal(entriesError)
 	}
-	if closeError := proveKeptEntries(keptIndexRoot(test, repository), entries, nil,
-		keptIndexLater); closeError != nil {
-		test.Fatal(closeError)
+	if standing, closeError := proveKeptEntries(keptIndexRoot(test, repository), entries, nil,
+		keptIndexLater); closeError != nil || len(standing) > 0 {
+		test.Fatalf("the proof found links standing at %q (%v)", standing, closeError)
 	}
 	unproven := map[string]bool{"bulk/17.txt": true, "bulk/42.txt": true}
 	for _, entry := range entries {

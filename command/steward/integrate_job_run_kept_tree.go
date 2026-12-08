@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -114,18 +113,6 @@ func (job *integrateJobRun) pruneMirrors() {
 // it is copied afresh for instead.
 func (job *integrateJobRun) moveKeptTree(pin string, times *copyTimes) (string, string) {
 	aside := job.keptTreeAsidePath()
-	// A job killed while its tests held the tree left it read-only, though such a job keeps nothing, and a tree left
-	// where it was copied is the one a scratch that outlives the job holds.
-	links := []string{}
-	if walkError := times.timed("give back", func() (walkError error) {
-		links, walkError = giveBackFindingLinks(aside)
-		return walkError
-	}); walkError != nil {
-		return "", fmt.Sprintf("its walk failed: %v", walkError)
-	}
-	if doubt := job.linksWhereTracked(links, pin); doubt != "" {
-		return "", doubt
-	}
 	// TypeScript's files are where the merge's `.gitmodules` holds it (job.typeScript). Files a job before kept at
 	// another path are cohere's to the move, untracked, and the clean takes them, so TypeScript is copied afresh once.
 	checkouts := []keptCheckout{{label: "", repository: job.repository, aside: aside, place: job.tree,
@@ -386,7 +373,14 @@ func (job *integrateJobRun) placeWorkingFiles(times *copyTimes, checkout keptChe
 // slash-separated from from. An entry holding a passed path is made in to and its own entries moved in turn, so
 // TypeScript's files nested at libraries/typescript_go stay aside for their own checkout while the rest of libraries
 // moves.
+//
+// A rename writes in from, and in a directory it moves to another parent, whose `..` it rewrites, so each is given its
+// owner's write back first (giveBackWrite): a job killed while its tests held its tree left every directory of it
+// read-only (holdTreeStill), and a tree left where it was copied is the one the next job moves.
 func moveEntries(root *os.Root, from string, to string, passed []string) error {
+	if giveBackError := giveBackWrite(root, from); giveBackError != nil {
+		return giveBackError
+	}
 	directory, openError := root.Open(from)
 	if openError != nil {
 		return openError
@@ -415,6 +409,11 @@ func moveEntries(root *os.Root, from string, to string, passed []string) error {
 			}
 			continue
 		}
+		if entry.IsDir() {
+			if giveBackError := giveBackWrite(root, source); giveBackError != nil {
+				return giveBackError
+			}
+		}
 		if renameError := root.Rename(source, destination); renameError != nil {
 			return renameError
 		}
@@ -422,13 +421,28 @@ func moveEntries(root *os.Root, from string, to string, passed []string) error {
 	return nil
 }
 
+// giveBackWrite gives the directory at name beneath root its owner's write back when it lacks it, as giveTreeBack
+// gives a tree's, by an lstat and a chmod through root, which follows no link out of it. Anything but a directory is
+// left as it is.
+func giveBackWrite(root *os.Root, name string) error {
+	information, statError := root.Lstat(name)
+	if statError != nil {
+		return statError
+	}
+	if mode := information.Mode(); mode.IsDir() && mode.Perm()&0o200 == 0 {
+		return root.Chmod(name, mode.Perm()|0o200)
+	}
+	return nil
+}
+
 // settleWorkingFiles moves the files placed in checkout onto its commit: its index written for the commit, every file
 // hashed against it and only the proven ones given their stat (writeCheckoutIndex), then the checkout forced, which
-// writes every file not proven, and everything untracked cleaned, what it passes over spared. Each run of git is
-// through git: gitCombined in a run, and recorded answers in a test (recordedGit), starting none. now is the clock the
-// hash reads, time.Now in a run. Each part's seconds are kept in times, named so a job's `copy parts` line reads them.
-// It returns what the stamp after every checkout reads (keptSettled), and the doubt the tree is copied afresh for, or
-// nothing.
+// writes every file not proven, and everything untracked cleaned, what it passes over spared, each of the two run
+// once more when it fails, the place given its owner's write back between. Each run of git is through git:
+// gitCombined in a run, and recorded answers in a test (recordedGit), starting none. now is the clock the hash reads,
+// time.Now in a run. Each part's seconds are kept in times, named so a job's `copy parts` line reads them. It returns
+// what the stamp after every checkout reads (keptSettled), and the doubt the tree is copied afresh for, or nothing: a
+// symbolic link the proof found where the merge tracks no link (keptLinksStanding) is said as itself.
 func settleWorkingFiles(
 	git gitReader,
 	times *copyTimes,
@@ -440,6 +454,13 @@ func settleWorkingFiles(
 		settled, indexError = writeCheckoutIndex(git, checkout, now)
 		return indexError
 	}); indexError != nil {
+		standing := keptLinksStanding{}
+		switch {
+		case errors.As(indexError, &standing) && checkout.label == "":
+			return keptSettled{}, standing.Error()
+		case errors.As(indexError, &standing):
+			return keptSettled{}, fmt.Sprintf("its %sfiles: %v", checkout.label, standing)
+		}
 		return keptSettled{}, fmt.Sprintf("its %sindex failed: %v", checkout.label, indexError)
 	}
 	cleaned := []string{"clean", "-q", "-f", "-f", "-d", "-x"}
@@ -455,7 +476,20 @@ func settleWorkingFiles(
 		{"clean", cleaned},
 	} {
 		if partError := times.timed(checkout.label+part.name, func() error {
-			if output, gitError := git(checkout.place, part.arguments...); gitError != nil {
+			output, gitError := git(checkout.place, part.arguments...)
+			if gitError != nil {
+				// The proof gave every tracked directory its owner's write back (openKeptDirectory), but a directory it
+				// never read, an untracked one or one standing where the merge has a file, can still be read-only, as a
+				// job killed while its tests held its tree left it (holdTreeStill), and refuse what git writes or
+				// removes beneath it. So the whole place is given back, the walk run only when a part has failed, and
+				// the part run once more: the checkout writes again whatever its index still says differs, and the
+				// clean removes what it left.
+				if giveBackError := giveTreeBack(checkout.place); giveBackError != nil {
+					return fmt.Errorf("%w: %s, and giving it back: %w", gitError, output, giveBackError)
+				}
+				output, gitError = git(checkout.place, part.arguments...)
+			}
+			if gitError != nil {
 				return fmt.Errorf("%w: %s", gitError, output)
 			}
 			return nil
@@ -533,96 +567,6 @@ func (job *integrateJobRun) discardTree() error {
 	}
 	job.pruneMirrors()
 	return nil
-}
-
-// skipped is what a walk returns to pass over entry: its whole tree when it is a directory, else nothing more.
-func skipped(entry fs.DirEntry) error {
-	if entry.IsDir() {
-		return fs.SkipDir
-	}
-	return nil
-}
-
-// giveBackFindingLinks gives every directory under aside its owner's write back, as giveTreeBack does, and returns
-// every symbolic link beneath it, named from aside, passing over any `.git`, which no move takes. It follows no link.
-func giveBackFindingLinks(aside string) ([]string, error) {
-	links := []string{}
-	walkError := filepath.WalkDir(aside, func(place string, entry fs.DirEntry, pathError error) error {
-		if pathError != nil {
-			return pathError
-		}
-		if entry.Name() == ".git" && place != aside {
-			return skipped(entry)
-		}
-		if entry.Type()&fs.ModeSymlink != 0 {
-			relative, relativeError := filepath.Rel(aside, place)
-			if relativeError != nil {
-				return relativeError
-			}
-			links = append(links, filepath.ToSlash(relative))
-			return nil
-		}
-		if !entry.IsDir() {
-			return nil
-		}
-		information, informationError := entry.Info()
-		if informationError != nil {
-			return informationError
-		}
-		if mode := information.Mode().Perm(); mode&0o200 == 0 {
-			return os.Chmod(place, mode|0o200)
-		}
-		return nil
-	})
-	return links, walkError
-}
-
-// linksWhereTracked is the doubt the tree is copied afresh for when a symbolic link among links stands at a path the
-// merge, or TypeScript's pin beneath it, holds as a file, a directory or a submodule, which a test could only have put
-// there in its place; or nothing. A link the merge tracks as a link is its own, and one at a path it doesn't track is
-// untracked, which the clean removes as a link, never following it.
-func (job *integrateJobRun) linksWhereTracked(links []string, pin string) string {
-	if len(links) == 0 {
-		return ""
-	}
-	// kinds is what the merge holds at each path it tracks but its links: a file, a directory or a submodule.
-	kinds := map[string]string{}
-	listings := [][3]string{{job.repository, job.merge, ""}}
-	if pin != "" {
-		listings = append(listings, [3]string{filepath.Join(job.mirrors, "TypeScript.git"), pin, job.typeScript + "/"})
-	}
-	for _, listing := range listings {
-		entries, listError := gitOutput(listing[0], "ls-tree", "-r", "-t", "-z", "--full-tree", listing[1])
-		if listError != nil {
-			return fmt.Sprintf("its links couldn't be read against the merge: %v", listError)
-		}
-		for _, entry := range strings.Split(entries, "\x00") {
-			header, path, found := strings.Cut(entry, "\t")
-			fields := strings.Fields(header)
-			if !found || len(fields) != 3 || fields[0] == "120000" {
-				continue
-			}
-			kind := "file"
-			switch fields[0] {
-			case "040000":
-				kind = "directory"
-			case "160000":
-				kind = "submodule"
-			}
-			kinds[listing[2]+path] = kind
-		}
-	}
-	standing := []string{}
-	for _, link := range links {
-		if kind := kinds[link]; kind != "" {
-			standing = append(standing, link+" where the merge has a "+kind)
-		}
-	}
-	if len(standing) == 0 {
-		return ""
-	}
-	return fmt.Sprintf("%d symbolic link(s) stand where the merge tracks no link: %s", len(standing),
-		strings.Join(firstOf(standing, keptTreeDoubtsSaid), ", "))
 }
 
 // removeTree removes tree and everything beneath it, given its owner's write back first, since a job killed while its
