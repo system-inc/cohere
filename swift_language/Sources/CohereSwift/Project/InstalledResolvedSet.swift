@@ -1,7 +1,7 @@
 import Foundation
 
 /*
- SwiftPM's resolved dependencies, laid ahead of a run that has no network, named by `COHERE_SWIFT_RESOLVED`
+ SwiftPM's resolved dependencies, installed ahead of a run that has no network, named by `COHERE_SWIFT_RESOLVED`
  (#je1r32a). The integrate job runs cohere inside `sandbox-exec` with the network denied, and names a read-only
  directory holding `Package.resolved` (the bytes the set was resolved from), `scratch/` (SwiftPM's scratch path after
  `swift package resolve`: `checkouts/`, `repositories/`, `workspace-state.json` and the rest) and `cache/`.
@@ -27,7 +27,7 @@ import Foundation
  The variable is read once for the process (`process`); a test hands its own environment to `init(environment:)`, and
  its own `cloning` when it needs a clone refused.
  */
-struct LaidResolvedSet: Sendable {
+struct InstalledResolvedSet: Sendable {
     static let variable = "COHERE_SWIFT_RESOLVED"
 
     /* Clones `source` to `target`, answering 0 when it did, or the `errno` that refused it. */
@@ -44,30 +44,32 @@ struct LaidResolvedSet: Sendable {
     }
 
     /* A set the variable named, read: its directory and the bytes of its Package.resolved. */
-    private struct Laid: Sendable {
+    private struct Installed: Sendable {
         var directory: URL
         var packageResolved: Data
     }
 
     /* Nil when the variable is unset or empty. */
-    private let reading: Swift.Result<Laid?, Failure>
+    private let reading: Swift.Result<Installed?, Failure>
 
     private let cloning: Cloning
 
     /* This process's set, read from its environment the first time any SwiftPM call asks. */
-    static let process = LaidResolvedSet(environment: ProcessInfo.processInfo.environment)
+    static let process = InstalledResolvedSet(environment: ProcessInfo.processInfo.environment)
 
-    init(environment: [String: String], cloning: @escaping Cloning = LaidResolvedSet.cloneFile) {
-        reading = Swift.Result { () throws(Failure) -> Laid? in try Self.read(environment) }
+    init(environment: [String: String], cloning: @escaping Cloning = InstalledResolvedSet.cloneFile) {
+        reading = Swift.Result { () throws(Failure) -> Installed? in try Self.read(environment) }
         self.cloning = cloning
     }
 
-    private static func read(_ environment: [String: String]) throws(Failure) -> Laid? {
+    private static func read(_ environment: [String: String]) throws(Failure) -> Installed? {
         let named = (environment[variable] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !named.isEmpty else { return nil }
         /* A relative path would be read against wherever SwiftPM happens to run, which is a different folder per call. */
         guard named.hasPrefix("/") else {
-            throw Failure(description: "\(variable)=\(named) is not an absolute path, so no laid set could be read")
+            throw Failure(
+                description: "\(variable)=\(named) is not an absolute path, so no installed set could be read"
+            )
         }
         let directory = URL(fileURLWithPath: named, isDirectory: true)
         guard (try? directory.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else {
@@ -82,7 +84,7 @@ struct LaidResolvedSet: Sendable {
                     "\(variable) names \(directory.path), which holds no readable Package.resolved at \(resolved.path), so nothing was checked"
             )
         }
-        return Laid(directory: directory, packageResolved: bytes)
+        return Installed(directory: directory, packageResolved: bytes)
     }
 
     /*
@@ -90,12 +92,12 @@ struct LaidResolvedSet: Sendable {
      having first cloned the set's scratch into `scratchPath` when the root pins exactly the set's versions.
      */
     func swiftPackageOptions(packageRoot: URL, scratchPath: URL) throws(Failure) -> [String] {
-        guard let laid = try reading.get() else { return [] }
+        guard let installed = try reading.get() else { return [] }
         let rootResolved = FileManager.default.contents(
             atPath: packageRoot.appendingPathComponent("Package.resolved").path
         )
-        guard rootResolved == laid.packageResolved else { return swiftPackageSandboxOptions }
-        try seed(scratchPath, from: laid.directory.appendingPathComponent("scratch", isDirectory: true))
+        guard rootResolved == installed.packageResolved else { return swiftPackageSandboxOptions }
+        try seed(scratchPath, from: installed.directory.appendingPathComponent("scratch", isDirectory: true))
         return swiftPackageSandboxOptions + ["--skip-update"]
     }
 
@@ -108,8 +110,8 @@ struct LaidResolvedSet: Sendable {
     }
 
     /*
-     SwiftPM's option for any call it makes, on the laid set's package or any other: `--disable-sandbox` when a set is
-     named, none when not. A package that pins nothing of the set's, as a test's fixture does, takes this alone.
+     SwiftPM's option for any call it makes, on the installed set's package or any other: `--disable-sandbox` when a
+     set is named, none when not. A package that pins nothing of the set's, as a test's fixture does, takes this alone.
      */
     var swiftPackageSandboxOptions: [String] {
         isNamed ? ["--disable-sandbox"] : []
@@ -168,29 +170,31 @@ struct LaidResolvedSet: Sendable {
      Cloned, never moved: the set is read-only, and its checkouts' `.git/objects/info/alternates` name its
      `repositories/` by absolute path, which a clone keeps pointing at the set. `clonefile` clones a whole tree on APFS
      in one call, sharing every block; where it cannot or may not, `clone(_:to:)` copies instead. Either keeps each
-     file's mode, so a set laid without write permission would clone into a scratch SwiftPM cannot write. Measured
+     file's mode, so a set installed without write permission would clone into a scratch SwiftPM cannot write. Measured
      2026-11-26 with the set's modes made read-only: the build server's SwiftPM failed with "invalid access to
      <scratch>/workspace-state.json" and listed no target. So the clone is owned by this process's user
      (`CLONE_NOOWNERCOPY`) and made writable by it, file by file. An entry the scratch already holds from a run before
      the set (a `workspace-state.json` that pins nothing) is replaced, so SwiftPM reads the set's state beside the set's
      checkouts.
      */
-    private func seed(_ scratchPath: URL, from laidScratch: URL) throws(Failure) {
+    private func seed(_ scratchPath: URL, from installedScratch: URL) throws(Failure) {
         let checkouts = scratchPath.appendingPathComponent("checkouts", isDirectory: true)
-        let laidCheckouts = laidScratch.appendingPathComponent("checkouts", isDirectory: true)
-        guard FileManager.default.fileExists(atPath: laidCheckouts.path) else {
+        let installedCheckouts = installedScratch.appendingPathComponent("checkouts", isDirectory: true)
+        guard FileManager.default.fileExists(atPath: installedCheckouts.path) else {
             throw Failure(
                 description:
-                    "the laid set's scratch holds no checkouts at \(laidCheckouts.path), so SwiftPM would fetch them, and the network is not there"
+                    "the installed set's scratch holds no checkouts at \(installedCheckouts.path), so SwiftPM would fetch them, and the network is not there"
             )
         }
         do {
             try FileManager.default.createDirectory(at: scratchPath, withIntermediateDirectories: true)
         }
         catch {
-            throw Failure(description: "the scratch \(scratchPath.path) could not be made for the laid set: \(error)")
+            throw Failure(
+                description: "the scratch \(scratchPath.path) could not be made for the installed set: \(error)"
+            )
         }
-        let lockPath = scratchPath.appendingPathComponent("laid-resolved-set.lock").path
+        let lockPath = scratchPath.appendingPathComponent("installed-resolved-set.lock").path
         let lock = unsafe open(lockPath, O_CREAT | O_RDWR, 0o644)
         guard lock >= 0 else {
             throw Failure(description: "the lock \(lockPath) could not be opened: \(Self.lastSystemError())")
@@ -201,23 +205,23 @@ struct LaidResolvedSet: Sendable {
         }
         guard !FileManager.default.fileExists(atPath: checkouts.path) else { return }
         do {
-            let entries = try FileManager.default.contentsOfDirectory(atPath: laidScratch.path)
+            let entries = try FileManager.default.contentsOfDirectory(atPath: installedScratch.path)
             for name in entries.sorted() where name != "checkouts" {
                 let target = scratchPath.appendingPathComponent(name)
                 if FileManager.default.fileExists(atPath: target.path) {
                     try FileManager.default.removeItem(at: target)
                 }
-                try clone(laidScratch.appendingPathComponent(name), to: target)
+                try clone(installedScratch.appendingPathComponent(name), to: target)
                 try Self.makeWritable(target)
             }
             /* Under a name of its own and renamed in whole, so a run killed mid-clone leaves no half `checkouts/` that reads as seeded. */
             let staged = scratchPath.appendingPathComponent(".checkouts-\(UUID().uuidString)", isDirectory: true)
-            try clone(laidCheckouts, to: staged)
+            try clone(installedCheckouts, to: staged)
             try Self.makeWritable(staged)
             guard unsafe rename(staged.path, checkouts.path) == 0 else {
                 throw Failure(
                     description:
-                        "the laid checkouts cloned to \(staged.path) could not be renamed to \(checkouts.path): \(Self.lastSystemError())"
+                        "the installed checkouts cloned to \(staged.path) could not be renamed to \(checkouts.path): \(Self.lastSystemError())"
                 )
             }
         }
@@ -227,7 +231,7 @@ struct LaidResolvedSet: Sendable {
         catch {
             throw Failure(
                 description:
-                    "the laid set's scratch \(laidScratch.path) could not be cloned into \(scratchPath.path): \(error)"
+                    "the installed set's scratch \(installedScratch.path) could not be cloned into \(scratchPath.path): \(error)"
             )
         }
     }
@@ -275,7 +279,7 @@ struct LaidResolvedSet: Sendable {
      Copies `source` to `target` entry by entry, never cloning: a folder is made writable by its owner as it is made, a
      symbolic link is made again pointing where it did, and a file is copied by `copyfile` without `COPYFILE_CLONE`,
      keeping its mode. Not one recursive `copyfile`, which gives a folder its read-only mode before filling it: measured
-     2026-11-27, it failed with "Permission denied" making a link inside a folder laid without write permission.
+     2026-11-27, it failed with "Permission denied" making a link inside a folder installed without write permission.
      */
     private static func copyPlainly(_ source: URL, to target: URL) throws {
         let attributes = try FileManager.default.attributesOfItem(atPath: source.path)

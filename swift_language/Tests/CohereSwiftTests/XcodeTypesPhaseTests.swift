@@ -41,7 +41,7 @@ struct XcodeTypesPhaseTests {
     /*
      A phase over these targets, each owning one file, with its scratch under `folder`. A generated project's bundle
      is in the scratch, as `XcodeGeneration` makes it; a committed one stands in `folder`. Outside a job's sandbox
-     unless `laidResolvedSet` says otherwise, whatever this process's environment names, so its arguments are the
+     unless `installedResolvedSet` says otherwise, whatever this process's environment names, so its arguments are the
      same in a job and out of one.
      */
     static func phase(
@@ -49,7 +49,7 @@ struct XcodeTypesPhaseTests {
         in folder: URL,
         resolutionAllowed: Bool = true,
         kind: PackageModel.ProjectKind = .xcodeGen,
-        laidResolvedSet: LaidResolvedSet = LaidResolvedSet(environment: [:]),
+        installedResolvedSet: InstalledResolvedSet = InstalledResolvedSet(environment: [:]),
     ) -> XcodeTypesPhase {
         let bundle = (kind == .xcodeGen ? folder.appendingPathComponent("scratch/xcode") : folder)
             .appendingPathComponent("Fixture.xcodeproj", isDirectory: true)
@@ -76,7 +76,7 @@ struct XcodeTypesPhaseTests {
             resolutionAllowed: resolutionAllowed,
             toolchain: "swiftlang-test",
             runner: ProcessRunner(),
-            laidResolvedSet: laidResolvedSet,
+            installedResolvedSet: installedResolvedSet,
         )
     }
 
@@ -133,20 +133,22 @@ struct XcodeTypesPhaseTests {
     /*
      Inside a job's sandbox, a set named, every xcodebuild resolves packages and expands macros without a sandbox of
      its own, which cannot start there (#k13mq0x): the build and the settings asked of it alike, since both are this
-     invocation. A set named but not laid still means the job's sandbox. Unset, the arguments are as they were.
+     invocation. A set named but not installed still means the job's sandbox. Unset, the arguments are as they were.
      */
     @Test func everyXcodebuildInAJobRunsWithoutItsOwnSandboxes() throws {
         try Self.withFolder { folder in
             let app = [Self.target("App", "application", sdkRoot: "iphoneos")]
-            let named = LaidResolvedSet(environment: [LaidResolvedSet.variable: folder.path + "/not-laid"])
-            let inJob = Self.phase(app, in: folder, laidResolvedSet: named)
+            let named = InstalledResolvedSet(environment: [
+                InstalledResolvedSet.variable: folder.path + "/not-installed"
+            ])
+            let inJob = Self.phase(app, in: folder, installedResolvedSet: named)
             let outside = Self.phase(app, in: folder)
             let build = try #require(inJob.buildPlan.builds.first)
             let options = [
                 "-IDEPackageSupportDisableManifestSandbox=1", "OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox",
             ]
             #expect(named.xcodebuildSandboxOptions == options)
-            #expect(LaidResolvedSet(environment: [:]).xcodebuildSandboxOptions.isEmpty)
+            #expect(InstalledResolvedSet(environment: [:]).xcodebuildSandboxOptions.isEmpty)
             let built = outside.invocation(of: build, configuration: "Debug") + options + ["build"]
             #expect(inJob.arguments(for: build) == built)
             #expect(inJob.invocation(of: build, configuration: "Release").suffix(2) == options[...])
@@ -160,14 +162,16 @@ struct XcodeTypesPhaseTests {
     /*
      Inside a job's sandbox, a set named, every xcodebuild's home is a folder in the scratch, since the job's account
      may not write its own (#k13mq0x), and the runner adds it to the environment the tool inherits rather than replacing
-     that. The folder is made before xcodebuild runs. A set named but not laid still means the job's sandbox. Unset,
-     nothing is added and no folder is made.
+     that. The folder is made before xcodebuild runs. A set named but not installed still means the job's sandbox.
+     Unset, nothing is added and no folder is made.
      */
     @Test func everyXcodebuildInAJobKeepsItsHomeInTheScratch() throws {
         try Self.withFolder { folder in
             let app = [Self.target("App", "application", sdkRoot: "iphoneos")]
-            let named = LaidResolvedSet(environment: [LaidResolvedSet.variable: folder.path + "/not-laid"])
-            let inJob = Self.phase(app, in: folder, laidResolvedSet: named)
+            let named = InstalledResolvedSet(environment: [
+                InstalledResolvedSet.variable: folder.path + "/not-installed"
+            ])
+            let inJob = Self.phase(app, in: folder, installedResolvedSet: named)
             let outside = Self.phase(app, in: folder)
             let home = folder.appendingPathComponent("scratch/xcode-home").path
             #expect(inJob.xcodebuildHome.path == home)

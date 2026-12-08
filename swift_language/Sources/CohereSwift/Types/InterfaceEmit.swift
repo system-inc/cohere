@@ -29,7 +29,7 @@ struct InterfaceEmit {
     let workingDirectory: URL
     var runner = ProcessRunner()
     /* Whether the run is inside a job's sandbox, where the emit runs without the compiler's own, as the check's jobs do. */
-    var laidResolvedSet = LaidResolvedSet.process
+    var installedResolvedSet = InstalledResolvedSet.process
 
     /*
      What a narrowed prepare left older in `Products` than its sources, kept beside the interfaces until a prepare of
@@ -219,7 +219,7 @@ struct InterfaceEmit {
             result = try runner.run(
                 swiftc,
                 Self.driverArguments(arguments, interface: interface, searchPaths: searchPaths)
-                    + laidResolvedSet.compilerSandboxOptions,
+                    + installedResolvedSet.compilerSandboxOptions,
                 in: workingDirectory,
             )
         }

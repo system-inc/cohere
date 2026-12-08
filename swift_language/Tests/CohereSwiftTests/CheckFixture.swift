@@ -227,14 +227,14 @@ enum CheckFixture {
 
     /*
      `swift build --build-tests` of the package into its own scratch, as the types phase built before it checked, with
-     SwiftPM's sandbox off inside a job's (`LaidResolvedSet.swiftPackageSandboxOptions`). The package has no
-     dependencies, so nothing of a laid set applies to it but that.
+     SwiftPM's sandbox off inside a job's (`InstalledResolvedSet.swiftPackageSandboxOptions`). The package has no
+     dependencies, so nothing of an installed set applies to it but that.
      */
     static func build(_ root: URL, scratch: URL) throws -> ProcessRunner.Result {
         try ProcessRunner().run(
             "swift",
             ["build", "--build-tests", "--scratch-path", scratch.path, "--build-system", "swiftbuild"]
-                + LaidResolvedSet.process.swiftPackageSandboxOptions,
+                + InstalledResolvedSet.process.swiftPackageSandboxOptions,
             in: root,
         )
     }

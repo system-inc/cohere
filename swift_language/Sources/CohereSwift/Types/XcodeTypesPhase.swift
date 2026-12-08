@@ -20,7 +20,7 @@ import Foundation
  A check runs no project code on the developer's machine. Signing is off (`CODE_SIGNING_ALLOWED=NO`), and
  `ENABLE_USER_SCRIPT_SANDBOXING=YES` holds every run-script phase to the inputs and outputs it declares. Inside a
  job's sandbox, where no sandbox of xcodebuild's own can start, its package manifests and the compiler's macro
- plugins run without one (`LaidResolvedSet.xcodebuildSandboxOptions`, #k13mq0x), and its home is a folder in the
+ plugins run without one (`InstalledResolvedSet.xcodebuildSandboxOptions`, #k13mq0x), and its home is a folder in the
  scratch (`xcodebuildHome`), since the job's account may not write its own.
 
  Packages resolve into the scratch, `--no-fix` too (#s8p20fe), since a scratch that may hold no resolution
@@ -47,7 +47,7 @@ struct XcodeTypesPhase {
     let toolchain: String
     let runner: ProcessRunner
     /* Whether the run is inside a job's sandbox, where every xcodebuild runs without the sandboxes of its own. */
-    var laidResolvedSet = LaidResolvedSet.process
+    var installedResolvedSet = InstalledResolvedSet.process
 
     /* `SDKROOT` to the platform `-destination generic/platform=` names. */
     static let platforms = [
@@ -83,8 +83,8 @@ struct XcodeTypesPhase {
 
     /*
      The home folder every xcodebuild runs with inside a job's sandbox, where its caches and state go
-     (`LaidResolvedSet.xcodebuildEnvironment`). One path per scratch, and never part of a build's fingerprint, which
-     the arguments already set apart in a job.
+     (`InstalledResolvedSet.xcodebuildEnvironment`). One path per scratch, and never part of a build's fingerprint,
+     which the arguments already set apart in a job.
      */
     var xcodebuildHome: URL {
         scratchPath.appendingPathComponent("xcode-home", isDirectory: true)
@@ -92,7 +92,7 @@ struct XcodeTypesPhase {
 
     /* What every xcodebuild adds to the environment it inherits: the home in the scratch in a job, none outside one. */
     var xcodebuildEnvironment: [String: String] {
-        laidResolvedSet.xcodebuildEnvironment(home: xcodebuildHome)
+        installedResolvedSet.xcodebuildEnvironment(home: xcodebuildHome)
     }
 
     /*
@@ -225,7 +225,7 @@ struct XcodeTypesPhase {
             arguments.append("-disableAutomaticPackageResolution")
         }
         return arguments + ["CODE_SIGNING_ALLOWED=NO", "ENABLE_USER_SCRIPT_SANDBOXING=YES"]
-            + laidResolvedSet.xcodebuildSandboxOptions
+            + installedResolvedSet.xcodebuildSandboxOptions
     }
 
     /*

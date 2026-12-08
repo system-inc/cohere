@@ -45,7 +45,7 @@ struct SDKIndexSeed: Sendable {
     let swiftVersion: String
     var runner = ProcessRunner()
     /* How a hit clones the seed's `v5` into the store: `clonefile`, or a test's own when it needs a clone refused. */
-    var cloning: LaidResolvedSet.Cloning = { source, target in
+    var cloning: InstalledResolvedSet.Cloning = { source, target in
         unsafe clonefile(source.path, target.path, 0) == 0 ? 0 : errno
     }
 
@@ -277,7 +277,7 @@ struct SDKIndexSeed: Sendable {
         catch {
             /*
              A unit that could not be taken back out could be read as vouched for, so nothing of the seed stays. A seed
-             never laid, its copy refused before it began, leaves nothing to remove, and is a plain miss.
+             never copied, refused before the copy began, leaves nothing to remove, and is a plain miss.
              */
             do {
                 try Self.remove(seeded)

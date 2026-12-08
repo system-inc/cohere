@@ -186,7 +186,7 @@ public struct PackageModel: Equatable, Sendable {
      With a known `toolchain`, answers come from `PackageDescriptionCache` when every fingerprint still holds,
      and a cold description refills it. Without one (the parity harness, or a toolchain `swift --version`
      could not name) every run describes cold, because an entry keyed on an unknown toolchain could survive
-     a toolchain change. Each SwiftPM call adds the options `laidResolvedSet` gives it (`LaidResolvedSet`).
+     a toolchain change. Each SwiftPM call adds the options `installedResolvedSet` gives it (`InstalledResolvedSet`).
      */
     public static func load(
         root: URL,
@@ -199,7 +199,7 @@ public struct PackageModel: Equatable, Sendable {
             scratchPath: scratchPath,
             runner: runner,
             toolchain: toolchain,
-            laidResolvedSet: LaidResolvedSet.process,
+            installedResolvedSet: InstalledResolvedSet.process,
         )
     }
 
@@ -208,7 +208,7 @@ public struct PackageModel: Equatable, Sendable {
         scratchPath: URL,
         runner: ProcessRunner,
         toolchain: String?,
-        laidResolvedSet: LaidResolvedSet,
+        installedResolvedSet: InstalledResolvedSet,
     ) throws -> PackageModel {
         let cache = PackageDescriptionCache(scratchPath: scratchPath)
         let cacheable = toolchain.map { !$0.hasPrefix("unknown") } ?? false
@@ -230,14 +230,14 @@ public struct PackageModel: Equatable, Sendable {
                     root: packageRoot,
                     scratchPath: packageScratch,
                     runner: runner,
-                    laidResolvedSet: laidResolvedSet,
+                    installedResolvedSet: installedResolvedSet,
                 ),
                 try runPackageCommand(
                     ["dump-package"],
                     root: packageRoot,
                     scratchPath: packageScratch,
                     runner: runner,
-                    laidResolvedSet: laidResolvedSet,
+                    installedResolvedSet: installedResolvedSet,
                 ),
             )
         }
@@ -426,11 +426,16 @@ public struct PackageModel: Equatable, Sendable {
         root: URL,
         scratchPath: URL,
         runner: ProcessRunner,
-        laidResolvedSet: LaidResolvedSet,
+        installedResolvedSet: InstalledResolvedSet,
     ) throws -> Data {
         let result = try runner.run(
             "swift",
-            packageCommandArguments(arguments, root: root, scratchPath: scratchPath, laidResolvedSet: laidResolvedSet),
+            packageCommandArguments(
+                arguments,
+                root: root,
+                scratchPath: scratchPath,
+                installedResolvedSet: installedResolvedSet,
+            ),
             in: root,
         )
         guard result.succeeded else {
@@ -439,16 +444,16 @@ public struct PackageModel: Equatable, Sendable {
         return result.standardOutput
     }
     /*
-     What follows `swift` in one call: the scratch, the laid set's global options when one is named, then the command.
-     Apart from running it, so a test can read the list without a toolchain.
+     What follows `swift` in one call: the scratch, the installed set's global options when one is named, then the
+     command. Apart from running it, so a test can read the list without a toolchain.
      */
     static func packageCommandArguments(
         _ arguments: [String],
         root: URL,
         scratchPath: URL,
-        laidResolvedSet: LaidResolvedSet,
-    ) throws(LaidResolvedSet.Failure) -> [String] {
-        let options = try laidResolvedSet.swiftPackageOptions(packageRoot: root, scratchPath: scratchPath)
+        installedResolvedSet: InstalledResolvedSet,
+    ) throws(InstalledResolvedSet.Failure) -> [String] {
+        let options = try installedResolvedSet.swiftPackageOptions(packageRoot: root, scratchPath: scratchPath)
         return ["package", "--scratch-path", scratchPath.path] + options + arguments
     }
 }

@@ -42,8 +42,8 @@ final class BuildServerClient {
         var timeouts = Timeouts()
         /* The environment the server's is made from (`environment(inheriting:workingDirectory:)`): this process's, unless a test hands another. */
         var inherited = ProcessInfo.processInfo.environment
-        /* The laid set `COHERE_SWIFT_RESOLVED` names, whose options the server starts with: this process's, unless a test hands another. */
-        var laidResolvedSet = LaidResolvedSet.process
+        /* The installed set `COHERE_SWIFT_RESOLVED` names, whose options the server starts with: this process's, unless a test hands another. */
+        var installedResolvedSet = InstalledResolvedSet.process
     }
 
     /*
@@ -179,7 +179,7 @@ final class BuildServerClient {
     init(configuration: Configuration) throws(Failure) {
         self.configuration = configuration
         let arguments: [String]
-        do throws(LaidResolvedSet.Failure) {
+        do throws(InstalledResolvedSet.Failure) {
             arguments = try Self.launchArguments(configuration)
         }
         catch {
@@ -218,7 +218,7 @@ final class BuildServerClient {
     }
 
     /* The command that starts the server, `/usr/bin/env` its runner. Apart from starting it, so a test can read the list. */
-    static func launchArguments(_ configuration: Configuration) throws(LaidResolvedSet.Failure) -> [String] {
+    static func launchArguments(_ configuration: Configuration) throws(InstalledResolvedSet.Failure) -> [String] {
         var arguments = ["swift", "package", "--package-path", configuration.packageRoot.path]
         arguments += ["--scratch-path", configuration.scratchPath.path]
         if let triple = configuration.triple {
@@ -230,7 +230,7 @@ final class BuildServerClient {
         if !configuration.resolutionAllowed {
             arguments.append("--disable-automatic-resolution")
         }
-        arguments += try configuration.laidResolvedSet.swiftPackageOptions(
+        arguments += try configuration.installedResolvedSet.swiftPackageOptions(
             packageRoot: configuration.packageRoot,
             scratchPath: configuration.scratchPath,
         )

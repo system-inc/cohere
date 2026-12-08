@@ -98,8 +98,8 @@ struct ScratchPruneTests {
 
     /*
      A package built, edited so its file declares something new, and built again, with SwiftPM's sandbox off inside a
-     job's (`LaidResolvedSet.swiftPackageSandboxOptions`). It has no dependencies, so nothing of a laid set applies to
-     it but that.
+     job's (`InstalledResolvedSet.swiftPackageSandboxOptions`). It has no dependencies, so nothing of an installed set
+     applies to it but that.
      */
     static func editedBuild() throws -> (scratch: URL, store: IndexStore, storePath: URL) {
         let root = try makeDirectory("records")
@@ -118,7 +118,7 @@ struct ScratchPruneTests {
             let built = try runner.run(
                 "swift",
                 ["build", "--build-system", "swiftbuild", "--scratch-path", scratch.path]
-                    + LaidResolvedSet.process.swiftPackageSandboxOptions,
+                    + InstalledResolvedSet.process.swiftPackageSandboxOptions,
                 in: root,
             )
             try #require(built.succeeded, "the fixture package must build: \(built.standardError)")
