@@ -73,7 +73,8 @@ type integrateJobFixture struct {
 // as a run that compiles grows the cache, and with `build.grows` the build appends one to the path it names, as a build
 // whose go wrote module sums the merge lacked moves go.work.sum. With `tests.wait`, the tests write their pid to
 // `tests.started`, whole (a file of their own moved onto it, so a test that sees it never reads it empty), and wait
-// for `tests.go`, so a test can stop the job while its tests run and wait for them to end. With `tests.work` a
+// for `tests.go`, so a test can stop the job while its tests run and wait for them to end. With `tests.ended`, the
+// tests print last, as they exit, when they ended (boxScriptEndedMarker). With `tests.work` a
 // directory, it copies it into the script's testWork, as go test -work leaves its work directories there
 // (gotest.TestReads); its plain run names go-build1 as its work directory either way, as go test -work does first.
 const integrateJobShell = `#!/bin/sh
@@ -84,6 +85,8 @@ if grep -q '` + performanceMarker + `' "$staged"; then kind=measure
 elif grep -qxF '` + macBoxBuildOnlySetting + `' "$staged"; then kind=build
 else kind=tests; fi
 mv "$staged" "$replies/$kind.script"
+[ "$kind" != tests ] || [ ! -e "$replies/tests.ended" ] ||
+  trap 'echo "` + boxScriptEndedMarker + `$(date +%s)"' EXIT
 shift 2
 printf '%s\n' "$@" > "$replies/$kind.arguments"
 echo "$kind" >> "$replies/calls"
