@@ -1,6 +1,11 @@
 package main
 
-import "github.com/system-inc/cohere/internal/testing/own_go_cache"
+import (
+	"fmt"
+	"runtime"
+
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+)
 
 // macBoxScript is what the integrate job runs on Shackler to test a merge (integrate_job_run.go). It was the script a
 // gate box ran when a landing's tests went to a house Mac through Loom's gap (#rr818c8): the commit went into Loom's
@@ -51,6 +56,18 @@ const macBoxTestWorkLine = `testWork=""`
 // asks, and in an integrate job `on` or `off`, which the job alone replaces it with. Set in the script itself, so in an
 // integrate job no variable of its environment moves the choice, and nothing the tests' environment holds says it.
 const macBoxBesideLine = `besideAsked=""`
+
+// macBoxCoresLine is macBoxScript's line saying how many cores the box has: empty on a gate box, and in an integrate
+// job Go's count of the machine's cores (macBoxCoresSetting), which the job alone replaces it with. A sharded package's
+// shards share them while the test parts run one after another (sharedBoxShards, #8p2wqhg); empty, each shard keeps 2
+// threads.
+const macBoxCoresLine = `boxCores=""`
+
+// macBoxCoresSetting is the line the integrate job replaces macBoxCoresLine with: the cores Go counts on the machine
+// it runs on, runtime.NumCPU.
+func macBoxCoresSetting() string {
+	return fmt.Sprintf("boxCores=%d", runtime.NumCPU())
+}
 
 // macBoxBuildOnlyLine is macBoxScript's line saying the script runs the tests, and macBoxBuildOnlySetting the one the
 // integrate job's build step alone replaces it with (integrate_job_run.go): set in the script itself, so no variable in
@@ -148,8 +165,8 @@ held() {
 // checking out nothing, and refuses without one: it once laid a tree of its own on a gate box, and nothing runs it so
 // now, so that lay, which acted at a path the commit names, is gone rather than kept unread. It runs sharedBoxGate
 // against the Mac's pinned toolchain and node, with the integrate job's own setting (integrateJobLine) and its
-// forecast's way for the test parts (macBoxBesideLine). The integrate job's build step runs it too, in its build mode
-// (macBoxBuildOnlyLine), handed what the tests are.
+// forecast's way for the test parts (macBoxBesideLine) and the box's cores (macBoxCoresLine). The integrate job's
+// build step runs it too, in its build mode (macBoxBuildOnlyLine), handed what the tests are.
 const macBoxScript = `set -euo pipefail
 commit="$1"; pin="$2"; races="$3"; typeScript="$4"; shift 4
 ` + integrateJobLine + `
@@ -157,6 +174,7 @@ commit="$1"; pin="$2"; races="$3"; typeScript="$4"; shift 4
 ` + macBoxCopiedTreeLine + `
 ` + macBoxTestWorkLine + `
 ` + macBoxBesideLine + `
+` + macBoxCoresLine + `
 ` + macBoxBuildOnlyLine + `
 ` + macBoxWholeTreeLine + `
 ` + macBoxTestsGatesLine + `

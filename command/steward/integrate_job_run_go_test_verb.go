@@ -192,7 +192,7 @@ if { true <&` + end + `; } 2>/dev/null; then go() { command go "$@" ` + end + `<
 # pin, whose tests read what the verb's environment can't carry, on the account's own go, recorded nowhere.
 goTestShard() {
   if [ "$2 $1" = ` + shellQuoted(swiftShard) + ` ]; then
-    GOMAXPROCS=2 go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json -run "$1" "$2"
+    GOMAXPROCS=$shardThreads go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json -run "$1" "$2"
   else
     goTestVerb ${raceFlag:-} -run="$1" "$2"
   fi
@@ -244,8 +244,8 @@ var goTestVerbRewrites = []struct {
 	{`go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json "$sharded"`,
 		`goTestVerb ${raceFlag:-} "$sharded"`, 4},
 	// Each shard, its tests' run and its package handed to goTestShard: through the verb, on the root's threads
-	// rather than two of its own, but the Swift pin.
-	{`GOMAXPROCS=2 go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json \` + "\n" +
+	// rather than its own shardThreads, but the Swift pin.
+	{`GOMAXPROCS=$shardThreads go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json \` + "\n" +
 		`        -run "^(${shardNames[shard]// /|})$"`,
 		`goTestShard \` + "\n" + `        "^(${shardNames[shard]// /|})$"`, 2},
 	// The shards run one after another: each is waited for as it ends, and a red one remembered.

@@ -61,6 +61,12 @@ const boxShardListingMarker = "steward-gate: listed "
 // <seconds>s`, the index from 1 and the seconds the shard's wall, then the shard's tests, each separated by a space.
 const boxShardMarker = "steward-gate: shard "
 
+// boxShardThreadsMarker opens the line a box's run prints once a sharded package's shards are dealt, after its listing
+// and before any shard's marker: how many shards it runs, the threads each runs on and why. It is for the run's own
+// account, and readTestJson passes over it as it does any line it doesn't read. It never opens with boxShardMarker,
+// which would read it as a shard's.
+const boxShardThreadsMarker = "steward-gate: threads "
+
 // sharedBoxShards is sharedBoxGate's run of one row of boxShardTable, given its import path as sharded, the shards
 // its row asks for as shardsAsked and its pins as shardPins, raceFlag, `-race` for the -race run's shards and empty
 // for the plain run's, its listing built under it too so the shards reuse the listing's binary, countFlag
@@ -69,8 +75,12 @@ const boxShardMarker = "steward-gate: shard "
 // doesn't build, and one listing no test has nothing to deal, so either runs as one go test, which reports it as the
 // gate always has. Otherwise each pin is a shard of its own and the rest are dealt over the shards the row leaves,
 // at least one and never more than the tests left; a row asking for 0 asks for a shard per two cores, the cores being
-// the box's core budget when she has one. Each shard runs on 2 threads. The shards' outputs are printed after all
-// have ended, each whole after its marker, so Kirk's Mac reads every event under the shard that ran it.
+// the box's core budget when she has one. Each shard runs on shardThreads threads: while the test parts run one after
+// another, a sharded package's shards hold the box alone, so they share boxCores, the box's cores
+// (macBoxCoresLine), each taking the cores over the shards, rounded down and at least 2 (#8p2wqhg). Beside the other
+// parts, under a core budget, or with no cores handed to the script, as on a gate box, each keeps 2. The shards'
+// outputs are printed after all have ended, each whole after its marker, so Kirk's Mac reads every event under the
+// shard that ran it.
 const sharedBoxShards = `listing=$(go test $countFlag ${raceFlag:-} -list '.*' "$sharded" 2>&1) || listing=""
 # go test runs tests, examples and fuzz targets' seeds; a benchmark runs only under -bench, so none is dealt.
 listed=$(printf '%s\n' "$listing" | grep -E '^(Test|Example|Fuzz)[^[:space:]]*$' || true)
@@ -138,6 +148,24 @@ else
   [ "$restCount" -gt 0 ] || restShards=0
   shardCount=$((pinCount + restShards))
   echo "` + boxShardListingMarker + `$sharded $(printf '%s' "$listed" | tr '\n' ' ')"
+  # Each shard's threads (#8p2wqhg): in series a sharded package's shards hold the box alone, so they share its cores,
+  # at least 2 each: check's 4 shards on Shackler's 16 cores take 4 threads apiece rather than leave half idle.
+  # Beside the other parts, under a core budget, which sizes every go to the budget, or with no cores handed to the
+  # script, 2.
+  shardThreads=2
+  if [ -n "${` + boxCoreBudgetVariable + `:-}" ]; then
+    shardThreadsWhy="under the box's core budget"
+  elif [ -n "${besideAtOnce:-}" ]; then
+    shardThreadsWhy="beside the other parts"
+  elif [ -z "${boxCores:-}" ]; then
+    shardThreadsWhy="no count of the box's cores handed to the script"
+  else
+    shardThreads=$((boxCores / shardCount))
+    [ "$shardThreads" -ge 2 ] || shardThreads=2
+    shardThreadsWhy="the box's $boxCores cores shared while the parts run in series"
+  fi
+  echo "` + boxShardThreadsMarker + `$sharded's $shardCount${raceFlag:+ $raceFlag} shards run on" \
+    "$shardThreads threads each, $shardThreadsWhy"
   shardNames=()
   shard=0
   for pin in $shardPins; do shardNames[shard]="${pin//+/ }"; shard=$((shard + 1)); done
@@ -157,7 +185,7 @@ else
     # Each shard keeps its own wall, from its start to its end, which its marker says against the bar on a binary.
     (
       shardStarted=$(date +%s); shardFailed=0
-      GOMAXPROCS=2 go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json \
+      GOMAXPROCS=$shardThreads go test $countFlag ${raceFlag:-} -timeout ` + sharedBoxTestTimeout + ` -json \
         -run "^(${shardNames[shard]// /|})$" "$sharded" > "$shards/$shard" 2>&1 || shardFailed=1
       echo "$(($(date +%s) - shardStarted))" > "$shards/$shard.wall"
       exit "$shardFailed"
