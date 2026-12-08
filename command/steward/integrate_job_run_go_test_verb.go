@@ -386,7 +386,7 @@ var goTestVerbLogsUnread = []string{
 	"why tests not read: the runner's go-test verb keeps no test log of the runs it records, so no rerun's cause is " +
 		"read and no record is left for the next job",
 	"whole tree walkers held to the readers' own runs alone: the runner's go-test verb keeps no test log, so no " +
-		"package it ran is held to the list and no gated reader's Tests run to opening no root",
+		"package it ran is held to the list and no gated reader's Tests run to reading no root",
 }
 
 // wholeTreeReadersInRecordedRuns is each keyed whole tree reader of readers whose tests would run through the verb,
@@ -394,7 +394,7 @@ var goTestVerbLogsUnread = []string{
 // them, but a gated reader keyed this job (gated), whose package stays in Tests with its gate unset; and one whose
 // -race token is among races, the -race run's. The verb copies the work, which holds no `.git` and no TypeScript
 // testdata, where its key and the old road read the copied tree, and its go reads no gate the script opens. A reader
-// never keyed is held apart (TestTheVerbRoadLetsOnlyTheSizeGuardRunUnkeyed).
+// never keyed is held apart (TestTheVerbRoadLetsOnlyTheWeighedReadersRunUnkeyed).
 func wholeTreeReadersInRecordedRuns(readers []wholeTreeReader, packages []string, races []string,
 	gated map[string]wholeTreeReader) []string {
 	named := []string{}

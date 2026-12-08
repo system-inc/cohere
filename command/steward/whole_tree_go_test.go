@@ -449,8 +449,8 @@ func TestAReaderThatStartsGoRunsApartWithItsGo(test *testing.T) {
 	walked := fixture.walked()
 	walked[fixture.corpus] = append(walked[fixture.corpus], "open "+filepath.Join(child.root, "src", "fmt",
 		"print.go"), "getenv PATH", "getenv GOFLAGS")
-	if proveError := job.proveWholeTree(fixture.readers, due, walked, func(string) bool { return false }); proveError !=
-		nil {
+	if proveError := job.proveWholeTree(fixture.readers, due, walked, nil,
+		func(string) bool { return false }); proveError != nil {
 		test.Errorf("reads under its go were refused: %v", proveError)
 	}
 	// Each refusal with the go set, so the job's own root checks are what refuse it.
@@ -463,7 +463,7 @@ func TestAReaderThatStartsGoRunsApartWithItsGo(test *testing.T) {
 		elsewhere[fixture.corpus] = append(elsewhere[fixture.corpus], read)
 		refusing := fixture.job(test)
 		refusing.wholeTreeGo = child
-		if proveError := refusing.proveWholeTree(fixture.readers, due, elsewhere,
+		if proveError := refusing.proveWholeTree(fixture.readers, due, elsewhere, nil,
 			func(string) bool { return false }); proveError == nil {
 			test.Errorf("a read %s was proven", name)
 		}

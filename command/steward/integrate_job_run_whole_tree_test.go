@@ -113,17 +113,18 @@ func TestAKeyedReaderRunsApartUntilItsPassIsKept(test *testing.T) {
 	refused := fixture.job(test)
 	readingADocument := fixture.walked()
 	readingADocument[fixture.corpus] = append(readingADocument[fixture.corpus], "open ../../documentation/guide.md")
-	if proveError := refused.proveWholeTree(fixture.readers, due, readingADocument, notFailed); proveError == nil ||
+	if proveError := refused.proveWholeTree(fixture.readers, due, readingADocument, nil,
+		notFailed); proveError == nil ||
 		len(refused.wholeTreePasses) != 0 {
 		test.Fatalf("a log reading a document it doesn't judge was proven (%v), keeping %d passes", proveError,
 			len(refused.wholeTreePasses))
 	}
 	failing := fixture.job(test)
-	if proveError := failing.proveWholeTree(fixture.readers, due, fixture.walked(),
+	if proveError := failing.proveWholeTree(fixture.readers, due, fixture.walked(), nil,
 		func(string) bool { return true }); proveError != nil || len(failing.wholeTreePasses) != 0 {
 		test.Fatalf("a reader whose test failed was kept: %v, %d passes", proveError, len(failing.wholeTreePasses))
 	}
-	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(), notFailed); proveError != nil {
+	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(), nil, notFailed); proveError != nil {
 		test.Fatal(proveError)
 	}
 	// The job hasn't passed yet, so the next one still finds no pass.
@@ -158,7 +159,7 @@ func TestADirtyCopiedTreeBlocksASkip(test *testing.T) {
 	if wholeTreeError != nil {
 		test.Fatal(wholeTreeError)
 	}
-	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(),
+	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(), nil,
 		func(string) bool { return false }); proveError != nil {
 		test.Fatal(proveError)
 	}
@@ -278,7 +279,7 @@ func TestTheWhyRecordListsTheReadersTakenOutOfTheModulesRun(test *testing.T) {
 	if !slices.Equal(first.wholeTreeTaken, []string{fixture.corpus}) {
 		test.Errorf("a reader run apart noted %q for the why record, want the corpus alone", first.wholeTreeTaken)
 	}
-	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(),
+	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(), nil,
 		func(string) bool { return false }); proveError != nil {
 		test.Fatal(proveError)
 	}
@@ -504,5 +505,46 @@ func TestARedRunsFailuresAreSaidBeforeTheReadersRefusal(test *testing.T) {
 	if failed < 0 || refused < failed {
 		test.Errorf("the integrate job said its failing test at %d and the readers' refusal at %d, want the test's "+
 			"output said, then the refusal:\n%s", failed, refused, ran.errors)
+	}
+}
+
+// The integrate job holds each test package that ran to the list by its own test log, in the plain parts and the
+// -race parts alike (#z15hs2d): alpha, whose log stats the copied tree's root from its own directory as `..`, refuses
+// the landing, named with its read and the cure, whichever part read it; and the driver, which ran and left no log in
+// its work directory, refuses nothing.
+func TestAnIntegrateJobRefusesATestThatReadsTheRoot(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name              string
+		plainLog, raceLog string
+	}{
+		{"a read in a plain part", "stat go.mod\nstat ..\n", "stat go.mod\n"},
+		{"a read in a -race part", "stat go.mod\n", "stat go.mod\nstat ..\n"},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture, kept := newPartsFixture(test)
+			fixture.reply("tests.run", partsRun("", partsWork("go-build3")+"\n"+partsPassed(partsAlpha, false)+"\n"+
+				partsPassed(partsCommand, false)))
+			fixture.plantLog("go-build1", partsAlpha, row.plainLog)
+			fixture.plantLog("go-build3", partsAlpha, row.raceLog)
+			job := fixture.integrateJob(fixture.merged(), keptSettings(kept)...)
+			if job.exit == 0 {
+				test.Fatalf("an integrate job whose test stats the repository's root integrated:\n%s", job.errors)
+			}
+			refusal := ""
+			for line := range strings.SplitSeq(job.errors, "\n") {
+				if strings.HasPrefix(strings.TrimSpace(line), partsAlpha+" reads `stat ") {
+					refusal = strings.TrimSpace(line)
+				}
+			}
+			if !strings.Contains(job.errors, "steward: the whole tree readers and the list disagree, so nothing "+
+				"integrates") || !strings.HasSuffix(refusal, ", the log's stat ..`: "+rootReadCure) {
+				test.Errorf("the job's refusal doesn't name alpha's read of the root and the cure:\n%s", job.errors)
+			}
+			if strings.Contains(job.errors, partsCommand+" reads `") {
+				test.Errorf("the driver, which left no log, was refused:\n%s", job.errors)
+			}
+		})
 	}
 }

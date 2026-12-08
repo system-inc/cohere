@@ -170,7 +170,7 @@ func TestEveryGatedTestMustPassByNameInItsKeyedRun(test *testing.T) {
 		if logsError != nil {
 			test.Fatal(logsError)
 		}
-		proveError := job.proveWholeTree(fixture.readers, due, logs, notFailed)
+		proveError := job.proveWholeTree(fixture.readers, due, logs, nil, notFailed)
 		if row.refused == nil {
 			if proveError != nil || len(job.wholeTreePasses) != 1 {
 				test.Errorf("%s: the run was refused (%v), keeping %d passes, want its pass kept", row.name,
@@ -191,15 +191,17 @@ func TestEveryGatedTestMustPassByNameInItsKeyedRun(test *testing.T) {
 	}
 }
 
-// The walker check holds a gated reader the other way round (#unexpl1): its Tests run, its gate unset, must open no
+// The walker check holds a gated reader the other way round (#unexpl1): its Tests run, its gate unset, must read no
 // root, and one that does is refused as a gate that leaks, while one that doesn't is never refused as a listed reader
-// that no longer walks. Its keyed run must open the root, or it is refused as one that no longer walks. A gated reader
-// that failed closed into Tests ran there with its gate open, and is held as any listed reader is. Only the keyed
-// run's log is held to its key.
-func TestAGatedReadersTestsRunMustOpenNoRoot(test *testing.T) {
+// that no longer walks. Its keyed run must read the root, or it is refused as one that no longer walks. A stat of the
+// root is a read of it as an open is, since go's test cache keys either on the root (#y9x94tc). A gated reader that
+// failed closed into Tests ran there with its gate open, and is held as any listed reader is. Only the keyed run's log
+// is held to its key.
+func TestAGatedReadersTestsRunMustReadNoRoot(test *testing.T) {
 	test.Parallel()
 	notFailed := func(string) bool { return false }
 	opensRoot := []string{gotest.LogHeaderLine, "open ../.."}
+	statsRoot := []string{gotest.LogHeaderLine, "stat ../.."}
 	readsAFile := []string{gotest.LogHeaderLine, "open ../../top.go"}
 	// A Tests run is keyed by go, so it may read what the keyed run's key doesn't judge: only the keyed run's log is
 	// held to that key.
@@ -211,11 +213,14 @@ func TestAGatedReadersTestsRunMustOpenNoRoot(test *testing.T) {
 		refused      string
 	}{
 		{"a Tests run opening the root", false, opensRoot, nil, "so its gate leaks"},
-		{"a Tests run opening no root", false, readsADocument, nil, ""},
-		{"a keyed run opening no root", false, readsAFile, readsAFile, "no longer opens the repository's root"},
+		{"a Tests run stating the root", false, statsRoot, nil, "so its gate leaks"},
+		{"a Tests run reading no root", false, readsADocument, nil, ""},
+		{"a keyed run reading no root", false, readsAFile, readsAFile, "no longer reads the repository's root"},
 		{"a keyed run opening the root", false, readsAFile, nil, ""},
+		{"a keyed run stating the root alone", false, readsAFile, append(slices.Clone(readsAFile), "stat ../.."), ""},
 		{"failed closed, opening the root", true, opensRoot, nil, ""},
-		{"failed closed, opening no root", true, readsAFile, nil, "no longer opens the repository's root"},
+		{"failed closed, stating the root", true, statsRoot, nil, ""},
+		{"failed closed, reading no root", true, readsAFile, nil, "no longer reads the repository's root"},
 	} {
 		fixture := gatedFixture(test)
 		job := gatedJob(test, fixture)
@@ -245,7 +250,7 @@ func TestAGatedReadersTestsRunMustOpenNoRoot(test *testing.T) {
 			test.Fatal(runsError, logsError)
 		}
 		job.wholeTreeGating.runs = runs
-		proveError := job.proveWholeTree(fixture.readers, due, logs, notFailed)
+		proveError := job.proveWholeTree(fixture.readers, due, logs, nil, notFailed)
 		switch {
 		case row.refused == "" && proveError != nil:
 			test.Errorf("%s: refused: %v", row.name, proveError)

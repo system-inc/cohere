@@ -18,6 +18,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/system-inc/cohere/internal/go_language/load"
+	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
@@ -46,7 +47,12 @@ var fixtureContext = Context{
 // another process's.
 const printKeysVariable = "COHERE_CACHE_PRINT_KEYS"
 
-// fixture is the chain loaded once per test binary, in place in testdata, and its keys by ID: each load
+// chainCopyVariable names, to the child that prints the keys, the chain in its parent's copy of testdata. A key
+// hashes each file's path, so the child keys the very files the parent did, and it never makes a copy of its own,
+// which its early exit would leave behind.
+const chainCopyVariable = "COHERE_CACHE_CHAIN_COPY"
+
+// fixture is the chain loaded once per test binary, from the process's copy of testdata, and its keys by ID: each load
 // type-checks the standard library from source, seconds of work every test only reads.
 var fixture struct {
 	once    sync.Once
@@ -58,7 +64,8 @@ var fixture struct {
 // TestMain prints the chain's keys instead of running the tests when printKeysVariable is set. Otherwise it seals
 // the machine's Go configuration (own_go_cache.Seal) before the tests run: every load of the chain starts go, which
 // would read a runner's cache program, its flags and its go env file (#v0ncj77). The child that prints the keys is
-// started by a sealed test and inherits its seal.
+// started by a sealed test and inherits its seal, and keys its parent's copy of the chain, making none, so its early
+// exit leaves no copy to remove.
 func TestMain(tests *testing.M) {
 	if os.Getenv(printKeysVariable) != "" {
 		if printError := printKeys(); printError != nil {
@@ -77,13 +84,24 @@ func TestMain(tests *testing.M) {
 		os.Exit(2)
 	}
 	code := tests.Run()
+	fixtureCopiesError := fixture_copy.Remove()
+	if fixtureCopiesError != nil {
+		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere
+		// else to go.
+		_, _ = fmt.Fprintln(os.Stderr, fixtureCopiesError)
+		os.Exit(2)
+	}
 
 	os.Exit(code)
 }
 
-// printKeys loads the chain and prints each package's ID and key, a line each.
+// printKeys loads the chain its parent named in chainCopyVariable and prints each package's ID and key, a line each.
 func printKeys() error {
-	loaded, loadError := loadChain(chainDirectory())
+	directory := os.Getenv(chainCopyVariable)
+	if directory == "" {
+		return fmt.Errorf("printing the keys: %s names no chain to key", chainCopyVariable)
+	}
+	loaded, loadError := loadChain(directory)
 	if loadError != nil {
 		return loadError
 	}
@@ -101,12 +119,27 @@ func printKeys() error {
 	return nil
 }
 
-// chainDirectory is the chain fixture in testdata. A test runs in its package's directory.
-func chainDirectory() string {
-	directory, absoluteError := filepath.Abs(filepath.Join("testdata", "chain"))
+// chainDirectory is the chain fixture in the process's copy of testdata, outside the repository (fixture_copy), so
+// the load's walk up the chain's folders never stats the repository's root, which Go's test cache would recheck. A
+// test runs in its package's directory.
+func chainDirectory() (string, error) {
+	testdata, absoluteError := filepath.Abs("testdata")
 	if absoluteError != nil {
-		// Invariant: the working directory of a test binary always resolves.
-		panic(absoluteError)
+		return "", fmt.Errorf("naming testdata absolutely: %w", absoluteError)
+	}
+	copied, copyError := fixture_copy.Of(testdata)
+	if copyError != nil {
+		return "", copyError
+	}
+	return filepath.Join(copied, "chain"), nil
+}
+
+// chainFixture is chainDirectory, failing test if the copy could not be made.
+func chainFixture(test *testing.T) string {
+	test.Helper()
+	directory, directoryError := chainDirectory()
+	if directoryError != nil {
+		test.Fatalf("copying the chain: %v", directoryError)
 	}
 	return directory
 }
@@ -128,7 +161,12 @@ func loadedFixture(test *testing.T) (*load.Loaded, map[string]Key) {
 	test.Helper()
 
 	fixture.once.Do(func() {
-		fixture.loaded, fixture.failure = loadChain(chainDirectory())
+		directory, directoryError := chainDirectory()
+		if directoryError != nil {
+			fixture.failure = directoryError
+			return
+		}
+		fixture.loaded, fixture.failure = loadChain(directory)
 		if fixture.failure != nil {
 			return
 		}
@@ -286,7 +324,7 @@ func TestKeysAreTheSameInAnotherProcess(test *testing.T) {
 
 	_, keys := loadedFixture(test)
 	command := exec.Command(os.Args[0], "-test.run=^$")
-	command.Env = append(os.Environ(), printKeysVariable+"=1")
+	command.Env = append(os.Environ(), printKeysVariable+"=1", chainCopyVariable+"="+chainFixture(test))
 	var standardError bytes.Buffer
 	command.Stderr = &standardError
 	output, runError := command.Output()
@@ -316,7 +354,7 @@ func TestKeysAreTheSameInAnotherProcess(test *testing.T) {
 func copyChain(test *testing.T) string {
 	test.Helper()
 
-	source := chainDirectory()
+	source := chainFixture(test)
 	destination := test.TempDir()
 	walkError := filepath.WalkDir(source, func(path string, entry fs.DirEntry, entryError error) error {
 		if entryError != nil {
@@ -424,7 +462,7 @@ func TestThePortableDigestIsTheSameInAnotherBuildOfTheSameFiles(test *testing.T)
 	builds := map[string]map[string]Key{}
 	owns := map[string]map[string]Key{}
 	for _, goos := range []string{"linux", "windows"} {
-		loaded, loadError := load.Packages(chainDirectory(), []string{"./..."},
+		loaded, loadError := load.Packages(chainFixture(test), []string{"./..."},
 			append(slices.Clone(fixtureEnvironment), "GOOS="+goos, "GOARCH=amd64"), nil)
 		if loadError != nil {
 			test.Fatalf("loading the chain for %s: %v", goos, loadError)
@@ -665,7 +703,7 @@ func TestHeldBytesAreKeyedInPlaceOfTheDisks(test *testing.T) {
 	test.Parallel()
 
 	loaded, keys := loadedFixture(test)
-	middle := filepath.Join(chainDirectory(), "middle", "middle.go")
+	middle := filepath.Join(chainFixture(test), "middle", "middle.go")
 	onDisk, readError := os.ReadFile(middle)
 	if readError != nil {
 		test.Fatal(readError)

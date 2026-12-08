@@ -135,8 +135,10 @@ var treePairs = map[string]string{
 		"a name alone",
 	"copyTree -> path/filepath.ToSlash": "it compares an entry's name with the submodules', " +
 		"a name alone",
-	"coheresRoot -> os.Getenv": "it reads tree_tests.Gate, which opens load's tree tests (#unexpl1), and no file",
-	"copyLink -> os.Readlink":  "it reads a link's text, to copy it again",
+	"coheresRoot -> github.com/system-inc/cohere/internal/testing/tree_gate.SkipUnlessOpen": "it reads " +
+		"tree_tests.Gate, which opens load's tree tests (#unexpl1, #y9x94tc), and skips the test unless it is 1, " +
+		"reading no file",
+	"copyLink -> os.Readlink": "it reads a link's text, to copy it again",
 	"copyLink -> path/filepath.EvalSymlinks": "it resolves a link of the tree, to copy a directory outside it " +
 		"that the link names, which go reads through the link",
 	"copyLink -> path/filepath.Rel":   "it places a link's target in the tree or outside it, a name alone",

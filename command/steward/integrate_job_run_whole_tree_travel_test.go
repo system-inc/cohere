@@ -116,7 +116,7 @@ func TestAKeptPassPutsItsBodyAndAnEmptyReplayStoreReplaysIt(test *testing.T) {
 		test.Errorf("the first job's ask of an empty program said:\n%s", account.String())
 	}
 	notFailed := func(string) bool { return false }
-	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(), notFailed); proveError != nil {
+	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(), nil, notFailed); proveError != nil {
 		test.Fatal(proveError)
 	}
 	if proveError := first.proveWholeTreeRaces(due, fixture.walked(), notFailed); proveError != nil {
@@ -257,7 +257,7 @@ func TestARefusedOrFailedRunPutsNoPass(test *testing.T) {
 			test.Fatalf("%s: the job ran %v apart (%v), want the corpus", row.name, due, wholeTreeError)
 		}
 		// Ignored: the refusal is the point, and no pass kept is what's held below.
-		_ = job.proveWholeTree(fixture.readers, due, row.log, func(string) bool { return row.failed })
+		_ = job.proveWholeTree(fixture.readers, due, row.log, nil, func(string) bool { return row.failed })
 		job.keepWholeTreePasses()
 		if put := keptBodies(test, bodies); len(put) != 0 {
 			test.Errorf("%s put %q to the program", row.name, put)

@@ -1772,7 +1772,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	job.wholeTreeReplays = wholeTreeGoReplays(output)
 	job.readWholeTreeGatedRuns(output, reads)
 	phases.enter("proof")
-	proveError := errors.Join(job.proveWholeTree(wholeTreeReaders, dueReaders, logs, failed),
+	proveError := errors.Join(job.proveWholeTree(wholeTreeReaders, dueReaders, logs, raceLogsRead, failed),
 		job.proveWholeTreeRaces(dueReaders, raceLogsRead, raceFailed))
 	phases.enter(testsRestPhase)
 	verdict.skipped = gatedSkipsDropped(verdict.skipped, job.wholeTreeGating.keyed)

@@ -103,7 +103,9 @@ var packageStateWriters = []string{
 	"staticcheck_configuration",
 }
 
-// goLanguageSource is every package under the go_language directory, parsed once for the tests that read it.
+// goLanguageSource is every package under the go_language directory, the one above this package's own, parsed once
+// for the tests that read it. It reads only files inside the module and stats no directory above go_language, so a
+// test that parses it and loads nothing reads no root, and runs ungated in Tests under go's own key (#y9x94tc).
 var goLanguageSource = sync.OnceValues(func() (map[string]*sourcePackage, error) {
 	return parseGoLanguageSource("..")
 })

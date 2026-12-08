@@ -1,6 +1,7 @@
 package project
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 	"github.com/system-inc/cohere/internal/testing/written_repository"
@@ -61,6 +63,13 @@ func TestMain(suite *testing.M) {
 		panic(goCacheError)
 	}
 	code := suite.Run()
+	fixtureCopiesError := fixture_copy.Remove()
+	if fixtureCopiesError != nil {
+		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere
+		// else to go.
+		_, _ = fmt.Fprintln(os.Stderr, fixtureCopiesError)
+		os.Exit(2)
+	}
 
 	if fixtureBase != "" {
 		// Ignored: a leftover temporary directory fails nothing, and the exit code is the run's.

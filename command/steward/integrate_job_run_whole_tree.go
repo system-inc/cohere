@@ -860,20 +860,22 @@ func firstLine(text string) string {
 	return line
 }
 
-// proveWholeTree holds each due reader's test log to its key, and every test log to the list (#zwaj870), once the
-// tests ran: a read its key can't vouch for refuses the job, and so does a package the list doesn't name that opened
-// the root, or a keyed reader that no longer did. A due reader whose test passed and whose log is proven is kept to
+// proveWholeTree holds each due reader's test log to its key, and every test log to the list (#zwaj870), reads the
+// plain parts' and raceReads the -race parts', once the tests ran: a read its key can't vouch for refuses the job, and
+// so does a package the list doesn't name that read the root, or a keyed reader that no longer did
+// (wholeTreeWalkersUnlisted). A due reader whose test passed and whose log is proven is kept to
 // be recorded once the job passes (keepWholeTreePasses); one that left no log is said and never recorded. A reader due
 // for its -race run only (dueWholeTreeReader.race) is proven by proveWholeTreeRaces.
 //
 // A gated reader keyed this job (wholeTreeGating.keyed) has two logs, which wholeTreeGating.runs holds apart: its Tests
-// run's is held to the list (gatedWalkers), and its keyed run's to its key, and to open the root, since a gate that
-// opens nothing lists a reader that isn't one. A due one keeps its pass only when each gated test passed by name in its
-// keyed run (gatedTestsUnpassed), and each that didn't refuses the job.
+// run's is held to the list (gatedWalkers), and its keyed run's to its key, and to read the root (rootReads), since a
+// gate that reads nothing of it lists a reader that isn't one. A due one keeps its pass only when each gated test
+// passed by name in its keyed run (gatedTestsUnpassed), and each that didn't refuses the job.
 func (job *integrateJobRun) proveWholeTree(
 	readers []wholeTreeReader,
 	due []dueWholeTreeReader,
 	reads map[string][]string,
+	raceReads map[string][]string,
 	failed func(importPath string) bool,
 ) error {
 	listing, listError := readTreeListing(job.tree, "HEAD")
@@ -886,9 +888,8 @@ func (job *integrateJobRun) proveWholeTree(
 			modulesError)
 	}
 	walkerReaders, walkerReads := gatedWalkers(readers, reads, job.wholeTreeGating.keyed, job.wholeTreeGating.runs)
-	refusals := wholeTreeWalkersUnlisted(job.tree, walkerReads, walkerReaders, func(importPath string) (string, bool) {
-		return ourDirectory(modules, importPath)
-	})
+	refusals := wholeTreeWalkersUnlisted(job.tree, walkerReads, raceReads, walkerReaders,
+		func(importPath string) (string, bool) { return ourDirectory(modules, importPath) })
 	for _, each := range due {
 		if each.race {
 			continue
@@ -899,7 +900,7 @@ func (job *integrateJobRun) proveWholeTree(
 			unpassed := gatedTestsUnpassed(each.reader, job.wholeTreeGating.runs.results[each.importPath])
 			refusals = append(refusals, unpassed...)
 			failedHere = failedHere || len(unpassed) > 0
-			if len(log) > 0 && !opensDirectory(job.tree, each.reader.directory, log, rootTargets(job.tree)) {
+			if len(log) > 0 && len(rootReads(job.tree, each.reader.directory, log, rootTargets(job.tree))) == 0 {
 				refusals = append(refusals, noLongerWalks(each.reader.directory))
 				failedHere = true
 			}
@@ -915,7 +916,7 @@ func (job *integrateJobRun) proveWholeTree(
 
 // proveWholeTreeRaces is proveWholeTree for the readers due for their -race run: each one's log, from the -race parts
 // of the tests' output (raceLogs), is held to its -race key by the same reads, and its pass kept only if its -race test
-// passed. The list's walkers are held to the plain run's logs alone, as they were before a -race run was keyed.
+// passed. The list holds the -race parts' logs in proveWholeTree, beside the plain ones (wholeTreeWalkersUnlisted).
 func (job *integrateJobRun) proveWholeTreeRaces(
 	due []dueWholeTreeReader,
 	reads map[string][]string,

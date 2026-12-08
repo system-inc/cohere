@@ -13,6 +13,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/build_reads"
 	"github.com/system-inc/cohere/internal/go_language/fact_reach"
 	"github.com/system-inc/cohere/internal/go_language/load"
+	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 )
 
 // strippedPass is a pass over the fixture package at path, loaded and type-checked whole as cohere-go loads one, and
@@ -20,9 +21,15 @@ import (
 // package: its types know what the body did, its syntax no longer says it.
 func strippedPass(test *testing.T, path string, stripped string) *analysis.Pass {
 	test.Helper()
-	directory, directoryError := filepath.Abs("testdata")
+	testdata, directoryError := filepath.Abs("testdata")
 	if directoryError != nil {
 		test.Fatal(directoryError)
+	}
+	// Loaded from testdata's copy outside the repository, so the load never stats the repository's root, which Go's
+	// test cache would recheck.
+	directory, copyError := fixture_copy.Of(testdata)
+	if copyError != nil {
+		test.Fatal(copyError)
 	}
 	loaded, loadError := load.Packages(directory, []string{path}, []string{
 		"GOPATH=" + directory, "GO111MODULE=off", "GOWORK=off",

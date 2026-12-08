@@ -121,10 +121,13 @@ func TestUnderTheVerbTheReadersThatWouldRunInTheRecordedRunsAreNamed(test *testi
 	}
 }
 
-// The one whole tree reader never keyed, which the verb road lets run in the recorded runs, is the size guard: its walk
-// passes over every directory whose name begins with a dot and over the TypeScript submodule, the two parts of the
-// tree the verb's copy holds otherwise than the copied tree. A reader added unkeyed has to be weighed here first.
-func TestTheVerbRoadLetsOnlyTheSizeGuardRunUnkeyed(test *testing.T) {
+// The whole tree readers never keyed, which the verb road lets run in the recorded runs, are the size guard and
+// library_entry. The size guard's walk passes over every directory whose name begins with a dot and over the
+// TypeScript submodule, the two parts of the tree the verb's copy holds otherwise than the copied tree. library_entry
+// reads the root by one stat (#y9x94tc) and walks nothing: build_inputs.Record reads the packages the builds of its
+// host and command/cohere read, none in a dot directory and none of the submodule's testdata, which the verb's copy
+// leaves out. A reader added unkeyed has to be weighed here first.
+func TestTheVerbRoadLetsOnlyTheWeighedReadersRunUnkeyed(test *testing.T) {
 	test.Parallel()
 	unkeyed := []string{}
 	for _, reader := range wholeTreeReaders {
@@ -132,8 +135,8 @@ func TestTheVerbRoadLetsOnlyTheSizeGuardRunUnkeyed(test *testing.T) {
 			unkeyed = append(unkeyed, reader.directory)
 		}
 	}
-	if !slices.Equal(unkeyed, []string{"internal/testing/guard/file_size"}) {
-		test.Errorf("the unkeyed whole tree readers are %q, want the size guard alone", unkeyed)
+	if !slices.Equal(unkeyed, []string{"internal/testing/guard/file_size", "internal/testing/library_entry"}) {
+		test.Errorf("the unkeyed whole tree readers are %q, want the size guard and library_entry", unkeyed)
 	}
 }
 

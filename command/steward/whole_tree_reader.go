@@ -6,8 +6,11 @@ import (
 	"slices"
 	"strings"
 
+	value_gate_tree_tests "github.com/system-inc/cohere/internal/format/estree/value_gate/tree_tests"
+	check_tree_tests "github.com/system-inc/cohere/internal/go_language/check/tree_tests"
 	"github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/go_language/load/tree_tests"
+	rules_reach_tree_tests "github.com/system-inc/cohere/internal/go_language/rules_reach_repository/tree_tests"
 	"github.com/system-inc/cohere/internal/testing/guard/environment_variables/source_extensions"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 	"github.com/system-inc/steward-go/source/gotest"
@@ -157,12 +160,12 @@ type wholeTreeReader struct {
 	namesJudgedReason string
 	// gate is the variable a keyed reader's tests that read the tree skip without, empty for a reader that has none
 	// (#unexpl1). A gated reader's package stays in Tests, run there with its gate unset under go's own key, so its
-	// tests that read nothing of the tree replay as any package's do, and its Tests log must open no root
-	// (wholeTreeWalkersUnlisted). Its keyed run sets the gate to 1 and runs gatedTests alone (wholeTreeWrapper), and
-	// each must pass by name there (gatedTestsUnpassed). Its key holds both through its runner (wholeTreeRunnerOf), and
-	// the gate's value through environment, which must name it. Its -race run runs with the gate unset, as its plain
-	// one in Tests does. A gated reader that fails closed into Tests runs there with its gate at 1 for that job
-	// (testsGatesOpened), so its tree tests still run, and is held as any listed reader is.
+	// tests that read nothing of the tree replay as any package's do, and its Tests log must read no root, by a stat
+	// or an open (wholeTreeWalkersUnlisted). Its keyed run sets the gate to 1 and runs gatedTests alone
+	// (wholeTreeWrapper), and each must pass by name there (gatedTestsUnpassed). Its key holds both through its runner
+	// (wholeTreeRunnerOf), and the gate's value through environment, which must name it. Its -race run runs with the
+	// gate unset, as its plain one in Tests does. A gated reader that fails closed into Tests runs there with its gate
+	// at 1 for that job (testsGatesOpened), so its tree tests still run, and is held as any listed reader is.
 	gate string
 	// gatedTests are the exact names of the top-level tests a gated reader's keyed run runs, anchored, and holds to
 	// pass by name: every test of its package that reads the tree, and none that doesn't.
@@ -439,6 +442,79 @@ var wholeTreeReaders = []wholeTreeReader{
 			"truncation differential holds, so a body edit leaves it skipped (#11p0bcc)",
 	},
 	{
+		directory: "internal/go_language/check",
+		keyed:     true,
+		judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum",
+			typescript_submodule.Path},
+		judgesBuildLineKinds: true,
+		environment: []string{"COHERE_TEST_POOL_NESTED", check_tree_tests.Gate, "GOTMPDIR", "PATH", "PWD", "TMPDIR",
+			"COHERE_TESTS_GO_CACHE"},
+		// Its one tree test reaches cohere's root through coheresRoot, which skips it unless the gate is 1, and its
+		// guard holds that set to the list (#y9x94tc): check's other tests, minutes of them, run in Tests under go's
+		// own key, which then holds no file at the root, and replay as any package's do.
+		gate:       check_tree_tests.Gate,
+		gatedTests: check_tree_tests.Names,
+		startsGo: "its tree test loads ecmascript/reference through cohere's workspace with load.Packages, which " +
+			"runs go env and go list there, and its -race run's tests load fixtures, some in place, through go list",
+		reason: "its tree test (check's tree_tests.Names) loads a package of cohere's own workspace with types, a " +
+			"shim's caller of the TypeScript fork, as the sampled pass's gate builds it (#d047gwa). It judges Go " +
+			"source by content, every Go file of the tree, since the load parses whole the package and every " +
+			"dependency of ours it reaches and lists every directory go.work uses; the module files, each go.mod, " +
+			"go.sum, go.work and go.work.sum; every file of a kind go/build reads a build line of; and the " +
+			"TypeScript submodule the workspace uses, by its gitlink's commit. It reads no ignore file, no " +
+			"Cohere.jsonc and no repository, and starts no git or cc. The embedded files the load stats by name are " +
+			"each below a package that embeds, so its go child's reads key them (goChildReads). Its -race run, with " +
+			"the gate unset, reads no root and judges less: its fixtures, Go files of check's testdata and " +
+			"build_dependence's, and the module files of those fixtures, all within the plain run's judges. It is " +
+			"no raceTree, since some of those tests start go in a fixture inside the tree, which the go witness " +
+			"refuses",
+	},
+	{
+		directory: "internal/format/estree/value_gate",
+		keyed:     true,
+		judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum",
+			typescript_submodule.Path},
+		judgesBuildLineKinds: true,
+		environment: []string{"COHERE_TEST_POOL_NESTED", value_gate_tree_tests.Gate, "GOTMPDIR", "PATH", "PWD",
+			"TMPDIR", "COHERE_TESTS_GO_CACHE"},
+		// Its one tree test reaches internal/format through formatDirectory, which skips it unless the gate is 1, and
+		// its guard holds that set to the list (#y9x94tc): its planted fixture's test runs in Tests from a copy.
+		gate:       value_gate_tree_tests.Gate,
+		gatedTests: value_gate_tree_tests.Names,
+		startsGo: "its tree test loads internal/format's ./... with load.Packages, which runs go env and go list " +
+			"through cohere's workspace",
+		reason: "its tree test (value_gate's tree_tests.Names) loads every package of internal/format with its tests " +
+			"and types, to hold that no estree Value is converted to an empty interface, and the load lists every " +
+			"directory of cohere's workspace to name what ./... could reach (#0zdyk51). It judges Go source by " +
+			"content, every Go file of the tree, since the load parses whole each package it reaches; the module " +
+			"files, each go.mod, go.sum, go.work and go.work.sum; every file of a kind go/build reads a build line " +
+			"of; and the TypeScript submodule the workspace uses, by its gitlink's commit. It reads no ignore file, " +
+			"no Cohere.jsonc and no repository, and starts no git or cc. The embedded files the load stats by name " +
+			"are each below a package that embeds, so its go child's reads key them (goChildReads)",
+	},
+	{
+		directory:            "internal/go_language/rules_reach_repository",
+		keyed:                true,
+		judges:               []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum"},
+		judgesBuildLineKinds: true,
+		environment: []string{"COHERE_TEST_POOL_NESTED", rules_reach_tree_tests.Gate, "GOTMPDIR", "PATH", "PWD",
+			"TMPDIR", "COHERE_TESTS_GO_CACHE"},
+		// Its one tree test reaches cohere's root through coheresRoot, which skips it unless the gate is 1, and its
+		// guard holds that set to the list (#y9x94tc): its other tests, the fact resolver's askers among them, read
+		// only files inside the module, the go_language directory's and their own fixtures from a copy, and replay.
+		gate:       rules_reach_tree_tests.Gate,
+		gatedTests: rules_reach_tree_tests.Names,
+		startsGo: "its tree test loads the rules' reach with types from the module root with load.PackagesCached, " +
+			"which runs go env and go list there with GOWORK=off",
+		reason: "its tree test (rules_reach_repository's tree_tests.Names) guards which packages a rule's run " +
+			"reaches write package state from a function, so it parses every non-test Go file of the go_language " +
+			"directory and loads the rules' reach with types from the module root, whose load walks each directory " +
+			"of the repository (#zychpb8). It judges Go source by content, every Go file of the tree; the module " +
+			"files, each go.mod, go.sum, go.work and go.work.sum, since the load reads the root's go.mod and go.sum " +
+			"and finds no go.work with GOWORK=off; and every file of a kind go/build reads a build line of. It reads " +
+			"no submodule, no ignore file, no Cohere.jsonc and no repository, and starts no git or cc",
+	},
+	{
 		directory: "internal/testing/guard",
 		keyed:     true,
 		judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum",
@@ -473,6 +549,14 @@ var wholeTreeReaders = []wholeTreeReader{
 			"and of every file past 50 KB to tell a hand-written one. That is the whole tree's sizes, which a key " +
 			"by what it judges would hold only by holding every file, so it stays in Tests under go's own key, " +
 			"which holds every file it stats, and a walk of the tree takes it seconds",
+	},
+	{
+		directory: "internal/testing/library_entry",
+		reason: "it stats the repository's root, and never opens it, because its test builds its host, the " +
+			"program that embeds the root package `cohere`, and build_inputs.Record stats the directory of every " +
+			"non-standard package that build reads so go's test cache keys the test on them, the root's among " +
+			"them. The root's stat is a true input: a file added at the root can join the root package, so it " +
+			"reruns. It stays in Tests under go's own key, which holds that stat and every file Record opens",
 	},
 	{
 		directory: "internal/release/cross_compile/windows_tests",

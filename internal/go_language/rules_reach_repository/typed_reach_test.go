@@ -2,9 +2,7 @@ package rules_reach_repository
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -22,8 +20,9 @@ type typedReach struct {
 	wall time.Duration
 }
 
-// reachedGoLanguage is the rules' reach loaded with types, once for every test of the package that reads it.
-var reachedGoLanguage = sync.OnceValues(func() (*typedReach, error) {
+// reachedGoLanguage is the rules' reach in the module at root, cohere's root as coheresRoot gives it, loaded with
+// types, once for every test of the package that reads it.
+var reachedGoLanguage = oncePerRoot(func(root string) (*typedReach, error) {
 	parsed, parseError := goLanguageSource()
 	if parseError != nil {
 		return nil, parseError
@@ -36,10 +35,9 @@ var reachedGoLanguage = sync.OnceValues(func() (*typedReach, error) {
 		}
 	}
 	started := time.Now()
-	// The module root, three directories above this package's own, holds the go.mod whose replaces name every
-	// module cohere-go imports, so the load needs no workspace file. Each package is loaded alone, never its test
-	// variant, since the guard reads what a run executes.
-	loaded, loadError := load.PackagesCached(filepath.Join("..", "..", ".."), patterns, []string{"GOWORK=off"}, nil,
+	// The module root holds the go.mod whose replaces name every module cohere-go imports, so the load needs no
+	// workspace file. Each package is loaded alone, never its test variant, since the guard reads what a run executes.
+	loaded, loadError := load.PackagesCached(root, patterns, []string{"GOWORK=off"}, nil,
 		load.Caching{WithoutTests: true})
 	if loadError != nil {
 		return nil, loadError
@@ -64,7 +62,7 @@ var reachedGoLanguage = sync.OnceValues(func() (*typedReach, error) {
 func loadedReach(test *testing.T) *typedReach {
 	test.Helper()
 
-	reach, loadError := reachedGoLanguage()
+	reach, loadError := reachedGoLanguage(coheresRoot(test))
 	if loadError != nil {
 		test.Fatalf("loading the rules' reach with types: %v", loadError)
 	}

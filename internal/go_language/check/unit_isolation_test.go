@@ -29,6 +29,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules"
+	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
@@ -574,7 +575,11 @@ func findingPlace(findings []isolationFinding, line string) unitAt {
 // `GOPATH` mode for a rule's testdata with a src directory, module mode for a testdata module, as analysistest loads
 // each.
 type isolationFixture struct {
-	name        string
+	name string
+	// source is the fixture's folder in the repository, which a rule directory selects it by.
+	source string
+	// directory is where the fixture loads from: its testdata's copy outside the repository (copiedFixture), so the
+	// load never stats the repository's root, except for the tree itself, which is the repository.
 	directory   string
 	patterns    []string
 	environment []string
@@ -607,7 +612,8 @@ func isolationFixtures(test *testing.T, rulesDirectory string) []isolationFixtur
 			return nil
 		}
 		if _, statError := os.Stat(filepath.Join(path, "go.mod")); statError == nil {
-			fixtures = append(fixtures, isolationFixture{name: relative, directory: path, patterns: []string{"./..."},
+			fixtures = append(fixtures, isolationFixture{name: relative, source: path,
+				directory: copiedFixture(test, path), patterns: []string{"./..."},
 				environment: []string{"GO111MODULE=on", "GOPROXY=off", "GOWORK=off"}})
 			return filepath.SkipDir
 		}
@@ -623,18 +629,19 @@ func isolationFixtures(test *testing.T, rulesDirectory string) []isolationFixtur
 }
 
 // gopathFixture is the `GOPATH` root directory as a fixture named name, loading every package under each directory
-// of its src.
+// of its src, from its copy (copiedFixture).
 func gopathFixture(test *testing.T, name string, directory string) isolationFixture {
 	test.Helper()
-	root, absoluteError := filepath.Abs(directory)
+	source, absoluteError := filepath.Abs(directory)
 	if absoluteError != nil {
 		test.Fatal(absoluteError)
 	}
+	root := copiedFixture(test, source)
 	entries, readError := os.ReadDir(filepath.Join(root, "src"))
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	fixture := isolationFixture{name: name, directory: root,
+	fixture := isolationFixture{name: name, source: source, directory: root,
 		environment: []string{"GOPATH=" + root, "GO111MODULE=off", "GOWORK=off"}}
 	for _, entry := range entries {
 		if entry.IsDir() {
@@ -642,6 +649,36 @@ func gopathFixture(test *testing.T, name string, directory string) isolationFixt
 		}
 	}
 	return fixture
+}
+
+// copiedFixture is directory, a folder inside some testdata of the repository, at the same place in that testdata's
+// copy outside the repository (fixture_copy), made once per process. The whole testdata is copied, so the fixture's
+// relative paths, a go.work's `use` and a `replace => ./x`, hold, and loading it stats no folder of the repository:
+// the load's walk up a fixture's folders would stat the repository's root, which Go's test cache rechecks, rerunning
+// check for any new file there. A testdata of another package's, as a rule's, is copied as well as check's own.
+func copiedFixture(test *testing.T, directory string) string {
+	test.Helper()
+	absolute, absoluteError := filepath.Abs(directory)
+	if absoluteError != nil {
+		test.Fatal(absoluteError)
+	}
+	testdata := absolute
+	for filepath.Base(testdata) != "testdata" {
+		parent := filepath.Dir(testdata)
+		if parent == testdata {
+			test.Fatalf("%s is inside no testdata folder, so there is no fixture folder to copy", absolute)
+		}
+		testdata = parent
+	}
+	copied, copyError := fixture_copy.Of(testdata)
+	if copyError != nil {
+		test.Fatalf("copying %s: %v", testdata, copyError)
+	}
+	below, relativeError := filepath.Rel(testdata, absolute)
+	if relativeError != nil {
+		test.Fatal(relativeError)
+	}
+	return filepath.Join(copied, below)
 }
 
 // isolateFixture loads fixture and isolates its packages, failing for each disagreement, and is what it compared, or
@@ -693,9 +730,9 @@ const unitIsolationVariable = "COHERE_UNIT_ISOLATION"
 const unitIsolationRulesVariable = "COHERE_UNIT_ISOLATION_RULES"
 
 // selectedFixtures are the fixtures of fixtures the isolation runs over, as setting, COHERE_UNIT_ISOLATION, asks: every
-// one for fixtures; the test's own and each under a rule directory rules names, relative to moduleRoot, for rules; and
-// the test's own alone otherwise. A rule directory that holds no fixture is an error, since a landing that named it
-// would pass having isolated nothing of it.
+// one for fixtures; the test's own and each whose source is under a rule directory rules names, relative to
+// moduleRoot, for rules; and the test's own alone otherwise. A rule directory that holds no fixture is an error, since
+// a landing that named it would pass having isolated nothing of it.
 func selectedFixtures(fixtures []isolationFixture, setting string, rules string, moduleRoot string) (
 	[]isolationFixture, error) {
 	if setting == "fixtures" {
@@ -715,12 +752,12 @@ func selectedFixtures(fixtures []isolationFixture, setting string, rules string,
 		within := filepath.Join(moduleRoot, filepath.FromSlash(directory)) + string(filepath.Separator)
 		held := 0
 		for _, fixture := range fixtures {
-			if own(fixture) || !strings.HasPrefix(fixture.directory+string(filepath.Separator), within) {
+			if own(fixture) || !strings.HasPrefix(fixture.source+string(filepath.Separator), within) {
 				continue
 			}
 			held++
 			if !slices.ContainsFunc(selected, func(chosen isolationFixture) bool {
-				return chosen.directory == fixture.directory
+				return chosen.source == fixture.source
 			}) {
 				selected = append(selected, fixture)
 			}
@@ -1249,11 +1286,12 @@ func TestASampleOfCoheresTreeFindsTheSameInTheUnitsAVariantKeeps(test *testing.T
 // workspace.
 func treeSampleFixture(test *testing.T) isolationFixture {
 	test.Helper()
-	directory, absoluteError := filepath.Abs(filepath.Join("testdata", "tree_sample"))
+	source, absoluteError := filepath.Abs(filepath.Join("testdata", "tree_sample"))
 	if absoluteError != nil {
 		test.Fatal(absoluteError)
 	}
-	return isolationFixture{name: "tree_sample", directory: directory, environment: treeEnvironment}
+	return isolationFixture{name: "tree_sample", source: source, directory: copiedFixture(test, source),
+		environment: treeEnvironment}
 }
 
 // A sample that compares too little samples on to the floor: a first batch whose packages compare nothing is
@@ -1334,12 +1372,12 @@ func TestATreesNestedModuleIsSampledThroughItsWorkspace(test *testing.T) {
 // 1101305200551059582 went red on a variant no stub explained (#d047gwa).
 func TestTheTreeLoadsAShimCallerWithNoTypeError(test *testing.T) {
 	test.Parallel()
-	root, rootError := filepath.Abs(filepath.Join("..", "..", ".."))
-	if rootError != nil {
-		test.Fatal(rootError)
-	}
-	loaded, loadError := load.Packages(root, []string{"./internal/typescript_language/ecmascript/reference"},
-		treeEnvironment, nil)
+	loaded, loadError := load.Packages(
+		coheresRoot(test),
+		[]string{"./internal/typescript_language/ecmascript/reference"},
+		treeEnvironment,
+		nil,
+	)
 	if loadError != nil {
 		test.Fatal(loadError)
 	}
@@ -1359,12 +1397,12 @@ func TestTheIsolationRunsTheFixturesTheVariableNames(test *testing.T) {
 	root := filepath.Join(string(filepath.Separator), "module")
 	rules := filepath.Join(root, "internal", "go_language", "rules")
 	fixtures := []isolationFixture{
-		{name: "unit_isolation", directory: filepath.Join(root, "internal", "go_language", "check", "testdata",
+		{name: "unit_isolation", source: filepath.Join(root, "internal", "go_language", "check", "testdata",
 			"unit_isolation")},
-		{name: "printf", directory: filepath.Join(rules, "vet", "printf", "testdata")},
-		{name: "printf_extra", directory: filepath.Join(rules, "vet", "printf_extra", "testdata")},
-		{name: "deprecated_use parity", directory: filepath.Join(rules, "deprecated_use", "testdata", "parity")},
-		{name: "deprecated_use differences", directory: filepath.Join(rules, "deprecated_use", "testdata",
+		{name: "printf", source: filepath.Join(rules, "vet", "printf", "testdata")},
+		{name: "printf_extra", source: filepath.Join(rules, "vet", "printf_extra", "testdata")},
+		{name: "deprecated_use parity", source: filepath.Join(rules, "deprecated_use", "testdata", "parity")},
+		{name: "deprecated_use differences", source: filepath.Join(rules, "deprecated_use", "testdata",
 			"differences")},
 	}
 	names := func(selected []isolationFixture) []string {
