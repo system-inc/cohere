@@ -1,6 +1,7 @@
 package own_census
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // otherOperatingSystem is a `GOOS` other than the host's, which census_other.go is built for alone.
@@ -72,16 +74,18 @@ type censusAnswer struct {
 }
 
 // censusAt is the censusAnswer of the root, under the host hostAt reads and ports of the host's platform and
-// otherOperatingSystem on its architecture.
-func censusAt(test *testing.T, root string) censusAnswer {
+// otherOperatingSystem on its architecture, or why it couldn't be read. It runs on goroutines gotest.PlantUnjudgedNames
+// starts, so what it reads itself fails by its error, which reaches the test; hostAt fails by stopping its goroutine,
+// which PlantUnjudgedNames refuses by the control's name, never reading it as moved.
+func censusAt(test *testing.T, root string) (censusAnswer, error) {
 	test.Helper()
 	workspace, readError := project.ReadWorkspace(root)
 	if readError != nil {
-		test.Fatal(readError)
+		return censusAnswer{}, readError
 	}
 	census, censusError := project.TakeCensus(workspace, settings.IgnoreScope{})
 	if censusError != nil {
-		test.Fatal(censusError)
+		return censusAnswer{}, censusError
 	}
 	host := hostAt(test)
 	ports := []project.Port{
@@ -90,39 +94,40 @@ func censusAt(test *testing.T, root string) censusAnswer {
 	}
 	builds, unbuilt, buildsError := project.BuildsFor(census, host, ports, nil, os.ReadFile)
 	if buildsError != nil {
-		test.Fatal(buildsError)
+		return censusAnswer{}, buildsError
 	}
-	return censusAnswer{workspace: workspace, census: census, builds: builds, unbuilt: unbuilt}
+	return censusAnswer{workspace: workspace, census: census, builds: builds, unbuilt: unbuilt}, nil
 }
 
-// writeFiles writes each of files below root, by its slash path, making its directories.
-func writeFiles(test *testing.T, root string, files map[string]string) {
-	test.Helper()
+// writeFiles writes each of files below root, by its slash path, making its directories, or says why it couldn't.
+func writeFiles(root string, files map[string]string) error {
 	for name, contents := range files {
 		path := filepath.Join(root, filepath.FromSlash(name))
 		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
-			test.Fatal(makeError)
+			return makeError
 		}
 		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
-			test.Fatal(writeError)
+			return writeError
 		}
 	}
+	return nil
 }
 
-// writeCensusFixture writes unjudgedNamesRepository below root, a repository's root: its `.git` is the least git
-// reads as a repository, a `HEAD` naming a branch and empty `objects` and `refs`, holding no index, which the census
-// reads as a repository that tracks nothing and git's ls-files lists as one listing nothing, so a go.work planted at
-// the root has ReadWorkspace's git answer there. Every lookup of a repository from the fixture stops at its root, so
-// no walk of the census reads above the test's temporary directory.
-func writeCensusFixture(test *testing.T, root string) {
-	test.Helper()
+// writeCensusFixture writes unjudgedNamesRepository below root, a repository's root, or says why it couldn't: its
+// `.git` is the least git reads as a repository, a `HEAD` naming a branch and empty `objects` and `refs`, holding no
+// index, which the census reads as a repository that tracks nothing and git's ls-files lists as one listing nothing,
+// so a go.work planted at the root has ReadWorkspace's git answer there. Every lookup of a repository from the fixture
+// stops at its root, so no walk of the census reads above the test's temporary directory.
+func writeCensusFixture(root string) error {
 	for _, directory := range []string{"objects", "refs"} {
 		if makeError := os.MkdirAll(filepath.Join(root, ".git", directory), 0o755); makeError != nil {
-			test.Fatal(makeError)
+			return makeError
 		}
 	}
-	writeFiles(test, root, map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
-	writeFiles(test, root, unjudgedNamesRepository)
+	if writeError := writeFiles(root, map[string]string{".git/HEAD": "ref: refs/heads/main\n"}); writeError != nil {
+		return writeError
+	}
+	return writeFiles(root, unjudgedNamesRepository)
 }
 
 // The census's walk passes every name its whole tree key leaves out by unread, and acts on a name of each pattern it
@@ -130,36 +135,40 @@ func writeCensusFixture(test *testing.T, root string) {
 // beside the repository's module, leaves the workspace, the census's files, those that are ours and those it excludes,
 // and the builds and unbuilt files read from them as they were. So the key, which a folder like it moves no part of,
 // replays an answer the folder could not have changed. Each of judgedControls, planted beside the folder alone, moves
-// that answer, so a walk that comes to pass one of those names by is red here, its control's subtest named by it.
+// that answer (gotest.PlantUnjudgedNames), each read in place before and after its planting, since the answer holds
+// the fixture's root, so a walk that comes to pass one of those names by is red here, by its control's name.
 func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	test.Parallel()
-	root := test.TempDir()
-	writeCensusFixture(test, root)
-	without := censusAt(test, root)
-	writeFiles(test, root, unjudgedFolder)
-	with := censusAt(test, root)
-	if !reflect.DeepEqual(with, without) {
-		test.Errorf("the census moved with the folder: ours %v, excluded %v, builds %v, without it %v, %v and %v",
-			with.census.Ours, with.census.Excluded, with.builds, without.census.Ours, without.census.Excluded,
-			without.builds)
+	fixtures := test.TempDir()
+	without, _, failures := gotest.PlantUnjudgedNames(gotest.PlantedNames[censusAnswer]{
+		Lay: func() (string, error) {
+			root, makeError := os.MkdirTemp(fixtures, "fixture")
+			if makeError != nil {
+				return "", makeError
+			}
+			return root, writeCensusFixture(root)
+		},
+		Read: func(root string) (censusAnswer, error) { return censusAt(test, root) },
+		Difference: func(with censusAnswer, without censusAnswer) string {
+			if reflect.DeepEqual(with, without) {
+				return ""
+			}
+			return fmt.Sprintf("ours %v, excluded %v, builds %v, without it %v, %v and %v", with.census.Ours,
+				with.census.Excluded, with.builds, without.census.Ours, without.census.Excluded, without.builds)
+		},
+		Unjudged: unjudgedFolder,
+		Controls: judgedControls,
+		InPlace:  true,
+		Plant: func(root string, control string) error {
+			return writeFiles(root, map[string]string{control: controlContents[control]})
+		},
+	})
+	for _, failure := range failures {
+		test.Error(failure)
 	}
 	if len(without.census.Ours) != 3 || len(without.census.Excluded) != 1 || len(without.builds) != 2 {
 		test.Errorf("without the folder ours are %v, excluded %v and the builds %v, want three files ours, the "+
 			"ignored one excluded, and the host's build and %s's", without.census.Ours, without.census.Excluded,
 			without.builds, otherOperatingSystem)
-	}
-
-	for _, control := range judgedControls {
-		test.Run(control, func(test *testing.T) {
-			test.Parallel()
-			root := test.TempDir()
-			writeCensusFixture(test, root)
-			writeFiles(test, root, unjudgedFolder)
-			alone := censusAt(test, root)
-			writeFiles(test, root, map[string]string{control: controlContents[control]})
-			if reflect.DeepEqual(censusAt(test, root), alone) {
-				test.Errorf("%s left the census's answer as it was, so its walks pass its name by", control)
-			}
-		})
 	}
 }

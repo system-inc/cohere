@@ -17,6 +17,7 @@ import (
 	"sync"
 
 	"github.com/system-inc/cohere/internal/git_tree"
+	"github.com/system-inc/steward-go/source/tree"
 	"golang.org/x/mod/modfile"
 )
 
@@ -215,6 +216,28 @@ func readTreeListing(worktree string, revision string) (*treeListing, error) {
 		modes[entry.Path] = entry.Mode
 	}
 	return &treeListing{commit: commit, objects: objects, modes: modes}, nil
+}
+
+// treeEntries is every path of listing as steward-go's tree.ParseListing reads `git ls-tree -r -t`, its mode as ls-tree
+// prints it and the type of object it names, in no order: what gotest.NamesJudged keys a reader's names part by
+// (wholeTreeKey). The commit itself, which listing keeps under the empty path, is no path of the tree.
+func (listing *treeListing) treeEntries() []tree.Entry {
+	entries := make([]tree.Entry, 0, len(listing.objects))
+	for entryPath, object := range listing.objects {
+		if entryPath == "" {
+			continue
+		}
+		kind := git_tree.Blob
+		switch listing.modes[entryPath] {
+		case git_tree.ModeTree:
+			kind = git_tree.Tree
+		case git_tree.ModeGitlink:
+			kind = git_tree.Commit
+		}
+		entries = append(entries, tree.Entry{Mode: listing.modes[entryPath].String(), Type: string(kind),
+			Object: object, Path: entryPath})
+	}
+	return entries
 }
 
 // object is a path's object, or, for a path inside a submodule, the submodule's commit, which is what decides

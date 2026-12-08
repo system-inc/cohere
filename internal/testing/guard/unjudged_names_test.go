@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +14,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/repository"
 	"github.com/system-inc/cohere/internal/testing/typescript_fixtures"
 	"github.com/system-inc/cohere/modules/go_listing"
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // unjudgedNamesModule is a module the guards' walks each find something in, every file a name steward's whole tree
@@ -141,53 +141,62 @@ type guardWalksAnswer struct {
 	opened           int
 }
 
-// guardWalksAt is the guardWalksAnswer of the module at root.
-func guardWalksAt(test *testing.T, root string) guardWalksAnswer {
+// guardWalksAt is the guardWalksAnswer of the module at root, or why it couldn't be read. It runs on goroutines
+// gotest.PlantUnjudgedNames starts, so what it reads itself fails by its error, which reaches the test; the shelf's
+// reading, the test files', the ForDisplay census and build_inputs' fail by stopping their goroutine, which
+// PlantUnjudgedNames refuses by the control's name, never reading it as moved.
+func guardWalksAt(test *testing.T, root string) (guardWalksAnswer, error) {
 	test.Helper()
-	fromRoot := func(paths []string) []string {
+	fromRoot := func(paths []string) ([]string, error) {
 		relative := make([]string, 0, len(paths))
 		for _, path := range paths {
 			native, relativeError := filepath.Rel(root, path)
 			if relativeError != nil {
-				test.Fatal(relativeError)
+				return nil, relativeError
 			}
 			relative = append(relative, filepath.ToSlash(native))
 		}
 		slices.Sort(relative)
-		return relative
+		return relative, nil
 	}
 	answer := guardWalksAnswer{
 		shelf:           readModuleShelf(test, root),
-		typeScript:      fromRoot(typescript_fixtures.Under(root, typeScriptExtensions...)),
-		testFiles:       fromRoot(repository.OurTestFiles(test, root)),
 		optionsProblems: optionsDisplayProblems(test, root),
 	}
 	var walkError error
+	answer.typeScript, walkError = fromRoot(typescript_fixtures.Under(root, typeScriptExtensions...))
+	if walkError != nil {
+		return guardWalksAnswer{}, walkError
+	}
+	answer.testFiles, walkError = fromRoot(repository.OurTestFiles(test, root))
+	if walkError != nil {
+		return guardWalksAnswer{}, walkError
+	}
 	answer.sealed, answer.unsealed, walkError = unsealedTestMains(root)
 	if walkError != nil {
-		test.Fatal(walkError)
+		return guardWalksAnswer{}, walkError
 	}
 	answer.concurrency, walkError = concurrency_tests.Directories(root)
 	if walkError != nil {
-		test.Fatal(walkError)
+		return guardWalksAnswer{}, walkError
 	}
 	answer.importers, answer.read, walkError = staticcheckIntermediateRepresentationImporters(root)
 	if walkError != nil {
-		test.Fatal(walkError)
+		return guardWalksAnswer{}, walkError
 	}
 	answer.sourceFiles, walkError = goSourceFilesIn(os.DirFS(root))
 	if walkError != nil {
-		test.Fatal(walkError)
+		return guardWalksAnswer{}, walkError
 	}
 	answer.ruleFiles, walkError = goFilesAtDepth(os.DirFS(filepath.Join(root, "internal/typescript_language/rules")), 1)
 	if walkError != nil {
-		test.Fatal(walkError)
+		return guardWalksAnswer{}, walkError
 	}
 	answer.exceptionsGone = slices.Sorted(maps.Keys(goneExceptions(root)))
 	answer.goListing, answer.listRefused, answer.opened = goListed(test, root)
 	if answer.listRefused {
 		// build_inputs fails the test on a listing go refuses, as it refuses a vendor directory out of step.
-		return answer
+		return answer, nil
 	}
 	lists := append(go_listing.BuildFileLists(), go_listing.IgnoredGoFiles, go_listing.IgnoredOtherFiles,
 		go_listing.TestGoFiles)
@@ -196,15 +205,18 @@ func guardWalksAt(test *testing.T, root string) guardWalksAnswer {
 		if listed.Standard {
 			continue
 		}
-		each := listedPackage{importPath: listed.ImportPath, directory: fromRoot([]string{listed.Directory})[0],
-			files: listed.SourceFiles(lists)}
+		directory, relativeError := fromRoot([]string{listed.Directory})
+		if relativeError != nil {
+			return guardWalksAnswer{}, relativeError
+		}
+		each := listedPackage{importPath: listed.ImportPath, directory: directory[0], files: listed.SourceFiles(lists)}
 		if listed.Error != nil {
 			each.failure = listed.Error.Message
 		}
 		answer.listedPackages = append(answer.listedPackages, each)
 		answer.listedFilesCount += len(listed.GoFiles) + len(listed.TestGoFiles)
 	}
-	return answer
+	return answer, nil
 }
 
 // goListedFields are the fields goListed has go print of each package: its import path, every list of its files and
@@ -236,62 +248,69 @@ func goListed(test *testing.T, root string) (string, bool, int) {
 	return listing, false, build_inputs.Record(test, root, "-e", "-buildvcs=false", "./...")
 }
 
-// layFiles writes files, each named by its slash-separated path, below root.
-func layFiles(test *testing.T, root string, files map[string]string) {
-	test.Helper()
+// layFiles writes files, each named by its slash-separated path, below root, or says why it couldn't.
+func layFiles(root string, files map[string]string) error {
 	for name, contents := range files {
 		path := filepath.Join(root, filepath.FromSlash(name))
 		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
-			test.Fatal(makeError)
+			return makeError
 		}
 		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
-			test.Fatal(writeError)
+			return writeError
 		}
 	}
+	return nil
 }
 
 // layControl plants control, one of judgedControls, below root: a directory of controlDirectories, else a file holding
 // its controlContents.
-func layControl(test *testing.T, root string, control string) {
-	test.Helper()
+func layControl(root string, control string) error {
 	if slices.Contains(controlDirectories, control) {
-		if makeError := os.MkdirAll(filepath.Join(root, filepath.FromSlash(control)), 0o755); makeError != nil {
-			test.Fatal(makeError)
-		}
-		return
+		return os.MkdirAll(filepath.Join(root, filepath.FromSlash(control)), 0o755)
 	}
-	layFiles(test, root, map[string]string{control: controlContents[control]})
+	return layFiles(root, map[string]string{control: controlContents[control]})
 }
 
-// layFolder plants unjudgedFolder at each of unjudgedFolderPlaces below root.
-func layFolder(test *testing.T, root string) {
-	test.Helper()
+// unjudgedFolders is unjudgedFolder at each of unjudgedFolderPlaces, each file by its slash path below the fixture's
+// root.
+func unjudgedFolders() map[string]string {
+	folders := map[string]string{}
 	for _, place := range unjudgedFolderPlaces {
-		layFiles(test, filepath.Join(root, filepath.FromSlash(place)), unjudgedFolder)
+		for name, contents := range unjudgedFolder {
+			folders[place+"/"+name] = contents
+		}
 	}
+	return folders
 }
 
 // Guard's walks pass every name its whole tree key leaves out by unread (command/steward's namesJudged, #83fbr26): a
 // folder of names namesJudged matches none of, planted at a module's root and inside one of its packages, leaves what
 // each walk that takes a root makes of the module as it was: the shelf's reading, the TypeScript fixtures found, the
 // test directories and their TestMains, the concurrency tests, the test files, the Go files read for their imports,
-// for ForDisplay and by depth, and go list's packages. Each is written in a module of its own, since build_inputs
+// for ForDisplay and by depth, and go list's packages. Each answer is read in a module of its own, since build_inputs
 // records a listing once per directory. So the key, which a folder like it moves no part of, replays an answer the
 // folder could not have changed. The walks written inline in their tests, the gofmt, trim and Go cache guards', act
 // on a name only as staticcheckIntermediateRepresentationImporters does, by its `.go` ending. Each of judgedControls,
-// planted beside the folder alone, moves that answer, so a walk that comes to pass one of those names by is red here,
-// its control's subtest named by it.
+// planted beside the folder alone, moves that answer (gotest.PlantUnjudgedNames), so a walk that comes to pass one of
+// those names by is red here, by its control's name.
 func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	test.Parallel()
-	without := test.TempDir()
-	layFiles(test, without, unjudgedNamesModule)
-	with := test.TempDir()
-	layFiles(test, with, unjudgedNamesModule)
-	layFolder(test, with)
-	withoutAnswer := guardWalksAt(test, without)
-	withAnswer := guardWalksAt(test, with)
-	if !reflect.DeepEqual(withAnswer, withoutAnswer) {
-		test.Errorf("the walks moved with the folder:\n  with it    %+v\n  without it %+v", withAnswer, withoutAnswer)
+	fixtures := test.TempDir()
+	withoutAnswer, _, failures := gotest.PlantUnjudgedNames(gotest.PlantedNames[guardWalksAnswer]{
+		Lay: func() (string, error) {
+			root, makeError := os.MkdirTemp(fixtures, "fixture")
+			if makeError != nil {
+				return "", makeError
+			}
+			return root, layFiles(root, unjudgedNamesModule)
+		},
+		Read:     func(root string) (guardWalksAnswer, error) { return guardWalksAt(test, root) },
+		Unjudged: unjudgedFolders(),
+		Controls: judgedControls,
+		Plant:    layControl,
+	})
+	for _, failure := range failures {
+		test.Error(failure)
 	}
 	if want := []string{"modules/kept"}; !slices.Equal(withoutAnswer.shelf.modules, want) {
 		test.Errorf("the shelf read %v, want %v", withoutAnswer.shelf.modules, want)
@@ -317,18 +336,5 @@ func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	if want := []string{"libraries/typescript_go", "libraries/typescript_shim"}; !slices.Equal(
 		withoutAnswer.exceptionsGone, want) {
 		test.Errorf("the shelf's exceptions gone are %v, want %v", withoutAnswer.exceptionsGone, want)
-	}
-
-	for _, control := range judgedControls {
-		test.Run(control, func(test *testing.T) {
-			test.Parallel()
-			controlled := test.TempDir()
-			layFiles(test, controlled, unjudgedNamesModule)
-			layFolder(test, controlled)
-			layControl(test, controlled, control)
-			if reflect.DeepEqual(guardWalksAt(test, controlled), withAnswer) {
-				test.Errorf("%s left the walks' answer as it was, so they pass its name by", control)
-			}
-		})
 	}
 }

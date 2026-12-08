@@ -6,13 +6,11 @@ import (
 	"slices"
 	"strings"
 
-	"golang.org/x/text/cases"
-
-	"github.com/system-inc/cohere/internal/git_tree"
 	"github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/go_language/load/tree_tests"
 	"github.com/system-inc/cohere/internal/testing/guard/environment_variables/source_extensions"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // wholeTreeReader is a test package that reads cohere's whole tree on purpose (#best3w6, #zwaj870): a census that
@@ -136,7 +134,7 @@ type wholeTreeReader struct {
 	// skipsDirectories are directories, each a slash path from the repository's root, that every walk its test makes
 	// leaves out by name, entering none, as each walk's own rule says (#sh1e777). Then its key holds no path below one,
 	// in the names part or the contents part, so a change only there replays it; each one's own name and mode stay in
-	// the names part as namesKeyed keeps any other, since its parent's listing, which the walk reads, shows them. The
+	// the names part as judgedNames keeps any other, since its parent's listing, which the walk reads, shows them. The
 	// declaration is proven, never trusted, as skipsDotDirectories' is: the read proof refuses any read of one or
 	// below it (treeReadUnvouched), and the reader's package holds TestItsWalkEntersNoSkippedDirectory, which plants a
 	// file in each and shows its walk passes them by (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy).
@@ -145,14 +143,15 @@ type wholeTreeReader struct {
 	// every directory they enter and pass by each other name unread (#83fbr26). Then its names part holds only the
 	// paths matching one, each symbolic link and gitlink, since a walk can reach judged files through either and its
 	// name says nothing of what is behind it, the paths statedByName names, and every directory holding one of those at
-	// any depth (namesKeyed), so a folder of Markdown alone moves nothing and a new folder holding a Go file moves it.
-	// None declared keeps every path. A pattern matching no path is no error, unlike a judges pattern: a name the tree
-	// doesn't hold yet is one whose arrival the key must still see. A file the reader judges by content is in the
-	// contents part by its path whatever these say. The read proof can't show a listing narrow, since a walk lists
-	// everything it enters, so the reader's package holds TestItsWalkPassesByUnjudgedNames, which plants a folder of
-	// names these don't match and shows its answer is the same with and without it
-	// (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy); and the proof vouches for an absence only of a path its key
-	// would hold were it to arrive (absenceKeyed).
+	// any depth (judgedNames, gotest.NamesJudged.Keyed), so a folder of Markdown alone moves nothing and a new folder
+	// holding a Go file moves it. None declared keeps every path. A pattern matching no path is no error, unlike a
+	// judges pattern: a name the tree doesn't hold yet is one whose arrival the key must still see. A file the reader
+	// judges by content is in the contents part by its path whatever these say. The read proof can't show a listing
+	// narrow, since a walk lists everything it enters, so the reader's package holds TestItsWalkPassesByUnjudgedNames,
+	// which plants a folder of names these don't match and shows its answer is the same with and without it, and that
+	// each of its judgedControls moves it, and steward holds the declaration to that test
+	// (gotest.NamesJudged.Unproven, TestEveryWholeTreeReaderIsATestPackageThatSaysWhy); and the proof vouches for an
+	// absence only of a path its key would hold were it to arrive (absenceKeyed).
 	namesJudged []string
 	// namesJudgedReason is why its walks act on no name but namesJudged, which a reader declaring them must say.
 	namesJudgedReason string
@@ -190,37 +189,19 @@ func (reader wholeTreeReader) belowSkipped(entryPath string) bool {
 	})
 }
 
-// namesKeyed reports which paths of listing reader's names part holds, before belowSkipped leaves out its own: every
-// path for a reader that declares no namesJudged, and for one that does, each path matching one of them or
-// statedByName, its case folded (matchesTreePatternFolded), each symbolic link and gitlink, which a walk can reach
-// judged files through and whose names say nothing of what is behind them, and every directory holding one of those at
-// any depth, the listings a walk reads on its way to them.
-func (reader wholeTreeReader) namesKeyed(listing *treeListing) func(entryPath string) bool {
-	if len(reader.namesJudged) == 0 {
-		return func(string) bool { return true }
+// judgedNames is reader's declaration of the names its walks act on as steward-go reads one: namesJudged, the paths
+// statedByName names, which its names part keeps beside them, and namesJudgedReason. Its names part (wholeTreeKey),
+// the absences its proof vouches for (absenceKeyed) and the tests that prove it
+// (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy) each read it there. A tree is copied onto a case-insensitive
+// volume, APFS's default, where a stat of `go.mod` finds `Go.mod` and go's own walk acts on it as on go.mod, so a
+// name is matched with its ASCII letters folded, and one holding any other character, which steward-go doesn't fold
+// as the volume does, is kept whatever namesJudged says: keeping it costs a rerun, never a stale pass.
+func (reader wholeTreeReader) judgedNames() gotest.NamesJudged {
+	return gotest.NamesJudged{
+		Patterns:     reader.namesJudged,
+		StatedByName: reader.statedByName,
+		Reason:       reader.namesJudgedReason,
 	}
-	keyed := map[string]bool{}
-	for entryPath, mode := range listing.modes {
-		matches := func(pattern string) bool { return matchesTreePatternFolded(pattern, entryPath) }
-		if mode != git_tree.ModeSymbolicLink && mode != git_tree.ModeGitlink &&
-			!slices.ContainsFunc(reader.namesJudged, matches) && !slices.ContainsFunc(reader.statedByName, matches) {
-			continue
-		}
-		keyed[entryPath] = true
-		for directory := path.Dir(entryPath); directory != "."; directory = path.Dir(directory) {
-			keyed[directory] = true
-		}
-	}
-	return func(entryPath string) bool { return keyed[entryPath] }
-}
-
-// matchesTreePatternFolded is matchesTreePattern with pattern and entryPath each case folded first, as Unicode folds
-// them in full, so `Go.mod`, `GO.MOD` and `Vendor` match `**/go.mod` and `**/vendor`. A tree is copied onto a
-// case-insensitive volume, APFS's default, where a stat of `go.mod` finds `Go.mod` and go's own walk acts on it as
-// on go.mod, and the volume folds in full (a ligature as the letters it joins), so a name that only differs in case
-// from a judged one is a judged name there. Keying one that is not costs a rerun.
-func matchesTreePatternFolded(pattern string, entryPath string) bool {
-	return matchesTreePattern(cases.Fold().String(pattern), cases.Fold().String(entryPath))
 }
 
 // gatedRun is the -test.run pattern a gated reader's keyed run runs gatedTests by: each name exactly, anchored.
@@ -551,7 +532,7 @@ func (reader wholeTreeReader) judgedBy(entryPath string) (string, bool) {
 		return "", false
 	}
 	for _, pattern := range reader.judges {
-		if matchesTreePattern(pattern, entryPath) {
+		if gotest.TreePatternMatches(pattern, entryPath) {
 			return pattern, true
 		}
 	}
@@ -579,7 +560,7 @@ func (reader wholeTreeReader) goHeaderJudgedBy(entryPath string) (string, bool) 
 		return "", false
 	}
 	for _, pattern := range reader.judgesGoHeaders {
-		if matchesTreePattern(pattern, entryPath) {
+		if gotest.TreePatternMatches(pattern, entryPath) {
 			return pattern, true
 		}
 	}

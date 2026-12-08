@@ -3,16 +3,17 @@ package load
 import (
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/go_language/package_walk"
 	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/testing/written_repository"
+	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // unjudgedNamesModule is a module of two packages, the root's and one in a directory of its own, each a Go file
@@ -108,29 +109,40 @@ type walkedAnswer struct {
 	passed      []string
 }
 
-// answerAt is the walkedAnswer of the workspace at root, under the host's build alone.
-func answerAt(test *testing.T, root string) walkedAnswer {
+// answerAt is the walkedAnswer of the workspace at root, under the host's build alone, or why it couldn't be read. It
+// runs on goroutines gotest.PlantUnjudgedNames starts, so what it reads itself fails by its error, which reaches the
+// test; settingsTargets, requireGoListsAnswer and requireBuildsReadAsGoBuild report a difference through test, which
+// any goroutine may, and a failure of their own by stopping their goroutine, which PlantUnjudgedNames refuses by the
+// control's name, never reading it as moved.
+func answerAt(test *testing.T, root string) (walkedAnswer, error) {
 	test.Helper()
 	workspace, workspaceError := project.ReadWorkspace(root)
 	if workspaceError != nil {
-		test.Fatal(workspaceError)
+		return walkedAnswer{}, workspaceError
 	}
 	census, censusError := project.TakeCensus(workspace, settings.IgnoreScope{})
 	if censusError != nil {
-		test.Fatal(censusError)
+		return walkedAnswer{}, censusError
 	}
 	answer := walkedAnswer{workspace: workspace, census: census, built: map[string]importedDirectory{}}
 	// The tree tests read cohere's Cohere.jsonc, which a fixture holds only once a control plants it.
 	if _, statError := os.Stat(filepath.Join(root, "Cohere.jsonc")); statError == nil {
 		ports, portsError := project.ReadPorts(root, workspace.Environment())
 		if portsError != nil {
-			test.Fatal(portsError)
+			return walkedAnswer{}, portsError
 		}
 		answer.targets = settingsTargets(test, root, ports)
 	}
-	goEnvironment := goEnvironmentOf(test, root, workspace.Environment())
+	goEnvironment, environmentError := ReadGoEnvironment(root, workspace.Environment(), nil, nil)
+	if environmentError != nil {
+		return walkedAnswer{}, environmentError
+	}
 	buildContext, goFlags := goEnvironment.Target()
-	answer.directories = packageDirectoriesOf(test, root, ".")
+	walked, whole := package_walk.Directories(root)
+	if !whole {
+		return walkedAnswer{}, fmt.Errorf("%s was not walked whole", root)
+	}
+	answer.directories = walked
 	for _, directory := range answer.directories {
 		built, importError := buildContext.ImportDir(directory, 0)
 		answer.built[directory] = importedDirectory{Built: built,
@@ -143,17 +155,17 @@ func answerAt(test *testing.T, root string) walkedAnswer {
 			workspace.Patterns(), nil)
 		if listError != nil {
 			answer.listError = listError.Error()
-			return answer
+			return answer, nil
 		}
 		answer.packages, answer.roots, answer.testOnly = listed.packages, listed.roots, listed.testOnly
-		return answer
+		return answer, nil
 	}
 	listed := requireGoListsAnswer(test, root, workspace.Environment(), workspace.Patterns())
 	answer.packages, answer.roots, answer.testOnly = listed.packages, listed.roots, listed.testOnly
 	answer.passed = requireBuildsReadAsGoBuild(test, workspace, []project.Build{project.HostBuild(buildContext,
 		goFlags)}, answer.directories, true)
 	slices.Sort(answer.passed)
-	return answer
+	return answer, nil
 }
 
 // within is answer with its directories, their reads and those that passed narrowed to the ones of kept: a directory a
@@ -192,15 +204,44 @@ func readsNoFile(read importedDirectory) bool {
 	return true
 }
 
-// writeUnjudgedFixture writes the module and the unjudged folder into root, a repository of its own, as cohere's tree
-// is, so its ignore files are read.
-func writeUnjudgedFixture(test *testing.T, root string) {
-	test.Helper()
-	writeListingFiles(test, root, unjudgedNamesModule)
-	if writeError := written_repository.Write(root); writeError != nil {
-		test.Fatal(writeError)
+// unjudgedNamesPlanted is how load's walks are planted for gotest.PlantUnjudgedNames: each fixture the module in a
+// repository of its own below fixtures, as cohere's tree is, so its ignore files are read, each answer read InPlace,
+// since it holds the fixture's root, and held to the one before the planting once the directories it holds none of
+// are taken out (within), since go's walk lists a directory a planting adds by any name. Each control's own directory
+// is made before the answer it is held to, so only its name can move the answer.
+func unjudgedNamesPlanted(test *testing.T, fixtures string) gotest.PlantedNames[walkedAnswer] {
+	return gotest.PlantedNames[walkedAnswer]{
+		Lay: func() (string, error) {
+			root, makeError := os.MkdirTemp(fixtures, "fixture")
+			if makeError != nil {
+				return "", makeError
+			}
+			if writeError := writeListing(root, unjudgedNamesModule); writeError != nil {
+				return "", writeError
+			}
+			return root, written_repository.Write(root)
+		},
+		Read: func(root string) (walkedAnswer, error) { return answerAt(test, root) },
+		Difference: func(with walkedAnswer, without walkedAnswer) string {
+			if reflect.DeepEqual(with.within(without.directories), without) {
+				return ""
+			}
+			return fmt.Sprintf("roots %v, directories %v, without it %v and %v", sortedKeys(with.roots),
+				with.directories, sortedKeys(without.roots), without.directories)
+		},
+		Unjudged: unjudgedFolder,
+		Controls: judgedControls,
+		InPlace:  true,
+		Prepare: func(root string, control string) error {
+			return os.MkdirAll(filepath.Dir(filepath.Join(root, filepath.FromSlash(control))), 0o755)
+		},
+		Plant: func(root string, control string) error {
+			if slices.Contains(controlDirectories, control) {
+				return os.Mkdir(filepath.Join(root, filepath.FromSlash(control)), 0o755)
+			}
+			return writeListing(root, map[string]string{control: controlContents[control]})
+		},
 	}
-	writeListingFiles(test, root, unjudgedFolder)
 }
 
 // Load's walks pass every name its whole tree key leaves out by unread, and act on a name of each pattern it keeps
@@ -208,27 +249,19 @@ func writeUnjudgedFixture(test *testing.T, root string) {
 // module's packages, leaves the workspace, the census, the builds, the package listing and every directory outside it
 // and its read as they were, and each directory of the folder, which go's walk lists as it lists every directory,
 // reads as go/build reads it, a directory of no file. So the key, which a folder like it moves no part of, replays an
-// answer the folder could not have changed. Each of judgedControls, planted beside the folder alone, moves that answer,
-// so a walk that comes to pass one of those names by is red here, its control's subtest named by it.
+// answer the folder could not have changed. Each of judgedControls, planted beside the folder alone, moves that answer
+// (gotest.PlantUnjudgedNames), so a walk that comes to pass one of those names by is red here, by its control's name.
 func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	test.Parallel()
-	root := test.TempDir()
-	writeListingFiles(test, root, unjudgedNamesModule)
-	if writeError := written_repository.Write(root); writeError != nil {
-		test.Fatal(writeError)
-	}
-	without := answerAt(test, root)
-	writeListingFiles(test, root, unjudgedFolder)
-	with := answerAt(test, root)
-	if !reflect.DeepEqual(with.within(without.directories), without) {
-		test.Errorf("the answer moved with the folder: roots %v, directories %v, without it %v and %v",
-			sortedKeys(with.roots), with.directories, sortedKeys(without.roots), without.directories)
+	without, with, failures := gotest.PlantUnjudgedNames(unjudgedNamesPlanted(test, test.TempDir()))
+	for _, failure := range failures {
+		test.Error(failure)
 	}
 	if len(without.roots) != 2 || without.doubt != "" {
 		test.Errorf("listed the roots %v with the doubt %q, want the module's two packages and none",
 			sortedKeys(without.roots), without.doubt)
 	}
-	folder := filepath.Join(root, "notes")
+	folder := filepath.Join(with.workspace.Root, "notes")
 	planted := slices.DeleteFunc(slices.Clone(with.directories), func(directory string) bool {
 		return directory != folder && !strings.HasPrefix(directory, folder+string(filepath.Separator))
 	})
@@ -244,29 +277,5 @@ func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	if !slices.Equal(without.passed, slices.Sorted(slices.Values(without.directories))) {
 		test.Errorf("without the folder %v read as go/build reads them, want every one of %v", without.passed,
 			without.directories)
-	}
-
-	for _, control := range judgedControls {
-		test.Run(control, func(test *testing.T) {
-			test.Parallel()
-			root := test.TempDir()
-			writeUnjudgedFixture(test, root)
-			planted := filepath.Join(root, filepath.FromSlash(control))
-			// The control's own directory is there before it, so only its name can move the answer.
-			if makeError := os.MkdirAll(filepath.Dir(planted), 0o755); makeError != nil {
-				test.Fatal(makeError)
-			}
-			alone := answerAt(test, root)
-			if slices.Contains(controlDirectories, control) {
-				if makeError := os.Mkdir(planted, 0o755); makeError != nil {
-					test.Fatal(makeError)
-				}
-			} else {
-				writeListingFiles(test, root, map[string]string{control: controlContents[control]})
-			}
-			if reflect.DeepEqual(answerAt(test, root).within(alone.directories), alone) {
-				test.Errorf("%s left the answer as it was, so load's walks pass %s by", control, path.Base(control))
-			}
-		})
 	}
 }

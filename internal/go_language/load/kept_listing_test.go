@@ -43,18 +43,28 @@ var listingFiles = map[string]string{
 	"outside/lib/lib.go": "package lib\n\n// Lib is two.\nfunc Lib() int { return 2 }\n",
 }
 
-// writeListingFiles writes files into root.
+// writeListingFiles writes files into root, failing the test when one can't be written.
 func writeListingFiles(test *testing.T, root string, files map[string]string) {
 	test.Helper()
+	if writeError := writeListing(root, files); writeError != nil {
+		test.Fatal(writeError)
+	}
+}
+
+// writeListing writes files into root, each named by its slash path, making the directories it needs, or says why it
+// couldn't: what writeListingFiles writes, for a caller on a goroutine its test didn't start, as
+// gotest.PlantUnjudgedNames calls its fixture's writers, where only an error reaches the test.
+func writeListing(root string, files map[string]string) error {
 	for name, contents := range files {
 		path := filepath.Join(root, filepath.FromSlash(name))
 		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
-			test.Fatalf("making the directory of %s: %v", name, makeError)
+			return fmt.Errorf("making the directory of %s: %w", name, makeError)
 		}
 		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
-			test.Fatalf("writing %s: %v", name, writeError)
+			return fmt.Errorf("writing %s: %w", name, writeError)
 		}
 	}
+	return nil
 }
 
 // loadSummary is what a load of directory under environment says of its packages and diagnostics, one line each,
