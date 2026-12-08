@@ -278,10 +278,12 @@ func TestConcurrencyTestsAreFoundByNameAndFile(test *testing.T) {
 var goroutineStartersDirectory = filepath.Join("..", "..", "internal", "go_language", "bounded")
 
 // skippersDirectories are the packages whose exported functions are the house's ways for a test to skip: the needs a
-// test states (needs.Tool, OptIn, NoRace, Platform) and cgo translation's requirement.
+// test states (needs.Tool, OptIn, NoRace, Platform), cgo translation's requirement, and a tree test's gate
+// (tree_gate.SkipUnlessOpen), closed in every -race run.
 var skippersDirectories = []string{
 	filepath.Join("..", "..", "internal", "testing", "needs"),
 	filepath.Join("..", "..", "internal", "go_language", "cgo_testing"),
+	filepath.Join("..", "..", "internal", "testing", "tree_gate"),
 }
 
 // concurrencyCallNames are the calls the guard reads as starting goroutines: an errgroup's or a WaitGroup's Go, and

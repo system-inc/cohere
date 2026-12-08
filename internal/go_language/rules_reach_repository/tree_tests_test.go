@@ -10,12 +10,12 @@ import (
 )
 
 // coheresRoot is cohere's own root, three directories above this package's own, the one way the package's tests reach
-// cohere's tree: the parse of the go_language directory and the typed load from the module root both take their root
-// from here, and the guard holds every test that reaches it to tree_tests.Names
-// (TestEveryRulesReachTestThatReachesCoheresTreeIsNamed). Unless tree_tests.Gate is 1 it skips the test (#y9x94tc):
-// the load walks every directory of the repository, so go's test cache reruns its tests on any change, and steward
-// runs them apart with the gate at 1, keyed by what they judge, while the package's other tests run in Tests with the
-// gate unset, under go's own key, which then holds none of the tree.
+// cohere's tree: the typed load of the rules' reach takes its root from here, and the guard holds every test that
+// reaches it to tree_tests.Names (TestEveryRulesReachTestThatReachesCoheresTreeIsNamed). Unless tree_tests.Gate is 1
+// it skips the test (#y9x94tc): the load walks every directory of the repository, so go's test cache would rerun its
+// tests on any change, and steward runs them apart with the gate at 1, keyed by what they judge, while the package's
+// other tests, the parse of the go_language directory among them (goLanguageSource), run in Tests with the gate
+// unset, under go's own key, which then holds none of the tree.
 func coheresRoot(test *testing.T) string {
 	test.Helper()
 	tree_gate.SkipUnlessOpen(test, tree_tests.Gate)
@@ -23,7 +23,7 @@ func coheresRoot(test *testing.T) string {
 }
 
 // oncePerRoot is compute run once for each root it is asked of, every later ask of that root answered from the first:
-// the tests share one parse and one typed load of cohere's tree, the costliest thing they do.
+// the tests share one typed load of cohere's tree, the costliest thing they do.
 func oncePerRoot[Answer any](compute func(root string) (Answer, error)) func(root string) (Answer, error) {
 	var lock sync.Mutex
 	answers := map[string]func() (Answer, error){}

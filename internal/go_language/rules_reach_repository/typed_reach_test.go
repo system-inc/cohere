@@ -23,7 +23,7 @@ type typedReach struct {
 // reachedGoLanguage is the rules' reach in the module at root, cohere's root as coheresRoot gives it, loaded with
 // types, once for every test of the package that reads it.
 var reachedGoLanguage = oncePerRoot(func(root string) (*typedReach, error) {
-	parsed, parseError := goLanguageSource(root)
+	parsed, parseError := goLanguageSource()
 	if parseError != nil {
 		return nil, parseError
 	}
