@@ -1,6 +1,7 @@
 package check
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -215,14 +216,31 @@ func writeOwnGeneratorModule(test *testing.T, module ownGeneratorModule) string 
 			test.Fatalf("writing %s: %v", name, writeError)
 		}
 	}
-	for name, target := range module.links {
-		path := filepath.Join(root, filepath.FromSlash(name))
-		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+	names := slices.Sorted(maps.Keys(module.links))
+	for _, name := range names {
+		directory := filepath.Dir(filepath.Join(root, filepath.FromSlash(name)))
+		if makeError := os.MkdirAll(directory, 0o755); makeError != nil {
 			test.Fatalf("making %s's directory: %v", name, makeError)
 		}
-		// Through temporary_links, which holds the link inside the test's own root: check is a keyed whole tree reader,
-		// whose test binary may make no link elsewhere (TestNoKeyedWholeTreeReaderCanMakeALink).
-		temporary_links.Make(test, filepath.Join(root, filepath.FromSlash(target)), path)
+	}
+	// temporary_links resolves a link's target, so each link is made once its target exists: a target may be another
+	// link's directory, made above, or another link itself.
+	for pending := names; len(pending) > 0; {
+		var later []string
+		for _, name := range pending {
+			target := filepath.Join(root, filepath.FromSlash(module.links[name]))
+			if _, statError := os.Lstat(target); statError != nil {
+				later = append(later, name)
+				continue
+			}
+			// Through temporary_links, which holds the link inside the test's own root: check is a keyed whole tree
+			// reader, whose test binary may make no link elsewhere (TestNoKeyedWholeTreeReaderCanMakeALink).
+			temporary_links.Make(test, target, filepath.Join(root, filepath.FromSlash(name)))
+		}
+		if len(later) == len(pending) {
+			test.Fatalf("no target of the links %q exists", later)
+		}
+		pending = later
 	}
 	return root
 }
