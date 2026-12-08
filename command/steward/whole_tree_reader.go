@@ -160,12 +160,12 @@ type wholeTreeReader struct {
 	namesJudgedReason string
 	// gate is the variable a keyed reader's tests that read the tree skip without, empty for a reader that has none
 	// (#unexpl1). A gated reader's package stays in Tests, run there with its gate unset under go's own key, so its
-	// tests that read nothing of the tree replay as any package's do, and its Tests log must open no root
-	// (wholeTreeWalkersUnlisted). Its keyed run sets the gate to 1 and runs gatedTests alone (wholeTreeWrapper), and
-	// each must pass by name there (gatedTestsUnpassed). Its key holds both through its runner (wholeTreeRunnerOf), and
-	// the gate's value through environment, which must name it. Its -race run runs with the gate unset, as its plain
-	// one in Tests does. A gated reader that fails closed into Tests runs there with its gate at 1 for that job
-	// (testsGatesOpened), so its tree tests still run, and is held as any listed reader is.
+	// tests that read nothing of the tree replay as any package's do, and its Tests log must read no root, by a stat
+	// or an open (wholeTreeWalkersUnlisted). Its keyed run sets the gate to 1 and runs gatedTests alone
+	// (wholeTreeWrapper), and each must pass by name there (gatedTestsUnpassed). Its key holds both through its runner
+	// (wholeTreeRunnerOf), and the gate's value through environment, which must name it. Its -race run runs with the
+	// gate unset, as its plain one in Tests does. A gated reader that fails closed into Tests runs there with its gate
+	// at 1 for that job (testsGatesOpened), so its tree tests still run, and is held as any listed reader is.
 	gate string
 	// gatedTests are the exact names of the top-level tests a gated reader's keyed run runs, anchored, and holds to
 	// pass by name: every test of its package that reads the tree, and none that doesn't.

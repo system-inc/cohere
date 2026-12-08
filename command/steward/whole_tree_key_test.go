@@ -672,9 +672,10 @@ func TestAReadInsideASubmoduleIsRefusedUnlessItsGitlinkIsJudged(test *testing.T)
 	}
 }
 
-// A package whose test opens the repository's root is on the list, and a listed reader whose test ran still opens it
-// (#zwaj870): one off the list is refused, and so is a listed one that stopped walking, while a package that never
-// opens the root says nothing.
+// A package whose test reads the repository's root, a stat of it or an open, is on the list, and a listed reader whose
+// test ran still reads it (#zwaj870): one off the list is refused, and so is a listed one that stopped walking, while a
+// package that never reads the root says nothing. A stat alone is a read, since go's test cache keys it on the root's
+// size and time, which an entry's arrival moves (#y9x94tc).
 func TestAWalkerOffTheListIsRefused(test *testing.T) {
 	test.Parallel()
 	root := resolvedTemporary(test)
@@ -701,8 +702,12 @@ func TestAWalkerOffTheListIsRefused(test *testing.T) {
 			refused: 1},
 		{name: "a second log of a package, read from its directory again", reads: map[string][]string{
 			"example.com/other": {gotest.LogHeaderLine, "chdir /", gotest.LogHeaderLine, "open .."}}, refused: 1},
-		{name: "a package that never opens the root", reads: map[string][]string{"example.com/other": {
-			"open ../go.work"}}},
+		{name: "an unlisted package that only stats the root", reads: map[string][]string{"example.com/other": {
+			"stat .."}}, refused: 1},
+		{name: "a listed reader that only stats the root", reads: map[string][]string{"example.com/keyed": {
+			"stat ../go.work", "stat .."}}},
+		{name: "a package that never reads the root", reads: map[string][]string{"example.com/other": {
+			"open ../go.work", "stat ../go.work"}}},
 		{name: "a package of another module", reads: map[string][]string{"golang.org/x/other": {"open /"}}},
 	} {
 		test.Run(log.name, func(test *testing.T) {
@@ -736,6 +741,8 @@ func TestAWalkerThatOpensTheRootsRealPathWalks(test *testing.T) {
 		{name: "a listed walker", reads: map[string][]string{"example.com/kept": {"open " + real}}},
 		{name: "an unlisted walker", reads: map[string][]string{"example.com/other": {"open " + real}}, refused: 1},
 		{name: "a listed walker through the link", reads: map[string][]string{"example.com/kept": {"open " + root}}},
+		{name: "an unlisted package that stats the real path", reads: map[string][]string{"example.com/other": {
+			"stat " + real}}, refused: 1},
 	} {
 		test.Run(log.name, func(test *testing.T) {
 			test.Parallel()

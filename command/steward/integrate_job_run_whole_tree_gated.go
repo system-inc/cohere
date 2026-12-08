@@ -12,8 +12,8 @@ import (
 
 // A gated whole tree reader (wholeTreeReader.gate, #unexpl1) runs twice in a job: its package in Tests, its gate
 // unset, under go's own key, and its gated tests in the whole-tree job, its gate at 1 and its run anchored to them,
-// under steward's key. Each run's log is held apart, so the Tests one must open no root and the keyed one is proven
-// against its key, and the keyed run keeps a pass only when every gated test passed there by name.
+// under steward's key. Each run's log is held apart, so the Tests one must read no root (rootReads) and the keyed one
+// is proven against its key, and the keyed run keeps a pass only when every gated test passed there by name.
 
 // wholeTreeGating is what an integrate job holds of its gated whole tree readers: each one wholeTree keyed, skipped or
 // due, by import path (keyed), whose package stays in the module's go test with its gate unset and whose gated tests
