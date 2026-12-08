@@ -12,6 +12,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/testing/tree_gate"
 )
 
 // targetedModuleFiles are a module whose listing turns on the target: a file for each of three operating systems and
@@ -99,9 +100,10 @@ var noGoEnvironmentFile = []string{"GOENV=off"}
 // read one would pass green over an edit nothing reran (#8036dsv). The guard makes this the one way to the tree, so
 // this is the claim's catch at run time.
 //
-// Unless tree_tests.Gate is 1 it skips the test (#unexpl1): load's package runs in Tests with the gate unset, under
-// go's own key, which holds none of the tree, and steward runs the tests that reach here (tree_tests.Names, which the
-// guard holds to them) apart with the gate at 1, keyed by what they read. The race check comes first, so a -race run,
+// Unless tree_tests.Gate is 1 it skips the test through tree_gate.SkipUnlessOpen, the one gate rule every package's
+// tree tests share (#unexpl1, #y9x94tc): load's package runs in Tests with the gate unset, under go's own key, which
+// holds none of the tree, and steward runs the tests that reach here (tree_tests.Names, which the guard holds to them)
+// apart with the gate at 1, keyed by what they read. The race check comes first, so a -race run,
 // whose gate is unset too, still fails a test that would read the tree rather than skipping it.
 func coheresRoot(test *testing.T) string {
 	test.Helper()
@@ -109,44 +111,12 @@ func coheresRoot(test *testing.T) string {
 		test.Fatal("under -race no load test reads cohere's tree, since steward keys load's -race run on none of " +
 			"its files (#8036dsv): this test reads it, so it belongs off load's -race list or on a corpus apart")
 	}
-	skipUnlessTreeTestsOpen(test, os.Getenv(tree_tests.Gate))
+	tree_gate.SkipUnlessOpen(test, tree_tests.Gate)
 	root, absoluteError := filepath.Abs(filepath.Join("..", "..", ".."))
 	if absoluteError != nil {
 		test.Fatal(absoluteError)
 	}
 	return root
-}
-
-// skipUnlessTreeTestsOpen skips test unless gate, tree_tests.Gate's value, is 1, which opens load's tree tests
-// (coheresRoot, TestTheTreeTestsGateSkipsUnlessItIsOne).
-func skipUnlessTreeTestsOpen(test testing.TB, gate string) {
-	test.Helper()
-	if gate != "1" {
-		test.Skip("it reads cohere's whole tree, which steward runs apart with " + tree_tests.Gate + " at 1, keyed " +
-			"by what it reads (#unexpl1)")
-	}
-}
-
-// skipRecorder is a test that records a skip rather than ending there, so a gate's direction reads without a skip.
-type skipRecorder struct {
-	testing.TB
-	skipped bool
-}
-
-// Skip records the skip and goes on.
-func (recorder *skipRecorder) Skip(...any) { recorder.skipped = true }
-
-// The tree tests' gate opens only at 1 (#unexpl1): unset, or at any other value, it skips its test, so load's Tests run
-// reads no file of cohere's tree, and at 1 it lets the test go on to the tree, as steward's keyed run sets it.
-func TestTheTreeTestsGateSkipsUnlessItIsOne(test *testing.T) {
-	test.Parallel()
-	for gate, skips := range map[string]bool{"": true, "0": true, "true": true, "1": false} {
-		recorder := &skipRecorder{TB: test}
-		skipUnlessTreeTestsOpen(recorder, gate)
-		if recorder.skipped != skips {
-			test.Errorf("the gate at %q skipped its test: %t, want %t", gate, recorder.skipped, skips)
-		}
-	}
 }
 
 // coheresBuilds is cohere's own workspace and the builds cohere-go checks it under, as a run of every build reads
