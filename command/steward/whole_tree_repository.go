@@ -119,13 +119,14 @@ func trackedDifference(tracked []string, listing *treeListing) string {
 
 // read is whether absolute lies in repository, at its `.git` marker or below its git or common directory, and if so
 // why a reader that reads the repository may not read it, a stat when stat is set and else an open, empty when it may
-// (the list above). A path outside the repository is no read of it, and a nil repository holds none.
-func (repository *wholeTreeRepository) read(absolute string, stat bool) (string, bool) {
+// (the list above). A path outside the repository is no read of it, and a nil repository holds none. Each path is
+// resolved by paths, the proof's memo (pathResolutions), so the marker and the directories resolve once a log.
+func (repository *wholeTreeRepository) read(paths *pathResolutions, absolute string, stat bool) (string, bool) {
 	if repository == nil {
 		return "", false
 	}
-	resolved := resolvedPath(absolute)
-	is := func(path string) bool { return resolved == resolvedPath(path) }
+	resolved := paths.resolved(absolute)
+	is := func(path string) bool { return resolved == paths.resolved(path) }
 	switch {
 	case is(repository.marker):
 		// An open of a `.git` directory would list it, refs and objects among its names; only a `gitdir:` file's.
@@ -140,8 +141,8 @@ func (repository *wholeTreeRepository) read(absolute string, stat bool) (string,
 		is(filepath.Join(repository.commonDirectory, "config")),
 		is(filepath.Join(repository.commonDirectory, "info", "exclude")):
 		return "", true
-	case !withinDirectory(absolute, repository.marker) && !withinDirectory(absolute, repository.gitDirectory) &&
-		!withinDirectory(absolute, repository.commonDirectory):
+	case !paths.within(absolute, repository.marker) && !paths.within(absolute, repository.gitDirectory) &&
+		!paths.within(absolute, repository.commonDirectory):
 		return "", false
 	}
 	return "a read of the repository gitignore never makes, which no part of the key holds", true

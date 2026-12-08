@@ -488,7 +488,7 @@ func findingFile(tree string, path string) string {
 	if !filepath.IsAbs(path) {
 		return ""
 	}
-	relative, below := treeRelative(tree, path)
+	relative, below := treeRelative(nil, tree, path)
 	if !below || relative == "." {
 		return ""
 	}
