@@ -5,18 +5,18 @@ import Testing
 @testable import CohereSwift
 
 /*
- The laid resolved set `COHERE_SWIFT_RESOLVED` names (#je1r32a), as both of cohere-swift's SwiftPM calls take it: the
- describe and dump-package `PackageModel` runs, and the build server `BuildServerClient` starts. Each test makes its
- own set, root and scratch in folders of its own, and hands its own environment, so none reads the process's.
+ The installed resolved set `COHERE_SWIFT_RESOLVED` names (#je1r32a), as both of cohere-swift's SwiftPM calls take it:
+ the describe and dump-package `PackageModel` runs, and the build server `BuildServerClient` starts. Each test makes
+ its own set, root and scratch in folders of its own, and hands its own environment, so none reads the process's.
  */
 @Suite
-struct LaidResolvedSetTests {
-    static let resolved = #"{ "originHash" : "laid", "pins" : [ ], "version" : 3 }"#
+struct InstalledResolvedSetTests {
+    static let resolved = #"{ "originHash" : "installed", "pins" : [ ], "version" : 3 }"#
 
     /* A folder of this test's own, resolved, so the paths compared are the ones the code is handed. */
     static func folder(_ name: String) throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "cohere-swift-laid-set-\(name)-\(UUID().uuidString)",
+            "cohere-swift-installed-set-\(name)-\(UUID().uuidString)",
             isDirectory: true,
         )
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -33,20 +33,20 @@ struct LaidResolvedSetTests {
     }
 
     /*
-     A set laid as Shackler lays one: its Package.resolved, and a scratch with a checkout (holding a symbolic link, as
-     some packages do), a repository and a state, every file and folder of the scratch without write permission, since
-     the set is read-only.
+     A set installed as Shackler installs one: its Package.resolved, and a scratch with a checkout (holding a symbolic
+     link, as some packages do), a repository and a state, every file and folder of the scratch without write
+     permission, since the set is read-only.
      */
-    static func laidSet() throws -> URL {
+    static func installedSet() throws -> URL {
         let set = try folder("set")
         try write(resolved, "Package.resolved", under: set)
-        try write("laid\n", "scratch/checkouts/swift-example/marker", under: set)
+        try write("installed\n", "scratch/checkouts/swift-example/marker", under: set)
         try FileManager.default.createSymbolicLink(
             atPath: set.appendingPathComponent("scratch/checkouts/swift-example/link").path,
             withDestinationPath: "marker",
         )
         try write("ref: refs/heads/main\n", "scratch/repositories/swift-example-1a2b3c4d/HEAD", under: set)
-        try write(#"{ "version" : 7, "laid" : true }"#, "scratch/workspace-state.json", under: set)
+        try write(#"{ "version" : 7, "installed" : true }"#, "scratch/workspace-state.json", under: set)
         let scratch = set.appendingPathComponent("scratch", isDirectory: true)
         let walk = FileManager.default.enumerator(atPath: scratch.path)?.allObjects as? [String] ?? []
         /* Deepest first, so a folder loses its write permission only after everything in it has. */
@@ -70,7 +70,7 @@ struct LaidResolvedSetTests {
     }
 
     static func environment(naming set: URL) -> [String: String] {
-        ["PATH": "/usr/bin", LaidResolvedSet.variable: set.path]
+        ["PATH": "/usr/bin", InstalledResolvedSet.variable: set.path]
     }
 
     /* Every entry under `root` by its path beneath it: a file's text, a link's destination, or that it is a folder. */
@@ -119,22 +119,30 @@ struct LaidResolvedSetTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: target.path)
     }
 
-    static func describeArguments(root: URL, scratch: URL, _ laidResolvedSet: LaidResolvedSet) throws -> [String] {
+    static func describeArguments(
+        root: URL,
+        scratch: URL,
+        _ installedResolvedSet: InstalledResolvedSet,
+    ) throws -> [String] {
         try PackageModel.packageCommandArguments(
             ["describe", "--type", "json"],
             root: root,
             scratchPath: scratch,
-            laidResolvedSet: laidResolvedSet,
+            installedResolvedSet: installedResolvedSet,
         )
     }
 
-    static func serverArguments(root: URL, scratch: URL, _ laidResolvedSet: LaidResolvedSet) throws -> [String] {
+    static func serverArguments(
+        root: URL,
+        scratch: URL,
+        _ installedResolvedSet: InstalledResolvedSet,
+    ) throws -> [String] {
         try BuildServerClient.launchArguments(
             .init(
                 packageRoot: root,
                 scratchPath: scratch,
                 resolutionAllowed: false,
-                laidResolvedSet: laidResolvedSet,
+                installedResolvedSet: installedResolvedSet,
             )
         )
     }
@@ -143,10 +151,10 @@ struct LaidResolvedSetTests {
     @Test func unsetLeavesBothCallsAsTheyWere() throws {
         let root = try Self.root(resolved: Self.resolved)
         let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
-        for environment in [["PATH": "/usr/bin"], [LaidResolvedSet.variable: ""]] {
-            let laidResolvedSet = LaidResolvedSet(environment: environment)
+        for environment in [["PATH": "/usr/bin"], [InstalledResolvedSet.variable: ""]] {
+            let installedResolvedSet = InstalledResolvedSet(environment: environment)
             #expect(
-                try Self.describeArguments(root: root, scratch: scratch, laidResolvedSet) == [
+                try Self.describeArguments(root: root, scratch: scratch, installedResolvedSet) == [
                     "package", "--scratch-path", scratch.path, "describe", "--type", "json",
                 ]
             )
@@ -155,11 +163,11 @@ struct LaidResolvedSetTests {
                     ["dump-package"],
                     root: root,
                     scratchPath: scratch,
-                    laidResolvedSet: laidResolvedSet,
+                    installedResolvedSet: installedResolvedSet,
                 ) == ["package", "--scratch-path", scratch.path, "dump-package"]
             )
             #expect(
-                try Self.serverArguments(root: root, scratch: scratch, laidResolvedSet) == [
+                try Self.serverArguments(root: root, scratch: scratch, installedResolvedSet) == [
                     "swift", "package", "--package-path", root.path, "--scratch-path", scratch.path,
                     "--disable-automatic-resolution", "experimental-build-server",
                 ]
@@ -173,17 +181,17 @@ struct LaidResolvedSetTests {
      pins. A root pinning other versions, or none, takes nothing else: no `--skip-update` and nothing seeded.
      */
     @Test func setButNotMatchingDisablesTheSandboxAndSeedsNothing() throws {
-        let laidResolvedSet = LaidResolvedSet(environment: Self.environment(naming: try Self.laidSet()))
+        let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: try Self.installedSet()))
         for rootResolved in [#"{ "originHash" : "other", "pins" : [ ], "version" : 3 }"#, nil] {
             let root = try Self.root(resolved: rootResolved)
             let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
             #expect(
-                try Self.describeArguments(root: root, scratch: scratch, laidResolvedSet) == [
+                try Self.describeArguments(root: root, scratch: scratch, installedResolvedSet) == [
                     "package", "--scratch-path", scratch.path, "--disable-sandbox", "describe", "--type", "json",
                 ]
             )
             #expect(
-                try Self.serverArguments(root: root, scratch: scratch, laidResolvedSet) == [
+                try Self.serverArguments(root: root, scratch: scratch, installedResolvedSet) == [
                     "swift", "package", "--package-path", root.path, "--scratch-path", scratch.path,
                     "--disable-automatic-resolution", "--disable-sandbox", "experimental-build-server",
                 ]
@@ -198,23 +206,23 @@ struct LaidResolvedSetTests {
      checkouts and seeds nothing again, so what SwiftPM wrote since stays.
      */
     @Test func setAndMatchingSeedsTheScratchOnceAndSkipsUpdating() throws {
-        let set = try Self.laidSet()
-        let laidResolvedSet = LaidResolvedSet(environment: Self.environment(naming: set))
+        let set = try Self.installedSet()
+        let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: set))
         let root = try Self.root(resolved: Self.resolved)
         let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
         try Self.write(#"{ "version" : 7, "earlier" : true }"#, "workspace-state.json", under: scratch)
 
         #expect(
-            try Self.describeArguments(root: root, scratch: scratch, laidResolvedSet) == [
+            try Self.describeArguments(root: root, scratch: scratch, installedResolvedSet) == [
                 "package", "--scratch-path", scratch.path, "--disable-sandbox", "--skip-update",
                 "describe", "--type", "json",
             ]
         )
         let marker = scratch.appendingPathComponent("checkouts/swift-example/marker")
-        #expect(try String(contentsOf: marker, encoding: .utf8) == "laid\n")
+        #expect(try String(contentsOf: marker, encoding: .utf8) == "installed\n")
         #expect(
             try String(contentsOf: scratch.appendingPathComponent("workspace-state.json"), encoding: .utf8)
-                == #"{ "version" : 7, "laid" : true }"#
+                == #"{ "version" : 7, "installed" : true }"#
         )
         #expect(
             FileManager.default.fileExists(
@@ -228,7 +236,7 @@ struct LaidResolvedSetTests {
 
         try Self.write("written by SwiftPM since\n", "checkouts/swift-example/marker", under: scratch)
         #expect(
-            try Self.serverArguments(root: root, scratch: scratch, laidResolvedSet) == [
+            try Self.serverArguments(root: root, scratch: scratch, installedResolvedSet) == [
                 "swift", "package", "--package-path", root.path, "--scratch-path", scratch.path,
                 "--disable-automatic-resolution", "--disable-sandbox", "--skip-update", "experimental-build-server",
             ]
@@ -239,19 +247,19 @@ struct LaidResolvedSetTests {
                 contentsOf: set.appendingPathComponent("scratch/checkouts/swift-example/marker"),
                 encoding: .utf8,
             )
-                == "laid\n"
+                == "installed\n"
         )
     }
 
     /* Calls racing on one empty scratch, as a run's describe and build server can, seed it whole once, leaving nothing staged. */
     @Test func racingCallsSeedTheScratchOnce() throws {
-        let laidResolvedSet = LaidResolvedSet(environment: Self.environment(naming: try Self.laidSet()))
+        let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: try Self.installedSet()))
         let root = try Self.root(resolved: Self.resolved)
         let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
         let failures = Mutex<[String]>([])
         DispatchQueue.concurrentPerform(iterations: 8) { _ in
             do {
-                _ = try Self.serverArguments(root: root, scratch: scratch, laidResolvedSet)
+                _ = try Self.serverArguments(root: root, scratch: scratch, installedResolvedSet)
             }
             catch {
                 failures.withLock { $0.append("\(error)") }
@@ -260,10 +268,10 @@ struct LaidResolvedSetTests {
         #expect(failures.withLock { $0 }.isEmpty)
         #expect(
             try String(contentsOf: scratch.appendingPathComponent("checkouts/swift-example/marker"), encoding: .utf8)
-                == "laid\n"
+                == "installed\n"
         )
         let entries = try FileManager.default.contentsOfDirectory(atPath: scratch.path).sorted()
-        #expect(entries == ["checkouts", "laid-resolved-set.lock", "repositories", "workspace-state.json"])
+        #expect(entries == ["checkouts", "installed-resolved-set.lock", "repositories", "workspace-state.json"])
     }
 
     /*
@@ -272,9 +280,9 @@ struct LaidResolvedSetTests {
      nothing the refused clones left.
      */
     @Test func aRefusedCloneThatLeavesAPartialTargetStillSeedsTheScratch() throws {
-        let set = try Self.laidSet()
+        let set = try Self.installedSet()
         let clones = Clones()
-        let laidResolvedSet = LaidResolvedSet(environment: Self.environment(naming: set)) { source, target in
+        let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: set)) { source, target in
             clones.record(source)
             do {
                 try Self.leavePartial(cloning: source, at: target)
@@ -288,14 +296,14 @@ struct LaidResolvedSetTests {
         let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
 
         #expect(
-            try Self.describeArguments(root: root, scratch: scratch, laidResolvedSet) == [
+            try Self.describeArguments(root: root, scratch: scratch, installedResolvedSet) == [
                 "package", "--scratch-path", scratch.path, "--disable-sandbox", "--skip-update",
                 "describe", "--type", "json",
             ]
         )
         #expect(clones.sources.withLock { $0 } == ["repositories", "workspace-state.json", "checkouts"])
         var seeded = try Self.tree(scratch)
-        #expect(seeded.removeValue(forKey: "laid-resolved-set.lock") != nil)
+        #expect(seeded.removeValue(forKey: "installed-resolved-set.lock") != nil)
         #expect(seeded == (try Self.tree(set.appendingPathComponent("scratch", isDirectory: true))))
         for (relative, entry) in seeded where !entry.hasPrefix("link to ") {
             #expect(
@@ -308,8 +316,8 @@ struct LaidResolvedSetTests {
     /* A clone that succeeds is what the scratch holds: each entry is cloned once, and nothing is copied over it. */
     @Test func aCloneThatSucceedsIsUsedAndNothingIsCopied() throws {
         let clones = Clones()
-        let set = try Self.laidSet()
-        let laidResolvedSet = LaidResolvedSet(environment: Self.environment(naming: set)) { source, target in
+        let set = try Self.installedSet()
+        let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: set)) { source, target in
             clones.record(source)
             do {
                 if (try source.resourceValues(forKeys: [.isDirectoryKey])).isDirectory == true {
@@ -327,13 +335,13 @@ struct LaidResolvedSetTests {
         let root = try Self.root(resolved: Self.resolved)
         let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
 
-        _ = try Self.serverArguments(root: root, scratch: scratch, laidResolvedSet)
+        _ = try Self.serverArguments(root: root, scratch: scratch, installedResolvedSet)
         #expect(clones.sources.withLock { $0 } == ["repositories", "workspace-state.json", "checkouts"])
         #expect(
             try Self.tree(scratch) == [
                 "checkouts": "folder",
                 "checkouts/cloned": "file cloned\n",
-                "laid-resolved-set.lock": "file ",
+                "installed-resolved-set.lock": "file ",
                 "repositories": "folder",
                 "repositories/cloned": "file cloned\n",
                 "workspace-state.json": "file cloned\n",
@@ -346,25 +354,25 @@ struct LaidResolvedSetTests {
      naming the path, from the package's load and from the build server's launch alike. Nothing falls back to the network.
      */
     @Test func aMissingSetFailsNamingItsPath() throws {
-        let missing = try Self.folder("parent").appendingPathComponent("not-laid", isDirectory: true)
+        let missing = try Self.folder("parent").appendingPathComponent("not-installed", isDirectory: true)
         let empty = try Self.folder("empty")
         let root = try Self.root(resolved: Self.resolved)
         let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
         for named in [missing, empty] {
-            let laidResolvedSet = LaidResolvedSet(environment: Self.environment(naming: named))
+            let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: named))
             do {
                 _ = try PackageModel.load(
                     root: root,
                     scratchPath: scratch,
                     runner: ProcessRunner(),
                     toolchain: nil,
-                    laidResolvedSet: laidResolvedSet,
+                    installedResolvedSet: installedResolvedSet,
                 )
                 Issue.record("the package loaded with \(named.path) named")
             }
-            catch let failure as LaidResolvedSet.Failure {
+            catch let failure as InstalledResolvedSet.Failure {
                 #expect(failure.description.contains(named.path))
-                #expect(failure.description.contains(LaidResolvedSet.variable))
+                #expect(failure.description.contains(InstalledResolvedSet.variable))
             }
             do {
                 _ = try BuildServerClient(
@@ -372,7 +380,7 @@ struct LaidResolvedSetTests {
                         packageRoot: root,
                         scratchPath: scratch,
                         resolutionAllowed: false,
-                        laidResolvedSet: laidResolvedSet,
+                        installedResolvedSet: installedResolvedSet,
                     )
                 )
                 Issue.record("the build server started with \(named.path) named")
@@ -393,49 +401,59 @@ struct LaidResolvedSetTests {
      (#k13mq0x). Unset or empty, none, and the plans are as they were.
      */
     @Test func aNamedSetTurnsOffEverySandboxAndNoneOtherwise() throws {
-        let missing = try Self.folder("parent").appendingPathComponent("not-laid", isDirectory: true)
+        let missing = try Self.folder("parent").appendingPathComponent("not-installed", isDirectory: true)
         let home = URL(fileURLWithPath: "/scratch/xcode-home", isDirectory: true)
-        let unset = [["PATH": "/usr/bin"], [LaidResolvedSet.variable: ""]].map { LaidResolvedSet(environment: $0) }
-        let named = [try Self.laidSet(), missing].map { LaidResolvedSet(environment: Self.environment(naming: $0)) }
-        for laidResolvedSet in unset {
-            #expect(laidResolvedSet.swiftPackageSandboxOptions.isEmpty)
-            #expect(laidResolvedSet.compilerSandboxOptions.isEmpty)
-            #expect(laidResolvedSet.xcodebuildSandboxOptions.isEmpty)
-            #expect(laidResolvedSet.xcodebuildEnvironment(home: home).isEmpty)
+        let unset = [["PATH": "/usr/bin"], [InstalledResolvedSet.variable: ""]].map {
+            InstalledResolvedSet(environment: $0)
         }
-        for laidResolvedSet in named {
-            #expect(laidResolvedSet.swiftPackageSandboxOptions == ["--disable-sandbox"])
-            #expect(laidResolvedSet.compilerSandboxOptions == ["-disable-sandbox"])
+        let named = [try Self.installedSet(), missing].map {
+            InstalledResolvedSet(environment: Self.environment(naming: $0))
+        }
+        for installedResolvedSet in unset {
+            #expect(installedResolvedSet.swiftPackageSandboxOptions.isEmpty)
+            #expect(installedResolvedSet.compilerSandboxOptions.isEmpty)
+            #expect(installedResolvedSet.xcodebuildSandboxOptions.isEmpty)
+            #expect(installedResolvedSet.xcodebuildEnvironment(home: home).isEmpty)
+        }
+        for installedResolvedSet in named {
+            #expect(installedResolvedSet.swiftPackageSandboxOptions == ["--disable-sandbox"])
+            #expect(installedResolvedSet.compilerSandboxOptions == ["-disable-sandbox"])
             #expect(
-                laidResolvedSet.xcodebuildSandboxOptions == [
+                installedResolvedSet.xcodebuildSandboxOptions == [
                     "-IDEPackageSupportDisableManifestSandbox=1", "OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox",
                 ]
             )
-            #expect(laidResolvedSet.xcodebuildEnvironment(home: home) == ["CFFIXED_USER_HOME": "/scratch/xcode-home"])
+            #expect(
+                installedResolvedSet.xcodebuildEnvironment(home: home) == ["CFFIXED_USER_HOME": "/scratch/xcode-home"]
+            )
         }
 
         let root = try Self.folder("module")
         try Self.write("let answer = 42\n", "Answer.swift", under: root)
         let swiftc = try FrontendCheck.toolchainExecutable(named: "swiftc")
         let arguments = ["-module-name", "Answer", root.appendingPathComponent("Answer.swift").path]
-        for (laidResolvedSet, carried) in [(named[0], true), (unset[0], false)] {
+        for (installedResolvedSet, carried) in [(named[0], true), (unset[0], false)] {
             let jobs = try FrontendCheck(
                 swiftc: swiftc,
                 diagnosticsRoot: root,
                 indexStorePath: root.appendingPathComponent("store", isDirectory: true),
                 workingDirectory: root,
-                laidResolvedSet: laidResolvedSet,
+                installedResolvedSet: installedResolvedSet,
             )
             .plan(FrontendCheck.Module(name: "Answer", arguments: arguments))
             #expect(!jobs.isEmpty)
             #expect(jobs.allSatisfy { $0.plannedArguments.contains("-disable-sandbox") == carried })
-            let emit = try InterfaceEmit(swiftc: swiftc, workingDirectory: root, laidResolvedSet: laidResolvedSet)
-                .plan(
-                    moduleName: "Answer",
-                    arguments: arguments,
-                    interface: root.appendingPathComponent("Answer.swiftmodule"),
-                    searchPaths: [],
-                )
+            let emit = try InterfaceEmit(
+                swiftc: swiftc,
+                workingDirectory: root,
+                installedResolvedSet: installedResolvedSet,
+            )
+            .plan(
+                moduleName: "Answer",
+                arguments: arguments,
+                interface: root.appendingPathComponent("Answer.swiftmodule"),
+                searchPaths: [],
+            )
             #expect(emit.arguments.contains("-disable-sandbox") == carried)
         }
     }
