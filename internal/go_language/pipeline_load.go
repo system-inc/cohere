@@ -53,10 +53,10 @@ func (pipeline *pipeline) loadPackages(request loadRequest) (*load.Loaded, error
 	switch {
 	case request.rootSyntaxOnly:
 		loaded, loadError = load.PackagesWithRootSyntax(workspace.Root, workspace.Patterns(), request.environment,
-			pipeline.described.readableOurs, request.overlay)
+			pipeline.described.readableOurs, request.overlay, pipeline.request.standardLibrary.toolchainReads)
 	case request.fileNames != nil:
 		loaded, loadError = load.PackagesPlaced(request.root, patterns, request.environment, request.overlay,
-			request.fileNames)
+			request.fileNames, pipeline.request.standardLibrary.toolchainReads)
 	case request.withOverlay:
 		loaded, loadError = load.PackagesWithOverlay(workspace.Root, patterns, request.environment, census,
 			request.overlay)
@@ -68,7 +68,8 @@ func (pipeline *pipeline) loadPackages(request loadRequest) (*load.Loaded, error
 		// are collected at the load, as a cached load's are (load.Caching.InputsAtLoad); it takes nothing else of the
 		// run's.
 		loaded, loadError = load.PackagesCached(workspace.Root, patterns, request.environment, census,
-			load.Caching{InputsAtLoad: true, FileNames: pipeline.described.flagsOverlayNames()})
+			load.Caching{InputsAtLoad: true, FileNames: pipeline.described.flagsOverlayNames(),
+				ToolchainReads: pipeline.request.standardLibrary.toolchainReads})
 	}
 	if loaded != nil && loaded.UnguardedWorkspaceSum != "" {
 		pipeline.unguardedSumsLock.Lock()
@@ -131,5 +132,8 @@ func (pipeline *pipeline) runCaching(caching load.Caching) load.Caching {
 	// Every load of the workspace runs under the run's go flags, so each lists a go flags overlay's members at their
 	// virtual names, which it names by their replacements' paths (#b5shc3f).
 	caching.FileNames = pipeline.described.flagsOverlayNames()
+	// A test process's reads of the Go installation, which a load that shares none of the run's reads reads it through,
+	// nil in every real run (load.Caching.ToolchainReads).
+	caching.ToolchainReads = pipeline.request.standardLibrary.toolchainReads
 	return caching
 }

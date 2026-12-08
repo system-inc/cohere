@@ -832,6 +832,9 @@ func TestATargetTheToolchainDoesNotListIsRefusedAtLoad(test *testing.T) {
 // got before the listing ended, so the count is held to more than one listing's, never to an exact multiple.
 func TestTheBuildsOfARunShareTheirDirectoryReads(test *testing.T) {
 	test.Parallel()
+	// The run's reads hold the standard library's directories too, which the process's reads of the Go installation
+	// would hold in their place.
+	ownToolchainReadsFor(test)
 	pipeline, _ := runOver(test, copyFixture(test, filepath.Join("testdata", "other-builds")), exitFindings)
 	if len(pipeline.buildRuns) != 3 {
 		test.Fatalf("the run checked %d builds, want 3", len(pipeline.buildRuns))

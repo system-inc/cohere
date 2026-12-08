@@ -57,6 +57,15 @@ type SharedReads struct {
 	// build selects the directory's files alike, which takes the read (#y8cf1wf): read through the copy of go/build, as
 	// headers are, so nil when headers is.
 	packageReads *copiedbuild.PackageReads
+
+	// toolchain, set only in a test process, is the process's reads of the real Go installation, which every path
+	// there is read through rather than through this run's tables (ToolchainReads), and ofToolchain is set on those
+	// reads themselves, which count each read of the disk and keep only the reads that succeed. Both are nil in every
+	// real run. passesThrough is set on the reads of a load that shares nothing of the run (newToolchainOnlyReads):
+	// every path outside the installation is read from the disk at each ask, as with no reads at all.
+	toolchain     *ToolchainReads
+	ofToolchain   *ToolchainReads
+	passesThrough bool
 }
 
 // sharedDirectory is one directory's entries, read once.
@@ -100,10 +109,25 @@ func (shared *SharedReads) HeadersUnshared() string {
 	return shared.headersUnshared
 }
 
+// readsOf is the reads path is read through: the test process's reads of the Go installation for a path there, when
+// the run has them, and these otherwise.
+func (shared *SharedReads) readsOf(path string) *SharedReads {
+	if shared.toolchain != nil && shared.toolchain.covers(path) {
+		return shared.toolchain.reads
+	}
+	return shared
+}
+
 // readDirectory is a build.Context's ReadDir: directory's entries as os.ReadDir reads them, read once for every
 // listing. go/build reads only an entry's name, whether it is a directory and its type, so an entry is given as
 // that, with no stat of its own (entryInfo).
 func (shared *SharedReads) readDirectory(directory string) ([]fs.FileInfo, error) {
+	if reads := shared.readsOf(directory); reads != shared {
+		return reads.readDirectory(directory)
+	}
+	if shared.passesThrough {
+		return readEntries(directory)
+	}
 	shared.directoryReads.Add(1)
 	shared.mutex.Lock()
 	read := shared.directories[directory]
@@ -113,19 +137,34 @@ func (shared *SharedReads) readDirectory(directory string) ([]fs.FileInfo, error
 	}
 	shared.mutex.Unlock()
 	read.once.Do(func() {
-		entries, readError := os.ReadDir(directory)
-		if readError != nil {
-			// go/build's own reading of a directory that fails keeps none of its entries (Context.readDir's caller),
-			// so neither does this.
-			read.failure = readError
-			return
-		}
-		read.entries = make([]fs.FileInfo, len(entries))
-		for index, entry := range entries {
-			read.entries[index] = entryInfo{entry}
-		}
+		shared.ofToolchain.counted(DirectoryRead, directory)
+		read.entries, read.failure = readEntries(directory)
 	})
+	if read.failure != nil && shared.ofToolchain != nil {
+		// The installation's reads keep only what succeeded, so the next ask reads the directory again
+		// (ToolchainReads), unless another ask already has.
+		shared.mutex.Lock()
+		if shared.directories[directory] == read {
+			delete(shared.directories, directory)
+		}
+		shared.mutex.Unlock()
+	}
 	return read.entries, read.failure
+}
+
+// readEntries is directory's entries as os.ReadDir reads them, each as the fs.FileInfo a build.Context's ReadDir gives.
+func readEntries(directory string) ([]fs.FileInfo, error) {
+	entries, readError := os.ReadDir(directory)
+	if readError != nil {
+		// go/build's own reading of a directory that fails keeps none of its entries (Context.readDir's caller), so
+		// neither does this.
+		return nil, readError
+	}
+	infos := make([]fs.FileInfo, len(entries))
+	for index, entry := range entries {
+		infos[index] = entryInfo{entry}
+	}
+	return infos, nil
 }
 
 // openFile is a build.Context's OpenFile: a file held holds from its held bytes, and any other from its start, read
@@ -145,24 +184,54 @@ func (shared *SharedReads) openFile(held Held) func(path string) (io.ReadCloser,
 			}
 			return opened, nil
 		}
-		shared.mutex.Lock()
-		read := shared.files[path]
-		if read == nil {
-			read = &sharedFile{}
-			shared.files[path] = read
+		reads := shared.readsOf(path)
+		if reads == shared && shared.passesThrough {
+			opened, openError := os.Open(path)
+			if openError != nil {
+				// As above: a nil interface.
+				return nil, openError
+			}
+			return opened, nil
 		}
-		shared.mutex.Unlock()
-		read.once.Do(func() { read.failure = read.readHead(path) })
-		if read.failure != nil {
-			return nil, read.failure
+		read, failure := reads.head(path)
+		if failure != nil {
+			return nil, failure
 		}
-		return &headReader{shared: shared, path: path, head: bytes.NewReader(read.head), offset: int64(len(read.head)),
-			complete: read.complete, size: read.size, modified: read.modified}, nil
+		return &headReader{shared: shared, toolchain: reads.ofToolchain, path: path, head: bytes.NewReader(read.head),
+			offset: int64(len(read.head)), complete: read.complete, size: read.size, modified: read.modified}, nil
 	}
 }
 
+// head is the start of the file at path, read once for every listing, or why it could not be read.
+func (shared *SharedReads) head(path string) (*sharedFile, error) {
+	shared.mutex.Lock()
+	read := shared.files[path]
+	if read == nil {
+		read = &sharedFile{}
+		shared.files[path] = read
+	}
+	shared.mutex.Unlock()
+	read.once.Do(func() {
+		shared.ofToolchain.counted(HeadRead, path)
+		read.failure = read.readHead(path)
+	})
+	if read.failure == nil {
+		return read, nil
+	}
+	if shared.ofToolchain != nil {
+		// As readDirectory: the installation's reads keep only what succeeded (ToolchainReads).
+		shared.mutex.Lock()
+		if shared.files[path] == read {
+			delete(shared.files, path)
+		}
+		shared.mutex.Unlock()
+	}
+	return nil, read.failure
+}
+
 // Held is how many directories the reads hold and how many reads of them were asked, all zero for nil: a directory
-// read more often than once was read by a second listing, which shared the first's read.
+// read more often than once was read by a second listing, which shared the first's read. A directory of the Go
+// installation read through a test process's reads of it (ToolchainReads) is neither.
 func (shared *SharedReads) Held() (int, int64) {
 	if shared == nil {
 		return 0, 0
@@ -194,14 +263,28 @@ func (shared *SharedReads) hasSubdirectory(root string, directory string) (strin
 // resolvedLinks is path with its symbolic links expanded, read once for the run, and empty where expanding failed, as
 // go/build's Context.hasSubdir reads filepath.EvalSymlinks with its error ignored.
 func (shared *SharedReads) resolvedLinks(path string) string {
+	if reads := shared.readsOf(path); reads != shared {
+		return reads.resolvedLinks(path)
+	}
+	if shared.passesThrough {
+		// Ignored: go/build ignores it too, as below.
+		resolved, _ := filepath.EvalSymlinks(path)
+		return resolved
+	}
 	if stored, found := shared.resolved.Load(path); found {
 		// Only resolvedLinks stores here, and only strings, so a value of another type is never met.
 		if resolved, isString := stored.(string); isString {
 			return resolved
 		}
 	}
-	// Ignored: go/build ignores it too, and compares the empty path it leaves, which is below no root.
-	resolved, _ := filepath.EvalSymlinks(path)
+	shared.ofToolchain.counted(LinksRead, path)
+	// go/build ignores the error, and compares the empty path it leaves, which is below no root, so this returns that
+	// path too.
+	resolved, resolveError := filepath.EvalSymlinks(path)
+	if resolveError != nil && shared.ofToolchain != nil {
+		// Not kept, as the installation's reads keep only what succeeded (ToolchainReads).
+		return resolved
+	}
 	// Resolved before it is stored, so no listing waits on another's system calls: two asking at once both resolve
 	// it, to the same answer, since nothing in the run moves a link.
 	shared.resolved.Store(path, resolved)
@@ -213,14 +296,26 @@ func (shared *SharedReads) resolvedLinks(path string) string {
 // run. go/build asks it of each directory it imports and of every link among a directory's entries, to leave out a
 // link to a directory.
 func (shared *SharedReads) isDirectory(path string) bool {
+	if reads := shared.readsOf(path); reads != shared {
+		return reads.isDirectory(path)
+	}
+	if shared.passesThrough {
+		info, statError := os.Stat(path)
+		return statError == nil && info.IsDir()
+	}
 	if stored, found := shared.isDirectories.Load(path); found {
 		// Only isDirectory stores here, and only bools, so a value of another type is never met.
 		if answer, isBool := stored.(bool); isBool {
 			return answer
 		}
 	}
+	shared.ofToolchain.counted(KindRead, path)
 	info, statError := os.Stat(path)
 	answer := statError == nil && info.IsDir()
+	if statError != nil && shared.ofToolchain != nil {
+		// As resolvedLinks: not kept.
+		return answer
+	}
 	// As resolvedLinks: stated before it is stored, and two asking at once store the same answer.
 	shared.isDirectories.Store(path, answer)
 	return answer

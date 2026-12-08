@@ -19,8 +19,20 @@ type Headers struct {
 	parsed atomic.Int64
 
 	// reading, when set, is called by a build about to read a file itself, which a test drives two reads of one file
-	// at once with, never by timing.
+	// at once with, never by timing, and which a test process's reads of the Go installation count its reads of the
+	// disk by (NewToolchainHeaders).
 	reading func(name string)
+
+	// toolchain, when set, is a test process's reads of the real Go installation's headers, and covers whether a path
+	// is in that installation: a file there the run does not hold is read through toolchain, once for every run of the
+	// process (load's ToolchainReads), and every other through this run's own. Nil in every real run.
+	toolchain *Headers
+	covers    func(path string) bool
+
+	// forgetsFailures is set on a test process's reads of the Go installation alone, which keep only the reads that
+	// succeeded: a read that failed, as with too many files open at once, is read again when next asked, so a
+	// passing error lasts one read rather than the process. A run's own reads keep a failure for the run.
+	forgetsFailures bool
 
 	mutex sync.Mutex
 	files map[string]*sharedHeader
@@ -47,8 +59,30 @@ func NewHeaders() *Headers {
 	return &Headers{files: map[string]*sharedHeader{}}
 }
 
+// NewToolchainHeaders is a test process's reads of the real Go installation's headers, which no run has read yet,
+// keeping only the reads that succeed, and calling reading with each file's path as a build reads it from the disk.
+func NewToolchainHeaders(reading func(name string)) *Headers {
+	return &Headers{files: map[string]*sharedHeader{}, reading: reading, forgetsFailures: true}
+}
+
+// NewHeadersOver is headers no listing of the run has read yet, which read each file covers names and the run does
+// not hold through toolchain, the test process's reads of the Go installation's headers.
+func NewHeadersOver(toolchain *Headers, covers func(path string) bool) *Headers {
+	return &Headers{files: map[string]*sharedHeader{}, toolchain: toolchain, covers: covers}
+}
+
+// readerOf is the headers the file at path is read through: the toolchain's for a file in the Go installation the
+// run does not hold, so its read is the process's, and these otherwise. A held file is always the run's, so the
+// toolchain's never holds bytes of one run.
+func (headers *Headers) readerOf(path string, held bool) *Headers {
+	if headers.toolchain != nil && !held && headers.covers(path) {
+		return headers.toolchain
+	}
+	return headers
+}
+
 // Parsed is how many headers headers read: each file once while its bytes hold, but for a file two builds began
-// reading at once, which each read.
+// reading at once, which each read, and none the toolchain's headers read for it (NewHeadersOver).
 func (headers *Headers) Parsed() int64 {
 	return headers.parsed.Load()
 }

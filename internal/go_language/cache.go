@@ -36,6 +36,20 @@ type standardLibrarySource struct {
 	// go commands read in place of starting a child where one was kept under the same key (load.GoAnswers), for a
 	// test process running hundreds of runs, each fork of which faults its heap (#2htryg8); every run leaves it nil.
 	goAnswers *load.GoAnswers
+
+	// toolchainReads, when not nil, are the test process's reads of the real Go installation, which the run's listings
+	// read every path there through, once for the process rather than once a run (load.ToolchainReads), for a test
+	// process whose hundreds of runs each read half the standard library (#s3c3fwf); every run leaves it nil.
+	toolchainReads *load.ToolchainReads
+}
+
+// runSharedReads is a new run's reads that every in-process listing of it shares (load.SharedReads): over the test
+// process's reads of the Go installation when source names them, and the run's own alone otherwise, as every run's.
+func runSharedReads(source standardLibrarySource) *load.SharedReads {
+	if source.toolchainReads == nil {
+		return load.NewSharedReads()
+	}
+	return load.NewSharedReadsOver(source.toolchainReads)
 }
 
 // errorOverlaid is why a build whose go flags name an overlay keeps no system cache (overlaidGoFlags), which the run

@@ -191,14 +191,17 @@ func PackagesWithOverlay(
 // through go's own `-overlay`, which environment's `GOFLAGS` names: names is the path on the disk each file takes in
 // place of its virtual name (Caching.FileNames), and overlay holds each file's bytes there, so a finding, a type error,
 // and a rule that reads a file's name or folder see the file where it is, never a name no disk holds. It has no census.
+// It reads the Go installation through toolchain, nil in every real run (Caching.ToolchainReads).
 func PackagesPlaced(
 	directory string,
 	patterns []string,
 	environment []string,
 	overlay map[string][]byte,
 	names map[string]string,
+	toolchain *ToolchainReads,
 ) (*Loaded, error) {
-	return loadWorkspace(directory, patterns, environment, nil, true, Caching{FileNames: names}, overlay)
+	return loadWorkspace(directory, patterns, environment, nil, true,
+		Caching{FileNames: names, ToolchainReads: toolchain}, overlay)
 }
 
 // PackagesWithRootSyntax is PackagesWithOverlay keeping syntax and type information for the roots alone, for a
@@ -208,15 +211,18 @@ func PackagesPlaced(
 // PackagesWithOverlay gives them. One that withholds what reaches its cgo files keeps both until its errors are
 // judged and its declarations withheld (see withholdCgoDeclarations), so what the load withholds is the same. A
 // dependency's syntax and maps are most of a load's memory once the standard library is in it: its maps are never
-// made, and its syntax goes when the load returns.
+// made, and its syntax goes when the load returns. It reads the Go installation through toolchain, nil in every real
+// run (Caching.ToolchainReads).
 func PackagesWithRootSyntax(
 	directory string,
 	patterns []string,
 	environment []string,
 	census []string,
 	overlay map[string][]byte,
+	toolchain *ToolchainReads,
 ) (*Loaded, error) {
-	return loadWorkspace(directory, patterns, environment, census, true, Caching{rootSyntaxOnly: true}, overlay)
+	return loadWorkspace(directory, patterns, environment, census, true,
+		Caching{rootSyntaxOnly: true, ToolchainReads: toolchain}, overlay)
 }
 
 // Caching is what the findings cache gives a load: a Restorer, whose packages the load parses and type-checks none
@@ -228,6 +234,13 @@ type Caching struct {
 	// SharedReads is the directory and file reads every load of the run that lists in process shares, nil for none
 	// (see SharedReads): set on the loads that follow every write of the run, the host's and each extra build's.
 	SharedReads *SharedReads
+
+	// ToolchainReads, when not nil, are a test process's reads of the real Go installation (ToolchainReads), which a
+	// load with no SharedReads reads every path of the installation through, reading every other path as a load with
+	// none does (newToolchainOnlyReads), so the loads that share nothing of their run read the standard library once
+	// for the process too (#s3c3fwf). A load with SharedReads reads through those, which hold the same. Nil in every
+	// real run.
+	ToolchainReads *ToolchainReads
 
 	// Fingerprints is what of the kept listing's fingerprint the run's loads share, each directory's, each root's walk,
 	// each module file's no go command of the run can rewrite, and each set of inputs' steady fingerprint, nil for
@@ -369,6 +382,16 @@ type Caching struct {
 	beforeInputs func()
 }
 
+// readsForListing is the reads a load's listing under caching reads the disk through: the run's shared reads when it
+// has them, a test process's reads of the Go installation alone when it has those (newToolchainOnlyReads), and nil,
+// reading everything itself, otherwise.
+func readsForListing(caching Caching) *SharedReads {
+	if caching.SharedReads == nil && caching.ToolchainReads != nil {
+		return newToolchainOnlyReads(caching.ToolchainReads)
+	}
+	return caching.SharedReads
+}
+
 // EveryPackage is Caching.RecordReads for a load that records the reads of every package it reaches.
 func EveryPackage(*packages.Package) bool {
 	return true
@@ -458,7 +481,7 @@ func loadUnder(
 			patterns,
 			caching.Listings,
 			caching.Held,
-			caching.SharedReads,
+			readsForListing(caching),
 			caching.Fingerprints,
 			caching.Walks,
 			caching.Timing,

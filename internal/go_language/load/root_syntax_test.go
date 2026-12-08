@@ -42,7 +42,7 @@ func rootSyntaxLoads(test *testing.T) (lean *Loaded, whole *Loaded, packagesOf f
 		}
 	}
 	var loadError error
-	lean, loadError = PackagesWithRootSyntax(directory, []string{"./root"}, []string{"GOWORK=off"}, nil, nil)
+	lean, loadError = PackagesWithRootSyntax(directory, []string{"./root"}, []string{"GOWORK=off"}, nil, nil, nil)
 	if loadError != nil {
 		test.Fatal(loadError)
 	}

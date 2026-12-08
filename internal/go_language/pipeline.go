@@ -425,7 +425,7 @@ func newPipeline(
 		timing:                    newTiming(request),
 		systemCache:               systemCache,
 		shardStamps:               shardStamps,
-		reads:                     load.NewSharedReads(),
+		reads:                     runSharedReads(request.standardLibrary),
 		fingerprints:              load.NewFingerprints(),
 		walks:                     load.NewPackageWalks(),
 		moduleRootWalks:           load.NewModuleRootWalks(),
