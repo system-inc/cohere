@@ -8,7 +8,7 @@
 // Every change is marked "cohere:", and a test in internal/go_language/copied
 // holds every other line to upstream's, byte for byte.
 //
-// The changes in behaviour are three. The first is the load. Upstream loads with go/packages,
+// The changes in behaviour are four. The first is the load. Upstream loads with go/packages,
 // which always asks go list for -compiled, -test, -export and -pgo, and a
 // runner of prebuilt tests, as Loom's is, refuses every one of them, so every
 // rule's test failed there. Here loadPackages loads through cohere-go's own
@@ -31,6 +31,14 @@
 // the package it tests has files, as it does in cohere-go's run
 // (#zmryat5). loadPackages fills the table into the options Run hands the
 // checker.
+//
+// The fourth is TestData, which returns a copy of the package's testdata
+// outside the repository, made once per process and write-protected
+// (internal/testing/fixture_copy), where upstream returns testdata itself.
+// The load resolves a fixture's links, statting every folder above it, and
+// Go's test cache rechecks every path a test logs inside the module, so a
+// fixture loaded in place reran every rule's test for any new file at the
+// repository's root. Every path is read relative to TestData, as before.
 //
 // What else differs, because this module cannot import x/tools' internal
 // packages:
@@ -83,6 +91,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/check/internal"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
+	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 )
 
 // WriteFiles is a helper function that creates a temporary directory
@@ -123,7 +132,15 @@ var TestData = func() string {
 	if err != nil {
 		log.Fatal(err)
 	}
-	return testdata
+	// cohere: the copy of testdata outside the repository, made once per
+	// process (internal/testing/fixture_copy), so the loader's walk up a
+	// fixture's parents never stats the repository's root, which Go's test
+	// cache would recheck, rerunning every rule's test for a new file there.
+	copied, err := fixture_copy.Of(testdata)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return copied
 }
 
 // Testing is an abstraction of a *testing.T.
@@ -356,6 +373,11 @@ func RunWithSuggestedFixes(t Testing, dir string, a *analysis.Analyzer, patterns
 // want after formatting both. fileName is use solely for error reporting.
 func applyDiffsAndCompare(pkg *types.Package, filename string, original, want []byte, edits []diff.Edit) error {
 	// Relativize filename, for tidier errors.
+	// cohere: a file of testdata's copy is named as the testdata file it
+	// stands for (see TestData), so an error names it as upstream's does.
+	if source, isCopy := fixture_copy.SourceOf(filename); isCopy {
+		filename = source
+	}
 	if cwd, err := os.Getwd(); err == nil {
 		if rel, err := filepath.Rel(cwd, filename); err == nil {
 			filename = rel
