@@ -132,6 +132,11 @@ func TestTheProofRemovesAGitPlantedInATrackedDirectory(test *testing.T) {
 				test.Fatal(linkError)
 			}
 		}, []string{"alpha/.git", "alpha/deep/.git", "beta/.git"}},
+		// git never writes a file beneath a gitlink, but a listing that holds one opens the gitlink's own directory on
+		// every volume, so this row holds the gitlink guard where the case-folded row below skips.
+		{"at a gitlink whose directory the proof opens", map[string]string{"sub/d.txt": "delta\n"},
+			func(*testing.T, string, string) { /* The submodule's own .git at sub is the whole fixture. */ },
+			[]string{}},
 		{"at a gitlink spelled another way", map[string]string{"SUB/d.txt": "delta\n"}, func(test *testing.T,
 			place string, _ string) {
 			if !caseInsensitive(test, test.TempDir()) {
