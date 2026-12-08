@@ -891,10 +891,10 @@ public struct Pipeline {
             for finding in types.findings {
                 try writer.write(finding)
             }
-            /* A scratch started clean says why this check began cold, before what the check did. */
+            /* Why the scratch was started clean, or why it could not be, before what the check did. */
             var typesRecord = types.record
-            if let startedClean = scratchClaim?.startedClean {
-                typesRecord.build = "\(startedClean); \(typesRecord.build)"
+            if let recordWords = scratchClaim?.recordWords {
+                typesRecord.build = "\(recordWords); \(typesRecord.build)"
             }
             try writer.write(typesRecord)
             try writer.write(

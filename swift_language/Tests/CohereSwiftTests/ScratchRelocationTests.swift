@@ -136,7 +136,7 @@ struct ScratchRelocationTests {
         )
 
         let claim = try #require(ScratchRelocation(scratchPath: scratch))
-        let words = try #require(claim.startedClean, "a scratch built for another path must start clean")
+        let words = try #require(claim.recordWords, "a scratch built for another path must start clean")
         #expect(words.contains("it was built for /somewhere/else/.cache/cohere/swift and is now at \(scratch.path)"))
         for path in reset {
             #expect(!FileManager.default.fileExists(atPath: scratch.appendingPathComponent(path).path), "\(path)")
@@ -149,7 +149,7 @@ struct ScratchRelocationTests {
         #expect(ScratchRelocation.stamp(in: scratch) == scratch.path)
         withExtendedLifetime(claim) {}
 
-        #expect(ScratchRelocation(scratchPath: scratch)?.startedClean == nil, "a scratch built here is kept")
+        #expect(ScratchRelocation(scratchPath: scratch)?.recordWords == nil, "a scratch built here is kept")
     }
 
     /* A scratch with no stamp starts clean only when it holds something to reset: a new one is only stamped. */
@@ -157,7 +157,7 @@ struct ScratchRelocationTests {
         let fresh = try Self.makeBase().appendingPathComponent("swift", isDirectory: true)
         try FileManager.default.createDirectory(at: fresh, withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: fresh.appendingPathComponent("lint-verdicts.json"))
-        #expect(ScratchRelocation(scratchPath: fresh)?.startedClean == nil)
+        #expect(ScratchRelocation(scratchPath: fresh)?.recordWords == nil)
         #expect(ScratchRelocation.stamp(in: fresh) == fresh.path)
 
         let built = try Self.makeBase().appendingPathComponent("swift", isDirectory: true)
@@ -167,8 +167,111 @@ struct ScratchRelocationTests {
             withIntermediateDirectories: true,
         )
         try Data("pcm".utf8).write(to: module)
-        let words = try #require(ScratchRelocation(scratchPath: built)?.startedClean)
+        let words = try #require(ScratchRelocation(scratchPath: built)?.recordWords)
         #expect(words.contains("it named no path it was built for: removed out"), "\(words)")
         #expect(!FileManager.default.fileExists(atPath: module.path))
+    }
+    /* A made scratch holding a module cache and a check's records, stamped for a path elsewhere. */
+    static func scratchBuiltElsewhere() throws -> (scratch: URL, module: URL, record: URL) {
+        let scratch = try makeBase().appendingPathComponent("swift", isDirectory: true)
+        let module = scratch.appendingPathComponent("out/ModuleCache.noindex/SwiftShims.pcm")
+        let record = scratch.appendingPathComponent("check/Control.build/Control.dia")
+        for file in [module, record] {
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(),
+                withIntermediateDirectories: true,
+            )
+            try Data(file.lastPathComponent.utf8).write(to: file)
+        }
+        try Data(elsewhere.utf8).write(to: scratch.appendingPathComponent(ScratchRelocation.stampName))
+        return (scratch, module, record)
+    }
+
+    static let elsewhere = "/somewhere/else/.cache/cohere/swift"
+
+    /*
+     A reset that could not move an entry aside leaves the stamp as it found it, so the next run resets again: a stamp
+     written over a module cache that stayed would vouch for it to every later run. The record names what stayed. Red
+     under: the stamp written whatever stayed, when the next claim found the scratch built here and kept the stale
+     module cache.
+     */
+    @Test func aResetThatLeavesAnEntryWritesNoStampAndTheNextRunResets() throws {
+        let (scratch, module, record) = try Self.scratchBuiltElsewhere()
+        do {
+            let claim = try #require(
+                ScratchRelocation(
+                    scratchPath: scratch,
+                    move: { from, to in
+                        guard from.lastPathComponent != "out" else {
+                            throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: from.path])
+                        }
+                        try FileManager.default.moveItem(at: from, to: to)
+                    },
+                )
+            )
+            let words = try #require(claim.recordWords, "a reset that left an entry must say so")
+            #expect(words.hasPrefix("\(ScratchRelocation.notResetWords) built for \(Self.elsewhere): "), "\(words)")
+            #expect(words.contains("could not move aside out ("), "\(words)")
+            #expect(words.contains("; removed check"), "\(words)")
+            #expect(ScratchRelocation.stamp(in: scratch) == Self.elsewhere, "a partial reset must not stamp")
+            #expect(FileManager.default.fileExists(atPath: module.path), "the entry that could not move stays")
+            #expect(!FileManager.default.fileExists(atPath: record.path))
+        }
+
+        let next = try #require(ScratchRelocation(scratchPath: scratch))
+        let words = try #require(next.recordWords, "the next run must reset what the last one left")
+        #expect(words.hasPrefix("\(ScratchRelocation.startedCleanWords), since it was built for \(Self.elsewhere)"))
+        #expect(!FileManager.default.fileExists(atPath: module.path))
+        #expect(ScratchRelocation.stamp(in: scratch) == scratch.path)
+    }
+
+    /*
+     A lock that cannot be taken exclusive leaves the scratch as it was, and the record says the run built on a scratch
+     built for another path, so a false error that follows can be traced. A scratch holding nothing to reset says
+     nothing.
+     */
+    @Test func aLockThatCannotBeTakenExclusiveIsSaid() throws {
+        let (scratch, module, record) = try Self.scratchBuiltElsewhere()
+        let claim = try #require(ScratchRelocation(scratchPath: scratch, lockExclusive: { _ in "Resource busy" }))
+        #expect(
+            claim.recordWords
+                == "\(ScratchRelocation.notResetWords) built for \(Self.elsewhere): the lock \(ScratchRelocation.lockName) could not be taken exclusive: Resource busy"
+        )
+        #expect(ScratchRelocation.stamp(in: scratch) == Self.elsewhere)
+        #expect(FileManager.default.fileExists(atPath: module.path))
+        #expect(FileManager.default.fileExists(atPath: record.path))
+
+        let empty = try Self.makeBase().appendingPathComponent("swift", isDirectory: true)
+        #expect(ScratchRelocation(scratchPath: empty, lockExclusive: { _ in "Resource busy" })?.recordWords == nil)
+    }
+
+    /*
+     One tree reached by two spellings of its path, the folder and a link to it, one run through each: each switch
+     resets, and each run reads no error. The scratch is stamped with the path the run hands the compilers, never the
+     resolved one, which pins that choice rather than a failure: red under the stamp resolved, when the run through the
+     link kept the scratch, and that run read no error either, since clang takes a module cache reached through a link
+     to the folder it was built in.
+     */
+    @Test func aTreeReachedThroughALinkIsResetOnEachSwitch() async throws {
+        let base = try Self.makeBase()
+        let folder = base.appendingPathComponent("folder", isDirectory: true)
+        let link = base.appendingPathComponent("link", isDirectory: true)
+        try Self.writePackage(at: folder)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+        let scratch = { (root: URL) in root.appendingPathComponent(".cache/cohere/swift").path }
+
+        let first = try await Self.run(folder)
+        #expect(first.errors.isEmpty, "\(first.errors)")
+        #expect(!first.build.contains(ScratchRelocation.startedCleanWords), "\(first.build)")
+        for (from, to) in [(folder, link), (link, folder)] {
+            let switched = try await Self.run(to)
+            #expect(switched.errors.isEmpty, "the run through \(to.lastPathComponent) read errors: \(switched.errors)")
+            #expect(
+                switched.build.contains(
+                    "\(ScratchRelocation.startedCleanWords), since it was built for \(scratch(from)) and is now at \(scratch(to))"
+                ),
+                "\(switched.build)",
+            )
+        }
     }
 }

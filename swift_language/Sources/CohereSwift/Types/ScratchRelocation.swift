@@ -13,8 +13,10 @@ import Foundation
  built. The path is the scratch's as the run hands it to the compilers (`--scratch-path`, and through it
  `-module-cache-path`), never resolved: clang compares the path it was given, so a cache reached through a link from
  a new tree is at a new path to it though the folder resolves to the same place, and that was the job's case. A tree
- reached by two spellings of its path, one run through each, is reset on each change for the same reason: clang
- would refuse the other spelling's modules too.
+ reached by two spellings of its path, a folder and a link to it, is reset on each switch between them, a cold check
+ clang itself would not ask for while both spellings lead to the folder: a run through a link with the stamp resolved
+ read no error. It is the price of telling a move by the path alone, since the job's moved tree resolved to the
+ folder it was built in.
 
  Reset, in the root's scratch and in each local package's (`local/<package>`), which are SwiftPM scratches too:
  - `out`, the build server's prepare: the module cache, the build descriptions, the products and their modules;
@@ -37,6 +39,11 @@ import Foundation
  waits for every run still building at the old path, and no run builds until the reset is done. Converting a `flock`
  releases it first, so after taking it shared again a run reads the stamp again, and resets again when another
  tree's run reset in between.
+
+ The stamp is written only once everything listed is moved aside. A reset that left an entry where it was, or one
+ that could not take the lock exclusive, leaves the stamp as it found it, so the next run resets again, and the types
+ record says which entry stayed and why, so a false error that follows can be traced to it. A stamp written over a
+ module cache that stayed would vouch for it to every later run, and the false error would never clear.
  */
 final class ScratchRelocation: Sendable {
     /* The file in the scratch that names the path it was built for. */
@@ -57,6 +64,9 @@ final class ScratchRelocation: Sendable {
     /* The words the types record begins with after a reset. */
     static let startedCleanWords = "the scratch was started clean"
 
+    /* The words it begins with when a scratch built for another path could not be reset, and the run built on it. */
+    static let notResetWords = "could not reset a scratch"
+
     /*
      How many times a run resets before it builds on what the scratch holds: one, unless another tree's run reset
      between this one's reset and its shared lock. Two trees taking turns that closely is a cache shared on purpose,
@@ -66,14 +76,23 @@ final class ScratchRelocation: Sendable {
 
     private let descriptor: Int32
 
-    /* What the reset did, in the types record's words, nil when the scratch was already built for this path. */
-    let startedClean: String?
+    /*
+     What the claim did, in the types record's words: the reset, or why the scratch could not be reset. Nil when it was
+     already built for this path, or held nothing to reset.
+     */
+    let recordWords: String?
 
     /*
      The scratch claimed for one run at `scratchPath`, reset first when it was built for another path, and held shared
      until this is released. Nil when the scratch or its lock cannot be made, and then the run goes on as before.
+     `lockExclusive` takes the lock exclusive and answers why it could not, and `move` moves one entry aside: a test
+     hands its own to make either fail, which nothing else can do on demand.
      */
-    init?(scratchPath: URL) {
+    init?(
+        scratchPath: URL,
+        lockExclusive: (Int32) -> String? = { flock($0, LOCK_EX) == 0 ? nil : ScratchRelocation.lastSystemError() },
+        move: (URL, URL) throws -> Void = { try FileManager.default.moveItem(at: $0, to: $1) },
+    ) {
         do {
             try FileManager.default.createDirectory(at: scratchPath, withIntermediateDirectories: true)
         }
@@ -90,26 +109,49 @@ final class ScratchRelocation: Sendable {
         var attempt = 0
         while Self.stamp(in: scratchPath) != scratchPath.path, attempt < Self.attempts {
             attempt += 1
-            /* A lock that cannot be taken exclusive leaves the scratch as it is, held shared, as before this existed. */
-            guard flock(opened, LOCK_EX) == 0 else { break }
-            let builtFor = Self.stamp(in: scratchPath)
-            if builtFor != scratchPath.path {
-                words = Self.moveAside(scratchPath: scratchPath, builtFor: builtFor) ?? words
-                do {
-                    try Data(scratchPath.path.utf8).write(
-                        to: scratchPath.appendingPathComponent(Self.stampName),
-                        options: .atomic,
-                    )
+            /* A lock that cannot be taken exclusive leaves the scratch as it is, held shared, and says so. */
+            if let refused = lockExclusive(opened) {
+                if !Self.entriesToReset(in: scratchPath).isEmpty {
+                    let scratch = Self.builtForWords(Self.stamp(in: scratchPath))
+                    let why = "the lock \(Self.lockName) could not be taken exclusive: \(refused)"
+                    words = "\(Self.notResetWords) \(scratch): \(why)"
                 }
-                catch {
-                    /* Unstamped, so the next run starts clean again: slower, and still right. */
+                break
+            }
+            let builtFor = Self.stamp(in: scratchPath)
+            var leftUnstamped = false
+            if builtFor != scratchPath.path {
+                let reset = Self.moveAside(scratchPath: scratchPath, move: move)
+                let removed = reset.moved.isEmpty ? "" : "removed \(reset.moved.joined(separator: ", "))"
+                if reset.stayed.isEmpty {
+                    if !reset.moved.isEmpty {
+                        let why = Self.whyWords(builtFor, scratchPath: scratchPath)
+                        words = "\(Self.startedCleanWords), since \(why): \(removed)"
+                    }
+                    do {
+                        try Data(scratchPath.path.utf8).write(
+                            to: scratchPath.appendingPathComponent(Self.stampName),
+                            options: .atomic,
+                        )
+                    }
+                    catch {
+                        /* Unstamped, so the next run starts clean again: slower, and still right. */
+                    }
+                }
+                else {
+                    /* Unstamped, so the next run tries again; another try now would meet what stopped this one. */
+                    leftUnstamped = true
+                    let stayed = reset.stayed.joined(separator: ", ")
+                    let scratch = Self.builtForWords(builtFor)
+                    let what = ["could not move aside \(stayed)", removed].filter { !$0.isEmpty }
+                    words = "\(Self.notResetWords) \(scratch): \(what.joined(separator: "; "))"
                 }
             }
-            /* One that cannot be taken shared again stays exclusive, which holds every other run off until this one ends. */
-            guard flock(opened, LOCK_SH) == 0 else { break }
+            /* One that cannot be taken shared again stays exclusive, holding every other run off until this ends. */
+            guard flock(opened, LOCK_SH) == 0, !leftUnstamped else { break }
         }
         descriptor = opened
-        startedClean = words
+        recordWords = words
         Self.removeMovedAside(in: scratchPath)
     }
 
@@ -122,12 +164,19 @@ final class ScratchRelocation: Sendable {
         try? String(contentsOf: scratchPath.appendingPathComponent(stampName), encoding: .utf8)
     }
 
-    /*
-     Everything listed to reset that the scratch holds, moved into a folder of its own in the scratch, one rename each,
-     so no run that starts after reads any of it whether or not the removal ends. Nil when the scratch holds none of it:
-     a new scratch, or one only a run that kept nothing but verdicts wrote.
-     */
-    static func moveAside(scratchPath: URL, builtFor: String?) -> String? {
+    /* Why a scratch is reset: the path it names, or that it names none. */
+    static func whyWords(_ builtFor: String?, scratchPath: URL) -> String {
+        builtFor.map { "it was built for \($0) and is now at \(scratchPath.path)" }
+            ?? "it named no path it was built for"
+    }
+
+    /* The scratch a reset could not happen in, by the path it names or that it names none. */
+    static func builtForWords(_ builtFor: String?) -> String {
+        builtFor.map { "built for \($0)" } ?? "that names no path it was built for"
+    }
+
+    /* Everything listed to reset that the scratch holds, in the root's scratch and each local package's. */
+    static func entriesToReset(in scratchPath: URL) -> [URL] {
         let manager = FileManager.default
         let locals =
             (try? manager.contentsOfDirectory(
@@ -139,39 +188,44 @@ final class ScratchRelocation: Sendable {
             + ([scratchPath] + locals.sorted { $0.path < $1.path }).flatMap { scratch in
                 resetInEachScratch.map { scratch.appendingPathComponent($0) }
             }
-        let present = entries.filter { (try? manager.attributesOfItem(atPath: $0.path)) != nil }
-        guard !present.isEmpty else { return nil }
-        let aside = scratchPath.appendingPathComponent("\(asidePrefix)\(UUID().uuidString)", isDirectory: true)
-        var moved: [String] = []
-        var stayed: [String] = []
-        for (index, entry) in present.enumerated() {
-            let name = String(entry.path.dropFirst(scratchPath.path.count + 1))
-            do {
-                try manager.createDirectory(at: aside, withIntermediateDirectories: true)
-                try manager.moveItem(
-                    at: entry,
-                    to: aside.appendingPathComponent("\(index)-\(entry.lastPathComponent)"),
-                )
-                moved.append(name)
-            }
-            catch {
-                stayed.append("\(name) (\(error.localizedDescription))")
-            }
-        }
-        let why =
-            builtFor.map { "it was built for \($0) and is now at \(scratchPath.path)" }
-            ?? "it named no path it was built for"
-        var words = "\(startedCleanWords), since \(why)"
-        if !moved.isEmpty {
-            words += ": removed \(moved.joined(separator: ", "))"
-        }
-        if !stayed.isEmpty {
-            words += "; could not move aside \(stayed.joined(separator: ", "))"
-        }
-        return words
+        return entries.filter { (try? manager.attributesOfItem(atPath: $0.path)) != nil }
     }
 
-    /* Removes every folder a reset moved aside, this run's and any an earlier run left unfinished. Nothing reads them. */
+    /* What one reset moved aside, and what stayed with why, each by its path below the scratch. */
+    struct Reset {
+        var moved: [String] = []
+        var stayed: [String] = []
+    }
+
+    /*
+     Everything listed to reset that the scratch holds, moved with `move` into a folder of its own in the scratch, one
+     rename each, so no run that starts after reads any of it whether or not the removal ends. Both lists are empty
+     when the scratch holds none of it: a new scratch, or one only a run that kept nothing but verdicts wrote.
+     */
+    static func moveAside(scratchPath: URL, move: (URL, URL) throws -> Void) -> Reset {
+        let aside = scratchPath.appendingPathComponent("\(asidePrefix)\(UUID().uuidString)", isDirectory: true)
+        var reset = Reset()
+        for (index, entry) in entriesToReset(in: scratchPath).enumerated() {
+            let name = String(entry.path.dropFirst(scratchPath.path.count + 1))
+            do {
+                try FileManager.default.createDirectory(at: aside, withIntermediateDirectories: true)
+                try move(entry, aside.appendingPathComponent("\(index)-\(entry.lastPathComponent)"))
+                reset.moved.append(name)
+            }
+            catch {
+                reset.stayed.append("\(name) (\(error.localizedDescription))")
+            }
+        }
+        return reset
+    }
+
+    /* What the system call that just failed said, by its `errno`. */
+    static func lastSystemError() -> String {
+        let code = errno
+        return POSIXErrorCode(rawValue: code).map { POSIXError($0).localizedDescription } ?? "errno \(code)"
+    }
+
+    /* Removes every folder a reset moved aside, this run's and any one an earlier run left. Nothing reads them. */
     static func removeMovedAside(in scratchPath: URL) {
         let entries =
             (try? FileManager.default.contentsOfDirectory(at: scratchPath, includingPropertiesForKeys: nil)) ?? []
