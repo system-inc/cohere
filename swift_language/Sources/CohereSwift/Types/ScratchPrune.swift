@@ -124,14 +124,23 @@ struct ScratchPrune {
     }
 
     /*
-     Removes one directory: its time asked again first, then every file by name, then each directory once it is
-     empty, deepest first. Never one recursive call, so a path that is not what the plan believed costs at most the
-     files named under it. Returns the bytes removed, or nil when the directory was used in the meantime.
+     Removes one directory once its time, asked again first, says nothing used it within the window. Returns the bytes
+     removed, or nil when the directory was used in the meantime.
      */
     static func removeDirectory(_ directory: URL) -> Int? {
         guard let modified = modificationDate(of: directory), Date().timeIntervalSince(modified) >= inUseWindow else {
             return nil
         }
+        return removeTree(directory)
+    }
+
+    /*
+     Removes one directory whatever its time: every file by name, then each directory once it is empty, deepest first.
+     Never one recursive call, so a path that is not what the caller believed costs at most the files named under it.
+     For a directory nothing can reach any more, as a scratch moved aside (`ScratchRelocation`). Returns the bytes
+     removed.
+     */
+    static func removeTree(_ directory: URL) -> Int {
         var files: [URL] = []
         var directories: [URL] = [directory]
         let walker = FileManager.default.enumerator(

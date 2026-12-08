@@ -270,6 +270,14 @@ public struct Pipeline {
             configuration: configuration,
         )
 
+        /*
+         The project's scratch claimed for this run before anything reads or builds into it, and reset first when it was
+         built for another path (`ScratchRelocation`). Held to the run's end, so no run on another path resets it while
+         this one builds. A `--no-cache` scratch is this run's own and new.
+         */
+        let scratchClaim = freshScratch == nil ? ScratchRelocation(scratchPath: runScratch(for: root)) : nil
+        defer { withExtendedLifetime(scratchClaim) {} }
+
         let describeStart = Date()
         let (package, xcodeProject) = try loadProject(
             root: root,
@@ -883,7 +891,12 @@ public struct Pipeline {
             for finding in types.findings {
                 try writer.write(finding)
             }
-            try writer.write(types.record)
+            /* A scratch started clean says why this check began cold, before what the check did. */
+            var typesRecord = types.record
+            if let startedClean = scratchClaim?.startedClean {
+                typesRecord.build = "\(startedClean); \(typesRecord.build)"
+            }
+            try writer.write(typesRecord)
             try writer.write(
                 PhaseRecord(name: .types, outcome: .ran, elapsedMilliseconds: types.record.elapsedMilliseconds)
             )
