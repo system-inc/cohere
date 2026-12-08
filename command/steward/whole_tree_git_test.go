@@ -313,14 +313,14 @@ func TestAReaderThatStartsGitRunsApartWithItsGit(test *testing.T) {
 	}
 	walked := fixture.walked()
 	walked[fixture.corpus] = append(walked[fixture.corpus], "getenv PATH", "stat "+script)
-	if proveError := job.proveWholeTree(fixture.readers, due, walked, func(string) bool { return false }); proveError !=
-		nil {
+	if proveError := job.proveWholeTree(fixture.readers, due, walked, nil,
+		func(string) bool { return false }); proveError != nil {
 		test.Errorf("the stat that finds its git was refused: %v", proveError)
 	}
 	for _, read := range []string{"stat " + git.path, "stat " + filepath.Join(tools, "cc")} {
 		beside := fixture.walked()
 		beside[fixture.corpus] = append(beside[fixture.corpus], read)
-		if proveError := job.proveWholeTree(fixture.readers, due, beside,
+		if proveError := job.proveWholeTree(fixture.readers, due, beside, nil,
 			func(string) bool { return false }); proveError == nil {
 			test.Errorf("a %s was proven", read)
 		}

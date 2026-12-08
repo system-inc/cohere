@@ -47,7 +47,8 @@ func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 		proof.wholeTreeGo = child
 		return proof
 	}
-	if proveError := proving().proveWholeTree(fixture.readers, due, fixture.walked(), notFailed); proveError != nil {
+	if proveError := proving().proveWholeTree(fixture.readers, due, fixture.walked(), nil,
+		notFailed); proveError != nil {
 		test.Errorf("the plain run's read of a Go file was refused: %v", proveError)
 	}
 	proveError := proving().proveWholeTreeRaces(due, fixture.walked(), notFailed)
@@ -115,13 +116,13 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 	reading := fixture.walked()
 	reading[fixture.corpus] = append(reading[fixture.corpus], storeReads...)
 	// The job that made the pending folder proves it, as the job that ran the tests does: another job's lies elsewhere.
-	if proveError := job.proveWholeTree(keeping, due, reading, notFailed); proveError != nil {
+	if proveError := job.proveWholeTree(keeping, due, reading, nil, notFailed); proveError != nil {
 		test.Errorf("the store's reads by a reader that keeps verdicts were refused: %v", proveError)
 	}
 	for _, read := range storeReads {
 		unkept := fixture.walked()
 		unkept[fixture.corpus] = append(unkept[fixture.corpus], read)
-		if proveError := fixture.job(test).proveWholeTree(fixture.readers, plainDue, unkept,
+		if proveError := fixture.job(test).proveWholeTree(fixture.readers, plainDue, unkept, nil,
 			notFailed); proveError == nil {
 			test.Errorf("%s by a reader that keeps no verdicts was proven", read)
 		}

@@ -387,8 +387,6 @@ var goTestVerbLogsUnread = []string{
 		"read and no record is left for the next job",
 	"whole tree walkers held to the readers' own runs alone: the runner's go-test verb keeps no test log, so no " +
 		"package it ran is held to the list and no gated reader's Tests run to reading no root",
-	"root reads not judged: the runner's go-test verb keeps no test log, so no package it ran is held to reading no " +
-		"root",
 }
 
 // wholeTreeReadersInRecordedRuns is each keyed whole tree reader of readers whose tests would run through the verb,
