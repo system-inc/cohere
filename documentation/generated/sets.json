@@ -4416,7 +4416,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 305,
+        "rulesOn": 306,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5491,7 +5491,7 @@
             },
             {
                 "name": "nexus/import-no-node-builtin",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/import-require-module-alias",
@@ -6295,7 +6295,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 315,
+        "rulesOn": 316,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7260,7 +7260,7 @@
             },
             {
                 "name": "nexus/import-no-node-builtin",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/import-require-module-alias",
