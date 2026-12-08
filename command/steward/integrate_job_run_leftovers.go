@@ -24,9 +24,9 @@ func (job *integrateJobRun) leftoversDirectory() string {
 }
 
 // testsTemporary is the tests' temporary directory as macBoxTemporaryBlock makes it in an integrate job: `temporary`
-// in the script's base, macBoxScratch under the job's home, which holds the job's own scratch.
+// in the script's base, which the job sets to its own scratch (macBoxBaseLine).
 func (job *integrateJobRun) testsTemporary() string {
-	return filepath.Join(filepath.Dir(job.scratch), "temporary")
+	return filepath.Join(job.scratch, "temporary")
 }
 
 // removeLeftLeftovers removes what a job killed before its end left in leftoversDirectory, saying its seconds when

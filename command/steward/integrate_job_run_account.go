@@ -61,10 +61,10 @@ func (job *integrateJobRun) sayOpening(opening string, format string, arguments 
 	streams.Show(account)
 }
 
-// integratePaths are what the integrate job's account measures the size of: its scratch, every tree, mirror and corpus
-// copied under it.
+// integratePaths are what the integrate job's account measures the size of: its scratch, every tree, mirror, corpus and
+// the tests' temporary directory under it.
 func (job *integrateJobRun) integratePaths() []string {
-	return []string{filepath.Dir(job.scratch)}
+	return []string{job.scratch}
 }
 
 // sayDisk says the volume's free space under the integrate path and the integrate path's size, when, `before` or

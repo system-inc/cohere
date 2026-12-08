@@ -56,7 +56,7 @@ func TestAnIntegrateJobRemovesTheTestsLeftoversBesideItsChecks(test *testing.T) 
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	scratch := filepath.Join(fixture.home, integrateJobScratch)
-	temporary := filepath.Join(filepath.Dir(scratch), "temporary")
+	temporary := filepath.Join(scratch, "temporary")
 	leftovers := filepath.Join(scratch, "leftovers")
 	writeReadOnlyLeftover(test, temporary)
 	writeReadOnlyLeftover(test, filepath.Join(leftovers, "0-test-work"))
@@ -127,7 +127,7 @@ func leftoversJob(test *testing.T, files int) (*integrateJobRun, *strings.Builde
 		errorStream: discarded()}
 	leftovers := [][2]string{
 		{"tests' work directories", filepath.Join(job.scratch, "test-work")},
-		{"tests' temporary directory", filepath.Join(home, "temporary")},
+		{"tests' temporary directory", filepath.Join(job.scratch, "temporary")},
 	}
 	for _, leftover := range leftovers {
 		for index := range files {

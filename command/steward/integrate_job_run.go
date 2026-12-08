@@ -125,9 +125,11 @@ const integrateJobCommitVariable = "LOOM_JOB_COMMIT"
 // integrateJobBox is the box an integrate job runs on, which its lines name: Shackler, who holds numbers of record.
 const integrateJobBox = performanceBox
 
-// integrateJobScratch is where the integrate job keeps its mirrors and its tree, under its home, beside the scripts'
-// own scratch.
-var integrateJobScratch = filepath.Join(strings.TrimPrefix(macBoxScratch, "~/"), "integrate-job")
+// integrateJobScratch is where the integrate job keeps its mirrors, its tree and its tests' temporary directory, one
+// level under its home: macOS's file policy walks every ancestor of a file on each open, about 15 µs an ancestor on
+// Sun2, so every level above the tree is paid on every file the job opens, the copy's, the build's and the tests'
+// (#qwm3wc2).
+const integrateJobScratch = "integrate"
 
 // integrateJobMarker opens each of the integrate job's lines Loom's finisher reads, the landing's (landingLines) and
 // the report line (sayReport), and no other: the job's account takes a word of its own (integrateJobAccount). Its value
@@ -1424,6 +1426,10 @@ func (job *integrateJobRun) testWork() string {
 func (job *integrateJobRun) gateScript() (string, error) {
 	// The tree the copy stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
 	script, scriptError := replacedOnce(macBoxScript, macBoxCopiedTreeLine, "copiedTree="+shellQuoted(job.tree))
+	if scriptError == nil {
+		// The job's own scratch, so the tests' temporary directory is as shallow as the tree (macBoxBaseLine).
+		script, scriptError = replacedOnce(script, macBoxBaseLine, "base="+shellQuoted(job.scratch))
+	}
 	if scriptError == nil {
 		script, scriptError = replacedOnce(script, macBoxTestWorkLine, "testWork="+shellQuoted(job.testWork()))
 	}

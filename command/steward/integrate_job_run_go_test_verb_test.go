@@ -307,6 +307,7 @@ func TestWithoutTheVerbsEndTheGateScriptIsTheOneItWasByteForByte(test *testing.T
 	}
 	today, todayError := replacedOnce(macBoxScript, macBoxCopiedTreeLine, "copiedTree='/scratch/tree'")
 	for _, line := range [][2]string{
+		{macBoxBaseLine, "base='/scratch'"},
 		{macBoxTestWorkLine, "testWork='/scratch/test-work'"},
 		{integrateJobLine, integrateJobSetting},
 		{macBoxTestsGoCacheHomeLine, "testsGoCacheHome='/runner/steward'"},
