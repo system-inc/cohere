@@ -359,6 +359,12 @@ func wholeTreeReadsOutside(
 	outside wholeTreeOutside,
 	log []string,
 ) []string {
+	// A whole tree reader's log holds a line for every file its test touched, and each line's proof compares its path
+	// to a dozen roots by their real paths, so each distinct path is resolved once for this log (pathResolutions),
+	// which holds still while it is read. outside is this call's own copy, so the memo ends with it.
+	if outside.resolutions == nil {
+		outside.resolutions = newPathResolutions(resolvedPath)
+	}
 	start := filepath.Join(root, filepath.FromSlash(reader.directory))
 	working := start
 	var refused []string
@@ -415,10 +421,10 @@ func treeReadUnvouched(
 ) string {
 	// The repository's own files, inside the tree's root or a worktree's git directory outside it, are vouched or
 	// refused as gitignore reads them, before any other allowance could excuse one.
-	if why, isRepository := outside.repository.read(absolute, stat); isRepository {
+	if why, isRepository := outside.repository.read(outside.resolutions, absolute, stat); isRepository {
 		return why
 	}
-	relative, inTree := treeRelative(root, absolute)
+	relative, inTree := treeRelative(outside.resolutions, root, absolute)
 	if !inTree {
 		return outside.vouched(absolute, stat)
 	}
@@ -510,9 +516,10 @@ func absenceKeyed(reader wholeTreeReader, outside wholeTreeOutside, entryPath st
 // directory, so on macOS a tree laid under /var, a link to /private/var, is read at /private/var: compared as given,
 // every file of the tree would read as outside it. Only root is resolved, never absolute, so a read through a link
 // inside the tree keeps the link's own path, which the names part keys by its mode. A root given by its real path
-// and a log naming a path through a link above it is not found below root, and so is refused, never vouched.
-func treeRelative(root string, absolute string) (string, bool) {
-	for _, base := range []string{root, resolvedPath(root)} {
+// and a log naming a path through a link above it is not found below root, and so is refused, never vouched. root is
+// resolved by paths, a proof's memo (pathResolutions), or afresh when paths is nil.
+func treeRelative(paths *pathResolutions, root string, absolute string) (string, bool) {
+	for _, base := range []string{root, paths.resolved(root)} {
 		relative, relativeError := filepath.Rel(base, absolute)
 		if relativeError == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 			return relative, true

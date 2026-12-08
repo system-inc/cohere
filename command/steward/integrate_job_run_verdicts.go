@@ -77,18 +77,25 @@ func (job *integrateJobRun) readerVerdictStore(reader wholeTreeReader, inputs []
 // verdictsVouched is why the reads of a reader's verdict store don't cover absolute, empty when they do: anything under
 // the pending folder its wrapper made for this run, its own store folder's listing, and in that folder only a file
 // named for its binary, so the proof holds the reader to the verdicts its own key and binary judged, never another's
-// (#8036dsv). The second result is whether absolute is under either folder at all.
-func verdictsVouched(absolute string, store string, pending string, binary string) (string, bool) {
-	if pending != "" && withinDirectory(absolute, pending) {
+// (#8036dsv). The second result is whether absolute is under either folder at all. Each path is resolved by paths, the
+// proof's memo (pathResolutions).
+func verdictsVouched(
+	paths *pathResolutions,
+	absolute string,
+	store string,
+	pending string,
+	binary string,
+) (string, bool) {
+	if pending != "" && paths.within(absolute, pending) {
 		return "", true
 	}
-	if store == "" || !withinDirectory(absolute, store) {
+	if store == "" || !paths.within(absolute, store) {
 		return "", false
 	}
-	if resolvedPath(absolute) == resolvedPath(store) {
+	if paths.resolved(absolute) == paths.resolved(store) {
 		return "", true
 	}
-	if resolvedPath(filepath.Dir(absolute)) == resolvedPath(store) && binary != "" &&
+	if paths.resolved(filepath.Dir(absolute)) == paths.resolved(store) && binary != "" &&
 		strings.HasPrefix(filepath.Base(absolute), binary+"-") {
 		return "", true
 	}

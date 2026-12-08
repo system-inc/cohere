@@ -116,7 +116,7 @@ func (places wholeTreePlaces) keyed(value string) (string, []string) {
 			if place.root == "" || named != path {
 				continue
 			}
-			if relative, inside := treeRelative(place.root, path); inside {
+			if relative, inside := treeRelative(nil, place.root, path); inside {
 				named = place.role
 				if relative != "." {
 					named += "/" + filepath.ToSlash(relative)

@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 )
 
 // wholeTreeOutside is what a reader's test may read outside the tree, by root and, but for its tool scripts and the
@@ -55,54 +54,60 @@ type wholeTreeOutside struct {
 	// childReads is what the reader's go child reads in the tree (goChildReads), which its key holds by construction,
 	// so its test's own reads of those files are vouched for too; nil for a reader that starts no go.
 	childReads func(entryPath string) bool
+	// resolutions resolves each path the proof compares once, for the one log being read (wholeTreeReadsOutside),
+	// nil when outside is asked a read on its own, which resolves each path afresh.
+	resolutions *pathResolutions
 }
 
 // vouched is why outside's roots don't cover absolute, a path outside the tree, read by a stat when stat is set and
 // else by an open, empty when they do.
 func (outside wholeTreeOutside) vouched(absolute string, stat bool) string {
-	if absolute == os.DevNull || (outside.binary != "" && resolvedPath(absolute) == resolvedPath(outside.binary)) {
+	if absolute == os.DevNull || (outside.binary != "" &&
+		outside.resolutions.resolved(absolute) == outside.resolutions.resolved(outside.binary)) {
 		return ""
 	}
-	if outside.temporary != "" && withinDirectory(absolute, outside.temporary) {
+	if outside.temporary != "" && outside.resolutions.within(absolute, outside.temporary) {
 		return ""
 	}
-	if why, isVerdicts := verdictsVouched(absolute, outside.verdicts, outside.verdictsPending,
+	if why, isVerdicts := verdictsVouched(outside.resolutions, absolute, outside.verdicts, outside.verdictsPending,
 		outside.verdictsBinary); isVerdicts {
 		return why
 	}
-	if stat && outside.temporary != "" && onTheWayTo(absolute, outside.temporary) {
+	if stat && outside.temporary != "" && outside.resolutions.onTheWayTo(absolute, outside.temporary) {
 		return ""
 	}
 	// An absence the job's guard makes a fact before any reader runs or replays (integrateJobRun.goWorkAboveReaders):
 	// go.work by that name alone, so a go.mod or any other file above the temporary root stays refused.
 	if outside.temporary != "" && filepath.Base(absolute) == "go.work" &&
-		onTheWayTo(filepath.Dir(absolute), outside.temporary) {
+		outside.resolutions.onTheWayTo(filepath.Dir(absolute), outside.temporary) {
 		return ""
 	}
 	if slices.ContainsFunc(outside.tools, func(tool string) bool {
-		return resolvedPath(absolute) == resolvedPath(tool)
+		return outside.resolutions.resolved(absolute) == outside.resolutions.resolved(tool)
 	}) {
 		return ""
 	}
 	// A directory the job made holds its one script and nothing else, so a stat of any name there, LookPath asking
 	// each `PATH` directory for git and cc in turn, says only that the name is or isn't that script.
 	if stat && slices.ContainsFunc(outside.tools, func(tool string) bool {
-		return resolvedPath(filepath.Dir(absolute)) == resolvedPath(filepath.Dir(tool))
+		return outside.resolutions.resolved(filepath.Dir(absolute)) ==
+			outside.resolutions.resolved(filepath.Dir(tool))
 	}) {
 		return ""
 	}
 	if outside.child == nil {
 		return "outside the tree"
 	}
-	if withinDirectory(absolute, outside.child.root) || slices.ContainsFunc(outside.child.buildCaches(),
-		func(cache string) bool { return withinDirectory(absolute, cache) }) {
+	if outside.resolutions.within(absolute, outside.child.root) || slices.ContainsFunc(outside.child.buildCaches(),
+		func(cache string) bool { return outside.resolutions.within(absolute, cache) }) {
 		return ""
 	}
-	if stat && onTheWayTo(absolute, outside.child.root) {
+	if stat && outside.resolutions.onTheWayTo(absolute, outside.child.root) {
 		return ""
 	}
-	if withinDirectory(absolute, outside.child.modules) {
-		relative, relativeError := filepath.Rel(resolvedPath(outside.child.modules), resolvedPath(absolute))
+	if outside.resolutions.within(absolute, outside.child.modules) {
+		relative, relativeError := filepath.Rel(outside.resolutions.resolved(outside.child.modules),
+			outside.resolutions.resolved(absolute))
 		if relativeError != nil {
 			return "in the module cache, at a path that doesn't read below it: " + relativeError.Error()
 		}
@@ -113,19 +118,4 @@ func (outside wholeTreeOutside) vouched(absolute string, stat bool) string {
 		return why
 	}
 	return "outside the tree"
-}
-
-// withinDirectory reports whether absolute is directory or below it, each read by its real path, so a /tmp that is
-// /private/tmp names one place.
-func withinDirectory(absolute string, directory string) bool {
-	relative, relativeError := filepath.Rel(resolvedPath(directory), resolvedPath(absolute))
-	return relativeError == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
-}
-
-// onTheWayTo reports whether absolute is a directory strictly above directory, on its way down from the file system's
-// root, each read by its real path: never directory itself, and never a path beside the way.
-func onTheWayTo(absolute string, directory string) bool {
-	relative, relativeError := filepath.Rel(resolvedPath(absolute), resolvedPath(directory))
-	return relativeError == nil && relative != "." && relative != ".." &&
-		!strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
