@@ -1601,6 +1601,10 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	// The forecast's way for the parts, the tests' alone: the build ends before the parts run.
 	script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
+	if scriptError == nil {
+		// The box's cores, which a sharded package's shards share while the parts run in series (#8p2wqhg).
+		script, scriptError = replacedOnce(script, macBoxCoresLine, macBoxCoresSetting())
+	}
 	var testsEnvironment []string
 	if scriptError == nil {
 		script, testsEnvironment, scriptError = job.testsGated(wholeTreeReaders, gated.listing.packages, script,
