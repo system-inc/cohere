@@ -9,6 +9,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rule"
+	"github.com/system-inc/cohere/internal/testing/temporary_links"
 )
 
 // ownGeneratorModule is a small module of its own: a generated file, table/table.go, under header, declaring a
@@ -219,9 +220,9 @@ func writeOwnGeneratorModule(test *testing.T, module ownGeneratorModule) string 
 		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
 			test.Fatalf("making %s's directory: %v", name, makeError)
 		}
-		if linkError := os.Symlink(filepath.Join(root, filepath.FromSlash(target)), path); linkError != nil {
-			test.Fatalf("linking %s to %s: %v", name, target, linkError)
-		}
+		// Through temporary_links, which holds the link inside the test's own root: check is a keyed whole tree reader,
+		// whose test binary may make no link elsewhere (TestNoKeyedWholeTreeReaderCanMakeALink).
+		temporary_links.Make(test, filepath.Join(root, filepath.FromSlash(target)), path)
 	}
 	return root
 }
