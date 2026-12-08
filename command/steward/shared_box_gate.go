@@ -202,6 +202,13 @@ done
 // print (#1j7qd09): the job's name, then the package whose red stopped it. Its packages read as not run.
 const boxStoppedMarker = "steward-gate: stopped "
 
+// boxScriptEndedMarker opens the line the tests' run prints last, from its exit trap, once everything else it does
+// has ended: `date +%s`, the moment it ended in whole seconds of this machine's wall clock. The integrate job cuts it
+// from the output before any reader sees it (cutScriptEnd) and says how long after it the script's run returned, which
+// is what a child left holding the output costs (#8p2wqhg). The builds that run the same script end before the tests'
+// stage begins, so they never print it.
+const boxScriptEndedMarker = "steward-gate: script ended "
+
 // boxSeriesMarker opens the line a box's run prints when it runs its test jobs one after another rather than beside
 // each other (#df7s7ej), the reason after it.
 const boxSeriesMarker = "steward-gate: series "
@@ -414,7 +421,18 @@ fi
 ` + sharedBoxCacheBlock + `# The shards' outputs and the run's own temporary directory, when the script before this
 # made one, go with the cache, and a kept cache stays. An integrate job's temporary directory stays for the job, which
 # sets it aside once it has read the tests and removes it beside its checks, off the Tests step (setAsideLeftovers).
-trap '[ -n "${keepCache:-}" ] || rm -rf "$gocache"; [ -z "${shards:-}" ] || rm -rf "$shards"; [ -z "${beside:-}" ] || rm -rf "$beside"; [ -z "${gatetemp:-}" ] || [ -n "${integrateJob:-}" ] || { chmod -R u+w "$gatetemp" 2>/dev/null; rm -rf "$gatetemp"; }' EXIT
+# Once the test jobs have ended (partsEnded), what follows them, moving the work directories, printing each job and
+# this removal, is said as the step after-parts, and the tests' stage, once begun (besideStarted), says last when the
+# script ended (boxScriptEndedMarker), so the integrate job can time what passes between that and its run's return.
+leaving() {
+  [ -n "${keepCache:-}" ] || rm -rf "$gocache"
+  [ -z "${shards:-}" ] || rm -rf "$shards"
+  [ -z "${beside:-}" ] || rm -rf "$beside"
+  [ -z "${gatetemp:-}" ] || [ -n "${integrateJob:-}" ] || { chmod -R u+w "$gatetemp" 2>/dev/null; rm -rf "$gatetemp"; }
+  [ -z "${partsEnded:-}" ] || { stepStarted=$partsEnded; step after-parts; }
+  [ -z "${besideStarted:-}" ] || echo "` + boxScriptEndedMarker + `$(date +%s)"
+}
+trap leaving EXIT
 export GOCACHE="$gocache"
 echo "` + boxMarker + `$(git rev-parse HEAD) on $(go env GOOS)/$(go env GOARCH)"
 step toolchain
@@ -548,6 +566,10 @@ done
 # work (the Go Square's must on #df7s7ej). Each job's output is printed whole once all have ended: the module's run,
 # each sharded package's in the table's order, then the race marker and the -race runs. A -race run beside a module run
 # that failed is never printed, as it never ran then, so the verdict is what it was.
+#
+# What ran since the modules, the runner's variables, the environment's lines and sorting the packages from the shard
+# table's, is said as its own step before any job starts, so it names no job's output (testParts).
+step before-parts
 beside=$(mktemp -d "${TMPDIR:-/tmp}/cohere-gate-beside.XXXXXX")
 besideStarted=$(date +%s)
 besideAtOnce=""
@@ -660,17 +682,21 @@ done < <(printf '%s\n' "$shardTable")
 if [ -n "$races" ]; then
   # Split on commas alone, never on a run's characters, and each run quoted, so nothing of it globs.
   IFS=, read -r -a raceTokens < <(printf '%s\n' "$races")
-  plainRaces=""; raceShardJobs=""; raceShardJob=0
+  plainRaces=""; raceShardJobs=""; raceShardJob=0; raceShardRows=0
   for race in "${raceTokens[@]}"; do
     case "$race" in *` + raceRunSeparator + `*) continue ;; esac
     # A plain token whose package is a row of the shard table runs in that row's shards under -race, as the plain run
     # does, so command/cohere's -race run isn't one 5-minute binary (#9b9d4x3). A row is looked for by the token's
-    # directory ending its import path, then confirmed by go list, so only a row's own package is ever sharded.
+    # directory ending its import path, then confirmed by go list, so only a row's own package is ever sharded. Each go
+    # list's seconds are added to raceShardRows, said once the -race jobs have started: run one after another, a row's
+    # shards run inside this loop, so only the go lists are timed.
     raceRow=""
     while read -r sharded shardsAsked shardPins; do
       case "$sharded" in */"${race#./}")
+        rowStarted=$(date +%s)
         [ "$(go list -f '{{.ImportPath}}' "$race" 2>/dev/null || true)" != "$sharded" ] ||
-          raceRow="$sharded $shardsAsked $shardPins" ;;
+          raceRow="$sharded $shardsAsked $shardPins"
+        raceShardRows=$((raceShardRows + $(date +%s) - rowStarted)) ;;
       esac
     done < <(printf '%s\n' "$shardTable")
     if [ -z "$raceRow" ]; then plainRaces="$plainRaces $race"; continue; fi
@@ -709,6 +735,8 @@ if [ -n "$races" ]; then
     ended "$failed" "$started" race-runs
   ) > "$beside/race-runs" 2>&1 &
   besideJob "$!" race-runs
+  # Printed as it is said, before any job's output, so it names no job's (testParts).
+  echo "` + boxStepMarker + `race-shard-rows $raceShardRows"
 fi
 # Each job's own exit is its end file, so the waits never end the script, and every job is waited for. In an
 # integrate job whose jobs run beside each other, the stage looks once a second for a red, bash 3.2 having no wait -n,
@@ -733,6 +761,8 @@ fi
 if [ "$stoppedJobs" = " " ]; then
   for besideJob in $besideJobs; do wait "${besideJob%%:*}" || true; done
 fi
+# The test jobs have ended, or the stage stopped waiting at a red: from here the exit trap says the step after-parts.
+partsEnded=$(date +%s)
 # Each job stopped at the red is named once, here, so a stop is said whichever half then ends the run. The red's own
 # job, stopped once it said its red, is printed as a failure in its turn, never named here.
 for stoppedJob in $stoppedJobs; do
