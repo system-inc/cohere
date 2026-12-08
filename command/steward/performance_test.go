@@ -91,7 +91,7 @@ func newPerformanceFixtureTagged(test *testing.T, measured bool, tag gitAnswer) 
 		gitCallKey(worktree, "rev-parse", "--show-toplevel"):           {output: worktree},
 		gitCallKey(worktree, "rev-parse", "--verify", "HEAD^{commit}"): {output: performanceFixtureCommit},
 		// Where the commit holds TypeScript, read and checked before Shackler is asked: no .gitmodules, and a root
-		// holding nothing, so no compiler to lay.
+		// holding nothing, so no compiler to copy.
 		gitCallKey(worktree, "-C", worktree, "ls-tree", performanceFixtureCommit, "--", ".gitmodules"):             {},
 		gitCallKey(worktree, "-C", worktree, "ls-tree", "-z", performanceFixtureCommit+"^{tree}"):                  {},
 		gitCallKey(worktree, "rev-parse", "--verify", "--quiet", "refs/tags/"+performanceReferenceTag+"^{commit}"): tag,
@@ -299,7 +299,7 @@ func uncountedPerformance(test *testing.T, record performanceFile) performanceFi
 }
 
 // checkMeasuredRecord checks that record is the stand-in Shackler's measurement of commit, whose first parent is
-// parent, its reference laid at the commit reference: its numbers as medians with their ranges, her load before and
+// parent, its reference copied at the commit reference: its numbers as medians with their ranges, her load before and
 // after, what others used of her during it, that she was held quiet, the build, the timeline's areas, what each row
 // checked and the reference's tag and commit.
 func checkMeasuredRecord(test *testing.T, record performanceFile, commit string, parent string, reference string) {
@@ -789,12 +789,12 @@ func TestThePerformanceNoteComparesOnlyLikeWithLike(test *testing.T) {
 }
 
 // The measurement's script, run with bash against mirrors and a toolchain of its own (#6wnsnq2): it waits for the
-// mirror, lays the root at the commit and the reference at its own, each with TypeScript at its pin, under
+// mirror, copies the root at the commit and the reference at its own, each with TypeScript at its pin, under
 // ~/scratch/system_cohere_tools/performance, checks the toolchain by its digest, builds the binary on the Go cache it
 // keeps there, and runs cohere 2 fills and 3 rounds cold at the root, 2 and 2 at the reference, 1 and 1 warm and one
 // timeline run, each over the binary's own system store under /usr/bin/time -l, saying each in lines readPerformance
 // reads as a whole measurement, with the files walked and findings cohere's own records say. Run again, it keeps
-// the reference as laid and clears what the runs before left in either tree. Both runs leave no configuration file
+// the reference as copied and clears what the runs before left in either tree. Both runs leave no configuration file
 // behind.
 // A run whose cohere printed no lint record or no summary refuses, naming its row and cohere's last words.
 func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
@@ -913,8 +913,8 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 	}
 	home := filepath.Join(directory, "home")
 	scratch := filepath.Join(home, "scratch", "system_cohere_tools", "performance")
-	// readScript runs text, the script as the test laid it or as the integrate job sets it, once, with extra in its
-	// environment, and reads what it said; read runs the script as the test laid it.
+	// readScript runs text, the script as the test wrote it or as the integrate job sets it, once, with extra in its
+	// environment, and reads what it said; read runs the script as the test wrote it.
 	readScript := func(text string, extra ...string) ([]byte, performanceMeasurement, string) {
 		test.Helper()
 		bash := exec.Command("bash", "-s", "--", commit, reference, "2", "3", "2", fmt.Sprint(performanceWarmRounds),
@@ -991,7 +991,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 				run.findingsSummarized, filesWalked, findings)
 		}
 	}
-	// Ten phases: mirror, lay, toolchain, modules, build, settle, and the four rows.
+	// Ten phases: mirror, copy, toolchain, modules, build, settle, and the four rows.
 	if fmt.Sprintf("%s %d", measurement.timeline.Stamps[0].Label, len(measurement.phases)) != "host.listing.end 10" ||
 		measurement.cores <= 0 || measurement.cpu == "" {
 		test.Errorf("the measurement read %d phases, cpu %q with %d cores and stamps %+v", len(measurement.phases),
@@ -1068,7 +1068,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 		}
 	}
 
-	// The modules both trees' runs read: in an integrate job (integrateJobSetting) with a set laid and named in
+	// The modules both trees' runs read: in an integrate job (integrateJobSetting) with a set installed and named in
 	// `GOMODCACHE`, as Loom names one, that set with the proxy and the checksum database off, go mod download only
 	// confirming each module is there; anywhere else, as on main, a cache of the measurement's own under the scratch,
 	// filled from the proxy as Go sets it, an account's `GOMODCACHE` never read, and so in an integrate job with no set
@@ -1100,7 +1100,7 @@ func TestThePerformanceScriptMeasuresInItsScratch(test *testing.T) {
 			said:         "modules the box's installed set at " + installed + ", offline",
 		},
 	} {
-		// Not parallel: each case runs the script in the one scratch the cases before it laid, and reads the one
+		// Not parallel: each case runs the script in the one scratch the cases before it filled, and reads the one
 		// record of go mod's calls.
 		test.Run(modulesCase.name, func(test *testing.T) {
 			if removeError := os.Remove(modules); removeError != nil && !os.IsNotExist(removeError) {

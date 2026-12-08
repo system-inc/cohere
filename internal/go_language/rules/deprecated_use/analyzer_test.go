@@ -20,7 +20,7 @@ var upstreamModules = []string{"go1.0", "go1.3", "go1.4", "go1.8", "go1.18", "go
 // upstreamTree is a tree of the test's own holding staticcheck's testdata for SA1019 byte for byte as the release
 // keeps it, each version folder with the go.mod staticcheck's testutil lays over it, module example.com at that
 // version, since the fixtures import each other by that path. One fixture is not gofmt-clean, and the repository's
-// gofmt guard walks testdata, so staticcheck_fixtures keeps it under another name and lays it out here, and the
+// gofmt guard walks testdata, so staticcheck_fixtures keeps it under another name and writes it out here, and the
 // harness, which reads fixtures where a testdata holds them, is given this tree. go1.0's CheckDeprecated imports
 // github.com/golang/protobuf/proto, which neither the release nor this repository carries: staticcheck's harness
 // supplies a stand-in, since its wants read "Alas, it is deprecated.", not the real package's notice, and so does this

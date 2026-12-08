@@ -103,7 +103,7 @@ func TestAKeptPassPutsItsBodyAndAnEmptyReplayStoreReplaysIt(test *testing.T) {
 	program, bodies := standInVerdictCache(test, standInBehaves)
 	var account bytes.Buffer
 	first := travelJob(test, fixture, program, &account)
-	// The job lays the reader's folders beside its keyed binary, in a folder the build of the readers would have made.
+	// The job makes the reader's folders beside its keyed binary, in a folder the build of the readers would have made.
 	if makeError := os.MkdirAll(first.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}

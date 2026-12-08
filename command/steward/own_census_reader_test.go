@@ -175,9 +175,9 @@ func TestOwnCensusIsKeyedByEverythingItsAnswerTurnsOn(test *testing.T) {
 	}
 }
 
-// The census walks the TypeScript submodule's laid tree, probing each directory's go.mod and `.git`, so own_census's
+// The census walks the TypeScript submodule's copied tree, probing each directory's go.mod and `.git`, so own_census's
 // entry judges that gitlink and its read proof vouches those reads (#8epv594): J-tzt0n92 refused them when it did not,
-// with the submodule laid on Shackler. Each read here is one that job logged.
+// with the submodule copied on Shackler. Each read here is one that job logged.
 func TestOwnCensusReadsInsideTheTypeScriptSubmoduleAreVouched(test *testing.T) {
 	test.Parallel()
 	reader := ownCensusReader(test)

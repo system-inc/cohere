@@ -273,7 +273,7 @@ if ran "$name" "override ran: --version"; then
     pass "$name"
 fi
 
-# The update notice (#6n0t7x2). install_global lays the packages out as `npm install -g` does, under a prefix of the
+# The update notice (#6n0t7x2). install_global installs the packages as `npm install -g` does, under a prefix of the
 # case's own, which the launcher takes from npm_config_prefix as npm does. A registry on 127.0.0.1 answers as npm's
 # does for the dispatcher, naming as latest the patch after the staged version, and a closed port stands for one that
 # doesn't answer.

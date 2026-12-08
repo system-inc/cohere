@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// A laid tree off its stamp before any test runs is refused there, naming the path and that a step before the tests
+// A copied tree off its stamp before any test runs is refused there, naming the path and that a step before the tests
 // wrote it, with the module sums' fix when it is go.work.sum, and no test runs (#1j7qd09): J-wxzwxgr's build wrote
 // module sums its merge lacked into go.work.sum, and its tests ran 16 minutes to be refused for it after.
 func TestATreeOffItsStampBeforeTheTestsRunsNoTest(test *testing.T) {

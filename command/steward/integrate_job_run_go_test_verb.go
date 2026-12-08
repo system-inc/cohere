@@ -21,7 +21,7 @@ import (
 // the verb, one after another (throughGoTestVerb); the shard listing, the whole tree readers, the test binaries'
 // builds, the checks' own go tests and the tests the verb can't carry (goTestVerbUncarried) stay on the account's own
 // go.
-// The verb tests a copy of the work, never the tree the lay copies, and the runner proves that copy is the job's commit
+// The verb tests a copy of the work, never the tree the job copies, and the runner proves that copy is the job's commit
 // (#verbcopy): the second account runs the merge's code, so nothing steward checks of the work can vouch for it.
 // Steward only refuses early a work that isn't the commit it judges (workHeldToMerge, road (c)), and refuses the verb
 // while a whole tree reader's tests would run in the recorded runs (wholeTreeReadersInRecordedRuns).
@@ -30,7 +30,7 @@ import (
 // script alone.
 const goTestFileVariable = "LOOM_GO_TEST_FD"
 
-// goTestRunner is where loom-node's release lays the runner, root:root 0755, on Linux and on a Mac alike: its
+// goTestRunner is where loom-node's release installs the runner, root:root 0755, on Linux and on a Mac alike: its
 // runnerPath (loom-node job_wrapper/jobwrapper.go), the path every job's sudoers line and a Mac's LaunchDaemon run
 // it by. goTestRunnerVariable names another in its place, for a test.
 const (
@@ -47,7 +47,7 @@ const goTestEndInScript = 9
 const goTestVerbSwiftPackage = "github.com/system-inc/cohere/internal/driver"
 
 // goTestVerbUncarried is every package whose tests the verb can't carry, and why: the account's own go runs them
-// beside the verb, in the laid tree with today's environment, recorded nowhere, and the account names them
+// beside the verb, in the copied tree with today's environment, recorded nowhere, and the account names them
 // (goTestVerbUnrecordedSaid). The verb's go reads root's environment alone and a copy of the work with no `.git` at
 // any depth, so a test that reads what only the script's environment or the repository's git holds would skip green
 // or fail red there. darwinPin says the package's darwin pin's shard alone is the account's (goTestVerbSwiftShard),
@@ -105,7 +105,7 @@ func goTestVerbRunner(lookup func(string) string) (string, error) {
 // (goTestVerbRunner, read from lookup), and nothing otherwise: the verb's end read as a descriptor's number
 // (goTestEndNumber), the work's commit and first parent held to the merge and its base (workHeld), and then the
 // runner kept as the one the tests run through (gateScript) and the end taken as the file their script is handed
-// (takeGoTestEnd, goTestHanded). The runner lays no `.git` in the work, on any road: it hands the work's commit as
+// (takeGoTestEnd, goTestHanded). The runner copies no `.git` into the work, on any road: it hands the work's commit as
 // LOOM_JOB_COMMIT, which steward keeps as job.running, and its history beside the tree, so the commit's parents are
 // read there (historyGit), as the preflight reads the merge's, and never in the job's own directory. It is steward's
 // early check: a runner that isn't there, an end that isn't a descriptor's number, a commit the history doesn't hold,
@@ -393,7 +393,7 @@ var goTestVerbLogsUnread = []string{
 // with why, empty when none would: one whose package is among packages, the tests' after the whole tree readers left
 // them, but a gated reader keyed this job (gated), whose package stays in Tests with its gate unset; and one whose
 // -race token is among races, the -race run's. The verb copies the work, which holds no `.git` and no TypeScript
-// testdata, where its key and the old road read the laid tree, and its go reads no gate the script opens. A reader
+// testdata, where its key and the old road read the copied tree, and its go reads no gate the script opens. A reader
 // never keyed is held apart (TestTheVerbRoadLetsOnlyTheSizeGuardRunUnkeyed).
 func wholeTreeReadersInRecordedRuns(readers []wholeTreeReader, packages []string, races []string,
 	gated map[string]wholeTreeReader) []string {

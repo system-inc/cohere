@@ -21,9 +21,8 @@ import (
 // files on several workers for long enough that a racing second build has room to happen.
 //
 // It used to walk a consumer's checkout, 3,481 files over a nine-file `@import` graph. Cohere's tests no
-// longer read other repositories (#5wj23dd), so it walks the same fixture project as the probe test, laid
-// out with as many files as its naming allows; the build count is the property, and it doesn't depend on
-// the stylesheet's size.
+// longer read other repositories (#5wj23dd), so it walks the same fixture project as the probe test, written with as
+// many files as its naming allows; the build count is the property, and it doesn't depend on the stylesheet's size.
 //
 // The counter is process-scoped, so what is asserted is a delta across the walk rather than an
 // absolute. That is deliberate: `go test` runs this package's tests in one process, and an absolute
@@ -57,7 +56,7 @@ func liveWalkRules(test testing.TB) []rule.Entry {
 	}
 }
 
-// liveWalkFileCount is how many components the fixture project lays down: designSystemProject names each by a letter
+// liveWalkFileCount is how many components the fixture project writes: designSystemProject names each by a letter
 // and a digit, so 260 is every name it has, and far more files than workers.
 const liveWalkFileCount = 260
 

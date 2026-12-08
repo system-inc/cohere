@@ -11,7 +11,7 @@ import (
 // A kept proof reads and stamps every file through an os.Root of its checkout's place, so nothing swapped above the
 // place can take it outside. But an os.Root resolves a name of several elements by opening each directory on the way
 // and closing it again, and its lstat walks once more: on a Mac that was two walks of five to eight opens for each of
-// some 80,000 files, and Shackler's lay went from about 4.2 s to 16.7 s (J-dhamytb, J-2e2nw0k), TypeScript's index
+// some 80,000 files, and Shackler's copy went from about 4.2 s to 16.7 s (J-dhamytb, J-2e2nw0k), TypeScript's index
 // from 1.7 s to 15.5 s (#qwm3wc2). So the proof opens each directory once, as a root of its own made from its parent's
 // by its one name (keptRoots), and reads each file through its own directory's root by its base name, one element: the
 // lstat, open and fstat of TypeScript's 69,721 files across every core took 1.0 to 1.1 s this way, 7.9 to 8.1 s through

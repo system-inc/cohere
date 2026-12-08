@@ -444,7 +444,7 @@ func isolatedRuleDirectories(worktree string, changed []string) ([]string, error
 // changedAgainstMain are the files commit, a landing's merge, changes against its first parent, the main it lands
 // on, relative to the worktree's root with slashes. Renames aren't found: a rename is listed as its old path deleted
 // and its new path added, so both reach the rule directories, and finding renames would read the blobs of every added
-// and deleted pair, which a job's parents, laid as commits and trees alone, don't hold.
+// and deleted pair, which a job's parents, copied as commits and trees alone, don't hold.
 func changedAgainstMain(worktree string, commit string) ([]string, error) {
 	listing, diffError := gitOutput(worktree, "diff", "--name-only", "--no-renames", commit+"^1", commit)
 	if diffError != nil {

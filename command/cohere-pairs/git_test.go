@@ -40,7 +40,7 @@ func TestATreeEntryIsReadFromWhatLsTreePrints(test *testing.T) {
 }
 
 // A submodule's line is read for the commit it pins, and every other line, a file's, a link's, a tree's or a missing
-// path's, pins nothing, so a corpus is never laid out from a pin it does not have.
+// path's, pins nothing, so a corpus is never checked out from a pin it does not have.
 func TestAGitlinkPinIsReadOnlyFromASubmodulesLine(test *testing.T) {
 	test.Parallel()
 	for path, listing := range recordedTreeEntries {
@@ -85,7 +85,7 @@ func TestAMissingCommitsRefusalSaysWhenTheRepositoryIsShallow(test *testing.T) {
 }
 
 // A copy of cohere with no reference tag is refused naming the tag, how to fetch it into the source, and what git said,
-// so a pair never lays its reference corpus at anything the tag doesn't name.
+// so a pair never checks out its reference corpus at anything the tag doesn't name.
 func TestAMissingReferenceTagIsRefusedByName(test *testing.T) {
 	test.Parallel()
 	revParseError := errors.New("fatal: Needed a single revision")

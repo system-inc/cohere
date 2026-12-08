@@ -15,9 +15,9 @@ import (
 )
 
 // Shackler's runner wipes the integrate job's home at every job's end, all of it but its caches (#w3hhsw3), so each
-// job laid the merge's tree afresh: about 13,500 files of cohere's and 67,000 of its TypeScript pin's written, then
-// every one stamped (treestamp.Stamp), 9.7 s of J-qy8mqym's lay (#qwm3wc2). So the job keeps the working files it laid
-// for the next one, renamed under its kept directory beside the replay store and the record its why lines read
+// job copied the merge's tree afresh: about 13,500 files of cohere's and 67,000 of its TypeScript pin's written, then
+// every one stamped (treestamp.Stamp), 9.7 s of J-qy8mqym's copy (#qwm3wc2). So the job keeps the working files it
+// copied for the next one, renamed under its kept directory beside the replay store and the record its why lines read
 // (keepTree), and the next job renames them back and moves them onto its own merge (restoreKeptTree, moveKeptTree):
 // git writes only the files whose bytes aren't the merge's, and only what changed is stamped again, so every file the
 // merge didn't change keeps the time Go's test cache keyed it on, never written or stamped again.
@@ -26,8 +26,8 @@ import (
 // git's is kept or read back: no `.git`, no index, no worktree directory, no ref, hook or config. git trusts its own
 // directory whole, `core.fsmonitor`, hooks, `include.path`, `refs/replace`, alternates, grafts and planted objects
 // among it, and a check of its shape would list only the attacks thought of (the Go Square's must on #qwm3wc2). So the
-// kept files are handed a fresh checkout's `.git`, made from the job's own mirrors as a fresh lay makes it, with no
-// checkout of its own; the lay writes its index itself (writeCheckoutIndex), hashing every file against the merge's
+// kept files are handed a fresh checkout's `.git`, made from the job's own mirrors as a fresh copy makes it, with no
+// checkout of its own; the copy writes its index itself (writeCheckoutIndex), hashing every file against the merge's
 // blobs on every core, and gives an entry its file's stat only when it proved the file's bytes are the blob's, so git
 // trusts only what was proven and hashes nothing, and every other entry holds no stat, as a fresh index's do; the
 // forced checkout then writes every file not proven, a file a test rewrote with its stat put back among them, and the
@@ -38,10 +38,10 @@ import (
 // tracked file may differ from the merge's, its TypeScript must be at the pin, no index entry may be one git is told
 // not to check, nothing untracked may be left, and the tree must be the merge's. Every tracked file is then on its
 // stamp, which the tests step's walk (treestamp.OffTheStamp) says again before its tests, and refuses the landing on
-// after them, as on every job. Any doubt has the lay discard the kept files and lay the tree afresh, saying why.
+// after them, as on every job. Any doubt has the copy discard the kept files and copy the tree afresh, saying why.
 
 // keptTreeName is the folder under the integrate job's kept directory (replayDirectory) holding the working files kept
-// between jobs, TypeScript's among them, and keptTreeAside where the lay puts them while it makes their fresh `.git`
+// between jobs, TypeScript's among them, and keptTreeAside where the copy puts them while it makes their fresh `.git`
 // at the tree's own path, under the job's scratch.
 const (
 	keptTreeName  = "kept-copy"
@@ -54,8 +54,8 @@ const keptTreeDiscarded = "discarded"
 // keptTreeDoubtsSaid is how many paths a doubt of a kept tree names before it counts the rest.
 const keptTreeDoubtsSaid = 5
 
-// keptTreeDirectory is where the integrate job keeps its laid working files between jobs, empty when it keeps no
-// directory across jobs: the tree then stays where it was laid, and a scratch that outlives the job keeps it there.
+// keptTreeDirectory is where the integrate job keeps its copied working files between jobs, empty when it keeps no
+// directory across jobs: the tree then stays where it was copied, and a scratch that outlives the job keeps it there.
 func (job *integrateJobRun) keptTreeDirectory() string {
 	if directory := job.replayDirectory(); directory != "" {
 		return filepath.Join(directory, keptTreeName)
@@ -63,15 +63,15 @@ func (job *integrateJobRun) keptTreeDirectory() string {
 	return ""
 }
 
-// keptTreeAsidePath is where the lay holds the kept working files while it makes their fresh `.git`.
+// keptTreeAsidePath is where the copy holds the kept working files while it makes their fresh `.git`.
 func (job *integrateJobRun) keptTreeAsidePath() string {
 	return filepath.Join(job.scratch, keptTreeAside)
 }
 
 // restoreKeptTree puts the working files the last job kept aside under the job's scratch (keptTreeAsidePath), or the
-// tree a scratch that outlives its job left where it was laid, and prunes what the job's mirrors hold of the checkout
-// they were, so the lay makes a fresh one. It returns true when files are aside to be moved, or false with the doubt
-// the lay says as it lays afresh.
+// tree a scratch that outlives its job left where it was copied, and prunes what the job's mirrors hold of the checkout
+// they were, so the copy makes a fresh one. It returns true when files are aside to be moved, or false with the doubt
+// the copy says as it copies afresh.
 func (job *integrateJobRun) restoreKeptTree(times *copyTimes) (bool, string) {
 	aside := job.keptTreeAsidePath()
 	kept := job.keptTreeDirectory()
@@ -110,12 +110,12 @@ func (job *integrateJobRun) pruneMirrors() {
 }
 
 // moveKeptTree moves the working files aside onto the merge at job.tree, TypeScript's onto pin when the merge pins one,
-// and proves the tree the merge's, as this file's opening says. It returns what the lay says of the tree, or the doubt
-// it is laid afresh for instead.
+// and proves the tree the merge's, as this file's opening says. It returns what the copy says of the tree, or the doubt
+// it is copied afresh for instead.
 func (job *integrateJobRun) moveKeptTree(pin string, times *copyTimes) (string, string) {
 	aside := job.keptTreeAsidePath()
 	// A job killed while its tests held the tree left it read-only, though such a job keeps nothing, and a tree left
-	// where it was laid is the one a scratch that outlives the job holds.
+	// where it was copied is the one a scratch that outlives the job holds.
 	links := []string{}
 	if walkError := times.timed("give back", func() (walkError error) {
 		links, walkError = giveBackFindingLinks(aside)
@@ -127,7 +127,7 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *copyTimes) (string, 
 		return "", doubt
 	}
 	// TypeScript's files are where the merge's `.gitmodules` holds it (job.typeScript). Files a job before kept at
-	// another path are cohere's to the move, untracked, and the clean takes them, so TypeScript is laid afresh once.
+	// another path are cohere's to the move, untracked, and the clean takes them, so TypeScript is copied afresh once.
 	checkouts := []keptCheckout{{label: "", repository: job.repository, aside: aside, place: job.tree,
 		commit: job.merge, passed: []string{job.typeScript}}}
 	keptTypeScript := filepath.Join(aside, filepath.FromSlash(job.typeScript))
@@ -199,7 +199,7 @@ func (job *integrateJobRun) moveKeptTree(pin string, times *copyTimes) (string, 
 			// Listed with names told apart by case, as that walk tells them: on a disk that folds case, a merge that
 			// renames list.ts to List.ts by case alone finds the kept list.ts at List.ts, so the checkout writes
 			// nothing and the name on disk stays list.ts, which git told to ignore case reads as List.ts and the
-			// walk reads as untracked (J-msrp4e9, #22amc0v). Such a tree is laid afresh, and the doubt names the
+			// walk reads as untracked (J-msrp4e9, #22amc0v). Such a tree is copied afresh, and the doubt names the
 			// tracked path each name differs from.
 			entries, listError := gitOutput(tree, "-c", "core.ignorecase=false", "ls-files", "-v", "--cached",
 				"--others", "--directory", "-z")
@@ -259,7 +259,7 @@ type keptSettleSeams struct {
 // index written, its checkout and its clean. Cohere's is the only settle when the merge moves no TypeScript of the
 // kept files.
 //
-// Cohere's forced checkout lays the merge's tree around TypeScript's place, any link the merge holds among it, so a
+// Cohere's forced checkout writes the merge's tree around TypeScript's place, any link the merge holds among it, so a
 // check of the place made before it proves nothing after it; TypeScript's settle acting through an ancestor swapped
 // for a link would read, stamp, check out and clean wherever the link points (#603's Must 4). So nothing of
 // TypeScript's settle starts until cohere's has ended and the check has proven every directory on the way to the
@@ -277,12 +277,12 @@ type keptSettleSeams struct {
 // one the merge's `.gitmodules` names (job.typeScriptPlace), checked before either settle starts, and its commit the
 // pin cohere's settled tree names there (settledPin), read once cohere's settle has ended. A merge that moves
 // TypeScript is never settled at the old place: the move takes TypeScript's files only from the place the merge
-// names, and with none kept there TypeScript is laid afresh (moveKeptTree). The pin is read from the merge before
+// names, and with none kept there TypeScript is copied afresh (moveKeptTree). The pin is read from the merge before
 // either settle starts (compilerPin), and cohere's checkout is of the merge, so neither check can find another today;
 // each holds TypeScript's settle to the merge should either come apart.
 //
 // Each settle keeps its parts' seconds in times, TypeScript's named from its label, its proof and its index's write
-// as `TypeScript index`. It returns each settle's keptSettled, cohere's first, or the doubt the tree is laid afresh
+// as `TypeScript index`. It returns each settle's keptSettled, cohere's first, or the doubt the tree is copied afresh
 // for.
 func (job *integrateJobRun) settleCheckouts(
 	times *copyTimes,
@@ -346,10 +346,10 @@ type keptCheckout struct {
 }
 
 // placeWorkingFiles makes checkout's fresh checkout at its place with no files of its own, its `.git` the one a fresh
-// lay makes, from the job's own mirror, and moves into it every entry aside but a `.git` and the paths it passes over
+// copy makes, from the job's own mirror, and moves into it every entry aside but a `.git` and the paths it passes over
 // (moveEntries). Its place is proven reached through real directories first (typescript_submodule.CheckPlace), and
 // every rename is made through an os.Root of the job's scratch, which holds both the files aside and the tree. It
-// returns the doubt the tree is laid afresh for, or nothing.
+// returns the doubt the tree is copied afresh for, or nothing.
 func (job *integrateJobRun) placeWorkingFiles(times *copyTimes, checkout keptCheckout) string {
 	within, withinError := filepath.Rel(job.tree, checkout.place)
 	if withinError == nil && within != "." {
@@ -426,8 +426,8 @@ func moveEntries(root *os.Root, from string, to string, passed []string) error {
 // hashed against it and only the proven ones given their stat (writeCheckoutIndex), then the checkout forced, which
 // writes every file not proven, and everything untracked cleaned, what it passes over spared. Each run of git is
 // through git: gitCombined in a run, and recorded answers in a test (recordedGit), starting none. now is the clock the
-// hash reads, time.Now in a run. Each part's seconds are kept in times, named so a job's lay line reads them. It
-// returns what the stamp after every checkout reads (keptSettled), and the doubt the tree is laid afresh for, or
+// hash reads, time.Now in a run. Each part's seconds are kept in times, named so a job's `copy parts` line reads them.
+// It returns what the stamp after every checkout reads (keptSettled), and the doubt the tree is copied afresh for, or
 // nothing.
 func settleWorkingFiles(
 	git gitReader,
@@ -466,9 +466,9 @@ func settleWorkingFiles(
 	return settled, ""
 }
 
-// stampCopiedTrees stamps each laid tree by content (treestamp.Stamp) and returns the tracked paths that differed from
-// its `HEAD`, left their own times, named from the laid tree's root: the fresh lay's stamp, where nothing was hashed
-// before its checkout.
+// stampCopiedTrees stamps each copied tree by content (treestamp.Stamp) and returns the tracked paths that differed
+// from its `HEAD`, left their own times, named from the copied tree's root: the fresh copy's stamp, where nothing was
+// hashed before its checkout.
 func (job *integrateJobRun) stampCopiedTrees(pin string) ([]string, error) {
 	if pin != "" {
 		if checkError := typescript_submodule.CheckPlace(job.tree, job.typeScript); checkError != nil {
@@ -488,8 +488,8 @@ func (job *integrateJobRun) stampCopiedTrees(pin string) ([]string, error) {
 	return left, nil
 }
 
-// copiedPath is path, a path of tree, one of the laid trees (copiedTrees), as named from the laid tree's root, so its
-// TypeScript's paths read beneath it.
+// copiedPath is path, a path of tree, one of the copied trees (copiedTrees), as named from the copied tree's root, so
+// its TypeScript's paths read beneath it.
 func (job *integrateJobRun) copiedPath(tree string, path string) string {
 	within := filepath.ToSlash(strings.TrimPrefix(strings.TrimPrefix(tree, job.tree), string(filepath.Separator)))
 	if within == "" {
@@ -507,10 +507,10 @@ func firstOf(lines []string, count int) []string {
 }
 
 // discardTree removes the tree at job.tree, the working files aside and any kept between jobs, and prunes what the
-// job's mirrors keep of the checkouts removed, so the lay lays the tree afresh where nothing of an earlier one stands.
-// A place holding a path that can't be removed, one a test made immutable among them, is renamed whole under the
-// scratch's keptTreeDiscarded instead, said, where the runner's wipe at the job's end takes it, so it never stands in
-// the way of the fresh lay and is never kept.
+// job's mirrors keep of the checkouts removed, so the copy copies the tree afresh where nothing of an earlier one
+// stands. A place holding a path that can't be removed, one a test made immutable among them, is renamed whole under
+// the scratch's keptTreeDiscarded instead, said, where the runner's wipe at the job's end takes it, so it never stands
+// in the way of the fresh copy and is never kept.
 func (job *integrateJobRun) discardTree() error {
 	places := []string{job.tree, job.keptTreeAsidePath()}
 	if kept := job.keptTreeDirectory(); kept != "" {
@@ -577,7 +577,7 @@ func giveBackFindingLinks(aside string) ([]string, error) {
 	return links, walkError
 }
 
-// linksWhereTracked is the doubt the tree is laid afresh for when a symbolic link among links stands at a path the
+// linksWhereTracked is the doubt the tree is copied afresh for when a symbolic link among links stands at a path the
 // merge, or TypeScript's pin beneath it, holds as a file, a directory or a submodule, which a test could only have put
 // there in its place; or nothing. A link the merge tracks as a link is its own, and one at a path it doesn't track is
 // untracked, which the clean removes as a link, never following it.
@@ -634,11 +634,11 @@ func removeTree(tree string) error {
 	return os.RemoveAll(tree)
 }
 
-// keepTree keeps the working files the lay laid for the next job, renamed under the job's kept directory, since the
+// keepTree keeps the working files the copy wrote for the next job, renamed under the job's kept directory, since the
 // runner wipes the scratch at the job's end: each checkout's `.git` is removed first, and nothing of git's is kept, as
-// this file's opening says. It keeps them however the job ended, since the next lay hashes every file against its
-// merge. A job that never laid a tree keeps none, so the files kept before it stay kept for the next. A keep that fails
-// is said, and the next job lays afresh.
+// this file's opening says. It keeps them however the job ended, since the next copy hashes every file against its
+// merge. A job that never copied a tree keeps none, so the files kept before it stay kept for the next. A keep that
+// fails is said, and the next job copies afresh.
 func (job *integrateJobRun) keepTree() {
 	kept := job.keptTreeDirectory()
 	if kept == "" || !job.copied {
@@ -653,7 +653,7 @@ func (job *integrateJobRun) keepTree() {
 		integrateJobSeconds(time.Since(started)))
 }
 
-// keepTreeAt renames the laid tree's working files to kept, its checkouts' `.git` removed and whatever was kept there
+// keepTreeAt renames the copied tree's working files to kept, its checkouts' `.git` removed and whatever was kept there
 // before removed first. TypeScript's `.git` is removed only once its place is proven reached through real directories,
 // and through an os.Root of the tree, so the place the merge names can never take a removal outside the tree.
 func (job *integrateJobRun) keepTreeAt(kept string) error {

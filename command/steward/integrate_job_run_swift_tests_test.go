@@ -49,8 +49,8 @@ var swiftTestsBuriedIssue = "◇ Test run started.\n◇ Test aBuriedFailure() st
 
 // withSwiftTests gives the fixture a swift that is swiftTestsStandIn, first on its path, answering reply, and, with
 // manifest, commits a Swift package on worktree a's head: its Package.swift, a source, and the Package.resolved whose
-// set is laid (withSwiftPackage). It returns the environment every job of the test adds: the tests' Swift toolchain
-// asked of stand-in tools (standInSwiftTools), so the Swift tests' key has a toolchain to read.
+// set is installed (withSwiftPackage). It returns the environment every job of the test adds: the tests' Swift
+// toolchain asked of stand-in tools (standInSwiftTools), so the Swift tests' key has a toolchain to read.
 func (fixture *integrateJobFixture) withSwiftTests(manifest bool, reply string) []string {
 	fixture.test.Helper()
 	if writeError := executable_testing.WriteFile(filepath.Join(filepath.Dir(fixture.log), "swift"),
@@ -77,8 +77,8 @@ func (fixture *integrateJobFixture) swiftTestsCalls() int {
 }
 
 // A merge whose Swift package's tests pass passes the swift-tests check (#9csbtmc): swift test of swift_language, on a
-// scratch of the job's own when it keeps no directory, built offline from the laid set, its account saying what ran
-// and the landing that the Swift tests passed.
+// scratch of the job's own when it keeps no directory, built offline from the installed set, its account saying what
+// ran and the landing that the Swift tests passed.
 func TestTheIntegrateJobRunsTheSwiftPackagesTests(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)

@@ -8,11 +8,11 @@ import (
 	"path/filepath"
 )
 
-// The integrate job's tests write nothing into the tree it laid (#d49qcjg). A test that did moved a directory's listing
-// or a file's time, so its key was saved with an input the next job's fresh tree doesn't have, and about 50 packages
-// reran on every landing whatever it changed (J-dqg0kkx). Two ways keep it out, each for what the other can't see:
+// The integrate job's tests write nothing into the tree it copied (#d49qcjg). A test that did moved a directory's
+// listing or a file's time, so its key was saved with an input the next job's fresh tree doesn't have, and about 50
+// packages reran on every landing whatever changed (J-dqg0kkx). Two ways keep it out, each for what the other misses:
 //
-//   - holdTreeStill makes every directory of the laid tree read-only for the tests, so whatever creates, renames or
+//   - holdTreeStill makes every directory of the copied tree read-only for the tests, so whatever creates, renames or
 //     removes an entry is refused by the kernel, in its own test, naming its own path, and the landing is refused
 //     with that test named.
 //   - The walk after the tests (treestamp.OffTheStamp) refuses a landing whose tree is off its stamp, which is how a
@@ -25,7 +25,7 @@ import (
 // reason.
 //
 // A job killed before it releases its hold, by a ceiling, a `SIGKILL` or the box going down, leaves its tree read-only,
-// and the next job's lay checks out over it in place, which can't create or remove an entry there. So the lay gives
+// and the next job's copy checks out over it in place, which can't create or remove an entry there. So the copy gives
 // the tree back first (giveTreeBack), whatever a job before it held.
 
 // heldDirectory is one directory holdTreeStill made read-only and the mode it had, which its release puts back.
@@ -37,7 +37,7 @@ type heldDirectory struct {
 // holdTreeStill makes every directory under tree read-only, tree itself and a submodule's among them, but for what is
 // inside a .git directory, git's own, which the tests' git may write. It returns the release that gives each directory
 // back its own mode, which the caller runs on every way out: the checks after the tests write cohere's cache into the
-// tree, and the next job's lay replaces it. A directory it can't make read-only is released at once and refused, so a
+// tree, and the next job's copy replaces it. A directory it can't make read-only is released at once and refused, so a
 // hold never stands half made.
 func holdTreeStill(tree string) (func() error, error) {
 	held := []heldDirectory{}
@@ -85,7 +85,7 @@ func holdTreeStill(tree string) (func() error, error) {
 
 // giveTreeBack gives every directory under tree that holdTreeStill made read-only its owner's write again, but for
 // what is inside a .git directory, which the hold never touched: what a job killed while holding it left behind, which
-// the lay must be able to check out over and clean. A directory its owner can already write is left as it is, and a
+// the copy must be able to check out over and clean. A directory its owner can already write is left as it is, and a
 // tree that isn't there is nothing to give back.
 func giveTreeBack(tree string) error {
 	walkError := filepath.WalkDir(tree, func(place string, entry fs.DirEntry, pathError error) error {

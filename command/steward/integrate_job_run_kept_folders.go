@@ -14,7 +14,7 @@ import (
 // which the self-check links into the tree as `<tree>/.cache/cohere`.
 const runnerStewardCacheVariable = "LOOM_CACHE_STEWARD_SHARED"
 
-// replayDirectory is where the integrate job keeps what it keeps between jobs, never in the laid tree: the replay
+// replayDirectory is where the integrate job keeps what it keeps between jobs, never in the copied tree: the replay
 // store's passes, the kept tree, the rerun record and the gate's passed skips. It is the runner's steward folder
 // (runnerStewardCacheVariable), or else the runner's shared Go cache folder, which on Shackler is the one folder every
 // integrate job reads and writes in place (#ntrewm3), so a pass recorded there replays in the next job. Empty when
@@ -38,7 +38,7 @@ var runnerVerdictCacheProgram = regexp.MustCompile(runnerVerdictCacheForm)
 
 // runnerVerdictCache reports whether `GOCACHEPROG` is the runner's verdict-cache program (runnerVerdictCacheProgram)
 // over the shared folder: `GOCACHE`, runnerSharedCacheVariable and the program's `--owned` folder all one path. The
-// path is the program's identity, the runner's binary being root's and laid by the signed release.
+// path is the program's identity, the runner's binary being root's and installed by the signed release.
 func runnerVerdictCache() bool {
 	cache := strings.TrimSpace(os.Getenv("GOCACHE"))
 	match := runnerVerdictCacheProgram.FindStringSubmatch(strings.TrimSpace(os.Getenv("GOCACHEPROG")))

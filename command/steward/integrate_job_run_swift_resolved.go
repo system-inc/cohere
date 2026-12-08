@@ -13,17 +13,17 @@ import (
 	release "github.com/system-inc/cohere/internal/release/packaging"
 )
 
-// swiftResolvedFile is the file of a tree whose bytes name the laid resolved set its Swift package builds from.
+// swiftResolvedFile is the file of a tree whose bytes name the installed resolved set its Swift package builds from.
 const swiftResolvedFile = "swift_language/Package.resolved"
 
-// nameSwiftResolved finds the laid resolved set of cohere-swift's packages for what the job judges, the directory
+// nameSwiftResolved finds the installed resolved set of cohere-swift's packages for what the job judges, the directory
 // under integrateJobSwiftResolvedRoot named by the sha256 of its swiftResolvedFile, and names it in
 // release.SwiftResolvedVariable for every child the job starts after: the measurement, the tests' script and the
 // checks, cohere on the tree among them. Each SwiftPM build of theirs then builds offline from it
 // (release.SwiftResolvedArguments), which is how Swift is checked in a sandbox with no network. The bytes hashed are
-// the blob, the ones the lay checks out, every text file LF in git and in the tree alike (.gitattributes). A tree with
-// no such file has no Swift package to build, and names none. A set that isn't laid is refused naming the sha: the lay
-// is Machines' to make (#je1r32a), which is the road's to fix and never a red of what the job judges.
+// the blob, the ones the copy checks out, every text file LF in git and in the tree alike (.gitattributes). A tree with
+// no such file has no Swift package to build, and names none. A set that isn't installed is refused naming the sha: the
+// install is Machines' to make (#je1r32a), which is the road's to fix and never a red of what the job judges.
 func (job *integrateJobRun) nameSwiftResolved() int {
 	judged := map[bool]string{false: "merge", true: "commit"}[job.options.Fill]
 	sha, readError := swiftResolvedSha(job.repository, job.merge)
@@ -74,8 +74,8 @@ func swiftResolvedSha(repository string, commit string) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
-// installedSwiftSet is the laid set of cohere-swift's packages for sha under integrateJobSwiftResolvedRoot, or, when
-// none is laid there, the refusal naming it, judged naming what the job judges.
+// installedSwiftSet is the installed set of cohere-swift's packages for sha under integrateJobSwiftResolvedRoot, or,
+// when none is installed there, the refusal naming it, judged naming what the job judges.
 func installedSwiftSet(sha string, judged string) (string, string) {
 	set := filepath.Join(settingOr(integrateJobSwiftResolvedVariable, integrateJobSwiftResolvedRoot), sha)
 	if information, statError := os.Stat(filepath.Join(set, "scratch", "checkouts")); statError != nil ||

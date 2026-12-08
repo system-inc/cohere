@@ -35,7 +35,7 @@ func keptStampNoSleep(test *testing.T) func(time.Duration) {
 }
 
 // A file the checkout wrote, rewritten before the stamp with bytes of its own size that aren't the merge's and its
-// modification time put back, so only a hash can tell, has the stamp doubt the tree, naming it, so the move lays it
+// modification time put back, so only a hash can tell, has the stamp doubt the tree, naming it, so the job copies it
 // afresh, and is never stamped: its modification time is the one the checkout wrote, never its blob's. The stamp's
 // clock is real, its recency refusal waived, so only the hash decides. Left alone, the same file is stamped with its
 // blob's time, the root with its names' and `.git` with treestamp.GitEntryTime.
@@ -215,7 +215,7 @@ func TestAChangeTimeAheadOfTheStampsClockIsADoubt(test *testing.T) {
 }
 
 // The waiver is on only when the job's start is given, in the runner's one shape, UTC with nine digits of nanoseconds
-// even at a round second, and the account read quiet since it; and the lay says which way it went, naming the start
+// even at a round second, and the account read quiet since it; and the copy says which way it went, naming the start
 // or the reason. A time in any shape the runner doesn't write is refused, however readable.
 func TestTheStampsWaiverNeedsTheJobsStartAndAQuietAccount(test *testing.T) {
 	test.Parallel()

@@ -10,10 +10,10 @@ import (
 
 // fillIsolatesNothing is why a fill skips the unit isolation, which isolates the rules a merge changes against main,
 // its first parent: a fill judges main's tip itself and changes nothing of its own, and the tip it runs at was
-// isolated when it landed. Loom's runner lays a fill's history shallow at the tip, so the tip has no first parent there
-// to read, and reading one refused every fill's checks (J-kexdjp4, #e94a6r4). A candidate's merge always has its first
-// parent, main, in its history, since the preflight refuses a merge whose first parent isn't the commit the job runs
-// at.
+// isolated when it landed. Loom's runner copies a fill's history shallow at the tip, so the tip has no first parent
+// there to read, and reading one refused every fill's checks (J-kexdjp4, #e94a6r4). A candidate's merge always has its
+// first parent, main, in its history, since the preflight refuses a merge whose first parent isn't the commit the job
+// runs at.
 const fillIsolatesNothing = "a fill judges main's own tip, which changes nothing of its own"
 
 // goVerdictsOnly is why a fill or a proof leaves out the documentation, cohere on the tree and the Swift package's
@@ -114,7 +114,7 @@ func (job *integrateJobRun) check(name string, share func(string) []string) (str
 	case "self-check":
 		run = func() (int, string, bool) {
 			// Before the tests, its caches withdrawn from the tree once it ends (withdrawCohereCaches), so the cache
-			// the runner keeps is never what a test reads, and the tree the tests run on is the one the lay stamped.
+			// the runner keeps is never what a test reads, and the tree the tests run on is the one the copy stamped.
 			absent := job.absentCohereCacheFolders()
 			code := job.linkCohereCache()
 			ran, cohere := false, cohereRan{}

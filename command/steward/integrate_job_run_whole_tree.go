@@ -204,11 +204,11 @@ type wholeTreeBuilt struct {
 // binary is built first, by build, which returns each one's sha256 by import path (wholeTreeBuilt). Then each whose
 // key matches a pass the store keeps is skipped, said on the account with its key and its record, and each other is
 // due, run in a go test of its own (macBoxWholeTreeLine). It returns the packages left, the due readers, and the
-// script's line naming them, the line as it was when none is due. It fails closed: a tree that can't be listed, a laid
-// tree that isn't its `HEAD`, a build that fails, a reader declaring a variable no key can read, or a judges pattern
-// matching nothing leaves that reader in packages, run as before, and says why. A go.work above the binaries folder
-// refuses the job before any reader is judged to replay or runs (goWorkAboveReaders), since the proof vouches for its
-// absence.
+// script's line naming them, the line as it was when none is due. It fails closed: a tree that can't be listed, a
+// copied tree that isn't its `HEAD`, a build that fails, a reader declaring a variable no key can read, or a judges
+// pattern matching nothing leaves that reader in packages, run as before, and says why. A go.work above the binaries
+// folder refuses the job before any reader is judged to replay or runs (goWorkAboveReaders), since the proof vouches
+// for its absence.
 //
 // A keyed reader that is also race-gated has a race token in races, racePatterns' tokens, and its -race run is keyed
 // the same way (#24pasb6): build also builds its -race binary, and its key holds that binary and how it is run
@@ -254,8 +254,8 @@ func (job *integrateJobRun) wholeTree(
 	if len(candidates) == 0 {
 		return packages, nil, macBoxWholeTreeLine, nil
 	}
-	// A key reads the tree from git, so it vouches for the laid tree only when the tree is its `HEAD` and holds nothing
-	// else: the lay's own proof and the tests' read-only hold keep it so, and this checks it where a skip is decided.
+	// A key reads the tree from git, so it vouches for a copied tree only when the tree is its `HEAD` and holds nothing
+	// else: the copy's own proof and the tests' read-only hold keep it so, and this checks it where a skip is decided.
 	dirty, statusError := gitOutput(job.tree, "status", "--porcelain", "--ignored", "--untracked-files=all")
 	if statusError != nil || strings.TrimSpace(dirty) != "" {
 		job.say("whole tree readers not keyed, so each runs in Tests: the copy isn't its `HEAD` alone (%v): %s",
@@ -304,7 +304,7 @@ func (job *integrateJobRun) wholeTree(
 	} else {
 		job.say("whole tree packages not read, so a reader that starts go runs in Tests: %v", graphError)
 	}
-	// The laid tree's repository, for the readers that read it; one that can't be read leaves repository nil, which
+	// The copied tree's repository, for the readers that read it; one that can't be read leaves repository nil, which
 	// keys no such reader (wholeTreeKey).
 	repository, repositoryError := readWholeTreeRepository(job.tree, listing)
 	if repositoryError != nil {
@@ -494,12 +494,12 @@ func importPathOfDirectory(candidates map[string]wholeTreeReader, directory stri
 	return "", false
 }
 
-// submodulesNotClean is why a submodule of listing, the laid tree's `HEAD`, holds anything its commit doesn't, empty
+// submodulesNotClean is why a submodule of listing, the copied tree's `HEAD`, holds anything its commit doesn't, empty
 // when none does. The superproject's status reports a submodule off its pin or with a tracked or untracked change in
 // it, but never an ignored file inside it, and a reader that judges a gitlink, or starts go and so keys every gitlink,
 // has each read inside that submodule vouched by its commit alone (#a7n5308, #tbhxvrw). So each submodule must be a
 // repository of its own at its gitlink's commit, which judgedModulePins reads its go.sum files from, and its own
-// status, its ignored files included, must say nothing. A submodule laid as files alone would answer for the
+// status, its ignored files included, must say nothing. A submodule copied as files alone would answer for the
 // superproject, whose `HEAD` is never the gitlink's commit, so it keeps the readers in Tests here rather than failing
 // the proof later, which refuses the whole integration.
 func submodulesNotClean(git gitReader, tree string, listing *treeListing) string {
@@ -676,7 +676,7 @@ func wholeTreeDeclared(readers []wholeTreeReader) []string {
 	return slices.Sorted(maps.Keys(declared))
 }
 
-// readerDirectory is reader's package directory in the laid tree, which go test runs its binary in and names in `PWD`.
+// readerDirectory is reader's package directory in the copied tree, where go test runs its binary, naming it in `PWD`.
 func (job *integrateJobRun) readerDirectory(reader wholeTreeReader) string {
 	return filepath.Join(job.tree, filepath.FromSlash(reader.directory))
 }

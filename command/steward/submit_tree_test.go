@@ -54,7 +54,7 @@ func placesStandIn(test *testing.T) (string, string) {
 
 // Two authors' worktrees, each at a head of its own, test in the one kept tree, handed it as their `PWD`, which Go keys
 // a test on: the second moves the tree to its own head, and every file in it is stamped from its blob, so the same
-// content laid by anyone reads the same.
+// content written by anyone reads the same.
 func TestSubmitTestsInOneKeptTreeFromEveryWorktree(test *testing.T) {
 	test.Parallel()
 	fixture := newSubmitFixture(test)

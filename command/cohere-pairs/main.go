@@ -1,6 +1,6 @@
 // Command cohere-pairs measures one pair: cohere-go of a base commit against cohere-go of a branch commit,
 // over the corpora every pair since 2026-11-10 was measured on, and prints the table a pair is posted with (#j9e4ejd).
-// It is one command so a Loom job, which lays a cohere commit on a machine and runs one command there, can measure a
+// It is one command so a Loom job, which copies a cohere commit to a machine and runs one command there, can measure a
 // pair with nothing else running. It runs the same on two roads:
 //
 //	# A house box (Pupa, Home): from a cohere checkout, with clones adamic and loom under one directory.
@@ -18,9 +18,9 @@
 //
 // A job builds it and runs the binary, rather than `go run` it, since `go run` turns every exit but 0 into 1, and
 // the exit code is how a job tells a pair that could not be measured from one measured and refused. It builds with
-// `GOWORK=off`, from cohere's go.mod alone, since a tree laid by git archive holds no TypeScript submodule for go.work
-// to use, and the command needs none; and with `-buildvcs=false`, since such a tree has no .git to stamp from. Its
-// modules are the branch's, which --prepare puts in the cache.
+// `GOWORK=off`, from cohere's go.mod alone, since a tree that came by git archive holds no TypeScript submodule for
+// go.work to use, and the command needs none; and with `-buildvcs=false`, since such a tree has no .git to stamp from.
+// Its modules are the branch's, which --prepare puts in the cache.
 //
 // The flags:
 //

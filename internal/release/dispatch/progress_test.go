@@ -86,7 +86,7 @@ func TestProgressVerboseSaysEverything(test *testing.T) {
 	}
 }
 
-// The golden case, through the real launcher on a checkout laid out as git leaves one: a run that rebuilds, and
+// The golden case, through the real launcher on a checkout written as git leaves one: a run that rebuilds, and
 // a run after it that does not, each print exactly what cohere prints and nothing of the launcher's, when stderr
 // is not a terminal. --verbose still names the build. The fixture's cohere prints one line, standing in for the
 // footer. The launcher is a child, out of reach of the git its paths run, so its git is this test binary, first on

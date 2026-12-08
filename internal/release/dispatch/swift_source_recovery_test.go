@@ -41,7 +41,7 @@ type recoveryFixture struct {
 	asked []string
 }
 
-// newRecoveryFixture lays out a repository and its cache, plants at swift-source what plant writes, and replays git's
+// newRecoveryFixture writes a repository and its cache, plants at swift-source what plant writes, and replays git's
 // answers about this repository, which every shape asks the same.
 func newRecoveryFixture(test *testing.T, plant func(repository string, worktree string)) *recoveryFixture {
 	test.Helper()

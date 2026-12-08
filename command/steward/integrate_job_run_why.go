@@ -26,7 +26,7 @@ import (
 //   - its test binary changed: the test package's build ID, or a build ID of a package it is built from, isn't the
 //     last job's, so its own code or a package it imports changed, which is a rerun a change should cause;
 //   - an input it reads changed while its binary didn't: a path its own test log says it opened or stat'd whose
-//     object in the laid tree isn't the last job's, named (gotest.ReadsChanged), a path the last job's tests left off
+//     object in the copied tree isn't the last job's, named (gotest.ReadsChanged), a path the last job's tests left off
 //     the stamp, which the next lookup then misses, or a variable of the tests' environment whose value isn't the last
 //     job's, named as a candidate, since the record can't say which package read which;
 //   - unexplained: its binary is the last job's and nothing named moved, the case that says something not yet known;

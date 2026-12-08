@@ -11,8 +11,8 @@
 // TestEveryTypeScriptFixtureIsUnderANamedRoot walks the module, as a whole-tree check does, so a fixture placed
 // anywhere else fails there by name rather than leaving the corpus without it.
 //
-// Copy is a fixture laid in a test's own folder, for a test that builds a program from it, so the build reads none of
-// the repository's directories (#zexes7a).
+// Copy is a fixture copied into a test's own folder, for a test that builds a program from it, so the build reads none
+// of the repository's directories (#zexes7a).
 package typescript_fixtures
 
 import (

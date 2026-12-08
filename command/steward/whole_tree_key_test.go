@@ -25,7 +25,7 @@ import (
 )
 
 // committedTree commits files, each made executable when its name ends in .sh and executables holds it, into a
-// repository of its own, and returns its root and the listing of its `HEAD`: a laid tree as the integrate job's is,
+// repository of its own, and returns its root and the listing of its `HEAD`: a copied tree as the integrate job's is,
 // its working tree what `HEAD` holds.
 func committedTree(test *testing.T, files map[string]string, executables ...string) (string, *treeListing) {
 	test.Helper()
@@ -184,7 +184,7 @@ func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 // imports "embed", which readGoInfo reads whole, one that imports "C" below its cgo preamble, never built, only read,
 // a fixture under testdata, which tests read whole, a file in the fixture readers' own directory, consumer, which
 // the key holds whole (#7b9japd), and the source declaring the span's rule at this steward's version, which a key
-// of headers reads from the laid tree.
+// of headers reads from the copied tree.
 var headerTree = map[string]string{
 	"go.mod":         "module example.com/headers\n\ngo 1.27\n",
 	headerSpanSource: fmt.Sprintf("package build\n\nconst HeaderSpanVersion = %d\n", build.HeaderSpanVersion),
@@ -438,7 +438,7 @@ func TestAGoHeaderKeyLeavesOutTheRunSkippedAfterTheImports(test *testing.T) {
 }
 
 // A judgesGoHeaders pattern that keys no header gives no key, one matching no Go file or only fixtures under
-// testdata, and neither does a header the laid tree no longer holds to read.
+// testdata, and neither does a header the copied tree no longer holds to read.
 func TestAGoHeaderKeyWithNothingToReadIsRefused(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, headerTree)
@@ -614,7 +614,7 @@ func TestTheVerdictStoresReadsAreVouchedForItsReaderAlone(test *testing.T) {
 	}
 }
 
-// A tree reached through a link above it is the tree its log reads by its real path (#c0kw096): on macOS a tree laid
+// A tree reached through a link above it is the tree its log reads by its real path (#c0kw096): on macOS a tree copied
 // under /var, a link to /private/var, is named by the job as /var and read by its tests at /private/var, so every
 // file of the tree read outside it and main's judge refused load on Shackler. Here the root is given through a link
 // to the committed tree, and the log names each file by the tree's real path, as a test's working directory reads.
@@ -719,7 +719,7 @@ func TestAWalkerOffTheListIsRefused(test *testing.T) {
 }
 
 // A root reached through a link is opened by its real path when a test resolves it, as own_census's census does
-// (#hd5bsqh) under a tree laid in macOS's /var (J-t7es39m): that open is the root's, for a listed reader and an
+// (#hd5bsqh) under a tree copied in macOS's /var (J-t7es39m): that open is the root's, for a listed reader and an
 // unlisted one alike.
 func TestAWalkerThatOpensTheRootsRealPathWalks(test *testing.T) {
 	test.Parallel()
@@ -1017,7 +1017,7 @@ func TestATreePatternMatchesBySegment(test *testing.T) {
 	}
 }
 
-// A key of headers is refused over a laid tree whose rule for the span isn't this steward's (#11p0bcc): the
+// A key of headers is refused over a copied tree whose rule for the span isn't this steward's (#11p0bcc): the
 // integrate job runs main's steward over a merge's tree, so a merge that moves the rule, or a tree that declares
 // none, would otherwise be keyed by spans cut under the rule it replaced.
 func TestAGoHeaderKeyIsRefusedOverATreeAtAnotherRule(test *testing.T) {

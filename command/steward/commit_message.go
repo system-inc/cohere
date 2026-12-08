@@ -42,8 +42,8 @@ type branchCommit struct {
 
 // branchCommits are the commits head holds and main does not, oldest first. Whether each is a merge is read from its
 // own object's parent lines (mergeCommits), never from the parents git log prints, which stop at a shallow history's
-// edge: a merge there prints fewer parents than it has, and the job history Loom lays is shallow (#tbtmxpd), so a merge
-// of main read as an ordinary commit, its subject refused (J-0q4dm0t, #e94a6r4).
+// edge: a merge there prints fewer parents than it has, and the job history Loom copies is shallow (#tbtmxpd), so a
+// merge of main read as an ordinary commit, its subject refused (J-0q4dm0t, #e94a6r4).
 func branchCommits(worktree string, mainCommit string, head string) ([]branchCommit, error) {
 	// %x00 between fields and %x01 between commits, so a subject is read whole.
 	listing, gitOutputError := gitOutput(

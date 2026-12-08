@@ -55,7 +55,7 @@ const gitlinkPath = "sub"
 // to a relative one, so the tree git's answers were recorded over names no temporary path.
 const gitmodules = "[submodule \"module\"]\n\tpath = module\n\turl = ./module-source\n"
 
-// fixture lays every shape a tree's arithmetic must get right: an empty file, a 1 MiB file, a name
+// fixture writes every shape a tree's arithmetic must get right: an empty file, a 1 MiB file, a name
 // with a tab and a newline, links (one dangling), siblings that sort on either side of a directory by
 // git's rule, a gitlink with no checkout beside sub-x/ and sub.y, a checked-out submodule, and a file at
 // each of permissionModes. It is byte for byte the tree git's answers under testdata/sha1 and

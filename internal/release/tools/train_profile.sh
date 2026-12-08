@@ -8,7 +8,7 @@
 # times. #b2t9xmf measured a held-out profile, B2, against one fitted to the root's own bar row: the held-out one took
 # as much off the root, 0.85 user-s of 38.3 (p < 0.001).
 #
-# Run it from the root of a cohere checkout, on a box with both trees laid; Adamic's Go never builds or runs on
+# Run it from the root of a cohere checkout, on a box with both trees checked out; Adamic's Go never builds or runs on
 # Kirk's Mac:
 #
 #   internal/release/tools/train_profile.sh --adamic <dir> --loom <dir> [--commit <sha>] [--work <new directory>]
@@ -39,7 +39,7 @@ fail() {
 }
 
 # The training trees, at the commits cohere-pairs measures every pair on (command/cohere-pairs/corpus_pins.go), so a
-# box laid for a pair holds them. A pair builds both of its sides with the same profile, so it compares like with
+# box prepared for a pair holds them. A pair builds both of its sides with the same profile, so it compares like with
 # like; the bar row, bench/ and land's performance record time absolute numbers, which is why their trees are never
 # trained on. Moving a pin, or adding a tree, is a decision of its own, made here and said in the commit that makes
 # it, since it changes every profile made after it.
@@ -85,7 +85,7 @@ requireAt() {
   [ "$requireAtTop" = "$(cd "$1" && pwd -P)" ] || fail "$3: $1 is inside the checkout at $requireAtTop"
   [ "$requireAtTop" != "$checkout" ] || fail "$3: $1 is this checkout, the root, which is never trained on"
   requireAtHead=$(git -C "$1" rev-parse HEAD) || fail "$3: $1 has no HEAD"
-  [ "$requireAtHead" = "$2" ] || fail "$3: $1 is at $requireAtHead, and the profile trains on $2; lay it there"
+  [ "$requireAtHead" = "$2" ] || fail "$3: $1 is at $requireAtHead, and the profile trains on $2; check it out there"
   requireAtChanged=$(git -C "$1" status --porcelain --untracked-files=no --ignore-submodules=all) ||
     fail "$3: git can't read the status of $1"
   [ -z "$requireAtChanged" ] || fail "$3: $1 has tracked changes: $(echo "$requireAtChanged" | head -n 3 | tr '\n' ' ')"
@@ -105,21 +105,21 @@ fi
 work=$(cd "$work" && pwd -P)
 mkdir -p "$work/trees" "$work/runs" "$work/system" || fail "laying out $work"
 
-# lay clones the checkout $1 into $2 at the commit $3, sharing its objects, and each submodule from $1's own checkout
-# of it, at the commit $3's tree records. A checkout that lacks the commit refuses.
-lay() {
-  git -C "$1" cat-file -e "$3^{commit}" 2>/dev/null || fail "$1 doesn't hold $3, so $2 can't be laid"
-  git clone -q --shared --no-checkout "$1" "$2" && git -C "$2" checkout -q --detach "$3" || fail "laying $2 at $3"
+# checkOutAt clones the checkout $1 into $2 at the commit $3, sharing its objects, and each submodule from $1's own
+# checkout of it, at the commit $3's tree records. A checkout that lacks the commit refuses.
+checkOutAt() {
+  git -C "$1" cat-file -e "$3^{commit}" 2>/dev/null || fail "$1 doesn't hold $3, so $2 can't be checked out"
+  git clone -q --shared --no-checkout "$1" "$2" && git -C "$2" checkout -q --detach "$3" || fail "checking out $2 at $3"
   git -C "$2" ls-tree -r HEAD | awk '$2 == "commit" { print $3 "\t" $4 }' | while IFS=$'\t' read -r pin path; do
-    lay "$1/$path" "$2/$path" "$pin"
+    checkOutAt "$1/$path" "$2/$path" "$pin"
   done || exit 1
 }
 
 echo "on $(hostname), $(sysctl -n hw.ncpu 2>/dev/null || nproc) cores, $(go version), load $(uptime | sed 's/.*: //')"
 echo "training cohere $trained in $work"
-lay "$checkout" "$work/source" "$trained"
-lay "$adamic" "$work/trees/adamic" "$adamicCommit"
-lay "$loom" "$work/trees/loom" "$loomCommit"
+checkOutAt "$checkout" "$work/source" "$trained"
+checkOutAt "$adamic" "$work/trees/adamic" "$adamicCommit"
+checkOutAt "$loom" "$work/trees/loom" "$loomCommit"
 
 # Every go command and run reads none of the caller's Go or cohere settings that change what is compiled or checked.
 clean=(env -u GOFLAGS -u GOGC -u GOMEMLIMIT -u GOARM64 -u GOWORK -u COHERE_SYSTEM_CACHE -u COHERE_PROJECT_KIND

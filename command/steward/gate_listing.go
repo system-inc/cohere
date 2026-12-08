@@ -10,8 +10,8 @@ import (
 )
 
 // The integrate job's tests are listed before they run (integrate_job_run.go): `go list` of the module's patterns at
-// the laid tree, in the job's environment, so the tests' script is handed its packages as import paths in place of the
-// patterns, each race token is held to a package the listing names, and the run's report can be held to exactly the
+// the copied tree, in the job's environment, so the tests' script is handed its packages as import paths in place of
+// the patterns, each race token is held to a package the listing names, and the run's report can be held to exactly the
 // packages it was given.
 
 // gateListing is what the gate tests, as `go list` read it here: every package of the module's patterns, by import

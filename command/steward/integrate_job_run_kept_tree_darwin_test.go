@@ -13,8 +13,8 @@ import (
 )
 
 // A path in the kept files that can't be removed, here an ignored file a test made immutable, has the clean fail, so
-// the lay doubts the kept files and lays the tree afresh, saying why (Loom's condition 4 on #qwm3wc2): what it can't
-// remove it moves out of the lay's way whole, for the runner's wipe, said in words, and the tree the job judges is the
+// the copy doubts the kept files and copies the tree afresh, saying why (Loom's condition 4 on #qwm3wc2): what it can't
+// remove it moves out of the copy's way whole, for the runner's wipe, said in words, and the tree the job judges is the
 // merge's, the immutable file nowhere in it. The flag is a Mac's own (chflags uchg), which its owner may set.
 func TestAKeptTreesUnremovablePathIsCopiedAfresh(test *testing.T) {
 	test.Parallel()
@@ -25,7 +25,7 @@ func TestAKeptTreesUnremovablePathIsCopiedAfresh(test *testing.T) {
 	if flagError := unix.Chflags(stuck, unix.UF_IMMUTABLE); flagError != nil {
 		test.Fatal(flagError)
 	}
-	// Wherever the lay moved it, the flag goes before the test's directories are removed.
+	// Wherever the copy moved it, the flag goes before the test's directories are removed.
 	test.Cleanup(func() {
 		for _, root := range []string{fixture.home, fixture.kept} {
 			// Ignored: a root that's gone has nothing flagged in it, and what isn't flagged needs nothing.

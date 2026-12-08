@@ -120,7 +120,7 @@ type listedPackage struct {
 	failure string
 }
 
-// guardWalksAnswer is what the guards' walks that take a root make of a module laid there, each path from that root.
+// guardWalksAnswer is what the guards' walks that take a root make of a module written there, each path from that root.
 type guardWalksAnswer struct {
 	shelf            moduleShelfReading
 	typeScript       []string
@@ -275,7 +275,7 @@ func layFolder(test *testing.T, root string) {
 // folder of names namesJudged matches none of, planted at a module's root and inside one of its packages, leaves what
 // each walk that takes a root makes of the module as it was: the shelf's reading, the TypeScript fixtures found, the
 // test directories and their TestMains, the concurrency tests, the test files, the Go files read for their imports,
-// for ForDisplay and by depth, and go list's packages. Each is laid in a module of its own, since build_inputs
+// for ForDisplay and by depth, and go list's packages. Each is written in a module of its own, since build_inputs
 // records a listing once per directory. So the key, which a folder like it moves no part of, replays an answer the
 // folder could not have changed. The walks written inline in their tests, the gofmt, trim and Go cache guards', act
 // on a name only as staticcheckIntermediateRepresentationImporters does, by its `.go` ending. Each of judgedControls,

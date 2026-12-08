@@ -19,7 +19,7 @@ import (
 // one shared Go cache, so a run of a package in any other tree wrote its log over this tree's, and the next run here
 // hashed the other tree's paths, missed, and ran again: two submits of one head, back to back but with other trees
 // tested between them, reran 235 to 339 of 456 packages, and two with nothing between them replayed every one. In one
-// tree at one path, moved to each head and stamped (treestamp.Stamp) so the same content reads the same whoever laid
+// tree at one path, moved to each head and stamped (treestamp.Stamp) so the same content reads the same whoever wrote
 // it, a submit replays what any member's submit already ran.
 //
 // The tree is a detached worktree of the repository beside the checkout of main (submitTreePlaces), held by one submit
@@ -56,8 +56,8 @@ func submitTreePlaces(worktree string) (string, string, error) {
 	return filepath.Join(filepath.Dir(mainCheckout), submitTreeName), line, nil
 }
 
-// holdSubmitTree takes submit's kept tree, waiting its turn behind another submit, lays it at head from worktree's
-// repository (placeSubmitTree), and returns it with the hold its caller releases once the tests are done.
+// holdSubmitTree takes submit's kept tree, waiting its turn behind another submit, checks it out at head from
+// worktree's repository (placeSubmitTree), and returns it with the hold its caller releases once the tests are done.
 func holdSubmitTree(worktree string, head string) (string, *heldSlot, error) {
 	tree, line, placesError := submitTreePlaces(worktree)
 	if placesError != nil {
@@ -77,10 +77,10 @@ func holdSubmitTree(worktree string, head string) (string, *heldSlot, error) {
 	return tree, held, nil
 }
 
-// placeSubmitTree lays tree at head: added as a detached worktree of worktree's repository when nothing is there, and
-// moved with git switch when it is one already, which rewrites only the files that differ. Then each submodule is laid
-// at the pin head names (copySubmodules), and the tree and each laid submodule are stamped (treestamp.Stamp). A tree
-// it can't take as its own, or one holding anything but its head, is refused naming why, and nothing is removed.
+// placeSubmitTree checks tree out at head: added as a detached worktree of worktree's repository when nothing is there,
+// and moved with git switch when it is one already, which rewrites only the files that differ. Then each submodule is
+// copied at the pin head names (copySubmodules), and the tree and each copied submodule are stamped (treestamp.Stamp).
+// A tree it can't take as its own, or one holding anything but its head, is refused naming why, and nothing is removed.
 func placeSubmitTree(worktree string, tree string, head string) error {
 	information, statError := os.Lstat(tree)
 	switch {
@@ -119,8 +119,8 @@ func placeSubmitTree(worktree string, tree string, head string) error {
 		if stampError != nil {
 			return fmt.Errorf("stamping %s: %w", directory, stampError)
 		}
-		// A freshly laid or cleanly moved tree matches its head, so a file that doesn't was written by something else
-		// while it was laid, and its tests would read bytes no commit holds.
+		// A freshly checked out or cleanly moved tree matches its head, so a file that doesn't was written by something
+		// else while it was checked out, and its tests would read bytes no commit holds.
 		if len(unstamped) > 0 {
 			return fmt.Errorf("%s differs from its head in %s after it was copied, so submit is not testing in it",
 				directory, strings.Join(unstamped, ", "))
@@ -130,7 +130,7 @@ func placeSubmitTree(worktree string, tree string, head string) error {
 }
 
 // moveSubmitTree moves tree, submit's kept tree already there, to head, refusing one that isn't a worktree of
-// worktree's repository or that holds a change or a file git doesn't ignore, in itself or a laid submodule, before
+// worktree's repository or that holds a change or a file git doesn't ignore, in itself or a copied submodule, before
 // anything moves.
 func moveSubmitTree(worktree string, tree string, head string) error {
 	registered, isWorktreeOfError := isWorktreeOf(worktree, tree)
