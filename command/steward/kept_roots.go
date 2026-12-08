@@ -3,8 +3,10 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 )
 
@@ -28,12 +30,17 @@ type keptRoots struct {
 	directories sync.Map
 }
 
-// keptDirectoryRoot is one directory's root in keptRoots, opened once, or why it couldn't be.
+// keptDirectoryRoot is one directory's root in keptRoots, opened once, or why it couldn't be, and whether a symbolic
+// link stood at its own name (linked), not at an ancestor's.
 type keptDirectoryRoot struct {
 	once      sync.Once
 	root      *os.Root
 	openError error
+	linked    bool
 }
+
+// errorKeptLinkStands is the error opening a directory's root wraps when a symbolic link stands at its name.
+var errorKeptLinkStands = errors.New("a symbolic link stands there")
 
 // directoryRoot is the root of directory, a path beneath roots.place, the place's own root for `.`. Each directory is
 // opened from its parent's root by its own name, one element (openKeptDirectory), so no step of the way is a link,
@@ -57,8 +64,27 @@ func (roots *keptRoots) directoryRoot(directory string) (*os.Root, error) {
 			return
 		}
 		made.root, made.openError = openKeptDirectory(parent, filepath.Base(directory))
+		made.linked = errors.Is(made.openError, errorKeptLinkStands)
 	})
 	return made.root, made.openError
+}
+
+// linkedDirectories is every directory roots found a symbolic link standing at, slash-separated from roots.place,
+// sorted. A directory beneath one is never opened, so only the link nearest the place is named.
+func (roots *keptRoots) linkedDirectories() []string {
+	linked := []string{}
+	roots.directories.Range(func(directory any, stored any) bool {
+		// The map holds only keptDirectoryRoot values under string keys, each stored by directoryRoot, and anything
+		// else names no link.
+		made, isRoot := stored.(*keptDirectoryRoot)
+		name, isName := directory.(string)
+		if isRoot && isName && made.linked {
+			linked = append(linked, filepath.ToSlash(name))
+		}
+		return true
+	})
+	slices.Sort(linked)
+	return linked
 }
 
 // fileRoot is the root of the directory holding name, a path beneath roots.place, and name's base, which the file is
@@ -85,11 +111,20 @@ func (roots *keptRoots) close() error {
 // openKeptDirectory opens a root of the directory named name in parent's, refused unless an lstat of name through
 // parent reads a real directory, and the root opened holds that same directory (os.SameFile). An os.Root's open follows
 // a link at its last element while it stays inside parent, so a link standing at name, or swapped in after the lstat,
-// is refused by these two reads, never followed, as openKeptFile refuses one at a file.
+// is refused by these two reads, never followed, as openKeptFile refuses one at a file; a link the lstat saw is refused
+// wrapping errorKeptLinkStands, so the proof can say where the merge's directory is a link (proveKeptEntries).
+//
+// A directory its owner can't write is given that write back through the root opened, as giveTreeBack gives it: a job
+// killed while its tests held its tree left every directory read-only (holdTreeStill), and the checkout and the clean
+// after the proof write beneath them. This lstat is the one read of every tracked directory the move takes, so the
+// write comes back with no walk of its own.
 func openKeptDirectory(parent *os.Root, name string) (*os.Root, error) {
 	seen, statError := parent.Lstat(name)
 	if statError != nil {
 		return nil, statError
+	}
+	if seen.Mode()&fs.ModeSymlink != 0 {
+		return nil, fmt.Errorf("%s: %w", filepath.Join(parent.Name(), name), errorKeptLinkStands)
 	}
 	if !seen.IsDir() {
 		return nil, fmt.Errorf("%s is no directory", filepath.Join(parent.Name(), name))
@@ -101,6 +136,9 @@ func openKeptDirectory(parent *os.Root, name string) (*os.Root, error) {
 	opened, openedError := root.Stat(".")
 	if openedError == nil && !os.SameFile(opened, seen) {
 		openedError = fmt.Errorf("%s is no longer the directory its lstat read", filepath.Join(parent.Name(), name))
+	}
+	if mode := seen.Mode().Perm(); openedError == nil && mode&0o200 == 0 {
+		openedError = root.Chmod(".", mode|0o200)
 	}
 	if openedError != nil {
 		return nil, errors.Join(openedError, root.Close())
