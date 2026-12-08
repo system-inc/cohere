@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 
 	"golang.org/x/tools/go/analysis"
@@ -103,9 +102,10 @@ var packageStateWriters = []string{
 	"staticcheck_configuration",
 }
 
-// goLanguageSource is every package under the go_language directory, parsed once for the tests that read it.
-var goLanguageSource = sync.OnceValues(func() (map[string]*sourcePackage, error) {
-	return parseGoLanguageSource("..")
+// goLanguageSource is every package under the go_language directory of root, cohere's root as coheresRoot gives it,
+// parsed once for the tests that read it.
+var goLanguageSource = oncePerRoot(func(root string) (map[string]*sourcePackage, error) {
+	return parseGoLanguageSource(filepath.Join(root, "internal", "go_language"))
 })
 
 // sourcePackage is one directory's non-test Go files under the go_language directory, parsed for the imports that make
@@ -167,7 +167,7 @@ func parseGoLanguageSource(root string) (map[string]*sourcePackage, error) {
 func parsedGoLanguageSource(test *testing.T) map[string]*sourcePackage {
 	test.Helper()
 
-	parsed, parseError := goLanguageSource()
+	parsed, parseError := goLanguageSource(coheresRoot(test))
 	if parseError != nil {
 		test.Fatalf("parsing the go_language directory: %v", parseError)
 	}

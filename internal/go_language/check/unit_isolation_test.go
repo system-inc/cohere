@@ -1372,12 +1372,12 @@ func TestATreesNestedModuleIsSampledThroughItsWorkspace(test *testing.T) {
 // 1101305200551059582 went red on a variant no stub explained (#d047gwa).
 func TestTheTreeLoadsAShimCallerWithNoTypeError(test *testing.T) {
 	test.Parallel()
-	root, rootError := filepath.Abs(filepath.Join("..", "..", ".."))
-	if rootError != nil {
-		test.Fatal(rootError)
-	}
-	loaded, loadError := load.Packages(root, []string{"./internal/typescript_language/ecmascript/reference"},
-		treeEnvironment, nil)
+	loaded, loadError := load.Packages(
+		coheresRoot(test),
+		[]string{"./internal/typescript_language/ecmascript/reference"},
+		treeEnvironment,
+		nil,
+	)
 	if loadError != nil {
 		test.Fatal(loadError)
 	}

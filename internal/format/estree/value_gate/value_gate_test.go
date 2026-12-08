@@ -43,8 +43,7 @@ var testingPrinters = []string{"Error", "Errorf", "Fatal", "Fatalf", "Log", "Log
 func TestNoValueIsConvertedToAnEmptyInterface(test *testing.T) {
 	test.Parallel()
 
-	// This package sits two directories below internal/format, every package of which the gate reads.
-	loaded := loadForGate(test, filepath.Join("..", ".."), nil, "./...")
+	loaded := loadForGate(test, formatDirectory(test), nil, "./...")
 	loadedEstree, declared := false, false
 	files := 0
 	for _, loadedPackage := range loaded {
