@@ -9,12 +9,12 @@ same bytes.
 
 ## `sha1/` and `sha256/`, one per object format
 
-The fixture is the tree `fixture` in `git_tree_test.go` lays, the script laying the same bytes: an empty
+The fixture is the tree `fixture` in `git_tree_test.go` writes, the script writing the same bytes: an empty
 file, a 1 MiB file, a name with a tab and a newline, two links (one dangling), siblings that sort on either
 side of the directory `a`, a gitlink `sub` with no checkout pinned at a commit of fives, a checked-out
 submodule `module`, and a file at each of eight permissions. The submodule is added by
 `git submodule add` and its url then set to `./module-source`, so `.gitmodules` holds no temporary path;
-the fixture lays that `.gitmodules` and the `.git` file git leaves in `module/` with the same bytes.
+the fixture writes that `.gitmodules` and the `.git` file git leaves in `module/` with the same bytes.
 
 | File | git's answer |
 | --- | --- |
@@ -68,7 +68,7 @@ regular_files() {
 		permission/0744 permission/0700 permission/0755
 }
 
-# fixture <format> <directory>: the tree git_tree_test.go's fixture lays, added to the index, its
+# fixture <format> <directory>: the tree git_tree_test.go's fixture writes, added to the index, its
 # submodule's url rewritten to ./module-source so no temporary path is recorded.
 fixture() {
 	format=$1 directory=$2
