@@ -1799,6 +1799,12 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", unprovenError)
 		return "", 1
 	}
+	// Judged once the verdict is green too, so a red is said as itself: a test package that ran and read the
+	// repository's root by accident would rerun on every new top-level entry (#z15hs2d).
+	if rootError := job.rootReadsError(output, reads); rootError != nil {
+		fmt.Fprintf(job.errorStream, "steward: %v\n", rootError)
+		return "", 1
+	}
 	// Kept for the next job only once the whole job passes (keepPassedSkips): a job whose checks then refuse never
 	// lands, so its skips are no count a later job may read a jump against.
 	job.passedSkips = &gateSkips{Skipped: len(testsNamed(verdict.skipped)), Merge: job.merge}
