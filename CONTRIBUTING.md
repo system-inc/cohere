@@ -190,11 +190,11 @@ naming the holder; a measurement that fails is refused in her words.
 A commit's subject reads `area: what changed (#task)`, up to 72 characters, and the story goes in the
 body. The area is a folder in the tree, by its name or its path (`go_language`, `release/dispatch`), or a
 top-level file's name lowercased (`contributing`). The integrate job refuses a merge whose commits break that,
-naming each commit, before any gate: a merge needs no area, but is held to the length. The landing commit's subject
-is `Land #<task>: <what landed>`: the task is the one `--task <id>` names, and what landed is `--message`, or the
-pull request's title, or the branch's one commit's subject. Its body lists the commits and says what the gate ran.
-Before this, 114 of main's last 300 first-parent commits were merges like "Merge main into the work being landed",
-subjects averaged 105 characters, and one area went by five prefixes.
+naming each commit, before any gate: a merge needs no area, but is held to the length. Main moves only through
+GitHub's merge queue, so the commit that lands a pull request is GitHub's own, `Merge pull request #<number> from
+system-inc/<branch>`, and the pull request's title names its one task as `#<id>`, the task Loom posts the landing
+on. Before this, 114 of main's last 300 first-parent commits were merges like "Merge main into the work being
+landed", subjects averaged 105 characters, and one area went by five prefixes.
 
 Bisect main with `git bisect start --first-parent`. Main's first-parent chain is where a regression is
 traced to the unit that brought it. Commits off it are the inside of a unit's branch, and some never
