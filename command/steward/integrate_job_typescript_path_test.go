@@ -31,7 +31,9 @@ func typeScriptGitmodules(path string) string {
 // A merge whose .gitmodules holds the compiler at libraries/typescript_go has it copied there, never at TypeScript: the
 // first job copies it afresh from the TypeScript the runner copied into the job's own tree, found where that tree's own
 // .gitmodules file holds it, so the house's mirror is never borrowed, and keeps it there; the next job moves the kept
-// files onto the next merge with the compiler's nested beneath libraries, left as they were kept.
+// files onto the next merge with the compiler's nested beneath libraries, left as they were kept, but for a .git the
+// last job planted in TypeScript's tracked library, which TypeScript's proof removes and the account names (#4ve2x0b),
+// while TypeScript's own .git, the gitlink's in cohere's checkout, stays for its settle.
 func TestAnIntegrateJobCopiesTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	test.Parallel()
 	fixture := newKeptTreeFixture(test)
@@ -82,10 +84,12 @@ func TestAnIntegrateJobCopiesTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	time.Sleep(time.Until(keptTreeSettled(test, fixture.keptTree())))
 
 	index := statusOf(test, filepath.Join(kept, "library", "index.ts"))
+	planted := filepath.Join(kept, "library", ".git")
+	writeFixtureFile(test, planted, "gitdir: "+filepath.Join(test.TempDir(), "planted.git")+"\n")
 	next := fixture.nextMerge()
 	ran = fixture.keptJob(next, nil)
-	if want := "updated from the last job's copy, its TypeScript's files moved onto its pin " +
-		shortCommit(pin); !strings.Contains(ran.errors, want) {
+	if want := "updated from the last job's copy, its TypeScript's files moved onto its pin " + shortCommit(pin) +
+		", 1 planted .git removed: " + movedTypeScriptPath + "/library/.git"; !strings.Contains(ran.errors, want) {
 		test.Fatalf(
 			"the second job didn't move the tree with its TypeScript at libraries/typescript_go, %q unsaid:\n%s",
 			want,
@@ -94,6 +98,9 @@ func TestAnIntegrateJobCopiesTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	}
 	checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
 	checkTreeIsCommit(test, fixture.environment, kept, source, pin)
+	if _, statError := os.Lstat(planted); !os.IsNotExist(statError) {
+		test.Errorf("the .git planted in TypeScript's library is still there: %v", statError)
+	}
 	if after := statusOf(test, filepath.Join(kept, "library", "index.ts")); after != index {
 		test.Errorf("TypeScript's library/index.ts was written or stamped again at the pin it was kept at: %+v, then "+
 			"%+v", index, after)
@@ -605,7 +612,7 @@ func TestTypeScriptsSettleNeverTouchesWhereASwappedAncestorPoints(test *testing.
 	_, doubt := job.settleCheckouts(&copyTimes{}, checkouts, keptSettleSeams{
 		settle: func(times *copyTimes, checkout keptCheckout) (keptSettled, string) {
 			if checkout.label != "" {
-				return settleWorkingFiles(asked, times, checkout, keptIndexLater)
+				return settleWorkingFiles(asked, times, checkout, keptIndexLater, giveTreeBack)
 			}
 			fix := filepath.Join(tree, "fix")
 			if swapError := errors.Join(os.Rename(fix, filepath.Join(aside, "fix")),

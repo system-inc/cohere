@@ -82,10 +82,10 @@ type keptIndexEntry struct {
 // objects must be named by sha1, the only format the index is written in here, which cohere's and TypeScript's
 // repositories are. now is the clock the proof and the write read, time.Now in a run. It returns what the stamp after
 // every checkout reads (keptSettled): the entries as the proof left them, the listing, its directories among it, which
-// the stamp draws their times from, so the commit is listed once, and the time the index was written at, which says
-// the entries it holds no stat of (keptIndexHoldsStat). A symbolic link the proof found where the commit holds a file,
-// a directory or a submodule writes no index, and is returned as keptLinksStanding, the doubt the tree is copied
-// afresh for.
+// the stamp draws their times from, so the commit is listed once, the time the index was written at, which says the
+// entries it holds no stat of (keptIndexHoldsStat), and every `.git` the proof removed. A symbolic link the proof
+// found where the commit holds a file, a directory or a submodule writes no index, and is returned as
+// keptLinksStanding, the doubt the tree is copied afresh for.
 func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Time) (keptSettled, error) {
 	format, formatError := git(checkout.place, "rev-parse", "--show-object-format")
 	if formatError != nil {
@@ -111,7 +111,7 @@ func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Ti
 	if openError != nil {
 		return keptSettled{}, openError
 	}
-	standing, proofError := proveKeptEntries(root, entries, nil, now)
+	standing, removed, proofError := proveKeptEntries(root, entries, nil, now)
 	if proofError = errors.Join(proofError, root.Close()); proofError != nil {
 		return keptSettled{}, proofError
 	}
@@ -129,7 +129,7 @@ func writeCheckoutIndex(git gitReader, checkout keptCheckout, now func() time.Ti
 	if writeError != nil {
 		return keptSettled{}, writeError
 	}
-	return keptSettled{checkout: checkout, entries: entries, listing: listing, written: written}, nil
+	return keptSettled{checkout: checkout, entries: entries, listing: listing, written: written, removed: removed}, nil
 }
 
 // openPlaceRoot opens an os.Root of place, refused unless seen, what an lstat of place read, is a real directory, and
@@ -219,14 +219,15 @@ func keptIndexEntries(listing string) ([]keptIndexEntry, error) {
 // Every directory the commit holds is opened so, since each holds an entry, and every file and gitlink is read by an
 // lstat through it, so the proof also finds every symbolic link standing where the commit holds a file, a directory or
 // a submodule, which only something the last job ran could have put there in its place. It returns each, named from
-// the place with what the commit holds there and sorted, and the error closing the directories' roots gave, once every
-// entry is proven or not.
+// the place with what the commit holds there and sorted. Once every entry is proven or not, it removes the `.git` the
+// last job could have planted in any of those directories (keptRoots.removePlantedGits), and returns each it removed,
+// and the error a removal or closing the directories' roots gave.
 func proveKeptEntries(
 	root *os.Root,
 	entries []keptIndexEntry,
 	between func(path string),
 	now func() time.Time,
-) ([]string, error) {
+) ([]string, []string, error) {
 	roots := &keptRoots{place: root}
 	linked := make([]bool, len(entries))
 	acrossCores(len(entries), func(index int, buffer []byte) {
@@ -251,7 +252,11 @@ func proveKeptEntries(
 	for _, directory := range roots.linkedDirectories() {
 		standing = append(standing, directory+" where the merge has a directory")
 	}
+	gitlinks := []string{}
 	for index, entry := range entries {
+		if entry.blob.mode == 0o160000 {
+			gitlinks = append(gitlinks, entry.blob.path)
+		}
 		if !linked[index] {
 			continue
 		}
@@ -262,7 +267,8 @@ func proveKeptEntries(
 		standing = append(standing, entry.blob.path+" where the merge has a "+kind)
 	}
 	slices.Sort(standing)
-	return standing, roots.close()
+	removed, removeError := roots.removePlantedGits(gitlinks)
+	return standing, removed, errors.Join(removeError, roots.close())
 }
 
 // keptLinkAt says whether a symbolic link stands at name in directory, a directory's root, by an lstat through it.

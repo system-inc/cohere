@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 )
 
@@ -92,6 +94,84 @@ func (roots *keptRoots) linkedDirectories() []string {
 func (roots *keptRoots) fileRoot(name string) (*os.Root, string, error) {
 	root, rootError := roots.directoryRoot(filepath.Dir(name))
 	return root, filepath.Base(name), rootError
+}
+
+// removePlantedGits removes the entry named `.git` from every directory roots opened, a file or a directory, and
+// returns each it removed, slash-separated from roots.place, sorted (#4ve2x0b). Git's own walk passes over every entry
+// named `.git` at any depth, so the clean after the proof never removes one inside a tracked directory, the listing
+// after it never names one, and any git started beneath that directory would read it as its repository: a config the
+// last job's code wrote there, a `core.fsmonitor` or a hook, would run in the next job's. The proof opens every
+// directory the commit tracks (proveKeptEntries), so one lstat through each directory's root finds every such `.git`
+// before the checkout and the clean, and the removal goes through the same root, never following a link
+// (removeKeptGit).
+//
+// The place's own `.git` is the checkout's, and roots.place is never looked in. A gitlink's `.git` is its submodule's,
+// and stays: the commit holds nothing beneath a gitlink, so the proof opens no root of one, but on a volume that folds
+// case a directory the commit spells `Library` is the gitlink `library` on disk, so a directory that is one of
+// gitlinks, the paths the commit names as gitlinks, but for case is passed over too. A `.git` that can't be read or
+// removed is an error naming it, which the copy doubts the kept files for and copies the tree afresh.
+func (roots *keptRoots) removePlantedGits(gitlinks []string) ([]string, error) {
+	opened := map[string]*os.Root{}
+	roots.directories.Range(func(directory any, stored any) bool {
+		// The map holds only keptDirectoryRoot values under string keys, each stored by directoryRoot, and anything
+		// else holds no root to look in.
+		made, isRoot := stored.(*keptDirectoryRoot)
+		name, isName := directory.(string)
+		if isRoot && isName && made.root != nil {
+			opened[name] = made.root
+		}
+		return true
+	})
+	removed := []string{}
+	var removeError error
+	for _, directory := range slices.Sorted(maps.Keys(opened)) {
+		path := filepath.ToSlash(directory)
+		if slices.ContainsFunc(gitlinks, func(gitlink string) bool { return strings.EqualFold(gitlink, path) }) {
+			continue
+		}
+		_, statError := opened[directory].Lstat(".git")
+		if errors.Is(statError, fs.ErrNotExist) {
+			continue
+		}
+		if statError == nil {
+			statError = removeKeptGit(opened[directory])
+		}
+		if statError != nil {
+			removeError = errors.Join(removeError, fmt.Errorf("the .git planted at %s/.git couldn't be removed: %w",
+				path, statError))
+			continue
+		}
+		removed = append(removed, path+"/.git")
+	}
+	return removed, removeError
+}
+
+// removeKeptGit removes the entry named `.git` in directory, a directory's root, and everything beneath it, through
+// the root, which removes a link as itself and never follows one. A directory beneath it its owner can't write, read
+// or search, as the last job's code could leave one, refuses the first removal, so then every directory beneath a
+// `.git` that is a real directory is given its owner's read, write and search through the root, by a walk that never
+// follows a link, and the removal runs once more. The directory itself was given its owner's write when its root was
+// opened (openKeptDirectory).
+func removeKeptGit(directory *os.Root) error {
+	removeError := directory.RemoveAll(".git")
+	if removeError == nil {
+		return nil
+	}
+	information, statError := directory.Lstat(".git")
+	if statError != nil || !information.IsDir() {
+		return errors.Join(removeError, statError)
+	}
+	// Each directory is given back before the walk reads it, and an entry the walk reads as a link it never enters.
+	walkError := fs.WalkDir(directory.FS(), ".git", func(name string, entry fs.DirEntry, pathError error) error {
+		if pathError != nil || !entry.IsDir() {
+			return pathError
+		}
+		return directory.Chmod(name, 0o700)
+	})
+	if walkError != nil {
+		return fmt.Errorf("%w, and giving it back: %w", removeError, walkError)
+	}
+	return directory.RemoveAll(".git")
 }
 
 // close closes every directory's root roots opened, never roots.place, its caller's.

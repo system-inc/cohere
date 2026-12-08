@@ -146,7 +146,7 @@ func TestAPlantedDifferingFileIsWrittenByTheSettle(test *testing.T) {
 		test.Fatal(changeError)
 	}
 	if _, doubt := settleWorkingFiles(reader, &copyTimes{}, keptCheckout{place: repository,
-		commit: "HEAD"}, time.Now); doubt != "" {
+		commit: "HEAD"}, time.Now, giveTreeBack); doubt != "" {
 		test.Fatalf("the settle doubted: %s", doubt)
 	}
 	checkTreeIsCommit(test, keptIndexEnvironment(), repository, repository, "HEAD")
@@ -155,30 +155,45 @@ func TestAPlantedDifferingFileIsWrittenByTheSettle(test *testing.T) {
 // A symbolic link standing where the commit holds a file or a submodule, which only something the last job ran could
 // have put there, is found by the proof's own lstat of the path and named with what the commit holds there, and the
 // settle doubts the files for it before its checkout, which leaves both links standing; the commit's own link,
-// link.txt, is never named. TestAKeptTreesLinkWhereAFileStoodIsCopiedAfresh moves a link where a file and a directory
-// stood through a whole job, and TestAProofNeverReadsThroughADirectorySwappedForALink proves the files beneath a
-// directory swapped for one.
+// link.txt, is never named. Cohere's settle says the doubt as itself, and TypeScript's names its files first, so the
+// copy's account says whose links they are. TestAKeptTreesLinkWhereAFileStoodIsCopiedAfresh moves a link where a file
+// and a directory stood through a whole job, and TestAProofNeverReadsThroughADirectorySwappedForALink proves the files
+// beneath a directory swapped for one.
 func TestALinkWhereTheCommitHoldsAFileOrASubmoduleIsADoubt(test *testing.T) {
 	test.Parallel()
-	repository, _, reader := keptIndexRepository(test)
-	outside := test.TempDir()
-	for _, path := range []string{"same.txt", "library"} {
-		swapped := filepath.Join(repository, path)
-		if swapError := errors.Join(os.RemoveAll(swapped), os.Symlink(outside, swapped)); swapError != nil {
-			test.Fatal(swapError)
-		}
-	}
-	_, doubt := settleWorkingFiles(reader, &copyTimes{}, keptCheckout{place: repository, commit: "HEAD"},
-		keptIndexLater)
-	if want := "2 symbolic link(s) stand where the merge tracks no link: library where the merge has a submodule, " +
-		"same.txt where the merge has a file"; doubt != want {
-		test.Errorf("the settle doubted %q, not %q", doubt, want)
-	}
-	for _, path := range []string{"same.txt", "library"} {
-		if information, statError := os.Lstat(filepath.Join(repository, path)); statError != nil ||
-			information.Mode()&os.ModeSymlink == 0 {
-			test.Errorf("%s is no longer the link the test put there, so the checkout ran: %v", path, statError)
-		}
+	links := "2 symbolic link(s) stand where the merge tracks no link: library where the merge has a submodule, " +
+		"same.txt where the merge has a file"
+	for _, row := range []struct {
+		name  string
+		label string
+		doubt string
+	}{
+		{"cohere's", "", links},
+		{"TypeScript's", "TypeScript ", "its TypeScript files: " + links},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			repository, _, reader := keptIndexRepository(test)
+			outside := test.TempDir()
+			for _, path := range []string{"same.txt", "library"} {
+				swapped := filepath.Join(repository, path)
+				if swapError := errors.Join(os.RemoveAll(swapped), os.Symlink(outside, swapped)); swapError != nil {
+					test.Fatal(swapError)
+				}
+			}
+			_, doubt := settleWorkingFiles(reader, &copyTimes{}, keptCheckout{label: row.label, place: repository,
+				commit: "HEAD"}, keptIndexLater, giveTreeBack)
+			if doubt != row.doubt {
+				test.Errorf("the settle doubted %q, not %q", doubt, row.doubt)
+			}
+			for _, path := range []string{"same.txt", "library"} {
+				if information, statError := os.Lstat(filepath.Join(repository, path)); statError != nil ||
+					information.Mode()&os.ModeSymlink == 0 {
+					test.Errorf("%s is no longer the link the test put there, so the checkout ran: %v", path,
+						statError)
+				}
+			}
+		})
 	}
 }
 
@@ -386,9 +401,9 @@ func TestARacyKeptEntryIsWrittenWithNoStat(test *testing.T) {
 	if entriesError != nil {
 		test.Fatal(entriesError)
 	}
-	if standing, closeError := proveKeptEntries(keptIndexRoot(test, repository), entries, nil,
-		keptIndexLater); closeError != nil || len(standing) > 0 {
-		test.Fatalf("the proof found links standing at %q (%v)", standing, closeError)
+	if standing, removed, closeError := proveKeptEntries(keptIndexRoot(test, repository), entries, nil,
+		keptIndexLater); closeError != nil || len(standing) > 0 || len(removed) > 0 {
+		test.Fatalf("the proof found links standing at %q and removed %q (%v)", standing, removed, closeError)
 	}
 	latest := ""
 	written := time.Time{}
@@ -499,9 +514,9 @@ func TestAChangedFileAmongABulkCheckoutsIsUnproven(test *testing.T) {
 	if entriesError != nil {
 		test.Fatal(entriesError)
 	}
-	if standing, closeError := proveKeptEntries(keptIndexRoot(test, repository), entries, nil,
-		keptIndexLater); closeError != nil || len(standing) > 0 {
-		test.Fatalf("the proof found links standing at %q (%v)", standing, closeError)
+	if standing, removed, closeError := proveKeptEntries(keptIndexRoot(test, repository), entries, nil,
+		keptIndexLater); closeError != nil || len(standing) > 0 || len(removed) > 0 {
+		test.Fatalf("the proof found links standing at %q and removed %q (%v)", standing, removed, closeError)
 	}
 	unproven := map[string]bool{"bulk/17.txt": true, "bulk/42.txt": true}
 	for _, entry := range entries {

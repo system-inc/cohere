@@ -35,13 +35,15 @@ const keptRecentWaitMargin = 10 * time.Millisecond
 
 // keptSettled is what a kept checkout's settle carries to the stamp after every checkout (stampMovedTrees): the
 // checkout, every entry of its commit as the hash left it, proven or not, the commit's listing, `git ls-tree -r -t -z
-// --full-tree`, which its directories' stamps are drawn from, and when its index was written, which says the entries
-// it holds no stat of (keptIndexHoldsStat).
+// --full-tree`, which its directories' stamps are drawn from, when its index was written, which says the entries it
+// holds no stat of (keptIndexHoldsStat), and every `.git` the proof removed from a tracked directory, slash-separated
+// from the checkout's place (keptRoots.removePlantedGits), which the copy's account names.
 type keptSettled struct {
 	checkout keptCheckout
 	entries  []keptIndexEntry
 	listing  string
 	written  time.Time
+	removed  []string
 }
 
 // keptStampSeams are the clock and the sleep the stamp's pass reads, time.Now and time.Sleep in a run, and between,
