@@ -89,7 +89,7 @@ func swiftArchitecture(goArchitecture string) (string, error) {
 // the executable it should be.
 //
 // It resolves first and then builds with automatic resolution off, so cohere-swift is built from exactly
-// the dependency versions Package.resolved records, from the laid set SwiftResolvedVariable names when
+// the dependency versions Package.resolved records, from the installed set SwiftResolvedVariable names when
 // one is, with no network (SwiftResolvedArguments). It asks SwiftPM where the product went rather than
 // assuming a path, because Swift 6.3 and 6.4 put it in different places.
 //
@@ -119,7 +119,7 @@ func buildSwiftBinary(
 	packageDirectory := filepath.Join(moduleDirectory, "swift_language")
 	scratchDirectory := filepath.Join(scratchRoot, architecture)
 	location := swiftLocation(packageDirectory, scratchDirectory)
-	// A laid resolved set, when one is named, rides on the location, so the resolve, the build and its
+	// An installed resolved set, when one is named, rides on the location, so the resolve, the build and its
 	// `--show-bin-path` all build offline from it alike.
 	offline, swiftResolvedArgumentsError := SwiftResolvedArguments(scratchDirectory)
 	if swiftResolvedArgumentsError != nil {
@@ -193,8 +193,8 @@ func buildSwiftBinary(
 }
 
 // swiftLocation is where and how each SwiftPM call of a release build reads cohere-swift's package, its resolve, its
-// build and its `--show-bin-path` alike, all but a laid resolved set's flags, which buildSwiftBinary adds after it. A
-// test holds the exact list, since no test builds cohere-swift.
+// build and its `--show-bin-path` alike, all but an installed resolved set's flags, which buildSwiftBinary adds after
+// it. A test holds the exact list, since no test builds cohere-swift.
 //
 // `--manifest-cache none`: the manifest evaluated now, never a cached evaluation. Left to git, the manifest reads
 // `Context.gitInformation.hasUncommittedChanges` into cohere-swift's provenance, and SwiftPM's shared

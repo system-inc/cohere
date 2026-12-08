@@ -170,7 +170,7 @@ func TestTheTestRunsAreEveryRunThatRan(test *testing.T) {
 }
 
 // The report says testParts and testRuns from schema 6 alone, read from the job's own tests' output, its step's
-// seconds, the causes sayWhy kept and the module the laid tree's go.mod declares.
+// seconds, the causes sayWhy kept and the module the copied tree's go.mod declares.
 func TestTheReportSaysTheTestPartsAndRunsFromSchemaSix(test *testing.T) {
 	test.Parallel()
 	tree := test.TempDir()

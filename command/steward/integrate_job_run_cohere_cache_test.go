@@ -11,13 +11,13 @@ import (
 	"testing"
 )
 
-// copiedCohereCache is the cohere cache of the tree the fixture's integrate job lays, `<tree>/.cache/cohere`.
+// copiedCohereCache is the cohere cache of the tree the fixture's integrate job copies, `<tree>/.cache/cohere`.
 func (fixture *integrateJobFixture) copiedCohereCache() string {
 	return filepath.Join(fixture.home, integrateJobScratch, "tree", ".cache", "cohere")
 }
 
 // withdrawnSaid is what the integrate job's account says once the self-check's cache folder at the root of the tree the
-// fixture lays is withdrawn before the tests (withdrawCohereCaches).
+// fixture copies is withdrawn before the tests (withdrawCohereCaches).
 func (fixture *integrateJobFixture) withdrawnSaid() string {
 	return integrateJobAccount +
 		"cohere cache withdrawn before the tests: " +
@@ -29,7 +29,7 @@ func (fixture *integrateJobFixture) withdrawnSaid() string {
 // link to it, made with it, and the account says so. What cohere wrote there is kept between integrations: a second
 // job over the same fixture writes through its own link into the same folder, which holds both jobs' lines. The
 // self-check runs before the tests, so each job withdraws the link, and the folder it was made in, before them
-// (#1j7qd09): the tree the tests run on is the one the lay stamped, its root's time given back, or the walk before the
+// (#1j7qd09): the tree the tests run on is the one the copy stamped, its root's time given back, or the walk before the
 // tests would refuse the job.
 func TestTheSelfCheckRunsOnTheRunnersKeptCohereCache(test *testing.T) {
 	test.Parallel()

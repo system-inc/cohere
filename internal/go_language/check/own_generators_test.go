@@ -15,7 +15,7 @@ import (
 // function targetAnalyzer reports, and files, every other file of the module, by path from its root, or, through
 // `..`, beside it. links are symbolic links, each by its path to the path it leads to, both read as files' are. A
 // module with loadFrom is loaded from that directory alone, a module of its own inside the run's root, as a third
-// party's module laid inside a consumer's tree is, and table, when set, is the generated file's path in place of
+// party's module copied inside a consumer's tree is, and table, when set, is the generated file's path in place of
 // table/table.go, in tablePackage.
 type ownGeneratorModule struct {
 	name         string
@@ -231,7 +231,7 @@ func writeOwnGeneratorModule(test *testing.T, module ownGeneratorModule) string 
 // hold, a bare name under no tools directory, a directory holding only testdata, or a package that is no main, or a
 // path, a linked directory or a linked file out of the root, a linked directory out of it whose file links back in
 // included; a link to a main package inside the root is the root's own. A bare name is looked for only inside the
-// generated file's own module, so a third party's module laid inside the root, typescript-go's shape, keeps its
+// generated file's own module, so a third party's module copied inside the root, typescript-go's shape, keeps its
 // generator its own, and a path names a generator of the root's only in the file's own repository and outside any
 // vendor directory, though it may cross modules, as the shims' generator does. The same run with no root withholds
 // every one, as every run did before, and a warm run restored from the findings cache judges each file as the cold run

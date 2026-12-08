@@ -9,11 +9,11 @@ import (
 	"strconv"
 )
 
-// headerSpanSource is where the laid tree declares HeaderSpan and its version, slash separated from the root: the copy
-// of go/build that build.HeaderSpan is compiled from in the steward that keys it.
+// headerSpanSource is where the copied tree declares HeaderSpan and its version, slash separated from the root: the
+// copy of go/build that build.HeaderSpan is compiled from in the steward that keys it.
 const headerSpanSource = "internal/go_language/load/build/read.go"
 
-// copiedHeaderSpanVersion is the HeaderSpanVersion the tree laid at root declares, read from its source, since the
+// copiedHeaderSpanVersion is the HeaderSpanVersion the tree copied at root declares, read from its source, since the
 // steward keying a merge is main's and may cut spans by a rule the merge moved (#11p0bcc). A tree that declares none
 // is an error, so a rule moved or renamed gives no key rather than one cut by a rule nothing names.
 func copiedHeaderSpanVersion(root string) (int, error) {

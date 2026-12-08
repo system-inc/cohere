@@ -25,7 +25,7 @@ const translationsConfiguration = `{
     "include": ["./**/*.ts", "./**/*.a"]
 }`
 
-// runOnTranslations lays a translations directory on disk, builds a real program over it, and runs
+// runOnTranslations writes a translations directory on disk, builds a real program over it, and runs
 // the rule against one file in it.
 //
 // This rule is the first that reads a second file, so unlike the syntax-only majority it cannot be

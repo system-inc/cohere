@@ -14,7 +14,7 @@ func verifyKeptFile(*os.Root, string, keptBlob, []byte, func(path string), func(
 }
 
 // confirmKeptFile proves nothing here, as verifyKeptFile proves nothing, so the stamp after the checkout reads every
-// file it wrote as differing, and a kept tree is laid afresh.
+// file it wrote as differing, and a kept tree is copied afresh.
 func confirmKeptFile(*os.Root, string, keptBlob, []byte, func(path string), func() time.Time, bool) bool {
 	return false
 }

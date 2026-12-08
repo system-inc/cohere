@@ -25,7 +25,7 @@ import (
 // entries before and after the tests, which say how much was compiled against how much was cached, read that way rather
 // than counted compile by compile; how many test packages ran and how many replayed `(cached)`, for the plain run and
 // the -race run, and each package that ran by name with its test binary's seconds, a sharded one's summed over the
-// shards that ran it (packagesCached); every path of the laid trees off their stamp, before the tests and after
+// shards that ran it (packagesCached); every path of the copied trees off their stamp, before the tests and after
 // (treestamp.OffTheStamp); the history's count of the candidate's commits from main, beside the pull request whose
 // count on GitHub it should equal (sayHistoryCount); every step the replay store skipped; the cohere cache the
 // self-check ran on (linkCohereCache); and the volume's free space and the integrate path's size before and after. A
@@ -62,7 +62,7 @@ func (job *integrateJobRun) sayOpening(opening string, format string, arguments 
 }
 
 // integratePaths are what the integrate job's account measures the size of: its scratch, every tree, mirror and corpus
-// laid under it.
+// copied under it.
 func (job *integrateJobRun) integratePaths() []string {
 	return []string{filepath.Dir(job.scratch)}
 }
@@ -204,7 +204,7 @@ func (job *integrateJobRun) sayPackages(output []byte) (ran int, read bool) {
 	return ran, read
 }
 
-// treeLinesSaid is how many of a laid tree's paths off its stamp the account names at one moment, so a test that
+// treeLinesSaid is how many of a copied tree's paths off its stamp the account names at one moment, so a test that
 // writes a large scratch tree into the module can't fill the job's log; the rest are counted.
 const treeLinesSaid = 60
 
@@ -226,7 +226,7 @@ func (job *integrateJobRun) sayTree(when string, trees []string) []string {
 		}
 		for _, line := range treeOff {
 			kind, path, _ := strings.Cut(line, " ")
-			// Each tree is the laid tree or a submodule beneath it, so its paths are named from the laid tree's root.
+			// Each tree is the copied tree or a submodule in it, so its paths are named from the copied tree's root.
 			within := filepath.ToSlash(
 				strings.TrimPrefix(strings.TrimPrefix(tree, job.tree), string(filepath.Separator)),
 			)
@@ -253,7 +253,7 @@ func (job *integrateJobRun) sayTree(when string, trees []string) []string {
 	return off
 }
 
-// treeDifferenceLinesSaid is how many lines of the laid trees' difference from their `HEAD` the account prints at one
+// treeDifferenceLinesSaid is how many lines of the copied trees' difference from their `HEAD` the account prints at one
 // moment, the rest counted, so a test that rewrites a large tracked file can't fill the job's log.
 const treeDifferenceLinesSaid = 80
 

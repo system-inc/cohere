@@ -92,7 +92,7 @@ func requireContextsMoved(
 
 // The header differential's context holds a line for each setting its verdict turns on, on the fixture, whose
 // settings name a target so there is a second build: each build, the go command's version and this binary's
-// toolchain's, the span's rule, the tail, the kinds laid whole, and each membership file by its digest or absent.
+// toolchain's, the span's rule, the tail, the kinds copied whole, and each membership file by its digest or absent.
 // Red with the builds' lines left out.
 func TestTheHeaderDifferentialsContextHoldsWhatItsVerdictTurnsOn(test *testing.T) {
 	test.Parallel()
@@ -154,7 +154,7 @@ func TestASiblingsBodyEditJudgesItsDirectoryAgain(test *testing.T) {
 	requireDirectoryRekeyed(test, "b/whisper.go's body edited", before, fixtureKeys(test, root), "b")
 }
 
-// A `//go:build ignore` line added to an assembly file, which go/build reads and the lay lays whole, moves the key of
+// A `//go:build ignore` line added to an assembly file, which go/build reads and the copy holds whole, moves the key of
 // every Go file of its directory, and no file's of another directory, so the store judges them again under the
 // directory go/build now reads without it. Red with every entry but a Go file left out of a directory's digest.
 // The store judges any file whose digest or context moved (TestOnlyAChangedFileIsJudgedAgain,
@@ -175,7 +175,7 @@ func TestASiblingAssemblyFilesBuildLineJudgesItsDirectoryAgain(test *testing.T) 
 // A `//go:build ignore` line added to an `.S` file, assembly go/build reads the build line of as it reads an `.s`
 // file's (copiedbuild.BuildLineExtensions), moves the key of every Go file of its directory, and no file's of another
 // directory, so the store judges them again under the directory go/build now reads without it. Red with `.S` left out
-// of BuildLineExtensions, which lays the file by its name alone.
+// of BuildLineExtensions, which copies the file by its name alone.
 // The store judges any file whose digest or context moved (TestOnlyAChangedFileIsJudgedAgain,
 // TestAChangedContextReplaysNothing), and this test pins that the key moves.
 func TestASiblingPreprocessedAssemblyFilesBuildLineJudgesItsDirectoryAgain(test *testing.T) {
@@ -191,9 +191,9 @@ func TestASiblingPreprocessedAssemblyFilesBuildLineJudgesItsDirectoryAgain(test 
 	requireDirectoryRekeyed(test, "b/b_arm64.S came to build under ignore", before, fixtureKeys(test, root), "b")
 }
 
-// A `.syso` file added to a directory, which go/build lists by its name and the lay lays empty, moves the key of every
-// Go file of its directory, and no file's of another directory, so the store judges them again under the listing that
-// holds it. Red with every entry but a Go file left out of a directory's digest.
+// A `.syso` file added to a directory, which go/build lists by its name and the copy holds empty, moves the key of
+// every Go file of its directory, and no file's of another directory, so the store judges them again under the listing
+// that holds it. Red with every entry but a Go file left out of a directory's digest.
 // The store judges any file whose digest or context moved (TestOnlyAChangedFileIsJudgedAgain,
 // TestAChangedContextReplaysNothing), and this test pins that the key moves.
 func TestASiblingSysoFileAddedJudgesItsDirectoryAgain(test *testing.T) {

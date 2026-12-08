@@ -94,11 +94,11 @@ func verdictContext(
 
 // keyedByDirectory is covered, Go files each by its slash path and the digest of its whole bytes, as the header
 // differential hands them to the verdict store: each file's Digest the sha256 of its own digest and of its directory's
-// in directories, which the lay's dry walk recorded of every entry it lays there (coveredGoFiles, recordCopied). The
+// in directories, which the copy's dry walk recorded of every entry it writes there (coveredGoFiles, recordCopied). The
 // copy of go/build hands a whole directory to go/build when any file of it imports "C" (errorCgoFile), and go/build
 // reads a `.s` or `.c` file's `//go:build` line and lists a `.syso` file by its name, so a file's verdict turns on its
-// siblings of every kind: any entry the lay lays in a directory added, removed or edited judges that directory again,
-// and only it (#8036dsv).
+// siblings of every kind: any entry the copy writes in a directory added, removed or edited judges that directory
+// again, and only it (#8036dsv).
 func keyedByDirectory(covered []verdict_store.Covered, directories map[string]string) []verdict_store.Covered {
 	keyed := make([]verdict_store.Covered, len(covered))
 	for index, each := range covered {

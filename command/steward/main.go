@@ -7,7 +7,7 @@
 //	go run ./command/steward exec -- <command>     any other heavy command: a bench, a cohere run, clang
 //	go run ./command/steward test --bounded <pkg>  under a process limit and a deadline, for a mutant (bound.go)
 //	go run ./command/steward verify --merge <sha>  Loom's job on Shackler: a merge measured and gated
-//	go run ./command/steward verify --fill         Loom's cold fill: main's tip gated as laid, measuring nothing
+//	go run ./command/steward verify --fill         Loom's cold fill: main's tip gated as copied, measuring nothing
 //	go run ./command/steward explain [<record>]    what cohere checks and needs, or a record in plain words
 //	go run ./command/steward release --version <v> [--stage build|assemble|swift-contract]
 //	                                               a release's packages staged, on one machine or across several

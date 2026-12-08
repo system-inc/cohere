@@ -378,7 +378,7 @@ const stepRefusalPrefix = "steward: "
 
 // stepRefusal is the sentence a step refused with: the last line of output, what the step said of itself, that opens
 // with stepRefusalPrefix, the prefix dropped, its words joined by single spaces. A public comment never says a house
-// path (holdsHousePath), and a refusal often names one, a store or a tree the job laid, so each word holding one is
+// path (holdsHousePath), and a refusal often names one, a store or a tree the job copied, so each word holding one is
 // said as `…/` and its last element (housePathWord) and the rest of the sentence is kept: a pin no store holds still
 // says which store it looked in. It is empty when the step said none, and when a house path is left even so.
 func stepRefusal(output []byte) string {

@@ -13,9 +13,9 @@ import (
 
 // The differential, recorded: on trees we wrote, every path's verdict and deciding rule equals git check-ignore's,
 // read with the index git wrote for the tree, so a path the index tracks, or a directory holding one, is not ignored.
-// git ran once, when the recordings were made, and never here: each tree is laid out from its txtar file, each of its
-// repositories given the index git wrote, and the matcher is held to the answers git gave. How git made them, and the
-// program that did, is in testdata/recorded/README.md.
+// git ran once, when the recordings were made, and never here: each tree is written out from its txtar file, each of
+// its repositories given the index git wrote, and the matcher is held to the answers git gave. How git made them, and
+// the program that did, is in testdata/recorded/README.md.
 
 // generatedConstructs is every construct the generator writes into an ignore file, each found by its lines.
 var generatedConstructs = map[string]func(line string) bool{
@@ -75,7 +75,7 @@ func (total *comparison) add(other comparison) {
 	total.differences = append(total.differences, other.differences...)
 }
 
-// compareWithRecording decides every path in repository, laid out in the tree at root, with the matcher, and lists
+// compareWithRecording decides every path in repository, written in the tree at root, with the matcher, and lists
 // where it differs from git's recorded answers. Repositories nested in it are not entered; they are returned for their
 // own comparison.
 func compareWithRecording(
@@ -189,7 +189,7 @@ func compareWithRecording(
 	return result
 }
 
-// compareRecordedTree lays out the tree recorded in directory and compares each of its repositories, reporting every
+// compareRecordedTree writes out the tree recorded in directory and compares each of its repositories, reporting every
 // difference, and returns the counts across them.
 func compareRecordedTree(test *testing.T, directory string) comparison {
 	test.Helper()

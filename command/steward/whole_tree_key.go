@@ -18,16 +18,16 @@ import (
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
-// wholeTreeKey is a keyed reader's key at listing, the `HEAD` of the tree laid at root, and the inputs it reads as, for
-// the integrate job's replay store (#zwaj870), or why it has none. Every part holds what an input is, never where it
-// lies on this machine (#zbaxvhs, whole_tree_places.go), so the same tree and tools laid at other paths, a Mac's
-// proof and Shackler's job, name one key, and a root whose own path a walk could read otherwise names none
-// (wholeTreeRootShape). What the machine is beyond its tools is keyed by its operating system's build, host; the
-// job's sandbox, the account and the file system's case are not, on purpose: the read proof holds every read a reader
-// makes to what its key vouches for, all of it under the tree, the temporary root and the tools' own roots, which no
-// sandbox the house runs denies, so a pass proven outside Shackler's sandbox read nothing there it would be refused.
-// What it doesn't hold is a write: a reader writing outside its temporary root could pass on a Mac and be refused in
-// the sandbox, and no whole tree reader writes outside it. Each part is one input:
+// wholeTreeKey is a keyed reader's key at listing, the `HEAD` of the tree copied at root, and the inputs it reads as,
+// for the integrate job's replay store (#zwaj870), or why it has none. Every part holds what an input is, never where
+// it lies on this machine (#zbaxvhs, whole_tree_places.go), so the same tree copied and the same tools installed at
+// other paths, a Mac's proof and Shackler's job, name one key, and a root whose own path a walk could read otherwise
+// names none (wholeTreeRootShape). What the machine is beyond its tools is keyed by its operating system's build, host;
+// the job's sandbox, the account and the file system's case are not, on purpose: the read proof holds every read a
+// reader makes to what its key vouches for, all of it under the tree, the temporary root and the tools' own roots,
+// which no sandbox the house runs denies, so a pass proven outside Shackler's sandbox read nothing there it would be
+// refused. What it doesn't hold is a write: a reader writing outside its temporary root could pass on a Mac and be
+// refused in the sandbox, and no whole tree reader writes outside it. Each part is one input:
 //
 //   - reader: its directory, so two readers never share a key.
 //   - binary: the sha256 of the test binary that will run, built by go test -c under the run's own go, flags and
@@ -139,8 +139,8 @@ func wholeTreeKey(
 			fmt.Fprintf(contents, "%s %s\x00", listing.objects[entryPath], entryPath)
 			continue
 		}
-		// The job reads a key only over a laid tree that is its `HEAD` alone (integrateJobRun.wholeTree), so the bytes
-		// at root are the object's, and they are what the test and its go child read.
+		// The job reads a key only over a copied tree that is its `HEAD` alone (integrateJobRun.wholeTree), so the
+		// bytes at root are the object's, and they are what the test and its go child read.
 		source, readError := os.ReadFile(filepath.Join(root, filepath.FromSlash(entryPath)))
 		if readError != nil {
 			return "", nil, fmt.Errorf("reading the header of %s: %w", entryPath, readError)
@@ -324,7 +324,7 @@ func matchesTreeSegments(pattern []string, segments []string) bool {
 	return matchError == nil && matched && matchesTreeSegments(pattern[1:], segments[1:])
 }
 
-// wholeTreeReadsOutside is every read of reader's test log, at root, the laid tree listing reads, that its key can't
+// wholeTreeReadsOutside is every read of reader's test log, at root, the copied tree listing reads, that its key can't
 // vouch for, each said as it reads, empty when the key covers them all. The log is gotest.TestReads' lines for the
 // package: `open`, `stat` and `chdir` of a path, absolute or relative to where the test then stands, which starts at
 // the package's directory, and `getenv` of a name. Without this a key that misses a read is a green that can lie, so
@@ -449,7 +449,7 @@ func treeReadUnvouched(
 	for parent := path.Dir(entryPath); parent != "."; parent = path.Dir(parent) {
 		switch listing.modes[parent] {
 		case git_tree.ModeGitlink:
-			// A judged gitlink's commit is in the key, and the job keys only a laid tree git calls clean, which a
+			// A judged gitlink's commit is in the key, and the job keys only a copied tree git calls clean, which a
 			// submodule off its pin or edited is not.
 			if _, isJudged := reader.judgedBy(parent); isJudged {
 				return ""
@@ -513,7 +513,7 @@ func absenceKeyed(reader wholeTreeReader, outside wholeTreeOutside, entryPath st
 
 // treeRelative is absolute's path below root, and whether it lies at or below root, read against root as given and
 // then against root by its real path (#c0kw096). A test's log names a path as the kernel resolved its working
-// directory, so on macOS a tree laid under /var, a link to /private/var, is read at /private/var: compared as given,
+// directory, so on macOS a tree copied under /var, a link to /private/var, is read at /private/var: compared as given,
 // every file of the tree would read as outside it. Only root is resolved, never absolute, so a read through a link
 // inside the tree keeps the link's own path, which the names part keys by its mode. A root given by its real path
 // and a log naming a path through a link above it is not found below root, and so is refused, never vouched. root is

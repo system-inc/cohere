@@ -342,9 +342,9 @@ func preflightOnlyChecks(repository string, merged preflightOnlyMerged, task str
 
 // preflightOnlySwift is the Swift guard (nameSwiftResolved) as far as this machine can see it, returning what it says
 // when it can't see enough, or its refusal. The merge's swiftResolvedFile is hashed as the job hashes it, and that part
-// runs anywhere. Whether a set is laid for the hash is a directory on Shackler (integrateJobSwiftResolvedRoot), which
-// this machine can't read unless it is Shackler: where the root is here, or integrateJobSwiftResolvedVariable names
-// one, the job's own check runs on it (installedSwiftSet). Anywhere else it never refuses, since a preflight that
+// runs anywhere. Whether a set is installed for the hash is a directory on Shackler (integrateJobSwiftResolvedRoot),
+// which this machine can't read unless it is Shackler: where the root is here, or integrateJobSwiftResolvedVariable
+// names one, the job's own check runs on it (installedSwiftSet). Anywhere else it never refuses, since a preflight that
 // refuses what the job would pass teaches its reader to pass over it: a file that is main's says nothing, main's own
 // jobs building from that very set, and a changed one says so in one line and leaves the job's own guard to decide.
 func preflightOnlySwift(repository string, merged preflightOnlyMerged) (string, string, error) {
@@ -671,7 +671,7 @@ func preflightOnlyExportChecks(repository string, merged preflightOnlyMerged, en
 		return "", "", "", "", fmt.Errorf("making the preflight's scratch: %w", scratchError)
 	}
 	// Ignored: the scratch is the system's temporary directory's, which the system empties in time if this can't. A
-	// submodule laid as a link is removed as the link, never what it links to.
+	// submodule written as a link is removed as the link, never what it links to.
 	defer func() { _ = os.RemoveAll(scratch) }()
 	tree := filepath.Join(scratch, "tree")
 	refusal, exportError := exportTree(repository, merged.merge, tree, filepath.Join(scratch, "index"))
@@ -690,7 +690,7 @@ func preflightOnlyExportChecks(repository string, merged preflightOnlyMerged, en
 }
 
 // preflightOnlyTypeCheck type-checks tree, merged's exported in exported seconds, as the integrate job's checks vet the
-// laid tree (goVet), in environment, the pool token's, building nothing, and says what it vetted and its seconds, or
+// copied tree (goVet), in environment, the pool token's, building nothing, and says what it vetted and its seconds, or
 // refuses in go's own words: #150 and #151 merged clean as text onto a main that had changed a call they made, and
 // failed after a 4-minute cycle each. go vet runs on the packages the merge changes and their importers
 // (preflightOnlyVetPatterns), after the module sums are held to what the whole workspace's packages need
@@ -900,7 +900,7 @@ func preflightOnlyOwnedWorkspace(tree string, submodules []string) (project.Work
 
 // preflightOnlyGoEnvironment is environment, a pool token's, as the preflight's go commands run in it, the gate's
 // (gateEnvironment): the tree's own go.work is the workspace, never one the account names, and the proxy and the
-// checksum database are off, as the integrate job's go commands run on its laid module set. The preflight reads no
+// checksum database are off, as the integrate job's go commands run on its installed module set. The preflight reads no
 // network, so a module this machine lacks fails naming it rather than being fetched.
 func preflightOnlyGoEnvironment(environment []string) []string {
 	return append(gateEnvironment(slices.DeleteFunc(slices.Clone(environment), func(variable string) bool {
@@ -911,7 +911,7 @@ func preflightOnlyGoEnvironment(environment []string) []string {
 
 // exportTree writes commit's tree into directory through index, an index of its own, never the repository's: `git
 // read-tree` then `git checkout-index`, every file as a checkout writes it (.gitattributes). Each submodule the tree
-// pins is laid by exportSubmodule, or refused when this machine doesn't hold its pin.
+// pins is written by exportSubmodule, or refused when this machine doesn't hold its pin.
 func exportTree(repository string, commit string, directory string, index string) (string, error) {
 	indexed := append(os.Environ(), "GIT_INDEX_FILE="+index)
 	for _, arguments := range [][]string{{"read-tree", commit},

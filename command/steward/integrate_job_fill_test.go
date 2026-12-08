@@ -17,7 +17,7 @@ import (
 // nothing (#fnrchck), so its refusals, its one line of output, its skipped measurement and its steps are pinned here.
 
 // A fill judges the commit it runs at, so it takes no merge, and no message, since it lands nothing (#fnrchck): either
-// is refused at the option parse, in words, exiting 2 as the options' errors do, before anything is laid or run.
+// is refused at the option parse, in words, exiting 2 as the options' errors do, before anything is copied or run.
 func TestAFillRefusesAMergeOrAMessage(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct{ name, value string }{{"merge", ""}, {"message", "a module filled"}} {
@@ -43,8 +43,8 @@ func TestAFillRefusesAMergeOrAMessage(test *testing.T) {
 	}
 }
 
-// A green fill at main's tip, a landing, says the tree it laid, main's own, as its one line of output, `filled <tree>`
-// (#fnrchck): none of the finisher's lines, and never `integrated` or `landed`. Its tests are handed main's commit.
+// A green fill at main's tip, a landing, says the tree it copied, main's own, as its one line of output, `filled
+// <tree>` (#fnrchck): no finisher's lines, and never `integrated` or `landed`. Its tests are handed main's commit.
 func TestAFillPassesMainsTipAndSaysFilled(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -96,7 +96,7 @@ func TestAFillRunsNoMeasurement(test *testing.T) {
 
 // A fill judges main's own tip, which changes nothing of its own, so it isolates no rule's fixtures, its report's
 // Isolation step Skipped saying so, even with the isolation test in its tree and its history shallow at the tip, as
-// Loom's runner lays a fill's: there the tip has no first parent, and reading one refused every fill's checks
+// Loom's runner copies a fill's: there the tip has no first parent, and reading one refused every fill's checks
 // (J-kexdjp4, #e94a6r4).
 func TestAFillOnAShallowHistoryIsolatesNothingAndSaysSo(test *testing.T) {
 	test.Parallel()
@@ -119,7 +119,7 @@ func TestAFillOnAShallowHistoryIsolatesNothingAndSaysSo(test *testing.T) {
 
 // A fill runs the steps an integration's does at the same tree, in the same order, but the measurement (#fnrchck), the
 // checks only an integration runs (goVerdictsOnly) and the unit isolation, which a fill skips (fillIsolatesNothing), so
-// the two compare step by step, as their reports say them: the lay, the build, the tests, and each check they share.
+// the two compare step by step, as their reports say them: the copy, the build, the tests, and each check they share.
 func TestAFillSaysTheStepsAnIntegrationDoes(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -148,7 +148,7 @@ func TestAFillSaysTheStepsAnIntegrationDoes(test *testing.T) {
 
 // A runner may hand a fill its own commit as STEWARD_CANDIDATE, since the contract's candidate is the commit to judge:
 // the fill runs as it does without one. A candidate that isn't the commit the fill runs at would be judged in its
-// place, so it is refused, exiting 2, before anything is laid or run.
+// place, so it is refused, exiting 2, before anything is copied or run.
 func TestAFillTakesItsOwnCommitAsItsCandidate(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)

@@ -16,7 +16,7 @@ import (
 )
 
 // A whole tree reader that reads the repository (#tbhxvrw): load's census matches the tree as a run does, through
-// internal/gitignore, which reads the laid worktree's git directory as well as its ignore files. The proof vouches
+// internal/gitignore, which reads the copied worktree's git directory as well as its ignore files. The proof vouches
 // exactly what gitignore reads there, and refuses every other read of it, `HEAD`, refs or objects among them, since
 // those answer from what no part of the key holds:
 //
@@ -36,7 +36,7 @@ import (
 // Each path comes from gitignore's own resolution (gitignore.IndexFile, gitignore.ExcludeFileOf), so the list can't
 // drift from what gitignore reads.
 
-// wholeTreeRepository is the repository of a laid tree as gitignore reads it: the `.git` marker and whether it is a
+// wholeTreeRepository is the repository of a copied tree as gitignore reads it: the `.git` marker and whether it is a
 // worktree's file, the git directory and the common directory it resolves to, the object format its config names as
 // gitignore reads it (gitignore.ObjectFormat), and the sha256 of its info/exclude, `absent` when it has none.
 type wholeTreeRepository struct {

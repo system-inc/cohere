@@ -18,7 +18,7 @@
 // type-checks command/cohere reran on an edit to a test file there it never reads (#pp8rm6e), and the Windows check of
 // `./...` reran on an edit to any Markdown file in the module (#grd6pka). A directory's stat moves when an entry is
 // added, removed or renamed there, or replaced by one of another kind, a file by a directory or a link, and never
-// when a file's contents change: a file system moves its time so, and a tree an integration lays gives each directory
+// when a file's contents change: a file system moves its time so, and a tree an integration copies gives each directory
 // a time drawn from the names and kinds of the entries in it (#166). So what a caller judges of a package moves the
 // key through which files there are, which the directory's stat keys, and through their contents, which the caller
 // reads itself or names in Files. A caller that judges what go list read in a file it never opens, as the notices

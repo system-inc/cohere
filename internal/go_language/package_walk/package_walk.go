@@ -85,7 +85,7 @@ func ModulesBelow(root string) ([]string, error) {
 // builds read. Each is `membership `, the file's slash path below the root, and the sha256 of its bytes in lowercase
 // hex, or `absent`, so a verdict judged under one membership never replays under another: a go.work that comes to use a
 // module, or a nested go.mod deleted, judges the files it brings in afresh, never replaying a pass from when no reader
-// read them (#8036dsv). Named below the root, so a tree laid at another path keys alike. A file that is there and
+// read them (#8036dsv). Named below the root, so a tree copied to another path keys alike. A file that is there and
 // cannot be read is an error. It takes the directories rather than a project.Workspace so it links nothing that runs
 // git, since load links it and every test binary that links load would then need git sealed.
 func MembershipLines(root string, moduleDirectories []string) ([]string, error) {

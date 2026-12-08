@@ -95,7 +95,7 @@ func TestALandingRefusesSubjectsTheHouseDoesNotWrite(test *testing.T) {
 	}
 }
 
-// A merge of main needs no area even at a shallow history's edge, as the job history Loom lays is shallow (#tbtmxpd):
+// A merge of main needs no area even at a shallow history's edge, as the job history Loom copies is shallow (#tbtmxpd):
 // there git log prints the merge with fewer parents than it has, so read from the log it was an ordinary commit and its
 // subject was refused (J-0q4dm0t, #e94a6r4). The merge's own object names both parents, and that is what decides it.
 func TestAMergeOfMainAtAShallowEdgeNeedsNoArea(test *testing.T) {

@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// pathFreeLayout is one machine's layout of the same tree and tools (#zbaxvhs): a whole tree job fixture laid at a
+// pathFreeLayout is one machine's layout of the same tree and tools (#zbaxvhs): a whole tree job fixture written at a
 // root of its own, a go root, a git, a cc and its linker each at a path of their own, every file's bytes the same in
 // each layout unless a test changes one, and a developer directory and an SDK at paths of their own.
 type pathFreeLayout struct {
@@ -22,7 +22,7 @@ type pathFreeLayout struct {
 	sdk     string
 }
 
-// pathFreeToolBytes are the bytes of each tool every layout lays, by name, which a test may change in one.
+// pathFreeToolBytes are the bytes of each tool every layout writes, by name, which a test may change in one.
 var pathFreeToolBytes = map[string]string{
 	"bin/go":     "#!/bin/sh\necho go\n",
 	"src/os.go":  "package os\n",
@@ -35,7 +35,7 @@ var pathFreeToolBytes = map[string]string{
 	"sdkBuild":   "25A1",
 }
 
-// newPathFreeLayout lays a tree and its tools at paths of their own, with each of changed's bytes in place of
+// newPathFreeLayout writes a tree and its tools at paths of their own, with each of changed's bytes in place of
 // pathFreeToolBytes'.
 func newPathFreeLayout(test *testing.T, changed map[string]string) pathFreeLayout {
 	test.Helper()

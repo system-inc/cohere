@@ -17,7 +17,7 @@ import (
 // of output and its skipped measurement are pinned here.
 
 // A proof judges the merge it is handed, so it takes no --merge and no --message, and its merge is a whole sha: each
-// is refused at the option parse, in words, exiting 2, before anything is laid or run.
+// is refused at the option parse, in words, exiting 2, before anything is copied or run.
 func TestAProofRefusesAMergeAMessageOrAShortSha(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct{ name, flag, value, want string }{
@@ -54,8 +54,8 @@ func TestAProofRefusesAMergeAMessageOrAShortSha(test *testing.T) {
 	}
 }
 
-// A green proof of a merge says the tree it laid, the merge's, as its one line of output, `proved <tree>`: none of the
-// finisher's lines, never `integrated` or `landed`, and no measurement, its report's Measure step Skipped. It runs
+// A green proof of a merge says the tree it copied, the merge's, as its one line of output, `proved <tree>`: none of
+// the finisher's lines, never `integrated` or `landed`, and no measurement, its report's Measure step Skipped. It runs
 // where no main parent is checked: the runner's commit is the candidate here, which an integration would refuse, since
 // a proof's first parent is the main GitHub merged onto. Its tests are handed the merge.
 func TestAProofPassesItsMergeAndSaysProved(test *testing.T) {
@@ -120,7 +120,7 @@ func TestAProofEventProvesItsCandidate(test *testing.T) {
 	}
 }
 
-// A proof of a commit that isn't a merge of two parents is refused before anything is laid: GitHub's test merge is
+// A proof of a commit that isn't a merge of two parents is refused before anything is copied: GitHub's test merge is
 // one, and a proof of anything else would judge a tree no pull request makes.
 func TestAProofRefusesACommitOfOneParent(test *testing.T) {
 	test.Parallel()

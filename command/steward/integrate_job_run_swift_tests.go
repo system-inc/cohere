@@ -19,7 +19,7 @@ import (
 // The integrate job's Swift tests (#9csbtmc): swift_language's own tests, one package and one test target, about 1,240
 // tests in 110 suites, ran in no gate, so a Swift change could land with them red. Swift's sandbox fix (#gcnmps2) made
 // them runnable inside Shackler's job sandbox, and the integrate job runs them among its checks, after cohere on the
-// tree: `swift test` of the merge's swift_language, built offline from the laid set nameSwiftResolved named, on a
+// tree: `swift test` of the merge's swift_language, built offline from the installed set nameSwiftResolved named, on a
 // SwiftPM scratch kept between jobs so it builds what changed, and replayed when nothing its key reads changed.
 
 // swiftTestsPackage is the Swift package whose tests the check runs, relative to the tree's root, and
@@ -36,8 +36,8 @@ const (
 var swiftTestsFiles = []string{"documentation/contract/fixtures", "internal/gitignore/testdata/index",
 	"internal/text_rules/conformance", "internal/typescript_language/rules", "policy"}
 
-// swiftTestsXcodegen is the directory Machines lays xcodegen in on Shackler, put first on the Swift tests' path: the
-// Xcode tests generate their projects with it, and without it 33 of them fail with exit 127.
+// swiftTestsXcodegen is the directory Machines installs xcodegen in on Shackler, put first on the Swift tests' path:
+// the Xcode tests generate their projects with it, and without it 33 of them fail with exit 127.
 const swiftTestsXcodegen = "/opt/loom-tools/xcodegen/2.45.4/bin"
 
 // swiftTestsBound is how long `swift test` may run before it is stopped and refused: 147 s on Sun2 warm, and a cold
@@ -54,7 +54,7 @@ func (job *integrateJobRun) testsSwiftToolchain() string {
 }
 
 // swiftTestsKey keys the Swift tests for the replay store by what they read, from the tree's `HEAD` in git alone: the
-// whole of swiftTestsPackage, its Package.resolved and so the laid set among it, each of swiftTestsFiles, the
+// whole of swiftTestsPackage, its Package.resolved and so the installed set among it, each of swiftTestsFiles, the
 // toolchain the job's tests are handed, so an Xcode update runs them again (#z31hzmy), and the xcodegen they find. A
 // tree with no swiftTestsPackage gives no key, and the check runs, finding nothing to test; a toolchain that doesn't
 // answer gives none either, since a pass couldn't be told from another toolchain's.
@@ -92,10 +92,10 @@ func (job *integrateJobRun) swiftTestsScratch() string {
 }
 
 // swiftTests runs `swift test` of the tree's swiftTestsPackage and returns its exit code, what the landing says of it,
-// empty when it checked nothing, and whether it ran. It builds offline from the laid set release.SwiftResolvedVariable
-// names (release.SwiftResolvedArguments), in the job's own environment with swiftTestsXcodegen first on its path, and
-// passes only when swift test exits 0 and says a test ran: a run of no tests vouches for nothing. A refusal names the
-// first failing test and prints swift test's last lines.
+// empty when it checked nothing, and whether it ran. It builds offline from the installed set
+// release.SwiftResolvedVariable names (release.SwiftResolvedArguments), in the job's own environment with
+// swiftTestsXcodegen first on its path, and passes only when swift test exits 0 and says a test ran: a run of no tests
+// vouches for nothing. A refusal names the first failing test and prints swift test's last lines.
 func (job *integrateJobRun) swiftTests() (int, string, bool) {
 	if _, statError := os.Stat(filepath.Join(job.tree, filepath.FromSlash(swiftTestsManifest))); statError != nil {
 		if !errors.Is(statError, os.ErrNotExist) {

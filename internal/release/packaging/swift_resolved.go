@@ -11,15 +11,15 @@ import (
 	"strings"
 )
 
-// SwiftResolvedVariable names a laid resolved set of cohere-swift's packages: a directory whose `scratch` is SwiftPM's
-// scratch path after `swift package resolve`, every pin of Package.resolved checked out under its `checkouts`. Set,
-// every SwiftPM build cohere does builds from it with no network (SwiftResolvedArguments). Unset, SwiftPM resolves as
-// it always has, from the pins' remotes.
+// SwiftResolvedVariable names an installed resolved set of cohere-swift's packages: a directory whose `scratch` is
+// SwiftPM's scratch path after `swift package resolve`, every pin of Package.resolved checked out under its
+// `checkouts`. Set, every SwiftPM build cohere does builds from it with no network (SwiftResolvedArguments). Unset,
+// SwiftPM resolves as it always has, from the pins' remotes.
 //
 // It is for a machine with no network, the integrate job's on Shackler (#je1r32a): SwiftPM fetches cohere-swift's
 // five packages from github.com and starts a sandbox of its own for the manifests, and a job's sandbox allows neither.
-// Machines lays each set read-only under /opt/loom-tools/swiftpm-cohere, named by the sha256 of the Package.resolved
-// it was resolved from, and the integrate job names the one its tree's Package.resolved hashes to.
+// Machines installs each set read-only under /opt/loom-tools/swiftpm-cohere, named by the sha256 of the
+// Package.resolved it was resolved from, and the integrate job names the one its tree's Package.resolved hashes to.
 const SwiftResolvedVariable = "COHERE_SWIFT_RESOLVED"
 
 // swiftResolvedFlags are what every SwiftPM call adds when a set is named, the same on every call on a scratch path so
@@ -63,8 +63,8 @@ func SwiftResolvedArguments(scratchDirectory string) ([]string, error) {
 	return slices.Clone(swiftResolvedFlags), nil
 }
 
-// swiftResolvedCopy copies scratch, a laid set's read-only SwiftPM scratch, into scratchDirectory, which exists and
-// holds no checkouts: by APFS clones first, then, when cloning is refused, by a plain copy into a scratchDirectory
+// swiftResolvedCopy copies scratch, an installed set's read-only SwiftPM scratch, into scratchDirectory, which exists
+// and holds no checkouts: by APFS clones first, then, when cloning is refused, by a plain copy into a scratchDirectory
 // emptied of whatever the clone left, and at the end makes every copied file and directory writable by its owner.
 func swiftResolvedCopy(scratch string, scratchDirectory string) error {
 	// The source's last element `.` copies the scratch's contents into scratchDirectory rather than a directory named

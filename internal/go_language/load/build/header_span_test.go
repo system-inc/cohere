@@ -243,9 +243,9 @@ var skippedRuns = map[string]string{
 	"line directive after the imports": "\n//line f.go:0\n",
 }
 
-// collapsed is contents with the run HeaderSkip leaves out laid as one newline, and then tail in place of the rest
+// collapsed is contents with the run HeaderSkip leaves out cut to one newline, and then tail in place of the rest
 // past the byte that ends the run: what a reader of the run would read differently. A file with no run left out, one
-// with no import among them, is laid as it is up to that byte, since all of it is keyed.
+// with no import among them, is kept as it is up to that byte, since all of it is keyed.
 func collapsed(contents []byte, declaredEnd int, end int, tail []byte) []byte {
 	if declaredEnd == end-1 {
 		return slices.Concat(contents[:end], tail)
@@ -264,7 +264,7 @@ func headerReadsOf(header string) string {
 
 // Every file's skipped run holds nothing readGoInfo records but its parse error (#24pasb6): HeaderSkip shares
 // HeaderSpan's end and whole, its run ends on the last import's closing byte, and readGoInfo reads the same of the file
-// with its run laid as one newline, followed by the rest or by any tail, as of the file, the header's own bytes aside,
+// with its run cut to one newline, followed by the rest or by any tail, as of the file, the header's own bytes aside,
 // wherever HeaderKeyed keys the two alike, as does go/build's read of the import comment and constraint lines. Where
 // the two read differently, HeaderKeyed keys them apart.
 func TestASkippedRunHoldsNothingReadGoInfoRecordsButItsParseError(test *testing.T) {
@@ -310,7 +310,7 @@ func TestASkippedRunHoldsNothingReadGoInfoRecordsButItsParseError(test *testing.
 					headerReadsOf(read.header),
 				)
 			}
-			// The header's own bytes differ by design, the run laid as one newline.
+			// The header's own bytes differ by design, the run cut to one newline.
 			copiedRead.header = read.header
 			if !sameRead(copiedRead, read) {
 				test.Errorf(

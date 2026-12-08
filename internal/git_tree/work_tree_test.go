@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// workTree is a tree of files a test lays in its temporary directory, for the package to hash, stat and
+// workTree is a tree of files a test writes in its temporary directory, for the package to hash, stat and
 // compare as git would. No git runs over it: git's answers for the same tree were recorded once, under
 // testdata (recorded).
 type workTree struct {

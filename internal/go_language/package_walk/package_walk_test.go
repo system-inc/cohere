@@ -12,7 +12,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/package_walk"
 )
 
-// walkedFiles are a module's files below its root, each by its slash path, laid so each directory go's walk leaves
+// walkedFiles are a module's files below its root, each by its slash path, chosen so each directory go's walk leaves
 // out holds a package and a go.mod of its own that a walk entering it would find.
 var walkedFiles = map[string]string{
 	"go.mod":                      "module example.com/walked\n\ngo 1.27\n",
@@ -32,7 +32,7 @@ var walkedFiles = map[string]string{
 	"nested/inner/.hidden/go.mod": "module example.com/nested/hidden\n",
 }
 
-// copyWalked lays walkedFiles in a directory of the test's own and returns it, its links resolved, so each walked
+// copyWalked writes walkedFiles into a directory of the test's own and returns it, its links resolved, so each walked
 // path is named as the walk names it.
 func copyWalked(test *testing.T) string {
 	test.Helper()

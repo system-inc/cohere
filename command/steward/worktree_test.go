@@ -57,7 +57,7 @@ func (fixture *repositoryFixture) pinLibraryFrom() (string, string) {
 	return filepath.Join(fixture.repository, "library"), library
 }
 
-// copiedAt fails the test unless the worktree's library is a checkout of its own, not a symlink, laid from the
+// copiedAt fails the test unless the worktree's library is a checkout of its own, not a symlink, copied from the
 // checkout of main's library repository, its head at pin.
 func (fixture *repositoryFixture) copiedAt(path string, library string, pin string) {
 	fixture.test.Helper()
@@ -125,7 +125,7 @@ func sameFile(test *testing.T, one string, other string) bool {
 }
 
 // A new name makes a worktree at origin/main beside the checkout of main, its submodule a checkout of its own at
-// the pin, laid from that checkout's submodule repository rather than cloned again (#18dtbfz), and prints its path
+// the pin, copied from that checkout's submodule repository rather than cloned again (#18dtbfz), and prints its path
 // as the only line on standard output, so a caller can cd to it. It runs from any worktree of the repository, here
 // a's.
 func TestAWorktreeIsMadeAtOriginMainWithItsSubmoduleCopiedAtItsPin(test *testing.T) {
@@ -161,8 +161,8 @@ func TestAWorktreeIsMadeAtOriginMainWithItsSubmoduleCopiedAtItsPin(test *testing
 
 // The point of the verb: a worktree moved to a new origin/main has the changed file's new content, and a file
 // the move did not change keeps its modification time, which Go's test cache keys it on. Recreating the
-// worktree would write every file anew and miss the cache. The worktree's submodule is a laid checkout, and
-// origin/main's pin does not move, so this also shows git switch works in such a tree and leaves it laid.
+// worktree would write every file anew and miss the cache. The worktree's submodule is a copied checkout, and
+// origin/main's pin does not move, so this also shows git switch works in such a tree and leaves it a copied checkout.
 func TestAMovedWorktreeKeepsTheModificationTimesOfFilesThatDidNotChange(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
@@ -342,7 +342,7 @@ func TestAMoveTakesAWorktreeWhoseCommitWasCherryPickedOntoOriginMain(test *testi
 }
 
 // The reason the verb fetches: main moves only through GitHub's merge queue, so origin's main runs ahead of the
-// checkout of main's own branch. A new worktree is laid at origin's commit, not the local branch's, and a moved
+// checkout of main's own branch. A new worktree is checked out at origin's commit, not the local branch's, and a moved
 // one follows origin again when it moves on.
 func TestAWorktreeIsMadeAtOriginMainWhenItIsAheadOfTheLocalMain(test *testing.T) {
 	test.Parallel()
@@ -379,7 +379,7 @@ func TestAWorktreeIsMadeAtOriginMainWhenItIsAheadOfTheLocalMain(test *testing.T)
 	}
 }
 
-// A fetch that fails is refused in git's words and makes no worktree: laying one at a base that may be stale,
+// A fetch that fails is refused in git's words and makes no worktree: checking one out at a base that may be stale,
 // silently, is what put two hands 395 commits behind.
 func TestAWorktreeRefusesWhenOriginCannotBeFetched(test *testing.T) {
 	test.Parallel()
@@ -434,7 +434,7 @@ func TestAMoveTakesAWorktreeWhoseCommitLandedOnOriginMainAlone(test *testing.T) 
 	}
 }
 
-// A worktree's submodule is laid at the pin its own commit names, whatever the checkout of main's submodule holds
+// A worktree's submodule is copied at the pin its own commit names, whatever the checkout of main's submodule holds
 // (#18dtbfz): after #590 Kirk's checkout held TypeScript's old pin, and every worktree linked to it built against a
 // compiler its commit didn't pin. The checkout of main's submodule is left where it was.
 func TestAWorktreeCopiesItsPinWhateverTheCheckoutOfMainHolds(test *testing.T) {
@@ -460,7 +460,7 @@ func TestAWorktreeCopiesItsPinWhateverTheCheckoutOfMainHolds(test *testing.T) {
 	}
 }
 
-// A move that changes the pin moves the worktree's laid submodule with it, git rewriting only what differs, and a
+// A move that changes the pin moves the worktree's copied submodule with it, git rewriting only what differs, and a
 // pin the checkout of main's submodule repository has never fetched is fetched into it from the submodule's origin
 // first, the checkout of main's submodule staying where it was.
 func TestAMovedWorktreesSubmoduleFollowsItsPin(test *testing.T) {
@@ -509,7 +509,7 @@ func TestAMovedWorktreesSubmoduleFollowsItsPin(test *testing.T) {
 
 // A worktree's submodule is found by its name, not by its path: origin's main moves the library from library to
 // libraries/library, as main moved the compiler from TypeScript to libraries/typescript_go, while the checkout of main,
-// at its older main, still holds it at library. The worktree is laid at origin/main with the library at its new
+// at its older main, still holds it at library. The worktree is checked out at origin/main with the library at its new
 // path, at its pin, a worktree of the checkout of main's library repository, which stays where it was, and remove
 // retires it from that repository.
 func TestAWorktreeCopiesASubmoduleTheCheckoutOfMainHoldsAtAnotherPath(test *testing.T) {
@@ -561,7 +561,7 @@ func TestAWorktreeCopiesASubmoduleTheCheckoutOfMainHoldsAtAnotherPath(test *test
 }
 
 // A worktree the verb made before #18dtbfz has its submodule as a symlink to the checkout of main's; its next move
-// unlinks it, never what it points to, and lays the submodule at its pin.
+// unlinks it, never what it points to, and copies the submodule at its pin.
 func TestAMoveReplacesASubmoduleSymlinkWithACopiedCheckout(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
@@ -590,7 +590,7 @@ func TestAMoveReplacesASubmoduleSymlinkWithACopiedCheckout(test *testing.T) {
 	}
 }
 
-// A laid submodule holding a change or a file git doesn't track is refused by name before anything moves: the
+// A copied submodule holding a change or a file git doesn't track is refused by name before anything moves: the
 // worktree stays at its commit and the file stays in the submodule.
 func TestAMoveRefusesACopiedSubmoduleHoldingWork(test *testing.T) {
 	test.Parallel()
@@ -728,7 +728,7 @@ func TestAWorktreeStartsTheBranchItIsGiven(test *testing.T) {
 	onBranchAtOriginMain("next")
 }
 
-// remove retires a clean worktree: its directory goes, git no longer lists it, its laid submodule is retired
+// remove retires a clean worktree: its directory goes, git no longer lists it, its copied submodule is retired
 // from the checkout of main's submodule repository, and that checkout keeps every file.
 func TestRemoveRetiresACleanWorktreeAndKeepsMainsSubmodule(test *testing.T) {
 	test.Parallel()
@@ -770,7 +770,7 @@ func TestRemoveRetiresACleanWorktreeAndKeepsMainsSubmodule(test *testing.T) {
 }
 
 // remove refuses, as a move does, a worktree with work in it, here a file not committed in its submodule, then one
-// in the worktree, then a commit not on origin/main, and leaves it in place, its submodule still laid.
+// in the worktree, then a commit not on origin/main, and leaves it in place, its copied submodule still in place.
 func TestRemoveRefusesAWorktreeHoldingWork(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)

@@ -62,7 +62,7 @@ func checkOutSide(checked preflight, side string, say progress) error {
 	return nil
 }
 
-// buildSide builds one side's cohere as a release builds it, from the side's source checkOutSide laid out, with that
+// buildSide builds one side's cohere as a release builds it, from the side's source checkOutSide checked out, with that
 // commit's own release driver (sideReleaseArguments), held off the network.
 func buildSide(checked preflight, side string, say progress) (builtBinary, error) {
 	source := sideDirectory(checked.output, side)

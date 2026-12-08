@@ -167,7 +167,7 @@ type coheresRead struct {
 	unbuilt   []project.Unbuilt
 }
 
-// coheresBuildsAt is coheresBuilds read at root, cohere's or the header differential's laid copy of it, each census
+// coheresBuildsAt is coheresBuilds read at root, cohere's or the header differential's copy of it, each census
 // file read whole from the disk as BuildsFor asks it (TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders).
 func coheresBuildsAt(test *testing.T, root string) coheresRead {
 	test.Helper()

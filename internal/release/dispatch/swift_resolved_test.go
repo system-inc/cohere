@@ -12,11 +12,11 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
-// cohere-swift's development build carries the two flags of a laid set, `--disable-sandbox` and `--skip-update`, on
-// both its SwiftPM calls, the build and its `--show-bin-path`, when release.SwiftResolvedVariable names one, so the two
-// name the same build, and the set's scratch is laid into the build's own; when none is named neither call carries
-// them and nothing is laid. The swift on the path here records each call's arguments, a line each, and names a
-// directory holding a product.
+// cohere-swift's development build carries the two flags of an installed set, `--disable-sandbox` and `--skip-update`,
+// on both its SwiftPM calls, the build and its `--show-bin-path`, when release.SwiftResolvedVariable names one, so the
+// two name the same build, and the set's scratch is copied into the build's own; when none is named neither call
+// carries them and nothing is copied. The swift on the path here records each call's arguments, a line each, and names
+// a directory holding a product.
 //
 // Not parallel: it puts a fake swift first on PATH and names the set, with test.Setenv.
 func TestTheSwiftBuildCarriesTheInstalledSetsFlags(test *testing.T) {

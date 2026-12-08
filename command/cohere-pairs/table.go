@@ -42,8 +42,8 @@ func renderTable(header tableHeader, records []runRecord) string {
 	fmt.Fprintf(table, "- %d rounds per corpus, base first in odd rounds and branch first in even ones, each side a "+
 		"cache-on cold run then a `--no-cache` run, `go-language --contract 4 --no-fix`; one-minute load "+
 		"before each run %s\n", header.rounds, describeLoads(records))
-	// A corpus's name says which tree it is only alongside its commit and its files: two trees laid by one name can
-	// differ by tens of thousands of findings, so every number below compares only with a pair over the same commits.
+	// A corpus's name says which tree it is only alongside its commit and its files: two trees checked out under one
+	// name can differ by tens of thousands of findings, so a number below compares only with pairs at the same commits.
 	corpusLines := []string{}
 	for _, corpusName := range corpora {
 		ofCorpus := recordsOf(records, corpusName, "", "")

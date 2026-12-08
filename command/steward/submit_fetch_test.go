@@ -12,8 +12,8 @@ import (
 // Submit's fetch works in a worktree whose TypeScript links to another checkout, as most of the house's do (#xg8w9hk):
 // submit's first run, on its own head, was refused by git's recursion into the submodule, "expected submodule path
 // 'TypeScript' not to be a symbolic link", once origin's main had moved the submodule's pin. The fixture is that shape:
-// a checkout whose submodule is laid, a worktree of it whose TypeScript is a link to the checkout's, and origin's main
-// moved on with a new pin.
+// a checkout whose submodule is copied, a worktree of it whose TypeScript is a link to the checkout's, and origin's
+// main moved on with a new pin.
 func TestSubmitsFetchReadsOriginWhereTypeScriptIsALink(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()

@@ -349,7 +349,7 @@ func TestWithoutTheVerbsEndTheGateScriptIsTheOneItWasByteForByte(test *testing.T
 }
 
 // The verb tests the job's work, so before any test the work must be the merge the job judges, by its whole sha, and
-// its first parent the base the preflight read (road (c) on #stewverb). The runner lays no `.git` in the work and
+// its first parent the base the preflight read (road (c) on #stewverb). The runner copies no `.git` into the work and
 // hands its commit and its history instead, so the commit's parents are read from a bare history, as the job reads
 // them (historyGit). Each guard refuses naming both commits, and a fill, which read no base, holds its commit alone.
 func TestTheWorkIsHeldToTheMergeAndItsBaseBeforeTheVerbTestsIt(test *testing.T) {

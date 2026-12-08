@@ -18,7 +18,7 @@ import (
 // tool by its version and digest beside its path, which only the read proof and the scripts that run it hold. A value
 // naming a path anywhere else, whose content no key reads, gives its reader no key.
 
-// keyedTreeRole and keyedGoRootRole are what a key names the laid tree's root and its go's root by, each path beneath
+// keyedTreeRole and keyedGoRootRole are what a key names the copied tree's root and its go's root by, each path beneath
 // either written after it.
 const (
 	keyedTreeRole   = "<tree>"
@@ -89,7 +89,7 @@ var wholeTreeRoles = withGoBuildCaches(map[string]string{
 // `-modfile=/x/go.mod` and cgo's `-I/opt/include` each hold one and a proxy's `https://` none.
 var wholeTreePathPattern = regexp.MustCompile(`(?:^|[\s=:,]|-[A-Za-z]+)(/[^/\s=:,][^\s=:,]*|/$)`)
 
-// wholeTreePlaces are where this job laid its tree and found its go, which a key names each path from (keyed).
+// wholeTreePlaces are where this job copied its tree and found its go, which a key names each path from (keyed).
 type wholeTreePlaces struct {
 	tree   string
 	goRoot string
@@ -222,7 +222,7 @@ func unnamedPathLeft(text string) string {
 // wholeTreeRootShape is what a key holds of a root that a reader's test can read the whole path of, through os.Getwd,
 // t.TempDir or what git prints, without any read its proof would see: whether the path as given reaches it through a
 // link, as /var and /tmp do on macOS, which code comparing a path with its real path or with git's answers by. And
-// it is why no key can stand for that root wherever another machine lays it, empty when one can: a byte outside
+// it is why no key can stand for that root wherever another machine copies it, empty when one can: a byte outside
 // letters, digits, `.`, `_`, `-` and `/`, which a reader shelling out with the path unquoted reads otherwise; or a
 // segment, as given or by its real path, that starts with a dot or an underscore, or is testdata, vendor or
 // node_modules, which go and the house's walks treat apart. A path's length is no part of it: macOS caps a socket's

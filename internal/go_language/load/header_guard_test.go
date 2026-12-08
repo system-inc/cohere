@@ -92,7 +92,7 @@ func valueOnly(callee *types.Func) bool {
 }
 
 // filePrimitivePackages are the packages whose functions read or write the file or directory their arguments name,
-// whatever it is, so the header differential's run of one over its laid copy proves nothing of another call: none is
+// whatever it is, so the header differential's run of one over its copy proves nothing of another call: none is
 // derived as compared (treeGuard.comparedSide), and each needs treeCallees' reason or a pair.
 var filePrimitivePackages = []string{"io/fs", "os", "os/exec", "path/filepath"}
 
@@ -108,7 +108,7 @@ type treeGuard struct {
 	rootHelper string
 
 	// comparedSide is the function of the test files the header differential runs over cohere's root and over its
-	// laid copy's (readTreeSide), comparing what each reads. Every function outside the test files its closure calls
+	// copy (readTreeSide), comparing what each reads. Every function outside the test files its closure calls
 	// or takes as a value, but a file primitive's (filePrimitivePackages), is compared over the copy, so a function
 	// reaching the root may call it unnamed. It must reach no root itself, reading the root it is given.
 	comparedSide string
@@ -241,7 +241,7 @@ const recordName = "github.com/system-inc/cohere/internal/testing/build_inputs.R
 // The guard of load's own tests (#11p0bcc): load is keyed on each Go file's header alone, so a test of load that read a
 // body of cohere's tree would pass green over a body edit nothing reran. Every function of load's test files that
 // reaches cohere's tree reaches it through coheresRoot, the one function that spells its root, and calls nothing but
-// what the header differential compares over its laid copy (readTreeSide's closure), the functions treeCallees names
+// what the header differential compares over its copy (readTreeSide's closure), the functions treeCallees names
 // with the header reader each reaches or why it reads no Go file, and the pairs treePairs names. Three rules, each a
 // finding naming the function, what it calls and where:
 //   - one root: no test spells the working directory or a source file's path (workingDirectorySpellers, testing's

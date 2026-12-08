@@ -254,8 +254,8 @@ func TestAnIntegrateJobReadsTheRunnersVariablesAsItsOlderNames(test *testing.T) 
 }
 
 // An integrate job handed one fact under both its names, the runner's and its own older one, saying different things,
-// refuses (exit 2) before anything is laid, naming both, rather than judge what one of them never said: the merge, the
-// event, the task, the history and the baseline.
+// refuses (exit 2) before anything is copied, naming both, rather than judge what one of them never said: the merge,
+// the event, the task, the history and the baseline.
 func TestAnIntegrateJobRefusesTwoNamesThatDiffer(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -326,8 +326,8 @@ func (fixture *integrateJobFixture) checkRefusedBeforeAnythingIsCopied(ran integ
 }
 
 // An integrate job keeps no Go cache of its own: handed COHERE_INTEGRATE_CACHE, set at all, even empty, and even beside
-// the runner's shared Go cache, it refuses (exit 2) before anything is laid, in words naming the shared cache its tests
-// run on in its place.
+// the runner's shared Go cache, it refuses (exit 2) before anything is copied, in words naming the shared cache its
+// tests run on in its place.
 func TestAnIntegrateJobRefusesACacheOfItsOwn(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -359,7 +359,7 @@ func TestAnIntegrateJobRefusesACacheOfItsOwn(test *testing.T) {
 // STEWARD_CACHE names the runner's shared Go cache (system_cohere's ruling (1) on #zw1p37e): one that is the folder
 // the runner's verdict-cache program serves, `--owned` in `GOCACHEPROG`, which the tests read, is taken, and the tests
 // run on that folder. One naming another folder is refused (exit 2) naming both, and so is one handed where no such
-// program serves a folder, naming what `GOCACHEPROG` holds, each before anything is laid.
+// program serves a folder, naming what `GOCACHEPROG` holds, each before anything is copied.
 func TestStewardCacheIsHeldToTheFolderTheVerdictProgramServes(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {

@@ -26,7 +26,7 @@ import (
 // preflightOnlyDependency is the module the sums fixtures require.
 var preflightOnlyDependency = module.Version{Path: "example.com/dependency", Version: "v1.0.0"}
 
-// preflightOnlyServed is the dependency as a test's proxy served it: the proxy's directory laid as a `GOPROXY` file
+// preflightOnlyServed is the dependency as a test's proxy served it: the proxy's directory written as a `GOPROXY` file
 // tree, a module cache it filled whole, and the two lines a go.sum holds of it, its zip's and its go.mod's.
 type preflightOnlyServed struct {
 	proxy    string
@@ -35,7 +35,7 @@ type preflightOnlyServed struct {
 	goModSum string
 }
 
-// servedDependency lays a module proxy of the dependency as files, `<module>/@v/list` and the version's `.info`,
+// servedDependency writes a module proxy of the dependency as files, `<module>/@v/list` and the version's `.info`,
 // `.mod` and `.zip`, the zip written from its source by golang.org/x/mod/zip, and fills a module cache of the test's
 // own from it with goPath, no checksum database asked, its files writable so the test's cleanup removes them.
 func servedDependency(test *testing.T, goPath string) preflightOnlyServed {
@@ -175,7 +175,7 @@ func TestThePreflightAloneSaysTheModuleSumsUncheckedWhereTheCacheLacksAModule(te
 	candidate := fixture.candidateFromMain("c")
 	fixture.commitOn(candidate, map[string]string{"alpha/alpha.go": "// Package alpha is the fixture's own.\n" +
 		"package alpha\n"}, "alpha: a file of its own")
-	// The cache's download directory is laid as a proxy's is: the version's list, its .info and its .mod, and no zip.
+	// The cache's download directory is written as a proxy's is: the version's list, its .info and .mod, and no zip.
 	partial := filepath.Join(test.TempDir(), "modules")
 	versions := filepath.Join(served.proxy, filepath.FromSlash(preflightOnlyDependency.Path), "@v")
 	copied := map[string]string{}

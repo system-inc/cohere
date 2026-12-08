@@ -75,7 +75,7 @@ func TestTheGoWitnessHoldsGoOutOfTheTree(test *testing.T) {
 // A raced-apart reader, forRace's for one whose -race run reads apart from the tree, keys the witness that holds its
 // go out of the tree and finds go as that witness alone (#8036dsv): its key holds `go held out of the tree` and the
 // template's digest where its plain reader's holds none, and its `PATH` is the witness's folder, holding the script
-// made for the laid tree and the real go, and never the real go's bin, which its plain run's `PATH` is.
+// made for the copied tree and the real go, and never the real go's bin, which its plain run's `PATH` is.
 func TestARacedApartReaderFindsGoAsItsWitness(test *testing.T) {
 	test.Parallel()
 	reader := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"go.mod"},

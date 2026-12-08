@@ -28,7 +28,7 @@ const binariesFixtureReleaseJob = "    changed:\n        runs-on: ubuntu-latest\
 // building both, with steward's release verb that hands it its options beside the rest of steward, which ships
 // nothing; command/cohere-dispatch, a launcher no release ships; swift_language, which
 // cohere-swift is built from; `.gitmodules`; the changelog naming the Go, read by release-go-version.sh; release.yml's
-// jobs; and documentation, which nothing is built from. TypeScript is a gitlink, laid by commitBinariesFixture.
+// jobs; and documentation, which nothing is built from. TypeScript is a gitlink, written by commitBinariesFixture.
 var binariesFixtureFiles = map[string]string{
 	"go.mod": "module example.com/fixture\n\ngo 1.27\n",
 	"go.sum": "",

@@ -16,7 +16,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// writeProject lays a tiny TypeScript project on disk and returns its directory.
+// writeProject writes a tiny TypeScript project on disk and returns its directory.
 //
 // Fixtures live on a real filesystem rather than in an in-memory one because that is the only way
 // this test exercises the path production uses: bundled libs overlaid on osvfs, config resolution

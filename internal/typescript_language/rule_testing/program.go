@@ -50,7 +50,7 @@ var (
 
 // The include pattern recurses, and it did not until a fixture needed a nested path.
 //
-// `*.ts` matches only the temp root, so a multi-file fixture laying its files out on realistic
+// `*.ts` matches only the temp root, so a multi-file fixture writing its files to realistic
 // paths silently produced a program with no inputs. That surfaced as `TS18003` from the config
 // reader rather than as a wrong finding, which is the good direction, but it also meant any rule
 // deciding on directory structure could only be fixtured against flat filenames it would never see

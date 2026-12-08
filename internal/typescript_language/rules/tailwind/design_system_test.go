@@ -84,7 +84,7 @@ const designSystemFrameworkStylesheet = `@layer theme {
 }
 `
 
-// designSystemProject lays a project on disk and returns its root.
+// designSystemProject writes a project on disk and returns its root.
 //
 // A real directory rather than an in-memory host, because the whole component under test reaches
 // the filesystem: entry-point discovery, package-root discovery and the `@import` walk are three of
@@ -778,7 +778,7 @@ func TestDesignSystemLoadCost(test *testing.T) {
 		perBuild, iterations, perBuild*1862)
 }
 
-// designSystemWriteStylesheet lays one stylesheet in a temporary directory and returns its path.
+// designSystemWriteStylesheet writes one stylesheet in a temporary directory and returns its path.
 func designSystemWriteStylesheet(test *testing.T, contents string) string {
 	test.Helper()
 
@@ -791,7 +791,7 @@ func designSystemWriteStylesheet(test *testing.T, contents string) string {
 
 // designSystemFixtureResolver resolves named specifiers to stylesheets written on demand.
 //
-// Lets a test supply an in-memory `@import` graph without laying out a node_modules tree, which
+// Lets a test supply an in-memory `@import` graph without writing a node_modules tree, which
 // keeps the failure cases above readable. A specifier this map does not name resolves relative to
 // the importing file, matching NodeStylesheetResolver's default arm.
 func designSystemFixtureResolver(bySpecifier map[string]string) tailwindcollapse.StylesheetResolver {

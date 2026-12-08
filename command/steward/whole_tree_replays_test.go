@@ -155,7 +155,7 @@ func TestGoNeverReplaysARunThroughTheWrapper(test *testing.T) {
 		}
 		return string(output)
 	}
-	// The keyed binary and its sum, as the build of the whole tree readers lays them for go test's working directory.
+	// The keyed binary and its sum, as the build of the whole tree readers writes them for go test's working directory.
 	keyed := keyedBinary(binaries, strings.TrimSpace(goIn("list", "-f", "{{.Dir}}", "./wrapped")))
 	goIn("test", "-c", "-o", keyed, "./wrapped")
 	contents, readError := os.ReadFile(keyed)
