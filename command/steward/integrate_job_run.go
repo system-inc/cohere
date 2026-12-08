@@ -1772,7 +1772,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	job.wholeTreeReplays = wholeTreeGoReplays(output)
 	job.readWholeTreeGatedRuns(output, reads)
 	phases.enter("proof")
-	proveError := errors.Join(job.proveWholeTree(wholeTreeReaders, dueReaders, logs, failed),
+	proveError := errors.Join(job.proveWholeTree(wholeTreeReaders, dueReaders, logs, raceLogsRead, failed),
 		job.proveWholeTreeRaces(dueReaders, raceLogsRead, raceFailed))
 	phases.enter(testsRestPhase)
 	verdict.skipped = gatedSkipsDropped(verdict.skipped, job.wholeTreeGating.keyed)
@@ -1797,12 +1797,6 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	// itself rather than as the log it left none of.
 	if unprovenError := job.wholeTreeUnprovenError(); unprovenError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", unprovenError)
-		return "", 1
-	}
-	// Judged once the verdict is green too, so a red is said as itself: a test package that ran and read the
-	// repository's root by accident would rerun on every new top-level entry (#z15hs2d).
-	if rootError := job.rootReadsError(output, reads); rootError != nil {
-		fmt.Fprintf(job.errorStream, "steward: %v\n", rootError)
 		return "", 1
 	}
 	// Kept for the next job only once the whole job passes (keepPassedSkips): a job whose checks then refuse never

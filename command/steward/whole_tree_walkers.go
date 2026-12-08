@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -9,45 +10,74 @@ import (
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
+// rootReadCure is what the refusal of an unlisted package that reads the repository's root says to do about it.
+const rootReadCure = "a test reads the repository root by accident, so any new top-level file reruns it: find the " +
+	"call that made this line (an EvalSymlinks or Abs walk, exec with Dir at the root, a loader or importer working " +
+	"from an in-repository folder) and read from a copy or by name, or, if it reads the whole tree on purpose, name " +
+	"it in wholeTreeReaders with why"
+
 // wholeTreeWalkersUnlisted is every package whose test log says it reads the whole tree without the list saying so, or
 // says the list is stale, each said as a reason, empty when the logs and the list agree. A package reads the whole
 // tree when its test reads root, the repository's root, a stat of it or an open (rootReads): go's test cache then keys
 // it on the root's entries, and an edit to a document at the root reruns it, which is what wholeTreeReaders exists to
-// name. So a package not on the list whose log reads root is refused, and so is a listed reader whose log no longer
-// does. A package that left no log, its test replayed from go's cache, says nothing either way.
+// name. Nearly every such read is an accident, a walk that resolves its way up to the root or a child started there
+// (#z15hs2d). So a package not on the list whose log reads root is refused, named with each read and the cure
+// (rootReadCure), and so is a listed reader whose log no longer does. A package that left no log, its test replayed
+// from go's cache, says nothing either way.
 //
-// A gated reader (wholeTreeReader.gate) is held the other way round: its log here is its Tests run's, its gate unset,
-// which must read no root, since its package stays in Tests under go's own key, which would then key it on the root's
-// entries again. Its keyed run's log is held to read the root where it is proven (proveWholeTree).
+// The -race parts' logs are held as the plain ones are, a package's reads of the root in either counting, but a -race
+// log alone never says a listed reader stopped walking: a reader's -race run may read none of the tree (raceTree), and
+// may run in a job whose plain run replayed.
 //
-// reads is gotest.TestReads' logs by import path, readers the list, and directoryOf the directory of an import path of
-// our own modules, slash separated from root, which a log's relative paths are read from.
+// A gated reader (wholeTreeReader.gate) is held the other way round: its log here is its Tests run's, and its -race
+// run's, each with its gate unset, which must read no root, since its package stays in Tests under go's own key, which
+// would then key it on the root's entries again. Its keyed run's log is held to read the root where it is proven
+// (proveWholeTree).
+//
+// reads and raceReads are the plain and -race parts' logs by import path (plainLogs, raceLogs), readers the list, and
+// directoryOf the directory of an import path of our own modules, slash separated from root, which a log's relative
+// paths are read from.
 func wholeTreeWalkersUnlisted(
 	root string,
 	reads map[string][]string,
+	raceReads map[string][]string,
 	readers []wholeTreeReader,
 	directoryOf func(importPath string) (string, bool),
 ) []string {
 	targets := rootTargets(root)
+	logged := map[string]bool{}
+	for importPath := range reads {
+		logged[importPath] = true
+	}
+	for importPath := range raceReads {
+		logged[importPath] = true
+	}
 	var said []string
-	for _, importPath := range slices.Sorted(maps.Keys(reads)) {
+	for _, importPath := range slices.Sorted(maps.Keys(logged)) {
 		directory, ours := directoryOf(importPath)
 		if !ours {
 			continue
 		}
 		index := slices.IndexFunc(readers, func(reader wholeTreeReader) bool { return reader.directory == directory })
-		walks := len(rootReads(root, directory, reads[importPath], targets)) > 0
+		// Read apart, since each log starts from the package's directory, and one read in both said once.
+		read := rootReads(root, directory, reads[importPath], targets)
+		for _, raceRead := range rootReads(root, directory, raceReads[importPath], targets) {
+			if !slices.Contains(read, raceRead) {
+				read = append(read, raceRead)
+			}
+		}
+		_, ranPlain := reads[importPath]
 		switch {
 		case index >= 0 && readers[index].gate != "":
-			if walks {
+			if len(read) > 0 {
 				said = append(said, directory+" is a gated whole tree reader whose test reads the repository's root "+
 					"with its gate "+readers[index].gate+" unset, so its gate leaks: its package stays in Tests, "+
 					"whose key would hold every file at the root again")
 			}
-		case walks && index < 0:
-			said = append(said, directory+" reads the repository's root, so an edit to any file there reruns it: "+
-				"name it in wholeTreeReaders with why it reads the whole tree")
-		case !walks && index >= 0:
+		case len(read) > 0 && index < 0:
+			said = append(said, fmt.Sprintf("%s reads `%s`: %s", importPath, strings.Join(read, "`, `"),
+				rootReadCure))
+		case len(read) == 0 && index >= 0 && ranPlain:
 			said = append(said, noLongerWalks(directory))
 		}
 	}
@@ -75,8 +105,7 @@ func rootTargets(root string) []string {
 // from root, and from each chdir after it: each `stat` and `open` of any of targets, root's own spelling and its real
 // path (rootTargets), each once, in order, as `<kind> <path>`, the path absolute, and the log's own line after it when
 // that names the root otherwise, `stat .` after a chdir to it or `open ../..`. It is the one reading of a root read the
-// list (wholeTreeWalkersUnlisted), a gated reader's keyed run (proveWholeTree) and the guard on every test that ran
-// (rootReadsUndeclared) hold a log to.
+// list (wholeTreeWalkersUnlisted) and a gated reader's keyed run (proveWholeTree) hold a log to.
 //
 // Go's test cache keys a stat of a directory on its size and modification time, and an open of one on its entries
 // (cmd/go's computeTestInputsID), so either reruns the test whenever an entry at the root is added or removed: on #816

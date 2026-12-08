@@ -303,14 +303,14 @@ func TestAReaderThatRunsCcRunsApartWithItsCc(test *testing.T) {
 	}
 	walked := fixture.walked()
 	walked[fixture.corpus] = append(walked[fixture.corpus], "stat "+script)
-	if proveError := job.proveWholeTree(fixture.readers, due, walked, func(string) bool { return false }); proveError !=
-		nil {
+	if proveError := job.proveWholeTree(fixture.readers, due, walked, nil,
+		func(string) bool { return false }); proveError != nil {
 		test.Errorf("the stat that finds its cc was refused: %v", proveError)
 	}
 	realCc := fixture.walked()
 	realCc[fixture.corpus] = append(realCc[fixture.corpus], "stat "+compiler)
-	if proveError := job.proveWholeTree(fixture.readers, due, realCc, func(string) bool { return false }); proveError ==
-		nil {
+	if proveError := job.proveWholeTree(fixture.readers, due, realCc, nil,
+		func(string) bool { return false }); proveError == nil {
 		test.Error("a stat of the real cc was proven")
 	}
 
@@ -383,15 +383,15 @@ func TestAReaderThatStartsGoGitAndCcIsProvenWithAllThree(test *testing.T) {
 	}
 	walked := fixture.walked()
 	walked[fixture.corpus] = append(walked[fixture.corpus], walk...)
-	if proveError := job.proveWholeTree(fixture.readers, due, walked, func(string) bool { return false }); proveError !=
-		nil {
+	if proveError := job.proveWholeTree(fixture.readers, due, walked, nil,
+		func(string) bool { return false }); proveError != nil {
 		test.Errorf("finding its git and its cc on PATH was refused: %v", proveError)
 	}
 	for _, read := range []string{"open " + filepath.Join(ccDirectory, "git"), "stat " + filepath.Join(keyed+".other",
 		"git"), "stat " + filepath.Join(filepath.Dir(keyed), "git")} {
 		refused := fixture.walked()
 		refused[fixture.corpus] = append(refused[fixture.corpus], read)
-		if proveError := job.proveWholeTree(fixture.readers, due, refused,
+		if proveError := job.proveWholeTree(fixture.readers, due, refused, nil,
 			func(string) bool { return false }); proveError == nil {
 			test.Errorf("a %s was proven", read)
 		}

@@ -35,7 +35,7 @@ func TestADueRunThatLeftNoLogRefusesTheJob(test *testing.T) {
 		test.Fatalf("the job ran %v apart (%v), want the corpus's plain run and its -race run", due, wholeTreeError)
 	}
 	silent := fixture.job(test)
-	if proveError := errors.Join(silent.proveWholeTree(fixture.readers, due, nil, notFailed),
+	if proveError := errors.Join(silent.proveWholeTree(fixture.readers, due, nil, nil, notFailed),
 		silent.proveWholeTreeRaces(due, nil, notFailed)); proveError != nil {
 		test.Fatalf("the proofs of runs that left no log refused on their own: %v", proveError)
 	}
@@ -49,7 +49,7 @@ func TestADueRunThatLeftNoLogRefusesTheJob(test *testing.T) {
 		test.Errorf("runs that left no log kept %d passes", len(silent.wholeTreePasses))
 	}
 	logged := fixture.job(test)
-	if proveError := errors.Join(logged.proveWholeTree(fixture.readers, due, fixture.walked(), notFailed),
+	if proveError := errors.Join(logged.proveWholeTree(fixture.readers, due, fixture.walked(), nil, notFailed),
 		logged.proveWholeTreeRaces(due, fixture.walked(), notFailed)); proveError != nil {
 		test.Fatal(proveError)
 	}

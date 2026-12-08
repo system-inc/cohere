@@ -170,7 +170,7 @@ func TestEveryGatedTestMustPassByNameInItsKeyedRun(test *testing.T) {
 		if logsError != nil {
 			test.Fatal(logsError)
 		}
-		proveError := job.proveWholeTree(fixture.readers, due, logs, notFailed)
+		proveError := job.proveWholeTree(fixture.readers, due, logs, nil, notFailed)
 		if row.refused == nil {
 			if proveError != nil || len(job.wholeTreePasses) != 1 {
 				test.Errorf("%s: the run was refused (%v), keeping %d passes, want its pass kept", row.name,
@@ -250,7 +250,7 @@ func TestAGatedReadersTestsRunMustReadNoRoot(test *testing.T) {
 			test.Fatal(runsError, logsError)
 		}
 		job.wholeTreeGating.runs = runs
-		proveError := job.proveWholeTree(fixture.readers, due, logs, notFailed)
+		proveError := job.proveWholeTree(fixture.readers, due, logs, nil, notFailed)
 		switch {
 		case row.refused == "" && proveError != nil:
 			test.Errorf("%s: refused: %v", row.name, proveError)

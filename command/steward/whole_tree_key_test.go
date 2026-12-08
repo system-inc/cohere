@@ -675,21 +675,25 @@ func TestAReadInsideASubmoduleIsRefusedUnlessItsGitlinkIsJudged(test *testing.T)
 // A package whose test reads the repository's root, a stat of it or an open, is on the list, and a listed reader whose
 // test ran still reads it (#zwaj870): one off the list is refused, and so is a listed one that stopped walking, while a
 // package that never reads the root says nothing. A stat alone is a read, since go's test cache keys it on the root's
-// size and time, which an entry's arrival moves (#y9x94tc).
+// size and time, which an entry's arrival moves (#y9x94tc). A -race log is held as a plain one is, but alone never
+// says a listed reader stopped walking, and a gated reader's runs with its gate unset, its -race run's among them, must
+// read no root.
 func TestAWalkerOffTheListIsRefused(test *testing.T) {
 	test.Parallel()
 	root := resolvedTemporary(test)
 	readers := []wholeTreeReader{
 		{directory: "keyed", keyed: true, reason: "a fixture"},
 		{directory: "kept", reason: "a fixture"},
+		{directory: "gated", keyed: true, gate: fixtureGate, reason: "a fixture"},
 	}
 	directoryOf := func(importPath string) (string, bool) {
 		return strings.CutPrefix(importPath, "example.com/")
 	}
 	for _, log := range []struct {
-		name    string
-		reads   map[string][]string
-		refused int
+		name      string
+		reads     map[string][]string
+		raceReads map[string][]string
+		refused   int
 	}{
 		{name: "a listed walker", reads: map[string][]string{"example.com/keyed": {"open .."}}},
 		{name: "an unlisted walker", reads: map[string][]string{"example.com/other": {"stat ../go.work", "open .."}},
@@ -709,10 +713,26 @@ func TestAWalkerOffTheListIsRefused(test *testing.T) {
 		{name: "a package that never reads the root", reads: map[string][]string{"example.com/other": {
 			"open ../go.work", "stat ../go.work"}}},
 		{name: "a package of another module", reads: map[string][]string{"golang.org/x/other": {"open /"}}},
+		{name: "a package of another module that stats the root", reads: map[string][]string{"golang.org/x/other": {
+			"stat " + root}}},
+		{name: "an unlisted package that stats the root in its -race run", raceReads: map[string][]string{
+			"example.com/other": {"stat .."}}, refused: 1},
+		{name: "an unlisted package that reads the root in both runs", reads: map[string][]string{
+			"example.com/other": {"stat .."}}, raceReads: map[string][]string{"example.com/other": {"stat .."}},
+			refused: 1},
+		{name: "a listed reader whose -race run alone reads no root", raceReads: map[string][]string{
+			"example.com/keyed": {"open a.go"}}},
+		{name: "a listed reader whose plain run walks and whose -race run doesn't", reads: map[string][]string{
+			"example.com/keyed": {"open .."}}, raceReads: map[string][]string{"example.com/keyed": {"open a.go"}}},
+		{name: "a gated reader whose -race run reads the root", raceReads: map[string][]string{
+			"example.com/gated": {"stat .."}}, refused: 1},
+		{name: "a gated reader whose runs read no root", reads: map[string][]string{"example.com/gated": {
+			"open a.go"}}, raceReads: map[string][]string{"example.com/gated": {"open a.go"}}},
 	} {
 		test.Run(log.name, func(test *testing.T) {
 			test.Parallel()
-			if said := wholeTreeWalkersUnlisted(root, log.reads, readers, directoryOf); len(said) != log.refused {
+			said := wholeTreeWalkersUnlisted(root, log.reads, log.raceReads, readers, directoryOf)
+			if len(said) != log.refused {
 				test.Errorf("said %q, want %d refusals", said, log.refused)
 			}
 		})
@@ -746,10 +766,90 @@ func TestAWalkerThatOpensTheRootsRealPathWalks(test *testing.T) {
 	} {
 		test.Run(log.name, func(test *testing.T) {
 			test.Parallel()
-			if said := wholeTreeWalkersUnlisted(root, log.reads, readers, directoryOf); len(said) != log.refused {
+			if said := wholeTreeWalkersUnlisted(root, log.reads, nil, readers, directoryOf); len(said) != log.refused {
 				test.Errorf("said %q, want %d refusals", said, log.refused)
 			}
 		})
+	}
+}
+
+// An unlisted package whose log stats or opens the root is refused naming the package, each read and the cure, since
+// go's test cache would rerun it on every new top-level entry (#z15hs2d): a stat of the root, in a plain or a -race
+// log, and `.` stat'd after a chdir to it. A listed reader's read of the root is the list's to hold, and a file at the
+// root read by name, a directory below the root, or a chdir to the root alone, which go's key reads nothing of, read
+// no entry of the root's, so none of them refuses.
+func TestAnUnlistedRootReadIsRefusedNamingTheReadAndTheCure(test *testing.T) {
+	test.Parallel()
+	root := resolvedTemporary(test)
+	readers := []wholeTreeReader{{directory: "internal/reader", keyed: true, reason: "a fixture"}}
+	directoryOf := func(importPath string) (string, bool) {
+		return strings.CutPrefix(importPath, "example.com/")
+	}
+	for _, row := range []struct {
+		name       string
+		importPath string
+		log        []string
+		race       bool
+		refused    string
+	}{
+		{"a stat of the root", "example.com/internal/ordinary", []string{gotest.LogHeaderLine, "stat " + root}, false,
+			"stat " + root},
+		{"a stat of the root in a -race log", "example.com/internal/ordinary",
+			[]string{gotest.LogHeaderLine, "stat " + root}, true, "stat " + root},
+		{"a stat of the root by a listed reader", "example.com/internal/reader",
+			[]string{gotest.LogHeaderLine, "stat " + root}, false, ""},
+		{"a stat of a file at the root by name", "example.com/internal/ordinary",
+			[]string{gotest.LogHeaderLine, "stat " + filepath.Join(root, "go.mod")}, false, ""},
+		{"a stat of a directory below the root", "example.com/internal/ordinary",
+			[]string{gotest.LogHeaderLine, "stat " + filepath.Join(root, "internal")}, false, ""},
+		{"a stat of . after a chdir to the root", "example.com/internal/ordinary",
+			[]string{gotest.LogHeaderLine, "chdir " + root, "stat ."}, false, "stat " + root + ", the log's stat ."},
+		{"a chdir to the root alone", "example.com/internal/ordinary",
+			[]string{gotest.LogHeaderLine, "chdir " + root}, false, ""},
+		{"a stat of . from the package's directory, after an earlier log's chdir to the root",
+			"example.com/internal/ordinary",
+			[]string{gotest.LogHeaderLine, "chdir " + root, gotest.LogHeaderLine, "stat ."}, false, ""},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			reads, raceReads := map[string][]string{row.importPath: row.log}, map[string][]string(nil)
+			if row.race {
+				reads, raceReads = nil, reads
+			}
+			refusals := wholeTreeWalkersUnlisted(root, reads, raceReads, readers, directoryOf)
+			if row.refused == "" {
+				if len(refusals) > 0 {
+					test.Errorf("refused %q, want no refusal", refusals)
+				}
+				return
+			}
+			want := row.importPath + " reads `" + row.refused + "`: " + rootReadCure
+			if len(refusals) != 1 || refusals[0] != want {
+				test.Errorf("refused %q, want one refusal %q", refusals, want)
+			}
+		})
+	}
+}
+
+// The root reached through a link is the root, as a tree copied under macOS's /var is reached through /private: a
+// stat of its real path, or of the link it was copied by, refuses an unlisted package alike, each named as it was
+// read.
+func TestAnUnlistedRootReadThroughALinkIsNamedAsItWasRead(test *testing.T) {
+	test.Parallel()
+	real := resolvedTemporary(test)
+	root := filepath.Join(resolvedTemporary(test), "link")
+	if linkError := os.Symlink(real, root); linkError != nil {
+		test.Fatal(linkError)
+	}
+	directoryOf := func(importPath string) (string, bool) {
+		return strings.CutPrefix(importPath, "example.com/")
+	}
+	for _, read := range []string{"stat " + real, "stat " + root, "open " + real} {
+		refusals := wholeTreeWalkersUnlisted(root,
+			map[string][]string{"example.com/ordinary": {gotest.LogHeaderLine, read}}, nil, nil, directoryOf)
+		if len(refusals) != 1 || !strings.Contains(refusals[0], "`"+read+"`") {
+			test.Errorf("%s: refused %q, want one refusal naming it", read, refusals)
+		}
 	}
 }
 
