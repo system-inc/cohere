@@ -551,6 +551,14 @@ var wholeTreeReaders = []wholeTreeReader{
 			"which holds every file it stats, and a walk of the tree takes it seconds",
 	},
 	{
+		directory: "internal/testing/library_entry",
+		reason: "it stats the repository's root, and never opens it, because the root package `cohere`, the one a " +
+			"program embeds, is a dependency of command/cohere, which its test builds, and build_inputs.Record " +
+			"stats every non-standard package's directory that build reads so go's test cache keys the test on " +
+			"them. The root's stat is a true input: a file added at the root can join the root package, so it " +
+			"reruns. It stays in Tests under go's own key, which holds that stat and every file Record opens",
+	},
+	{
 		directory: "internal/release/cross_compile/windows_tests",
 		keyed:     true,
 		judges:    []string{"**"},
