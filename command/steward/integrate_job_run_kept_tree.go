@@ -465,11 +465,8 @@ func settleWorkingFiles(
 	now func() time.Time,
 	giveBack func(place string) error,
 ) (keptSettled, string) {
-	settled := keptSettled{}
-	if indexError := times.timed(checkout.label+"index", func() (indexError error) {
-		settled, indexError = writeCheckoutIndex(git, checkout, now)
-		return indexError
-	}); indexError != nil {
+	settled, indexError := writeCheckoutIndex(git, times, checkout, now)
+	if indexError != nil {
 		standing := keptLinksStanding{}
 		switch {
 		case errors.As(indexError, &standing) && checkout.label == "":

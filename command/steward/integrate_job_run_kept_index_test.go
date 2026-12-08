@@ -83,7 +83,7 @@ func keptIndexBlob(test *testing.T, repository string, git func(string, ...strin
 func TestGitReadsTheKeptIndexBack(test *testing.T) {
 	test.Parallel()
 	repository, git, reader := keptIndexRepository(test)
-	if _, indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"},
+	if _, indexError := writeCheckoutIndex(reader, &copyTimes{}, keptCheckout{place: repository, commit: "HEAD"},
 		keptIndexLater); indexError != nil {
 		test.Fatal(indexError)
 	}
@@ -371,7 +371,7 @@ func readKeptIndex(test *testing.T, contents []byte) []keptIndexRead {
 func TestTheKeptIndexsFlagsHoldOnlyThePathsLength(test *testing.T) {
 	test.Parallel()
 	repository, _, reader := keptIndexRepository(test)
-	if _, indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"},
+	if _, indexError := writeCheckoutIndex(reader, &copyTimes{}, keptCheckout{place: repository, commit: "HEAD"},
 		keptIndexLater); indexError != nil {
 		test.Fatal(indexError)
 	}
@@ -469,7 +469,7 @@ func keptIndexBulkPath(repository string, index int) string {
 func TestEveryFileOfABulkCheckoutIsProvenInItsIndex(test *testing.T) {
 	test.Parallel()
 	repository, git, reader := keptIndexBulkRepository(test)
-	if _, indexError := writeCheckoutIndex(reader, keptCheckout{place: repository, commit: "HEAD"},
+	if _, indexError := writeCheckoutIndex(reader, &copyTimes{}, keptCheckout{place: repository, commit: "HEAD"},
 		keptIndexLater); indexError != nil {
 		test.Fatal(indexError)
 	}

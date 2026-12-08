@@ -772,19 +772,20 @@ func TestACorruptKeptTreeIsCopiedAfresh(test *testing.T) {
 }
 
 // A kept index whose objects aren't named by sha1, or whose lock is already taken, can't be written: the settle stops
-// at its index part, before its checkout and its clean, the doubt saying why, and leaves another git's lock where it
-// stood. The git is recorded, so the test starts none, and it refuses the checkout and the clean a settle that carried
-// on would ask for.
+// at the part that failed, its listing or its index, before its checkout and its clean, the doubt saying why, and
+// leaves another git's lock where it stood. The git is recorded, so the test starts none, and it refuses the checkout
+// and the clean a settle that carried on would ask for.
 func TestAKeptTreeWhoseIndexCantBeWrittenIsCopiedAfresh(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name   string
 		format string
 		doubt  string
+		parts  []string
 	}{
 		{"its objects named by sha256", "sha256", `its index failed: its objects are named by "sha256", and the copy ` +
-			"writes an index only for sha1"},
-		{"its lock taken", "sha1", "its index failed: open %s.lock: file exists"},
+			"writes an index only for sha1", []string{"listing"}},
+		{"its lock taken", "sha1", "its index failed: open %s.lock: file exists", []string{"listing", "hash", "index"}},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -813,8 +814,8 @@ func TestAKeptTreeWhoseIndexCantBeWrittenIsCopiedAfresh(test *testing.T) {
 				name, _, _ := strings.Cut(part, " ")
 				parts = append(parts, name)
 			}
-			if want := []string{"index"}; !slices.Equal(parts, want) {
-				test.Errorf("the settle ran %q, not %q", parts, want)
+			if !slices.Equal(parts, row.parts) {
+				test.Errorf("the settle ran %q, not %q", parts, row.parts)
 			}
 			if contents, readError := os.ReadFile(index + ".lock"); readError != nil ||
 				string(contents) != "another git's lock\n" {
