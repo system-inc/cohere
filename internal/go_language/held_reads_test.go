@@ -13,6 +13,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 )
 
 // heldReadsDeadline bounds every wait on the builds' selection here: it reads a few files and finishes in
@@ -30,18 +31,29 @@ func TestTheBuildsReadFromTheDescriptionsReadsAreTheDisks(test *testing.T) {
 		test.Fatal(portsError)
 	}
 	host := project.HostBuild(&build.Default, nil)
-	entries, readError := os.ReadDir("testdata")
+	// The fixtures are taken from testdata's copy outside the repository: in place, a census resolves each fixture's
+	// links and looks for the repository's `.git` and `.gitignore` at every folder up to the root, statting the
+	// repository's root, which Go's test cache rechecks. The two reads compared are of one census either way.
+	testdata, absoluteError := filepath.Abs("testdata")
+	if absoluteError != nil {
+		test.Fatal(absoluteError)
+	}
+	copied, copyError := fixture_copy.Of(testdata)
+	if copyError != nil {
+		test.Fatal(copyError)
+	}
+	entries, readError := os.ReadDir(copied)
 	if readError != nil {
 		test.Fatal(readError)
 	}
 	var roots []string
 	for _, entry := range entries {
-		root := filepath.Join("testdata", entry.Name())
+		root := filepath.Join(copied, entry.Name())
 		if _, statError := os.Stat(filepath.Join(root, "go.mod")); entry.IsDir() && statError == nil {
 			roots = append(roots, root)
 		}
 	}
-	if !slices.Contains(roots, filepath.Join("testdata", "other-builds")) {
+	if !slices.Contains(roots, filepath.Join(copied, "other-builds")) {
 		test.Fatalf("the fixtures read are %v, want the other-builds fixture among them", roots)
 	}
 	unreadableRoot, files := manyFileProject(test, 4)
