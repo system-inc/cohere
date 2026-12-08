@@ -14,5 +14,4 @@ const Gate = "COHERE_RULES_REACH_TREE_TESTS"
 // every test whose calls reach coheresRoot, and none other.
 var Names = []string{
 	"TestOnlyTheKnownPackagesWritePackageStateFromAFunction",
-	"TestOnlyTheKnownRulesAskTheRunsFactResolver",
 }

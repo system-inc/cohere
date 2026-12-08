@@ -518,20 +518,20 @@ var wholeTreeReaders = []wholeTreeReader{
 		judgesBuildLineKinds: true,
 		environment: []string{"COHERE_TEST_POOL_NESTED", rules_reach_tree_tests.Gate, "GOTMPDIR", "PATH", "PWD",
 			"TMPDIR", "COHERE_TESTS_GO_CACHE"},
-		// Its tree tests reach cohere's root through coheresRoot, which skips each unless the gate is 1, and its guard
-		// holds that set to the list (#y9x94tc): its other tests read only their own fixtures, from a copy, and replay.
+		// Its one tree test reaches cohere's root through coheresRoot, which skips it unless the gate is 1, and its
+		// guard holds that set to the list (#y9x94tc): its other tests, the fact resolver's askers among them, read
+		// only files inside the module, the go_language directory's and their own fixtures from a copy, and replay.
 		gate:       rules_reach_tree_tests.Gate,
 		gatedTests: rules_reach_tree_tests.Names,
-		startsGo: "its tree tests load the rules' reach with types from the module root with load.PackagesCached, " +
+		startsGo: "its tree test loads the rules' reach with types from the module root with load.PackagesCached, " +
 			"which runs go env and go list there with GOWORK=off",
-		reason: "its tree tests (rules_reach_repository's tree_tests.Names) guard what a rule's run reaches, which " +
-			"packages ask the run's fact resolver and which write package state from a function, so they parse " +
-			"every non-test Go file of the go_language directory and load the rules' reach with types from the " +
-			"module root, whose load walks each directory of the repository (#zychpb8). They judge Go source by " +
-			"content, every Go file of the tree; the module files, each go.mod, go.sum, go.work and go.work.sum, " +
-			"since the load reads the root's go.mod and go.sum and finds no go.work with GOWORK=off; and every file " +
-			"of a kind go/build reads a build line of. They read no submodule, no ignore file, no Cohere.jsonc and " +
-			"no repository, and start no git or cc",
+		reason: "its tree test (rules_reach_repository's tree_tests.Names) guards which packages a rule's run " +
+			"reaches write package state from a function, so it parses every non-test Go file of the go_language " +
+			"directory and loads the rules' reach with types from the module root, whose load walks each directory " +
+			"of the repository (#zychpb8). It judges Go source by content, every Go file of the tree; the module " +
+			"files, each go.mod, go.sum, go.work and go.work.sum, since the load reads the root's go.mod and go.sum " +
+			"and finds no go.work with GOWORK=off; and every file of a kind go/build reads a build line of. It reads " +
+			"no submodule, no ignore file, no Cohere.jsonc and no repository, and starts no git or cc",
 	},
 	{
 		directory: "internal/testing/guard",
