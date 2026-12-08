@@ -16,6 +16,7 @@ import (
 	"golang.org/x/tools/go/types/typeutil"
 
 	"github.com/system-inc/cohere/internal/go_language/load"
+	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 )
 
 // mutatingMethods are the methods of sync's and sync/atomic's types that write the value they are called on, which a
@@ -621,10 +622,17 @@ func markedLinesOf(test *testing.T, path string, marker string) []string {
 func TestThePackageStateGuardSeesStateHeldBehindAStruct(test *testing.T) {
 	test.Parallel()
 
-	directory, absoluteError := filepath.Abs(filepath.Join("testdata", "package_state"))
+	testdata, absoluteError := filepath.Abs("testdata")
 	if absoluteError != nil {
 		test.Fatal(absoluteError)
 	}
+	// Loaded from testdata's copy outside the repository, so the load never stats the repository's root, which Go's
+	// test cache would recheck.
+	copied, copyError := fixture_copy.Of(testdata)
+	if copyError != nil {
+		test.Fatal(copyError)
+	}
+	directory := filepath.Join(copied, "package_state")
 	loaded, loadError := load.Packages(directory, []string{"."}, []string{"GOWORK=off", "GOFLAGS="}, nil)
 	if loadError != nil || len(loaded.Roots) != 1 || len(loaded.Diagnostics) > 0 {
 		test.Fatalf("loading the package-state fixture: %v, diagnostics %v", loadError, loaded.Diagnostics)

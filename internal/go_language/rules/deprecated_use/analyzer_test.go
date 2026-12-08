@@ -24,14 +24,13 @@ var upstreamModules = []string{"go1.0", "go1.3", "go1.4", "go1.8", "go1.18", "go
 // harness, which reads fixtures where a testdata holds them, is given this tree. go1.0's CheckDeprecated imports
 // github.com/golang/protobuf/proto, which neither the release nor this repository carries: staticcheck's harness
 // supplies a stand-in, since its wants read "Alas, it is deprecated.", not the real package's notice, and so does this
-// test, testdata/protobuf, wired by a replace. Both sides read the same stand-in, so parity is untouched.
+// test, testdata/protobuf, wired by a replace. Both sides read the same stand-in, so parity is untouched. The replace
+// names the stand-in in testdata's copy outside the repository (analysistest.TestData), absolute, so the load never
+// stats a folder of the repository, its root among them, which Go's test cache would recheck.
 func upstreamTree(test *testing.T) string {
 	test.Helper()
 	tree := staticcheck_fixtures.Directory(test, "staticcheck", "sa1019", "testdata")
-	protobuf, absoluteError := filepath.Abs(filepath.Join(analysistest.TestData(), "protobuf"))
-	if absoluteError != nil {
-		test.Fatal(absoluteError)
-	}
+	protobuf := filepath.Join(analysistest.TestData(), "protobuf")
 	for _, module := range upstreamModules {
 		goMod := "module example.com\ngo " + strings.TrimPrefix(module, "go") + "\n"
 		if module == "go1.0" {

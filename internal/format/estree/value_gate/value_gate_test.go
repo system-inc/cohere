@@ -18,6 +18,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"github.com/system-inc/cohere/internal/go_language/load"
+	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 )
 
 // The gate holds format to one promise of the typed property values: an estree value never travels as an
@@ -43,7 +44,7 @@ func TestNoValueIsConvertedToAnEmptyInterface(test *testing.T) {
 	test.Parallel()
 
 	// This package sits two directories below internal/format, every package of which the gate reads.
-	loaded := loadForGate(test, filepath.Join("..", ".."), "./...")
+	loaded := loadForGate(test, filepath.Join("..", ".."), nil, "./...")
 	loadedEstree, declared := false, false
 	files := 0
 	for _, loadedPackage := range loaded {
@@ -66,12 +67,24 @@ func TestNoValueIsConvertedToAnEmptyInterface(test *testing.T) {
 }
 
 // The gate is only as good as its reach, so the fixture plants a conversion of its own Value in each way the
-// gate looks, marks each line, and the gate must name those lines and no other.
+// gate looks, marks each line, and the gate must name those lines and no other. The fixture is a module of its own,
+// importing only the standard library, loaded from testdata's copy outside the repository with no workspace, so the
+// load never stats the repository's root, which Go's test cache would recheck; the gate reads its Value by the
+// package's path, whatever the module names it.
 func TestTheGateFindsEveryPlantedConversion(test *testing.T) {
 	test.Parallel()
 
-	loaded := loadForGate(test, ".", "./testdata/value_gate")
-	fixturePath := filepath.Join("testdata", "value_gate", "valuegate.go")
+	testdata, absoluteError := filepath.Abs("testdata")
+	if absoluteError != nil {
+		test.Fatal(absoluteError)
+	}
+	copied, copyError := fixture_copy.Of(testdata)
+	if copyError != nil {
+		test.Fatal(copyError)
+	}
+	fixture := filepath.Join(copied, "value_gate")
+	loaded := loadForGate(test, fixture, []string{"GOWORK=off"}, ".")
+	fixturePath := filepath.Join(fixture, "valuegate.go")
 	contents, readError := os.ReadFile(fixturePath)
 	if readError != nil {
 		test.Fatal(readError)
@@ -92,15 +105,16 @@ func TestTheGateFindsEveryPlantedConversion(test *testing.T) {
 	if !slices.Equal(found, planted) {
 		test.Errorf("planted conversions on lines %v, and the gate found them on %v", planted, found)
 	}
+	test.Logf("loaded %s from %s; the gate found the conversions on lines %v", loaded[0].PkgPath, fixture, found)
 }
 
-// loadForGate loads the packages the patterns name from directory, each with the test variants go test builds of
-// it, and fails on any error, since a package that did not type-check would hide its conversions. It loads through
-// cohere-go's load from source, which runs only go env and go list -deps -json -e, so the gate runs where a
-// runner of prebuilt tests refuses go/packages' compiling queries; go test's synthesized main, generated and none
-// of format's own, is the one package go/packages gave that it does not.
-func loadForGate(test *testing.T, directory string, patterns ...string) []*packages.Package {
-	loaded, loadError := load.Packages(directory, patterns, nil, nil)
+// loadForGate loads the packages the patterns name from directory under environment, each with the test variants go
+// test builds of it, and fails on any error, since a package that did not type-check would hide its conversions. It
+// loads through cohere-go's load from source, which runs only go env and go list -deps -json -e, so the gate runs
+// where a runner of prebuilt tests refuses go/packages' compiling queries; go test's synthesized main, generated and
+// none of format's own, is the one package go/packages gave that it does not.
+func loadForGate(test *testing.T, directory string, environment []string, patterns ...string) []*packages.Package {
+	loaded, loadError := load.Packages(directory, patterns, environment, nil)
 	if loadError != nil {
 		test.Fatalf("loading %v: %v", patterns, loadError)
 	}

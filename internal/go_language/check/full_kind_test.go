@@ -23,10 +23,7 @@ var fullKindUnits = []string{"Shell", "Forward", "Keep", "Wrap", "Same"}
 // fullKindBuild loads the full-kind fixture as the build goos makes it, cgo off and no workspace file.
 func fullKindBuild(test *testing.T, goos string) *packages.Package {
 	test.Helper()
-	directory, absoluteError := filepath.Abs(filepath.Join("testdata", "full_kind"))
-	if absoluteError != nil {
-		test.Fatal(absoluteError)
-	}
+	directory := copiedFixture(test, filepath.Join("testdata", "full_kind"))
 	loaded, loadError := load.Packages(directory, []string{"."}, []string{"GOOS=" + goos, "CGO_ENABLED=0",
 		"GOWORK=off", "GOFLAGS="}, nil)
 	if loadError != nil || len(loaded.Roots) != 1 {
