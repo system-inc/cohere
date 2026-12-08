@@ -53,7 +53,7 @@ const (
 // queue dropped isn't kept as a base. It is the one network read besides the push and gh. It never recurses into a
 // submodule: most of the house's worktrees link TypeScript to another checkout, which git refuses to fetch into
 // ("expected submodule path 'TypeScript' not to be a symbolic link", submit's first run on its own head), and the
-// preflight lays each submodule's pin from this repository's own checkout of it, never from a fetch.
+// preflight copies each submodule's pin from this repository's own checkout of it, never from a fetch.
 var submitFetchArguments = []string{"fetch", "--no-recurse-submodules", "--prune", "origin", "main",
 	"refs/heads/gh-readonly-queue/*:refs/remotes/origin/gh-readonly-queue/*"}
 
@@ -449,10 +449,10 @@ func submitCohere(worktree string, head string, changed []string) (int, string) 
 }
 
 // submitTests runs go test of the module's packages but those it leaves to the job (submitTested), in submit's kept
-// tree laid at head from worktree's repository (holdSubmitTree), through a pool token, as the fast tier runs them, and
-// returns its exit code and its note, what it left to the job; or the command submitTestsVariable names in their
-// place, run in the same tree. go is handed the tree as its `PWD`, which every test that asks for its directory reads
-// and Go keys it on, since a command handed an environment keeps the caller's `PWD` and each author's is their own.
+// tree checked out at head from worktree's repository (holdSubmitTree), through a pool token, as the fast tier runs
+// them, and returns its exit code and its note, what it left to the job; or the command submitTestsVariable names in
+// their place, run in the same tree. go is handed the tree as its `PWD`, which every test that asks for its directory
+// reads and Go keys it on, since a command handed an environment keeps the caller's `PWD` and every author's differs.
 func submitTests(worktree string, head string) (int, string) {
 	tree, held, holdError := holdSubmitTree(worktree, head)
 	if holdError != nil {

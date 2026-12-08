@@ -81,20 +81,20 @@ type wholeTreeReader struct {
 	// directory of the job's own holding one script, git, that runs the git the build of the readers found
 	// (wholeTreeGit) with its system and user configuration sealed, after go's `bin` when it starts go too, and only as
 	// gitArguments allow; its key holds that git's real path, its `git --version`, its digest and the script; and its
-	// test may stat that script, as finding it on `PATH` does. What git reads, the laid worktree's index and `.git`, no
-	// test log shows, and the key stands on it only because project.ReadWorkspace reads each gitlink's path and mode
+	// test may stat that script, as finding it on `PATH` does. What git reads, the copied worktree's index and `.git`,
+	// no test log shows, and the key stands on it only because project.ReadWorkspace reads each gitlink's path and mode
 	// and never its pin (project.Gitlink.Pin, the commit), which TestNoKeyedWholeTreeReaderReadsAGitlinksPin holds, and
-	// its script runs no git but `ls-files --stage -z` (gitArguments). A skip is decided only over a laid tree that is
-	// its `HEAD` alone (integrateJobRun.wholeTree), so its index lists each gitlink at the path and mode `HEAD`'s tree
-	// does, and the names part holds every path of that tree by its mode, a gitlink's 160000 among them (wholeTreeKey).
-	// The names part holds no object. A gitlink's commit is in the contents part when the reader judges that gitlink,
-	// and for a reader that starts go always, since its go child reads a submodule's modules through go.work and the
-	// key holds every gitlink's commit for it (#a7n5308). So for a reader that starts git and also go, a pin its test
-	// read would be keyed; for one that starts git without go and judges no gitlink, it would not, and the Pin guard
-	// and the script's allowlist are what keep its key whole.
+	// its script runs no git but `ls-files --stage -z` (gitArguments). A skip is decided only over a copied tree that
+	// is its `HEAD` alone (integrateJobRun.wholeTree), so its index lists each gitlink at the path and mode `HEAD`'s
+	// tree does, and the names part holds every path of that tree by its mode, a gitlink's 160000 among them
+	// (wholeTreeKey). The names part holds no object. A gitlink's commit is in the contents part when the reader judges
+	// that gitlink, and for a reader that starts go always, since its go child reads a submodule's modules through
+	// go.work and the key holds every gitlink's commit for it (#a7n5308). So for a reader that starts git and also go,
+	// a pin its test read would be keyed; for one that starts git without go and judges no gitlink, it would not, and
+	// the Pin guard and the script's allowlist are what keep its key whole.
 	startsGit string
-	// readsRepository is why its test reads the laid tree's repository through internal/gitignore, empty when it reads
-	// none (#tbhxvrw). Then its key holds the content of the repository's config and info/exclude, and its proof
+	// readsRepository is why its test reads the copied tree's repository through internal/gitignore, empty when it
+	// reads none (#tbhxvrw). Then its key holds the content of the repository's config and info/exclude, and its proof
 	// vouches exactly the reads gitignore makes there and refuses every other (whole_tree_repository.go).
 	readsRepository string
 	// gitArguments are the git invocations a reader that starts git may make, each the exact arguments after git,
@@ -215,7 +215,7 @@ func (reader wholeTreeReader) namesKeyed(listing *treeListing) func(entryPath st
 }
 
 // matchesTreePatternFolded is matchesTreePattern with pattern and entryPath each case folded first, as Unicode folds
-// them in full, so `Go.mod`, `GO.MOD` and `Vendor` match `**/go.mod` and `**/vendor`. A tree is laid on a
+// them in full, so `Go.mod`, `GO.MOD` and `Vendor` match `**/go.mod` and `**/vendor`. A tree is copied onto a
 // case-insensitive volume, APFS's default, where a stat of `go.mod` finds `Go.mod` and go's own walk acts on it as
 // on go.mod, and the volume folds in full (a ligature as the letters it joins), so a name that only differs in case
 // from a judged one is a judged name there. Keying one that is not costs a rerun.

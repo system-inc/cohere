@@ -86,8 +86,8 @@ const performanceScratch = macBoxScratch + "/performance"
 // whose date is its version, so a refresh is a new tag that starts a new series, and every record names the tag it was
 // timed at (Kirk's ruling on #9kjfv3w). performanceReference is the commit it peels to, which the tag is resolved
 // against and never trusted for (performanceReferenceIn), and performanceReferenceTree its name in the script's rows
-// and its directory under the script's scratch, laid once on Shackler and kept. Where it holds TypeScript is read from
-// its own `.gitmodules`, as the merge's is.
+// and its directory under the script's scratch, copied once on Shackler and kept. Where it holds TypeScript is read
+// from its own `.gitmodules`, as the merge's is.
 const (
 	performanceReferenceTag  = "performance/2026-12-04"
 	performanceReference     = "2d1e538fd8b9ed994bf6f350b4b19a3e603cb6c8"
@@ -187,13 +187,13 @@ const performanceCpuSampleLine = `cpuSample() {
 // under performanceScratch:
 //
 //   - It waits for her mirror to hold the commit (macBoxMirrorReads).
-//   - It lays the root at the commit, and the reference once, at performanceReferenceTree, each with its TypeScript
-//     at its pin, as #h38e6y7's kit lays them: clones sharing the mirrors' objects, kept across landings. A tree whose
-//     compiler was laid at another path is cloned afresh rather than moved, and each act at the compiler's place is
-//     held inside the tree (insideTree).
+//   - It copies the root at the commit, and the reference once, at performanceReferenceTree, each with its TypeScript
+//     at its pin, as #h38e6y7's kit copies them: clones sharing the mirrors' objects, kept across landings. A tree
+//     whose compiler was copied to another path is cloned afresh rather than moved, and each act at the compiler's
+//     place is held inside the tree (insideTree).
 //   - It checks the Go toolchain against its digest (sharedBoxToolchainCheck) and the module cache against go.sum, and
 //     builds the binary with them on a Go cache it keeps under the scratch across landings, so a build compiles only
-//     what changed. The module cache is, in an integrate job (integrateJobLine), the set the box laid for it when
+//     what changed. The module cache is, in an integrate job (integrateJobLine), the set the box installed for it when
 //     `GOMODCACHE` names one, read with `GOPROXY=off` and `GOSUMDB=off`, and otherwise a cache of the measurement's
 //     own, filled from the proxy. A binary that is main's, by the sha256 it was handed, says
 //     performanceSameBinaryMarker and stops.
@@ -934,8 +934,8 @@ func measure(arguments []string) int {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", commitError)
 		return 2
 	}
-	// Read and checked here, as the integrate job's lay checks it, since this road runs no preflight: the script lays
-	// the compiler at this path and reads none of its own.
+	// Read and checked here, as the integrate job's copy checks it, since this road runs no preflight: the script
+	// copies the compiler to this path and reads none of its own.
 	typeScript, pathError := typescript_submodule.PathAt(worktree, commit)
 	if pathError == nil {
 		_, pathError = compilerPin(worktree, commit, typeScript)
@@ -999,8 +999,8 @@ func waitSetting(variable string, setting string, fallback time.Duration) (time.
 	return wait, nil
 }
 
-// measureOnShackler puts commit in Loom's feed and runs performanceScript on Shackler in her gap, its compiler laid at
-// typeScript and the reference at reference, waiting in line while
+// measureOnShackler puts commit in Loom's feed and runs performanceScript on Shackler in her gap, its compiler copied
+// to typeScript and the reference at reference, waiting in line while
 // another holds her, and returns everything the gap printed and how it ended. It returns why she never measured it
 // instead, which refuses the landing: the feed didn't take it, or she stayed held through wait.
 //
@@ -1429,7 +1429,7 @@ func spreadOf(values []int64) performanceSpread {
 	return performanceSpread{Median: median, Minimum: sorted[0], Maximum: sorted[len(sorted)-1]}
 }
 
-// performanceFileOf is the record a measurement of commit, whose first parent is parent, makes, its reference laid at
+// performanceFileOf is the record a measurement of commit, whose first parent is parent, makes, its reference copied at
 // the commit reference, measured at measuredAt, its note and the baseline it is read against not yet written.
 func performanceFileOf(
 	measurement performanceMeasurement,

@@ -19,10 +19,10 @@ type corpus struct {
 // corporaDirectoryName is the directory under --out that holds every corpus.
 const corporaDirectoryName = "corpora"
 
-// planCorpora lays out every corpus measuredCorpora names from the private copies, reading each nested pin from the
-// tree that pins it, and each cohere's compiler where that cohere's own `.gitmodules` holds it (compilerGitlinkOf). A
-// pin that does not read refuses the measurement, since a corpus without it is a workspace that does not build. A
-// corpus the command line skips is never planned, so its pins are never read.
+// planCorpora plans every corpus measuredCorpora names, to be checked out from the private copies, reading each nested
+// pin from the tree that pins it, and each cohere's compiler where that cohere's own `.gitmodules` holds it
+// (compilerGitlinkOf). A pin that does not read refuses the measurement, since a corpus without it is a workspace that
+// does not build. A corpus the command line skips is never planned, so its pins are never read.
 func planCorpora(checked preflight) ([]corpus, error) {
 	names := measuredCorpora(checked.skipped)
 	corpora := make([]corpus, 0, len(names))
@@ -36,7 +36,7 @@ func planCorpora(checked preflight) ([]corpus, error) {
 	return corpora, nil
 }
 
-// planCorpus lays out the corpus called name: its own tree first and each nested pin after the tree that pins it.
+// planCorpus plans the corpus called name: its own tree first and each nested pin after the tree that pins it.
 func planCorpus(checked preflight, name string) (corpus, error) {
 	repositories := checked.repositories
 	switch name {

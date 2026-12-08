@@ -60,7 +60,7 @@ func (fixture *keptTreeFixture) keptTree() string {
 // run, handed the tree they test, failing the test unless the job integrates; and then wipes the job's scratch as
 // Shackler's runner wipes every name of the job's home but its caches at each job's end (#w3hhsw3), so only the tree
 // the job kept outlives it. It returns once every file the job kept is keptRecentChange old (keptTreeSettled), so the
-// next job's lay can prove what this one stamped, as a real job's can, the jobs minutes apart.
+// next job's copy can prove what this one stamped, as a real job's can, the jobs minutes apart.
 func (fixture *keptTreeFixture) keptJob(merge string, during func(tree string)) integrateJobRan {
 	fixture.test.Helper()
 	ran := integrateJobRan{}
@@ -80,9 +80,9 @@ func (fixture *keptTreeFixture) keptJob(merge string, during func(tree string)) 
 }
 
 // keptTreeSettled is when every file and link of the kept tree at tree, outside any `.git`, has a change time at least
-// keptRecentChange old, and a tick of a coarse clock beside, so the next job's lay can prove each one the last job left
-// (verifyKeptFile): the newest change time there, keptRecentChange and 100 ms on. A job writes and stamps its tree as
-// it lays it and runs seconds after, so that time has mostly passed by the time it ends, where a fixed wait of the
+// keptRecentChange old, and a tick of a coarse clock beside, so the next job's copy can prove each one the last job
+// left (verifyKeptFile): the newest change time there, keptRecentChange and 100 ms on. A job writes and stamps its tree
+// as it copies it and runs seconds after, so that time has mostly passed by the time it ends, where a fixed wait of the
 // whole bound held one of the package's few parallel slots asleep after every kept job.
 func keptTreeSettled(test *testing.T, tree string) time.Time {
 	test.Helper()
@@ -279,12 +279,12 @@ func statusOf(test *testing.T, path string) fileStatus {
 	return fileStatus{inode: uint64(status.Ino), modified: status.Mtim, changed: status.Ctim}
 }
 
-// The integrate job keeps the working files it laid between jobs, and no .git (#qwm3wc2), and the next job moves them
+// The integrate job keeps the working files it copied between jobs, and no .git (#qwm3wc2), and the next job moves them
 // onto its own merge: the tree it judges is the merge's byte for byte, a tracked file a test rewrote in place, its
 // time put back, written again from its blob, and every untracked leftover gone, an ignored one, a directory, a
 // repository a test made and a TypeScript the merge pins none of among them; a file the merge changed carries its new
 // blob's stamp; and a file it didn't change is never written or stamped again, its inode, its time and its change time
-// all the first job's, which is what spares a warm lay its checkout and its stamp.
+// all the first job's, which is what spares a warm copy its checkout and its stamp.
 func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 	test.Parallel()
 	fixture := newKeptTreeFixture(test)
@@ -360,8 +360,8 @@ func TestAKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 	}
 }
 
-// A kept tree the last job dirtied, each way here at a file the next merge leaves as it was, so only the lay's proof of
-// its bytes decides whether it is written: the files still move, and the tree the job judges is the merge's. A byte
+// A kept tree the last job dirtied, each way here at a file the next merge leaves as it was, so only the copy's proof
+// of its bytes decides whether it is written: the files still move, and the tree the job judges is the merge's. A byte
 // changed with its stat put back (TestAKeptTreeMovesOntoTheNextMerge's rewritten.txt), untracked and ignored files
 // (its leftovers), a planted .git and hooks (TestAKeptTreesPlantedGitIsNeverRead), and a stray file in TypeScript and
 // TypeScript off its pin (TestAKeptTreesTypeScriptMovesOnlyWithItsPin) are proven beside it.
@@ -417,7 +417,7 @@ func TestADirtiedKeptTreeMovesOntoTheNextMerge(test *testing.T) {
 }
 
 // A symbolic link standing in the kept files where the merge has a file or a directory, which only something the last
-// job ran could have put there, has the lay doubt the kept files and lay the tree afresh, saying so (Loom's condition
+// job ran could have put there, has the copy doubt the kept files and copy the tree afresh, saying so (Loom's condition
 // 4 on #qwm3wc2), never following the link: what it points to outside the tree is left as it was, and the tree the
 // job judges is the merge's.
 func TestAKeptTreesLinkWhereAFileStoodIsCopiedAfresh(test *testing.T) {
@@ -459,7 +459,7 @@ func TestAKeptTreesLinkWhereAFileStoodIsCopiedAfresh(test *testing.T) {
 
 // A merge that renames a file by case alone, alpha/list.ts to alpha/List.ts as #865 renamed 35 (J-msrp4e9, #22amc0v):
 // on a disk that folds case the kept list.ts stands at List.ts, so the checkout writes nothing and the name stays
-// list.ts, and the lay doubts the kept files and lays the tree afresh, naming the tracked path; on a disk that tells
+// list.ts, and the copy doubts the kept files and copies the tree afresh, naming the tracked path; on a disk that tells
 // case apart the kept list.ts is untracked, the clean removes it and the checkout writes List.ts, so the kept files
 // move. Either way the tree the job judges is the merge's, every name as the merge spells it.
 func TestAKeptTreeMovesOntoAMergeThatRenamesByCaseAlone(test *testing.T) {
@@ -583,7 +583,7 @@ func TestAKeptTreesPlantedGitIsNeverRead(test *testing.T) {
 	}
 }
 
-// Kept files the next lay can't move are laid afresh, the account saying why, and the tree the job judges is the
+// Kept files the next copy can't move are copied afresh, the account saying why, and the tree the job judges is the
 // merge's all the same: here what is kept is a file, not a directory of them.
 func TestACorruptKeptTreeIsCopiedAfresh(test *testing.T) {
 	test.Parallel()
@@ -660,11 +660,11 @@ func TestAKeptTreeWhoseIndexCantBeWrittenIsCopiedAfresh(test *testing.T) {
 
 // A kept tree's TypeScript files move with it onto the merge's pin: at the pin they were kept at they are left as they
 // were, never written again, and an untracked leftover is cleaned away; at a moved pin the files that changed are
-// written, and the tree is the moved pin's. A pin the merge doesn't move comes from the TypeScript the runner laid in
-// the job's own tree, here a worktree of its own, and a moved one from the history's TypeScript.git. A merge that
+// written, and the tree is the moved pin's. A pin the merge doesn't move comes from the TypeScript the runner copied
+// into the job's own tree, here a worktree of its own, and a moved one from the history's TypeScript.git. A merge that
 // moves TypeScript's place, its .gitmodules naming TypeScript, where commits before the compiler's move held it, moves
 // none of the files kept at the old place and proves none: the clean takes them, as cohere's untracked files, and
-// TypeScript is laid afresh where the merge holds it.
+// TypeScript is copied afresh where the merge holds it.
 func TestAKeptTreesTypeScriptMovesOnlyWithItsPin(test *testing.T) {
 	test.Parallel()
 	fixture := newKeptTreeFixture(test)

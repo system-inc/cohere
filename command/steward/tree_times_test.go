@@ -12,9 +12,9 @@ import (
 	treestamp "github.com/system-inc/steward-go/source/tree"
 )
 
-// An integrate job stamps the tree it lays by content (#e94a6r4): every tracked file carries the time its blob's id
-// gives, so the same content laid in another job reads the same to Go's test cache, every directory and the root carry
-// the time the names in it give (treestamp.DirectoryTimes), so a change beneath one moves no listing above it
+// An integrate job stamps the tree it copies by content (#e94a6r4): every tracked file carries the time its blob's id
+// gives, so the same content copied in another job reads the same to Go's test cache, every directory and the root
+// carry the time the names in it give (treestamp.DirectoryTimes), so a change beneath one moves no listing above it
 // (#ntrewm3), and a file the tree doesn't track keeps the time it was written.
 func TestAnIntegrateJobStampsItsTreeByContent(test *testing.T) {
 	test.Parallel()
@@ -74,8 +74,8 @@ func TestAnIntegrateJobStampsItsTreeByContent(test *testing.T) {
 		test.Errorf("the fixture's merge holds %d directories of %d entries, want the root, one directory beneath it "+
 			"and a file", directories, len(entries))
 	}
-	// The tree's own .git, the worktree's file naming its git directory, written when the lay made the tree, is at
-	// treestamp.GitEntryTime: a job that lays its tree afresh writes it anew, and a test listing the root reads its
+	// The tree's own .git, the worktree's file naming its git directory, written when the copy made the tree, is at
+	// treestamp.GitEntryTime: a job that copies its tree afresh writes it anew, and a test listing the root reads its
 	// stat.
 	gitFile, gitError := os.Lstat(filepath.Join(tree, ".git"))
 	if gitError != nil {

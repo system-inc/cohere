@@ -17,9 +17,9 @@ import (
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
-// wholeTreeJobFixture is a laid tree holding a keyed reader's package, one kept in Tests, and another package, with a
-// list naming the two readers and a job over it whose replay store, in the runner's steward folder, steward, lasts
-// across the jobs the test makes.
+// wholeTreeJobFixture is a tree the test writes, holding a keyed reader's package, one kept in Tests, and another
+// package, with a list naming the two readers and a job over it whose replay store, in the runner's steward folder,
+// steward, lasts across the jobs the test makes.
 type wholeTreeJobFixture struct {
 	root, steward         string
 	corpus, census, other string
@@ -148,7 +148,7 @@ func TestAKeyedReaderRunsApartUntilItsPassIsKept(test *testing.T) {
 	}
 }
 
-// A skip is decided only over a laid tree that is its `HEAD` alone (#zwaj870): with a pass kept, an untracked file, a
+// A skip is decided only over a copied tree that is its `HEAD` alone (#zwaj870): with a pass kept, an untracked file, a
 // judged one among them, keeps the reader in the module's go test, neither skipped nor run apart.
 func TestADirtyCopiedTreeBlocksASkip(test *testing.T) {
 	test.Parallel()
@@ -213,7 +213,7 @@ func TestTheWholeTreeListFailsClosed(test *testing.T) {
 }
 
 // A submodule is asked its own status, its ignored files included, since the superproject's never reports an ignored
-// file inside one, and its `HEAD`, which must be its gitlink's commit, since one laid as files alone answers for the
+// file inside one, and its `HEAD`, which must be its gitlink's commit, since one copied as files alone answers for the
 // superproject and judgedModulePins couldn't read its go.sum files (#a7n5308, #tbhxvrw). A submodule that is its own
 // repository at its pin and says nothing keeps the readers keyable; one holding an ignored file, at another commit, or
 // whose git fails, keeps them in Tests and is named. Only gitlinks are asked, so a file or a directory of the tree

@@ -296,7 +296,7 @@ func (pipeline *pipeline) placedInputs() []load.Inputs {
 }
 
 // placedResolved is what ResolvePlaced read for placed at from, the settings file's directory: each of its files; its
-// module's go.mod, absent for a module that is Missing, so laying the module misses; its directory, absent; and what
+// module's go.mod, absent for a module that is Missing, so adding the module misses; its directory, absent; and what
 // each pattern of its files read (placedPatternReads).
 func placedResolved(placed project.Placed, from string) load.Inputs {
 	resolved := load.Inputs{Absent: []string{placed.Directory}}

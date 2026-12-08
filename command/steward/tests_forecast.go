@@ -22,12 +22,12 @@ import (
 // proof or shard's accounting reads otherwise.
 //
 // The forecast reads the paths that changed since the tree the last job tested on this cache, from the record that job
-// left (gotest.RerunRecord's Tree), and follows them through the laid tree's imports, read from git as the measurement
-// reads them (treeListing), never by running go: a Go file a build reads changes its package and every package
-// importing it; a test file, or a file a test reads, changes its own package's tests; and any file of a package that
-// embeds something is counted as embedded. A path in no package reaches only a test that reads it by path, which no
-// import says, so it is counted and said rather than followed. A module or workspace file, or a submodule's pin, moves
-// what every package is built from, and runs the parts in series.
+// left (gotest.RerunRecord's Tree), and follows them through the copied tree's imports, read from git as the
+// measurement reads them (treeListing), never by running go: a Go file a build reads changes its package and every
+// package importing it; a test file, or a file a test reads, changes its own package's tests; and any file of a package
+// that embeds something is counted as embedded. A path in no package reaches only a test that reads it by path, which
+// no import says, so it is counted and said rather than followed. A module or workspace file, or a submodule's pin,
+// moves what every package is built from, and runs the parts in series.
 //
 // A Build step that compiles the test binaries before the tests and says "<c> compiled, <u> up to date" (#170) would
 // replace the import half of the forecast with its own count, the binaries whose build changed exactly, leaving this
@@ -90,13 +90,13 @@ func (forecast testsForecast) said() string {
 	return "in series"
 }
 
-// forecastReruns forecasts the test parts from last, the tree the last job tested, and now, the laid tree, each path's
-// `<mode> <type> <object>` as copiedTreeObjects reads it, through graph, the laid tree's imports, and opened, the
-// directories each test package's test opened as the last record holds them (gotest.RerunRecord's OpenedDirectories):
-// which of packages, the listed import paths, and of races, the race tokens, rerun rather than replay. They run beside
-// each other when no module or workspace file and no submodule's pin changed, no package of the shard table reruns, and
-// the reruns, plain and -race together, are at most besideRerunBound; otherwise one after another, saying which held
-// them.
+// forecastReruns forecasts the test parts from last, the tree the last job tested, and now, the copied tree, each
+// path's `<mode> <type> <object>` as copiedTreeObjects reads it, through graph, the copied tree's imports, and opened,
+// the directories each test package's test opened as the last record holds them (gotest.RerunRecord's
+// OpenedDirectories): which of packages, the listed import paths, and of races, the race tokens, rerun rather than
+// replay. They run beside each other when no module or workspace file and no submodule's pin changed, no package of the
+// shard table reruns, and the reruns, plain and -race together, are at most besideRerunBound; otherwise one after
+// another, saying which held them.
 func forecastReruns(last map[string]string, now map[string]string, graph importGraph, packages []string,
 	races []string, opened map[string][]string,
 ) testsForecast {
@@ -189,7 +189,7 @@ func forecastReruns(last map[string]string, now map[string]string, graph importG
 
 // openedKeysMoved is each directory whose key moves, for a test that opened it, between last and now, from changed,
 // the paths changedSince found. go test keys a directory a test opened by its own stat and the stat of each entry
-// directly in it (hashOpen), and the laid tree times a directory by the names and kinds it holds and a file by its
+// directly in it (hashOpen), and the copied tree times a directory by the names and kinds it holds and a file by its
 // blob (treestamp.Stamp), so the key moves when its listing changed (listingsChanged), when a file directly in it
 // changed, an edit among them, and when a subdirectory directly in it had its listing changed.
 func openedKeysMoved(last map[string]string, now map[string]string, changed []string) map[string]bool {
@@ -259,7 +259,7 @@ func changedSince(last map[string]string, now map[string]string) []string {
 	return changed
 }
 
-// headerType is the type of a laid tree's entry, `blob`, `tree` or `commit`, empty for a path the tree doesn't hold.
+// headerType is the type of a copied tree's entry, `blob`, `tree` or `commit`, empty for a path the tree doesn't hold.
 func headerType(header string) string {
 	fields := strings.Fields(header)
 	if len(fields) != 3 {

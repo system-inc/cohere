@@ -325,7 +325,7 @@ func TestThePreflightAloneMergesOntoTheNewestFetchedQueueEntry(test *testing.T) 
 	queue := "refs/remotes/origin/gh-readonly-queue/main/"
 	for _, based := range []struct {
 		name string
-		// make lays the fixture's remote refs and returns the commit the merge should go onto and its ref's short
+		// make writes the fixture's remote refs and returns the commit the merge should go onto and its ref's short
 		// name, both empty when the preflight should refuse.
 		make func(fixture *integrateJobFixture) (string, string)
 	}{
@@ -376,18 +376,18 @@ func TestThePreflightAloneMergesOntoTheNewestFetchedQueueEntry(test *testing.T) 
 	}
 }
 
-// The Swift guard runs as far as the machine can see it (preflightOnlySwift): where the root of laid sets is here, the
-// job's own check runs on it, passing a set laid and refusing in the job's words one that isn't; where it isn't, it
-// never refuses: a Package.resolved that is main's passes saying nothing, since main's own jobs build from its set,
-// and one that isn't main's passes saying in one line that it changed and the job's own guard decides, which the clean
-// line carries too, so a caller reading only it reads that this machine didn't check it.
+// The Swift guard runs as far as the machine can see it (preflightOnlySwift): where the root of installed sets is here,
+// the job's own check runs on it, passing a set installed and refusing in the job's words one that isn't; where it
+// isn't, it never refuses: a Package.resolved that is main's passes saying nothing, since main's own jobs build from
+// its set, and one that isn't main's passes saying in one line that it changed and the job's own guard decides, which
+// the clean line carries too, so a caller reading only it reads that this machine didn't check it.
 func TestThePreflightAloneRunsTheSwiftGuardAsFarAsItSees(test *testing.T) {
 	test.Parallel()
 	unseenLine := "steward: preflight can't see Shackler's installed Swift sets: Package.resolved changed (none to " +
 		swiftResolvedFixtureSha + "), so the job's own guard decides\n"
 	for _, guarded := range []struct {
 		name string
-		// installed lays the set for the fixture's file, unseen points the guard at a root that isn't here, and mains
+		// installed writes the set for the fixture's file, unseen points the guard at a root that isn't here, and mains
 		// lands the file on main before the candidate.
 		installed, unseen, mains bool
 		// refused is what a refusal says, empty for a run that passes, and said the line a passing run says, empty

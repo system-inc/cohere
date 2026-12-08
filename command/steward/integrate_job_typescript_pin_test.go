@@ -12,8 +12,8 @@ import (
 )
 
 // typeScriptPinMerge commits a TypeScript at a fresh pin in a repository of its own, records that pin as the merge's
-// gitlink on main, and returns the pin and the repository that alone holds it. Nothing is laid in the job's own tree,
-// as a Mac's runner lays no `.git` there, so the job's TypeScript.git borrows the history's store and the house's.
+// gitlink on main, and returns the pin and the repository that alone holds it. Nothing is copied into the job's tree,
+// as a Mac's runner copies no `.git` there, so the job's TypeScript.git borrows the history's store and the house's.
 func typeScriptPinMerge(test *testing.T, fixture *integrateJobFixture) (string, string) {
 	test.Helper()
 	source := filepath.Join(test.TempDir(), "TypeScript")
@@ -28,9 +28,9 @@ func typeScriptPinMerge(test *testing.T, fixture *integrateJobFixture) (string, 
 	return pin, source
 }
 
-// A pin none of the job's TypeScript stores holds is refused before anything is laid, said as the road's gap
+// A pin none of the job's TypeScript stores holds is refused before anything is copied, said as the road's gap
 // (#qt2bbyx): the pin, and each store the job borrowed with whether it exists, never git's refusal of a reference
-// midway through a lay.
+// midway through a copy.
 func TestAnIntegrateJobSaysATypeScriptPinNoStoreHoldsAsTheRoadsGap(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -57,8 +57,8 @@ func TestAnIntegrateJobSaysATypeScriptPinNoStoreHoldsAsTheRoadsGap(test *testing
 	}
 }
 
-// A pin the history's TypeScript.git holds only behind its own alternates, as Loom's runner lays a pin root fetched at
-// the job's start (#qt2bbyx, road (ii)), is held: git follows the chain, so the check passes and the lay lays it.
+// A pin the history's TypeScript.git holds only behind its own alternates, as Loom's runner copies a pin root fetched
+// at the job's start (#qt2bbyx, road (ii)), is held: git follows the chain, so the check passes and the copy copies it.
 func TestAnIntegrateJobCopiesATypeScriptPinHeldBehindTheHistorysAlternates(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)

@@ -14,7 +14,7 @@ import (
 // With the runner's steward folder declared (runnerStewardCacheVariable) beside its shared Go cache, everything the
 // integrate job keeps between jobs, the kept tree and the rerun record among them, is kept in the steward folder and
 // none of it in go's folder (#8tpwy4t), and the account names the folder. A relative path there is refused before
-// anything is laid.
+// anything is copied.
 func TestAnIntegrateJobKeepsItsFoldersInTheRunnersStewardFolder(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)

@@ -13,12 +13,12 @@ import (
 	treestamp "github.com/system-inc/steward-go/source/tree"
 )
 
-// A warm integration's lay spent 1.1 s of its 4.7 s stamping the moved tree (J-abd1q1e, #qwm3wc2): git's refresh, its
+// A warm integration's copy spent 1.1 s of its 4.7 s stamping the moved tree (J-abd1q1e, #qwm3wc2): git's refresh, its
 // diff against `HEAD`, its listing again, and an lstat of every tracked file. But the hash before the checkout already
 // stamped every file it proved (verifyKeptFile), and the forced checkout writes only the entries it couldn't prove,
 // since a proven entry holds its file's stat. So the stamp after the checkout reads only those (stampSettledFiles):
 // each is hashed again against the merge's own blob and stamped only on a match, and any miss is a doubt the tree is
-// laid afresh for. The set is the hash's own, never what git says the checkout changed: no record of the commit the
+// copied afresh for. The set is the hash's own, never what git says the checkout changed: no record of the commit the
 // files were last on is kept, since a test could rewrite it.
 
 // jobStartedVariable names when the job started, which Loom's runner sets in jobStartedLayout: the stamp's second pass
@@ -52,7 +52,7 @@ type keptStampSeams struct {
 	sleep   func(time.Duration)
 }
 
-// keptStampWaiver is whether the stamp's pass waives its recency refusal, and what the lay says of which way it went.
+// keptStampWaiver is whether the stamp's pass waives its recency refusal, and what the copy says of which way it went.
 type keptStampWaiver struct {
 	waived bool
 	said   string
@@ -60,10 +60,10 @@ type keptStampWaiver struct {
 
 // keptStampWaiverFor is the waiver for a job started at started, jobStartedVariable's value, reading the account
 // through quietSince, accountQuietSince in a run. The recency refusal (keptRecentChange) holds against a writer landing
-// in the hash's own tick of a coarse clock. The job is serial and owns its laid tree, and between its checkout and its
-// stamp only steward's lay runs, so no writer can land between the hash and the stamp; Loom vouches for this only when
-// no process of the job's account started before the job did. Without that, the refusal stands, and the pass waits the
-// second out instead.
+// in the hash's own tick of a coarse clock. The job is serial and owns its copied tree, and between its checkout and
+// its stamp only steward's copy runs, so no writer can land between the hash and the stamp; Loom vouches for this only
+// when no process of the job's account started before the job did. Without that, the refusal stands, and the pass waits
+// the second out instead.
 func keptStampWaiverFor(started string, quietSince func(start time.Time) (bool, string)) keptStampWaiver {
 	if started == "" {
 		return keptStampWaiver{said: "waited the second: " + jobStartedVariable + " is unset, so the job's start is " +
@@ -81,11 +81,11 @@ func keptStampWaiverFor(started string, quietSince func(start time.Time) (bool, 
 	return keptStampWaiver{waived: true, said: "waived, the account quiet since " + start.Format(jobStartedLayout)}
 }
 
-// stampMovedTrees stamps each laid tree after every checkout of the move: the files each settle's hash left unproven
+// stampMovedTrees stamps each copied tree after every checkout of the move: the files each settle's hash left unproven
 // (stampSettledFiles), with the recency refusal waived when waived says so, then its directories, its `.git` and its
-// root, as treestamp.Stamp stamps them (stampDirectoryTimes), from the listing its settle read. A laid tree no settle
-// moved, TypeScript laid afresh, had no hash, so treestamp.Stamp stamps it whole. It returns the doubt the tree is laid
-// afresh for, naming every tracked file that differs from the merge's from the laid tree's root, or nil.
+// root, as treestamp.Stamp stamps them (stampDirectoryTimes), from the listing its settle read. A copied tree no settle
+// moved, TypeScript copied afresh, had no hash, so treestamp.Stamp stamps it whole. It returns the doubt the tree is
+// copied afresh for, naming every tracked file that differs from the merge's from the copied tree's root, or nil.
 func (job *integrateJobRun) stampMovedTrees(
 	pin string,
 	settled []keptSettled,
@@ -146,7 +146,7 @@ type keptUnproven struct {
 
 // stampSettledFiles hashes every entry of settled whose index holds no stat (keptIndexHoldsStat), which its checkout
 // wrote, against the merge's own blob, across every core, and stamps it only on a match, and returns the paths of
-// those that miss, none of them stamped, or the doubt the tree is laid afresh for before any is hashed. A file goes
+// those that miss, none of them stamped, or the doubt the tree is copied afresh for before any is hashed. A file goes
 // through confirmKeptFile, through its directory's root, opened from an os.Root of its checkout's place a directory at
 // a time (keptRoots), one handle and two stats, its hash first and its stamp only after, and a file whose directory
 // can't be opened so misses; a link goes through verifyKeptLink and is never stamped, as treestamp.Stamp never stamps

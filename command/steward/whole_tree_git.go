@@ -83,7 +83,7 @@ func gitScriptRunning(run string, invocations [][]string) string {
 }
 
 // wholeTreeGitSealed is what the git script sets before it runs git: no system configuration and no user one, so the
-// child reads the repository's own `.git` alone, which a laid tree that is its `HEAD` alone holds as the key names.
+// child reads the repository's own `.git` alone, which a copied tree that is its `HEAD` alone holds as the key names.
 var wholeTreeGitSealed = []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}
 
 // readWholeTreeGit is the git the build of the readers said (boxWholeTreeGitMarker), its path resolved through every

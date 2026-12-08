@@ -16,9 +16,9 @@ import (
 // An index keyed on what it decides replays through what git rewrites it for and nothing else (#m1daxxk): a recorded
 // run whose index a `git status` rewrote replays, and one whose index newly tracks an ignored file does not. The record
 // goes through the cache table and back, as a real run's does, so the key's root is anchored and spelled with the
-// rest. Each index is one real git wrote, recorded under testdata with the commands that made it, and laid into a
+// rest. Each index is one real git wrote, recorded under testdata with the commands that made it, and written into a
 // temporary tree, so no test here starts git: the matcher reads only an index's entries, never its stat data
-// against the files on disk, so laid bytes read as git's own.
+// against the files on disk, so the written bytes read as git's own.
 
 // trackedIgnoredIndexes holds the recorded indexes; its README.md names the git and the commands that wrote them.
 const trackedIgnoredIndexes = "testdata/tracked-ignored-index"
@@ -40,7 +40,7 @@ type trackedIgnoredTree struct {
 	index string
 }
 
-// newTrackedIgnoredTree is the recorded tree laid in a temporary directory, its index as the first commit left it.
+// newTrackedIgnoredTree is the recorded tree written in a temporary directory, its index as the first commit left it.
 func newTrackedIgnoredTree(test *testing.T) *trackedIgnoredTree {
 	test.Helper()
 	root, resolveSymlinksError := filepath.EvalSymlinks(test.TempDir())
@@ -132,7 +132,7 @@ func (tree *trackedIgnoredTree) recorded(keyed bool) *program.RunCache {
 	return read.Runs["run"]
 }
 
-// rewriteIndexWithStatus lays the index a `git status` wrote when it refreshed the stat data of a tracked file the
+// rewriteIndexWithStatus writes the index a `git status` wrote when it refreshed the stat data of a tracked file the
 // run never read, and fails the test if the index's bytes did not move, since the case would then prove nothing.
 func (tree *trackedIgnoredTree) rewriteIndexWithStatus() {
 	tree.test.Helper()

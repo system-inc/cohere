@@ -447,7 +447,7 @@ func TestStewardVerifyHelpRunsNothing(test *testing.T) {
 
 // steward verify takes --help only as its one argument (#dpv4qx5). `--message --help` is a message, which verify's
 // parser reads and refuses for the merge and task it lacks, never help and never a run of the steps on no job, and a
-// --help beside any other argument is refused, saying it stands alone. Each exits 2, prints no help and lays nothing.
+// --help beside any other argument is refused, saying it stands alone. Each exits 2, prints no help and copies nothing.
 func TestStewardVerifyTakesHelpOnlyAlone(test *testing.T) {
 	test.Parallel()
 	needsMergeAndTask := "verify needs --merge <the merge's whole sha> and --task <id>"
@@ -498,8 +498,8 @@ func TestStewardVerifyTakesHelpOnlyAlone(test *testing.T) {
 }
 
 // An integrate job handed the library's --step, which runs only the steps it names and skips the rest, is refused by
-// cohere's own parser, as every flag verify doesn't take is, before anything is laid (#38xq1ba). The library refuses a
-// landing on such a run, but cohere prints its landing's lines itself once the library returns 0, so that refusal
+// cohere's own parser, as every flag verify doesn't take is, before anything is copied (#38xq1ba). The library refuses
+// a landing on such a run, but cohere prints its landing's lines itself once the library returns 0, so that refusal
 // never covers them, and the parser is what keeps a run of some of the steps from landing. `--step Tests` and
 // `--step=Tests` each exit 2 saying the flag is none verify takes, with no scratch made, no script run and no
 // landing's lines.

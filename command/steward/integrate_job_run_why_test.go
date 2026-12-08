@@ -36,7 +36,7 @@ func whySaid(errors string, ranPackage string) string {
 }
 
 // The account says why each test package that ran rather than replayed ran (Kirk's ask on #d49qcjg), against the record
-// the last job left in the runner's steward folder, never in the laid tree: the first job has no record; the second
+// the last job left in the runner's steward folder, never in the copied tree: the first job has no record; the second
 // finds alpha's binary changed, since a package it's built from has another build ID, and says the command's ran
 // unexplained, since its binary is the last job's and nothing named moved.
 func TestAnIntegrateJobSaysWhyEachTestPackageRan(test *testing.T) {
@@ -107,7 +107,7 @@ func TestAnIntegrateJobSaysAPathTheLastJobMovedAsTheCause(test *testing.T) {
 	}
 }
 
-// A test package whose binary is the last job's, and whose own test log says it read a laid path whose object moved
+// A test package whose binary is the last job's, and whose own test log says it read a copied path whose object moved
 // since the last job, is said to have rerun on that path by name (system_cohere's ask on #d49qcjg): a file it opened
 // whose blob changed, named once though it opened it twice; its own directory, which it only stat'd, since it gained
 // an entry and so its size on APFS; and a directory new since, which it opened after a chdir. A file it only stat'd

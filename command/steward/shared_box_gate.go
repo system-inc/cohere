@@ -16,14 +16,14 @@ import "github.com/system-inc/cohere/internal/testing/own_go_cache"
 //     before any test runs, so the module cache is whole and matches go.sum. A box that never held a module only
 //     another platform needs failed the tests that list for that platform, though its own build never asked
 //     (TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds' windows listing on Sun2, Nov 16, #rr818c8). An integrate
-//     job has no network, by design, so Loom lays the module set it needs and names it in `GOMODCACHE`, which the gate
-//     keeps in the integrate job alone (the one run whose integrateJob is set, integrateJobLine), and reads with
+//     job has no network, by design, so Loom installs the module set it needs and names it in `GOMODCACHE`, which the
+//     gate keeps in the integrate job alone (the one run whose integrateJob is set, integrateJobLine), and reads with
 //     `GOPROXY=off` and `GOSUMDB=off`: the download then only confirms each module is there, and offline it fails
 //     naming the one that isn't. The checksum database is off because offline it can't answer: go asks it for a module
 //     whose zip hash go.sum doesn't hold (J-r0b69ca, a module go.work.sum names only by its go.mod), and a line go.sum
-//     does hold still binds, and verify fails a module whose bytes changed since the box laid it; one go.sum doesn't
-//     hold is trusted as the box laid it. Outside the integrate job, or with no set named, the download fetches from
-//     the proxy into Go's default cache.
+//     does hold still binds, and verify fails a module whose bytes changed since the box installed it; one go.sum
+//     doesn't hold is trusted as the box installed it. Outside the integrate job, or with no set named, the download
+//     fetches from the proxy into Go's default cache.
 //   - Every test runs with -count=1 and a Go cache made empty for this job and removed after it, but in the integrate
 //     job (below).
 //
@@ -99,11 +99,11 @@ fi
 // refusal of the landing in the box's own words, never as a box that gave no verdict.
 const sharedBoxRefusedMarker = "steward-gate: refused "
 
-// macBoxGoroot is where Machines lays the Go toolchain on the house Macs, root-owned, outside loom's home, and
+// macBoxGoroot is where Machines installs the Go toolchain on the house Macs, root-owned, outside loom's home, and
 // macBoxToolchainDigest is sharedBoxGate's digest of it: go1.27.4 darwin/arm64 as go.dev ships it
-// (go1.27.4.darwin-arm64.tar.gz, sha256 91a44a2b..., matching go.dev's published one), laid by Machines on Shackler
-// at a path of its own beside go1.27.1's and read there by this digest (#2ag3jq3, Dec 1), since Kirk's rule is the
-// newest Go always. A path per version lets one change move the path and the digest together while main's own judge
+// (go1.27.4.darwin-arm64.tar.gz, sha256 91a44a2b..., matching go.dev's published one), installed by Machines on
+// Shackler at a path of its own beside go1.27.1's and read there by this digest (#2ag3jq3, Dec 1), since Kirk's rule is
+// the newest Go always. A path per version lets one change move the path and the digest together while main's own judge
 // still reads the old one. A Mac on another Go refuses until this moves. macBoxPlatform is the platform that
 // toolchain builds for, which the digest vouches for, so the two move together: it is the platform the gate's tests
 // and its -race run compile under, which the race guard reads test files by (raceGateContext, #f3m0x6j).
@@ -113,8 +113,8 @@ const (
 	macBoxPlatform        = "darwin/arm64"
 )
 
-// macBoxNode is where Machines lays node on the house Macs, beside the toolchain, and macBoxNodeDigest is the sha256 of
-// its bin/node: node v24.19.0 darwin-arm64 as nodejs.org ships it (node-v24.19.0-darwin-arm64.tar.gz, sha256
+// macBoxNode is where Machines installs node on the house Macs, beside the toolchain, and macBoxNodeDigest is the
+// sha256 of its bin/node: node v24.19.0 darwin-arm64 as nodejs.org ships it (node-v24.19.0-darwin-arm64.tar.gz, sha256
 // 3f1cf157..., matching its SHASUMS256.txt), read on Sun2 and on Marin (#rr818c8, Nov 16). macOS's /sbin/sha256sum
 // prints the digests Linux's does, so sharedBoxGate reads both the same way.
 const (
@@ -219,8 +219,8 @@ const boxCoreBudgetVariable = "COHERE_DEV_GATE_CORES"
 // boxBudgetMarker opens the line a gate box's run prints when it kept to a core budget, the budget after it.
 const boxBudgetMarker = "steward-gate: budget "
 
-// boxModulesMarker opens the line a shared box's run prints of where its modules come from: the set the box laid for
-// the job, read offline, or Go's default cache, filled from the proxy. It is for the run's own account, and
+// boxModulesMarker opens the line a shared box's run prints of where its modules come from: the set the box installed
+// for the job, read offline, or Go's default cache, filled from the proxy. It is for the run's own account, and
 // readTestJson passes over it as it does any line it doesn't read.
 const boxModulesMarker = "steward-gate: modules "
 
@@ -341,8 +341,8 @@ const boxWholeTreeBinaryMarker = "steward-gate: whole tree binary "
 // reader's plain one, said as boxWholeTreeBinaryMarker says its own: an import path, the sha256 and the path.
 const boxWholeTreeRaceBinaryMarker = "steward-gate: whole tree race binary "
 
-// boxEnvironmentPaths are the variables boxEnvironmentMarker's lines say the value of: paths, which hold no secret
-// and are what moves when a job is laid somewhere else, the tests' kept Go cache among them (macBoxTemporaryBlock).
+// boxEnvironmentPaths are the variables boxEnvironmentMarker's lines say the value of: paths, which hold no secret and
+// move when a job's tree is copied elsewhere, the tests' kept Go cache among them (macBoxTemporaryBlock).
 const boxEnvironmentPaths = "PATH|HOME|TMPDIR|PWD|GOROOT|GOFLAGS|GOCACHE|GOMODCACHE|" +
 	own_go_cache.TestsGoCacheVariable
 

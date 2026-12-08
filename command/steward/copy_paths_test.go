@@ -13,7 +13,7 @@ import (
 )
 
 // copyPathsFixture is a tree at a temporary top with the files generatedCopyPaths stats: the root module's, a workspace
-// module holding a go.sum, and one without, which lays its go.mod alone.
+// module holding a go.sum, and one without, of which only its go.mod is copied.
 func copyPathsFixture(test *testing.T) string {
 	test.Helper()
 	top := test.TempDir()
@@ -48,11 +48,11 @@ func TestTheCopyPathsNameEachPackageDirectoryOnceAndEveryModulesFiles(test *test
 		[]string{
 			filepath.Join(top, "command", "steward"),
 			filepath.Join(top, "internal", "format"),
-			// Inside a listed directory, laid with it.
+			// Inside a listed directory, copied with it.
 			filepath.Join(top, "internal", "format", "css"),
-			// Inside a listed module's directory, which lays its go.mod and go.sum with it.
+			// Inside a listed module's directory, whose go.mod and go.sum are copied with it.
 			filepath.Join(top, "modules", "kept"),
-			// In the module cache, the laid module set's, never the runner's.
+			// In the module cache, the installed module set's, never the runner's.
 			filepath.Join(filepath.Dir(top), "module-cache", "golang.org", "x", "sys"),
 		}))
 	if pathsError != nil {
@@ -205,7 +205,7 @@ func TestTheFactsFilesCopyPathsCoverTheListStewardGenerates(test *testing.T) {
 	if generatedError != nil {
 		test.Fatal(generatedError)
 	}
-	// Loom lays the list the base's file holds, so a pull request that adds an import outside it can't build steward
+	// Loom copies the list the base's file holds, so a pull request that adds an import outside it can't build steward
 	// on its own integration: the path goes in first, in a pull request of its own (copy_paths.go's opening comment).
 	if uncovered := copyPathsUncovered(factsPaths, generated); len(uncovered) != 0 {
 		test.Fatalf("%s's copyPaths leaves out %q, which steward's build reads on a runner, so this change can't "+
@@ -232,7 +232,7 @@ func TestAFactsListCoversTheGeneratedListWhenEachGeneratedPathIsCopied(test *tes
 		{"one path more", append(slices.Clone(generated), "internal/next"), nil, []string{"internal/next"}},
 		{"a directory holding a generated one", []string{".gitmodules", "command/steward", "go.mod", "internal/format"},
 			nil, nil},
-		// The second pull request on a base without the first: the import's directory isn't laid.
+		// The second pull request on a base without the first: the import's directory isn't copied.
 		{"a generated path left out", []string{".gitmodules", "command/steward", "go.mod"},
 			[]string{"internal/format/css"}, nil},
 		{"a directory inside a generated one", []string{".gitmodules", "command/steward", "go.mod",

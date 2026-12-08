@@ -54,12 +54,12 @@ func TestTheMeasureVerbResolvesTheReferenceTag(test *testing.T) {
 	}
 }
 
-// The integrate job resolves performanceReferenceTag before its measurement's script runs, in the history Loom's runner
-// laid alone (#kc2fw7y), and never trusts it. A tag that peels to another commit refuses, naming both; one the history
-// doesn't hold refuses as the road's gap, naming the history and whether it exists, and never as a red of the merge,
-// even when the house's mirror holds it. With performanceReferenceVariable unset, as in production, a missing tag
-// refuses in the same words. Each refusal runs no script, and is a measurement that failed, which holds nothing back
-// (#pxdcbdv): the merge integrates with no performance line.
+// The integrate job resolves performanceReferenceTag before its measurement's script runs, in the history alone, which
+// Loom's runner copied (#kc2fw7y), and never trusts it. A tag that peels to another commit refuses, naming both; one
+// the history doesn't hold refuses as the road's gap, naming the history and whether it exists, and never as a red of
+// the merge, even when the house's mirror holds it. With performanceReferenceVariable unset, as in production, a
+// missing tag refuses in the same words. Each refusal runs no script, and is a measurement that failed, which holds
+// nothing back (#pxdcbdv): the merge integrates with no performance line.
 func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -137,7 +137,7 @@ func TestAnIntegrateJobResolvesTheReferenceTag(test *testing.T) {
 	}
 }
 
-// The reference's TypeScript is laid where the commit its tag peels to holds it, read from that commit's own
+// The reference's TypeScript is copied where the commit its tag peels to holds it, read from that commit's own
 // `.gitmodules`, never where this tree holds its own: a reference whose `.gitmodules` names the compiler at lib/ts,
 // where its tree holds the gitlink, is handed to the script at lib/ts.
 func TestAReferenceIsCopiedWhereItsOwnGitmodulesHoldsTypeScript(test *testing.T) {

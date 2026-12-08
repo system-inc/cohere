@@ -129,7 +129,7 @@ func readWholeTreeGo(output []byte) (*wholeTreeGo, error) {
 	return child, nil
 }
 
-// keyedSettings is the digest of child's `go env -json` settings for a reader's key over the tree laid at tree, with
+// keyedSettings is the digest of child's `go env -json` settings for a reader's key over the tree copied at tree, with
 // what the pool moves taken out (poolMovedVariables, withoutPoolFlags), so a load that gave the build other threads
 // moves nothing, and each path in them path-free (wholeTreePlaces.keyedDigest): `GOROOT` and `GOTOOLDIR` from go's
 // root, `GOMOD` and `GOWORK` from the tree's, and the caches and the go path by their roles. A setting naming a path
@@ -174,9 +174,9 @@ func withoutPoolFlags(goFlags string) string {
 	return strings.Join(kept, " ")
 }
 
-// keyedVariables is the digest of child's `GO` and `CGO_` variables for a reader's key over the tree laid at tree, the
-// pool's own taken out and each path in them path-free, as keyedSettings takes the settings, or why a variable names a
-// path no key can.
+// keyedVariables is the digest of child's `GO` and `CGO_` variables for a reader's key over the tree copied at tree,
+// the pool's own taken out and each path in them path-free, as keyedSettings takes the settings, or why a variable
+// names a path no key can.
 func (child *wholeTreeGo) keyedVariables(tree string) (string, error) {
 	values := map[string]string{}
 	for name, value := range child.variables {

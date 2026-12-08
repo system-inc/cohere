@@ -10,7 +10,7 @@ import (
 )
 
 // readHead answers what `git rev-parse HEAD` answers, without git. Each case is one of the layouts a
-// checkout takes, written as the files git laid out for it, and is compared with the commit git named in
+// checkout takes, written as the files git wrote for it, and is compared with the commit git named in
 // that layout, because a wrong commit here builds and runs the wrong rules while looking like the right ones.
 //
 // Recorded on 2026-11-25 with git 2.54.0 (Apple Git-157) on macOS, isolated from any configuration and with

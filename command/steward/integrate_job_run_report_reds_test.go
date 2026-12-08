@@ -288,9 +288,9 @@ func TestARedRuleCpuNamesItsFailingTest(test *testing.T) {
 	}
 }
 
-// A lay that refused names its own sentence, the last line it said, here the pin no store holds (typeScriptPinGap),
+// A copy that refused names its own sentence, the last line it said, here the pin no store holds (typeScriptPinGap),
 // rather than that the step named no failing test; its lines are what it said.
-// Not parallel: the lay runs git on this process's own environment, which the test seals, and the step writes the
+// Not parallel: the copy runs git on this process's own environment, which the test seals, and the step writes the
 // package-wide streams.
 func TestACopyRefusalNamesItsSentence(test *testing.T) {
 	test.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)

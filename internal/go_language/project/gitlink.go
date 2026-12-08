@@ -56,7 +56,7 @@ func GitlinksOf(worktree string) ([]Gitlink, error) {
 
 // IndexEntries is every entry of a worktree's index, each stage of a conflicted path its own, with its mode and object,
 // read from git's -z listing, `ls-files --stage -z` run in the worktree, the one git a check starts there. load's
-// header differential writes a laid copy's index from it (TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders).
+// header differential writes its copy's index from it (TestEveryReaderOfCoheresGoFilesReadsOnlyTheirHeaders).
 func IndexEntries(worktree string) ([]git_tree.IndexEntry, error) {
 	listing, gitError := gitOutput(worktree, "ls-files", "--stage", "-z")
 	if gitError != nil {

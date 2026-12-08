@@ -38,7 +38,7 @@ type wholeTreeOutside struct {
 	// tools are the scripts the wrapper's `PATH` finds a reader's git and cc as, each by its whole path, none for a
 	// reader that starts neither.
 	tools []string
-	// repository is the laid tree's repository, whose reads a reader that reads it may make as gitignore makes them
+	// repository is the copied tree's repository, whose reads a reader that reads it may make as gitignore makes them
 	// (wholeTreeRepository.read); nil for a reader that reads none, whose every read of it is refused.
 	repository *wholeTreeRepository
 	pins       modulePins

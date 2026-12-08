@@ -15,7 +15,7 @@ import (
 // root-level file's size and time, and an edit to a document at the root reruns it, which is what wholeTreeReaders
 // exists to name. So a package not on the list whose log opens root is refused, and so is a listed reader whose log
 // no longer does. A package that left no log, its test replayed from go's cache, says nothing either way. A test that
-// resolves its root, as the census does (#hd5bsqh), opens it by its real path, and a tree laid under macOS's /var or
+// resolves its root, as the census does (#hd5bsqh), opens it by its real path, and a tree copied under macOS's /var or
 // /tmp is reached through a link to /private (J-t7es39m), so an open of root's real path is an open of root.
 //
 // A gated reader (wholeTreeReader.gate) is held the other way round: its log here is its Tests run's, its gate unset,

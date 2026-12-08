@@ -12,7 +12,7 @@ import (
 // joined to the working directory and resolved through every link of the part that exists, or a `GOWORK`, `GOFLAGS`,
 // `GOMODCACHE`, `GOPATH`, `GOENV` or `GOCACHE` naming the tree; and otherwise runs the real go. A refusal fails the go
 // command, and so the test, so the run is never kept. It uses only the shell's own words, since its `PATH` holds no
-// other tool. `@TREE@` stands for the laid tree's root by its real path, and `@GO@` for the real go's path, each
+// other tool. `@TREE@` stands for the copied tree's root by its real path, and `@GO@` for the real go's path, each
 // quoted for the shell.
 const wholeTreeGoOutsideTemplate = `#!/bin/sh
 tree=@TREE@
@@ -51,7 +51,7 @@ done
 exec "$real" "$@"
 `
 
-// wholeTreeGoOutside is the witness script for the laid tree at tree and the go whose root is root, the template with
+// wholeTreeGoOutside is the witness script for the copied tree at tree and the go whose root is root, the template with
 // the tree's real path and the real go's path in place.
 func wholeTreeGoOutside(tree string, root string) string {
 	return strings.NewReplacer("@TREE@", shellQuoted(resolvedPath(tree)), "@GO@",

@@ -17,7 +17,7 @@ import (
 )
 
 // The defect these tests exist for: the global cohere was built from the shared working tree, so a
-// rule one member had not committed was live in every project's gate. Each test lays out a miniature of
+// rule one member had not committed was live in every project's gate. Each test writes a miniature of
 // the real layout (a superproject pinning a compiler submodule and holding a rule), with git's answers
 // about it replayed, and asserts something about which tree the binary came from, measured by running it.
 
@@ -27,7 +27,7 @@ import (
 // cloning it to TypeScript, pinning it there with a gitlink (`update-index --cacheinfo 160000,<pin>,TypeScript`) and
 // committing the rest as "first". Each later commit was made from "first" with the one change its name says, and
 // `git ls-tree`, `git archive` and `git status --porcelain=v1` were read at each, which is the shape the recorded git
-// answers in (recorded_git_test.go); the archives are built again at run time from the same files. The fixture lays
+// answers in (recorded_git_test.go); the archives are built again at run time from the same files. The fixture writes
 // the compiler at typescript_submodule.Path, where this tree holds it, and answers git at that path under the same
 // commit names: no test reads a commit's content from its name, so the names stand for the commits the replay
 // describes.
@@ -217,7 +217,7 @@ type committedFixture struct {
 	replay *gitReplay
 }
 
-// newCommittedFixture lays out the superproject and its compiler as git left them, the working trees and the `.git`
+// newCommittedFixture writes the superproject and its compiler as git left them, the working trees and the `.git`
 // files readHead reads, with a replay of what git printed about each (recorded_git_test.go) as the git its paths run,
 // and the compiler commit git recorded as the pin its paths read. A test that resolves through it starts no git.
 //

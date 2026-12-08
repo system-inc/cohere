@@ -376,7 +376,7 @@ func TestGitlinkReadsOnlyAGitlinkThroughRealDirectories(test *testing.T) {
 		{"a file where the gitlink should be", tree(test, repository, "100644 blob "+blob+"\tTypeScript"),
 			"TypeScript", "", "no gitlink"},
 		// APFS folds a ligature and a sharp s as Go's simple folding doesn't: `ﬁx` (U+FB01) is found as fix, and
-		// straße as strasse, so a link of either name lays where the gitlink's ancestor is.
+		// straße as strasse, so a link of either name stands where the gitlink's ancestor is.
 		{"a link named with a ligature beside the gitlink's ancestor",
 			tree(test, repository, "040000 tree "+compiler+"\tfix", "120000 blob "+blob+"\t\ufb01x"), "fix/X", "",
 			"isn't plain ASCII"},

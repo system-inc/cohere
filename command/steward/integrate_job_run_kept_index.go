@@ -17,14 +17,14 @@ import (
 )
 
 // A kept tree's move once read the merge into a fresh index and had git's refresh hash every file against it, on git's
-// one thread: 3.6 s on Shackler, cohere's 1.0 and TypeScript's 2.6 (#qwm3wc2). So the lay writes the checkout's index
+// one thread: 3.6 s on Shackler, cohere's 1.0 and TypeScript's 2.6 (#qwm3wc2). So the copy writes the checkout's index
 // itself (writeCheckoutIndex): it hashes every tracked file across every core, and gives an entry its file's stat only
 // when it proved the file's bytes are the blob's, so git trusts what was proven and hashes nothing. Every entry it
 // couldn't prove holds no stat, as `read-tree` writes one, so the forced checkout after writes that file. Nothing of
 // git's is read back to decide what is proven: the bytes are read and hashed here, and the stat recorded is the one the
 // handle that read them gave after the read.
 
-// keptIndexVersion is the version of git's index format the lay writes: 2, whose entries hold no extended flags.
+// keptIndexVersion is the version of git's index format the copy writes: 2, whose entries hold no extended flags.
 const keptIndexVersion = 2
 
 // keptIndexFlagsNameLength is the most an entry's flags can say of its path's length; a longer path says this, and
@@ -68,7 +68,7 @@ func keptModifiedAt(stat keptStat, when time.Time) bool {
 	return stat.modifiedSeconds == when.Unix() && stat.modifiedNanoseconds == int64(when.Nanosecond())
 }
 
-// keptIndexEntry is one entry of the index the lay writes: the commit's blob, and its file's stat when the file was
+// keptIndexEntry is one entry of the index the copy writes: the commit's blob, and its file's stat when the file was
 // proven the blob's (proven), or the zero stat.
 type keptIndexEntry struct {
 	blob   keptBlob

@@ -10,8 +10,8 @@ import (
 // macBoxScript is what the integrate job runs on Shackler to test a merge (integrate_job_run.go). It was the script a
 // gate box ran when a landing's tests went to a house Mac through Loom's gap (#rr818c8): the commit went into Loom's
 // feed, Operations' bridge carried it to each house Mac's root-owned /opt/loom-mirrors/cohere.git, and the box fetched
-// it from there. The integrate job lays its tree itself (macBoxCopiedTreeLine), and the script now tests only a tree
-// the integrate job laid; the house mirrors are what `steward measure` reads on Shackler (performance.go).
+// it from there. The integrate job copies its tree itself (macBoxCopiedTreeLine), and the script now tests only a tree
+// the integrate job copied; the house mirrors are what `steward measure` reads on Shackler (performance.go).
 
 // The Mac's mirrors, which Operations' bridge fills; the words a box refuses with when hers lacks the commit; the one
 // directory the box's script works in, under loom's home; and the configuration file it names the mirrors safe in.
@@ -29,19 +29,19 @@ const macBoxMirrorLine = "mirrors=" + macBoxMirrors + "; tries=10; pause=20"
 
 // integrateJobLine is the line of macBoxScript and performanceScript saying the script runs in no integrate job: set in
 // the script itself, so no variable in an account's environment can make it one. The integrate job alone replaces it
-// with integrateJobSetting (integrate_job_run.go), which is what lets each script read the module set Loom laid for the
-// job (sharedBoxGate, performance.go).
+// with integrateJobSetting (integrate_job_run.go), which is what lets each script read the module set Loom installed
+// for the job (sharedBoxGate, performance.go).
 const (
 	integrateJobLine    = `integrateJob=""`
 	integrateJobSetting = `integrateJob=1`
 )
 
-// macBoxCopiedTreeLine is macBoxScript's line naming the tree it tests when another laid it: empty on a gate box, which
-// checks the commit out itself under its scratch, and in an integrate job the tree the job laid and stamped by content
-// (treestamp.Stamp), which the job alone replaces it with (integrate_job_run.go). Tested in its own checkout, an
-// integrate job's tests read files the checkout had just written, each at the moment it was written, and go test's
-// cache, which keys a test on the times of the files it opens, missed nearly every package: J-hy1ttx3 stamped its laid
-// tree and tested another, 328 packages run and 110 replayed (#ntrewm3).
+// macBoxCopiedTreeLine is macBoxScript's line naming the tree it tests when another copied it: empty on a gate box,
+// which checks the commit out itself under its scratch, and in an integrate job the tree the job copied and stamped by
+// content (treestamp.Stamp), which the job alone replaces it with (integrate_job_run.go). Tested in its own checkout,
+// an integrate job's tests read files the checkout had just written, each at the moment it was written, and go test's
+// cache, which keys a test on the times of the files it opens, missed nearly every package: J-hy1ttx3 stamped its
+// copied tree and tested another, 328 packages run and 110 replayed (#ntrewm3).
 const macBoxCopiedTreeLine = `copiedTree=""`
 
 // macBoxTestWorkLine is macBoxScript's line naming where each go test keeps its work directory: empty on a gate box,
@@ -160,12 +160,12 @@ held() {
 // macBoxScript is what the integrate job runs to test a merge, from the steward that runs it rather than from the tree
 // it tests, so no branch can change what tests it. Its arguments are the commit, its TypeScript pin, racePatterns'
 // tokens comma-separated, each `./<directory>` or `./<directory>@<run>`, where the commit holds TypeScript, read and
-// checked by the integrate job's lay (gateArguments), and the module's test patterns. It tests the tree the integrate
-// job laid (macBoxCopiedTreeLine) where it lies, once its `HEAD` is the commit and its TypeScript the pin, fetching and
-// checking out nothing, and refuses without one: it once laid a tree of its own on a gate box, and nothing runs it so
-// now, so that lay, which acted at a path the commit names, is gone rather than kept unread. It runs sharedBoxGate
-// against the Mac's pinned toolchain and node, with the integrate job's own setting (integrateJobLine) and its
-// forecast's way for the test parts (macBoxBesideLine) and the box's cores (macBoxCoresLine). The integrate job's
+// checked by the integrate job's copy (gateArguments), and the module's test patterns. It tests the tree the integrate
+// job copied (macBoxCopiedTreeLine) where it lies, once its `HEAD` is the commit and its TypeScript the pin, fetching
+// and checking out nothing, and refuses without one: it once checked out a tree of its own on a gate box, and nothing
+// runs it so now, so that checkout, which acted at a path the commit names, is gone rather than kept unread. It runs
+// sharedBoxGate against the Mac's pinned toolchain and node, with the integrate job's own setting (integrateJobLine),
+// its forecast's way for the test parts (macBoxBesideLine) and the box's cores (macBoxCoresLine). The integrate job's
 // build step runs it too, in its build mode (macBoxBuildOnlyLine), handed what the tests are.
 const macBoxScript = `set -euo pipefail
 commit="$1"; pin="$2"; races="$3"; typeScript="$4"; shift 4

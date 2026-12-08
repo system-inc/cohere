@@ -152,7 +152,7 @@ var digestRepositoryTree = map[string]string{
 	"build/out.txt": "built\n",
 }
 
-// digestRepository is the recorded repository laid out again, for the digest to follow through what git did to its
+// digestRepository is the recorded repository written out again, for the digest to follow through what git did to its
 // index: each step git took is its recorded index, placed before the digest is read.
 type digestRepository struct {
 	test *testing.T
@@ -339,7 +339,7 @@ func TestTheDigestReadsAWalksListingFromEveryWorker(test *testing.T) {
 // TestAWorktreeReadsItsRepositorysSharedExclude: a worktree's `.git` is a file, and git reads the exclude file its
 // common directory shares with the main checkout (#vdbcswp). A path only that file lists reads ignored by the line git
 // check-ignore named, by the same absolute path, and `git add -f` of it moves the digest. Its untracked neighbor is
-// not ignored, so the case is the one file. The worktree is laid out as git wrote it, with relative paths: its `.git`
+// not ignored, so the case is the one file. The worktree is written as git left it, with relative paths: its `.git`
 // file, and the gitdir, commondir and index in its git directory below the main checkout's.
 func TestAWorktreeReadsItsRepositorysSharedExclude(test *testing.T) {
 	test.Parallel()

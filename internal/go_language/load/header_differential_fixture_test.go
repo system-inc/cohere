@@ -53,8 +53,8 @@ var headerVerdictFixtureFiles = map[string]string{
 }
 
 // writeHeaderVerdictFixture writes files below a directory of the test's own, its links resolved, as the go command
-// names the directories it lists by the path it runs in, with a repository whose index is every file, as the lay
-// writes the copy's index from the tree's, and returns the directory.
+// names the directories it lists by the path it runs in, with a repository whose index is every file, as the copy
+// writes its index from the tree's, and returns the directory.
 func writeHeaderVerdictFixture(test *testing.T, files map[string]string) string {
 	test.Helper()
 	root, resolveError := filepath.EvalSymlinks(test.TempDir())
@@ -117,7 +117,7 @@ func TestTheFixtureNeedsASecondBuildOnEveryHost(test *testing.T) {
 
 // The header differential's verdicts compose per file (#8036dsv): on a fixture holding what a directory reader makes
 // of a directory's files together (headerVerdictFixtureFiles), judging every file in one batch and judging each file
-// alone, every other file laid whole, give the same verdicts, and each passes, so a verdict the store keeps for one
+// alone, every other file copied whole, give the same verdicts, and each passes, so a verdict the store keeps for one
 // file holds whatever batch judged it. The nested module's file alone is said read by no reader. Red with no file said
 // so (readByNoReader).
 func TestHeaderVerdictsComposeOnAFixture(test *testing.T) {

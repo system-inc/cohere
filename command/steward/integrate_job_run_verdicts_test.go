@@ -27,7 +27,7 @@ func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 	child := &wholeTreeGo{root: filepath.Join(fixture.root, "..", "go"), modules: "/modules", cache: "/cache",
 		toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{}}
 	job := fixture.job(test)
-	// The job lays the reader's `PATH` beside its keyed binary, in a folder the build of the readers would have made.
+	// The job makes the reader's `PATH` beside its keyed binary, in a folder the build of the readers would have made.
 	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
@@ -65,7 +65,7 @@ func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 
 // A reader that keeps verdicts (verdictStore) is keyed on keeping them and never on where (#8036dsv): its key holds
 // `verdict store kept` and no input naming the store, one that keeps none holds no such input and is handed no folder,
-// and its own store folder and a pending folder are laid beside its keyed binary for its wrapper. Proven, its reads of
+// and its own store folder and a pending folder are made beside its keyed binary for its wrapper. Proven, its reads of
 // the two variables, of its binary's file in its folder and under its pending folder pass, and the same reads by a
 // reader that keeps none are each refused.
 func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
@@ -74,7 +74,7 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 	keeping := slices.Clone(fixture.readers)
 	keeping[0].verdictStore = "a fixture that keeps a verdict per file"
 	job := fixture.job(test)
-	// The job lays the folders beside the keyed binary, in a folder the build of the readers would have made.
+	// The job makes the folders beside the keyed binary, in a folder the build of the readers would have made.
 	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
@@ -114,7 +114,7 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 		"stat " + filepath.Join(pending, binary+"-headers.count")}
 	reading := fixture.walked()
 	reading[fixture.corpus] = append(reading[fixture.corpus], storeReads...)
-	// The job that laid the pending folder proves it, as the job that ran the tests does: another job's lies elsewhere.
+	// The job that made the pending folder proves it, as the job that ran the tests does: another job's lies elsewhere.
 	if proveError := job.proveWholeTree(keeping, due, reading, notFailed); proveError != nil {
 		test.Errorf("the store's reads by a reader that keeps verdicts were refused: %v", proveError)
 	}
@@ -176,8 +176,8 @@ func TestAReadersStoreFolderIsNamedByItsKeyButTheFiles(test *testing.T) {
 	}
 }
 
-// The wrapper runs a keyed binary with `COHERE_VERDICT_STORE` at the folder laid beside it as `<binary>.verdicts` and
-// `COHERE_VERDICT_PENDING` at its pending folder beside it, and with neither variable when no folder is laid, even
+// The wrapper runs a keyed binary with `COHERE_VERDICT_STORE` at the folder made beside it as `<binary>.verdicts` and
+// `COHERE_VERDICT_PENDING` at its pending folder beside it, and with neither variable when no folder is made, even
 // where the wrapper's own environment holds both, so a reader is handed a store by its job alone (#8036dsv).
 func TestTheWrapperHandsAReaderItsVerdictStore(test *testing.T) {
 	test.Parallel()

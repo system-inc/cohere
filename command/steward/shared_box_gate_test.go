@@ -85,7 +85,7 @@ func toolchainDigest(test *testing.T, root string) string {
 }
 
 // withoutModuleCache is environment without `GOMODCACHE`, so a script run in a test's environment reads no module set
-// laid for it unless the test lays one, whatever the machine running the test names.
+// installed for it unless the test installs one, whatever the machine running the test names.
 func withoutModuleCache(environment []string) []string {
 	return slices.DeleteFunc(environment, func(variable string) bool {
 		return strings.HasPrefix(variable, "GOMODCACHE=")
@@ -497,7 +497,7 @@ func TestAnIntegrateJobsBuildAndTestsNameOneGoCache(test *testing.T) {
 	}
 }
 
-// plantedGoRoot is a toolchain whose go is plantedGo, laid in a folder of the test's own, and its digest as the gate
+// plantedGoRoot is a toolchain whose go is plantedGo, written in a folder of the test's own, and its digest as the gate
 // reads it, for a test that runs the gate script itself.
 func plantedGoRoot(test *testing.T) (string, string) {
 	test.Helper()

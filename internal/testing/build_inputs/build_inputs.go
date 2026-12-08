@@ -84,7 +84,7 @@ var recordings sync.Map
 // listed too. It returns how many files it opened and directories it statted.
 //
 // Statted is every non-standard package's directory, whose size, mode and modification time Go hashes, and whose time
-// moves when an entry is added, removed or renamed in it: a file system moves it so, and an integrate job's laid tree
+// moves when an entry is added, removed or renamed in it: a file system moves it so, and an integrate job's copied tree
 // is stamped so (command/steward's directoryTimes). So a file added to a package is a miss, while an edit to a file
 // the build doesn't read, a test file of a package only built, is not. Opening the directory instead would key on the
 // time of every entry in it, so such an edit reran every test that recorded the package (#pp8rm6e). Opened are each of

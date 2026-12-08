@@ -28,8 +28,8 @@ func typeScriptGitmodules(path string) string {
 		"\tbranch = adamic\n"
 }
 
-// A merge whose .gitmodules holds the compiler at libraries/typescript_go has it laid there, never at TypeScript: the
-// first job lays it afresh from the TypeScript the runner laid in the job's own tree, found where that tree's own
+// A merge whose .gitmodules holds the compiler at libraries/typescript_go has it copied there, never at TypeScript: the
+// first job copies it afresh from the TypeScript the runner copied into the job's own tree, found where that tree's own
 // .gitmodules file holds it, so the house's mirror is never borrowed, and keeps it there; the next job moves the kept
 // files onto the next merge with the compiler's nested beneath libraries, left as they were kept.
 func TestAnIntegrateJobCopiesTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
@@ -61,7 +61,7 @@ func TestAnIntegrateJobCopiesTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	if ran.exit != 0 {
 		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 	}
-	// The job's end kept the tree it laid, its checkouts' .git removed.
+	// The job's end kept the tree it copied, its checkouts' .git removed.
 	kept := filepath.Join(fixture.keptTree(), filepath.FromSlash(movedTypeScriptPath))
 	checkTreeIsCommit(test, fixture.environment, kept, source, pin)
 	if _, statError := os.Lstat(filepath.Join(fixture.keptTree(), "TypeScript")); !os.IsNotExist(statError) {
@@ -76,8 +76,8 @@ func TestAnIntegrateJobCopiesTheCompilerWhereTheMergeHoldsIt(test *testing.T) {
 	if removeError := os.RemoveAll(filepath.Join(fixture.home, "scratch")); removeError != nil {
 		test.Fatal(removeError)
 	}
-	// Waits as keptJob does, so the next job's lay can prove the files this one stamped: a file changed within
-	// keptRecentChange of the lay's read is unproven and written again, so a next job started inside that second, as a
+	// Waits as keptJob does, so the next job's copy can prove the files this one stamped: a file changed within
+	// keptRecentChange of the copy's read is unproven and written again, so a next job started inside that second, as a
 	// fast box starts it, would write index.ts again.
 	time.Sleep(time.Until(keptTreeSettled(test, fixture.keptTree())))
 
@@ -128,8 +128,8 @@ func caseInsensitive(test *testing.T, directory string) bool {
 	return statError == nil
 }
 
-// outsideSentinels makes a directory outside every tree a test lays, holding X/sentinel and X/.git/sentinel, files a
-// lay that followed a link out of its tree would write, move or remove, and returns the directory.
+// outsideSentinels makes a directory outside every tree a test copies, holding X/sentinel and X/.git/sentinel, files a
+// copy that followed a link out of its tree would write, move or remove, and returns the directory.
 func outsideSentinels(test *testing.T) string {
 	test.Helper()
 	outside := filepath.Join(test.TempDir(), "outside")
@@ -174,9 +174,9 @@ func (fixture *integrateJobFixture) blobEntry(mode string, name string, contents
 }
 
 // A merge on a case-insensitive volume whose gitlink at `EVIL/X` is beside a link `evil` to a directory outside the
-// tree is refused in the lay, before anything is laid: git lays the link, so every act at `EVIL/X` would land outside,
-// at the X holding a sentinel and a .git with one. The refusal names the collision, read from the merge's tree, and
-// both sentinels outlive the job.
+// tree is refused in the copy, before anything is copied: git writes the link, so every act at `EVIL/X` would land
+// outside, at the X holding a sentinel and a .git with one. The refusal names the collision, read from the merge's
+// tree, and both sentinels outlive the job.
 func TestAnIntegrateJobRefusesACompilerPathACaseCollisionTakesOutside(test *testing.T) {
 	test.Parallel()
 	if !caseInsensitive(test, test.TempDir()) {
@@ -199,9 +199,9 @@ func TestAnIntegrateJobRefusesACompilerPathACaseCollisionTakesOutside(test *test
 }
 
 // A .gitmodules whose note continues, by a trailing backslash, onto the line naming the compiler's path names no path
-// to git, so neither the preflight's check of the gitlinks nor the lay ever reads `evil/X`, and a link `evil` to a
-// directory outside the tree takes nothing out of it: the lay refuses, in git's reading, before anything is laid, and
-// the sentinel in the outside X's .git outlives the job.
+// to git, so neither the preflight's check of the gitlinks nor the copy ever reads `evil/X`, and a link `evil` to a
+// directory outside the tree takes nothing out of it: the copy refuses, in git's reading, before anything is copied,
+// and the sentinel in the outside X's .git outlives the job.
 func TestAnIntegrateJobReadsTheGitmodulesAsGitReadsIt(test *testing.T) {
 	test.Parallel()
 	fixture := newKeptTreeFixture(test)
@@ -219,9 +219,9 @@ func TestAnIntegrateJobReadsTheGitmodulesAsGitReadsIt(test *testing.T) {
 	checkSentinels(test, outside)
 }
 
-// compilerPin, the integrate job's and the measurement's check before anything is laid, reads the pin at a gitlink
+// compilerPin, the integrate job's and the measurement's check before anything is copied, reads the pin at a gitlink
 // and refuses a .gitmodules naming the compiler where the tree holds a link on the way, or nothing at all: with no
-// gitlink nothing would be laid there, and the job's end would still act at the path.
+// gitlink nothing would be copied there, and the job's end would still act at the path.
 func TestCompilerPinRefusesAPathNamingNoGitlink(test *testing.T) {
 	test.Parallel()
 	fixture := newRepositoryFixture(test)
@@ -256,9 +256,9 @@ func TestCompilerPinRefusesAPathNamingNoGitlink(test *testing.T) {
 	}
 }
 
-// The gate's script tests only a tree the integrate job laid, and reads the merge's compiler at the path the job
-// hands it: here libraries/typescript_go, at the pin or refused naming the pin it holds. Handed no laid tree it
-// refuses, since the lay it once made of its own acted at a path the commit named.
+// The gate's script tests only a tree the integrate job copied, and reads the merge's compiler at the path the job
+// hands it: here libraries/typescript_go, at the pin or refused naming the pin it holds. Handed no copied tree it
+// refuses, since the checkout it once made of its own acted at a path the commit named.
 func TestTheGatesScriptReadsTheCompilerWhereTheJobCopiedIt(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate's script is a bash script")
@@ -307,12 +307,12 @@ func TestTheGatesScriptReadsTheCompilerWhereTheJobCopiedIt(test *testing.T) {
 	}
 }
 
-// The measurement's lay, performanceScript run for real with bash, acts only inside the tree it lays. A root laid with
-// its compiler at lib/ts and then at a commit holding it at TypeScript, whose lib is a link to a directory outside, is
-// removed whole and cloned afresh, never moved from lib/ts; a commit naming its compiler beneath a link with no
-// gitlink there is refused; and on a case-insensitive volume a gitlink at `LIB/ts` beside a link lib is refused at
-// the disk, where its place resolves outside the tree. The sentinels outside outlive every run, and each run that lays
-// reaches the toolchain check, which here finds no go.
+// The measurement's copy, performanceScript run for real with bash, acts only inside the tree it copies. A root copied
+// with its compiler at lib/ts and then at a commit holding it at TypeScript, whose lib is a link to a directory
+// outside, is removed whole and cloned afresh, never moved from lib/ts; a commit naming its compiler beneath a link
+// with no gitlink there is refused; and on a case-insensitive volume a gitlink at `LIB/ts` beside a link lib is refused
+// at the disk, where its place resolves outside the tree. The sentinels outside outlive every run, and each run that
+// copies reaches the toolchain check, which here finds no go.
 func TestTheMeasurementsCopyActsOnlyInsideItsTree(test *testing.T) {
 	test.Parallel()
 	needs.Platform(test, "darwin", "the measurement's script reads the clock through macOS's /usr/bin/perl")
@@ -359,8 +359,8 @@ func TestTheMeasurementsCopyActsOnlyInsideItsTree(test *testing.T) {
 	script = strings.Replace(script, `goroot="`+macBoxGoroot+`"`, `goroot="`+noGo+`"`, 1)
 	home := filepath.Join(directory, "home")
 	root := filepath.Join(home, strings.TrimPrefix(performanceScratch, "~/"), "root")
-	// run lays commit with its compiler at typeScript, the reference's place taken by atLib at lib/ts, and returns what
-	// the script said: every run here ends refused, at the toolchain or before it, so its words are what the test
+	// run copies commit with its compiler at typeScript, the reference's place taken by atLib at lib/ts, and returns
+	// what the script said: every run here ends refused, at the toolchain or before it, so its words are what the test
 	// holds.
 	run := func(commit string, typeScript string) string {
 		test.Helper()
@@ -392,8 +392,8 @@ func TestTheMeasurementsCopyActsOnlyInsideItsTree(test *testing.T) {
 		performanceRefusedMarker+beneathLink+" holds no gitlink at libraries/X") {
 		test.Errorf("the copy of a compiler beneath a link with no gitlink wasn't refused:\n%s", output)
 	}
-	// On a case-insensitive volume git lays the link lib where the gitlink `LIB/ts` would be, so the lay's place
-	// resolves to the outside ts, whose .git holds a sentinel, and the lay refuses before it acts there.
+	// On a case-insensitive volume git writes the link lib where the gitlink `LIB/ts` would be, so the copy's place
+	// resolves to the outside ts, whose .git holds a sentinel, and the copy refuses before it acts there.
 	if caseInsensitive(test, test.TempDir()) {
 		if output := run(caseForm, "LIB/ts"); !strings.Contains(output,
 			performanceRefusedMarker+caseForm+"'s TypeScript at LIB/ts resolves outside") {
@@ -416,9 +416,9 @@ func foldsLigatures(test *testing.T, directory string) bool {
 	return statError == nil
 }
 
-// A kept tree laid with its compiler at fix/X, and a next merge that adds a link `ﬁx` (U+FB01) to a directory outside,
-// which APFS takes for fix: the merge is refused in the lay, before anything is laid, since the link's name isn't
-// plain ASCII, and the TypeScript worktree outside, at the pin with an untracked file the job's clean would take,
+// A kept tree copied with its compiler at fix/X, and a next merge that adds a link `ﬁx` (U+FB01) to a directory
+// outside, which APFS takes for fix: the merge is refused in the copy, before anything is copied, since the link's name
+// isn't plain ASCII, and the TypeScript worktree outside, at the pin with an untracked file the job's clean would take,
 // stays as it was.
 func TestAnIntegrateJobRefusesALigatureBesideTheKeptCompilersPath(test *testing.T) {
 	test.Parallel()

@@ -129,7 +129,7 @@ func writeFiles(test *testing.T, directory string, files map[string]string) {
 	}
 }
 
-// writeProject lays a TypeScript project at directory with one lint finding, a `debugger` statement.
+// writeProject writes a TypeScript project at directory with one lint finding, a `debugger` statement.
 func writeProject(test *testing.T, directory string) {
 	test.Helper()
 	writeFiles(test, directory, map[string]string{
@@ -281,7 +281,7 @@ func requireMemoryLines(test *testing.T, report string, prefix string) {
 // verboseArguments is the command line every comparison runs: no fix, no cache, the full report.
 var verboseArguments = []string{"--no-fix", "--no-cache", "--verbose"}
 
-// writeTwoProjects lays a root of two projects, each with a finding, and a directory named name in it, which a
+// writeTwoProjects writes a root of two projects, each with a finding, and a directory named name in it, which a
 // program named the same as that directory must never be mistaken for.
 func writeTwoProjects(test *testing.T, name string) string {
 	test.Helper()

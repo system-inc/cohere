@@ -194,7 +194,7 @@ func TestALandingReadsItsDiffAndTheTableFromGit(test *testing.T) {
 
 // A merge that moves a rule's file out of the rules lists both of its paths, the old deleted and the new added, so the
 // rule it left is isolated: git finding the rename would list only the new path, which isolates nothing, and would read
-// the blobs of the pair, which a job's parents, laid as commits and trees alone, don't hold.
+// the blobs of the pair, which a job's parents, copied as commits and trees alone, don't hold.
 func TestALandingThatMovesARulesFileIsolatesTheRuleItLeft(test *testing.T) {
 	test.Parallel()
 	rules := "internal/go_language/rules/"

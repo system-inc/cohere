@@ -15,8 +15,8 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
-// installResolvedSet writes a laid resolved set as Machines lays one: its scratch, a checkout and SwiftPM's workspace
-// state, beside the Package.resolved it was resolved from. It returns the set.
+// installResolvedSet writes an installed resolved set as Machines installs one: its scratch, a checkout and SwiftPM's
+// workspace state, beside the Package.resolved it was resolved from. It returns the set.
 func installResolvedSet(test *testing.T) string {
 	test.Helper()
 	set := test.TempDir()
@@ -26,9 +26,9 @@ func installResolvedSet(test *testing.T) string {
 	return set
 }
 
-// A laid set's scratch is copied whole into a scratch path that holds no checkouts yet, one that doesn't exist or one
-// that is empty, and a scratch path holding checkouts already, an earlier build's, is left as it was; either way the
-// flags every SwiftPM call adds are returned. With no set named nothing is copied, nothing made, and no flag returned.
+// An installed set's scratch is copied whole into a scratch path that holds no checkouts yet, one that doesn't exist or
+// one that is empty, and a scratch path holding checkouts already, an earlier build's, is left as it was; either way
+// the flags every SwiftPM call adds are returned. With no set named, nothing is copied or made and no flag is returned.
 //
 // Not parallel: it names the set with test.Setenv.
 func TestAnInstalledSwiftSetIsCopiedOnlyIntoAScratchWithNoCheckouts(test *testing.T) {
@@ -79,10 +79,10 @@ func TestAnInstalledSwiftSetIsCopiedOnlyIntoAScratchWithNoCheckouts(test *testin
 }
 
 // A sandbox that refuses clonefile, as an integrate job's on Shackler does (J-pjh3d4h), still gets the set: the clone
-// fails, whatever it left is cleared, and a plain copy lays the same files. The set is read-only, as Machines lays it,
-// and every copied file and directory ends writable by its owner either way, since SwiftPM writes into its scratch.
-// The cp first on PATH here refuses `-cR` in the words Shackler's sandbox used, after leaving a partial file, and
-// hands every other copy to the real cp.
+// fails, whatever it left is cleared, and a plain copy writes the same files. The set is read-only, as Machines
+// installs it, and every copied file and directory ends writable by its owner either way, since SwiftPM writes into its
+// scratch. The cp first on PATH here refuses `-cR` in the words Shackler's sandbox used, after leaving a partial file,
+// and hands every other copy to the real cp.
 //
 // Not parallel: it puts a refusing cp first on PATH and names the set, with test.Setenv.
 func TestAnInstalledSwiftSetIsCopiedWhereCloningIsRefused(test *testing.T) {
@@ -157,7 +157,7 @@ func TestAnInstalledSwiftSetIsCopiedByCoreutilsCp(test *testing.T) {
 	}
 }
 
-// A set that can't be laid is refused in words, never built around: one named by no whole path, and one whose scratch
+// A set that can't be copied is refused in words, never built around: one named by no whole path, and one whose scratch
 // cp can't copy, which says cp's own words.
 //
 // Not parallel: it names the set with test.Setenv.
@@ -177,9 +177,9 @@ func TestAnInstalledSwiftSetThatCantBeCopiedIsRefused(test *testing.T) {
 }
 
 // A release's build of cohere-swift carries the two flags on each of its SwiftPM calls, the resolve, the build and its
-// `--show-bin-path`, when a laid set is named, and none of them when none is, and states the tree's state on each, the
-// answer the tree was read as, in place of one this process inherited. The swift on the path here records each
-// call's arguments and the state it was stated, a line each, and names a directory holding a product, which is no
+// `--show-bin-path`, when an installed set is named, and none of them when none is, and states the tree's state on
+// each, the answer the tree was read as, in place of one this process inherited. The swift on the path here records
+// each call's arguments and the state it was stated, a line each, and names a directory holding a product, which is no
 // executable, so the build is refused after its SwiftPM calls, at the product's checks. The tree is read by a reader
 // of the test's own, since no test here starts git; set modified when the set is named, so each answer is stated once.
 //

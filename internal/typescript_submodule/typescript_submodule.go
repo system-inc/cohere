@@ -1,8 +1,8 @@
 // Package typescript_submodule says where a cohere tree holds its compiler, the TypeScript submodule (System, Inc.'s
 // fork of typescript-go). This tree holds it at Path, and older commits hold it at TypeScript. Every pull request is
-// judged by main's code, so code that lays or reads the compiler at a commit or a checkout other than this tree's own
-// reads the path from that commit's or checkout's own `.gitmodules` (PathAt, InDirectory), which names the submodule
-// at whichever path it holds it, and never names Path itself.
+// judged by main's code, so code that checks out or reads the compiler at a commit or a checkout other than this tree's
+// own reads the path from that commit's or checkout's own `.gitmodules` (PathAt, InDirectory), which names the
+// submodule at whichever path it holds it, and never names Path itself.
 //
 // The compiler's entry is the one whose url names the TypeScript repository, whatever the entry is named and wherever
 // its path is. Every `.gitmodules` cohere has committed names it so: microsoft/TypeScript.git, then kirkouimet's fork,
@@ -10,8 +10,8 @@
 //
 // Every `.gitmodules` is read by git's own config reader, never by a parser of ours: the file comes from the commit
 // under judgment, a pull request's merge among them, and a reader that disagreed with git on one line (a continued
-// line, two sections of one name, the old `[submodule.name]` form) would lay the compiler at a path git, and every
-// check that asks git, never saw.
+// line, two sections of one name, the old `[submodule.name]` form) would check out the compiler at a path git, and
+// every check that asks git, never saw.
 package typescript_submodule
 
 import (
@@ -211,9 +211,9 @@ var pathElement = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 // plainPath reports whether path, slash-separated as a `.gitmodules` writes it, names a place inside the tree that
 // holds it: relative, each element pathElement's, none `.`, `..` or `.git` in any case, and none opening with a dash.
-// The path comes from the commit under judgment, a pull request's merge among them, and the integrate job lays, moves
+// The path comes from the commit under judgment, a pull request's merge among them, and the integrate job copies, moves
 // and removes the compiler's checkout there, so a path that climbed out of the tree, or into a repository's own
-// directory, would turn the lay into a write or a removal where no tree's files are.
+// directory, would turn the copy into a write or a removal where no tree's files are.
 func plainPath(path string) bool {
 	if strings.HasPrefix(path, "-") || !filepath.IsLocal(filepath.FromSlash(path)) {
 		return false
@@ -231,10 +231,10 @@ func plainPath(path string) bool {
 // real directories: each ancestor from root down that stands must be a directory and no symbolic link, and the place
 // itself, when it stands, no symbolic link. A commit records a link at a path, and on a case-insensitive volume a link
 // `evil` stands where a gitlink at `EVIL/X` would, so a path that is plain as text can still resolve outside the tree;
-// this reads the disk, where the lay acts. What doesn't stand yet ends the walk, since nothing beneath it can. That
-// holds only while nothing makes the missing element between this check and the act it guards: a check passed before
-// a checkout of the tree around the place is no proof after it, so a caller checks again once every checkout that
-// could lay a link on the way has ended.
+// this reads the disk, where the checkout acts. What doesn't stand yet ends the walk, since nothing beneath it can.
+// That holds only while nothing makes the missing element between this check and the act it guards: a check passed
+// before a checkout of the tree around the place is no proof after it, so a caller checks again once every checkout
+// that could write a link on the way has ended.
 func CheckPlace(root string, path string) error {
 	elements := strings.Split(path, "/")
 	place := root

@@ -75,7 +75,7 @@ func keptIndexBlob(test *testing.T, repository string, git func(string, ...strin
 	return keptBlob{}
 }
 
-// The index the lay writes is one git reads as its own: every entry at stage 0 with the tree's mode and id, every
+// The index the copy writes is one git reads as its own: every entry at stage 0 with the tree's mode and id, every
 // proven file's and link's stat as an lstat gives it after the write, the gitlink's the zero stat, as `read-tree`
 // writes one, every flag word clean, and nothing git reads as changed: `git diff-files`, which never hashes, exits 0,
 // and `git status` says nothing, with no refresh run.
@@ -320,7 +320,7 @@ func readKeptIndex(test *testing.T, contents []byte) []keptIndexRead {
 	return entries
 }
 
-// Every entry of the index the lay writes has flags holding only its path's length: none assume-valid, none extended,
+// Every entry of the index the copy writes has flags holding only its path's length: none assume-valid, none extended,
 // so none skip-worktree, all at stage 0, and no extension follows the entries.
 func TestTheKeptIndexsFlagsHoldOnlyThePathsLength(test *testing.T) {
 	test.Parallel()

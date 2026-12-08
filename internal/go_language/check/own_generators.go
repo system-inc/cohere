@@ -56,7 +56,7 @@ func generatorName(words string) (string, bool) {
 // A name with a slash is read as a path from root. A bare name is looked for as tools/<name> in the generated file's
 // directory and each above it up to the root of the file's own module, where our generators sit beside what they
 // write: internal/format/doc/tools/generate_string_width writes internal/format/doc. The walk never leaves the file's
-// module, since a third party's module laid inside root keeps its tools beside it: typescript-go's
+// module, since a third party's module copied inside root keeps its tools beside it: typescript-go's
 // tsc/internal/ls/lsutil/userpreferences_generated.go names gen-preferences, which typescript-go's own tools module
 // holds as tools/gen-preferences, one directory above the tsc module, and that is Microsoft's generator, not ours.
 //
@@ -67,8 +67,8 @@ func generatorName(words string) (string, bool) {
 // module of its own in the same repository. A directory, or a Go file in it, that a symbolic link takes out of root
 // is not ours, however its path reads.
 //
-// What no directory marks stays judged: a third party's tree laid in plain folders inside root, its generator a main
-// package in the generated file's own module, reads as ours, as nothing on disk tells it from a module of root's own.
+// What no directory marks stays judged: a third party's tree copied into plain folders inside root, its generator a
+// main package in the generated file's own module, reads as ours, as nothing on disk tells it from root's own modules.
 //
 // The run calls it from one goroutine, after the rules, so its directories are read once each, unlocked.
 type ownGenerators struct {

@@ -48,8 +48,8 @@ var buildSwiftProduct = buildSwiftProductWithSwiftPm
 // built another way is another key, which a cache shared between machines needs (#e94a6r4).
 //
 // The package and scratch paths are left out: they differ per checkout and per job, and a release build carries
-// neither (no checkout path is in a built cohere-swift, read with `strings` on Nov 27). So are the flags of a laid
-// resolved set (release.SwiftResolvedArguments), which decide only where the pinned packages come from, while
+// neither (no checkout path is in a built cohere-swift, read with `strings` on Nov 27). So are the flags of an
+// installed resolved set (release.SwiftResolvedArguments), which decide only where the pinned packages come from, while
 // Package.resolved, which the hashes read, decides which. No target triple is passed, so the target is the
 // toolchain's own, which its `swift --version` names and the hashes hold.
 //
@@ -346,8 +346,8 @@ func runBuildToolUntil(command *exec.Cmd, signals <-chan os.Signal) error {
 // and a link would turn every hash-named binary into whichever binary was built last. The copy is
 // installed without replacing a binary already at binaryPath, for the reason copyExecutable gives.
 //
-// With release.SwiftResolvedVariable naming a laid resolved set, as in an integrate job, it builds from that set with
-// no network (release.SwiftResolvedArguments).
+// With release.SwiftResolvedVariable naming an installed resolved set, as in an integrate job, it builds from that set
+// with no network (release.SwiftResolvedArguments).
 func buildSwiftProductWithSwiftPm(
 	run Run,
 	packageDirectory string,
@@ -365,7 +365,7 @@ func buildSwiftProductWithSwiftPm(
 	)
 
 	arguments := swiftBuildArguments(packageDirectory, scratchDirectory)
-	// A laid resolved set, when one is named, builds offline, its flags on the build and on its `--show-bin-path`
+	// An installed resolved set, when one is named, builds offline, its flags on the build and on its `--show-bin-path`
 	// below alike, so the two name the same build.
 	offline, swiftResolvedArgumentsError := release.SwiftResolvedArguments(scratchDirectory)
 	if swiftResolvedArgumentsError != nil {
@@ -417,8 +417,8 @@ func buildSwiftProductWithSwiftPm(
 	return nil
 }
 
-// swiftBuildArguments are the arguments `swift build` is given to build cohere-swift, all but a laid resolved set's,
-// which buildSwiftProductWithSwiftPm adds.
+// swiftBuildArguments are the arguments `swift build` is given to build cohere-swift, all but an installed resolved
+// set's, which buildSwiftProductWithSwiftPm adds.
 //
 // `--manifest-cache none`, because a committed build's manifest reads the tree's git state into the
 // language's `sourceTreeModified`, and SwiftPM's shared manifest cache answers it from an earlier

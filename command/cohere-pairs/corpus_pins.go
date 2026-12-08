@@ -7,8 +7,8 @@ import "slices"
 // it. Each nested pin, a submodule's commit, is read from the tree that pins it (gitlinkOf), never written down, so it
 // cannot disagree with the commit above it.
 const (
-	// referenceTag is the annotated tag of cohere the reference corpus is laid at, and its name. A ruleset on GitHub
-	// keeps every `performance/` tag from moving or going, so its commit is read from the tag as the pair runs
+	// referenceTag is the annotated tag of cohere the reference corpus is checked out at, and its name. A ruleset on
+	// GitHub keeps every `performance/` tag from moving or going, so its commit is read from the tag as the pair runs
 	// (referenceCommitOf), never written down.
 	referenceTag = "performance/2026-12-04"
 	// adamicCommit is adamic, which pins cohere at cohere/, and cohere its compiler at cohere/TypeScript/: adamic's

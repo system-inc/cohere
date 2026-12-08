@@ -17,7 +17,7 @@ import (
 )
 
 // The account names each package that ran, rather than replayed, with its test binary's seconds, and every path of the
-// laid tree off its stamp before the tests and after (#ntrewm3). A test's scratch written into the tree is refused by
+// copied tree off its stamp before the tests and after (#ntrewm3). A test's scratch written into the tree is refused by
 // the kernel, since every directory of it is read-only while the tests run (holdTreeStill, #d49qcjg), so the tree
 // reads as still after them, and its directories have their own modes back.
 func TestAnIntegrateJobsAccountNamesWhatRanAndWhatMoved(test *testing.T) {
@@ -87,10 +87,10 @@ func TestAnIntegrateJobsAccountSaysWhatATestRewrote(test *testing.T) {
 	}
 }
 
-// A job killed while its tests hold the laid tree still, by `SIGKILL` to its own pid, never runs its release, so the
-// tree stays read-only. The next job lays the same path over it and integrates, since its lay gives the tree back first
-// (giveTreeBack): before, every landing after one killed job was broken until a hand repaired the box (the Go Square's
-// must on #d49qcjg).
+// A job killed while its tests hold the copied tree still, by `SIGKILL` to its own pid, never runs its release, so the
+// tree stays read-only. The next job copies a tree to the same path and integrates, since its copy gives the tree back
+// first (giveTreeBack): before, every landing after one killed job was broken until a hand repaired the box (the Go
+// Square's must on #d49qcjg).
 func TestAJobKilledWhileItsTreeIsHeldLeavesTheNextOneItsCopy(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)

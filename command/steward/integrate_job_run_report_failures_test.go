@@ -127,7 +127,7 @@ func readSchemaSevenLine(test *testing.T, line string) (schemaSevenReport, []byt
 	return report, contents
 }
 
-// failuresModule writes a tree whose go.mod declares module, as the laid tree's does, and returns it.
+// failuresModule writes a tree whose go.mod declares module, as the copied tree's does, and returns it.
 func failuresModule(test *testing.T, module string) string {
 	test.Helper()
 	tree := test.TempDir()

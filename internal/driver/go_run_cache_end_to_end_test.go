@@ -1101,7 +1101,7 @@ func TestAGoModuleAndItsFormatProjectEachReplay(test *testing.T) {
 // since only the index decides the verdict and the directory holding it is outside the roots the run walked. The index
 // is keyed on what it decides (#m1daxxk): a mode staged for a source file replays, and a gitlink appearing misses.
 //
-// The worktree is the claim, and it is recorded as `git worktree add` lays one out, written without git: the main
+// The worktree is the claim, and it is recorded as `git worktree add` makes one, written without git: the main
 // repository's git directory, the worktree's git directory inside it naming the common directory and the checkout,
 // the checkout's `.git` file naming that git directory, and each index git would write there. cohere-go, the built
 // cohere as the run's child, lists the gitlinks with git, which reads this layout as it reads its own.

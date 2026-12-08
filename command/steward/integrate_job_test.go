@@ -30,14 +30,14 @@ import (
 // integrateJobFixture is an integrate job ready to judge a merge in its history: a candidate, worktree a's head,
 // bringing a module with one package, a command/cohere and its run, internal/driver, so there is a cohere to
 // measure; the history, a directory holding cohere.git, a bare repository whose `HEAD` is refs/heads/merge, the merge
-// is put in, as Loom's runner lays it (#tbtmxpd), though whole where the runner's is shallow at main, and holding the
+// is put in, as Loom's runner copies it (#tbtmxpd), though whole where the runner's is shallow at main, and holding the
 // measurement's reference's tag at reference, main's first commit, standing for the commit no test's repository can
 // hold (performanceReferenceVariable); the house's mirrors, an empty directory the job reads in place of the house's;
 // the job's own tree, a directory with no history; go stood in for by one that records each call and lists the
 // module's packages; cohere on the tree by a clean run, keeping its arguments one a line in cohereArguments and the
-// laid Swift set it was named in cohereSwiftResolved; bash, for the integrate job's two scripts, by integrateJobShell,
-// answering from replies; and the integrate job's git by gitStandIn, in a directory whose name a shell has to quote,
-// which records each call in gitCalls and runs the test's own git; and the machine's reads
+// installed Swift set it was named in cohereSwiftResolved; bash, for the integrate job's two scripts, by
+// integrateJobShell, answering from replies; and the integrate job's git by gitStandIn, in a directory whose name a
+// shell has to quote, which records each call in gitCalls and runs the test's own git; and the machine's reads
 // (integrateJobMachineVariable) by one that says integrateJobFixtureChip and fails every other.
 type integrateJobFixture struct {
 	*repositoryFixture
@@ -47,8 +47,8 @@ type integrateJobFixture struct {
 	goRuns     string
 	gitStandIn string
 	gitCalls   string
-	// cohereArguments is what cohere on the tree was handed, one a line, and cohereSwiftResolved the laid Swift set
-	// release.SwiftResolvedVariable named for it.
+	// cohereArguments is what cohere on the tree was handed, one a line, and cohereSwiftResolved the installed Swift
+	// set release.SwiftResolvedVariable named for it.
 	cohereArguments     string
 	cohereSwiftResolved string
 	home                string
@@ -64,8 +64,8 @@ type integrateJobFixture struct {
 // integrateJobShell stands in for bash in the integrate job's scripts. It keeps the script it was handed in
 // `<kind>.script` and its arguments, one a line, in `<kind>.arguments`, the kind `measure` for performanceScript,
 // `build` for macBoxScript in its build mode and `tests` for macBoxScript, writes each kind to `calls`, and keeps the
-// laid Swift set release.SwiftResolvedVariable named for it in `<kind>.swift`, and needs.SwiftToolchainVariable's line,
-// or nothing, in `<kind>.toolchain`. It prints `<kind>.run`, `COMMIT` the commit it was handed, and exits
+// installed Swift set release.SwiftResolvedVariable named for it in `<kind>.swift`, and needs.SwiftToolchainVariable's
+// line, or nothing, in `<kind>.toolchain`. It prints `<kind>.run`, `COMMIT` the commit it was handed, and exits
 // `<kind>.exit`; with no `build.run` the build says it compiled two packages and one test main, and with no `tests.run`
 // it prints where its modules came from, as an integrate job's gate says it, then a passing run of every package it was
 // handed, but `tests.fails`, which fails, with `tests.cached`'s package replayed `(cached)`, and then, unless one
@@ -220,7 +220,7 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 		shellQuoted(fixture.gitCalls)+"\nexec "+shellQuoted(testGit)+" \"$@\"\n"), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
-	// A laid Swift set or a kept cohere cache the test itself runs under, as in an integrate job, is never the
+	// An installed Swift set or a kept cohere cache the test itself runs under, as in an integrate job, is never the
 	// fixture's: each test names its own.
 	fixture.environment = append(release.WithoutVariable(release.WithoutVariable(fixture.environment,
 		release.SwiftResolvedVariable), runnerCohereCacheVariable),
@@ -261,7 +261,7 @@ func (fixture *integrateJobFixture) historyRepository() string {
 }
 
 // merged makes the merge Loom makes, of worktree a's head onto main, puts it in the history at refs/heads/merge, as
-// Loom's runner lays it before the job runs, and returns it.
+// Loom's runner copies it before the job runs, and returns it.
 func (fixture *integrateJobFixture) merged() string {
 	fixture.test.Helper()
 	merge := fixture.mergedOntoMain()
@@ -320,8 +320,8 @@ func (fixture *integrateJobFixture) fill(environment ...string) integrateJobRan 
 }
 
 // landedMain makes the merge Loom makes, of worktree a's head onto main, moves main to it, as a landing does, and puts
-// that main in the history, as Loom's runner lays a cold fill's own commit there, so a fill runs at a main whose tip is
-// a landing. It returns it.
+// that main in the history, as Loom's runner copies a cold fill's own commit there, so a fill runs at a main whose tip
+// is a landing. It returns it.
 func (fixture *integrateJobFixture) landedMain() string {
 	fixture.test.Helper()
 	merge := fixture.mergedOntoMain()
@@ -330,7 +330,7 @@ func (fixture *integrateJobFixture) landedMain() string {
 	return merge
 }
 
-// historyHolds puts commit in the history at refs/heads/merge, where Loom's runner lays what a job judges.
+// historyHolds puts commit in the history at refs/heads/merge, where Loom's runner copies what a job judges.
 func (fixture *integrateJobFixture) historyHolds(commit string) {
 	fixture.test.Helper()
 	fixture.git(fixture.repository, "push", "-q", "--force", fixture.historyRepository(), commit+":refs/heads/merge")
@@ -431,7 +431,7 @@ func (fixture *integrateJobFixture) checkMergesOwnTree(merge string, said landin
 }
 
 // A merge whose candidate is clean would integrate (#etpnnw1, #hnbb5vr): measured first, on a script handed no binary
-// of main's since no baseline is named, then tested, then checked, all on the merge's tree laid from the history.
+// of main's since no baseline is named, then tested, then checked, all on the merge's tree copied from the history.
 // Nothing is committed or pushed: the last lines carry the measurement's record, the tested tree is the merge's own
 // (#6v8r4nn), main's old Performance.jsonc carried in it untouched, and the landing's message, `Land #<task>: <what>`
 // with the gate's account, the measurement's note and every step's seconds, then `integrated <tree>`. The tests' script
@@ -493,8 +493,8 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 					script,
 				)
 			}
-			// The tests run as the integrate job's, kept folders or none, so the gate reads the module set Loom laid
-			// for the job offline.
+			// The tests run as the integrate job's, kept folders or none, so the gate reads the module set Loom
+			// installed for the job offline.
 			if !strings.Contains(script, "\n"+integrateJobSetting+"\n") ||
 				strings.Contains(script, "\n"+integrateJobLine+"\n") {
 				test.Errorf("the tests' script doesn't say it is the integrate job's:\n%.600s", script)
@@ -504,7 +504,7 @@ func TestAnIntegrateJobPassesAMergeAndSaysItsLanding(test *testing.T) {
 				strings.Join(gateCohereArguments, "\n")+"\n" {
 				test.Errorf("cohere on the tree was handed %q, want the gate's %q", checked, gateCohereArguments)
 			}
-			// The measurement runs as the integrate job's, so it reads the module set Loom laid for the job.
+			// The measurement runs as the integrate job's, so it reads the module set Loom installed for the job.
 			measuring := string(readMaybeMissing(test, filepath.Join(fixture.replies, "measure.script")))
 			if !strings.Contains(measuring, "\n"+integrateJobSetting+"\n") || strings.Contains(measuring,
 				"\n"+integrateJobLine+"\n") {
@@ -881,8 +881,8 @@ func TestAnIntegrateJobRefusesARedTestNamingIt(test *testing.T) {
 }
 
 // A merge that changes Swift's own paths, the Swift package and the Swift files of command/cohere and release's
-// dispatch and packaging, passes the preflight to be laid like any other (#je1r32a): its Swift is judged by the tests
-// that build cohere-swift from the laid set, as every change's is.
+// dispatch and packaging, passes the preflight to be copied like any other (#je1r32a): its Swift is judged by the tests
+// that build cohere-swift from the installed set, as every change's is.
 func TestAnIntegrateJobCopiesAMergeChangingSwiftsOwnPaths(test *testing.T) {
 	test.Parallel()
 	for _, changed := range []string{"swift_language/Package.swift", "command/cohere/swift_binary.go",
@@ -895,7 +895,7 @@ func TestAnIntegrateJobCopiesAMergeChangingSwiftsOwnPaths(test *testing.T) {
 			fixture.git(worktree, "add", ".")
 			fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("a Swift change"))
 			// The fixture scripts no measurement, so the job stops there: what matters is that it got past the
-			// preflight and laid the merge.
+			// preflight and copied the merge.
 			ran := fixture.integrateJob(fixture.merged())
 			if fixture.stepEnd(ran, "Preflight").Outcome != report.StepPassed ||
 				fixture.stepEnd(ran, "Copy").Outcome != report.StepPassed {
@@ -906,15 +906,15 @@ func TestAnIntegrateJobCopiesAMergeChangingSwiftsOwnPaths(test *testing.T) {
 }
 
 // swiftResolvedFixture is the bytes the fixture's candidate commits as its swiftResolvedFile, and
-// swiftResolvedFixtureSha their sha256, which names the laid set a job looks for.
+// swiftResolvedFixtureSha their sha256, which names the installed set a job looks for.
 const (
 	swiftResolvedFixture    = "{\n  \"pins\" : [ ],\n  \"version\" : 3\n}\n"
 	swiftResolvedFixtureSha = "9766d84082ec78efaad906c00fe34f499624de4a0e84650a870798aa1b20dcad"
 )
 
 // withSwiftPackage commits a swiftResolvedFile, swiftResolvedFixture, on worktree a's head, so what the job judges has
-// a Swift package to build, and returns a root of laid sets, holding the one it names when laid, which the job is
-// pointed at.
+// a Swift package to build, and returns a root of installed sets, holding the one it names when installed, which the
+// job is pointed at.
 func (fixture *integrateJobFixture) withSwiftPackage(installed bool) string {
 	fixture.test.Helper()
 	worktree := fixture.worktree("a")
@@ -932,11 +932,11 @@ func (fixture *integrateJobFixture) withSwiftPackage(installed bool) string {
 	return root
 }
 
-// An integrate job whose tree holds a Swift package names the set laid for its Package.resolved, by that file's
+// An integrate job whose tree holds a Swift package names the set installed for its Package.resolved, by that file's
 // sha256, to every child it starts (#je1r32a): the build, the measurement, the tests' script and cohere on the tree
 // each run with release.SwiftResolvedVariable naming it, so each SwiftPM build of theirs builds offline from it. A fill
 // names it as an integration does, since its tests build cohere-swift too. The fixture's own file is hashed here, so
-// the sha it is laid under is the one the bytes hash to.
+// the sha it is installed under is the one the bytes hash to.
 func TestAnIntegrateJobNamesTheInstalledSwiftSetToItsChildren(test *testing.T) {
 	test.Parallel()
 	digest := sha256.Sum256([]byte(swiftResolvedFixture))
@@ -982,9 +982,9 @@ func TestAnIntegrateJobNamesTheInstalledSwiftSetToItsChildren(test *testing.T) {
 	}
 }
 
-// An integrate job whose tree's Package.resolved has no set laid for it refuses in the preflight, naming the file's
-// sha256 and the place it looked, as Machines' lay owed and never a red of the merge (#je1r32a), before anything is
-// laid, measured or tested: with no set, SwiftPM would reach for a network the job doesn't have.
+// An integrate job whose tree's Package.resolved has no set installed for it refuses in the preflight, naming the
+// file's sha256 and the place it looked, as an install Machines owed and never a red of the merge (#je1r32a), before
+// anything is copied, measured or tested: with no set, SwiftPM would reach for a network the job doesn't have.
 func TestAnIntegrateJobRefusesATreeWithNoInstalledSwiftSet(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -1088,11 +1088,11 @@ func TestAnIntegrateJobWithNoMessageTakesThePullRequestsTitle(test *testing.T) {
 	}
 }
 
-// The account counts the candidate's commits from main in the history Loom's runner laid, and names the pull request
+// The account counts the candidate's commits from main in the history Loom's runner copied, and names the pull request
 // the merge group's commit names, so one line of the log holds the history to GitHub's count (#tbtmxpd). A pull request
 // shaped like #30, a commit, main merged into its branch, then a commit, counts every commit GitHub lists for it, the
 // merge of main among them and main's own commit not, here 4: the branch's two, the merge and the one after. A
-// history cut at the merge of main counts what it holds, 2, so a runner that lays such a pull request short reads
+// history cut at the merge of main counts what it holds, 2, so a runner that copies such a pull request short reads
 // short.
 func TestAnIntegrateJobCountsThePullRequestsCommitsInItsHistory(test *testing.T) {
 	test.Parallel()
@@ -1127,7 +1127,7 @@ func TestAnIntegrateJobCountsThePullRequestsCommitsInItsHistory(test *testing.T)
 	count("2")
 }
 
-// An integrate job with no history to read its merge from refuses before anything is laid, saying so (#tbtmxpd): one
+// An integrate job with no history to read its merge from refuses before anything is copied, saying so (#tbtmxpd): one
 // whose LOOM_JOB_HISTORY is unset, and one whose history holds no cohere.git. No scratch is made, and no script runs.
 func TestAnIntegrateJobWithNoHistoryRefusesBeforeAnythingIsCopied(test *testing.T) {
 	test.Parallel()
@@ -1177,7 +1177,7 @@ func TestAnIntegrateJobWithNoHistoryRefusesBeforeAnythingIsCopied(test *testing.
 // A merge its history doesn't hold refuses in the preflight, saying the history holds no such merge, though the
 // house's mirrors hold it: the merge is read from the history alone, so the house's objects, which the job's own
 // cohere.git borrows after the history's for the measurement's reference (integrateJobHouseMirrors), never vouch for a
-// merge the runner didn't lay. Nothing is laid, measured or tested.
+// merge the runner didn't copy. Nothing is copied, measured or tested.
 func TestAnIntegrateJobRefusesAMergeItsHistoryLacks(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -1212,10 +1212,10 @@ func TestAnIntegrateJobRefusesAMergeItsHistoryLacks(test *testing.T) {
 	}
 }
 
-// The merge's TypeScript is laid at the pin it records (#tbtmxpd): a pin the merge moves from the history's
-// TypeScript.git, which holds it alone, and a pin it doesn't move from the TypeScript the runner laid in the job's own
-// tree at main's pin, whose `.git` is a directory, a file naming one, or a worktree's file whose commondir names its
-// repository. The house's TypeScript mirror is borrowed only when the job's own tree laid none, so here it never is.
+// The merge's TypeScript is copied at the pin it records (#tbtmxpd): a pin the merge moves from the history's
+// TypeScript.git, which holds it alone, and a pin it doesn't move from the TypeScript the runner copied into the job's
+// own tree at main's pin, whose `.git` is a directory, a file naming one, or a worktree's file whose commondir names
+// its repository. The house's TypeScript mirror is borrowed only when the job's tree holds none, so here it never is.
 func TestAnIntegrateJobCopiesTheMergesTypeScriptPin(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -1276,7 +1276,7 @@ func TestAnIntegrateJobCopiesTheMergesTypeScriptPin(test *testing.T) {
 				fixture.git(worktree, "update-index", "--cacheinfo", "160000,"+want+","+typescript_submodule.Path)
 				fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("TypeScript moved"))
 			}
-			// The fixture scripts no measurement, so the job stops there: what matters is that it laid the merge.
+			// The fixture scripts no measurement, so the job stops there: what matters is that it copied the merge.
 			ran := fixture.integrateJob(fixture.merged())
 			if fixture.stepEnd(ran, "Copy").Outcome != report.StepPassed {
 				test.Fatalf("the integrate job didn't copy the merge:\n%s", ran.errors)
@@ -1324,7 +1324,7 @@ func TestAnIntegrateJobCarriesItsHistorysShallowFile(test *testing.T) {
 	}
 }
 
-// A merge whose first parent isn't the commit the job runs at refuses before anything is laid, measured or tested:
+// A merge whose first parent isn't the commit the job runs at refuses before anything is copied, measured or tested:
 // its code wouldn't be the main it judges.
 func TestAnIntegrateJobRefusesAMergeOntoAnotherMain(test *testing.T) {
 	test.Parallel()
@@ -1606,11 +1606,11 @@ func TestTheIntegrateJobsTemporaryDirectoryIsOnePath(test *testing.T) {
 	}
 }
 
-// An integrate job's tests run in the tree the job laid and stamped by content (#ntrewm3), macBoxScript run for real
+// An integrate job's tests run in the tree the job copied and stamped by content (#ntrewm3), macBoxScript run for real
 // with bash: handed that tree, it checks the tree's commit and its TypeScript's against the commit and the pin it was
 // given and goes on in it to the toolchain check, which here finds no go, and never makes a checkout of its own under
-// its scratch, whose files would carry the moment it wrote them. A laid tree at another commit, or whose TypeScript
-// is at another pin, is refused in words, the scratch tree still never made. J-hy1ttx3 stamped its laid tree and
+// its scratch, whose files would carry the moment it wrote them. A copied tree at another commit, or whose TypeScript
+// is at another pin, is refused in words, the scratch tree still never made. J-hy1ttx3 stamped its copied tree and
 // tested a checkout of its own, 328 packages run and 110 replayed.
 func TestAnIntegrateJobsTestsRunInTheTreeItCopied(test *testing.T) {
 	test.Parallel()
@@ -1678,7 +1678,7 @@ func TestAnIntegrateJobsTestsRunInTheTreeItCopied(test *testing.T) {
 	}
 }
 
-// The integrate job hands its tests' script the tree it laid (macBoxCopiedTreeLine), the one its lay stamped.
+// The integrate job hands its tests' script the tree it copied (macBoxCopiedTreeLine), the one its copy stamped.
 func TestAnIntegrateJobHandsItsTestsTheTreeItCopied(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -1735,7 +1735,7 @@ func TestAnIntegrateJobsPoolHangsFromItsOwnHome(test *testing.T) {
 	}
 }
 
-// An integrate job handed a laid module set in `GOMODCACHE` runs its own go commands offline (#5wj23dd): the test
+// An integrate job handed an installed module set in `GOMODCACHE` runs its own go commands offline (#5wj23dd): the test
 // listing, go vet and every other go it starts run with `GOPROXY=off` and `GOSUMDB=off`, whatever the account set,
 // since the job has no network to reach either. Handed none, they run as the account set them.
 func TestAnIntegrateJobsGoReadsItsInstalledModulesOffline(test *testing.T) {

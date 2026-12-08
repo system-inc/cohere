@@ -12,13 +12,13 @@ import (
 // Where a merge holds its compiler is the merge's to say, a pull request's among them, and its tree can commit links
 // as well as the gitlink: on a case-insensitive volume a link `evil` stands where a gitlink at `EVIL/X` would, so a
 // path that is plain as text resolves outside the tree on disk. So the path is held to the merge's tree before
-// anything is laid (compilerPin), and to the disk right before each act at the compiler's place
+// anything is copied (compilerPin), and to the disk right before each act at the compiler's place
 // (typescript_submodule.CheckPlace), and every remove at that place goes through an os.Root of the tree, which
 // refuses a path that resolves outside it.
 
 // compilerPin is the commit's pin of its compiler at path, read from its tree (typescript_submodule.Gitlink), or empty
 // when it holds none, which only a commit with no `.gitmodules` may: one whose `.gitmodules` names the compiler at a
-// path it holds no gitlink at is refused, since nothing would be laid there and the job's end would still act there.
+// path it holds no gitlink at is refused, since nothing would be copied there and the job's end would still act there.
 // It refuses an entry at path that is no gitlink, an ancestor that is no directory, and a name beside the path's
 // that collides with it in case.
 func compilerPin(repository string, commit string, path string) (string, error) {
@@ -39,7 +39,7 @@ func compilerPin(repository string, commit string, path string) (string, error) 
 	return "", nil
 }
 
-// typeScriptPlace is where the laid tree holds the merge's TypeScript, at the path the merge's `.gitmodules` names.
+// typeScriptPlace is where the copied tree holds the merge's TypeScript, at the path the merge's `.gitmodules` names.
 func (job *integrateJobRun) typeScriptPlace() string {
 	return filepath.Join(job.tree, filepath.FromSlash(job.typeScript))
 }

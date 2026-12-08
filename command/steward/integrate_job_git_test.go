@@ -13,7 +13,7 @@ import (
 
 // The integrate job's git (#5wj23dd): on a Mac the git in the developer directory `xcode-select -p` names, and when it
 // names none or that holds no executable git, the Command Line Tools' (#h95x8rs: their directory first on the tests'
-// path put their clang ahead of Xcode's, and cgo found no SDK on Sun2), each laid under a root of the test's own,
+// path put their clang ahead of Xcode's, and cgo found no SDK on Sun2), each installed under a root of the test's own,
 // never /usr/bin/git, the shim whose xcrun can't write its cache in a job's sandbox, even reached through a link; and
 // none of them a refusal naming both. Anywhere else it is the git on the path, whatever the developer tools hold.
 func TestTheIntegrateJobsGitIsTheDeveloperToolsOwn(test *testing.T) {
@@ -22,8 +22,8 @@ func TestTheIntegrateJobsGitIsTheDeveloperToolsOwn(test *testing.T) {
 	xcodeGit := filepath.Join(xcode, "usr", "bin", "git")
 	for _, row := range []struct {
 		name string
-		// installed is each path installed under the root as a git, executable but those in plain, and linked lays the
-		// Command Line Tools' git as a link to the shim.
+		// installed is each path installed under the root as a git, executable but those in plain, and linked installs
+		// the Command Line Tools' git as a link to the shim.
 		installed []string
 		plain     []string
 		linked    bool

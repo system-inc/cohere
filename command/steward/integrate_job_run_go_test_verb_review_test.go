@@ -123,7 +123,7 @@ func TestUnderTheVerbTheReadersThatWouldRunInTheRecordedRunsAreNamed(test *testi
 
 // The one whole tree reader never keyed, which the verb road lets run in the recorded runs, is the size guard: its walk
 // passes over every directory whose name begins with a dot and over the TypeScript submodule, the two parts of the
-// tree the verb's copy holds otherwise than the laid tree. A reader added unkeyed has to be weighed here first.
+// tree the verb's copy holds otherwise than the copied tree. A reader added unkeyed has to be weighed here first.
 func TestTheVerbRoadLetsOnlyTheSizeGuardRunUnkeyed(test *testing.T) {
 	test.Parallel()
 	unkeyed := []string{}
@@ -285,9 +285,9 @@ func TestOneRedShardThroughTheVerbFailsTheRunAndTheOthersStillRun(test *testing.
 	}
 }
 
-// internal/driver's darwin pin, whose real Swift tests read the Swift toolchain's key and the laid Swift set, which the
-// verb's environment can't carry, runs on the account's own go beside the verb, unrecorded, with today's environment,
-// and never holds the verb's end; the package's other shards go through the verb.
+// internal/driver's darwin pin, whose real Swift tests read the Swift toolchain's key and the installed Swift set,
+// which the verb's environment can't carry, runs on the account's own go beside the verb, unrecorded, with today's
+// environment, and never holds the verb's end; the package's other shards go through the verb.
 func TestUnderTheVerbTheSwiftPinRunsOnTheAccountsOwnGo(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the gate is a bash script")
@@ -321,11 +321,11 @@ func TestUnderTheVerbTheSwiftPinRunsOnTheAccountsOwnGo(test *testing.T) {
 	}
 }
 
-// The preflight holds a proof's work to its merge before any test once the job is handed the verb (S4). The runner lays
-// no `.git` in the work, as J-4e4d856's had none, and hands its commit as LOOM_JOB_COMMIT with its history beside it,
-// so the work's commit and parents are read there. A job at the merge is tested through the verb, its tests' script
-// calling goTestVerb, and its account says what the verb keeps no log of (S5); a job at another commit, or at one its
-// history doesn't hold, refuses in the preflight, naming the commits, and no test runs.
+// The preflight holds a proof's work to its merge before any test once the job is handed the verb (S4). The runner
+// copies no `.git` into the work, as J-4e4d856's had none, and hands its commit as LOOM_JOB_COMMIT with its history
+// beside it, so the work's commit and parents are read there. A job at the merge is tested through the verb, its tests'
+// script calling goTestVerb, and its account says what the verb keeps no log of (S5); a job at another commit, or at
+// one its history doesn't hold, refuses in the preflight, naming the commits, and no test runs.
 func TestAProofHandedTheVerbHoldsItsWorkToItsMergeBeforeAnyTest(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -365,7 +365,7 @@ func TestAProofHandedTheVerbHoldsItsWorkToItsMergeBeforeAnyTest(test *testing.T)
 				integrateJobCommitVariable+"="+row.commit(merge, candidate), goTestFileVariable+"=3",
 				goTestRunnerVariable+"="+runner)
 			if _, statError := os.Lstat(filepath.Join(fixture.job, ".git")); !errors.Is(statError, fs.ErrNotExist) {
-				test.Fatalf("the job's work holds a `.git` (%v), and the runner lays none", statError)
+				test.Fatalf("the job's work holds a `.git` (%v), and the runner copies none", statError)
 			}
 			script := string(readMaybeMissing(test, filepath.Join(fixture.replies, "tests.script")))
 			if row.refused != nil {

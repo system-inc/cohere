@@ -21,7 +21,7 @@ func repositoryReader() wholeTreeReader {
 	return reader
 }
 
-// worktreeOf adds a detached worktree of the repository at root, as the integrate job lays its tree, with a git that
+// worktreeOf adds a detached worktree of the repository at root, as the integrate job copies its tree, with a git that
 // reads no one's settings, and returns the worktree's root.
 func worktreeOf(test *testing.T, root string) string {
 	test.Helper()
