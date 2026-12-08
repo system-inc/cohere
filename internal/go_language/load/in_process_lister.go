@@ -251,6 +251,9 @@ func newInProcessLister(
 		// Each answer is the one go/build's own default gives, read once for every listing of the run (#5jpss95).
 		read.context.HasSubdir = shared.hasSubdirectory
 		read.context.IsDir = shared.isDirectory
+		// A test process's reads of the Go installation hold only the paths below the root they were made for, so a
+		// listing under a root spelled otherwise is told to the process rather than read once a run unseen.
+		shared.toolchain.listsUnder(read.context.GOROOT)
 	}
 	var headers *copiedbuild.Headers
 	var packageReads *copiedbuild.PackageReads

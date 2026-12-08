@@ -2,9 +2,11 @@ package go_language
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -42,6 +44,10 @@ var testsSystemCache string
 // filled under (seededSystemCache).
 var testsEnvironment []string
 
+// testsToolchainReads are the reads of the real Go installation this test binary keeps (load.ToolchainReads), which
+// every run isolatedSource gives a source reads the installation through under TestMain's environment (#s3c3fwf).
+var testsToolchainReads *load.ToolchainReads
+
 func TestMain(suite *testing.M) {
 	if os.Getenv(timingMarginChildVariable) != "" {
 		os.Exit(runTimingMarginChild(os.Args[1:], os.Stdout, os.Stderr))
@@ -78,8 +84,25 @@ func TestMain(suite *testing.M) {
 		os.Exit(refuse(os.Stderr, sealError))
 	}
 	testsEnvironment = slices.Sorted(slices.Values(os.Environ()))
+	// The Go installation every run under that environment reads, read once for the process (testsToolchainReads), at
+	// the root the go command names under it, as every listing's build context names it.
+	goEnvironmentRoot, goRootError := exec.Command("go", "env", "GOROOT").Output()
+	if goRootError != nil {
+		os.Exit(refuse(os.Stderr, fmt.Errorf("asking go env for GOROOT: %w", goRootError)))
+	}
+	goRoot := strings.TrimSpace(string(goEnvironmentRoot))
+	testsToolchainReads = load.NewToolchainReads(goRoot)
+	code := suite.Run()
+	// A listing under another spelling of the root read the installation once a run, unseen by the process's reads,
+	// which a test of its own would never notice, so the process fails.
+	if otherRoot := testsToolchainReads.OtherRoot(); otherRoot != "" {
+		// Ignored: the exit code says the process failed, whether or not stderr took the reason.
+		_, _ = fmt.Fprintf(os.Stderr, "a run read the Go installation at %s, and the test process's reads of it are "+
+			"at %s, so its listings read every path there once a run: spell both alike\n", otherRoot, goRoot)
+		code = 1
+	}
 	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
-	code := test_log.Trim(suite.Run(), os.Stderr)
+	code = test_log.Trim(code, os.Stderr)
 	removeSystemCache()
 
 	os.Exit(code)
@@ -89,6 +112,10 @@ func TestMain(suite *testing.M) {
 // run isolatedSource gives a source reads under TestMain's environment (#2htryg8).
 var testsGoAnswers = load.NewGoAnswers()
 
+// ownToolchainReads are the tests every run of which reads the Go installation through reads of its own rather than
+// the process's (ownToolchainReadsFor), each test by itself.
+var ownToolchainReads sync.Map
+
 // isolatedSource is source with a new system cache of the run's own, seeded from the template (seededSystemCache),
 // unless source names one or the test set the variable to one of its own, which the run then reads. Each run of a test
 // that names none starts from the same system cache, the template's, whatever ran before, and writes what it computes
@@ -97,7 +124,9 @@ var testsGoAnswers = load.NewGoAnswers()
 // what a cold system cache does has every run of it read an empty one of its own (coldSystemCacheFor), and a test of
 // what a warm one does names one shared by the runs it compares (sharingSystemCache). The source also reads the go
 // answers the process keeps (testsGoAnswers), so a run under what decided an answer before forks no go env or
-// `go tool dist list` for it.
+// `go tool dist list` for it, and the Go installation through the process's reads of it (testsToolchainReads), so a
+// run reads no path there another run already read, unless its test counts what its own reads read
+// (ownToolchainReadsFor).
 func isolatedSource(test *testing.T, source standardLibrarySource) standardLibrarySource {
 	test.Helper()
 	if source.systemCacheRoot == "" && os.Getenv(system_cache_testing.Variable) == testsSystemCache {
@@ -105,10 +134,25 @@ func isolatedSource(test *testing.T, source standardLibrarySource) standardLibra
 	}
 	// Under TestMain's environment alone, as the template is: a test that sets `GOROOT` or `PATH` may change the
 	// toolchain's files below the same paths between its runs, which no key holds.
-	if source.goAnswers == nil && slices.Equal(slices.Sorted(slices.Values(os.Environ())), testsEnvironment) {
-		source.goAnswers = testsGoAnswers
+	if slices.Equal(slices.Sorted(slices.Values(os.Environ())), testsEnvironment) {
+		if source.goAnswers == nil {
+			source.goAnswers = testsGoAnswers
+		}
+		if _, own := ownToolchainReads.Load(test); source.toolchainReads == nil && !own {
+			source.toolchainReads = testsToolchainReads
+		}
 	}
 	return source
+}
+
+// ownToolchainReadsFor has every run of test read the Go installation through its own reads, as every run did before
+// the process kept them (#s3c3fwf): for a test that counts what a run's reads hold or read, which another run's reads
+// of the installation would change. It is test's alone, a subtest's apart from its parent's, and test's cleanup
+// forgets it.
+func ownToolchainReadsFor(test *testing.T) {
+	test.Helper()
+	ownToolchainReads.Store(test, true)
+	test.Cleanup(func() { ownToolchainReads.Delete(test) })
 }
 
 // coldTests are the tests every run of which that names no system cache reads a new, empty one of its own rather
@@ -153,12 +197,18 @@ func runIsolated(
 }
 
 // isolatePipeline gives pipeline a system cache of its own (isolatedSource), unless its request names one: the pipeline
-// found its own as it was made, from the request it was made with.
+// found its own as it was made, from the request it was made with. It reads the Go installation through the process's
+// reads of it (testsToolchainReads) as isolatedSource gives them, unless its request names reads of its own.
 //
-// Mutates: pipeline gains the system cache, in its request and its own
+// Mutates: pipeline gains the system cache, in its request and its own, and the reads its listings share
 func isolatePipeline(test *testing.T, pipeline *pipeline) {
 	test.Helper()
 	isolated := isolatedSource(test, pipeline.request.standardLibrary)
+	// The pipeline made its reads from the request it was made with, before any load read through them.
+	if isolated.toolchainReads != pipeline.request.standardLibrary.toolchainReads {
+		pipeline.request.standardLibrary.toolchainReads = isolated.toolchainReads
+		pipeline.reads = runSharedReads(isolated)
+	}
 	if isolated.systemCacheRoot != pipeline.request.standardLibrary.systemCacheRoot {
 		pipeline.request.standardLibrary = isolated
 		pipeline.systemCache = openSystemCache(pipeline.request, pipeline.shardStamps)

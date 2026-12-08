@@ -126,13 +126,14 @@ func importFound(
 	return built, false, importError
 }
 
-// readGoInfoOnce is what readGoInfo reads of the file at name into fileSet, read once for the run, with the error
-// opening the file and the error reading it apart, as matchFile returns them apart, and each import's position
-// resolved (resolved). The first build to finish reading the file keeps of the read what Import reads (compacted),
-// and every build after takes that. A build that finds the file being read by another reads it itself rather than
-// wait, into a file set of its own, and takes whichever read finished first: the two read the same bytes, the held
-// bytes being the ones the shared read was made for (Headers.header), so either answers alike. Without headers it
-// opens and reads the file into fileSet, as upstream's matchFile does.
+// readGoInfoOnce is what readGoInfo reads of the file at name into fileSet, read once for the run, or once for a test
+// process for a file of the Go installation the run does not hold (Headers.readerOf), with the error opening the file
+// and the error reading it apart, as matchFile returns them apart, and each import's position resolved (resolved). The
+// first build to finish reading the file keeps of the read what Import reads (compacted), and every build after takes
+// that. A build that finds the file being read by another reads it itself rather than wait, into a file set of its own,
+// and takes whichever read finished first: the two read the same bytes, the held bytes being the ones the shared read
+// was made for (Headers.header), so either answers alike. Without headers it opens and reads the file into fileSet, as
+// upstream's matchFile does.
 //
 // The receiver is named ctxt, as every method of Context in the copied files names it.
 func (ctxt *Context) readGoInfoOnce(name string, fileSet *token.FileSet) (fileInfo, error, error) {
@@ -145,18 +146,23 @@ func (ctxt *Context) readGoInfoOnce(name string, fileSet *token.FileSet) (fileIn
 	if ctxt.held != nil {
 		source, held = ctxt.held(name)
 	}
-	shared := ctxt.headers.header(name, held, source)
+	headers := ctxt.headers.readerOf(name, held)
+	shared := headers.header(name, held, source)
 	if finished := shared.read.Load(); finished != nil {
 		return finished.info, finished.openError, finished.readError
 	}
-	if ctxt.headers.reading != nil {
-		ctxt.headers.reading(name)
+	if headers.reading != nil {
+		headers.reading(name)
 	}
 	// A file set of the read's own, which no other build reads a position through: every position Import reads is
 	// resolved before the read is shared.
 	read, openError, readError := ctxt.openAndReadGoInfo(name, token.NewFileSet())
-	ctxt.headers.parsed.Add(1)
+	headers.parsed.Add(1)
 	ours := &sharedRead{info: compacted(resolved(read)), openError: openError, readError: readError}
+	if headers.forgetsFailures && (openError != nil || readError != nil) {
+		// Not shared, so the next build to ask reads the file again (Headers.forgetsFailures).
+		return ours.info, ours.openError, ours.readError
+	}
 	if shared.read.CompareAndSwap(nil, ours) {
 		return ours.info, ours.openError, ours.readError
 	}

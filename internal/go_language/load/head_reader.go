@@ -13,7 +13,12 @@ import (
 // file saved between the two reads would otherwise splice two versions, and go/build would parse a header that never
 // existed, where each build once read its own file whole (#yyvstj6).
 type headReader struct {
-	shared   *SharedReads
+	// shared is the run's reads, which count the readers that read on past a head, and toolchain the test process's
+	// reads of the Go installation when the head is theirs, which count the rest's read as a read of the disk, nil
+	// otherwise.
+	shared    *SharedReads
+	toolchain *ToolchainReads
+
 	path     string
 	head     *bytes.Reader
 	offset   int64
@@ -32,6 +37,7 @@ func (reader *headReader) Read(buffer []byte) (int, error) {
 	}
 	if reader.rest == nil {
 		reader.shared.pastHead.Add(1)
+		reader.toolchain.counted(RestRead, reader.path)
 		rest, openError := os.Open(reader.path)
 		if openError != nil {
 			return 0, openError
