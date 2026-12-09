@@ -237,10 +237,17 @@ jobs:
                   echo "cohere $version: ${picked#*$'\t'}"
 
             # A released cohere lists Go packages in process only for a user whose go is the exact patch it
-            # was built with (#10jd42n), so the build is never left to whichever patch a runner has cached.
+            # was built with (#10jd42n), so the build is never left to whichever patch a runner has cached. A newer
+            # Go on go.dev is a warning on the run, never a refusal (#c5e2s7p); a refusal's words go to the log.
             - id: go
               run: |
-                  go=$(.github/scripts/release-go-version.sh "${{ steps.plan.outputs.version }}")
+                  if ! go=$(.github/scripts/release-go-version.sh "${{ steps.plan.outputs.version }}" 2> "$RUNNER_TEMP/go-note"); then
+                      cat "$RUNNER_TEMP/go-note" >&2
+                      exit 1
+                  fi
+                  if [ -s "$RUNNER_TEMP/go-note" ]; then
+                      echo "::warning title=A newer Go is waiting::$(cat "$RUNNER_TEMP/go-note")"
+                  fi
                   echo "version=$go" >> "$GITHUB_OUTPUT"
                   echo "built with go$go"
 
