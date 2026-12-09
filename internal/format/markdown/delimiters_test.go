@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
 
@@ -44,6 +45,24 @@ var (
 	delimiterKeptRows  = []int{52, 57, 62, 206, 711}
 )
 
+// delimiterSweepKeepingMarkers are the kept inputs whose emphasis or strong markers the fork rewrites and ours
+// keeps as written (#ztfxyw0): each differs from the fork's answer by markers alone, and keeps the input's (see
+// markdown_testing.Compare).
+var delimiterSweepKeepingMarkers = map[string]bool{
+	"*a*":     true,
+	"*aa*":    true,
+	"*aaa*":   true,
+	"*aa**":   true,
+	"*aa_*":   true,
+	"*aa.*":   true,
+	"*a**":    true,
+	"*a***":   true,
+	"**a* **": true,
+	"**a*.**": true,
+	"***_*":   true,
+	"*._.*":   true,
+}
+
 // TestDelimiterSweepMatchesOracle formats the kept inputs of the sweep's slice and compares each with the
 // embedded Prettier's recorded answer, under the default options as the sweep ran. An input the oracle refuses
 // was skipped by the sweep, and is here.
@@ -66,10 +85,18 @@ func TestDelimiterSweepMatchesOracle(test *testing.T) {
 			continue
 		}
 		actual, formatError := Format(input, format_options.Default(), nil)
-		if formatError != nil || !expected.Is(actual) {
+		if formatError != nil {
 			failures++
 			if failures <= 20 {
-				test.Errorf("%q: %v %s", input, formatError, expected.Against(actual))
+				test.Errorf("%q: %v", input, formatError)
+			}
+			continue
+		}
+		compareError := markdown_testing.Compare(expected, input, actual, delimiterSweepKeepingMarkers[input])
+		if compareError != nil {
+			failures++
+			if failures <= 20 {
+				test.Errorf("%q: %v", input, compareError)
 			}
 		}
 	}

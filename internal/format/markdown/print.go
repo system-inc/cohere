@@ -65,34 +65,6 @@ func siblingAt(path *astPath, index int) *Node {
 	return path.Siblings()[index]
 }
 
-var spaceAtEndPattern = func(text string) bool {
-	if text == "" {
-		return false
-	}
-	runes := []rune(text)
-	return inClass(spaceSeparatorRanges, runes[len(runes)-1])
-}
-
-var spaceAtStartPattern = func(text string) bool {
-	if text == "" {
-		return false
-	}
-	return inClass(spaceSeparatorRanges, []rune(text)[0])
-}
-
-func previousOrNextWord(path *astPath) bool {
-	previous, next := previousNode(path), nextNode(path)
-	return (previous != nil && previous.NodeType == "sentence" &&
-		len(previous.Children) > 0 && previous.Children[len(previous.Children)-1].NodeType == "word" &&
-		!previous.Children[len(previous.Children)-1].HasTrailingPunctuation &&
-		// https://spec.commonmark.org/0.31.2/#unicode-whitespace-character
-		!spaceAtEndPattern(previous.Children[len(previous.Children)-1].Value)) ||
-		(next != nil && next.NodeType == "sentence" &&
-			len(next.Children) > 0 && next.Children[0].NodeType == "word" &&
-			!next.Children[0].HasLeadingPunctuation &&
-			!spaceAtStartPattern(next.Children[0].Value))
-}
-
 func hasFakeWhitespaceAfterNextToken(path *astPath) bool {
 	if !path.IsInArray() {
 		return false
@@ -184,25 +156,11 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 
 		return printWhitespace(path, node.Value, proseWrap, false, options)
 	case "emphasis":
-		var style string
-		if len(node.Children) > 0 && isAutolink(node.Children[0]) {
-			style = options.OriginalText[node.Position.Start.Offset : node.Position.Start.Offset+1]
-		} else {
-			hasPrevOrNextWord := previousOrNextWord(path) // `1*2*3` is considered emphasis but `1_2_3` is not
-			// `1***2***3` is considered strong emphasis but `1**_2_**3` is not
-			inStrongAndHasPrevOrNextWord := printing.CallParent(path, func(path *astPath) bool {
-				return currentNode(path).NodeType == "strong" && previousOrNextWord(path)
-			}, 0)
-			if hasPrevOrNextWord || inStrongAndHasPrevOrNextWord ||
-				path.HasAncestor(func(node *Node) bool { return node.NodeType == "emphasis" }) {
-				style = "*"
-			} else {
-				style = "_"
-			}
-		}
-		return doc.Concat{doc.Text(style), printChildren(path, options, print, nil), doc.Text(style)}
+		marker := sourceMarker(node, options.OriginalText, "*", "_")
+		return doc.Concat{doc.Text(marker), printChildren(path, options, print, nil), doc.Text(marker)}
 	case "strong":
-		return doc.Concat{doc.Text("**"), printChildren(path, options, print, nil), doc.Text("**")}
+		marker := sourceMarker(node, options.OriginalText, "**", "__")
+		return doc.Concat{doc.Text(marker), printChildren(path, options, print, nil), doc.Text(marker)}
 	case "delete":
 		return doc.Concat{doc.Text("~~"), printChildren(path, options, print, nil), doc.Text("~~")}
 	case "inlineCode":
@@ -446,6 +404,25 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 		// pops it, and table and list print their rows and items themselves.
 		panic("markdown: unexpected node type " + node.NodeType)
 	}
+}
+
+// sourceMarker is the delimiter an emphasis or strong node opened with in the source, asterisks or
+// underscores, so the printer keeps it as written (#ztfxyw0). Both mean the same thing in markdown, so
+// choosing one, as Prettier does, buys nothing and rewrites text kept verbatim, such as a stored quote.
+// Writing the source's own marker back beside the same characters parses the same way it did there.
+//
+// A node always starts at its opening delimiter, so the asterisks fallback is never expected; it is the
+// one to fall back on because an asterisk opens and closes emphasis inside a word as well as beside
+// spaces, where an underscore cannot.
+func sourceMarker(node *Node, originalText string, asterisks string, underscores string) string {
+	start := node.Position.Start.Offset
+	if start+len(asterisks) <= len(originalText) {
+		switch written := originalText[start : start+len(asterisks)]; written {
+		case asterisks, underscores:
+			return written
+		}
+	}
+	return asterisks
 }
 
 func isJavaScriptSpace(character rune) bool {

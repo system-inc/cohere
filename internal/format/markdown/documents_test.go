@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
 
@@ -42,6 +43,14 @@ func readDocuments(test *testing.T) map[string]string {
 	return documents
 }
 
+// documentsKeepingMarkers are the documents whose emphasis or strong markers the fork rewrites and ours keeps as
+// written (#ztfxyw0), in every variant: each differs from the fork's answer by markers alone, and keeps the
+// input's (see markdown_testing.Compare).
+var documentsKeepingMarkers = map[string]bool{
+	"prose.md":  true,
+	"tables.md": true,
+}
+
 // TestDocumentsMatchOracle formats every document under formatVariants and compares it with the embedded
 // Prettier's recorded answer. It replaces TestCorpusFormatMatchesOracle, which measured the same printer over
 // the markdown of whatever repositories a variable named; these documents hold the constructs that run
@@ -74,8 +83,13 @@ func TestDocumentsMatchOracle(test *testing.T) {
 				test.Errorf("variant %d, %s: %v", variantIndex, name, formatError)
 				continue
 			}
-			if !expected.Is(actual) {
-				test.Errorf("variant %d, %s: %s", variantIndex, name, expected.Against(actual))
+			if compareError := markdown_testing.Compare(
+				expected,
+				text,
+				actual,
+				documentsKeepingMarkers[name],
+			); compareError != nil {
+				test.Errorf("variant %d, %s: %v", variantIndex, name, compareError)
 			}
 		}
 	}

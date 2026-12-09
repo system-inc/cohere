@@ -129,8 +129,10 @@ func embedFrontMatter(node *Node) embedPrint {
 
 		var embedded doc.Doc = doc.Text("")
 		if value != "" {
-			parser := frontMatter.Language
-			if parser != "yaml" {
+			// Upstream names yaml; ours names front matter's own parser, which keeps each quoted value's quote
+			// as written (#ztfxyw0).
+			parser := printing.FrontMatterYamlParser
+			if frontMatter.Language != "yaml" {
 				parser = inferParserForLanguage(frontMatter.Language)
 			}
 			if parser == "" {

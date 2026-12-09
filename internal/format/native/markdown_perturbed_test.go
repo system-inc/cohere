@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
 
@@ -28,9 +29,9 @@ var markdownPerturbations = []markdownPerturbation{
 	{pattern: regexp.MustCompile(`(?m)^(\s*)- `), replacement: "$1* "},
 	// Ordered lists all numbered one, which Prettier renumbers or keeps by its own rule.
 	{pattern: regexp.MustCompile(`(?m)^(\s*)\d+\. `), replacement: "${1}1. "},
-	// Strong with underscores, which Prettier prints with asterisks.
+	// Strong with underscores, which Prettier prints with asterisks and ours keeps as written (#ztfxyw0).
 	{pattern: regexp.MustCompile(`\*\*([^*\s][^*]*[^*\s])\*\*`), replacement: "__${1}__"},
-	// Emphasis with asterisks, which Prettier prints with underscores where it may.
+	// Emphasis with asterisks, which Prettier prints with underscores where it may and ours keeps as written.
 	{pattern: regexp.MustCompile(`(^|[\s(])_([^_\s][^_]*[^_\s])_([\s).,]|$)`), replacement: "$1*$2*$3"},
 	// Table rows with their padding removed, which Prettier realigns.
 	{pattern: regexp.MustCompile(`(?m)^\|.*\|$`), rows: true},
@@ -79,6 +80,14 @@ var perturbedRowsKept = map[string]bool{
 	"nested_lists.md perturbed narrow":  true,
 	"tables.md as written narrow":       true,
 	"tables.md perturbed narrow":        true,
+}
+
+// perturbedRowsKeepingMarkers are the kept rows whose emphasis or strong markers the fork rewrites and ours keeps
+// as written (#ztfxyw0): each differs from the fork's answer by markers alone, and keeps the input's (see
+// markdown_testing.Compare).
+var perturbedRowsKeepingMarkers = map[string]bool{
+	"tables.md as written narrow": true,
+	"tables.md perturbed narrow":  true,
 }
 
 // TestPerturbedDocumentsMatchOracle formats the documents, as written and perturbed, with Formatter and
@@ -130,7 +139,8 @@ func TestPerturbedDocumentsMatchOracle(test *testing.T) {
 		inputs := []struct{ label, text string }{{"as written", string(contents)}, {"perturbed", perturbed}}
 		for _, input := range inputs {
 			for _, optionSet := range optionSets {
-				if !perturbedRowsKept[name+" "+input.label+" "+optionSet.name] {
+				row := name + " " + input.label + " " + optionSet.name
+				if !perturbedRowsKept[row] {
 					continue
 				}
 				expected := golden.Formatter(optionSet.options).Format(name, input.text)
@@ -142,8 +152,9 @@ func TestPerturbedDocumentsMatchOracle(test *testing.T) {
 					test.Errorf("%s %s (%s): %v", name, input.label, optionSet.name, formatError)
 					continue
 				}
-				if !expected.Is(actual) {
-					test.Errorf("%s %s (%s): %s", name, input.label, optionSet.name, expected.Against(actual))
+				compareError := markdown_testing.Compare(expected, input.text, actual, perturbedRowsKeepingMarkers[row])
+				if compareError != nil {
+					test.Errorf("%s %s (%s): %v", name, input.label, optionSet.name, compareError)
 				}
 			}
 		}

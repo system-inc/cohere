@@ -5,6 +5,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
 
@@ -12,7 +13,7 @@ import (
 // already formatted, and some constructs (escapes inside emphasis, CJK spacing, ignore ranges) barely
 // occur in it. Each is formatted by the embedded Prettier and by the port, under every option set below.
 var formatFixtures = []string{
-	// Emphasis and strong: the style choice and the escapes of delimiter runs inside them.
+	// Emphasis and strong: the markers they keep and the escapes of delimiter runs inside them.
 	"*a*",
 	"_a_",
 	"1*2*3",
@@ -234,6 +235,44 @@ var formatFixtures = []string{
 	"\n\na\n\n",
 }
 
+// formatFixturesKeepingMarkers are the fixtures whose emphasis or strong markers the fork rewrites and ours keeps
+// as written (#ztfxyw0), in every variant: each differs from the fork's answer by markers alone, and keeps the
+// input's (see markdown_testing.Compare). `1**_2_**3` is among them, where the fork's `1***2***3` parses as strong
+// emphasis and ours keeps the emphasis between text the source wrote.
+var formatFixturesKeepingMarkers = map[string]bool{
+	"*a*":             true,
+	"__a__":           true,
+	"***a***":         true,
+	"1**_2_**3":       true,
+	"*a_b*":           true,
+	"*a**b*":          true,
+	"*a\\*b*":         true,
+	"*\\*a*":          true,
+	"*\\_a*":          true,
+	"*_a_*":           true,
+	"*a **b** c*":     true,
+	"*a _b_ c*":       true,
+	"*a* *b*":         true,
+	"*(a)*":           true,
+	"*\\\\*a*":        true,
+	"*a__b*":          true,
+	"__a*b__":         true,
+	"*a\u2014b*":      true,
+	"**a* b**":        true,
+	"**a *b**":        true,
+	"**a*. b**":       true,
+	"**a .*b**":       true,
+	"*a_ b*":          true,
+	"*a _b*":          true,
+	"*aa**_*":         true,
+	"*a**b**c*":       true,
+	"*a*\u00a0b":      true,
+	"*a*\u3000b":      true,
+	"*<https://a.b>*": true,
+	"# a *b*":         true,
+	"~~a *b*~~":       true,
+}
+
 var formatVariants = func() []format_options.Options {
 	defaults := format_options.Default()
 	narrow := format_options.Default()
@@ -265,9 +304,14 @@ func compareFormat(test *testing.T, inputs []string) int {
 				test.Errorf("variant %d, %q: %v", variantIndex, input, formatError)
 				continue
 			}
-			if !expected.Is(actual) {
+			if compareError := markdown_testing.Compare(
+				expected,
+				input,
+				actual,
+				formatFixturesKeepingMarkers[input],
+			); compareError != nil {
 				failures++
-				test.Errorf("variant %d, %q: %s", variantIndex, input, expected.Against(actual))
+				test.Errorf("variant %d, %q: %v", variantIndex, input, compareError)
 				continue
 			}
 			// Formatted output formats to itself, or every run rewrites what the last one wrote.

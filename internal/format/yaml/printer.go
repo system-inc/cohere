@@ -41,6 +41,11 @@ type settings struct {
 	// upstream's undefined.
 	filePath string
 
+	// quotesAsWritten keeps every quoted scalar in the quote it was written with, its content as the source
+	// wrote it, where Prettier picks the quote from singleQuote and the content. It is set for front matter
+	// (#ztfxyw0): that is prose metadata a person wrote, and the formatter does not rewrite how they quoted it.
+	quotesAsWritten bool
+
 	// isNextEmptyLinePrinted is printNextEmptyLine's printedEmptyLineCache entry for this print's root.
 	isNextEmptyLinePrinted map[int]bool
 }
@@ -143,7 +148,7 @@ func PrintDocFile(
 	options format_options.Options,
 	textToDoc printing.TextToDoc,
 ) (doc.Doc, error) {
-	return printDocFile(fileName, root, text, options, "preserve", textToDoc, 0)
+	return printDocFile(fileName, root, text, options, "preserve", false, textToDoc, 0)
 }
 
 // printFile is PrintFile with proseWrap given. None of our repositories sets it, and format_options.Options
@@ -164,7 +169,16 @@ func printFile(
 		return "", nil
 	}
 
-	document, printDocFileError := printDocFile(fileName, root, text, prettierOptions, proseWrap, textToDoc, nodeCount)
+	document, printDocFileError := printDocFile(
+		fileName,
+		root,
+		text,
+		prettierOptions,
+		proseWrap,
+		false,
+		textToDoc,
+		nodeCount,
+	)
 	if printDocFileError != nil {
 		return "", printDocFileError
 	}
@@ -183,12 +197,14 @@ func printFile(
 	return formatted, nil
 }
 
+// printDocFile is PrintDocFile with proseWrap given, and quotesAsWritten, which only front matter sets.
 func printDocFile(
 	fileName string,
 	root *unist.Node,
 	text string,
 	prettierOptions format_options.Options,
 	proseWrap string,
+	quotesAsWritten bool,
 	textToDoc printing.TextToDoc,
 	nodeCount int,
 ) (document doc.Doc, printDocFileError error) {
@@ -208,6 +224,7 @@ func printDocFile(
 			tabWidth:               prettierOptions.TabWidth,
 			trailingComma:          prettierOptions.TrailingComma,
 			filePath:               fileName,
+			quotesAsWritten:        quotesAsWritten,
 			isNextEmptyLinePrinted: map[int]bool{},
 		},
 		EmbeddedLanguageFormatting: "auto",
@@ -435,6 +452,19 @@ func printNode(path *astPath, options *options, print printFunction) doc.Doc {
 		const doubleQuote = "\""
 
 		raw := options.OriginalText[node.Position.Start.Offset+1 : node.Position.End.Offset-1]
+
+		if settings.quotesAsWritten {
+			// The source parsed, so its own quote around its own content is valid as it stands.
+			writtenQuote := singleQuote
+			if node.NodeType == "quoteDouble" {
+				writtenQuote = doubleQuote
+			}
+			return doc.Concat{
+				doc.Text(writtenQuote),
+				printFlowScalarContent(node.NodeType, raw, settings),
+				doc.Text(writtenQuote),
+			}
+		}
 
 		if (node.NodeType == "quoteSingle" && strings.Contains(raw, "\\")) ||
 			(node.NodeType == "quoteDouble" && hasEscapeOtherThanDoubleQuote(raw)) {

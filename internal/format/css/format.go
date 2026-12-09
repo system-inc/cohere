@@ -77,7 +77,9 @@ func embed(
 			if language != "yaml" {
 				return nil, nil
 			}
-			formatted, textToDocError := textToDoc(value, language)
+			// Upstream names yaml; ours names front matter's own parser, which keeps each quoted value's quote
+			// as written (#ztfxyw0).
+			formatted, textToDocError := textToDoc(value, printing.FrontMatterYamlParser)
 			if textToDocError != nil {
 				return nil, textToDocError
 			}

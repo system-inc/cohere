@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
@@ -86,6 +87,15 @@ var printerCaseCombinations = map[string][]printerCaseCombination{
 	"indented ordered list": {{"preserve", 4}, {"preserve", 2}, {"always", 2}},
 }
 
+// printerCasesKeepingMarkers are the cases, by printerCaseKey, whose emphasis markers the fork rewrites and ours
+// keeps as written (#ztfxyw0): each differs from the fork's answer by markers alone, and keeps the input's (see
+// markdown_testing.Compare).
+var printerCasesKeepingMarkers = map[string]bool{
+	"dash after a wrapped line, proseWrap preserve, tabWidth 4": true,
+	"dash after a wrapped line, proseWrap always, tabWidth 4":   true,
+	"dash after a wrapped line, proseWrap always, tabWidth 2":   true,
+}
+
 // printerCaseAnswer is one recorded answer: the case it was recorded for, by name, the proseWrap and the
 // tabWidth, and what the fork printed or the error it gave.
 type printerCaseAnswer struct {
@@ -160,8 +170,13 @@ func TestPrinterCasesMatchTheFork(test *testing.T) {
 				}
 			case formatError != nil:
 				test.Errorf("%s: Format: %v", printerCaseKey(input.Name, combination), formatError)
-			case !answer.Is(ours):
-				test.Errorf("%s: %s", printerCaseKey(input.Name, combination), answer.Against(ours))
+			default:
+				key := printerCaseKey(input.Name, combination)
+				keepsMarkers := printerCasesKeepingMarkers[key]
+				compareError := markdown_testing.Compare(answer.Answer, input.Text, ours, keepsMarkers)
+				if compareError != nil {
+					test.Errorf("%s: %v", key, compareError)
+				}
 			}
 		}
 	}

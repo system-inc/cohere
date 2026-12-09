@@ -8,21 +8,25 @@ import (
 )
 
 // The YAML printer: Prettier's language-yaml printer over yaml-unist-parser and eemeli/yaml, ported in
-// internal/format/yaml. Its doc entry is what markdown's front matter embeds, stripped of the trailing
-// hardline as upstream's textToDoc strips it.
+// internal/format/yaml. Its doc entry is what markdown's fenced yaml and front matter embed, stripped of the
+// trailing hardline as upstream's textToDoc strips it.
 func init() {
 	print := func(fileName string, text string, options format_options.Options) (string, error) {
 		return yaml.Format(fileName, text, options, TextToDoc(options, "yaml", nil))
 	}
-	// The doc entry is raw: TextToDoc strips its trailing hardline, into the embedding format's slab.
+	// The doc entry is raw: TextToDoc strips its trailing hardline, into the embedding format's slab. Front
+	// matter names its own parser, and keeps every quoted value's quote as written (#ztfxyw0).
 	printDoc := func(
 		_ string,
 		text string,
 		options format_options.Options,
-		_ string,
+		parser string,
 		_ string,
 		textToDoc printing.TextToDoc,
 	) (doc.Doc, error) {
+		if parser == printing.FrontMatterYamlParser {
+			return yaml.FormatFrontMatterDoc(text, options, textToDoc)
+		}
 		return yaml.FormatDoc(text, options, textToDoc)
 	}
 	for _, extension := range []string{".yaml", ".yml"} {
