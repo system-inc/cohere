@@ -1,6 +1,6 @@
 #!/bin/bash
-# Prints the Go a release of cohere is built with, read from that version's section of CHANGELOG.md, after
-# refusing one that is not the newest patch of its minor (#v68jygt).
+# Prints the Go a release of cohere is built with, read from that version's section of CHANGELOG.md, and says on
+# standard error when go.dev lists a newer one (#v68jygt, #c5e2s7p).
 #
 #     release-go-version.sh <version> [<changelog>] [<release listing>]
 #     release-go-version.sh 0.2.0
@@ -15,8 +15,12 @@
 # The section is the release's series, `## 0.2` for 0.2.N (#xf57an5): a release is cut for every merge that
 # changes a binary, so no release has a section of its own, and a prerelease rehearsal reads its release's series.
 # It holds a line that opens `Built with go1.<minor>.<patch>`, checked against go.dev's listing of stable releases,
-# unless a file of that listing is given, which is how the script is tried without the network. A dry run refuses
-# an old patch too, so the cut, which follows one, writes the newest.
+# unless a file of that listing is given, which is how the script is tried without the network.
+#
+# A Go go.dev doesn't list as stable is refused, since a release names what a user can install. A newer patch or
+# minor on go.dev never holds a release back: cohere moves to a new Go by a change that moves every pin together and
+# integrates on it (#c5e2s7p), so until that lands, the release goes out on the last Go it was proven on, and this
+# says which newer one is waiting.
 set -euo pipefail
 
 version=${1:?the version, like 0.2.0}
@@ -57,8 +61,14 @@ if [ -z "$newest" ]; then
     echo "release-go-version: go.dev lists no stable $minor patch, so $named, which $changelog names, is not one either" >&2
     exit 1
 fi
-if [ "$named" != "$newest" ]; then
-    echo "release-go-version: $changelog builds $version with $named, and the newest $minor patch is $newest. Name $newest in the \`## $series\` section" >&2
+if ! printf '%s\n' "$stable" | grep -qxF "$named"; then
+    echo "release-go-version: $changelog builds $version with $named, which go.dev doesn't list as stable" >&2
     exit 1
+fi
+latest=$(printf '%s\n' "$stable" | grep -E '^go1\.[0-9]+\.[0-9]+$' | sort -t. -k2,2n -k3,3n | tail -n 1)
+if [ "$named" != "$newest" ]; then
+    echo "release-go-version: $version builds with $named, and go.dev lists $newest, which waits for the change that moves cohere to it" >&2
+elif [ "$named" != "$latest" ]; then
+    echo "release-go-version: $version builds with $named, and go.dev lists $latest, which waits for the change that moves cohere to it" >&2
 fi
 printf '%s\n' "${named#go}"
