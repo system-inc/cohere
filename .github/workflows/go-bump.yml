@@ -1,0 +1,345 @@
+# Moves cohere onto the newest stable Go once a day, with no person in the loop, since Kirk's rule is the newest Go
+# always (#07v1xcb). `steward go-bump` reads go.dev's listing, and when its newest stable Go is newer than the one
+# CHANGELOG.md's `Built with` line names, it moves every pin that names the Go (command/steward/go_bump.go). This
+# workflow then proves the move: it installs the new Go, regenerates the documentation data that quotes the changelog,
+# and runs the whole suite on it, the one run on the new Go before it lands, since the integrate check runs its tests on
+# main's Go. Green, it commits the move, opens a pull request through `steward submit`, the one way a cohere pull
+# request opens, and enqueues it, so the merge queue and System Loom's integrate check judge it as they judge every
+# change. Red, it still opens the pull request, as a draft naming what failed, never queued, and the run ends red. It
+# proposes and never publishes: a release follows only once the queue merges it.
+#
+# A day go.dev lists nothing newer ends after the bump step, green. A day it does, and an earlier run already pushed
+# the pull request branch for that Go, green or draft, ends green too, proposing nothing, so a daily rerun never stacks
+# duplicates and a red Go is not proposed again each day.
+name: go-bump
+
+on:
+    schedule:
+        - cron: '41 10 * * *'
+    # Once on demand, from main, to propose a Go go.dev has just listed without waiting for the schedule.
+    workflow_dispatch:
+
+# One run at a time, and one waiting: two runs proposing the same Go at once would both find no branch on origin.
+# A run in progress is never cancelled, since one cancelled between its push and its enqueue leaves a pull request
+# that the next run, finding its branch, would leave unqueued.
+concurrency:
+    group: go-bump
+    cancel-in-progress: false
+
+jobs:
+    go-bump:
+        # From main alone: a dispatch from another branch would propose that branch's tree onto main.
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        # The whole suite run cold on a runner, after Go and the compiler are installed, with room to spare.
+        timeout-minutes: 180
+        permissions:
+            # To push the pull request's branch, which submit does with the checkout's token.
+            contents: write
+            # To open the pull request and enqueue it.
+            pull-requests: write
+        # bash named, so every step runs with pipefail and a failure inside a pipe fails its step.
+        defaults:
+            run:
+                shell: bash
+        steps:
+            # The whole history, which submit's preflight merges the head onto main and the queue's groups with, and
+            # main checked out as a branch, since submit tests in a tree it makes beside the checkout of main.
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0
+
+            # The compiler at its pin, one commit deep: building steward needs it, since go.work uses it.
+            - name: Check out the compiler at its pin
+              run: git submodule update --init --depth 1 libraries/typescript_go
+
+            # The Go cohere builds with today, the one CHANGELOG.md's `Built with` line names, which go-bump then reads
+            # to see whether go.dev lists a newer one. The script warns on standard error when it does, and only the
+            # version it prints is kept.
+            - name: Read the Go cohere builds with
+              id: from-go
+              run: |
+                  go=$(.github/scripts/release-go-version.sh 0.2.0)
+                  echo "version=$go" >> "$GITHUB_OUTPUT"
+                  echo "cohere builds with go$go"
+
+            # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
+            # to its ceiling.
+            - uses: actions/setup-go@v5
+              id: setup-go-first
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ steps.from-go.outputs.version }}
+                  cache: false
+
+            - uses: actions/setup-go@v5
+              if: steps.setup-go-first.outcome != 'success'
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ steps.from-go.outputs.version }}
+                  cache: false
+
+            # Go's build and module caches kept for this job alone, keyed by its own label, as release.yml's jobs keep
+            # theirs (#mxz9vcb). Go's cache is keyed by content, so a warm cache only skips compiling what is already
+            # compiled identically.
+            - name: Name Go's caches
+              id: go-cache
+              run: |
+                  echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+                  echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+            # Saved once per go.mod and go.sum rather than per run (#sre66t7), so a daily run that moves nothing never
+            # pushes another job's cache out of the repository's 10 GB. An older copy only means recompiling what
+            # changed, never reading something stale.
+            - uses: actions/cache@v4
+              with:
+                  path: |
+                      ${{ steps.go-cache.outputs.build }}
+                      ${{ steps.go-cache.outputs.modules }}
+                  key: go-bump-${{ hashFiles('go.mod') }}-${{ hashFiles('go.sum') }}
+                  restore-keys: |
+                      go-bump-${{ hashFiles('go.mod') }}-${{ hashFiles('go.sum') }}-
+                      go-bump-${{ hashFiles('go.mod') }}-
+
+            # Every restored entry marked unread, so the prune before this cache saves keeps only what this run reads.
+            - name: Mark the restored Go cache
+              run: bash .github/scripts/go-cache-prune.sh mark
+
+            # The verb's last line says whether it moved cohere and to which Go. A failure of the verb fails the run
+            # rather than reading as nothing to move, so a bump that can't run is never silent.
+            - name: Move cohere's Go pins onto go.dev's newest stable Go
+              id: bump
+              run: |
+                  said=$(go run ./command/steward go-bump)
+                  printf '%s\n' "$said"
+                  last=$(printf '%s\n' "$said" | tail -n 1)
+                  case "$last" in
+                      "go-bump: moved cohere from go"*" to go"*)
+                          to_go=${last##* to }
+                          if ! printf '%s\n' "$to_go" | grep -Eq '^go1\.[0-9]+\.[0-9]+$'; then
+                              echo "go-bump ended on \"$last\", whose Go is no stable version, so nothing is proposed"
+                              exit 1
+                          fi
+                          from_go=${last#go-bump: moved cohere from }
+                          from_go=${from_go%% to *}
+                          echo "moved=true" >> "$GITHUB_OUTPUT"
+                          echo "from-go=$from_go" >> "$GITHUB_OUTPUT"
+                          echo "to-go=$to_go" >> "$GITHUB_OUTPUT"
+                          # setup-go takes the version without its `go`.
+                          echo "to-go-version=${to_go#go}" >> "$GITHUB_OUTPUT"
+                          echo "branch=integrate/07v1xcb-$to_go" >> "$GITHUB_OUTPUT"
+                          ;;
+                      "go-bump: cohere already builds with "*)
+                          echo "moved=false" >> "$GITHUB_OUTPUT"
+                          echo "cohere already builds with the newest stable Go, so there is nothing to propose"
+                          ;;
+                      *)
+                          echo "go-bump ended on \"$last\", which says neither, so nothing is proposed"
+                          exit 1
+                          ;;
+                  esac
+
+            # An earlier run proposed this Go when its branch is on origin, and that pull request is the one to judge,
+            # so this run proposes nothing rather than a second. ls-remote exits 2 when origin has no such branch,
+            # and anything else but 0 is a failure to ask, which fails the run.
+            - name: Look for an earlier run's pull request for this Go
+              id: earlier
+              if: steps.bump.outputs.moved == 'true'
+              env:
+                  BRANCH: ${{ steps.bump.outputs.branch }}
+              run: |
+                  code=0
+                  git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" > /dev/null || code=$?
+                  case "$code" in
+                      0)
+                          echo "proposed=true" >> "$GITHUB_OUTPUT"
+                          echo "origin already has $BRANCH: an earlier run proposed this Go, so this proposes nothing"
+                          ;;
+                      2)
+                          echo "proposed=false" >> "$GITHUB_OUTPUT"
+                          echo "origin has no $BRANCH, so this run proves the move and proposes it"
+                          ;;
+                      *)
+                          echo "git ls-remote exited $code asking origin for $BRANCH"
+                          exit 1
+                          ;;
+                  esac
+
+            # The Go the pins now name, the same two-attempt way, so the suite below runs on the Go it proposes.
+            - uses: actions/setup-go@v5
+              id: setup-new-go-first
+              if: steps.earlier.outputs.proposed == 'false'
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ steps.bump.outputs.to-go-version }}
+                  cache: false
+
+            - uses: actions/setup-go@v5
+              if: steps.earlier.outputs.proposed == 'false' && steps.setup-new-go-first.outcome != 'success'
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ steps.bump.outputs.to-go-version }}
+                  cache: false
+
+            - name: Check that the Go on the path is the new one
+              if: steps.earlier.outputs.proposed == 'false'
+              env:
+                  TO_GO: ${{ steps.bump.outputs.to-go }}
+              run: |
+                  installed=$(go version)
+                  echo "$installed"
+                  case "$installed" in
+                      "go version $TO_GO "*) ;;
+                      *)
+                          echo "the Go on the path is not $TO_GO, so the suite would not prove the move"
+                          exit 1
+                          ;;
+                  esac
+
+            # The website's data quotes the changelog, whose `Built with` line just moved.
+            - name: Regenerate the documentation data
+              if: steps.earlier.outputs.proposed == 'false'
+              run: go run ./internal/documentation_data/tools/generate
+
+            # The whole suite, as every package is gated (command/steward/main.go). This is the one run on the new Go
+            # before the move lands: the integrate check that judges the pull request runs its tests on main's Go. Its
+            # verdict picks the road below rather than failing this step, since a red Go is still proposed, as a draft.
+            # A package may take 45 minutes, not go test's 10: a four-core runner is slower than the house's boxes, and
+            # four packages ran past 10 minutes there (run 48203689657). It is a ceiling, and skips nothing.
+            - name: Run the whole suite on the new Go
+              id: suite
+              if: steps.earlier.outputs.proposed == 'false'
+              run: |
+                  code=0
+                  go run ./command/steward test -timeout 45m ./... 2>&1 | tee "$RUNNER_TEMP/suite.log" || code=$?
+                  if [ "$code" -eq 0 ]; then
+                      echo "passed=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "passed=false" >> "$GITHUB_OUTPUT"
+                      echo "the suite exited $code on the new Go, so the move is proposed as a draft and not queued"
+                  fi
+
+            # On the checked-out main, which is pushed to the pull request's branch and never to main. The body names
+            # files and versions alone, never a machine's path, which the house's checks refuse in a public repository.
+            - name: Commit the move
+              if: steps.earlier.outputs.proposed == 'false'
+              env:
+                  FROM_GO: ${{ steps.bump.outputs.from-go }}
+                  TO_GO: ${{ steps.bump.outputs.to-go }}
+                  PASSED: ${{ steps.suite.outputs.passed }}
+              run: |
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898213+github-actions[bot]@users.noreply.github.com"
+                  # Tracked files alone: the move touches nothing else, and a file a step left behind is submit's to
+                  # refuse by name rather than this commit's to carry.
+                  git add --update
+                  moved=$(git diff --cached --name-only)
+                  verdict="The whole suite passed on $TO_GO."
+                  if [ "$PASSED" != "true" ]; then
+                      verdict="The whole suite failed on $TO_GO, and the draft pull request names what failed."
+                  fi
+                  {
+                      echo "release: cohere builds with $TO_GO, the newest stable Go"
+                      echo
+                      echo "steward go-bump moved every pin that names cohere's Go from $FROM_GO to $TO_GO, the newest"
+                      echo "stable Go go.dev lists, and the documentation data was regenerated from the changelog."
+                      echo "$verdict The files it moved:"
+                      echo
+                      printf '%s\n' "$moved" | sed 's/^/- /'
+                  } > "$RUNNER_TEMP/message"
+                  git commit --quiet --file "$RUNNER_TEMP/message"
+                  git log -1 --stat
+
+            # The green road. submit runs the house preflight, cohere and the fast tests on the head, then pushes it to
+            # the branch and opens the pull request with gh, which reads the workflow's token.
+            - name: Open the pull request through steward submit
+              id: submit
+              if: steps.earlier.outputs.proposed == 'false' && steps.suite.outputs.passed == 'true'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TO_GO: ${{ steps.bump.outputs.to-go }}
+                  BRANCH: ${{ steps.bump.outputs.branch }}
+              run: |
+                  go run ./command/steward submit --task 07v1xcb --branch "$BRANCH" \
+                      --title "release: cohere builds with $TO_GO, the newest stable Go (#07v1xcb)" \
+                      | tee "$RUNNER_TEMP/submit"
+                  # submit prints the pull request's address on a line of its own, before its last line, which says
+                  # what it pushed.
+                  address=$(grep -m 1 -E '^https://github.com/[^/]+/[^/]+/pull/[0-9]+$' "$RUNNER_TEMP/submit" || true)
+                  if [ -z "$address" ]; then
+                      echo "submit printed no pull request address, so nothing is enqueued"
+                      exit 1
+                  fi
+                  echo "address=$address" >> "$GITHUB_OUTPUT"
+
+            # Into the merge queue, where System Loom's integrate check judges it as it judges every change. The
+            # repository has auto-merge off and its pull requests carry no required check of their own, so a plain
+            # merge adds it to the queue, as a person's does. A refusal for this workflow's token fails the run in gh's
+            # words, and the pull request stays open. Never widen the ruleset for it: a refusal goes to system_cohere.
+            - name: Enqueue the pull request
+              if: steps.earlier.outputs.proposed == 'false' && steps.suite.outputs.passed == 'true'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  ADDRESS: ${{ steps.submit.outputs.address }}
+              run: |
+                  if ! gh pr merge "$ADDRESS"; then
+                      echo "GitHub refused to enqueue $ADDRESS for this workflow's token, so it is open and not queued"
+                      exit 1
+                  fi
+
+            # The red road. What failed, kept short: each failing test's and package's line, then the log's last
+            # lines, and the run that holds the whole log.
+            - name: Write the draft's body from the suite's failures
+              if: steps.earlier.outputs.proposed == 'false' && steps.suite.outputs.passed != 'true'
+              env:
+                  TO_GO: ${{ steps.bump.outputs.to-go }}
+                  RUN_ADDRESS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+              run: |
+                  {
+                      echo "Opened by the go-bump workflow as a draft: the whole suite failed on $TO_GO, so this is"
+                      echo "not queued. The whole log is in the run: $RUN_ADDRESS"
+                      echo
+                      echo "What failed:"
+                      echo
+                      echo '```'
+                      grep -E '^[[:space:]]*--- FAIL: |^FAIL[[:space:]]|^panic: ' "$RUNNER_TEMP/suite.log" \
+                          | head -n 40 || true
+                      echo '```'
+                      echo
+                      echo "The log's last lines:"
+                      echo
+                      echo '```'
+                      tail -n 30 "$RUNNER_TEMP/suite.log" | cut -c 1-200
+                      echo '```'
+                  } > "$RUNNER_TEMP/body"
+                  cat "$RUNNER_TEMP/body"
+
+            # Pushed the way submit pushes, never forced, since the branch was read absent above and a push that meets
+            # one made since is refused by git rather than moving it. A draft is never queued: a person reads why the
+            # new Go is red, and the branch on origin keeps later runs from proposing this Go again.
+            - name: Open the pull request as a draft
+              if: steps.earlier.outputs.proposed == 'false' && steps.suite.outputs.passed != 'true'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TO_GO: ${{ steps.bump.outputs.to-go }}
+                  BRANCH: ${{ steps.bump.outputs.branch }}
+              run: |
+                  git push origin "HEAD:refs/heads/$BRANCH"
+                  gh pr create --draft --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+                      --title "release: cohere builds with $TO_GO, the newest stable Go (#07v1xcb)" \
+                      --body-file "$RUNNER_TEMP/body"
+
+            # The red road ends red, so the failure shows on the workflow, with the draft open for a person.
+            - name: End red, since the suite failed on the new Go
+              if: steps.earlier.outputs.proposed == 'false' && steps.suite.outputs.passed != 'true'
+              env:
+                  TO_GO: ${{ steps.bump.outputs.to-go }}
+              run: |
+                  echo "the whole suite failed on $TO_GO: the move is open as a draft and not queued"
+                  exit 1
+
+            # Last, so the cache saved after this job holds only what this run read (go-cache-prune.sh).
+            - name: Prune the Go cache to what this run read
+              run: bash .github/scripts/go-cache-prune.sh prune
