@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/doc"
@@ -11,6 +12,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/markdown/mdast"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 	"github.com/system-inc/cohere/internal/format/printing"
+	"github.com/system-inc/cohere/internal/format/yaml/unist"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
 
@@ -42,9 +44,9 @@ func formatParsed(
 }
 
 // embedFrontMatter embeds the port's doc for a front matter value the way markdown's front matter embed
-// does (src/main/front-matter/embed.js): the value printed with parser yaml through textToDoc, which strips
-// the trailing hardline, between the delimiters. The doc is the Go parser's tree printed (FormatDoc) when
-// fullStack, else the loaded tree's.
+// does (src/main/front-matter/embed.js): the value printed as front matter through textToDoc, which strips
+// the trailing hardline, between the delimiters. The doc is the Go parser's tree printed (FormatFrontMatterDoc)
+// when fullStack, else the loaded tree's, each keeping every quoted value's quote as written (#ztfxyw0).
 func embedFrontMatter(
 	frontMatter *mdast.FrontMatter,
 	value string,
@@ -55,7 +57,7 @@ func embedFrontMatter(
 	var embedded doc.Doc
 	var formatError error
 	if fullStack {
-		embedded, formatError = FormatDoc(value, options, nil)
+		embedded, formatError = FormatFrontMatterDoc(value, options, nil)
 	} else {
 		if tree.parseFailure != "" {
 			return "", fmt.Errorf("the parser failed: %s", tree.parseFailure)
@@ -63,7 +65,7 @@ func embedFrontMatter(
 		if tree.difference != "" {
 			return "", errors.New("the Go parser's tree is not yaml-unist-parser's, so there is no tree to load")
 		}
-		embedded, formatError = PrintDoc(tree.root, value, options, nil)
+		embedded, formatError = printDocFile("", tree.root, value, options, "preserve", true, nil, 0)
 	}
 	if formatError != nil {
 		return "", formatError
@@ -88,6 +90,102 @@ func embedFrontMatter(
 	return printed + "\n", nil
 }
 
+// frontMatterQuotesKept names the corpus's markdown files whose front matter ours prints apart from the fork's
+// recorded answer on purpose (#ztfxyw0): ours keeps every quoted value in the quote it was written with, where
+// Prettier picks the quote from singleQuote and the content. A listed file is held to differing only there
+// (frontMatterQuotesKeptProblem). One that prints as the fork's answer, or is not in the corpus, fails as stale; an
+// unlisted file that differs fails as any difference does.
+var frontMatterQuotesKept = map[string]bool{
+	// title: "ABC 漢字 🇯🇵" is double-quoted, which Prettier turns single under the house singleQuote.
+	"markdown/front-matter/unicode.md": true,
+}
+
+// frontMatterQuotesKeptProblem says how ours differs from the fork's answer other than by keeping quotes, or "" when
+// it differs only there: the text around the front matter block is the fork's, every quoted value of ours is the
+// source's byte for byte, its quote characters and all, each holds the value the fork's holds, and the fork's block
+// with each of its quoted values swapped for ours is ours. source is the front matter value as written; forks and
+// ours are printed text that opens with the front matter block.
+func frontMatterQuotesKeptProblem(source string, forks string, ours string) string {
+	forksOpening, forksBlock, forksClosing, forksCut := cutFrontMatterBlock(forks)
+	oursOpening, oursBlock, oursClosing, oursCut := cutFrontMatterBlock(ours)
+	if !forksCut || !oursCut {
+		return "a front matter block was not found in both the fork's text and ours"
+	}
+	if forksOpening != oursOpening || forksClosing != oursClosing {
+		return "ours differs from the fork's outside the front matter block"
+	}
+	sourceQuoted, sourceProblem := quotedScalars(source)
+	forksQuoted, forksProblem := quotedScalars(forksBlock)
+	oursQuoted, oursProblem := quotedScalars(oursBlock)
+	for _, problem := range []string{sourceProblem, forksProblem, oursProblem} {
+		if problem != "" {
+			return problem
+		}
+	}
+	if len(oursQuoted) != len(sourceQuoted) || len(oursQuoted) != len(forksQuoted) {
+		return fmt.Sprintf("the source holds %d quoted values, the fork's block %d and ours %d",
+			len(sourceQuoted), len(forksQuoted), len(oursQuoted))
+	}
+	swapped := forksBlock
+	for index := len(forksQuoted) - 1; index >= 0; index-- {
+		sourceText := source[sourceQuoted[index].Position.Start.Offset:sourceQuoted[index].Position.End.Offset]
+		oursText := oursBlock[oursQuoted[index].Position.Start.Offset:oursQuoted[index].Position.End.Offset]
+		if oursText != sourceText {
+			return fmt.Sprintf("ours prints the quoted value %s, which the source wrote %s", oursText, sourceText)
+		}
+		if oursQuoted[index].Value != forksQuoted[index].Value {
+			return fmt.Sprintf("ours holds the value %q, where the fork's holds %q", oursQuoted[index].Value,
+				forksQuoted[index].Value)
+		}
+		swapped = swapped[:forksQuoted[index].Position.Start.Offset] + oursText +
+			swapped[forksQuoted[index].Position.End.Offset:]
+	}
+	if swapped != oursBlock {
+		return "ours differs from the fork's inside the front matter block other than in its quoted values"
+	}
+	return ""
+}
+
+// cutFrontMatterBlock cuts text that opens with a front matter block into the opening delimiter's line, the block
+// between the delimiters, and the rest from the end delimiter's line on ("---", or "..." as pandoc allows).
+func cutFrontMatterBlock(text string) (opening string, block string, closing string, cut bool) {
+	openingLine, rest, found := strings.Cut(text, "\n")
+	if !found || !strings.HasPrefix(openingLine, "---") {
+		return "", "", "", false
+	}
+	for offset := 0; offset <= len(rest); {
+		line, _, _ := strings.Cut(rest[offset:], "\n")
+		if line == "---" || line == "..." {
+			return openingLine + "\n", rest[:offset], rest[offset:], true
+		}
+		offset += len(line) + 1
+	}
+	return "", "", "", false
+}
+
+// quotedScalars parses text as yaml and returns its quoted scalars in document order, or why it could not.
+func quotedScalars(text string) ([]*unist.Node, string) {
+	root, parseError := parse(text, nil)
+	if parseError != nil {
+		return nil, fmt.Sprintf("%q does not parse: %v", text, parseError)
+	}
+	var quoted []*unist.Node
+	var walk func(node *unist.Node)
+	walk = func(node *unist.Node) {
+		if node.NodeType == "quoteDouble" || node.NodeType == "quoteSingle" {
+			quoted = append(quoted, node)
+		}
+		for _, child := range node.Children {
+			// An item, key or value with no content holds nil in its place, as upstream's holds null.
+			if child != nil {
+				walk(child)
+			}
+		}
+	}
+	walk(root)
+	return quoted, ""
+}
+
 // TestCorpusFormatMatchesOracle is the printer's acceptance test over the corpus: Prettier's own YAML
 // format fixtures but its spec examples, which the yaml-test-suite holds, and the YAML front matter of its
 // markdown fixtures, recorded from the fork under testdata/prettier_tests. Each is formatted under the
@@ -100,7 +198,8 @@ func embedFrontMatter(
 // output: the golden keeps that block alone, the output's first line through the first later line that is
 // the end delimiter ("---", or "..." as pandoc allows), cut from the output before it was kept, since the port
 // prints only the block. Where Prettier fails, both parsers must refuse the
-// file too.
+// file too. The front matter in frontMatterQuotesKept differs from the fork's answer only in keeping its quotes as
+// written (#ztfxyw0).
 //
 // The deleted test measured the corpora under COHERE_YAML_CORPUS, other repositories, and only logged
 // its tallies; this one reads only this repository, and every difference fails it.
@@ -119,6 +218,34 @@ func TestCorpusFormatMatchesOracle(test *testing.T) {
 			fail("%s, %s: %v", label, name, actualError)
 		case !expected.Is(actual):
 			fail("%s, %s: %s", label, name, expected.Against(actual))
+		}
+	}
+	// compareFrontMatter is compare for front matter, whose listed files differ from the fork's answer by keeping
+	// their quotes as written (#ztfxyw0).
+	quotesKeptSeen := map[string]bool{}
+	compareFrontMatter := func(
+		label string,
+		each frontMatterFile,
+		expected oracle_testing.Answer,
+		actual string,
+		actualError error,
+	) {
+		name := each.file.Name
+		if !frontMatterQuotesKept[name] || actualError != nil {
+			compare(label, name, expected, actual, actualError)
+			return
+		}
+		quotesKeptSeen[name] = true
+		switch {
+		case expected.Is(actual):
+			fail("%s, %s: listed in frontMatterQuotesKept but prints as the fork's answer, so the listing is stale",
+				label, name)
+		case expected.Output == nil:
+			fail("%s, %s: %s", label, name, expected.Against(actual))
+		default:
+			if problem := frontMatterQuotesKeptProblem(each.value, *expected.Output, actual); problem != "" {
+				fail("%s, %s: %s: %s", label, name, problem, expected.Against(actual))
+			}
 		}
 	}
 
@@ -194,9 +321,14 @@ func TestCorpusFormatMatchesOracle(test *testing.T) {
 		}
 		compared++
 		fullStack, fullStackError := embedFrontMatter(frontMatter, each.value, tree, true, options)
-		compare("front matter, full stack", input.Name, expected, fullStack, fullStackError)
+		compareFrontMatter("front matter, full stack", each, expected, fullStack, fullStackError)
 		loaded, loadedError := embedFrontMatter(frontMatter, each.value, tree, false, options)
-		compare("front matter, tree loader", input.Name, expected, loaded, loadedError)
+		compareFrontMatter("front matter, tree loader", each, expected, loaded, loadedError)
+	}
+	for name := range frontMatterQuotesKept {
+		if !quotesKeptSeen[name] {
+			fail("front matter, %s: listed in frontMatterQuotesKept but not compared, so the listing is stale", name)
+		}
 	}
 	test.Logf(
 		"%d files and front matters compared two ways: %d differences; %d oracle failures (syntax errors), %d front matters not measured (a YAML syntax error)",

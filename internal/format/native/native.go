@@ -102,6 +102,9 @@ var embeddedFileNames = map[string]string{
 	"scss":           "embedded.scss",
 	"less":           "embedded.less",
 	"markdown":       "embedded.md",
+
+	// Front matter is the yaml printer's too, which reads the parser to keep its quotes as written.
+	printing.FrontMatterYamlParser: "embedded.yaml",
 }
 
 // embeddedParsers is the parser a file name an embed passes resolves to, for the embeds that override
