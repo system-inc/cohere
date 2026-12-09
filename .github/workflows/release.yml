@@ -1438,7 +1438,9 @@ jobs:
             group: release-publish
             cancel-in-progress: false
         runs-on: ubuntu-latest
-        timeout-minutes: 15
+        # The wait for npm to serve the platform packages is bounded at 30 minutes (wait_for_npm), and the rest of the
+        # job takes a few, so the ceiling sits above both rather than cutting the wait short.
+        timeout-minutes: 45
         # id-token for trusted publishing and npm's provenance, which sign with this run's identity. The tag, the
         # GitHub release and the installs are release-page's.
         permissions:
@@ -1446,6 +1448,33 @@ jobs:
             id-token: write
 
         steps:
+            # The wait for npm's source and nothing else, before the downloads, since a checkout cleans the directory
+            # it checks out into. Cone mode keeps the root's files, go.mod and go.sum, and the tool imports only the
+            # standard library and its own package, so with the workspace off (`GOWORK` below) it builds from these
+            # two directories, with no compiler and no module to download.
+            - uses: actions/checkout@v4
+              with:
+                  sparse-checkout: |
+                      internal/release/npm_registry
+                      internal/release/tools/wait_for_npm
+
+            # Two attempts of five minutes: setup-go has no timeout of its own, so a stalled download would hold the job
+            # to its ceiling and fail the release (25 minutes on the Intel Mac once, where it takes 32 s).
+            - uses: actions/setup-go@v5
+              id: setup-go-first
+              continue-on-error: true
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
+            - uses: actions/setup-go@v5
+              if: steps.setup-go-first.outcome != 'success'
+              timeout-minutes: 5
+              with:
+                  go-version: ${{ needs.plan.outputs.go-version }}
+                  cache: false
+
             # The release: every platform package as its build staged it, and what assemble made.
             - uses: actions/download-artifact@v4
               with:
@@ -1487,40 +1516,81 @@ jobs:
                   echo "v$VERSION is free"
 
             - name: Publish to npm through trusted publishing
-              # The platform packages go first: the dispatcher depends on them, so publishing it first opens a
-              # window where an install resolves a dispatcher whose binaries do not exist yet. Every path
+              # The platform packages go first, and the dispatcher only once npm serves every one of them: the
+              # dispatcher depends on them, and an install that resolves it before them gets a dispatcher whose binary
+              # is missing. Publishing them first is not enough, since npm serves a publish minutes after accepting
+              # it, and unevenly: 0.2.931's dispatcher was served while its two darwin packages were not, and an
+              # install in that gap had no darwin-arm64 binary. So wait_for_npm reads each platform package's
+              # documents on registry.npmjs.org every 15 s until both hold the version, for up to 30 minutes, and
+              # past that fails naming each one unserved, and the dispatcher is not published. Each package npm already
+              # holds at the version is skipped, read by wait_for_npm --held from its full document, so a failure here,
+              # a wait that reached its bound among them, is finished by "Re-run failed jobs": the run again publishes
+              # only what the attempt before it did not. A version npm holds and does not serve yet reads as not held,
+              # and its publish then fails on npm's refusal of a second one; the next re-run clears that. Every path
               # starts with ./ because npm reads `dist/cohere` as the GitHub repository dist/cohere, which in a
               # dry run published six packages and then failed the seventh. No token is set, so npm authenticates
               # with this run's identity, which npm's trusted publisher settings for each package name; that needs
               # npm 11.5.1 or later, so the bundled npm is replaced when older. --provenance links each version to
               # this run and commit.
+              env:
+                  VERSION: ${{ needs.plan.outputs.version }}
               run: |
                   for tar in platform-*.tar cohere-assembled.tar; do
                       tar -xf "$tar"
                   done
-                  packages=()
+                  platforms=()
                   for package in ./dist/*/; do
                       if [ "$(basename "$package")" != "cohere" ]; then
-                          packages+=("$package")
+                          platforms+=("$package")
                       fi
                   done
-                  packages+=(./dist/cohere)
 
                   npm install --global npm@11 > /dev/null
                   if ! node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$(npm --version)"; then
                       echo "npm $(npm --version) cannot publish through trusted publishing, which needs 11.5.1 or later"
                       exit 1
                   fi
-                  for package in "${packages[@]}"; do
-                      npm publish "$package" --access public --provenance
+
+                  # Built once, since --held runs it once a package. Run as a binary rather than through `go run`,
+                  # which turns every exit code but 0 into 1, so --held's 3, not held, stays apart from a failure.
+                  wait_for_npm="$RUNNER_TEMP/wait_for_npm"
+                  GOWORK=off go build -o "$wait_for_npm" ./internal/release/tools/wait_for_npm
+
+                  # Each name is read from the package's own manifest, so what is asked about and waited for is
+                  # exactly what npm publishes.
+                  manifest_name='JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).name'
+                  package_name() {
+                      node -p "$manifest_name" "${1%/}/package.json"
+                  }
+                  publish_unless_held() {
+                      local name held=0
+                      name=$(package_name "$1")
+                      "$wait_for_npm" --version "$VERSION" --held "$name" || held=$?
+                      case $held in
+                          0) echo "$name $VERSION is already on npm, so it is not published again" ;;
+                          3) npm publish "$1" --access public --provenance ;;
+                          *) echo "npm could not be asked whether it holds $name $VERSION, so nothing more is published"
+                             exit 1 ;;
+                      esac
+                  }
+
+                  names=()
+                  for package in "${platforms[@]}"; do
+                      publish_unless_held "$package"
+                      names+=("$(package_name "$package")")
                   done
+                  if ! "$wait_for_npm" --version "$VERSION" "${names[@]}"; then
+                      echo "the platform packages are published at $VERSION and npm does not serve every one,"
+                      echo "so @system-inc/cohere $VERSION was not published"
+                      exit 1
+                  fi
+                  publish_unless_held ./dist/cohere
 
     # The tag, the GitHub release carrying SHA256SUMS, and the installs from npm, in a job of their own after publish
     # (#2hh3684). On 0.2.644 the page step, then inside publish, got HTTP 403 after npm had every package, and the
-    # run ended with no tag, no page and no installs; npm refuses a version twice, so publish couldn't run again.
-    # Here a failure is finished by re-running this job alone, "Re-run failed jobs", and release-page.sh finds a
-    # page an earlier attempt made and goes on. After npm, so a release page never points at packages that failed
-    # to publish.
+    # run ended with no tag, no page and no installs. Here a failure is finished by re-running this job alone, "Re-run
+    # failed jobs", and release-page.sh finds a page an earlier attempt made and goes on. After npm, so a release page
+    # never points at packages that failed to publish.
     release-page:
         needs: [plan, publish]
         runs-on: ubuntu-latest
