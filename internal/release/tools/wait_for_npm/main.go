@@ -52,7 +52,7 @@ func main() {
 			"       wait_for_npm --version <version> --held <package>")
 		os.Exit(2)
 	}
-	fetch := npm_registry.FetchOverHTTP(&http.Client{Timeout: requestTimeout})
+	fetch := npm_registry.FetchOverHttp(&http.Client{Timeout: requestTimeout})
 
 	if *held {
 		holds, heldError := npm_registry.Held(*version, flags.Arg(0), fetch)
@@ -90,6 +90,11 @@ func main() {
 		os.Exit(1)
 	}
 	// Ignored: the exit code is the verdict, and this line only reports it.
-	fmt.Printf("wait_for_npm: %s serves all %d packages at %s, after %s\n", npm_registry.Registry, flags.NArg(), *version,
-		time.Since(started).Round(time.Second))
+	fmt.Printf(
+		"wait_for_npm: %s serves all %d packages at %s, after %s\n",
+		npm_registry.Registry,
+		flags.NArg(),
+		*version,
+		time.Since(started).Round(time.Second),
+	)
 }

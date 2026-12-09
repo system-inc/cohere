@@ -64,31 +64,9 @@ type Unserved struct {
 	Reason  string
 }
 
-// NotServedError is a wait that reached its bound with packages still unserved.
-type NotServedError struct {
-	Version  string
-	Bound    time.Duration
-	Unserved []Unserved
-}
-
-func (notServedError *NotServedError) Error() string {
-	reasons := make([]string, 0, len(notServedError.Unserved))
-	for _, unserved := range notServedError.Unserved {
-		reasons = append(reasons, unserved.Package+" ("+unserved.Reason+")")
-	}
-	return fmt.Sprintf(
-		"%s did not serve %d of the packages at %s within %s: %s",
-		Registry,
-		len(notServedError.Unserved),
-		notServedError.Version,
-		notServedError.Bound,
-		strings.Join(reasons, ", "),
-	)
-}
-
-// DocumentURL is the URL of a package's document. A scoped name's slash is escaped as npm escapes it, so the wait reads
+// DocumentUrl is the URL of a package's document. A scoped name's slash is escaped as npm escapes it, so the wait reads
 // the same URL, and the same cached response, an install does.
-func DocumentURL(packageName string) string {
+func DocumentUrl(packageName string) string {
 	return Registry + "/" + strings.Replace(packageName, "/", "%2f", 1)
 }
 
@@ -153,7 +131,7 @@ func unservedReason(fetch Fetch, packageName string, version string) string {
 // nothing about the version, a status other than 200 and 404, a body that is not JSON, or no answer at all, is
 // readError, phrased to follow the document's name.
 func documentHolds(fetch Fetch, packageName string, accept string, version string) (bool, string, error) {
-	status, body, fetchError := fetch(DocumentURL(packageName), accept)
+	status, body, fetchError := fetch(DocumentUrl(packageName), accept)
 	if fetchError != nil {
 		return false, "", fmt.Errorf("gave no answer: %w", fetchError)
 	}

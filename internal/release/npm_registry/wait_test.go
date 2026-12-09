@@ -119,12 +119,12 @@ func failingUntil(firstServedPoll int, failure answer) answer {
 // never is a poll no wait reaches, for an answer that never recovers.
 const never = 1 << 30
 
-// notServed is the packages err names as unserved, failing the test when err is not a *NotServedError.
-func notServed(test *testing.T, err error) []string {
+// notServed is the packages waitError names as unserved, failing the test when waitError is not a *NotServedError.
+func notServed(test *testing.T, waitError error) []string {
 	test.Helper()
 	var notServedError *NotServedError
-	if !errors.As(err, &notServedError) {
-		test.Fatalf("the wait returned %v, want a *NotServedError", err)
+	if !errors.As(waitError, &notServedError) {
+		test.Fatalf("the wait returned %v, want a *NotServedError", waitError)
 	}
 	var names []string
 	for _, unserved := range notServedError.Unserved {
@@ -271,7 +271,11 @@ func TestAFailureThatLaterRecoversIsRetriedWithinTheBound(test *testing.T) {
 			}
 
 			failing := newFakeRegistry(test, map[string]answer{"@system-inc/cohere-darwin-x64": failure.answer})
-			waitError := WaitUntilServed(testVersion, []string{"@system-inc/cohere-darwin-x64"}, failing.poll(testBound))
+			waitError := WaitUntilServed(
+				testVersion,
+				[]string{"@system-inc/cohere-darwin-x64"},
+				failing.poll(testBound),
+			)
 			notServed(test, waitError)
 			if !strings.Contains(waitError.Error(), failure.reason) {
 				test.Fatalf("the error does not say %q: %v", failure.reason, waitError)
@@ -318,7 +322,8 @@ func TestAWaitThatCouldProveNothingIsRefused(test *testing.T) {
 	}
 	noInterval := registry.poll(testBound)
 	noInterval.Interval = 0
-	if waitError := WaitUntilServed(testVersion, []string{"@system-inc/cohere-linux-x64"}, noInterval); waitError == nil {
+	waitError := WaitUntilServed(testVersion, []string{"@system-inc/cohere-linux-x64"}, noInterval)
+	if waitError == nil {
 		test.Fatal("a wait with no interval between polls was accepted")
 	}
 }

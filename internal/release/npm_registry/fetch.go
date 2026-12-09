@@ -5,11 +5,11 @@ import (
 	"net/http"
 )
 
-// FetchOverHTTP is the Fetch a release waits with, reading each document from the registry through client.
+// FetchOverHttp is the Fetch a release waits with, reading each document from the registry through client.
 //
 // It asks for nothing a consumer's npm does not: no header that would skip the registry's cache, since what the wait
 // must see is what an install sees, and a fresher copy than that would pass while installs still resolve nothing.
-func FetchOverHTTP(client *http.Client) Fetch {
+func FetchOverHttp(client *http.Client) Fetch {
 	return func(url string, accept string) (int, []byte, error) {
 		request, newRequestError := http.NewRequest(http.MethodGet, url, nil)
 		if newRequestError != nil {
