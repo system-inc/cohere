@@ -53,7 +53,7 @@ esac
 if [ -n "$listing" ]; then
     stable=$(jq -r '.[] | select(.stable) | .version' "$listing")
 else
-    stable=$(curl --fail --silent --show-error --retry 3 'https://go.dev/dl/?mode=json' | jq -r '.[] | select(.stable) | .version')
+    stable=$(curl --fail --silent --show-error --retry 3 'https://go.dev/dl/?mode=json&include=all' | jq -r '.[] | select(.stable) | .version')
 fi
 minor=${named%.*}
 newest=$(printf '%s\n' "$stable" | grep -E "^${minor//./\\.}\.[0-9]+$" | sort -t. -k3,3n | tail -n 1)
