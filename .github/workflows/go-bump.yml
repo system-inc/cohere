@@ -5,8 +5,9 @@
 # and runs the whole suite on it, the one run on the new Go before it lands, since the integrate check runs its tests on
 # main's Go. Green, it commits the move, opens a pull request through `steward submit`, the one way a cohere pull
 # request opens, and enqueues it, so the merge queue and System Loom's integrate check judge it as they judge every
-# change. Red, it still opens the pull request, as a draft naming what failed, never queued, and the run ends red. It
-# proposes and never publishes: a release follows only once the queue merges it.
+# change. Red, it still opens the pull request, as a draft naming what failed, never queued, and the run ends red.
+# Either way it tells the standing task how the proposal ended through Loom's run report, and a red wakes the task's
+# owner. It proposes and never publishes: a release follows only once the queue merges it.
 #
 # A day go.dev lists nothing newer ends after the bump step, green. A day it does, and an earlier run already pushed
 # the pull request branch for that Go, green or draft, ends green too, proposing nothing, so a daily rerun never stacks
@@ -38,6 +39,8 @@ jobs:
             contents: write
             # To open the pull request and enqueue it.
             pull-requests: write
+            # To mint the token, with its own audience, that Loom's run report reads (#1x25wjk).
+            id-token: write
         # bash named, so every step runs with pipefail and a failure inside a pipe fails its step.
         defaults:
             run:
@@ -320,6 +323,7 @@ jobs:
             # one made since is refused by git rather than moving it. A draft is never queued: a person reads why the
             # new Go is red, and the branch on origin keeps later runs from proposing this Go again.
             - name: Open the pull request as a draft
+              id: draft
               if: steps.earlier.outputs.proposed == 'false' && steps.suite.outputs.passed != 'true'
               env:
                   GH_TOKEN: ${{ github.token }}
@@ -327,9 +331,37 @@ jobs:
                   BRANCH: ${{ steps.bump.outputs.branch }}
               run: |
                   git push origin "HEAD:refs/heads/$BRANCH"
-                  gh pr create --draft --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+                  address=$(gh pr create --draft --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
                       --title "release: cohere builds with $TO_GO, the newest stable Go (#07v1xcb)" \
-                      --body-file "$RUNNER_TEMP/body"
+                      --body-file "$RUNNER_TEMP/body")
+                  echo "$address"
+                  echo "address=$address" >> "$GITHUB_OUTPUT"
+
+            # How the proposal ended, told to the task its title names (#07v1xcb) through Loom's run report
+            # (#1x25wjk), since this run can't write a task comment itself. The token is minted for the report's own
+            # audience, and the body is the pull request's number and the conclusion alone; Loom reads the task from
+            # the title, and a Failure wakes the task's owner, as a Loom red does. Success is a green proposal
+            # enqueued; anything else that opened a pull request, the red road or a refused enqueue, is a Failure.
+            # A report that doesn't go through fails the step, so a red nobody hears never ends quietly.
+            - name: Tell the standing task how the proposal ended
+              if: always() && (steps.submit.outputs.address != '' || steps.draft.outputs.address != '')
+              env:
+                  ADDRESS: ${{ steps.submit.outputs.address || steps.draft.outputs.address }}
+                  ENDED_GREEN: ${{ steps.suite.outputs.passed == 'true' && job.status == 'success' }}
+              run: |
+                  conclusion=Failure
+                  if [ "$ENDED_GREEN" = true ]; then
+                      conclusion=Success
+                  fi
+                  number=${ADDRESS##*/}
+                  token=$(curl --fail --silent --show-error \
+                      -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+                      "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=loom-run-report" | jq -r .value)
+                  curl --fail-with-body --silent --show-error -X POST https://runs.loom.system.inc/github/run-report \
+                      -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+                      --data "{\"pullRequest\": $number, \"conclusion\": \"$conclusion\"}"
+                  echo
+                  echo "told Loom that pull request $number ended $conclusion"
 
             # The red road ends red, so the failure shows on the workflow, with the draft open for a person.
             - name: End red, since the suite failed on the new Go
