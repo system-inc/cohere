@@ -12,6 +12,9 @@
 # A day go.dev lists nothing newer ends after the bump step, green. A day it does, and an earlier run already pushed
 # the pull request branch for that Go, green or draft, ends green too, proposing nothing, so a daily rerun never stacks
 # duplicates and a red Go is not proposed again each day.
+#
+# A Go that System Loom's machines don't hold yet, read from its tools list, is proposed only once they do: until then
+# a run ends green proposing nothing, since Loom refuses at the door a change naming a Go it can't run.
 name: go-bump
 
 on:
@@ -169,10 +172,45 @@ jobs:
                           ;;
                   esac
 
+            # System Loom's integrate check runs the pull request's tests with the Go its pins name, and Loom refuses at
+            # the door a change naming a Go its machines don't hold yet. So the move is proposed only once Loom's tools
+            # list, served with no token, names the new Go. A Go not listed yet is a wait, not a red: the run ends
+            # green, proposing nothing and pushing no branch, and the next daily run asks again. A failure to read the
+            # list fails the run, as a failure to ask origin does above.
+            - name: Wait for Loom's machines to hold the new Go
+              id: tools
+              if: steps.earlier.outputs.proposed == 'false'
+              env:
+                  TO_GO: ${{ steps.bump.outputs.to-go }}
+              run: |
+                  tools=$(curl --fail --silent --show-error --retry 3 --max-time 30 https://loom.system.inc/tools)
+                  echo "Loom's tools list: $tools"
+                  # A list with no tools array is refused rather than read as holding nothing, which would wait forever.
+                  # shellcheck disable=SC2016 # $go is jq's variable, read by jq, so the shell must not expand it.
+                  filter='.tools | if type == "array" then index($go) != null else error("no tools array") end'
+                  if ! listed=$(printf '%s\n' "$tools" | jq --arg go "$TO_GO" "$filter"); then
+                      echo "Loom's tools list is not the JSON it should be, so nothing is proposed"
+                      exit 1
+                  fi
+                  case "$listed" in
+                      true)
+                          echo "listed=true" >> "$GITHUB_OUTPUT"
+                          echo "Loom's machines hold $TO_GO, so this run proves the move and proposes it"
+                          ;;
+                      false)
+                          echo "listed=false" >> "$GITHUB_OUTPUT"
+                          echo "Loom's machines don't hold $TO_GO yet, so nothing is proposed, and the next run asks"
+                          ;;
+                      *)
+                          echo "reading Loom's tools list for $TO_GO answered \"$listed\", so nothing is proposed"
+                          exit 1
+                          ;;
+                  esac
+
             # The Go the pins now name, the same two-attempt way, so the suite below runs on the Go it proposes.
             - uses: actions/setup-go@v5
               id: setup-new-go-first
-              if: steps.earlier.outputs.proposed == 'false'
+              if: steps.tools.outputs.listed == 'true'
               continue-on-error: true
               timeout-minutes: 5
               with:
@@ -180,14 +218,14 @@ jobs:
                   cache: false
 
             - uses: actions/setup-go@v5
-              if: steps.earlier.outputs.proposed == 'false' && steps.setup-new-go-first.outcome != 'success'
+              if: steps.tools.outputs.listed == 'true' && steps.setup-new-go-first.outcome != 'success'
               timeout-minutes: 5
               with:
                   go-version: ${{ steps.bump.outputs.to-go-version }}
                   cache: false
 
             - name: Check that the Go on the path is the new one
-              if: steps.earlier.outputs.proposed == 'false'
+              if: steps.tools.outputs.listed == 'true'
               env:
                   TO_GO: ${{ steps.bump.outputs.to-go }}
               run: |
@@ -203,7 +241,7 @@ jobs:
 
             # The website's data quotes the changelog, whose `Built with` line just moved.
             - name: Regenerate the documentation data
-              if: steps.earlier.outputs.proposed == 'false'
+              if: steps.tools.outputs.listed == 'true'
               run: go run ./internal/documentation_data/tools/generate
 
             # The whole suite, as every package is gated (command/steward/main.go). This is the one run on the new Go
@@ -213,7 +251,7 @@ jobs:
             # four packages ran past 10 minutes there (run 48203689657). It is a ceiling, and skips nothing.
             - name: Run the whole suite on the new Go
               id: suite
-              if: steps.earlier.outputs.proposed == 'false'
+              if: steps.tools.outputs.listed == 'true'
               run: |
                   code=0
                   go run ./command/steward test -timeout 45m ./... 2>&1 | tee "$RUNNER_TEMP/suite.log" || code=$?
@@ -227,7 +265,7 @@ jobs:
             # On the checked-out main, which is pushed to the pull request's branch and never to main. The body names
             # files and versions alone, never a machine's path, which the house's checks refuse in a public repository.
             - name: Commit the move
-              if: steps.earlier.outputs.proposed == 'false'
+              if: steps.tools.outputs.listed == 'true'
               env:
                   FROM_GO: ${{ steps.bump.outputs.from-go }}
                   TO_GO: ${{ steps.bump.outputs.to-go }}
@@ -259,7 +297,7 @@ jobs:
             # the branch and opens the pull request with gh, which reads the workflow's token.
             - name: Open the pull request through steward submit
               id: submit
-              if: steps.earlier.outputs.proposed == 'false' && steps.suite.outputs.passed == 'true'
+              if: steps.tools.outputs.listed == 'true' && steps.suite.outputs.passed == 'true'
               env:
                   GH_TOKEN: ${{ github.token }}
                   TO_GO: ${{ steps.bump.outputs.to-go }}
@@ -282,7 +320,7 @@ jobs:
             # merge adds it to the queue, as a person's does. A refusal for this workflow's token fails the run in gh's
             # words, and the pull request stays open. Never widen the ruleset for it: a refusal goes to system_cohere.
             - name: Enqueue the pull request
-              if: steps.earlier.outputs.proposed == 'false' && steps.suite.outputs.passed == 'true'
+              if: steps.tools.outputs.listed == 'true' && steps.suite.outputs.passed == 'true'
               env:
                   GH_TOKEN: ${{ github.token }}
                   ADDRESS: ${{ steps.submit.outputs.address }}
@@ -295,7 +333,7 @@ jobs:
             # The red road. What failed, kept short: each failing test's and package's line, then the log's last
             # lines, and the run that holds the whole log.
             - name: Write the draft's body from the suite's failures
-              if: steps.earlier.outputs.proposed == 'false' && steps.suite.outputs.passed != 'true'
+              if: steps.tools.outputs.listed == 'true' && steps.suite.outputs.passed != 'true'
               env:
                   TO_GO: ${{ steps.bump.outputs.to-go }}
                   RUN_ADDRESS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -324,7 +362,7 @@ jobs:
             # new Go is red, and the branch on origin keeps later runs from proposing this Go again.
             - name: Open the pull request as a draft
               id: draft
-              if: steps.earlier.outputs.proposed == 'false' && steps.suite.outputs.passed != 'true'
+              if: steps.tools.outputs.listed == 'true' && steps.suite.outputs.passed != 'true'
               env:
                   GH_TOKEN: ${{ github.token }}
                   TO_GO: ${{ steps.bump.outputs.to-go }}
@@ -365,7 +403,7 @@ jobs:
 
             # The red road ends red, so the failure shows on the workflow, with the draft open for a person.
             - name: End red, since the suite failed on the new Go
-              if: steps.earlier.outputs.proposed == 'false' && steps.suite.outputs.passed != 'true'
+              if: steps.tools.outputs.listed == 'true' && steps.suite.outputs.passed != 'true'
               env:
                   TO_GO: ${{ steps.bump.outputs.to-go }}
               run: |
