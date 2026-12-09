@@ -319,15 +319,6 @@ func mapAst(ast *Node, handler func(node *Node, index int, parentStack []*Node) 
 	return preorder(ast, -1, nil)
 }
 
-func isAutolink(node *Node) bool {
-	if node == nil || node.NodeType != "link" || len(node.Children) != 1 {
-		return false
-	}
-
-	child := node.Children[0]
-	return locStart(node) == locStart(child) && locEnd(node) == locEnd(child)
-}
-
 var prettierIgnorePattern = regexp.MustCompile(
 	`(?s)^<!--[` + javaScriptSpace + `]*prettier-ignore(?:-(start|end))?[` + javaScriptSpace + `]*-->$`,
 )

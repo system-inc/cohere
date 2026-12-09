@@ -7,6 +7,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/format/differential"
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
 
@@ -71,6 +72,18 @@ var unsettledProseWrapFixtures = map[string]bool{
 	"> <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c": true,
 }
 
+// proseWrapFixturesKeepingMarkers are the fixtures, by proseWrap, whose emphasis markers the fork rewrites and
+// ours keeps as written (#ztfxyw0): each differs from the fork's answer by markers alone, and keeps the input's
+// (see markdown_testing.Compare).
+var proseWrapFixturesKeepingMarkers = map[string]bool{
+	"always, *a\nb*": true,
+	"always, *a*\nb": true,
+	"always, a\n*b*": true,
+	"never, *a\nb*":  true,
+	"never, *a*\nb":  true,
+	"never, a\n*b*":  true,
+}
+
 func TestProseWrapFixturesMatchOracle(test *testing.T) {
 	test.Parallel()
 	oracle := newProseWrapOracle(test)
@@ -88,8 +101,9 @@ func TestProseWrapFixturesMatchOracle(test *testing.T) {
 				test.Errorf("%s, %q: %v", proseWrap, input, formatWithProseWrapError)
 				continue
 			}
-			if !expected.Is(actual) {
-				test.Errorf("%s, %q: %s", proseWrap, input, expected.Against(actual))
+			keepsMarkers := proseWrapFixturesKeepingMarkers[proseWrap+", "+input]
+			if compareError := markdown_testing.Compare(expected, input, actual, keepsMarkers); compareError != nil {
+				test.Errorf("%s, %q: %v", proseWrap, input, compareError)
 				continue
 			}
 			// Formatted output formats to itself, or every run rewrites what the last one wrote.

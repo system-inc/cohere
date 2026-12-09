@@ -5,8 +5,17 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
+
+// byteOrderMarkRowsKeepingMarkers are the rows, by file name and variant, whose emphasis markers the fork rewrites
+// and ours keeps as written (#ztfxyw0): each differs from the fork's answer by markers alone, and keeps the
+// input's (see markdown_testing.Compare).
+var byteOrderMarkRowsKeepingMarkers = map[string]bool{
+	"probe.md, cr":                true,
+	"probe.md, both, crlf + mark": true,
+}
 
 // TestByteOrderMarksAndCarriageReturnsMatchTheFork: main/core.js strips a byte order
 // mark and turns carriage returns into newlines before any printer runs, and Formatter does the same
@@ -21,6 +30,9 @@ import (
 // two, and its first row, its plainest case, and after the cut every mutant fails exactly the tests it failed
 // before. The normalization is one path for every language, Formatter's, so the five languages whose rows catch
 // its mutants (TypeScript, TSX, package.json, markdown and yaml) prove it for the rest.
+//
+// The markdown rows keep their emphasis as written where the fork rewrites it (#ztfxyw0), listed in
+// byteOrderMarkRowsKeepingMarkers.
 func TestByteOrderMarksAndCarriageReturnsMatchTheFork(test *testing.T) {
 	test.Parallel()
 	sources := map[string]string{
@@ -67,8 +79,9 @@ func TestByteOrderMarksAndCarriageReturnsMatchTheFork(test *testing.T) {
 			test.Errorf("%s, %s: %v", row.fileName, row.variantName, formatError)
 			continue
 		}
-		if !expected.Is(actual) {
-			test.Errorf("%s, %s: %s", row.fileName, row.variantName, expected.Against(actual))
+		keepsMarkers := byteOrderMarkRowsKeepingMarkers[row.fileName+", "+row.variantName]
+		if compareError := markdown_testing.Compare(expected, input, actual, keepsMarkers); compareError != nil {
+			test.Errorf("%s, %s: %v", row.fileName, row.variantName, compareError)
 		}
 		compared++
 	}
