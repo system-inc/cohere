@@ -22,15 +22,15 @@ find . -name '*.go' | sed 's|/[^/]*$||' | sort -u | while read -r directory; do
 done
 `
 
-// The box's script works under the scratch directory alone and runs sharedBoxGate against go1.27.4 darwin/arm64 and
+// The box's script works under the scratch directory alone and runs sharedBoxGate against go1.27.5 darwin/arm64 and
 // node v24.19.0 darwin-arm64 as Shackler holds them, by their digests read there.
 func TestTheGatesMacScriptCarriesTheMacsPinsAndItsScratch(test *testing.T) {
 	test.Parallel()
 	for _, want := range []string{
 		"set -euo pipefail\n",
 		"\nbase=~/scratch/system_cohere_tools\nmkdir -p \"$base\"; cd \"$base\"\n",
-		"\ngoroot=\"/opt/loom-tools/go1.27.4\"; " +
-			"digest=\"43ecdc72afbd1ad070dca9b54b42a05365ec5515125dc82689ae404b8ca255fe\"\n",
+		"\ngoroot=\"/opt/loom-tools/go1.27.5\"; " +
+			"digest=\"b5713f3d527308e4ddcad5c10de5494c20e2bb48bed9ef3e63b495e6e2a870da\"\n",
 		"\nnode=\"/opt/loom-tools/node-v24.19.0\"; " +
 			"nodeDigest=\"27db838bb204ef7c21df2931f5656e4c8fb32e6e947f363a402b49714d32b5b1\"\n",
 	} {
