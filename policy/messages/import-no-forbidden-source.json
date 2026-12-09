@@ -3,9 +3,6 @@
         "TypeScript": "nexus/import-no-forbidden-source"
     },
     "messages": {
-        "forbiddenFileSystemImport": {
-            "text": "Importing Node's file system module is not allowed. Use '@nexus/source/file-system/File' or '@nexus/source/file-system/Directory' instead, which return a failure as a value the caller handles, where Node's functions throw it."
-        },
         "forbiddenImageImport": {
             "text": "Importing from 'next/image' is not allowed. Use '@structure/source/components/images/Image' instead, so an image renders the same way whichever framework is underneath it."
         },
