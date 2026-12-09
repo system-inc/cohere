@@ -95,6 +95,8 @@ func runCommandLine() int {
 		return measure(os.Args[2:])
 	case "binaries-changed":
 		return binariesChangedVerb(os.Args[2:])
+	case "go-bump":
+		return goBumpVerb(os.Args[2:])
 	case "verify":
 		// verify --fast is the fast tier, run as a test run is (fast.go).
 		if len(os.Args) > 2 && os.Args[2] == fastFlag {
@@ -139,6 +141,7 @@ func usage() int {
 		"           on Linux the kernel holds the group's tasks, threads included, where a user scope can be made\n"+
 		"       steward measure [<commit>]   the landing's measurement on Shackler alone, landing nothing\n"+
 		"       steward binaries-changed   whether the released binaries changed since the last v0.2.N tag\n"+
+		"       steward go-bump   cohere's pins moved onto go.dev's newest stable Go, or that it builds with it\n"+
 		"       steward copy-paths   what an integrate job's runner copies for steward to build and start, as JSON\n"+
 		"       steward verify --merge <sha> --task <id> [--message <what it integrates>]\n"+
 		"       steward verify --fill --task <id>   main's tip judged as copied, filling the cache, measuring "+

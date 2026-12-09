@@ -22,8 +22,9 @@ find . -name '*.go' | sed 's|/[^/]*$||' | sort -u | while read -r directory; do
 done
 `
 
-// The box's script works under the scratch directory alone and runs sharedBoxGate against go1.27.5 darwin/arm64 and
-// node v24.19.0 darwin-arm64 as Shackler holds them, by their digests read there.
+// The box's script works under the scratch directory alone and runs sharedBoxGate against the Go darwin/arm64 the gate
+// pins, which `steward go-bump` moves with this test's goroot and digest (#c5e2s7p), and node v24.19.0 darwin-arm64 as
+// Shackler holds it, each by its digest.
 func TestTheGatesMacScriptCarriesTheMacsPinsAndItsScratch(test *testing.T) {
 	test.Parallel()
 	for _, want := range []string{
