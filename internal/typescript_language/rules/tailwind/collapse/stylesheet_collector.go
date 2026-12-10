@@ -240,6 +240,7 @@ func LoadDesignSystem(options LoadOptions) (*LoadedDesignSystem, error) {
 		staticUtilityNodes: map[string][]*Node{},
 		utilityRoots:       map[string]map[UtilityKind]bool{},
 		customVariants:     map[string]bool{},
+		componentClasses:   map[string]bool{},
 	}
 	if loadFileError := collector.loadFile(entryPoint); loadFileError != nil {
 		return nil, loadFileError
@@ -300,6 +301,7 @@ func LoadDesignSystem(options LoadOptions) (*LoadedDesignSystem, error) {
 		redeclaredUtilityRoots: collector.redeclaredUtilityRoots,
 		customVariants:         collector.customVariants,
 		frameworkVariants:      frameworkNames,
+		componentClasses:       collector.componentClasses,
 	}, nil
 }
 
@@ -367,6 +369,13 @@ type stylesheetCollector struct {
 	// customVariantOrder is customVariants in the order the walk first declared each, which is the
 	// order upstream registers them in and so the order they sort in.
 	customVariantOrder []string
+	// componentClasses is every class a selector names under an outermost `components` layer. See
+	// LoadedDesignSystem.IsComponentClass.
+	componentClasses map[string]bool
+	// layers is the `@layer` blocks open around the node being ingested, outermost first, in the
+	// current file only: an imported file starts with none, as upstream reads each file's layers on
+	// its own.
+	layers []string
 }
 
 func (collector *stylesheetCollector) loadFile(path string) error {
@@ -392,6 +401,9 @@ func (collector *stylesheetCollector) loadFile(path string) error {
 	}
 
 	collector.stylesheets = append(collector.stylesheets, absolutePath)
+	importerLayers := collector.layers
+	collector.layers = nil
+	defer func() { collector.layers = importerLayers }()
 	return collector.ingest(nodes, absolutePath)
 }
 
@@ -403,6 +415,11 @@ func (collector *stylesheetCollector) loadFile(path string) error {
 // continue" without the loader reentering itself mid-traversal.
 func (collector *stylesheetCollector) ingest(nodes []*Node, path string) error {
 	for _, node := range nodes {
+		if node.Kind == KindRule && len(collector.layers) > 0 && collector.layers[0] == "components" {
+			for _, className := range selectorClasses(ParseSelector(node.Selector)) {
+				collector.componentClasses[className] = true
+			}
+		}
 		if node.Kind != KindAtRule {
 			if node.IsContainer() {
 				if ingestError := collector.ingest(node.Nodes, path); ingestError != nil {
@@ -434,6 +451,14 @@ func (collector *stylesheetCollector) ingest(nodes []*Node, path string) error {
 
 		case "@custom-variant":
 			collector.ingestCustomVariant(node)
+
+		case "@layer":
+			collector.layers = append(collector.layers, text.TrimWhitespace(node.Parameters))
+			ingestError := collector.ingest(node.Nodes, path)
+			collector.layers = collector.layers[:len(collector.layers)-1]
+			if ingestError != nil {
+				return ingestError
+			}
 
 		case "@config", "@plugin":
 			collector.skipped = append(collector.skipped, SkippedDirective{
@@ -635,4 +660,20 @@ func (collector *stylesheetCollector) ingestCustomVariant(node *Node) {
 		collector.customVariantOrder = append(collector.customVariantOrder, name)
 	}
 	collector.customVariants[name] = true
+}
+
+// selectorClasses is every class a parsed selector names, at any depth: in a list, a compound, a
+// complex selector, or the arguments of `:not(...)` and its kin.
+//
+// The name is kept as written, escapes and all, which is how upstream's CSS parser reads a class
+// selector: `.md\:flex` is the class `md\:flex`, which only a class written with that backslash matches.
+func selectorClasses(nodes []SelectorNode) []string {
+	var classes []string
+	for _, node := range nodes {
+		if IsClassSelector(node) {
+			classes = append(classes, node.Value[1:])
+		}
+		classes = append(classes, selectorClasses(node.Nodes)...)
+	}
+	return classes
 }

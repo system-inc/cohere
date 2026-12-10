@@ -43,6 +43,7 @@ var settingsSamples = map[string][2]string{
 	"position":               {`"legacy"`, `"recommended"`},
 	"syntax":                 {`"variable"`, `"shorthand"`},
 	"allowMultiline":         {`false`, `true`},
+	"detectComponentClasses": {`true`, `false`},
 }
 
 // tailwindOptions is what every better-tailwindcss rule's options carry: the class literal surfaces its Run

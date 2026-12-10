@@ -35,8 +35,10 @@ type EnforceConsistentClassOrderOptions struct {
 	UnknownClassOrder    string `json:"unknownClassOrder"`
 	// ComponentClassPosition and ComponentClassOrder are the same two for component classes, the
 	// classes a project declares in its own CSS. Upstream finds those only under
-	// `detectComponentClasses`, and with it off it has none, so these change nothing; that option is
-	// refused until it is ported, so a config that loads here orders exactly as upstream does.
+	// `detectComponentClasses`, which this rule does not read yet, so these change nothing. In this
+	// rule's own options that key is refused. Written in settings, where no-unknown-classes reads it,
+	// this rule orders a component class with the unknown ones; upstream orders it in its own group,
+	// which differs only in a literal holding both a component class and an unknown one.
 	ComponentClassPosition string `json:"componentClassPosition"`
 	ComponentClassOrder    string `json:"componentClassOrder"`
 }
@@ -48,8 +50,8 @@ type classOrderOptions struct {
 	unknownOrder      string
 	componentPosition string
 	componentOrder    string
-	// isComponentClass reports a project's component class. Nil until detectComponentClasses is
-	// ported, which is upstream's empty list with that option off.
+	// isComponentClass reports a project's component class. Nil while this rule does not read
+	// detectComponentClasses, which is upstream's empty list with that option off.
 	isComponentClass func(className string) bool
 }
 

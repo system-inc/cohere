@@ -92,16 +92,27 @@ func runUnknownFixtureWithOptions(
 	options *NoUnknownClassesOptions,
 ) rule_testing.Result {
 	test.Helper()
+	return runUnknownFixtureWithFiles(test, fileName, map[string]string{
+		fileName:                     source,
+		unknownFixtureStylesheetPath: unknownFixtureStylesheet,
+	}, options)
+}
+
+// runUnknownFixtureWithFiles is runUnknownFixtureWithOptions over a project the caller writes whole,
+// for the cases whose stylesheet graph is their subject. files must hold fileName and a root
+// stylesheet at unknownFixtureStylesheetPath.
+func runUnknownFixtureWithFiles(
+	test *testing.T,
+	fileName string,
+	files map[string]string,
+	options *NoUnknownClassesOptions,
+) rule_testing.Result {
+	test.Helper()
 
 	packageRoot := unknownFixturePackageRoot(test)
 	if packageRoot == "" {
 		test.Skip("no installed tailwindcss on this machine, so the rule's design system cannot be " +
 			"built and these fixtures would measure a decline rather than an existence check")
-	}
-
-	files := map[string]string{
-		fileName:                     source,
-		unknownFixtureStylesheetPath: unknownFixtureStylesheet,
 	}
 	plantPackage := func(root string) {
 		modules := filepath.Join(root, "node_modules")
