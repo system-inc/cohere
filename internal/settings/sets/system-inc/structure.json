@@ -250,7 +250,7 @@
         "base/correctness-require-verify-array-parity": "Base's validation only, and a Structure project has none (#e4cn6wq Block 4).",
         "base/correctness-require-verify-optional-parity": "Base's validation only, and a Structure project has none (#e4cn6wq Block 4).",
         "boundaries/dependencies": "It needs a map of which folder is which layer, and no Structure project has written one (#e4cn6wq Block 4).",
-        "no-restricted-properties": "Its one restriction here, `JSON.parse`, is nexus/correctness-require-json-decode, which reads the global by its symbol and declines nexus's Json module by its path, so the module needs no disable (#gkkm6sh)."
+        "no-restricted-properties": "Its one restriction here, `JSON.parse`, is nexus/correctness-require-json-decode, which reads the global by its symbol, names the calls of whichever of nexus's JSON modules the program has, and declines that module by its path, so the module needs no disable (#gkkm6sh)."
     },
     "ignorePatterns": [
         {

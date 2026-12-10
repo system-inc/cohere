@@ -10,8 +10,12 @@ import (
 // jsonDecodeSubject is the file each case judges, a module of the product.
 const jsonDecodeSubject = "source/orders/Orders.ts"
 
-// jsonDecodeModuleFile is where the fixture's `paths` map `@nexus/source/serialization/Json`.
-const jsonDecodeModuleFile = "libraries/nexus/source/serialization/Json.ts"
+// jsonDecodeModuleFile is where the fixture's `paths` map `@nexus/source/serialization/Json`, and
+// jsonParseModuleFile where they map the older `@nexus/source/structured-text/json/Json`.
+const (
+	jsonDecodeModuleFile = "libraries/nexus/source/serialization/Json.ts"
+	jsonParseModuleFile  = "libraries/nexus/source/structured-text/json/Json.ts"
+)
 
 // jsonDecodeTsconfig is a project that reaches nexus by its alias, as every Structure project does.
 const jsonDecodeTsconfig = `{
@@ -47,6 +51,26 @@ export function decodeJsonOrThrow(text: string, context = 'JSON text'): unknown 
 }
 `
 
+// jsonParseModuleFixture stands in for an older nexus's JSON module, whose calls are named for parsing.
+const jsonParseModuleFixture = `
+export type JsonParseOutcomeType =
+    { outcome: 'Parsed'; value: unknown } | { outcome: 'Invalid'; message: string };
+export function parseJson(text: string, context: string): JsonParseOutcomeType {
+    try {
+        const value: unknown = JSON.parse(text);
+        return { outcome: 'Parsed', value };
+    }
+    catch {
+        return { outcome: 'Invalid', message: context };
+    }
+}
+export function parseJsonOrThrow(text: string, context: string): unknown {
+    const result = parseJson(text, context);
+    if(result.outcome === 'Invalid') throw new Error(result.message);
+    return result.value;
+}
+`
+
 // jsonDecodeWorld is a module of the product that exports a value named as the global is.
 const jsonDecodeWorld = `
 export const JSON = { parse: (text: string): string => text };
@@ -62,13 +86,24 @@ func jsonDecodeFiles(subject string, source string) map[string]string {
 	}
 }
 
-// jsonDecodeMessage is the rule's whole message, as a reader sees it, with the module put in.
-const jsonDecodeMessage = "`JSON.parse` returns `any`, and that `any` flows unchecked into every read downstream, " +
-	"which is where most no-unsafe findings come from. Decode through '@nexus/source/serialization/Json' instead: " +
-	"`decodeJsonOrThrow(text, context, isValue)` with a guard from '@nexus/source/validation/Guard' when the code " +
-	"reads fields, or `decodeJson(text, context)` and handle its 'Invalid' outcome where bad input already falls " +
-	"back. Name the source in `context`. For a deep clone, use `structuredClone`. There is no fix, since each " +
-	"answers a checked or `unknown` value where `JSON.parse` answers `any`."
+// jsonDecodeMessage is the rule's whole message, as a reader sees it, in a program whose nexus has the serialization
+// module, and jsonParseMessage in one whose nexus has the older structured-text module.
+const (
+	jsonDecodeMessage = "`JSON.parse` returns `any`, and that `any` flows unchecked into every read downstream, " +
+		"which is where most no-unsafe findings come from. Read the text through " +
+		"'@nexus/source/serialization/Json' instead: `decodeJsonOrThrow(text, context, isValue)` with a guard from " +
+		"'@nexus/source/validation/Guard' when the code reads fields, or `decodeJson(text, context)` and handle its " +
+		"'Invalid' outcome where bad input already falls back. Name the source in `context`. For a deep clone, use " +
+		"`structuredClone`. There is no fix, since each answers a checked or `unknown` value where `JSON.parse` " +
+		"answers `any`."
+	jsonParseMessage = "`JSON.parse` returns `any`, and that `any` flows unchecked into every read downstream, " +
+		"which is where most no-unsafe findings come from. Read the text through " +
+		"'@nexus/source/structured-text/json/Json' instead: `parseJsonOrThrow(text, context, isValue)` with a guard " +
+		"from '@nexus/source/validation/Guard' when the code reads fields, or `parseJson(text, context)` and handle " +
+		"its 'Invalid' outcome where bad input already falls back. Name the source in `context`. For a deep clone, " +
+		"use `structuredClone`. There is no fix, since each answers a checked or `unknown` value where `JSON.parse` " +
+		"answers `any`."
+)
 
 // jsonDecodeReportedCase is one use of `JSON.parse` the rule reports, in a file at subject, and the text of each span
 // it reports, in order.
@@ -246,7 +281,7 @@ func TestCorrectnessRequireJsonDecodeJudgesOnlyAProgramWithTheModule(test *testi
 		{"a Json module whose calls are types alone",
 			"export type decodeJson = (text: string) => unknown;\n" +
 				"export type decodeJsonOrThrow = (text: string) => unknown;\n"},
-		{"a Json module with an older nexus's names",
+		{"a serialization Json module with the older module's names",
 			"export function parseJson(text: string): unknown {\n    return text;\n}\n" +
 				"export function parseJsonOrThrow(text: string): unknown {\n    return text;\n}\n"},
 	}
@@ -261,6 +296,63 @@ func TestCorrectnessRequireJsonDecodeJudgesOnlyAProgramWithTheModule(test *testi
 			}
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireJsonDecode, files, jsonDecodeSubject)
 			rule_testing.ExpectClean(test, result)
+		})
+	}
+}
+
+// jsonDecodeModuleCase is one program's JSON modules, by file, and one file the rule judges in it: the message it
+// reports there, or none where the file is silent.
+type jsonDecodeModuleCase struct {
+	name        string
+	modules     map[string]string
+	subject     string
+	source      string
+	wantMessage string
+}
+
+// jsonDecodeModuleCases are a program on the older module alone and one with both: each fires on a module of the
+// product with the calls of the module the program has, stays silent in that module's own file, and, where the
+// program has both, judges the older module's file like any other.
+func jsonDecodeModuleCases() []jsonDecodeModuleCase {
+	call := "export function read(text: string): unknown {\n    return JSON.parse(text);\n}\n"
+	older := map[string]string{jsonParseModuleFile: jsonParseModuleFixture}
+	both := map[string]string{
+		jsonDecodeModuleFile: jsonDecodeModuleFixture,
+		jsonParseModuleFile:  jsonParseModuleFixture,
+	}
+	return []jsonDecodeModuleCase{
+		{"the older module: a module of the product", older, jsonDecodeSubject, call, jsonParseMessage},
+		{"the older module: nexus's source beside it", older,
+			"libraries/nexus/source/structured-text/json/StrictJson.ts", call, jsonParseMessage},
+		{"the older module: its own file", older, jsonParseModuleFile, jsonParseModuleFixture, ""},
+		{"both modules: a module of the product", both, jsonDecodeSubject, call, jsonDecodeMessage},
+		{"both modules: the newer module's own file", both, jsonDecodeModuleFile, jsonDecodeModuleFixture, ""},
+		{"both modules: the older module's file", both, jsonParseModuleFile, jsonParseModuleFixture,
+			jsonDecodeMessage},
+	}
+}
+
+// TestCorrectnessRequireJsonDecodeNamesTheCallsOfTheProgramsModule: a program on the older module is judged with its
+// parse calls named, and a program with both is sent to the newer module, whose own file alone is declined.
+func TestCorrectnessRequireJsonDecodeNamesTheCallsOfTheProgramsModule(test *testing.T) {
+	test.Parallel()
+	for _, moduleCase := range jsonDecodeModuleCases() {
+		test.Run(moduleCase.name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{"tsconfig.json": jsonDecodeTsconfig, "source/world/World.ts": jsonDecodeWorld}
+			for name, contents := range moduleCase.modules {
+				files[name] = contents
+			}
+			files[moduleCase.subject] = moduleCase.source
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireJsonDecode, files, moduleCase.subject)
+			if moduleCase.wantMessage == "" {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "jsonParse")
+			if description := result.Diagnostics[0].Message.Description; description != moduleCase.wantMessage {
+				test.Fatalf("the message reads:\n%s\nwant:\n%s", description, moduleCase.wantMessage)
+			}
 		})
 	}
 }

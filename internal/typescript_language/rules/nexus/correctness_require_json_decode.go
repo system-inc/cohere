@@ -8,15 +8,21 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// jsonDecodeModule is the module nexus decodes JSON text in, as every file imports it.
-const jsonDecodeModule = "@nexus/source/serialization/Json"
+// jsonDecodeModule is one of nexus's modules that reads JSON text through a check: its name, as every file imports
+// it, and the two calls every message names, one answering an outcome and the other throwing with the input's name.
+type jsonDecodeModule struct {
+	name          string
+	decode        string
+	decodeOrThrow string
+}
 
-// jsonDecodeName and jsonDecodeOrThrowName are the two calls the module exports that every message names: one answers
-// an outcome, the other throws with the input's name.
-const (
-	jsonDecodeName        = "decodeJson"
-	jsonDecodeOrThrowName = "decodeJsonOrThrow"
-)
+// jsonDecodeModules are nexus's JSON modules, newest first, so a program that has both is sent to the newer: the
+// serialization module with its decode calls, and the structured-text module an older nexus keeps, with its parse
+// calls.
+var jsonDecodeModules = []jsonDecodeModule{
+	{name: "@nexus/source/serialization/Json", decode: "decodeJson", decodeOrThrow: "decodeJsonOrThrow"},
+	{name: "@nexus/source/structured-text/json/Json", decode: "parseJson", decodeOrThrow: "parseJsonOrThrow"},
+}
 
 // jsonParseGlobal and jsonParseProperty spell the platform call the rule reports, `JSON.parse`.
 const (
@@ -28,11 +34,12 @@ const (
 // `policy/messages/correctness-require-json-decode.json`.
 var jsonParseText = policy.MessageOf("nexus/correctness-require-json-decode", "jsonParse")
 
-// CorrectnessRequireJsonDecode reports a use of `JSON.parse` on the global `JSON`, sent to nexus's
-// `@nexus/source/serialization/Json`. `JSON.parse` answers `any`, and that `any` flows unchecked into every read
-// downstream, where most no-unsafe findings come from. `decodeJson(text, context, isValue)` answers an outcome, its
-// value checked by a guard where one is given and `unknown` where none is, and `decodeJsonOrThrow` throws with the
-// input's name, so the text's shape is checked where it enters.
+// CorrectnessRequireJsonDecode reports a use of `JSON.parse` on the global `JSON`, sent to nexus's JSON module:
+// `@nexus/source/serialization/Json`, or `@nexus/source/structured-text/json/Json` on an older nexus. `JSON.parse`
+// answers `any`, and that `any` flows unchecked into every read downstream, where most no-unsafe findings come from.
+// `decodeJson(text, context, isValue)` answers an outcome, its value checked by a guard where one is given and
+// `unknown` where none is, and `decodeJsonOrThrow` throws with the input's name, so the text's shape is checked where
+// it enters. The older module's `parseJson` and `parseJsonOrThrow` do the same.
 //
 //	invalid: const body = JSON.parse(text);
 //	invalid: lines.map(JSON.parse);
@@ -53,61 +60,43 @@ var jsonParseText = policy.MessageOf("nexus/correctness-require-json-decode", "j
 // # No fix
 //
 // Neither call is the same as `JSON.parse`: each answers `unknown` or a guarded type where `JSON.parse` answers `any`,
-// so code reading the result stops type-checking until it checks the shape; `decodeJson` answers an outcome rather than
-// throwing; `decodeJsonOrThrow` throws an `Error` naming the input rather than a `SyntaxError`; and neither takes a
-// reviver. Which guard fits, and what to name the input, is the caller's judgment.
+// so code reading the result stops type-checking until it checks the shape; the first answers an outcome rather than
+// throwing; the second throws an `Error` naming the input rather than a `SyntaxError`; and neither takes a reviver.
+// Which guard fits, and what to name the input, is the caller's judgment.
 //
 // # Which programs
 //
-// Only one whose nexus has the module: its `paths` map `@nexus/source/serialization/Json` to a file in the program that
-// exports `decodeJson` and `decodeJsonOrThrow` as values, read through the checker by name, so a project on an older
-// nexus, which parses JSON elsewhere or not at all, is never told to call what its nexus doesn't have. Those files,
-// each by its path and its text, are the rule's program fingerprint.
+// Only one whose nexus has one of the modules: its `paths` map the module's name to a file in the program that exports
+// both of its calls as values, read through the checker by name, so a project whose nexus has neither is never told to
+// call what it doesn't have. Where a program has both, the newer serialization module wins, and the message names the
+// calls of the module the program has. Both modules' files, each by its path and its text, are the rule's program
+// fingerprint.
 //
 // # Which files
 //
 // Every file, tests and nexus's adapters among them, since `JSON.parse` reaches nothing of the world that an adapter
-// stands in for. Only the module's own file is declined, the one place all JSON text enters through `JSON.parse` to be
-// checked.
+// stands in for. Only the file of the module the program has is declined, the one place its JSON text enters through
+// `JSON.parse` to be checked. Where a program has both, the older module's file is judged like any other.
 var CorrectnessRequireJsonDecode = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-require-json-decode",
 
 	// `JSON` is known by the symbol its name resolves to, and the program's nexus by what its module exports.
 	NeedsTypeChecker: true,
 
-	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports both
-	// calls is a read of that other file, so its text is the program fingerprint.
+	// Each module's file is where the program's `paths` map its name, a compiler option, and whether it exports both
+	// calls is a read of that other file, so their text is the program fingerprint.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: jsonDecodeFingerprint,
 
-	// The module's own file is declined by its path.
+	// The file of the module the program has is declined by its path.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		judgment := &jsonDecodeCapabilityJudgment{
-			decode: newCapabilityJudgment(
-				ruleContext,
-				ruleContext.Program,
-				jsonDecodeModule,
-				jsonDecodeName,
-				nil,
-			),
-			decodeOrThrow: newCapabilityJudgment(
-				ruleContext,
-				ruleContext.Program,
-				jsonDecodeModule,
-				jsonDecodeOrThrowName,
-				nil,
-			),
-		}
-		if isMappedModuleFile(
-			judgment.decode.modulePaths,
-			judgment.decode.caseSensitive,
-			ruleContext.SourceFile.FileName().AsString(),
-		) {
+		judgment := newJsonDecodeCapabilityJudgment(ruleContext, ruleContext.Program)
+		if judgment.isProgramsModuleFile(ruleContext.SourceFile.FileName().AsString()) {
 			return nil
 		}
 		return rule.Listeners{
@@ -119,7 +108,12 @@ var CorrectnessRequireJsonDecode = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// jsonDecodeFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps to.
+// jsonDecodeFingerprint is the rule's program fingerprint: the path and text of each file either module's name maps
+// to.
 func jsonDecodeFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mappedModuleFilesContentFingerprint(program, []string{jsonDecodeModule})
+	moduleNames := make([]string, 0, len(jsonDecodeModules))
+	for _, module := range jsonDecodeModules {
+		moduleNames = append(moduleNames, module.name)
+	}
+	return mappedModuleFilesContentFingerprint(program, moduleNames)
 }
