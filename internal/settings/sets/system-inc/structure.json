@@ -69,7 +69,10 @@
         "nexus/correctness-no-call-through-current-capability": "error",
         "nexus/correctness-no-write-only-collection": "error",
         "nexus/correctness-require-clock": "error",
-        "nexus/correctness-require-environment-variable": "error",
+        "nexus/correctness-require-environment-variable": [
+            "error",
+            { "buildInlinedEnvironmentVariables": ["STRUCTURE_ENV", "NEXT_PHASE", "CLOUDFLARE_ACCESS_AUTHORIZATION"] }
+        ],
         "nexus/correctness-require-random": "error",
         "nexus/correctness-require-standard-streams": "error",
         "nexus/correctness-require-working-directory": "error",

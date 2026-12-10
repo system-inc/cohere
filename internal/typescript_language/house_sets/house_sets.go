@@ -18,6 +18,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/tailwind"
 )
 
@@ -50,7 +51,7 @@ func Detect(
 			switch module := specifier.Text(); {
 			case isReactSpecifier(module):
 				react = true
-			case module == "next" || strings.HasPrefix(module, "next/"):
+			case next_js.IsNextModuleSpecifier(module):
 				importsNext[file.FileName().AsString()] = true
 			}
 		}

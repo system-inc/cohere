@@ -18,7 +18,7 @@
     },
     "clean": {
         "file": "source/orders/Orders.ts",
-        "source": "export const edge = process.env['NEXT_RUNTIME'] === 'edge';\n"
+        "source": "export const mode = process.env['NODE_ENV'];\n"
     },
     "assertedMessageIds": [
         "deleteEnvironmentVariable",

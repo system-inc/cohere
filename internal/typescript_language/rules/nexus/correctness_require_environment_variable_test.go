@@ -1,8 +1,10 @@
 package nexus
 
 import (
+	"crypto/sha256"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -338,8 +340,8 @@ type environmentVariableSilentCase struct {
 }
 
 // environmentVariableSilentCases are the uses that reach no machine's variables, a receiver that is no global,
-// the names a bundler writes in, a child program's source held in a string, and nexus's files that reach them on
-// purpose.
+// `NODE_ENV`, which every bundler writes in, a child program's source held in a string, and nexus's files that reach
+// them on purpose. The other names a build writes in are environmentVariableBuildInlinedContrasts.
 func environmentVariableSilentCases() []environmentVariableSilentCase {
 	home := "export function home(): string | undefined {\n    return process.env.HOME;\n}\n"
 	return []environmentVariableSilentCase{
@@ -353,13 +355,6 @@ func environmentVariableSilentCases() []environmentVariableSilentCase {
 			"const settings = { env: { HOME: '/' } };\nexport const home = settings.env.HOME;\n"},
 		{"NODE_ENV by its dotted name", environmentVariableSubject,
 			"export const production = process.env.NODE_ENV === 'production';\n"},
-		{"NEXT_RUNTIME by its string key", environmentVariableSubject,
-			"export const edge = process.env['NEXT_RUNTIME'] === 'edge';\n"},
-		{"a NEXT_PUBLIC_ name", environmentVariableSubject,
-			"export const site = process.env.NEXT_PUBLIC_SITE_URL ?? '/';\n"},
-		{"a bundler's name written and deleted", environmentVariableSubject,
-			"export function reset(): void {\n    process.env.NODE_ENV = 'test';\n" +
-				"    delete process.env.NEXT_PUBLIC_SITE_URL;\n}\n"},
 		{"a child program's source held in a string", environmentVariableSubject,
 			"export const childSource = 'process.stdout.write(process.env.HOME);';\n"},
 		{"an adapter in nexus", "libraries/nexus/source/system/process/ProcessNativeAdapter.ts",
@@ -370,7 +365,7 @@ func environmentVariableSilentCases() []environmentVariableSilentCase {
 }
 
 // TestCorrectnessRequireEnvironmentVariableStaysSilent: none of these reaches the machine's variables through its
-// global, or each is a name a bundler writes in, or one of nexus's files that reaches them on purpose.
+// global, or each is `NODE_ENV`, which every bundler writes in, or one of nexus's files that reaches them on purpose.
 func TestCorrectnessRequireEnvironmentVariableStaysSilent(test *testing.T) {
 	test.Parallel()
 	for _, silentCase := range environmentVariableSilentCases() {
@@ -440,5 +435,199 @@ func TestCorrectnessRequireEnvironmentVariableJudgesOnlyAProgramWithTheCapabilit
 			)
 			rule_testing.ExpectClean(test, result)
 		})
+	}
+}
+
+// environmentVariableNextDeclarations declare Next's package as its own declarations would, so a file can import it,
+// and a declaration alone imports nothing.
+const environmentVariableNextDeclarations = "declare module 'next' {\n" +
+	"    export type Metadata = { title: string };\n}\n"
+
+// environmentVariableBuild is the program a contrast's source is judged in: whether one of its own files imports
+// `next`, whether only an installed package's declarations do, and the rule's options, unconfigured where nil.
+type environmentVariableBuild struct {
+	next         bool
+	packageNext  bool
+	buildInlined []string
+}
+
+// environmentVariableBuildFiles is the fixture's program with source as the subject, built as build says.
+func environmentVariableBuildFiles(build environmentVariableBuild, source string) map[string]string {
+	files := environmentVariableFiles(environmentVariableSubject, source)
+	files["types/next.d.ts"] = environmentVariableNextDeclarations
+	page := "export const metadata = { title: 'Orders' };\n"
+	if build.next {
+		page = "import type { Metadata } from 'next';\n\nexport const metadata: Metadata = { title: 'Orders' };\n"
+	}
+	if build.packageNext {
+		files["node_modules/charts/package.json"] = `{ "name": "charts", "version": "1.0.0", "types": "index.d.ts" }`
+		files["node_modules/charts/index.d.ts"] = "import type { Metadata } from 'next';\n\n" +
+			"export declare const chartMetadata: Metadata;\n"
+		page = "import { chartMetadata } from 'charts';\n\nexport const metadata = chartMetadata;\n"
+	}
+	files["source/app/Page.ts"] = page
+	return files
+}
+
+// runEnvironmentVariableBuild runs the rule over source in the program build says, with its options as a config
+// that wrote them would hand them, or none.
+func runEnvironmentVariableBuild(
+	test *testing.T,
+	build environmentVariableBuild,
+	source string,
+) rule_testing.Result {
+	test.Helper()
+	files := environmentVariableBuildFiles(build, source)
+	if build.buildInlined == nil {
+		return rule_testing.RunTypedFiles(
+			test,
+			CorrectnessRequireEnvironmentVariable,
+			files,
+			environmentVariableSubject,
+		)
+	}
+	return rule_testing.RunTypedFilesWithOptions(
+		test,
+		CorrectnessRequireEnvironmentVariable,
+		files,
+		environmentVariableSubject,
+		CorrectnessRequireEnvironmentVariableOptions{BuildInlinedEnvironmentVariables: build.buildInlined},
+	)
+}
+
+// environmentVariableBuildInlinedContrast is a reach the rule reports beside one it leaves alone, each in its own
+// program: the reported one first, as the baseline that shows the rule judges that program, then the one left alone.
+type environmentVariableBuildInlinedContrast struct {
+	name         string
+	reported     environmentVariableBuild
+	reportedCode string
+	wantId       string
+	alone        environmentVariableBuild
+	aloneCode    string
+}
+
+// environmentVariableBuildInlinedContrasts are each read a build writes in, left alone, beside the nearest reach that
+// stays reported: another name, the same name in a program that doesn't build it in, or the same name written,
+// deleted, destructured or computed, in a program that does.
+func environmentVariableBuildInlinedContrasts() []environmentVariableBuildInlinedContrast {
+	unconfigured := environmentVariableBuild{}
+	nextProgram := environmentVariableBuild{next: true}
+	structure := environmentVariableBuild{next: true, buildInlined: []string{"STRUCTURE_ENV", "NEXT_PHASE"}}
+	read := func(expression string) string {
+		return "export const mode = " + expression + ";\n"
+	}
+	inReset := func(statement string) string {
+		return "export function reset(): void {\n    " + statement + "\n}\n"
+	}
+	return []environmentVariableBuildInlinedContrast{
+		{"NODE_ENV read by its dotted name", unconfigured, read("process.env.MODE === 'production'"),
+			"environmentVariable", unconfigured, read("process.env.NODE_ENV === 'production'")},
+		{"NODE_ENV read by its string key", unconfigured, read("process.env['MODE']"),
+			"environmentVariable", unconfigured, read("process.env['NODE_ENV']")},
+		{"NODE_ENV tested with in", unconfigured, read("'MODE' in process.env"),
+			"environmentVariables", unconfigured, read("'NODE_ENV' in process.env")},
+		{"a NEXT_PUBLIC_ name outside a Next program and in one", unconfigured,
+			read("process.env.NEXT_PUBLIC_SITE_URL ?? '/'"), "environmentVariable",
+			nextProgram, read("process.env.NEXT_PUBLIC_SITE_URL ?? '/'")},
+		{"NEXT_RUNTIME outside a Next program and in one", unconfigured,
+			read("process.env['NEXT_RUNTIME'] === 'edge'"), "environmentVariable",
+			nextProgram, read("process.env['NEXT_RUNTIME'] === 'edge'")},
+		{"a NEXT_PUBLIC_ name tested with in, outside a Next program and in one", unconfigured,
+			read("'NEXT_PUBLIC_SITE_URL' in process.env"), "environmentVariables",
+			nextProgram, read("'NEXT_PUBLIC_SITE_URL' in process.env")},
+		{"a package's declarations importing next make no Next program",
+			environmentVariableBuild{packageNext: true}, read("process.env.NEXT_PUBLIC_SITE_URL ?? '/'"),
+			"environmentVariable", nextProgram, read("process.env.NEXT_PUBLIC_SITE_URL ?? '/'")},
+		{"a name the option lists, unlisted and listed",
+			environmentVariableBuild{buildInlined: []string{"NEXT_PHASE"}}, read("process.env.STRUCTURE_ENV"),
+			"environmentVariable", environmentVariableBuild{buildInlined: []string{"STRUCTURE_ENV"}},
+			read("process.env.STRUCTURE_ENV")},
+		{"a name the option lists tested with in, unlisted and listed", unconfigured,
+			read("'STRUCTURE_ENV' in process.env"), "environmentVariables", structure,
+			read("'STRUCTURE_ENV' in process.env")},
+		{"a name the option doesn't list", structure, read("process.env.SERVICE_URL"),
+			"environmentVariable", structure, read("process.env.STRUCTURE_ENV")},
+		{"a computed read of a build's name", structure,
+			"const name = 'NODE_ENV';\n" + read("process.env[name]"), "environmentVariable",
+			structure, read("process.env.NODE_ENV")},
+		{"NODE_ENV written", structure, inReset("process.env.NODE_ENV = 'test';"), "setEnvironmentVariable",
+			structure, read("process.env.NODE_ENV")},
+		{"NODE_ENV deleted", structure, inReset("delete process.env.NODE_ENV;"), "deleteEnvironmentVariable",
+			structure, read("process.env.NODE_ENV")},
+		{"a NEXT_PUBLIC_ name written in a Next program", structure,
+			inReset("process.env.NEXT_PUBLIC_SITE_URL = '/';"), "setEnvironmentVariable",
+			structure, read("process.env.NEXT_PUBLIC_SITE_URL")},
+		{"a name the option lists written", structure, inReset("process.env['STRUCTURE_ENV'] = 'development';"),
+			"setEnvironmentVariable", structure, read("process.env['STRUCTURE_ENV']")},
+		{"NODE_ENV destructured", structure, "export const { NODE_ENV } = process.env;\n", "environmentVariables",
+			structure, read("process.env.NODE_ENV")},
+		{"the object used whole", structure, read("Object.keys(process.env).length"), "environmentVariables",
+			structure, read("process.env.NODE_ENV")},
+	}
+}
+
+// TestCorrectnessRequireEnvironmentVariableLeavesBuildInlinedNamesAlone: a read of a name the build writes in, by its
+// written-out name or tested with `in`, is left alone, and the reach beside it is reported: the same read where the
+// build doesn't write that name in, or a write, a delete, a destructured or computed read, or the whole object, which
+// no build writes in.
+func TestCorrectnessRequireEnvironmentVariableLeavesBuildInlinedNamesAlone(test *testing.T) {
+	test.Parallel()
+	for _, contrast := range environmentVariableBuildInlinedContrasts() {
+		test.Run(contrast.name, func(test *testing.T) {
+			test.Parallel()
+			reported := runEnvironmentVariableBuild(test, contrast.reported, contrast.reportedCode)
+			rule_testing.ExpectFindings(test, reported, contrast.wantId)
+			alone := runEnvironmentVariableBuild(test, contrast.alone, contrast.aloneCode)
+			rule_testing.ExpectClean(test, alone)
+		})
+	}
+}
+
+// TestCorrectnessRequireEnvironmentVariableFixesAWriteOfABuildsName: `NODE_ENV` written is the machine's process
+// changed like any other variable, so it gets the same fix.
+func TestCorrectnessRequireEnvironmentVariableFixesAWriteOfABuildsName(test *testing.T) {
+	test.Parallel()
+	source := "export function reset(): void {\n    process.env.NODE_ENV = 'test';\n}\n"
+	files := environmentVariableFiles(environmentVariableSubject, source)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireEnvironmentVariable, files, environmentVariableSubject)
+	rule_testing.ExpectFindings(test, result, "setEnvironmentVariable")
+	want := environmentVariableImport +
+		"export function reset(): void {\n    Process.setEnvironmentVariable('NODE_ENV', 'test');\n}\n"
+	rule_testing.ExpectFixedSource(test, result, want)
+	expectFixedProgramTypeChecks(test, files, environmentVariableSubject, want)
+}
+
+// environmentVariableFingerprintOf is the rule's program fingerprint over a program built as build says, read through
+// the Program the walk hands the rule, viewed under its own reads.
+func environmentVariableFingerprintOf(test *testing.T, build environmentVariableBuild) [sha256.Size]byte {
+	test.Helper()
+	var fingerprint [sha256.Size]byte
+	probe := CorrectnessRequireEnvironmentVariable
+	probe.Run = func(
+		ruleContext rule.Context,
+		options rule.Given[CorrectnessRequireEnvironmentVariableOptions],
+	) rule.Listeners {
+		fingerprint = CorrectnessRequireEnvironmentVariable.ProgramFingerprint(ruleContext.Program, options)
+		return nil
+	}
+	files := environmentVariableBuildFiles(build, "export const mode = process.env.NEXT_PUBLIC_SITE_URL;\n")
+	rule_testing.RunTypedFiles(test, probe, files, environmentVariableSubject)
+	if fingerprint == ([sha256.Size]byte{}) {
+		test.Fatal("the probe never ran, so no fingerprint was read")
+	}
+	return fingerprint
+}
+
+// TestCorrectnessRequireEnvironmentVariableFingerprintsWhetherTheProgramIsNext: whether another file imports `next`
+// decides a NEXT_PUBLIC_ read in a file that never changed, so a file starting or stopping that import moves the
+// fingerprint, and a stale finding never replays.
+func TestCorrectnessRequireEnvironmentVariableFingerprintsWhetherTheProgramIsNext(test *testing.T) {
+	test.Parallel()
+	plain := environmentVariableFingerprintOf(test, environmentVariableBuild{})
+	if environmentVariableFingerprintOf(test, environmentVariableBuild{next: true}) == plain {
+		test.Error("a file importing next left the fingerprint unchanged, so a stale finding would replay")
+	}
+	if environmentVariableFingerprintOf(test, environmentVariableBuild{packageNext: true}) != plain {
+		test.Error("a package's declarations importing next moved the fingerprint, which judges nothing differently")
 	}
 }

@@ -2,6 +2,8 @@ package nexus
 
 import (
 	"crypto/sha256"
+	"fmt"
+	"regexp"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -82,6 +84,7 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 //	invalid: delete process.env.MODE;                       no fix
 //	valid:   const home = Process.environmentVariable('HOME');
 //	valid:   const mode = process.env.NODE_ENV;
+//	valid:   const site = process.env.NEXT_PUBLIC_SITE_URL;   in a Next program
 //
 // # What it reports
 //
@@ -101,9 +104,21 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 //
 // # What it never reports
 //
-// `NODE_ENV`, `NEXT_RUNTIME` and any name that opens with `NEXT_PUBLIC_`, by dotted name or string key, read or
-// written. A bundler writes their values into the code it builds, so in code shipped to a page `process.env.NODE_ENV`
-// is not a read of any process at all, and a call of `Process` there would read a process the page doesn't have.
+// A read of a name the build writes the value of into the code it builds, by dotted name or string key, and a test of
+// whether one is set, `'NODE_ENV' in process.env`. In code a bundler builds, `process.env.NODE_ENV` is not a read of
+// any process at all: the build replaces that exact spelling with a literal, so routed through `Process` it can't be
+// inlined, and a page or a Worker with no process at run time would ask a process it doesn't have. The names are:
+//
+//   - `NODE_ENV`, in every program, since every bundler writes it in.
+//   - `NEXT_RUNTIME` and any name that opens with `NEXT_PUBLIC_`, in a Next program, one with a file that imports
+//     `next` or a path into it (next_js.ImportsNext, as the house's `cohere:next` is detected). Outside one they are
+//     the process's like any other.
+//   - Each name in the `buildInlinedEnvironmentVariables` option: the names the project's own build replaces with
+//     literals, Structure's `STRUCTURE_ENV` among them. The option says what the build does, so a name on it is one
+//     the build inlines, never a name excused from the rule.
+//
+// A write, a delete, a computed key, a destructured read and the object used whole are reported for every name, since
+// a build inlines a read of one written-out name and nothing else.
 //
 // # The fix
 //
@@ -140,28 +155,36 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 // stem ends in `Adapter` after the capability it adapts, ProcessNativeAdapter among them, and its `source/environment`
 // folder, where the environments that hand every run the real process are built. A `Native*` file is judged, since
 // nexus names none of its adapters that way, and so is a file named `Adapter` alone.
-var CorrectnessRequireEnvironmentVariable = rule.Rule[rule.NoOptions]{
+var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironmentVariableOptions]{
 	Name: "nexus/correctness-require-environment-variable",
 
 	// A reach is known by the symbol its receiver resolves to, and the fix asks what a name means at the use.
 	NeedsTypeChecker: true,
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
-	// capability is a read of that other file, so its text is the program fingerprint.
+	// capability is a read of that other file, so its text is the program fingerprint, with whether any file imports
+	// `next`, which decides the Next names.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: environmentVariableCapabilityFingerprint,
 
 	// nexus's adapters and environments are declined by their path.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
-	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+	Run: func(
+		ruleContext rule.Context,
+		options rule.Given[CorrectnessRequireEnvironmentVariableOptions],
+	) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
 		if isAdapterOrEnvironmentFile(ruleContext.SourceFile) {
 			return nil
 		}
+		// Unconfigured, the option is empty, so the zero value is the rule's default.
+		configured, _ := options.Read()
 		judgment := &environmentVariableCapabilityJudgment{
+			buildInlinedNames: configured.BuildInlinedEnvironmentVariables,
+			program:           ruleContext.Program,
 			capability: newCapabilityJudgment(
 				ruleContext,
 				ruleContext.Program,
@@ -176,8 +199,51 @@ var CorrectnessRequireEnvironmentVariable = rule.Rule[rule.NoOptions]{
 	},
 }
 
+// CorrectnessRequireEnvironmentVariableOptions are what a project says of its own build.
+type CorrectnessRequireEnvironmentVariableOptions struct {
+	// BuildInlinedEnvironmentVariables are the names the project's build replaces with literals, each exact, whose
+	// read by its written-out name is left alone as `NODE_ENV`'s is.
+	BuildInlinedEnvironmentVariables []string `json:"buildInlinedEnvironmentVariables"`
+}
+
+// environmentVariableNamePattern is the shape of a name a build can inline: letters, digits and underscores, opening
+// with no digit, so `process.env.NAME` can spell it. An empty name would match a computed key's, whose name is
+// empty, and leave every computed read alone.
+var environmentVariableNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// decodeCorrectnessRequireEnvironmentVariableOptions is the rule's options as the config wrote them, refused where a
+// name on buildInlinedEnvironmentVariables is no environment variable name, so a config that lists one fails to load
+// naming the entry rather than quieting reads it never meant.
+func decodeCorrectnessRequireEnvironmentVariableOptions(
+	raw []byte,
+) (CorrectnessRequireEnvironmentVariableOptions, error) {
+	decoded, decodeError := rule.DecodeOptionsInto[CorrectnessRequireEnvironmentVariableOptions]()(raw)
+	if decodeError != nil {
+		return decoded, decodeError
+	}
+	for index, name := range decoded.BuildInlinedEnvironmentVariables {
+		if !environmentVariableNamePattern.MatchString(name) {
+			return decoded, fmt.Errorf(
+				"buildInlinedEnvironmentVariables[%d] is %q, which is no environment variable name: each entry is "+
+					"a name a build inlines, letters, digits and underscores opening with no digit, as "+
+					"`process.env.NAME` spells it",
+				index,
+				name,
+			)
+		}
+	}
+	return decoded, nil
+}
+
 // environmentVariableCapabilityFingerprint is the rule's program fingerprint: the path and text of each file the
-// module's name maps to.
-func environmentVariableCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mappedModuleFilesContentFingerprint(program, []string{environmentVariableCapabilityModule})
+// module's name maps to, and whether the program is a Next program.
+func environmentVariableCapabilityFingerprint(
+	program rule.Program,
+	_ rule.Given[CorrectnessRequireEnvironmentVariableOptions],
+) [sha256.Size]byte {
+	moduleFingerprint := mappedModuleFilesContentFingerprint(program, []string{environmentVariableCapabilityModule})
+	if !environmentVariableProgramIsNext(program) {
+		return moduleFingerprint
+	}
+	return sha256.Sum256(append(moduleFingerprint[:], "next"...))
 }

@@ -10404,6 +10404,9 @@
             "origin": "house",
             "category": "correctness",
             "typeAware": true,
+            "options": {
+                "elements": "one"
+            },
             "messageIds": [
                 "deleteEnvironmentVariable",
                 "environmentVariable",
