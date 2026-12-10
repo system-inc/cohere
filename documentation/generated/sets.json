@@ -4640,7 +4640,12 @@
             },
             {
                 "name": "@typescript-eslint/no-empty-object-type",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "allowInterfaces": "with-single-extends"
+                    }
+                ]
             },
             {
                 "name": "@typescript-eslint/no-explicit-any",
@@ -6463,7 +6468,12 @@
             },
             {
                 "name": "@typescript-eslint/no-empty-object-type",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "allowInterfaces": "with-single-extends"
+                    }
+                ]
             },
             {
                 "name": "@typescript-eslint/no-explicit-any",
