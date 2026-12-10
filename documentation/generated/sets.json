@@ -4416,7 +4416,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 307,
+        "rulesOn": 308,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5486,6 +5486,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-random-door",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/correctness-require-response-status-check",
                 "severity": "error"
             },
@@ -6303,7 +6307,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 317,
+        "rulesOn": 318,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7260,6 +7264,10 @@
             },
             {
                 "name": "nexus/correctness-require-narrow-catch",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-random-door",
                 "severity": "error"
             },
             {

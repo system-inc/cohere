@@ -798,6 +798,9 @@
                 "nexus/correctness-require-narrow-catch": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/correctness-require-random-door": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/correctness-require-response-status-check": {
                     "$ref": "#/$defs/ruleSetting"
                 },

@@ -67,6 +67,7 @@
         ],
         "nexus/correctness-no-write-only-collection": "error",
         "nexus/correctness-require-clock-door": "error",
+        "nexus/correctness-require-random-door": "error",
         "nexus/import-no-forbidden-source": "error",
         "nexus/import-no-node-builtin": "error",
         "no-restricted-properties": [

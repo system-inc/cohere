@@ -2,13 +2,8 @@ package nexus
 
 import (
 	"crypto/sha256"
-	"path"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -22,14 +17,6 @@ const (
 	clockDoorClock = "currentClock"
 	clockDoorDate  = "currentDate"
 )
-
-// clockDoorEnvironmentFolder is the folder of nexus's source where the environments are built, which hand the real
-// clock to every run, so it reads the machine's clock on purpose.
-const clockDoorEnvironmentFolder = "/libraries/nexus/source/environment/"
-
-// clockDoorNativePrefix opens the name of a nexus file that reaches the real world on purpose, NativeClock.ts,
-// NativeProcess.ts, the way nexus names the one file behind each door.
-const clockDoorNativePrefix = "Native"
 
 // clockDoorRead is one way code reads the machine's clock, as the rule reports it: its message, the call that
 // replaces it, empty where there is none, and the name that call needs from the module.
@@ -154,20 +141,16 @@ var CorrectnessRequireClockDoor = rule.Rule[rule.NoOptions]{
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		if isClockDoorExemptFile(ruleContext.SourceFile) {
+		if isDoorExemptFile(ruleContext.SourceFile) {
 			return nil
 		}
-		modulePaths := mappedModulePaths(
-			ruleContext.Program.Options(),
-			ruleContext.Program.GetCurrentDirectory(),
-			clockDoorModule,
-		)
 		judgment := &clockDoorJudgment{
-			ruleContext:   ruleContext,
-			modulePaths:   modulePaths,
-			moduleFiles:   mappedModuleFiles(ruleContext.Program, modulePaths),
-			caseSensitive: ruleContext.Program.UseCaseSensitiveFileNames(),
-			globals:       map[string]*ast.Symbol{},
+			door: newDoorJudgment(
+				ruleContext,
+				ruleContext.Program,
+				clockDoorModule,
+				[]string{clockDoorClock, clockDoorDate},
+			),
 		}
 		return rule.Listeners{
 			ast.KindCallExpression: judgment.checkCall,
@@ -179,22 +162,4 @@ var CorrectnessRequireClockDoor = rule.Rule[rule.NoOptions]{
 // clockDoorFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps to.
 func clockDoorFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	return mappedModuleFilesContentFingerprint(program, []string{clockDoorModule})
-}
-
-// isClockDoorExemptFile says whether a file is one of nexus's that reaches the real world on purpose: a native file,
-// or one in its environment folder.
-func isClockDoorExemptFile(sourceFile *ast.SourceFile) bool {
-	if !isNexusSourceFile(sourceFile) {
-		return false
-	}
-	fileName := imports.NormalizedFileName(sourceFile)
-	if strings.Contains(fileName, clockDoorEnvironmentFolder) {
-		return true
-	}
-	baseName := path.Base(fileName)
-	if len(baseName) <= len(clockDoorNativePrefix) || baseName[:len(clockDoorNativePrefix)] != clockDoorNativePrefix {
-		return false
-	}
-	next, _ := utf8.DecodeRuneInString(baseName[len(clockDoorNativePrefix):])
-	return unicode.IsUpper(next)
 }

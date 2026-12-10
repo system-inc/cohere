@@ -450,6 +450,12 @@
         "reason": "A Swift `catch` that takes everything can't hide a bug: a failed `assert` or `precondition`, an out-of-range index or a force unwrap traps rather than throws, so a `catch` only ever holds an error some code chose to throw."
     },
     {
+        "typeScriptRule": "nexus/correctness-require-random-door",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's random is a TypeScript module that a run hands a seeded random through, and Swift code has no nexus to hand it one, so Int.random(in:) and UUID() have no door to go through."
+    },
+    {
         "typeScriptRule": "nexus/correctness-require-response-status-check",
         "verdict": "Ported",
         "swiftRule": "cohere-swift/correctness-require-response-status-check",

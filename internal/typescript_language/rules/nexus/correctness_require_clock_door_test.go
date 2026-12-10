@@ -1,14 +1,9 @@
 package nexus
 
 import (
-	"context"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/edit"
-	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -89,68 +84,6 @@ func clockDoorFiles(subject string, source string, others map[string]string) map
 	return files
 }
 
-// clockDoorFixedThroughTheFixPass is the subject after the rule's fixes are driven through the fix pass to its
-// fixpoint, the rule asked again over each pass's text, as a run does. Where two findings each carry the import,
-// this is what shows it is written once.
-func clockDoorFixedThroughTheFixPass(test *testing.T, files map[string]string, subject string) string {
-	test.Helper()
-	result, fixTextError := edit.FixText(
-		"/"+subject,
-		rule_testing.FixtureText(files[subject]),
-		func(_ string, text string) ([]edit.Proposal, error) {
-			next := map[string]string{}
-			for name, contents := range files {
-				next[name] = contents
-			}
-			next[subject] = text
-			ran := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, next, subject)
-			return edit.ProposalsFrom(ran.Diagnostics), nil
-		},
-		edit.DefaultMaxPasses,
-	)
-	if fixTextError != nil {
-		test.Fatalf("the fix pass failed: %v", fixTextError)
-	}
-	if !result.Converged {
-		test.Fatalf("the fix pass did not converge in %d passes", result.Passes)
-	}
-	return result.Text
-}
-
-// expectClockDoorTypeChecks builds the fixture with the subject's fixed text and fails the test on any type error,
-// so a fix is shown to write code the compiler accepts: the call, and the import that brings its name in.
-func expectClockDoorTypeChecks(test *testing.T, files map[string]string, subject string, fixed string) {
-	test.Helper()
-	directory := test.TempDir()
-	for name, contents := range files {
-		if name == subject {
-			contents = fixed
-		}
-		filePath := filepath.Join(directory, name)
-		if createError := os.MkdirAll(filepath.Dir(filePath), 0o755); createError != nil {
-			test.Fatalf("creating the folder for %s: %v", name, createError)
-		}
-		if writeError := os.WriteFile(filePath, []byte(rule_testing.FixtureText(contents)), 0o644); writeError != nil {
-			test.Fatalf("writing %s: %v", name, writeError)
-		}
-	}
-	graph, buildError := program.Build(program.Options{
-		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
-		CurrentDirectory:      directory,
-		SingleThreaded:        true,
-	})
-	if buildError != nil {
-		test.Fatalf("building the fixed program: %v", buildError)
-	}
-	diagnostics := graph.Program.GetSemanticDiagnostics(context.Background(), nil)
-	for _, diagnostic := range diagnostics {
-		test.Errorf("the fixed program has a type error: %s", diagnostic.String())
-	}
-	if len(diagnostics) > 0 {
-		test.Fatalf("the fixed source:\n%s", fixed)
-	}
-}
-
 // clockDoorFixedCase is one read the rule reports and fixes, in a file at subject.
 type clockDoorFixedCase struct {
 	name    string
@@ -210,7 +143,7 @@ func TestCorrectnessRequireClockDoorFixesEachRead(test *testing.T) {
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, files, fixedCase.subject)
 			rule_testing.ExpectFindings(test, result, fixedCase.wantId)
 			rule_testing.ExpectFixedSource(test, result, fixedCase.fixed)
-			expectClockDoorTypeChecks(test, files, fixedCase.subject, fixedCase.fixed)
+			expectDoorTypeChecks(test, files, fixedCase.subject, fixedCase.fixed)
 		})
 	}
 }
@@ -233,11 +166,11 @@ func TestCorrectnessRequireClockDoorWritesTheImportOnceForTwoFindings(test *test
 	want := clockDoorStampImport + "export function elapsed(): number {\n" +
 		"    const startedAt = currentClock().nowInMilliseconds();\n" +
 		"    return currentClock().nowInMilliseconds() - startedAt;\n}\n"
-	fixed := clockDoorFixedThroughTheFixPass(test, files, clockDoorSubject)
+	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
 	if fixed != want {
 		test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
 	}
-	expectClockDoorTypeChecks(test, files, clockDoorSubject, fixed)
+	expectDoorTypeChecks(test, files, clockDoorSubject, fixed)
 }
 
 // TestCorrectnessRequireClockDoorImportsBothNamesOnce: a file reading the time both ways ends with one import naming
@@ -249,11 +182,11 @@ func TestCorrectnessRequireClockDoorImportsBothNamesOnce(test *testing.T) {
 	want := "// Dependencies - Nexus\nimport { currentClock, currentDate } from '@nexus/source/time/Clock';\n\n" +
 		"export function stamps(): [number, Date] {\n" +
 		"    return [currentClock().nowInMilliseconds(), currentDate()];\n}\n"
-	fixed := clockDoorFixedThroughTheFixPass(test, files, clockDoorSubject)
+	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
 	if fixed != want {
 		test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
 	}
-	expectClockDoorTypeChecks(test, files, clockDoorSubject, fixed)
+	expectDoorTypeChecks(test, files, clockDoorSubject, fixed)
 }
 
 // clockDoorImportCase is one file whose fix writes its import in a particular place.
@@ -356,7 +289,7 @@ func TestCorrectnessRequireClockDoorWritesTheImportWhereTheHouseOrdersIt(test *t
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
 			rule_testing.ExpectFindings(test, result, "dateNow")
 			rule_testing.ExpectFixedSource(test, result, importCase.fixed)
-			expectClockDoorTypeChecks(test, files, clockDoorSubject, importCase.fixed)
+			expectDoorTypeChecks(test, files, clockDoorSubject, importCase.fixed)
 		})
 	}
 }
@@ -377,7 +310,7 @@ func TestCorrectnessRequireClockDoorNeedsNoImportWhereTheNameIsInScope(test *tes
 		"export function stamp(): number {\n" +
 		"    return clockInEffect().elapsedInMilliseconds() + currentClock().nowInMilliseconds();\n}\n"
 	rule_testing.ExpectFixedSource(test, result, want)
-	expectClockDoorTypeChecks(test, files, clockDoorSubject, want)
+	expectDoorTypeChecks(test, files, clockDoorSubject, want)
 
 	inScope := "// Dependencies - Nexus\nimport { currentClock } from '@nexus/source/time/Clock';\n\n" +
 		"export function stamp(): number {\n    return currentClock().elapsedInMilliseconds() + Date.now();\n}\n"
@@ -388,7 +321,7 @@ func TestCorrectnessRequireClockDoorNeedsNoImportWhereTheNameIsInScope(test *tes
 		"export function stamp(): number {\n" +
 		"    return currentClock().elapsedInMilliseconds() + currentClock().nowInMilliseconds();\n}\n"
 	rule_testing.ExpectFixedSource(test, inScopeResult, inScopeWant)
-	expectClockDoorTypeChecks(test, inScopeFiles, clockDoorSubject, inScopeWant)
+	expectDoorTypeChecks(test, inScopeFiles, clockDoorSubject, inScopeWant)
 }
 
 // clockDoorUnfixedCase is one read the rule reports with no fix, in a file at subject, under the note that says why
@@ -448,7 +381,7 @@ func clockDoorUnfixedCases() []clockDoorUnfixedCase {
 			source: clockDoorClockFixture + "export const NativeClock = {\n" +
 				"    nowInMilliseconds: function(): number {\n" +
 				"        return Date.now();\n    },\n};\n",
-			wantIds: []string{"dateNow"}, wantNote: "no fix: the clock's own module"},
+			wantIds: []string{"dateNow"}, wantNote: "no fix: the door's own module"},
 		{name: "a comment inside the read", subject: clockDoorSubject,
 			source:  "export function stamp(): number {\n    return Date./* the wall clock */now();\n}\n",
 			wantIds: []string{"dateNow"}, wantNote: "no fix: a comment inside the read"},
@@ -601,5 +534,5 @@ func TestCorrectnessRequireClockDoorReadsNodesGlobals(test *testing.T) {
 		"    setTimeout(work, 1).unref();\n    setInterval(work, 1).unref();\n" +
 		"    return currentClock().elapsedInMilliseconds();\n}\n"
 	rule_testing.ExpectFixedSource(test, result, want)
-	expectClockDoorTypeChecks(test, files, clockDoorSubject, want)
+	expectDoorTypeChecks(test, files, clockDoorSubject, want)
 }
