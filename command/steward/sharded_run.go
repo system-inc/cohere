@@ -43,7 +43,12 @@ const boxShardTable = "github.com/system-inc/cohere/internal/go_language 0\n" +
 	// three real Swift tests, darwin's alone, share one shard, so one cohere-swift build serves them (#9b9d4x3).
 	"github.com/system-inc/cohere/internal/driver 3 darwin:TestARealSwiftRunThatExcludedEveryFileFails+" +
 	"TestASwiftRunReplaysThroughAGitStatusAndNotThroughAGitAddForce+" +
-	"TestASwiftRunInAWorktreeMissesOnAGitAddForceOfAFileOnlyItsSharedExcludeIgnores"
+	"TestASwiftRunInAWorktreeMissesOnAGitAddForceOfAFileOnlyItsSharedExcludeIgnores\n" +
+	// Steward's own row (#8p2wqhg): its one process was the Tests step's long pole on Shackler, 160 to 305 s, and its
+	// time is mostly the fork faults above, 170 s wall on 285 s of user and 563 s of system time on Kirk's Mac at
+	// parallel 8. Dealt round-robin, 4 shards of 4 threads ran it there in 94 s. It pins nothing: its two slowest tests
+	// sharing a pin ran 98 s, and a shard each left the other 644 tests two shards, 141 s.
+	"github.com/system-inc/cohere/command/steward 4"
 
 // boxShardTableLine is sharedBoxGate's line setting shardTable, the table it shards by: set in the script itself, so
 // no variable in a shared box's environment can move it. A test replaces the line to shard packages of its own.
