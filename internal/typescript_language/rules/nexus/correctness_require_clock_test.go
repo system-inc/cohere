@@ -135,6 +135,8 @@ func clockDoorFixedCases() []clockDoorFixedCase {
 			"dateNow", stampFixed},
 		{"a file in nexus named Adapter alone", "libraries/nexus/source/time/Adapter.ts", stamp, "dateNow",
 			stampFixed},
+		{"a file in nexus whose name holds Adapter but doesn't end in it",
+			"libraries/nexus/source/time/ClockAdapterRegistry.ts", stamp, "dateNow", stampFixed},
 	}
 }
 
