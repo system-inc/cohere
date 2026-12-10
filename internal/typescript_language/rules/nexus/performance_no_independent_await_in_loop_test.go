@@ -27,6 +27,7 @@ var performanceNoIndependentAwaitInLoopPrelude = strings.Join([]string{
 	"declare const logger: { info(...values: unknown[]): void };",
 	"declare const StandardOutput: { writeLine(text: string): void; writeValues(...values: unknown[]): void };",
 	"declare const StandardError: { writeLine(text: string): void; writeValues(...values: unknown[]): void };",
+	"declare const Log: { error(...values: unknown[]): void; warning(...values: unknown[]): void; information(...values: unknown[]): void; debug(...values: unknown[]): void };",
 	"declare const fileSystem: { appendFile(path: string, text: string): Promise<void> };",
 	"declare function fetchItem(item: string): Promise<number>;",
 	"declare function fetchWith(item: string, settings: { retries: number }): Promise<number>;",
@@ -46,6 +47,10 @@ var performanceNoIndependentAwaitInLoopPrelude = strings.Join([]string{
 	"async function pacedSend(item: string): Promise<void> { await sleep(100); await fetchItem(item); }",
 	"async function reportsToStandardError(item: string): Promise<void> { if (!item) StandardError.writeLine('empty'); await fetchItem(item); }",
 	"async function showsEachItem(item: string): Promise<void> { StandardOutput.writeLine(item); await fetchItem(item); }",
+	"async function reportsFailureToTheLog(item: string): Promise<void> { if (!item) Log.error('empty'); await fetchItem(item); }",
+	"async function cautionsThroughTheLog(item: string): Promise<void> { if (!item) Log.warning('empty'); await fetchItem(item); }",
+	"async function noticesEachItem(item: string): Promise<void> { Log.information(item); await fetchItem(item); }",
+	"async function tracesEachItem(item: string): Promise<void> { Log.debug(item); await fetchItem(item); }",
 	"",
 }, "\n")
 
@@ -220,6 +225,16 @@ func TestPerformanceNoIndependentAwaitInLoopFires(test *testing.T) {
 		}},
 		{"a called function whose only standard-error write is an error report", []string{
 			"    for (const item of items) { await reportsToStandardError(item); }",
+		}},
+		{"a called function whose only log is an error", []string{
+			"    for (const item of items) { await reportsFailureToTheLog(item); }",
+		}},
+		{"a called function whose only log is a warning", []string{
+			"    for (const item of items) { await cautionsThroughTheLog(item); }",
+		}},
+		{"a catch in the body that logs a warning about the one item that failed", []string{
+			"    const results: number[] = [];",
+			"    for (const item of items) { try { results.push(await fetchItem(item)); } catch (error) { Log.warning('failed', item, error); } }",
 		}},
 		{"a called function whose setTimeout is a request timeout", []string{
 			"    for (const item of items) { await withTimeout(item); }",
@@ -442,6 +457,24 @@ func TestPerformanceNoIndependentAwaitInLoopStaysSilent(test *testing.T) {
 		}},
 		{"values written through nexus's standard error in the body", []string{
 			"    for (const item of items) { StandardError.writeValues('item', item); await fetchItem(item); }",
+		}},
+		{"information logged through nexus's log in the body", []string{
+			"    for (const item of items) { Log.information(item); await fetchItem(item); }",
+		}},
+		{"a debug line logged through nexus's log in the body", []string{
+			"    for (const item of items) { Log.debug(item); await fetchItem(item); }",
+		}},
+		{"a warning logged through nexus's log in the body", []string{
+			"    for (const item of items) { Log.warning('slow', item); await fetchItem(item); }",
+		}},
+		{"an error logged through nexus's log in the body", []string{
+			"    for (const item of items) { Log.error('empty', item); await fetchItem(item); }",
+		}},
+		{"a called function that logs each item as information", []string{
+			"    for (const item of items) { await noticesEachItem(item); }",
+		}},
+		{"a called function that logs each item as debug", []string{
+			"    for (const item of items) { await tracesEachItem(item); }",
 		}},
 		{"a called function that prints through nexus's standard output", []string{
 			"    for (const item of items) { await showsEachItem(item); }",

@@ -65,7 +65,7 @@ var randomDoorTexts = func() map[string]policy.MessageHandle {
 //	invalid: const identifier = crypto.randomUUID();        fix: Random.uuid()
 //	invalid: crypto.getRandomValues(bytes);                 no fix
 //	valid:   const jitter = Random.fraction() * 100;
-//	valid:   const keyMaterial = Random.bytes(32, NativeRandom.fillBytes);
+//	valid:   const keyMaterial = Random.bytes(32, RandomNativeAdapter.fillBytes);
 //
 // # What it reports
 //
@@ -90,7 +90,7 @@ var randomDoorTexts = func() map[string]policy.MessageHandle {
 //
 // `crypto.getRandomValues(...)` has no fix: it fills a typed array the caller made, of any width, in place, and the
 // door draws bytes with `Random.bytes(length)` and fills with `Random.fillBytes(bytes)` or `Random.fillWords(words)`,
-// so which one fits is the caller's judgment, as is whether the draw is a secret, which draws from NativeRandom.
+// so which one fits is the caller's judgment, as is whether the draw is a secret, which draws from RandomNativeAdapter.
 //
 // # Which programs
 //

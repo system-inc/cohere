@@ -95,8 +95,9 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 // No ordered side effect. Matched by name, anywhere in the body including callbacks, because these
 // are about what the reader sees and a callback runs inside the iteration:
 //
-//   - `console.*`, `process.stdout.*`, `process.stderr.*`, and nexus's standard-streams doors,
-//     `StandardOutput.*` read as `console` and `StandardError.*` as `process.stderr`;
+//   - `console.*`, `process.stdout.*`, `process.stderr.*`, nexus's standard-streams doors,
+//     `StandardOutput.*` read as `console` and `StandardError.*` as `process.stderr`, and nexus's
+//     `Log.*`, read as `console`, whose every method it stands in for;
 //   - `setTimeout`, `setInterval`, `setImmediate`, and any call whose name starts with `sleep`,
 //     `delay`, `wait`, `pause`, `throttle`, `backoff` or `rateLimit`, which reads as pacing or
 //     polling;
@@ -109,9 +110,11 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 //
 // Inside a `catch` in the body, and one level into every function the body calls (resolved through
 // the checker, imports followed), the list narrows to progress output and explicit pacing:
-// `console.error`/`warn`/`debug`/`trace`, `process.stderr` and `StandardError`, a `log`-receiver's `error`/`warn`, and
-// `setTimeout` do not count there, and a callee's own `catch` blocks are not read. A failure report
-// is not output whose order the reader follows, and a callee's `setTimeout` is a request timeout.
+// `console.error`/`warn`/`debug`/`trace`, `process.stderr` and `StandardError`, nexus's `Log.error`
+// and `Log.warning`, a `log`-receiver's `error`/`warn`, and `setTimeout` do not count there, and a
+// callee's own `catch` blocks are not read. A failure report is not output whose order the reader
+// follows, and a callee's `setTimeout` is a request timeout. `Log.information` and `Log.debug` still
+// count there, since a callee that logs each item at those levels is showing its reader progress.
 //
 // These are names, not types, and the list is the whole of it: an ordered effect spelled some
 // other way (a shared browser page, a migration runner executing statements in turn) is not seen
@@ -321,6 +324,18 @@ const (
 	independentAwaitLoopStandardError  = "StandardError"
 )
 
+// independentAwaitLoopLog is nexus's log, the name the house writes every console method through: `console.log` and
+// `console.info` as `Log.information`, `console.debug` as `Log.debug`, `console.warn` as `Log.warning` and
+// `console.error` as `Log.error`. A loop body logging through it shows its reader output in order, as `console` does.
+const independentAwaitLoopLog = "Log"
+
+// independentAwaitLoopCalleeQuietLogLevels are the levels a callee logs at to report a failure rather than to show
+// progress, so they do not make its caller's loop ordered. Information and debug are not among them: a callee that
+// logs each item at those levels is showing its reader progress.
+var independentAwaitLoopCalleeQuietLogLevels = map[string]bool{
+	"error": true, "warning": true,
+}
+
 // independentAwaitLoopCalleeQuietConsoleMethods are the console methods a callee uses to report a
 // problem rather than to show progress, so they do not make its caller's loop ordered.
 var independentAwaitLoopCalleeQuietConsoleMethods = map[string]bool{
@@ -353,6 +368,10 @@ func independentAwaitLoopIsCalleeOrderedCall(callee *ast.Node) bool {
 		}
 		if len(receiver) > 0 && receiver[0] == independentAwaitLoopStandardError {
 			return false
+		}
+		if len(receiver) > 0 && receiver[0] == independentAwaitLoopLog {
+			// Answered here rather than by the `log`-receiver test below, which would also quiet `Log.debug`.
+			return !independentAwaitLoopCalleeQuietLogLevels[method]
 		}
 		if len(receiver) > 0 && strings.Contains(strings.ToLower(receiver[len(receiver)-1]), "log") &&
 			(method == "error" || method == "warn" || method == "debug" || method == "trace") {
@@ -402,7 +421,7 @@ func independentAwaitLoopIsOrderedCall(callee *ast.Node) bool {
 	}
 
 	if len(receiver) > 0 && (receiver[0] == "console" || receiver[0] == independentAwaitLoopStandardOutput ||
-		receiver[0] == independentAwaitLoopStandardError) {
+		receiver[0] == independentAwaitLoopStandardError || receiver[0] == independentAwaitLoopLog) {
 		return true
 	}
 	if len(receiver) >= 2 && receiver[0] == "process" && (receiver[1] == "stdout" || receiver[1] == "stderr") {

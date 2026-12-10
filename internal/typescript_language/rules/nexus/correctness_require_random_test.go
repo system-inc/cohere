@@ -332,7 +332,8 @@ func TestCorrectnessRequireRandomNamesTheDoorsFills(test *testing.T) {
 	result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandom, files, randomDoorSubject)
 	rule_testing.ExpectFindings(test, result, "getRandomValues")
 	description := result.Diagnostics[0].Message.Description
-	parts := []string{"`Random.bytes(", "`Random.fillBytes(", "`Random.fillWords(", "NativeRandom", randomDoorModule}
+	parts := []string{"`Random.bytes(", "`Random.fillBytes(", "`Random.fillWords(", "`RandomNativeAdapter.fillBytes`",
+		randomDoorModule}
 	for _, part := range parts {
 		if !strings.Contains(description, part) {
 			test.Fatalf("the message %q doesn't name %q", description, part)
