@@ -38,6 +38,11 @@ it is one the bundler is configured to write in, through Next's `env`, esbuild's
 is no read of a process at all. It is never a list of names excused from the rule. A variable the code reads at run
 time belongs on `Process` whatever its name, and a read that must stay as it is carries a disable with its reason.
 
+Each entry must be an environment variable name, `^[A-Za-z_][A-Za-z0-9_]*$`, the shape `process.env.NAME` can
+spell. A config listing anything else, an empty string or a name with a space, fails to load, naming the entry. An
+empty name would match a computed key, `process.env[name]`, whose name the rule reads as empty, and leave every
+computed read alone.
+
 ```json
 "nexus/correctness-require-environment-variable": [
     "error",

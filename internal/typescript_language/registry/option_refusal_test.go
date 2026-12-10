@@ -294,6 +294,45 @@ func TestTheShoutingRuleRefusesAnAllowList(test *testing.T) {
 	}
 }
 
+// TestTheEnvironmentVariableRuleRefusesAnEntryThatIsNoName: buildInlinedEnvironmentVariables lists the names a build
+// inlines, so an entry no `process.env.NAME` can spell is refused through the real config layer, naming the rule, the
+// entry and its value. An empty name is the one that matters: a computed key's name is empty, so listing it would
+// leave every computed read alone. A valid list loads, as the control.
+func TestTheEnvironmentVariableRuleRefusesAnEntryThatIsNoName(test *testing.T) {
+	test.Parallel()
+	const environmentVariableRule = "nexus/correctness-require-environment-variable"
+	valid := `["error", {"buildInlinedEnvironmentVariables": ["STRUCTURE_ENV", "NEXT_PHASE", "_private2"]}]`
+	if _, decodeError := optionsThroughTheConfigLayer(test, environmentVariableRule, valid); decodeError != nil {
+		test.Fatalf("%s refused a list of valid names, so the refusals below prove nothing: %v",
+			environmentVariableRule, decodeError)
+	}
+	refused := []struct {
+		name  string
+		entry string
+		want  string
+	}{
+		{"an empty name", `""`, `buildInlinedEnvironmentVariables[1] is ""`},
+		{"a name with a space", `"has space"`, `buildInlinedEnvironmentVariables[1] is "has space"`},
+		{"a name opening with a digit", `"2FA_SECRET"`, `buildInlinedEnvironmentVariables[1] is "2FA_SECRET"`},
+	}
+	for _, refusedCase := range refused {
+		test.Run(refusedCase.name, func(test *testing.T) {
+			test.Parallel()
+			value := `["error", {"buildInlinedEnvironmentVariables": ["STRUCTURE_ENV", ` + refusedCase.entry + `]}]`
+			_, decodeError := optionsThroughTheConfigLayer(test, environmentVariableRule, value)
+			if decodeError == nil {
+				test.Fatalf("%s loaded %s, which is no environment variable name", environmentVariableRule, value)
+			}
+			for _, want := range []string{environmentVariableRule, refusedCase.want} {
+				if !strings.Contains(decodeError.Error(), want) {
+					test.Errorf("the refusal does not name %q, so the author cannot tell what to fix: %v", want,
+						decodeError)
+				}
+			}
+		})
+	}
+}
+
 func TestEveryNestedOptionObjectRefusesAnUnknownKey(test *testing.T) {
 	test.Parallel()
 	registrations := map[string]rule.Entry{}

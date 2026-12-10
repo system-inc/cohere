@@ -2,6 +2,8 @@ package nexus
 
 import (
 	"crypto/sha256"
+	"fmt"
+	"regexp"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -202,6 +204,35 @@ type CorrectnessRequireEnvironmentVariableOptions struct {
 	// BuildInlinedEnvironmentVariables are the names the project's build replaces with literals, each exact, whose
 	// read by its written-out name is left alone as `NODE_ENV`'s is.
 	BuildInlinedEnvironmentVariables []string `json:"buildInlinedEnvironmentVariables"`
+}
+
+// environmentVariableNamePattern is the shape of a name a build can inline: letters, digits and underscores, opening
+// with no digit, so `process.env.NAME` can spell it. An empty name would match a computed key's, whose name is
+// empty, and leave every computed read alone.
+var environmentVariableNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// decodeCorrectnessRequireEnvironmentVariableOptions is the rule's options as the config wrote them, refused where a
+// name on buildInlinedEnvironmentVariables is no environment variable name, so a config that lists one fails to load
+// naming the entry rather than quieting reads it never meant.
+func decodeCorrectnessRequireEnvironmentVariableOptions(
+	raw []byte,
+) (CorrectnessRequireEnvironmentVariableOptions, error) {
+	decoded, decodeError := rule.DecodeOptionsInto[CorrectnessRequireEnvironmentVariableOptions]()(raw)
+	if decodeError != nil {
+		return decoded, decodeError
+	}
+	for index, name := range decoded.BuildInlinedEnvironmentVariables {
+		if !environmentVariableNamePattern.MatchString(name) {
+			return decoded, fmt.Errorf(
+				"buildInlinedEnvironmentVariables[%d] is %q, which is no environment variable name: each entry is "+
+					"a name a build inlines, letters, digits and underscores opening with no digit, as "+
+					"`process.env.NAME` spells it",
+				index,
+				name,
+			)
+		}
+	}
+	return decoded, nil
 }
 
 // environmentVariableCapabilityFingerprint is the rule's program fingerprint: the path and text of each file the
