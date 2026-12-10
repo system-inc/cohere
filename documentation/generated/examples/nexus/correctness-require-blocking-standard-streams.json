@@ -2,7 +2,7 @@
     "rule": "nexus/correctness-require-blocking-standard-streams",
     "firing": {
         "file": "/repository/modules/subject/Subject.ts",
-        "source": "process.stdout.write(output);\nprocess.exit(0);\n",
+        "source": "console.error('usage');\nprocess.exit(1);\n",
         "findings": [
             {
                 "line": 2,

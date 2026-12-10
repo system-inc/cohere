@@ -754,3 +754,69 @@ func TestCorrectnessRequireBlockingStandardStreamsStaysSilent(test *testing.T) {
 		})
 	}
 }
+
+// TestCorrectnessRequireBlockingStandardStreamsFindsNexusByName holds that Nexus's file is found by
+// its name under `source/system/` at any depth: `blockStandardStreams` declared straight in
+// `source/system/StandardStreams.ts` blocks as it does one folder down, and a function of that name in
+// a `StandardStreams.ts` outside `source/system/` is some other module's.
+func TestCorrectnessRequireBlockingStandardStreamsFindsNexusByName(test *testing.T) {
+	test.Parallel()
+
+	const nexusSystemFile = "/repository/libraries/nexus/source/system/StandardStreams.ts"
+	const importNexusSystem = "import { blockStandardStreams } from '../../libraries/nexus/source/system/StandardStreams';"
+	const elsewhereFile = "/repository/modules/shared/StandardStreams.ts"
+	const importElsewhere = "import { blockStandardStreams } from '../shared/StandardStreams';"
+
+	cases := []struct {
+		testCase correctnessRequireBlockingStandardStreamsCase
+		want     string
+	}{
+		{correctnessRequireBlockingStandardStreamsCase{
+			name: "a process that never blocks, the baseline",
+			lines: []string{
+				"console.error('usage');",
+				"process.exit(1);",
+			},
+		}, "process.exit(1)"},
+		{correctnessRequireBlockingStandardStreamsCase{
+			name:    "a process that calls the helper in source/system first",
+			imports: []string{importNexusSystem},
+			lines: []string{
+				"blockStandardStreams();",
+				"console.error('usage');",
+				"process.exit(1);",
+			},
+			others: map[string]string{nexusSystemFile: correctnessRequireBlockingStandardStreamsNexus},
+		}, ""},
+		{correctnessRequireBlockingStandardStreamsCase{
+			name:    "a process that exits before calling the helper in source/system",
+			imports: []string{importNexusSystem},
+			lines: []string{
+				"console.error('usage');",
+				"if(flag) process.exit(1);",
+				"blockStandardStreams();",
+			},
+			others: map[string]string{nexusSystemFile: correctnessRequireBlockingStandardStreamsNexus},
+		}, "process.exit(1)"},
+		{correctnessRequireBlockingStandardStreamsCase{
+			name:    "a StandardStreams.ts outside source/system, called first",
+			imports: []string{importElsewhere},
+			lines: []string{
+				"blockStandardStreams();",
+				"console.error('usage');",
+				"process.exit(1);",
+			},
+			others: map[string]string{elsewhereFile: correctnessRequireBlockingStandardStreamsNexus},
+		}, "process.exit(1)"},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.testCase.name, func(test *testing.T) {
+			test.Parallel()
+			correctnessRequireBlockingStandardStreamsExpect(
+				test,
+				correctnessRequireBlockingStandardStreamsRun(test, testCase.testCase),
+				testCase.want,
+			)
+		})
+	}
+}
