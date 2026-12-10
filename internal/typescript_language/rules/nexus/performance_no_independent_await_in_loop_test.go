@@ -25,6 +25,8 @@ var performanceNoIndependentAwaitInLoopPrelude = strings.Join([]string{
 	"declare const console: { log(...values: unknown[]): void; warn(...values: unknown[]): void };",
 	"declare const process: { stdout: { write(text: string): void; clearLine(direction: number): void } };",
 	"declare const logger: { info(...values: unknown[]): void };",
+	"declare const StandardOutput: { writeLine(text: string): void; writeValues(...values: unknown[]): void };",
+	"declare const StandardError: { writeLine(text: string): void; writeValues(...values: unknown[]): void };",
 	"declare const fileSystem: { appendFile(path: string, text: string): Promise<void> };",
 	"declare function fetchItem(item: string): Promise<number>;",
 	"declare function fetchWith(item: string, settings: { retries: number }): Promise<number>;",
@@ -42,6 +44,8 @@ var performanceNoIndependentAwaitInLoopPrelude = strings.Join([]string{
 	"async function generateWithProgress(item: string): Promise<void> { console.log('generating ' + item); await fetchItem(item); }",
 	"const announce = async (item: string): Promise<void> => { process.stdout.write(item); await fetchItem(item); };",
 	"async function pacedSend(item: string): Promise<void> { await sleep(100); await fetchItem(item); }",
+	"async function reportsToStandardError(item: string): Promise<void> { if (!item) StandardError.writeLine('empty'); await fetchItem(item); }",
+	"async function showsEachItem(item: string): Promise<void> { StandardOutput.writeLine(item); await fetchItem(item); }",
 	"",
 }, "\n")
 
@@ -213,6 +217,9 @@ func TestPerformanceNoIndependentAwaitInLoopFires(test *testing.T) {
 		}},
 		{"a called function whose only console call is an error report", []string{
 			"    for (const item of items) { await warnsWhenEmpty(item); }",
+		}},
+		{"a called function whose only standard-error write is an error report", []string{
+			"    for (const item of items) { await reportsToStandardError(item); }",
 		}},
 		{"a called function whose setTimeout is a request timeout", []string{
 			"    for (const item of items) { await withTimeout(item); }",
@@ -429,6 +436,15 @@ func TestPerformanceNoIndependentAwaitInLoopStaysSilent(test *testing.T) {
 		// An ordered side effect.
 		{"console output", []string{
 			"    for (const item of items) { console.log(item); await fetchItem(item); }",
+		}},
+		{"a line written through nexus's standard output", []string{
+			"    for (const item of items) { StandardOutput.writeLine(item); await fetchItem(item); }",
+		}},
+		{"values written through nexus's standard error in the body", []string{
+			"    for (const item of items) { StandardError.writeValues('item', item); await fetchItem(item); }",
+		}},
+		{"a called function that prints through nexus's standard output", []string{
+			"    for (const item of items) { await showsEachItem(item); }",
 		}},
 		{"a write to stdout", []string{
 			"    for (const item of items) { process.stdout.write(item); await fetchItem(item); }",
