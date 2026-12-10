@@ -1,7 +1,10 @@
 package tailwind
 
 import (
+	"slices"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
 // The fixtures for `detectComponentClasses`, upstream's option for classes a project's own
@@ -59,26 +62,78 @@ const componentOutsideStylesheet = `@layer components {
 }
 `
 
+// componentLayerImportFiles are stylesheets the root imports with a `layer` modifier, each defining a
+// class under no `@layer` block of its own, so the modifier alone decides its layer. The components
+// one imports a further stylesheet plainly, which stays in the layer its importer was put in, and the
+// base one holds a `components` block, which a `base` import keeps from being outermost.
+var componentLayerImportFiles = map[string]string{
+	"app/_theme/styles/imported-components.css": `@import "./imported-deeper.css";
+
+.imported-card {
+    padding: 1rem;
+}
+`,
+	"app/_theme/styles/imported-deeper.css": `.deeper-card {
+    padding: 1rem;
+}
+`,
+	"app/_theme/styles/imported-base.css": `.imported-base-card {
+    padding: 1rem;
+}
+
+@layer components {
+    .base-wrapped-card {
+        padding: 1rem;
+    }
+}
+`,
+	"app/_theme/styles/imported-anonymous.css": `.imported-anonymous-card {
+    padding: 1rem;
+}
+`,
+}
+
 // componentFixtureFiles is the project: the fixture root importing the components stylesheet, and
-// the outside stylesheet beside them.
+// the layer-imported and outside stylesheets beside them.
 func componentFixtureFiles(fileName string, source string, root string) map[string]string {
-	return map[string]string{
+	files := map[string]string{
 		fileName:                       source,
 		unknownFixtureStylesheetPath:   root,
 		componentFixtureStylesheetPath: componentFixtureStylesheet,
 		componentOutsideStylesheetPath: componentOutsideStylesheet,
 	}
+	for path, stylesheet := range componentLayerImportFiles {
+		files[path] = stylesheet
+	}
+	return files
 }
 
-// componentFixtureRoot is the fixture root stylesheet with the components stylesheet imported.
-const componentFixtureRoot = unknownFixtureStylesheet + "\n\n@import \"./components.css\";\n"
+// componentFixtureRoot is the fixture root stylesheet with the components stylesheet imported plainly
+// and the others under each form of the `layer` modifier.
+const componentFixtureRoot = unknownFixtureStylesheet + `
 
-func runComponentFixture(test *testing.T, className string, options *NoUnknownClassesOptions) int {
+@import "./components.css";
+@import "./imported-components.css" layer(components);
+@import "./imported-base.css" layer(base);
+@import "./imported-anonymous.css" layer;
+`
+
+func runComponentFixture(test *testing.T, className string, options *NoUnknownClassesOptions) rule_testing.Result {
 	test.Helper()
 	source := `const element = <div className="` + className + `" />;`
-	result := runUnknownFixtureWithFiles(test, "Component.tsx",
+	return runUnknownFixtureWithFiles(test, "Component.tsx",
 		componentFixtureFiles("Component.tsx", source, componentFixtureRoot), options)
-	return len(result.Diagnostics)
+}
+
+// expectUnknownClasses asserts count unknown-class findings by their message id, so a design system that
+// failed to load, which reports `designSystemUnavailable` once, never passes for a reported class.
+func expectUnknownClasses(test *testing.T, result rule_testing.Result, count int) {
+	test.Helper()
+	if count == 0 {
+		rule_testing.ExpectClean(test, result)
+		return
+	}
+	rule_testing.ExpectFindings(test, result, slices.Repeat([]string{"unknownClass"}, count)...)
 }
 
 // TestComponentClassesAreUnknownWithoutTheOption is the baseline: the option is off by default, as
@@ -89,13 +144,9 @@ func TestComponentClassesAreUnknownWithoutTheOption(test *testing.T) {
 	for _, className := range []string{"card", "hover:card"} {
 		test.Run(className, func(test *testing.T) {
 			test.Parallel()
-			if count := runComponentFixture(test, className, nil); count != 1 {
-				test.Errorf("with no options, %q should be reported once, got %d findings", className, count)
-			}
+			expectUnknownClasses(test, runComponentFixture(test, className, nil), 1)
 			off := NoUnknownClassesOptions{DetectComponentClasses: false}
-			if count := runComponentFixture(test, className, &off); count != 1 {
-				test.Errorf("with the option off, %q should be reported once, got %d findings", className, count)
-			}
+			expectUnknownClasses(test, runComponentFixture(test, className, &off), 1)
 		})
 	}
 }
@@ -127,13 +178,17 @@ func TestComponentClassesAreKnownWithTheOption(test *testing.T) {
 		{"a component name with a suffix", "cardx", 1},
 		{"a component name as the variant", "card:flex-col", 1},
 		{"a component class beside a typo", "card flx", 1},
+		// The `layer` modifier on an import puts the whole file in that layer, as Tailwind's wrapper does.
+		{"a class from an import under layer(components)", "imported-card", 0},
+		{"a class from a plain import inside it", "deeper-card", 0},
+		{"a class from an import under layer(base)", "imported-base-card", 1},
+		{"a components block inside a layer(base) import", "base-wrapped-card", 1},
+		{"a class from an import under a bare layer", "imported-anonymous-card", 1},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			if count := runComponentFixture(test, testCase.className, &options); count != testCase.count {
-				test.Errorf("%q: want %d findings, got %d", testCase.className, testCase.count, count)
-			}
+			expectUnknownClasses(test, runComponentFixture(test, testCase.className, &options), testCase.count)
 		})
 	}
 }
@@ -165,10 +220,7 @@ func TestComponentClassesTakeTheThemePrefix(test *testing.T) {
 			source := `const element = <div className="` + testCase.className + `" />;`
 			result := runUnknownFixtureWithFiles(test, "Component.tsx",
 				componentFixtureFiles("Component.tsx", source, root), &options)
-			if len(result.Diagnostics) != testCase.count {
-				test.Errorf("%q: want %d findings, got %d", testCase.className, testCase.count,
-					len(result.Diagnostics))
-			}
+			expectUnknownClasses(test, result, testCase.count)
 		})
 	}
 }
