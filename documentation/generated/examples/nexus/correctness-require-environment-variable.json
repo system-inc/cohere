@@ -10,11 +10,11 @@
                 "endLine": 2,
                 "endColumn": 31,
                 "messageId": "setEnvironmentVariable",
-                "message": "Assigning to `process.env` changes the machine's own process, so a test or a simulation that hands this work a process with variables of its own never sees the change, and every other test sharing the machine's process does. Use `Process.setEnvironmentVariable(name, value)` from '@nexus/source/system/Process', which sets it on the process the work was handed, the machine's own outside every run. An assignment used as a value, a compound assignment, or a value that may be undefined, which Node writes as the text \"undefined\" and the setter removes, is the caller's to spell, so it has no fix.",
+                "message": "Assigning to `process.env` changes the machine's own process, so a test or a simulation that hands this work variables of its own never sees the change, and every other test sharing the machine's process does. Use `EnvironmentVariables.set(name, value)` from '@nexus/source/environment/EnvironmentVariables', which sets it on the variables the work was handed, the machine's own outside every run. An assignment used as a value, a compound assignment, or a value that may be undefined, which Node writes as the text \"undefined\" and the setter removes, is the caller's to spell, so it has no fix.",
                 "fix": true
             }
         ],
-        "fixedSource": "// Dependencies - Nexus\nimport { Process } from '@nexus/source/system/Process';\n\nexport function quiet(): void {\n    Process.setEnvironmentVariable('MODE', 'quiet');\n}\n"
+        "fixedSource": "// Dependencies - Nexus\nimport { EnvironmentVariables } from '@nexus/source/environment/EnvironmentVariables';\n\nexport function quiet(): void {\n    EnvironmentVariables.set('MODE', 'quiet');\n}\n"
     },
     "clean": {
         "file": "source/orders/Orders.ts",
