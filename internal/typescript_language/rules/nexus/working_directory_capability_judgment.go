@@ -6,9 +6,14 @@ import (
 )
 
 // workingDirectoryCapabilityJudgment is one file's state: nexus's Process, read of the program on the first call of a
-// `process`-shaped name, since most files have none.
+// `process`-shaped name, since most files have none, and whether next.config loads the file, asked on its first reach.
 type workingDirectoryCapabilityJudgment struct {
 	capability *capabilityJudgment
+	// isLoadedByConfiguration asks whether next.config loads the file, the rule's own read of its program, and
+	// configurationRead and loadedByConfiguration are whether it was asked yet and its answer.
+	isLoadedByConfiguration func() bool
+	configurationRead       bool
+	loadedByConfiguration   bool
 }
 
 // checkCall reports `process.cwd()` and `process.chdir(directory)`.
@@ -39,6 +44,13 @@ func (judgment *workingDirectoryCapabilityJudgment) report(
 	reach workingDirectoryReach,
 ) {
 	ruleContext := judgment.capability.ruleContext
+	if !judgment.configurationRead {
+		judgment.loadedByConfiguration = judgment.isLoadedByConfiguration()
+		judgment.configurationRead = true
+	}
+	if judgment.loadedByConfiguration {
+		return
+	}
 	description := workingDirectoryTexts[reach.id].Render(map[string]string{"module": workingDirectoryCapabilityModule})
 	message := rule.Message{Id: reach.id, Description: description}
 	fix, fixable := judgment.capability.fix(replaced, reach.replacement)

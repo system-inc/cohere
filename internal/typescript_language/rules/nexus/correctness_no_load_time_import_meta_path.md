@@ -20,6 +20,16 @@ One shape is exempt: the main-module guard, `import.meta.filename` compared for 
 `process.argv[N]` or with a call taking it. In a bundle it compares against undefined and is false, which is
 right there.
 
+One file is exempt, whole: a file only next.config loads. That is next.config at the project root, or a file
+it loads by a relative specifier, transitively, that no other file of the program loads. Next's config
+loader runs it in Node, never in a server bundle, so both names are defined there; Structure's
+NextConfiguration.ts resolves its loader paths from `import.meta.dirname` this way. The closure is read from
+the program, never from a list of file names. A file next.config loads that another file loads too, by a
+relative path, an alias, or through another file of the closure, is judged, since that file can put it in a
+bundle. An import for types alone loads nothing, so it neither joins the closure nor counts as another file
+loading it. Nexus's ESLint twin reads one file at a time, so it has no closure and still reports such a file;
+here the two linters differ.
+
 ## Why it exists
 
 A Next server bundle defines neither name. Turbopack gives the module a synthesized `import.meta` with only

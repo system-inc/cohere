@@ -75,6 +75,11 @@ var importNoNodeBuiltinTexts = func() map[string]policy.MessageHandle {
 //
 // Nexus's own source is never judged (isNexusSourceFile), since nexus is where Node is wrapped and so imports it.
 //
+// Nor is a file Next loads its configuration through, next.config at the project root and every file it loads by a
+// relative specifier, transitively (isInNextConfigurationClosure). Next loads it before the program's path aliases
+// resolve (Next issue 74140), so nexus can't be reached there, and a built-in is the only way it has to reach Node. The
+// closure is read from the program, so its members' paths join the program fingerprint.
+//
 // # No fix
 //
 // nexus's modules answer a failure as a value where Node's functions throw it, so their API is not Node's, and a
@@ -83,8 +88,9 @@ var ImportNoNodeBuiltin = rule.Rule[rule.NoOptions]{
 	Name: "nexus/import-no-node-builtin",
 
 	// Whether the program's nexus wraps Node is where its `paths` map the module's name, a compiler option, and
-	// whether a file sits there, a read of the program's other files.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// whether a file sits there, a read of the program's other files. Whether the file is one next.config loads is
+	// where next.config's imports resolve, this file's own when it is next.config.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: importNoNodeBuiltinFingerprint,
 
 	// Nexus's own source is declined by its path.
@@ -94,9 +100,10 @@ var ImportNoNodeBuiltin = rule.Rule[rule.NoOptions]{
 		if ruleContext.SourceFile == nil || isNexusSourceFile(ruleContext.SourceFile) {
 			return nil
 		}
-		// Whether the program's nexus wraps Node, read once and only for a file that names a built-in, since most
-		// files import none.
+		// Whether the program's nexus wraps Node, and whether next.config loads this file, each read once and only
+		// for a file that names a built-in, since most files import none.
 		programWrapsNode, programRead := false, false
+		loadedByConfiguration, configurationRead := false, false
 		report := func(specifier *ast.Node) {
 			if specifier == nil || !ast.IsStringLiteralLike(specifier) || !isNodeBuiltin(specifier.Text(), true) {
 				return
@@ -105,6 +112,15 @@ var ImportNoNodeBuiltin = rule.Rule[rule.NoOptions]{
 				programWrapsNode, programRead = programHasModule(ruleContext.Program, nodeWrappingNexusModule), true
 			}
 			if !programWrapsNode {
+				return
+			}
+			if !configurationRead {
+				loadedByConfiguration, configurationRead = isInNextConfigurationClosure(
+					ruleContext.Program,
+					ruleContext.SourceFile,
+				), true
+			}
+			if loadedByConfiguration {
 				return
 			}
 			id, hasReplacement := importNoNodeBuiltinReplacementIds[bareModuleName(specifier.Text())]
@@ -170,7 +186,11 @@ func isGetBuiltinModuleCall(node *ast.Node) bool {
 		receiver.Text() == "process"
 }
 
-// importNoNodeBuiltinFingerprint is the rule's program fingerprint: the path of each file nexus's File maps to.
+// importNoNodeBuiltinFingerprint is the rule's program fingerprint: the path of each file nexus's File maps to, and
+// of each file next.config loads.
 func importNoNodeBuiltinFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mappedModuleFilesFingerprint(program, []string{nodeWrappingNexusModule})
+	return nextConfigurationClosureFingerprint(
+		program,
+		mappedModuleFilesFingerprint(program, []string{nodeWrappingNexusModule}),
+	)
 }
