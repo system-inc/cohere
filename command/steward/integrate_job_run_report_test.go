@@ -24,7 +24,7 @@ import (
 // integrateJobFixtureChip is the chip the integrate job fixture's stand-in for the machine's reads says.
 const integrateJobFixtureChip = "Fixture Chip 1"
 
-// schemaTwoReport is the report as Zach's reader takes schema 2 (LandReportLine.ts in loom): exactly these keys, so a
+// schemaTwoReport is the report as Loom's reader takes schema 2 (LandReportLine.ts in loom): exactly these keys, so a
 // strict decode refuses any other.
 type schemaTwoReport struct {
 	Schema   int `json:"schema"`
@@ -46,13 +46,13 @@ type schemaTwoReport struct {
 	Measured string `json:"measured"`
 }
 
-// schemaThreeReport is the report as Zach's reader takes schema 3: schema 2's keys and machine.
+// schemaThreeReport is the report as Loom's reader takes schema 3: schema 2's keys and machine.
 type schemaThreeReport struct {
 	schemaTwoReport
 	Machine *reportMachine `json:"machine"`
 }
 
-// schemaSixReport is the report as Zach's reader takes schema 6: schema 3's keys, verify, whose keys are exactly its
+// schemaSixReport is the report as Loom's reader takes schema 6: schema 3's keys, verify, whose keys are exactly its
 // own and selfCheck's exactly wall and projects, so a strict decode refuses any other inside them too, schema 4's flat
 // selfCheck and schema 5's docsData among them, and testParts and testRuns, each held to its own keys the same way.
 type schemaSixReport struct {
@@ -92,23 +92,23 @@ type schemaSixReport struct {
 	} `json:"testRuns"`
 }
 
-// verifyKeys are the keys schema 6's verify may hold, fixed by Zach's reader, and zachProjectPattern,
-// zachRunPackagePattern, zachRunTestPattern and zachWhyPattern the names that reader takes for selfCheck's projects, a
-// test run's package and slowest test, and a run's why, with zachHousePaths, which none of a run's texts may hold, all
+// verifyKeys are the keys schema 6's verify may hold, fixed by Loom's reader, and loomProjectPattern,
+// loomRunPackagePattern, loomRunTestPattern and loomWhyPattern the names that reader takes for selfCheck's projects, a
+// test run's package and slowest test, and a run's why, with loomHousePaths, which none of a run's texts may hold, all
 // written out here rather than read from the job's own, so the report is held to the reader's own
 // (IntegrateLandings.ts and HousePaths.ts in loom's system_loom_api/test-breakdown, #kv2qe2s).
 var (
 	verifyKeys            = []string{"build", "documentation", "format", "isolation", "ruleCpu", "selfCheck", "vet"}
-	zachProjectPattern    = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)
-	zachRunPackagePattern = regexp.MustCompile(`^(?:\.|[A-Za-z0-9_][A-Za-z0-9_./-]{0,99})$`)
-	zachRunTestPattern    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,99}$`)
-	zachWhyPattern        = regexp.MustCompile(`^[A-Za-z0-9 _.,/()'":;-]{1,200}$`)
-	zachHousePaths        = []string{"/Users/", "/home/ahra", "/opt/loom"}
+	loomProjectPattern    = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,40}$`)
+	loomRunPackagePattern = regexp.MustCompile(`^(?:\.|[A-Za-z0-9_][A-Za-z0-9_./-]{0,99})$`)
+	loomRunTestPattern    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,99}$`)
+	loomWhyPattern        = regexp.MustCompile(`^[A-Za-z0-9 _.,/()'":;-]{1,200}$`)
+	loomHousePaths        = []string{"/Users/", "/home/ahra", "/opt/loom"}
 )
 
-// zachTakes says whether Zach's reader takes text by pattern: it fits, and holds no house path.
-func zachTakes(pattern *regexp.Regexp, text string) bool {
-	return pattern.MatchString(text) && !slices.ContainsFunc(zachHousePaths, func(mark string) bool {
+// loomTakes says whether Loom's reader takes text by pattern: it fits, and holds no house path.
+func loomTakes(pattern *regexp.Regexp, text string) bool {
+	return pattern.MatchString(text) && !slices.ContainsFunc(loomHousePaths, func(mark string) bool {
 		return strings.Contains(text, mark)
 	})
 }
@@ -127,7 +127,7 @@ func readVerifyKeys(test *testing.T, keys map[string]json.RawMessage) []string {
 	return slices.Sorted(maps.Keys(verify))
 }
 
-// readReportLine reads the one report line errors holds as Zach does: exactly one, base64 that encodes back to itself,
+// readReportLine reads the one report line errors holds as Loom does: exactly one, base64 that encodes back to itself,
 // the schema the job says, and held to that schema's contract (readReportContents). It returns the report and its keys
 // as said, so a test can tell a null firstFailure from one left out.
 func readReportLine(test *testing.T, errors string) (schemaSixReport, map[string]json.RawMessage) {
@@ -147,7 +147,7 @@ func readReportLine(test *testing.T, errors string) (schemaSixReport, map[string
 	}
 	report, keys, refusal := readReportContents(contents)
 	if refusal != nil {
-		test.Fatalf("Zach's reader refuses the report: %v\n%s", refusal, contents)
+		test.Fatalf("Loom's reader refuses the report: %v\n%s", refusal, contents)
 	}
 	if report.Schema != integrateJobReportSchema {
 		test.Errorf("the report says schema %d, want %d", report.Schema, integrateJobReportSchema)
@@ -155,11 +155,11 @@ func readReportLine(test *testing.T, errors string) (schemaSixReport, map[string
 	return report, keys
 }
 
-// readReportContents reads a report's JSON as Zach's reader does, or says why that reader refuses it: at most
+// readReportContents reads a report's JSON as Loom's reader does, or says why that reader refuses it: at most
 // reportBytesMost's bytes for its schema, its schema's keys alone, schema 7's held to Loom's schema 7 grammar
 // (schemaSevenRefusal), machine only from schema 3 and verify only from
 // schema 5, every second of verify at least 0, and selfCheck's projects at most reportProjectsMost, each named as
-// zachProjectPattern takes. JSON carries no NaN and no infinity, so a second below 0 is the one bad time a line can
+// loomProjectPattern takes. JSON carries no NaN and no infinity, so a second below 0 is the one bad time a line can
 // hold.
 func readReportContents(contents []byte) (schemaSixReport, map[string]json.RawMessage, error) {
 	report := schemaSixReport{}
@@ -176,7 +176,7 @@ func readReportContents(contents []byte) (schemaSixReport, map[string]json.RawMe
 		decoder := json.NewDecoder(bytes.NewReader(contents))
 		decoder.DisallowUnknownFields()
 		if strictError := decoder.Decode(&seven); strictError != nil {
-			return report, nil, fmt.Errorf("the report holds a key no schema Zach reads takes: %w", strictError)
+			return report, nil, fmt.Errorf("the report holds a key no schema Loom reads takes: %w", strictError)
 		}
 		if refusal := schemaSevenRefusal(seven); refusal != nil {
 			return report, nil, refusal
@@ -190,11 +190,11 @@ func readReportContents(contents []byte) (schemaSixReport, map[string]json.RawMe
 		decoder := json.NewDecoder(bytes.NewReader(contents))
 		decoder.DisallowUnknownFields()
 		if strictError := decoder.Decode(&report); strictError != nil {
-			return report, nil, fmt.Errorf("the report holds a key no schema Zach reads takes: %w", strictError)
+			return report, nil, fmt.Errorf("the report holds a key no schema Loom reads takes: %w", strictError)
 		}
 	}
 	if len(contents) > reportBytesMost(report.Schema) {
-		return report, nil, fmt.Errorf("the report is %d bytes, past the %d Zach takes", len(contents),
+		return report, nil, fmt.Errorf("the report is %d bytes, past the %d Loom takes", len(contents),
 			reportBytesMost(report.Schema))
 	}
 	keys := map[string]json.RawMessage{}
@@ -219,12 +219,12 @@ func readReportContents(contents []byte) (schemaSixReport, map[string]json.RawMe
 	if verify.SelfCheck != nil {
 		seconds["selfCheck.wall"] = verify.SelfCheck.Wall
 		if len(verify.SelfCheck.Projects) > reportProjectsMost {
-			return report, keys, fmt.Errorf("selfCheck holds %d projects, past the %d Zach takes",
+			return report, keys, fmt.Errorf("selfCheck holds %d projects, past the %d Loom takes",
 				len(verify.SelfCheck.Projects), reportProjectsMost)
 		}
 		for name, projectSeconds := range verify.SelfCheck.Projects {
-			if !zachProjectPattern.MatchString(name) {
-				return report, keys, fmt.Errorf("selfCheck names the project %q, which Zach refuses", name)
+			if !loomProjectPattern.MatchString(name) {
+				return report, keys, fmt.Errorf("selfCheck names the project %q, which Loom refuses", name)
 			}
 			seconds["selfCheck.projects."+name] = &projectSeconds
 		}
@@ -237,9 +237,9 @@ func readReportContents(contents []byte) (schemaSixReport, map[string]json.RawMe
 	return report, keys, nil
 }
 
-// testRunsRefusal is why Zach's reader refuses report's testParts or testRuns, nil when it takes them: each only from
+// testRunsRefusal is why Loom's reader refuses report's testParts or testRuns, nil when it takes them: each only from
 // schema 6, every second at least 0, at most reportTestRunsMost's runs for its schema, each a package and slowest test
-// Zach's patterns take, a why its pattern takes holding no link, a shard from 1 of at least 2, and race only ever
+// Loom's patterns take, a why its pattern takes holding no link, a shard from 1 of at least 2, and race only ever
 // true.
 func testRunsRefusal(report schemaSixReport, keys map[string]json.RawMessage) error {
 	_, partsSaid := keys["testParts"]
@@ -259,13 +259,13 @@ func testRunsRefusal(report schemaSixReport, keys map[string]json.RawMessage) er
 		}
 	}
 	if len(report.TestRuns) > reportTestRunsMost(report.Schema) {
-		return fmt.Errorf("testRuns holds %d runs, past the %d Zach takes", len(report.TestRuns),
+		return fmt.Errorf("testRuns holds %d runs, past the %d Loom takes", len(report.TestRuns),
 			reportTestRunsMost(report.Schema))
 	}
 	for _, run := range report.TestRuns {
 		switch {
-		case !zachTakes(zachRunPackagePattern, run.Package):
-			return fmt.Errorf("a test run names the package %q, which Zach refuses", run.Package)
+		case !loomTakes(loomRunPackagePattern, run.Package):
+			return fmt.Errorf("a test run names the package %q, which Loom refuses", run.Package)
 		case run.Seconds < 0:
 			return fmt.Errorf("the test run of %s is %v seconds, below 0", run.Package, run.Seconds)
 		case run.Shard != nil && (run.Shard.Index < 1 || run.Shard.Of < 2 || run.Shard.Of > 1000 ||
@@ -273,11 +273,11 @@ func testRunsRefusal(report schemaSixReport, keys map[string]json.RawMessage) er
 			return fmt.Errorf("the test run of %s says shard %+v", run.Package, *run.Shard)
 		case run.Race != nil && !*run.Race:
 			return fmt.Errorf("the test run of %s says race false, which is said by leaving it out", run.Package)
-		case run.Why != "" && (!zachTakes(zachWhyPattern, run.Why) || strings.Contains(run.Why, "://")):
-			return fmt.Errorf("the test run of %s says a why Zach refuses: %q", run.Package, run.Why)
-		case run.SlowestTest != nil && (!zachTakes(zachRunTestPattern, run.SlowestTest.Name) ||
+		case run.Why != "" && (!loomTakes(loomWhyPattern, run.Why) || strings.Contains(run.Why, "://")):
+			return fmt.Errorf("the test run of %s says a why Loom refuses: %q", run.Package, run.Why)
+		case run.SlowestTest != nil && (!loomTakes(loomRunTestPattern, run.SlowestTest.Name) ||
 			run.SlowestTest.Seconds < 0):
-			return fmt.Errorf("the test run of %s says a slowest test Zach refuses: %+v", run.Package,
+			return fmt.Errorf("the test run of %s says a slowest test Loom refuses: %+v", run.Package,
 				*run.SlowestTest)
 		}
 	}
@@ -359,15 +359,15 @@ func TestTheReportCountsBothRunsAsTheSchemaMeansThem(test *testing.T) {
 	}
 }
 
-// A failure whose message's escapes would carry the report past what Zach takes is cut until the report fits, and its
+// A failure whose message's escapes would carry the report past what Loom takes is cut until the report fits, and its
 // texts are cut to their bounds, so the line is never refused for its size.
-func TestTheReportFitsWhatZachTakes(test *testing.T) {
+func TestTheReportFitsWhatLoomTakes(test *testing.T) {
 	test.Parallel()
 	message := strings.Repeat("\x01", 4*reportBytesMost(integrateJobReportSchema))
 	output := `{"Action":"output","Package":"a","Test":"TestBig","Output":` + jsonText(message) + `}`
 	job := &integrateJobRun{testOutput: reportStream(output, `{"Action":"fail","Package":"a","Test":"TestBig"}`,
 		`{"Action":"fail","Package":"a","Elapsed":1}`), errorStream: discarded()}
-	// Verify at its widest, every part and as many projects as it holds, each name as long as Zach takes.
+	// Verify at its widest, every part and as many projects as it holds, each name as long as Loom takes.
 	widest := 1234567.8
 	job.verify = reportVerify{Vet: &widest, RuleCpu: &widest, Documentation: &widest, Build: &widest,
 		Isolation: &widest, Format: &widest, SelfCheck: &reportSelfCheck{Wall: &widest, Projects: map[string]float64{}}}
@@ -398,7 +398,7 @@ func jsonText(text string) string {
 	return string(contents)
 }
 
-// Every job that reaches its steps says one report line Zach reads: a green one its packages and tests with a null
+// Every job that reaches its steps says one report line Loom reads: a green one its packages and tests with a null
 // first failure; a red test its counts and that test, by package, name and message; and one that refused before its
 // tests ran no counts and no first failure, since it neither passed nor had a test fail.
 func TestAnIntegrateJobSaysItsReportGreenOrRed(test *testing.T) {
@@ -418,7 +418,7 @@ func TestAnIntegrateJobSaysItsReportGreenOrRed(test *testing.T) {
 		test.Errorf("the green job's report reads %#v, firstFailure %s", report, keys["firstFailure"])
 	}
 	// Every step a green job ran says its seconds, the build between the copy and the tests (#kyrtfvq) and the
-	// measurement last (#1j7qd09), each a key Zach's reader takes.
+	// measurement last (#1j7qd09), each a key Loom's reader takes.
 	wantSteps := []string{"preflight", "copy", "build", "tests", "checks", "measure"}
 	if steps := slices.Sorted(maps.Keys(report.Steps)); !slices.Equal(steps, slices.Sorted(slices.Values(
 		wantSteps))) || !slices.Equal(reportSteps, wantSteps) {
@@ -624,7 +624,7 @@ func TestTheMachineLeavesOutWhatDoesntFitItsPattern(test *testing.T) {
 	}
 }
 
-// The report says the machine from schema 3 alone: under schema 2 its key is left out, and under 3 the line Zach reads
+// The report says the machine from schema 3 alone: under schema 2 its key is left out, and under 3 the line Loom reads
 // holds the machine as it was read, every other key as schema 2's.
 func TestTheReportSaysTheMachineFromSchemaThree(test *testing.T) {
 	test.Parallel()
@@ -654,7 +654,7 @@ func TestTheReportSaysTheMachineFromSchemaThree(test *testing.T) {
 	decoder := json.NewDecoder(bytes.NewReader(contents))
 	decoder.DisallowUnknownFields()
 	if strictError := decoder.Decode(&report); strictError != nil {
-		test.Fatalf("the schema 3 report holds a key Zach's reader doesn't take: %v\n%s", strictError, contents)
+		test.Fatalf("the schema 3 report holds a key Loom's reader doesn't take: %v\n%s", strictError, contents)
 	}
 	keys := map[string]json.RawMessage{}
 	if unmarshalError := json.Unmarshal(contents, &keys); unmarshalError != nil {
@@ -730,7 +730,7 @@ func writeCohereStandIn(test *testing.T, records string, seconds int) string {
 	return cohere
 }
 
-// A job that ran every part of its checks says each in verify, exactly the keys Zach's reader takes, and its parts
+// A job that ran every part of its checks says each in verify, exactly the keys Loom's reader takes, and its parts
 // share out the checks step: vet, the rule CPU budget, the documentation, the isolation and the self-check's wall, each
 // as the job timed it, sum to no more than steps.checks, each part rounded to a tenth as the step is. The projects run
 // side by side inside the wall, here 0.9 s each in a run of one second, so they sum past it and are no share of it,
@@ -788,7 +788,7 @@ func TestTheReportSaysEachPartOfVerifyTheJobRan(test *testing.T) {
 	}
 }
 
-// Zach's reader holds a schema 6 line to its contract, and so does the one these tests read with: the whole of verify
+// Loom's reader holds a schema 6 line to its contract, and so does the one these tests read with: the whole of verify
 // is taken, and a line whose verify holds schema 4's flat selfCheck, schema 5's docsData, a key of no part, a second
 // below 0, a ninth project or a name outside the pattern is refused whole.
 func TestTheReportReaderHoldsSchemaSixToItsContract(test *testing.T) {
@@ -847,7 +847,7 @@ func verifyReadOf(test *testing.T, ran cohereRan) (reportVerify, string) {
 // The self-check's parts are read from what its cohere left: its build and its run's wall as the job timed them, to a
 // tenth, and each project from cohere's own summaries. A format-only run's seconds are format's whatever its label,
 // `. (Formats)` or a directory's alone, as a crashed format child's stand-in summary carries its language too, summed
-// when there are several; a label Zach's reader would refuse, or seconds that are no time, is left out, and the account
+// when there are several; a label Loom's reader would refuse, or seconds that are no time, is left out, and the account
 // names each. A report under schema 4 says none of it, and a cohere that never ran leaves no selfCheck at all.
 func TestVerifyReadsEachProjectFromCoheresSummaries(test *testing.T) {
 	test.Parallel()
@@ -876,8 +876,8 @@ func TestVerifyReadsEachProjectFromCoheresSummaries(test *testing.T) {
 		test.Errorf("the self-check said %+v, want no other part", verify)
 	}
 	for _, want := range []string{
-		`verify leaves out "apps/web": its label is no name Zach takes`,
-		`verify leaves out ". (folders)": its label is no name Zach takes`,
+		`verify leaves out "apps/web": its label is no name Loom takes`,
+		`verify leaves out ". (folders)": its label is no name Loom takes`,
 		`verify leaves out "backwards": its seconds, -1, are no time`,
 	} {
 		if !strings.Contains(account, integrateJobAccount+want) {

@@ -79,7 +79,7 @@ func newSubmitFixture(test *testing.T) *submitFixture {
 }
 
 // submit runs steward submit with arguments in worktree a, as its author runs it, environment added to the
-// fixture's: the documentation's replay store under the fixture's home, the door's text scan passing every text, the
+// fixture's: the documentation's replay store under the fixture's home, a land scan passing every text, the
 // tests check and gh the fixture's stand-ins, and no proof reader.
 func (fixture *submitFixture) submit(environment []string, arguments ...string) preflightOnlyRan {
 	fixture.test.Helper()
@@ -94,7 +94,7 @@ func (fixture *submitFixture) submitFrom(worktree string, environment []string, 
 	// reads one names its own stand-in.
 	run.Dir, run.Env = worktree, append(append(release.WithoutVariable(fixture.environment, submitProofReaderVariable),
 		"XDG_CACHE_HOME="+filepath.Join(fixture.home, ".cache"),
-		preflightOnlyDoorScanVariable+"="+writeDoorStandIn(fixture.test, preflightOnlyDoorPasses),
+		preflightOnlyLandScanVariable+"="+writeLandScanStandIn(fixture.test, preflightOnlyLandScanPasses),
 		submitTestsVariable+"="+fixture.tests, "PATH="+fixture.path), environment...)
 	var output bytes.Buffer
 	var errorOutput bytes.Buffer

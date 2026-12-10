@@ -12,7 +12,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
-// submit's proof line (submit_proof.go, #pgee1sk): once the pull request is open, the proof Zach keeps for it at its
+// submit's proof line (submit_proof.go, #pgee1sk): once the pull request is open, the proof Loom keeps for it at its
 // head is said on one line, and only a Red naming a failing package refuses.
 
 // submitProofHead is the head each recorded answer is read at, and submitProofMergeRecorded the merge a proof tested.
@@ -23,12 +23,12 @@ const (
 		"example.com/fixture/alpha.TestAlpha, so it must not be queued until that test passes"
 )
 
-// submitProofRecorded is an answer as Zach sends it, the fields after state each given, in the order Zach writes them.
+// submitProofRecorded is an answer as Loom sends it, the fields after state each given, in the order Loom writes them.
 func submitProofRecorded(state string, rest string) []byte {
 	return []byte(`{"state":"` + state + `",` + rest + "}\n")
 }
 
-// Each state's line as submit says it, read from answers recorded in Zach's shape, the reader handed the pull
+// Each state's line as submit says it, read from answers recorded in Loom's shape, the reader handed the pull
 // request's number from gh's address and the head; a Red naming a failing package refuses, and nothing else does: no
 // proof yet, one queued or running, a green, an ended one, a Red naming no package, which is Loom's road and not the
 // pull request's, and every answer that reads as unread.
@@ -81,33 +81,33 @@ func TestSubmitSaysTheProofAtItsHead(test *testing.T) {
 		{name: "an unknown field", reading: submitProofReading{output: submitProofRecorded("Red",
 			`"job":"J-4kq8z2m","testMerge":null,"endedAt":null,"failing":[{"package":"example.com/fixture/alpha",`+
 				`"test":"TestAlpha"}],"failingMore":0,"step":"tests","verdict":"Red"`)},
-			line: `proof: unread, since Zach's answer doesn't read as a proof: it holds the field "verdict", which ` +
+			line: `proof: unread, since Loom's answer doesn't read as a proof: it holds the field "verdict", which ` +
 				`isn't one of state, job, testMerge, endedAt, failing, failingMore, step`},
 		{name: "an unknown field in a failing package", reading: submitProofReading{output: submitProofRecorded("Red",
 			`"job":"J-4kq8z2m","testMerge":null,"endedAt":null,"failing":[{"package":"example.com/fixture/alpha",`+
 				`"test":"TestAlpha","seconds":3}],"failingMore":0,"step":"tests"`)},
-			line: `proof: unread, since Zach's answer doesn't read as a proof: a failing package: it holds the field ` +
+			line: `proof: unread, since Loom's answer doesn't read as a proof: a failing package: it holds the field ` +
 				`"seconds", which isn't one of package, test`},
 		{name: "a field named in another case", reading: submitProofReading{output: []byte(`{"State":"Red",` +
 			`"job":"J-4kq8z2m","testMerge":null,"endedAt":null,"failing":[{"package":"example.com/fixture/alpha",` +
 			`"test":"TestAlpha"}],"failingMore":0,"step":"tests"}`)},
-			line: `proof: unread, since Zach's answer doesn't read as a proof: it holds the field "State", which ` +
+			line: `proof: unread, since Loom's answer doesn't read as a proof: it holds the field "State", which ` +
 				`isn't one of state, job, testMerge, endedAt, failing, failingMore, step`},
 		{name: "a state outside the set", reading: submitProofReading{output: submitProofRecorded("Amber",
 			`"job":"J-4kq8z2m","testMerge":null,"endedAt":null,"failing":[],"failingMore":0,"step":null`)},
-			line: `proof: unread, since Zach's answer doesn't read as a proof: its state "Amber" is none of None, ` +
+			line: `proof: unread, since Loom's answer doesn't read as a proof: its state "Amber" is none of None, ` +
 				`Queued, Running, Green, Red, Ended`},
 		{name: "a Red naming no job", reading: submitProofReading{output: submitProofRecorded("Red",
 			`"job":null,"testMerge":null,"endedAt":null,"failing":[{"package":"example.com/fixture/alpha",`+
 				`"test":"TestAlpha"}],"failingMore":0,"step":"tests"`)},
-			line: "proof: unread, since Zach's answer doesn't read as a proof: a Red proof names no job"},
+			line: "proof: unread, since Loom's answer doesn't read as a proof: a Red proof names no job"},
 		{name: "a second answer after the first", reading: submitProofReading{output: append(
 			submitProofRecorded("None", `"job":null,"testMerge":null,"endedAt":null,"failing":[],"failingMore":0,`+
 				`"step":null`), []byte("{}\n")...)},
-			line: "proof: unread, since Zach's answer doesn't read as a proof: more follows its answer"},
-		{name: "Zach serving no proofs", reading: submitProofReading{exit: 208,
-			words: "Zach serves no proofs on this road"},
-			line: "proof: Zach serves no proofs, so none was read"},
+			line: "proof: unread, since Loom's answer doesn't read as a proof: more follows its answer"},
+		{name: "Loom serving no proofs", reading: submitProofReading{exit: 208,
+			words: "Loom serves no proofs on this road"},
+			line: "proof: Loom serves no proofs, so none was read"},
 		{name: "a refused read", reading: submitProofReading{exit: 210, words: "the client token was refused"},
 			line: "proof: unread, since the reader refused the read: the client token was refused"},
 		{name: "a refused command line", reading: submitProofReading{exit: 211, words: "--head takes 40 hex"},
@@ -115,7 +115,7 @@ func TestSubmitSaysTheProofAtItsHead(test *testing.T) {
 		{name: "a reader that never answered", failed: errors.New("the reader gave no answer"),
 			line: "proof: unread: the reader gave no answer"},
 		{name: "the reader unset", unset: true,
-			line: "proof: unread, since COHERE_PROOF_READER names no ahra checkout to read Zach's proof with"},
+			line: "proof: unread, since COHERE_PROOF_READER names no ahra checkout to read Loom's proof with"},
 	} {
 		test.Run(recorded.name, func(test *testing.T) {
 			test.Parallel()

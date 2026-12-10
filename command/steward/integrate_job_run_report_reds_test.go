@@ -136,7 +136,7 @@ func TestASelfCheckFindingsPathIsSaidRelativeToTheTree(test *testing.T) {
 	job.selfCheckRecords = reportStream(
 		cohereFinding(test, filepath.Join(resolved, "internal/x/x.go"), 3, 1, "cohere-go/unused-parameter",
 			"parameter value\nis never read"),
-		cohereFinding(test, zachHousePaths[0]+"someone/elsewhere/y.go", 9, 2, "cohere-go/unused-parameter",
+		cohereFinding(test, loomHousePaths[0]+"someone/elsewhere/y.go", 9, 2, "cohere-go/unused-parameter",
 			"parameter other is never read"),
 		cohereFinding(test, filepath.Join(job.tree, "internal/z/z.go"), 7, 4, "cohere-go/unused-parameter",
 			"parameter last is never read"),
@@ -334,7 +334,7 @@ func TestAStepsRefusalUnderAHouseSaysItsSentence(test *testing.T) {
 		"the job's TypeScript.git borrows: %s/history/TypeScript.git/objects (missing), %s/house/TypeScript.git/" +
 		"objects/ (present) (cat-file: exit status 128). Loom's runner copies the pin there at the job's start " +
 		"(#qt2bbyx), so this is the road's to fix and never a red of this merge"
-	mirrors := zachHousePaths[2] + "-mirrors"
+	mirrors := loomHousePaths[2] + "-mirrors"
 	job := &integrateJobRun{account: bufio.NewWriter(&account), failedStep: &reportFailedStep{Step: "copy"},
 		stepOutputs: map[string][]byte{"copy": []byte(
 			"steward: the merge holds TypeScript at libraries/typescript_go\n" +

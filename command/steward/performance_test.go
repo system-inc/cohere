@@ -52,7 +52,7 @@ replies="$MEASURE_REPLIES"
 printf '%s\n' "$*" >> "$replies/calls"
 case "$2" in
 push)
-  echo "Zach's feed cohere.git holds it"; exit 0 ;;
+  echo "Loom's feed cohere.git holds it"; exit 0 ;;
 gap)
   box="$4"
   if [ "$#" -eq 4 ]; then

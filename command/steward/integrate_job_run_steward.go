@@ -348,7 +348,7 @@ func (job *integrateJobRun) checkStep(name string) error {
 // Land, Loom's judge of the merge it made, and a Fill, which warms main's caches, as the event takeStewardInputs read
 // says (#38xq1ba: the pool is dropped on Land and Fill, kept for Ask). Loom's runner runs one at a time on the box it
 // gives them, so the pool would only cost a wait and a quarter of the cores. A proof shares the pool whatever its
-// event: Zach runs it on the pool Macs, beside other work, and nothing says its box is its own.
+// event: Loom runs it on the pool Macs, beside other work, and nothing says its box is its own.
 func (job *integrateJobRun) boxIsTheRuns() bool {
 	return job.options.Proof == "" &&
 		(job.options.Event == report.RunEventLand || job.options.Event == report.RunEventFill)

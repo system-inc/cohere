@@ -39,7 +39,7 @@ import (
 //  4. Green: the head the checks read is pushed to the branch on origin, never forced, and the pull request opened onto
 //     main with gh, its body each check's line, so its reviewer reads what was checked. Its address is the last line
 //     said. With --dry-run it says what it would push and open, and pushes and opens nothing.
-//  5. Proof: the proof Zach keeps for the pull request at its head is read and said on a line before the address
+//  5. Proof: the proof Loom keeps for the pull request at its head is read and said on a line before the address
 //     (submit_proof.go), and only a Red naming a failing package refuses, exit 1, the pull request open and its
 //     address said, since queueing it would spend a queue cycle on a test already known to fail.
 

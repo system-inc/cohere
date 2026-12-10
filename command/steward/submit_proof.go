@@ -16,25 +16,25 @@ import (
 	"time"
 )
 
-// Once its pull request is open, submit reads the proof Zach keeps for that pull request at its head and says it on one
+// Once its pull request is open, submit reads the proof Loom keeps for that pull request at its head and says it on one
 // line (#pgee1sk). A proof is never a gate but in one state: a Red naming a failing package is this pull request's own
 // red, so submit refuses with exit 1, since queueing it would only spend a queue cycle on a test already known to fail.
 // No proof yet, one queued or running, a green, one ended neither green nor red, a Red naming no package, and a proof
 // that couldn't be read all hold nothing back.
 
-// submitProofReaderVariable names the ahra checkout whose verb reads Zach's proof. The verb holds Zach's client token
+// submitProofReaderVariable names the ahra checkout whose verb reads Loom's proof. The verb holds Loom's client token
 // and steward never sees it, so reading through it asks for no new trust. Unset or empty, the proof is unread.
 const submitProofReaderVariable = "COHERE_PROOF_READER"
 
 // submitProofReadMost is the longest a read of the proof is waited on, and submitProofOutputWait how long its output is
 // waited on once the reader is gone, since a child it started may keep the output open. Either passing reads as unread,
-// so a slow Zach never holds a pull request that is already open.
+// so a slow Loom never holds a pull request that is already open.
 const (
 	submitProofReadMost   = time.Minute
 	submitProofOutputWait = 5 * time.Second
 )
 
-// The verb's exit codes besides 0, which is a proof read whatever its state: Zach serves no proofs, the read was
+// The verb's exit codes besides 0, which is a proof read whatever its state: Loom serves no proofs, the read was
 // refused, and its command line was refused.
 const (
 	submitProofNotServed    = 208
@@ -42,17 +42,17 @@ const (
 	submitProofUsageRefused = 211
 )
 
-// submitProofFailingMost is the most failing packages Zach's answer names, and submitProofAddressPrefix what comes
+// submitProofFailingMost is the most failing packages Loom's answer names, and submitProofAddressPrefix what comes
 // before a pull request's number in its address, as gh prints it.
 const (
 	submitProofFailingMost   = 20
 	submitProofAddressPrefix = "/pull/"
 )
 
-// submitProofStates are the states a proof is in, as Zach names them.
+// submitProofStates are the states a proof is in, as Loom names them.
 var submitProofStates = []string{"None", "Queued", "Running", "Green", "Red", "Ended"}
 
-// submitProofFields are the fields of Zach's answer, and submitProofFailingFields those of each failing package it
+// submitProofFields are the fields of Loom's answer, and submitProofFailingFields those of each failing package it
 // names. Each must be present and nothing else may be, matched exactly, since Go's own decoding matches a field's name
 // in any case and leaves a missing one empty, which would read a changed answer as one it is not.
 var (
@@ -60,7 +60,7 @@ var (
 	submitProofFailingFields = []string{"package", "test"}
 )
 
-// submitProofJob is a Loom job's name, submitProofMerge a full commit, and submitProofStep a step's name, which Zach
+// submitProofJob is a Loom job's name, submitProofMerge a full commit, and submitProofStep a step's name, which Loom
 // chooses, so it is read as a word and never against a list submit would have to keep in step with Loom's.
 // submitProofDigits is a pull request's number in its address.
 var (
@@ -78,17 +78,17 @@ type submitProofReading struct {
 	words  string
 }
 
-// submitProofReader reads the proof Zach keeps for pullRequest at head. Its error is a reader that never answered:
+// submitProofReader reads the proof Loom keeps for pullRequest at head. Its error is a reader that never answered:
 // one that didn't start, or didn't finish in submitProofReadMost.
 type submitProofReader func(pullRequest int, head string) (submitProofReading, error)
 
-// submitProofFailing is a failing package Zach's answer names, and the failing test in it, nil when it names none.
+// submitProofFailing is a failing package Loom's answer names, and the failing test in it, nil when it names none.
 type submitProofFailing struct {
 	Package string  `json:"package"`
 	Test    *string `json:"test"`
 }
 
-// submitProofAnswer is Zach's answer as its verb prints it with `--json`: the proof's state, its job, the merge it
+// submitProofAnswer is Loom's answer as its verb prints it with `--json`: the proof's state, its job, the merge it
 // tested, when it ended, the failing packages it names, at most submitProofFailingMost, how many more failed, and the
 // step that failed on a Red.
 type submitProofAnswer struct {
@@ -146,7 +146,7 @@ func submitProofLastWords(said string) string {
 // submitProofReaderVariable unset.
 func submitProof(reader submitProofReader, address string, head string) (string, string) {
 	if reader == nil {
-		return "proof: unread, since " + submitProofReaderVariable + " names no ahra checkout to read Zach's proof " +
+		return "proof: unread, since " + submitProofReaderVariable + " names no ahra checkout to read Loom's proof " +
 			"with", ""
 	}
 	_, number, found := strings.Cut(address, submitProofAddressPrefix)
@@ -161,7 +161,7 @@ func submitProof(reader submitProofReader, address string, head string) (string,
 	switch read.exit {
 	case 0:
 	case submitProofNotServed:
-		return "proof: Zach serves no proofs, so none was read", ""
+		return "proof: Loom serves no proofs, so none was read", ""
 	case submitProofRefused:
 		return submitProofUnread("the reader refused the read", read), ""
 	case submitProofUsageRefused:
@@ -171,7 +171,7 @@ func submitProof(reader submitProofReader, address string, head string) (string,
 	}
 	answer, answerError := submitProofAnswerOf(read.output)
 	if answerError != nil {
-		return fmt.Sprintf("proof: unread, since Zach's answer doesn't read as a proof: %v", answerError), ""
+		return fmt.Sprintf("proof: unread, since Loom's answer doesn't read as a proof: %v", answerError), ""
 	}
 	switch answer.State {
 	case "None":
@@ -208,7 +208,7 @@ func submitProofUnread(why string, read submitProofReading) string {
 	return "proof: unread, since " + why + ": " + read.words
 }
 
-// submitProofAnswerOf reads output as Zach's answer, strictly: one object with exactly its fields, each failing
+// submitProofAnswerOf reads output as Loom's answer, strictly: one object with exactly its fields, each failing
 // package with exactly its own, a state in submitProofStates, and each value in its shape, the job named in every
 // state but None and the step on a Red. Anything else is an error, so an answer whose shape moved reads as unread and
 // is never guessed at.

@@ -34,15 +34,16 @@ type preflightOnlyRan struct {
 // preflightOnly runs verify --preflight-only with arguments in the fixture's repository, where main is checked
 // out, as whoever queues a pull request runs it, environment added to the fixture's. Its user cache, where the
 // documentation check keeps its passes, is under the fixture's home (preflightOnlyReplay), never the
-// account's: `HOME` names it on macOS and `XDG_CACHE_HOME`, which a Linux runner may set, elsewhere. Its door's text
-// scan is a stand-in passing every text (preflightOnlyDoorPasses), never the house's a machine that has one names,
+// account's: `HOME` names it on macOS and `XDG_CACHE_HOME`, which a Linux runner may set, elsewhere. Its land scan is
+// a stand-in passing every text (preflightOnlyLandScanPasses), never the house's a machine that has one names,
 // unless environment names another or none, the last of a name being the one a child reads.
 func (fixture *integrateJobFixture) preflightOnly(environment []string, arguments ...string) preflightOnlyRan {
 	fixture.test.Helper()
 	run := exec.Command(fixture.wrapper, append([]string{"verify", "--preflight-only"}, arguments...)...)
 	run.Dir, run.Env = fixture.repository, append(append(slices.Clip(fixture.environment),
 		"XDG_CACHE_HOME="+filepath.Join(fixture.home, ".cache"),
-		preflightOnlyDoorScanVariable+"="+writeDoorStandIn(fixture.test, preflightOnlyDoorPasses)), environment...)
+		preflightOnlyLandScanVariable+"="+writeLandScanStandIn(fixture.test, preflightOnlyLandScanPasses)),
+		environment...)
 	var output bytes.Buffer
 	var errorOutput bytes.Buffer
 	run.Stdout, run.Stderr = &output, &errorOutput

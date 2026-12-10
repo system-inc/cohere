@@ -540,7 +540,7 @@ func (job *integrateJobRun) vetFailure() (*reportFailure, []string, int) {
 }
 
 // reportFailures is failing as schema 7's failures says it, in order, and failuresMore, how many failing runs it
-// doesn't name: each package named below the job's module, a package Zach doesn't take left out, said and counted,
+// doesn't name: each package named below the job's module, a package Loom doesn't take left out, said and counted,
 // as testRuns leaves one out (reportFailurePackagePattern), its tests at most reportFailureTestsMost, a test whose name
 // Loom doesn't take (reportFailureNamesTest) counted in testsMore rather than named, and at most
 // reportFailuresMost runs, the rest said and counted. It is nil when nothing failed.
@@ -559,7 +559,7 @@ func (job *integrateJobRun) reportFailures(failing []failingRun) ([]reportPackag
 		}
 		named := belowModule(run.importPath, module)
 		if !reportTakes(reportFailurePackagePattern, named) {
-			job.say("failures leave out %s %s: its name is no package Zach takes, %s, or holds a house path",
+			job.say("failures leave out %s %s: its name is no package Loom takes, %s, or holds a house path",
 				run.importPath, run.part, reportFailurePackagePattern)
 			more++
 			continue

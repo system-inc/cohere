@@ -209,9 +209,9 @@ func TestTheReportSaysTheTestPartsAndRunsFromSchemaSix(test *testing.T) {
 	}
 }
 
-// A run whose package Zach doesn't take, by Loom's own pattern or for a house path in it, is left out and said, a
-// slowest test Zach doesn't take is left out of its row, and past reportTestRunsMost's the fastest are left out.
-func TestTheTestRunsLeaveOutWhatZachRefuses(test *testing.T) {
+// A run whose package Loom doesn't take, by its own pattern or for a house path in it, is left out and said, a
+// slowest test Loom doesn't take is left out of its row, and past reportTestRunsMost's the fastest are left out.
+func TestTheTestRunsLeaveOutWhatLoomRefuses(test *testing.T) {
 	test.Parallel()
 	refused := []string{
 		"example.com/m/a b",
@@ -219,10 +219,10 @@ func TestTheTestRunsLeaveOutWhatZachRefuses(test *testing.T) {
 		"-x",
 		"example.com/m/.hidden",
 		"example.com/m/internal/opt/loom/p",
-		// Each house path of Zach's list, here and in the whys below, made from the test reader's own copy of the list
-		// (zachHousePaths), so no test names a home directory.
-		"example.com/m/internal" + zachHousePaths[0] + "p",
-		zachHousePaths[1] + "/y",
+		// Each house path of Loom's list, here and in the whys below, made from the test reader's own copy of the list
+		// (loomHousePaths), so no test names a home directory.
+		"example.com/m/internal" + loomHousePaths[0] + "p",
+		loomHousePaths[1] + "/y",
 	}
 	lines := []string{}
 	for _, importPath := range refused {
@@ -255,13 +255,13 @@ func TestTheTestRunsLeaveOutWhatZachRefuses(test *testing.T) {
 			// What was left out is said in the test above: this one reads the row alone.
 		})
 	if len(short) != 1 || short[0].Package != "q" || short[0].SlowestTest != nil {
-		test.Errorf("the run with a slowest test Zach refuses reads %+v, want q with no slowest test", short)
+		test.Errorf("the run with a slowest test Loom refuses reads %+v, want q with no slowest test", short)
 	}
 }
 
-// A why is a cause Zach takes: cut at a word past reportWhyMost, and left out when it holds a link, a house path or a
+// A why is a cause Loom takes: cut at a word past reportWhyMost, and left out when it holds a link, a house path or a
 // character outside the pattern.
-func TestARunsWhyIsOneZachTakes(test *testing.T) {
+func TestARunsWhyIsOneLoomTakes(test *testing.T) {
 	test.Parallel()
 	long := "its test binary is the last job's, so an input it reads changed: it reads " +
 		strings.Repeat("internal/go_language/load/file.go, ", 10)
@@ -269,8 +269,8 @@ func TestARunsWhyIsOneZachTakes(test *testing.T) {
 		"its test binary is new since the last job":               "its test binary is new since the last job",
 		"it reads  a.go,\nwhich changed":                          "it reads a.go, which changed",
 		"see https://example.com":                                 "",
-		"it reads " + zachHousePaths[0] + "x/p.go, which changed": "",
-		"it reads " + zachHousePaths[1] + "/p.go, which changed":  "",
+		"it reads " + loomHousePaths[0] + "x/p.go, which changed": "",
+		"it reads " + loomHousePaths[1] + "/p.go, which changed":  "",
 		"it reads /opt/loom/z, which changed":                     "",
 		"the tests' environment changed since, GOFLAGS=x":         "",
 		"": "",
@@ -280,17 +280,17 @@ func TestARunsWhyIsOneZachTakes(test *testing.T) {
 		}
 	}
 	cut := reportWhy(long)
-	if len(cut) > reportWhyMost || !strings.HasSuffix(cut, "...") || !zachWhyPattern.MatchString(cut) ||
+	if len(cut) > reportWhyMost || !strings.HasSuffix(cut, "...") || !loomWhyPattern.MatchString(cut) ||
 		!strings.HasPrefix(long, strings.TrimSuffix(cut, "...")) {
 		test.Errorf("the long why is cut to %q (%d characters)", cut, len(cut))
 	}
 }
 
 // A red job's report of reportTestRunsMost's runs at their widest, each why all quotes, which JSON escapes, beside a
-// failure whose message is at its bound and all escapes, still fits what Zach takes: the runs past the slowest ten
+// failure whose message is at its bound and all escapes, still fits what Loom takes: the runs past the slowest ten
 // lose their why and slowest test before the message is cut or a run is left out, and the caller's runs are left as
 // they were.
-func TestTheTestRunsFitWhatZachTakes(test *testing.T) {
+func TestTheTestRunsFitWhatLoomTakes(test *testing.T) {
 	test.Parallel()
 	message := strings.Repeat("\x01", reportTextBounds.message)
 	report := integrateJobReport{Schema: integrateJobReportSchema,
@@ -323,7 +323,7 @@ func TestTheTestRunsFitWhatZachTakes(test *testing.T) {
 	}
 }
 
-// Runs whose own texts carry the line past what Zach takes, with nothing left to strip or cut, are left out fastest
+// Runs whose own texts carry the line past what Loom takes, with nothing left to strip or cut, are left out fastest
 // first until it fits, the slowest kept.
 func TestTheFastestRunsAreLeftOutLastToFit(test *testing.T) {
 	test.Parallel()
