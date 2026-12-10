@@ -103,7 +103,7 @@ type clockDoorFixedCase struct {
 const clockDoorImport = "// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n"
 
 // clockDoorFixedCases are each read the rule fixes, each spelling of it, and each kind of file it judges: a module of
-// the product, a test, a file in a `tests` folder, and nexus's own source outside its native files.
+// the product, a test, a file in a `tests` folder, and nexus's own source outside its adapters.
 func clockDoorFixedCases() []clockDoorFixedCase {
 	stamp := "export function stamp(): number {\n    return Date.now();\n}\n"
 	stampFixed := clockDoorImport + "export function stamp(): number {\n" +
@@ -129,21 +129,27 @@ func clockDoorFixedCases() []clockDoorFixedCase {
 		{"a test", "source/orders/Orders.test.ts", stamp, "dateNow", stampFixed},
 		{"a file in a tests folder", "tests/orders/OrderFixtures.ts", stamp, "dateNow", stampFixed},
 		{"nexus's own source", "libraries/nexus/source/time/StopWatch.ts", stamp, "dateNow", stampFixed},
-		{"a file outside nexus named as nexus's native files are", "source/orders/NativeOrders.ts", stamp, "dateNow",
+		{"a file outside nexus named as nexus's adapters are", "source/orders/OrdersNativeAdapter.ts", stamp,
+			"dateNow", stampFixed},
+		{"a file in nexus named as its native files were", "libraries/nexus/source/time/NativeClock.ts", stamp,
+			"dateNow", stampFixed},
+		{"a file in nexus named Adapter alone", "libraries/nexus/source/time/Adapter.ts", stamp, "dateNow",
 			stampFixed},
+		{"a file in nexus whose name holds Adapter but doesn't end in it",
+			"libraries/nexus/source/time/ClockAdapterRegistry.ts", stamp, "dateNow", stampFixed},
 	}
 }
 
-// TestCorrectnessRequireClockDoorFixesEachRead is the positive baseline: every read of the machine's clock the rule
+// TestCorrectnessRequireClockFixesEachRead is the positive baseline: every read of the machine's clock the rule
 // fixes is reported, rewritten to its reading on the clock in effect with the import written above it, and the fixed
 // program type-checks.
-func TestCorrectnessRequireClockDoorFixesEachRead(test *testing.T) {
+func TestCorrectnessRequireClockFixesEachRead(test *testing.T) {
 	test.Parallel()
 	for _, fixedCase := range clockDoorFixedCases() {
 		test.Run(fixedCase.name, func(test *testing.T) {
 			test.Parallel()
 			files := clockDoorFiles(fixedCase.subject, fixedCase.source, nil)
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, files, fixedCase.subject)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, fixedCase.subject)
 			rule_testing.ExpectFindings(test, result, fixedCase.wantId)
 			rule_testing.ExpectFixedSource(test, result, fixedCase.fixed)
 			expectDoorTypeChecks(test, files, fixedCase.subject, fixedCase.fixed)
@@ -151,15 +157,15 @@ func TestCorrectnessRequireClockDoorFixesEachRead(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireClockDoorWritesTheImportOnceForTwoFindings: each finding carries the import with its call, the
+// TestCorrectnessRequireClockWritesTheImportOnceForTwoFindings: each finding carries the import with its call, the
 // fix pass applies the first, and the second, asked again over a file that imports the name, lands with no import of
 // its own, so the import is written once.
-func TestCorrectnessRequireClockDoorWritesTheImportOnceForTwoFindings(test *testing.T) {
+func TestCorrectnessRequireClockWritesTheImportOnceForTwoFindings(test *testing.T) {
 	test.Parallel()
 	source := "export function elapsed(): number {\n    const startedAt = Date.now();\n" +
 		"    return Date.now() - startedAt;\n}\n"
 	files := clockDoorFiles(clockDoorSubject, source, nil)
-	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockDoorSubject)
 	rule_testing.ExpectFindings(test, result, "dateNow", "dateNow")
 	for index, diagnostic := range result.Diagnostics {
 		if len(diagnostic.Fixes) != 1 {
@@ -169,22 +175,22 @@ func TestCorrectnessRequireClockDoorWritesTheImportOnceForTwoFindings(test *test
 	want := clockDoorImport + "export function elapsed(): number {\n" +
 		"    const startedAt = Clock.nowInMilliseconds();\n" +
 		"    return Clock.nowInMilliseconds() - startedAt;\n}\n"
-	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
+	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireClock, files, clockDoorSubject)
 	if fixed != want {
 		test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
 	}
 	expectDoorTypeChecks(test, files, clockDoorSubject, fixed)
 }
 
-// TestCorrectnessRequireClockDoorImportsTheDoorOnceForEveryRead: a file reading the time both ways ends with one import
+// TestCorrectnessRequireClockImportsTheDoorOnceForEveryRead: a file reading the time both ways ends with one import
 // of the door, which every read calls through.
-func TestCorrectnessRequireClockDoorImportsTheDoorOnceForEveryRead(test *testing.T) {
+func TestCorrectnessRequireClockImportsTheDoorOnceForEveryRead(test *testing.T) {
 	test.Parallel()
 	source := "export function stamps(): [number, Date] {\n    return [Date.now(), new Date()];\n}\n"
 	files := clockDoorFiles(clockDoorSubject, source, nil)
 	want := clockDoorImport + "export function stamps(): [number, Date] {\n" +
 		"    return [Clock.nowInMilliseconds(), Clock.nowAsDate()];\n}\n"
-	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
+	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireClock, files, clockDoorSubject)
 	if fixed != want {
 		test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
 	}
@@ -279,15 +285,15 @@ func clockDoorImportCases() []clockDoorImportCase {
 	}
 }
 
-// TestCorrectnessRequireClockDoorWritesTheImportWhereTheHouseOrdersIt: each fix's import lands where the house's
+// TestCorrectnessRequireClockWritesTheImportWhereTheHouseOrdersIt: each fix's import lands where the house's
 // import rules want it, and the fixed program type-checks.
-func TestCorrectnessRequireClockDoorWritesTheImportWhereTheHouseOrdersIt(test *testing.T) {
+func TestCorrectnessRequireClockWritesTheImportWhereTheHouseOrdersIt(test *testing.T) {
 	test.Parallel()
 	for _, importCase := range clockDoorImportCases() {
 		test.Run(importCase.name, func(test *testing.T) {
 			test.Parallel()
 			files := clockDoorFiles(clockDoorSubject, importCase.source, nil)
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockDoorSubject)
 			rule_testing.ExpectFindings(test, result, "dateNow")
 			rule_testing.ExpectFixedSource(test, result, importCase.fixed)
 			expectDoorTypeChecks(test, files, clockDoorSubject, importCase.fixed)
@@ -295,14 +301,14 @@ func TestCorrectnessRequireClockDoorWritesTheImportWhereTheHouseOrdersIt(test *t
 	}
 }
 
-// TestCorrectnessRequireClockDoorNeedsNoImportWhereTheNameIsInScope: a file that imports the name already gets the
+// TestCorrectnessRequireClockNeedsNoImportWhereTheNameIsInScope: a file that imports the name already gets the
 // call alone.
-func TestCorrectnessRequireClockDoorNeedsNoImportWhereTheNameIsInScope(test *testing.T) {
+func TestCorrectnessRequireClockNeedsNoImportWhereTheNameIsInScope(test *testing.T) {
 	test.Parallel()
 	source := "// Dependencies - Nexus\nimport { Clock as WallClock } from '@nexus/source/time/Clock';\n\n" +
 		"export function stamp(): number {\n    return WallClock.elapsedInMilliseconds() + Date.now();\n}\n"
 	files := clockDoorFiles(clockDoorSubject, source, nil)
-	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockDoorSubject)
 	rule_testing.ExpectFindings(test, result, "dateNow")
 	// The local name is the alias, so `Clock` isn't in scope and is imported beside it, before it, since two
 	// specifiers of one exported name sort by their local names.
@@ -316,7 +322,7 @@ func TestCorrectnessRequireClockDoorNeedsNoImportWhereTheNameIsInScope(test *tes
 	inScope := "// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" +
 		"export function stamp(): number {\n    return Clock.elapsedInMilliseconds() + Date.now();\n}\n"
 	inScopeFiles := clockDoorFiles(clockDoorSubject, inScope, nil)
-	inScopeResult := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, inScopeFiles, clockDoorSubject)
+	inScopeResult := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, inScopeFiles, clockDoorSubject)
 	rule_testing.ExpectFindings(test, inScopeResult, "dateNow")
 	inScopeWant := "// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" +
 		"export function stamp(): number {\n" +
@@ -389,9 +395,9 @@ func clockDoorUnfixedCases() []clockDoorUnfixedCase {
 	}
 }
 
-// TestCorrectnessRequireClockDoorReportsWithNoFix: each read whose fix is the caller's judgment, or would be wrong, is
+// TestCorrectnessRequireClockReportsWithNoFix: each read whose fix is the caller's judgment, or would be wrong, is
 // reported with no fix.
-func TestCorrectnessRequireClockDoorReportsWithNoFix(test *testing.T) {
+func TestCorrectnessRequireClockReportsWithNoFix(test *testing.T) {
 	test.Parallel()
 	for _, unfixedCase := range clockDoorUnfixedCases() {
 		test.Run(unfixedCase.name, func(test *testing.T) {
@@ -400,7 +406,7 @@ func TestCorrectnessRequireClockDoorReportsWithNoFix(test *testing.T) {
 			if unfixedCase.tsconfig != "" {
 				files["tsconfig.json"] = unfixedCase.tsconfig
 			}
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, files, unfixedCase.subject)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, unfixedCase.subject)
 			rule_testing.ExpectFindings(test, result, unfixedCase.wantIds...)
 			for index, diagnostic := range result.Diagnostics {
 				if len(diagnostic.Fixes) != 0 {
@@ -414,14 +420,14 @@ func TestCorrectnessRequireClockDoorReportsWithNoFix(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireClockDoorNamesTheClocksScheduling: each timer's message names the clock's own way to run that
+// TestCorrectnessRequireClockNamesTheClocksScheduling: each timer's message names the clock's own way to run that
 // wait, once or every interval.
-func TestCorrectnessRequireClockDoorNamesTheClocksScheduling(test *testing.T) {
+func TestCorrectnessRequireClockNamesTheClocksScheduling(test *testing.T) {
 	test.Parallel()
 	source := "export function wait(work: () => void): number {\n    setTimeout(work, 1);\n" +
 		"    return setInterval(work, 1000);\n}\n"
 	files := clockDoorFiles(clockDoorSubject, source, nil)
-	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockDoorSubject)
 	rule_testing.ExpectFindings(test, result, "timeout", "interval")
 	wants := [][]string{
 		{"`setTimeout`", "`Clock.schedule(", "{ holdsProcess: false }", clockDoorModule},
@@ -466,20 +472,21 @@ func clockDoorSilentCases() []clockDoorSilentCase {
 			"class Ticker {\n    now(): number {\n        return 1;\n    }\n}\n" +
 				"export function tick(ticker: Ticker): number {\n    return ticker.now();\n}\n"},
 		{"a timer's type", clockDoorSubject, "export type Timer = ReturnType<typeof setTimeout>;\n"},
-		{"a native file in nexus", "libraries/nexus/source/time/NativeClock.ts", stamp},
+		{"an adapter in nexus", "libraries/nexus/source/time/ClockNativeAdapter.ts", stamp},
+		{"an adapter's test in nexus", "libraries/nexus/source/time/ClockNativeAdapter.test.ts", stamp},
 		{"a file in nexus's environment folder", "libraries/nexus/source/environment/BuildEnvironment.ts", stamp},
 	}
 }
 
-// TestCorrectnessRequireClockDoorStaysSilent: none of these reads the machine's clock through its global, or each is
+// TestCorrectnessRequireClockStaysSilent: none of these reads the machine's clock through its global, or each is
 // one of nexus's files that reaches it on purpose.
-func TestCorrectnessRequireClockDoorStaysSilent(test *testing.T) {
+func TestCorrectnessRequireClockStaysSilent(test *testing.T) {
 	test.Parallel()
 	for _, silentCase := range clockDoorSilentCases() {
 		test.Run(silentCase.name, func(test *testing.T) {
 			test.Parallel()
 			files := clockDoorFiles(silentCase.subject, silentCase.source, nil)
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, files, silentCase.subject)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, silentCase.subject)
 			rule_testing.ExpectClean(test, result)
 		})
 	}
@@ -491,10 +498,10 @@ var clockDoorWithoutNowAsDate = strings.NewReplacer(
 	"    nowAsDate: () => new Date(clockInEffect.nowInMilliseconds()),\n", "",
 ).Replace(clockDoorClockFixture)
 
-// TestCorrectnessRequireClockDoorJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Clock, a Clock that
+// TestCorrectnessRequireClockJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Clock, a Clock that
 // exports no door, one that exports the clock's reads as plain functions alone, a door missing one member, or a door
 // that is a type alone has no door to send a read through, so none of its files is judged.
-func TestCorrectnessRequireClockDoorJudgesOnlyAProgramWithTheDoor(test *testing.T) {
+func TestCorrectnessRequireClockJudgesOnlyAProgramWithTheDoor(test *testing.T) {
 	test.Parallel()
 	source := "export function stamp(): number {\n    return Date.now() + new Date().getTime();\n}\n"
 	cases := []struct {
@@ -523,22 +530,22 @@ func TestCorrectnessRequireClockDoorJudgesOnlyAProgramWithTheDoor(test *testing.
 			} else {
 				files[clockDoorClockFile] = programCase.clock
 			}
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockDoorSubject)
 			rule_testing.ExpectClean(test, result)
 		})
 	}
 }
 
-// TestCorrectnessRequireClockDoorReadsNodesGlobals: Node's timers and `performance`, which `@types/node` declares from
+// TestCorrectnessRequireClockReadsNodesGlobals: Node's timers and `performance`, which `@types/node` declares from
 // a module inside `declare global`, are the globals too, a timer reported with no fix and `performance.now()` fixed.
-func TestCorrectnessRequireClockDoorReadsNodesGlobals(test *testing.T) {
+func TestCorrectnessRequireClockReadsNodesGlobals(test *testing.T) {
 	test.Parallel()
 	source := "export function begin(work: () => void): number {\n" +
 		"    setTimeout(work, 1).unref();\n    setInterval(work, 1).unref();\n    return performance.now();\n}\n"
 	nodeGlobals := map[string]string{"types/node-globals.d.ts": clockDoorNodeGlobals}
 	files := clockDoorFiles(clockDoorSubject, source, nodeGlobals)
 	files["tsconfig.json"] = clockDoorNodeTsconfig
-	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockDoorSubject)
 	rule_testing.ExpectFindings(test, result, "timeout", "interval", "performanceNow")
 	for index, diagnostic := range result.Diagnostics[:2] {
 		if len(diagnostic.Fixes) != 0 {

@@ -1,5 +1,5 @@
 {
-    "rule": "nexus/correctness-require-clock-door",
+    "rule": "nexus/correctness-require-clock",
     "firing": {
         "file": "source/orders/Orders.ts",
         "source": "export function today(): Date {\n    return new Date();\n}\n",

@@ -5474,7 +5474,7 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-clock-door",
+                "name": "nexus/correctness-require-clock",
                 "severity": "error"
             },
             {
@@ -5482,7 +5482,7 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-environment-variable-door",
+                "name": "nexus/correctness-require-environment-variable",
                 "severity": "error"
             },
             {
@@ -5490,7 +5490,7 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-random-door",
+                "name": "nexus/correctness-require-random",
                 "severity": "error"
             },
             {
@@ -5498,7 +5498,7 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-standard-streams-door",
+                "name": "nexus/correctness-require-standard-streams",
                 "severity": "error"
             },
             {
@@ -5506,7 +5506,7 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-working-directory-door",
+                "name": "nexus/correctness-require-working-directory",
                 "severity": "error"
             },
             {
@@ -7267,7 +7267,7 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-clock-door",
+                "name": "nexus/correctness-require-clock",
                 "severity": "error"
             },
             {
@@ -7275,7 +7275,7 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-environment-variable-door",
+                "name": "nexus/correctness-require-environment-variable",
                 "severity": "error"
             },
             {
@@ -7283,7 +7283,7 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-random-door",
+                "name": "nexus/correctness-require-random",
                 "severity": "error"
             },
             {
@@ -7291,7 +7291,7 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-standard-streams-door",
+                "name": "nexus/correctness-require-standard-streams",
                 "severity": "error"
             },
             {
@@ -7299,7 +7299,7 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-working-directory-door",
+                "name": "nexus/correctness-require-working-directory",
                 "severity": "error"
             },
             {

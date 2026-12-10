@@ -1,5 +1,5 @@
 {
-    "rule": "nexus/correctness-require-working-directory-door",
+    "rule": "nexus/correctness-require-working-directory",
     "firing": {
         "file": "libraries/nexus/source/files/Paths.ts",
         "source": "export function root(): string {\n    return process.cwd();\n}\n",

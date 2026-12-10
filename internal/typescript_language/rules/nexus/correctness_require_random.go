@@ -46,16 +46,16 @@ var (
 )
 
 // randomDoorTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/correctness-require-random-door.json`.
+// `policy/messages/correctness-require-random.json`.
 var randomDoorTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	for _, draw := range []randomDoorDraw{randomDoorMathRandom, randomDoorRandomUuid, randomDoorGetRandomValues} {
-		texts[draw.id] = policy.MessageOf("nexus/correctness-require-random-door", draw.id)
+		texts[draw.id] = policy.MessageOf("nexus/correctness-require-random", draw.id)
 	}
 	return texts
 }()
 
-// CorrectnessRequireRandomDoor reports code that draws from the machine's random itself rather than the random its run
+// CorrectnessRequireRandom reports code that draws from the machine's random itself rather than the random its run
 // was handed. nexus gives every reach into the world a door, so a test or a simulated world can hand in a pretend one:
 // `Random` from `@nexus/source/security/Random` draws from the random runWithRandom handed the work, a test case's
 // seeded random among them. A direct `Math.random()` draws from the machine whatever the run was handed, so a run
@@ -65,7 +65,7 @@ var randomDoorTexts = func() map[string]policy.MessageHandle {
 //	invalid: const identifier = crypto.randomUUID();        fix: Random.uuid()
 //	invalid: crypto.getRandomValues(bytes);                 no fix
 //	valid:   const jitter = Random.fraction() * 100;
-//	valid:   const keyMaterial = Random.bytes(32, NativeRandom.fillBytes);
+//	valid:   const keyMaterial = Random.bytes(32, RandomNativeAdapter.fillBytes);
 //
 // # What it reports
 //
@@ -84,13 +84,13 @@ var randomDoorTexts = func() map[string]policy.MessageHandle {
 // until a run hands in another random.
 //
 // The fix writes the door's import when the file has none (namedImportEdit), joined with the replacement into one fix
-// so a call never lands without its import, as nexus/correctness-require-clock-door writes its own. It offers no fix
+// so a call never lands without its import, as nexus/correctness-require-clock writes its own. It offers no fix
 // where `Random` already means something else at the call, where a comment sits inside the draw, in a script, and in
 // the random's own module. Each is counted under a note that says why.
 //
 // `crypto.getRandomValues(...)` has no fix: it fills a typed array the caller made, of any width, in place, and the
 // door draws bytes with `Random.bytes(length)` and fills with `Random.fillBytes(bytes)` or `Random.fillWords(words)`,
-// so which one fits is the caller's judgment, as is whether the draw is a secret, which draws from NativeRandom.
+// so which one fits is the caller's judgment, as is whether the draw is a secret, which draws from RandomNativeAdapter.
 //
 // # Which programs
 //
@@ -102,11 +102,12 @@ var randomDoorTexts = func() map[string]policy.MessageHandle {
 // # Which files
 //
 // Every file, tests among them, since a test that draws from the machine is the test its seed can't replay. nexus's
-// own source is judged too, except where it reaches the real world on purpose: a file whose name opens with `Native`,
-// NativeRandom among them, and its `source/environment` folder, where the environments that hand every run the real
-// random are built.
-var CorrectnessRequireRandomDoor = rule.Rule[rule.NoOptions]{
-	Name: "nexus/correctness-require-random-door",
+// own source is judged too, except where it reaches the real world on purpose: an adapter, a file whose stem ends in
+// `Adapter` after the capability it adapts, RandomNativeAdapter among them, and its `source/environment` folder, where
+// the environments that hand every run the real random are built. A `Native*` file is judged, since nexus names none
+// of its adapters that way, and so is a file named `Adapter` alone.
+var CorrectnessRequireRandom = rule.Rule[rule.NoOptions]{
+	Name: "nexus/correctness-require-random",
 
 	// A draw is known by the symbol its receiver resolves to, and the fix asks what a name means at the call.
 	NeedsTypeChecker: true,
@@ -116,7 +117,7 @@ var CorrectnessRequireRandomDoor = rule.Rule[rule.NoOptions]{
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: randomDoorFingerprint,
 
-	// nexus's native files and environments are declined by their path.
+	// nexus's adapters and environments are declined by their path.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {

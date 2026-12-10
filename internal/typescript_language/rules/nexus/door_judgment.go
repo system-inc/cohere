@@ -3,8 +3,6 @@ package nexus
 import (
 	"path"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -15,22 +13,23 @@ import (
 
 // How a rule sends a reach into the world through one of nexus's doors, the object whose members answer the clock,
 // the random, the working directory or another capability the run was handed rather than the machine's own.
-// nexus/correctness-require-clock-door, nexus/correctness-require-random-door,
-// nexus/correctness-require-working-directory-door, nexus/correctness-require-environment-variable-door and
-// nexus/correctness-require-standard-streams-door each keep one door or two, and share this: which files are judged,
-// whether the program's nexus has the door, whether a name is the global itself, and the fix that calls the door with
-// its import.
+// nexus/correctness-require-clock, nexus/correctness-require-random, nexus/correctness-require-working-directory,
+// nexus/correctness-require-environment-variable and nexus/correctness-require-standard-streams each keep one door or
+// two, and share this: which files are judged, whether the program's nexus has the door, whether a name is the global
+// itself, and the fix that calls the door with its import.
 
 // doorEnvironmentFolder is the folder of nexus's source where the environments are built, which hand the real clock,
 // random and the rest to every run, so it reaches the real world on purpose.
 const doorEnvironmentFolder = "/libraries/nexus/source/environment/"
 
-// doorNativePrefix opens the name of a nexus file that reaches the real world on purpose, NativeClock.ts,
-// NativeRandom.ts, the way nexus names the one file behind each door.
-const doorNativePrefix = "Native"
+// doorAdapterSuffix closes the stem of a nexus file that reaches the world behind a door on purpose, the way nexus
+// names every adapter `<Capability><Variant>Adapter`: ClockNativeAdapter.ts, FileSystemMemoryAdapter.ts,
+// StandardOutputConsoleAdapter.ts.
+const doorAdapterSuffix = "Adapter"
 
-// isDoorExemptFile says whether a file is one of nexus's that reaches the real world on purpose: a native file, or one
-// in its environment folder.
+// isDoorExemptFile says whether a file is one of nexus's that reaches the real world on purpose: an adapter, a file
+// whose stem, its name up to the first dot, ends in `Adapter` after a capability, or one in its environment folder. A
+// file named `Adapter` alone names no capability, so it is judged.
 func isDoorExemptFile(sourceFile *ast.SourceFile) bool {
 	if !isNexusSourceFile(sourceFile) {
 		return false
@@ -39,12 +38,8 @@ func isDoorExemptFile(sourceFile *ast.SourceFile) bool {
 	if strings.Contains(fileName, doorEnvironmentFolder) {
 		return true
 	}
-	baseName := path.Base(fileName)
-	if len(baseName) <= len(doorNativePrefix) || baseName[:len(doorNativePrefix)] != doorNativePrefix {
-		return false
-	}
-	next, _ := utf8.DecodeRuneInString(baseName[len(doorNativePrefix):])
-	return unicode.IsUpper(next)
+	stem, _, _ := strings.Cut(path.Base(fileName), ".")
+	return len(stem) > len(doorAdapterSuffix) && strings.HasSuffix(stem, doorAdapterSuffix)
 }
 
 // doorJudgment is one file's state for one door: what the rule read of the program for it, read on the first read of

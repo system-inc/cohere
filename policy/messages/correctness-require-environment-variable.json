@@ -1,6 +1,6 @@
 {
     "rules": {
-        "TypeScript": "nexus/correctness-require-environment-variable-door"
+        "TypeScript": "nexus/correctness-require-environment-variable"
     },
     "messages": {
         "deleteEnvironmentVariable": {

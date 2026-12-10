@@ -60,7 +60,7 @@ var (
 )
 
 // clockDoorTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/correctness-require-clock-door.json`.
+// `policy/messages/correctness-require-clock.json`.
 var clockDoorTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	reads := []clockDoorRead{
@@ -71,12 +71,12 @@ var clockDoorTexts = func() map[string]policy.MessageHandle {
 		clockDoorInterval,
 	}
 	for _, read := range reads {
-		texts[read.id] = policy.MessageOf("nexus/correctness-require-clock-door", read.id)
+		texts[read.id] = policy.MessageOf("nexus/correctness-require-clock", read.id)
 	}
 	return texts
 }()
 
-// CorrectnessRequireClockDoor reports code that reads the machine's clock itself rather than the clock its run was
+// CorrectnessRequireClock reports code that reads the machine's clock itself rather than the clock its run was
 // handed. nexus gives every reach into the world a door, so a test or a simulated world can hand in a pretend one:
 // `Clock` from `@nexus/source/time/Clock` answers the clock runWithClock handed the work, a test's manual clock among
 // them. A direct `Date.now()` reads the real clock whatever the run was handed, so a test that moves its clock never
@@ -133,11 +133,12 @@ var clockDoorTexts = func() map[string]policy.MessageHandle {
 // # Which files
 //
 // Every file, tests and `tests` folders among them, since a test that reads the real clock is the test a pretend one
-// can't reach. nexus's own source is judged too, except where it reaches the real world on purpose: a file whose name
-// opens with `Native`, and its `source/environment` folder, where the environments that hand every run the real
-// clock are built.
-var CorrectnessRequireClockDoor = rule.Rule[rule.NoOptions]{
-	Name: "nexus/correctness-require-clock-door",
+// can't reach. nexus's own source is judged too, except where it reaches the real world on purpose: an adapter, a file
+// whose stem ends in `Adapter` after the capability it adapts, ClockNativeAdapter among them, and its
+// `source/environment` folder, where the environments that hand every run the real clock are built. A `Native*` file
+// is judged, since nexus names none of its adapters that way, and so is a file named `Adapter` alone.
+var CorrectnessRequireClock = rule.Rule[rule.NoOptions]{
+	Name: "nexus/correctness-require-clock",
 
 	// A read is known by the symbol its name resolves to, and the fix asks what a name means at the call.
 	NeedsTypeChecker: true,
@@ -147,7 +148,7 @@ var CorrectnessRequireClockDoor = rule.Rule[rule.NoOptions]{
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: clockDoorFingerprint,
 
-	// nexus's native files and environments are declined by their path.
+	// nexus's adapters and environments are declined by their path.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {

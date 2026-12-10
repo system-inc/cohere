@@ -1,6 +1,6 @@
 {
     "rules": {
-        "TypeScript": "nexus/correctness-require-clock-door"
+        "TypeScript": "nexus/correctness-require-clock"
     },
     "messages": {
         "dateNow": {

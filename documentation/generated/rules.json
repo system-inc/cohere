@@ -10295,7 +10295,7 @@
             }
         },
         {
-            "name": "nexus/correctness-require-clock-door",
+            "name": "nexus/correctness-require-clock",
             "language": "TypeScript",
             "namespace": "nexus",
             "origin": "house",
@@ -10357,7 +10357,7 @@
             }
         },
         {
-            "name": "nexus/correctness-require-environment-variable-door",
+            "name": "nexus/correctness-require-environment-variable",
             "language": "TypeScript",
             "namespace": "nexus",
             "origin": "house",
@@ -10432,7 +10432,7 @@
             }
         },
         {
-            "name": "nexus/correctness-require-random-door",
+            "name": "nexus/correctness-require-random",
             "language": "TypeScript",
             "namespace": "nexus",
             "origin": "house",
@@ -10494,13 +10494,13 @@
             }
         },
         {
-            "name": "nexus/correctness-require-standard-streams-door",
+            "name": "nexus/correctness-require-standard-streams",
             "language": "TypeScript",
             "namespace": "nexus",
             "origin": "house",
             "category": "correctness",
             "typeAware": true,
-            "messageIds": ["standardError", "standardOutput"],
+            "messageIds": ["log"],
             "fixKind": "fix",
             "sets": [
                 {
@@ -10555,7 +10555,7 @@
             }
         },
         {
-            "name": "nexus/correctness-require-working-directory-door",
+            "name": "nexus/correctness-require-working-directory",
             "language": "TypeScript",
             "namespace": "nexus",
             "origin": "house",

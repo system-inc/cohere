@@ -1,0 +1,25 @@
+{
+    "rule": "nexus/correctness-require-standard-streams",
+    "firing": {
+        "file": "source/orders/Orders.ts",
+        "source": "export function announce(): void {\n    console.log();\n}\n",
+        "findings": [
+            {
+                "line": 2,
+                "column": 5,
+                "endLine": 2,
+                "endColumn": 18,
+                "messageId": "log",
+                "message": "`console.log` writes to the machine's own console, so a test or a simulation that hands this work a log of its own never sees the line, and the line reaches a reader with no level to keep it apart. A level kept apart is how a Worker's tail reads an error as an error and a warning as a warning. Use `Log.information` from '@nexus/source/log/Log', which writes the line at the information level to the log the work was handed.",
+                "fix": true
+            }
+        ],
+        "fixedSource": "// Dependencies - Nexus\nimport { Log } from '@nexus/source/log/Log';\n\nexport function announce(): void {\n    Log.information();\n}\n"
+    },
+    "clean": {
+        "file": "source/orders/Orders.ts",
+        "source": "export function announce(value: object): void {\n    console.dir(value);\n}\n"
+    },
+    "assertedMessageIds": ["log"],
+    "assertsFix": true
+}
