@@ -62,15 +62,14 @@ var (
 // `process.exit()` does not wait for the queue: measured on Node 24 on macOS, 1 MiB written and then
 // `process.exit(0)`, piped into a slow reader, delivered 65,536 bytes, exit status 0, no error.
 // `nexus/correctness-no-process-exit-after-output` found the hazard per exit, 1,012 times on ahra, and
-// each fix is a `process.exitCode` and a `return` placed by hand. Nexus's
-// `source/system/standard-streams/StandardStreams.ts` fixes every exit of a process at once by making stdout
-// and stderr blocking, and
-// `runCommandLineInterface` calls it before any command runs, so the per-exit rule is registered off and
-// the check moves here: to the entry, where the one fix belongs. The sites it was built on were the
-// fifteen entries in the task's census that block nothing, among them a `#!` command running its own
-// `main().catch(...)` with seven exits, a forked worker no file imports, three scripts Structure
-// spawns, and several `main().catch(...)` scripts. The fixtures model their shapes as a weather
-// station's tools.
+// each fix is a `process.exitCode` and a `return` placed by hand. Nexus's `blockStandardStreams`, in
+// its `source/system` folder, fixes every exit of a process at once by making stdout and stderr
+// blocking, and `runCommandLineInterface` calls it before any command runs, so the per-exit rule is
+// registered off and the check moves here: to the entry, where the one fix belongs. The sites it was
+// built on were the fifteen entries in the task's census that block nothing, among them a `#!`
+// command running its own `main().catch(...)` with seven exits, a forked worker no file imports,
+// three scripts Structure spawns, and several `main().catch(...)` scripts. The fixtures model their
+// shapes as a weather station's tools.
 //
 // # What makes a file an entry
 //
@@ -107,17 +106,18 @@ var (
 // # Blocking first
 //
 // A file whose code, and the code of every file it imports, transitively, never reaches Nexus's
-// `source/system/standard-streams/StandardStreams.ts` cannot block (the program index below decides that once). Every
-// exit the process runs is then reported as soon as one qualifies.
+// `StandardStreams.ts` cannot block (the program index below decides that once). Every exit the
+// process runs is then reported as soon as one qualifies.
 //
 // A file that can reach it is walked in order, and anything that may block ends the walk's path:
 //
 //   - **A call that may block**: one resolving by symbol to Nexus's `blockStandardStreams` (by its
-//     declaration's name and file, `source/system/standard-streams/StandardStreams.ts`), or to any function whose body
-//     may call one, transitively and by symbol (`runCommandLineInterface` is one, and so is a `main`
-//     whose first statement blocks). A callee the checker cannot resolve, a `declare`d function or a
-//     value of unknown origin called in a file that can reach the streams, a dynamic `import()`, and
-//     `require()` all count as blocking, and so does handing a function that may block to any call.
+//     declaration's name and its file's name, `StandardStreams.ts` under `source/system/`), or to any
+//     function whose body may call one, transitively and by symbol (`runCommandLineInterface` is
+//     one, and so is a `main` whose first statement blocks). A callee the checker cannot resolve, a
+//     `declare`d function or a value of unknown origin called in a file that can reach the streams, a
+//     dynamic `import()`, and `require()` all count as blocking, and so does handing a function that
+//     may block to any call.
 //     A call into a file that cannot reach the streams never blocks, whatever it is.
 //   - **An `await`**, a `for await` and an `await using`, in a file that blocks anywhere: the code
 //     after it runs on a later turn, after anything else the file starts.
@@ -189,11 +189,24 @@ var CorrectnessRequireBlockingStandardStreams = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// correctnessRequireBlockingStandardStreamsDeclarationFileSuffixes are where Nexus declares
-// `blockStandardStreams`: its source, and the declaration file a compiled copy would ship.
-var correctnessRequireBlockingStandardStreamsDeclarationFileSuffixes = []string{
-	"/source/system/standard-streams/StandardStreams.ts",
-	"/source/system/standard-streams/StandardStreams.d.ts",
+// correctnessRequireBlockingStandardStreamsDeclarationFileNames are the names of the file Nexus
+// declares `blockStandardStreams` in: its source, and the declaration file a compiled copy would ship.
+var correctnessRequireBlockingStandardStreamsDeclarationFileNames = []string{
+	"StandardStreams.ts",
+	"StandardStreams.d.ts",
+}
+
+// correctnessRequireBlockingStandardStreamsIsNexusFile says whether a file is the one Nexus declares
+// `blockStandardStreams` in: a file of that name anywhere under a `source/system/` folder. The file is
+// found by its name and its folder, not its whole path, so Nexus can move it within its system folder
+// (`source/system/standard-streams/StandardStreams.ts` and `source/system/StandardStreams.ts` both
+// count) and the rule still sees it. A file of that name elsewhere is some other module's.
+func correctnessRequireBlockingStandardStreamsIsNexusFile(fileName string) bool {
+	return strings.Contains(fileName, "/source/system/") &&
+		slices.Contains(
+			correctnessRequireBlockingStandardStreamsDeclarationFileNames,
+			tspath.GetBaseFileName(fileName),
+		)
 }
 
 // correctnessRequireBlockingStandardStreamsIndex is what the rule knows about the whole program.
@@ -284,10 +297,8 @@ func correctnessRequireBlockingStandardStreamsBuildIndex(
 			continue
 		}
 		index.files[sourceFile.PathKey()] = sourceFile
-		for _, suffix := range correctnessRequireBlockingStandardStreamsDeclarationFileSuffixes {
-			if strings.HasSuffix(sourceFile.FileName().AsString(), suffix) {
-				seeds = append(seeds, sourceFile.PathKey())
-			}
+		if correctnessRequireBlockingStandardStreamsIsNexusFile(sourceFile.FileName().AsString()) {
+			seeds = append(seeds, sourceFile.PathKey())
 		}
 	}
 
@@ -486,7 +497,8 @@ func correctnessRequireBlockingStandardStreamsIsCallLike(node *ast.Node) bool {
 }
 
 // correctnessRequireBlockingStandardStreamsIsNexusDeclaration says whether a declaration is Nexus's
-// own `blockStandardStreams`: a function of that name in Nexus's `source/system/standard-streams/StandardStreams`.
+// own `blockStandardStreams`: a function of that name in Nexus's `StandardStreams.ts`, found as
+// correctnessRequireBlockingStandardStreamsIsNexusFile finds it.
 func correctnessRequireBlockingStandardStreamsIsNexusDeclaration(declaration *ast.Node) bool {
 	if declaration.Kind != ast.KindFunctionDeclaration ||
 		declaration.Name() == nil ||
@@ -494,12 +506,7 @@ func correctnessRequireBlockingStandardStreamsIsNexusDeclaration(declaration *as
 		return false
 	}
 	file := ast.GetSourceFileOfNode(declaration)
-	for _, suffix := range correctnessRequireBlockingStandardStreamsDeclarationFileSuffixes {
-		if file != nil && strings.HasSuffix(file.FileName().AsString(), suffix) {
-			return true
-		}
-	}
-	return false
+	return file != nil && correctnessRequireBlockingStandardStreamsIsNexusFile(file.FileName().AsString())
 }
 
 // correctnessRequireBlockingStandardStreamsIsInRunOf says whether node runs when root runs, rather

@@ -42,8 +42,10 @@ imports would only add sites inside entries already reported (one helper reached
 imported but never called).
 
 **Blocks first.** Decided with a program index built once per run (no checker): which files reach Nexus's
-`source/system/standard-streams/StandardStreams.ts` through imports, transitively, together with any file that loads a module
-by a computed `import()` / `require()`.
+`StandardStreams.ts` through imports, transitively, together with any file that loads a module by a computed
+`import()` / `require()`. Nexus's file is found by its name under a `source/system/` folder at any depth, so
+`source/system/standard-streams/StandardStreams.ts` and `source/system/StandardStreams.ts` both count, and a
+`StandardStreams.ts` elsewhere does not.
 
 - A file that cannot reach it cannot block. Every exit the process runs counts.
 - A file that can is walked in order, and anything that may block ends a path: a call resolving by symbol to
