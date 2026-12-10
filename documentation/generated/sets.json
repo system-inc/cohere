@@ -7292,7 +7292,16 @@
             },
             {
                 "name": "nexus/correctness-require-environment-variable",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "buildInlinedEnvironmentVariables": [
+                            "STRUCTURE_ENV",
+                            "NEXT_PHASE",
+                            "CLOUDFLARE_ACCESS_AUTHORIZATION"
+                        ]
+                    }
+                ]
             },
             {
                 "name": "nexus/correctness-require-narrow-catch",
