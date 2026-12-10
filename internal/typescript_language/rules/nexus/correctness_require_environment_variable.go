@@ -139,7 +139,9 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 // each read before they write, which is the caller's to spell. An assigned value that may be undefined is written by
 // Node as the text "undefined", and `EnvironmentVariables.set` removes the variable instead, so which was meant is the
 // caller's call. A delete is `EnvironmentVariables.set(name, undefined)`, and a write of the whole object has no single
-// call: it is one EnvironmentVariables.set call for each name it changes.
+// call: it is one EnvironmentVariables.set call for each name it changes. A read of the whole object in a file that
+// also assigns `process.env` whole has no fix either: such a file saves the real object to put it back, and
+// `EnvironmentVariables.all()` is a read-only view whose type can't be assigned to `process.env`.
 //
 // # Which programs
 //

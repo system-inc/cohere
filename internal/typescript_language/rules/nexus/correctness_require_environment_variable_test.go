@@ -31,12 +31,13 @@ const environmentVariableTsconfig = `{
 }`
 
 // environmentVariableNodeGlobals declares Node's `process` as `@types/node` does, a global declared from a module,
-// whose `env` can be assigned whole.
+// whose `env` can be assigned whole, with the required `NODE_ENV` a Next program's declarations add to it, so a fixed
+// program that assigns it something without that name fails to type-check as it would there.
 const environmentVariableNodeGlobals = `
 export {};
 declare global {
     var process: {
-        env: { [name: string]: string | undefined };
+        env: { [name: string]: string | undefined; readonly NODE_ENV: 'development' | 'production' | 'test' };
         cwd(): string;
     };
 }
@@ -658,5 +659,42 @@ func TestCorrectnessRequireEnvironmentVariableFingerprintsWhetherTheProgramIsNex
 	}
 	if environmentVariableFingerprintOf(test, environmentVariableBuild{packageNext: true}) != plain {
 		test.Error("a package's declarations importing next moved the fingerprint, which judges nothing differently")
+	}
+}
+
+// TestCorrectnessRequireEnvironmentVariableDeclinesAllWhereTheFileSwapsTheObject: a file that saves `process.env`,
+// assigns another object in its place and puts the saved one back reads the object whole where it saves it, and that
+// read has no fix, under its note, since `EnvironmentVariables.all()` can't be assigned back to `process.env`. The
+// fix pass leaves the file as written, and it type-checks; a fix written there would not.
+func TestCorrectnessRequireEnvironmentVariableDeclinesAllWhereTheFileSwapsTheObject(test *testing.T) {
+	test.Parallel()
+	source := "export function withSwapped(work: () => string): string {\n" +
+		"    const saved = process.env;\n" +
+		"    process.env = new Proxy(saved, {});\n" +
+		"    try {\n        return work();\n    }\n" +
+		"    finally {\n        process.env = saved;\n    }\n}\n"
+	files := environmentVariableFiles(environmentVariableSubject, source)
+	fixed := fixedThroughTheFixPass(test, CorrectnessRequireEnvironmentVariable, files, environmentVariableSubject)
+	expectFixedProgramTypeChecks(test, files, environmentVariableSubject, fixed)
+	result := rule_testing.RunTypedFiles(
+		test,
+		CorrectnessRequireEnvironmentVariable,
+		files,
+		environmentVariableSubject,
+	)
+	rule_testing.ExpectFindings(
+		test,
+		result,
+		"environmentVariables",
+		"writeEnvironmentVariables",
+		"writeEnvironmentVariables",
+	)
+	for index, diagnostic := range result.Diagnostics {
+		if len(diagnostic.Fixes) != 0 {
+			test.Errorf("finding %d carries a fix: %+v", index, diagnostic.Fixes)
+		}
+	}
+	if result.Notes["no fix: the file assigns process.env whole"] != 1 {
+		test.Errorf("want the note on the read once, got notes %v", result.Notes)
 	}
 }

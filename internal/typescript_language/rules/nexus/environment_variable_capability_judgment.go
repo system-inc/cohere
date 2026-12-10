@@ -57,6 +57,10 @@ type environmentVariableCapabilityJudgment struct {
 	// the first read of a Next name, since most files have none.
 	nextRead bool
 	isNext   bool
+	// swapRead and swapsWhole are whether the file was asked yet whether it assigns `process.env` whole, and its
+	// answer, asked on the first read of the whole object, since most files have none.
+	swapRead   bool
+	swapsWhole bool
 	// quote is the quote the file writes its strings with, read on the first variable read by its dotted name, which
 	// the fix quotes as a string, and empty until then.
 	quote string
@@ -231,6 +235,13 @@ func (judgment *environmentVariableCapabilityJudgment) checkWhole(environment *a
 		judgment.report(environment, environmentVariableWriteAll, nil, "")
 		return
 	}
+	if judgment.assignsWholeObject() {
+		// A file that swaps the real object saves it to put it back, and `EnvironmentVariables.all()` is a read-only
+		// view typed as one, which can't be assigned back to `process.env`, so the fix would not type-check.
+		judgment.capability.ruleContext.Note("no fix: the file assigns process.env whole")
+		judgment.report(environment, environmentVariableReadAll, nil, "")
+		return
+	}
 	judgment.report(
 		environment,
 		environmentVariableReadAll,
@@ -252,6 +263,27 @@ func (judgment *environmentVariableCapabilityJudgment) isBuildInlinedNameTest(en
 	}
 	name := ast.SkipParentheses(binary.Left)
 	return ast.IsStringLiteralLike(name) && judgment.isBuildInlined(name.Text())
+}
+
+// assignsWholeObject says whether the file assigns `process.env` whole anywhere, `process.env = ...` on the global
+// `process`, read once for the file.
+func (judgment *environmentVariableCapabilityJudgment) assignsWholeObject() bool {
+	if judgment.swapRead {
+		return judgment.swapsWhole
+	}
+	judgment.swapRead = true
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if node.Kind == ast.KindPropertyAccessExpression && node.Name().Kind == ast.KindIdentifier &&
+			node.Name().Text() == "env" && ast.IsAssignmentTarget(node) &&
+			judgment.capability.isGlobal(ast.SkipParentheses(node.Expression()), environmentVariableGlobal) {
+			judgment.swapsWhole = true
+			return true
+		}
+		return node.ForEachChild(visit)
+	}
+	judgment.capability.ruleContext.SourceFile.AsNode().ForEachChild(visit)
+	return judgment.swapsWhole
 }
 
 // isWrittenArgument says whether environment is the first argument of user, a call of a global's method that writes
