@@ -95,7 +95,7 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 // No ordered side effect. Matched by name, anywhere in the body including callbacks, because these
 // are about what the reader sees and a callback runs inside the iteration:
 //
-//   - `console.*`, `process.stdout.*`, `process.stderr.*`, nexus's standard-streams doors,
+//   - `console.*`, `process.stdout.*`, `process.stderr.*`, nexus's standard-streams capabilities,
 //     `StandardOutput.*` read as `console` and `StandardError.*` as `process.stderr`, and nexus's
 //     `Log.*`, read as `console`, whose every method it stands in for;
 //   - `setTimeout`, `setInterval`, `setImmediate`, and any call whose name starts with `sleep`,
@@ -315,8 +315,8 @@ func independentAwaitLoopFunctionBody(declaration *ast.Node) *ast.Node {
 	return nil
 }
 
-// independentAwaitLoopStandardOutput and independentAwaitLoopStandardError are nexus's standard-streams doors, the
-// names the house writes output through in place of `console` and `process.stderr`. A loop body writing through
+// independentAwaitLoopStandardOutput and independentAwaitLoopStandardError are nexus's standard-streams capabilities,
+// the names the house writes output through in place of `console` and `process.stderr`. A loop body writing through
 // either shows its reader output in order, as `console` does; a callee's `StandardError` reports a failure, as its
 // `process.stderr` does, so it stays quiet there.
 const (

@@ -16,12 +16,12 @@ import (
 // nexus/correctness-require-working-directory share: a fix driven to its fixpoint, and the fixed program built to
 // show it type-checks.
 
-// doorFixedThroughTheFixPass is the subject after a door rule's fixes are driven through the fix pass to its
-// fixpoint, the rule asked again over each pass's text, as a run does. Where two findings each carry the import,
-// this is what shows it is written once.
-func doorFixedThroughTheFixPass(
+// fixedThroughTheFixPass is the subject after a capability rule's fixes are driven through the fix pass to its
+// fixpoint, the rule asked again over each pass's text, as a run does. Where two findings each carry the import, this
+// is what shows it is written once.
+func fixedThroughTheFixPass(
 	test *testing.T,
-	doorRule rule.Rule[rule.NoOptions],
+	capabilityRule rule.Rule[rule.NoOptions],
 	files map[string]string,
 	subject string,
 ) string {
@@ -35,7 +35,7 @@ func doorFixedThroughTheFixPass(
 				next[name] = contents
 			}
 			next[subject] = text
-			ran := rule_testing.RunTypedFiles(test, doorRule, next, subject)
+			ran := rule_testing.RunTypedFiles(test, capabilityRule, next, subject)
 			return edit.ProposalsFrom(ran.Diagnostics), nil
 		},
 		edit.DefaultMaxPasses,
@@ -49,9 +49,9 @@ func doorFixedThroughTheFixPass(
 	return result.Text
 }
 
-// expectDoorTypeChecks builds the fixture with the subject's fixed text and fails the test on any type error,
+// expectFixedProgramTypeChecks builds the fixture with the subject's fixed text and fails the test on any type error,
 // so a fix is shown to write code the compiler accepts: the call, and the import that brings its name in.
-func expectDoorTypeChecks(test *testing.T, files map[string]string, subject string, fixed string) {
+func expectFixedProgramTypeChecks(test *testing.T, files map[string]string, subject string, fixed string) {
 	test.Helper()
 	directory := test.TempDir()
 	for name, contents := range files {

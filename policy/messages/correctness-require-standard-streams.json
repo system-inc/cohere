@@ -4,7 +4,7 @@
     },
     "messages": {
         "log": {
-            "text": "`{{console}}` writes to the machine's own console, so a test or a simulation that hands this work a log of its own never sees the line, and the line reaches a reader with no level to keep it apart. A level kept apart is how a Worker's tail reads an error as an error and a warning as a warning. Use `{{door}}` from '{{module}}', which writes the line at the {{level}} level to the log the work was handed."
+            "text": "`{{console}}` writes to the machine's own console, so a test or a simulation that hands this work a log of its own never sees the line, and the line reaches a reader with no level to keep it apart. A level kept apart is how a Worker's tail reads an error as an error and a warning as a warning. Use `{{call}}` from '{{module}}', which writes the line at the {{level}} level to the log the work was handed."
         }
     }
 }

@@ -5,10 +5,10 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// standardStreamsDoorJudgment is one file's state: the log's door, read of the program on the first call of a
+// standardStreamsCapabilityJudgment is one file's state: nexus's Log, read of the program on the first call of a
 // console-shaped name, since most files have none.
-type standardStreamsDoorJudgment struct {
-	log *doorJudgment
+type standardStreamsCapabilityJudgment struct {
+	log *capabilityJudgment
 }
 
 // checkCall reports `console.log`, `console.info`, `console.debug`, `console.warn` and `console.error`, each called
@@ -17,13 +17,13 @@ type standardStreamsDoorJudgment struct {
 // Every other method of the console is left alone: `table`, `dir`, `time`, `timeEnd`, `group`, `groupEnd`, `trace`,
 // `assert`, `count` and the rest have no counterpart on the log yet, so the rule would report a call with nowhere to
 // send it.
-func (judgment *standardStreamsDoorJudgment) checkCall(node *ast.Node) {
+func (judgment *standardStreamsCapabilityJudgment) checkCall(node *ast.Node) {
 	callee := ast.SkipParentheses(node.AsCallExpression().Expression)
 	if callee.Kind != ast.KindPropertyAccessExpression || callee.Name().Kind != ast.KindIdentifier {
 		return
 	}
-	level, levelled := standardStreamsDoorLevels[callee.Name().Text()]
-	if !levelled || !judgment.log.isGlobal(ast.SkipParentheses(callee.Expression()), standardStreamsDoorGlobal) {
+	level, levelled := standardStreamsLevels[callee.Name().Text()]
+	if !levelled || !judgment.log.isGlobal(ast.SkipParentheses(callee.Expression()), standardStreamsGlobal) {
 		return
 	}
 	judgment.report(node, callee, level)
@@ -31,15 +31,15 @@ func (judgment *standardStreamsDoorJudgment) checkCall(node *ast.Node) {
 
 // report reports one console call on node, with its fix where it has one: callee rewritten as the log's member for
 // level, joined with the import the log's name needs. The arguments are never touched, so each keeps its text exactly.
-func (judgment *standardStreamsDoorJudgment) report(node *ast.Node, callee *ast.Node, level string) {
-	replacement := standardStreamsDoorLogName + "." + level
+func (judgment *standardStreamsCapabilityJudgment) report(node *ast.Node, callee *ast.Node, level string) {
+	replacement := standardStreamsLogName + "." + level
 	message := rule.Message{
-		Id: standardStreamsDoorLogText.Id,
-		Description: standardStreamsDoorLogText.Render(map[string]string{
-			"console": standardStreamsDoorGlobal + "." + callee.Name().Text(),
-			"door":    replacement,
+		Id: standardStreamsLogText.Id,
+		Description: standardStreamsLogText.Render(map[string]string{
+			"console": standardStreamsGlobal + "." + callee.Name().Text(),
+			"call":    replacement,
 			"level":   level,
-			"module":  standardStreamsDoorLogModule,
+			"module":  standardStreamsLogModule,
 		}),
 	}
 	ruleContext := judgment.log.ruleContext
