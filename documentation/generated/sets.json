@@ -4416,7 +4416,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 312,
+        "rulesOn": 313,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5410,6 +5410,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-no-call-through-current-capability",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/correctness-no-callback-in-parse-try",
                 "severity": "error"
             },
@@ -6319,7 +6323,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 322,
+        "rulesOn": 323,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7196,6 +7200,10 @@
             },
             {
                 "name": "nexus/consistency-require-type-suffix",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-no-call-through-current-capability",
                 "severity": "error"
             },
             {
