@@ -175,7 +175,8 @@ func (reader *syntaxTreeWriteReader) target(target ast.Expr, verb string) {
 // addressTarget reports a place whose address is taken, when the place is the tree's. A place that is itself one of
 // the ast package's structs is left alone: `&statement.Node` is the node every listener is handed, and a write
 // through it selects a field of the tree, which is reported where it is written. What else the tree holds (a list
-// pointer, a slice, flags, a range) has no field to be written through, so its address is the write's door.
+// pointer, a slice, flags, a range) has no field to be written through, so a write to it is reported where its
+// address is taken.
 func (reader *syntaxTreeWriteReader) addressTarget(place ast.Expr) {
 	if placeType := reader.info.TypeOf(place); placeType != nil && isSyntaxTreeType(placeType) {
 		if _, isStruct := placeType.Underlying().(*types.Struct); isStruct {

@@ -61,8 +61,8 @@ var messageImportNamespaceMemberWritten = rule.Message{
 // non-writable. A default or named import is an ordinary value, so `mod.prop = 0` mutates whatever
 // the module exported and is upstream's very first clean case. Passing a namespace object as the
 // first argument of a well-known mutation function (`Object.assign(mod, obj)`) is the same seal
-// reached through a different door, and it is the one shape a type checker does not catch, since the
-// signature of `Object.assign` accepts it happily.
+// reached by a call instead of an assignment, and it is the one shape a type checker does not
+// catch, since the signature of `Object.assign` accepts it happily.
 //
 // # Why this reads the checker
 //

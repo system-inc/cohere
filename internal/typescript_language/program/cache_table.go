@@ -46,7 +46,7 @@ import (
 //
 // gob matches fields by name and skips what it does not recognize, in both directions. A field renamed,
 // added or removed decodes without error into a zero value, which is the silent-default failure this
-// format was chosen to escape, arriving by another door. So every file's header carries cacheTableVersion,
+// format was chosen to escape, now caused by the format itself. So every file's header carries cacheTableVersion,
 // and TestCacheTableShapeIsPinnedToItsVersion fails whenever the shape of what is encoded changes and the
 // version does not. A changed shape always arrives as a discard, never as a partial read.
 //

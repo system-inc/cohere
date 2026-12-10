@@ -13,8 +13,8 @@
 // TempDir directories point into another, as a link beside a workspace written by a helper of its own does. A subtest
 // has a root of its own, so a link it makes stays inside the subtest's directories.
 //
-// MakeIntoGoRoot is the one other door: a link in the test's root to the Go toolchain's own tree, for a test that
-// proves go/build's reads of `GOROOT` through links.
+// MakeIntoGoRoot makes the one link allowed to point outside the root: a link in the test's root to the Go
+// toolchain's own tree, for a test that proves go/build's reads of `GOROOT` through links.
 package temporary_links
 
 import (

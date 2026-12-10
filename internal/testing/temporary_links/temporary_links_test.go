@@ -110,12 +110,12 @@ func TestALinkInADirectoryOutsideTheRootFails(test *testing.T) {
 		inside := subtest.TempDir()
 		target := filepath.Join(inside, "target")
 		writeFile(subtest, target, "inside\n")
-		doorway := filepath.Join(inside, "doorway")
+		outward := filepath.Join(inside, "outward")
 		// The directory link is the case's arrangement, made here without Make since Make would rightly refuse it.
-		if linkError := os.Symlink(outside, doorway); linkError != nil {
+		if linkError := os.Symlink(outside, outward); linkError != nil {
 			subtest.Fatal(linkError)
 		}
-		return target, filepath.Join(doorway, "link")
+		return target, filepath.Join(outward, "link")
 	})
 }
 

@@ -24,8 +24,8 @@ import (
 //
 // Upstream's file is sixty lines and delegates to `analyzeClassMemberUsage`, an 893-line scope
 // analyzer in its shared utilities. So the real size is the analyzer, not the caller, which is the
-// same trap the extension rules carry arriving through a different door: a shared helper rather
-// than `getESLintCoreRule`.
+// same trap the extension rules carry, hidden in a shared helper rather than in
+// `getESLintCoreRule`.
 //
 // Measured against the core rule it sits beside, on upstream's own 99-case corpus driven through
 // both: they agree on 72 cases and differ on 27, the wrapper producing 49 findings against the

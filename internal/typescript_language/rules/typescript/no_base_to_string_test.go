@@ -91,10 +91,10 @@ func TestNoBaseToStringStaysSilentOnUpstreamPassCases(test *testing.T) {
 //	will    a plain object, and a parenthesized one whose name drops the parentheses
 //	may     a union whose constituents disagree; will, one where none is useful
 //	will    an intersection with no useful constituent
-//	both    the join door: an array of objects, and one of a mixed union
+//	both    join on an array of objects, and on one of a mixed union
 //	both    a tuple with a useless element, and one with a mixed element
 //	will    an intersection of tuples
-//	may     a type parameter constrained to a mixed union, on the join door and on toString
+//	may     a type parameter constrained to a mixed union, under join and under toString
 //	both    the recursive aliases, which only terminate through the visited list
 //
 // The row concatenating an empty object onto a string is the docs' firing example.

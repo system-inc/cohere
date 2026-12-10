@@ -6,7 +6,7 @@ import Synchronization
  The Swift compiler as a library in this process: `sourcekitdInProc`, the parser, Clang importer and type
  checker Xcode and SourceKit-LSP run, loaded with dlopen from the toolchain `xcrun` names.
 
- This is the door the design calls (b). It answers per file, in the context of the file's module, with the
+ This is the approach the design calls (b). It answers per file, in the context of the file's module, with the
  compiler's own diagnostics and the type of every expression, so a rule can ask what a value is instead of
  guessing from its spelling. Measured on ahraos-macos: the first file of a process 0.19 to 1.1s, later
  files 0.09 to 0.25s each; an injected `let x: Int = "nope"` comes back as the compiler's own error at its

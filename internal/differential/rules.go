@@ -66,7 +66,7 @@ func CompiledRulesOf(callerContext context.Context, command GateCommand, explain
 // An empty list is refused rather than returned. A binary that printed nothing would produce a
 // harness believing cohere implements no rules at all, under which every gate finding classifies
 // not-ported and every real disagreement is excused. That is the vacuous pass this package exists
-// to refuse, arriving through the door meant to prevent it.
+// to refuse, produced by the very rule list meant to prevent it.
 func rulesFromRulesFlag(callerContext context.Context, command GateCommand) (map[string]bool, error) {
 	probe := command
 	probe.Arguments = []string{"-rules"}

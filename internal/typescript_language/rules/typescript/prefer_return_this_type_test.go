@@ -224,7 +224,7 @@ func TestPreferReturnThisTypeFires(test *testing.T) {
 		},
 		// A parenthesized return argument. Upstream's parser deletes the node before its rule sees it
 		// and ours keeps it, so the `this` keyword fast path needs an unwrap to fire. The checker would
-		// rescue this door on its own, which is why the concise-body case below is the one that proves
+		// report this case on its own, which is why the concise-body case below is the one that proves
 		// the unwrap is load-bearing rather than cosmetic.
 		{
 			sourceText: "class Foo {\n  f(): Foo {\n    return (this);\n  }\n}\n",

@@ -140,7 +140,7 @@ var messagePreferFragmentPragma = rule.Message{
 // Upstream's corpus is JavaScript and cannot express the shape, so all thirteen of its `output`
 // assertions pass while the repair silently deletes type information from a TypeScript tree. This
 // is the same structural failure as `no-undef-init` stranding a type annotation and
-// `no-arrow-function-lifecycle` dropping a return type, arriving through a third door.
+// `no-arrow-function-lifecycle` dropping a return type, now in a third rule.
 //
 // The repair is withheld entirely rather than withheld only for the type-argument shape. Declining
 // per-shape would ship a fixer whose safety rests on my enumeration of what can appear inside a JSX

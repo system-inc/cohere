@@ -590,7 +590,7 @@ rule turns it into a fact about the rule.
 
 ## 3c. If the message interpolates anything, the ids cannot see it either
 
-**This is 3b's argument arriving through a different door, and the pair is what makes it a
+**This is 3b's argument made about messages instead of fixes, and the pair is what makes it a
 property of fixtures rather than a quirk of fixers.** There, message ids cannot see a
 repair, so `output` is a fixer's only coverage. Here, a single message id cannot see a
 RENDERING, so a name-and-span test is the only coverage a rule with an interpolated

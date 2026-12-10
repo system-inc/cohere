@@ -280,7 +280,7 @@ func Resolve(proposals []Proposal) Plan {
 // hazard has no live caller and this is a warning rather than a bug. A rule that genuinely needs two
 // edits to land together needs grouping here first; it cannot get it by reporting them side by side.
 //
-// The door this used to come through is now closed. adaptFixes in internal/rules/upstream carried an
+// No upstream fix can reach this hazard anymore. adaptFixes in internal/rules/upstream carried an
 // upstream fix slice of any length into one diagnostic, so an adapted rule could reach this hazard
 // without anyone writing one of ours. That adapter and every rule that went through it are gone: the
 // six tsgolint rules were absorbed onto our own interface and each one's fixes are now written here,

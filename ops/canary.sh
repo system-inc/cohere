@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # cohere's canary for a Loom job image (#zntvd7v, on Jobs' rule on #et36r38): before an image takes cohere's proofs,
-# it runs what cohere's minds run most and heaviest through the door, so a broken image meets this first and not a
-# mind's proof. Run it with no arguments from the root of a cohere tree copied at a commit, its TypeScript submodule
-# copied with it, after the job's opening; a sealed tree has no .git, and nothing here needs one.
+# it runs what cohere's minds run most and heaviest through Loom's intake, so a broken image meets this first and
+# not a mind's proof. Run it with no arguments from the root of a cohere tree copied at a commit, its TypeScript
+# submodule copied with it, after the job's opening; a sealed tree has no .git, and nothing here needs one.
 #
 # Each step prints one line: PASS, FAIL, or GAP for a need the box can't meet (a tool, a module, a mirror), named,
 # never a quiet skip. It exits 0 only when every step passed, 1 when one failed, and 3 when none failed but one met a
