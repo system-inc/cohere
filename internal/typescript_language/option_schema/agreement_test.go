@@ -277,8 +277,8 @@ func TestEverySchemaAcceptsTheBareSeverity(test *testing.T) {
 func TestExtensionsAreExactlyTheDeclaredOnes(test *testing.T) {
 	test.Parallel()
 
-	if len(Extensions) != 1 {
-		test.Fatalf("there are %d extensions, and exactly 1 is declared", len(Extensions))
+	if len(Extensions) != 2 {
+		test.Fatalf("there are %d extensions, and exactly 2 are declared", len(Extensions))
 	}
 	for _, extension := range Extensions {
 		if extension.Reason == "" {
@@ -318,6 +318,37 @@ func TestTheBoundariesExtensionAcceptsElementsAndNothingElse(test *testing.T) {
 	otherKey := []json.RawMessage{json.RawMessage(`{"default":"disallow","elements":[],"notAnUpstreamKey":true}`)}
 	if checkError := Check("boundaries/dependencies", otherKey); checkError == nil {
 		test.Errorf("a key outside the extension is accepted")
+	}
+}
+
+// no-control-regex's allowedEscapes loads through its extension though upstream takes no element at all,
+// and the element is still refused when it holds any other key or comes after it.
+func TestTheControlRegexExtensionAcceptsAllowedEscapesAndNothingElse(test *testing.T) {
+	test.Parallel()
+
+	withAllowedEscapes := []json.RawMessage{json.RawMessage(`{"allowedEscapes":["\u001b","\u0007"]}`)}
+	if checkError := Check("no-control-regex", withAllowedEscapes); checkError != nil {
+		test.Errorf("allowedEscapes is refused: %v", checkError)
+	}
+	schema, found, optionSchemaForError := For("no-control-regex")
+	if optionSchemaForError != nil {
+		test.Fatal(optionSchemaForError)
+	}
+	if !found {
+		test.Fatal("no-control-regex has no schema")
+	}
+	if validateError := schema.Validate(withAllowedEscapes); validateError == nil {
+		test.Errorf("upstream's schema accepts allowedEscapes without the extension, so the extension is not needed")
+	}
+	refused := map[string][]json.RawMessage{
+		"another key beside it": {json.RawMessage(`{"allowedEscapes":[],"notAnUpstreamKey":true}`)},
+		"an empty element":      {json.RawMessage(`{}`)},
+		"a second element":      {json.RawMessage(`{"allowedEscapes":[]}`), json.RawMessage(`{}`)},
+	}
+	for name, elements := range refused {
+		if checkError := Check("no-control-regex", elements); checkError == nil {
+			test.Errorf("%s is accepted", name)
+		}
 	}
 }
 

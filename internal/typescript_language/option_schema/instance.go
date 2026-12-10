@@ -21,6 +21,11 @@ type Extension struct {
 	Element int
 	Key     string
 	Reason  string
+	// ElementBeyondUpstream is whether upstream's schema takes no element at Element at all, as a rule
+	// whose schema is `[]`. An element left empty once the key is removed is then removed too, since
+	// upstream would refuse even the empty object; a key besides the extension's keeps the element,
+	// and upstream's schema refuses it.
+	ElementBeyondUpstream bool
 }
 
 // Extensions are every shape cohere accepts that upstream's schema refuses. Each is a decision, so the
@@ -33,6 +38,15 @@ var Extensions = []Extension{
 		Key:     "elements",
 		Reason: "upstream reads its element descriptors from settings[\"boundaries/elements\"] beside the rule, " +
 			"and cohere carries no boundaries settings, so they are written in the rule's own options",
+	},
+	{
+		Rule:    "no-control-regex",
+		Element: 1,
+		Key:     "allowedEscapes",
+		Reason: "upstream takes no options and reports every control character a pattern spells out, and a " +
+			"terminal protocol's parser spells out ESC and BEL because matching them is its job, so a project " +
+			"names the control characters it allows as escapes",
+		ElementBeyondUpstream: true,
 	},
 }
 
@@ -47,7 +61,8 @@ func Check(ruleName string, elements []json.RawMessage) error {
 }
 
 // withoutExtensions removes each declared extension key from its element, leaving the rest to be
-// checked as upstream wrote its schema.
+// checked as upstream wrote its schema. An element beyond upstream's that holds nothing else goes with
+// its key when it is the last one, so the list is the one upstream would have been handed.
 func withoutExtensions(ruleName string, elements []json.RawMessage) []json.RawMessage {
 	var stripped []json.RawMessage
 	for _, extension := range Extensions {
@@ -68,6 +83,10 @@ func withoutExtensions(ruleName string, elements []json.RawMessage) []json.RawMe
 		}
 		if stripped == nil {
 			stripped = append([]json.RawMessage(nil), elements...)
+		}
+		if extension.ElementBeyondUpstream && len(object) == 0 && extension.Element == len(stripped) {
+			stripped = stripped[:extension.Element-1]
+			continue
 		}
 		stripped[extension.Element-1] = encoded
 	}

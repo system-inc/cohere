@@ -97,3 +97,142 @@ func TestNoControlRegexReportsOncePerPattern(test *testing.T) {
 		rule_testing.Run(test, NoControlRegex, controlRegexFile, "export const r = /\\x01\\x02\\x03/;"),
 		"noControlRegex")
 }
+
+// terminalEscapes is the allowance the Structure and Base sets configure: ESC and BEL.
+const terminalEscapes = `{"allowedEscapes": ["\u001b", "\u0007"]}`
+
+// runControlRegexWithOptions decodes raw through the rule's own decoder, so the fixtures exercise what a
+// config loads rather than a struct built beside it.
+func runControlRegexWithOptions(test *testing.T, raw string, sourceText string) rule_testing.Result {
+	test.Helper()
+
+	options, decodeNoControlRegexOptionsError := DecodeNoControlRegexOptions([]byte(raw))
+	if decodeNoControlRegexOptionsError != nil {
+		test.Fatalf("decoding %s: %v", raw, decodeNoControlRegexOptionsError)
+	}
+	return rule_testing.RunWithOptions(test, NoControlRegex, controlRegexFile, sourceText, options)
+}
+
+// Every pattern here reports with no options, which is the baseline the allowance case beside it is
+// read against: a row that stayed silent for another reason would prove nothing about the option.
+func TestNoControlRegexAllowsANamedEscape(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name       string
+		sourceText string
+	}{
+		{"a hex escape", "export const r = /\\x1b\\[/;"},
+		{"a four-digit unicode escape", "export const r = /\\u001b\\[/;"},
+		{"a braced unicode escape under the u flag", "export const r = /\\u{1b}\\[/u;"},
+		{"the bell", "export const r = /\\x07/;"},
+		{"both inside a negated class", "export const r = /[^\\x07\\x1b]*/;"},
+		{"a terminal string sequence", "export const r = /\\x1b\\][^\\x07\\x1b]*(?:\\x07|\\x1b\\\\)/;"},
+		{"a sticky key sequence", "export const r = /\\x1b+(O|\\[)(\\d+)?([a-zA-Z])/y;"},
+		{"a range of one allowed escape", "export const r = /[\\x1b-\\x1b]/;"},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test,
+				rule_testing.Run(test, NoControlRegex, controlRegexFile, testCase.sourceText),
+				"noControlRegex")
+			rule_testing.ExpectClean(test, runControlRegexWithOptions(test, terminalEscapes, testCase.sourceText))
+		})
+	}
+}
+
+// A range running past U+001F covers printable characters too, and those are no control character to
+// allow, so a range from the last control character upward is allowed by that character alone.
+func TestNoControlRegexAllowsARangeLeavingTheControlCharacters(test *testing.T) {
+	test.Parallel()
+
+	sourceText := "export const r = /[\\x1f-\\x20]/;"
+	rule_testing.ExpectFindings(test,
+		rule_testing.Run(test, NoControlRegex, controlRegexFile, sourceText),
+		"noControlRegex")
+	rule_testing.ExpectClean(test, runControlRegexWithOptions(test, `{"allowedEscapes": ["\u001f"]}`, sourceText))
+}
+
+// The look-alikes: a control character the options do not name still reports beside one they do, and
+// the finding names only the one that is not allowed.
+func TestNoControlRegexStillReportsWhatIsNotAllowed(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name       string
+		options    string
+		sourceText string
+		named      string
+	}{
+		{"a null beside an allowed escape", terminalEscapes, "export const r = /\\x1b\\x00/;", "\\x00"},
+		{"a unit separator in an allowed class", terminalEscapes, "export const r = /[\\x07\\x1b\\x1f]/;", "\\x1f"},
+		// A range is named whole, as its written span, since its interior was never written down.
+		{"a range from null", terminalEscapes, "export const r = /[\\x00-\\x1f]/;", "\\x00-\\x1f"},
+		{"a range from an allowed escape", terminalEscapes, "export const r = /[\\x1b-\\x1f]/;", "\\x1b-\\x1f"},
+		{"a range between the allowed ones", terminalEscapes, "export const r = /[\\x07-\\x1b]/;", "\\x07-\\x1b"},
+		{"a range past the control characters", terminalEscapes, "export const r = /[\\x1b-\\x20]/;", "\\x1b-\\x20"},
+		{
+			"the bell when only escape is allowed",
+			`{"allowedEscapes": ["\u001b"]}`,
+			"export const r = /\\x1b\\x07/;",
+			"\\x07",
+		},
+		{"an empty allowance", `{"allowedEscapes": []}`, "export const r = /\\x1b/;", "\\x1b"},
+		{"an empty object", `{}`, "export const r = /\\u001b/;", "\\u001b"},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := runControlRegexWithOptions(test, testCase.options, testCase.sourceText)
+			rule_testing.ExpectFindings(test, result, "noControlRegex")
+			want := "This regular expression spells out the control character " + testCase.named + ". A " +
+				"control code written by number is almost always a typo for the text that spells it, and " +
+				"matching one on purpose is rare enough to be worth saying explicitly."
+			if got := result.Diagnostics[0].Message.Description; got != want {
+				test.Errorf("message\n got: %s\nwant: %s", got, want)
+			}
+		})
+	}
+}
+
+// An entry is one control character or the config is refused, since anything else allows nothing the
+// rule reports and would read as an allowance that does nothing.
+func TestNoControlRegexDecodesOnlyControlCharacters(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name    string
+		raw     string
+		refused bool
+	}{
+		{"an empty object", `{}`, false},
+		{"an empty list", `{"allowedEscapes": []}`, false},
+		{"escape and bell", terminalEscapes, false},
+		{"the first control character", `{"allowedEscapes": ["\u0000"]}`, false},
+		{"the last control character", `{"allowedEscapes": ["\u001f"]}`, false},
+		{"the first character past the range", `{"allowedEscapes": [" "]}`, true},
+		{"a letter", `{"allowedEscapes": ["x"]}`, true},
+		{"delete, a control character outside the rule's range", `{"allowedEscapes": ["\u007f"]}`, true},
+		{"an escape written as source text", `{"allowedEscapes": ["\\x1b"]}`, true},
+		{"two control characters in one entry", `{"allowedEscapes": ["\u001b\u0007"]}`, true},
+		{"an empty entry", `{"allowedEscapes": [""]}`, true},
+		{"an entry that is not a string", `{"allowedEscapes": [27]}`, true},
+		{"an unknown key", `{"allowedEscape": ["\u001b"]}`, true},
+		{"a key in the wrong case", `{"AllowedEscapes": ["\u001b"]}`, true},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			_, decodeNoControlRegexOptionsError := DecodeNoControlRegexOptions([]byte(testCase.raw))
+			if testCase.refused && decodeNoControlRegexOptionsError == nil {
+				test.Errorf("%s decoded, and it names no single control character", testCase.raw)
+			}
+			if !testCase.refused && decodeNoControlRegexOptionsError != nil {
+				test.Errorf("%s was refused: %v", testCase.raw, decodeNoControlRegexOptionsError)
+			}
+		})
+	}
+}
