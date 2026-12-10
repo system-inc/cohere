@@ -83,7 +83,8 @@ func messageNoSingleLetter(name string) rule.Message {
 // The exemptions carry the judgment. Coordinates keep x, y, and z, where the single letter is the
 // conventional spelling. Property names, object keys, import specifiers, and type property
 // signatures are skipped entirely: those are not bindings the reader has to track, they are names
-// somebody else chose.
+// somebody else chose. So is a member of an External type, one whose name ends in `ExternalType` or
+// `ExternalInterface`, and a class member implementing one; see isAmbiguousExternalContractMember.
 //
 // A comparator gets no exemption, and neither does a numeric kernel. Kirk ruled it on 2026-11-06
 // (#4b337jk, call 3) for every language at once: `a` and `b` in a `.sort` callback are reported like
@@ -137,6 +138,12 @@ var ConsistencyNoAmbiguousIdentifier = rule.Rule[rule.NoOptions]{
 					return
 				}
 
+				// A member an outside contract spells, a JSON API's `q` or a protocol's `t`, is that
+				// contract's name, written down once on an External type (#84dm6sr).
+				if isAmbiguousExternalContractMember(node) {
+					return
+				}
+
 				if alwaysAllowedSingleLetters[name] {
 					return
 				}
@@ -149,6 +156,72 @@ var ConsistencyNoAmbiguousIdentifier = rule.Rule[rule.NoOptions]{
 			},
 		}
 	},
+}
+
+// isAmbiguousExternalContractMember reports whether a declared name is a member an External type spells:
+// a member anywhere in such a type's declared shape, or an instance member of a class that names such a
+// type in its own `implements` clause.
+//
+// The rule reads no types, so the class's clause is read as written: the type name, or the last name of
+// a qualified one, must carry the suffix. An External interface imported under another name, or reached
+// through a type the class implements that extends it, is not seen, and the member is reported. That
+// fails closed, a visible finding someone answers by renaming the member or by naming the type External
+// where the class names it, rather than a silence nobody chose. A static member implements nothing.
+func isAmbiguousExternalContractMember(node *ast.Node) bool {
+	member := node.Parent
+	if member == nil || member.Name() != node {
+		return false
+	}
+	if rule.IsExternalContractMember(member) {
+		return true
+	}
+	switch member.Kind {
+	case ast.KindPropertyDeclaration, ast.KindMethodDeclaration, ast.KindGetAccessor, ast.KindSetAccessor:
+	default:
+		return false
+	}
+	if ast.IsStatic(member) || member.Parent == nil {
+		return false
+	}
+	heritage := abbreviatedHeritage(member.Parent)
+	if heritage == nil {
+		return false
+	}
+	for _, clause := range heritage.Nodes {
+		if clause.AsHeritageClause().Token != ast.KindImplementsKeyword {
+			continue
+		}
+		for _, implemented := range clause.AsHeritageClause().Types.Nodes {
+			if rule.IsExternalContractName(writtenTypeName(implemented)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// writtenTypeName is the last name a heritage element writes: `Search` in `implements Search` and in
+// `implements Contracts.Search`, or "" when it names no type by an entity name. The parser gives a class's
+// `implements` elements as type references whose name may be qualified, and an element it could not read
+// as one stays an expression, whose property access names its last name the same way.
+func writtenTypeName(element *ast.Node) string {
+	written := element
+	switch element.Kind {
+	case ast.KindTypeReference:
+		written = element.AsTypeReferenceNode().TypeName
+	case ast.KindExpressionWithTypeArguments:
+		written = element.Expression()
+	}
+	switch written.Kind {
+	case ast.KindQualifiedName:
+		written = written.AsQualifiedName().Right
+	case ast.KindPropertyAccessExpression:
+		written = written.Name()
+	}
+	if written.Kind != ast.KindIdentifier {
+		return ""
+	}
+	return written.Text()
 }
 
 // isAmbiguousDeclarationName reports whether an identifier is where its name is declared, rather than a

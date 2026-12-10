@@ -100,6 +100,61 @@ func IsDependencyDeclaration(declaration *ast.Node) bool {
 		strings.Contains(strings.ReplaceAll(file.FileName().AsString(), "\\", "/"), "/node_modules/"))
 }
 
+// IsExternalContractName reports a type name that declares an outside contract: one ending in
+// `ExternalType` or `ExternalInterface`. Such a type writes down a shape whose spelling someone outside
+// the house decides, a JSON API, a device's protocol, a file format, so the rules about names leave its
+// members' spellings alone. The type's own name is still the house's, and is judged as any other.
+func IsExternalContractName(name string) bool {
+	return strings.HasSuffix(name, "ExternalType") || strings.HasSuffix(name, "ExternalInterface")
+}
+
+// IsExternalContractMember reports whether member, a property, method, call or index signature, sits in
+// the declared shape of a type alias or interface whose name IsExternalContractName accepts, at any
+// depth: a member of a type literal nested in another member's type, in an array or union, or in the
+// parameter of a method the contract declares is the contract's too. The walk climbs only through type
+// syntax, so a type literal annotating a variable, a parameter of a function, or a type parameter's
+// constraint ends it, and a nested type with a name of its own is its own declaration, judged unless it
+// is External too. It reads syntax alone, so a rule without the checker can ask it of a member it holds.
+func IsExternalContractMember(member *ast.Node) bool {
+	if member == nil {
+		return false
+	}
+	for current := member.Parent; current != nil; current = current.Parent {
+		switch {
+		case current.Kind == ast.KindInterfaceDeclaration || current.Kind == ast.KindTypeAliasDeclaration:
+			name := current.Name()
+			return name != nil && IsExternalContractName(name.Text())
+		case ast.IsTypeNode(current) || ast.IsTypeElement(current):
+		case current.Kind == ast.KindParameter && current.Parent != nil &&
+			(ast.IsTypeElement(current.Parent) || ast.IsTypeNode(current.Parent)):
+			// A parameter of a method signature or a function type, whose type is part of the shape.
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// IsDeclaredByAContract reports whether any declaration of symbol is a contract's. A contract is a shape
+// whose spelling someone outside the house decides: a dependency's declaration (IsDependencyDeclaration),
+// or a member of a type the house names `...ExternalType` or `...ExternalInterface`
+// (IsExternalContractMember). "External" names that suffix alone, and "contract" both kinds. A rule about
+// names asks this of a property it reached through the checker, an inherited member or a constituent's,
+// so the decision rests on where the member is declared, never on the name of the type it was read
+// through: a type that extends, intersects or picks from an External type carries the members it took
+// from it.
+func IsDeclaredByAContract(symbol *ast.Symbol) bool {
+	if symbol == nil {
+		return false
+	}
+	for _, declaration := range symbol.Declarations() {
+		if IsDependencyDeclaration(declaration) || IsExternalContractMember(declaration) {
+			return true
+		}
+	}
+	return false
+}
+
 // IsDeclaredInPackage reports whether any declaration of symbol sits in a file of the installed package
 // named packageName, such as `@types/react`. A file's package is read from its path the way the
 // compiler's own modulespecifiers.GetPackageNameFromDirectory reads it, which the shim does not export:

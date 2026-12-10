@@ -84,7 +84,11 @@ var (
 // which the caller names through options because only the caller knows which framework it is running.
 // Property declarations in our source and literals defining their own shape are judged. A contextual
 // property already declared elsewhere is judged at its declaration, and dependency contracts and
-// augmentations are silent. Ownership comes from the checker, never from a property-name list.
+// augmentations are silent. So are the members of an External type, one whose name ends in
+// `ExternalType` or `ExternalInterface`, at any depth of its declared shape, along with a member another
+// type restates from one by extending or intersecting it: the type writes down a spelling someone outside
+// the house decides, while its own name is judged as any other (#84dm6sr). Ownership comes from the
+// checker and from where a member is declared, never from a property-name list.
 //
 // No fix, and that is a deliberate departure from the TypeScript original, which renames the
 // identifier in place. The original guards that rename with one scope-analysis call,
@@ -475,7 +479,8 @@ func abbreviatedOwnsProperty(ruleContext rule.Context, name *ast.Node) bool {
 		contextual := ruleContext.TypeChecker.GetContextualType(owner, checker.ContextFlagsIgnoreNodeInferences)
 		return !abbreviatedContextDeclaresProperty(ruleContext, contextual, name.Text(), owner)
 	}
-	if rule.IsDependencyDeclaration(member) {
+	// A member of an External type is the outside contract's spelling, at any depth of its shape.
+	if rule.IsDependencyDeclaration(member) || rule.IsExternalContractMember(member) {
 		return false
 	}
 	for current := member; current != nil; current = current.Parent {
@@ -487,14 +492,14 @@ func abbreviatedOwnsProperty(ruleContext rule.Context, name *ast.Node) bool {
 	if ruleContext.TypeChecker == nil {
 		return true
 	}
-	if owner.Kind == ast.KindTypeLiteral && abbreviatedCombinedExternal(ruleContext, owner, name.Text()) {
+	if owner.Kind == ast.KindTypeLiteral && abbreviatedCombinedContract(ruleContext, owner, name.Text()) {
 		return false
 	}
 	// Declaration merging can add a member to a foreign interface without a module wrapper.
 	if owner.Name() != nil && rule.IsDeclaredByADependency(ruleContext.TypeChecker.GetSymbolAtLocation(owner.Name())) {
 		return false
 	}
-	return !abbreviatedInheritedExternal(
+	return !abbreviatedInheritedContract(
 		ruleContext,
 		owner,
 		name.Text(),
@@ -503,11 +508,12 @@ func abbreviatedOwnsProperty(ruleContext rule.Context, name *ast.Node) bool {
 	)
 }
 
-// A local override can still carry a dependency's contract through another local override.
-// Follow the declarations behind inherited properties, with a cycle guard for erroneous heritage.
+// A local override can still carry a contract, a dependency's or an External type's, through another
+// local override. Follow the declarations behind inherited properties, with a cycle guard for erroneous
+// heritage.
 //
 // Mutates: seen the walk marks every owner it visits, so one guard spans the whole recursion
-func abbreviatedInheritedExternal(
+func abbreviatedInheritedContract(
 	ruleContext rule.Context,
 	owner *ast.Node,
 	name string,
@@ -538,7 +544,7 @@ func abbreviatedInheritedExternal(
 				continue
 			}
 			symbol := ruleContext.TypeChecker.GetPropertyOfType(baseType, name)
-			if rule.IsDeclaredByADependency(symbol) {
+			if rule.IsDeclaredByAContract(symbol) {
 				return true
 			}
 			if symbol == nil {
@@ -546,7 +552,7 @@ func abbreviatedInheritedExternal(
 			}
 			for _, declaration := range symbol.Declarations() {
 				if declaration.Parent != nil &&
-					abbreviatedInheritedExternal(ruleContext, declaration.Parent, name, static, seen) {
+					abbreviatedInheritedContract(ruleContext, declaration.Parent, name, static, seen) {
 					return true
 				}
 			}
@@ -604,9 +610,10 @@ func abbreviatedHeritage(owner *ast.Node) *ast.NodeList {
 	return nil
 }
 
-// Only union/intersection constituents at this shape's level can share its spelling. Stop at
-// properties and named declarations so a nested shape or an alias used elsewhere stays ours.
-func abbreviatedCombinedExternal(ruleContext rule.Context, literal *ast.Node, name string) bool {
+// Only union/intersection constituents at this shape's level can share its spelling, when a contract
+// declares it there, a dependency or an External type. Stop at properties and named declarations so a
+// nested shape or an alias used elsewhere stays ours.
+func abbreviatedCombinedContract(ruleContext rule.Context, literal *ast.Node, name string) bool {
 	for current := literal; current.Parent != nil; current = current.Parent {
 		parent := current.Parent
 		var constituents *ast.NodeList
@@ -621,7 +628,7 @@ func abbreviatedCombinedExternal(ruleContext rule.Context, literal *ast.Node, na
 			return false
 		}
 		for _, constituent := range constituents.Nodes {
-			if constituent != current && abbreviatedTypeHasExternalProperty(
+			if constituent != current && abbreviatedTypeHasContractProperty(
 				ruleContext,
 				ruleContext.TypeChecker.GetTypeAtLocation(constituent),
 				name,
@@ -633,7 +640,7 @@ func abbreviatedCombinedExternal(ruleContext rule.Context, literal *ast.Node, na
 	return false
 }
 
-func abbreviatedTypeHasExternalProperty(ruleContext rule.Context, valueType *checker.Type, name string) bool {
+func abbreviatedTypeHasContractProperty(ruleContext rule.Context, valueType *checker.Type, name string) bool {
 	// An unresolved constituent may own the spelling once its declaration exists.
 	if rule.IsUnresolvedType(valueType) {
 		return true
@@ -644,11 +651,11 @@ func abbreviatedTypeHasExternalProperty(ruleContext rule.Context, valueType *che
 	// A union need not share the property across every alternative. Each constituent gets a vote.
 	if valueType.Flags()&checker.TypeFlagsUnionOrIntersection != 0 {
 		for _, part := range valueType.Types() {
-			if abbreviatedTypeHasExternalProperty(ruleContext, part, name) {
+			if abbreviatedTypeHasContractProperty(ruleContext, part, name) {
 				return true
 			}
 		}
 		return false
 	}
-	return rule.IsDeclaredByADependency(ruleContext.TypeChecker.GetPropertyOfType(valueType, name))
+	return rule.IsDeclaredByAContract(ruleContext.TypeChecker.GetPropertyOfType(valueType, name))
 }

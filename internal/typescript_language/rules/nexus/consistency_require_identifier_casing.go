@@ -104,7 +104,9 @@ func messageIdentifierCasing(
 //
 // Left alone, besides: the bare `_` discard, and any name that is nothing but underscores, which is no
 // name; a name that only escapes a reserved word, `class_` or `_default`; a member a base or an
-// implemented type declares, which is judged at the base, an `override` included; a decorated method,
+// implemented type declares, which is judged at the base, an `override` included; a method signature of
+// an External type, one whose name ends in `ExternalType` or `ExternalInterface`, at any depth of its
+// shape, since the type writes down a spelling someone outside the house decides; a decorated method,
 // whose decorator is handed its name; an ambient declaration, which describes something under the
 // spelling its owner chose; an export Next.js reads by name; a value read from an external grammar into
 // a name that spells it exactly; and a name the converter cannot turn into a passing one, since the
@@ -277,6 +279,11 @@ func judgeIdentifierCasingMethod(ruleContext rule.Context, node *ast.Node) {
 	// resolver's name is its GraphQL field's, and the spelling is a framework's contract like a wire key.
 	if isAmbientDeclaration(node) || ast.HasSyntacticModifier(node, ast.ModifierFlagsOverride) ||
 		ast.HasDecorators(node) || !isFirstDeclaration(ruleContext, name, node) {
+		return
+	}
+	// A method signature of an External type, at any depth of its shape, is the outside contract's
+	// spelling, as a property's name is a wire key (#84dm6sr).
+	if rule.IsExternalContractMember(node) {
 		return
 	}
 	// An override, written with the keyword or without it, takes its name from the base, and the base
