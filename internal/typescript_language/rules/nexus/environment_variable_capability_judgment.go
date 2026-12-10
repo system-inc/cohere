@@ -1,21 +1,27 @@
 package nexus
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
-// environmentVariableBundledNames are the variables a bundler writes the value of into the code it builds, and
-// environmentVariableBundledPrefix opens the name of every other one: Next.js writes `NODE_ENV`, `NEXT_RUNTIME` and
-// each `NEXT_PUBLIC_` name in as text. In code shipped to a page `process.env.NODE_ENV` reads no process at all, and a
-// call of `Process` there would read a process the page doesn't have, so a use of one is never reported.
-var environmentVariableBundledNames = map[string]bool{"NODE_ENV": true, "NEXT_RUNTIME": true}
+// environmentVariableBundledName is the variable every bundler writes the value of into the code it builds. In code
+// shipped to a page `process.env.NODE_ENV` reads no process at all, and a call of `Process` there would read a process
+// the page doesn't have, so a read of it is never reported.
+const environmentVariableBundledName = "NODE_ENV"
 
-const environmentVariableBundledPrefix = "NEXT_PUBLIC_"
+// environmentVariableNextName is the variable Next writes in as text, and environmentVariableNextPrefix opens the name
+// of every other one, each left alone only in a Next program, since anywhere else they are the process's.
+const (
+	environmentVariableNextName   = "NEXT_RUNTIME"
+	environmentVariableNextPrefix = "NEXT_PUBLIC_"
+)
 
 // environmentVariableWriters are the methods of a global that write the object handed them first, by the
 // global's name: `Object.assign(process.env, values)` and `Reflect.deleteProperty(process.env, name)` write the
@@ -43,6 +49,14 @@ var environmentVariableWriters = map[string]map[string]bool{
 // `process`-shaped name's `env`, since most files have none.
 type environmentVariableCapabilityJudgment struct {
 	capability *capabilityJudgment
+	// buildInlinedNames are the names the project's build replaces with literals, from the rule's option.
+	buildInlinedNames []string
+	// program is the rule's own, asked whether it is a Next program, its file list a read beyond the file.
+	program rule.Program
+	// nextRead and isNext are whether the program was asked yet whether it is a Next program, and its answer, asked on
+	// the first read of a Next name, since most files have none.
+	nextRead bool
+	isNext   bool
 	// quote is the quote the file writes its strings with, read on the first variable read by its dotted name, which
 	// the fix quotes as a string, and empty until then.
 	quote string
@@ -78,10 +92,6 @@ func environmentVariableIsCallee(expression *ast.Node) bool {
 // `process.env[key]`, by what the code does with it.
 func (judgment *environmentVariableCapabilityJudgment) checkVariable(access *ast.Node) {
 	key, name, literal := judgment.keyOf(access)
-	if literal && (environmentVariableBundledNames[name] ||
-		strings.HasPrefix(name, environmentVariableBundledPrefix)) {
-		return
-	}
 	user := ast.WalkUpParenthesizedExpressions(access.Parent)
 	if user.Kind == ast.KindDeleteExpression {
 		judgment.report(user, environmentVariableDelete, nil, "")
@@ -91,12 +101,44 @@ func (judgment *environmentVariableCapabilityJudgment) checkVariable(access *ast
 		judgment.checkAssignment(access, target, key)
 		return
 	}
+	if literal && judgment.isBuildInlined(name) {
+		return
+	}
 	judgment.report(
 		access,
 		environmentVariableRead,
 		access,
 		environmentVariableCapabilityName+"."+environmentVariableCapabilityVariable+"("+key+")",
 	)
+}
+
+// isBuildInlined says whether the build writes a variable's value into the code it builds, so a read of it by its
+// written-out name is no read of a process: `NODE_ENV` everywhere, a name the rule's option lists, and Next's names in
+// a Next program.
+func (judgment *environmentVariableCapabilityJudgment) isBuildInlined(name string) bool {
+	if name == environmentVariableBundledName || slices.Contains(judgment.buildInlinedNames, name) {
+		return true
+	}
+	if name != environmentVariableNextName && !strings.HasPrefix(name, environmentVariableNextPrefix) {
+		return false
+	}
+	if !judgment.nextRead {
+		judgment.nextRead = true
+		judgment.isNext = environmentVariableProgramIsNext(judgment.program)
+	}
+	return judgment.isNext
+}
+
+// environmentVariableProgramIsNext says whether a program is a Next program: one of its own files, outside
+// `node_modules`, imports `next` or a path into it, as the house's `cohere:next` is detected. A package's
+// declarations that mention `next` say nothing of how this program is built.
+func environmentVariableProgramIsNext(program rule.Program) bool {
+	for _, sourceFile := range program.SourceFiles() {
+		if !strings.Contains(sourceFile.FileName().AsString(), "/node_modules/") && next_js.ImportsNext(sourceFile) {
+			return true
+		}
+	}
+	return false
 }
 
 // keyOf is the key access reads, as the call on `Process` is handed it: a string key as written, a dotted name quoted
@@ -176,6 +218,9 @@ func (judgment *environmentVariableCapabilityJudgment) mayBeUndefined(value *ast
 // checkWhole reports `process.env` used whole: a write where it is assigned, deleted or handed to a method that
 // writes it, and otherwise a read.
 func (judgment *environmentVariableCapabilityJudgment) checkWhole(environment *ast.Node) {
+	if judgment.isBuildInlinedNameTest(environment) {
+		return
+	}
 	if ast.IsAssignmentTarget(environment) {
 		judgment.report(environment, environmentVariableWriteAll, nil, "")
 		return
@@ -191,6 +236,21 @@ func (judgment *environmentVariableCapabilityJudgment) checkWhole(environment *a
 		environment,
 		environmentVariableCapabilityName+"."+environmentVariableCapabilityVariables+"()",
 	)
+}
+
+// isBuildInlinedNameTest says whether environment is what `'NAME' in process.env` asks of, with a written-out name the
+// build writes in (isBuildInlined), which tests one name rather than using the object whole.
+func (judgment *environmentVariableCapabilityJudgment) isBuildInlinedNameTest(environment *ast.Node) bool {
+	test := ast.WalkUpParenthesizedExpressions(environment.Parent)
+	if test.Kind != ast.KindBinaryExpression {
+		return false
+	}
+	binary := test.AsBinaryExpression()
+	if binary.OperatorToken.Kind != ast.KindInKeyword || ast.SkipParentheses(binary.Right) != environment {
+		return false
+	}
+	name := ast.SkipParentheses(binary.Left)
+	return ast.IsStringLiteralLike(name) && judgment.isBuildInlined(name.Text())
 }
 
 // isWrittenArgument says whether environment is the first argument of user, a call of a global's method that writes

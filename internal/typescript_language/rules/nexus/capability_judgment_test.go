@@ -17,11 +17,11 @@ import (
 // show it type-checks.
 
 // fixedThroughTheFixPass is the subject after a capability rule's fixes are driven through the fix pass to its
-// fixpoint, the rule asked again over each pass's text, as a run does. Where two findings each carry the import, this
-// is what shows it is written once.
-func fixedThroughTheFixPass(
+// fixpoint, the rule asked again over each pass's text, as a run does, with no options. Where two findings each carry
+// the import, this is what shows it is written once.
+func fixedThroughTheFixPass[Options any](
 	test *testing.T,
-	capabilityRule rule.Rule[rule.NoOptions],
+	capabilityRule rule.Rule[Options],
 	files map[string]string,
 	subject string,
 ) string {
