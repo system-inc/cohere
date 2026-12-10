@@ -11438,6 +11438,9 @@
             "origin": "core",
             "upstreamName": "no-control-regex",
             "typeAware": false,
+            "options": {
+                "elements": "one"
+            },
             "messageIds": ["noControlRegex"],
             "sets": [
                 {

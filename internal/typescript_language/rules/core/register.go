@@ -34,7 +34,10 @@ func init() {
 			Decode: rule.DecodeOptionsInto[NoAssignmentInConditionOptions](),
 		},
 		rule.Registration[rule.NoOptions]{Rule: NoCaller},
-		rule.Registration[rule.NoOptions]{Rule: NoControlRegex},
+		rule.Registration[NoControlRegexOptions]{
+			Rule:   NoControlRegex,
+			Decode: DecodeNoControlRegexOptions,
+		},
 		rule.Registration[rule.NoOptions]{Rule: NoDupeClassMembers},
 		rule.Registration[NoFallthroughOptions]{
 			Rule:   NoFallthrough,

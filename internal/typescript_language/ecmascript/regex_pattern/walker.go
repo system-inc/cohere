@@ -269,12 +269,14 @@ func (walker *walker) walkClass(start int, end int) bool {
 		case regex_syntax.RegexCharRange:
 			// A range's lower endpoint is a written character and a caller asking about spelling
 			// wants it. The characters the range covers between its endpoints were never written
-			// down and are not reported.
+			// down and are not reported. The upper endpoint rides along as Maximum, since
+			// no-control-regex allows a range only when every control character it covers is allowed.
 			lower := Character{
-				Value: uint32(element.Value),
-				Kind:  walker.kindFromSource(element.Start, element.End),
-				Start: element.Start,
-				End:   element.End,
+				Value:   uint32(element.Value),
+				Maximum: uint32(element.Maximum),
+				Kind:    walker.kindFromSource(element.Start, element.End),
+				Start:   element.Start,
+				End:     element.End,
 			}
 			if !walker.emit(lower) {
 				return false

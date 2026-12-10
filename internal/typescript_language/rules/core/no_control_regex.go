@@ -11,6 +11,63 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
+// NoControlRegexOptions is cohere's option surface for a rule ESLint gives none. Upstream's schema is
+// `[]`, so the option element loads through the `allowedEscapes` extension in option_schema.
+type NoControlRegexOptions struct {
+	// AllowedEscapes names control characters a pattern may write as a hexadecimal or unicode
+	// escape, each entry one character from U+0000 to U+001F, as `"\u001b"` for the escape character.
+	// A terminal protocol is built on ESC and BEL, so a pattern reading one matches them on purpose.
+	AllowedEscapes []string `json:"allowedEscapes"`
+}
+
+// DecodeNoControlRegexOptions decodes the option object strictly and refuses an entry that is not
+// one control character. An entry of two characters, or of a printable one, allows nothing the rule
+// would report, so loading it would leave a config that reads as an allowance and does nothing.
+func DecodeNoControlRegexOptions(raw []byte) (NoControlRegexOptions, error) {
+	decoded, decodeOptionsError := rule.DecodeOptionsInto[NoControlRegexOptions]()(raw)
+	if decodeOptionsError != nil {
+		return NoControlRegexOptions{}, decodeOptionsError
+	}
+	for _, entry := range decoded.AllowedEscapes {
+		characters := []rune(entry)
+		if len(characters) != 1 || characters[0] > 0x1F {
+			return NoControlRegexOptions{}, fmt.Errorf(
+				"allowedEscapes lists %q, and each entry must be one control character from U+0000 to "+
+					"U+001F, written in JSON as \"\\u001b\"", entry)
+		}
+	}
+	return decoded, nil
+}
+
+// allowedEscapedControlCharacters is the set of control characters the options allow, by value.
+func allowedEscapedControlCharacters(options rule.Given[NoControlRegexOptions]) map[uint32]bool {
+	allowed := map[uint32]bool{}
+	parsed, isParsed := options.Read()
+	if !isParsed {
+		return allowed
+	}
+	for _, entry := range parsed.AllowedEscapes {
+		for _, character := range entry {
+			allowed[uint32(character)] = true
+		}
+	}
+	return allowed
+}
+
+// isAllowedEscape reports whether every control character a spelled character covers is allowed. A
+// single character covers itself; a class range covers each code point from its lower endpoint to its
+// upper one, so `[\x07-\x1b]` with BEL and ESC allowed still reports, since it matches the control
+// characters between them as well.
+func isAllowedEscape(allowed map[uint32]bool, character regex_pattern.Character) bool {
+	upper := max(character.Value, min(character.Maximum, 0x1F))
+	for value := character.Value; value <= upper; value++ {
+		if !allowed[value] {
+			return false
+		}
+	}
+	return true
+}
+
 // NoControlRegex flags a control character spelled out inside a regular expression.
 //
 //	valid:   /x1f/
@@ -37,15 +94,25 @@ import (
 // omission and is theirs; reproducing it keeps the differential clean, and arguing to change it is a
 // separate question from porting it.
 //
+// # Escapes a project allows
+//
+// `allowedEscapes` names control characters a pattern may spell out, which upstream has no way to
+// say. A terminal protocol opens every sequence with ESC and closes some with BEL, so a parser for
+// one writes `\x1b` and `\x07` because matching them is its job. An allowed character is dropped
+// from the finding by value, so `/\x1b\x00/` with ESC allowed still reports and names only `\x00`.
+// A class range is allowed only when every control character it covers is (isAllowedEscape).
+// The rule reports only a hexadecimal or unicode escape, so what the option allows is that escape.
+//
 // # One finding per pattern, not per character
 //
 // A pattern holding three control characters reports once and names all three. Upstream batches the
 // same way, which is why its 57 failing inputs produce 34 diagnostics. A port reporting per
 // character disagrees with the snapshot on every multi-character case while passing any fixture
 // written from the input list alone.
-var NoControlRegex = rule.Rule[rule.NoOptions]{
+var NoControlRegex = rule.Rule[NoControlRegexOptions]{
 	Name: "no-control-regex",
-	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[NoControlRegexOptions]) rule.Listeners {
+		allowed := allowedEscapedControlCharacters(options)
 		return rule.Listeners{
 			ast.KindRegularExpressionLiteral: func(node *ast.Node) {
 				text := node.Text()
@@ -58,7 +125,7 @@ var NoControlRegex = rule.Rule[rule.NoOptions]{
 				var spelled []string
 				regex_pattern.Walk(pattern, regex_syntax.ParseRegexFlags(flags),
 					func(character regex_pattern.Character) bool {
-						if isSpelledControlCharacter(pattern, character) {
+						if isSpelledControlCharacter(pattern, character) && !isAllowedEscape(allowed, character) {
 							spelled = append(spelled, pattern[character.Start:character.End])
 						}
 						return true

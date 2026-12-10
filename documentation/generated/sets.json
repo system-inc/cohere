@@ -5626,7 +5626,12 @@
             },
             {
                 "name": "no-control-regex",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "allowedEscapes": ["\u001b", "\u0007"]
+                    }
+                ]
             },
             {
                 "name": "no-debugger",
@@ -7450,7 +7455,12 @@
             },
             {
                 "name": "no-control-regex",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "allowedEscapes": ["\u001b", "\u0007"]
+                    }
+                ]
             },
             {
                 "name": "no-debugger",

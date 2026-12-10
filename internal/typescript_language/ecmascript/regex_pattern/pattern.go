@@ -53,9 +53,12 @@ const (
 // places in a file and have different quoting.
 type Character struct {
 	Value uint32
-	Kind  CharacterKind
-	Start int
-	End   int
+	// Maximum is a class range's upper endpoint, so a caller can know what the range covers, and zero
+	// for a single character. Start and End span the whole range, as Value names its lower endpoint.
+	Maximum uint32
+	Kind    CharacterKind
+	Start   int
+	End     int
 
 	// QuantifierDepth and ClassDepth are the enclosing structure, counted separately because the
 	// one caller that reads them treats them the same and a future one might not.

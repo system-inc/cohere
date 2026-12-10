@@ -2,7 +2,7 @@
     "rule": "no-control-regex",
     "firing": {
         "file": "/repository/source/ControlRegex.ts",
-        "source": "export const r = /\\x1f/;",
+        "source": "export const r = /\\x07/;",
         "findings": [
             {
                 "line": 1,
@@ -10,7 +10,7 @@
                 "endLine": 1,
                 "endColumn": 24,
                 "messageId": "noControlRegex",
-                "message": "This regular expression spells out the control character \\x1f. A control code written by number is almost always a typo for the text that spells it, and matching one on purpose is rare enough to be worth saying explicitly."
+                "message": "This regular expression spells out the control character \\x07. A control code written by number is almost always a typo for the text that spells it, and matching one on purpose is rare enough to be worth saying explicitly."
             }
         ]
     },
