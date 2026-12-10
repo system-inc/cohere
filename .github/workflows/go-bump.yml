@@ -183,7 +183,7 @@ jobs:
               env:
                   TO_GO: ${{ steps.bump.outputs.to-go }}
               run: |
-                  tools=$(curl --fail --silent --show-error --retry 3 --max-time 30 https://loom.system.inc/tools)
+                  tools=$(curl --fail --silent --show-error --retry 3 --max-time 30 https://loom.ahraos.com/tools)
                   echo "Loom's tools list: $tools"
                   # A list with no tools array is refused rather than read as holding nothing, which would wait forever.
                   # shellcheck disable=SC2016 # $go is jq's variable, read by jq, so the shell must not expand it.
@@ -395,7 +395,7 @@ jobs:
                   token=$(curl --fail --silent --show-error \
                       -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
                       "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=loom-run-report" | jq -r .value)
-                  curl --fail-with-body --silent --show-error -X POST https://runs.loom.system.inc/github/run-report \
+                  curl --fail-with-body --silent --show-error -X POST https://runs.loom.ahraos.com/github/run-report \
                       -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
                       --data "{\"pullRequest\": $number, \"conclusion\": \"$conclusion\"}"
                   echo
