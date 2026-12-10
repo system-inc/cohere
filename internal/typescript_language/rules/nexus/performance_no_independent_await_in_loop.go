@@ -329,11 +329,11 @@ const (
 // `console.error` as `Log.error`. A loop body logging through it shows its reader output in order, as `console` does.
 const independentAwaitLoopLog = "Log"
 
-// independentAwaitLoopCalleeQuietLogLevels are the levels a callee logs at to report a failure rather than to show
-// progress, so they do not make its caller's loop ordered. Information and debug are not among them: a callee that
-// logs each item at those levels is showing its reader progress.
+// independentAwaitLoopCalleeQuietLogLevels are the levels a callee logs at to report a failure or a diagnostic rather
+// than to show progress, so they do not make its caller's loop ordered, as console's error, warn and debug do not.
+// Information is not among them: a callee that logs each item as information is showing its reader progress.
 var independentAwaitLoopCalleeQuietLogLevels = map[string]bool{
-	"error": true, "warning": true,
+	"error": true, "warning": true, "debug": true,
 }
 
 // independentAwaitLoopCalleeQuietConsoleMethods are the console methods a callee uses to report a

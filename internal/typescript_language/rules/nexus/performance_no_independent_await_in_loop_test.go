@@ -229,6 +229,9 @@ func TestPerformanceNoIndependentAwaitInLoopFires(test *testing.T) {
 		{"a called function whose only log is an error", []string{
 			"    for (const item of items) { await reportsFailureToTheLog(item); }",
 		}},
+		{"a called function whose only log is a debug diagnostic", []string{
+			"    for (const item of items) { await tracesEachItem(item); }",
+		}},
 		{"a called function whose only log is a warning", []string{
 			"    for (const item of items) { await cautionsThroughTheLog(item); }",
 		}},
@@ -472,9 +475,6 @@ func TestPerformanceNoIndependentAwaitInLoopStaysSilent(test *testing.T) {
 		}},
 		{"a called function that logs each item as information", []string{
 			"    for (const item of items) { await noticesEachItem(item); }",
-		}},
-		{"a called function that logs each item as debug", []string{
-			"    for (const item of items) { await tracesEachItem(item); }",
 		}},
 		{"a called function that prints through nexus's standard output", []string{
 			"    for (const item of items) { await showsEachItem(item); }",
