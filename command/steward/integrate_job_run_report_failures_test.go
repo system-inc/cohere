@@ -44,47 +44,47 @@ type schemaSevenReport struct {
 // one of its words or a plain shard's place, at most 20 failures and 20 tests apiece, failuresMore said only above 0,
 // and at most 30 lines of at most 400 characters, none holding a house path.
 var (
-	zachFailedSteps  = []string{"preflight", "copy", "build", "measure", "tests", "checks", "none"}
-	zachFailedChecks = []string{"vet", "ruleCpu", "isolation", "documentation", "selfCheck"}
-	zachFailurePart  = regexp.MustCompile(
+	loomFailedSteps  = []string{"preflight", "copy", "build", "measure", "tests", "checks", "none"}
+	loomFailedChecks = []string{"vet", "ruleCpu", "isolation", "documentation", "selfCheck"}
+	loomFailurePart  = regexp.MustCompile(
 		`^(?:plain|race|whole-tree-race|isolation|ruleCpu|documentation|shard [1-9][0-9]* of [1-9][0-9]*)$`)
-	zachFailureLabel  = regexp.MustCompile(`^(?:\.|[A-Za-z0-9_][A-Za-z0-9_./-]{0,99})$`)
-	zachFailureTest   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./(){},:+=#@%~-]{0,299}$`)
-	zachFailuresMost  = 20
-	zachFailureTests  = 20
-	zachFailureLines  = 30
-	zachFailureLength = 400
+	loomFailureLabel  = regexp.MustCompile(`^(?:\.|[A-Za-z0-9_][A-Za-z0-9_./-]{0,99})$`)
+	loomFailureTest   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./(){},:+=#@%~-]{0,299}$`)
+	loomFailuresMost  = 20
+	loomFailureTests  = 20
+	loomFailureLines  = 30
+	loomFailureLength = 400
 )
 
-// zachHoldsHousePath says whether text holds any of zachHousePaths.
-func zachHoldsHousePath(text string) bool {
-	return slices.ContainsFunc(zachHousePaths, func(mark string) bool { return strings.Contains(text, mark) })
+// loomHoldsHousePath says whether text holds any of loomHousePaths.
+func loomHoldsHousePath(text string) bool {
+	return slices.ContainsFunc(loomHousePaths, func(mark string) bool { return strings.Contains(text, mark) })
 }
 
 // schemaSevenRefusal is why Loom's schema 7 reader refuses report, nil when it takes it.
 func schemaSevenRefusal(report schemaSevenReport) error {
-	if step := report.FailedStep; step != nil && (!slices.Contains(zachFailedSteps, step.Step) ||
-		step.Check != "" && (step.Step != "checks" || !slices.Contains(zachFailedChecks, step.Check))) {
+	if step := report.FailedStep; step != nil && (!slices.Contains(loomFailedSteps, step.Step) ||
+		step.Check != "" && (step.Step != "checks" || !slices.Contains(loomFailedChecks, step.Check))) {
 		return fmt.Errorf("failedStep says %+v, outside Loom's words", *step)
 	}
-	if len(report.Failures) > zachFailuresMost {
-		return fmt.Errorf("failures holds %d, past the %d Loom takes", len(report.Failures), zachFailuresMost)
+	if len(report.Failures) > loomFailuresMost {
+		return fmt.Errorf("failures holds %d, past the %d Loom takes", len(report.Failures), loomFailuresMost)
 	}
 	if report.FailuresMore != nil && *report.FailuresMore < 1 {
 		return fmt.Errorf("failuresMore says %d, which is said by leaving it out", *report.FailuresMore)
 	}
 	for _, failure := range report.Failures {
 		switch {
-		case !zachTakes(zachFailureLabel, failure.Package):
+		case !loomTakes(loomFailureLabel, failure.Package):
 			return fmt.Errorf("a failure names the package %q, which Loom refuses", failure.Package)
-		case !zachFailurePart.MatchString(failure.Part):
+		case !loomFailurePart.MatchString(failure.Part):
 			return fmt.Errorf("a failure of %s names the part %q, outside Loom's words", failure.Package, failure.Part)
-		case failure.Tests == nil || len(failure.Tests) > zachFailureTests || failure.TestsMore == nil ||
+		case failure.Tests == nil || len(failure.Tests) > loomFailureTests || failure.TestsMore == nil ||
 			*failure.TestsMore < 0:
 			return fmt.Errorf("a failure of %s names %d tests, testsMore %v", failure.Package, len(failure.Tests),
 				failure.TestsMore)
 		case slices.ContainsFunc(failure.Tests, func(name string) bool {
-			return !zachFailureTest.MatchString(name) || strings.Contains(name, "://") || zachHoldsHousePath(name)
+			return !loomFailureTest.MatchString(name) || strings.Contains(name, "://") || loomHoldsHousePath(name)
 		}):
 			return fmt.Errorf("a failure of %s names a test Loom refuses", failure.Package)
 		}
@@ -92,12 +92,12 @@ func schemaSevenRefusal(report schemaSevenReport) error {
 	if report.FirstFailure == nil {
 		return nil
 	}
-	if len(report.FirstFailure.Lines) > zachFailureLines {
+	if len(report.FirstFailure.Lines) > loomFailureLines {
 		return fmt.Errorf("firstFailure holds %d lines, past the %d Loom takes", len(report.FirstFailure.Lines),
-			zachFailureLines)
+			loomFailureLines)
 	}
 	for _, line := range report.FirstFailure.Lines {
-		if utf8.RuneCountInString(line) > zachFailureLength || zachHoldsHousePath(line) {
+		if utf8.RuneCountInString(line) > loomFailureLength || loomHoldsHousePath(line) {
 			return errors.New("firstFailure holds a line past 400 characters or holding a house path")
 		}
 	}
@@ -113,7 +113,7 @@ func readSchemaSevenLine(test *testing.T, line string) (schemaSevenReport, []byt
 		test.Fatal(decodeError)
 	}
 	if len(contents) > reportBytesMost(7) {
-		test.Fatalf("the report is %d bytes, past the %d Zach takes", len(contents), reportBytesMost(7))
+		test.Fatalf("the report is %d bytes, past the %d Loom takes", len(contents), reportBytesMost(7))
 	}
 	report := schemaSevenReport{}
 	decoder := json.NewDecoder(bytes.NewReader(contents))
@@ -201,7 +201,7 @@ func isolationRedJob(test *testing.T) *integrateJobRun {
 // J-z0z413p's red, read as schema 7: the checks step's isolation refused, which failedStep names; failures names the
 // isolation test's package, its part the check, and every test that failed in the order its go test printed them; the
 // first failure is the isolation test, its file and line unit_isolation_test.go:745 and its lines each line it printed
-// naming one; and tests and packages count it failed, where schema 6 read 0. The record is the one Zach's reader will
+// naming one; and tests and packages count it failed, where schema 6 read 0. The record is the one Loom's reader will
 // take, every key its own.
 func TestJz0z413psRedNamesItsIsolationFailures(test *testing.T) {
 	test.Parallel()
@@ -255,8 +255,8 @@ func TestJz0z413psRedNamesItsIsolationFailures(test *testing.T) {
 	}
 }
 
-// Under schema 6, the schema the job says until Zach reads 7, the same red says none of schema 7's keys: no
-// failedStep, no failures and no lines, its counts and first failure as schema 6 read them, and Zach's schema 6 reader
+// Under schema 6, the schema the job says until Loom reads 7, the same red says none of schema 7's keys: no
+// failedStep, no failures and no lines, its counts and first failure as schema 6 read them, and Loom's schema 6 reader
 // takes the line.
 func TestSchemaSevensKeysWaitForSchemaSeven(test *testing.T) {
 	test.Parallel()
@@ -274,7 +274,7 @@ func TestSchemaSevensKeysWaitForSchemaSeven(test *testing.T) {
 		test.Fatal(decodeError)
 	}
 	if _, _, refusal := readReportContents(contents); refusal != nil {
-		test.Errorf("Zach's schema 6 reader refuses the line: %v\n%s", refusal, contents)
+		test.Errorf("Loom's schema 6 reader refuses the line: %v\n%s", refusal, contents)
 	}
 	// A red test's first failure keeps its lines to schema 7 as well.
 	red := &integrateJobRun{testOutput: reportStream(
@@ -369,11 +369,11 @@ func TestEachPartsFailureIsCountedAndNamed(test *testing.T) {
 // counted in failuresMore, and the module's own package is named `.`.
 func TestAFailuresTestsAndLinesAreHeldToTheirBounds(test *testing.T) {
 	test.Parallel()
-	lines := []string{"=== RUN   TestMany", "    many_test.go:1: " + zachHousePaths[0] + "someone/secret"}
+	lines := []string{"=== RUN   TestMany", "    many_test.go:1: " + loomHousePaths[0] + "someone/secret"}
 	for index := range reportFailureLinesMost + 5 {
 		lines = append(lines, fmt.Sprintf("    many_test.go:%d: %s", index+2, strings.Repeat("x", 600)))
 	}
-	lines = append(lines, "--- FAIL: TestMany (0.00s)", "    --- FAIL: TestMany/"+zachHousePaths[1]+" (0.00s)",
+	lines = append(lines, "--- FAIL: TestMany (0.00s)", "    --- FAIL: TestMany/"+loomHousePaths[1]+" (0.00s)",
 		"    --- FAIL: TestMany/a_`quoted`_case (0.00s)")
 	for index := range reportFailureTestsMost + 4 {
 		lines = append(lines, fmt.Sprintf("    --- FAIL: TestMany/case_%d (0.00s)", index))
@@ -410,7 +410,7 @@ func TestAFailuresTestsAndLinesAreHeldToTheirBounds(test *testing.T) {
 	}
 }
 
-// A red whose failures carry the line past what Zach takes leaves out the failures past the first, the last first,
+// A red whose failures carry the line past what Loom takes leaves out the failures past the first, the last first,
 // until it fits, each counted in failuresMore. Names Loom takes can't carry a report that far, so its names are escapes
 // no failure would name, and the line is read for its size and its failures alone, never held to Loom's grammar: the
 // trim is the line's last defence, never a road a real report takes.
@@ -420,7 +420,7 @@ func TestTheFailuresAreLeftOutLastToFit(test *testing.T) {
 	for index := range reportFailuresMost {
 		failure := reportPackageFailure{Package: fmt.Sprintf("p%d", index), Part: "plain"}
 		for named := range reportFailureTestsMost {
-			// All escapes, so twenty failures at their widest carry the line past what Zach takes.
+			// All escapes, so twenty failures at their widest carry the line past what Loom takes.
 			failure.Tests = append(failure.Tests, fmt.Sprintf("%03d", named)+strings.Repeat("\x01", 297))
 		}
 		report.Failures = append(report.Failures, failure)
@@ -434,7 +434,7 @@ func TestTheFailuresAreLeftOutLastToFit(test *testing.T) {
 		test.Fatal(decodeError)
 	}
 	if len(contents) > reportBytesMost(7) {
-		test.Fatalf("the report is %d bytes, past the %d Zach takes", len(contents), reportBytesMost(7))
+		test.Fatalf("the report is %d bytes, past the %d Loom takes", len(contents), reportBytesMost(7))
 	}
 	read := schemaSevenReport{}
 	if readError := json.Unmarshal(contents, &read); readError != nil {

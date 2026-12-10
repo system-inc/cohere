@@ -980,7 +980,7 @@ func integrateJobPreflight(
 // pullRequestMergeSubject is the first line GitHub writes on a merge group's commit, naming the pull request it merges.
 var pullRequestMergeSubject = regexp.MustCompile(`^Merge pull request #([0-9]+) from \S+$`)
 
-// pullRequestTaskSuffix is the task a pull request's title names at its end, `(#<id>)`, as Zach's check holds every
+// pullRequestTaskSuffix is the task a pull request's title names at its end, `(#<id>)`, as Loom's check holds every
 // title to.
 var pullRequestTaskSuffix = regexp.MustCompile(`\s*\(#([0-9a-z]+)\)$`)
 

@@ -21,7 +21,7 @@ import (
 )
 
 // The integrate job's report line (#x7va6ps, #rfthhkg, agreed with Loom's API): what the job ran, said once at the end
-// of every job that got as far as its steps, green or red, as `integrate-job: report <base64 of JSON>`, which Zach
+// of every job that got as far as its steps, green or red, as `integrate-job: report <base64 of JSON>`, which Loom
 // reads for the pull request's comments (LandReportLine.ts in loom). Schema 1 is
 // `{schema, packages: {run, replayed, failed}, tests: {passed, failed}, firstFailure}`:
 //   - packages counts every package that ended in the tests' script, its -race run's among them, by run: a package
@@ -37,16 +37,16 @@ import (
 //     or a package that failed with no test failing, a build that failed. On a job that refused anywhere else it is
 //     left out, since no test failed and the job didn't pass.
 //
-// Zach reads it strictly: exactly those keys, whole numbers, and each text within its bound (reportTextBounds), the
+// Loom reads it strictly: exactly those keys, whole numbers, and each text within its bound (reportTextBounds), the
 // whole at most reportBytesMost's. A part the job never reached, the tests' counts when it refused before them, is left
 // out, as the reader allows.
 //
 // Schema 2 adds steps, each step's seconds, race, the -race run's packages run and replayed, and measured, how the
 // measure ended (Measured, MainsBinary or NotQuiet), and its packages are the plain run's alone (the should on #121).
-// Zach's reader takes it as well as schema 1 (system_cohere, #rfthhkg).
+// Loom's reader takes it as well as schema 1 (system_cohere, #rfthhkg).
 //
 // Schema 3 adds machine, what the job ran on, read at its start (readReportMachine), for the machine line on the pull
-// request's comment (Kirk's ask, #2s5ymaj). Zach's reader has taken it since loom d20504c4 (Nov 30), so the job says 3
+// request's comment (Kirk's ask, #2s5ymaj). Loom's reader has taken it since loom d20504c4 (Nov 30), so the job says 3
 // (#kj8m9x4).
 //
 // Schema 5 adds verify, the checks step's seconds by its parts (Kirk's ask, #f2dnhaz, its shape Loom's API's on
@@ -61,8 +61,8 @@ import (
 // were shares of Verify (the Go Square's must on #377); no job says it.
 //
 // Schema 6 adds testParts, the tests step by its parts, and testRuns, every package run that ran (Kirk's ask on
-// #kv2qe2s, integrate_job_run_test_runs.go), and names verify's docsData part documentation (#27bc2tr). Zach refuses
-// docsData under schema 6 and documentation under 5, so the job says 6 only once Zach's reader takes it.
+// #kv2qe2s, integrate_job_run_test_runs.go), and names verify's docsData part documentation (#27bc2tr). Loom refuses
+// docsData under schema 6 and documentation under 5, so the job says 6 only once Loom's reader takes it.
 //
 // Schema 7 says why a red is red (#20xf3gz, integrate_job_run_report_failures.go): failedStep, `{step, check}`, the
 // step that refused by its name in steps and, when it was the checks, the check by its name in verify, `{step:
@@ -71,14 +71,14 @@ import (
 // and lines in firstFailure, its own `<file>.go:<line>: <message>` lines. On a red checks step the first failure is
 // the check's first failing test, and tests and packages count a check's failing tests and packages beside the tests
 // step's. Loom's reader takes schema 7 as a closed grammar and refuses a key or a word it doesn't know, and the job
-// says 7 since Zach's reader takes it (#20xf3gz).
+// says 7 since that reader takes it (#20xf3gz).
 
 // integrateJobReportSchema is the schema the report says.
 const integrateJobReportSchema = 7
 
-// reportBytesMost is the most bytes the report's JSON may hold under schema before Zach refuses it
+// reportBytesMost is the most bytes the report's JSON may hold under schema before Loom refuses it
 // (LandReportLineBytesMost): 256 KiB from schema 7, on loom's main, so reportTestRunsMost test runs fit beside its
-// failures, and 64 KiB before it, which a Zach still reading schema 6 holds a report to.
+// failures, and 64 KiB before it, which Loom's schema 6 reader holds a report to.
 func reportBytesMost(schema int) int {
 	if schema >= 7 {
 		return 256 * 1024
@@ -86,12 +86,12 @@ func reportBytesMost(schema int) int {
 	return 64 * 1024
 }
 
-// reportTextBounds are the most characters Zach takes of each of a failure's texts, line each of schema 7's lines. A
+// reportTextBounds are the most characters Loom takes of each of a failure's texts, line each of schema 7's lines. A
 // text is cut to that many bytes, at a character's edge, so it holds no more characters than its bound in any
 // counting.
 var reportTextBounds = struct{ packageName, test, file, message, line int }{300, 300, 400, 4000, 400}
 
-// reportSteps are the steps schema 2's report gives seconds for, in the order Zach's table draws them. The job runs
+// reportSteps are the steps schema 2's report gives seconds for, in the order Loom's table draws them. The job runs
 // its checks twice, those that read nothing the tests leave before the tests and the rest after them (#1j7qd09), and
 // the report's checks is the seconds of both.
 var reportSteps = []string{"preflight", "copy", "build", "tests", "checks", "measure"}
@@ -340,7 +340,7 @@ func cutText(text string, most int) string {
 	return cut
 }
 
-// reportPackages, reportTests and reportRace are the report's counts, each key as Zach reads it.
+// reportPackages, reportTests and reportRace are the report's counts, each key as Loom reads it.
 type (
 	reportPackages struct {
 		Run      int `json:"run"`
@@ -357,7 +357,7 @@ type (
 	}
 )
 
-// integrateJobReport is the report as Zach reads it, schema 1's keys and each later schema's beside them, each left
+// integrateJobReport is the report as Loom reads it, schema 1's keys and each later schema's beside them, each left
 // out under a schema before its own.
 type integrateJobReport struct {
 	Schema       int                    `json:"schema"`
@@ -414,7 +414,7 @@ func reportSeconds(elapsed time.Duration) *float64 {
 	return &seconds
 }
 
-// reportProjectsMost is the most projects selfCheck holds, and reportProjectPattern a project's name Zach takes: one
+// reportProjectsMost is the most projects selfCheck holds, and reportProjectPattern a project's name Loom takes: one
 // outside it refuses the whole line, so a label that doesn't fit is left out.
 const reportProjectsMost = 8
 
@@ -448,7 +448,7 @@ func reportTenths(seconds float64) (float64, bool) {
 // root's, under selfCheck's projects, and every format-only run's under format. A summary whose seconds are no time
 // is left out, and so is a label outside reportProjectPattern; past reportProjectsMost projects the slowest are kept.
 // The account says each left out, so a project missing from the comment is seen in the log, on a line opening
-// `verify`, never `report`, the report line's own word, which Zach reads once.
+// `verify`, never `report`, the report line's own word, which Loom reads once.
 func (job *integrateJobRun) verifySelfCheck(ran cohereRan) {
 	if ran.build != nil {
 		job.verify.Build = reportSeconds(*ran.build)
@@ -480,7 +480,7 @@ func (job *integrateJobRun) verifySelfCheck(ran cohereRan) {
 			continue
 		}
 		if !reportProjectPattern.MatchString(label) {
-			job.say("verify leaves out %q: its label is no name Zach takes, %s", label, reportProjectPattern)
+			job.say("verify leaves out %q: its label is no name Loom takes, %s", label, reportProjectPattern)
 			continue
 		}
 		if _, seen := projects[label]; !seen {
@@ -888,10 +888,10 @@ func (job *integrateJobRun) sayRace(races []raceReport) {
 
 // reportLine is report, a job's as a schema says it, its JSON in base64, as its line says it. A failure's texts are
 // cut to their bounds, and while the whole is past reportBytesMost's it is made smaller until it fits, so the line is
-// never one Zach refuses for its size: first the test runs past the slowest reportTestRunsDetailed lose their why and
+// never one Loom refuses for its size: first the test runs past the slowest reportTestRunsDetailed lose their why and
 // slowest test, then a failure's message is cut by half, then the runs are left out, fastest first, the slowest
 // reportTestRunsDetailed last, and then schema 7's failures past the first, the last first, each counted in
-// failuresMore. Zach reads a list shorter than the runs counted as cut, so a run left out is never read as a replay.
+// failuresMore. Loom reads a list shorter than the runs counted as cut, so a run left out is never read as a replay.
 func reportLine(report integrateJobReport) (string, error) {
 	failure := report.FirstFailure.Failure
 	if failure != nil {

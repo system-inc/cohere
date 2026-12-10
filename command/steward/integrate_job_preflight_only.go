@@ -43,9 +43,9 @@ import (
 //     the commits' subjects, their task, the landing's subject and the gitlinks (integrateJobPreflight), and the Swift
 //     guard as far as this machine can see it (preflightOnlySwift).
 //  3. Messages: each commit's message the head brings and the title, held to what Loom's land refuses at the
-//     integration since cohere is public: a house path, a message past the bytes the door scans, and the door's text
-//     scan where this machine has it (preflightOnlyMessages). #437 was dropped three times in a night on a house path
-//     in its message, a queue cycle each.
+//     integration since cohere is public: a house path, a message past the bytes Loom's land scan reads, and the land
+//     scan's text form where this machine has it (preflightOnlyMessages). #437 was dropped three times in a night on a
+//     house path in its message, a queue cycle each.
 //  4. Variables: what main's integrate job hands the candidate's tests, read from main's tree and said, and a rename of
 //     one of them refused (renamedJudgeVariable).
 //  5. Type-check and documentation: the merge's tree exported once to a scratch directory, inside one pool token, and
@@ -378,41 +378,42 @@ func preflightOnlySwift(repository string, merged preflightOnlyMerged) (string, 
 	), "", nil
 }
 
-// preflightOnlyDoorScanVariable names the door's text scan the preflight asks of each message and the title, a
-// command and its arguments split at spaces: the house's `loom-door-scan --text`, as Loom's land asks it, or a
-// stand-in. Unset or empty, the scan is said unchecked here.
-const preflightOnlyDoorScanVariable = "COHERE_DEV_DOOR_SCAN"
+// preflightOnlyLandScanVariable names the text form of Loom's land scan the preflight asks of each message and the
+// title, a command and its arguments split at spaces: the house's `loom-door-scan --text`, as Loom's land asks it, or
+// a stand-in. Unset or empty, the scan is said unchecked here.
+const preflightOnlyLandScanVariable = "COHERE_DEV_LAND_SCAN"
 
-// preflightOnlyMessageBytesMost is the most bytes of a text the door scans, Loom's LandDoorScanBodyBytesMost: Loom's
-// land refuses a message past it as one it can't check.
+// preflightOnlyMessageBytesMost is the most bytes of a text the land scan reads, Loom's `LandDoorScanBodyBytesMost`:
+// Loom's land refuses a message past it as one it can't check.
 const preflightOnlyMessageBytesMost = 65536
 
-// preflightOnlyDoorScanBound is how long one ask of the door may run before it is stopped and its text said
-// unchecked, Loom's own bound (LandDoorScanTimeoutMilliseconds): both scanners' self test and the text with room.
-const preflightOnlyDoorScanBound = 5 * time.Minute
+// preflightOnlyLandScanBound is how long one ask of the land scan may run before it is stopped and its text said
+// unchecked, Loom's own bound (`LandDoorScanTimeoutMilliseconds`): both scanners' self test and the text with room.
+const preflightOnlyLandScanBound = 5 * time.Minute
 
-// preflightOnlyDoorLinePrefix opens the one line the door's text form answers (LandDoorScan.ts), and the patterns
-// after it hold a refusal's fields to their shapes before a word of them is said, as Loom's reading of it does.
-const preflightOnlyDoorLinePrefix = "door-scan 1 text - - "
+// preflightOnlyLandScanLinePrefix opens the one line the land scan's text form answers, in Loom's own spelling
+// (`LandDoorScan.ts`), and the patterns after it hold a refusal's fields to their shapes before a word of them is
+// said, as Loom's reading of it does.
+const preflightOnlyLandScanLinePrefix = "door-scan 1 text - - "
 
-// preflightOnlyDoorFindsCount is how many finds the door counts.
-var preflightOnlyDoorFindsCount = regexp.MustCompile(`^[1-9][0-9]{0,5}$`)
+// preflightOnlyLandScanFindsCount is how many finds the scan counts.
+var preflightOnlyLandScanFindsCount = regexp.MustCompile(`^[1-9][0-9]{0,5}$`)
 
-// preflightOnlyDoorPython is the door's python, its hash and its version.
-var preflightOnlyDoorPython = regexp.MustCompile(`^python=[0-9a-f]{12}:[A-Za-z0-9._+-]{1,40}$`)
+// preflightOnlyLandScanPython is the scan's python, its hash and its version.
+var preflightOnlyLandScanPython = regexp.MustCompile(`^python=[0-9a-f]{12}:[A-Za-z0-9._+-]{1,40}$`)
 
-// preflightOnlyDoorGit is the door's git, its hash and its version.
-var preflightOnlyDoorGit = regexp.MustCompile(`^git=[0-9a-f]{12}:[A-Za-z0-9._+-]{1,40}$`)
+// preflightOnlyLandScanGit is the scan's git, its hash and its version.
+var preflightOnlyLandScanGit = regexp.MustCompile(`^git=[0-9a-f]{12}:[A-Za-z0-9._+-]{1,40}$`)
 
-// preflightOnlyDoorFind is one find, its scanner and rule, which a refusal says, and the byte offset of the line it
+// preflightOnlyLandScanFind is one find, its scanner and rule, which a refusal says, and the byte offset of the line it
 // opens on, which it doesn't.
-var preflightOnlyDoorFind = regexp.MustCompile(`^((?:gitleaks|house):[A-Za-z0-9_.-]{1,80})@[0-9]{1,6}$`)
+var preflightOnlyLandScanFind = regexp.MustCompile(`^((?:gitleaks|house):[A-Za-z0-9_.-]{1,80})@[0-9]{1,6}$`)
 
-// preflightOnlyDoorWord is the door's own word for why it didn't scan, as its manifest's words read.
-var preflightOnlyDoorWord = regexp.MustCompile(`^[A-Z][A-Za-z]{1,30}$`)
+// preflightOnlyLandScanWord is the scan's own word for why it didn't scan, as its manifest's words read.
+var preflightOnlyLandScanWord = regexp.MustCompile(`^[A-Z][A-Za-z]{1,30}$`)
 
-// preflightOnlyDoorFindsMost is the most finds the door names on its line.
-const preflightOnlyDoorFindsMost = 8
+// preflightOnlyLandScanFindsMost is the most finds the scan names on its line.
+const preflightOnlyLandScanFindsMost = 8
 
 // preflightOnlyText is one text the pull request carries into main: a commit's message or its title, and how a
 // refusal names it, never by a word of the text.
@@ -424,11 +425,11 @@ type preflightOnlyText struct {
 // preflightOnlyMessages holds the pull request's texts to what Loom's land refuses at the integration
 // (LandPublicCheck.ts messageJudged), since cohere is public and every message a pull request carries goes public with
 // it: each commit's message the head brings and onto doesn't hold, read as Loom reads it, and the title, refused when
-// one holds a house path (reportHousePaths, Loom's HousePathMarks), when it is past the bytes the door scans
-// (preflightOnlyMessageBytesMost), or when the door's text scan finds something in it, where this machine has the scan
-// (preflightOnlyDoorScanVariable). Every text refused is named in the one refusal, so a mind fixes them all at once,
-// and each by its commit or as the title with the rule, never the text it matched, since the refusal is said where
-// the text mustn't be. It returns what this machine couldn't check, empty when it checked all, and the refusal.
+// one holds a house path (reportHousePaths, Loom's HousePathMarks), when it is past the bytes the land scan reads
+// (preflightOnlyMessageBytesMost), or when the land scan's text form finds something in it, where this machine has the
+// scan (preflightOnlyLandScanVariable). Every text refused is named in the one refusal, so a mind fixes them all at
+// once, and each by its commit or as the title with the rule, never the text it matched, since the refusal is said
+// where the text mustn't be. It returns what this machine couldn't check, empty when it checked all, and the refusal.
 func preflightOnlyMessages(repository string, merged preflightOnlyMerged, title string) (string, string, error) {
 	listing, listError := gitOutput(repository, "rev-list", "--reverse", merged.head, "--not", merged.onto)
 	if listError != nil {
@@ -436,7 +437,7 @@ func preflightOnlyMessages(repository string, merged preflightOnlyMerged, title 
 	}
 	texts := []preflightOnlyText{}
 	for commit := range strings.FieldsSeq(listing) {
-		// Read untrimmed, as Loom reads it, so the bound measures the bytes the door would be handed.
+		// Read untrimmed, as Loom reads it, so the bound measures the bytes the scan would be handed.
 		reading := exec.Command("git", "log", "-1", "--format=%B", commit, "--")
 		reading.Dir = repository
 		var readingErrors bytes.Buffer
@@ -450,9 +451,9 @@ func preflightOnlyMessages(repository string, merged preflightOnlyMerged, title 
 			text: string(message)})
 	}
 	texts = append(texts, preflightOnlyText{named: "the title", text: title})
-	scan := strings.Fields(os.Getenv(preflightOnlyDoorScanVariable))
+	scan := strings.Fields(os.Getenv(preflightOnlyLandScanVariable))
 	refused := []string{}
-	// Each why the door couldn't say, and the texts it couldn't say it of, in the order first met.
+	// Each why the scan couldn't say, and the texts it couldn't say it of, in the order first met.
 	uncheckedWhy := []string{}
 	uncheckedNamed := map[string][]string{}
 	for _, carried := range texts {
@@ -463,17 +464,17 @@ func preflightOnlyMessages(repository string, merged preflightOnlyMerged, title 
 			continue
 		}
 		if len(carried.text) > preflightOnlyMessageBytesMost {
-			refused = append(refused, fmt.Sprintf("%s: %d bytes, past the %d the door scans, so it can't be "+
+			refused = append(refused, fmt.Sprintf("%s: %d bytes, past the %d Loom's land scan reads, so it can't be "+
 				"checked; shorten it", carried.named, len(carried.text), preflightOnlyMessageBytesMost))
 			continue
 		}
 		if len(scan) == 0 {
 			continue
 		}
-		found, why := preflightOnlyDoorScan(scan, carried.text)
+		found, why := preflightOnlyLandScan(scan, carried.text)
 		switch {
 		case found != "":
-			refused = append(refused, carried.named+": by the door's scan, "+found)
+			refused = append(refused, carried.named+": by Loom's land scan, "+found)
 		case why != "":
 			if _, met := uncheckedNamed[why]; !met {
 				uncheckedWhy = append(uncheckedWhy, why)
@@ -483,10 +484,10 @@ func preflightOnlyMessages(repository string, merged preflightOnlyMerged, title 
 	}
 	unchecked := []string{}
 	if len(scan) == 0 {
-		unchecked = append(unchecked, "the door's text scan ("+preflightOnlyDoorScanVariable+" names no scanner here)")
+		unchecked = append(unchecked, "Loom's land scan ("+preflightOnlyLandScanVariable+" names no scanner here)")
 	}
 	for _, why := range uncheckedWhy {
-		unchecked = append(unchecked, "the door's text scan of "+strings.Join(uncheckedNamed[why], ", ")+" ("+why+")")
+		unchecked = append(unchecked, "Loom's land scan of "+strings.Join(uncheckedNamed[why], ", ")+" ("+why+")")
 	}
 	if len(refused) == 0 {
 		return strings.Join(unchecked, "; "), "", nil
@@ -509,13 +510,13 @@ func preflightOnlyHousePathRule() string {
 	return "the house-path rule (no " + said + " in a message)"
 }
 
-// preflightOnlyDoorScan asks the door's text scan, command, of text on its standard input, and reads its answer's
-// first line in the door's grammar, as Loom's land reads it (LandDoorScan.ts doorAnswerOf): `passed` with exit 0 is
-// clean, both returns empty; `refused` with exit 1, its fields each held to their shapes, is found, the finds'
-// scanner:rule fields alone; and anything else, or a command that can't start, is why it couldn't say, never a pass
-// and never a refusal, in fixed words or the door's own held to a word's shape, never the line it printed.
-func preflightOnlyDoorScan(command []string, text string) (string, string) {
-	bounded, cancel := context.WithTimeout(context.Background(), preflightOnlyDoorScanBound)
+// preflightOnlyLandScan asks the text form of Loom's land scan, command, of text on its standard input, and reads its
+// answer's first line in the scan's grammar, as Loom's land reads it (`LandDoorScan.ts` `doorAnswerOf`): `passed` with
+// exit 0 is clean, both returns empty; `refused` with exit 1, its fields each held to their shapes, is found, the
+// finds' scanner:rule fields alone; and anything else, or a command that can't start, is why it couldn't say, never a
+// pass and never a refusal, in fixed words or the scan's own held to a word's shape, never the line it printed.
+func preflightOnlyLandScan(command []string, text string) (string, string) {
+	bounded, cancel := context.WithTimeout(context.Background(), preflightOnlyLandScanBound)
 	defer cancel()
 	scanning := exec.CommandContext(bounded, command[0], command[1:]...)
 	scanning.Stdin = strings.NewReader(text)
@@ -524,50 +525,51 @@ func preflightOnlyDoorScan(command []string, text string) (string, string) {
 	var exited *exec.ExitError
 	switch {
 	case errors.Is(bounded.Err(), context.DeadlineExceeded):
-		return "", fmt.Sprintf("the door ran past its bound of %s and was stopped", preflightOnlyDoorScanBound)
+		return "", fmt.Sprintf("the land scan ran past its bound of %s and was stopped", preflightOnlyLandScanBound)
 	case errors.As(scanError, &exited):
 		code = exited.ExitCode()
 	case scanError != nil:
-		return "", "the door's scan didn't start: " + scanError.Error()
+		return "", "the land scan didn't start: " + scanError.Error()
 	}
 	line, _, _ := strings.Cut(string(output), "\n")
-	if !strings.HasPrefix(line, preflightOnlyDoorLinePrefix) {
-		return "", fmt.Sprintf("the door's answer isn't a line of its grammar (exit %d)", code)
+	if !strings.HasPrefix(line, preflightOnlyLandScanLinePrefix) {
+		return "", fmt.Sprintf("the land scan's answer isn't a line of its grammar (exit %d)", code)
 	}
-	fields := strings.Split(strings.TrimPrefix(line, preflightOnlyDoorLinePrefix), " ")
+	fields := strings.Split(strings.TrimPrefix(line, preflightOnlyLandScanLinePrefix), " ")
 	switch {
 	case fields[0] == "passed" && code == 0:
 		return "", ""
 	case fields[0] == "passed":
-		return "", fmt.Sprintf("the door said passed with exit %d, which isn't a pass", code)
+		return "", fmt.Sprintf("the land scan said passed with exit %d, which isn't a pass", code)
 	case fields[0] == "refused":
-		if found := preflightOnlyDoorFinds(fields[1:]); found != "" && code == 1 {
+		if found := preflightOnlyLandScanFinds(fields[1:]); found != "" && code == 1 {
 			return found, ""
 		}
-		return "", fmt.Sprintf("the door refused it with exit %d, in a line its grammar doesn't read, so no find is "+
-			"said", code)
-	case fields[0] == "unscanned" && code == 2 && len(fields) == 2 && preflightOnlyDoorWord.MatchString(fields[1]):
-		return "", "the door didn't scan it: " + fields[1]
+		return "", fmt.Sprintf("the land scan refused it with exit %d, in a line its grammar doesn't read, so no "+
+			"find is said", code)
+	case fields[0] == "unscanned" && code == 2 && len(fields) == 2 &&
+		preflightOnlyLandScanWord.MatchString(fields[1]):
+		return "", "the land scan didn't scan it: " + fields[1]
 	}
-	return "", fmt.Sprintf("the door answered exit %d in a line its grammar doesn't read", code)
+	return "", fmt.Sprintf("the land scan answered exit %d in a line its grammar doesn't read", code)
 }
 
-// preflightOnlyDoorFinds are a refusal's fields after `refused`, `<finds> <python> <git> <find>...`, said as each
+// preflightOnlyLandScanFinds are a refusal's fields after `refused`, `<finds> <python> <git> <find>...`, said as each
 // find's scanner:rule, each said once, or empty when any field breaks its shape.
-func preflightOnlyDoorFinds(fields []string) string {
-	if len(fields) < 4 || !preflightOnlyDoorFindsCount.MatchString(fields[0]) ||
-		!preflightOnlyDoorPython.MatchString(fields[1]) || !preflightOnlyDoorGit.MatchString(fields[2]) {
+func preflightOnlyLandScanFinds(fields []string) string {
+	if len(fields) < 4 || !preflightOnlyLandScanFindsCount.MatchString(fields[0]) ||
+		!preflightOnlyLandScanPython.MatchString(fields[1]) || !preflightOnlyLandScanGit.MatchString(fields[2]) {
 		return ""
 	}
 	// Ignored: held to its shape above, at most six digits, so it always reads as a number.
 	finds, _ := strconv.Atoi(fields[0])
 	named := fields[3:]
-	if len(named) > preflightOnlyDoorFindsMost || len(named) > finds {
+	if len(named) > preflightOnlyLandScanFindsMost || len(named) > finds {
 		return ""
 	}
 	rules := []string{}
 	for _, find := range named {
-		matched := preflightOnlyDoorFind.FindStringSubmatch(find)
+		matched := preflightOnlyLandScanFind.FindStringSubmatch(find)
 		if matched == nil {
 			return ""
 		}

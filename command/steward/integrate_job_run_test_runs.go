@@ -36,7 +36,7 @@ type reportTestParts struct {
 
 // reportTestRun is one package run that ran as schema 6's testRuns says it: the package by its path below the module,
 // `.` the module's own, its run's seconds, which shard of its package it was and whether it ran under -race, left out
-// when not, why it ran, and its slowest top-level test, each left out when the job read none that Zach takes.
+// when not, why it ran, and its slowest top-level test, each left out when the job read none that Loom takes.
 type reportTestRun struct {
 	Package     string             `json:"package"`
 	Seconds     float64            `json:"seconds"`
@@ -62,9 +62,9 @@ type reportSlowestTest struct {
 // size (reportLine), the ones the comment shows.
 const reportTestRunsDetailed = 10
 
-// reportTestRunsMost is the most rows testRuns holds under schema, the slowest kept, as Zach takes them: 400 from
-// schema 7 (IntegrateJobTestRunsMost on loom's main), and 100 before it, which a Zach still reading schema 6 holds a
-// report to.
+// reportTestRunsMost is the most rows testRuns holds under schema, the slowest kept, as Loom takes them: 400 from
+// schema 7 (IntegrateJobTestRunsMost on loom's main), and 100 before it, which Loom's schema 6 reader holds a report
+// to.
 func reportTestRunsMost(schema int) int {
 	if schema >= 7 {
 		return 400
@@ -72,7 +72,7 @@ func reportTestRunsMost(schema int) int {
 	return 100
 }
 
-// The patterns Zach takes a run's texts by, Loom's own (IntegrateLandings.ts, integrateJobTest*Pattern): a package
+// The patterns Loom takes a run's texts by, its own (IntegrateLandings.ts, integrateJobTest*Pattern): a package
 // or a test opens with a letter, a digit or an underscore, the root package being `.`. A row whose package doesn't fit
 // is left out, and a why or a test name that doesn't fit is left out of its row. A why longer than its bound is cut at
 // a word first (reportWhy). Each is also held free of reportHousePaths.
@@ -87,10 +87,10 @@ var (
 // is (the leak of Nov 28).
 var reportHousePaths = []string{"/Users/", "/home/ahra", "/opt/loom"}
 
-// reportShardsMost is the most shards Zach takes a run's shard to be of.
+// reportShardsMost is the most shards Loom takes a run's shard to be of.
 const reportShardsMost = 1000
 
-// reportTakes says whether text fits pattern and holds no house path, as Zach takes a run's text.
+// reportTakes says whether text fits pattern and holds no house path, as Loom takes a run's text.
 func reportTakes(pattern *regexp.Regexp, text string) bool {
 	return pattern.MatchString(text) && !holdsHousePath(text)
 }
@@ -105,7 +105,7 @@ func holdsHousePath(text string) bool {
 	return false
 }
 
-// reportWhyMost is the most characters of a why Zach takes.
+// reportWhyMost is the most characters of a why Loom takes.
 const reportWhyMost = 200
 
 // testRunKey keys a package run by its import path and its part's place among the tests' parts (testParts), as sayWhy
@@ -194,7 +194,7 @@ func readTestParts(output []byte, testsSeconds float64, stepRan bool) *reportTes
 // (testParts): its seconds from its package's pass or fail, its slowest top-level test, and why it ran from causes,
 // sayWhy's by testRunKey. Each package is named by its path below module, `.` for the module's own, and one outside
 // it keeps its import path. The slowest most are kept (reportTestRunsMost), slowest first, a tie in the stream's order;
-// a row whose package Zach doesn't take is left out, and each left out is said through leftOut, a line apiece.
+// a row whose package Loom doesn't take is left out, and each left out is said through leftOut, a line apiece.
 func readTestRuns(output []byte, module string, causes map[string]string, most int,
 	leftOut func(string),
 ) []reportTestRun {
@@ -211,7 +211,7 @@ func readTestRuns(output []byte, module string, causes map[string]string, most i
 			shardIndex, _ := strconv.Atoi(index)
 			// Ignored: as the index.
 			shardOf, _ := strconv.Atoi(of)
-			// A package run in one shard, `1 of 1`, is said as unsharded, since Zach takes a shard of 2 or more alone.
+			// A package run in one shard, `1 of 1`, is said as unsharded, since Loom takes a shard of 2 or more alone.
 			if shardIndex >= 1 && shardOf >= 2 && shardIndex <= shardOf && shardOf <= reportShardsMost {
 				shard = &reportShard{Index: shardIndex, Of: shardOf}
 			}
@@ -252,7 +252,7 @@ func readTestRuns(output []byte, module string, causes map[string]string, most i
 			}
 			named := belowModule(importPath, module)
 			if !reportTakes(reportRunPackagePattern, named) {
-				leftOut(fmt.Sprintf("test runs leave out %s %s: its name is no package Zach takes, %s, or holds a "+
+				leftOut(fmt.Sprintf("test runs leave out %s %s: its name is no package Loom takes, %s, or holds a "+
 					"house path", importPath, part.name, reportRunPackagePattern))
 				continue
 			}
@@ -272,7 +272,7 @@ func readTestRuns(output []byte, module string, causes map[string]string, most i
 		return cmp.Compare(second.Seconds, first.Seconds)
 	})
 	if len(runs) > most {
-		leftOut(fmt.Sprintf("test runs leave out the %d fastest of %d: Zach takes the slowest %d", len(runs)-most,
+		leftOut(fmt.Sprintf("test runs leave out the %d fastest of %d: Loom takes the slowest %d", len(runs)-most,
 			len(runs), most))
 		runs = runs[:most]
 	}
@@ -295,7 +295,7 @@ func belowModule(importPath string, module string) string {
 }
 
 // reportWhy is cause as a run's why: cut at a word to fit reportWhyMost with `...` after it, and empty when it is
-// empty or still holds a character Zach doesn't take, a link, which would render on a public comment, or a house
+// empty or still holds a character Loom doesn't take, a link, which would render on a public comment, or a house
 // path.
 func reportWhy(cause string) string {
 	why := strings.Join(strings.Fields(cause), " ")

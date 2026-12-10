@@ -110,7 +110,7 @@ func TestAStepsLastLinesAreHeldToTheirBounds(test *testing.T) {
 	for index := range reportFailureLinesMost + 10 {
 		said = append(said, fmt.Sprintf("steward: line %d %s", index, strings.Repeat("x", 500)))
 	}
-	said = append(said, "steward: it read "+zachHousePaths[0]+"someone/secret.go", "steward: the last line")
+	said = append(said, "steward: it read "+loomHousePaths[0]+"someone/secret.go", "steward: the last line")
 	var account bytes.Buffer
 	job := &integrateJobRun{account: bufio.NewWriter(&account), failedStep: &reportFailedStep{Step: "copy"},
 		stepOutputs: map[string][]byte{"copy": []byte(strings.Join(said, "\n") + "\n")}, errorStream: discarded()}
@@ -132,9 +132,9 @@ func TestAFirstFailuresMessageLeavesOutHousePaths(test *testing.T) {
 	test.Parallel()
 	output := []string{
 		`{"Action":"output","Package":"a","Test":"TestTwo","Output":"    a_test.go:12: want 3, got 4\n"}`,
-		`{"Action":"output","Package":"a","Test":"TestTwo","Output":"    reading ` + zachHousePaths[0] +
+		`{"Action":"output","Package":"a","Test":"TestTwo","Output":"    reading ` + loomHousePaths[0] +
 			`someone/tree/a.go\n"}`,
-		`{"Action":"output","Package":"a","Test":"TestTwo","Output":"    a_test.go:13: opened ` + zachHousePaths[1] +
+		`{"Action":"output","Package":"a","Test":"TestTwo","Output":"    a_test.go:13: opened ` + loomHousePaths[1] +
 			`/x\n"}`,
 		`{"Action":"fail","Package":"a","Test":"TestTwo"}`,
 		`{"Action":"fail","Package":"a","Elapsed":0.1}`,
@@ -183,7 +183,7 @@ func TestAPackageFailingInTwoPartsCountsOnce(test *testing.T) {
 	}
 }
 
-// Zach's reader before schema 7 takes 64 KiB and 100 test runs, and only from 7 its 256 KiB and 400 runs, so a report
+// Loom's reader before schema 7 takes 64 KiB and 100 test runs, and only from 7 its 256 KiB and 400 runs, so a report
 // below 7 keeps the old caps.
 func TestTheCapsRiseOnlyAtSchemaSeven(test *testing.T) {
 	test.Parallel()

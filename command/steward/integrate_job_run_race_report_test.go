@@ -157,7 +157,7 @@ func TestARaceRunWithNoRaceSaysNoRace(test *testing.T) {
 	}
 }
 
-// readReportOf is the report the account said, as Zach reads it.
+// readReportOf is the report the account said, as Loom reads it.
 func readReportOf(test *testing.T, account string) schemaSixReport {
 	test.Helper()
 	report, _ := readReportLine(test, account)

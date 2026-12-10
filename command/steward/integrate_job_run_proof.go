@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// A proof (#chcdkq3, the seat's ruling on #dn91att): Zach asks one, on GitHub's `pull_request enqueued`, for a pull
+// A proof (#chcdkq3, the seat's ruling on #dn91att): Loom asks one, on GitHub's `pull_request enqueued`, for a pull
 // request that waits behind another, on the pool Macs, as `steward verify --proof <sha> --task <id>`. It judges
 // GitHub's test merge of the pull request, `refs/pull/<N>/merge`, copied as the job's tree, exactly as an integration
 // judges a merge: the same copy, build, tests and checks. It lands nothing, pushes nothing, measures nothing and keeps
