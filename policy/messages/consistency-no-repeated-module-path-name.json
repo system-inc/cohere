@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-no-repeated-module-path-name"
+    },
+    "messages": {
+        "repeatedModulePathName": {
+            "text": "The import path \"{{modulePath}}\" names the module twice, once as its folder and once as its file. Move it up to \"{{replacement}}\", and keep the folder \"{{folder}}\" for the files only it uses. The path a caller imports names each thing once, so a module sits in its domain's folder, and a lowercase folder beside it named for it holds only the files the module is made of, the ones no caller imports."
+        }
+    }
+}

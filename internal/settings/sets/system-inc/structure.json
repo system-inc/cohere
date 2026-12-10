@@ -151,6 +151,7 @@
                 "frameworkParameterScopeSuffixes": ["PageRoute"]
             }
         ],
+        "nexus/consistency-no-repeated-module-path-name": "error",
         "nexus/consistency-require-constant-casing": [
             "error",
             {

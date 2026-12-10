@@ -166,6 +166,7 @@
         "base/correctness-require-verify-optional-parity": "error",
         "nexus/consistency-no-abbreviated-file-name": "error",
         "nexus/consistency-no-abbreviated-identifier": "error",
+        "nexus/consistency-no-repeated-module-path-name": "error",
         "nexus/consistency-require-constant-casing": "error",
         "nexus/consistency-require-identifier-casing": "error",
         "nexus/consistency-require-kebab-case-folder-name": "off",
