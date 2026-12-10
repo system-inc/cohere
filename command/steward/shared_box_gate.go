@@ -150,9 +150,9 @@ const sharedBoxPathLine = `export PATH="$goroot/bin:$node/bin:` + sharedBoxSyste
 // every go the script runs itself the pinned toolchain's at goroot, named by its full path, never looked up on the
 // path: the integrate job puts its git's directory first on that path (withIntegrateJobGit), and on a Linux box that
 // directory can hold the system's own go too, as /usr/bin does on ubuntu 26.04, whose older go then refused `go mod
-// download` (#hpnn1c7). The path keeps its order, since a proof's row names it. The function is never exported, so no test's environment holds
-// it, and a test that starts go finds the pinned one anyway: go test puts `$GOROOT/bin` first on the path of what it
-// starts (Go 1.19's release notes, go.dev/doc/go1.19).
+// download` (#hpnn1c7). The path keeps its order, since a proof's row names it. The function is never exported, so
+// no test's environment holds it, and a test that starts go finds the pinned one anyway: go test puts `$GOROOT/bin`
+// first on the path of what it starts (Go 1.19's release notes, go.dev/doc/go1.19).
 const sharedBoxPinnedGo = `go() { "$goroot/bin/go" "$@"; }`
 
 // sharedBoxSystemPathAfter is sharedBoxGate's first line: the system's own directories put last on the path the gate
