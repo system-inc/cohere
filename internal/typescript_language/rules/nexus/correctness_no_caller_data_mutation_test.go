@@ -638,6 +638,96 @@ func TestCorrectnessNoCallerDataMutationHonorsAFunctionsOwnContract(test *testin
 	}
 }
 
+// A function's `@mutates` tag covers a write through its parameter wherever the write sits in its
+// body: in an arrow handed to forEach, in a nested function declaration, or in an object literal's
+// method, each of which captures the outer parameter rather than declaring one. The exemption asks the
+// written root's own parameter, so the function the write sits in does not matter. Each shape runs
+// untagged first, where the write reports, then with the tag. A nested function's own parameter that
+// shares the tagged name is a different parameter, and the outer tag does not reach it. The last two
+// are the shapes real callers write: a counter bumped on an element found inside a filter callback,
+// and a ledger written by a nested worker draining a queue of the parameter's elements (#ww5zhq2).
+func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name       string
+		parameter  string
+		lines      []string
+		want       []string
+		taggedWant []string
+	}{
+		{"an arrow passed to forEach", "into", []string{
+			"function tallyAll(into: TallyInterface, names: string[]): void {",
+			"    names.forEach((name) => { into.count += name.length; });",
+			"}",
+		}, []string{"into.count"}, nil},
+		{"a nested function declaration", "into", []string{
+			"function tallyAll(into: TallyInterface, names: string[]): void {",
+			"    function note(name: string): void { into.log.push(name); into.count++; }",
+			"    for(const name of names) note(name);",
+			"}",
+		}, []string{"into.log.push", "into.count"}, nil},
+		{"an object literal's method", "into", []string{
+			"function tallyAll(into: TallyInterface, names: string[]): void {",
+			"    const tally = { add(name: string) { into.count += name.length; } };",
+			"    for(const name of names) tally.add(name);",
+			"}",
+		}, []string{"into.count"}, nil},
+		{"a nested function's own parameter of the tagged name", "into", []string{
+			"function tallyAll(into: TallyInterface, names: string[]): void {",
+			"    function reset(into: TallyInterface): void { into.count = 0; }",
+			"    use(names);",
+			"    reset({ count: 1, log: [] });",
+			"    use(into);",
+			"}",
+		}, []string{"into.count"}, []string{"into.count"}},
+		{"an element found inside a filter callback", "exclusions", []string{
+			"function withoutExcluded(sentences: string[], exclusions: TallyInterface[]): string[] {",
+			"    return sentences.filter(function(sentence) {",
+			"        const exclusion = exclusions.find((entry) => sentence.includes(entry.log[0] ?? ''));",
+			"        if(exclusion === undefined) return true;",
+			"        exclusion.count++;",
+			"        return false;",
+			"    });",
+			"}",
+		}, []string{"exclusion.count"}, nil},
+		{"a nested worker draining a queue of the parameter's elements", "state", []string{
+			"async function runAll(state: { tallies: TallyInterface[] }, execute: () => Promise<number>): Promise<void> {",
+			"    const queue = state.tallies.filter((tally) => tally.count === 0);",
+			"    async function worker(): Promise<void> {",
+			"        for(let tally = queue.shift(); tally !== undefined; tally = queue.shift()) {",
+			"            tally.count += await execute();",
+			"        }",
+			"    }",
+			"    await Promise.all([worker(), worker()]);",
+			"}",
+		}, []string{"tally.count"}, nil},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+
+			fixture := func(tag string) string {
+				return correctnessNoCallerDataMutationSource(
+					append([]string{"interface TallyInterface { count: number; log: string[] }", tag}, testCase.lines...)...,
+				)
+			}
+			correctnessNoCallerDataMutationExpect(
+				test,
+				correctnessNoCallerDataMutationRun(test, fixture("")),
+				testCase.want...,
+			)
+			correctnessNoCallerDataMutationExpect(
+				test,
+				correctnessNoCallerDataMutationRun(
+					test,
+					fixture("/** @mutates "+testCase.parameter+" the caller keeps the tally */"),
+				),
+				testCase.taggedWant...,
+			)
+		})
+	}
+}
+
 // On a function declaration as on a method, a tag without a reason, and one naming no parameter of
 // its function, are each reported where they are written and exempt nothing, so the write still
 // reports.
