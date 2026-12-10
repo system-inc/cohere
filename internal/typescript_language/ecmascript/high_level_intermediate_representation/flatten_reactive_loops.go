@@ -19,7 +19,7 @@
 //
 // # Why its absence produced 287 false positives
 //
-// Without this pass a scope inside a loop still ends up pruned, just through a different door and
+// Without this pass a scope inside a loop still ends up pruned, just for a different reason and
 // three passes later: `PruneUnusedScopes` finds no declaration that originated in it and prunes it
 // as unused. The end state looks identical and is not, because the marker was never flagged. The
 // validator then reads a scope that is absent from the live set with an unflagged marker, which is

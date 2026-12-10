@@ -374,7 +374,7 @@ func (graph *Graph) EmptyProject() bool {
 func (graph *Graph) ConfigurationDiagnostics(callerContext context.Context) []*ast.Diagnostic {
 	// GetOptionsDiagnostics was folded into GetProgramDiagnostics upstream: an option that contradicts
 	// another is now reported with the rest of the program's own findings rather than through its own
-	// accessor. The set is the same; only the door changed.
+	// accessor. The set is the same; only the method that returns it changed.
 	diagnostics := graph.Program.GetConfigFileParsingDiagnostics()
 	if graph.emptyProject {
 		diagnostics, _ = withoutNoInputs(diagnostics)

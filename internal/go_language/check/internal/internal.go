@@ -4,8 +4,8 @@
 // other reads it.
 //
 // cohere: an internal package of x/tools cannot be imported from this module,
-// so the two copies share their own copy of the backdoor upstream's share.
-// The code is unchanged.
+// so the two copies share their own copy of the ActionPass variable
+// upstream's share. The code is unchanged.
 
 // Copyright 2023 The Go Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style

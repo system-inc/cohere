@@ -146,8 +146,8 @@ var treePairs = map[string]string{
 	"copyTruncated -> path/filepath.EvalSymlinks": "the test's own directory, resolved, so the copy's root is the " +
 		"path its readers name",
 	"copyTruncated -> github.com/system-inc/cohere/internal/testing/temporary_links.Make": "it makes each " +
-		"link of the copy, to the copy of what it names, once every tree is copied, through the one door a keyed " +
-		"reader may make a link through, which refuses a link leaving the test's temporary root",
+		"link of the copy, to the copy of what it names, once every tree is copied, with the one function a keyed " +
+		"reader may make a link with, which refuses a link leaving the test's temporary root",
 	"copyTruncated -> path/filepath.Base": "the copy's root takes the name of cohere's, a name alone",
 	"copyTruncated -> " + projectPackagePath + ".IndexEntries": "the tree's index by the one git a check starts " +
 		"in it, `ls-files --stage -z`, which the copy's repository is written from",

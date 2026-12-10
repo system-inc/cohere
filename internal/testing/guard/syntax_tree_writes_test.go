@@ -224,8 +224,8 @@ var syntaxTreePackages = map[string]bool{
 // reading the package for every one that assigns a field of its receiver or argument without a lock of its own
 // (#qb5xxj1). The lazy getters that fill a cache under a once or a mutex (GetDeclarationMap, GetNameTable,
 // ECMALineMap, GetOrCreateToken and the like) are synchronized by the package itself and not here, and neither are
-// GetNodeId and GetSymbolId, which assign an id by compare-and-swap. AsMutable is the door to every MutableNode
-// setter, and a rule has no reason to open it. Read again at the fork's sync to a2287367ff (#gyvcrq3), where a
+// GetNodeId and GetSymbolId, which assign an id by compare-and-swap. AsMutable returns the MutableNode every setter
+// is called on, and a rule has no reason to call it. Read again at the fork's sync to a2287367ff (#gyvcrq3), where a
 // Symbol's fields became accessors, so its setters and SymbolMap's Set, AddIfAbsent, Delete and Clear joined.
 var syntaxTreeWriters = map[string]bool{
 	"AddIfAbsent":                true,
