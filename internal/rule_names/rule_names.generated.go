@@ -521,6 +521,7 @@ var names = []string{
 	"nexus/consistency-no-utils-file-name",
 	"nexus/consistency-no-utils-folder",
 	"nexus/consistency-no-warning-comment",
+	"nexus/consistency-require-adapter-name",
 	"nexus/consistency-require-assert-reason",
 	"nexus/consistency-require-constant-casing",
 	"nexus/consistency-require-identifier-casing",

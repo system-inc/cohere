@@ -258,6 +258,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/consistency-require-adapter-name",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "The adapter interfaces it reads are nexus's capabilities, which are TypeScript; Swift code has no nexus capability to plug an adapter into."
+    },
+    {
         "typeScriptRule": "nexus/consistency-require-assert-reason",
         "verdict": "NotApplicable",
         "swiftRule": null,

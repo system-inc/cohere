@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/consistency-require-adapter-name",
+    "firing": {
+        "file": "source/orders/Orders.ts",
+        "source": "import type { AdapterInterface, ClockAdapterInterface, ClockInterface } from '../time/Clock';\nimport { Clock, ClockNativeAdapter } from '../time/Clock';\nimport type { CacheAdapterInterface, LogAdapterInterface } from '../others/Others';\n\nexport const consoleLog: LogAdapterInterface = { write: () => {} };\n",
+        "findings": [
+            {
+                "line": 5,
+                "column": 14,
+                "endLine": 5,
+                "endColumn": 24,
+                "messageId": "adapterNotNamedForCapability",
+                "message": "`consoleLog` fills `LogAdapterInterface`, so it is an adapter, and an adapter is named `log<Variant>Adapter`: the capability it plugs into, then the words that say which adapter it is, then `Adapter`, as `ClockNativeAdapter` fills `ClockAdapterInterface`. Whoever meets the name anywhere knows what it plugs into and that it is the plug. There is no fix, since only you know which adapter this is."
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/orders/Orders.ts",
+        "source": "export class ManualClock implements ClockAdapterInterface {\n    readonly nowInMilliseconds = (): number => 0;\n}\n"
+    },
+    "assertedMessageIds": ["adapterNotNamedForCapability"]
+}

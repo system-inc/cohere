@@ -5366,6 +5366,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-adapter-name",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/consistency-require-assert-reason",
                 "severity": "error"
             },
@@ -6323,7 +6327,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 323,
+        "rulesOn": 324,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7134,6 +7138,10 @@
             },
             {
                 "name": "nexus/consistency-no-warning-comment",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-adapter-name",
                 "severity": "error"
             },
             {
