@@ -35,8 +35,7 @@ func (judgment *randomDoorJudgment) checkCall(node *ast.Node) {
 }
 
 // report reports one draw from the machine's random on node, with its fix where it has one: the draw rewritten as
-// the same draw from the random in effect, joined with the import the door needs. `randomUUID` and `getRandomValues`
-// have none.
+// the same draw from the random in effect, joined with the import the door needs. `getRandomValues` has none.
 func (judgment *randomDoorJudgment) report(node *ast.Node, draw randomDoorDraw) {
 	ruleContext := judgment.door.ruleContext
 	message := rule.Message{
