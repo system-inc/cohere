@@ -7,15 +7,16 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
-// standardStreamsDoorJudgment is one file's state: the doors of standard output and standard error, read of the
-// program on the first call of a console-shaped name, since most files have none.
+// standardStreamsDoorJudgment is one file's state: the doors of standard output and the log, each read of the program
+// on the first call of a console-shaped name its half takes, since most files have none.
 type standardStreamsDoorJudgment struct {
 	standardOutput *doorJudgment
-	standardError  *doorJudgment
+	log            *doorJudgment
 }
 
-// checkCall reports `console.log`, `console.info` and `console.debug`, and `console.error` and `console.warn`, each
-// called on the global `console`.
+// checkCall reports `console.log`, judged on the standard output's door, and `console.error`, `console.warn`,
+// `console.info` and `console.debug`, judged on the log's, each called on the global `console`. Each half asks its own
+// door whether the program has it, inside isGlobal, so a program with one door has only that half judged.
 //
 // Every other method of the console is left alone: `table`, `dir`, `time`, `timeEnd`, `group`, `groupEnd`, `trace`,
 // `assert`, `count` and the rest have no counterpart on either door yet, so the rule would report a call with nowhere
@@ -25,55 +26,69 @@ func (judgment *standardStreamsDoorJudgment) checkCall(node *ast.Node) {
 	if callee.Kind != ast.KindPropertyAccessExpression || callee.Name().Kind != ast.KindIdentifier {
 		return
 	}
-	stream, written := standardStreamsDoorMethods[callee.Name().Text()]
-	if !written {
+	receiver := ast.SkipParentheses(callee.Expression())
+	if callee.Name().Text() == standardStreamsDoorOutputMethod {
+		if judgment.standardOutput.isGlobal(receiver, standardStreamsDoorGlobal) {
+			judgment.reportOutput(node, callee)
+		}
 		return
 	}
-	if !judgment.standardOutput.isGlobal(ast.SkipParentheses(callee.Expression()), standardStreamsDoorGlobal) ||
-		!judgment.programHasDoors() {
+	level, levelled := standardStreamsDoorLevels[callee.Name().Text()]
+	if !levelled || !judgment.log.isGlobal(receiver, standardStreamsDoorGlobal) {
 		return
 	}
-	judgment.report(node, callee, stream)
+	judgment.reportLevel(node, callee, level)
 }
 
-// programHasDoors says whether the program's nexus has both doors, each exported with every method a fix calls. The
-// output door is read already by the time this is asked, since isGlobal reads it before it answers that a name is the
-// global, and each door reads the program once for the file.
-func (judgment *standardStreamsDoorJudgment) programHasDoors() bool {
-	return judgment.standardOutput.programHasDoor() && judgment.standardError.programHasDoor()
-}
-
-// report reports one write to the machine's console on node, with its fix where it has one: callee rewritten as the
-// door's method, joined with the import the door's name needs. The arguments are never touched, so each keeps its
-// text exactly.
-func (judgment *standardStreamsDoorJudgment) report(
-	node *ast.Node,
-	callee *ast.Node,
-	stream standardStreamsDoorStream,
-) {
-	door := judgment.standardOutput
-	if stream.name == standardStreamsDoorErrorName {
-		door = judgment.standardError
-	}
+// reportOutput reports one `console.log` on node, sent to the standard output's line or values.
+func (judgment *standardStreamsDoorJudgment) reportOutput(node *ast.Node, callee *ast.Node) {
 	method := standardStreamsDoorWriteValues
 	if judgment.writesALine(node) {
 		method = standardStreamsDoorWriteLine
 	}
-	ruleContext := door.ruleContext
+	replacement := standardStreamsDoorOutputName + "." + method
 	message := rule.Message{
-		Id: stream.id,
-		Description: standardStreamsDoorTexts[stream.id].Render(map[string]string{
+		Id: standardStreamsDoorOutputText.Id,
+		Description: standardStreamsDoorOutputText.Render(map[string]string{
 			"console": standardStreamsDoorGlobal + "." + callee.Name().Text(),
-			"door":    stream.name + "." + method,
-			"module":  stream.module,
+			"door":    replacement,
+			"module":  standardStreamsDoorOutputModule,
 		}),
 	}
-	fix, fixable := door.fix(callee, stream.name+"."+method)
+	judgment.report(judgment.standardOutput, node, callee, message, replacement)
+}
+
+// reportLevel reports one levelled console call on node, sent to the log's member for its level.
+func (judgment *standardStreamsDoorJudgment) reportLevel(node *ast.Node, callee *ast.Node, level string) {
+	replacement := standardStreamsDoorLogName + "." + level
+	message := rule.Message{
+		Id: standardStreamsDoorLogText.Id,
+		Description: standardStreamsDoorLogText.Render(map[string]string{
+			"console": standardStreamsDoorGlobal + "." + callee.Name().Text(),
+			"door":    replacement,
+			"level":   level,
+			"module":  standardStreamsDoorLogModule,
+		}),
+	}
+	judgment.report(judgment.log, node, callee, message, replacement)
+}
+
+// report reports one write to the machine's console on node, with its fix where it has one: callee rewritten as
+// replacement, joined with the import the door's name needs. The arguments are never touched, so each keeps its text
+// exactly.
+func (judgment *standardStreamsDoorJudgment) report(
+	door *doorJudgment,
+	node *ast.Node,
+	callee *ast.Node,
+	message rule.Message,
+	replacement string,
+) {
+	fix, fixable := door.fix(callee, replacement)
 	if !fixable {
-		ruleContext.ReportNode(node, message)
+		door.ruleContext.ReportNode(node, message)
 		return
 	}
-	ruleContext.ReportNodeWithFixes(node, message, fix)
+	door.ruleContext.ReportNodeWithFixes(node, message, fix)
 }
 
 // writesALine says whether a console call prints what `writeLine` writes: given nothing, an empty line, or given one

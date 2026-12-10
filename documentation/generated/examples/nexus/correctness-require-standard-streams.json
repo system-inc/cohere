@@ -17,9 +17,9 @@
         "fixedSource": "// Dependencies - Nexus\nimport { StandardOutput } from '@nexus/source/system/standard-streams/StandardOutput';\n\nexport function announce(): void {\n    StandardOutput.writeLine();\n}\n"
     },
     "clean": {
-        "file": "libraries/nexus/source/environment/BuildEnvironment.ts",
-        "source": "export function announce(): void {\n    console.log('ready');\n}\n"
+        "file": "source/orders/Orders.ts",
+        "source": "export function announce(value: object): void {\n    console.dir(value);\n}\n"
     },
-    "assertedMessageIds": ["standardError", "standardOutput"],
+    "assertedMessageIds": ["log", "standardOutput"],
     "assertsFix": true
 }
