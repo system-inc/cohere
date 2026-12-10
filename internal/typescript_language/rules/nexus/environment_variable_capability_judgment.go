@@ -12,8 +12,8 @@ import (
 )
 
 // environmentVariableBundledName is the variable every bundler writes the value of into the code it builds. In code
-// shipped to a page `process.env.NODE_ENV` reads no process at all, and a call of `Process` there would read a process
-// the page doesn't have, so a read of it is never reported.
+// shipped to a page `process.env.NODE_ENV` reads no variable at all, and a call of `EnvironmentVariables` there would
+// answer nothing, since a page's only variables are what the build wrote in, so a read of it is never reported.
 const environmentVariableBundledName = "NODE_ENV"
 
 // environmentVariableNextName is the variable Next writes in as text, and environmentVariableNextPrefix opens the name
@@ -45,8 +45,8 @@ var environmentVariableWriters = map[string]map[string]bool{
 	},
 }
 
-// environmentVariableCapabilityJudgment is one file's state: nexus's Process, read of the program on the first use of a
-// `process`-shaped name's `env`, since most files have none.
+// environmentVariableCapabilityJudgment is one file's state: nexus's EnvironmentVariables, read of the program on the
+// first use of a `process`-shaped name's `env`, since most files have none.
 type environmentVariableCapabilityJudgment struct {
 	capability *capabilityJudgment
 	// buildInlinedNames are the names the project's build replaces with literals, from the rule's option.
@@ -57,6 +57,10 @@ type environmentVariableCapabilityJudgment struct {
 	// the first read of a Next name, since most files have none.
 	nextRead bool
 	isNext   bool
+	// swapRead and swapsWhole are whether the file was asked yet whether it assigns `process.env` whole, and its
+	// answer, asked on the first read of the whole object, since most files have none.
+	swapRead   bool
+	swapsWhole bool
 	// quote is the quote the file writes its strings with, read on the first variable read by its dotted name, which
 	// the fix quotes as a string, and empty until then.
 	quote string
@@ -108,7 +112,7 @@ func (judgment *environmentVariableCapabilityJudgment) checkVariable(access *ast
 		access,
 		environmentVariableRead,
 		access,
-		environmentVariableCapabilityName+"."+environmentVariableCapabilityVariable+"("+key+")",
+		environmentVariableCapabilityName+"."+environmentVariableCapabilityGet+"("+key+")",
 	)
 }
 
@@ -141,9 +145,10 @@ func environmentVariableProgramIsNext(program rule.Program) bool {
 	return false
 }
 
-// keyOf is the key access reads, as the call on `Process` is handed it: a string key as written, a dotted name quoted
-// as the file quotes its strings, and a computed key's expression as written. name is the variable's name where the key
-// is written out, a dotted name or a string, and so known before the code runs. A computed key's name is empty.
+// keyOf is the key access reads, as the call on `EnvironmentVariables` is handed it: a string key as written, a dotted
+// name quoted as the file quotes its strings, and a computed key's expression as written. name is the variable's name
+// where the key is written out, a dotted name or a string, and so known before the code runs. A computed key's name is
+// empty.
 func (judgment *environmentVariableCapabilityJudgment) keyOf(access *ast.Node) (string, string) {
 	if access.Kind == ast.KindPropertyAccessExpression {
 		name := access.Name().Text()
@@ -159,7 +164,7 @@ func (judgment *environmentVariableCapabilityJudgment) keyOf(access *ast.Node) (
 }
 
 // checkAssignment reports a write of one variable, target the expression that writes access, fixed only where it is a
-// plain assignment written as a statement, whose value `Process.setEnvironmentVariable` can take as it is.
+// plain assignment written as a statement, whose value `EnvironmentVariables.set` can take as it is.
 func (judgment *environmentVariableCapabilityJudgment) checkAssignment(access *ast.Node, target *ast.Node, key string) {
 	ruleContext := judgment.capability.ruleContext
 	if target.Kind != ast.KindBinaryExpression {
@@ -184,12 +189,12 @@ func (judgment *environmentVariableCapabilityJudgment) checkAssignment(access *a
 		return
 	}
 	if judgment.mayBeUndefined(binary.Right) {
-		// Node writes undefined as the text "undefined", where `Process.setEnvironmentVariable` removes the variable.
+		// Node writes undefined as the text "undefined", where `EnvironmentVariables.set` removes the variable.
 		ruleContext.Note("no fix: a value that may be undefined")
 		judgment.report(target, environmentVariableSet, nil, "")
 		return
 	}
-	replacement := environmentVariableCapabilityName + "." + environmentVariableCapabilitySetVariable +
+	replacement := environmentVariableCapabilityName + "." + environmentVariableCapabilitySet +
 		"(" + key + ", " + ruleContext.NodeText(binary.Right) + ")"
 	judgment.report(target, environmentVariableSet, target, replacement)
 }
@@ -230,11 +235,18 @@ func (judgment *environmentVariableCapabilityJudgment) checkWhole(environment *a
 		judgment.report(environment, environmentVariableWriteAll, nil, "")
 		return
 	}
+	if judgment.assignsWholeObject() {
+		// A file that swaps the real object saves it to put it back, and `EnvironmentVariables.all()` is a read-only
+		// view typed as one, which can't be assigned back to `process.env`, so the fix would not type-check.
+		judgment.capability.ruleContext.Note("no fix: the file assigns process.env whole")
+		judgment.report(environment, environmentVariableReadAll, nil, "")
+		return
+	}
 	judgment.report(
 		environment,
 		environmentVariableReadAll,
 		environment,
-		environmentVariableCapabilityName+"."+environmentVariableCapabilityVariables+"()",
+		environmentVariableCapabilityName+"."+environmentVariableCapabilityAll+"()",
 	)
 }
 
@@ -251,6 +263,27 @@ func (judgment *environmentVariableCapabilityJudgment) isBuildInlinedNameTest(en
 	}
 	name := ast.SkipParentheses(binary.Left)
 	return ast.IsStringLiteralLike(name) && judgment.isBuildInlined(name.Text())
+}
+
+// assignsWholeObject says whether the file assigns `process.env` whole anywhere, `process.env = ...` on the global
+// `process`, read once for the file.
+func (judgment *environmentVariableCapabilityJudgment) assignsWholeObject() bool {
+	if judgment.swapRead {
+		return judgment.swapsWhole
+	}
+	judgment.swapRead = true
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if node.Kind == ast.KindPropertyAccessExpression && node.Name().Kind == ast.KindIdentifier &&
+			node.Name().Text() == "env" && ast.IsAssignmentTarget(node) &&
+			judgment.capability.isGlobal(ast.SkipParentheses(node.Expression()), environmentVariableGlobal) {
+			judgment.swapsWhole = true
+			return true
+		}
+		return node.ForEachChild(visit)
+	}
+	judgment.capability.ruleContext.SourceFile.AsNode().ForEachChild(visit)
+	return judgment.swapsWhole
 }
 
 // isWrittenArgument says whether environment is the first argument of user, a call of a global's method that writes
@@ -297,8 +330,8 @@ func (judgment *environmentVariableCapabilityJudgment) fileQuote() string {
 }
 
 // report reports one reach into the machine's environment variables on node, with its fix where it has one: replaced,
-// the part of the code the fix rewrites, rewritten as replacement, joined with the import `Process` needs. A nil
-// replaced has no fix.
+// the part of the code the fix rewrites, rewritten as replacement, joined with the import `EnvironmentVariables`
+// needs. A nil replaced has no fix.
 func (judgment *environmentVariableCapabilityJudgment) report(
 	node *ast.Node,
 	reach environmentVariableReach,

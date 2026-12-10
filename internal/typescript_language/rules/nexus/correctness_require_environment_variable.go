@@ -10,31 +10,31 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// environmentVariableCapabilityModule is the module nexus's process lives in, as every file imports it.
-const environmentVariableCapabilityModule = "@nexus/source/system/Process"
+// environmentVariableCapabilityModule is the module nexus's environment variables live in, as every file imports it.
+const environmentVariableCapabilityModule = "@nexus/source/environment/EnvironmentVariables"
 
 // environmentVariableGlobal is the global whose environment variables the rule reports a reach into.
 const environmentVariableGlobal = "process"
 
-// environmentVariableCapabilityName is the object the module exports as nexus's Process, and the name every fix calls
-// through.
-const environmentVariableCapabilityName = "Process"
+// environmentVariableCapabilityName is the object the module exports as nexus's EnvironmentVariables, and the name
+// every fix calls through.
+const environmentVariableCapabilityName = "EnvironmentVariables"
 
-// environmentVariableCapabilityVariable is the member of nexus's Process that reads one environment variable of the
-// process in effect, environmentVariableCapabilityVariables the member that reads all of them, and
-// environmentVariableCapabilitySetVariable the member that sets or removes one.
+// environmentVariableCapabilityGet is the member of nexus's EnvironmentVariables that reads one variable of those in
+// effect, environmentVariableCapabilityAll the member that reads all of them, and environmentVariableCapabilitySet the
+// member that sets or removes one.
 const (
-	environmentVariableCapabilityVariable    = "environmentVariable"
-	environmentVariableCapabilityVariables   = "environmentVariables"
-	environmentVariableCapabilitySetVariable = "setEnvironmentVariable"
+	environmentVariableCapabilityGet = "get"
+	environmentVariableCapabilityAll = "all"
+	environmentVariableCapabilitySet = "set"
 )
 
-// environmentVariableCapabilityMembers are the members a program's Process must have to be judged, since every fix
-// calls one of them.
+// environmentVariableCapabilityMembers are the members a program's EnvironmentVariables must have to be judged, since
+// every fix calls one of them.
 var environmentVariableCapabilityMembers = []string{
-	environmentVariableCapabilityVariable,
-	environmentVariableCapabilityVariables,
-	environmentVariableCapabilitySetVariable,
+	environmentVariableCapabilityGet,
+	environmentVariableCapabilityAll,
+	environmentVariableCapabilitySet,
 }
 
 // environmentVariableReach is one way code reaches the machine's environment variables, as the rule reports it,
@@ -70,19 +70,20 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 }()
 
 // CorrectnessRequireEnvironmentVariable reports code that reaches the machine's own environment variables rather than
-// those of the process its run was handed. nexus gives every reach into the world a capability, an object code calls in
-// place of the platform, so a test or a simulated world can hand in a pretend one: `Process.environmentVariable(name)`
-// from `@nexus/source/system/Process` reads a variable of the process in effect, one a test case runs with its own
-// variables among them. A direct `process.env.NAME` reads the machine's whatever the run was handed, so a test that
-// sets a variable for its case is ignored, and a direct assignment changes the variable for every test that shares the
+// those its run was handed. nexus gives every reach into the world a capability, an object code calls in place of the
+// platform, so a test or a simulated world can hand in a pretend one: `EnvironmentVariables.get(name)` from
+// `@nexus/source/environment/EnvironmentVariables` reads a variable of those in effect: the process's in Node, a
+// Worker's bindings in a Cloudflare Worker, a test case's own dictionary in a test. A direct `process.env.NAME` reads
+// the machine's whatever the run was handed, so a test that sets a variable for its case is ignored, a Worker that has
+// no process has nothing there to read, and a direct assignment changes the variable for every test that shares the
 // machine's process.
 //
-//	invalid: const home = process.env.HOME;                 fix: Process.environmentVariable('HOME')
-//	invalid: const value = process.env[name];               fix: Process.environmentVariable(name)
-//	invalid: process.env.MODE = 'quiet';                    fix: Process.setEnvironmentVariable('MODE', 'quiet')
-//	invalid: spawn(command, { env: { ...process.env } });   fix: Process.environmentVariables()
+//	invalid: const home = process.env.HOME;                 fix: EnvironmentVariables.get('HOME')
+//	invalid: const value = process.env[name];               fix: EnvironmentVariables.get(name)
+//	invalid: process.env.MODE = 'quiet';                    fix: EnvironmentVariables.set('MODE', 'quiet')
+//	invalid: spawn(command, { env: { ...process.env } });   fix: EnvironmentVariables.all()
 //	invalid: delete process.env.MODE;                       no fix
-//	valid:   const home = Process.environmentVariable('HOME');
+//	valid:   const home = EnvironmentVariables.get('HOME');
 //	valid:   const mode = process.env.NODE_ENV;
 //	valid:   const site = process.env.NEXT_PUBLIC_SITE_URL;   in a Next program
 //
@@ -106,13 +107,13 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 //
 // A read of a name the build writes the value of into the code it builds, by dotted name or string key, and a test of
 // whether one is set, `'NODE_ENV' in process.env`. In code a bundler builds, `process.env.NODE_ENV` is not a read of
-// any process at all: the build replaces that exact spelling with a literal, so routed through `Process` it can't be
-// inlined, and a page or a Worker with no process at run time would ask a process it doesn't have. The names are:
+// any variable at all: the build replaces that exact spelling with a literal, so routed through EnvironmentVariables it
+// can't be inlined, and a page, whose variables are only what the build wrote in, would answer nothing. The names are:
 //
 //   - `NODE_ENV`, in every program, since every bundler writes it in.
 //   - `NEXT_RUNTIME` and any name that opens with `NEXT_PUBLIC_`, in a Next program, one with a file that imports
 //     `next` or a path into it (next_js.ImportsNext, as the house's `cohere:next` is detected). Outside one they are
-//     the process's like any other.
+//     variables like any other.
 //   - Each name in the `buildInlinedEnvironmentVariables` option: the names the project's own build replaces with
 //     literals, Structure's `STRUCTURE_ENV` among them. The option says what the build does, so a name on it is one
 //     the build inlines, never a name excused from the rule.
@@ -122,39 +123,41 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 //
 // # The fix
 //
-// A read of one variable becomes `Process.environmentVariable(key)`: a string key as written, a dotted name quoted as
-// the file quotes its strings, and a computed key's expression as written. A read of the whole object becomes
-// `Process.environmentVariables()`. An assignment written as a statement, `process.env.NAME = value;`, becomes
-// `Process.setEnvironmentVariable('NAME', value);`. Each reaches the process in effect, which is the machine's own
-// outside every run, so the code does what it did until a run hands in another process.
+// A read of one variable becomes `EnvironmentVariables.get(key)`: a string key as written, a dotted name quoted as the
+// file quotes its strings, and a computed key's expression as written. A read of the whole object becomes
+// `EnvironmentVariables.all()`. An assignment written as a statement, `process.env.NAME = value;`, becomes
+// `EnvironmentVariables.set('NAME', value);`. Each reaches the variables in effect, which are the machine's own outside
+// every run in Node, so the code does what it did until a run hands in others.
 //
-// The fix writes the import of `Process` when the file has none (namedImportEdit), joined with the replacement into one
-// fix so a call never lands without its import, as nexus/correctness-require-clock writes its own. It offers no fix
-// where `Process` already means something else at the use, where a comment sits inside what the fix rewrites, in a
-// script, and in the process's own module. Each is counted under a note that says why.
+// The fix writes the import of `EnvironmentVariables` when the file has none (namedImportEdit), joined with the
+// replacement into one fix so a call never lands without its import, as nexus/correctness-require-clock writes its own.
+// It offers no fix where `EnvironmentVariables` already means something else at the use, where a comment sits inside
+// what the fix rewrites, in a script, and in the capability's own module. Each is counted under a note that says why.
 //
 // Some writes are reported with no fix, each under a note. An assignment used as a value has no call to stand in for
-// it, since `Process.setEnvironmentVariable` answers nothing. A compound assignment, an increment and a destructured
-// write each read before they write, which is the caller's to spell. An assigned value that may be undefined is written
-// by Node as the text "undefined", and `Process.setEnvironmentVariable` removes the variable instead, so which was
-// meant is the caller's call. A delete is `Process.setEnvironmentVariable(name, undefined)`, and a write of the whole
-// object has no single call on `Process`: it is one Process.setEnvironmentVariable call for each name it changes.
+// it, since `EnvironmentVariables.set` answers nothing. A compound assignment, an increment and a destructured write
+// each read before they write, which is the caller's to spell. An assigned value that may be undefined is written by
+// Node as the text "undefined", and `EnvironmentVariables.set` removes the variable instead, so which was meant is the
+// caller's call. A delete is `EnvironmentVariables.set(name, undefined)`, and a write of the whole object has no single
+// call: it is one EnvironmentVariables.set call for each name it changes. A read of the whole object in a file that
+// also assigns `process.env` whole has no fix either: such a file saves the real object to put it back, and
+// `EnvironmentVariables.all()` is a read-only view whose type can't be assigned to `process.env`.
 //
 // # Which programs
 //
-// Only one whose nexus has the capability: its `paths` map `@nexus/source/system/Process` to a file in the program that
-// exports `Process`, a value whose type has `environmentVariable`, `environmentVariables` and `setEnvironmentVariable`,
-// read through the checker by name, so a project on an older nexus, one whose Process exports plain functions alone
-// among them, is never told to call what its nexus doesn't have. Those files, each by its path and its text, are the
-// rule's program fingerprint.
+// Only one whose nexus has the capability: its `paths` map `@nexus/source/environment/EnvironmentVariables` to a file
+// in the program that exports `EnvironmentVariables`, a value whose type has `get`, `all` and `set`, read through the
+// checker by name, so a project on an older nexus, whose variables are still members of Process, is never told to call
+// what its nexus doesn't have. Those files, each by its path and its text, are the rule's program fingerprint.
 //
 // # Which files
 //
 // Every file, tests among them, since a test that reads the machine's variables is the test its own variables can't
 // reach. nexus's own source is judged too, except where it reaches the real world on purpose: an adapter, a file whose
-// stem ends in `Adapter` after the capability it adapts, ProcessNativeAdapter among them, and its `source/environment`
-// folder, where the environments that hand every run the real process are built. A `Native*` file is judged, since
-// nexus names none of its adapters that way, and so is a file named `Adapter` alone.
+// stem ends in `Adapter` after the capability it adapts, and its `source/environment` folder, where the environments
+// that hand every run the real world are built and where EnvironmentVariables and its adapters live,
+// EnvironmentVariablesNativeAdapter among them. A `Native*` file is judged, since nexus names none of its adapters
+// that way, and so is a file named `Adapter` alone.
 var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironmentVariableOptions]{
 	Name: "nexus/correctness-require-environment-variable",
 
