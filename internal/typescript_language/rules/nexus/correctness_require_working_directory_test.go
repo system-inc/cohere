@@ -102,7 +102,7 @@ type workingDirectoryDoorFixedCase struct {
 }
 
 // workingDirectoryDoorFixedCases are each reach the rule fixes, each spelling of it, and each kind of file it judges:
-// a module of the product, a test, and nexus's own source outside its native files.
+// a module of the product, a test, and nexus's own source outside its adapters.
 func workingDirectoryDoorFixedCases() []workingDirectoryDoorFixedCase {
 	root := "export function root(): string {\n    return process.cwd();\n}\n"
 	rootFixed := workingDirectoryDoorImport +
@@ -126,8 +126,12 @@ func workingDirectoryDoorFixedCases() []workingDirectoryDoorFixedCase {
 				"    Process.changeWorkingDirectory(/* the build's */ base + '/build');\n}\n"},
 		{"a test", "source/orders/Orders.test.ts", root, "workingDirectory", rootFixed},
 		{"nexus's own source", "libraries/nexus/source/files/Paths.ts", root, "workingDirectory", rootFixed},
-		{"a file outside nexus named as nexus's native files are", "source/orders/NativeOrders.ts", move,
+		{"a file outside nexus named as nexus's adapters are", "source/orders/OrdersNativeAdapter.ts", move,
 			"changeWorkingDirectory", moveFixed},
+		{"a file in nexus named as its native files were", "libraries/nexus/source/system/process/NativeProcess.ts",
+			root, "workingDirectory", rootFixed},
+		{"a file in nexus named Adapter alone", "libraries/nexus/source/system/process/Adapter.ts", root,
+			"workingDirectory", rootFixed},
 	}
 }
 
@@ -374,7 +378,7 @@ func workingDirectoryDoorSilentCases() []workingDirectoryDoorSilentCase {
 		{"process.cwd read, not called", workingDirectoryDoorSubject, "export const read = process.cwd;\n"},
 		{"a child program's source held in a string", workingDirectoryDoorSubject,
 			"export const childSource = 'process.stdout.write(process.cwd()); process.chdir(\"/\");';\n"},
-		{"a native file in nexus", "libraries/nexus/source/system/process/NativeProcess.ts",
+		{"an adapter in nexus", "libraries/nexus/source/system/process/ProcessNativeAdapter.ts",
 			"export function changeWorkingDirectory(directory: string): string {\n    process.chdir(directory);\n" +
 				"    return process.cwd();\n}\n"},
 		{"a file in nexus's environment folder", "libraries/nexus/source/environment/BuildEnvironment.ts", root},

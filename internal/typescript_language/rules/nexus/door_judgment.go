@@ -3,8 +3,6 @@ package nexus
 import (
 	"path"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -24,12 +22,14 @@ import (
 // random and the rest to every run, so it reaches the real world on purpose.
 const doorEnvironmentFolder = "/libraries/nexus/source/environment/"
 
-// doorNativePrefix opens the name of a nexus file that reaches the real world on purpose, NativeClock.ts,
-// NativeRandom.ts, the way nexus names the one file behind each door.
-const doorNativePrefix = "Native"
+// doorAdapterSuffix closes the stem of a nexus file that reaches the world behind a door on purpose, the way nexus
+// names every adapter `<Capability><Variant>Adapter`: ClockNativeAdapter.ts, FileSystemMemoryAdapter.ts,
+// StandardOutputConsoleAdapter.ts.
+const doorAdapterSuffix = "Adapter"
 
-// isDoorExemptFile says whether a file is one of nexus's that reaches the real world on purpose: a native file, or one
-// in its environment folder.
+// isDoorExemptFile says whether a file is one of nexus's that reaches the real world on purpose: an adapter, a file
+// whose stem, its name up to the first dot, ends in `Adapter` after a capability, or one in its environment folder. A
+// file named `Adapter` alone names no capability, so it is judged.
 func isDoorExemptFile(sourceFile *ast.SourceFile) bool {
 	if !isNexusSourceFile(sourceFile) {
 		return false
@@ -38,12 +38,8 @@ func isDoorExemptFile(sourceFile *ast.SourceFile) bool {
 	if strings.Contains(fileName, doorEnvironmentFolder) {
 		return true
 	}
-	baseName := path.Base(fileName)
-	if len(baseName) <= len(doorNativePrefix) || baseName[:len(doorNativePrefix)] != doorNativePrefix {
-		return false
-	}
-	next, _ := utf8.DecodeRuneInString(baseName[len(doorNativePrefix):])
-	return unicode.IsUpper(next)
+	stem, _, _ := strings.Cut(path.Base(fileName), ".")
+	return len(stem) > len(doorAdapterSuffix) && strings.HasSuffix(stem, doorAdapterSuffix)
 }
 
 // doorJudgment is one file's state for one door: what the rule read of the program for it, read on the first read of

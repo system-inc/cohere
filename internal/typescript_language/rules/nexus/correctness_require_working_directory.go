@@ -104,8 +104,9 @@ var workingDirectoryDoorTexts = func() map[string]policy.MessageHandle {
 //
 // Every file, tests among them, since a test that reads the machine's working directory is the test a scratch
 // directory of its own can't reach. nexus's own source is judged too, except where it reaches the real world on
-// purpose: a file whose name opens with `Native`, NativeProcess among them, and its `source/environment` folder, where
-// the environments that hand every run the real process are built.
+// purpose: an adapter, a file whose stem ends in `Adapter` after the capability it adapts, ProcessNativeAdapter among
+// them, and its `source/environment` folder, where the environments that hand every run the real process are built. A
+// `Native*` file is judged, since nexus names none of its adapters that way, and so is a file named `Adapter` alone.
 var CorrectnessRequireWorkingDirectory = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-require-working-directory",
 
@@ -117,7 +118,7 @@ var CorrectnessRequireWorkingDirectory = rule.Rule[rule.NoOptions]{
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: workingDirectoryDoorFingerprint,
 
-	// nexus's native files and environments are declined by their path.
+	// nexus's adapters and environments are declined by their path.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {

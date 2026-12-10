@@ -103,7 +103,7 @@ type clockDoorFixedCase struct {
 const clockDoorImport = "// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n"
 
 // clockDoorFixedCases are each read the rule fixes, each spelling of it, and each kind of file it judges: a module of
-// the product, a test, a file in a `tests` folder, and nexus's own source outside its native files.
+// the product, a test, a file in a `tests` folder, and nexus's own source outside its adapters.
 func clockDoorFixedCases() []clockDoorFixedCase {
 	stamp := "export function stamp(): number {\n    return Date.now();\n}\n"
 	stampFixed := clockDoorImport + "export function stamp(): number {\n" +
@@ -129,7 +129,11 @@ func clockDoorFixedCases() []clockDoorFixedCase {
 		{"a test", "source/orders/Orders.test.ts", stamp, "dateNow", stampFixed},
 		{"a file in a tests folder", "tests/orders/OrderFixtures.ts", stamp, "dateNow", stampFixed},
 		{"nexus's own source", "libraries/nexus/source/time/StopWatch.ts", stamp, "dateNow", stampFixed},
-		{"a file outside nexus named as nexus's native files are", "source/orders/NativeOrders.ts", stamp, "dateNow",
+		{"a file outside nexus named as nexus's adapters are", "source/orders/OrdersNativeAdapter.ts", stamp,
+			"dateNow", stampFixed},
+		{"a file in nexus named as its native files were", "libraries/nexus/source/time/NativeClock.ts", stamp,
+			"dateNow", stampFixed},
+		{"a file in nexus named Adapter alone", "libraries/nexus/source/time/Adapter.ts", stamp, "dateNow",
 			stampFixed},
 	}
 }
@@ -466,7 +470,8 @@ func clockDoorSilentCases() []clockDoorSilentCase {
 			"class Ticker {\n    now(): number {\n        return 1;\n    }\n}\n" +
 				"export function tick(ticker: Ticker): number {\n    return ticker.now();\n}\n"},
 		{"a timer's type", clockDoorSubject, "export type Timer = ReturnType<typeof setTimeout>;\n"},
-		{"a native file in nexus", "libraries/nexus/source/time/NativeClock.ts", stamp},
+		{"an adapter in nexus", "libraries/nexus/source/time/ClockNativeAdapter.ts", stamp},
+		{"an adapter's test in nexus", "libraries/nexus/source/time/ClockNativeAdapter.test.ts", stamp},
 		{"a file in nexus's environment folder", "libraries/nexus/source/environment/BuildEnvironment.ts", stamp},
 	}
 }

@@ -90,7 +90,7 @@ type environmentVariableDoorFixedCase struct {
 }
 
 // environmentVariableDoorReadCases are each spelling of a read of one variable the rule fixes, and each kind of file
-// it judges: a module of the product, a test, and nexus's own source outside its native files.
+// it judges: a module of the product, a test, and nexus's own source outside its adapters.
 func environmentVariableDoorReadCases() []environmentVariableDoorFixedCase {
 	home := "export function home(): string | undefined {\n    return process.env.HOME;\n}\n"
 	homeFixed := environmentVariableDoorImport +
@@ -123,7 +123,11 @@ func environmentVariableDoorReadCases() []environmentVariableDoorFixedCase {
 				"export function home(): string | undefined {\n    return Process.environmentVariable(\"HOME\");\n}\n"},
 		{"a test", "source/orders/Orders.test.ts", home, "environmentVariable", homeFixed},
 		{"nexus's own source", "libraries/nexus/source/files/Paths.ts", home, "environmentVariable", homeFixed},
-		{"a file outside nexus named as nexus's native files are", "source/orders/NativeOrders.ts", home,
+		{"a file outside nexus named as nexus's adapters are", "source/orders/OrdersNativeAdapter.ts", home,
+			"environmentVariable", homeFixed},
+		{"a file in nexus named as its native files were", "libraries/nexus/source/system/process/NativeProcess.ts",
+			home, "environmentVariable", homeFixed},
+		{"a file in nexus named Adapter alone", "libraries/nexus/source/system/process/Adapter.ts", home,
 			"environmentVariable", homeFixed},
 	}
 }
@@ -358,7 +362,7 @@ func environmentVariableDoorSilentCases() []environmentVariableDoorSilentCase {
 				"    delete process.env.NEXT_PUBLIC_SITE_URL;\n}\n"},
 		{"a child program's source held in a string", environmentVariableDoorSubject,
 			"export const childSource = 'process.stdout.write(process.env.HOME);';\n"},
-		{"a native file in nexus", "libraries/nexus/source/system/process/NativeProcess.ts",
+		{"an adapter in nexus", "libraries/nexus/source/system/process/ProcessNativeAdapter.ts",
 			"export function environmentVariables(): { [name: string]: string | undefined } {\n" +
 				"    process.env.SEEN = '1';\n    return process.env;\n}\n"},
 		{"a file in nexus's environment folder", "libraries/nexus/source/environment/BuildEnvironment.ts", home},

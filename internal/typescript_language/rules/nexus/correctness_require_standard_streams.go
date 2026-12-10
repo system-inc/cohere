@@ -130,9 +130,10 @@ var standardStreamsDoorTexts = func() map[string]policy.MessageHandle {
 // # Which files
 //
 // Every file, tests among them, since a test that writes to the machine's console is the line the suite's own output
-// can't hold. nexus's own source is judged too, except where it reaches the real world on purpose: a file whose name
-// opens with `Native`, NativeConsoleStandardStreams among them, and its `source/environment` folder, where the
-// environments that hand every run the real streams are built.
+// can't hold. nexus's own source is judged too, except where it reaches the real world on purpose: an adapter, a file
+// whose stem ends in `Adapter` after the capability it adapts, StandardOutputConsoleAdapter among them, and its
+// `source/environment` folder, where the environments that hand every run the real streams are built. A `Native*`
+// file is judged, since nexus names none of its adapters that way, and so is a file named `Adapter` alone.
 var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-require-standard-streams",
 
@@ -145,7 +146,7 @@ var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: standardStreamsDoorFingerprint,
 
-	// nexus's native files and environments are declined by their path.
+	// nexus's adapters and environments are declined by their path.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {

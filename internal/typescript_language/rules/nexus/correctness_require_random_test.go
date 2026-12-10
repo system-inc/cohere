@@ -108,7 +108,7 @@ type randomDoorFixedCase struct {
 }
 
 // randomDoorFixedCases are each draw the rule fixes, each spelling of it, and each kind of file it judges: a module
-// of the product, a test, and nexus's own source outside its native files.
+// of the product, a test, and nexus's own source outside its adapters.
 func randomDoorFixedCases() []randomDoorFixedCase {
 	jitter := "export function jitter(): number {\n    return Math.random() * 100;\n}\n"
 	jitterFixed := randomDoorImport +
@@ -126,7 +126,11 @@ func randomDoorFixedCases() []randomDoorFixedCase {
 			randomDoorImport + "export function name(): string {\n    return Random.uuid();\n}\n"},
 		{"a test", "source/orders/Orders.test.ts", jitter, "mathRandom", jitterFixed},
 		{"nexus's own source", "libraries/nexus/source/numbers/Jitter.ts", jitter, "mathRandom", jitterFixed},
-		{"a file outside nexus named as nexus's native files are", "source/orders/NativeOrders.ts", jitter,
+		{"a file outside nexus named as nexus's adapters are", "source/orders/OrdersNativeAdapter.ts", jitter,
+			"mathRandom", jitterFixed},
+		{"a file in nexus named as its native files were", "libraries/nexus/source/security/random/NativeRandom.ts",
+			jitter, "mathRandom", jitterFixed},
+		{"a file in nexus named Adapter alone", "libraries/nexus/source/security/random/Adapter.ts", jitter,
 			"mathRandom", jitterFixed},
 	}
 }
@@ -360,7 +364,7 @@ func randomDoorSilentCases() []randomDoorSilentCase {
 			"class Dice {\n    random(): number {\n        return 4;\n    }\n}\n" +
 				"export function roll(dice: Dice): number {\n    return dice.random();\n}\n"},
 		{"Math.random read, not called", randomDoorSubject, "export const draw = Math.random;\n"},
-		{"a native file in nexus", "libraries/nexus/source/security/random/NativeRandom.ts",
+		{"an adapter in nexus", "libraries/nexus/source/security/random/RandomNativeAdapter.ts",
 			"export function fill(bytes: Uint8Array<ArrayBuffer>): void {\n" +
 				"    globalThis.crypto.getRandomValues(bytes);\n}\n"},
 		{"a file in nexus's environment folder", "libraries/nexus/source/environment/BuildEnvironment.ts", jitter},

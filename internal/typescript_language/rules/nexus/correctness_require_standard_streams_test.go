@@ -123,7 +123,7 @@ type standardStreamsDoorFixedCase struct {
 
 // standardStreamsDoorFixedCases are each method the rule maps, each argument that makes the call a line or values,
 // each spelling of the receiver, and each kind of file it judges: a module of the product, a test, and nexus's own
-// source outside its native files.
+// source outside its adapters.
 func standardStreamsDoorFixedCases() []standardStreamsDoorFixedCase {
 	subject := standardStreamsDoorSubject
 	return []standardStreamsDoorFixedCase{
@@ -167,7 +167,12 @@ func standardStreamsDoorFixedCases() []standardStreamsDoorFixedCase {
 			"StandardOutput.writeLine('ready');"},
 		{"nexus's own source", "libraries/nexus/source/files/Paths.ts", "", "console.error('refused');",
 			"standardError", "StandardError.writeLine('refused');"},
-		{"a file outside nexus named as nexus's native files are", "source/orders/NativeOrders.ts", "",
+		{"a file outside nexus named as nexus's adapters are", "source/orders/OrdersConsoleAdapter.ts", "",
+			"console.log('ready');", "standardOutput", "StandardOutput.writeLine('ready');"},
+		{"a file in nexus named as its native files were",
+			"libraries/nexus/source/system/standard-streams/NativeConsoleStandardStreams.ts", "",
+			"console.log('ready');", "standardOutput", "StandardOutput.writeLine('ready');"},
+		{"a file in nexus named Adapter alone", "libraries/nexus/source/system/standard-streams/Adapter.ts", "",
 			"console.log('ready');", "standardOutput", "StandardOutput.writeLine('ready');"},
 	}
 }
@@ -414,8 +419,8 @@ func standardStreamsDoorSilentCases() []standardStreamsDoorSilentCase {
 				"export function write(journal: Journal): string {\n    return journal.log('ready');\n}\n"},
 		{"console.error passed along, not called", subject,
 			"export function watch(work: Promise<void>): Promise<void> {\n    return work.catch(console.error);\n}\n"},
-		{"a native file in nexus", "libraries/nexus/source/system/standard-streams/NativeConsoleStandardStreams.ts",
-			log},
+		{"an adapter in nexus",
+			"libraries/nexus/source/system/standard-streams/StandardOutputConsoleAdapter.ts", log},
 		{"a file in nexus's environment folder", "libraries/nexus/source/environment/BuildEnvironment.ts", log},
 	}
 }
