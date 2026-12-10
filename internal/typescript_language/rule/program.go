@@ -97,6 +97,20 @@ func FingerprintPath(program Program, path string) string {
 	return tspath.GetRelativePathFromDirectory(directory, path, caseSensitivity(program.UseCaseSensitiveFileNames()))
 }
 
+// ProjectRoot is the directory the program's tsconfig sits in, where a project's root files live: its
+// next.config, its root stylesheet. Reading the options and the current directory is ReadsCompilerOptions.
+//
+// `ConfigFilePath` rather than `GetCurrentDirectory`, because the working directory is where cohere was
+// invoked from and the project root is where its config lives, and the two differ whenever anyone runs the
+// linter from a parent directory. It falls back to the current directory when the program was built without a
+// config file, which is what the in-memory test harnesses do.
+func ProjectRoot(program Program) string {
+	if options := program.Options(); options != nil && options.ConfigFilePath != "" {
+		return tspath.GetDirectoryPath(options.ConfigFilePath.AsString())
+	}
+	return program.GetCurrentDirectory()
+}
+
 // fingerprintPathUnder is the part of path below directory, when path is a descendant and the bytes say so:
 // exactly, or on a case-insensitive host against the directory lowered as tspath lowers ASCII.
 func fingerprintPathUnder(directory string, path string, caseSensitive bool) (string, bool) {

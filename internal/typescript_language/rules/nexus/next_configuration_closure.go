@@ -3,7 +3,6 @@ package nexus
 import (
 	"crypto/sha256"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -226,14 +225,8 @@ func nextConfigurationLoadedOnlyFor(program rule.Program) map[tspath.PathKey]boo
 // nextConfigurationFile is the program's next.config at the project root, the first of Next's names the program
 // holds, or nil when it holds none.
 func nextConfigurationFile(program rule.Program) *ast.SourceFile {
-	projectRoot := program.GetCurrentDirectory()
-	// The directory the tsconfig sits in rather than the run's, since a run from a parent directory still builds the
-	// project whose next.config Next loads.
-	if options := program.Options(); options != nil && options.ConfigFilePath != "" {
-		projectRoot = filepath.ToSlash(filepath.Dir(options.ConfigFilePath.AsString()))
-	}
 	for _, name := range nextConfigurationFileNames {
-		if file := program.GetSourceFile(tspath.CombinePaths(projectRoot, name)); file != nil {
+		if file := program.GetSourceFile(tspath.CombinePaths(rule.ProjectRoot(program), name)); file != nil {
 			return file
 		}
 	}

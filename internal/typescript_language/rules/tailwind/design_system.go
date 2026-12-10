@@ -182,7 +182,7 @@ func loadDesignSystemThrough(
 	fileSystem *rule.RecordingFileSystem,
 	location DesignSystemLocation,
 ) DesignSystemResult {
-	projectRoot := projectRootOf(program)
+	projectRoot := rule.ProjectRoot(program)
 	if projectRoot == "" {
 		return DesignSystemResult{Error: fmt.Errorf("determining the project root from the program")}
 	}
@@ -255,19 +255,6 @@ func loadedDesignSystemResult(system *tailwindcollapse.LoadedDesignSystem, entry
 		Canonicalizer: tailwindcollapse.NewCanonicalizer(system),
 		EntryPoint:    entryPoint,
 	}
-}
-
-// projectRootOf is the directory the program's tsconfig sits in.
-//
-// `ConfigFilePath` rather than `GetCurrentDirectory`, because the working directory is where cohere
-// was invoked from and the project root is where its config lives, and the two differ whenever
-// anyone runs the linter from a parent directory. Falls back to the current directory when the
-// program was built without a config file, which is what the in-memory test harnesses do.
-func projectRootOf(program rule.Program) string {
-	if options := program.Options(); options != nil && options.ConfigFilePath != "" {
-		return filepath.Dir(options.ConfigFilePath.AsString())
-	}
-	return program.GetCurrentDirectory()
 }
 
 // tailwindEntryPointCandidates are the paths a project's root stylesheet is looked for at,
