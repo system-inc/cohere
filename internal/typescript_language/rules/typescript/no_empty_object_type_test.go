@@ -211,3 +211,159 @@ func TestNoEmptyObjectTypeAllowsWhereItsPatternTimedOut(test *testing.T) {
 		})
 	}
 }
+
+// productIdentifiers is Structure's augmentation target, the shape `@augmentationTarget` exists for: an interface
+// each project fills from its own `declare module` block, empty where it is declared.
+const productIdentifiers = "export interface ProductIdentifiersInterface {}\n" +
+	"export type ProductIdentifierType = keyof ProductIdentifiersInterface;\n"
+
+// TestNoEmptyObjectTypeLetsAnAugmentationTargetStayEmpty is the tag with its reason: an empty interface whose doc
+// comment carries `@augmentationTarget <why>` is not reported, with the reason on the tag's line or running onto
+// the next, beside other prose, and on an interface extending one type under the default. Each row's first case
+// is the same interface untagged, which reports, so the silence is the tag's.
+func TestNoEmptyObjectTypeLetsAnAugmentationTargetStayEmpty(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name        string
+		doc         string
+		declaration string
+		untagged    string
+	}{
+		{
+			"Structure's product identifiers",
+			"/**\n * Projects add their product identifiers by module augmentation.\n" +
+				" * @augmentationTarget each project adds its products by `declare module`, and Structure knows none\n */\n",
+			productIdentifiers,
+			"noEmptyInterface",
+		},
+		{
+			"a reason on one line",
+			"/** @augmentationTarget projects merge their members into it */\n",
+			"export interface Registry {}\n",
+			"noEmptyInterface",
+		},
+		{
+			"a reason running onto the next line",
+			"/**\n * @augmentationTarget projects merge\n *   their members into it\n */\n",
+			"export interface Registry {}\n",
+			"noEmptyInterface",
+		},
+		{
+			"extending one type",
+			"/** @augmentationTarget projects merge their members into it */\n",
+			"export interface Registry extends Array<string> {}\n",
+			"noEmptyInterfaceWithSuper",
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(
+				test,
+				rule_testing.Run(test, NoEmptyObjectType, emptyObjectFile, testCase.declaration),
+				testCase.untagged,
+			)
+			tagged := rule_testing.Run(test, NoEmptyObjectType, emptyObjectFile, testCase.doc+testCase.declaration)
+			rule_testing.ExpectClean(test, tagged)
+			if len(tagged.Notes) != 1 {
+				test.Errorf("noted %v, want the one exemption the tag made", tagged.Notes)
+			}
+		})
+	}
+}
+
+// TestNoEmptyObjectTypeReportsABareAugmentationTarget is the tag without a reason: reported at the tag, on an empty
+// interface and on one with members, and exempting nothing, so the empty interface reports too. A tag naming only
+// itself before another tag is bare as well.
+func TestNoEmptyObjectTypeReportsABareAugmentationTarget(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name       string
+		sourceText string
+		wantIds    []string
+	}{
+		{
+			"on an empty interface",
+			"/** @augmentationTarget */\nexport interface Registry {}\n",
+			[]string{"augmentationTargetWithoutReason", "noEmptyInterface"},
+		},
+		{
+			"before another tag",
+			"/**\n * @augmentationTarget\n * @see Registry\n */\nexport interface Registry {}\n",
+			[]string{"augmentationTargetWithoutReason", "noEmptyInterface"},
+		},
+		{
+			"on an interface with members",
+			"/** @augmentationTarget */\nexport interface Registry {\n    name: string;\n}\n",
+			[]string{"augmentationTargetWithoutReason"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, NoEmptyObjectType, emptyObjectFile, testCase.sourceText)
+			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+			reported := result.Diagnostics[0].Range
+			got := testCase.sourceText[reported.Pos():reported.End()]
+			if !strings.HasPrefix(got, "@augmentationTarget") {
+				test.Errorf("the bare tag is reported at %q, want the tag", got)
+			}
+			if len(result.Notes) != 0 {
+				test.Errorf("noted %v, want nothing exempted", result.Notes)
+			}
+		})
+	}
+}
+
+// TestNoEmptyObjectTypeReadsTheTagOnlyWhereItIsWritten holds the shapes beside the tag that still report: the tag
+// in a comment that is not a doc comment (Products.ts's header today is a `/*` block), a tag of another name, a
+// type alias of `{}` (which no file can merge into), and a second declaration of the tagged interface's name that
+// does not carry the tag itself.
+func TestNoEmptyObjectTypeReadsTheTagOnlyWhereItIsWritten(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name       string
+		sourceText string
+		wantIds    []string
+	}{
+		{
+			"in a block comment",
+			"/* @augmentationTarget projects merge their members into it */\nexport interface Registry {}\n",
+			[]string{"noEmptyInterface"},
+		},
+		{
+			"in a line comment",
+			"// @augmentationTarget projects merge their members into it\nexport interface Registry {}\n",
+			[]string{"noEmptyInterface"},
+		},
+		{
+			"a tag of another name",
+			"/** @processState projects merge their members into it */\nexport interface Registry {}\n",
+			[]string{"noEmptyInterface"},
+		},
+		{
+			"on a type alias of {}",
+			"/** @augmentationTarget projects merge their members into it */\nexport type Registry = {};\n",
+			[]string{"noEmptyObject"},
+		},
+		{
+			"another declaration of the name",
+			"/** @augmentationTarget projects merge their members into it */\nexport interface Registry {}\n" +
+				"export interface Registry {}\n",
+			[]string{"noEmptyInterface"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(
+				test,
+				rule_testing.Run(test, NoEmptyObjectType, emptyObjectFile, testCase.sourceText),
+				testCase.wantIds...,
+			)
+		})
+	}
+}
