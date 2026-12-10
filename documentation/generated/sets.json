@@ -4416,7 +4416,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 310,
+        "rulesOn": 312,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5482,6 +5482,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-environment-variable-door",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/correctness-require-narrow-catch",
                 "severity": "error"
             },
@@ -5491,6 +5495,10 @@
             },
             {
                 "name": "nexus/correctness-require-response-status-check",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-standard-streams-door",
                 "severity": "error"
             },
             {
@@ -6311,7 +6319,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 320,
+        "rulesOn": 322,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7267,6 +7275,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-environment-variable-door",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/correctness-require-narrow-catch",
                 "severity": "error"
             },
@@ -7276,6 +7288,10 @@
             },
             {
                 "name": "nexus/correctness-require-response-status-check",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-standard-streams-door",
                 "severity": "error"
             },
             {

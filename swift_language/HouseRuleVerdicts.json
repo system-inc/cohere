@@ -444,6 +444,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/correctness-require-environment-variable-door",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's process is a TypeScript module that a run hands a process with variables of its own through, and Swift code has no nexus to hand it one, so ProcessInfo's environment and setenv have no door to go through."
+    },
+    {
         "typeScriptRule": "nexus/correctness-require-narrow-catch",
         "verdict": "NotApplicable",
         "swiftRule": null,
@@ -460,6 +466,12 @@
         "verdict": "Ported",
         "swiftRule": "cohere-swift/correctness-require-response-status-check",
         "reason": null
+    },
+    {
+        "typeScriptRule": "nexus/correctness-require-standard-streams-door",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's standard streams are TypeScript modules that a run hands streams of its own through, so a test can hold what its work printed, and Swift code has no nexus to hand it one, so print and FileHandle.standardError have no door to go through."
     },
     {
         "typeScriptRule": "nexus/correctness-require-used-outcome",

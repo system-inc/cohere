@@ -1,0 +1,22 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-require-environment-variable-door"
+    },
+    "messages": {
+        "deleteEnvironmentVariable": {
+            "text": "`delete process.env.NAME` removes a variable from the machine's own process, so a test or a simulation that hands this work a process with variables of its own keeps it, and every other test sharing the machine's process loses it instead. Use `setProcessEnvironmentVariable(name, undefined)` from '{{module}}', which removes it from the process the work was handed, the machine's own outside every run."
+        },
+        "environmentVariable": {
+            "text": "`process.env` reads the machine's own environment variables, so a test or a simulation that hands this work a process with variables of its own is ignored here. Use `processEnvironmentVariable(name)` from '{{module}}', a variable of the process the work was handed, which is the machine's own outside every run."
+        },
+        "environmentVariables": {
+            "text": "`process.env` used whole is the machine's own environment variables, so a test or a simulation that hands this work a process with variables of its own is ignored here, and a program started from it inherits the machine's. Use `processEnvironmentVariables()` from '{{module}}', every variable of the process the work was handed, which is the machine's own outside every run. It is read-only; copy it to change it."
+        },
+        "setEnvironmentVariable": {
+            "text": "Assigning to `process.env` changes the machine's own process, so a test or a simulation that hands this work a process with variables of its own never sees the change, and every other test sharing the machine's process does. Use `setProcessEnvironmentVariable(name, value)` from '{{module}}', which sets it on the process the work was handed, the machine's own outside every run. An assignment used as a value, a compound assignment, or a value that may be undefined, which Node writes as the text \"undefined\" and the setter removes, is the caller's to spell, so it has no fix."
+        },
+        "writeEnvironmentVariables": {
+            "text": "Writing `process.env` whole changes the machine's own process, so a test or a simulation that hands this work a process with variables of its own never sees the change, and every other test sharing the machine's process does. Set each variable through `setProcessEnvironmentVariable(name, value)` from '{{module}}', and remove one with `setProcessEnvironmentVariable(name, undefined)`, each on the process the work was handed. Which variables change is the caller's to spell, so there is no fix."
+        }
+    }
+}

@@ -1,0 +1,13 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-require-standard-streams-door"
+    },
+    "messages": {
+        "standardError": {
+            "text": "`{{console}}` writes to the machine's own standard error, so a test or a simulation that hands this work a standard error of its own, to hold what it printed, never sees the line, and it escapes to the terminal of whoever ran the work. Use `{{door}}` from '{{module}}', which writes to the standard error the work was handed, the machine's own outside every run."
+        },
+        "standardOutput": {
+            "text": "`{{console}}` writes to the machine's own standard output, so a test or a simulation that hands this work a standard output of its own, to hold what it printed, never sees the line, and it escapes to the terminal of whoever ran the work. Use `{{door}}` from '{{module}}', which writes to the standard output the work was handed, the machine's own outside every run."
+        }
+    }
+}

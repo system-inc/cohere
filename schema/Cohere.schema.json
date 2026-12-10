@@ -795,6 +795,9 @@
                 "nexus/correctness-require-drained-child-output": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/correctness-require-environment-variable-door": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/correctness-require-narrow-catch": {
                     "$ref": "#/$defs/ruleSetting"
                 },
@@ -802,6 +805,9 @@
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/correctness-require-response-status-check": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
+                "nexus/correctness-require-standard-streams-door": {
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/correctness-require-used-outcome": {

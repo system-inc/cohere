@@ -1,0 +1,25 @@
+{
+    "rule": "nexus/correctness-require-standard-streams-door",
+    "firing": {
+        "file": "source/orders/Orders.ts",
+        "source": "export function announce(): void {\n    console.log();\n}\n",
+        "findings": [
+            {
+                "line": 2,
+                "column": 5,
+                "endLine": 2,
+                "endColumn": 18,
+                "messageId": "standardOutput",
+                "message": "`console.log` writes to the machine's own standard output, so a test or a simulation that hands this work a standard output of its own, to hold what it printed, never sees the line, and it escapes to the terminal of whoever ran the work. Use `StandardOutput.writeLine` from '@nexus/source/system/standard-streams/StandardOutput', which writes to the standard output the work was handed, the machine's own outside every run.",
+                "fix": true
+            }
+        ],
+        "fixedSource": "// Dependencies - Nexus\nimport { StandardOutput } from '@nexus/source/system/standard-streams/StandardOutput';\n\nexport function announce(): void {\n    StandardOutput.writeLine();\n}\n"
+    },
+    "clean": {
+        "file": "libraries/nexus/source/environment/BuildEnvironment.ts",
+        "source": "export function announce(): void {\n    console.log('ready');\n}\n"
+    },
+    "assertedMessageIds": ["standardError", "standardOutput"],
+    "assertsFix": true
+}

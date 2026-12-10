@@ -1,0 +1,182 @@
+package nexus
+
+import (
+	"crypto/sha256"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/policy"
+)
+
+// environmentVariableDoorModule is the module nexus's process lives in, as every file imports it.
+const environmentVariableDoorModule = "@nexus/source/system/Process"
+
+// environmentVariableDoorGlobal is the global whose environment variables the rule reports a reach into.
+const environmentVariableDoorGlobal = "process"
+
+// environmentVariableDoorVariable is the name the module exports one environment variable of the process in effect
+// under, environmentVariableDoorVariables the name of all of them, and environmentVariableDoorSetVariable the name
+// that sets or removes one. A program is judged only when its module exports all three, since every fix calls one of
+// them.
+const (
+	environmentVariableDoorVariable    = "processEnvironmentVariable"
+	environmentVariableDoorVariables   = "processEnvironmentVariables"
+	environmentVariableDoorSetVariable = "setProcessEnvironmentVariable"
+)
+
+// environmentVariableDoorReach is one way code reaches the machine's environment variables, as the rule reports it:
+// its message, and the name its fix needs from the module, empty where it has no fix.
+type environmentVariableDoorReach struct {
+	id         string
+	importName string
+}
+
+// The reaches the rule reports, each by its message. A read of one variable, a read of all of them, and an
+// assignment of one written as a statement are fixed; a delete and a write of the whole object are not.
+var (
+	environmentVariableDoorRead = environmentVariableDoorReach{
+		id:         "environmentVariable",
+		importName: environmentVariableDoorVariable,
+	}
+	environmentVariableDoorReadAll = environmentVariableDoorReach{
+		id:         "environmentVariables",
+		importName: environmentVariableDoorVariables,
+	}
+	environmentVariableDoorSet = environmentVariableDoorReach{
+		id:         "setEnvironmentVariable",
+		importName: environmentVariableDoorSetVariable,
+	}
+	environmentVariableDoorDelete   = environmentVariableDoorReach{id: "deleteEnvironmentVariable"}
+	environmentVariableDoorWriteAll = environmentVariableDoorReach{id: "writeEnvironmentVariables"}
+)
+
+// environmentVariableDoorTexts are the rule's messages by id, whose wording lives in
+// `policy/messages/correctness-require-environment-variable-door.json`.
+var environmentVariableDoorTexts = func() map[string]policy.MessageHandle {
+	texts := map[string]policy.MessageHandle{}
+	for _, reach := range []environmentVariableDoorReach{
+		environmentVariableDoorRead,
+		environmentVariableDoorReadAll,
+		environmentVariableDoorSet,
+		environmentVariableDoorDelete,
+		environmentVariableDoorWriteAll,
+	} {
+		texts[reach.id] = policy.MessageOf("nexus/correctness-require-environment-variable-door", reach.id)
+	}
+	return texts
+}()
+
+// CorrectnessRequireEnvironmentVariableDoor reports code that reaches the machine's own environment variables rather
+// than those of the process its run was handed. nexus gives every reach into the world a door, so a test or a
+// simulated world can hand in a pretend one: `processEnvironmentVariable(name)` from `@nexus/source/system/Process`
+// reads a variable of the process in effect, one a test case runs with its own variables among them. A direct
+// `process.env.NAME` reads the machine's whatever the run was handed, so a test that sets a variable for its case is
+// ignored, and a direct assignment changes the variable for every test that shares the machine's process.
+//
+//	invalid: const home = process.env.HOME;                 fix: processEnvironmentVariable('HOME')
+//	invalid: const value = process.env[name];               fix: processEnvironmentVariable(name)
+//	invalid: process.env.MODE = 'quiet';                    fix: setProcessEnvironmentVariable('MODE', 'quiet')
+//	invalid: spawn(command, { env: { ...process.env } });   fix: processEnvironmentVariables()
+//	invalid: delete process.env.MODE;                       no fix
+//	valid:   const home = processEnvironmentVariable('HOME');
+//	valid:   const mode = process.env.NODE_ENV;
+//
+// # What it reports
+//
+// A use of `process.env` on the global `process`, written bare or through `globalThis`. The receiver is known by the
+// symbol the checker resolves its name to, which must be the global itself, the one the name resolves to with no
+// scope around it, declared only in declaration files: `@types/node`'s. A local `const process`, a parameter or an
+// import named `process`, or an `env` on any other object resolves to something else and is never reported.
+//
+// Each use is reported by what it does:
+//
+//   - A read of one variable, `process.env.NAME`, `process.env['NAME']` or `process.env[name]`.
+//   - An assignment of one, `process.env.NAME = value`, and a compound one, `process.env.NAME ??= value`.
+//   - A delete of one, `delete process.env.NAME`.
+//   - A read of the whole object: handed to a program it starts, spread, looked through with `Object.keys`.
+//   - A write of the whole object: `process.env = ...`, or the object handed to `Object.assign`,
+//     `Reflect.deleteProperty` and the like, which write it.
+//
+// # What it never reports
+//
+// `NODE_ENV`, `NEXT_RUNTIME` and any name that opens with `NEXT_PUBLIC_`, by dotted name or string key, read or
+// written. A bundler writes their values into the code it builds, so in code shipped to a page `process.env.NODE_ENV`
+// is not a read of any process at all, and a call of the door there would read a process the page doesn't have.
+//
+// # The fix
+//
+// A read of one variable becomes `processEnvironmentVariable(key)`: a string key as written, a dotted name quoted as
+// the file quotes its strings, and a computed key's expression as written. A read of the whole object becomes
+// `processEnvironmentVariables()`. An assignment written as a statement, `process.env.NAME = value;`, becomes
+// `setProcessEnvironmentVariable('NAME', value);`. Each reaches the process in effect, which is the machine's own
+// outside every run, so the code does what it did until a run hands in another process.
+//
+// The fix writes the name's import when the file has none (namedImportEdit), joined with the replacement into one fix
+// so a call never lands without its import, as nexus/correctness-require-clock-door writes its own. It offers no fix
+// where the name already means something else at the use, where a comment sits inside what the fix rewrites, in a
+// script, and in the process's own module. Each is counted under a note that says why.
+//
+// Some writes are reported with no fix, each under a note. An assignment used as a value has no call to stand in for
+// it, since the door's setter answers nothing. A compound assignment, an increment and a destructured write each read
+// before they write, which is the caller's to spell. An assigned value that may be undefined is written by Node as the
+// text "undefined", and the door removes the variable instead, so which was meant is the caller's call. A delete is
+// `setProcessEnvironmentVariable(name, undefined)`, and a write of the whole object has no door at all: it is one
+// setProcessEnvironmentVariable call for each name it changes.
+//
+// # Which programs
+//
+// Only one whose nexus has the door: its `paths` map `@nexus/source/system/Process` to a file in the program that
+// exports `processEnvironmentVariable`, `processEnvironmentVariables` and `setProcessEnvironmentVariable`, read through
+// the checker by name, so a project on an older nexus is never told to call what its nexus doesn't have. Those files,
+// each by its path and its text, are the rule's program fingerprint.
+//
+// # Which files
+//
+// Every file, tests among them, since a test that reads the machine's variables is the test its own variables can't
+// reach. nexus's own source is judged too, except where it reaches the real world on purpose: a file whose name opens
+// with `Native`, NativeProcess among them, and its `source/environment` folder, where the environments that hand
+// every run the real process are built.
+var CorrectnessRequireEnvironmentVariableDoor = rule.Rule[rule.NoOptions]{
+	Name: "nexus/correctness-require-environment-variable-door",
+
+	// A reach is known by the symbol its receiver resolves to, and the fix asks what a name means at the use.
+	NeedsTypeChecker: true,
+
+	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
+	// door is a read of that other file, so its text is the program fingerprint.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: environmentVariableDoorFingerprint,
+
+	// nexus's native files and environments are declined by their path.
+	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
+
+	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
+			return nil
+		}
+		if isDoorExemptFile(ruleContext.SourceFile) {
+			return nil
+		}
+		judgment := &environmentVariableDoorJudgment{
+			door: newDoorJudgment(
+				ruleContext,
+				ruleContext.Program,
+				environmentVariableDoorModule,
+				[]string{
+					environmentVariableDoorVariable,
+					environmentVariableDoorVariables,
+					environmentVariableDoorSetVariable,
+				},
+			),
+		}
+		return rule.Listeners{
+			ast.KindPropertyAccessExpression: judgment.checkPropertyAccess,
+		}
+	},
+}
+
+// environmentVariableDoorFingerprint is the rule's program fingerprint: the path and text of each file the module's
+// name maps to.
+func environmentVariableDoorFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mappedModuleFilesContentFingerprint(program, []string{environmentVariableDoorModule})
+}
