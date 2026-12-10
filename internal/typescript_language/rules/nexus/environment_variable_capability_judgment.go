@@ -91,7 +91,7 @@ func environmentVariableIsCallee(expression *ast.Node) bool {
 // checkVariable reports one variable of the machine's process reached through access, `process.env.NAME` or
 // `process.env[key]`, by what the code does with it.
 func (judgment *environmentVariableCapabilityJudgment) checkVariable(access *ast.Node) {
-	key, name, literal := judgment.keyOf(access)
+	key, name := judgment.keyOf(access)
 	user := ast.WalkUpParenthesizedExpressions(access.Parent)
 	if user.Kind == ast.KindDeleteExpression {
 		judgment.report(user, environmentVariableDelete, nil, "")
@@ -101,7 +101,7 @@ func (judgment *environmentVariableCapabilityJudgment) checkVariable(access *ast
 		judgment.checkAssignment(access, target, key)
 		return
 	}
-	if literal && judgment.isBuildInlined(name) {
+	if judgment.isBuildInlined(name) {
 		return
 	}
 	judgment.report(
@@ -142,20 +142,20 @@ func environmentVariableProgramIsNext(program rule.Program) bool {
 }
 
 // keyOf is the key access reads, as the call on `Process` is handed it: a string key as written, a dotted name quoted
-// as the file quotes its strings, and a computed key's expression as written. name is the variable's name and literal
-// true where the key is written out, a dotted name or a string, and so known before the code runs.
-func (judgment *environmentVariableCapabilityJudgment) keyOf(access *ast.Node) (string, string, bool) {
+// as the file quotes its strings, and a computed key's expression as written. name is the variable's name where the key
+// is written out, a dotted name or a string, and so known before the code runs. A computed key's name is empty.
+func (judgment *environmentVariableCapabilityJudgment) keyOf(access *ast.Node) (string, string) {
 	if access.Kind == ast.KindPropertyAccessExpression {
 		name := access.Name().Text()
 		quote := judgment.fileQuote()
-		return quote + name + quote, name, true
+		return quote + name + quote, name
 	}
 	argument := access.AsElementAccessExpression().ArgumentExpression
 	keyText := judgment.capability.ruleContext.NodeText(argument)
 	if ast.IsStringLiteralLike(argument) {
-		return keyText, argument.Text(), true
+		return keyText, argument.Text()
 	}
-	return keyText, "", false
+	return keyText, ""
 }
 
 // checkAssignment reports a write of one variable, target the expression that writes access, fixed only where it is a
