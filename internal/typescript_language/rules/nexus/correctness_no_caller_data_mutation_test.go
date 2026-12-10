@@ -708,7 +708,10 @@ func TestCorrectnessNoCallerDataMutationMutatesCoversNestedWrites(test *testing.
 
 			fixture := func(tag string) string {
 				return correctnessNoCallerDataMutationSource(
-					append([]string{"interface TallyInterface { count: number; log: string[] }", tag}, testCase.lines...)...,
+					append(
+						[]string{"interface TallyInterface { count: number; log: string[] }", tag},
+						testCase.lines...,
+					)...,
 				)
 			}
 			correctnessNoCallerDataMutationExpect(
