@@ -10295,6 +10295,29 @@
             }
         },
         {
+            "name": "nexus/correctness-require-clock-door",
+            "language": "TypeScript",
+            "namespace": "nexus",
+            "origin": "house",
+            "category": "correctness",
+            "typeAware": true,
+            "messageIds": ["dateNow", "interval", "newDate", "performanceNow", "timeout"],
+            "fixKind": "fix",
+            "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                }
+            ],
+            "swift": {
+                "verdict": "NotApplicable"
+            }
+        },
+        {
             "name": "nexus/correctness-require-drained-child-output",
             "language": "TypeScript",
             "namespace": "nexus",

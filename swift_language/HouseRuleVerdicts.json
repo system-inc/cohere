@@ -432,6 +432,12 @@
         "reason": "`Process.run()` throws, so a launch failure must be handled at the call."
     },
     {
+        "typeScriptRule": "nexus/correctness-require-clock-door",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's clock is a TypeScript module that a run hands a clock through, and Swift code has no nexus to hand it one, so Date() and Foundation's timers have no door to go through."
+    },
+    {
         "typeScriptRule": "nexus/correctness-require-drained-child-output",
         "verdict": "Ported",
         "swiftRule": "cohere-swift/correctness-require-drained-child-output",

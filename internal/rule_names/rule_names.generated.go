@@ -550,6 +550,7 @@ var names = []string{
 	"nexus/correctness-no-write-only-collection",
 	"nexus/correctness-require-blocking-standard-streams",
 	"nexus/correctness-require-child-process-error-listener",
+	"nexus/correctness-require-clock-door",
 	"nexus/correctness-require-drained-child-output",
 	"nexus/correctness-require-narrow-catch",
 	"nexus/correctness-require-response-status-check",

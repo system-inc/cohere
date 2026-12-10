@@ -789,6 +789,9 @@
                 "nexus/correctness-require-child-process-error-listener": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/correctness-require-clock-door": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/correctness-require-drained-child-output": {
                     "$ref": "#/$defs/ruleSetting"
                 },

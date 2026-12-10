@@ -50,6 +50,27 @@ func mappedModuleFiles(program rule.Program, modulePaths []string) []*ast.Source
 	return moduleFiles
 }
 
+// isMappedModuleFile says whether a file is one a module's name maps to: a mapped path, from mappedModulePaths, with
+// a source extension, or the index file of a mapped directory. caseSensitive is whether the program's host tells
+// file names apart by case.
+func isMappedModuleFile(modulePaths []string, caseSensitive bool, fileName string) bool {
+	stem := normalizedPathText(fileName)
+	for _, extension := range mappedModuleExtensions {
+		if trimmed, cut := strings.CutSuffix(stem, extension); cut {
+			stem = trimmed
+			break
+		}
+	}
+	for _, modulePath := range modulePaths {
+		for _, candidate := range []string{modulePath, modulePath + "/index"} {
+			if candidate == stem || (!caseSensitive && strings.EqualFold(candidate, stem)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // mappedModulePaths maps a module's name through compiler `paths` as the compiler does: a key equal to the name
 // wins, else the wildcard key with the longest prefix that matches, and its targets are taken in order, resolved
 // against the directory of the tsconfig that wrote them. Each comes without an extension. Nil when no key matches,
@@ -106,6 +127,27 @@ func mappedModuleFilesFingerprint(program rule.Program, moduleNames []string) [s
 		for _, moduleFile := range mappedModuleFiles(program, modulePaths) {
 			hash.Write([]byte(rule.FingerprintPath(program, moduleFile.FileName().AsString())))
 			hash.Write([]byte{0})
+		}
+	}
+	var fingerprint [sha256.Size]byte
+	copy(fingerprint[:], hash.Sum(nil))
+	return fingerprint
+}
+
+// mappedModuleFilesContentFingerprint is the program fingerprint of a rule that reads what some modules hold, their
+// exports: for each module's name, the path and text of each file it maps to, so the run after one of those files
+// changes judges every file again. The paths that map it are compiler options, which the findings key already holds.
+func mappedModuleFilesContentFingerprint(program rule.Program, moduleNames []string) [sha256.Size]byte {
+	hash := sha256.New()
+	for _, moduleName := range moduleNames {
+		hash.Write([]byte(moduleName))
+		hash.Write([]byte{0})
+		modulePaths := mappedModulePaths(program.Options(), program.GetCurrentDirectory(), moduleName)
+		for _, moduleFile := range mappedModuleFiles(program, modulePaths) {
+			hash.Write([]byte(rule.FingerprintPath(program, moduleFile.FileName().AsString())))
+			hash.Write([]byte{0})
+			text := sha256.Sum256([]byte(moduleFile.Text()))
+			hash.Write(text[:])
 		}
 	}
 	var fingerprint [sha256.Size]byte

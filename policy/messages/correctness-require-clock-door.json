@@ -1,0 +1,22 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-require-clock-door"
+    },
+    "messages": {
+        "dateNow": {
+            "text": "`Date.now()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. Read the clock the work was handed instead: `currentClock().nowInMilliseconds()` from '{{module}}', which is the machine's own clock outside every run."
+        },
+        "interval": {
+            "text": "`setInterval` waits on the machine's timers, so a test or a simulation that hands this work a clock of its own can't move the wait. Use `scheduleRepeating(work, intervalInMilliseconds)` from '{{module}}', which runs work every interval on the clock the work was handed, and takes `holdsProcess: false` for a wait that shouldn't hold the process open. It answers a timer to `cancel` where `setInterval` answers one for `clearInterval`, and whether the wait holds the process open is the caller's call, so there is no fix."
+        },
+        "newDate": {
+            "text": "`new Date()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. Use `currentDate()` from '{{module}}', the time now on the clock the work was handed, which is the machine's own outside every run. A `new Date(value)` converts a value and reads no clock."
+        },
+        "performanceNow": {
+            "text": "`performance.now()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. Use `currentClock().elapsedInMilliseconds()` from '{{module}}', which measures how long has passed on the clock the work was handed and never moves backward."
+        },
+        "timeout": {
+            "text": "`setTimeout` waits on the machine's timers, so a test or a simulation that hands this work a clock of its own can't move the wait. Schedule it on the clock the work was handed: `currentClock().schedule(work, delayInMilliseconds)` from '{{module}}' runs work once, and `currentClockForWait(holdsProcess)` is the clock for a wait that shouldn't hold the process open. It answers a timer to `cancel` where `setTimeout` answers one for `clearTimeout`, and whether the wait holds the process open is the caller's call, so there is no fix."
+        }
+    }
+}

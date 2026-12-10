@@ -54,6 +54,7 @@
         "adamic/nominal-class": "off",
         "adamic/single-spread": "off",
         "nexus/boundary-no-nexus-outside-import": "error",
+        "nexus/correctness-require-clock-door": "error",
         "nexus/import-no-forbidden-source": "error",
         "nexus/import-no-node-builtin": "error",
         "no-restricted-properties": [

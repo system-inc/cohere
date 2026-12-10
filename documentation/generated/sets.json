@@ -5474,6 +5474,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-clock-door",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/correctness-require-drained-child-output",
                 "severity": "error"
             },
@@ -7244,6 +7248,10 @@
             },
             {
                 "name": "nexus/correctness-require-child-process-error-listener",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-clock-door",
                 "severity": "error"
             },
             {

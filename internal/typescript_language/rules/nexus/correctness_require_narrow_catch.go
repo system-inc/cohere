@@ -197,18 +197,7 @@ var CorrectnessRequireNarrowCatch = rule.Rule[ProjectRootOptions]{
 }
 
 // narrowCatchFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps
-// to, the files whose exports decide whether any file is judged. The paths that map it are compiler options, which
-// the findings key already holds.
+// to, the files whose exports decide whether any file is judged.
 func narrowCatchFingerprint(program rule.Program, _ rule.Given[ProjectRootOptions]) [sha256.Size]byte {
-	hash := sha256.New()
-	modulePaths := mappedModulePaths(program.Options(), program.GetCurrentDirectory(), narrowCatchModule)
-	for _, moduleFile := range mappedModuleFiles(program, modulePaths) {
-		hash.Write([]byte(rule.FingerprintPath(program, moduleFile.FileName().AsString())))
-		hash.Write([]byte{0})
-		text := sha256.Sum256([]byte(moduleFile.Text()))
-		hash.Write(text[:])
-	}
-	var fingerprint [sha256.Size]byte
-	copy(fingerprint[:], hash.Sum(nil))
-	return fingerprint
+	return mappedModuleFilesContentFingerprint(program, []string{narrowCatchModule})
 }
