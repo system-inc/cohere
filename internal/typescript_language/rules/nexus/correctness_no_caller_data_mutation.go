@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/text"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
@@ -199,7 +200,7 @@ var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 		}
 		reportBareTags := func(node *ast.Node) {
 			for _, tag := range correctnessNoCallerDataMutationProcessStateTags(ruleContext.SourceFile, node) {
-				if correctnessNoCallerDataMutationTagReason(ruleContext.SourceFile, tag) == "" {
+				if doc_tags.Reason(ruleContext.SourceFile, tag) == "" {
 					ruleContext.ReportNode(tag, rule.Message{
 						Id:          correctnessNoCallerDataMutationBareProcessState.Id,
 						Description: correctnessNoCallerDataMutationBareProcessState.Render(nil),
@@ -208,7 +209,7 @@ var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 			}
 		}
 		reportMutatesTags := func(node *ast.Node) {
-			for _, tag := range correctnessNoCallerDataMutationTagsOf(
+			for _, tag := range doc_tags.Named(
 				ruleContext.SourceFile,
 				node,
 				correctnessNoCallerDataMutationMutatesTag,
@@ -966,7 +967,7 @@ func correctnessNoCallerDataMutationProcessStateOf(ruleContext rule.Context, par
 			}
 			file := ast.GetSourceFileOfNode(declaration)
 			for _, tag := range correctnessNoCallerDataMutationProcessStateTags(file, declaration) {
-				if correctnessNoCallerDataMutationTagReason(file, tag) != "" {
+				if doc_tags.Reason(file, tag) != "" {
 					return candidate.Name() + " in " + file.FileName().AsString(), true
 				}
 			}
@@ -978,52 +979,13 @@ func correctnessNoCallerDataMutationProcessStateOf(ruleContext rule.Context, par
 // correctnessNoCallerDataMutationProcessStateTags returns the `@processState` tags in a declaration's
 // doc comments.
 func correctnessNoCallerDataMutationProcessStateTags(file *ast.SourceFile, declaration *ast.Node) []*ast.Node {
-	return correctnessNoCallerDataMutationTagsOf(file, declaration, correctnessNoCallerDataMutationProcessStateTag)
-}
-
-// correctnessNoCallerDataMutationTagsOf returns the tags of one name in a declaration's doc comments.
-func correctnessNoCallerDataMutationTagsOf(file *ast.SourceFile, declaration *ast.Node, tagName string) []*ast.Node {
-	if file == nil {
-		return nil
-	}
-	var tags []*ast.Node
-	for _, doc := range declaration.JSDoc(file) {
-		list := doc.AsJSDoc().Tags
-		if list == nil {
-			continue
-		}
-		for _, tag := range list.Nodes {
-			if tag.Kind != ast.KindJSDocUnknownTag {
-				continue
-			}
-			if name := tag.TagName(); name != nil && name.Text() == tagName {
-				tags = append(tags, tag)
-			}
-		}
-	}
-	return tags
-}
-
-// correctnessNoCallerDataMutationTagReason is the text a tag carries after its name, with the comment's
-// line-leading asterisks and the surrounding space removed. Empty for a bare tag.
-func correctnessNoCallerDataMutationTagReason(file *ast.SourceFile, tag *ast.Node) string {
-	tagSource := file.Text()[tag.Pos():tag.End()]
-	_, reason, _ := strings.Cut(tagSource, "@"+tag.TagName().Text())
-	reason = strings.TrimSuffix(text.TrimWhitespace(reason), "*/")
-	var words []string
-	for _, line := range strings.Split(reason, "\n") {
-		line = text.TrimWhitespace(strings.TrimLeft(text.TrimWhitespace(line), "*"))
-		if line != "" {
-			words = append(words, line)
-		}
-	}
-	return strings.Join(words, " ")
+	return doc_tags.Named(file, declaration, correctnessNoCallerDataMutationProcessStateTag)
 }
 
 // correctnessNoCallerDataMutationMutatesTagParts splits a `@mutates` tag into the parameter it names,
 // its first word, and the reason after it.
 func correctnessNoCallerDataMutationMutatesTagParts(file *ast.SourceFile, tag *ast.Node) (string, string) {
-	parameter, reason, _ := strings.Cut(correctnessNoCallerDataMutationTagReason(file, tag), " ")
+	parameter, reason, _ := strings.Cut(doc_tags.Reason(file, tag), " ")
 	return parameter, text.TrimWhitespace(reason)
 }
 
@@ -1074,7 +1036,7 @@ func correctnessNoCallerDataMutationOutParameterOf(ruleContext rule.Context, par
 	}
 	for _, contract := range contracts {
 		file := ast.GetSourceFileOfNode(contract)
-		for _, tag := range correctnessNoCallerDataMutationTagsOf(
+		for _, tag := range doc_tags.Named(
 			file,
 			contract,
 			correctnessNoCallerDataMutationMutatesTag,

@@ -1402,7 +1402,12 @@
             "options": {
                 "elements": "one"
             },
-            "messageIds": ["noEmptyInterface", "noEmptyInterfaceWithSuper", "noEmptyObject"],
+            "messageIds": [
+                "augmentationTargetWithoutReason",
+                "noEmptyInterface",
+                "noEmptyInterfaceWithSuper",
+                "noEmptyObject"
+            ],
             "fixKind": "suggestion",
             "sets": [
                 {

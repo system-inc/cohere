@@ -6,6 +6,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 	esregexp "github.com/system-inc/cohere/internal/typescript_language/ecmascript/regexp"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -25,6 +26,16 @@ var messageEmptyInterfaceWithSuper = rule.Message{
 		"like a new shape and adds none. Use a type alias for the supertype, or give the interface " +
 		"members of its own.",
 }
+
+var messageAugmentationTargetWithoutReason = rule.Message{
+	Id: "augmentationTargetWithoutReason",
+	Description: "This `@augmentationTarget` tag gives no reason. The tag lets its interface stay empty, so it " +
+		"has to say why other files merge members into it: `@augmentationTarget <why>`. Until it does, it " +
+		"exempts nothing.",
+}
+
+// augmentationTargetTag declares an empty interface the declaration other files merge their members into.
+const augmentationTargetTag = "augmentationTarget"
 
 var messageEmptyObject = rule.Message{
 	Id: "noEmptyObject",
@@ -144,6 +155,23 @@ func DecodeNoEmptyObjectTypeOptions(raw []byte) (NoEmptyObjectTypeOptions, error
 // files', which upstream never sees. An interface with type parameters has a scope of its own to
 // upstream, the type scope its parameters live in, so its question finds nothing and it is always
 // offered the rewrite; kept as upstream's, and measured.
+//
+// # An augmentation target: `@augmentationTarget <why>`
+//
+// One empty interface is not a mistake: the one a library declares so that projects can add members to it by
+// declaration merging, as Structure's ProductIdentifiersInterface is, which each project fills from its own
+// `declare module` block. It has to be an interface, since a type alias cannot be merged into, and the library
+// has nothing to put in it. Its own doc comment says so once, with the reason:
+//
+//	/** @augmentationTarget each project adds its product identifiers by module augmentation */
+//	export interface ProductIdentifiersInterface {}
+//
+// An empty interface whose doc comment carries the tag with a reason is then not reported, whether it extends
+// nothing or one type. Only the tagged declaration is read: another declaration of the same name, a type alias
+// of `{}` and an interface whose comment does not carry the tag report as before. The reason is required. A bare
+// `@augmentationTarget` is reported where it is written, on any interface the rule reads, and exempts nothing,
+// as nexus/correctness-no-caller-data-mutation holds a bare `@processState`. Upstream reads no tag, so this is
+// where cohere and typescript-eslint part: no_empty_object_type.md says how.
 var NoEmptyObjectType = rule.Rule[NoEmptyObjectTypeOptions]{
 	Name: "@typescript-eslint/no-empty-object-type",
 	Run: func(ruleContext rule.Context, options rule.Given[NoEmptyObjectTypeOptions]) rule.Listeners {
@@ -167,13 +195,21 @@ var NoEmptyObjectType = rule.Rule[NoEmptyObjectTypeOptions]{
 	},
 }
 
-// checkEmptyInterface reports an interface with no members, unless its extends clause or its name
-// exempts it.
+// checkEmptyInterface reports an interface with no members, unless its extends clause, its name or its
+// `@augmentationTarget` tag exempts it, and reports that tag where it gives no reason.
 func checkEmptyInterface(ruleContext rule.Context, settings NoEmptyObjectTypeOptions, node *ast.Node) {
 	declaration := node.AsInterfaceDeclaration()
 	name := declaration.Name()
 	if name == nil {
 		return
+	}
+	isAugmentationTarget := false
+	for _, tag := range doc_tags.Named(ruleContext.SourceFile, node, augmentationTargetTag) {
+		if doc_tags.Reason(ruleContext.SourceFile, tag) == "" {
+			ruleContext.ReportNode(tag, messageAugmentationTargetWithoutReason)
+			continue
+		}
+		isAugmentationTarget = true
 	}
 	// An allow pattern: a match that overruns the time bound allows too, since no answer here is a report, and the
 	// run names the overrun as a gap.
@@ -186,6 +222,10 @@ func checkEmptyInterface(ruleContext rule.Context, settings NoEmptyObjectTypeOpt
 	}
 	extended := heritageTypes(declaration.HeritageClauses)
 	if len(extended) > 1 || (len(extended) == 1 && settings.AllowInterfaces == "with-single-extends") {
+		return
+	}
+	if isAugmentationTarget {
+		ruleContext.Note("@" + augmentationTargetTag + " " + name.Text())
 		return
 	}
 
