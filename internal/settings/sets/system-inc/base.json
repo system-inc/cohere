@@ -54,6 +54,7 @@
         "adamic/nominal-class": "off",
         "adamic/single-spread": "off",
         "nexus/boundary-no-nexus-outside-import": "error",
+        "nexus/consistency-require-adapter-name": "error",
         "nexus/correctness-no-call-through-current-capability": "error",
         "nexus/correctness-require-clock": "error",
         "nexus/correctness-require-environment-variable": "error",
