@@ -152,3 +152,18 @@ func TestConsistencyNoBooleanOutcomeSuggestsAStrippedName(test *testing.T) {
 		test.Fatalf("expected a stripped suggestion, got: %s", description)
 	}
 }
+
+// External exempts the rules about names and nothing else: a rule that judges a member's shape rather
+// than its spelling holds an External type to the same bar as any other.
+func TestConsistencyNoBooleanOutcomeStillJudgesAnExternalInterface(test *testing.T) {
+	test.Parallel()
+	result := rule_testing.Run(
+		test,
+		ConsistencyNoBooleanOutcome,
+		"/repository/source/Lookup.ts",
+		"interface LookupExternalInterface { success: boolean; error: string }\n",
+	)
+	if len(result.Diagnostics) != 1 {
+		test.Fatalf("expected one finding on the External interface, got %v", result.MessageIds())
+	}
+}

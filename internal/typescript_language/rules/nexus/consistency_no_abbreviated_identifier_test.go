@@ -1521,3 +1521,166 @@ func TestConsistencyNoAbbreviatedIdentifierExemptsRefOnlyInsideAFunctionDestruct
 		})
 	}
 }
+
+// abbreviatedExternalContractFiles is a typed program around one subject file, with a module that exports
+// an External interface so a subject can import it under another name.
+func abbreviatedExternalContractFiles(source string) map[string]string {
+	return map[string]string{
+		"subject.ts": source,
+		"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+			`"types": [] }, ` +
+			`"include": ["**/*.ts"] }`,
+		"contract.ts": "export interface SearchExternalInterface { maxResults: number; timestampMs: number }\n",
+	}
+}
+
+// An External type, one whose name ends in `ExternalType` or `ExternalInterface`, writes down a spelling
+// someone outside the house decides, so its members are not judged at any depth of its shape, and a
+// member another type restates from it by extending, intersecting or picking is not judged either
+// (#84dm6sr). Each quiet row has a reporting twin where the same shape is the house's own, or where the
+// name only looks External, so the silence is shown to come from the suffix rather than from the words.
+// The rule judges no property read, and a literal key a type declares is judged at that declaration,
+// so a read through an External type and a literal typed by one are quiet with no code of their own;
+// their twins show the declaration they would otherwise be judged at reports. Each row names the text
+// every finding covers, in order.
+func TestConsistencyNoAbbreviatedIdentifierLeavesExternalContractMembersAlone(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name, source string
+		want         []string
+	}{
+		{
+			"an External interface's members at every depth",
+			`interface SearchExternalInterface { maxResults: number; timestampMs: number; ` +
+				`nested: { pageMs: number; items: { itemMs: number }[] }; fetchMs(callback: { resultMs: number }): void }`,
+			nil,
+		},
+		{
+			"control, the same shape as the house's own",
+			`interface SearchShape { maxResults: number; timestampMs: number; ` +
+				`nested: { pageMs: number; items: { itemMs: number }[] }; fetchMs(callback: { resultMs: number }): void }`,
+			[]string{"maxResults", "timestampMs", "pageMs", "itemMs", "fetchMs", "resultMs"},
+		},
+		{"an External type alias", `type SearchExternalType = { maxResults: number } | { timestampMs: number };`, nil},
+		{
+			"control, a type alias of the house's own",
+			`type SearchType = { maxResults: number } | { timestampMs: number };`,
+			[]string{"maxResults", "timestampMs"},
+		},
+		{
+			"a look-alike with a plural suffix",
+			`interface SearchExternalTypes { maxResults: number }`,
+			[]string{"maxResults"},
+		},
+		{"a look-alike ending in External", `interface MyExternal { maxResults: number }`, []string{"maxResults"}},
+		{
+			"a look-alike with External inside its name",
+			`interface SearchExternalInterfaceShape { maxResults: number }`,
+			[]string{"maxResults"},
+		},
+		{
+			"an External type's own name is judged",
+			`type ctxExternalType = { maxResults: number };`,
+			[]string{"ctxExternalType"},
+		},
+		{
+			"a read through an External interface",
+			`interface SearchExternalInterface { maxResults: number } ` +
+				`declare const search: SearchExternalInterface; const total = search.maxResults;`,
+			nil,
+		},
+		{
+			"control, a read through the house's own interface",
+			`interface SearchShape { maxResults: number } declare const search: SearchShape; const total = search.maxResults;`,
+			[]string{"maxResults"},
+		},
+		{
+			"a literal typed by an External interface",
+			`interface SearchExternalInterface { maxResults: number; timestampMs: number } ` +
+				`const search: SearchExternalInterface = { maxResults: 5, timestampMs: 1 };`,
+			nil,
+		},
+		{
+			"control, a literal typed by the house's own interface",
+			`interface SearchShape { maxResults: number; timestampMs: number } ` +
+				`const search: SearchShape = { maxResults: 5, timestampMs: 1 };`,
+			[]string{"maxResults", "timestampMs"},
+		},
+		{
+			"an interface extending an External interface",
+			`interface SearchExternalInterface { maxResults: number } ` +
+				`interface Narrow extends SearchExternalInterface { maxResults: number; ownMs: number }`,
+			[]string{"ownMs"},
+		},
+		{
+			"control, an interface extending the house's own",
+			`interface SearchShape { maxResults: number } interface Narrow extends SearchShape { maxResults: number; ownMs: number }`,
+			[]string{"maxResults", "maxResults", "ownMs"},
+		},
+		{
+			"an intersection with an External interface",
+			`interface SearchExternalInterface { maxResults: number } ` +
+				`type Combined = SearchExternalInterface & { maxResults: number; ownMs: number };`,
+			[]string{"ownMs"},
+		},
+		{
+			"control, an intersection with the house's own",
+			`interface SearchShape { maxResults: number } type Combined = SearchShape & { maxResults: number; ownMs: number };`,
+			[]string{"maxResults", "maxResults", "ownMs"},
+		},
+		{
+			"a member picked from an External interface",
+			`interface SearchExternalInterface { maxResults: number; timestampMs: number } ` +
+				`type Narrow = Pick<SearchExternalInterface, 'maxResults'> & { maxResults: number; ownMs: number }; ` +
+				`declare const narrow: Narrow; const total = narrow.maxResults; const literal: Narrow = { maxResults: 1, ownMs: 2 };`,
+			[]string{"ownMs"},
+		},
+		{
+			"control, a member picked from the house's own",
+			`interface SearchShape { maxResults: number; timestampMs: number } ` +
+				`type Narrow = Pick<SearchShape, 'maxResults'> & { maxResults: number; ownMs: number }; ` +
+				`declare const narrow: Narrow; const total = narrow.maxResults; const literal: Narrow = { maxResults: 1, ownMs: 2 };`,
+			[]string{"maxResults", "timestampMs", "maxResults", "ownMs"},
+		},
+		{
+			"an External interface imported under another name",
+			`import type { SearchExternalInterface as Search } from './contract'; ` +
+				`interface Narrow extends Search { maxResults: number; ownMs: number } ` +
+				`class Client implements Search { maxResults = 1; timestampMs = 2; ownMs = 3 }`,
+			[]string{"ownMs", "ownMs"},
+		},
+		{
+			"a nested type with a name of its own is judged",
+			`interface ItemShape { itemMs: number } interface SearchExternalInterface { items: ItemShape[]; pageMs: number }`,
+			[]string{"itemMs"},
+		},
+		{
+			"a type parameter's constraint is the house's own",
+			`type SearchExternalType<Value extends { ownMs: number }> = { value: Value; pageMs: number };`,
+			[]string{"ownMs"},
+		},
+		{
+			"a variable's type literal is the house's own",
+			`const search: { maxResults: number } = { maxResults: 5 };`,
+			[]string{"maxResults"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(
+				test,
+				ConsistencyNoAbbreviatedIdentifier,
+				abbreviatedExternalContractFiles(testCase.source),
+				"subject.ts",
+			)
+			covered := []string{}
+			for _, diagnostic := range result.Diagnostics {
+				covered = append(covered, result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()])
+			}
+			if strings.Join(covered, ",") != strings.Join(testCase.want, ",") {
+				test.Fatalf("expected findings at %v, got %v", testCase.want, covered)
+			}
+		})
+	}
+}

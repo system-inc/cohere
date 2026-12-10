@@ -569,3 +569,52 @@ func TestConsistencyRequireIdentifierCasingRenamesWhatTheFileOwns(test *testing.
 		})
 	}
 }
+
+// A method signature of an External type, one whose name ends in `ExternalType` or `ExternalInterface`,
+// at any depth of its shape, is the outside contract's spelling, so its casing is not judged (#84dm6sr).
+// Each quiet row has a reporting twin with the house's own type or a look-alike name, and the External
+// type's own name and a parameter of its method are still the house's to spell.
+func TestConsistencyRequireIdentifierCasingLeavesExternalContractMethodsAlone(test *testing.T) {
+	test.Parallel()
+	for _, testCase := range []struct {
+		name, source string
+		want         []string
+	}{
+		{
+			"an External interface's method signatures at every depth",
+			"interface StatusExternalInterface { get_status(): string; nested: { read_value(): void }[] }\n",
+			nil,
+		},
+		{
+			"control, the same shape as the house's own",
+			"interface StatusShape { get_status(): string; nested: { read_value(): void }[] }\n",
+			[]string{"get_status", "read_value"},
+		},
+		{"an External type alias", "type StatusExternalType = { get_status(): string };\n", nil},
+		{
+			"a look-alike with a plural suffix",
+			"interface StatusExternalTypes { get_status(): string }\n",
+			[]string{"get_status"},
+		},
+		{"a look-alike ending in External", "interface MyExternal { get_status(): string }\n", []string{"get_status"}},
+		{
+			"an External type's own name and a method's parameter are the house's",
+			"interface Status_ExternalInterface { get_status(status_code: number): string }\n",
+			[]string{"Status_ExternalInterface", "status_code"},
+		},
+		{
+			"a class implementing an External interface takes its spelling",
+			"interface StatusExternalInterface { get_status(): string }\n" +
+				"export class Client implements StatusExternalInterface { get_status() { return '' } read_value() {} }\n",
+			[]string{"read_value"},
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			covered := identifierCasingFindings(test, "subject.ts", testCase.source)
+			if !slices.Equal(covered, testCase.want) {
+				test.Fatalf("expected findings at %v, got %v", testCase.want, covered)
+			}
+		})
+	}
+}

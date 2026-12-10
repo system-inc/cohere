@@ -363,3 +363,55 @@ func TestConsistencyNoAmbiguousIdentifierJudgesAJavaScriptThisProperty(test *tes
 		})
 	}
 }
+
+// A member an External type spells, one whose name ends in `ExternalType` or `ExternalInterface`, is the
+// outside contract's name (#84dm6sr). The rule reads no types, so a class's members are the contract's
+// only where the class names the External type in its own `implements` clause, as written or as the last
+// name of a qualified one. An External interface imported under another name is not seen and its member
+// is reported, which fails closed: a finding someone answers by renaming the member or by naming the
+// type External where the class names it. Each quiet row has a reporting twin.
+func TestConsistencyNoAmbiguousIdentifierLeavesExternalContractMembersAlone(test *testing.T) {
+	test.Parallel()
+	for _, testCase := range []struct {
+		name, source string
+		want         int
+	}{
+		{"an External interface's method signatures at every depth",
+			"interface SearchExternalInterface { q(): string; nested: { t(): void } }\n", 0},
+		{"control, the same shape as the house's own",
+			"interface SearchShape { q(): string; nested: { t(): void } }\n", 2},
+		{"an External type alias", "type SearchExternalType = { q(): string };\n", 0},
+		{"a class implementing an External interface",
+			"interface SearchExternalInterface { q: string }\n" +
+				"class Client implements SearchExternalInterface { q = ''; }\n", 0},
+		{"a class implementing a qualified External interface",
+			"declare namespace Contracts { interface SearchExternalInterface { q: string } }\n" +
+				"class Client implements Contracts.SearchExternalInterface { q = ''; }\n", 0},
+		{"control, a class implementing the house's own interface",
+			"interface SearchShape { q: string }\nclass Client implements SearchShape { q = ''; }\n", 1},
+		{"control, a look-alike in the implements clause",
+			"interface SearchExternalTypes { q: string }\n" +
+				"class Client implements SearchExternalTypes { q = ''; }\n", 1},
+		{"control, a static member implements nothing",
+			"interface SearchExternalInterface { q: string }\n" +
+				"class Client implements SearchExternalInterface { q = ''; static t = ''; }\n", 1},
+		{"control, a class extending rather than implementing",
+			"class Client extends SearchExternalInterface { q = ''; }\n", 1},
+		{"an External interface imported under another name fails closed",
+			"import type { SearchExternalInterface as Search } from './contract';\n" +
+				"class Client implements Search { q = ''; }\n", 1},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, ConsistencyNoAmbiguousIdentifier, ambiguousFile, testCase.source)
+			if len(result.Diagnostics) != testCase.want {
+				test.Fatalf(
+					"expected %d findings, got %d: %v",
+					testCase.want,
+					len(result.Diagnostics),
+					result.MessageIds(),
+				)
+			}
+		})
+	}
+}
