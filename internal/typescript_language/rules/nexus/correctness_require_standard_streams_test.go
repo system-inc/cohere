@@ -177,10 +177,10 @@ func standardStreamsDoorFunction(parameters string, body string) string {
 	return "export function announce(" + parameters + "): void {\n    " + body + "\n}\n"
 }
 
-// TestCorrectnessRequireStandardStreamsDoorFixesEachWrite is the positive baseline: every write to the machine's
+// TestCorrectnessRequireStandardStreamsFixesEachWrite is the positive baseline: every write to the machine's
 // console the rule maps is reported, its callee rewritten to the door's line or values with the import written above
 // it and every argument as written, and the fixed program type-checks.
-func TestCorrectnessRequireStandardStreamsDoorFixesEachWrite(test *testing.T) {
+func TestCorrectnessRequireStandardStreamsFixesEachWrite(test *testing.T) {
 	test.Parallel()
 	for _, fixedCase := range standardStreamsDoorFixedCases() {
 		test.Run(fixedCase.name, func(test *testing.T) {
@@ -192,7 +192,7 @@ func TestCorrectnessRequireStandardStreamsDoorFixesEachWrite(test *testing.T) {
 			}
 			fixed := importText + standardStreamsDoorFunction(fixedCase.parameters, fixedCase.fixedBody)
 			files := standardStreamsDoorFiles(fixedCase.subject, source)
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireStandardStreamsDoor, files, fixedCase.subject)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireStandardStreams, files, fixedCase.subject)
 			rule_testing.ExpectFindings(test, result, fixedCase.wantId)
 			rule_testing.ExpectFixedSource(test, result, fixed)
 			expectDoorTypeChecks(test, files, fixedCase.subject, fixed)
@@ -200,13 +200,13 @@ func TestCorrectnessRequireStandardStreamsDoorFixesEachWrite(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireStandardStreamsDoorNamesTheDoorsMethod: the message names the console's method it read and
+// TestCorrectnessRequireStandardStreamsNamesTheDoorsMethod: the message names the console's method it read and
 // the door's method the fix calls, with the door's module.
-func TestCorrectnessRequireStandardStreamsDoorNamesTheDoorsMethod(test *testing.T) {
+func TestCorrectnessRequireStandardStreamsNamesTheDoorsMethod(test *testing.T) {
 	test.Parallel()
 	source := standardStreamsDoorFunction("count: number", "console.warn('slow:', count);\n    console.info('ready');")
 	files := standardStreamsDoorFiles(standardStreamsDoorSubject, source)
-	result := rule_testing.RunTypedFiles(test, CorrectnessRequireStandardStreamsDoor, files, standardStreamsDoorSubject)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireStandardStreams, files, standardStreamsDoorSubject)
 	rule_testing.ExpectFindings(test, result, "standardError", "standardOutput")
 	wants := [][]string{
 		{"`console.warn`", "`StandardError.writeValues`", standardStreamsDoorErrorModule},
@@ -222,17 +222,17 @@ func TestCorrectnessRequireStandardStreamsDoorNamesTheDoorsMethod(test *testing.
 	}
 }
 
-// TestCorrectnessRequireStandardStreamsDoorWritesEachImportOnce: each finding carries its door's import with its
+// TestCorrectnessRequireStandardStreamsWritesEachImportOnce: each finding carries its door's import with its
 // callee, the fix pass applies the first, and the rest, asked again over a file that imports the name, land with no
 // import of their own, so each door's import is written once, the two in the order of their specifiers.
-func TestCorrectnessRequireStandardStreamsDoorWritesEachImportOnce(test *testing.T) {
+func TestCorrectnessRequireStandardStreamsWritesEachImportOnce(test *testing.T) {
 	test.Parallel()
 	source := standardStreamsDoorFunction(
 		"count: number",
 		"console.log('start');\n    console.error('refused', count);\n    console.log(count);",
 	)
 	files := standardStreamsDoorFiles(standardStreamsDoorSubject, source)
-	result := rule_testing.RunTypedFiles(test, CorrectnessRequireStandardStreamsDoor, files, standardStreamsDoorSubject)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireStandardStreams, files, standardStreamsDoorSubject)
 	rule_testing.ExpectFindings(test, result, "standardOutput", "standardError", "standardOutput")
 	for index, diagnostic := range result.Diagnostics {
 		if len(diagnostic.Fixes) != 1 {
@@ -247,7 +247,7 @@ func TestCorrectnessRequireStandardStreamsDoorWritesEachImportOnce(test *testing
 			"StandardOutput.writeLine('start');\n    StandardError.writeValues('refused', count);\n"+
 				"    StandardOutput.writeValues(count);",
 		)
-	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireStandardStreamsDoor, files, standardStreamsDoorSubject)
+	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireStandardStreams, files, standardStreamsDoorSubject)
 	if fixed != want {
 		test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
 	}
@@ -290,9 +290,9 @@ func standardStreamsDoorImportCases() []standardStreamsDoorImportCase {
 	}
 }
 
-// TestCorrectnessRequireStandardStreamsDoorWritesTheImportWhereTheHouseOrdersIt: each fix's import lands where the
+// TestCorrectnessRequireStandardStreamsWritesTheImportWhereTheHouseOrdersIt: each fix's import lands where the
 // house's import rules want it, and the fixed program type-checks.
-func TestCorrectnessRequireStandardStreamsDoorWritesTheImportWhereTheHouseOrdersIt(test *testing.T) {
+func TestCorrectnessRequireStandardStreamsWritesTheImportWhereTheHouseOrdersIt(test *testing.T) {
 	test.Parallel()
 	for _, importCase := range standardStreamsDoorImportCases() {
 		test.Run(importCase.name, func(test *testing.T) {
@@ -300,7 +300,7 @@ func TestCorrectnessRequireStandardStreamsDoorWritesTheImportWhereTheHouseOrders
 			files := standardStreamsDoorFiles(standardStreamsDoorSubject, importCase.source)
 			result := rule_testing.RunTypedFiles(
 				test,
-				CorrectnessRequireStandardStreamsDoor,
+				CorrectnessRequireStandardStreams,
 				files,
 				standardStreamsDoorSubject,
 			)
@@ -311,15 +311,15 @@ func TestCorrectnessRequireStandardStreamsDoorWritesTheImportWhereTheHouseOrders
 	}
 }
 
-// TestCorrectnessRequireStandardStreamsDoorNeedsNoImportWhereTheNameIsInScope: a file that imports the door already
+// TestCorrectnessRequireStandardStreamsNeedsNoImportWhereTheNameIsInScope: a file that imports the door already
 // gets the callee alone.
-func TestCorrectnessRequireStandardStreamsDoorNeedsNoImportWhereTheNameIsInScope(test *testing.T) {
+func TestCorrectnessRequireStandardStreamsNeedsNoImportWhereTheNameIsInScope(test *testing.T) {
 	test.Parallel()
 	header := "// Dependencies - Nexus\n" +
 		"import { StandardError } from '@nexus/source/system/standard-streams/StandardError';\n\n"
 	source := header + standardStreamsDoorFunction("", "StandardError.writeLine('one');\n    console.warn('two');")
 	files := standardStreamsDoorFiles(standardStreamsDoorSubject, source)
-	result := rule_testing.RunTypedFiles(test, CorrectnessRequireStandardStreamsDoor, files, standardStreamsDoorSubject)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireStandardStreams, files, standardStreamsDoorSubject)
 	rule_testing.ExpectFindings(test, result, "standardError")
 	want := header + standardStreamsDoorFunction(
 		"",
@@ -355,9 +355,9 @@ func standardStreamsDoorUnfixedCases() []standardStreamsDoorUnfixedCase {
 	}
 }
 
-// TestCorrectnessRequireStandardStreamsDoorReportsWithNoFix: each write whose fix would be wrong is reported with no
+// TestCorrectnessRequireStandardStreamsReportsWithNoFix: each write whose fix would be wrong is reported with no
 // fix, under the note that says why.
-func TestCorrectnessRequireStandardStreamsDoorReportsWithNoFix(test *testing.T) {
+func TestCorrectnessRequireStandardStreamsReportsWithNoFix(test *testing.T) {
 	test.Parallel()
 	for _, unfixedCase := range standardStreamsDoorUnfixedCases() {
 		test.Run(unfixedCase.name, func(test *testing.T) {
@@ -365,7 +365,7 @@ func TestCorrectnessRequireStandardStreamsDoorReportsWithNoFix(test *testing.T) 
 			files := standardStreamsDoorFiles(unfixedCase.subject, unfixedCase.source)
 			result := rule_testing.RunTypedFiles(
 				test,
-				CorrectnessRequireStandardStreamsDoor,
+				CorrectnessRequireStandardStreams,
 				files,
 				unfixedCase.subject,
 			)
@@ -420,15 +420,15 @@ func standardStreamsDoorSilentCases() []standardStreamsDoorSilentCase {
 	}
 }
 
-// TestCorrectnessRequireStandardStreamsDoorStaysSilent: none of these writes through the global console with a method
+// TestCorrectnessRequireStandardStreamsStaysSilent: none of these writes through the global console with a method
 // a door has, or each is one of nexus's files that reaches the console on purpose.
-func TestCorrectnessRequireStandardStreamsDoorStaysSilent(test *testing.T) {
+func TestCorrectnessRequireStandardStreamsStaysSilent(test *testing.T) {
 	test.Parallel()
 	for _, silentCase := range standardStreamsDoorSilentCases() {
 		test.Run(silentCase.name, func(test *testing.T) {
 			test.Parallel()
 			files := standardStreamsDoorFiles(silentCase.subject, silentCase.source)
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireStandardStreamsDoor, files, silentCase.subject)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireStandardStreams, files, silentCase.subject)
 			rule_testing.ExpectClean(test, result)
 		})
 	}
@@ -444,9 +444,9 @@ const standardStreamsDoorNoWriteLine = `
 export const StandardError = { writeValues: (...values: unknown[]): number => values.length };
 `
 
-// TestCorrectnessRequireStandardStreamsDoorJudgesOnlyAProgramWithTheDoors: a program whose nexus lacks either door,
+// TestCorrectnessRequireStandardStreamsJudgesOnlyAProgramWithTheDoors: a program whose nexus lacks either door,
 // or has one that lacks a method a fix calls, has nowhere to send a write, so none of its files is judged.
-func TestCorrectnessRequireStandardStreamsDoorJudgesOnlyAProgramWithTheDoors(test *testing.T) {
+func TestCorrectnessRequireStandardStreamsJudgesOnlyAProgramWithTheDoors(test *testing.T) {
 	test.Parallel()
 	source := standardStreamsDoorFunction("", "console.log('ready');\n    console.error('refused');")
 	cases := []struct {
@@ -480,7 +480,7 @@ func TestCorrectnessRequireStandardStreamsDoorJudgesOnlyAProgramWithTheDoors(tes
 			}
 			result := rule_testing.RunTypedFiles(
 				test,
-				CorrectnessRequireStandardStreamsDoor,
+				CorrectnessRequireStandardStreams,
 				files,
 				standardStreamsDoorSubject,
 			)
@@ -501,16 +501,16 @@ declare global {
 }
 `
 
-// TestCorrectnessRequireStandardStreamsDoorReadsNodesGlobals: Node's `console`, which `@types/node` declares from a
+// TestCorrectnessRequireStandardStreamsReadsNodesGlobals: Node's `console`, which `@types/node` declares from a
 // module inside `declare global`, is the global too.
-func TestCorrectnessRequireStandardStreamsDoorReadsNodesGlobals(test *testing.T) {
+func TestCorrectnessRequireStandardStreamsReadsNodesGlobals(test *testing.T) {
 	test.Parallel()
 	source := standardStreamsDoorFunction("rows: string[]", "console.table(rows);\n    console.log('ready');")
 	files := standardStreamsDoorFiles(standardStreamsDoorSubject, source)
 	files["types/node-globals.d.ts"] = standardStreamsDoorNodeGlobals
 	// Node's project has no DOM, so `console` is declared only where `@types/node` declares it.
 	files["tsconfig.json"] = strings.Replace(standardStreamsDoorTsconfig, `["ES2022", "DOM"]`, `["ES2022"]`, 1)
-	result := rule_testing.RunTypedFiles(test, CorrectnessRequireStandardStreamsDoor, files, standardStreamsDoorSubject)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireStandardStreams, files, standardStreamsDoorSubject)
 	rule_testing.ExpectFindings(test, result, "standardOutput")
 	want := standardStreamsDoorOutputImport +
 		standardStreamsDoorFunction("rows: string[]", "console.table(rows);\n    StandardOutput.writeLine('ready');")

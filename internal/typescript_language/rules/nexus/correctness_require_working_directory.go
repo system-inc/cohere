@@ -50,16 +50,16 @@ var (
 )
 
 // workingDirectoryDoorTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/correctness-require-working-directory-door.json`.
+// `policy/messages/correctness-require-working-directory.json`.
 var workingDirectoryDoorTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	for _, reach := range []workingDirectoryDoorReach{workingDirectoryDoorRead, workingDirectoryDoorChange} {
-		texts[reach.id] = policy.MessageOf("nexus/correctness-require-working-directory-door", reach.id)
+		texts[reach.id] = policy.MessageOf("nexus/correctness-require-working-directory", reach.id)
 	}
 	return texts
 }()
 
-// CorrectnessRequireWorkingDirectoryDoor reports code that reaches the machine's own working directory rather than
+// CorrectnessRequireWorkingDirectory reports code that reaches the machine's own working directory rather than
 // the process its run was handed. nexus gives every reach into the world a door, so a test or a simulated world can
 // hand in a pretend one: `Process.workingDirectory()` from `@nexus/source/system/Process` answers the working
 // directory of the process in effect, one a test case stands in a scratch directory of its own among them. A direct
@@ -88,7 +88,7 @@ var workingDirectoryDoorTexts = func() map[string]policy.MessageHandle {
 // a run hands in another process.
 //
 // The fix writes the door's import when the file has none (namedImportEdit), joined with the replacement into one fix
-// so a call never lands without its import, as nexus/correctness-require-clock-door writes its own. It offers no fix
+// so a call never lands without its import, as nexus/correctness-require-clock writes its own. It offers no fix
 // where `Process` already means something else at the call, where a comment sits inside what the fix rewrites, in a
 // script, and in the process's own module. Each is counted under a note that says why.
 //
@@ -106,8 +106,8 @@ var workingDirectoryDoorTexts = func() map[string]policy.MessageHandle {
 // directory of its own can't reach. nexus's own source is judged too, except where it reaches the real world on
 // purpose: a file whose name opens with `Native`, NativeProcess among them, and its `source/environment` folder, where
 // the environments that hand every run the real process are built.
-var CorrectnessRequireWorkingDirectoryDoor = rule.Rule[rule.NoOptions]{
-	Name: "nexus/correctness-require-working-directory-door",
+var CorrectnessRequireWorkingDirectory = rule.Rule[rule.NoOptions]{
+	Name: "nexus/correctness-require-working-directory",
 
 	// A reach is known by the symbol its receiver resolves to, and the fix asks what a name means at the call.
 	NeedsTypeChecker: true,

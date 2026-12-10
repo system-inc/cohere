@@ -1,6 +1,6 @@
 {
     "rules": {
-        "TypeScript": "nexus/correctness-require-random-door"
+        "TypeScript": "nexus/correctness-require-random"
     },
     "messages": {
         "getRandomValues": {

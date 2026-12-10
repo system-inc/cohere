@@ -432,7 +432,7 @@
         "reason": "`Process.run()` throws, so a launch failure must be handled at the call."
     },
     {
-        "typeScriptRule": "nexus/correctness-require-clock-door",
+        "typeScriptRule": "nexus/correctness-require-clock",
         "verdict": "NotApplicable",
         "swiftRule": null,
         "reason": "nexus's clock is a TypeScript module that a run hands a clock through, and Swift code has no nexus to hand it one, so Date() and Foundation's timers have no door to go through."
@@ -444,7 +444,7 @@
         "reason": null
     },
     {
-        "typeScriptRule": "nexus/correctness-require-environment-variable-door",
+        "typeScriptRule": "nexus/correctness-require-environment-variable",
         "verdict": "NotApplicable",
         "swiftRule": null,
         "reason": "nexus's process is a TypeScript module that a run hands a process with variables of its own through, and Swift code has no nexus to hand it one, so ProcessInfo's environment and setenv have no door to go through."
@@ -456,7 +456,7 @@
         "reason": "A Swift `catch` that takes everything can't hide a bug: a failed `assert` or `precondition`, an out-of-range index or a force unwrap traps rather than throws, so a `catch` only ever holds an error some code chose to throw."
     },
     {
-        "typeScriptRule": "nexus/correctness-require-random-door",
+        "typeScriptRule": "nexus/correctness-require-random",
         "verdict": "NotApplicable",
         "swiftRule": null,
         "reason": "nexus's random is a TypeScript module that a run hands a seeded random through, and Swift code has no nexus to hand it one, so Int.random(in:) and UUID() have no door to go through."
@@ -468,7 +468,7 @@
         "reason": null
     },
     {
-        "typeScriptRule": "nexus/correctness-require-standard-streams-door",
+        "typeScriptRule": "nexus/correctness-require-standard-streams",
         "verdict": "NotApplicable",
         "swiftRule": null,
         "reason": "nexus's standard streams are TypeScript modules that a run hands streams of its own through, so a test can hold what its work printed, and Swift code has no nexus to hand it one, so print and FileHandle.standardError have no door to go through."
@@ -480,7 +480,7 @@
         "reason": "swiftc warns that the result of a call is unused for any return value not marked @discardableResult, a Result included, and that a variable is never used."
     },
     {
-        "typeScriptRule": "nexus/correctness-require-working-directory-door",
+        "typeScriptRule": "nexus/correctness-require-working-directory",
         "verdict": "NotApplicable",
         "swiftRule": null,
         "reason": "nexus's process is a TypeScript module that a run hands a process standing in a directory of its own through, and Swift code has no nexus to hand it one, so FileManager's currentDirectoryPath and changeCurrentDirectoryPath have no door to go through."

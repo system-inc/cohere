@@ -1,5 +1,5 @@
 {
-    "rule": "nexus/correctness-require-random-door",
+    "rule": "nexus/correctness-require-random",
     "firing": {
         "file": "source/orders/Orders.ts",
         "source": "export function name(): string {\n    return crypto.randomUUID();\n}\n",

@@ -52,7 +52,7 @@ var (
 )
 
 // environmentVariableDoorTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/correctness-require-environment-variable-door.json`.
+// `policy/messages/correctness-require-environment-variable.json`.
 var environmentVariableDoorTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	for _, reach := range []environmentVariableDoorReach{
@@ -62,12 +62,12 @@ var environmentVariableDoorTexts = func() map[string]policy.MessageHandle {
 		environmentVariableDoorDelete,
 		environmentVariableDoorWriteAll,
 	} {
-		texts[reach.id] = policy.MessageOf("nexus/correctness-require-environment-variable-door", reach.id)
+		texts[reach.id] = policy.MessageOf("nexus/correctness-require-environment-variable", reach.id)
 	}
 	return texts
 }()
 
-// CorrectnessRequireEnvironmentVariableDoor reports code that reaches the machine's own environment variables rather
+// CorrectnessRequireEnvironmentVariable reports code that reaches the machine's own environment variables rather
 // than those of the process its run was handed. nexus gives every reach into the world a door, so a test or a
 // simulated world can hand in a pretend one: `Process.environmentVariable(name)` from `@nexus/source/system/Process`
 // reads a variable of the process in effect, one a test case runs with its own variables among them. A direct
@@ -113,7 +113,7 @@ var environmentVariableDoorTexts = func() map[string]policy.MessageHandle {
 // outside every run, so the code does what it did until a run hands in another process.
 //
 // The fix writes the door's import when the file has none (namedImportEdit), joined with the replacement into one fix
-// so a call never lands without its import, as nexus/correctness-require-clock-door writes its own. It offers no fix
+// so a call never lands without its import, as nexus/correctness-require-clock writes its own. It offers no fix
 // where `Process` already means something else at the use, where a comment sits inside what the fix rewrites, in a
 // script, and in the process's own module. Each is counted under a note that says why.
 //
@@ -138,8 +138,8 @@ var environmentVariableDoorTexts = func() map[string]policy.MessageHandle {
 // reach. nexus's own source is judged too, except where it reaches the real world on purpose: a file whose name opens
 // with `Native`, NativeProcess among them, and its `source/environment` folder, where the environments that hand
 // every run the real process are built.
-var CorrectnessRequireEnvironmentVariableDoor = rule.Rule[rule.NoOptions]{
-	Name: "nexus/correctness-require-environment-variable-door",
+var CorrectnessRequireEnvironmentVariable = rule.Rule[rule.NoOptions]{
+	Name: "nexus/correctness-require-environment-variable",
 
 	// A reach is known by the symbol its receiver resolves to, and the fix asks what a name means at the use.
 	NeedsTypeChecker: true,

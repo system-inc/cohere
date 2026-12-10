@@ -131,16 +131,16 @@ func workingDirectoryDoorFixedCases() []workingDirectoryDoorFixedCase {
 	}
 }
 
-// TestCorrectnessRequireWorkingDirectoryDoorFixesEachReach is the positive baseline: every reach into the machine's
+// TestCorrectnessRequireWorkingDirectoryFixesEachReach is the positive baseline: every reach into the machine's
 // working directory is reported, rewritten to the same reach into the process in effect with the import written above
 // it, and the fixed program type-checks.
-func TestCorrectnessRequireWorkingDirectoryDoorFixesEachReach(test *testing.T) {
+func TestCorrectnessRequireWorkingDirectoryFixesEachReach(test *testing.T) {
 	test.Parallel()
 	for _, fixedCase := range workingDirectoryDoorFixedCases() {
 		test.Run(fixedCase.name, func(test *testing.T) {
 			test.Parallel()
 			files := workingDirectoryDoorFiles(fixedCase.subject, fixedCase.source)
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireWorkingDirectoryDoor, files, fixedCase.subject)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireWorkingDirectory, files, fixedCase.subject)
 			rule_testing.ExpectFindings(test, result, fixedCase.wantId)
 			rule_testing.ExpectFixedSource(test, result, fixedCase.fixed)
 			expectDoorTypeChecks(test, files, fixedCase.subject, fixedCase.fixed)
@@ -148,17 +148,17 @@ func TestCorrectnessRequireWorkingDirectoryDoorFixesEachReach(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireWorkingDirectoryDoorWritesTheImportOnceForTwoFindings: each finding carries the import with
+// TestCorrectnessRequireWorkingDirectoryWritesTheImportOnceForTwoFindings: each finding carries the import with
 // its call, the fix pass applies the first, and the second, asked again over a file that imports the name, lands with
 // no import of its own, so the import is written once.
-func TestCorrectnessRequireWorkingDirectoryDoorWritesTheImportOnceForTwoFindings(test *testing.T) {
+func TestCorrectnessRequireWorkingDirectoryWritesTheImportOnceForTwoFindings(test *testing.T) {
 	test.Parallel()
 	source := "export function roots(): [string, string] {\n    const first = process.cwd();\n" +
 		"    return [first, process.cwd()];\n}\n"
 	files := workingDirectoryDoorFiles(workingDirectoryDoorSubject, source)
 	result := rule_testing.RunTypedFiles(
 		test,
-		CorrectnessRequireWorkingDirectoryDoor,
+		CorrectnessRequireWorkingDirectory,
 		files,
 		workingDirectoryDoorSubject,
 	)
@@ -172,7 +172,7 @@ func TestCorrectnessRequireWorkingDirectoryDoorWritesTheImportOnceForTwoFindings
 		"    const first = Process.workingDirectory();\n    return [first, Process.workingDirectory()];\n}\n"
 	fixed := doorFixedThroughTheFixPass(
 		test,
-		CorrectnessRequireWorkingDirectoryDoor,
+		CorrectnessRequireWorkingDirectory,
 		files,
 		workingDirectoryDoorSubject,
 	)
@@ -182,9 +182,9 @@ func TestCorrectnessRequireWorkingDirectoryDoorWritesTheImportOnceForTwoFindings
 	expectDoorTypeChecks(test, files, workingDirectoryDoorSubject, fixed)
 }
 
-// TestCorrectnessRequireWorkingDirectoryDoorImportsTheDoorOnceForEveryReach: a file that reads the working directory
+// TestCorrectnessRequireWorkingDirectoryImportsTheDoorOnceForEveryReach: a file that reads the working directory
 // and moves it ends with one import of the door, which every reach calls through.
-func TestCorrectnessRequireWorkingDirectoryDoorImportsTheDoorOnceForEveryReach(test *testing.T) {
+func TestCorrectnessRequireWorkingDirectoryImportsTheDoorOnceForEveryReach(test *testing.T) {
 	test.Parallel()
 	source := "export function moved(directory: string): string {\n    process.chdir(directory);\n" +
 		"    return process.cwd();\n}\n"
@@ -194,7 +194,7 @@ func TestCorrectnessRequireWorkingDirectoryDoorImportsTheDoorOnceForEveryReach(t
 		"    return Process.workingDirectory();\n}\n"
 	fixed := doorFixedThroughTheFixPass(
 		test,
-		CorrectnessRequireWorkingDirectoryDoor,
+		CorrectnessRequireWorkingDirectory,
 		files,
 		workingDirectoryDoorSubject,
 	)
@@ -248,9 +248,9 @@ func workingDirectoryDoorImportCases() []workingDirectoryDoorImportCase {
 	}
 }
 
-// TestCorrectnessRequireWorkingDirectoryDoorWritesTheImportWhereTheHouseOrdersIt: each fix's import lands where the
+// TestCorrectnessRequireWorkingDirectoryWritesTheImportWhereTheHouseOrdersIt: each fix's import lands where the
 // house's import rules want it, and the fixed program type-checks.
-func TestCorrectnessRequireWorkingDirectoryDoorWritesTheImportWhereTheHouseOrdersIt(test *testing.T) {
+func TestCorrectnessRequireWorkingDirectoryWritesTheImportWhereTheHouseOrdersIt(test *testing.T) {
 	test.Parallel()
 	for _, importCase := range workingDirectoryDoorImportCases() {
 		test.Run(importCase.name, func(test *testing.T) {
@@ -258,7 +258,7 @@ func TestCorrectnessRequireWorkingDirectoryDoorWritesTheImportWhereTheHouseOrder
 			files := workingDirectoryDoorFiles(workingDirectoryDoorSubject, importCase.source)
 			result := rule_testing.RunTypedFiles(
 				test,
-				CorrectnessRequireWorkingDirectoryDoor,
+				CorrectnessRequireWorkingDirectory,
 				files,
 				workingDirectoryDoorSubject,
 			)
@@ -269,9 +269,9 @@ func TestCorrectnessRequireWorkingDirectoryDoorWritesTheImportWhereTheHouseOrder
 	}
 }
 
-// TestCorrectnessRequireWorkingDirectoryDoorNeedsNoImportWhereTheNameIsInScope: a file that imports the name already
+// TestCorrectnessRequireWorkingDirectoryNeedsNoImportWhereTheNameIsInScope: a file that imports the name already
 // gets the callee alone.
-func TestCorrectnessRequireWorkingDirectoryDoorNeedsNoImportWhereTheNameIsInScope(test *testing.T) {
+func TestCorrectnessRequireWorkingDirectoryNeedsNoImportWhereTheNameIsInScope(test *testing.T) {
 	test.Parallel()
 	source := workingDirectoryDoorImport +
 		"export function move(directory: string): void {\n    Process.changeWorkingDirectory(directory);\n" +
@@ -279,7 +279,7 @@ func TestCorrectnessRequireWorkingDirectoryDoorNeedsNoImportWhereTheNameIsInScop
 	files := workingDirectoryDoorFiles(workingDirectoryDoorSubject, source)
 	result := rule_testing.RunTypedFiles(
 		test,
-		CorrectnessRequireWorkingDirectoryDoor,
+		CorrectnessRequireWorkingDirectory,
 		files,
 		workingDirectoryDoorSubject,
 	)
@@ -322,9 +322,9 @@ func workingDirectoryDoorUnfixedCases() []workingDirectoryDoorUnfixedCase {
 	}
 }
 
-// TestCorrectnessRequireWorkingDirectoryDoorReportsWithNoFix: each reach whose fix would be wrong is reported with no
+// TestCorrectnessRequireWorkingDirectoryReportsWithNoFix: each reach whose fix would be wrong is reported with no
 // fix, under the note that says why.
-func TestCorrectnessRequireWorkingDirectoryDoorReportsWithNoFix(test *testing.T) {
+func TestCorrectnessRequireWorkingDirectoryReportsWithNoFix(test *testing.T) {
 	test.Parallel()
 	for _, unfixedCase := range workingDirectoryDoorUnfixedCases() {
 		test.Run(unfixedCase.name, func(test *testing.T) {
@@ -332,7 +332,7 @@ func TestCorrectnessRequireWorkingDirectoryDoorReportsWithNoFix(test *testing.T)
 			files := workingDirectoryDoorFiles(unfixedCase.subject, unfixedCase.source)
 			result := rule_testing.RunTypedFiles(
 				test,
-				CorrectnessRequireWorkingDirectoryDoor,
+				CorrectnessRequireWorkingDirectory,
 				files,
 				unfixedCase.subject,
 			)
@@ -381,9 +381,9 @@ func workingDirectoryDoorSilentCases() []workingDirectoryDoorSilentCase {
 	}
 }
 
-// TestCorrectnessRequireWorkingDirectoryDoorStaysSilent: none of these reaches the machine's working directory
+// TestCorrectnessRequireWorkingDirectoryStaysSilent: none of these reaches the machine's working directory
 // through its global, or each is one of nexus's files that reaches it on purpose.
-func TestCorrectnessRequireWorkingDirectoryDoorStaysSilent(test *testing.T) {
+func TestCorrectnessRequireWorkingDirectoryStaysSilent(test *testing.T) {
 	test.Parallel()
 	for _, silentCase := range workingDirectoryDoorSilentCases() {
 		test.Run(silentCase.name, func(test *testing.T) {
@@ -391,7 +391,7 @@ func TestCorrectnessRequireWorkingDirectoryDoorStaysSilent(test *testing.T) {
 			files := workingDirectoryDoorFiles(silentCase.subject, silentCase.source)
 			result := rule_testing.RunTypedFiles(
 				test,
-				CorrectnessRequireWorkingDirectoryDoor,
+				CorrectnessRequireWorkingDirectory,
 				files,
 				silentCase.subject,
 			)
@@ -405,10 +405,10 @@ func TestCorrectnessRequireWorkingDirectoryDoorStaysSilent(test *testing.T) {
 const workingDirectoryDoorPlainFunctions = "export function processWorkingDirectory(): string {\n    return '/';\n}\n" +
 	"export function changeProcessWorkingDirectory(directory: string): void {\n    void directory;\n}\n"
 
-// TestCorrectnessRequireWorkingDirectoryDoorJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Process, a
+// TestCorrectnessRequireWorkingDirectoryJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Process, a
 // Process that exports no door, one that exports the reaches as plain functions alone, a door missing one member, or a
 // door that is a type alone has no door to send a reach through, so none of its files is judged.
-func TestCorrectnessRequireWorkingDirectoryDoorJudgesOnlyAProgramWithTheDoor(test *testing.T) {
+func TestCorrectnessRequireWorkingDirectoryJudgesOnlyAProgramWithTheDoor(test *testing.T) {
 	test.Parallel()
 	source := "export function moved(directory: string): string {\n    process.chdir(directory);\n" +
 		"    return process.cwd();\n}\n"
@@ -435,7 +435,7 @@ func TestCorrectnessRequireWorkingDirectoryDoorJudgesOnlyAProgramWithTheDoor(tes
 			}
 			result := rule_testing.RunTypedFiles(
 				test,
-				CorrectnessRequireWorkingDirectoryDoor,
+				CorrectnessRequireWorkingDirectory,
 				files,
 				workingDirectoryDoorSubject,
 			)

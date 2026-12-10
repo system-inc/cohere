@@ -1,6 +1,6 @@
 {
     "rules": {
-        "TypeScript": "nexus/correctness-require-working-directory-door"
+        "TypeScript": "nexus/correctness-require-working-directory"
     },
     "messages": {
         "changeWorkingDirectory": {

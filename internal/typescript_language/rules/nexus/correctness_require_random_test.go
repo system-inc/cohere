@@ -131,16 +131,16 @@ func randomDoorFixedCases() []randomDoorFixedCase {
 	}
 }
 
-// TestCorrectnessRequireRandomDoorFixesEachDraw is the positive baseline: every draw from the machine's random the
+// TestCorrectnessRequireRandomFixesEachDraw is the positive baseline: every draw from the machine's random the
 // rule fixes is reported, rewritten to the same draw from the random in effect with the import written above it, and
 // the fixed program type-checks.
-func TestCorrectnessRequireRandomDoorFixesEachDraw(test *testing.T) {
+func TestCorrectnessRequireRandomFixesEachDraw(test *testing.T) {
 	test.Parallel()
 	for _, fixedCase := range randomDoorFixedCases() {
 		test.Run(fixedCase.name, func(test *testing.T) {
 			test.Parallel()
 			files := randomDoorFiles(fixedCase.subject, fixedCase.source, nil)
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandomDoor, files, fixedCase.subject)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandom, files, fixedCase.subject)
 			rule_testing.ExpectFindings(test, result, fixedCase.wantId)
 			rule_testing.ExpectFixedSource(test, result, fixedCase.fixed)
 			expectDoorTypeChecks(test, files, fixedCase.subject, fixedCase.fixed)
@@ -148,15 +148,15 @@ func TestCorrectnessRequireRandomDoorFixesEachDraw(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireRandomDoorWritesTheImportOnceForTwoFindings: each finding carries the import with its call,
+// TestCorrectnessRequireRandomWritesTheImportOnceForTwoFindings: each finding carries the import with its call,
 // the fix pass applies the first, and the second, asked again over a file that imports the name, lands with no import
 // of its own, so the import is written once.
-func TestCorrectnessRequireRandomDoorWritesTheImportOnceForTwoFindings(test *testing.T) {
+func TestCorrectnessRequireRandomWritesTheImportOnceForTwoFindings(test *testing.T) {
 	test.Parallel()
 	source := "export function spread(): number {\n    const low = Math.random();\n" +
 		"    return Math.random() - low;\n}\n"
 	files := randomDoorFiles(randomDoorSubject, source, nil)
-	result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandomDoor, files, randomDoorSubject)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandom, files, randomDoorSubject)
 	rule_testing.ExpectFindings(test, result, "mathRandom", "mathRandom")
 	for index, diagnostic := range result.Diagnostics {
 		if len(diagnostic.Fixes) != 1 {
@@ -165,22 +165,22 @@ func TestCorrectnessRequireRandomDoorWritesTheImportOnceForTwoFindings(test *tes
 	}
 	want := randomDoorImport + "export function spread(): number {\n    const low = Random.fraction();\n" +
 		"    return Random.fraction() - low;\n}\n"
-	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireRandomDoor, files, randomDoorSubject)
+	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireRandom, files, randomDoorSubject)
 	if fixed != want {
 		test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
 	}
 	expectDoorTypeChecks(test, files, randomDoorSubject, fixed)
 }
 
-// TestCorrectnessRequireRandomDoorImportsTheDoorOnceForEveryDraw: a file drawing both ways ends with one import of
+// TestCorrectnessRequireRandomImportsTheDoorOnceForEveryDraw: a file drawing both ways ends with one import of
 // the door, which every draw calls through.
-func TestCorrectnessRequireRandomDoorImportsTheDoorOnceForEveryDraw(test *testing.T) {
+func TestCorrectnessRequireRandomImportsTheDoorOnceForEveryDraw(test *testing.T) {
 	test.Parallel()
 	source := "export function draws(): [string, number] {\n    return [crypto.randomUUID(), Math.random()];\n}\n"
 	files := randomDoorFiles(randomDoorSubject, source, nil)
 	want := randomDoorImport +
 		"export function draws(): [string, number] {\n    return [Random.uuid(), Random.fraction()];\n}\n"
-	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireRandomDoor, files, randomDoorSubject)
+	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireRandom, files, randomDoorSubject)
 	if fixed != want {
 		test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
 	}
@@ -231,15 +231,15 @@ func randomDoorImportCases() []randomDoorImportCase {
 	}
 }
 
-// TestCorrectnessRequireRandomDoorWritesTheImportWhereTheHouseOrdersIt: each fix's import lands where the house's
+// TestCorrectnessRequireRandomWritesTheImportWhereTheHouseOrdersIt: each fix's import lands where the house's
 // import rules want it, and the fixed program type-checks.
-func TestCorrectnessRequireRandomDoorWritesTheImportWhereTheHouseOrdersIt(test *testing.T) {
+func TestCorrectnessRequireRandomWritesTheImportWhereTheHouseOrdersIt(test *testing.T) {
 	test.Parallel()
 	for _, importCase := range randomDoorImportCases() {
 		test.Run(importCase.name, func(test *testing.T) {
 			test.Parallel()
 			files := randomDoorFiles(randomDoorSubject, importCase.source, nil)
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandomDoor, files, randomDoorSubject)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandom, files, randomDoorSubject)
 			rule_testing.ExpectFindings(test, result, "mathRandom")
 			rule_testing.ExpectFixedSource(test, result, importCase.fixed)
 			expectDoorTypeChecks(test, files, randomDoorSubject, importCase.fixed)
@@ -247,14 +247,14 @@ func TestCorrectnessRequireRandomDoorWritesTheImportWhereTheHouseOrdersIt(test *
 	}
 }
 
-// TestCorrectnessRequireRandomDoorNeedsNoImportWhereTheNameIsInScope: a file that imports the name already gets the
+// TestCorrectnessRequireRandomNeedsNoImportWhereTheNameIsInScope: a file that imports the name already gets the
 // call alone.
-func TestCorrectnessRequireRandomDoorNeedsNoImportWhereTheNameIsInScope(test *testing.T) {
+func TestCorrectnessRequireRandomNeedsNoImportWhereTheNameIsInScope(test *testing.T) {
 	test.Parallel()
 	source := randomDoorImport +
 		"export function draws(): [number, number] {\n    return [Random.fraction(), Math.random()];\n}\n"
 	files := randomDoorFiles(randomDoorSubject, source, nil)
-	result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandomDoor, files, randomDoorSubject)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandom, files, randomDoorSubject)
 	rule_testing.ExpectFindings(test, result, "mathRandom")
 	want := randomDoorImport +
 		"export function draws(): [number, number] {\n    return [Random.fraction(), Random.fraction()];\n}\n"
@@ -297,15 +297,15 @@ func randomDoorUnfixedCases() []randomDoorUnfixedCase {
 	}
 }
 
-// TestCorrectnessRequireRandomDoorReportsWithNoFix: each draw whose fix is the caller's judgment, or would be wrong,
+// TestCorrectnessRequireRandomReportsWithNoFix: each draw whose fix is the caller's judgment, or would be wrong,
 // is reported with no fix.
-func TestCorrectnessRequireRandomDoorReportsWithNoFix(test *testing.T) {
+func TestCorrectnessRequireRandomReportsWithNoFix(test *testing.T) {
 	test.Parallel()
 	for _, unfixedCase := range randomDoorUnfixedCases() {
 		test.Run(unfixedCase.name, func(test *testing.T) {
 			test.Parallel()
 			files := randomDoorFiles(unfixedCase.subject, unfixedCase.source, nil)
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandomDoor, files, unfixedCase.subject)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandom, files, unfixedCase.subject)
 			rule_testing.ExpectFindings(test, result, unfixedCase.wantIds...)
 			for index, diagnostic := range result.Diagnostics {
 				if len(diagnostic.Fixes) != 0 {
@@ -319,13 +319,13 @@ func TestCorrectnessRequireRandomDoorReportsWithNoFix(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireRandomDoorNamesTheDoorsFills: the message of `getRandomValues` names the door's draws of
+// TestCorrectnessRequireRandomNamesTheDoorsFills: the message of `getRandomValues` names the door's draws of
 // bytes and words, and the native source a secret draws from.
-func TestCorrectnessRequireRandomDoorNamesTheDoorsFills(test *testing.T) {
+func TestCorrectnessRequireRandomNamesTheDoorsFills(test *testing.T) {
 	test.Parallel()
 	source := "export function fill(bytes: Uint8Array<ArrayBuffer>): void {\n    crypto.getRandomValues(bytes);\n}\n"
 	files := randomDoorFiles(randomDoorSubject, source, nil)
-	result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandomDoor, files, randomDoorSubject)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandom, files, randomDoorSubject)
 	rule_testing.ExpectFindings(test, result, "getRandomValues")
 	description := result.Diagnostics[0].Message.Description
 	parts := []string{"`Random.bytes(", "`Random.fillBytes(", "`Random.fillWords(", "NativeRandom", randomDoorModule}
@@ -367,15 +367,15 @@ func randomDoorSilentCases() []randomDoorSilentCase {
 	}
 }
 
-// TestCorrectnessRequireRandomDoorStaysSilent: none of these draws from the machine's random through its global, or
+// TestCorrectnessRequireRandomStaysSilent: none of these draws from the machine's random through its global, or
 // each is one of nexus's files that reaches it on purpose.
-func TestCorrectnessRequireRandomDoorStaysSilent(test *testing.T) {
+func TestCorrectnessRequireRandomStaysSilent(test *testing.T) {
 	test.Parallel()
 	for _, silentCase := range randomDoorSilentCases() {
 		test.Run(silentCase.name, func(test *testing.T) {
 			test.Parallel()
 			files := randomDoorFiles(silentCase.subject, silentCase.source, nil)
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandomDoor, files, silentCase.subject)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandom, files, silentCase.subject)
 			rule_testing.ExpectClean(test, result)
 		})
 	}
@@ -387,10 +387,10 @@ var randomDoorWithoutUuid = strings.NewReplacer(
 	"    uuid: () => Array.from(Random.bytes(16)).join('-'),\n", "",
 ).Replace(randomDoorRandomFixture)
 
-// TestCorrectnessRequireRandomDoorJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Random, a Random that
+// TestCorrectnessRequireRandomJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Random, a Random that
 // exports no door, one that exports the draws as plain functions alone, a door missing one member, or a door that is
 // a type alone has no door to send a draw through, so none of its files is judged.
-func TestCorrectnessRequireRandomDoorJudgesOnlyAProgramWithTheDoor(test *testing.T) {
+func TestCorrectnessRequireRandomJudgesOnlyAProgramWithTheDoor(test *testing.T) {
 	test.Parallel()
 	source := "export function draws(): [string, number] {\n    return [crypto.randomUUID(), Math.random()];\n}\n"
 	cases := []struct {
@@ -415,7 +415,7 @@ func TestCorrectnessRequireRandomDoorJudgesOnlyAProgramWithTheDoor(test *testing
 			} else {
 				files[randomDoorRandomFile] = programCase.random
 			}
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandomDoor, files, randomDoorSubject)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandom, files, randomDoorSubject)
 			rule_testing.ExpectClean(test, result)
 		})
 	}
@@ -432,9 +432,9 @@ declare global {
 }
 `
 
-// TestCorrectnessRequireRandomDoorReadsNodesGlobals: Node's `crypto`, which `@types/node` declares from a module
+// TestCorrectnessRequireRandomReadsNodesGlobals: Node's `crypto`, which `@types/node` declares from a module
 // inside `declare global`, is the global too, `getRandomValues` reported with no fix and `randomUUID()` fixed.
-func TestCorrectnessRequireRandomDoorReadsNodesGlobals(test *testing.T) {
+func TestCorrectnessRequireRandomReadsNodesGlobals(test *testing.T) {
 	test.Parallel()
 	source := "export function name(bytes: Uint8Array<ArrayBuffer>): string {\n" +
 		"    crypto.getRandomValues(bytes);\n    return crypto.randomUUID();\n}\n"
@@ -442,7 +442,7 @@ func TestCorrectnessRequireRandomDoorReadsNodesGlobals(test *testing.T) {
 	files := randomDoorFiles(randomDoorSubject, source, nodeGlobals)
 	// Node's project has no DOM, so `crypto` is declared only where `@types/node` declares it.
 	files["tsconfig.json"] = strings.Replace(randomDoorTsconfig, `["ES2022", "DOM"]`, `["ES2022"]`, 1)
-	result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandomDoor, files, randomDoorSubject)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandom, files, randomDoorSubject)
 	rule_testing.ExpectFindings(test, result, "getRandomValues", "randomUuid")
 	if len(result.Diagnostics[0].Fixes) != 0 {
 		test.Fatalf("getRandomValues carries a fix: %+v", result.Diagnostics[0].Fixes)

@@ -789,31 +789,31 @@
                 "nexus/correctness-require-child-process-error-listener": {
                     "$ref": "#/$defs/ruleSetting"
                 },
-                "nexus/correctness-require-clock-door": {
+                "nexus/correctness-require-clock": {
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/correctness-require-drained-child-output": {
                     "$ref": "#/$defs/ruleSetting"
                 },
-                "nexus/correctness-require-environment-variable-door": {
+                "nexus/correctness-require-environment-variable": {
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/correctness-require-narrow-catch": {
                     "$ref": "#/$defs/ruleSetting"
                 },
-                "nexus/correctness-require-random-door": {
+                "nexus/correctness-require-random": {
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/correctness-require-response-status-check": {
                     "$ref": "#/$defs/ruleSetting"
                 },
-                "nexus/correctness-require-standard-streams-door": {
+                "nexus/correctness-require-standard-streams": {
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/correctness-require-used-outcome": {
                     "$ref": "#/$defs/ruleSetting"
                 },
-                "nexus/correctness-require-working-directory-door": {
+                "nexus/correctness-require-working-directory": {
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/import-no-forbidden-source": {

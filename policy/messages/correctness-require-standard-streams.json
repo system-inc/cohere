@@ -1,6 +1,6 @@
 {
     "rules": {
-        "TypeScript": "nexus/correctness-require-standard-streams-door"
+        "TypeScript": "nexus/correctness-require-standard-streams"
     },
     "messages": {
         "standardError": {

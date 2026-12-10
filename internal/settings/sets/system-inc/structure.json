@@ -66,11 +66,11 @@
             }
         ],
         "nexus/correctness-no-write-only-collection": "error",
-        "nexus/correctness-require-clock-door": "error",
-        "nexus/correctness-require-environment-variable-door": "error",
-        "nexus/correctness-require-random-door": "error",
-        "nexus/correctness-require-standard-streams-door": "error",
-        "nexus/correctness-require-working-directory-door": "error",
+        "nexus/correctness-require-clock": "error",
+        "nexus/correctness-require-environment-variable": "error",
+        "nexus/correctness-require-random": "error",
+        "nexus/correctness-require-standard-streams": "error",
+        "nexus/correctness-require-working-directory": "error",
         "nexus/import-no-forbidden-source": "error",
         "nexus/import-no-node-builtin": "error",
         "no-restricted-properties": [

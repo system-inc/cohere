@@ -68,16 +68,16 @@ var standardStreamsDoorMethods = map[string]standardStreamsDoorStream{
 }
 
 // standardStreamsDoorTexts are the rule's messages by id, whose wording lives in
-// `policy/messages/correctness-require-standard-streams-door.json`.
+// `policy/messages/correctness-require-standard-streams.json`.
 var standardStreamsDoorTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	for _, stream := range []standardStreamsDoorStream{standardStreamsDoorOutput, standardStreamsDoorError} {
-		texts[stream.id] = policy.MessageOf("nexus/correctness-require-standard-streams-door", stream.id)
+		texts[stream.id] = policy.MessageOf("nexus/correctness-require-standard-streams", stream.id)
 	}
 	return texts
 }()
 
-// CorrectnessRequireStandardStreamsDoor reports code that writes to the machine's own console rather than the
+// CorrectnessRequireStandardStreams reports code that writes to the machine's own console rather than the
 // standard streams its run was handed. nexus gives every reach into the world a door, so a test or a simulated world
 // can hand in a pretend one: `StandardOutput` and `StandardError` from `@nexus/source/system/standard-streams/` write
 // to the streams runWithStandardOutput and runWithStandardError handed the work, a test that holds what its work
@@ -115,7 +115,7 @@ var standardStreamsDoorTexts = func() map[string]policy.MessageHandle {
 // prints what it printed until a run hands in another stream.
 //
 // The fix writes the door's import when the file has none (namedImportEdit), joined with the replacement into one fix
-// so a call never lands without its import, as nexus/correctness-require-clock-door writes its own. It offers no fix
+// so a call never lands without its import, as nexus/correctness-require-clock writes its own. It offers no fix
 // where the door's name already means something else at the call, where a comment sits inside the callee, in a
 // script, and in the door's own module. Each is counted under a note that says why.
 //
@@ -133,8 +133,8 @@ var standardStreamsDoorTexts = func() map[string]policy.MessageHandle {
 // can't hold. nexus's own source is judged too, except where it reaches the real world on purpose: a file whose name
 // opens with `Native`, NativeConsoleStandardStreams among them, and its `source/environment` folder, where the
 // environments that hand every run the real streams are built.
-var CorrectnessRequireStandardStreamsDoor = rule.Rule[rule.NoOptions]{
-	Name: "nexus/correctness-require-standard-streams-door",
+var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
+	Name: "nexus/correctness-require-standard-streams",
 
 	// A write is known by the symbol its receiver resolves to, which method it becomes by the type of its argument,
 	// and the fix asks what a name means at the call.

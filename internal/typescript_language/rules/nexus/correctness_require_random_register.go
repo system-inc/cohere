@@ -2,13 +2,13 @@ package nexus
 
 import "github.com/system-inc/cohere/internal/typescript_language/rule"
 
-// init registers nexus/correctness-require-working-directory-door.
+// init registers nexus/correctness-require-random.
 //
 // A file of its own rather than a line in the package's shared `register.go`, so two authors landing at once touch
 // nothing in common.
 //
 // No decoder: the rule takes no options. Which programs it judges is read from the program, and an option to allow a
-// read or exempt a folder would be an allowance; a read that must stay carries a reasoned disable.
+// draw or exempt a folder would be an allowance; a draw that must stay carries a reasoned disable.
 func init() {
-	rule.Register(rule.Registration[rule.NoOptions]{Rule: CorrectnessRequireWorkingDirectoryDoor})
+	rule.Register(rule.Registration[rule.NoOptions]{Rule: CorrectnessRequireRandom})
 }

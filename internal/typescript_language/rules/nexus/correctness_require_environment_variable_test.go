@@ -165,10 +165,10 @@ func environmentVariableDoorWriteAndWholeCases() []environmentVariableDoorFixedC
 	}
 }
 
-// TestCorrectnessRequireEnvironmentVariableDoorFixesEachReach is the positive baseline: every reach into the
+// TestCorrectnessRequireEnvironmentVariableFixesEachReach is the positive baseline: every reach into the
 // machine's environment variables that has a fix is reported, rewritten to the same reach into the process in effect
 // with the import written above it, and the fixed program type-checks.
-func TestCorrectnessRequireEnvironmentVariableDoorFixesEachReach(test *testing.T) {
+func TestCorrectnessRequireEnvironmentVariableFixesEachReach(test *testing.T) {
 	test.Parallel()
 	cases := append(environmentVariableDoorReadCases(), environmentVariableDoorWriteAndWholeCases()...)
 	for _, fixedCase := range cases {
@@ -177,7 +177,7 @@ func TestCorrectnessRequireEnvironmentVariableDoorFixesEachReach(test *testing.T
 			files := environmentVariableDoorFiles(fixedCase.subject, fixedCase.source)
 			result := rule_testing.RunTypedFiles(
 				test,
-				CorrectnessRequireEnvironmentVariableDoor,
+				CorrectnessRequireEnvironmentVariable,
 				files,
 				fixedCase.subject,
 			)
@@ -188,17 +188,17 @@ func TestCorrectnessRequireEnvironmentVariableDoorFixesEachReach(test *testing.T
 	}
 }
 
-// TestCorrectnessRequireEnvironmentVariableDoorWritesTheImportOnceForTwoFindings: an assignment whose value reads
+// TestCorrectnessRequireEnvironmentVariableWritesTheImportOnceForTwoFindings: an assignment whose value reads
 // another variable carries two findings that overlap, each with the import, and the fix pass lands both, the second
 // asked again over a file that imports the door, so the door is imported once.
-func TestCorrectnessRequireEnvironmentVariableDoorWritesTheImportOnceForTwoFindings(test *testing.T) {
+func TestCorrectnessRequireEnvironmentVariableWritesTheImportOnceForTwoFindings(test *testing.T) {
 	test.Parallel()
 	source := "export function copy(): string | undefined {\n    process.env.FIRST = process.env.SECOND ?? '';\n" +
 		"    return process.env.FIRST;\n}\n"
 	files := environmentVariableDoorFiles(environmentVariableDoorSubject, source)
 	result := rule_testing.RunTypedFiles(
 		test,
-		CorrectnessRequireEnvironmentVariableDoor,
+		CorrectnessRequireEnvironmentVariable,
 		files,
 		environmentVariableDoorSubject,
 	)
@@ -214,7 +214,7 @@ func TestCorrectnessRequireEnvironmentVariableDoorWritesTheImportOnceForTwoFindi
 		"    return Process.environmentVariable('FIRST');\n}\n"
 	fixed := doorFixedThroughTheFixPass(
 		test,
-		CorrectnessRequireEnvironmentVariableDoor,
+		CorrectnessRequireEnvironmentVariable,
 		files,
 		environmentVariableDoorSubject,
 	)
@@ -224,9 +224,9 @@ func TestCorrectnessRequireEnvironmentVariableDoorWritesTheImportOnceForTwoFindi
 	expectDoorTypeChecks(test, files, environmentVariableDoorSubject, fixed)
 }
 
-// TestCorrectnessRequireEnvironmentVariableDoorNeedsNoImportWhereTheNameIsInScope: a file that imports the name
+// TestCorrectnessRequireEnvironmentVariableNeedsNoImportWhereTheNameIsInScope: a file that imports the name
 // already gets the call alone.
-func TestCorrectnessRequireEnvironmentVariableDoorNeedsNoImportWhereTheNameIsInScope(test *testing.T) {
+func TestCorrectnessRequireEnvironmentVariableNeedsNoImportWhereTheNameIsInScope(test *testing.T) {
 	test.Parallel()
 	header := environmentVariableDoorImport
 	source := header + "export function paths(): string {\n" +
@@ -234,7 +234,7 @@ func TestCorrectnessRequireEnvironmentVariableDoorNeedsNoImportWhereTheNameIsInS
 	files := environmentVariableDoorFiles(environmentVariableDoorSubject, source)
 	result := rule_testing.RunTypedFiles(
 		test,
-		CorrectnessRequireEnvironmentVariableDoor,
+		CorrectnessRequireEnvironmentVariable,
 		files,
 		environmentVariableDoorSubject,
 	)
@@ -301,9 +301,9 @@ func environmentVariableDoorUnfixedCases() []environmentVariableDoorUnfixedCase 
 	}
 }
 
-// TestCorrectnessRequireEnvironmentVariableDoorReportsWithNoFix: each reach with no door as written, or whose fix
+// TestCorrectnessRequireEnvironmentVariableReportsWithNoFix: each reach with no door as written, or whose fix
 // would be wrong, is reported with no fix, under the note that says why where it has one.
-func TestCorrectnessRequireEnvironmentVariableDoorReportsWithNoFix(test *testing.T) {
+func TestCorrectnessRequireEnvironmentVariableReportsWithNoFix(test *testing.T) {
 	test.Parallel()
 	for _, unfixedCase := range environmentVariableDoorUnfixedCases() {
 		test.Run(unfixedCase.name, func(test *testing.T) {
@@ -311,7 +311,7 @@ func TestCorrectnessRequireEnvironmentVariableDoorReportsWithNoFix(test *testing
 			files := environmentVariableDoorFiles(unfixedCase.subject, unfixedCase.source)
 			result := rule_testing.RunTypedFiles(
 				test,
-				CorrectnessRequireEnvironmentVariableDoor,
+				CorrectnessRequireEnvironmentVariable,
 				files,
 				unfixedCase.subject,
 			)
@@ -365,9 +365,9 @@ func environmentVariableDoorSilentCases() []environmentVariableDoorSilentCase {
 	}
 }
 
-// TestCorrectnessRequireEnvironmentVariableDoorStaysSilent: none of these reaches the machine's variables through its
+// TestCorrectnessRequireEnvironmentVariableStaysSilent: none of these reaches the machine's variables through its
 // global, or each is a name a bundler writes in, or one of nexus's files that reaches them on purpose.
-func TestCorrectnessRequireEnvironmentVariableDoorStaysSilent(test *testing.T) {
+func TestCorrectnessRequireEnvironmentVariableStaysSilent(test *testing.T) {
 	test.Parallel()
 	for _, silentCase := range environmentVariableDoorSilentCases() {
 		test.Run(silentCase.name, func(test *testing.T) {
@@ -375,7 +375,7 @@ func TestCorrectnessRequireEnvironmentVariableDoorStaysSilent(test *testing.T) {
 			files := environmentVariableDoorFiles(silentCase.subject, silentCase.source)
 			result := rule_testing.RunTypedFiles(
 				test,
-				CorrectnessRequireEnvironmentVariableDoor,
+				CorrectnessRequireEnvironmentVariable,
 				files,
 				silentCase.subject,
 			)
@@ -384,10 +384,10 @@ func TestCorrectnessRequireEnvironmentVariableDoorStaysSilent(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireEnvironmentVariableDoorJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Process, a
+// TestCorrectnessRequireEnvironmentVariableJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Process, a
 // Process that exports no door, one that exports the reaches as plain functions alone, a door missing one member, or a
 // door that is a type alone has no door to send a reach through, so none of its files is judged.
-func TestCorrectnessRequireEnvironmentVariableDoorJudgesOnlyAProgramWithTheDoor(test *testing.T) {
+func TestCorrectnessRequireEnvironmentVariableJudgesOnlyAProgramWithTheDoor(test *testing.T) {
 	test.Parallel()
 	source := "export function swap(): string | undefined {\n    process.env.MODE = 'quiet';\n" +
 		"    return process.env.HOME + String(Object.keys(process.env));\n}\n"
@@ -429,7 +429,7 @@ func TestCorrectnessRequireEnvironmentVariableDoorJudgesOnlyAProgramWithTheDoor(
 			}
 			result := rule_testing.RunTypedFiles(
 				test,
-				CorrectnessRequireEnvironmentVariableDoor,
+				CorrectnessRequireEnvironmentVariable,
 				files,
 				environmentVariableDoorSubject,
 			)
