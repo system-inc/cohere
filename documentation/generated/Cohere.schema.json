@@ -735,6 +735,9 @@
                 "nexus/consistency-require-type-suffix": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/correctness-no-call-through-current-capability": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/correctness-no-callback-in-parse-try": {
                     "$ref": "#/$defs/ruleSetting"
                 },

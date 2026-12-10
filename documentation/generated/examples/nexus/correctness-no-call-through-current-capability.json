@@ -1,0 +1,25 @@
+{
+    "rule": "nexus/correctness-no-call-through-current-capability",
+    "firing": {
+        "file": "source/orders/Orders.ts",
+        "source": "// Dependencies - Nexus\nimport { currentClock } from '@nexus/source/time/Clock';\n\nexport const placedAt = currentClock().nowInMilliseconds();\n",
+        "findings": [
+            {
+                "line": 4,
+                "column": 25,
+                "endLine": 4,
+                "endColumn": 57,
+                "messageId": "callThrough",
+                "message": "`currentClock()` answers the adapter beneath the Clock capability, which only its own module calls through, so calling `nowInMilliseconds` on it here reaches past the capability and skips what the capability adds. Call the capability: `Clock.nowInMilliseconds(...)` from '@nexus/source/time/Clock', which asks the same adapter at every call. Holding the adapter to hand it on is fine; calling through it is not.",
+                "fix": true
+            }
+        ],
+        "fixedSource": "// Dependencies - Nexus\nimport { Clock, currentClock } from '@nexus/source/time/Clock';\n\nexport const placedAt = Clock.nowInMilliseconds();\n"
+    },
+    "clean": {
+        "file": "source/orders/Orders.ts",
+        "source": "// Dependencies - Nexus\nimport { currentClock } from '@nexus/source/time/Clock';\n\nexport const schedule = currentClock().schedule;\n"
+    },
+    "assertedMessageIds": ["callThrough", "clockForWait", "fileSystem", "noMember"],
+    "assertsFix": true
+}

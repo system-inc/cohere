@@ -1,0 +1,19 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-no-call-through-current-capability"
+    },
+    "messages": {
+        "callThrough": {
+            "text": "`{{function}}()` answers the adapter beneath the {{capability}} capability, which only its own module calls through, so calling `{{member}}` on it here reaches past the capability and skips what the capability adds. Call the capability: `{{capability}}.{{member}}(...)` from '{{module}}', which asks the same adapter at every call. Holding the adapter to hand it on is fine; calling through it is not."
+        },
+        "clockForWait": {
+            "text": "`currentClockForWait(holdsProcess)` chooses the clock one wait is timed on, which only its own module calls through, so calling `{{member}}` on it here reaches past the Clock capability. Schedule the wait on the capability: `Clock.schedule(work, delayInMilliseconds, { holdsProcess })` from '{{module}}' makes the same choice of clock. A reading of the time needs no wait, so it is `Clock.nowInMilliseconds()` or `Clock.elapsedInMilliseconds()`."
+        },
+        "fileSystem": {
+            "text": "`currentFileSystem()` answers the file system in effect, which only nexus's file-system modules call through, so calling `{{member}}` on it here reaches past the capabilities built on it. Call the capability its member names, from nexus's file-system folder: `File` for `file`, `Directory` for `directory`, `FileStream` for `stream`, `FilePipe` for `pipe`, `FileDescriptor` for `descriptor` and `FileWatch` for `watch`, each of which asks the same file system at every call. Which one this is is the caller's call, so there is no fix."
+        },
+        "noMember": {
+            "text": "`{{function}}()` answers the adapter beneath the {{capability}} capability, which only its own module calls through, so calling `{{member}}` on it here reaches past the capability. Call the capability, `{{capability}}` from '{{module}}', which asks the same adapter at every call. It has no `{{member}}`, so which of its members does this is the caller's call, and there is no fix."
+        }
+    }
+}
