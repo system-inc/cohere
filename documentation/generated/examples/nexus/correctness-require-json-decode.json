@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/correctness-require-json-decode",
+    "firing": {
+        "file": "source/orders/Orders.ts",
+        "source": "export const reader: (text: string) => unknown = JSON.parse;\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 50,
+                "endLine": 1,
+                "endColumn": 60,
+                "messageId": "jsonParse",
+                "message": "`JSON.parse` returns `any`, and that `any` flows unchecked into every read downstream, which is where most no-unsafe findings come from. Read the text through '@nexus/source/serialization/Json' instead: `decodeJsonOrThrow(text, context, isValue)` with a guard from '@nexus/source/validation/Guard' when the code reads fields, or `decodeJson(text, context)` and handle its 'Invalid' outcome where bad input already falls back. Name the source in `context`. For a deep clone, use `structuredClone`. There is no fix, since each answers a checked or `unknown` value where `JSON.parse` answers `any`."
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/orders/Orders.ts",
+        "source": "export type Parse = typeof JSON.parse;\n"
+    },
+    "assertedMessageIds": ["jsonParse"]
+}
