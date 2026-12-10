@@ -4416,7 +4416,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 306,
+        "rulesOn": 307,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5327,6 +5327,10 @@
             },
             {
                 "name": "nexus/consistency-no-property-alias",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-repeated-module-path-name",
                 "severity": "error"
             },
             {
@@ -6295,7 +6299,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 316,
+        "rulesOn": 317,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7070,6 +7074,10 @@
             },
             {
                 "name": "nexus/consistency-no-property-alias",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-repeated-module-path-name",
                 "severity": "error"
             },
             {

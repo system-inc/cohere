@@ -675,6 +675,9 @@
                 "nexus/consistency-no-property-alias": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/consistency-no-repeated-module-path-name": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/consistency-no-return-void": {
                     "$ref": "#/$defs/ruleSetting"
                 },

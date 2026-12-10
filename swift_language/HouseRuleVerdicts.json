@@ -204,6 +204,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/consistency-no-repeated-module-path-name",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "A Swift caller imports a module by its name, never by a file's path, so no path is written that could name a type twice."
+    },
+    {
         "typeScriptRule": "nexus/consistency-no-return-void",
         "verdict": "NotApplicable",
         "swiftRule": null,
