@@ -11,37 +11,49 @@ import (
 // clockDoorModule is the module nexus's clock lives in, as every file imports it.
 const clockDoorModule = "@nexus/source/time/Clock"
 
-// clockDoorClock is the name the module exports the clock in effect under, and clockDoorDate the name of the time now
-// on it as a Date. A program is judged only when its module exports both, since every fix calls one of them.
+// clockDoorName is the object the module exports the clock's door as, and the name every fix calls through.
+const clockDoorName = "Clock"
+
+// The members of the door the rule's fixes and messages name: the time now in milliseconds, the time elapsed, the
+// time now as a Date, and the two ways to run work later.
 const (
-	clockDoorClock = "currentClock"
-	clockDoorDate  = "currentDate"
+	clockDoorNowInMilliseconds     = "nowInMilliseconds"
+	clockDoorElapsedInMilliseconds = "elapsedInMilliseconds"
+	clockDoorNowAsDate             = "nowAsDate"
+	clockDoorSchedule              = "schedule"
+	clockDoorScheduleRepeating     = "scheduleRepeating"
 )
 
-// clockDoorRead is one way code reads the machine's clock, as the rule reports it: its message, the call that
-// replaces it, empty where there is none, and the name that call needs from the module.
+// clockDoorMembers are the members a program's door must have to be judged: every one a fix calls or a message
+// names, so a project on an older nexus is never told to call what its nexus doesn't have.
+var clockDoorMembers = []string{
+	clockDoorNowInMilliseconds,
+	clockDoorElapsedInMilliseconds,
+	clockDoorNowAsDate,
+	clockDoorSchedule,
+	clockDoorScheduleRepeating,
+}
+
+// clockDoorRead is one way code reads the machine's clock, as the rule reports it: its message, and the call that
+// replaces it, empty where there is none.
 type clockDoorRead struct {
 	id          string
 	replacement string
-	importName  string
 }
 
 // The reads the rule reports, each by its message.
 var (
 	clockDoorDateNow = clockDoorRead{
 		id:          "dateNow",
-		replacement: clockDoorClock + "().nowInMilliseconds()",
-		importName:  clockDoorClock,
+		replacement: clockDoorName + "." + clockDoorNowInMilliseconds + "()",
 	}
 	clockDoorNewDate = clockDoorRead{
 		id:          "newDate",
-		replacement: clockDoorDate + "()",
-		importName:  clockDoorDate,
+		replacement: clockDoorName + "." + clockDoorNowAsDate + "()",
 	}
 	clockDoorPerformanceNow = clockDoorRead{
 		id:          "performanceNow",
-		replacement: clockDoorClock + "().elapsedInMilliseconds()",
-		importName:  clockDoorClock,
+		replacement: clockDoorName + "." + clockDoorElapsedInMilliseconds + "()",
 	}
 	clockDoorTimeout  = clockDoorRead{id: "timeout"}
 	clockDoorInterval = clockDoorRead{id: "interval"}
@@ -66,16 +78,16 @@ var clockDoorTexts = func() map[string]policy.MessageHandle {
 
 // CorrectnessRequireClockDoor reports code that reads the machine's clock itself rather than the clock its run was
 // handed. nexus gives every reach into the world a door, so a test or a simulated world can hand in a pretend one:
-// `currentClock()` from `@nexus/source/time/Clock` answers the clock runWithClock handed the work, a test's manual
-// clock among them. A direct `Date.now()` reads the real clock whatever the run was handed, so a test that moves its
-// clock never moves that code, and a green test can hide the back door.
+// `Clock` from `@nexus/source/time/Clock` answers the clock runWithClock handed the work, a test's manual clock among
+// them. A direct `Date.now()` reads the real clock whatever the run was handed, so a test that moves its clock never
+// moves that code, and a green test can hide the back door.
 //
-//	invalid: const startedAt = Date.now();                  fix: currentClock().nowInMilliseconds()
-//	invalid: const today = new Date();                      fix: currentDate()
-//	invalid: const begun = performance.now();               fix: currentClock().elapsedInMilliseconds()
+//	invalid: const startedAt = Date.now();                  fix: Clock.nowInMilliseconds()
+//	invalid: const today = new Date();                      fix: Clock.nowAsDate()
+//	invalid: const begun = performance.now();               fix: Clock.elapsedInMilliseconds()
 //	invalid: setTimeout(retry, 1000);                       no fix
 //	invalid: setInterval(poll, 1000);                       no fix
-//	valid:   const startedAt = currentClock().nowInMilliseconds();
+//	valid:   const startedAt = Clock.nowInMilliseconds();
 //	valid:   const expiry = new Date(expiresAtInMilliseconds);
 //
 // # What it reports
@@ -90,32 +102,33 @@ var clockDoorTexts = func() map[string]policy.MessageHandle {
 //
 // # The fix
 //
-// `Date.now()` becomes `currentClock().nowInMilliseconds()`, `performance.now()` becomes
-// `currentClock().elapsedInMilliseconds()`, the clock's time that never moves backward as performance.now's doesn't,
-// and `new Date()` becomes `currentDate()`. Each is the same reading on the clock in effect, which is the machine's
-// own outside every run, so the code does what it did until a run hands in another clock.
+// `Date.now()` becomes `Clock.nowInMilliseconds()`, `performance.now()` becomes `Clock.elapsedInMilliseconds()`, the
+// clock's time that never moves backward as performance.now's doesn't, and `new Date()` becomes `Clock.nowAsDate()`.
+// Each is the same reading on the clock in effect, which is the machine's own outside every run, so the code does
+// what it did until a run hands in another clock.
 //
-// The fix writes the name's import when the file has none (namedImportEdit), joined with the replacement into one
+// The fix writes the door's import when the file has none (namedImportEdit), joined with the replacement into one
 // fix so a call never lands without its import. A run lands the first read of a file that needs the import, and
-// every read whose name is imported already: the rule needs the type checker, so it proposes on a run's first pass
-// only, and a file settles on the next run, or the one after when it reads the time both ways.
+// every read once the door is imported: the rule needs the type checker, so it proposes on a run's first pass only,
+// and a file settles on the next run.
 //
-// It offers no fix where the name already means something else at the call, a local `currentClock`; where a comment
-// sits inside the read; in a script, which an import would make a module; and in the clock's own module, where the
-// door is defined, so a read rewritten to call it could call itself. Each is counted under a note that says why.
+// It offers no fix where `Clock` already means something else at the call, a local `Clock`; where a comment sits
+// inside the read; in a script, which an import would make a module; and in the clock's own module, where the door is
+// defined, so a read rewritten to call it could call itself. Each is counted under a note that says why.
 //
-// A timer has no fix. The clock runs work once with `currentClock().schedule(work, delayInMilliseconds)`, on
-// `currentClockForWait(holdsProcess)` for a wait that shouldn't hold the process open, and every interval with
-// `scheduleRepeating(work, intervalInMilliseconds)`. Each answers a timer to `cancel` where `setTimeout` answers one
-// for `clearTimeout`, so the code that stops the wait changes with it, and whether the wait holds the process open,
-// which `setTimeout` does, is the caller's judgment.
+// A timer has no fix. The clock runs work once with `Clock.schedule(work, delayInMilliseconds)`, given
+// `{ holdsProcess: false }` for a wait that shouldn't hold the process open, and every interval with
+// `Clock.scheduleRepeating(work, intervalInMilliseconds)`. Each answers a timer to `cancel` where `setTimeout`
+// answers one for `clearTimeout`, so the code that stops the wait changes with it, and whether the wait holds the
+// process open, which `setTimeout` does, is the caller's judgment.
 //
 // # Which programs
 //
 // Only one whose nexus has the door: its `paths` map `@nexus/source/time/Clock` to a file in the program that exports
-// both `currentClock` and `currentDate`, read through the checker by name, so a project on an older nexus is never
-// told to call what its nexus doesn't have. Those files, each by its path and its text, are the rule's program
-// fingerprint.
+// `Clock`, a value whose type has `nowInMilliseconds`, `elapsedInMilliseconds`, `nowAsDate`, `schedule` and
+// `scheduleRepeating`, read through the checker by name, so a project on an older nexus, one whose Clock exports
+// plain functions alone among them, is never told to call what its nexus doesn't have. Those files, each by its path
+// and its text, are the rule's program fingerprint.
 //
 // # Which files
 //
@@ -149,7 +162,8 @@ var CorrectnessRequireClockDoor = rule.Rule[rule.NoOptions]{
 				ruleContext,
 				ruleContext.Program,
 				clockDoorModule,
-				[]string{clockDoorClock, clockDoorDate},
+				clockDoorName,
+				clockDoorMembers,
 			),
 		}
 		return rule.Listeners{

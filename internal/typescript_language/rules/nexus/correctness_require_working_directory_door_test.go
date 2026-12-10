@@ -38,23 +38,22 @@ declare global {
 }
 `
 
-// workingDirectoryDoorProcessFixture stands in for nexus's Process: the process in effect, its working directory and
-// the move of it, and a name a file can import from the module first.
+// workingDirectoryDoorProcessFixture stands in for nexus's Process: the process in effect behind the door, the door
+// itself with its working directory and the move of it, and names a file can import from the module beside it.
 const workingDirectoryDoorProcessFixture = `
 export interface ProcessInterface {
     readonly workingDirectory: () => string;
     readonly changeWorkingDirectory: (directory: string) => void;
 }
 declare const processInEffect: ProcessInterface;
-export function currentProcess(): ProcessInterface {
-    return processInEffect;
+export function runWithProcess<Result>(standIn: ProcessInterface, work: () => Result): Result {
+    void standIn;
+    return work();
 }
-export function processWorkingDirectory(): string {
-    return currentProcess().workingDirectory();
-}
-export function changeProcessWorkingDirectory(directory: string): void {
-    currentProcess().changeWorkingDirectory(directory);
-}
+export const Process: ProcessInterface = {
+    workingDirectory: () => processInEffect.workingDirectory(),
+    changeWorkingDirectory: (directory) => processInEffect.changeWorkingDirectory(directory),
+};
 `
 
 // workingDirectoryDoorWorld is what the product's code calls, in a module of its own: a helper, and a value named as
@@ -89,15 +88,9 @@ func workingDirectoryDoorFiles(subject string, source string) map[string]string 
 	return files
 }
 
-// workingDirectoryDoorReadImport is the import a file that imported nothing gets for `processWorkingDirectory`, in
-// its organized group.
-const workingDirectoryDoorReadImport = "// Dependencies - Nexus\n" +
-	"import { processWorkingDirectory } from '@nexus/source/system/Process';\n\n"
-
-// workingDirectoryDoorChangeImport is the import a file that imported nothing gets for
-// `changeProcessWorkingDirectory`, in its organized group.
-const workingDirectoryDoorChangeImport = "// Dependencies - Nexus\n" +
-	"import { changeProcessWorkingDirectory } from '@nexus/source/system/Process';\n\n"
+// workingDirectoryDoorImport is the import a file that imported nothing gets for `Process`, in its organized group.
+const workingDirectoryDoorImport = "// Dependencies - Nexus\n" +
+	"import { Process } from '@nexus/source/system/Process';\n\n"
 
 // workingDirectoryDoorFixedCase is one reach the rule reports and fixes, in a file at subject.
 type workingDirectoryDoorFixedCase struct {
@@ -112,11 +105,11 @@ type workingDirectoryDoorFixedCase struct {
 // a module of the product, a test, and nexus's own source outside its native files.
 func workingDirectoryDoorFixedCases() []workingDirectoryDoorFixedCase {
 	root := "export function root(): string {\n    return process.cwd();\n}\n"
-	rootFixed := workingDirectoryDoorReadImport +
-		"export function root(): string {\n    return processWorkingDirectory();\n}\n"
+	rootFixed := workingDirectoryDoorImport +
+		"export function root(): string {\n    return Process.workingDirectory();\n}\n"
 	move := "export function move(directory: string): void {\n    process.chdir(directory);\n}\n"
-	moveFixed := workingDirectoryDoorChangeImport +
-		"export function move(directory: string): void {\n    changeProcessWorkingDirectory(directory);\n}\n"
+	moveFixed := workingDirectoryDoorImport +
+		"export function move(directory: string): void {\n    Process.changeWorkingDirectory(directory);\n}\n"
 	return []workingDirectoryDoorFixedCase{
 		{"process.cwd()", workingDirectoryDoorSubject, root, "workingDirectory", rootFixed},
 		{"globalThis.process.cwd()", workingDirectoryDoorSubject,
@@ -129,8 +122,8 @@ func workingDirectoryDoorFixedCases() []workingDirectoryDoorFixedCase {
 		{"process.chdir with its argument written as an expression and a comment", workingDirectoryDoorSubject,
 			"export function move(base: string): void {\n    process.chdir(/* the build's */ base + '/build');\n}\n",
 			"changeWorkingDirectory",
-			workingDirectoryDoorChangeImport + "export function move(base: string): void {\n" +
-				"    changeProcessWorkingDirectory(/* the build's */ base + '/build');\n}\n"},
+			workingDirectoryDoorImport + "export function move(base: string): void {\n" +
+				"    Process.changeWorkingDirectory(/* the build's */ base + '/build');\n}\n"},
 		{"a test", "source/orders/Orders.test.ts", root, "workingDirectory", rootFixed},
 		{"nexus's own source", "libraries/nexus/source/files/Paths.ts", root, "workingDirectory", rootFixed},
 		{"a file outside nexus named as nexus's native files are", "source/orders/NativeOrders.ts", move,
@@ -175,8 +168,8 @@ func TestCorrectnessRequireWorkingDirectoryDoorWritesTheImportOnceForTwoFindings
 			test.Fatalf("finding %d carries %d fixes, want its call and import as one", index, len(diagnostic.Fixes))
 		}
 	}
-	want := workingDirectoryDoorReadImport + "export function roots(): [string, string] {\n" +
-		"    const first = processWorkingDirectory();\n    return [first, processWorkingDirectory()];\n}\n"
+	want := workingDirectoryDoorImport + "export function roots(): [string, string] {\n" +
+		"    const first = Process.workingDirectory();\n    return [first, Process.workingDirectory()];\n}\n"
 	fixed := doorFixedThroughTheFixPass(
 		test,
 		CorrectnessRequireWorkingDirectoryDoor,
@@ -189,17 +182,16 @@ func TestCorrectnessRequireWorkingDirectoryDoorWritesTheImportOnceForTwoFindings
 	expectDoorTypeChecks(test, files, workingDirectoryDoorSubject, fixed)
 }
 
-// TestCorrectnessRequireWorkingDirectoryDoorImportsBothNamesOnce: a file that reads the working directory and moves
-// it ends with one import naming both, in the order the names sort.
-func TestCorrectnessRequireWorkingDirectoryDoorImportsBothNamesOnce(test *testing.T) {
+// TestCorrectnessRequireWorkingDirectoryDoorImportsTheDoorOnceForEveryReach: a file that reads the working directory
+// and moves it ends with one import of the door, which every reach calls through.
+func TestCorrectnessRequireWorkingDirectoryDoorImportsTheDoorOnceForEveryReach(test *testing.T) {
 	test.Parallel()
 	source := "export function moved(directory: string): string {\n    process.chdir(directory);\n" +
 		"    return process.cwd();\n}\n"
 	files := workingDirectoryDoorFiles(workingDirectoryDoorSubject, source)
-	want := "// Dependencies - Nexus\n" +
-		"import { changeProcessWorkingDirectory, processWorkingDirectory } from '@nexus/source/system/Process';\n\n" +
-		"export function moved(directory: string): string {\n    changeProcessWorkingDirectory(directory);\n" +
-		"    return processWorkingDirectory();\n}\n"
+	want := workingDirectoryDoorImport +
+		"export function moved(directory: string): string {\n    Process.changeWorkingDirectory(directory);\n" +
+		"    return Process.workingDirectory();\n}\n"
 	fixed := doorFixedThroughTheFixPass(
 		test,
 		CorrectnessRequireWorkingDirectoryDoor,
@@ -223,38 +215,35 @@ type workingDirectoryDoorImportCase struct {
 // names sort, beside an import of the module it can't join, among nexus's other imports by specifier, and as a new
 // group before a later group's header.
 func workingDirectoryDoorImportCases() []workingDirectoryDoorImportCase {
-	body := "export function root(): string {\n    return currentProcess().workingDirectory() + process.cwd();\n}\n"
-	fixedBody := "export function root(): string {\n" +
-		"    return currentProcess().workingDirectory() + processWorkingDirectory();\n}\n"
+	body := "export function root(standIn: ProcessInterface): string {\n" +
+		"    return runWithProcess(standIn, () => process.cwd());\n}\n"
+	fixedBody := "export function root(standIn: ProcessInterface): string {\n" +
+		"    return runWithProcess(standIn, () => Process.workingDirectory());\n}\n"
 	plain := "export function root(): string {\n    return helper(process.cwd());\n}\n"
-	plainFixed := "export function root(): string {\n    return helper(processWorkingDirectory());\n}\n"
+	plainFixed := "export function root(): string {\n    return helper(Process.workingDirectory());\n}\n"
 	return []workingDirectoryDoorImportCase{
 		{"joined into an existing import",
-			"// Dependencies - Nexus\nimport { changeProcessWorkingDirectory, currentProcess } from " +
-				"'@nexus/source/system/Process';\n\n" +
-				"export const move = changeProcessWorkingDirectory;\n" + body,
 			"// Dependencies - Nexus\n" +
-				"import { changeProcessWorkingDirectory, currentProcess, processWorkingDirectory } " +
-				"from '@nexus/source/system/Process';\n\n" +
-				"export const move = changeProcessWorkingDirectory;\n" + fixedBody},
+				"import { type ProcessInterface, runWithProcess } from '@nexus/source/system/Process';\n\n" + body,
+			"// Dependencies - Nexus\n" +
+				"import { Process, type ProcessInterface, runWithProcess } from '@nexus/source/system/Process';\n\n" +
+				fixedBody},
 		{"beside a type-only import of the module",
 			"// Dependencies - Nexus\nimport type { ProcessInterface } from '@nexus/source/system/Process';\n" +
-				"import { currentProcess } from '@nexus/source/system/Process';\n\n" +
-				"export type Process = ProcessInterface;\n" + body,
+				"import { runWithProcess } from '@nexus/source/system/Process';\n\n" + body,
 			"// Dependencies - Nexus\nimport type { ProcessInterface } from '@nexus/source/system/Process';\n" +
-				"import { currentProcess, processWorkingDirectory } from '@nexus/source/system/Process';\n\n" +
-				"export type Process = ProcessInterface;\n" + fixedBody},
+				"import { Process, runWithProcess } from '@nexus/source/system/Process';\n\n" + fixedBody},
 		{"among nexus's imports by specifier",
 			"// Dependencies - Nexus\nimport { delay } from '@nexus/source/coordination/Delay';\n" +
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
 				"export function root(): string {\n    return delay(zero) + process.cwd();\n}\n",
 			"// Dependencies - Nexus\nimport { delay } from '@nexus/source/coordination/Delay';\n" +
-				"import { processWorkingDirectory } from '@nexus/source/system/Process';\n" +
+				"import { Process } from '@nexus/source/system/Process';\n" +
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
-				"export function root(): string {\n    return delay(zero) + processWorkingDirectory();\n}\n"},
+				"export function root(): string {\n    return delay(zero) + Process.workingDirectory();\n}\n"},
 		{"a new group before a later group",
 			"// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" + plain,
-			workingDirectoryDoorReadImport +
+			workingDirectoryDoorImport +
 				"// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" + plainFixed},
 	}
 }
@@ -284,9 +273,8 @@ func TestCorrectnessRequireWorkingDirectoryDoorWritesTheImportWhereTheHouseOrder
 // gets the callee alone.
 func TestCorrectnessRequireWorkingDirectoryDoorNeedsNoImportWhereTheNameIsInScope(test *testing.T) {
 	test.Parallel()
-	source := "// Dependencies - Nexus\n" +
-		"import { changeProcessWorkingDirectory } from '@nexus/source/system/Process';\n\n" +
-		"export function move(directory: string): void {\n    changeProcessWorkingDirectory(directory);\n" +
+	source := workingDirectoryDoorImport +
+		"export function move(directory: string): void {\n    Process.changeWorkingDirectory(directory);\n" +
 		"    process.chdir(directory);\n}\n"
 	files := workingDirectoryDoorFiles(workingDirectoryDoorSubject, source)
 	result := rule_testing.RunTypedFiles(
@@ -296,10 +284,9 @@ func TestCorrectnessRequireWorkingDirectoryDoorNeedsNoImportWhereTheNameIsInScop
 		workingDirectoryDoorSubject,
 	)
 	rule_testing.ExpectFindings(test, result, "changeWorkingDirectory")
-	want := "// Dependencies - Nexus\n" +
-		"import { changeProcessWorkingDirectory } from '@nexus/source/system/Process';\n\n" +
-		"export function move(directory: string): void {\n    changeProcessWorkingDirectory(directory);\n" +
-		"    changeProcessWorkingDirectory(directory);\n}\n"
+	want := workingDirectoryDoorImport +
+		"export function move(directory: string): void {\n    Process.changeWorkingDirectory(directory);\n" +
+		"    Process.changeWorkingDirectory(directory);\n}\n"
 	rule_testing.ExpectFixedSource(test, result, want)
 	expectDoorTypeChecks(test, files, workingDirectoryDoorSubject, want)
 }
@@ -318,9 +305,9 @@ type workingDirectoryDoorUnfixedCase struct {
 func workingDirectoryDoorUnfixedCases() []workingDirectoryDoorUnfixedCase {
 	return []workingDirectoryDoorUnfixedCase{
 		{name: "a name the door uses, declared here", subject: workingDirectoryDoorSubject,
-			source: "function processWorkingDirectory(): string {\n    return '/';\n}\n" +
-				"export function root(): string {\n    return processWorkingDirectory() + process.cwd();\n}\n",
-			wantId: "workingDirectory", wantNote: "no fix: processWorkingDirectory names something else here"},
+			source: "const Process = { name: 'orders' };\n" +
+				"export function root(): string {\n    return Process.name + process.cwd();\n}\n",
+			wantId: "workingDirectory", wantNote: "no fix: Process names something else here"},
 		{name: "the process's own module", subject: workingDirectoryDoorProcessFile,
 			source: workingDirectoryDoorProcessFixture +
 				"export function enter(directory: string): void {\n    process.chdir(directory);\n}\n",
@@ -413,9 +400,14 @@ func TestCorrectnessRequireWorkingDirectoryDoorStaysSilent(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireWorkingDirectoryDoorJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Process, or a
-// Process that exports neither name or only one, has no door to send a reach through, so none of its files is
-// judged.
+// workingDirectoryDoorPlainFunctions is a Process as nexus wrote it before its door: the working directory and the
+// move of it as plain functions, and no `Process`.
+const workingDirectoryDoorPlainFunctions = "export function processWorkingDirectory(): string {\n    return '/';\n}\n" +
+	"export function changeProcessWorkingDirectory(directory: string): void {\n    void directory;\n}\n"
+
+// TestCorrectnessRequireWorkingDirectoryDoorJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Process, a
+// Process that exports no door, one that exports the reaches as plain functions alone, a door missing one member, or a
+// door that is a type alone has no door to send a reach through, so none of its files is judged.
 func TestCorrectnessRequireWorkingDirectoryDoorJudgesOnlyAProgramWithTheDoor(test *testing.T) {
 	test.Parallel()
 	source := "export function moved(directory: string): string {\n    process.chdir(directory);\n" +
@@ -425,11 +417,12 @@ func TestCorrectnessRequireWorkingDirectoryDoorJudgesOnlyAProgramWithTheDoor(tes
 		process string
 	}{
 		{"no Process mapped", ""},
-		{"a Process that exports neither name", "export const processVersion = 1;\n"},
-		{"a Process that exports only processWorkingDirectory",
-			"export function processWorkingDirectory(): string {\n    return '/';\n}\n"},
-		{"a Process that exports only changeProcessWorkingDirectory",
-			"export function changeProcessWorkingDirectory(directory: string): void {\n    void directory;\n}\n"},
+		{"a Process that exports no door", "export const processVersion = 1;\n"},
+		{"a Process that exports plain functions alone", workingDirectoryDoorPlainFunctions},
+		{"a door without one member", "export const Process = {\n    workingDirectory: (): string => '/',\n};\n"},
+		{"a door that is a type alone",
+			"export interface Process {\n    readonly workingDirectory: () => string;\n" +
+				"    readonly changeWorkingDirectory: (directory: string) => void;\n}\n"},
 	}
 	for _, programCase := range cases {
 		test.Run(programCase.name, func(test *testing.T) {

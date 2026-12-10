@@ -32,7 +32,7 @@ func (judgment *workingDirectoryDoorJudgment) checkCall(node *ast.Node) {
 }
 
 // report reports one reach into the machine's working directory on node, with its fix where it has one: replaced,
-// the part of node the fix rewrites, rewritten as the door's call or callee, joined with the import its name needs.
+// the part of node the fix rewrites, rewritten as the door's call or callee, joined with the import the door needs.
 func (judgment *workingDirectoryDoorJudgment) report(
 	node *ast.Node,
 	replaced *ast.Node,
@@ -41,7 +41,7 @@ func (judgment *workingDirectoryDoorJudgment) report(
 	ruleContext := judgment.door.ruleContext
 	description := workingDirectoryDoorTexts[reach.id].Render(map[string]string{"module": workingDirectoryDoorModule})
 	message := rule.Message{Id: reach.id, Description: description}
-	fix, fixable := judgment.door.fix(replaced, reach.replacement, reach.importName)
+	fix, fixable := judgment.door.fix(replaced, reach.replacement)
 	if !fixable {
 		ruleContext.ReportNode(node, message)
 		return

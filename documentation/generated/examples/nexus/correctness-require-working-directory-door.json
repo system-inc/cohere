@@ -10,11 +10,11 @@
                 "endLine": 2,
                 "endColumn": 25,
                 "messageId": "workingDirectory",
-                "message": "`process.cwd()` reads the machine's own working directory, so a test or a simulation that hands this work a process standing in a directory of its own is ignored here, and a relative path resolves against wherever the machine was started. Use `processWorkingDirectory()` from '@nexus/source/system/Process', the working directory of the process the work was handed, which is the machine's own outside every run.",
+                "message": "`process.cwd()` reads the machine's own working directory, so a test or a simulation that hands this work a process standing in a directory of its own is ignored here, and a relative path resolves against wherever the machine was started. Use `Process.workingDirectory()` from '@nexus/source/system/Process', the working directory of the process the work was handed, which is the machine's own outside every run.",
                 "fix": true
             }
         ],
-        "fixedSource": "// Dependencies - Nexus\nimport { processWorkingDirectory } from '@nexus/source/system/Process';\n\nexport function root(): string {\n    return processWorkingDirectory();\n}\n"
+        "fixedSource": "// Dependencies - Nexus\nimport { Process } from '@nexus/source/system/Process';\n\nexport function root(): string {\n    return Process.workingDirectory();\n}\n"
     },
     "clean": {
         "file": "source/orders/Orders.ts",

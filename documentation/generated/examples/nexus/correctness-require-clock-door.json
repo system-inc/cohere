@@ -10,11 +10,11 @@
                 "endLine": 2,
                 "endColumn": 22,
                 "messageId": "newDate",
-                "message": "`new Date()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. Use `currentDate()` from '@nexus/source/time/Clock', the time now on the clock the work was handed, which is the machine's own outside every run. A `new Date(value)` converts a value and reads no clock.",
+                "message": "`new Date()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. Use `Clock.nowAsDate()` from '@nexus/source/time/Clock', the time now on the clock the work was handed, which is the machine's own outside every run. A `new Date(value)` converts a value and reads no clock.",
                 "fix": true
             }
         ],
-        "fixedSource": "// Dependencies - Nexus\nimport { currentDate } from '@nexus/source/time/Clock';\n\nexport function today(): Date {\n    return currentDate();\n}\n"
+        "fixedSource": "// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\nexport function today(): Date {\n    return Clock.nowAsDate();\n}\n"
     },
     "clean": {
         "file": "source/orders/Orders.ts",

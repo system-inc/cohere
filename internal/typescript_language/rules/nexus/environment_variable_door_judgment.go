@@ -91,7 +91,12 @@ func (judgment *environmentVariableDoorJudgment) checkVariable(access *ast.Node)
 		judgment.checkAssignment(access, target, key)
 		return
 	}
-	judgment.report(access, environmentVariableDoorRead, access, environmentVariableDoorVariable+"("+key+")")
+	judgment.report(
+		access,
+		environmentVariableDoorRead,
+		access,
+		environmentVariableDoorName+"."+environmentVariableDoorVariable+"("+key+")",
+	)
 }
 
 // keyOf is the key access reads, as the door's call is handed it: a string key as written, a dotted name quoted as
@@ -142,7 +147,8 @@ func (judgment *environmentVariableDoorJudgment) checkAssignment(access *ast.Nod
 		judgment.report(target, environmentVariableDoorSet, nil, "")
 		return
 	}
-	replacement := environmentVariableDoorSetVariable + "(" + key + ", " + ruleContext.NodeText(binary.Right) + ")"
+	replacement := environmentVariableDoorName + "." + environmentVariableDoorSetVariable +
+		"(" + key + ", " + ruleContext.NodeText(binary.Right) + ")"
 	judgment.report(target, environmentVariableDoorSet, target, replacement)
 }
 
@@ -179,7 +185,12 @@ func (judgment *environmentVariableDoorJudgment) checkWhole(environment *ast.Nod
 		judgment.report(environment, environmentVariableDoorWriteAll, nil, "")
 		return
 	}
-	judgment.report(environment, environmentVariableDoorReadAll, environment, environmentVariableDoorVariables+"()")
+	judgment.report(
+		environment,
+		environmentVariableDoorReadAll,
+		environment,
+		environmentVariableDoorName+"."+environmentVariableDoorVariables+"()",
+	)
 }
 
 // isWrittenArgument says whether environment is the first argument of user, a call of a global's method that writes
@@ -226,7 +237,7 @@ func (judgment *environmentVariableDoorJudgment) fileQuote() string {
 }
 
 // report reports one reach into the machine's environment variables on node, with its fix where it has one:
-// replaced, the part of the code the fix rewrites, rewritten as replacement, joined with the import its name needs.
+// replaced, the part of the code the fix rewrites, rewritten as replacement, joined with the import the door needs.
 // A nil replaced has no fix.
 func (judgment *environmentVariableDoorJudgment) report(
 	node *ast.Node,
@@ -243,7 +254,7 @@ func (judgment *environmentVariableDoorJudgment) report(
 		ruleContext.ReportNode(node, message)
 		return
 	}
-	fix, fixable := judgment.door.fix(replaced, replacement, reach.importName)
+	fix, fixable := judgment.door.fix(replaced, replacement)
 	if !fixable {
 		ruleContext.ReportNode(node, message)
 		return

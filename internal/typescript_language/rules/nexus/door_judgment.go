@@ -13,12 +13,13 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// How a rule sends a reach into the world through one of nexus's doors, the module whose functions answer the clock,
+// How a rule sends a reach into the world through one of nexus's doors, the object whose members answer the clock,
 // the random, the working directory or another capability the run was handed rather than the machine's own.
-// nexus/correctness-require-clock-door, nexus/correctness-require-random-door and
-// nexus/correctness-require-working-directory-door each keep one door, and share this: which files are judged, whether
-// the program's nexus has the door, whether a name is the global itself, and the fix that calls the door with its
-// import.
+// nexus/correctness-require-clock-door, nexus/correctness-require-random-door,
+// nexus/correctness-require-working-directory-door, nexus/correctness-require-environment-variable-door and
+// nexus/correctness-require-standard-streams-door each keep one door or two, and share this: which files are judged,
+// whether the program's nexus has the door, whether a name is the global itself, and the fix that calls the door with
+// its import.
 
 // doorEnvironmentFolder is the folder of nexus's source where the environments are built, which hand the real clock,
 // random and the rest to every run, so it reaches the real world on purpose.
@@ -50,10 +51,11 @@ func isDoorExemptFile(sourceFile *ast.SourceFile) bool {
 // a name the door stands in for, since most files have none.
 type doorJudgment struct {
 	ruleContext rule.Context
-	// module is the door's module, as every file imports it, and exports the names it must export for the program to
-	// be judged, since every fix calls one of them.
+	// module is the door's module, as every file imports it, name the object it exports the door as, and members the
+	// members that object must have for the program to be judged, since every fix calls one of them.
 	module  string
-	exports []string
+	name    string
+	members []string
 	// modulePaths is where the program's `paths` map the module's name, each without an extension, and empty when
 	// they don't map it.
 	modulePaths []string
@@ -61,22 +63,30 @@ type doorJudgment struct {
 	moduleFiles []*ast.SourceFile
 	// caseSensitive is whether the program's host tells file names apart by case.
 	caseSensitive bool
-	// doorRead and hasDoor are whether the program was read yet, and whether its module exports the door.
+	// doorRead and hasDoor are whether the program was read yet, and whether its module exports the door with every
+	// member.
 	doorRead bool
 	hasDoor  bool
 	// globals are the global symbols asked about so far, by name, nil for a name no global has.
 	globals map[string]*ast.Symbol
 }
 
-// newDoorJudgment is a file's judgment for the door at module, judged only where the module exports every name in
-// exports. program is the rule's own, handed in by name so each rule declares what this reads of it: its `paths`, a
-// compiler option, and the files the module's name maps to.
-func newDoorJudgment(ruleContext rule.Context, program rule.Program, module string, exports []string) *doorJudgment {
+// newDoorJudgment is a file's judgment for the door module exports as name, judged only where that export has every
+// one of members. program is the rule's own, handed in by name so each rule declares what this reads of it: its
+// `paths`, a compiler option, and the files the module's name maps to.
+func newDoorJudgment(
+	ruleContext rule.Context,
+	program rule.Program,
+	module string,
+	name string,
+	members []string,
+) *doorJudgment {
 	modulePaths := mappedModulePaths(program.Options(), program.GetCurrentDirectory(), module)
 	return &doorJudgment{
 		ruleContext:   ruleContext,
 		module:        module,
-		exports:       exports,
+		name:          name,
+		members:       members,
 		modulePaths:   modulePaths,
 		moduleFiles:   mappedModuleFiles(program, modulePaths),
 		caseSensitive: program.UseCaseSensitiveFileNames(),
@@ -112,7 +122,8 @@ func (judgment *doorJudgment) isGlobal(expression *ast.Node, name string) bool {
 }
 
 // programHasDoor says whether the program's nexus has the door, read once for the file: one of the files the module's
-// name maps to exports every name the door must, read through the checker by name.
+// name maps to exports the door's name as a value whose type has every member a fix calls, read through the checker
+// by name. A nexus that exports the door's calls as plain functions alone has no door.
 func (judgment *doorJudgment) programHasDoor() bool {
 	if judgment.doorRead {
 		return judgment.hasDoor
@@ -125,25 +136,42 @@ func (judgment *doorJudgment) programHasDoor() bool {
 			// A file that isn't a module exports nothing.
 			continue
 		}
-		exported := map[string]bool{}
 		for _, symbol := range typeChecker.GetExportsOfModule(module) {
-			exported[symbol.Name()] = true
-		}
-		hasEvery := true
-		for _, name := range judgment.exports {
-			hasEvery = hasEvery && exported[name]
-		}
-		if hasEvery {
-			judgment.hasDoor = true
-			break
+			if symbol.Name() == judgment.name && judgment.hasEveryMember(symbol) {
+				judgment.hasDoor = true
+				return true
+			}
 		}
 	}
-	return judgment.hasDoor
+	return false
 }
 
-// fix is node rewritten as replacement, a call of importName from the door, joined with the import that call needs,
-// and false where the rule offers none, each such reason counted under a note.
-func (judgment *doorJudgment) fix(node *ast.Node, replacement string, importName string) (rule.Fix, bool) {
+// hasEveryMember says whether an exported symbol, through any alias, is a value whose type has every member of the
+// door.
+func (judgment *doorJudgment) hasEveryMember(exported *ast.Symbol) bool {
+	typeChecker := judgment.ruleContext.TypeChecker
+	declared := exported
+	if exported.Flags()&ast.SymbolFlagsAlias != 0 {
+		declared = checker.SkipAlias(exported, typeChecker)
+	}
+	if declared == nil || declared.Flags()&ast.SymbolFlagsValue == 0 {
+		return false
+	}
+	exportType := typeChecker.GetTypeOfSymbol(declared)
+	if exportType == nil {
+		return false
+	}
+	for _, member := range judgment.members {
+		if typeChecker.GetPropertyOfType(exportType, member) == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// fix is node rewritten as replacement, a call through the door's name, joined with the import that name needs, and
+// false where the rule offers none, each such reason counted under a note.
+func (judgment *doorJudgment) fix(node *ast.Node, replacement string) (rule.Fix, bool) {
 	ruleContext := judgment.ruleContext
 	fileName := ruleContext.SourceFile.FileName().AsString()
 	if isMappedModuleFile(judgment.modulePaths, judgment.caseSensitive, fileName) {
@@ -163,15 +191,15 @@ func (judgment *doorJudgment) fix(node *ast.Node, replacement string, importName
 		}
 	}
 	replaced := ruleContext.ReplaceNode(node, replacement)
-	inScope, usable := judgment.doorNameAt(importName, node)
+	inScope, usable := judgment.doorNameAt(node)
 	if !usable {
-		ruleContext.Note("no fix: " + importName + " names something else here")
+		ruleContext.Note("no fix: " + judgment.name + " names something else here")
 		return rule.Fix{}, false
 	}
 	if inScope {
 		return replaced, true
 	}
-	importEdit, writable := namedImportEdit(ruleContext, judgment.module, importName)
+	importEdit, writable := namedImportEdit(ruleContext, judgment.module, judgment.name)
 	if !writable {
 		ruleContext.Note("no fix: a script, which an import would make a module")
 		return rule.Fix{}, false
@@ -179,12 +207,12 @@ func (judgment *doorJudgment) fix(node *ast.Node, replacement string, importName
 	return ruleContext.MergeFixes([]rule.Fix{importEdit, replaced})
 }
 
-// doorNameAt says what a name of the door means at a node: in scope already when it resolves, through any import
-// alias, to the module's own declaration, and usable when it is that or resolves to nothing, so an import can bring
-// it in. A name that resolves to anything else, a local function of the same name, can't be called as the door.
-func (judgment *doorJudgment) doorNameAt(name string, at *ast.Node) (bool, bool) {
+// doorNameAt says what the door's name means at a node: in scope already when it resolves, through any import alias,
+// to the module's own declaration, and usable when it is that or resolves to nothing, so an import can bring it in. A
+// name that resolves to anything else, a local of the same name, can't be called as the door.
+func (judgment *doorJudgment) doorNameAt(at *ast.Node) (bool, bool) {
 	typeChecker := judgment.ruleContext.TypeChecker
-	symbol := typeChecker.ResolveName(name, at, ast.SymbolFlagsValue, false)
+	symbol := typeChecker.ResolveName(judgment.name, at, ast.SymbolFlagsValue, false)
 	if symbol == nil {
 		return false, true
 	}

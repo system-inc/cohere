@@ -1,20 +1,20 @@
 {
     "rule": "nexus/correctness-require-random-door",
     "firing": {
-        "file": "source/orders/Orders.ts",
-        "source": "export function name(): string {\n    return crypto.randomUUID();\n}\n",
+        "file": "libraries/nexus/source/numbers/Jitter.ts",
+        "source": "export function jitter(): number {\n    return Math.random() * 100;\n}\n",
         "findings": [
             {
                 "line": 2,
                 "column": 12,
                 "endLine": 2,
-                "endColumn": 31,
-                "messageId": "randomUuid",
-                "message": "`crypto.randomUUID()` draws from the machine's random, so a test or a simulation that hands this work a seeded random of its own is ignored here, and a run can't be replayed from its seed. Use `randomUuid()` from '@nexus/source/security/Random', a version 4 UUID drawn from the random the work was handed, which is the machine's own outside every run.",
+                "endColumn": 25,
+                "messageId": "mathRandom",
+                "message": "`Math.random()` draws from the machine's random, so a test or a simulation that hands this work a seeded random of its own is ignored here, and a run can't be replayed from its seed. Use `Random.fraction()` from '@nexus/source/security/Random', a number from 0 up to but not including 1 drawn from the random the work was handed, which is the machine's own outside every run.",
                 "fix": true
             }
         ],
-        "fixedSource": "// Dependencies - Nexus\nimport { randomUuid } from '@nexus/source/security/Random';\n\nexport function name(): string {\n    return randomUuid();\n}\n"
+        "fixedSource": "// Dependencies - Nexus\nimport { Random } from '@nexus/source/security/Random';\n\nexport function jitter(): number {\n    return Random.fraction() * 100;\n}\n"
     },
     "clean": {
         "file": "source/orders/Orders.ts",

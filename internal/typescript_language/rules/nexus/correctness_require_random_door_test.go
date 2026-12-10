@@ -27,30 +27,36 @@ const randomDoorTsconfig = `{
 	"include": ["**/*.ts"]
 }`
 
-// randomDoorRandomFixture stands in for nexus's Random: the random in effect, a fraction and a UUID drawn from it, and
-// bytes, a name a file can import from the module first.
+// randomDoorRandomFixture stands in for nexus's Random: the random in effect behind the door, the door itself with the
+// member the rule's fix calls, and names a file can import from the module beside it.
 const randomDoorRandomFixture = `
 export interface RandomInterface {
     readonly fillBytes: (bytes: Uint8Array<ArrayBuffer>) => void;
     readonly fillWords: (words: Uint32Array<ArrayBuffer>) => void;
 }
 declare const randomInEffect: RandomInterface;
-export function currentRandom(): RandomInterface {
-    return randomInEffect;
+export function runWithRandom<Result>(random: RandomInterface, work: () => Result): Result {
+    void random;
+    return work();
 }
-export function randomBytes(length: number): Uint8Array<ArrayBuffer> {
-    const bytes = new Uint8Array(length);
-    currentRandom().fillBytes(bytes);
-    return bytes;
+export interface RandomDoorInterface extends RandomInterface {
+    readonly bytes: (length: number) => Uint8Array<ArrayBuffer>;
+    readonly fraction: () => number;
 }
-export function randomFraction(): number {
-    const word = new Uint32Array(1);
-    currentRandom().fillWords(word);
-    return (word[0] ?? 0) / 0x1_0000_0000;
-}
-export function randomUuid(): string {
-    return Array.from(randomBytes(16)).join('-');
-}
+export const Random: RandomDoorInterface = {
+    fillBytes: (bytes) => randomInEffect.fillBytes(bytes),
+    fillWords: (words) => randomInEffect.fillWords(words),
+    bytes: function(length) {
+        const bytes = new Uint8Array(length);
+        randomInEffect.fillBytes(bytes);
+        return bytes;
+    },
+    fraction: function() {
+        const word = new Uint32Array(1);
+        randomInEffect.fillWords(word);
+        return (word[0] ?? 0) / 0x1_0000_0000;
+    },
+};
 `
 
 // randomDoorWorld is what the product's code calls, in a module of its own: a helper, and a value named as a global
@@ -87,13 +93,8 @@ func randomDoorFiles(subject string, source string, others map[string]string) ma
 	return files
 }
 
-// randomDoorFractionImport is the import a file that imported nothing gets for `randomFraction`, in its organized
-// group.
-const randomDoorFractionImport = "// Dependencies - Nexus\n" +
-	"import { randomFraction } from '@nexus/source/security/Random';\n\n"
-
-// randomDoorUuidImport is the import a file that imported nothing gets for `randomUuid`, in its organized group.
-const randomDoorUuidImport = "// Dependencies - Nexus\nimport { randomUuid } from '@nexus/source/security/Random';\n\n"
+// randomDoorImport is the import a file that imported nothing gets for `Random`, in its organized group.
+const randomDoorImport = "// Dependencies - Nexus\nimport { Random } from '@nexus/source/security/Random';\n\n"
 
 // randomDoorFixedCase is one draw the rule reports and fixes, in a file at subject.
 type randomDoorFixedCase struct {
@@ -108,19 +109,13 @@ type randomDoorFixedCase struct {
 // of the product, a test, and nexus's own source outside its native files.
 func randomDoorFixedCases() []randomDoorFixedCase {
 	jitter := "export function jitter(): number {\n    return Math.random() * 100;\n}\n"
-	jitterFixed := randomDoorFractionImport +
-		"export function jitter(): number {\n    return randomFraction() * 100;\n}\n"
+	jitterFixed := randomDoorImport +
+		"export function jitter(): number {\n    return Random.fraction() * 100;\n}\n"
 	return []randomDoorFixedCase{
 		{"Math.random()", randomDoorSubject, jitter, "mathRandom", jitterFixed},
 		{"globalThis.Math.random()", randomDoorSubject,
 			"export function jitter(): number {\n    return globalThis.Math.random() * 100;\n}\n", "mathRandom",
 			jitterFixed},
-		{"crypto.randomUUID()", randomDoorSubject,
-			"export function name(): string {\n    return crypto.randomUUID();\n}\n", "randomUuid",
-			randomDoorUuidImport + "export function name(): string {\n    return randomUuid();\n}\n"},
-		{"globalThis.crypto.randomUUID()", randomDoorSubject,
-			"export function name(): string {\n    return globalThis.crypto.randomUUID();\n}\n", "randomUuid",
-			randomDoorUuidImport + "export function name(): string {\n    return randomUuid();\n}\n"},
 		{"a test", "source/orders/Orders.test.ts", jitter, "mathRandom", jitterFixed},
 		{"nexus's own source", "libraries/nexus/source/numbers/Jitter.ts", jitter, "mathRandom", jitterFixed},
 		{"a file outside nexus named as nexus's native files are", "source/orders/NativeOrders.ts", jitter,
@@ -160,23 +155,8 @@ func TestCorrectnessRequireRandomDoorWritesTheImportOnceForTwoFindings(test *tes
 			test.Fatalf("finding %d carries %d fixes, want its call and import as one", index, len(diagnostic.Fixes))
 		}
 	}
-	want := randomDoorFractionImport + "export function spread(): number {\n    const low = randomFraction();\n" +
-		"    return randomFraction() - low;\n}\n"
-	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireRandomDoor, files, randomDoorSubject)
-	if fixed != want {
-		test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
-	}
-	expectDoorTypeChecks(test, files, randomDoorSubject, fixed)
-}
-
-// TestCorrectnessRequireRandomDoorImportsBothNamesOnce: a file drawing both ways ends with one import naming both, in
-// the order the names sort.
-func TestCorrectnessRequireRandomDoorImportsBothNamesOnce(test *testing.T) {
-	test.Parallel()
-	source := "export function draws(): [string, number] {\n    return [crypto.randomUUID(), Math.random()];\n}\n"
-	files := randomDoorFiles(randomDoorSubject, source, nil)
-	want := "// Dependencies - Nexus\nimport { randomFraction, randomUuid } from '@nexus/source/security/Random';\n\n" +
-		"export function draws(): [string, number] {\n    return [randomUuid(), randomFraction()];\n}\n"
+	want := randomDoorImport + "export function spread(): number {\n    const low = Random.fraction();\n" +
+		"    return Random.fraction() - low;\n}\n"
 	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireRandomDoor, files, randomDoorSubject)
 	if fixed != want {
 		test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
@@ -195,35 +175,35 @@ type randomDoorImportCase struct {
 // beside an import of the module it can't join, among nexus's other imports by specifier, and as a new group before a
 // later group's header.
 func randomDoorImportCases() []randomDoorImportCase {
-	body := "export function draw(): number {\n    return randomBytes(1).length + Math.random();\n}\n"
-	fixedBody := "export function draw(): number {\n    return randomBytes(1).length + randomFraction();\n}\n"
+	body := "export function draw(random: RandomInterface): number {\n" +
+		"    return runWithRandom(random, () => Math.random());\n}\n"
+	fixedBody := "export function draw(random: RandomInterface): number {\n" +
+		"    return runWithRandom(random, () => Random.fraction());\n}\n"
 	plain := "export function jitter(): number {\n    return helper(Math.random());\n}\n"
-	plainFixed := "export function jitter(): number {\n    return helper(randomFraction());\n}\n"
+	plainFixed := "export function jitter(): number {\n    return helper(Random.fraction());\n}\n"
 	return []randomDoorImportCase{
 		{"joined into an existing import",
-			"// Dependencies - Nexus\nimport { currentRandom, randomBytes } from '@nexus/source/security/Random';\n\n" +
-				"export const random = currentRandom;\n" + body,
 			"// Dependencies - Nexus\n" +
-				"import { currentRandom, randomBytes, randomFraction } from '@nexus/source/security/Random';\n\n" +
-				"export const random = currentRandom;\n" + fixedBody},
+				"import { type RandomInterface, runWithRandom } from '@nexus/source/security/Random';\n\n" + body,
+			"// Dependencies - Nexus\n" +
+				"import { Random, type RandomInterface, runWithRandom } from '@nexus/source/security/Random';\n\n" +
+				fixedBody},
 		{"beside a type-only import of the module",
 			"// Dependencies - Nexus\nimport type { RandomInterface } from '@nexus/source/security/Random';\n" +
-				"import { randomBytes } from '@nexus/source/security/Random';\n\n" +
-				"export type Random = RandomInterface;\n" + body,
+				"import { runWithRandom } from '@nexus/source/security/Random';\n\n" + body,
 			"// Dependencies - Nexus\nimport type { RandomInterface } from '@nexus/source/security/Random';\n" +
-				"import { randomBytes, randomFraction } from '@nexus/source/security/Random';\n\n" +
-				"export type Random = RandomInterface;\n" + fixedBody},
+				"import { Random, runWithRandom } from '@nexus/source/security/Random';\n\n" + fixedBody},
 		{"among nexus's imports by specifier",
 			"// Dependencies - Nexus\nimport { delay } from '@nexus/source/coordination/Delay';\n" +
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
 				"export function jitter(): number {\n    return delay(zero) + Math.random();\n}\n",
 			"// Dependencies - Nexus\nimport { delay } from '@nexus/source/coordination/Delay';\n" +
-				"import { randomFraction } from '@nexus/source/security/Random';\n" +
+				"import { Random } from '@nexus/source/security/Random';\n" +
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
-				"export function jitter(): number {\n    return delay(zero) + randomFraction();\n}\n"},
+				"export function jitter(): number {\n    return delay(zero) + Random.fraction();\n}\n"},
 		{"a new group before a later group",
 			"// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" + plain,
-			randomDoorFractionImport + "// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" +
+			randomDoorImport + "// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" +
 				plainFixed},
 	}
 }
@@ -248,13 +228,13 @@ func TestCorrectnessRequireRandomDoorWritesTheImportWhereTheHouseOrdersIt(test *
 // call alone.
 func TestCorrectnessRequireRandomDoorNeedsNoImportWhereTheNameIsInScope(test *testing.T) {
 	test.Parallel()
-	source := "// Dependencies - Nexus\nimport { randomUuid } from '@nexus/source/security/Random';\n\n" +
-		"export function names(): [string, string] {\n    return [randomUuid(), crypto.randomUUID()];\n}\n"
+	source := randomDoorImport +
+		"export function draws(): [number, number] {\n    return [Random.fraction(), Math.random()];\n}\n"
 	files := randomDoorFiles(randomDoorSubject, source, nil)
 	result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandomDoor, files, randomDoorSubject)
-	rule_testing.ExpectFindings(test, result, "randomUuid")
-	want := "// Dependencies - Nexus\nimport { randomUuid } from '@nexus/source/security/Random';\n\n" +
-		"export function names(): [string, string] {\n    return [randomUuid(), randomUuid()];\n}\n"
+	rule_testing.ExpectFindings(test, result, "mathRandom")
+	want := randomDoorImport +
+		"export function draws(): [number, number] {\n    return [Random.fraction(), Random.fraction()];\n}\n"
 	rule_testing.ExpectFixedSource(test, result, want)
 	expectDoorTypeChecks(test, files, randomDoorSubject, want)
 }
@@ -269,10 +249,16 @@ type randomDoorUnfixedCase struct {
 	wantNote string
 }
 
-// randomDoorUnfixedCases are the draws the rule reports with no fix: `getRandomValues`, whose fit is the caller's
-// judgment, and each draw where the fix would be wrong.
+// randomDoorUnfixedCases are the draws the rule reports with no fix: `randomUUID`, which the door names no member
+// for, `getRandomValues`, whose fit is the caller's judgment, and each draw where the fix would be wrong.
 func randomDoorUnfixedCases() []randomDoorUnfixedCase {
 	return []randomDoorUnfixedCase{
+		{name: "crypto.randomUUID()", subject: randomDoorSubject,
+			source:  "export function name(): string {\n    return crypto.randomUUID();\n}\n",
+			wantIds: []string{"randomUuid"}},
+		{name: "globalThis.crypto.randomUUID()", subject: randomDoorSubject,
+			source:  "export function name(): string {\n    return globalThis.crypto.randomUUID();\n}\n",
+			wantIds: []string{"randomUuid"}},
 		{name: "crypto.getRandomValues", subject: randomDoorSubject,
 			source: "export function fill(bytes: Uint8Array<ArrayBuffer>): void {\n" +
 				"    crypto.getRandomValues(bytes);\n}\n",
@@ -282,9 +268,9 @@ func randomDoorUnfixedCases() []randomDoorUnfixedCase {
 				"    globalThis.crypto.getRandomValues(words);\n}\n",
 			wantIds: []string{"getRandomValues"}},
 		{name: "a name the door uses, declared here", subject: randomDoorSubject,
-			source: "function randomFraction(): number {\n    return 0;\n}\n" +
-				"export function jitter(): number {\n    return randomFraction() + Math.random();\n}\n",
-			wantIds: []string{"mathRandom"}, wantNote: "no fix: randomFraction names something else here"},
+			source: "const Random = { seed: 0 };\n" +
+				"export function jitter(): number {\n    return Random.seed + Math.random();\n}\n",
+			wantIds: []string{"mathRandom"}, wantNote: "no fix: Random names something else here"},
 		{name: "the random's own module", subject: randomDoorRandomFile,
 			source:  randomDoorRandomFixture + "export const coin = (): boolean => Math.random() < 0.5;\n",
 			wantIds: []string{"mathRandom"}, wantNote: "no fix: the door's own module"},
@@ -325,7 +311,8 @@ func TestCorrectnessRequireRandomDoorNamesTheDoorsFills(test *testing.T) {
 	result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandomDoor, files, randomDoorSubject)
 	rule_testing.ExpectFindings(test, result, "getRandomValues")
 	description := result.Diagnostics[0].Message.Description
-	for _, part := range []string{"randomBytes(", "fillBytes(", "fillWords(", "NativeRandom", randomDoorModule} {
+	parts := []string{"`Random.bytes(", "`Random.fillBytes(", "`Random.fillWords(", "NativeRandom", randomDoorModule}
+	for _, part := range parts {
 		if !strings.Contains(description, part) {
 			test.Fatalf("the message %q doesn't name %q", description, part)
 		}
@@ -377,8 +364,16 @@ func TestCorrectnessRequireRandomDoorStaysSilent(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireRandomDoorJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Random, or a Random that
-// exports neither name or only one, has no door to send a draw through, so none of its files is judged.
+// randomDoorWithoutFraction is the fixture's Random with its door missing `fraction`, the member the fix calls.
+var randomDoorWithoutFraction = strings.NewReplacer(
+	"    readonly fraction: () => number;\n", "",
+	"    fraction: function() {\n        const word = new Uint32Array(1);\n        randomInEffect.fillWords(word);\n"+
+		"        return (word[0] ?? 0) / 0x1_0000_0000;\n    },\n", "",
+).Replace(randomDoorRandomFixture)
+
+// TestCorrectnessRequireRandomDoorJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Random, a Random that
+// exports no door, one that exports the draws as plain functions alone, a door missing its member, or a door that is a
+// type alone has no door to send a draw through, so none of its files is judged.
 func TestCorrectnessRequireRandomDoorJudgesOnlyAProgramWithTheDoor(test *testing.T) {
 	test.Parallel()
 	source := "export function draws(): [string, number] {\n    return [crypto.randomUUID(), Math.random()];\n}\n"
@@ -387,9 +382,12 @@ func TestCorrectnessRequireRandomDoorJudgesOnlyAProgramWithTheDoor(test *testing
 		random string
 	}{
 		{"no Random mapped", ""},
-		{"a Random that exports neither name", "export const randomVersion = 1;\n"},
-		{"a Random that exports only randomFraction", "export function randomFraction(): number {\n    return 0;\n}\n"},
-		{"a Random that exports only randomUuid", "export function randomUuid(): string {\n    return '';\n}\n"},
+		{"a Random that exports no door", "export const randomVersion = 1;\n"},
+		{"a Random that exports plain functions alone",
+			"export function randomFraction(): number {\n    return 0;\n}\n" +
+				"export function randomUuid(): string {\n    return '';\n}\n"},
+		{"a door without its member", randomDoorWithoutFraction},
+		{"a door that is a type alone", "export interface Random {\n    readonly fraction: () => number;\n}\n"},
 	}
 	for _, programCase := range cases {
 		test.Run(programCase.name, func(test *testing.T) {
@@ -418,22 +416,25 @@ declare global {
 `
 
 // TestCorrectnessRequireRandomDoorReadsNodesGlobals: Node's `crypto`, which `@types/node` declares from a module
-// inside `declare global`, is the global too, `getRandomValues` reported with no fix and `randomUUID()` fixed.
+// inside `declare global`, is the global too, `getRandomValues` and `randomUUID()` each reported with no fix beside a
+// `Math.random()` fixed.
 func TestCorrectnessRequireRandomDoorReadsNodesGlobals(test *testing.T) {
 	test.Parallel()
 	source := "export function name(bytes: Uint8Array<ArrayBuffer>): string {\n" +
-		"    crypto.getRandomValues(bytes);\n    return crypto.randomUUID();\n}\n"
+		"    crypto.getRandomValues(bytes);\n    return crypto.randomUUID() + Math.random();\n}\n"
 	nodeGlobals := map[string]string{"types/node-globals.d.ts": randomDoorNodeGlobals}
 	files := randomDoorFiles(randomDoorSubject, source, nodeGlobals)
 	// Node's project has no DOM, so `crypto` is declared only where `@types/node` declares it.
 	files["tsconfig.json"] = strings.Replace(randomDoorTsconfig, `["ES2022", "DOM"]`, `["ES2022"]`, 1)
 	result := rule_testing.RunTypedFiles(test, CorrectnessRequireRandomDoor, files, randomDoorSubject)
-	rule_testing.ExpectFindings(test, result, "getRandomValues", "randomUuid")
-	if len(result.Diagnostics[0].Fixes) != 0 {
-		test.Fatalf("getRandomValues carries a fix: %+v", result.Diagnostics[0].Fixes)
+	rule_testing.ExpectFindings(test, result, "getRandomValues", "randomUuid", "mathRandom")
+	for index, diagnostic := range result.Diagnostics[:2] {
+		if len(diagnostic.Fixes) != 0 {
+			test.Fatalf("draw %d carries a fix: %+v", index, diagnostic.Fixes)
+		}
 	}
-	want := randomDoorUuidImport + "export function name(bytes: Uint8Array<ArrayBuffer>): string {\n" +
-		"    crypto.getRandomValues(bytes);\n    return randomUuid();\n}\n"
+	want := randomDoorImport + "export function name(bytes: Uint8Array<ArrayBuffer>): string {\n" +
+		"    crypto.getRandomValues(bytes);\n    return crypto.randomUUID() + Random.fraction();\n}\n"
 	rule_testing.ExpectFixedSource(test, result, want)
 	expectDoorTypeChecks(test, files, randomDoorSubject, want)
 }

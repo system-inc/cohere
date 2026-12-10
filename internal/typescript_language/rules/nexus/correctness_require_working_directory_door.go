@@ -14,20 +14,26 @@ const workingDirectoryDoorModule = "@nexus/source/system/Process"
 // workingDirectoryDoorGlobal is the global whose working directory the rule reports a reach into.
 const workingDirectoryDoorGlobal = "process"
 
-// workingDirectoryDoorDirectory is the name the module exports the working directory of the process in effect under,
-// and workingDirectoryDoorChangeDirectory the name that moves it. A program is judged only when its module exports
-// both, since every fix calls one of them.
+// workingDirectoryDoorName is the object the module exports the process's door as, and the name every fix calls
+// through.
+const workingDirectoryDoorName = "Process"
+
+// workingDirectoryDoorDirectory is the member of the door that answers the working directory of the process in
+// effect, and workingDirectoryDoorChangeDirectory the member that moves it.
 const (
-	workingDirectoryDoorDirectory       = "processWorkingDirectory"
-	workingDirectoryDoorChangeDirectory = "changeProcessWorkingDirectory"
+	workingDirectoryDoorDirectory       = "workingDirectory"
+	workingDirectoryDoorChangeDirectory = "changeWorkingDirectory"
 )
 
+// workingDirectoryDoorMembers are the members a program's door must have to be judged, since every fix calls one of
+// them.
+var workingDirectoryDoorMembers = []string{workingDirectoryDoorDirectory, workingDirectoryDoorChangeDirectory}
+
 // workingDirectoryDoorReach is one way code reaches the machine's working directory, as the rule reports it: its
-// message, the text that replaces what the fix rewrites, and the name that text needs from the module.
+// message, and the text that replaces what the fix rewrites.
 type workingDirectoryDoorReach struct {
 	id          string
 	replacement string
-	importName  string
 }
 
 // The reaches the rule reports, each by its message. A read is rewritten whole; a change has its callee rewritten,
@@ -35,13 +41,11 @@ type workingDirectoryDoorReach struct {
 var (
 	workingDirectoryDoorRead = workingDirectoryDoorReach{
 		id:          "workingDirectory",
-		replacement: workingDirectoryDoorDirectory + "()",
-		importName:  workingDirectoryDoorDirectory,
+		replacement: workingDirectoryDoorName + "." + workingDirectoryDoorDirectory + "()",
 	}
 	workingDirectoryDoorChange = workingDirectoryDoorReach{
 		id:          "changeWorkingDirectory",
-		replacement: workingDirectoryDoorChangeDirectory,
-		importName:  workingDirectoryDoorChangeDirectory,
+		replacement: workingDirectoryDoorName + "." + workingDirectoryDoorChangeDirectory,
 	}
 )
 
@@ -57,15 +61,15 @@ var workingDirectoryDoorTexts = func() map[string]policy.MessageHandle {
 
 // CorrectnessRequireWorkingDirectoryDoor reports code that reaches the machine's own working directory rather than
 // the process its run was handed. nexus gives every reach into the world a door, so a test or a simulated world can
-// hand in a pretend one: `processWorkingDirectory()` from `@nexus/source/system/Process` answers the working directory
-// of the process in effect, one a test case stands in a scratch directory of its own among them. A direct
+// hand in a pretend one: `Process.workingDirectory()` from `@nexus/source/system/Process` answers the working
+// directory of the process in effect, one a test case stands in a scratch directory of its own among them. A direct
 // `process.cwd()` reads the machine's whatever the run was handed, so a relative path resolves against wherever the
 // machine was started, and a direct `process.chdir` moves every test that shares the machine's process.
 //
-//	invalid: const root = process.cwd();                    fix: processWorkingDirectory()
-//	invalid: process.chdir(directory);                      fix: changeProcessWorkingDirectory(directory)
-//	valid:   const root = processWorkingDirectory();
-//	valid:   const options = { cwd: processWorkingDirectory() };
+//	invalid: const root = process.cwd();                    fix: Process.workingDirectory()
+//	invalid: process.chdir(directory);                      fix: Process.changeWorkingDirectory(directory)
+//	valid:   const root = Process.workingDirectory();
+//	valid:   const options = { cwd: Process.workingDirectory() };
 //
 // # What it reports
 //
@@ -78,21 +82,22 @@ var workingDirectoryDoorTexts = func() map[string]policy.MessageHandle {
 //
 // # The fix
 //
-// `process.cwd()` becomes `processWorkingDirectory()`, and `process.chdir` becomes `changeProcessWorkingDirectory`,
+// `process.cwd()` becomes `Process.workingDirectory()`, and `process.chdir` becomes `Process.changeWorkingDirectory`,
 // its callee alone rewritten so the directory it is given, and anything written among its arguments, stays as written.
 // Each reaches the process in effect, which is the machine's own outside every run, so the code does what it did until
 // a run hands in another process.
 //
-// The fix writes the name's import when the file has none (namedImportEdit), joined with the replacement into one fix
+// The fix writes the door's import when the file has none (namedImportEdit), joined with the replacement into one fix
 // so a call never lands without its import, as nexus/correctness-require-clock-door writes its own. It offers no fix
-// where the name already means something else at the call, where a comment sits inside what the fix rewrites, in a
+// where `Process` already means something else at the call, where a comment sits inside what the fix rewrites, in a
 // script, and in the process's own module. Each is counted under a note that says why.
 //
 // # Which programs
 //
 // Only one whose nexus has the door: its `paths` map `@nexus/source/system/Process` to a file in the program that
-// exports both `processWorkingDirectory` and `changeProcessWorkingDirectory`, read through the checker by name, so a
-// project on an older nexus is never told to call what its nexus doesn't have. Those files, each by its path and its
+// exports `Process`, a value whose type has `workingDirectory` and `changeWorkingDirectory`, read through the checker
+// by name, so a project on an older nexus, one whose Process exports plain functions alone among them, is never told
+// to call what its nexus doesn't have. Those files, each by its path and its
 // text, are the rule's program fingerprint.
 //
 // # Which files
@@ -127,7 +132,8 @@ var CorrectnessRequireWorkingDirectoryDoor = rule.Rule[rule.NoOptions]{
 				ruleContext,
 				ruleContext.Program,
 				workingDirectoryDoorModule,
-				[]string{workingDirectoryDoorDirectory, workingDirectoryDoorChangeDirectory},
+				workingDirectoryDoorName,
+				workingDirectoryDoorMembers,
 			),
 		}
 		return rule.Listeners{
