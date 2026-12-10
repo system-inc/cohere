@@ -552,6 +552,7 @@ var names = []string{
 	"nexus/correctness-require-child-process-error-listener",
 	"nexus/correctness-require-clock-door",
 	"nexus/correctness-require-drained-child-output",
+	"nexus/correctness-require-environment-variable-door",
 	"nexus/correctness-require-narrow-catch",
 	"nexus/correctness-require-random-door",
 	"nexus/correctness-require-response-status-check",

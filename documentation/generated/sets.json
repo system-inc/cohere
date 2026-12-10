@@ -5482,6 +5482,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-environment-variable-door",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/correctness-require-narrow-catch",
                 "severity": "error"
             },
@@ -7268,6 +7272,10 @@
             },
             {
                 "name": "nexus/correctness-require-drained-child-output",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-environment-variable-door",
                 "severity": "error"
             },
             {

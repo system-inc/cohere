@@ -444,6 +444,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/correctness-require-environment-variable-door",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's process is a TypeScript module that a run hands a process with variables of its own through, and Swift code has no nexus to hand it one, so ProcessInfo's environment and setenv have no door to go through."
+    },
+    {
         "typeScriptRule": "nexus/correctness-require-narrow-catch",
         "verdict": "NotApplicable",
         "swiftRule": null,
