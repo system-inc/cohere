@@ -48,6 +48,12 @@ var consistencyRequireAdapterNameText = policy.MessageOf(
 // `satisfies` one. Each defines an adapter. A parameter, a property, a local inside a function and a destructured
 // binding hold one, so none is judged, and neither is an interface or a type alias, which describe one.
 //
+// A class inherits the contracts of the classes it extends, so it is judged by the adapter interfaces its own
+// `implements` names and by those each class up its `extends` chain names, read from their declarations through the
+// checker. An abstract class is not judged: one that implements an adapter interface is a template its subclasses
+// fill, not an adapter, so `abstract class DrizzleAdapterBase implements OrmAdapterInterface` passes and its concrete
+// subclass is the one named for the capability.
+//
 // A function is not judged, though a factory makes an adapter: its return type says what it hands back, not that it
 // makes one, and every capability module's accessor, `currentClock(): ClockAdapterInterface`, hands back the adapter
 // in effect. A name can't tell the accessor from the factory, `clockMemoryAdapter()`, so the rule leaves both alone.
@@ -111,28 +117,60 @@ type filledCapability struct {
 	capabilityName string
 }
 
-// consistencyRequireAdapterNameCheckClass judges a named class by every adapter interface its `implements` clauses
-// name. A class's `extends` names a class to inherit, not a contract to fill, so it is not read.
+// consistencyRequireAdapterNameCheckClass judges a named concrete class by every adapter interface it implements,
+// itself or through a class it extends.
 func consistencyRequireAdapterNameCheckClass(ruleContext rule.Context, node *ast.Node) {
 	name := node.Name()
 	if name == nil || name.Kind != ast.KindIdentifier {
 		// `export default class implements ...` has no name to judge.
 		return
 	}
-	heritageClauses := node.AsClassDeclaration().HeritageClauses
-	if heritageClauses == nil {
+	if ast.HasSyntacticModifier(node, ast.ModifierFlagsAbstract) {
+		// A template its subclasses fill, not an adapter.
 		return
 	}
+	filled := implementedAdapterInterfaces(ruleContext.TypeChecker, node)
+	consistencyRequireAdapterNameJudge(ruleContext, name, filled)
+}
+
+// implementedAdapterInterfaces are the adapter interfaces a class declaration's `implements` clauses name, and those
+// of each class its `extends` clause resolves to, up the chain. An `extends` names a class to inherit, not a
+// contract, so its own name is never read as an interface; only the classes it resolves to are. Each declaration is
+// read once, so a chain the checker can't break, a class extending itself through an error, ends.
+func implementedAdapterInterfaces(typeChecker *checker.Checker, class *ast.Node) []filledCapability {
 	var filled []filledCapability
-	for _, clause := range heritageClauses.Nodes {
-		if clause.AsHeritageClause().Token != ast.KindImplementsKeyword {
-			continue
+	visited := map[*ast.Node]bool{}
+	var readClass func(declaration *ast.Node)
+	readClass = func(declaration *ast.Node) {
+		if visited[declaration] || declaration.Kind != ast.KindClassDeclaration {
+			return
 		}
-		for _, typeNode := range clause.AsHeritageClause().Types.Nodes {
-			filled = appendAdapterInterface(filled, ruleContext.TypeChecker, typeNode)
+		visited[declaration] = true
+		heritageClauses := declaration.AsClassDeclaration().HeritageClauses
+		if heritageClauses == nil {
+			return
+		}
+		for _, clause := range heritageClauses.Nodes {
+			for _, typeNode := range clause.AsHeritageClause().Types.Nodes {
+				if clause.AsHeritageClause().Token == ast.KindImplementsKeyword {
+					filled = appendAdapterInterface(filled, typeChecker, typeNode)
+					continue
+				}
+				base := typeChecker.GetSymbolAtLocation(typeNode.AsExpressionWithTypeArguments().Expression)
+				if base != nil && base.Flags()&ast.SymbolFlagsAlias != 0 {
+					base = checker.SkipAlias(base, typeChecker)
+				}
+				if base == nil {
+					continue
+				}
+				for _, baseDeclaration := range base.Declarations() {
+					readClass(baseDeclaration)
+				}
+			}
 		}
 	}
-	consistencyRequireAdapterNameJudge(ruleContext, name, filled)
+	readClass(class)
+	return filled
 }
 
 // consistencyRequireAdapterNameCheckVariables judges each const or let a module's top-level statement declares by a
@@ -214,10 +252,16 @@ func consistencyRequireAdapterNameJudge(ruleContext rule.Context, name *ast.Node
 	declared := name.Text()
 	interfaceNames := make([]string, 0, len(filled))
 	shapes := make([]string, 0, len(filled))
+	// A class and the class it extends can both implement one interface, which the message names once.
+	named := map[string]bool{}
 	for _, capability := range filled {
 		if isNamedForCapability(declared, capability.capabilityName) {
 			return
 		}
+		if named[capability.interfaceName] {
+			continue
+		}
+		named[capability.interfaceName] = true
 		interfaceNames = append(interfaceNames, "`"+capability.interfaceName+"`")
 		shapes = append(shapes, "`"+adapterNameShape(declared, capability.capabilityName)+"`")
 	}

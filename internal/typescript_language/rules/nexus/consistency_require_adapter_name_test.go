@@ -29,9 +29,13 @@ export interface AdapterInterface {
 }
 `
 
-// adapterNameOthers are two more capabilities' adapter interfaces: a generic one, and one written as a type alias of an
-// object type.
+// adapterNameOthers are an abstract template filling the clock's adapter interface, and two more capabilities'
+// adapter interfaces: a generic one, and one written as a type alias of an object type.
 const adapterNameOthers = `
+import type { ClockAdapterInterface } from '../time/Clock';
+export abstract class ClockTemplate implements ClockAdapterInterface {
+    abstract readonly nowInMilliseconds: () => number;
+}
 export interface CacheAdapterInterface<Entry> {
     readonly read: (key: string) => Entry | undefined;
 }
@@ -51,6 +55,9 @@ const adapterNameMembers = "{ nowInMilliseconds: () => 0 }"
 
 // adapterNameClassBody is a class body that fills ClockAdapterInterface.
 const adapterNameClassBody = "{\n    readonly nowInMilliseconds = (): number => 0;\n}\n"
+
+// adapterNameAbstractBody is an abstract class body that leaves ClockAdapterInterface's member to its subclasses.
+const adapterNameAbstractBody = "{\n    abstract readonly nowInMilliseconds: () => number;\n}\n"
 
 // adapterNameTwoBody is a class body that fills ClockAdapterInterface and CacheAdapterInterface<string>.
 const adapterNameTwoBody = "{\n    readonly nowInMilliseconds = (): number => 0;\n" +
@@ -127,6 +134,18 @@ func adapterNameFiringCases() []adapterNameCase {
 			"`cache<Variant>Adapter`"},
 		{"an adapter interface written as a type alias",
 			"export const consoleLog: LogAdapterInterface = { write: () => {} };\n", "`log<Variant>Adapter`"},
+		{"a concrete subclass of an abstract template",
+			"abstract class ClockTemplate implements ClockAdapterInterface " + adapterNameAbstractBody +
+				"export class Ticking extends ClockTemplate " + adapterNameClassBody, "`Clock<Variant>Adapter`"},
+		{"a subclass two templates down",
+			"abstract class ClockTemplate implements ClockAdapterInterface " + adapterNameAbstractBody +
+				"abstract class ClockSteadyTemplate extends ClockTemplate {}\n" +
+				"export class Ticking extends ClockSteadyTemplate " + adapterNameClassBody, "`Clock<Variant>Adapter`"},
+		{"a subclass of an adapter", "class ClockBaseAdapter implements ClockAdapterInterface " +
+			adapterNameClassBody + "export class Ticking extends ClockBaseAdapter {}\n", "`Clock<Variant>Adapter`"},
+		{"a subclass of an imported template under another name",
+			"import { ClockTemplate as Template } from '../others/Others';\n" +
+				"export class Ticking extends Template " + adapterNameClassBody, "`Clock<Variant>Adapter`"},
 		{"a class filling two, named for neither",
 			"export class Both implements ClockAdapterInterface, CacheAdapterInterface<string> " + adapterNameTwoBody,
 			"`Clock<Variant>Adapter` or `Cache<Variant>Adapter`"},
@@ -247,9 +266,15 @@ func adapterNameNeverJudgedCases() []adapterNameCase {
 			source: "export const copiedClock: typeof ClockNativeAdapter = " + adapterNameMembers + ";\n"},
 		{name: "a union of it and undefined",
 			source: "export let pageClock: ClockAdapterInterface | undefined;\n"},
-		{name: "a class that extends an adapter",
+		{name: "an abstract class that implements it",
+			source: "export abstract class ClockTemplate implements ClockAdapterInterface " +
+				adapterNameAbstractBody},
+		{name: "a concrete subclass of an abstract template",
+			source: "abstract class ClockTemplate implements ClockAdapterInterface " + adapterNameAbstractBody +
+				"export class ClockTickingAdapter extends ClockTemplate " + adapterNameClassBody},
+		{name: "a subclass of an adapter",
 			source: "class ClockBaseAdapter implements ClockAdapterInterface " + adapterNameClassBody +
-				"export class Ticking extends ClockBaseAdapter {}\n"},
+				"export class ClockTickingAdapter extends ClockBaseAdapter {}\n"},
 		{name: "a class that extends a class merged with an adapter interface",
 			source: "export interface StoreAdapterInterface {\n    readonly size: number;\n}\n" +
 				"export class StoreAdapterInterface {\n    read(): number {\n        return 0;\n    }\n}\n" +
@@ -298,4 +323,19 @@ func TestConsistencyRequireAdapterNameNeedsTheChecker(test *testing.T) {
 	result := rule_testing.Run(test, ConsistencyRequireAdapterName, adapterNameSubject,
 		"export class ManualClock implements ClockAdapterInterface "+adapterNameClassBody)
 	rule_testing.ExpectClean(test, result)
+}
+
+// TestConsistencyRequireAdapterNameNamesAnInheritedInterfaceOnce: a class implementing the interface the class it
+// extends implements too is told of it once.
+func TestConsistencyRequireAdapterNameNamesAnInheritedInterfaceOnce(test *testing.T) {
+	test.Parallel()
+	source := "class ClockBaseAdapter implements ClockAdapterInterface " + adapterNameClassBody +
+		"export class Ticking extends ClockBaseAdapter implements ClockAdapterInterface {}\n"
+	result := rule_testing.RunTypedFiles(test, ConsistencyRequireAdapterName, adapterNameFiles(source),
+		adapterNameSubject)
+	rule_testing.ExpectFindings(test, result, consistencyRequireAdapterNameId)
+	description := result.Diagnostics[0].Message.Description
+	if !strings.Contains(description, "`Ticking` fills `ClockAdapterInterface`, so") {
+		test.Fatalf("the message %q doesn't name the interface once", description)
+	}
 }

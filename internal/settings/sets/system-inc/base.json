@@ -54,7 +54,7 @@
         "adamic/nominal-class": "off",
         "adamic/single-spread": "off",
         "nexus/boundary-no-nexus-outside-import": "error",
-        "nexus/consistency-require-adapter-name": "error",
+        "nexus/consistency-require-adapter-name": "off",
         "nexus/correctness-no-call-through-current-capability": "error",
         "nexus/correctness-require-clock": "error",
         "nexus/correctness-require-environment-variable": "error",
@@ -243,6 +243,7 @@
         "structure/react-element-no-horizontal-rule": "off"
     },
     "reasons": {
+        "nexus/consistency-require-adapter-name": "Base's DurableAdapter is renamed to its capability's name under #aavymc9, held for Kam; on once it lands.",
         "nexus/consistency-require-kebab-case-folder-name": "Lands off for its census: the house's trees hold folders it would report, counted on 2026-12-06, and it turns on with Kirk once those are renamed or ruled on (#c3rekvk).",
         "nexus/consistency-require-pascal-case-file-name": "Lands off for its census: the house's trees hold files it would report, camelCase hooks and timestamped migrations among them, counted on 2026-12-06, and it turns on with Kirk once those are renamed or ruled on (#c3rekvk).",
         "@next/next/google-font-display": "api has no Next.js (#e4cn6wq Block 4).",
