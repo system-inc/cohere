@@ -9,66 +9,66 @@ import (
 )
 
 // clockDoorModule is the module nexus's clock lives in, as every file imports it.
-const clockDoorModule = "@nexus/source/time/Clock"
+const clockCapabilityModule = "@nexus/source/time/Clock"
 
 // clockDoorName is the object the module exports the clock's door as, and the name every fix calls through.
-const clockDoorName = "Clock"
+const clockCapabilityName = "Clock"
 
 // The members of the door the rule's fixes and messages name: the time now in milliseconds, the time elapsed, the
 // time now as a Date, and the two ways to run work later.
 const (
-	clockDoorNowInMilliseconds     = "nowInMilliseconds"
-	clockDoorElapsedInMilliseconds = "elapsedInMilliseconds"
-	clockDoorNowAsDate             = "nowAsDate"
-	clockDoorSchedule              = "schedule"
-	clockDoorScheduleRepeating     = "scheduleRepeating"
+	clockCapabilityNowInMilliseconds     = "nowInMilliseconds"
+	clockCapabilityElapsedInMilliseconds = "elapsedInMilliseconds"
+	clockCapabilityNowAsDate             = "nowAsDate"
+	clockCapabilitySchedule              = "schedule"
+	clockCapabilityScheduleRepeating     = "scheduleRepeating"
 )
 
 // clockDoorMembers are the members a program's door must have to be judged: every one a fix calls or a message
 // names, so a project on an older nexus is never told to call what its nexus doesn't have.
-var clockDoorMembers = []string{
-	clockDoorNowInMilliseconds,
-	clockDoorElapsedInMilliseconds,
-	clockDoorNowAsDate,
-	clockDoorSchedule,
-	clockDoorScheduleRepeating,
+var clockCapabilityMembers = []string{
+	clockCapabilityNowInMilliseconds,
+	clockCapabilityElapsedInMilliseconds,
+	clockCapabilityNowAsDate,
+	clockCapabilitySchedule,
+	clockCapabilityScheduleRepeating,
 }
 
 // clockDoorRead is one way code reads the machine's clock, as the rule reports it: its message, and the call that
 // replaces it, empty where there is none.
-type clockDoorRead struct {
+type clockRead struct {
 	id          string
 	replacement string
 }
 
 // The reads the rule reports, each by its message.
 var (
-	clockDoorDateNow = clockDoorRead{
+	clockDateNow = clockRead{
 		id:          "dateNow",
-		replacement: clockDoorName + "." + clockDoorNowInMilliseconds + "()",
+		replacement: clockCapabilityName + "." + clockCapabilityNowInMilliseconds + "()",
 	}
-	clockDoorNewDate = clockDoorRead{
+	clockNewDate = clockRead{
 		id:          "newDate",
-		replacement: clockDoorName + "." + clockDoorNowAsDate + "()",
+		replacement: clockCapabilityName + "." + clockCapabilityNowAsDate + "()",
 	}
-	clockDoorPerformanceNow = clockDoorRead{
+	clockPerformanceNow = clockRead{
 		id:          "performanceNow",
-		replacement: clockDoorName + "." + clockDoorElapsedInMilliseconds + "()",
+		replacement: clockCapabilityName + "." + clockCapabilityElapsedInMilliseconds + "()",
 	}
-	clockDoorTimeout  = clockDoorRead{id: "timeout"}
-	clockDoorInterval = clockDoorRead{id: "interval"}
+	clockTimeout  = clockRead{id: "timeout"}
+	clockInterval = clockRead{id: "interval"}
 )
 
 // clockDoorTexts are the rule's messages by id, whose wording lives in
 // `policy/messages/correctness-require-clock.json`.
-var clockDoorTexts = func() map[string]policy.MessageHandle {
+var clockTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
-	reads := []clockDoorRead{
-		clockDoorDateNow,
-		clockDoorNewDate,
-		clockDoorPerformanceNow,
-		clockDoorTimeout,
-		clockDoorInterval,
+	reads := []clockRead{
+		clockDateNow,
+		clockNewDate,
+		clockPerformanceNow,
+		clockTimeout,
+		clockInterval,
 	}
 	for _, read := range reads {
 		texts[read.id] = policy.MessageOf("nexus/correctness-require-clock", read.id)
@@ -146,7 +146,7 @@ var CorrectnessRequireClock = rule.Rule[rule.NoOptions]{
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
 	// door is a read of that other file, so its text is the program fingerprint.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
-	ProgramFingerprint: clockDoorFingerprint,
+	ProgramFingerprint: clockCapabilityFingerprint,
 
 	// nexus's adapters and environments are declined by their path.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
@@ -155,16 +155,16 @@ var CorrectnessRequireClock = rule.Rule[rule.NoOptions]{
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		if isDoorExemptFile(ruleContext.SourceFile) {
+		if isAdapterOrEnvironmentFile(ruleContext.SourceFile) {
 			return nil
 		}
-		judgment := &clockDoorJudgment{
-			door: newDoorJudgment(
+		judgment := &clockCapabilityJudgment{
+			capability: newCapabilityJudgment(
 				ruleContext,
 				ruleContext.Program,
-				clockDoorModule,
-				clockDoorName,
-				clockDoorMembers,
+				clockCapabilityModule,
+				clockCapabilityName,
+				clockCapabilityMembers,
 			),
 		}
 		return rule.Listeners{
@@ -175,6 +175,6 @@ var CorrectnessRequireClock = rule.Rule[rule.NoOptions]{
 }
 
 // clockDoorFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps to.
-func clockDoorFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mappedModuleFilesContentFingerprint(program, []string{clockDoorModule})
+func clockCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mappedModuleFilesContentFingerprint(program, []string{clockCapabilityModule})
 }

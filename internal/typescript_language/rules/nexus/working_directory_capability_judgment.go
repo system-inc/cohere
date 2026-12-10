@@ -7,12 +7,12 @@ import (
 
 // workingDirectoryDoorJudgment is one file's state: the working directory's door, read of the program on the first
 // call of a `process`-shaped name, since most files have none.
-type workingDirectoryDoorJudgment struct {
-	door *doorJudgment
+type workingDirectoryCapabilityJudgment struct {
+	capability *capabilityJudgment
 }
 
 // checkCall reports `process.cwd()` and `process.chdir(directory)`.
-func (judgment *workingDirectoryDoorJudgment) checkCall(node *ast.Node) {
+func (judgment *workingDirectoryCapabilityJudgment) checkCall(node *ast.Node) {
 	callee := ast.SkipParentheses(node.AsCallExpression().Expression)
 	if callee.Kind != ast.KindPropertyAccessExpression || callee.Name().Kind != ast.KindIdentifier {
 		return
@@ -20,28 +20,28 @@ func (judgment *workingDirectoryDoorJudgment) checkCall(node *ast.Node) {
 	receiver := ast.SkipParentheses(callee.Expression())
 	switch callee.Name().Text() {
 	case "cwd":
-		if judgment.door.isGlobal(receiver, workingDirectoryDoorGlobal) {
-			judgment.report(node, node, workingDirectoryDoorRead)
+		if judgment.capability.isGlobal(receiver, workingDirectoryGlobal) {
+			judgment.report(node, node, workingDirectoryRead)
 		}
 	case "chdir":
 		// The callee alone is rewritten, so the directory and anything written among the arguments stay as they are.
-		if judgment.door.isGlobal(receiver, workingDirectoryDoorGlobal) {
-			judgment.report(node, callee, workingDirectoryDoorChange)
+		if judgment.capability.isGlobal(receiver, workingDirectoryGlobal) {
+			judgment.report(node, callee, workingDirectoryChange)
 		}
 	}
 }
 
 // report reports one reach into the machine's working directory on node, with its fix where it has one: replaced,
 // the part of node the fix rewrites, rewritten as the door's call or callee, joined with the import the door needs.
-func (judgment *workingDirectoryDoorJudgment) report(
+func (judgment *workingDirectoryCapabilityJudgment) report(
 	node *ast.Node,
 	replaced *ast.Node,
-	reach workingDirectoryDoorReach,
+	reach workingDirectoryReach,
 ) {
-	ruleContext := judgment.door.ruleContext
-	description := workingDirectoryDoorTexts[reach.id].Render(map[string]string{"module": workingDirectoryDoorModule})
+	ruleContext := judgment.capability.ruleContext
+	description := workingDirectoryTexts[reach.id].Render(map[string]string{"module": workingDirectoryCapabilityModule})
 	message := rule.Message{Id: reach.id, Description: description}
-	fix, fixable := judgment.door.fix(replaced, reach.replacement)
+	fix, fixable := judgment.capability.fix(replaced, reach.replacement)
 	if !fixable {
 		ruleContext.ReportNode(node, message)
 		return

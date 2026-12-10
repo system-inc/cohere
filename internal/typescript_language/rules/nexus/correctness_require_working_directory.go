@@ -9,29 +9,32 @@ import (
 )
 
 // workingDirectoryDoorModule is the module nexus's process lives in, as every file imports it.
-const workingDirectoryDoorModule = "@nexus/source/system/Process"
+const workingDirectoryCapabilityModule = "@nexus/source/system/Process"
 
 // workingDirectoryDoorGlobal is the global whose working directory the rule reports a reach into.
-const workingDirectoryDoorGlobal = "process"
+const workingDirectoryGlobal = "process"
 
 // workingDirectoryDoorName is the object the module exports the process's door as, and the name every fix calls
 // through.
-const workingDirectoryDoorName = "Process"
+const workingDirectoryCapabilityName = "Process"
 
 // workingDirectoryDoorDirectory is the member of the door that answers the working directory of the process in
 // effect, and workingDirectoryDoorChangeDirectory the member that moves it.
 const (
-	workingDirectoryDoorDirectory       = "workingDirectory"
-	workingDirectoryDoorChangeDirectory = "changeWorkingDirectory"
+	workingDirectoryCapabilityDirectory       = "workingDirectory"
+	workingDirectoryCapabilityChangeDirectory = "changeWorkingDirectory"
 )
 
 // workingDirectoryDoorMembers are the members a program's door must have to be judged, since every fix calls one of
 // them.
-var workingDirectoryDoorMembers = []string{workingDirectoryDoorDirectory, workingDirectoryDoorChangeDirectory}
+var workingDirectoryCapabilityMembers = []string{
+	workingDirectoryCapabilityDirectory,
+	workingDirectoryCapabilityChangeDirectory,
+}
 
 // workingDirectoryDoorReach is one way code reaches the machine's working directory, as the rule reports it: its
 // message, and the text that replaces what the fix rewrites.
-type workingDirectoryDoorReach struct {
+type workingDirectoryReach struct {
 	id          string
 	replacement string
 }
@@ -39,21 +42,21 @@ type workingDirectoryDoorReach struct {
 // The reaches the rule reports, each by its message. A read is rewritten whole; a change has its callee rewritten,
 // so its arguments stay as written.
 var (
-	workingDirectoryDoorRead = workingDirectoryDoorReach{
+	workingDirectoryRead = workingDirectoryReach{
 		id:          "workingDirectory",
-		replacement: workingDirectoryDoorName + "." + workingDirectoryDoorDirectory + "()",
+		replacement: workingDirectoryCapabilityName + "." + workingDirectoryCapabilityDirectory + "()",
 	}
-	workingDirectoryDoorChange = workingDirectoryDoorReach{
+	workingDirectoryChange = workingDirectoryReach{
 		id:          "changeWorkingDirectory",
-		replacement: workingDirectoryDoorName + "." + workingDirectoryDoorChangeDirectory,
+		replacement: workingDirectoryCapabilityName + "." + workingDirectoryCapabilityChangeDirectory,
 	}
 )
 
 // workingDirectoryDoorTexts are the rule's messages by id, whose wording lives in
 // `policy/messages/correctness-require-working-directory.json`.
-var workingDirectoryDoorTexts = func() map[string]policy.MessageHandle {
+var workingDirectoryTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
-	for _, reach := range []workingDirectoryDoorReach{workingDirectoryDoorRead, workingDirectoryDoorChange} {
+	for _, reach := range []workingDirectoryReach{workingDirectoryRead, workingDirectoryChange} {
 		texts[reach.id] = policy.MessageOf("nexus/correctness-require-working-directory", reach.id)
 	}
 	return texts
@@ -116,7 +119,7 @@ var CorrectnessRequireWorkingDirectory = rule.Rule[rule.NoOptions]{
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
 	// door is a read of that other file, so its text is the program fingerprint.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
-	ProgramFingerprint: workingDirectoryDoorFingerprint,
+	ProgramFingerprint: workingDirectoryCapabilityFingerprint,
 
 	// nexus's adapters and environments are declined by their path.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
@@ -125,16 +128,16 @@ var CorrectnessRequireWorkingDirectory = rule.Rule[rule.NoOptions]{
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		if isDoorExemptFile(ruleContext.SourceFile) {
+		if isAdapterOrEnvironmentFile(ruleContext.SourceFile) {
 			return nil
 		}
-		judgment := &workingDirectoryDoorJudgment{
-			door: newDoorJudgment(
+		judgment := &workingDirectoryCapabilityJudgment{
+			capability: newCapabilityJudgment(
 				ruleContext,
 				ruleContext.Program,
-				workingDirectoryDoorModule,
-				workingDirectoryDoorName,
-				workingDirectoryDoorMembers,
+				workingDirectoryCapabilityModule,
+				workingDirectoryCapabilityName,
+				workingDirectoryCapabilityMembers,
 			),
 		}
 		return rule.Listeners{
@@ -145,6 +148,6 @@ var CorrectnessRequireWorkingDirectory = rule.Rule[rule.NoOptions]{
 
 // workingDirectoryDoorFingerprint is the rule's program fingerprint: the path and text of each file the module's
 // name maps to.
-func workingDirectoryDoorFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mappedModuleFilesContentFingerprint(program, []string{workingDirectoryDoorModule})
+func workingDirectoryCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mappedModuleFilesContentFingerprint(program, []string{workingDirectoryCapabilityModule})
 }

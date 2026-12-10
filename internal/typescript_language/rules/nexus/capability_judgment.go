@@ -20,31 +20,31 @@ import (
 
 // doorEnvironmentFolder is the folder of nexus's source where the environments are built, which hand the real clock,
 // random and the rest to every run, so it reaches the real world on purpose.
-const doorEnvironmentFolder = "/libraries/nexus/source/environment/"
+const nexusEnvironmentFolder = "/libraries/nexus/source/environment/"
 
 // doorAdapterSuffix closes the stem of a nexus file that reaches the world behind a door on purpose, the way nexus
 // names every adapter `<Capability><Variant>Adapter`: ClockNativeAdapter.ts, FileSystemMemoryAdapter.ts,
 // StandardOutputConsoleAdapter.ts.
-const doorAdapterSuffix = "Adapter"
+const adapterSuffix = "Adapter"
 
 // isDoorExemptFile says whether a file is one of nexus's that reaches the real world on purpose: an adapter, a file
 // whose stem, its name up to the first dot, ends in `Adapter` after a capability, or one in its environment folder. A
 // file named `Adapter` alone names no capability, so it is judged.
-func isDoorExemptFile(sourceFile *ast.SourceFile) bool {
+func isAdapterOrEnvironmentFile(sourceFile *ast.SourceFile) bool {
 	if !isNexusSourceFile(sourceFile) {
 		return false
 	}
 	fileName := imports.NormalizedFileName(sourceFile)
-	if strings.Contains(fileName, doorEnvironmentFolder) {
+	if strings.Contains(fileName, nexusEnvironmentFolder) {
 		return true
 	}
 	stem, _, _ := strings.Cut(path.Base(fileName), ".")
-	return len(stem) > len(doorAdapterSuffix) && strings.HasSuffix(stem, doorAdapterSuffix)
+	return len(stem) > len(adapterSuffix) && strings.HasSuffix(stem, adapterSuffix)
 }
 
 // doorJudgment is one file's state for one door: what the rule read of the program for it, read on the first read of
 // a name the door stands in for, since most files have none.
-type doorJudgment struct {
+type capabilityJudgment struct {
 	ruleContext rule.Context
 	// module is the door's module, as every file imports it, name the object it exports the door as, and members the
 	// members that object must have for the program to be judged, since every fix calls one of them.
@@ -60,8 +60,8 @@ type doorJudgment struct {
 	caseSensitive bool
 	// doorRead and hasDoor are whether the program was read yet, and whether its module exports the door with every
 	// member.
-	doorRead bool
-	hasDoor  bool
+	programRead   bool
+	hasCapability bool
 	// globals are the global symbols asked about so far, by name, nil for a name no global has.
 	globals map[string]*ast.Symbol
 }
@@ -69,15 +69,15 @@ type doorJudgment struct {
 // newDoorJudgment is a file's judgment for the door module exports as name, judged only where that export has every
 // one of members. program is the rule's own, handed in by name so each rule declares what this reads of it: its
 // `paths`, a compiler option, and the files the module's name maps to.
-func newDoorJudgment(
+func newCapabilityJudgment(
 	ruleContext rule.Context,
 	program rule.Program,
 	module string,
 	name string,
 	members []string,
-) *doorJudgment {
+) *capabilityJudgment {
 	modulePaths := mappedModulePaths(program.Options(), program.GetCurrentDirectory(), module)
-	return &doorJudgment{
+	return &capabilityJudgment{
 		ruleContext:   ruleContext,
 		module:        module,
 		name:          name,
@@ -93,7 +93,7 @@ func newDoorJudgment(
 // symbol is the one the name resolves to with no scope around it, declared only in declaration files. The name is
 // compared first, so the checker is asked only about a name the door stands in for, in a program whose nexus has the
 // door.
-func (judgment *doorJudgment) isGlobal(expression *ast.Node, name string) bool {
+func (judgment *capabilityJudgment) isGlobal(expression *ast.Node, name string) bool {
 	var nameNode *ast.Node
 	switch expression.Kind {
 	case ast.KindIdentifier:
@@ -101,7 +101,8 @@ func (judgment *doorJudgment) isGlobal(expression *ast.Node, name string) bool {
 	case ast.KindPropertyAccessExpression:
 		nameNode = expression.Name()
 	}
-	if nameNode == nil || nameNode.Kind != ast.KindIdentifier || nameNode.Text() != name || !judgment.programHasDoor() {
+	if nameNode == nil || nameNode.Kind != ast.KindIdentifier || nameNode.Text() != name ||
+		!judgment.programHasCapability() {
 		return false
 	}
 	global, asked := judgment.globals[name]
@@ -119,11 +120,11 @@ func (judgment *doorJudgment) isGlobal(expression *ast.Node, name string) bool {
 // programHasDoor says whether the program's nexus has the door, read once for the file: one of the files the module's
 // name maps to exports the door's name as a value whose type has every member a fix calls, read through the checker
 // by name. A nexus that exports the door's calls as plain functions alone has no door.
-func (judgment *doorJudgment) programHasDoor() bool {
-	if judgment.doorRead {
-		return judgment.hasDoor
+func (judgment *capabilityJudgment) programHasCapability() bool {
+	if judgment.programRead {
+		return judgment.hasCapability
 	}
-	judgment.doorRead = true
+	judgment.programRead = true
 	typeChecker := judgment.ruleContext.TypeChecker
 	for _, moduleFile := range judgment.moduleFiles {
 		module := typeChecker.GetSymbolOfDeclaration(moduleFile.AsNode())
@@ -133,7 +134,7 @@ func (judgment *doorJudgment) programHasDoor() bool {
 		}
 		for _, symbol := range typeChecker.GetExportsOfModule(module) {
 			if symbol.Name() == judgment.name && judgment.hasEveryMember(symbol) {
-				judgment.hasDoor = true
+				judgment.hasCapability = true
 				return true
 			}
 		}
@@ -143,7 +144,7 @@ func (judgment *doorJudgment) programHasDoor() bool {
 
 // hasEveryMember says whether an exported symbol, through any alias, is a value whose type has every member of the
 // door.
-func (judgment *doorJudgment) hasEveryMember(exported *ast.Symbol) bool {
+func (judgment *capabilityJudgment) hasEveryMember(exported *ast.Symbol) bool {
 	typeChecker := judgment.ruleContext.TypeChecker
 	declared := exported
 	if exported.Flags()&ast.SymbolFlagsAlias != 0 {
@@ -166,7 +167,7 @@ func (judgment *doorJudgment) hasEveryMember(exported *ast.Symbol) bool {
 
 // fix is node rewritten as replacement, a call through the door's name, joined with the import that name needs, and
 // false where the rule offers none, each such reason counted under a note.
-func (judgment *doorJudgment) fix(node *ast.Node, replacement string) (rule.Fix, bool) {
+func (judgment *capabilityJudgment) fix(node *ast.Node, replacement string) (rule.Fix, bool) {
 	ruleContext := judgment.ruleContext
 	fileName := ruleContext.SourceFile.FileName().AsString()
 	if isMappedModuleFile(judgment.modulePaths, judgment.caseSensitive, fileName) {
@@ -186,7 +187,7 @@ func (judgment *doorJudgment) fix(node *ast.Node, replacement string) (rule.Fix,
 		}
 	}
 	replaced := ruleContext.ReplaceNode(node, replacement)
-	inScope, usable := judgment.doorNameAt(node)
+	inScope, usable := judgment.capabilityNameAt(node)
 	if !usable {
 		ruleContext.Note("no fix: " + judgment.name + " names something else here")
 		return rule.Fix{}, false
@@ -205,7 +206,7 @@ func (judgment *doorJudgment) fix(node *ast.Node, replacement string) (rule.Fix,
 // doorNameAt says what the door's name means at a node: in scope already when it resolves, through any import alias,
 // to the module's own declaration, and usable when it is that or resolves to nothing, so an import can bring it in. A
 // name that resolves to anything else, a local of the same name, can't be called as the door.
-func (judgment *doorJudgment) doorNameAt(at *ast.Node) (bool, bool) {
+func (judgment *capabilityJudgment) capabilityNameAt(at *ast.Node) (bool, bool) {
 	typeChecker := judgment.ruleContext.TypeChecker
 	symbol := typeChecker.ResolveName(judgment.name, at, ast.SymbolFlagsValue, false)
 	if symbol == nil {

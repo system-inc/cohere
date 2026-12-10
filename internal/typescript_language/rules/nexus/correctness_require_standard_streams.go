@@ -9,43 +9,43 @@ import (
 )
 
 // standardStreamsDoorLogModule is the module nexus's log lives in, as every file imports it.
-const standardStreamsDoorLogModule = "@nexus/source/log/Log"
+const standardStreamsLogModule = "@nexus/source/log/Log"
 
 // standardStreamsDoorLogName is the object the module exports the log's door as, and the name every fix calls through.
-const standardStreamsDoorLogName = "Log"
+const standardStreamsLogName = "Log"
 
 // The levels of the log, each the member a fix calls for one of the console's methods. A program is judged only when
 // the door has all four, so a project whose Log lacks one is never told to call it.
 const (
-	standardStreamsDoorLogError       = "error"
-	standardStreamsDoorLogWarning     = "warning"
-	standardStreamsDoorLogInformation = "information"
-	standardStreamsDoorLogDebug       = "debug"
+	standardStreamsLogError       = "error"
+	standardStreamsLogWarning     = "warning"
+	standardStreamsLogInformation = "information"
+	standardStreamsLogDebug       = "debug"
 )
 
 // standardStreamsDoorLogMembers are the members the log must have, every level a fix calls.
-var standardStreamsDoorLogMembers = []string{
-	standardStreamsDoorLogError,
-	standardStreamsDoorLogWarning,
-	standardStreamsDoorLogInformation,
-	standardStreamsDoorLogDebug,
+var standardStreamsLogMembers = []string{
+	standardStreamsLogError,
+	standardStreamsLogWarning,
+	standardStreamsLogInformation,
+	standardStreamsLogDebug,
 }
 
 // standardStreamsDoorGlobal is the global whose writes the rule reports.
-const standardStreamsDoorGlobal = "console"
+const standardStreamsGlobal = "console"
 
 // standardStreamsDoorLevels are the console's methods the rule reports, each by the level of the log that writes it.
-var standardStreamsDoorLevels = map[string]string{
-	"debug": standardStreamsDoorLogDebug,
-	"error": standardStreamsDoorLogError,
-	"info":  standardStreamsDoorLogInformation,
-	"log":   standardStreamsDoorLogInformation,
-	"warn":  standardStreamsDoorLogWarning,
+var standardStreamsLevels = map[string]string{
+	"debug": standardStreamsLogDebug,
+	"error": standardStreamsLogError,
+	"info":  standardStreamsLogInformation,
+	"log":   standardStreamsLogInformation,
+	"warn":  standardStreamsLogWarning,
 }
 
 // standardStreamsDoorLogText is the rule's message, a write the log takes at its level, whose wording lives in
 // `policy/messages/correctness-require-standard-streams.json`.
-var standardStreamsDoorLogText = policy.MessageOf("nexus/correctness-require-standard-streams", "log")
+var standardStreamsLogText = policy.MessageOf("nexus/correctness-require-standard-streams", "log")
 
 // CorrectnessRequireStandardStreams reports code that writes to the machine's own console rather than the log its run
 // was handed. nexus gives every reach into the world a door, so a test or a simulated world can hand in a pretend one:
@@ -114,7 +114,7 @@ var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
 	// door is a read of that other file, so its text is the program fingerprint.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
-	ProgramFingerprint: standardStreamsDoorFingerprint,
+	ProgramFingerprint: standardStreamsCapabilityFingerprint,
 
 	// nexus's adapters and environments are declined by their path.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
@@ -123,16 +123,16 @@ var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		if isDoorExemptFile(ruleContext.SourceFile) {
+		if isAdapterOrEnvironmentFile(ruleContext.SourceFile) {
 			return nil
 		}
-		judgment := &standardStreamsDoorJudgment{
-			log: newDoorJudgment(
+		judgment := &standardStreamsCapabilityJudgment{
+			log: newCapabilityJudgment(
 				ruleContext,
 				ruleContext.Program,
-				standardStreamsDoorLogModule,
-				standardStreamsDoorLogName,
-				standardStreamsDoorLogMembers,
+				standardStreamsLogModule,
+				standardStreamsLogName,
+				standardStreamsLogMembers,
 			),
 		}
 		return rule.Listeners{
@@ -143,6 +143,6 @@ var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 
 // standardStreamsDoorFingerprint is the rule's program fingerprint: the path and text of each file the module's name
 // maps to.
-func standardStreamsDoorFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mappedModuleFilesContentFingerprint(program, []string{standardStreamsDoorLogModule})
+func standardStreamsCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mappedModuleFilesContentFingerprint(program, []string{standardStreamsLogModule})
 }

@@ -9,58 +9,58 @@ import (
 )
 
 // environmentVariableDoorModule is the module nexus's process lives in, as every file imports it.
-const environmentVariableDoorModule = "@nexus/source/system/Process"
+const environmentVariableCapabilityModule = "@nexus/source/system/Process"
 
 // environmentVariableDoorGlobal is the global whose environment variables the rule reports a reach into.
-const environmentVariableDoorGlobal = "process"
+const environmentVariableGlobal = "process"
 
 // environmentVariableDoorName is the object the module exports the process's door as, and the name every fix calls
 // through.
-const environmentVariableDoorName = "Process"
+const environmentVariableCapabilityName = "Process"
 
 // environmentVariableDoorVariable is the member of the door that reads one environment variable of the process in
 // effect, environmentVariableDoorVariables the member that reads all of them, and environmentVariableDoorSetVariable
 // the member that sets or removes one.
 const (
-	environmentVariableDoorVariable    = "environmentVariable"
-	environmentVariableDoorVariables   = "environmentVariables"
-	environmentVariableDoorSetVariable = "setEnvironmentVariable"
+	environmentVariableCapabilityVariable    = "environmentVariable"
+	environmentVariableCapabilityVariables   = "environmentVariables"
+	environmentVariableCapabilitySetVariable = "setEnvironmentVariable"
 )
 
 // environmentVariableDoorMembers are the members a program's door must have to be judged, since every fix calls one
 // of them.
-var environmentVariableDoorMembers = []string{
-	environmentVariableDoorVariable,
-	environmentVariableDoorVariables,
-	environmentVariableDoorSetVariable,
+var environmentVariableCapabilityMembers = []string{
+	environmentVariableCapabilityVariable,
+	environmentVariableCapabilityVariables,
+	environmentVariableCapabilitySetVariable,
 }
 
 // environmentVariableDoorReach is one way code reaches the machine's environment variables, as the rule reports it,
 // by its message.
-type environmentVariableDoorReach struct {
+type environmentVariableReach struct {
 	id string
 }
 
 // The reaches the rule reports, each by its message. A read of one variable, a read of all of them, and an
 // assignment of one written as a statement are fixed; a delete and a write of the whole object are not.
 var (
-	environmentVariableDoorRead     = environmentVariableDoorReach{id: "environmentVariable"}
-	environmentVariableDoorReadAll  = environmentVariableDoorReach{id: "environmentVariables"}
-	environmentVariableDoorSet      = environmentVariableDoorReach{id: "setEnvironmentVariable"}
-	environmentVariableDoorDelete   = environmentVariableDoorReach{id: "deleteEnvironmentVariable"}
-	environmentVariableDoorWriteAll = environmentVariableDoorReach{id: "writeEnvironmentVariables"}
+	environmentVariableRead     = environmentVariableReach{id: "environmentVariable"}
+	environmentVariableReadAll  = environmentVariableReach{id: "environmentVariables"}
+	environmentVariableSet      = environmentVariableReach{id: "setEnvironmentVariable"}
+	environmentVariableDelete   = environmentVariableReach{id: "deleteEnvironmentVariable"}
+	environmentVariableWriteAll = environmentVariableReach{id: "writeEnvironmentVariables"}
 )
 
 // environmentVariableDoorTexts are the rule's messages by id, whose wording lives in
 // `policy/messages/correctness-require-environment-variable.json`.
-var environmentVariableDoorTexts = func() map[string]policy.MessageHandle {
+var environmentVariableTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
-	for _, reach := range []environmentVariableDoorReach{
-		environmentVariableDoorRead,
-		environmentVariableDoorReadAll,
-		environmentVariableDoorSet,
-		environmentVariableDoorDelete,
-		environmentVariableDoorWriteAll,
+	for _, reach := range []environmentVariableReach{
+		environmentVariableRead,
+		environmentVariableReadAll,
+		environmentVariableSet,
+		environmentVariableDelete,
+		environmentVariableWriteAll,
 	} {
 		texts[reach.id] = policy.MessageOf("nexus/correctness-require-environment-variable", reach.id)
 	}
@@ -148,7 +148,7 @@ var CorrectnessRequireEnvironmentVariable = rule.Rule[rule.NoOptions]{
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
 	// door is a read of that other file, so its text is the program fingerprint.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
-	ProgramFingerprint: environmentVariableDoorFingerprint,
+	ProgramFingerprint: environmentVariableCapabilityFingerprint,
 
 	// nexus's adapters and environments are declined by their path.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
@@ -157,16 +157,16 @@ var CorrectnessRequireEnvironmentVariable = rule.Rule[rule.NoOptions]{
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		if isDoorExemptFile(ruleContext.SourceFile) {
+		if isAdapterOrEnvironmentFile(ruleContext.SourceFile) {
 			return nil
 		}
-		judgment := &environmentVariableDoorJudgment{
-			door: newDoorJudgment(
+		judgment := &environmentVariableCapabilityJudgment{
+			capability: newCapabilityJudgment(
 				ruleContext,
 				ruleContext.Program,
-				environmentVariableDoorModule,
-				environmentVariableDoorName,
-				environmentVariableDoorMembers,
+				environmentVariableCapabilityModule,
+				environmentVariableCapabilityName,
+				environmentVariableCapabilityMembers,
 			),
 		}
 		return rule.Listeners{
@@ -177,6 +177,6 @@ var CorrectnessRequireEnvironmentVariable = rule.Rule[rule.NoOptions]{
 
 // environmentVariableDoorFingerprint is the rule's program fingerprint: the path and text of each file the module's
 // name maps to.
-func environmentVariableDoorFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mappedModuleFilesContentFingerprint(program, []string{environmentVariableDoorModule})
+func environmentVariableCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mappedModuleFilesContentFingerprint(program, []string{environmentVariableCapabilityModule})
 }

@@ -9,24 +9,24 @@ import (
 )
 
 // randomDoorModule is the module nexus's random draws live in, as every file imports it.
-const randomDoorModule = "@nexus/source/security/Random"
+const randomCapabilityModule = "@nexus/source/security/Random"
 
 // randomDoorName is the object the module exports the random's door as, and the name every fix calls through.
-const randomDoorName = "Random"
+const randomCapabilityName = "Random"
 
 // randomDoorFraction is the member of the door that draws a fraction as `Math.random()` answers one, and
 // randomDoorUuid the member that draws a version 4 UUID.
 const (
-	randomDoorFraction = "fraction"
-	randomDoorUuid     = "uuid"
+	randomCapabilityFraction = "fraction"
+	randomCapabilityUuid     = "uuid"
 )
 
 // randomDoorMembers are the members a program's door must have to be judged, since every fix calls one of them.
-var randomDoorMembers = []string{randomDoorFraction, randomDoorUuid}
+var randomCapabilityMembers = []string{randomCapabilityFraction, randomCapabilityUuid}
 
 // randomDoorDraw is one way code draws from the machine's random, as the rule reports it: its message, and the call
 // that replaces it, empty where there is none.
-type randomDoorDraw struct {
+type randomDraw struct {
 	id          string
 	replacement string
 }
@@ -34,22 +34,22 @@ type randomDoorDraw struct {
 // The draws the rule reports, each by its message. `crypto.getRandomValues(...)` has no fix: which of the door's
 // draws fits the array it fills is the caller's judgment.
 var (
-	randomDoorMathRandom = randomDoorDraw{
+	randomMathRandom = randomDraw{
 		id:          "mathRandom",
-		replacement: randomDoorName + "." + randomDoorFraction + "()",
+		replacement: randomCapabilityName + "." + randomCapabilityFraction + "()",
 	}
-	randomDoorRandomUuid = randomDoorDraw{
+	randomCryptoRandomUuid = randomDraw{
 		id:          "randomUuid",
-		replacement: randomDoorName + "." + randomDoorUuid + "()",
+		replacement: randomCapabilityName + "." + randomCapabilityUuid + "()",
 	}
-	randomDoorGetRandomValues = randomDoorDraw{id: "getRandomValues"}
+	randomGetRandomValues = randomDraw{id: "getRandomValues"}
 )
 
 // randomDoorTexts are the rule's messages by id, whose wording lives in
 // `policy/messages/correctness-require-random.json`.
-var randomDoorTexts = func() map[string]policy.MessageHandle {
+var randomTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
-	for _, draw := range []randomDoorDraw{randomDoorMathRandom, randomDoorRandomUuid, randomDoorGetRandomValues} {
+	for _, draw := range []randomDraw{randomMathRandom, randomCryptoRandomUuid, randomGetRandomValues} {
 		texts[draw.id] = policy.MessageOf("nexus/correctness-require-random", draw.id)
 	}
 	return texts
@@ -115,7 +115,7 @@ var CorrectnessRequireRandom = rule.Rule[rule.NoOptions]{
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
 	// door is a read of that other file, so its text is the program fingerprint.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
-	ProgramFingerprint: randomDoorFingerprint,
+	ProgramFingerprint: randomCapabilityFingerprint,
 
 	// nexus's adapters and environments are declined by their path.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
@@ -124,16 +124,16 @@ var CorrectnessRequireRandom = rule.Rule[rule.NoOptions]{
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		if isDoorExemptFile(ruleContext.SourceFile) {
+		if isAdapterOrEnvironmentFile(ruleContext.SourceFile) {
 			return nil
 		}
-		judgment := &randomDoorJudgment{
-			door: newDoorJudgment(
+		judgment := &randomCapabilityJudgment{
+			capability: newCapabilityJudgment(
 				ruleContext,
 				ruleContext.Program,
-				randomDoorModule,
-				randomDoorName,
-				randomDoorMembers,
+				randomCapabilityModule,
+				randomCapabilityName,
+				randomCapabilityMembers,
 			),
 		}
 		return rule.Listeners{
@@ -143,6 +143,6 @@ var CorrectnessRequireRandom = rule.Rule[rule.NoOptions]{
 }
 
 // randomDoorFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps to.
-func randomDoorFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mappedModuleFilesContentFingerprint(program, []string{randomDoorModule})
+func randomCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mappedModuleFilesContentFingerprint(program, []string{randomCapabilityModule})
 }
