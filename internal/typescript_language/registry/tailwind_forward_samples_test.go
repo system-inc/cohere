@@ -26,6 +26,7 @@ var tailwindPortedOptions = map[string][]string{
 		"componentClassOrder",
 		"componentClassPosition",
 	},
+	"better-tailwindcss/no-unknown-classes":        {"detectComponentClasses"},
 	"better-tailwindcss/no-unnecessary-whitespace": {"allowMultiline"},
 }
 

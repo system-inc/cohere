@@ -28,6 +28,10 @@ type NoUnknownClassesOptions struct {
 	// optional: a project with any hand-written CSS has class names Tailwind does not define, and
 	// without exempting them the rule reports correct code.
 	Ignore []string `json:"ignore"`
+	// DetectComponentClasses is upstream's `detectComponentClasses`: a class the design system's own
+	// stylesheets define under `@layer components` is known. See LoadedDesignSystem.IsComponentClass
+	// for what counts. Off by default, as upstream has it.
+	DetectComponentClasses bool `json:"detectComponentClasses"`
 }
 
 // NoUnknownClasses reports class names Tailwind does not define.
@@ -55,6 +59,15 @@ type NoUnknownClassesOptions struct {
 // is the only form of the question that answers correctly for a repository this port has never seen.
 // Absence from a properties table is not evidence a class does not exist, and presence in a
 // generated one is not evidence that it does.
+//
+// # Component classes, under `detectComponentClasses`
+//
+// A class a stylesheet in the design system's `@import` graph defines under `@layer components` is
+// real CSS that Tailwind passes through without knowing it as a utility. Upstream's
+// `detectComponentClasses` reads those from the graph and stops reporting them, and so does this:
+// LoadedDesignSystem.IsComponentClass answers from the same parse that builds the design system, so
+// the classes come only from stylesheets the run cache already keys this rule on. A class defined in
+// a stylesheet outside the graph, one a `.tsx` file imports on its own, is still unknown.
 //
 // # What it deliberately does not check
 //
@@ -101,13 +114,21 @@ var NoUnknownClasses = rule.Rule[NoUnknownClassesOptions]{
 
 		surfaces := DefaultClassLiteralSurfaces()
 		var ignore []string
+		detectComponentClasses := false
 		if isConfigured {
 			surfaces = configured.ClassLiteralSurfaces()
 			ignore = configured.Ignore
+			detectComponentClasses = configured.DetectComponentClasses
 		}
 
 		reader := surfaces.ReaderFor(ruleContext.FileCache)
 		ignored := compileIgnorePatterns(ignore)
+		// Asked only after the design system has failed to read a class, where upstream asks it.
+		isKnown := func(className string) bool {
+			return isIgnored(className, ignored, ruleContext.PatternTimedOut) ||
+				classExistsIn(className, designSystem.System) ||
+				detectComponentClasses && designSystem.System.IsComponentClass(className)
+		}
 
 		report := func(node *ast.Node) {
 			sourceText := ruleContext.SourceFile.Text()
@@ -122,8 +143,7 @@ var NoUnknownClasses = rule.Rule[NoUnknownClassesOptions]{
 					if isConcatenatedEdgeClass(literal, index, len(classes)) {
 						continue
 					}
-					if isIgnored(className, ignored, ruleContext.PatternTimedOut) ||
-						classExistsIn(className, designSystem.System) {
+					if isKnown(className) {
 						continue
 					}
 					ruleContext.ReportRange(
@@ -140,8 +160,7 @@ var NoUnknownClasses = rule.Rule[NoUnknownClassesOptions]{
 					if class.GluedLeading || class.GluedTrailing {
 						continue
 					}
-					if isIgnored(class.Text, ignored, ruleContext.PatternTimedOut) ||
-						classExistsIn(class.Text, designSystem.System) {
+					if isKnown(class.Text) {
 						continue
 					}
 					ruleContext.ReportRange(class.Range, messageUnknownClass(class.Text))

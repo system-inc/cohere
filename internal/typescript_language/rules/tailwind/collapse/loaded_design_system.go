@@ -1,6 +1,9 @@
 package tailwind
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 // LoadedDesignSystem is one repository's resolved design system, immutable once built.
 //
@@ -73,6 +76,9 @@ type LoadedDesignSystem struct {
 	// frameworkVariants is the set of names the framework registered, so Contributions can tell an
 	// appended registration from an in-place update without re-deriving the split.
 	frameworkVariants map[string]bool
+	// componentClasses is every class a selector in the graph names while `components` is the
+	// outermost `@layer` around it, as written in the stylesheet.
+	componentClasses map[string]bool
 }
 
 // Theme is the resolved theme, for reading.
@@ -155,6 +161,44 @@ func (system *LoadedDesignSystem) RepositoryStaticUtilityNames() []string {
 // asking a framework description about `shadow--3` would report a working class.
 func (system *LoadedDesignSystem) DeclaresFunctionalUtility(root string) bool {
 	return system.utilityRoots[root][UtilityKindFunctional]
+}
+
+// IsComponentClass reports whether a class from markup is one of the graph's component classes, as
+// upstream's `detectComponentClasses` reads them (custom-component-classes.async.v4.js and
+// no-unknown-classes.js at 4.11.0).
+//
+// A component class is one a selector in the `@import` graph names while `components` is the
+// outermost `@layer` around it: `@layer components { .card { ... } }`, or `.card` in a rule nested
+// anywhere inside that block. A class under `@layer base`, under no layer, or under a `components`
+// layer nested inside another is not one. Upstream also takes the layer from an import's
+// `layer(components)`, a modifier this loader does not accept yet.
+//
+// The class matches with any variants in front of it, as upstream's `^prefix(?:.*:)?name$` does:
+// `hover:card` and `[&>p]:card` are the component class `card`. Under a theme prefix the class must
+// open with it, `tw:card`.
+func (system *LoadedDesignSystem) IsComponentClass(className string) bool {
+	if len(system.componentClasses) == 0 {
+		return false
+	}
+	rest := className
+	if prefix := system.Prefix(); prefix != "" {
+		trimmed, hasPrefix := strings.CutPrefix(className, prefix+":")
+		if !hasPrefix {
+			return false
+		}
+		rest = trimmed
+	}
+	if system.componentClasses[rest] {
+		return true
+	}
+	// Each colon could end the variants, because `.*` before it is greedy and backtracks: a class whose
+	// own name holds an escaped colon, `md\:flex`, still matches after any variant.
+	for index := 0; index < len(rest); index++ {
+		if rest[index] == ':' && system.componentClasses[rest[index+1:]] {
+			return true
+		}
+	}
+	return false
 }
 
 // HasVariant reports whether root is a registered variant.
