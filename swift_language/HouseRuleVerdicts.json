@@ -462,6 +462,12 @@
         "reason": "nexus's process is a TypeScript module that a run hands a process with variables of its own through, and Swift code has no nexus to hand it one, so ProcessInfo's environment and setenv have no capability to call in their place."
     },
     {
+        "typeScriptRule": "nexus/correctness-require-json-decode",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "JSON.parse answers TypeScript's any, which reads unchecked. Swift has no such value: JSONDecoder decodes into a Decodable type it checks, and JSONSerialization answers Any, which every read must cast, so no parse lets an unchecked value flow on."
+    },
+    {
         "typeScriptRule": "nexus/correctness-require-narrow-catch",
         "verdict": "NotApplicable",
         "swiftRule": null,

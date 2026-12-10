@@ -58,6 +58,7 @@
         "nexus/correctness-no-call-through-current-capability": "error",
         "nexus/correctness-require-clock": "error",
         "nexus/correctness-require-environment-variable": "error",
+        "nexus/correctness-require-json-decode": "error",
         "nexus/correctness-require-random": "error",
         "nexus/correctness-require-standard-streams": "error",
         "nexus/correctness-require-working-directory": "error",

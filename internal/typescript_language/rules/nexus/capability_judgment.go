@@ -17,6 +17,8 @@ import (
 // nexus/correctness-require-environment-variable and nexus/correctness-require-standard-streams each send their reaches
 // to one capability, and share this: which files are judged, whether the program's nexus has the capability, whether a
 // name is the global itself, and the fix that calls the capability with its import.
+// nexus/correctness-require-json-decode shares whether the program's nexus has its module and whether a name is the
+// global, for a platform call that reaches nothing of the world but answers `any`.
 
 // nexusEnvironmentFolder is the folder of nexus's source where the environments are built, which hand the real clock,
 // random and the rest to every run, so it reaches the real world on purpose.
