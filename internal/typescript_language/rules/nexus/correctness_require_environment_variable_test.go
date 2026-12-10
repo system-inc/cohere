@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"crypto/sha256"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -11,8 +12,9 @@ import (
 // environmentVariableSubject is the file each case judges, a module of the product.
 const environmentVariableSubject = "source/orders/Orders.ts"
 
-// environmentVariableProcessFile is where the fixture's `paths` map `@nexus/source/system/Process`.
-const environmentVariableProcessFile = "libraries/nexus/source/system/Process.ts"
+// environmentVariableCapabilityFile is where the fixture's `paths` map
+// `@nexus/source/environment/EnvironmentVariables`, in nexus's environment folder as nexus keeps it.
+const environmentVariableCapabilityFile = "libraries/nexus/source/environment/EnvironmentVariables.ts"
 
 // environmentVariableTsconfig is a project that reaches nexus by its alias, as every Structure project does, with
 // no DOM, so `process` is declared only where Node's globals declare it.
@@ -40,21 +42,32 @@ declare global {
 }
 `
 
-// environmentVariableProcessFixture stands in for nexus's Process: the process in effect behind it, and the `Process`
-// object code calls with its variables, one of them, and the setter.
+// environmentVariableCapabilityFixture stands in for nexus's EnvironmentVariables: the variables in effect behind it,
+// and the `EnvironmentVariables` object code calls for one of them, all of them, and the setter.
+const environmentVariableCapabilityFixture = `
+export type EnvironmentVariablesType = Readonly<Record<string, string | undefined>>;
+export interface EnvironmentVariablesAdapterInterface {
+    readonly get: (name: string) => string | undefined;
+    readonly all: () => EnvironmentVariablesType;
+    readonly set: (name: string, value: string | undefined) => void;
+}
+declare const variablesInEffect: EnvironmentVariablesAdapterInterface;
+export const EnvironmentVariables: EnvironmentVariablesAdapterInterface = {
+    get: (name) => variablesInEffect.get(name),
+    all: () => variablesInEffect.all(),
+    set: (name, value) => variablesInEffect.set(name, value),
+};
+`
+
+// environmentVariableProcessFile and environmentVariableProcessFixture are an older nexus's Process, whose variables
+// were members of the process: what a program still on that nexus holds in place of EnvironmentVariables.
+const environmentVariableProcessFile = "libraries/nexus/source/system/Process.ts"
+
 const environmentVariableProcessFixture = `
-export interface ProcessInterface {
-    readonly environmentVariables: () => Readonly<Record<string, string | undefined>>;
-    readonly setEnvironmentVariable: (name: string, value: string | undefined) => void;
-}
-declare const processInEffect: ProcessInterface;
-export interface ProcessCapabilityInterface extends ProcessInterface {
-    readonly environmentVariable: (name: string) => string | undefined;
-}
-export const Process: ProcessCapabilityInterface = {
-    environmentVariables: () => processInEffect.environmentVariables(),
-    setEnvironmentVariable: (name, value) => processInEffect.setEnvironmentVariable(name, value),
-    environmentVariable: (name) => processInEffect.environmentVariables()[name],
+export const Process = {
+    environmentVariable: (name: string): string | undefined => name,
+    environmentVariables: (): Record<string, string | undefined> => ({}),
+    setEnvironmentVariable: (name: string, value: string | undefined): void => void [name, value],
 };
 `
 
@@ -70,17 +83,18 @@ export const process = { env: { HOME: '/' } as { [name: string]: string | undefi
 // environmentVariableFiles is the fixture's program with source as the subject at subject.
 func environmentVariableFiles(subject string, source string) map[string]string {
 	return map[string]string{
-		"tsconfig.json":                environmentVariableTsconfig,
-		"types/node-globals.d.ts":      environmentVariableNodeGlobals,
-		environmentVariableProcessFile: environmentVariableProcessFixture,
-		"source/world/World.ts":        environmentVariableWorld,
-		subject:                        source,
+		"tsconfig.json":                   environmentVariableTsconfig,
+		"types/node-globals.d.ts":         environmentVariableNodeGlobals,
+		environmentVariableCapabilityFile: environmentVariableCapabilityFixture,
+		"source/world/World.ts":           environmentVariableWorld,
+		subject:                           source,
 	}
 }
 
-// environmentVariableImport is the import a file that imported nothing gets for `Process`, in its organized group.
+// environmentVariableImport is the import a file that imported nothing gets for `EnvironmentVariables`, in its
+// organized group.
 const environmentVariableImport = "// Dependencies - Nexus\n" +
-	"import { Process } from '@nexus/source/system/Process';\n\n"
+	"import { EnvironmentVariables } from '@nexus/source/environment/EnvironmentVariables';\n\n"
 
 // environmentVariableFixedCase is one reach the rule reports and fixes, in a file at subject.
 type environmentVariableFixedCase struct {
@@ -96,7 +110,7 @@ type environmentVariableFixedCase struct {
 func environmentVariableReadCases() []environmentVariableFixedCase {
 	home := "export function home(): string | undefined {\n    return process.env.HOME;\n}\n"
 	homeFixed := environmentVariableImport +
-		"export function home(): string | undefined {\n    return Process.environmentVariable('HOME');\n}\n"
+		"export function home(): string | undefined {\n    return EnvironmentVariables.get('HOME');\n}\n"
 	read := func(name string, expression string, fixedExpression string) environmentVariableFixedCase {
 		return environmentVariableFixedCase{name, environmentVariableSubject,
 			"export function read(name: string): string | undefined {\n    return " + expression + ";\n}\n",
@@ -110,19 +124,19 @@ func environmentVariableReadCases() []environmentVariableFixedCase {
 		{"globalThis.process.env.NAME", environmentVariableSubject,
 			"export function home(): string | undefined {\n    return globalThis.process.env.HOME;\n}\n",
 			"environmentVariable", homeFixed},
-		read("process.env['NAME']", "process.env['HOME']", "Process.environmentVariable('HOME')"),
-		read("a string key keeps its double quotes", `process.env["HOME"]`, `Process.environmentVariable("HOME")`),
-		read("process.env[name]", "process.env[name]", "Process.environmentVariable(name)"),
+		read("process.env['NAME']", "process.env['HOME']", "EnvironmentVariables.get('HOME')"),
+		read("a string key keeps its double quotes", `process.env["HOME"]`, `EnvironmentVariables.get("HOME")`),
+		read("process.env[name]", "process.env[name]", "EnvironmentVariables.get(name)"),
 		read("a computed key written as a template", "process.env[`${name}_URL`]",
-			"Process.environmentVariable(`${name}_URL`)"),
+			"EnvironmentVariables.get(`${name}_URL`)"),
 		read("process.env.NAME inside an optional chain", "process.env.HOME?.trim()",
-			"Process.environmentVariable('HOME')?.trim()"),
+			"EnvironmentVariables.get('HOME')?.trim()"),
 		{"a dotted name in a file that writes double quotes", environmentVariableSubject,
 			"export const label = \"home\";\n" +
 				"export function home(): string | undefined {\n    return process.env.HOME;\n}\n",
 			"environmentVariable",
 			environmentVariableImport + "export const label = \"home\";\n" +
-				"export function home(): string | undefined {\n    return Process.environmentVariable(\"HOME\");\n}\n"},
+				"export function home(): string | undefined {\n    return EnvironmentVariables.get(\"HOME\");\n}\n"},
 		{"a test", "source/orders/Orders.test.ts", home, "environmentVariable", homeFixed},
 		{"nexus's own source", "libraries/nexus/source/files/Paths.ts", home, "environmentVariable", homeFixed},
 		{"a file outside nexus named as nexus's adapters are", "source/orders/OrdersNativeAdapter.ts", home,
@@ -147,27 +161,27 @@ func environmentVariableWriteAndWholeCases() []environmentVariableFixedCase {
 		{"an assignment as a statement", environmentVariableSubject,
 			"export function quiet(): void {\n    process.env.MODE = 'quiet';\n}\n", "setEnvironmentVariable",
 			environmentVariableImport + "export function quiet(): void {\n" +
-				"    Process.setEnvironmentVariable('MODE', 'quiet');\n}\n"},
+				"    EnvironmentVariables.set('MODE', 'quiet');\n}\n"},
 		{"an assignment with a computed key and an expression", environmentVariableSubject,
 			"export function set(name: string, value: string): void {\n    process.env[name] = value + '/bin';\n}\n",
 			"setEnvironmentVariable",
 			environmentVariableImport + "export function set(name: string, value: string): void {\n" +
-				"    Process.setEnvironmentVariable(name, value + '/bin');\n}\n"},
+				"    EnvironmentVariables.set(name, value + '/bin');\n}\n"},
 		{"an assignment through globalThis", environmentVariableSubject,
 			"export function quiet(): void {\n    globalThis.process.env['MODE'] = 'quiet';\n}\n",
 			"setEnvironmentVariable",
 			environmentVariableImport + "export function quiet(): void {\n" +
-				"    Process.setEnvironmentVariable('MODE', 'quiet');\n}\n"},
+				"    EnvironmentVariables.set('MODE', 'quiet');\n}\n"},
 		whole("process.env spread",
 			"export const started = spawn('ls', { env: { ...process.env, MODE: 'quiet' } });\n",
-			"export const started = spawn('ls', { env: { ...Process.environmentVariables(), MODE: 'quiet' } });\n"),
+			"export const started = spawn('ls', { env: { ...EnvironmentVariables.all(), MODE: 'quiet' } });\n"),
 		whole("process.env handed to a program", "export const started = spawn('ls', { env: process.env });\n",
-			"export const started = spawn('ls', { env: Process.environmentVariables() });\n"),
+			"export const started = spawn('ls', { env: EnvironmentVariables.all() });\n"),
 		whole("process.env looked through", "export const names = spawn(Object.keys(process.env).join(), {});\n",
-			"export const names = spawn(Object.keys(Process.environmentVariables()).join(), {});\n"),
+			"export const names = spawn(Object.keys(EnvironmentVariables.all()).join(), {});\n"),
 		whole("a method called on process.env",
 			"export const known = spawn(String(process.env.hasOwnProperty('HOME')), {});\n",
-			"export const known = spawn(String(Process.environmentVariables().hasOwnProperty('HOME')), {});\n"),
+			"export const known = spawn(String(EnvironmentVariables.all().hasOwnProperty('HOME')), {});\n"),
 	}
 }
 
@@ -196,7 +210,7 @@ func TestCorrectnessRequireEnvironmentVariableFixesEachReach(test *testing.T) {
 
 // TestCorrectnessRequireEnvironmentVariableWritesTheImportOnceForTwoFindings: an assignment whose value reads another
 // variable carries two findings that overlap, each with the import, and the fix pass lands both, the second asked again
-// over a file that imports `Process`, so `Process` is imported once.
+// over a file that imports `EnvironmentVariables`, so `EnvironmentVariables` is imported once.
 func TestCorrectnessRequireEnvironmentVariableWritesTheImportOnceForTwoFindings(test *testing.T) {
 	test.Parallel()
 	source := "export function copy(): string | undefined {\n    process.env.FIRST = process.env.SECOND ?? '';\n" +
@@ -216,8 +230,8 @@ func TestCorrectnessRequireEnvironmentVariableWritesTheImportOnceForTwoFindings(
 	}
 	want := environmentVariableImport +
 		"export function copy(): string | undefined {\n" +
-		"    Process.setEnvironmentVariable('FIRST', Process.environmentVariable('SECOND') ?? '');\n" +
-		"    return Process.environmentVariable('FIRST');\n}\n"
+		"    EnvironmentVariables.set('FIRST', EnvironmentVariables.get('SECOND') ?? '');\n" +
+		"    return EnvironmentVariables.get('FIRST');\n}\n"
 	fixed := fixedThroughTheFixPass(
 		test,
 		CorrectnessRequireEnvironmentVariable,
@@ -236,7 +250,7 @@ func TestCorrectnessRequireEnvironmentVariableNeedsNoImportWhereTheNameIsInScope
 	test.Parallel()
 	header := environmentVariableImport
 	source := header + "export function paths(): string {\n" +
-		"    return (Process.environmentVariable('HOME') ?? '') + process.env.PATH;\n}\n"
+		"    return (EnvironmentVariables.get('HOME') ?? '') + process.env.PATH;\n}\n"
 	files := environmentVariableFiles(environmentVariableSubject, source)
 	result := rule_testing.RunTypedFiles(
 		test,
@@ -246,7 +260,7 @@ func TestCorrectnessRequireEnvironmentVariableNeedsNoImportWhereTheNameIsInScope
 	)
 	rule_testing.ExpectFindings(test, result, "environmentVariable")
 	want := header + "export function paths(): string {\n" +
-		"    return (Process.environmentVariable('HOME') ?? '') + Process.environmentVariable('PATH');\n}\n"
+		"    return (EnvironmentVariables.get('HOME') ?? '') + EnvironmentVariables.get('PATH');\n}\n"
 	rule_testing.ExpectFixedSource(test, result, want)
 	expectFixedProgramTypeChecks(test, files, environmentVariableSubject, want)
 }
@@ -261,8 +275,8 @@ type environmentVariableUnfixedCase struct {
 	wantNote string
 }
 
-// environmentVariableUnfixedCases are the reaches with no call on `Process` to send them through as written, and the
-// reaches where the fix would be wrong.
+// environmentVariableUnfixedCases are the reaches with no call on `EnvironmentVariables` to send them through as
+// written, and the reaches where the fix would be wrong.
 func environmentVariableUnfixedCases() []environmentVariableUnfixedCase {
 	inQuiet := func(statement string) string {
 		return "export function quiet(mode: string | undefined, values: string[]): void {\n    " + statement +
@@ -293,22 +307,19 @@ func environmentVariableUnfixedCases() []environmentVariableUnfixedCase {
 			inQuiet("Object.assign(process.env, { MODE: mode });"), "writeEnvironmentVariables", ""},
 		{"process.env handed to Reflect.deleteProperty", environmentVariableSubject,
 			inQuiet("Reflect.deleteProperty(process.env, values[0] ?? 'MODE');"), "writeEnvironmentVariables", ""},
-		{"a name Process uses, declared here", environmentVariableSubject,
-			"const Process = { name: 'orders' };\n" +
-				"export function home(): string | undefined {\n    return Process.name + process.env.HOME;\n}\n",
-			"environmentVariable", "no fix: Process names something else here"},
-		{"the process's own module", environmentVariableProcessFile,
-			environmentVariableProcessFixture +
-				"export function home(): string | undefined {\n    return process.env.HOME;\n}\n",
-			"environmentVariable", "no fix: the capability's own module"},
+		{"a name EnvironmentVariables uses, declared here", environmentVariableSubject,
+			"const EnvironmentVariables = { name: 'orders' };\n" +
+				"export function home(): string | undefined {\n" +
+				"    return EnvironmentVariables.name + process.env.HOME;\n}\n",
+			"environmentVariable", "no fix: EnvironmentVariables names something else here"},
 		{"a comment inside the read", environmentVariableSubject,
 			"export function home(): string | undefined {\n    return process.env./* the machine's */HOME;\n}\n",
 			"environmentVariable", "no fix: a comment inside the read"},
 	}
 }
 
-// TestCorrectnessRequireEnvironmentVariableReportsWithNoFix: each reach with no call on `Process` as written, or whose
-// fix would be wrong, is reported with no fix, under the note that says why where it has one.
+// TestCorrectnessRequireEnvironmentVariableReportsWithNoFix: each reach with no call on `EnvironmentVariables` as
+// written, or whose fix would be wrong, is reported with no fix, under the note that says why where it has one.
 func TestCorrectnessRequireEnvironmentVariableReportsWithNoFix(test *testing.T) {
 	test.Parallel()
 	for _, unfixedCase := range environmentVariableUnfixedCases() {
@@ -361,6 +372,12 @@ func environmentVariableSilentCases() []environmentVariableSilentCase {
 			"export function environmentVariables(): { [name: string]: string | undefined } {\n" +
 				"    process.env.SEEN = '1';\n    return process.env;\n}\n"},
 		{"a file in nexus's environment folder", "libraries/nexus/source/environment/BuildEnvironment.ts", home},
+		{"an adapter in nexus's environment-variables folder",
+			"libraries/nexus/source/environment/environment-variables/EnvironmentVariablesNativeAdapter.ts",
+			"export function get(name: string): string | undefined {\n    process.env.SEEN = '1';\n" +
+				"    return process.env[name] ?? String(Object.keys(process.env));\n}\n"},
+		{"the capability's own module, in nexus's environment folder", environmentVariableCapabilityFile,
+			environmentVariableCapabilityFixture + home},
 	}
 }
 
@@ -383,48 +400,60 @@ func TestCorrectnessRequireEnvironmentVariableStaysSilent(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireEnvironmentVariableJudgesOnlyAProgramWithTheCapability: a program whose nexus has no Process
-// module, a Process module that exports no `Process`, one that exports the reaches as plain functions alone, a
-// `Process` missing one member, or a `Process` that is a type alone has no capability to send a reach through, so none
-// of its files is judged.
+// TestCorrectnessRequireEnvironmentVariableJudgesOnlyAProgramWithTheCapability: the program with the capability is
+// judged, as the baseline. A program whose nexus has no EnvironmentVariables module, an older nexus whose variables
+// are still members of Process, a module that exports no `EnvironmentVariables`, one that exports plain functions
+// alone, an `EnvironmentVariables` missing one member, or one that is a type alone has no capability to send a reach
+// through, so none of its files is judged.
 func TestCorrectnessRequireEnvironmentVariableJudgesOnlyAProgramWithTheCapability(test *testing.T) {
 	test.Parallel()
 	source := "export function swap(): string | undefined {\n    process.env.MODE = 'quiet';\n" +
 		"    return process.env.HOME + String(Object.keys(process.env));\n}\n"
-	plainFunctions := "export function processEnvironmentVariable(name: string): string | undefined {\n" +
-		"    return name;\n}\n" +
-		"export function processEnvironmentVariables(): Record<string, string | undefined> {\n" +
-		"    return {};\n}\n" +
-		"export function setProcessEnvironmentVariable(name: string, value: string | undefined): void {\n" +
-		"    void name;\n    void value;\n}\n"
-	read := "    environmentVariable: (name: string): string | undefined => name,\n"
-	readAll := "    environmentVariables: (): Record<string, string | undefined> => ({}),\n"
-	set := "    setEnvironmentVariable: (name: string, value: string | undefined): void => void [name, value],\n"
+	baseline := rule_testing.RunTypedFiles(
+		test,
+		CorrectnessRequireEnvironmentVariable,
+		environmentVariableFiles(environmentVariableSubject, source),
+		environmentVariableSubject,
+	)
+	rule_testing.ExpectFindings(test, baseline, "setEnvironmentVariable", "environmentVariable", "environmentVariables")
+	plainFunctions := "export function get(name: string): string | undefined {\n    return name;\n}\n" +
+		"export function all(): Record<string, string | undefined> {\n    return {};\n}\n" +
+		"export function set(name: string, value: string | undefined): void {\n    void name;\n    void value;\n}\n"
+	get := "    get: (name: string): string | undefined => name,\n"
+	all := "    all: (): Record<string, string | undefined> => ({}),\n"
+	set := "    set: (name: string, value: string | undefined): void => void [name, value],\n"
 	capability := func(members string) string {
-		return "export const Process = {\n" + members + "};\n"
+		return "export const EnvironmentVariables = {\n" + members + "};\n"
 	}
 	cases := []struct {
-		name    string
-		process string
+		name       string
+		capability string
+		process    string
 	}{
-		{"no Process mapped", ""},
-		{"a Process module that exports no Process", "export const processVersion = 1;\n"},
-		{"a Process that exports plain functions alone", plainFunctions},
-		{"a Process missing environmentVariable", capability(readAll + set)},
-		{"a Process missing environmentVariables", capability(read + set)},
-		{"a Process missing setEnvironmentVariable", capability(read + readAll)},
-		{"a Process that is a type alone",
-			"export interface Process {\n    readonly environmentVariable: (name: string) => string | undefined;\n" +
-				"    readonly environmentVariables: () => Record<string, string | undefined>;\n" +
-				"    readonly setEnvironmentVariable: (name: string, value: string | undefined) => void;\n}\n"},
+		{"no EnvironmentVariables mapped", "", ""},
+		{"an older nexus whose variables are members of Process", "", environmentVariableProcessFixture},
+		{"a module that exports no EnvironmentVariables", "export const variablesVersion = 1;\n", ""},
+		{"a module that exports plain functions alone", plainFunctions, ""},
+		{"an EnvironmentVariables missing get", capability(all + set), ""},
+		{"an EnvironmentVariables missing all", capability(get + set), ""},
+		{"an EnvironmentVariables missing set", capability(get + all), ""},
+		{"an EnvironmentVariables with Process's member names", strings.Replace(
+			environmentVariableProcessFixture, "export const Process", "export const EnvironmentVariables", 1), ""},
+		{"an EnvironmentVariables that is a type alone",
+			"export interface EnvironmentVariables {\n    readonly get: (name: string) => string | undefined;\n" +
+				"    readonly all: () => Record<string, string | undefined>;\n" +
+				"    readonly set: (name: string, value: string | undefined) => void;\n}\n", ""},
 	}
 	for _, programCase := range cases {
 		test.Run(programCase.name, func(test *testing.T) {
 			test.Parallel()
 			files := environmentVariableFiles(environmentVariableSubject, source)
-			if programCase.process == "" {
-				delete(files, environmentVariableProcessFile)
+			if programCase.capability == "" {
+				delete(files, environmentVariableCapabilityFile)
 			} else {
+				files[environmentVariableCapabilityFile] = programCase.capability
+			}
+			if programCase.process != "" {
 				files[environmentVariableProcessFile] = programCase.process
 			}
 			result := rule_testing.RunTypedFiles(
@@ -592,7 +621,7 @@ func TestCorrectnessRequireEnvironmentVariableFixesAWriteOfABuildsName(test *tes
 	result := rule_testing.RunTypedFiles(test, CorrectnessRequireEnvironmentVariable, files, environmentVariableSubject)
 	rule_testing.ExpectFindings(test, result, "setEnvironmentVariable")
 	want := environmentVariableImport +
-		"export function reset(): void {\n    Process.setEnvironmentVariable('NODE_ENV', 'test');\n}\n"
+		"export function reset(): void {\n    EnvironmentVariables.set('NODE_ENV', 'test');\n}\n"
 	rule_testing.ExpectFixedSource(test, result, want)
 	expectFixedProgramTypeChecks(test, files, environmentVariableSubject, want)
 }
