@@ -169,9 +169,9 @@ func (system *LoadedDesignSystem) DeclaresFunctionalUtility(root string) bool {
 //
 // A component class is one a selector in the `@import` graph names while `components` is the
 // outermost `@layer` around it: `@layer components { .card { ... } }`, or `.card` in a rule nested
-// anywhere inside that block. A class under `@layer base`, under no layer, or under a `components`
-// layer nested inside another is not one. Upstream also takes the layer from an import's
-// `layer(components)`, a modifier this loader does not accept yet.
+// anywhere inside that block, or a rule in a stylesheet imported with `layer(components)`, which
+// Tailwind wraps in that block. A class under `@layer base`, under no layer, or under a `components`
+// layer nested inside another is not one.
 //
 // The class matches with any variants in front of it, as upstream's `^prefix(?:.*:)?name$` does:
 // `hover:card` and `[&>p]:card` are the component class `card`. Under a theme prefix the class must

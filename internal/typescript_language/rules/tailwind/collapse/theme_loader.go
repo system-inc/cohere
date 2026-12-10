@@ -23,7 +23,9 @@
 //     `layer(...)`, `supports(...)`, and media-query conditions. Upstream turns each into a wrapper
 //     at-rule around the imported tree. `source(none)`, which both corpus repositories use, is
 //     accepted and ignored because it selects content files rather than affecting the theme. Any
-//     other modifier is an error rather than a silent drop; see resolveImports.
+//     other modifier is an error rather than a silent drop; see resolveImports. The design system's
+//     own walk, stylesheet_collector.go's resolveImport, accepts `layer` and `layer(...)` too, since
+//     a layer changes nothing it reads but which classes are component classes.
 //   - `@config` and `@plugin`. Both load JavaScript, and cohere runs none at lint time. A
 //     JavaScript config that defined theme values would land in the theme upstream and not here,
 //     which is a real gap and is why loadStylesheetTheme returns the directive it skipped rather

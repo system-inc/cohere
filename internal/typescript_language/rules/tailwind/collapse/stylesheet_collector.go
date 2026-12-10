@@ -76,6 +76,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -376,6 +377,21 @@ type stylesheetCollector struct {
 	// current file only: an imported file starts with none, as upstream reads each file's layers on
 	// its own.
 	layers []string
+	// importLayers is the layers the `@import` chain put the current file in, outermost first: each
+	// `layer(name)` on an import that led here, and an empty name for a bare `layer`. Tailwind wraps
+	// such an import in `@layer name {}`, so these sit outside every block in the file.
+	importLayers []string
+}
+
+// outermostLayer is the outermost layer around the node being ingested, empty under none.
+func (collector *stylesheetCollector) outermostLayer() string {
+	if len(collector.importLayers) > 0 {
+		return collector.importLayers[0]
+	}
+	if len(collector.layers) > 0 {
+		return collector.layers[0]
+	}
+	return ""
 }
 
 func (collector *stylesheetCollector) loadFile(path string) error {
@@ -415,7 +431,7 @@ func (collector *stylesheetCollector) loadFile(path string) error {
 // continue" without the loader reentering itself mid-traversal.
 func (collector *stylesheetCollector) ingest(nodes []*Node, path string) error {
 	for _, node := range nodes {
-		if node.Kind == KindRule && len(collector.layers) > 0 && collector.layers[0] == "components" {
+		if node.Kind == KindRule && collector.outermostLayer() == "components" {
 			for _, className := range selectorClasses(ParseSelector(node.Selector)) {
 				collector.componentClasses[className] = true
 			}
@@ -431,11 +447,17 @@ func (collector *stylesheetCollector) ingest(nodes []*Node, path string) error {
 
 		switch node.Name {
 		case "@import":
-			resolved, resolveImportError := collector.resolveImport(node, path)
+			imported, resolveImportError := collector.resolveImport(node, path)
 			if resolveImportError != nil {
 				return resolveImportError
 			}
-			if loadFileError := collector.loadFile(resolved); loadFileError != nil {
+			importerLayers := collector.importLayers
+			if imported.layered {
+				collector.importLayers = append(slices.Clone(importerLayers), imported.layer)
+			}
+			loadFileError := collector.loadFile(imported.path)
+			collector.importLayers = importerLayers
+			if loadFileError != nil {
 				return loadFileError
 			}
 
@@ -480,21 +502,34 @@ func (collector *stylesheetCollector) ingest(nodes []*Node, path string) error {
 	return nil
 }
 
-// resolveImport turns one `@import` into the path it names.
+// importedStylesheet is one `@import` read: the file it names and the layer it puts that file in.
+type importedStylesheet struct {
+	path string
+	// layer is the name a `layer(name)` modifier gave, empty for a bare `layer`.
+	layer string
+	// layered marks an import with a `layer` modifier, so a bare `layer` is told from none.
+	layered bool
+}
+
+// resolveImport turns one `@import` into the path it names and the layer it imports into.
 //
-// Every modifier other than `source(...)` changes what the imported file means, so an unrecognized
-// one is an error rather than a silently dropped qualifier: a `theme(reference)` import quietly
-// treated as plain produces entries that all lack the reference bit, which is a wrong answer that
-// looks exactly like a right one. Same judgement as themeloader.go's followImport, and deliberately
-// the same error text so a repository hitting it finds one explanation rather than two.
-func (collector *stylesheetCollector) resolveImport(node *Node, path string) (string, error) {
+// `source(...)` selects content files and is ignored. `layer` and `layer(name)` are Tailwind's way of
+// wrapping the imported tree in `@layer name {}` (a bare `layer` is an anonymous layer), and that
+// wrapper changes nothing this collector reads except which layer the file's rules sit in, which is
+// what makes a class a component class. Every other modifier changes what the imported file means, so
+// an unrecognized one is an error rather than a silently dropped qualifier: a `theme(reference)`
+// import quietly treated as plain produces entries that all lack the reference bit, which is a wrong
+// answer that looks exactly like a right one. Same judgement as themeloader.go's followImport, and
+// deliberately the same error text so a repository hitting it finds one explanation rather than two.
+func (collector *stylesheetCollector) resolveImport(node *Node, path string) (importedStylesheet, error) {
 	parts := segment(text.TrimWhitespace(node.Parameters), ' ')
 	if len(parts) == 0 || parts[0] == "" {
-		return "", fmt.Errorf("%s: @import with no specifier", path)
+		return importedStylesheet{}, fmt.Errorf("%s: @import with no specifier", path)
 	}
 
 	specifier := strings.Trim(parts[0], `"'`)
 
+	var imported importedStylesheet
 	for _, modifier := range parts[1:] {
 		modifier = text.TrimWhitespace(modifier)
 		if modifier == "" {
@@ -503,7 +538,12 @@ func (collector *stylesheetCollector) resolveImport(node *Node, path string) (st
 		if strings.HasPrefix(modifier, "source(") {
 			continue
 		}
-		return "", fmt.Errorf(
+		if layer, isLayer := importLayerOf(modifier); isLayer && !imported.layered {
+			imported.layer = layer
+			imported.layered = true
+			continue
+		}
+		return importedStylesheet{}, fmt.Errorf(
 			"%s: unsupported @import modifier %q on %q; see the boundary note in themeloader.go",
 			path, modifier, specifier,
 		)
@@ -511,9 +551,29 @@ func (collector *stylesheetCollector) resolveImport(node *Node, path string) (st
 
 	resolved, resolveError := collector.resolve(specifier, filepath.Dir(path))
 	if resolveError != nil {
-		return "", fmt.Errorf("%s: resolve @import %q: %w", path, specifier, resolveError)
+		return importedStylesheet{}, fmt.Errorf("%s: resolve @import %q: %w", path, specifier, resolveError)
 	}
-	return resolved, nil
+	imported.path = resolved
+	return imported, nil
+}
+
+// importLayerOf reads a `layer` modifier: `layer` is the anonymous layer, named here by the empty
+// string, and `layer(name)` is the layer `name`. Anything else, `layer()` with no name included, is
+// not a layer modifier.
+func importLayerOf(modifier string) (string, bool) {
+	if modifier == "layer" {
+		return "", true
+	}
+	inner, isLayer := strings.CutPrefix(modifier, "layer(")
+	if !isLayer {
+		return "", false
+	}
+	inner, isClosed := strings.CutSuffix(inner, ")")
+	name := text.TrimWhitespace(inner)
+	if !isClosed || name == "" {
+		return "", false
+	}
+	return name, true
 }
 
 // ingestThemeBlock records every custom property in one `@theme` block.
