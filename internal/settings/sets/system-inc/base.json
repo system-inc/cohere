@@ -73,14 +73,7 @@
         "nexus/import-no-forbidden-source": "error",
         "nexus/import-no-node-builtin": "error",
         "no-control-regex": ["error", { "allowedEscapes": ["\u001b", "\u0007"] }],
-        "no-restricted-properties": [
-            "error",
-            {
-                "object": "JSON",
-                "property": "parse",
-                "message": "`JSON.parse` returns `any`, and that `any` flows unchecked into every read downstream, which is where most no-unsafe findings come from. Parse through @nexus/source/structured-text/json/Json instead: `parseJsonOrThrow(text, context, isValue)` with a guard from @nexus/source/validation/Guard when the code reads fields, or `parseJson(text, context)` and handle its 'Invalid' outcome where bad input already falls back. Name the source in `context`. For a deep clone, use `structuredClone`."
-            }
-        ],
+        "no-restricted-properties": "off",
         "no-restricted-globals": [
             "error",
             {
@@ -306,7 +299,8 @@
         "structure/storage-no-direct-local-storage": "Workers have no localStorage (#e4cn6wq Block 4).",
         "structure/tailwind-no-physical-direction": "api has no Tailwind (#e4cn6wq Block 4).",
         "structure/react-element-no-anchor": "Structure's Link does not exist in Base, and emails need anchors (#e4cn6wq Block 4).",
-        "structure/react-element-no-horizontal-rule": "Structure's Divider does not exist in Base (#e4cn6wq Block 4)."
+        "structure/react-element-no-horizontal-rule": "Structure's Divider does not exist in Base (#e4cn6wq Block 4).",
+        "no-restricted-properties": "Its one restriction here, `JSON.parse`, is nexus/correctness-require-json-decode, which reads the global by its symbol, names the calls of whichever of nexus's JSON modules the program has, and declines that module by its path, so the module needs no disable (#gkkm6sh)."
     },
     "overrides": [
         {
