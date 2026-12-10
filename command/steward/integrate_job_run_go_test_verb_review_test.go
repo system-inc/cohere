@@ -174,12 +174,16 @@ func TestTheVerbsEndStewardTakesReachesNoChildItStarts(test *testing.T) {
 }
 
 // In the tests' script the verb's end is held at goTestEndInScript and lent at 3 to the verb's own call alone (S1):
-// the runner reaches it, and a go the script starts holds it at neither descriptor, so no test, listing or reader
-// binary, the merge's own code, can ask the verb. Before, the end stood at 3 for every command the script started.
+// the runner reaches it, and a go the script starts, the pinned toolchain's in goroot's bin, holds it at neither
+// descriptor, so no test, listing or reader binary, the merge's own code, can ask the verb. Before, the end stood at 3
+// for every command the script started.
 func TestInTheTestsScriptOnlyTheVerbsCallHoldsTheEnd(test *testing.T) {
 	test.Parallel()
 	needs.Tool(test, "bash", "the tests' script runs in bash")
-	stand := test.TempDir()
+	stand := filepath.Join(test.TempDir(), "bin")
+	if makeError := os.Mkdir(stand, 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
 	records := filepath.Join(stand, "records")
 	goStandIn := "#!/bin/sh\n" +
 		"! { printf go >&3; } 2>/dev/null || echo 'go held 3' >> " + shellQuoted(records) + "\n" +
@@ -205,8 +209,8 @@ func TestInTheTestsScriptOnlyTheVerbsCallHoldsTheEnd(test *testing.T) {
 			strings.HasPrefix(variable, integrateJobShellVariable+"=")
 	}), "PATH="+stand+":/usr/bin:/bin")
 	handedEnvironment, handed := (&integrateJobRun{goTestEnd: writer}).goTestHanded(environment)
-	script := "set -euo pipefail\n" + goTestVerbBlock(runner, "", nil) + sharedBoxRunnerVariablesBlock + "go probe\n" +
-		"goTestVerb probe\n"
+	script := "set -euo pipefail\ngoroot=" + shellQuoted(filepath.Dir(stand)) + "\n" +
+		goTestVerbBlock(runner, "", nil) + sharedBoxRunnerVariablesBlock + "go probe\ngoTestVerb probe\n"
 	output, runError := runIntegrateJobScriptHanding(test.TempDir(), script, nil, handedEnvironment, handed,
 		discarded())
 	if runError != nil {

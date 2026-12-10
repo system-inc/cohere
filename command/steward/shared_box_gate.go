@@ -146,6 +146,15 @@ const sharedBoxSystemPath = "/usr/bin:/bin:/usr/sbin:/sbin"
 // cache there.
 const sharedBoxPathLine = `export PATH="$goroot/bin:$node/bin:` + sharedBoxSystemPath + `"`
 
+// sharedBoxPinnedGo is the line, just after a script's path line (sharedBoxPathLine, performancePathLine), that makes
+// every go the script runs itself the pinned toolchain's at goroot, named by its full path, never looked up on the
+// path: the integrate job puts its git's directory first on that path (withIntegrateJobGit), and on a Linux box that
+// directory can hold the system's own go too, as /usr/bin does on ubuntu 26.04, whose older go then refused `go mod
+// download` (#hpnn1c7). The path keeps its order, since a proof's row names it. The function is never exported, so
+// no test's environment holds it, and a test that starts go finds the pinned one anyway: go test puts `$GOROOT/bin`
+// first on the path of what it starts (Go 1.19's release notes, go.dev/doc/go1.19).
+const sharedBoxPinnedGo = `go() { "$goroot/bin/go" "$@"; }`
+
 // sharedBoxSystemPathAfter is sharedBoxGate's first line: the system's own directories put last on the path the gate
 // was handed, so the digests of the toolchain and of node, which run before sharedBoxPathLine, find sha256sum, find,
 // sort and the rest on a path that leaves them out. An integrate job in Shackler's sandbox is handed a path without
@@ -262,10 +271,13 @@ const wholeTreeRaceTestLine = `go test $countFlag -timeout ` + sharedBoxTestTime
 	` -json -race -exec "$wholeTreeRaceExec" -run "$run" "${race%%` + raceRunSeparator + `*}"`
 
 // wholeTreeGoFound finds, in a build of the whole tree readers, the one go that builds every reader and that a reader
-// which starts go runs (#a7n5308): the go the script's PATH names first, asked for its own root, whose bin's go must be
-// that very file, compared by sha256, or the build refuses. So the bin a reader's PATH names alone (wholeTreeWrapper)
-// holds the go that built its binary, and no other go can be found first.
+// which starts go runs (#a7n5308): the go the script runs, asked for its own root, whose bin's go must be that very
+// file, compared by sha256, or the build refuses. So the bin a reader's PATH names alone (wholeTreeWrapper) holds the
+// go that built its binary, and no other go can be found first. The go the script runs is the pinned toolchain's where
+// the script names it by a function (sharedBoxPinnedGo), which `command -v` answers as the bare name go, and else the
+// one the PATH names first.
 const wholeTreeGoFound = `  wholeTreeGo=$(command -v go) || refuse "no go on the build's PATH"
+  [ "$wholeTreeGo" != go ] || wholeTreeGo="$goroot/bin/go"
   wholeTreeRoot=$("$wholeTreeGo" env GOROOT) || refuse "go env GOROOT failed for $wholeTreeGo"
   [ "$(sha256sum < "$wholeTreeGo" | cut -c1-64)" = "$(sha256sum < "$wholeTreeRoot/bin/go" | cut -c1-64)" ] ||
     refuse "the go that builds the whole tree readers, $wholeTreeGo, isn't its root's own $wholeTreeRoot/bin/go"`
@@ -399,6 +411,7 @@ elif [ -n "${integrateJob:-}" ] && [ -z "${GOCACHEPROG:-}" ] && [ -n "${GOCACHE:
 fi
 unset GOFLAGS GOCACHEPROG GOCACHE GOMODCACHE GOPATH GOWORK GOPROXY GONOSUMDB GONOSUMCHECK GOPRIVATE GOINSECURE GOSUMDB
 ` + sharedBoxPathLine + `
+` + sharedBoxPinnedGo + `
 export GOROOT="$goroot" GOTOOLCHAIN=local GOENV=off GOFLAGS="` + own_go_cache.TestsGoFlags + `"
 # An integrate job has no network, so the set the box installed is read with the proxy and the checksum database off,
 # go.sum holding what it names and go mod verify below what the box installed. With none installed, the modules come

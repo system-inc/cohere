@@ -175,8 +175,10 @@ func workHeld(parents string, merge string, base string) string {
 // one call that holds the verb's end: runner's go-test verb, handed its arguments, the end lent at 3 from
 // goTestEndInScript, where the tests' script alone is handed it (goTestHanded), and named in its own environment
 // alone. bash 3.2 can't mark a descriptor close-on-exec, so every go the script starts from this block on runs with
-// the end closed, and so does every test, listing and reader binary, the merge's own code. What runs before the
-// block holds the end at goTestEndInScript, `go env`, `go mod download` and `go mod verify`, and `git rev-parse`:
+// the end closed, and so does every test, listing and reader binary, the merge's own code. That go is the pinned
+// toolchain's by its path, as the gate's own function names it (sharedBoxPinnedGo), never `command go`, which passes
+// over that function to the path's first go, the system's on a Linux box whose git lies beside one. What runs before
+// the block holds the end at goTestEndInScript, `go env`, `go mod download` and `go mod verify`, and `git rev-parse`:
 // the pinned toolchain and git, never the merge's code. And goTestShard, each shard's
 // run: through the verb, but swiftShard, the Swift pin's package and run (goTestVerbSwiftShard), on the account's own
 // go as every shard ran before; and goTestModule, the module's run: through the verb, but wholePackages, the whole
@@ -187,7 +189,7 @@ func goTestVerbBlock(runner string, swiftShard string, wholePackages []string) s
 # every go started from here, so no test, listing or reader binary, the merge's code, holds it.
 goTestRunner=` + shellQuoted(runner) + `
 goTestVerb() { ` + goTestFileVariable + `=3 "$goTestRunner" go-test "$@" 3<&` + end + ` ` + end + `<&-; }
-if { true <&` + end + `; } 2>/dev/null; then go() { command go "$@" ` + end + `<&-; }; fi
+if { true <&` + end + `; } 2>/dev/null; then go() { "$goroot/bin/go" "$@" ` + end + `<&-; }; fi
 # goTestShard runs one shard, its tests' run $1 and its package $2, through the verb, but internal/driver's Swift
 # pin, whose tests read what the verb's environment can't carry, on the account's own go, recorded nowhere.
 goTestShard() {

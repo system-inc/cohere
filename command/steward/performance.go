@@ -109,7 +109,8 @@ const (
 
 // performancePathLine is performanceScript's line setting the path its build and runs read. The integrate job alone
 // puts the real git's directory first on it (withIntegrateJobGit), so nothing it runs reaches macOS's /usr/bin/git and
-// its xcrun.
+// its xcrun, and the go the script runs is still the pinned toolchain's, named by the function after it
+// (sharedBoxPinnedGo).
 const performancePathLine = `export PATH="$goroot/bin:` + sharedBoxSystemPath + `"`
 
 // The runs the script makes: performanceFills untimed runs before each cold row's rounds fill the binary's system
@@ -284,6 +285,7 @@ rm -f "$safe"; trap - EXIT; unset GIT_CONFIG_GLOBAL
 phase copy
 goroot="` + macBoxGoroot + `"; digest="` + macBoxToolchainDigest + `"
 ` + performancePathLine + `
+` + sharedBoxPinnedGo + `
 ` + sharedBoxToolchainCheck + `# The module set the box installed for an integrate job, kept before the account's Go
 # settings go. Anywhere else a GOMODCACHE is the account's own, never read.
 installedModules=""

@@ -1889,7 +1889,8 @@ func withIntegrateJobMirrors(script string, mirrors string) (string, error) {
 
 // withIntegrateJobGit is script with its path line, line, putting git's directory first, so what the script runs after
 // it finds the git the integrate job runs (integrateJobGit) before the system's /usr/bin/git. Before that line the
-// script reads the integrate job's own path, which holds the same directory first.
+// script reads the integrate job's own path, which holds the same directory first. A go in that directory is never the
+// script's: the function after the line runs the pinned toolchain's by its path (sharedBoxPinnedGo).
 func withIntegrateJobGit(script string, line string, git string) (string, error) {
 	rest, found := strings.CutPrefix(line, "export PATH=")
 	if !found {
