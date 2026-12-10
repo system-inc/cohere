@@ -462,6 +462,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/correctness-require-standard-streams-door",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's standard streams are TypeScript modules that a run hands streams of its own through, so a test can hold what its work printed, and Swift code has no nexus to hand it one, so print and FileHandle.standardError have no door to go through."
+    },
+    {
         "typeScriptRule": "nexus/correctness-require-used-outcome",
         "verdict": "Compiler",
         "swiftRule": null,

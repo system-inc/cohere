@@ -804,6 +804,9 @@
                 "nexus/correctness-require-response-status-check": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/correctness-require-standard-streams-door": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/correctness-require-used-outcome": {
                     "$ref": "#/$defs/ruleSetting"
                 },

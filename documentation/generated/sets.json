@@ -4416,7 +4416,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 310,
+        "rulesOn": 311,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5494,6 +5494,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-standard-streams-door",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/correctness-require-used-outcome",
                 "severity": "error"
             },
@@ -6311,7 +6315,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 320,
+        "rulesOn": 321,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7276,6 +7280,10 @@
             },
             {
                 "name": "nexus/correctness-require-response-status-check",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-standard-streams-door",
                 "severity": "error"
             },
             {
