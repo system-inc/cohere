@@ -9,15 +9,15 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
-// environmentVariableDoorBundledNames are the variables a bundler writes the value of into the code it builds, and
-// environmentVariableDoorBundledPrefix opens the name of every other one: Next.js writes `NODE_ENV`, `NEXT_RUNTIME`
-// and each `NEXT_PUBLIC_` name in as text. In code shipped to a page `process.env.NODE_ENV` reads no process at all,
-// and the door's call there would read a process the page doesn't have, so a use of one is never reported.
+// environmentVariableBundledNames are the variables a bundler writes the value of into the code it builds, and
+// environmentVariableBundledPrefix opens the name of every other one: Next.js writes `NODE_ENV`, `NEXT_RUNTIME` and
+// each `NEXT_PUBLIC_` name in as text. In code shipped to a page `process.env.NODE_ENV` reads no process at all, and a
+// call of `Process` there would read a process the page doesn't have, so a use of one is never reported.
 var environmentVariableBundledNames = map[string]bool{"NODE_ENV": true, "NEXT_RUNTIME": true}
 
 const environmentVariableBundledPrefix = "NEXT_PUBLIC_"
 
-// environmentVariableDoorWriters are the methods of a global that write the object handed them first, by the
+// environmentVariableWriters are the methods of a global that write the object handed them first, by the
 // global's name: `Object.assign(process.env, values)` and `Reflect.deleteProperty(process.env, name)` write the
 // machine's variables as an assignment does.
 var environmentVariableWriters = map[string]map[string]bool{
@@ -39,8 +39,8 @@ var environmentVariableWriters = map[string]map[string]bool{
 	},
 }
 
-// environmentVariableDoorJudgment is one file's state: the environment variables' door, read of the program on the
-// first use of a `process`-shaped name's `env`, since most files have none.
+// environmentVariableCapabilityJudgment is one file's state: nexus's Process, read of the program on the first use of a
+// `process`-shaped name's `env`, since most files have none.
 type environmentVariableCapabilityJudgment struct {
 	capability *capabilityJudgment
 	// quote is the quote the file writes its strings with, read on the first variable read by its dotted name, which
@@ -68,7 +68,7 @@ func (judgment *environmentVariableCapabilityJudgment) checkPropertyAccess(node 
 	judgment.checkVariable(holder)
 }
 
-// environmentVariableDoorIsCallee says whether an expression is what a call calls.
+// environmentVariableIsCallee says whether an expression is what a call calls.
 func environmentVariableIsCallee(expression *ast.Node) bool {
 	call := ast.WalkUpParenthesizedExpressions(expression.Parent)
 	return call.Kind == ast.KindCallExpression && ast.SkipParentheses(call.Expression()) == expression
@@ -99,8 +99,8 @@ func (judgment *environmentVariableCapabilityJudgment) checkVariable(access *ast
 	)
 }
 
-// keyOf is the key access reads, as the door's call is handed it: a string key as written, a dotted name quoted as
-// the file quotes its strings, and a computed key's expression as written. name is the variable's name and literal
+// keyOf is the key access reads, as the call on `Process` is handed it: a string key as written, a dotted name quoted
+// as the file quotes its strings, and a computed key's expression as written. name is the variable's name and literal
 // true where the key is written out, a dotted name or a string, and so known before the code runs.
 func (judgment *environmentVariableCapabilityJudgment) keyOf(access *ast.Node) (string, string, bool) {
 	if access.Kind == ast.KindPropertyAccessExpression {
@@ -116,8 +116,8 @@ func (judgment *environmentVariableCapabilityJudgment) keyOf(access *ast.Node) (
 	return keyText, "", false
 }
 
-// checkAssignment reports a write of one variable, target the expression that writes access, fixed only where it is
-// a plain assignment written as a statement, whose value the door's setter can take as it is.
+// checkAssignment reports a write of one variable, target the expression that writes access, fixed only where it is a
+// plain assignment written as a statement, whose value `Process.setEnvironmentVariable` can take as it is.
 func (judgment *environmentVariableCapabilityJudgment) checkAssignment(access *ast.Node, target *ast.Node, key string) {
 	ruleContext := judgment.capability.ruleContext
 	if target.Kind != ast.KindBinaryExpression {
@@ -142,7 +142,7 @@ func (judgment *environmentVariableCapabilityJudgment) checkAssignment(access *a
 		return
 	}
 	if judgment.mayBeUndefined(binary.Right) {
-		// Node writes undefined as the text "undefined", where the door's setter removes the variable.
+		// Node writes undefined as the text "undefined", where `Process.setEnvironmentVariable` removes the variable.
 		ruleContext.Note("no fix: a value that may be undefined")
 		judgment.report(target, environmentVariableSet, nil, "")
 		return
@@ -152,7 +152,7 @@ func (judgment *environmentVariableCapabilityJudgment) checkAssignment(access *a
 	judgment.report(target, environmentVariableSet, target, replacement)
 }
 
-// environmentVariableDoorSkipWrappers is an assignment's left side without the parentheses and non-null assertions
+// environmentVariableSkipWrappers is an assignment's left side without the parentheses and non-null assertions
 // written around it, which change nothing about what it writes.
 func environmentVariableSkipWrappers(left *ast.Node) *ast.Node {
 	written := left
@@ -194,7 +194,7 @@ func (judgment *environmentVariableCapabilityJudgment) checkWhole(environment *a
 }
 
 // isWrittenArgument says whether environment is the first argument of user, a call of a global's method that writes
-// the object it is handed first (environmentVariableDoorWriters).
+// the object it is handed first (environmentVariableWriters).
 func (judgment *environmentVariableCapabilityJudgment) isWrittenArgument(environment *ast.Node, user *ast.Node) bool {
 	if user.Kind != ast.KindCallExpression {
 		return false
@@ -236,9 +236,9 @@ func (judgment *environmentVariableCapabilityJudgment) fileQuote() string {
 	return judgment.quote
 }
 
-// report reports one reach into the machine's environment variables on node, with its fix where it has one:
-// replaced, the part of the code the fix rewrites, rewritten as replacement, joined with the import the door needs.
-// A nil replaced has no fix.
+// report reports one reach into the machine's environment variables on node, with its fix where it has one: replaced,
+// the part of the code the fix rewrites, rewritten as replacement, joined with the import `Process` needs. A nil
+// replaced has no fix.
 func (judgment *environmentVariableCapabilityJudgment) report(
 	node *ast.Node,
 	reach environmentVariableReach,

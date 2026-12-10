@@ -12,7 +12,7 @@ const correctnessNoNullishStrippingAssertionId = "nullishStrippedByAssertion"
 
 // correctnessNoNullishStrippingAssertionText is the rule's message, whose wording lives in
 // `policy/messages/correctness-no-nullish-stripping-assertion.json`. It gives the repairs in the
-// order `no-non-null-assertion` does, since the two rules report the same claim through two doors.
+// order `no-non-null-assertion` does, since the two rules report the same claim in two spellings.
 var correctnessNoNullishStrippingAssertionText = policy.MessageOf(
 	"nexus/correctness-no-nullish-stripping-assertion",
 	correctnessNoNullishStrippingAssertionId,
@@ -43,7 +43,7 @@ func correctnessNoNullishStrippingAssertionMessage() rule.Message {
 // The cross-language pass of the new-rules sweep (`#tevhg3f`, after rust clippy's `unwrap_used` and
 // Kotlin's `!!`), built as task `#c3afxe9`. ahra bans `!` at error through
 // `@typescript-eslint/no-non-null-assertion`, and `x as T` where `x` is `T | undefined` makes the same
-// unchecked claim through the other door. The cited site read a report command's day-count flag with
+// unchecked claim in the other spelling. The cited site read a report command's day-count flag with
 // `parseInt(flag as string, 10)`, where a flag's type is a string, a boolean, a deferred-value object
 // or `undefined`: the cast silences a bare flag (a boolean) and a deferred value (an object) along
 // with the missing one, and each reaches `parseInt` as NaN.
@@ -72,7 +72,7 @@ func correctnessNoNullishStrippingAssertionMessage() rule.Message {
 // `no-non-null-asserted-nullish-coalescing`. The assertion makes the fallback look unreachable to the
 // compiler and to the next reader, and the narrowing it carries (`string` to a literal union, a bare
 // `--flag`'s `true` to `string`) is unchecked either way. Declining the shape would be exact too; it is
-// left reporting so the `as` door and the `!` door stay the same width.
+// left reporting so the `as` spelling and the `!` spelling are held to the same line.
 //
 // # What counts as stripping
 //

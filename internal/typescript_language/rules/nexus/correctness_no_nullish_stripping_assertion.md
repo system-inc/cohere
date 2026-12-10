@@ -14,7 +14,7 @@
 `x as T` (and `<T>x`) where the type of `x` at the assertion, after narrowing, is a union holding
 `undefined` or `null` beside at least one other constituent, and `T` has no constituent that could be
 nullish. It is the zero-`!` ruling (`@typescript-eslint/no-non-null-assertion`, at error) applied to
-the other door: `x as T` makes the same unchecked presence claim `x!` does.
+the other spelling: `x as T` makes the same unchecked presence claim `x!` does.
 
 ## The partition with `@typescript-eslint/non-nullable-type-assertion-style`
 

@@ -8,14 +8,14 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// standardStreamsDoorLogModule is the module nexus's log lives in, as every file imports it.
+// standardStreamsLogModule is the module nexus's log lives in, as every file imports it.
 const standardStreamsLogModule = "@nexus/source/log/Log"
 
-// standardStreamsDoorLogName is the object the module exports the log's door as, and the name every fix calls through.
+// standardStreamsLogName is the object the module exports as nexus's Log, and the name every fix calls through.
 const standardStreamsLogName = "Log"
 
 // The levels of the log, each the member a fix calls for one of the console's methods. A program is judged only when
-// the door has all four, so a project whose Log lacks one is never told to call it.
+// its Log has all four, so a project whose Log lacks one is never told to call it.
 const (
 	standardStreamsLogError       = "error"
 	standardStreamsLogWarning     = "warning"
@@ -23,7 +23,7 @@ const (
 	standardStreamsLogDebug       = "debug"
 )
 
-// standardStreamsDoorLogMembers are the members the log must have, every level a fix calls.
+// standardStreamsLogMembers are the members the log must have, every level a fix calls.
 var standardStreamsLogMembers = []string{
 	standardStreamsLogError,
 	standardStreamsLogWarning,
@@ -31,10 +31,10 @@ var standardStreamsLogMembers = []string{
 	standardStreamsLogDebug,
 }
 
-// standardStreamsDoorGlobal is the global whose writes the rule reports.
+// standardStreamsGlobal is the global whose writes the rule reports.
 const standardStreamsGlobal = "console"
 
-// standardStreamsDoorLevels are the console's methods the rule reports, each by the level of the log that writes it.
+// standardStreamsLevels are the console's methods the rule reports, each by the level of the log that writes it.
 var standardStreamsLevels = map[string]string{
 	"debug": standardStreamsLogDebug,
 	"error": standardStreamsLogError,
@@ -43,16 +43,16 @@ var standardStreamsLevels = map[string]string{
 	"warn":  standardStreamsLogWarning,
 }
 
-// standardStreamsDoorLogText is the rule's message, a write the log takes at its level, whose wording lives in
+// standardStreamsLogText is the rule's message, a write the log takes at its level, whose wording lives in
 // `policy/messages/correctness-require-standard-streams.json`.
 var standardStreamsLogText = policy.MessageOf("nexus/correctness-require-standard-streams", "log")
 
 // CorrectnessRequireStandardStreams reports code that writes to the machine's own console rather than the log its run
-// was handed. nexus gives every reach into the world a door, so a test or a simulated world can hand in a pretend one:
-// `Log` from `@nexus/source/log/Log` writes a line at its level to the log the work was handed. A direct
-// `console.warn` writes to the machine's whatever the run was handed, so the line escapes the test that meant to read
-// it, and it reaches a reader with no level to keep it apart, where a level kept apart is how a Worker's tail reads an
-// error as an error and a warning as a warning.
+// was handed. nexus gives every reach into the world a capability, an object code calls in place of the platform, so a
+// test or a simulated world can hand in a pretend one: `Log` from `@nexus/source/log/Log` writes a line at its level to
+// the log the work was handed. A direct `console.warn` writes to the machine's whatever the run was handed, so the line
+// escapes the test that meant to read it, and it reaches a reader with no level to keep it apart, where a level kept
+// apart is how a Worker's tail reads an error as an error and a warning as a warning.
 //
 //	invalid: console.log(`Wrote ${count} files`);           fix: Log.information(`Wrote ${count} files`)
 //	invalid: console.info('ready');                         fix: Log.information('ready')
@@ -112,7 +112,7 @@ var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
-	// door is a read of that other file, so its text is the program fingerprint.
+	// capability is a read of that other file, so its text is the program fingerprint.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: standardStreamsCapabilityFingerprint,
 
@@ -141,8 +141,8 @@ var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// standardStreamsDoorFingerprint is the rule's program fingerprint: the path and text of each file the module's name
-// maps to.
+// standardStreamsCapabilityFingerprint is the rule's program fingerprint: the path and text of each file the module's
+// name maps to.
 func standardStreamsCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	return mappedModuleFilesContentFingerprint(program, []string{standardStreamsLogModule})
 }

@@ -5,7 +5,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// randomDoorJudgment is one file's state: the random's door, read of the program on the first draw of a
+// randomCapabilityJudgment is one file's state: nexus's Random, read of the program on the first draw of a
 // random-shaped name, since most files have none.
 type randomCapabilityJudgment struct {
 	capability *capabilityJudgment
@@ -34,8 +34,8 @@ func (judgment *randomCapabilityJudgment) checkCall(node *ast.Node) {
 	}
 }
 
-// report reports one draw from the machine's random on node, with its fix where it has one: the draw rewritten as
-// the same draw from the random in effect, joined with the import the door needs. `getRandomValues` has none.
+// report reports one draw from the machine's random on node, with its fix where it has one: the draw rewritten as the
+// same draw from the random in effect, joined with the import `Random` needs. `getRandomValues` has none.
 func (judgment *randomCapabilityJudgment) report(node *ast.Node, draw randomDraw) {
 	ruleContext := judgment.capability.ruleContext
 	message := rule.Message{

@@ -5,7 +5,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// standardStreamsDoorJudgment is one file's state: the log's door, read of the program on the first call of a
+// standardStreamsCapabilityJudgment is one file's state: nexus's Log, read of the program on the first call of a
 // console-shaped name, since most files have none.
 type standardStreamsCapabilityJudgment struct {
 	log *capabilityJudgment
@@ -37,7 +37,7 @@ func (judgment *standardStreamsCapabilityJudgment) report(node *ast.Node, callee
 		Id: standardStreamsLogText.Id,
 		Description: standardStreamsLogText.Render(map[string]string{
 			"console": standardStreamsGlobal + "." + callee.Name().Text(),
-			"door":    replacement,
+			"call":    replacement,
 			"level":   level,
 			"module":  standardStreamsLogModule,
 		}),

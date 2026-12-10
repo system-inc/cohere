@@ -8,31 +8,31 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// randomDoorModule is the module nexus's random draws live in, as every file imports it.
+// randomCapabilityModule is the module nexus's random draws live in, as every file imports it.
 const randomCapabilityModule = "@nexus/source/security/Random"
 
-// randomDoorName is the object the module exports the random's door as, and the name every fix calls through.
+// randomCapabilityName is the object the module exports as nexus's Random, and the name every fix calls through.
 const randomCapabilityName = "Random"
 
-// randomDoorFraction is the member of the door that draws a fraction as `Math.random()` answers one, and
-// randomDoorUuid the member that draws a version 4 UUID.
+// randomCapabilityFraction is the member of nexus's Random that draws a fraction as `Math.random()` answers one, and
+// randomCapabilityUuid the member that draws a version 4 UUID.
 const (
 	randomCapabilityFraction = "fraction"
 	randomCapabilityUuid     = "uuid"
 )
 
-// randomDoorMembers are the members a program's door must have to be judged, since every fix calls one of them.
+// randomCapabilityMembers are the members a program's Random must have to be judged, since every fix calls one of them.
 var randomCapabilityMembers = []string{randomCapabilityFraction, randomCapabilityUuid}
 
-// randomDoorDraw is one way code draws from the machine's random, as the rule reports it: its message, and the call
+// randomDraw is one way code draws from the machine's random, as the rule reports it: its message, and the call
 // that replaces it, empty where there is none.
 type randomDraw struct {
 	id          string
 	replacement string
 }
 
-// The draws the rule reports, each by its message. `crypto.getRandomValues(...)` has no fix: which of the door's
-// draws fits the array it fills is the caller's judgment.
+// The draws the rule reports, each by its message. `crypto.getRandomValues(...)` has no fix: which of the draws
+// `Random` offers fits the array it fills is the caller's judgment.
 var (
 	randomMathRandom = randomDraw{
 		id:          "mathRandom",
@@ -45,7 +45,7 @@ var (
 	randomGetRandomValues = randomDraw{id: "getRandomValues"}
 )
 
-// randomDoorTexts are the rule's messages by id, whose wording lives in
+// randomTexts are the rule's messages by id, whose wording lives in
 // `policy/messages/correctness-require-random.json`.
 var randomTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
@@ -55,11 +55,12 @@ var randomTexts = func() map[string]policy.MessageHandle {
 	return texts
 }()
 
-// CorrectnessRequireRandom reports code that draws from the machine's random itself rather than the random its run
-// was handed. nexus gives every reach into the world a door, so a test or a simulated world can hand in a pretend one:
-// `Random` from `@nexus/source/security/Random` draws from the random runWithRandom handed the work, a test case's
-// seeded random among them. A direct `Math.random()` draws from the machine whatever the run was handed, so a run
-// can't be replayed from its seed, and a failure that hung on a draw can't be drawn again.
+// CorrectnessRequireRandom reports code that draws from the machine's random itself rather than the random its run was
+// handed. nexus gives every reach into the world a capability, an object code calls in place of the platform, so a test
+// or a simulated world can hand in a pretend one: `Random` from `@nexus/source/security/Random` draws from the random
+// runWithRandom handed the work, a test case's seeded random among them. A direct `Math.random()` draws from the
+// machine whatever the run was handed, so a run can't be replayed from its seed, and a failure that hung on a draw
+// can't be drawn again.
 //
 //	invalid: const jitter = Math.random() * 100;            fix: Random.fraction() * 100
 //	invalid: const identifier = crypto.randomUUID();        fix: Random.uuid()
@@ -83,20 +84,21 @@ var randomTexts = func() map[string]policy.MessageHandle {
 // random in effect, which is the machine's own cryptographic source outside every run, so the code does what it did
 // until a run hands in another random.
 //
-// The fix writes the door's import when the file has none (namedImportEdit), joined with the replacement into one fix
-// so a call never lands without its import, as nexus/correctness-require-clock writes its own. It offers no fix
+// The fix writes the import of `Random` when the file has none (namedImportEdit), joined with the replacement into one
+// fix so a call never lands without its import, as nexus/correctness-require-clock writes its own. It offers no fix
 // where `Random` already means something else at the call, where a comment sits inside the draw, in a script, and in
 // the random's own module. Each is counted under a note that says why.
 //
-// `crypto.getRandomValues(...)` has no fix: it fills a typed array the caller made, of any width, in place, and the
-// door draws bytes with `Random.bytes(length)` and fills with `Random.fillBytes(bytes)` or `Random.fillWords(words)`,
-// so which one fits is the caller's judgment, as is whether the draw is a secret, which draws from RandomNativeAdapter.
+// `crypto.getRandomValues(...)` has no fix: it fills a typed array the caller made, of any width, in place, and
+// `Random` draws bytes with `Random.bytes(length)` and fills with `Random.fillBytes(bytes)` or
+// `Random.fillWords(words)`, so which one fits is the caller's judgment, as is whether the draw is a secret, which
+// draws from RandomNativeAdapter.
 //
 // # Which programs
 //
-// Only one whose nexus has the door: its `paths` map `@nexus/source/security/Random` to a file in the program that
-// exports `Random`, a value whose type has `fraction` and `uuid`, read through the checker by name, so a project on
-// an older nexus, one whose Random exports plain functions alone among them, is never told to call what its nexus
+// Only one whose nexus has the capability: its `paths` map `@nexus/source/security/Random` to a file in the program
+// that exports `Random`, a value whose type has `fraction` and `uuid`, read through the checker by name, so a project
+// on an older nexus, one whose Random exports plain functions alone among them, is never told to call what its nexus
 // doesn't have. Those files, each by its path and its text, are the rule's program fingerprint.
 //
 // # Which files
@@ -113,7 +115,7 @@ var CorrectnessRequireRandom = rule.Rule[rule.NoOptions]{
 	NeedsTypeChecker: true,
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
-	// door is a read of that other file, so its text is the program fingerprint.
+	// capability is a read of that other file, so its text is the program fingerprint.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: randomCapabilityFingerprint,
 
@@ -142,7 +144,8 @@ var CorrectnessRequireRandom = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// randomDoorFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps to.
+// randomCapabilityFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps
+// to.
 func randomCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	return mappedModuleFilesContentFingerprint(program, []string{randomCapabilityModule})
 }

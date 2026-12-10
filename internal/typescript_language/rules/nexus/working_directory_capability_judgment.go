@@ -5,8 +5,8 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// workingDirectoryDoorJudgment is one file's state: the working directory's door, read of the program on the first
-// call of a `process`-shaped name, since most files have none.
+// workingDirectoryCapabilityJudgment is one file's state: nexus's Process, read of the program on the first call of a
+// `process`-shaped name, since most files have none.
 type workingDirectoryCapabilityJudgment struct {
 	capability *capabilityJudgment
 }
@@ -31,8 +31,8 @@ func (judgment *workingDirectoryCapabilityJudgment) checkCall(node *ast.Node) {
 	}
 }
 
-// report reports one reach into the machine's working directory on node, with its fix where it has one: replaced,
-// the part of node the fix rewrites, rewritten as the door's call or callee, joined with the import the door needs.
+// report reports one reach into the machine's working directory on node, with its fix where it has one: replaced, the
+// part of node the fix rewrites, rewritten as the call or callee on `Process`, joined with the import `Process` needs.
 func (judgment *workingDirectoryCapabilityJudgment) report(
 	node *ast.Node,
 	replaced *ast.Node,

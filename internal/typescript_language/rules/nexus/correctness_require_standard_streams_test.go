@@ -7,13 +7,13 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// standardStreamsDoorSubject is the file each case judges, a module of the product.
+// standardStreamsSubject is the file each case judges, a module of the product.
 const standardStreamsSubject = "source/orders/Orders.ts"
 
-// standardStreamsDoorLogFile is where the fixture's `paths` map `@nexus/source/log/Log`.
+// standardStreamsLogFile is where the fixture's `paths` map `@nexus/source/log/Log`.
 const standardStreamsLogFile = "libraries/nexus/source/log/Log.ts"
 
-// standardStreamsDoorTsconfig is a project that reaches nexus by its alias, as every Structure project does, with the
+// standardStreamsTsconfig is a project that reaches nexus by its alias, as every Structure project does, with the
 // DOM's globals, which declare `console` as a browser has it.
 const standardStreamsTsconfig = `{
 	"compilerOptions": {
@@ -27,8 +27,8 @@ const standardStreamsTsconfig = `{
 	"include": ["**/*.ts"]
 }`
 
-// standardStreamsDoorLogFixture stands in for nexus's Log: the log in effect, and the door that writes to it at each
-// level, each taking any values as the console does, a name a file can import from the module first.
+// standardStreamsLogFixture stands in for nexus's Log: the log in effect, and the `Log` object code calls, which writes
+// to it at each level, each taking any values as the console does, a name a file can import from the module first.
 const standardStreamsLogFixture = `
 export interface LogInterface {
     readonly error: (...values: unknown[]) => void;
@@ -48,7 +48,7 @@ export const Log: LogInterface = {
 };
 `
 
-// standardStreamsDoorWorld is what the product's code calls, in a module of its own: a helper, and a value named as
+// standardStreamsWorld is what the product's code calls, in a module of its own: a helper, and a value named as
 // the global is.
 const standardStreamsWorld = `
 export function helper(value: string): string {
@@ -57,7 +57,7 @@ export function helper(value: string): string {
 export const console = { log: (text: string): string => text };
 `
 
-// standardStreamsDoorOtherNexus are two more of nexus's modules, one whose specifier sorts before the log's and one
+// standardStreamsOtherNexus are two more of nexus's modules, one whose specifier sorts before the log's and one
 // after, so a case can place the import between them.
 var standardStreamsOtherNexus = map[string]string{
 	"libraries/nexus/source/coordination/Delay.ts": "export function delay(milliseconds: number): number {\n" +
@@ -65,7 +65,7 @@ var standardStreamsOtherNexus = map[string]string{
 	"libraries/nexus/source/values/Values.ts": "export const zero = 0;\n",
 }
 
-// standardStreamsDoorFiles is the fixture's program with source as the subject at subject.
+// standardStreamsFiles is the fixture's program with source as the subject at subject.
 func standardStreamsFiles(subject string, source string) map[string]string {
 	files := map[string]string{
 		"tsconfig.json":         standardStreamsTsconfig,
@@ -79,10 +79,10 @@ func standardStreamsFiles(subject string, source string) map[string]string {
 	return files
 }
 
-// standardStreamsDoorLogImport is the import a file that imported nothing gets for `Log`, in its organized group.
+// standardStreamsLogImport is the import a file that imported nothing gets for `Log`, in its organized group.
 const standardStreamsLogImport = "// Dependencies - Nexus\nimport { Log } from '@nexus/source/log/Log';\n\n"
 
-// standardStreamsDoorFixedCase is one write the rule reports and fixes, in a file at subject: body is the function's
+// standardStreamsFixedCase is one write the rule reports and fixes, in a file at subject: body is the function's
 // body with the call, and fixedBody the same with the log's callee, under the log's import.
 type standardStreamsFixedCase struct {
 	name       string
@@ -92,7 +92,7 @@ type standardStreamsFixedCase struct {
 	fixedBody  string
 }
 
-// standardStreamsDoorFixedCases are each method the rule maps, arguments of every shape, each kept byte for byte,
+// standardStreamsFixedCases are each method the rule maps, arguments of every shape, each kept byte for byte,
 // each spelling of the receiver, and each kind of file it judges: a module of the product, a test, and nexus's own
 // source outside its adapters.
 func standardStreamsFixedCases() []standardStreamsFixedCase {
@@ -134,7 +134,7 @@ func standardStreamsFixedCases() []standardStreamsFixedCase {
 	}
 }
 
-// standardStreamsDoorFunction is a function that runs body, given parameters.
+// standardStreamsFunction is a function that runs body, given parameters.
 func standardStreamsFunction(parameters string, body string) string {
 	return "export function announce(" + parameters + "): void {\n    " + body + "\n}\n"
 }
@@ -213,14 +213,14 @@ func TestCorrectnessRequireStandardStreamsWritesTheImportOnce(test *testing.T) {
 	expectFixedProgramTypeChecks(test, files, standardStreamsSubject, fixed)
 }
 
-// standardStreamsDoorImportCase is one file whose fix writes its import in a particular place.
+// standardStreamsImportCase is one file whose fix writes its import in a particular place.
 type standardStreamsImportCase struct {
 	name   string
 	source string
 	fixed  string
 }
 
-// standardStreamsDoorImportCases are the places the import goes: joined into the module's import in the order the
+// standardStreamsImportCases are the places the import goes: joined into the module's import in the order the
 // names sort, among nexus's other imports by specifier, and as a new group before a later group's header.
 func standardStreamsImportCases() []standardStreamsImportCase {
 	logModule := "'@nexus/source/log/Log';\n"
@@ -284,7 +284,7 @@ func TestCorrectnessRequireStandardStreamsNeedsNoImportWhereTheNameIsInScope(tes
 	expectFixedProgramTypeChecks(test, files, standardStreamsSubject, want)
 }
 
-// standardStreamsDoorUnfixedCase is one write the rule reports with no fix, in a file at subject, under the note that
+// standardStreamsUnfixedCase is one write the rule reports with no fix, in a file at subject, under the note that
 // says why.
 type standardStreamsUnfixedCase struct {
 	name     string
@@ -293,7 +293,7 @@ type standardStreamsUnfixedCase struct {
 	wantNote string
 }
 
-// standardStreamsDoorUnfixedCases are the writes where the fix would be wrong.
+// standardStreamsUnfixedCases are the writes where the fix would be wrong.
 func standardStreamsUnfixedCases() []standardStreamsUnfixedCase {
 	return []standardStreamsUnfixedCase{
 		{name: "a name the log uses, declared here", subject: standardStreamsSubject,
@@ -302,7 +302,7 @@ func standardStreamsUnfixedCases() []standardStreamsUnfixedCase {
 			wantNote: "no fix: Log names something else here"},
 		{name: "the log's own module", subject: standardStreamsLogFile,
 			source:   standardStreamsLogFixture + standardStreamsFunction("", "console.error('refused');"),
-			wantNote: "no fix: the door's own module"},
+			wantNote: "no fix: the capability's own module"},
 		{name: "a comment inside the callee", subject: standardStreamsSubject,
 			source:   standardStreamsFunction("", "console./* the machine's */log('ready');"),
 			wantNote: "no fix: a comment inside the read"},
@@ -334,14 +334,14 @@ func TestCorrectnessRequireStandardStreamsReportsWithNoFix(test *testing.T) {
 	}
 }
 
-// standardStreamsDoorSilentCase is one file the rule leaves alone.
+// standardStreamsSilentCase is one file the rule leaves alone.
 type standardStreamsSilentCase struct {
 	name    string
 	subject string
 	source  string
 }
 
-// standardStreamsDoorSilentCases are the console's methods the log has no counterpart for, a receiver that is no
+// standardStreamsSilentCases are the console's methods the log has no counterpart for, a receiver that is no
 // global, a method passed along uncalled, and nexus's files that reach the console on purpose.
 func standardStreamsSilentCases() []standardStreamsSilentCase {
 	subject := standardStreamsSubject
@@ -391,7 +391,7 @@ func TestCorrectnessRequireStandardStreamsStaysSilent(test *testing.T) {
 	}
 }
 
-// standardStreamsDoorLogWithout is a Log with every level but missing.
+// standardStreamsLogWithout is a Log with every level but missing.
 func standardStreamsLogWithout(missing string) string {
 	members := []string{}
 	for _, level := range standardStreamsLogMembers {
@@ -402,8 +402,8 @@ func standardStreamsLogWithout(missing string) string {
 	return "export const Log = {\n" + strings.Join(members, "") + "};\n"
 }
 
-// standardStreamsDoorStandardOutputFile and standardStreamsDoorStandardOutputFixture are nexus's StandardOutput, its
-// door with both its methods, which a program may have with no Log.
+// standardStreamsStandardOutputFile and standardStreamsStandardOutputFixture are nexus's StandardOutput, the capability
+// with both its methods, which a program may have with no Log.
 const (
 	standardStreamsStandardOutputFile    = "libraries/nexus/source/system/standard-streams/StandardOutput.ts"
 	standardStreamsStandardOutputFixture = "export const StandardOutput = {\n" +
@@ -411,12 +411,12 @@ const (
 		"    writeValues: (...values: unknown[]): number => values.length,\n};\n"
 )
 
-// standardStreamsDoorEveryWrite calls each of the console's methods the rule maps, in order.
+// standardStreamsEveryWrite calls each of the console's methods the rule maps, in order.
 var standardStreamsEveryWrite = standardStreamsFunction("", "console.log('ready');\n"+
 	"    console.error('refused');\n    console.warn('slow');\n    console.info('note');\n    console.debug('trace');")
 
-// standardStreamsDoorProgramCase is one program: the log's fixture, empty where its module maps to no file, any other
-// file it holds, and whether it wants standardStreamsDoorEveryWrite reported.
+// standardStreamsProgramCase is one program: the log's fixture, empty where its module maps to no file, any other
+// file it holds, and whether it wants standardStreamsEveryWrite reported.
 type standardStreamsProgramCase struct {
 	name       string
 	logFixture string
@@ -424,13 +424,13 @@ type standardStreamsProgramCase struct {
 	judged     bool
 }
 
-// standardStreamsDoorProgramCases are a program with the log, with none, with a module that exports no door, with
-// nexus's StandardOutput and no log, and with a log that lacks a level, once for each.
+// standardStreamsProgramCases are a program with the log, with none, with a module that exports no `Log`, with nexus's
+// StandardOutput and no log, and with a log that lacks a level, once for each.
 func standardStreamsProgramCases() []standardStreamsProgramCase {
 	cases := []standardStreamsProgramCase{
 		{"the log", standardStreamsLogFixture, nil, true},
 		{"no Log mapped", "", nil, false},
-		{"a Log module that exports no door", "export const logVersion = 1;\n", nil, false},
+		{"a Log module that exports no Log", "export const logVersion = 1;\n", nil, false},
 		{"a StandardOutput and no Log", "",
 			map[string]string{standardStreamsStandardOutputFile: standardStreamsStandardOutputFixture}, false},
 	}
@@ -473,7 +473,7 @@ func TestCorrectnessRequireStandardStreamsJudgesOnlyAProgramWithTheLog(test *tes
 	}
 }
 
-// standardStreamsDoorNodeGlobals declares Node's `console` as `@types/node` does, a global declared from a module.
+// standardStreamsNodeGlobals declares Node's `console` as `@types/node` does, a global declared from a module.
 const standardStreamsNodeGlobals = `
 export {};
 declare global {

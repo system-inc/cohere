@@ -506,7 +506,7 @@ func TestCorrectnessNoNullishStrippingAssertionNeverReportsTheStyleRulesCast(tes
 }
 
 // The message gives the repairs in the order `no-non-null-assertion` does, since the two rules report
-// the same claim through two doors: guard it, fix the type, then `required` with its reason.
+// the same claim in two spellings: guard it, fix the type, then `required` with its reason.
 func TestCorrectnessNoNullishStrippingAssertionMessageGivesTheRepairsInOrder(test *testing.T) {
 	test.Parallel()
 

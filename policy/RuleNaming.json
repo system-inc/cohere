@@ -16,7 +16,7 @@
         { "name": "localization", "definition": "Translation files hold real translations." },
         {
             "name": "network",
-            "definition": "Structure's NetworkService is the only door to the network and its cache."
+            "definition": "Structure's NetworkService is the only way code reaches the network and its cache."
         },
         { "name": "next", "definition": "Next.js App Router file and export conventions." },
         { "name": "performance", "definition": "Cost the code pays for nothing." },

@@ -5,7 +5,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// clockDoorJudgment is one file's state: the clock's door, read of the program on the first read of a clock-shaped
+// clockCapabilityJudgment is one file's state: nexus's Clock, read of the program on the first read of a clock-shaped
 // name, since most files have none.
 type clockCapabilityJudgment struct {
 	capability *capabilityJudgment
@@ -43,8 +43,8 @@ func (judgment *clockCapabilityJudgment) checkNew(node *ast.Node) {
 	}
 }
 
-// report reports one read of the clock on node, with its fix where it has one: the read rewritten as its reading on
-// the clock in effect, joined with the import the door needs. A timer has none.
+// report reports one read of the clock on node, with its fix where it has one: the read rewritten as its reading on the
+// clock in effect, joined with the import `Clock` needs. A timer has none.
 func (judgment *clockCapabilityJudgment) report(node *ast.Node, read clockRead) {
 	ruleContext := judgment.capability.ruleContext
 	message := rule.Message{
