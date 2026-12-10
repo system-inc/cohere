@@ -93,9 +93,9 @@ var physicalToLogical = []directionMapping{
 //
 // The other rules in this package read the attributes, callees and variables the configuration
 // names. This one visits every string and template literal in the file, matching the original, and
-// that breadth is load-bearing rather than incidental: all three findings on the tree sit in bare
-// string entries of theme object arrays, reached by neither an attribute nor a known callee. A
-// port that reused the class-literal reader would report zero and look correct.
+// that breadth is load-bearing rather than incidental: Structure's positioning classes sit in bare
+// string entries of theme object arrays, reached by neither an attribute nor a known callee, and the
+// class-literal reader would report none of them and look correct.
 //
 // The cost of that breadth is a false-positive risk on strings that are not classes at all, which
 // the original manages with a shape test rather than a whitelist. That test is reproduced exactly:
@@ -120,32 +120,19 @@ var physicalToLogical = []directionMapping{
 // because `md:left-1/2` beside a bare translate is centered at one width and not at another.
 //
 // The pair must sit in one string: the rule reads each literal on its own, and a translate written in
-// another argument or hidden in a custom utility is not something it can see. The original reported
-// every one of these, and Structure suppressed the two it had.
+// another argument or hidden in a custom utility is not something it can see.
 //
 // # The namespace is `structure`, not `better-tailwindcss`, and the difference is load-bearing
 //
-// This is a hand-written house rule. `TailwindNoPhysicalDirectionRule.ts` builds it with nexus's
-// `createLintRule` and Structure registers it in its own `structure` plugin, so the original's full
-// name is `structure/tailwind-no-physical-direction`. The `better-tailwindcss` package ships no such
-// rule; its nearest equivalent is `enforce-logical-properties`, which is a different rule and is not
-// enabled here. Only that package's `settings` block appears in the config, which is what made the
-// namespace look shared.
+// This is a house rule named `structure/tailwind-no-physical-direction`, the name Structure's own
+// ESLint rule carried. The `better-tailwindcss` package ships no such rule; its nearest equivalent is
+// `enforce-logical-properties`, a different rule that is not enabled here. Only that package's
+// `settings` block appears in the config, which is what makes the namespace look shared.
 //
-// Porting it under `better-tailwindcss/` cost the suppressions. A disable comment names a rule, so
-// `eslint-disable-next-line structure/tailwind-no-physical-direction` matched the original and
-// matched nothing here, and this rule reported three sites their authors had already decided about:
-//
-//	DialogTheme.ts:58, DialogTheme.ts:77, ScrollArea.tsx:76
-//
-// All three carry that comment, and the DialogTheme pair carries the reason with it: "left-[50%] is
-// physical centering, not directional, so it deliberately opts out of the logical-direction
-// convention rather than being an oversight." Those were the whole of this rule's parity gap, and
-// they were not findings the original missed. They were findings the original was told to skip.
-//
-// The lesson generalises past this rule: a ported name is not cosmetic, because the suppression
-// surface is keyed on it. A rule renamed in the port silently ignores every disable comment written
-// for it, and the symptom is extra findings rather than an error.
+// The name matters because a disable comment names a rule. The directives written for this rule
+// match it only under this exact name; a rule registered under any other would ignore every one of
+// them and report sites their authors had already decided about, as extra findings rather than an
+// error.
 var NoPhysicalDirection = rule.Rule[rule.NoOptions]{
 	Name: "structure/tailwind-no-physical-direction",
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
