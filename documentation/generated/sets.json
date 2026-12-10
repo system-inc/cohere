@@ -4416,7 +4416,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 307,
+        "rulesOn": 310,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5474,6 +5474,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-clock-door",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/correctness-require-drained-child-output",
                 "severity": "error"
             },
@@ -5482,11 +5486,19 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-random-door",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/correctness-require-response-status-check",
                 "severity": "error"
             },
             {
                 "name": "nexus/correctness-require-used-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-working-directory-door",
                 "severity": "error"
             },
             {
@@ -6299,7 +6311,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 317,
+        "rulesOn": 320,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7247,6 +7259,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-clock-door",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/correctness-require-drained-child-output",
                 "severity": "error"
             },
@@ -7255,11 +7271,19 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-random-door",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/correctness-require-response-status-check",
                 "severity": "error"
             },
             {
                 "name": "nexus/correctness-require-used-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-working-directory-door",
                 "severity": "error"
             },
             {

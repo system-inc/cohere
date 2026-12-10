@@ -789,16 +789,25 @@
                 "nexus/correctness-require-child-process-error-listener": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/correctness-require-clock-door": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/correctness-require-drained-child-output": {
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/correctness-require-narrow-catch": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/correctness-require-random-door": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/correctness-require-response-status-check": {
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/correctness-require-used-outcome": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
+                "nexus/correctness-require-working-directory-door": {
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/import-no-forbidden-source": {

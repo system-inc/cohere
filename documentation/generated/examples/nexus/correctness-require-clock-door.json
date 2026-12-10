@@ -1,0 +1,25 @@
+{
+    "rule": "nexus/correctness-require-clock-door",
+    "firing": {
+        "file": "source/orders/Orders.ts",
+        "source": "export function today(): Date {\n    return new Date();\n}\n",
+        "findings": [
+            {
+                "line": 2,
+                "column": 12,
+                "endLine": 2,
+                "endColumn": 22,
+                "messageId": "newDate",
+                "message": "`new Date()` reads the machine's clock, so a test or a simulation that hands this work a clock of its own is ignored here, and a green test can hide it. Use `currentDate()` from '@nexus/source/time/Clock', the time now on the clock the work was handed, which is the machine's own outside every run. A `new Date(value)` converts a value and reads no clock.",
+                "fix": true
+            }
+        ],
+        "fixedSource": "// Dependencies - Nexus\nimport { currentDate } from '@nexus/source/time/Clock';\n\nexport function today(): Date {\n    return currentDate();\n}\n"
+    },
+    "clean": {
+        "file": "source/orders/Orders.ts",
+        "source": "export const epoch = new Date(0);\n"
+    },
+    "assertedMessageIds": ["dateNow", "interval", "newDate", "performanceNow", "timeout"],
+    "assertsFix": true
+}

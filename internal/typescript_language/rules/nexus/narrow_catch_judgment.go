@@ -464,19 +464,5 @@ func (judgment *narrowCatchJudgment) isBugModuleExport(symbol *ast.Symbol, name 
 // isModuleFile says whether a file is the one the module's name maps to: a mapped path with a source extension,
 // or the index file of a mapped directory.
 func (judgment *narrowCatchJudgment) isModuleFile(fileName string) bool {
-	stem := normalizedPathText(fileName)
-	for _, extension := range mappedModuleExtensions {
-		if trimmed, cut := strings.CutSuffix(stem, extension); cut {
-			stem = trimmed
-			break
-		}
-	}
-	for _, modulePath := range judgment.modulePaths {
-		for _, candidate := range []string{modulePath, modulePath + "/index"} {
-			if candidate == stem || (!judgment.caseSensitive && strings.EqualFold(candidate, stem)) {
-				return true
-			}
-		}
-	}
-	return false
+	return isMappedModuleFile(judgment.modulePaths, judgment.caseSensitive, fileName)
 }

@@ -1,0 +1,13 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-require-working-directory-door"
+    },
+    "messages": {
+        "changeWorkingDirectory": {
+            "text": "`process.chdir` moves the machine's own process, so a test or a simulation that hands this work a process of its own is never moved, and every other test sharing the machine's process is moved instead. Use `changeProcessWorkingDirectory(directory)` from '{{module}}', which moves the process the work was handed, the machine's own outside every run."
+        },
+        "workingDirectory": {
+            "text": "`process.cwd()` reads the machine's own working directory, so a test or a simulation that hands this work a process standing in a directory of its own is ignored here, and a relative path resolves against wherever the machine was started. Use `processWorkingDirectory()` from '{{module}}', the working directory of the process the work was handed, which is the machine's own outside every run."
+        }
+    }
+}

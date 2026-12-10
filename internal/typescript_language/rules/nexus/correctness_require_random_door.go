@@ -1,0 +1,143 @@
+package nexus
+
+import (
+	"crypto/sha256"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/policy"
+)
+
+// randomDoorModule is the module nexus's random draws live in, as every file imports it.
+const randomDoorModule = "@nexus/source/security/Random"
+
+// randomDoorFraction is the name the module exports a fraction drawn as `Math.random()` answers one under, and
+// randomDoorUuid the name of a version 4 UUID. A program is judged only when its module exports both, since every fix
+// calls one of them.
+const (
+	randomDoorFraction = "randomFraction"
+	randomDoorUuid     = "randomUuid"
+)
+
+// randomDoorDraw is one way code draws from the machine's random, as the rule reports it: its message, the call that
+// replaces it, empty where there is none, and the name that call needs from the module.
+type randomDoorDraw struct {
+	id          string
+	replacement string
+	importName  string
+}
+
+// The draws the rule reports, each by its message.
+var (
+	randomDoorMathRandom = randomDoorDraw{
+		id:          "mathRandom",
+		replacement: randomDoorFraction + "()",
+		importName:  randomDoorFraction,
+	}
+	randomDoorRandomUuid = randomDoorDraw{
+		id:          "randomUuid",
+		replacement: randomDoorUuid + "()",
+		importName:  randomDoorUuid,
+	}
+	randomDoorGetRandomValues = randomDoorDraw{id: "getRandomValues"}
+)
+
+// randomDoorTexts are the rule's messages by id, whose wording lives in
+// `policy/messages/correctness-require-random-door.json`.
+var randomDoorTexts = func() map[string]policy.MessageHandle {
+	texts := map[string]policy.MessageHandle{}
+	for _, draw := range []randomDoorDraw{randomDoorMathRandom, randomDoorRandomUuid, randomDoorGetRandomValues} {
+		texts[draw.id] = policy.MessageOf("nexus/correctness-require-random-door", draw.id)
+	}
+	return texts
+}()
+
+// CorrectnessRequireRandomDoor reports code that draws from the machine's random itself rather than the random its run
+// was handed. nexus gives every reach into the world a door, so a test or a simulated world can hand in a pretend one:
+// the draws of `@nexus/source/security/Random` take from `currentRandom()`, the random runWithRandom handed the work, a
+// test case's seeded random among them. A direct `Math.random()` draws from the machine whatever the run was handed,
+// so a run can't be replayed from its seed, and a failure that hung on a draw can't be drawn again.
+//
+//	invalid: const jitter = Math.random() * 100;            fix: randomFraction() * 100
+//	invalid: const identifier = crypto.randomUUID();        fix: randomUuid()
+//	invalid: crypto.getRandomValues(bytes);                 no fix
+//	valid:   const jitter = randomFraction() * 100;
+//	valid:   const keyMaterial = randomBytes(32, NativeRandom.fillBytes);
+//
+// # What it reports
+//
+// A call of `Math.random()`, `crypto.randomUUID()` or `crypto.getRandomValues(...)`, each written on the bare global
+// or through `globalThis`, `globalThis.crypto.randomUUID()`. The receiver is known by the symbol the checker resolves
+// its name to, which must be the global itself, the one the name resolves to with no scope around it, declared only in
+// declaration files: the standard library's, the DOM's or `@types/node`'s. A local `const Math`, a parameter named
+// `crypto`, an import of Node's `crypto` module, or a method named `random` on any other object resolves to something
+// else and is never reported.
+//
+// # The fix
+//
+// `Math.random()` becomes `randomFraction()`, a number from 0 up to but not including 1 as Math.random answers, and
+// `crypto.randomUUID()` becomes `randomUuid()`, a version 4 UUID in the same lowercase form. Each draws from the random
+// in effect, which is the machine's own cryptographic source outside every run, so the code does what it did until a
+// run hands in another random.
+//
+// The fix writes the name's import when the file has none (namedImportEdit), joined with the replacement into one fix
+// so a call never lands without its import, as nexus/correctness-require-clock-door writes its own. It offers no fix
+// where the name already means something else at the call, where a comment sits inside the draw, in a script, and in
+// the random's own module. Each is counted under a note that says why.
+//
+// `crypto.getRandomValues(...)` has no fix: it fills a typed array the caller made, of any width, in place, and the
+// door draws bytes with `randomBytes(length)` and fills with `currentRandom().fillBytes(bytes)` or `fillWords(words)`,
+// so which one fits is the caller's judgment, as is whether the draw is a secret, which draws from NativeRandom.
+//
+// # Which programs
+//
+// Only one whose nexus has the door: its `paths` map `@nexus/source/security/Random` to a file in the program that
+// exports both `randomFraction` and `randomUuid`, read through the checker by name, so a project on an older nexus is
+// never told to call what its nexus doesn't have. Those files, each by its path and its text, are the rule's program
+// fingerprint.
+//
+// # Which files
+//
+// Every file, tests among them, since a test that draws from the machine is the test its seed can't replay. nexus's
+// own source is judged too, except where it reaches the real world on purpose: a file whose name opens with `Native`,
+// NativeRandom among them, and its `source/environment` folder, where the environments that hand every run the real
+// random are built.
+var CorrectnessRequireRandomDoor = rule.Rule[rule.NoOptions]{
+	Name: "nexus/correctness-require-random-door",
+
+	// A draw is known by the symbol its receiver resolves to, and the fix asks what a name means at the call.
+	NeedsTypeChecker: true,
+
+	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
+	// door is a read of that other file, so its text is the program fingerprint.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: randomDoorFingerprint,
+
+	// nexus's native files and environments are declined by their path.
+	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
+
+	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
+			return nil
+		}
+		if isDoorExemptFile(ruleContext.SourceFile) {
+			return nil
+		}
+		judgment := &randomDoorJudgment{
+			door: newDoorJudgment(
+				ruleContext,
+				ruleContext.Program,
+				randomDoorModule,
+				[]string{randomDoorFraction, randomDoorUuid},
+			),
+		}
+		return rule.Listeners{
+			ast.KindCallExpression: judgment.checkCall,
+		}
+	},
+}
+
+// randomDoorFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps to.
+func randomDoorFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mappedModuleFilesContentFingerprint(program, []string{randomDoorModule})
+}

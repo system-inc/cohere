@@ -1,0 +1,25 @@
+{
+    "rule": "nexus/correctness-require-random-door",
+    "firing": {
+        "file": "source/orders/Orders.ts",
+        "source": "export function name(): string {\n    return crypto.randomUUID();\n}\n",
+        "findings": [
+            {
+                "line": 2,
+                "column": 12,
+                "endLine": 2,
+                "endColumn": 31,
+                "messageId": "randomUuid",
+                "message": "`crypto.randomUUID()` draws from the machine's random, so a test or a simulation that hands this work a seeded random of its own is ignored here, and a run can't be replayed from its seed. Use `randomUuid()` from '@nexus/source/security/Random', a version 4 UUID drawn from the random the work was handed, which is the machine's own outside every run.",
+                "fix": true
+            }
+        ],
+        "fixedSource": "// Dependencies - Nexus\nimport { randomUuid } from '@nexus/source/security/Random';\n\nexport function name(): string {\n    return randomUuid();\n}\n"
+    },
+    "clean": {
+        "file": "source/orders/Orders.ts",
+        "source": "export const draw = Math.random;\n"
+    },
+    "assertedMessageIds": ["getRandomValues", "mathRandom", "randomUuid"],
+    "assertsFix": true
+}
