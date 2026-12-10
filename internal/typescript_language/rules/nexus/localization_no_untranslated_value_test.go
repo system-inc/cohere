@@ -70,15 +70,17 @@ func runOnTranslations(test *testing.T, files map[string]string, subjectRelative
 	return rule_testing.Result{Diagnostics: diagnostics, SourceFile: subject}
 }
 
-// buildTranslations writes files to a directory of their own, beside translationsConfiguration, and builds a real
-// program over them, returning it and the directory.
+// buildTranslations writes files to a directory of their own, beside translationsConfiguration unless the files
+// bring a tsconfig.json of their own, and builds a real program over them, returning it and the directory.
 func buildTranslations(test *testing.T, files map[string]string) (*program.Graph, string) {
 	test.Helper()
 
 	directory := test.TempDir()
 	// A copy, so the caller's fixture map stays as it was handed in.
 	withConfiguration := maps.Clone(files)
-	withConfiguration["tsconfig.json"] = translationsConfiguration
+	if _, hasConfiguration := withConfiguration["tsconfig.json"]; !hasConfiguration {
+		withConfiguration["tsconfig.json"] = translationsConfiguration
+	}
 	for name, contents := range withConfiguration {
 		full := filepath.Join(directory, name)
 		if createDirectoryError := os.MkdirAll(filepath.Dir(full), 0o755); createDirectoryError != nil {

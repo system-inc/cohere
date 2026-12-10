@@ -100,12 +100,56 @@ func messageIdenticalToSource(key string, locale string, value string) rule.Mess
 	}
 }
 
+// localizationNoUntranslatedValueStaleSameAsEnglishText is the rule's `staleSameAsEnglish` message,
+// whose wording lives in `policy/messages/localization-no-untranslated-value.json`.
+var localizationNoUntranslatedValueStaleSameAsEnglishText = policy.MessageOf(
+	"nexus/localization-no-untranslated-value",
+	"staleSameAsEnglish",
+)
+
+func messageStaleSameAsEnglish(key string, locale string, englishValue string) rule.Message {
+	preview := englishValue
+	if len(preview) > untranslatedValuePreviewLength {
+		preview = preview[:untranslatedValuePreviewLength] + "..."
+	}
+	return rule.Message{
+		Id: "staleSameAsEnglish",
+		Description: localizationNoUntranslatedValueStaleSameAsEnglishText.Render(map[string]string{
+			"key":     key,
+			"preview": preview,
+			"locale":  locale,
+		}),
+	}
+}
+
+// sameAsEnglishName is the name Structure's localization exports its marker under: an identity function a
+// translator wraps a value in to say the locale's word is English's, `minimum: sameAsEnglish('Minimum')`.
+const sameAsEnglishName = "sameAsEnglish"
+
+// structureLocalizationFolder is the folder of Structure's source that holds its localization. An import of
+// sameAsEnglish is the marker when it resolves to a file in this folder, so a function of the same name
+// written anywhere else is a call like any other.
+const structureLocalizationFolder = "/libraries/structure/source/localization/"
+
 // LocalizationNoUntranslatedValue requires a locale file to hold real translations rather than empty
 // strings or copied English.
 //
-//	valid:   export default { Greeting: 'Hola' }        beside an en.ts saying 'Hello'
-//	invalid: export default { Greeting: '' }            English has content
-//	invalid: export default { Greeting: 'Hello' }       identical to English
+//	valid:   export default { Greeting: 'Hola' }                       beside an en.ts saying 'Hello'
+//	valid:   export default { Minimum: sameAsEnglish('Minimum') }      the word is the same in this locale
+//	invalid: export default { Greeting: '' }                           English has content
+//	invalid: export default { Greeting: 'Hello' }                      identical to English
+//	invalid: export default { Minimum: sameAsEnglish('Minimum') }      beside an en.ts now saying 'Least'
+//
+// A value identical to English is often right: Minimum in French, Parameter in German, Database in
+// Indonesian. Structure's `sameAsEnglish` says so at the value, and the rule accepts a copied value only
+// inside that call, the call imported by name from Structure's localization folder. The marker's argument
+// has to be English's value at the same key as a string literal, so when English changes the marker
+// reports instead of hiding the translation the key now needs. A marker on a key English does not have
+// is left alone, as every value on such a key is.
+//
+// Values are read through `as`, `satisfies` and parentheses on both sides, since those are type-only and
+// leave the string underneath unchanged. Reading only a bare literal let `'Hello' as string` pass on
+// either side without a word.
 //
 // Both defects are invisible in the ordinary places a team would look. An empty value renders a
 // blank rather than raising, and a copied English string is indistinguishable from a finished
@@ -134,8 +178,9 @@ var LocalizationNoUntranslatedValue = rule.Rule[rule.NoOptions]{
 	Name: "nexus/localization-no-untranslated-value",
 
 	// The English translation table, en.ts, which this file does not import, and the current directory the
-	// fingerprint names those tables against.
-	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// fingerprint names those tables against. Where this file's own imports resolve, to find sameAsEnglish
+	// in Structure's localization folder, is covered by the findings key, so the fingerprint is unchanged.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	// A file's verdict reads its own bytes and path and its directory's English tables, so every English
 	// table in the program is the fingerprint (#31ffaaa). See localizationNoUntranslatedValueFingerprint.
 	ProgramFingerprint: localizationNoUntranslatedValueFingerprint,
@@ -176,6 +221,12 @@ var LocalizationNoUntranslatedValue = rule.Rule[rule.NoOptions]{
 		if len(englishValues) == 0 {
 			return nil
 		}
+		comparison := localeComparison{
+			ruleContext:        ruleContext,
+			englishValues:      englishValues,
+			localeCode:         localeCode,
+			sameAsEnglishNames: sameAsEnglishNames(ruleContext),
+		}
 
 		return rule.Listeners{
 			ast.KindExportAssignment: func(node *ast.Node) {
@@ -191,25 +242,29 @@ var LocalizationNoUntranslatedValue = rule.Rule[rule.NoOptions]{
 					return
 				}
 
-				reportUntranslated(ruleContext, objectLiteral, "", englishValues, localeCode)
+				reportUntranslated(comparison, objectLiteral, "")
 			},
 		}
 	},
+}
+
+// localeComparison is one locale file's comparison against its English table.
+type localeComparison struct {
+	ruleContext   rule.Context
+	englishValues map[string]string
+	localeCode    string
+	// sameAsEnglishNames are the local names this file binds Structure's sameAsEnglish to, from
+	// sameAsEnglishNames.
+	sameAsEnglishNames map[string]bool
 }
 
 // reportUntranslated walks a locale object against the English values, reporting as it goes.
 //
 // Nested objects recurse with a dotted prefix, so a key path in a finding reads the same way it is
 // written in the file.
-func reportUntranslated(
-	ruleContext rule.Context,
-	objectLiteral *ast.Node,
-	prefix string,
-	englishValues map[string]string,
-	localeCode string,
-) {
+func reportUntranslated(comparison localeComparison, objectLiteral *ast.Node, prefix string) {
 	forEachStringProperty(objectLiteral, prefix, func(key string, value string, valueNode *ast.Node) {
-		englishValue, hasEnglishValue := englishValues[key]
+		englishValue, hasEnglishValue := comparison.englishValues[key]
 		// A key English does not have is not this rule's business. It may be locale-specific, or it
 		// may be stale, and either way the comparison this rule performs has no basis.
 		if !hasEnglishValue {
@@ -217,16 +272,78 @@ func reportUntranslated(
 		}
 
 		if text.TrimWhitespace(value) == "" && text.TrimWhitespace(englishValue) != "" {
-			ruleContext.ReportNode(valueNode, messageMissingTranslation(key, localeCode))
+			comparison.ruleContext.ReportNode(valueNode, messageMissingTranslation(key, comparison.localeCode))
 			return
 		}
 
 		if value == englishValue && len(englishValue) >= minimumLengthToFlagAsUntranslated {
-			ruleContext.ReportNode(valueNode, messageIdenticalToSource(key, localeCode, englishValue))
+			comparison.ruleContext.ReportNode(
+				valueNode,
+				messageIdenticalToSource(key, comparison.localeCode, englishValue),
+			)
 		}
 	}, func(key string, nested *ast.Node) {
-		reportUntranslated(ruleContext, nested, key, englishValues, localeCode)
+		reportUntranslated(comparison, nested, key)
+	}, func(key string, call *ast.Node) {
+		reportStaleSameAsEnglish(comparison, key, call)
 	})
+}
+
+// reportStaleSameAsEnglish reads a call written as a locale value. A sameAsEnglish call is the marker, and it
+// reports unless its one argument is English's value at the key as a string literal: a marker that no
+// longer matches English would otherwise hide the translation the key now needs, and an argument the rule
+// cannot read is a marker it cannot check. Any other call holds no string to compare and is left alone.
+func reportStaleSameAsEnglish(comparison localeComparison, key string, call *ast.Node) {
+	callee := ast.SkipParentheses(call.AsCallExpression().Expression)
+	if !ast.IsIdentifier(callee) || !comparison.sameAsEnglishNames[callee.Text()] {
+		return
+	}
+	englishValue, hasEnglishValue := comparison.englishValues[key]
+	if !hasEnglishValue {
+		return
+	}
+	arguments := call.AsCallExpression().Arguments
+	if arguments != nil && len(arguments.Nodes) == 1 {
+		argument := unwrapTypeAssertions(arguments.Nodes[0])
+		if argument != nil && ast.IsStringLiteralLike(argument) && argument.Text() == englishValue {
+			return
+		}
+	}
+	comparison.ruleContext.ReportNode(call, messageStaleSameAsEnglish(key, comparison.localeCode, englishValue))
+}
+
+// sameAsEnglishNames are the local names a file binds Structure's sameAsEnglish to: each named import of
+// that name, aliased or not, whose module resolves to a file in Structure's localization folder.
+//
+// The name and the import are enough, with no checker. The values this rule reads sit in an object
+// literal at the top of the file, where nothing can shadow an import, so a call through that name is the
+// imported function. A namespace import, `Localization.sameAsEnglish(...)`, is not read, and neither is a
+// re-export from outside the folder: each is a call like any other, so its value is not compared.
+func sameAsEnglishNames(ruleContext rule.Context) map[string]bool {
+	names := map[string]bool{}
+	for _, declaration := range imports.Declarations(ruleContext.SourceFile) {
+		var localNames []string
+		for _, element := range imports.BindingsOf(declaration).Named {
+			if localName := element.Name(); localName != nil && imports.ImportedNameOf(element) == sameAsEnglishName {
+				localNames = append(localNames, localName.Text())
+			}
+		}
+		if len(localNames) == 0 {
+			continue
+		}
+		specifier := declaration.AsImportDeclaration().ModuleSpecifier
+		if specifier == nil || !ast.IsStringLiteralLike(specifier) {
+			continue
+		}
+		resolved := ruleContext.Program.ResolveModule(ruleContext.SourceFile, specifier)
+		if !strings.Contains(strings.ReplaceAll(resolved.ResolvedFileName, "\\", "/"), structureLocalizationFolder) {
+			continue
+		}
+		for _, localName := range localNames {
+			names[localName] = true
+		}
+	}
+	return names
 }
 
 // collectStringValues flattens an object literal into dotted key paths, which is how the English
@@ -238,20 +355,23 @@ func collectStringValues(objectLiteral *ast.Node, prefix string, into map[string
 		into[key] = value
 	}, func(key string, nested *ast.Node) {
 		collectStringValues(nested, key, into)
-	})
+	}, nil)
 }
 
-// forEachStringProperty visits one object literal, handing string properties to onString and nested
-// object properties to onObject, both with the dotted key path already built.
+// forEachStringProperty visits one object literal, handing string properties to onString, nested
+// object properties to onObject and call properties to onCall when it is given, each with the dotted key
+// path already built. A value is read through `as`, `satisfies` and parentheses, which are type-only.
 //
 // One traversal serves both sides of the comparison. Writing the walk twice is how the English
 // reader and the locale reader drift into disagreeing about what counts as a key, which would show
-// up as findings on keys that do exist.
+// up as findings on keys that do exist. English passes no onCall: it is the basis of the comparison,
+// and a call there has no value to read.
 func forEachStringProperty(
 	objectLiteral *ast.Node,
 	prefix string,
 	onString func(key string, value string, valueNode *ast.Node),
 	onObject func(key string, nested *ast.Node),
+	onCall func(key string, call *ast.Node),
 ) {
 	literal := objectLiteral.AsObjectLiteralExpression()
 	if literal == nil || literal.Properties == nil {
@@ -278,12 +398,17 @@ func forEachStringProperty(
 			fullKey = prefix + "." + keyName
 		}
 
-		initializer := assignment.Initializer
+		initializer := unwrapTypeAssertions(assignment.Initializer)
+		if initializer == nil {
+			continue
+		}
 		switch {
 		case ast.IsStringLiteralLike(initializer):
 			onString(fullKey, initializer.Text(), initializer)
 		case initializer.Kind == ast.KindObjectLiteralExpression:
 			onObject(fullKey, initializer)
+		case initializer.Kind == ast.KindCallExpression && onCall != nil:
+			onCall(fullKey, initializer)
 		}
 	}
 }
