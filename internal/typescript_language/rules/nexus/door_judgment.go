@@ -14,10 +14,11 @@ import (
 )
 
 // How a rule sends a reach into the world through one of nexus's doors, the module whose functions answer the clock,
-// the random or another capability the run was handed rather than the machine's own.
-// nexus/correctness-require-clock-door and nexus/correctness-require-random-door each keep one door, and share this:
-// which files are judged, whether the program's nexus has the door, whether a name is the global itself, and the fix
-// that calls the door with its import.
+// the random, the working directory or another capability the run was handed rather than the machine's own.
+// nexus/correctness-require-clock-door, nexus/correctness-require-random-door and
+// nexus/correctness-require-working-directory-door each keep one door, and share this: which files are judged, whether
+// the program's nexus has the door, whether a name is the global itself, and the fix that calls the door with its
+// import.
 
 // doorEnvironmentFolder is the folder of nexus's source where the environments are built, which hand the real clock,
 // random and the rest to every run, so it reaches the real world on purpose.

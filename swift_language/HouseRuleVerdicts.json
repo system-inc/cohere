@@ -468,6 +468,12 @@
         "reason": "swiftc warns that the result of a call is unused for any return value not marked @discardableResult, a Result included, and that a variable is never used."
     },
     {
+        "typeScriptRule": "nexus/correctness-require-working-directory-door",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's process is a TypeScript module that a run hands a process standing in a directory of its own through, and Swift code has no nexus to hand it one, so FileManager's currentDirectoryPath and changeCurrentDirectoryPath have no door to go through."
+    },
+    {
         "typeScriptRule": "nexus/import-no-forbidden-source",
         "verdict": "NotApplicable",
         "swiftRule": null,

@@ -1,0 +1,25 @@
+{
+    "rule": "nexus/correctness-require-working-directory-door",
+    "firing": {
+        "file": "libraries/nexus/source/files/Paths.ts",
+        "source": "export function root(): string {\n    return process.cwd();\n}\n",
+        "findings": [
+            {
+                "line": 2,
+                "column": 12,
+                "endLine": 2,
+                "endColumn": 25,
+                "messageId": "workingDirectory",
+                "message": "`process.cwd()` reads the machine's own working directory, so a test or a simulation that hands this work a process standing in a directory of its own is ignored here, and a relative path resolves against wherever the machine was started. Use `processWorkingDirectory()` from '@nexus/source/system/Process', the working directory of the process the work was handed, which is the machine's own outside every run.",
+                "fix": true
+            }
+        ],
+        "fixedSource": "// Dependencies - Nexus\nimport { processWorkingDirectory } from '@nexus/source/system/Process';\n\nexport function root(): string {\n    return processWorkingDirectory();\n}\n"
+    },
+    "clean": {
+        "file": "source/orders/Orders.ts",
+        "source": "export const read = process.cwd;\n"
+    },
+    "assertedMessageIds": ["changeWorkingDirectory", "workingDirectory"],
+    "assertsFix": true
+}

@@ -556,6 +556,7 @@ var names = []string{
 	"nexus/correctness-require-random-door",
 	"nexus/correctness-require-response-status-check",
 	"nexus/correctness-require-used-outcome",
+	"nexus/correctness-require-working-directory-door",
 	"nexus/import-no-forbidden-source",
 	"nexus/import-no-node-builtin",
 	"nexus/import-require-module-alias",

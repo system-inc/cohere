@@ -807,6 +807,9 @@
                 "nexus/correctness-require-used-outcome": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/correctness-require-working-directory-door": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/import-no-forbidden-source": {
                     "$ref": "#/$defs/ruleSetting"
                 },

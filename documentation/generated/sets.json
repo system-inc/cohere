@@ -4416,7 +4416,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 308,
+        "rulesOn": 309,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5498,6 +5498,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-working-directory-door",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/import-no-forbidden-source",
                 "severity": "error"
             },
@@ -6307,7 +6311,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 318,
+        "rulesOn": 319,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7276,6 +7280,10 @@
             },
             {
                 "name": "nexus/correctness-require-used-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-working-directory-door",
                 "severity": "error"
             },
             {

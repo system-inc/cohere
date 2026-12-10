@@ -12,8 +12,9 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// What the tests of nexus/correctness-require-clock-door and nexus/correctness-require-random-door share: a fix driven
-// to its fixpoint, and the fixed program built to show it type-checks.
+// What the tests of nexus/correctness-require-clock-door, nexus/correctness-require-random-door and
+// nexus/correctness-require-working-directory-door share: a fix driven to its fixpoint, and the fixed program built to
+// show it type-checks.
 
 // doorFixedThroughTheFixPass is the subject after a door rule's fixes are driven through the fix pass to its
 // fixpoint, the rule asked again over each pass's text, as a run does. Where two findings each carry the import,
