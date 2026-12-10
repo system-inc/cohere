@@ -1,6 +1,8 @@
 package nexus
 
 import (
+	"crypto/sha256"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/property"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -40,11 +42,25 @@ func messageLoadTimeImportMetaPath(name string) rule.Message {
 // with `process.argv[N]` or with a call taking it (`NodePath.resolve(process.argv[1])`). In a bundle
 // the comparison is against undefined and is simply false, which is what the guard should say there.
 //
+// One file is exempt, whole: a file only next.config loads (isLoadedOnlyByNextConfiguration), next.config at the
+// project root or a file it loads by a relative specifier, transitively, that no other file of the program loads.
+// Next's config loader runs it in Node, never in a server bundle, so both names are defined there. A file of that
+// closure that another file loads too is judged, since that file can put it in a bundle.
+//
 // No fix. Moving a path into a function means choosing the function and updating every reader of the
 // constant, which is a judgment one expression cannot make.
 var CorrectnessNoLoadTimeImportMetaPath = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-no-load-time-import-meta-path",
+
+	// Whether only next.config loads the file is where every file's imports resolve, this file's own among them, and
+	// the project root is the tsconfig's directory, a compiler option.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	ProgramFingerprint: correctnessNoLoadTimeImportMetaPathFingerprint,
+
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		// Whether only next.config loads this file, read once and only for a file with a read to report, since most
+		// files have none.
+		loadedOnlyByConfiguration, configurationRead := false, false
 		return rule.Listeners{
 			ast.KindMetaProperty: func(node *ast.Node) {
 				// The cheap structural gate first: `import.meta`, read for one of the two names.
@@ -67,10 +83,28 @@ var CorrectnessNoLoadTimeImportMetaPath = rule.Rule[rule.NoOptions]{
 				if !correctnessNoLoadTimeImportMetaPathRunsAtLoad(access) {
 					return
 				}
+				if !configurationRead {
+					loadedOnlyByConfiguration, configurationRead = isLoadedOnlyByNextConfiguration(
+						ruleContext.Program,
+						ruleContext.SourceFile,
+					), true
+				}
+				if loadedOnlyByConfiguration {
+					return
+				}
 				ruleContext.ReportNode(access, messageLoadTimeImportMetaPath(name))
 			},
 		}
 	},
+}
+
+// correctnessNoLoadTimeImportMetaPathFingerprint is the rule's program fingerprint: the path of each file only
+// next.config loads.
+func correctnessNoLoadTimeImportMetaPathFingerprint(
+	program rule.Program,
+	_ rule.Given[rule.NoOptions],
+) [sha256.Size]byte {
+	return nextConfigurationLoadedOnlyFingerprint(program, [sha256.Size]byte{})
 }
 
 // correctnessNoLoadTimeImportMetaPathAccessObject is the object of a property or element access, or nil for any other
