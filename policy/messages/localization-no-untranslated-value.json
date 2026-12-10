@@ -14,6 +14,9 @@
         },
         "missingTranslation": {
             "text": "Translation for '{{key}}' is empty while English has content. An empty string is not a missing translation at runtime, it is a blank rendered where a word belongs, so provide a '{{locale}}' translation or remove the key."
+        },
+        "staleSameAsEnglish": {
+            "text": "Translation for '{{key}}' is marked sameAsEnglish, but the marker's argument is not English's value (\"{{preview}}\") written as a string. A marker that no longer matches English hides the translation this key now needs, so write the '{{locale}}' translation, or, where the word is still the same in '{{locale}}', mark English's value as it is now."
         }
     }
 }
