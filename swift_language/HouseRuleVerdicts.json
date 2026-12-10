@@ -324,6 +324,12 @@
         "reason": "The Type/Interface/Kind suffixes name TypeScript aliases, interfaces and `as const` objects, and in Swift `.Type` already means the metatype."
     },
     {
+        "typeScriptRule": "nexus/correctness-no-call-through-current-capability",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's current<Capability>() functions and the capabilities built on them are TypeScript modules, and Swift code has no nexus whose capability a call could reach past."
+    },
+    {
         "typeScriptRule": "nexus/correctness-no-callback-in-parse-try",
         "verdict": "Compiler",
         "swiftRule": null,

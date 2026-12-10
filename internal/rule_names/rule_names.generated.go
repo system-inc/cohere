@@ -532,6 +532,7 @@ var names = []string{
 	"nexus/consistency-require-test-beside-subject",
 	"nexus/consistency-require-test-material-in-tests-folder",
 	"nexus/consistency-require-type-suffix",
+	"nexus/correctness-no-call-through-current-capability",
 	"nexus/correctness-no-callback-in-parse-try",
 	"nexus/correctness-no-caller-data-mutation",
 	"nexus/correctness-no-collection-misuse",

@@ -65,6 +65,7 @@
                 "allowed": ["@project/Project", "@project/package.json", "@project/app/_theme/styles/theme.css"]
             }
         ],
+        "nexus/correctness-no-call-through-current-capability": "error",
         "nexus/correctness-no-write-only-collection": "error",
         "nexus/correctness-require-clock": "error",
         "nexus/correctness-require-environment-variable": "error",
