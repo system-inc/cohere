@@ -62,6 +62,20 @@ func TestNoPhysicalDirectionFires(test *testing.T) {
 			"export const c = 'before:absolute before:top-1/2 before:left-1/2 before:size-full';\n",
 			1,
 		},
+		// Near look-alikes of centering, each one translate or anchor away from the silent pairs in
+		// TestNoPhysicalDirectionStaysSilent, so each condition of the pairing is pinned on its own.
+		{"a translate under different variants", "export const c = 'before:left-1/2 -translate-1/2';\n", 1},
+		{"a variant translate beside a bare anchor", "export const c = 'left-1/2 md:-translate-x-1/2';\n", 1},
+		{"variants in another order", "export const c = 'md:hover:left-1/2 hover:md:-translate-x-1/2';\n", 1},
+		{"a translate on the y axis only", "export const c = 'left-1/2 -translate-y-1/2';\n", 1},
+		{"a left anchor pushed forward", "export const c = 'left-1/2 translate-x-1/2';\n", 1},
+		{"a right anchor pulled back", "export const c = 'right-1/2 -translate-x-1/2';\n", 1},
+		{"an anchor not at half", "export const c = 'left-1/3 -translate-x-1/2';\n", 1},
+		{"a negative anchor", "export const c = '-left-1/2 -translate-x-1/2';\n", 1},
+		{"a translate not by half", "export const c = 'left-1/2 -translate-x-1/3';\n", 1},
+		{"a double negative translate", "export const c = 'left-1/2 -translate-x-[-50%]';\n", 1},
+		{"a translate in another string", "export const c = cn('left-1/2', '-translate-x-1/2');\n", 1},
+		{"a centered anchor beside a physical margin", "export const c = 'left-1/2 -translate-x-1/2 ml-4';\n", 1},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -127,6 +141,44 @@ func TestNoPhysicalDirectionStaysSilent(test *testing.T) {
 		// A negative on an exact-match family. The original's pattern for these has no negative
 		// group, so `-text-left` is not a violation to the gate even though it looks like one.
 		{"a negative on an exact family", physicalDirectionFile, "export const c = 'flex -text-left';\n"},
+		// A 50% anchor pulled back by half the element's width is centering, the same in both
+		// directions. Each spelling the pairing reads, then the two strings Structure carries.
+		{"a centered left anchor", physicalDirectionFile, "export const c = 'absolute left-1/2 -translate-x-1/2';\n"},
+		{"a translate on both axes", physicalDirectionFile, "export const c = 'left-1/2 -translate-1/2';\n"},
+		{"the translate written first", physicalDirectionFile, "export const c = '-translate-x-1/2 left-1/2';\n"},
+		{"arbitrary percentages", physicalDirectionFile, "export const c = 'left-[50%] -translate-x-[50%]';\n"},
+		{
+			"a negative arbitrary translate",
+			physicalDirectionFile,
+			"export const c = 'left-[50%] translate-x-[-50%]';\n",
+		},
+		{
+			"a negative arbitrary translate on both axes",
+			physicalDirectionFile,
+			"export const c = 'left-1/2 translate-[-50%]';\n",
+		},
+		{"a right anchor pushed forward", physicalDirectionFile, "export const c = 'right-1/2 translate-x-1/2';\n"},
+		{
+			"an arbitrary right anchor pushed forward",
+			physicalDirectionFile,
+			"export const c = 'right-[50%] translate-[50%]';\n",
+		},
+		{
+			"stacked variants on both",
+			physicalDirectionFile,
+			"export const c = 'md:hover:left-1/2 md:hover:-translate-x-1/2';\n",
+		},
+		{
+			"the scroll area thumb's touch target",
+			physicalDirectionFile,
+			"export const c = 'before:absolute before:top-1/2 before:left-1/2 before:size-full before:min-h-11 " +
+				"before:min-w-11 before:-translate-1/2';\n",
+		},
+		{
+			"the dialog theme string with its translate written in",
+			physicalDirectionFile,
+			"export const c = 'fixed top-[50%] left-[50%] z-50 -translate-1/2 outline-none';\n",
+		},
 		// The file gate: only .ts and .tsx.
 		{"a javascript file", "/repository/source/Thing.js", "export const c = 'flex ml-4';\n"},
 	}

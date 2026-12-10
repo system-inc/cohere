@@ -106,6 +106,23 @@ var physicalToLogical = []directionMapping{
 // `md:hover:ml-4` is a violation and `rtl:ml-4` is not. A variant prefix does not change what the
 // class does, so the base is what gets tested; but `rtl:` and `ltr:` are the author saying the
 // physical side is the point, which is the one case where a physical class is correct.
+//
+// # A centered anchor is left alone
+//
+// `left-1/2 -translate-x-1/2` puts the element's middle on its container's middle, which is the same
+// place in either reading direction, so the physical `left` is correct there and its logical twin is
+// not: `start-1/2` is `right: 50%` in a right-to-left locale, and the physical translate would then
+// pull the element off center. So a 50% anchor (`left-1/2`, `left-[50%]`) beside a translate that
+// pulls back by half the element's own width on the x axis (`-translate-x-1/2`, `-translate-1/2`, or
+// their `[50%]` and `[-50%]` spellings) in the same string is not reported. `right-1/2` centers with
+// the positive translate, so it pairs with `translate-x-1/2` and not with the negative one, which
+// leaves it off center. A variant-prefixed anchor pairs only with a translate under the same variants,
+// because `md:left-1/2` beside a bare translate is centered at one width and not at another.
+//
+// The pair must sit in one string: the rule reads each literal on its own, and a translate written in
+// another argument or hidden in a custom utility is not something it can see. The original reported
+// every one of these, and Structure suppressed the two it had.
+//
 // # The namespace is `structure`, not `better-tailwindcss`, and the difference is load-bearing
 //
 // This is a hand-written house rule. `TailwindNoPhysicalDirectionRule.ts` builds it with nexus's
@@ -190,12 +207,21 @@ func physicalDirectionViolationsIn(classString string) []physicalDirectionViolat
 		return nil
 	}
 
+	tokens := text.WhitespaceFields(classString)
+	translates := halfWidthTranslatesIn(tokens)
+
 	var violations []physicalDirectionViolation
-	for _, token := range text.WhitespaceFields(classString) {
+	for _, token := range tokens {
 		base, prefixes := splitVariantPrefixes(token)
 
 		// `rtl:` and `ltr:` are the author saying the physical side is deliberate.
 		if isDirectionAware(prefixes) {
+			continue
+		}
+
+		// A 50% anchor pulled back by half the element's width is centering, the same in both directions.
+		if pullsBack, isAnchor := centeringPullFor(base); isAnchor &&
+			translates[halfWidthTranslate{variants: strings.Join(prefixes, ":"), pullsBack: pullsBack}] {
 			continue
 		}
 
@@ -209,6 +235,63 @@ func physicalDirectionViolationsIn(classString string) []physicalDirectionViolat
 		violations = append(violations, physicalDirectionViolation{original: token, replacement: replacement})
 	}
 	return violations
+}
+
+// halfWidthTranslate is an x-axis translate by half the element's own width, under its variants.
+type halfWidthTranslate struct {
+	// variants is the class's variant prefixes joined by `:`, empty for a bare class.
+	variants string
+	// pullsBack is true for -50%, which moves the element left by half its width.
+	pullsBack bool
+}
+
+// halfWidthTranslatesIn is every x-axis half-width translate among a string's classes.
+//
+// `translate-1/2` moves both axes and counts here, because its x half is the one that centers. A
+// `translate-y-` class moves nothing on the x axis, so it never matches: its value starts with `y-`.
+func halfWidthTranslatesIn(tokens []string) map[halfWidthTranslate]bool {
+	var translates map[halfWidthTranslate]bool
+	for _, token := range tokens {
+		base, prefixes := splitVariantPrefixes(token)
+		negative := strings.HasPrefix(base, "-")
+		body := strings.TrimPrefix(base, "-")
+		value, isTranslate := strings.CutPrefix(body, "translate-x-")
+		if !isTranslate {
+			value, isTranslate = strings.CutPrefix(body, "translate-")
+		}
+		if !isTranslate {
+			continue
+		}
+		var pullsBack bool
+		switch {
+		case value == "1/2" || value == "[50%]":
+			pullsBack = negative
+		// `-translate-x-[-50%]` is two negatives, a push forward that no one writes on purpose, so only the
+		// unsigned `[-50%]` reads as a pull back.
+		case value == "[-50%]" && !negative:
+			pullsBack = true
+		default:
+			continue
+		}
+		if translates == nil {
+			translates = map[halfWidthTranslate]bool{}
+		}
+		translates[halfWidthTranslate{variants: strings.Join(prefixes, ":"), pullsBack: pullsBack}] = true
+	}
+	return translates
+}
+
+// centeringPullFor is the translate that centers a 50% anchor: `left-1/2` needs the element pulled back
+// by half its width, `right-1/2` pushed forward by it. Any other class, a negative anchor included, is
+// not an anchor.
+func centeringPullFor(class string) (pullsBack bool, isAnchor bool) {
+	switch class {
+	case "left-1/2", "left-[50%]":
+		return true, true
+	case "right-1/2", "right-[50%]":
+		return false, true
+	}
+	return false, false
 }
 
 // logicalReplacementFor rewrites one bare class, or reports that it is not a physical one.
