@@ -31,6 +31,7 @@ var flaggedFixtures = []string{
 	"flagged/goengine",
 	"flagged/regexsyntax",
 	"flagged/cgotest",
+	"flagged/datagramsocket",
 	"flagged/imessagebridge",
 	"flagged/runoutput",
 	"flagged/text_formatoptions",
@@ -39,18 +40,19 @@ var flaggedFixtures = []string{
 	"flagged/jsonreader",
 }
 
-// The flagged fixtures carry a // want on the first line of each file the rule reports a folder at, since that
-// finding sits at the file's start, and on the clause it reports a package clause at, and nowhere else. formatoptions
-// is reported once, at formatoptions.go, though an in-package test comes before it by name and a second file after
-// it, and its external test package leaves the folder to it, since the build compiles formatoptions' files (#zmryat5).
+// The flagged fixtures carry a // want on the first line of each file the rule reports a folder at, since that finding
+// sits at the file's start, and on the clause it reports a package clause at, and nowhere else. formatoptions is
+// reported once, at formatoptions.go, though an in-package test comes before it by name and a second file after it, and
+// its external test package leaves the folder to it, since the build compiles formatoptions' files (#zmryat5).
 // jsonreader holds an external test package alone, so that package reports the folder, once, at its first file.
-// jsonlines opens with a generated file and a test, so its finding moves to lines.go, the first file that is
-// neither. goengine, regexsyntax and cgotest split on a two-letter word, a software term and the three-letter minimum,
-// imessagebridge on a brand that is a software term too, runoutput by the tie rule, and text_formatoptions in one of
-// its parts. clause is a word whose package clause differs from it and runs words together. The allowed fixtures are
-// words a split would break, a name already separated, names that split no way, a command whose clause is main, and
-// testdata, the go tool's fixture folder, whose name is the go tool's (#4ppk9h8). A wildcard never loads a package
-// inside one, and a fixture named outright, as here, still passes.
+// jsonlines opens with a generated file and a test, so its finding moves to lines.go, the first file that is neither.
+// goengine, regexsyntax and cgotest split on a two-letter word, a software term and the three-letter minimum,
+// datagramsocket on a house word, imessagebridge on a brand that is a software term too, runoutput by the tie rule, and
+// text_formatoptions in one of its parts. clause is a word whose package clause differs from it and runs words
+// together. The allowed fixtures are words a split would break, datagram among them as a house word, a name already
+// separated, names that split no way, a command whose clause is main, and testdata, the go tool's fixture folder, whose
+// name is the go tool's (#4ppk9h8). A wildcard never loads a package inside one, and a fixture named outright, as here,
+// still passes.
 func TestAnalyzer(test *testing.T) {
 	test.Parallel()
 	analysistest.Run(
@@ -59,6 +61,7 @@ func TestAnalyzer(test *testing.T) {
 		consistency_require_separated_folder_words.Analyzer,
 		append(slices.Clone(flaggedFixtures),
 			"allowed/workspace",
+			"allowed/datagram",
 			"allowed/charset",
 			"allowed/gitignore",
 			"allowed/changelog",
