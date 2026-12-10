@@ -95,7 +95,8 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 // No ordered side effect. Matched by name, anywhere in the body including callbacks, because these
 // are about what the reader sees and a callback runs inside the iteration:
 //
-//   - `console.*`, `process.stdout.*`, `process.stderr.*`;
+//   - `console.*`, `process.stdout.*`, `process.stderr.*`, and nexus's standard-streams doors,
+//     `StandardOutput.*` read as `console` and `StandardError.*` as `process.stderr`;
 //   - `setTimeout`, `setInterval`, `setImmediate`, and any call whose name starts with `sleep`,
 //     `delay`, `wait`, `pause`, `throttle`, `backoff` or `rateLimit`, which reads as pacing or
 //     polling;
@@ -108,7 +109,7 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 //
 // Inside a `catch` in the body, and one level into every function the body calls (resolved through
 // the checker, imports followed), the list narrows to progress output and explicit pacing:
-// `console.error`/`warn`/`debug`/`trace`, `process.stderr`, a `log`-receiver's `error`/`warn`, and
+// `console.error`/`warn`/`debug`/`trace`, `process.stderr` and `StandardError`, a `log`-receiver's `error`/`warn`, and
 // `setTimeout` do not count there, and a callee's own `catch` blocks are not read. A failure report
 // is not output whose order the reader follows, and a callee's `setTimeout` is a request timeout.
 //
@@ -311,6 +312,15 @@ func independentAwaitLoopFunctionBody(declaration *ast.Node) *ast.Node {
 	return nil
 }
 
+// independentAwaitLoopStandardOutput and independentAwaitLoopStandardError are nexus's standard-streams doors, the
+// names the house writes output through in place of `console` and `process.stderr`. A loop body writing through
+// either shows its reader output in order, as `console` does; a callee's `StandardError` reports a failure, as its
+// `process.stderr` does, so it stays quiet there.
+const (
+	independentAwaitLoopStandardOutput = "StandardOutput"
+	independentAwaitLoopStandardError  = "StandardError"
+)
+
 // independentAwaitLoopCalleeQuietConsoleMethods are the console methods a callee uses to report a
 // problem rather than to show progress, so they do not make its caller's loop ordered.
 var independentAwaitLoopCalleeQuietConsoleMethods = map[string]bool{
@@ -339,6 +349,9 @@ func independentAwaitLoopIsCalleeOrderedCall(callee *ast.Node) bool {
 			return false
 		}
 		if len(receiver) >= 2 && receiver[0] == "process" && receiver[1] == "stderr" {
+			return false
+		}
+		if len(receiver) > 0 && receiver[0] == independentAwaitLoopStandardError {
 			return false
 		}
 		if len(receiver) > 0 && strings.Contains(strings.ToLower(receiver[len(receiver)-1]), "log") &&
@@ -388,7 +401,8 @@ func independentAwaitLoopIsOrderedCall(callee *ast.Node) bool {
 		return false
 	}
 
-	if len(receiver) > 0 && receiver[0] == "console" {
+	if len(receiver) > 0 && (receiver[0] == "console" || receiver[0] == independentAwaitLoopStandardOutput ||
+		receiver[0] == independentAwaitLoopStandardError) {
 		return true
 	}
 	if len(receiver) >= 2 && receiver[0] == "process" && (receiver[1] == "stdout" || receiver[1] == "stderr") {
