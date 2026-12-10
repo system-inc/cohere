@@ -12,6 +12,11 @@ import (
 // narrowCatchModule is the module nexus's bug check lives in, as every file imports it.
 const narrowCatchModule = "@nexus/source/errors/Bug"
 
+// narrowCatchModules are the modules a bug function may be declared in: the bug check's own, and the module the report
+// and the record of a bug live in when nexus keeps them apart from the check. A call is judged by the function it
+// resolves to, so moving the report beside the check, or away from it, changes no verdict.
+var narrowCatchModules = []string{narrowCatchModule, "@nexus/source/errors/BugReport"}
+
 // narrowCatchBugCheck is the name the module exports the bug check under: the call that rethrows a bug, an
 // error that says the code is wrong rather than that the world said no, and lets any other through. Its one home,
 // so a rename is this line.
@@ -177,12 +182,8 @@ var CorrectnessRequireNarrowCatch = rule.Rule[ProjectRootOptions]{
 			return nil
 		}
 		judgment := &narrowCatchJudgment{
-			ruleContext: ruleContext,
-			modulePaths: mappedModulePaths(
-				ruleContext.Program.Options(),
-				ruleContext.Program.GetCurrentDirectory(),
-				narrowCatchModule,
-			),
+			ruleContext:   ruleContext,
+			modulePaths:   narrowCatchModulePaths(ruleContext.Program),
 			caseSensitive: ruleContext.Program.UseCaseSensitiveFileNames(),
 		}
 		if !judgment.exportsBugCheck(mappedModuleFiles(ruleContext.Program, judgment.modulePaths)) {
@@ -199,5 +200,18 @@ var CorrectnessRequireNarrowCatch = rule.Rule[ProjectRootOptions]{
 // narrowCatchFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps
 // to, the files whose exports decide whether any file is judged.
 func narrowCatchFingerprint(program rule.Program, _ rule.Given[ProjectRootOptions]) [sha256.Size]byte {
-	return mappedModuleFilesContentFingerprint(program, []string{narrowCatchModule})
+	return mappedModuleFilesContentFingerprint(program, narrowCatchModules)
+}
+
+// narrowCatchModulePaths is where the program's `paths` map each of the bug functions' modules, each without an
+// extension.
+func narrowCatchModulePaths(program rule.Program) []string {
+	modulePaths := []string{}
+	for _, module := range narrowCatchModules {
+		modulePaths = append(
+			modulePaths,
+			mappedModulePaths(program.Options(), program.GetCurrentDirectory(), module)...,
+		)
+	}
+	return modulePaths
 }

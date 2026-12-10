@@ -1962,3 +1962,22 @@ func TestCorrectnessRequireNarrowCatchReadsTestsFoldersBelowTheRoot(test *testin
 	)
 	rule_testing.ExpectFindings(test, result, "catchTakesAll")
 }
+
+// nexus may keep the report of a bug in a module of its own, `errors/BugReport`: a catch opening with it is a boundary
+// wherever nexus declares it, and the same function declared outside nexus still is not.
+func TestCorrectnessRequireNarrowCatchReadsTheReportFromItsOwnModule(test *testing.T) {
+	test.Parallel()
+	report := "import { isBug } from '@nexus/source/errors/Bug';\n" +
+		"export function reportIfBug(error: unknown, where: string): boolean { return isBug(error) && where !== ''; }\n"
+	for _, module := range []string{"@nexus/source/errors/BugReport", "../elsewhere/BugReport"} {
+		source := strings.Replace(narrowCatchReportImport, "@nexus/source/errors/Bug", module, 1) +
+			narrowCatchLoad("error", "reportIfBug(error, 'the read');\nlog(error);\nreturn undefined;\n")
+		result := runNarrowCatch(test, narrowCatchFiles(source, map[string]string{
+			"libraries/nexus/source/errors/BugReport.ts": report, "source/elsewhere/BugReport.ts": report,
+		}), narrowCatchSubject)
+		if (len(result.Diagnostics) == 0) != strings.HasPrefix(module, "@nexus") {
+			test.Errorf("a reportIfBug from %s: %d findings, want a boundary only from nexus",
+				module, len(result.Diagnostics))
+		}
+	}
+}
