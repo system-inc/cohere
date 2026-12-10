@@ -38,26 +38,22 @@ declare global {
 }
 `
 
-// environmentVariableDoorProcessFixture stands in for nexus's Process: the process in effect, its variables, one of
-// them, the setter, and a name a file can import from the module first.
+// environmentVariableDoorProcessFixture stands in for nexus's Process: the process in effect behind the door, and the
+// door itself with its variables, one of them, and the setter.
 const environmentVariableDoorProcessFixture = `
 export interface ProcessInterface {
     readonly environmentVariables: () => Readonly<Record<string, string | undefined>>;
     readonly setEnvironmentVariable: (name: string, value: string | undefined) => void;
 }
 declare const processInEffect: ProcessInterface;
-export function currentProcess(): ProcessInterface {
-    return processInEffect;
+export interface ProcessDoorInterface extends ProcessInterface {
+    readonly environmentVariable: (name: string) => string | undefined;
 }
-export function processEnvironmentVariable(name: string): string | undefined {
-    return currentProcess().environmentVariables()[name];
-}
-export function processEnvironmentVariables(): Readonly<Record<string, string | undefined>> {
-    return currentProcess().environmentVariables();
-}
-export function setProcessEnvironmentVariable(name: string, value: string | undefined): void {
-    currentProcess().setEnvironmentVariable(name, value);
-}
+export const Process: ProcessDoorInterface = {
+    environmentVariables: () => processInEffect.environmentVariables(),
+    setEnvironmentVariable: (name, value) => processInEffect.setEnvironmentVariable(name, value),
+    environmentVariable: (name) => processInEffect.environmentVariables()[name],
+};
 `
 
 // environmentVariableDoorWorld is what the product's code calls, in a module of its own: a program to start, and a
@@ -80,11 +76,9 @@ func environmentVariableDoorFiles(subject string, source string) map[string]stri
 	}
 }
 
-// environmentVariableDoorImport is the import a file that imported nothing gets for a name of the door, in its
-// organized group.
-func environmentVariableDoorImport(name string) string {
-	return "// Dependencies - Nexus\nimport { " + name + " } from '@nexus/source/system/Process';\n\n"
-}
+// environmentVariableDoorImport is the import a file that imported nothing gets for `Process`, in its organized group.
+const environmentVariableDoorImport = "// Dependencies - Nexus\n" +
+	"import { Process } from '@nexus/source/system/Process';\n\n"
 
 // environmentVariableDoorFixedCase is one reach the rule reports and fixes, in a file at subject.
 type environmentVariableDoorFixedCase struct {
@@ -99,13 +93,13 @@ type environmentVariableDoorFixedCase struct {
 // it judges: a module of the product, a test, and nexus's own source outside its native files.
 func environmentVariableDoorReadCases() []environmentVariableDoorFixedCase {
 	home := "export function home(): string | undefined {\n    return process.env.HOME;\n}\n"
-	homeFixed := environmentVariableDoorImport("processEnvironmentVariable") +
-		"export function home(): string | undefined {\n    return processEnvironmentVariable('HOME');\n}\n"
+	homeFixed := environmentVariableDoorImport +
+		"export function home(): string | undefined {\n    return Process.environmentVariable('HOME');\n}\n"
 	read := func(name string, expression string, fixedExpression string) environmentVariableDoorFixedCase {
 		return environmentVariableDoorFixedCase{name, environmentVariableDoorSubject,
 			"export function read(name: string): string | undefined {\n    return " + expression + ";\n}\n",
 			"environmentVariable",
-			environmentVariableDoorImport("processEnvironmentVariable") +
+			environmentVariableDoorImport +
 				"export function read(name: string): string | undefined {\n    return " + fixedExpression +
 				";\n}\n"}
 	}
@@ -114,19 +108,19 @@ func environmentVariableDoorReadCases() []environmentVariableDoorFixedCase {
 		{"globalThis.process.env.NAME", environmentVariableDoorSubject,
 			"export function home(): string | undefined {\n    return globalThis.process.env.HOME;\n}\n",
 			"environmentVariable", homeFixed},
-		read("process.env['NAME']", "process.env['HOME']", "processEnvironmentVariable('HOME')"),
-		read("a string key keeps its double quotes", `process.env["HOME"]`, `processEnvironmentVariable("HOME")`),
-		read("process.env[name]", "process.env[name]", "processEnvironmentVariable(name)"),
+		read("process.env['NAME']", "process.env['HOME']", "Process.environmentVariable('HOME')"),
+		read("a string key keeps its double quotes", `process.env["HOME"]`, `Process.environmentVariable("HOME")`),
+		read("process.env[name]", "process.env[name]", "Process.environmentVariable(name)"),
 		read("a computed key written as a template", "process.env[`${name}_URL`]",
-			"processEnvironmentVariable(`${name}_URL`)"),
+			"Process.environmentVariable(`${name}_URL`)"),
 		read("process.env.NAME inside an optional chain", "process.env.HOME?.trim()",
-			"processEnvironmentVariable('HOME')?.trim()"),
+			"Process.environmentVariable('HOME')?.trim()"),
 		{"a dotted name in a file that writes double quotes", environmentVariableDoorSubject,
 			"export const label = \"home\";\n" +
 				"export function home(): string | undefined {\n    return process.env.HOME;\n}\n",
 			"environmentVariable",
-			environmentVariableDoorImport("processEnvironmentVariable") + "export const label = \"home\";\n" +
-				"export function home(): string | undefined {\n    return processEnvironmentVariable(\"HOME\");\n}\n"},
+			environmentVariableDoorImport + "export const label = \"home\";\n" +
+				"export function home(): string | undefined {\n    return Process.environmentVariable(\"HOME\");\n}\n"},
 		{"a test", "source/orders/Orders.test.ts", home, "environmentVariable", homeFixed},
 		{"nexus's own source", "libraries/nexus/source/files/Paths.ts", home, "environmentVariable", homeFixed},
 		{"a file outside nexus named as nexus's native files are", "source/orders/NativeOrders.ts", home,
@@ -136,37 +130,38 @@ func environmentVariableDoorReadCases() []environmentVariableDoorFixedCase {
 
 // environmentVariableDoorWriteAndWholeCases are each assignment the rule fixes and each read of the whole object.
 func environmentVariableDoorWriteAndWholeCases() []environmentVariableDoorFixedCase {
-	setImport := environmentVariableDoorImport("setProcessEnvironmentVariable")
-	wholeImport := environmentVariableDoorImport("processEnvironmentVariables")
 	whole := func(name string, body string, fixedBody string) environmentVariableDoorFixedCase {
 		return environmentVariableDoorFixedCase{name, environmentVariableDoorSubject,
 			"// Dependencies - Utilities\nimport { spawn } from '../world/World';\n\n" + body,
 			"environmentVariables",
-			wholeImport + "// Dependencies - Utilities\nimport { spawn } from '../world/World';\n\n" + fixedBody}
+			environmentVariableDoorImport + "// Dependencies - Utilities\nimport { spawn } from '../world/World';\n\n" +
+				fixedBody}
 	}
 	return []environmentVariableDoorFixedCase{
 		{"an assignment as a statement", environmentVariableDoorSubject,
 			"export function quiet(): void {\n    process.env.MODE = 'quiet';\n}\n", "setEnvironmentVariable",
-			setImport + "export function quiet(): void {\n    setProcessEnvironmentVariable('MODE', 'quiet');\n}\n"},
+			environmentVariableDoorImport + "export function quiet(): void {\n" +
+				"    Process.setEnvironmentVariable('MODE', 'quiet');\n}\n"},
 		{"an assignment with a computed key and an expression", environmentVariableDoorSubject,
 			"export function set(name: string, value: string): void {\n    process.env[name] = value + '/bin';\n}\n",
 			"setEnvironmentVariable",
-			setImport + "export function set(name: string, value: string): void {\n" +
-				"    setProcessEnvironmentVariable(name, value + '/bin');\n}\n"},
+			environmentVariableDoorImport + "export function set(name: string, value: string): void {\n" +
+				"    Process.setEnvironmentVariable(name, value + '/bin');\n}\n"},
 		{"an assignment through globalThis", environmentVariableDoorSubject,
 			"export function quiet(): void {\n    globalThis.process.env['MODE'] = 'quiet';\n}\n",
 			"setEnvironmentVariable",
-			setImport + "export function quiet(): void {\n    setProcessEnvironmentVariable('MODE', 'quiet');\n}\n"},
+			environmentVariableDoorImport + "export function quiet(): void {\n" +
+				"    Process.setEnvironmentVariable('MODE', 'quiet');\n}\n"},
 		whole("process.env spread",
 			"export const started = spawn('ls', { env: { ...process.env, MODE: 'quiet' } });\n",
-			"export const started = spawn('ls', { env: { ...processEnvironmentVariables(), MODE: 'quiet' } });\n"),
+			"export const started = spawn('ls', { env: { ...Process.environmentVariables(), MODE: 'quiet' } });\n"),
 		whole("process.env handed to a program", "export const started = spawn('ls', { env: process.env });\n",
-			"export const started = spawn('ls', { env: processEnvironmentVariables() });\n"),
+			"export const started = spawn('ls', { env: Process.environmentVariables() });\n"),
 		whole("process.env looked through", "export const names = spawn(Object.keys(process.env).join(), {});\n",
-			"export const names = spawn(Object.keys(processEnvironmentVariables()).join(), {});\n"),
+			"export const names = spawn(Object.keys(Process.environmentVariables()).join(), {});\n"),
 		whole("a method called on process.env",
 			"export const known = spawn(String(process.env.hasOwnProperty('HOME')), {});\n",
-			"export const known = spawn(String(processEnvironmentVariables().hasOwnProperty('HOME')), {});\n"),
+			"export const known = spawn(String(Process.environmentVariables().hasOwnProperty('HOME')), {});\n"),
 	}
 }
 
@@ -195,7 +190,7 @@ func TestCorrectnessRequireEnvironmentVariableDoorFixesEachReach(test *testing.T
 
 // TestCorrectnessRequireEnvironmentVariableDoorWritesTheImportOnceForTwoFindings: an assignment whose value reads
 // another variable carries two findings that overlap, each with the import, and the fix pass lands both, the second
-// asked again over a file that imports the first name, so one import names both.
+// asked again over a file that imports the door, so the door is imported once.
 func TestCorrectnessRequireEnvironmentVariableDoorWritesTheImportOnceForTwoFindings(test *testing.T) {
 	test.Parallel()
 	source := "export function copy(): string | undefined {\n    process.env.FIRST = process.env.SECOND ?? '';\n" +
@@ -213,11 +208,10 @@ func TestCorrectnessRequireEnvironmentVariableDoorWritesTheImportOnceForTwoFindi
 			test.Fatalf("finding %d carries %d fixes, want its call and import as one", index, len(diagnostic.Fixes))
 		}
 	}
-	want := "// Dependencies - Nexus\nimport { processEnvironmentVariable, setProcessEnvironmentVariable } from " +
-		"'@nexus/source/system/Process';\n\n" +
+	want := environmentVariableDoorImport +
 		"export function copy(): string | undefined {\n" +
-		"    setProcessEnvironmentVariable('FIRST', processEnvironmentVariable('SECOND') ?? '');\n" +
-		"    return processEnvironmentVariable('FIRST');\n}\n"
+		"    Process.setEnvironmentVariable('FIRST', Process.environmentVariable('SECOND') ?? '');\n" +
+		"    return Process.environmentVariable('FIRST');\n}\n"
 	fixed := doorFixedThroughTheFixPass(
 		test,
 		CorrectnessRequireEnvironmentVariableDoor,
@@ -234,10 +228,9 @@ func TestCorrectnessRequireEnvironmentVariableDoorWritesTheImportOnceForTwoFindi
 // already gets the call alone.
 func TestCorrectnessRequireEnvironmentVariableDoorNeedsNoImportWhereTheNameIsInScope(test *testing.T) {
 	test.Parallel()
-	header := "// Dependencies - Nexus\n" +
-		"import { processEnvironmentVariable } from '@nexus/source/system/Process';\n\n"
+	header := environmentVariableDoorImport
 	source := header + "export function paths(): string {\n" +
-		"    return (processEnvironmentVariable('HOME') ?? '') + process.env.PATH;\n}\n"
+		"    return (Process.environmentVariable('HOME') ?? '') + process.env.PATH;\n}\n"
 	files := environmentVariableDoorFiles(environmentVariableDoorSubject, source)
 	result := rule_testing.RunTypedFiles(
 		test,
@@ -247,7 +240,7 @@ func TestCorrectnessRequireEnvironmentVariableDoorNeedsNoImportWhereTheNameIsInS
 	)
 	rule_testing.ExpectFindings(test, result, "environmentVariable")
 	want := header + "export function paths(): string {\n" +
-		"    return (processEnvironmentVariable('HOME') ?? '') + processEnvironmentVariable('PATH');\n}\n"
+		"    return (Process.environmentVariable('HOME') ?? '') + Process.environmentVariable('PATH');\n}\n"
 	rule_testing.ExpectFixedSource(test, result, want)
 	expectDoorTypeChecks(test, files, environmentVariableDoorSubject, want)
 }
@@ -295,10 +288,9 @@ func environmentVariableDoorUnfixedCases() []environmentVariableDoorUnfixedCase 
 		{"process.env handed to Reflect.deleteProperty", environmentVariableDoorSubject,
 			inQuiet("Reflect.deleteProperty(process.env, values[0] ?? 'MODE');"), "writeEnvironmentVariables", ""},
 		{"a name the door uses, declared here", environmentVariableDoorSubject,
-			"function processEnvironmentVariable(name: string): string {\n    return name;\n}\n" +
-				"export function home(): string | undefined {\n" +
-				"    return processEnvironmentVariable('HOME') + process.env.HOME;\n}\n",
-			"environmentVariable", "no fix: processEnvironmentVariable names something else here"},
+			"const Process = { name: 'orders' };\n" +
+				"export function home(): string | undefined {\n    return Process.name + process.env.HOME;\n}\n",
+			"environmentVariable", "no fix: Process names something else here"},
 		{"the process's own module", environmentVariableDoorProcessFile,
 			environmentVariableDoorProcessFixture +
 				"export function home(): string | undefined {\n    return process.env.HOME;\n}\n",
@@ -392,28 +384,39 @@ func TestCorrectnessRequireEnvironmentVariableDoorStaysSilent(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireEnvironmentVariableDoorJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Process, or
-// a Process that exports none of the three names or misses one, has no door to send a reach through, so none of its
-// files is judged.
+// TestCorrectnessRequireEnvironmentVariableDoorJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Process, a
+// Process that exports no door, one that exports the reaches as plain functions alone, a door missing one member, or a
+// door that is a type alone has no door to send a reach through, so none of its files is judged.
 func TestCorrectnessRequireEnvironmentVariableDoorJudgesOnlyAProgramWithTheDoor(test *testing.T) {
 	test.Parallel()
 	source := "export function swap(): string | undefined {\n    process.env.MODE = 'quiet';\n" +
 		"    return process.env.HOME + String(Object.keys(process.env));\n}\n"
-	read := "export function processEnvironmentVariable(name: string): string | undefined {\n" +
-		"    return name;\n}\n"
-	readAll := "export function processEnvironmentVariables(): Record<string, string | undefined> {\n" +
-		"    return {};\n}\n"
-	set := "export function setProcessEnvironmentVariable(name: string, value: string | undefined): void {\n" +
+	plainFunctions := "export function processEnvironmentVariable(name: string): string | undefined {\n" +
+		"    return name;\n}\n" +
+		"export function processEnvironmentVariables(): Record<string, string | undefined> {\n" +
+		"    return {};\n}\n" +
+		"export function setProcessEnvironmentVariable(name: string, value: string | undefined): void {\n" +
 		"    void name;\n    void value;\n}\n"
+	read := "    environmentVariable: (name: string): string | undefined => name,\n"
+	readAll := "    environmentVariables: (): Record<string, string | undefined> => ({}),\n"
+	set := "    setEnvironmentVariable: (name: string, value: string | undefined): void => void [name, value],\n"
+	door := func(members string) string {
+		return "export const Process = {\n" + members + "};\n"
+	}
 	cases := []struct {
 		name    string
 		process string
 	}{
 		{"no Process mapped", ""},
-		{"a Process that exports none of the names", "export const processVersion = 1;\n"},
-		{"a Process missing processEnvironmentVariable", readAll + set},
-		{"a Process missing processEnvironmentVariables", read + set},
-		{"a Process missing setProcessEnvironmentVariable", read + readAll},
+		{"a Process that exports no door", "export const processVersion = 1;\n"},
+		{"a Process that exports plain functions alone", plainFunctions},
+		{"a door missing environmentVariable", door(readAll + set)},
+		{"a door missing environmentVariables", door(read + set)},
+		{"a door missing setEnvironmentVariable", door(read + readAll)},
+		{"a door that is a type alone",
+			"export interface Process {\n    readonly environmentVariable: (name: string) => string | undefined;\n" +
+				"    readonly environmentVariables: () => Record<string, string | undefined>;\n" +
+				"    readonly setEnvironmentVariable: (name: string, value: string | undefined) => void;\n}\n"},
 	}
 	for _, programCase := range cases {
 		test.Run(programCase.name, func(test *testing.T) {

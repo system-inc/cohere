@@ -35,7 +35,7 @@ func (judgment *randomDoorJudgment) checkCall(node *ast.Node) {
 }
 
 // report reports one draw from the machine's random on node, with its fix where it has one: the draw rewritten as
-// the same draw from the random in effect, joined with the import its call needs. `getRandomValues` has none.
+// the same draw from the random in effect, joined with the import the door needs. `getRandomValues` has none.
 func (judgment *randomDoorJudgment) report(node *ast.Node, draw randomDoorDraw) {
 	ruleContext := judgment.door.ruleContext
 	message := rule.Message{
@@ -46,7 +46,7 @@ func (judgment *randomDoorJudgment) report(node *ast.Node, draw randomDoorDraw) 
 		ruleContext.ReportNode(node, message)
 		return
 	}
-	fix, fixable := judgment.door.fix(node, draw.replacement, draw.importName)
+	fix, fixable := judgment.door.fix(node, draw.replacement)
 	if !fixable {
 		ruleContext.ReportNode(node, message)
 		return

@@ -12,10 +12,6 @@ import (
 type standardStreamsDoorJudgment struct {
 	standardOutput *doorJudgment
 	standardError  *doorJudgment
-	// membersRead and hasMembers are whether the doors' members were read yet, and whether each door the program
-	// exports has every method a fix calls.
-	membersRead bool
-	hasMembers  bool
 }
 
 // checkCall reports `console.log`, `console.info` and `console.debug`, and `console.error` and `console.warn`, each
@@ -40,51 +36,11 @@ func (judgment *standardStreamsDoorJudgment) checkCall(node *ast.Node) {
 	judgment.report(node, callee, stream)
 }
 
-// programHasDoors says whether the program's nexus has both doors, each exported with every method a fix calls, read
-// once for the file. The output door's export is read already by the time this is asked, since isGlobal reads it
-// before it answers that a name is the global.
+// programHasDoors says whether the program's nexus has both doors, each exported with every method a fix calls. The
+// output door is read already by the time this is asked, since isGlobal reads it before it answers that a name is the
+// global, and each door reads the program once for the file.
 func (judgment *standardStreamsDoorJudgment) programHasDoors() bool {
-	if judgment.membersRead {
-		return judgment.hasMembers
-	}
-	judgment.membersRead = true
-	judgment.hasMembers = judgment.standardOutput.programHasDoor() && judgment.standardError.programHasDoor() &&
-		judgment.exportHasMembers(judgment.standardOutput, standardStreamsDoorOutputName) &&
-		judgment.exportHasMembers(judgment.standardError, standardStreamsDoorErrorName)
-	return judgment.hasMembers
-}
-
-// exportHasMembers says whether one of the files a door's module maps to exports name as a value whose type has
-// every method a fix calls, `writeLine` and `writeValues`, read through the checker by name.
-func (judgment *standardStreamsDoorJudgment) exportHasMembers(door *doorJudgment, name string) bool {
-	typeChecker := judgment.standardOutput.ruleContext.TypeChecker
-	for _, moduleFile := range door.moduleFiles {
-		module := typeChecker.GetSymbolOfDeclaration(moduleFile.AsNode())
-		if module == nil {
-			// A file that isn't a module exports nothing.
-			continue
-		}
-		for _, symbol := range typeChecker.GetExportsOfModule(module) {
-			if symbol.Name() != name {
-				continue
-			}
-			if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
-				symbol = checker.SkipAlias(symbol, typeChecker)
-			}
-			if symbol == nil {
-				continue
-			}
-			exportType := typeChecker.GetTypeOfSymbol(symbol)
-			hasEvery := exportType != nil
-			for _, member := range []string{standardStreamsDoorWriteLine, standardStreamsDoorWriteValues} {
-				hasEvery = hasEvery && typeChecker.GetPropertyOfType(exportType, member) != nil
-			}
-			if hasEvery {
-				return true
-			}
-		}
-	}
-	return false
+	return judgment.standardOutput.programHasDoor() && judgment.standardError.programHasDoor()
 }
 
 // report reports one write to the machine's console on node, with its fix where it has one: callee rewritten as the
@@ -112,7 +68,7 @@ func (judgment *standardStreamsDoorJudgment) report(
 			"module":  stream.module,
 		}),
 	}
-	fix, fixable := door.fix(callee, stream.name+"."+method, stream.name)
+	fix, fixable := door.fix(callee, stream.name+"."+method)
 	if !fixable {
 		ruleContext.ReportNode(node, message)
 		return

@@ -29,6 +29,9 @@ const (
 	standardStreamsDoorWriteValues = "writeValues"
 )
 
+// standardStreamsDoorMembers are the members each door must have, every method a fix calls.
+var standardStreamsDoorMembers = []string{standardStreamsDoorWriteLine, standardStreamsDoorWriteValues}
+
 // standardStreamsDoorGlobal is the global whose writes the rule reports.
 const standardStreamsDoorGlobal = "console"
 
@@ -157,13 +160,15 @@ var CorrectnessRequireStandardStreamsDoor = rule.Rule[rule.NoOptions]{
 				ruleContext,
 				ruleContext.Program,
 				standardStreamsDoorOutputModule,
-				[]string{standardStreamsDoorOutputName},
+				standardStreamsDoorOutputName,
+				standardStreamsDoorMembers,
 			),
 			standardError: newDoorJudgment(
 				ruleContext,
 				ruleContext.Program,
 				standardStreamsDoorErrorModule,
-				[]string{standardStreamsDoorErrorName},
+				standardStreamsDoorErrorName,
+				standardStreamsDoorMembers,
 			),
 		}
 		return rule.Listeners{

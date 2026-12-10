@@ -27,28 +27,34 @@ const clockDoorTsconfig = `{
 	"include": ["**/*.ts"]
 }`
 
-// clockDoorClockFixture stands in for nexus's Clock: the clock in effect, the time now on it as a Date, and a name a
-// file can import from the module first.
+// clockDoorClockFixture stands in for nexus's Clock: the clock in effect behind the door, the door itself with every
+// member the rule names, and names a file can import from the module beside it.
 const clockDoorClockFixture = `
+export type ActionType = () => void;
 export interface ClockTimerInterface {
     readonly cancel: () => void;
 }
 export interface ClockInterface {
     readonly nowInMilliseconds: () => number;
     readonly elapsedInMilliseconds: () => number;
-    readonly schedule: (work: () => void, delayInMilliseconds: number) => ClockTimerInterface;
+    readonly schedule: (work: ActionType, delayInMilliseconds: number) => ClockTimerInterface;
 }
 declare const clockInEffect: ClockInterface;
-export function currentClock(): ClockInterface {
-    return clockInEffect;
-}
 export function runWithClock<Result>(clock: ClockInterface, work: () => Result): Result {
     void clock;
     return work();
 }
-export function currentDate(): Date {
-    return new Date(currentClock().nowInMilliseconds());
+export interface ClockDoorInterface extends ClockInterface {
+    readonly scheduleRepeating: (work: ActionType, intervalInMilliseconds: number) => ClockTimerInterface;
+    readonly nowAsDate: () => Date;
 }
+export const Clock: ClockDoorInterface = {
+    nowInMilliseconds: () => clockInEffect.nowInMilliseconds(),
+    elapsedInMilliseconds: () => clockInEffect.elapsedInMilliseconds(),
+    schedule: (work, delayInMilliseconds) => clockInEffect.schedule(work, delayInMilliseconds),
+    scheduleRepeating: (work, intervalInMilliseconds) => clockInEffect.schedule(work, intervalInMilliseconds),
+    nowAsDate: () => new Date(clockInEffect.nowInMilliseconds()),
+};
 `
 
 // clockDoorWorld is what the product's code calls, in a module of its own: a helper, and a value named as a global is.
@@ -93,36 +99,33 @@ type clockDoorFixedCase struct {
 	fixed   string
 }
 
-// clockDoorStampImport is the import a file that imported nothing gets for `currentClock`, in its organized group.
-const clockDoorStampImport = "// Dependencies - Nexus\nimport { currentClock } from '@nexus/source/time/Clock';\n\n"
-
-// clockDoorDateImport is the import a file that imported nothing gets for `currentDate`, in its organized group.
-const clockDoorDateImport = "// Dependencies - Nexus\nimport { currentDate } from '@nexus/source/time/Clock';\n\n"
+// clockDoorImport is the import a file that imported nothing gets for `Clock`, in its organized group.
+const clockDoorImport = "// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n"
 
 // clockDoorFixedCases are each read the rule fixes, each spelling of it, and each kind of file it judges: a module of
 // the product, a test, a file in a `tests` folder, and nexus's own source outside its native files.
 func clockDoorFixedCases() []clockDoorFixedCase {
 	stamp := "export function stamp(): number {\n    return Date.now();\n}\n"
-	stampFixed := clockDoorStampImport + "export function stamp(): number {\n" +
-		"    return currentClock().nowInMilliseconds();\n}\n"
+	stampFixed := clockDoorImport + "export function stamp(): number {\n" +
+		"    return Clock.nowInMilliseconds();\n}\n"
 	return []clockDoorFixedCase{
 		{"Date.now()", clockDoorSubject, stamp, "dateNow", stampFixed},
 		{"new Date()", clockDoorSubject,
 			"export function today(): Date {\n    return new Date();\n}\n", "newDate",
-			clockDoorDateImport + "export function today(): Date {\n    return currentDate();\n}\n"},
+			clockDoorImport + "export function today(): Date {\n    return Clock.nowAsDate();\n}\n"},
 		{"new Date with no parentheses", clockDoorSubject,
 			"export function today(): number {\n    return (new Date).getTime();\n}\n", "newDate",
-			clockDoorDateImport + "export function today(): number {\n    return (currentDate()).getTime();\n}\n"},
+			clockDoorImport + "export function today(): number {\n    return (Clock.nowAsDate()).getTime();\n}\n"},
 		{"performance.now()", clockDoorSubject,
 			"export function begin(): number {\n    return performance.now();\n}\n", "performanceNow",
-			clockDoorStampImport + "export function begin(): number {\n" +
-				"    return currentClock().elapsedInMilliseconds();\n}\n"},
+			clockDoorImport + "export function begin(): number {\n" +
+				"    return Clock.elapsedInMilliseconds();\n}\n"},
 		{"globalThis.Date.now()", clockDoorSubject,
 			"export function stamp(): number {\n    return globalThis.Date.now();\n}\n", "dateNow", stampFixed},
 		{"globalThis.performance.now()", clockDoorSubject,
 			"export function begin(): number {\n    return globalThis.performance.now();\n}\n", "performanceNow",
-			clockDoorStampImport + "export function begin(): number {\n" +
-				"    return currentClock().elapsedInMilliseconds();\n}\n"},
+			clockDoorImport + "export function begin(): number {\n" +
+				"    return Clock.elapsedInMilliseconds();\n}\n"},
 		{"a test", "source/orders/Orders.test.ts", stamp, "dateNow", stampFixed},
 		{"a file in a tests folder", "tests/orders/OrderFixtures.ts", stamp, "dateNow", stampFixed},
 		{"nexus's own source", "libraries/nexus/source/time/StopWatch.ts", stamp, "dateNow", stampFixed},
@@ -163,9 +166,9 @@ func TestCorrectnessRequireClockDoorWritesTheImportOnceForTwoFindings(test *test
 			test.Fatalf("finding %d carries %d fixes, want its call and import as one", index, len(diagnostic.Fixes))
 		}
 	}
-	want := clockDoorStampImport + "export function elapsed(): number {\n" +
-		"    const startedAt = currentClock().nowInMilliseconds();\n" +
-		"    return currentClock().nowInMilliseconds() - startedAt;\n}\n"
+	want := clockDoorImport + "export function elapsed(): number {\n" +
+		"    const startedAt = Clock.nowInMilliseconds();\n" +
+		"    return Clock.nowInMilliseconds() - startedAt;\n}\n"
 	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
 	if fixed != want {
 		test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
@@ -173,15 +176,14 @@ func TestCorrectnessRequireClockDoorWritesTheImportOnceForTwoFindings(test *test
 	expectDoorTypeChecks(test, files, clockDoorSubject, fixed)
 }
 
-// TestCorrectnessRequireClockDoorImportsBothNamesOnce: a file reading the time both ways ends with one import naming
-// both, in the order the names sort.
-func TestCorrectnessRequireClockDoorImportsBothNamesOnce(test *testing.T) {
+// TestCorrectnessRequireClockDoorImportsTheDoorOnceForEveryRead: a file reading the time both ways ends with one import
+// of the door, which every read calls through.
+func TestCorrectnessRequireClockDoorImportsTheDoorOnceForEveryRead(test *testing.T) {
 	test.Parallel()
 	source := "export function stamps(): [number, Date] {\n    return [Date.now(), new Date()];\n}\n"
 	files := clockDoorFiles(clockDoorSubject, source, nil)
-	want := "// Dependencies - Nexus\nimport { currentClock, currentDate } from '@nexus/source/time/Clock';\n\n" +
-		"export function stamps(): [number, Date] {\n" +
-		"    return [currentClock().nowInMilliseconds(), currentDate()];\n}\n"
+	want := clockDoorImport + "export function stamps(): [number, Date] {\n" +
+		"    return [Clock.nowInMilliseconds(), Clock.nowAsDate()];\n}\n"
 	fixed := doorFixedThroughTheFixPass(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
 	if fixed != want {
 		test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
@@ -197,84 +199,83 @@ type clockDoorImportCase struct {
 }
 
 // clockDoorImportCases are each place the import goes: joined into the module's import in the order the names sort,
-// on one line and a name a line, beside an import of the module it can't join, among nexus's other imports by
-// specifier, as a new group before a later group's header and after an earlier one's, after the section of a file
-// that writes no headers, and below a file's description.
+// among its names on one line, first of a name a line, and last, beside an import of the module it can't join, among
+// nexus's other imports by specifier, as a new group before a later group's header and after an earlier one's, after
+// the section of a file that writes no headers, and below a file's description.
 func clockDoorImportCases() []clockDoorImportCase {
 	body := "export function stamp(): number {\n    return runWithClock(currentClockOf(), () => Date.now());\n}\n"
 	fixedBody := "export function stamp(): number {\n" +
-		"    return runWithClock(currentClockOf(), () => currentClock().nowInMilliseconds());\n}\n"
+		"    return runWithClock(currentClockOf(), () => Clock.nowInMilliseconds());\n}\n"
 	local := "function currentClockOf(): ClockInterface {\n    throw new Error('no clock');\n}\n"
 	plain := "export function stamp(): number {\n    return helper(Date.now());\n}\n"
-	plainFixed := "export function stamp(): number {\n    return helper(currentClock().nowInMilliseconds());\n}\n"
+	plainFixed := "export function stamp(): number {\n    return helper(Clock.nowInMilliseconds());\n}\n"
 	return []clockDoorImportCase{
 		{"joined on one line",
 			"// Dependencies - Nexus\n" +
-				"import { type ClockInterface, runWithClock } from '@nexus/source/time/Clock';\n\n" +
+				"import { type ActionType, type ClockInterface, runWithClock } from '@nexus/source/time/Clock';\n\n" +
 				local + body,
-			"// Dependencies - Nexus\n" +
-				"import { type ClockInterface, currentClock, runWithClock } from '@nexus/source/time/Clock';\n\n" +
-				local + fixedBody},
+			"// Dependencies - Nexus\nimport { type ActionType, Clock, type ClockInterface, runWithClock } " +
+				"from '@nexus/source/time/Clock';\n\n" + local + fixedBody},
 		{"joined a name a line",
 			"// Dependencies - Nexus\nimport {\n    type ClockInterface,\n    runWithClock,\n" +
 				"} from '@nexus/source/time/Clock';\n\n" +
 				local + body,
-			"// Dependencies - Nexus\nimport {\n    type ClockInterface,\n    currentClock,\n    runWithClock,\n" +
+			"// Dependencies - Nexus\nimport {\n    Clock,\n    type ClockInterface,\n    runWithClock,\n" +
 				"} from '@nexus/source/time/Clock';\n\n" + local + fixedBody},
 		{"joined at the end",
-			"// Dependencies - Nexus\nimport { type ClockInterface } from '@nexus/source/time/Clock';\n\n" +
-				"export function stamp(clock: ClockInterface): number {\n" +
-				"    return clock.nowInMilliseconds() + Date.now();\n}\n",
+			"// Dependencies - Nexus\nimport { type ActionType } from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(work: ActionType): number {\n" +
+				"    work();\n    return Date.now();\n}\n",
 			"// Dependencies - Nexus\n" +
-				"import { type ClockInterface, currentClock } from '@nexus/source/time/Clock';\n\n" +
-				"export function stamp(clock: ClockInterface): number {\n" +
-				"    return clock.nowInMilliseconds() + currentClock().nowInMilliseconds();\n}\n"},
+				"import { type ActionType, Clock } from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(work: ActionType): number {\n" +
+				"    work();\n    return Clock.nowInMilliseconds();\n}\n"},
 		{"beside a type-only import of the module",
 			"// Dependencies - Nexus\nimport type { ClockInterface } from '@nexus/source/time/Clock';\n" +
 				"import { runWithClock } from '@nexus/source/time/Clock';\n\n" + local + body,
 			"// Dependencies - Nexus\nimport type { ClockInterface } from '@nexus/source/time/Clock';\n" +
-				"import { currentClock, runWithClock } from '@nexus/source/time/Clock';\n\n" + local + fixedBody},
+				"import { Clock, runWithClock } from '@nexus/source/time/Clock';\n\n" + local + fixedBody},
 		{"after a type-only import it can't join",
 			"// Dependencies - Nexus\nimport type { ClockInterface } from '@nexus/source/time/Clock';\n\n" +
 				"export function stamp(clock: ClockInterface): number {\n" +
 				"    return clock.nowInMilliseconds() + Date.now();\n}\n",
 			"// Dependencies - Nexus\nimport type { ClockInterface } from '@nexus/source/time/Clock';\n" +
-				"import { currentClock } from '@nexus/source/time/Clock';\n\n" +
+				"import { Clock } from '@nexus/source/time/Clock';\n\n" +
 				"export function stamp(clock: ClockInterface): number {\n" +
-				"    return clock.nowInMilliseconds() + currentClock().nowInMilliseconds();\n}\n"},
+				"    return clock.nowInMilliseconds() + Clock.nowInMilliseconds();\n}\n"},
 		{"among nexus's imports by specifier",
 			"// Dependencies - Nexus\nimport { delay } from '@nexus/source/coordination/Delay';\n" +
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
 				"export function stamp(): number {\n    return delay(zero) + Date.now();\n}\n",
 			"// Dependencies - Nexus\nimport { delay } from '@nexus/source/coordination/Delay';\n" +
-				"import { currentClock } from '@nexus/source/time/Clock';\n" +
+				"import { Clock } from '@nexus/source/time/Clock';\n" +
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
-				"export function stamp(): number {\n    return delay(zero) + currentClock().nowInMilliseconds();\n}\n"},
+				"export function stamp(): number {\n    return delay(zero) + Clock.nowInMilliseconds();\n}\n"},
 		{"first among nexus's imports, below the group's header",
 			"// Dependencies - Nexus\n" +
 				"// cohere-disable-next-line nexus/import-require-module-alias -- the fixture's own reason\n" +
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
 				"export function stamp(): number {\n    return zero + Date.now();\n}\n",
-			"// Dependencies - Nexus\nimport { currentClock } from '@nexus/source/time/Clock';\n" +
+			"// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n" +
 				"// cohere-disable-next-line nexus/import-require-module-alias -- the fixture's own reason\n" +
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
-				"export function stamp(): number {\n    return zero + currentClock().nowInMilliseconds();\n}\n"},
+				"export function stamp(): number {\n    return zero + Clock.nowInMilliseconds();\n}\n"},
 		{"a new group before a later group",
 			"// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" + plain,
-			"// Dependencies - Nexus\nimport { currentClock } from '@nexus/source/time/Clock';\n\n" +
+			"// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" +
 				"// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" + plainFixed},
 		{"a new group after an earlier group",
 			"// Dependencies - Project\nimport { helper } from '../world/World';\n\n" + plain,
 			"// Dependencies - Project\nimport { helper } from '../world/World';\n\n" +
-				"// Dependencies - Nexus\nimport { currentClock } from '@nexus/source/time/Clock';\n\n" + plainFixed},
+				"// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" + plainFixed},
 		{"after the section of a file that writes no headers",
 			"import { helper } from '../world/World';\n\n" + plain,
-			"import { helper } from '../world/World';\nimport { currentClock } from '@nexus/source/time/Clock';\n\n" +
+			"import { helper } from '../world/World';\nimport { Clock } from '@nexus/source/time/Clock';\n\n" +
 				plainFixed},
 		{"below a file's description",
 			"// Where an order is stamped.\n\n// The time an order was placed.\nexport const placedAt = Date.now();\n",
-			"// Where an order is stamped.\n\n" + clockDoorStampImport +
-				"// The time an order was placed.\nexport const placedAt = currentClock().nowInMilliseconds();\n"},
+			"// Where an order is stamped.\n\n" + clockDoorImport +
+				"// The time an order was placed.\nexport const placedAt = Clock.nowInMilliseconds();\n"},
 	}
 }
 
@@ -298,28 +299,28 @@ func TestCorrectnessRequireClockDoorWritesTheImportWhereTheHouseOrdersIt(test *t
 // call alone.
 func TestCorrectnessRequireClockDoorNeedsNoImportWhereTheNameIsInScope(test *testing.T) {
 	test.Parallel()
-	source := "// Dependencies - Nexus\nimport { currentClock as clockInEffect } from '@nexus/source/time/Clock';\n\n" +
-		"export function stamp(): number {\n    return clockInEffect().elapsedInMilliseconds() + Date.now();\n}\n"
+	source := "// Dependencies - Nexus\nimport { Clock as WallClock } from '@nexus/source/time/Clock';\n\n" +
+		"export function stamp(): number {\n    return WallClock.elapsedInMilliseconds() + Date.now();\n}\n"
 	files := clockDoorFiles(clockDoorSubject, source, nil)
 	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
 	rule_testing.ExpectFindings(test, result, "dateNow")
-	// The local name is the alias, so `currentClock` isn't in scope and is imported beside it, after it, since two
+	// The local name is the alias, so `Clock` isn't in scope and is imported beside it, before it, since two
 	// specifiers of one exported name sort by their local names.
 	want := "// Dependencies - Nexus\n" +
-		"import { currentClock as clockInEffect, currentClock } from '@nexus/source/time/Clock';\n\n" +
+		"import { Clock, Clock as WallClock } from '@nexus/source/time/Clock';\n\n" +
 		"export function stamp(): number {\n" +
-		"    return clockInEffect().elapsedInMilliseconds() + currentClock().nowInMilliseconds();\n}\n"
+		"    return WallClock.elapsedInMilliseconds() + Clock.nowInMilliseconds();\n}\n"
 	rule_testing.ExpectFixedSource(test, result, want)
 	expectDoorTypeChecks(test, files, clockDoorSubject, want)
 
-	inScope := "// Dependencies - Nexus\nimport { currentClock } from '@nexus/source/time/Clock';\n\n" +
-		"export function stamp(): number {\n    return currentClock().elapsedInMilliseconds() + Date.now();\n}\n"
+	inScope := "// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" +
+		"export function stamp(): number {\n    return Clock.elapsedInMilliseconds() + Date.now();\n}\n"
 	inScopeFiles := clockDoorFiles(clockDoorSubject, inScope, nil)
 	inScopeResult := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, inScopeFiles, clockDoorSubject)
 	rule_testing.ExpectFindings(test, inScopeResult, "dateNow")
-	inScopeWant := "// Dependencies - Nexus\nimport { currentClock } from '@nexus/source/time/Clock';\n\n" +
+	inScopeWant := "// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" +
 		"export function stamp(): number {\n" +
-		"    return currentClock().elapsedInMilliseconds() + currentClock().nowInMilliseconds();\n}\n"
+		"    return Clock.elapsedInMilliseconds() + Clock.nowInMilliseconds();\n}\n"
 	rule_testing.ExpectFixedSource(test, inScopeResult, inScopeWant)
 	expectDoorTypeChecks(test, inScopeFiles, clockDoorSubject, inScopeWant)
 }
@@ -374,9 +375,9 @@ func clockDoorUnfixedCases() []clockDoorUnfixedCase {
 			source:  "export function later(work: () => void): void {\n    globalThis.setTimeout(work, 1000);\n}\n",
 			wantIds: []string{"timeout"}},
 		{name: "a name the door uses, declared here", subject: clockDoorSubject,
-			source: "function currentClock(): number {\n    return 0;\n}\n" +
-				"export function stamp(): number {\n    return currentClock() + Date.now();\n}\n",
-			wantIds: []string{"dateNow"}, wantNote: "no fix: currentClock names something else here"},
+			source: "const Clock = { offsetInMilliseconds: 0 };\n" +
+				"export function stamp(): number {\n    return Clock.offsetInMilliseconds + Date.now();\n}\n",
+			wantIds: []string{"dateNow"}, wantNote: "no fix: Clock names something else here"},
 		{name: "the clock's own module", subject: clockDoorClockFile,
 			source: clockDoorClockFixture + "export const NativeClock = {\n" +
 				"    nowInMilliseconds: function(): number {\n" +
@@ -423,8 +424,8 @@ func TestCorrectnessRequireClockDoorNamesTheClocksScheduling(test *testing.T) {
 	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClockDoor, files, clockDoorSubject)
 	rule_testing.ExpectFindings(test, result, "timeout", "interval")
 	wants := [][]string{
-		{"`setTimeout`", "currentClock().schedule(", "currentClockForWait(", clockDoorModule},
-		{"`setInterval`", "scheduleRepeating(", "holdsProcess: false", clockDoorModule},
+		{"`setTimeout`", "`Clock.schedule(", "{ holdsProcess: false }", clockDoorModule},
+		{"`setInterval`", "`Clock.scheduleRepeating(", "holdsProcess: false", clockDoorModule},
 	}
 	for index, parts := range wants {
 		description := result.Diagnostics[index].Message.Description
@@ -484,8 +485,15 @@ func TestCorrectnessRequireClockDoorStaysSilent(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireClockDoorJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Clock, or a Clock that
-// exports neither name or only one, has no door to send a read through, so none of its files is judged.
+// clockDoorWithoutNowAsDate is the fixture's Clock with its door missing `nowAsDate`, one member a fix calls.
+var clockDoorWithoutNowAsDate = strings.NewReplacer(
+	"    readonly nowAsDate: () => Date;\n", "",
+	"    nowAsDate: () => new Date(clockInEffect.nowInMilliseconds()),\n", "",
+).Replace(clockDoorClockFixture)
+
+// TestCorrectnessRequireClockDoorJudgesOnlyAProgramWithTheDoor: a program whose nexus has no Clock, a Clock that
+// exports no door, one that exports the clock's reads as plain functions alone, a door missing one member, or a door
+// that is a type alone has no door to send a read through, so none of its files is judged.
 func TestCorrectnessRequireClockDoorJudgesOnlyAProgramWithTheDoor(test *testing.T) {
 	test.Parallel()
 	source := "export function stamp(): number {\n    return Date.now() + new Date().getTime();\n}\n"
@@ -494,10 +502,17 @@ func TestCorrectnessRequireClockDoorJudgesOnlyAProgramWithTheDoor(test *testing.
 		clock string
 	}{
 		{"no Clock mapped", ""},
-		{"a Clock that exports neither name", "export const clockVersion = 1;\n"},
-		{"a Clock that exports only currentClock",
+		{"a Clock that exports no door", "export const clockVersion = 1;\n"},
+		{"a Clock that exports plain functions alone",
 			"export function currentClock(): { nowInMilliseconds(): number } {\n" +
-				"    return { nowInMilliseconds: () => 0 };\n}\n"},
+				"    return { nowInMilliseconds: () => 0 };\n}\n" +
+				"export function currentDate(): Date {\n    return new Date(0);\n}\n"},
+		{"a door without one member", clockDoorWithoutNowAsDate},
+		{"a door that is a type alone",
+			"export interface Clock {\n    readonly nowInMilliseconds: () => number;\n" +
+				"    readonly elapsedInMilliseconds: () => number;\n    readonly nowAsDate: () => Date;\n" +
+				"    readonly schedule: (work: () => void, delayInMilliseconds: number) => void;\n" +
+				"    readonly scheduleRepeating: (work: () => void, intervalInMilliseconds: number) => void;\n}\n"},
 	}
 	for _, programCase := range cases {
 		test.Run(programCase.name, func(test *testing.T) {
@@ -530,9 +545,9 @@ func TestCorrectnessRequireClockDoorReadsNodesGlobals(test *testing.T) {
 			test.Fatalf("timer %d carries a fix: %+v", index, diagnostic.Fixes)
 		}
 	}
-	want := clockDoorStampImport + "export function begin(work: () => void): number {\n" +
+	want := clockDoorImport + "export function begin(work: () => void): number {\n" +
 		"    setTimeout(work, 1).unref();\n    setInterval(work, 1).unref();\n" +
-		"    return currentClock().elapsedInMilliseconds();\n}\n"
+		"    return Clock.elapsedInMilliseconds();\n}\n"
 	rule_testing.ExpectFixedSource(test, result, want)
 	expectDoorTypeChecks(test, files, clockDoorSubject, want)
 }

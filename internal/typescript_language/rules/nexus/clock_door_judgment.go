@@ -44,7 +44,7 @@ func (judgment *clockDoorJudgment) checkNew(node *ast.Node) {
 }
 
 // report reports one read of the clock on node, with its fix where it has one: the read rewritten as its reading on
-// the clock in effect, joined with the import its call needs. A timer has none.
+// the clock in effect, joined with the import the door needs. A timer has none.
 func (judgment *clockDoorJudgment) report(node *ast.Node, read clockDoorRead) {
 	ruleContext := judgment.door.ruleContext
 	message := rule.Message{
@@ -55,7 +55,7 @@ func (judgment *clockDoorJudgment) report(node *ast.Node, read clockDoorRead) {
 		ruleContext.ReportNode(node, message)
 		return
 	}
-	fix, fixable := judgment.door.fix(node, read.replacement, read.importName)
+	fix, fixable := judgment.door.fix(node, read.replacement)
 	if !fixable {
 		ruleContext.ReportNode(node, message)
 		return

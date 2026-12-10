@@ -10,11 +10,11 @@
                 "endLine": 2,
                 "endColumn": 31,
                 "messageId": "randomUuid",
-                "message": "`crypto.randomUUID()` draws from the machine's random, so a test or a simulation that hands this work a seeded random of its own is ignored here, and a run can't be replayed from its seed. Use `randomUuid()` from '@nexus/source/security/Random', a version 4 UUID drawn from the random the work was handed, which is the machine's own outside every run.",
+                "message": "`crypto.randomUUID()` draws from the machine's random, so a test or a simulation that hands this work a seeded random of its own is ignored here, and a run can't be replayed from its seed. Use `Random.uuid()` from '@nexus/source/security/Random', a version 4 UUID drawn from the random the work was handed, which is the machine's own outside every run.",
                 "fix": true
             }
         ],
-        "fixedSource": "// Dependencies - Nexus\nimport { randomUuid } from '@nexus/source/security/Random';\n\nexport function name(): string {\n    return randomUuid();\n}\n"
+        "fixedSource": "// Dependencies - Nexus\nimport { Random } from '@nexus/source/security/Random';\n\nexport function name(): string {\n    return Random.uuid();\n}\n"
     },
     "clean": {
         "file": "source/orders/Orders.ts",
