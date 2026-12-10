@@ -19,16 +19,23 @@ import (
 //   - It is part of a cycle among the statements of one block: the declaration it reaches reaches back,
 //     directly or through other statements in the block, to the statement holding the reference. A
 //     forward reference outside a cycle still reports, because moving the declaration fixes it.
-//   - The reference cannot run before its target exists. Either the target is a function declaration,
-//     which is initialized with its body before anything in the block runs, or the reference sits in a
+//   - The reference cannot run before its target exists. The target is a function declaration, which
+//     is initialized with its body before anything in the block runs. Or the reference sits in a
 //     nullary arrow or function passed straight to a decorator, the deferred-thunk idiom
-//     (`@OneToMany(() => Post)`) that exists because the class it names is not initialized yet.
+//     (`@OneToMany(() => Post)`) that exists because the class it names is not initialized yet. Or the
+//     target is a class declaration, the reference sits in a function or method body, and nothing the
+//     block evaluates before the class is defined can call anything, so no path runs that body while
+//     the class is in its temporal dead zone (use_before_define_class_waits.go). That last is a base
+//     class whose method constructs a subclass declared below it, which must be declared below because
+//     it extends the base.
 //
 // Everything else in a cycle still reports, because it can run in the temporal dead zone: a static or
 // field initializer, which runs as the class is defined; a thunk passed to an ordinary call, which may
 // call it on the spot (`items.map(() => B)`); an immediately invoked function; a callback taking
-// parameters. The one trust left is that a decorator does not call its thunk while the class is being
-// defined. Such a decorator throws a ReferenceError on the file's first import, so it cannot hide.
+// parameters; a function body naming a class when something above the class makes a call, since
+// knowing that call never reaches the body would take a call graph. The one trust left is that a
+// decorator does not call its thunk while the class is being defined. Such a decorator throws a
+// ReferenceError on the file's first import, so it cannot hide.
 
 // useBeforeDefineCycles answers the cycle question for one file, building each block's reference
 // graph only when a candidate reference first needs it.
@@ -37,16 +44,24 @@ type useBeforeDefineCycles struct {
 	// graphs maps a block to its statements' references to one another: statement to the statements
 	// it reaches.
 	graphs map[*ast.Node]map[*ast.Node]map[*ast.Node]bool
+	// classesNothingCallsBefore maps a class declaration to whether its block evaluates no call before
+	// the class is defined, read once per class.
+	classesNothingCallsBefore map[*ast.Node]bool
 }
 
 func newUseBeforeDefineCycles(ruleContext rule.Context) *useBeforeDefineCycles {
-	return &useBeforeDefineCycles{ruleContext: ruleContext, graphs: map[*ast.Node]map[*ast.Node]map[*ast.Node]bool{}}
+	return &useBeforeDefineCycles{
+		ruleContext:               ruleContext,
+		graphs:                    map[*ast.Node]map[*ast.Node]map[*ast.Node]bool{},
+		classesNothingCallsBefore: map[*ast.Node]bool{},
+	}
 }
 
 // exempts reports whether a forward reference from identifier to declaration is one no ordering can
 // remove and that cannot run before declaration exists.
 func (cycles *useBeforeDefineCycles) exempts(identifier *ast.Node, declaration *ast.Node) bool {
-	if !runsAfterItsTargetExists(identifier, declaration) {
+	runsAfterTarget := runsAfterItsTargetExists(identifier, declaration)
+	if !runsAfterTarget && declaration.Kind != ast.KindClassDeclaration {
 		return false
 	}
 	target := useBeforeDefineStatementOf(declaration)
@@ -57,7 +72,24 @@ func (cycles *useBeforeDefineCycles) exempts(identifier *ast.Node, declaration *
 	if source == nil || source == target {
 		return false
 	}
-	return cycles.reaches(target.Parent, target, source)
+	if !runsAfterTarget && !useBeforeDefineReadWaitsForACall(identifier, target.Parent) {
+		return false
+	}
+	if !cycles.reaches(target.Parent, target, source) {
+		return false
+	}
+	return runsAfterTarget || cycles.nothingCallsBeforeClass(target)
+}
+
+// nothingCallsBeforeClass reports, once per class, whether the class's block evaluates no call
+// before the class is defined. See use_before_define_class_waits.go.
+func (cycles *useBeforeDefineCycles) nothingCallsBeforeClass(class *ast.Node) bool {
+	if answer, read := cycles.classesNothingCallsBefore[class]; read {
+		return answer
+	}
+	answer := useBeforeDefineNothingCallsBeforeClass(class)
+	cycles.classesNothingCallsBefore[class] = answer
+	return answer
 }
 
 // runsAfterItsTargetExists reports whether a reference cannot run before the declaration it names
