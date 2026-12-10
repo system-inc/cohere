@@ -10500,7 +10500,7 @@
             "origin": "house",
             "category": "correctness",
             "typeAware": true,
-            "messageIds": ["log", "standardOutput"],
+            "messageIds": ["log"],
             "fixKind": "fix",
             "sets": [
                 {

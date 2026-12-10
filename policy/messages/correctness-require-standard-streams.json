@@ -5,9 +5,6 @@
     "messages": {
         "log": {
             "text": "`{{console}}` writes to the machine's own console, so a test or a simulation that hands this work a log of its own never sees the line, and the line reaches a reader with no level to keep it apart. A level kept apart is how a Worker's tail reads an error as an error and a warning as a warning. Use `{{door}}` from '{{module}}', which writes the line at the {{level}} level to the log the work was handed."
-        },
-        "standardOutput": {
-            "text": "`{{console}}` writes to the machine's own standard output, so a test or a simulation that hands this work a standard output of its own, to hold what it printed, never sees the line, and it escapes to the terminal of whoever ran the work. Use `{{door}}` from '{{module}}', which writes to the standard output the work was handed, the machine's own outside every run."
         }
     }
 }
