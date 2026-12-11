@@ -98,6 +98,82 @@ func TestNoControlRegexReportsOncePerPattern(test *testing.T) {
 		"noControlRegex")
 }
 
+// A control character written raw reports as upstream's does, named as upstream names it. Go's `\x1b`
+// in these source texts is the byte itself, so the literal holds the raw character rather than an
+// escape. Each row's escaped twin is in TestNoControlRegexFires or the silent cases below.
+//
+// The raw cases name a longer constant than the others because the documentation shows a rule's
+// shortest case as its example, and a raw character shows on that page as nothing.
+func TestNoControlRegexReportsARawControlCharacter(test *testing.T) {
+	test.Parallel()
+
+	rawSentence := func(named string) string {
+		return "This regular expression holds the control character " + named + " written raw, which " +
+			"reads as nothing in review. Write it as an escape, and allow that escape in allowedEscapes " +
+			"if the pattern matches it on purpose."
+	}
+	cases := []struct {
+		name       string
+		sourceText string
+		want       string
+	}{
+		{"the escape character", "export const escapeSequence = /\x1b\\[/;", rawSentence("\\x1b")},
+		{"a null", "export const escapeSequence = /a\x00b/;", rawSentence("\\x00")},
+		{"a unit separator in a class", "export const escapeSequence = /[\x1fa]/;", rawSentence("\\x1f")},
+		{"a range from a raw character", "export const escapeSequence = /[\x01-\\x1f]/;", rawSentence("\\x01-\\x1f")},
+		// A tab is silent as `\t` and reports raw, because upstream compares the source code point
+		// with the value and a raw tab is both.
+		{"a raw tab", "export const escapeSequence = /a\tb/;", rawSentence("\\x09")},
+		{"two raw characters", "export const escapeSequence = /\x07\x1b/;", rawSentence("\\x07, \\x1b")},
+		{
+			"a raw character beside an escape",
+			"export const escapeSequence = /\\x1f\x1b/;",
+			"This regular expression spells out the control character \\x1f. A control code written by " +
+				"number is almost always a typo for the text that spells it, and matching one on purpose " +
+				"is rare enough to be worth saying explicitly. It also holds the control character \\x1b " +
+				"written raw, which reads as nothing in review. Write it as an escape, and allow that " +
+				"escape in allowedEscapes if the pattern matches it on purpose.",
+		},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, NoControlRegex, controlRegexFile, testCase.sourceText)
+			rule_testing.ExpectFindings(test, result, "noControlRegex")
+			if got := result.Diagnostics[0].Message.Description; got != testCase.want {
+				test.Errorf("message\n got: %s\nwant: %s", got, testCase.want)
+			}
+		})
+	}
+}
+
+// The near look-alikes of a raw character that stay silent, each beside a row above that fires: a
+// raw character escaped by a backslash is an identity escape whose first code point is the
+// backslash, the control letter form `\cA` names U+0001 by letter rather than number, and a raw
+// character in a string handed to RegExp is the constructor surface this port does not read.
+func TestNoControlRegexStaysSilentBesideARawControlCharacter(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name       string
+		sourceText string
+	}{
+		{"a raw escape character after a backslash", "export const escapeSequence = /\\\x1b/;"},
+		{"a control letter", "export const escapeSequence = /\\cA/;"},
+		{"a raw character in a string for the constructor", "export const escapeSequence = new RegExp('\x1b');"},
+		{"a raw character in a comment beside a literal", "export const escapeSequence = /a/; // \x1b"},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test,
+				rule_testing.Run(test, NoControlRegex, controlRegexFile, testCase.sourceText))
+		})
+	}
+}
+
 // terminalEscapes is the allowance the Structure and Base sets configure: ESC and BEL.
 const terminalEscapes = `{"allowedEscapes": ["\u001b", "\u0007"]}`
 
@@ -194,6 +270,32 @@ func TestNoControlRegexStillReportsWhatIsNotAllowed(test *testing.T) {
 			if got := result.Diagnostics[0].Message.Description; got != want {
 				test.Errorf("message\n got: %s\nwant: %s", got, want)
 			}
+		})
+	}
+}
+
+// The allowance names an escape, so the same character written raw still reports with it set. The
+// baseline is the escaped form going clean under the same options, which proves the options loaded.
+func TestNoControlRegexReportsARawAllowedCharacter(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectClean(test,
+		runControlRegexWithOptions(test, terminalEscapes, "export const escapeSequence = /\\x1b\\[/;"))
+
+	cases := []struct {
+		name       string
+		sourceText string
+	}{
+		{"a raw escape character", "export const escapeSequence = /\x1b\\[/;"},
+		{"a raw bell in a class", "export const escapeSequence = /[^\x07]*/;"},
+		{"a raw escape character beside its allowed escape", "export const escapeSequence = /\\x1b|\x1b/;"},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test,
+				runControlRegexWithOptions(test, terminalEscapes, testCase.sourceText),
+				"noControlRegex")
 		})
 	}
 }

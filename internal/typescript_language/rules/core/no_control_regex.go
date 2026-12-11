@@ -75,6 +75,7 @@ func isAllowedEscape(allowed map[uint32]bool, character regex_pattern.Character)
 //	valid:   /\0/
 //	invalid: /\x1f/
 //	invalid: /\u{1F}/u
+//	invalid: the escape character written raw inside the slashes
 //
 // A control character in a pattern is almost always a typo for the text that spells it: somebody
 // meant to match the two characters and wrote an escape instead. Matching a control code on purpose
@@ -82,17 +83,21 @@ func isAllowedEscape(allowed map[uint32]bool, character regex_pattern.Character)
 //
 // # The rule is about spelling, not about the code point
 //
-// A raw control byte and its escape are the same character, and only the escape reports. `\t` is
-// U+0009, a control character by value, and is silent. What is refused is writing a control code out
-// by its number, so the predicate is how the character was spelled rather than what it matches.
+// Two spellings report: a hexadecimal or unicode escape, and the control character written raw, a
+// literal byte from U+0000 to U+001F inside the literal. `\t` is U+0009, a control character by
+// value, and is silent, as are `\0` and `\cA`. What is refused is a control code written out by its
+// number or pasted in where no reader can see it, so the predicate is how the character was spelled
+// rather than what it matches.
 //
 // That is why this uses `regex_pattern.Walk`, whose `CharacterKind` records the spelling. The shelf
 // doc names this rule as the reason that field exists: a walk reporting only values cannot express
 // the distinction and would flag every `\n` in the tree.
 //
-// A raw control byte pasted into a pattern is silent too, matching upstream. That looks like an
-// omission and is theirs; reproducing it keeps the differential clean, and arguing to change it is a
-// separate question from porting it.
+// The raw arm is upstream's: its `onCharacter` reports a character whose first source code point
+// is the control character itself (`codePointAt(start) === cp`) beside the `\x` and `\u` spellings.
+// A raw character escaped by a backslash is an identity escape, which upstream's test does not
+// match either, so it stays silent. A raw character is named in the finding as `\x1b`, as upstream
+// names it, since the byte itself would print as nothing.
 //
 // # Escapes a project allows
 //
@@ -101,7 +106,8 @@ func isAllowedEscape(allowed map[uint32]bool, character regex_pattern.Character)
 // one writes `\x1b` and `\x07` because matching them is its job. An allowed character is dropped
 // from the finding by value, so `/\x1b\x00/` with ESC allowed still reports and names only `\x00`.
 // A class range is allowed only when every control character it covers is (isAllowedEscape).
-// The rule reports only a hexadecimal or unicode escape, so what the option allows is that escape.
+// What the option allows is that escape: the same character written raw still reports, since the
+// reason to allow ESC is a pattern that reads as `\x1b`, and a raw one reads as nothing.
 //
 // # One finding per pattern, not per character
 //
@@ -123,15 +129,20 @@ var NoControlRegex = rule.Rule[NoControlRegexOptions]{
 				}
 
 				var spelled []string
+				var raw []string
 				regex_pattern.Walk(pattern, regex_syntax.ParseRegexFlags(flags),
 					func(character regex_pattern.Character) bool {
+						if isRawControlCharacter(character) {
+							raw = append(raw, visibleControlCharacters(pattern[character.Start:character.End]))
+							return true
+						}
 						if isSpelledControlCharacter(pattern, character) && !isAllowedEscape(allowed, character) {
 							spelled = append(spelled, pattern[character.Start:character.End])
 						}
 						return true
 					})
 
-				if len(spelled) == 0 {
+				if len(spelled) == 0 && len(raw) == 0 {
 					return
 				}
 
@@ -143,16 +154,57 @@ var NoControlRegex = rule.Rule[NoControlRegexOptions]{
 				// The whole literal rather than one character, because the finding is about the
 				// pattern and the characters it names may be far apart inside it.
 				ruleContext.ReportRange(core.NewTextRange(literalStart, node.End()), rule.Message{
-					Id: "noControlRegex",
-					Description: fmt.Sprintf(
-						"This regular expression spells out the control character %s. A control code "+
-							"written by number is almost always a typo for the text that spells it, "+
-							"and matching one on purpose is rare enough to be worth saying "+
-							"explicitly.", strings.Join(spelled, ", ")),
+					Id:          "noControlRegex",
+					Description: controlRegexDescription(spelled, raw),
 				})
 			},
 		}
 	},
+}
+
+// controlRegexDescription says what the pattern holds: the control characters spelled out by number,
+// then those written raw, each in its own sentence since the two call for different fixes.
+func controlRegexDescription(spelled []string, raw []string) string {
+	var sentences []string
+	if len(spelled) > 0 {
+		sentences = append(sentences, fmt.Sprintf(
+			"This regular expression spells out the control character %s. A control code written by "+
+				"number is almost always a typo for the text that spells it, and matching one on purpose "+
+				"is rare enough to be worth saying explicitly.", strings.Join(spelled, ", ")))
+	}
+	if len(raw) > 0 {
+		subject := "This regular expression"
+		if len(spelled) > 0 {
+			subject = "It also"
+		}
+		sentences = append(sentences, fmt.Sprintf(
+			"%s holds the control character %s written raw, which reads as nothing in review. Write it "+
+				"as an escape, and allow that escape in allowedEscapes if the pattern matches it on "+
+				"purpose.", subject, strings.Join(raw, ", ")))
+	}
+	return strings.Join(sentences, " ")
+}
+
+// isRawControlCharacter reports whether a character is a control code written as itself, a literal
+// byte from U+0000 to U+001F in the pattern. A class range counts when its lower endpoint is one,
+// since that endpoint is the character the walk reports for the range.
+func isRawControlCharacter(character regex_pattern.Character) bool {
+	return character.Kind == regex_pattern.KindSymbol && character.Value <= 0x1F
+}
+
+// visibleControlCharacters writes each control byte in a span as `\x1b`, upstream's spelling in its
+// message, so a raw character names itself in the finding rather than printing as nothing. A
+// control character is one byte in UTF-8, so a byte below U+0020 is never part of a longer rune.
+func visibleControlCharacters(span string) string {
+	var builder strings.Builder
+	for index := 0; index < len(span); index++ {
+		if span[index] <= 0x1F {
+			fmt.Fprintf(&builder, "\\x%02x", span[index])
+			continue
+		}
+		builder.WriteByte(span[index])
+	}
+	return builder.String()
 }
 
 // isSpelledControlCharacter reports whether a character is a control code written out by number.
