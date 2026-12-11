@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/bench_results"
 	"github.com/system-inc/cohere/internal/documentation_data/capture"
+	"github.com/system-inc/cohere/internal/documentation_data/paths"
 	golanguagerules "github.com/system-inc/cohere/internal/go_language/rules"
 	"github.com/system-inc/cohere/internal/rule_names"
 	"github.com/system-inc/cohere/internal/settings"
@@ -75,7 +77,7 @@ func TestTheRuleNamesPackageHoldsTheRenderedRuleNames(test *testing.T) {
 			Name string `json:"name"`
 		} `json:"rules"`
 	}
-	if decodeError := json.Unmarshal(built(test, sourceInputs(test))[RulesPath], &rendered); decodeError != nil {
+	if decodeError := json.Unmarshal(built(test, sourceInputs(test))[paths.RulesPath], &rendered); decodeError != nil {
 		test.Fatal(decodeError)
 	}
 	names := make([]string, 0, len(rendered.Rules))
@@ -118,7 +120,7 @@ func TestCheckSeesARegistryChange(test *testing.T) {
 
 	removed := inputs
 	removed.Registrations = inputs.Registrations[1:]
-	if stale := staleAgainstCommitted(test, built(test, removed)); !slices.Contains(stale, RulesPath) {
+	if stale := staleAgainstCommitted(test, built(test, removed)); !slices.Contains(stale, paths.RulesPath) {
 		test.Errorf(
 			"removing %s from the registry left rules.json current: %v",
 			inputs.Registrations[0].Name,
@@ -131,7 +133,7 @@ func TestCheckSeesARegistryChange(test *testing.T) {
 		slices.Clone(inputs.Registrations),
 		unregisteredEntry(test, "nexus/consistency-no-docs-data-test-rule"),
 	)
-	if stale := staleAgainstCommitted(test, built(test, added)); !slices.Contains(stale, RulesPath) {
+	if stale := staleAgainstCommitted(test, built(test, added)); !slices.Contains(stale, paths.RulesPath) {
 		test.Errorf("adding a rule to the registry left rules.json current: %v", stale)
 	}
 }
@@ -163,7 +165,7 @@ func TestCheckSeesATierChange(test *testing.T) {
 		return resolved, nil
 	}
 	stale := staleAgainstCommitted(test, built(test, inputs))
-	for _, path := range []string{SetsPath, RulesPath} {
+	for _, path := range []string{paths.SetsPath, paths.RulesPath} {
 		if !slices.Contains(stale, path) {
 			test.Errorf("changing %s's severity in %s left %s current: %v", changedRule, changedSet, path, stale)
 		}
@@ -175,7 +177,7 @@ func TestCheckSeesATierChange(test *testing.T) {
 // Swift test holds to cohere-swift's registry.
 func TestEveryRegisteredRuleHasOneRow(test *testing.T) {
 	test.Parallel()
-	committed, readError := os.ReadFile(filepath.Join(moduleRoot, RulesPath))
+	committed, readError := os.ReadFile(filepath.Join(moduleRoot, paths.RulesPath))
 	if readError != nil {
 		test.Fatal(readError)
 	}
@@ -290,7 +292,7 @@ func TestCheckSeesASwiftRegistryChange(test *testing.T) {
 		test.Fatal("no ported Swift rule to remove")
 		return nil
 	})
-	if stale := staleAgainstCommitted(test, built(test, removed)); !slices.Contains(stale, RulesPath) {
+	if stale := staleAgainstCommitted(test, built(test, removed)); !slices.Contains(stale, paths.RulesPath) {
 		test.Errorf("removing a Swift rule left rules.json current: %v", stale)
 	}
 
@@ -328,7 +330,7 @@ func TestEveryHouseRuleFollowsTheNamingScheme(test *testing.T) {
 	test.Parallel()
 	inputs := sourceInputs(test)
 	var rules Rules
-	if decodeError := json.Unmarshal(built(test, inputs)[RulesPath], &rules); decodeError != nil {
+	if decodeError := json.Unmarshal(built(test, inputs)[paths.RulesPath], &rules); decodeError != nil {
 		test.Fatal(decodeError)
 	}
 	house := 0
@@ -640,7 +642,7 @@ func TestBenchmarksHoldEveryRecordNewestFirst(test *testing.T) {
 	inputs.Benchmarks = append(slices.Clone(committed), later)
 
 	var benchmarks Benchmarks
-	if decodeError := json.Unmarshal(built(test, inputs)[BenchmarksPath], &benchmarks); decodeError != nil {
+	if decodeError := json.Unmarshal(built(test, inputs)[paths.BenchmarksPath], &benchmarks); decodeError != nil {
 		test.Fatal(decodeError)
 	}
 	if len(benchmarks.Records) != len(committed)+1 {
@@ -693,7 +695,7 @@ func TestEveryFileUnderDocumentationDataIsGenerated(test *testing.T) {
 	files := built(test, sourceInputs(test))
 	// cli.json is built from the binary's help, which these inputs leave out (Inputs.Help), and the generator
 	// adds whenever it runs.
-	files[CommandLineInterfacePath] = nil
+	files[paths.CommandLineInterfacePath] = nil
 	directory := filepath.Join(moduleRoot, "documentation", "generated")
 	walkError := filepath.WalkDir(directory, func(path string, entry os.DirEntry, pathError error) error {
 		if pathError != nil || entry.IsDir() {
@@ -713,5 +715,27 @@ func TestEveryFileUnderDocumentationDataIsGenerated(test *testing.T) {
 	})
 	if walkError != nil {
 		test.Fatal(walkError)
+	}
+}
+
+// TestTheDocumentationGeneratorOwnsWhatBuildMakes holds paths.Owned, which steward's documentation generator owns, to
+// the files Build makes from the module's sources, which the generator's program writes: paths.Directory whole, since
+// every file under it is one Build makes (TestEveryFileUnderDocumentationDataIsGenerated holds that), and every file
+// Build makes elsewhere by name. So a file Build starts making outside that directory is owned, and so checked, rather
+// than written unseen. The inputs leave out the binary's help, so Build leaves out cli.json, which is under the
+// directory.
+func TestTheDocumentationGeneratorOwnsWhatBuildMakes(test *testing.T) {
+	test.Parallel()
+	owned := map[string]bool{}
+	for path := range built(test, sourceInputs(test)) {
+		if strings.HasPrefix(path, paths.Directory+"/") {
+			owned[paths.Directory] = true
+			continue
+		}
+		owned[path] = true
+	}
+	made := slices.Sorted(maps.Keys(owned))
+	if owns := slices.Sorted(slices.Values(paths.Owned())); !slices.Equal(owns, made) {
+		test.Errorf("the documentation generator owns %q, and its program writes %q", owns, made)
 	}
 }

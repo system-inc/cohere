@@ -7,6 +7,7 @@ import (
 
 	"golang.org/x/tools/go/analysis"
 
+	"github.com/system-inc/cohere/internal/documentation_data/paths"
 	golanguagerule "github.com/system-inc/cohere/internal/go_language/rule"
 )
 
@@ -41,7 +42,7 @@ func TestAGoRuleHasARowInRulesJson(test *testing.T) {
 	// The registry's fixing rules are not among these two, and a fix claimed for an unlisted rule refuses the build.
 	inputs.GoFixingRules = nil
 	var rules Rules
-	if decodeError := json.Unmarshal(built(test, inputs)[RulesPath], &rules); decodeError != nil {
+	if decodeError := json.Unmarshal(built(test, inputs)[paths.RulesPath], &rules); decodeError != nil {
 		test.Fatal(decodeError)
 	}
 	rowsByName := map[string]RuleRow{}
@@ -77,7 +78,7 @@ func TestAGoRuleARunFixesIsMarkedFix(test *testing.T) {
 	}
 	inputs.GoFixingRules = []string{"cohere-go/consistency-no-long-line"}
 	var rules Rules
-	if decodeError := json.Unmarshal(built(test, inputs)[RulesPath], &rules); decodeError != nil {
+	if decodeError := json.Unmarshal(built(test, inputs)[paths.RulesPath], &rules); decodeError != nil {
 		test.Fatal(decodeError)
 	}
 	fixKinds := map[string]string{}

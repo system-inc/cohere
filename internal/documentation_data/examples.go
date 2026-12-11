@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/documentation_data/capture"
+	"github.com/system-inc/cohere/internal/documentation_data/paths"
 )
 
 // Examples is examples/<rule>.json: the cases a rule's own tests assert, the shortest of each kind, and
@@ -192,7 +193,7 @@ func shortest(candidates []capture.Record) *Example {
 // does not recapture.
 func ReadCommittedExamples(root string) (map[string]Examples, error) {
 	examples := map[string]Examples{}
-	directory := filepath.Join(root, ExamplesDirectory)
+	directory := filepath.Join(root, paths.ExamplesDirectory)
 	walkError := filepath.WalkDir(directory, func(path string, entry os.DirEntry, pathError error) error {
 		if os.IsNotExist(pathError) && path == directory {
 			return filepath.SkipDir

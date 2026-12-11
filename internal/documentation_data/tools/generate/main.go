@@ -32,6 +32,7 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/sentence"
 	"github.com/system-inc/cohere/internal/documentation_data"
 	"github.com/system-inc/cohere/internal/documentation_data/capture"
+	"github.com/system-inc/cohere/internal/documentation_data/paths"
 )
 
 // capturedPackages are the tests that assert rule cases through the harness.
@@ -43,7 +44,7 @@ var verbs = []string{"rename"}
 // notRecaptured is what a run that read the examples back says, every time, so nothing it prints reads as
 // a verdict on the examples themselves.
 const notRecaptured = "the examples were read back from " +
-	documentation_data.ExamplesDirectory +
+	paths.ExamplesDirectory +
 	", not recaptured from the lint tests; -check recaptures them"
 
 // sources is where a run reads what Build takes beyond the module's files: the binary's help and the lint

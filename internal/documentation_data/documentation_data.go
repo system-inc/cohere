@@ -26,24 +26,15 @@ import (
 	"sort"
 
 	"github.com/system-inc/cohere/internal/bench_results"
+	"github.com/system-inc/cohere/internal/documentation_data/paths"
 	"github.com/system-inc/cohere/internal/format/native"
 	golanguagerule "github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// The files Build produces under Directory, relative to the module root. RuleNamesPath is the one it writes
-// elsewhere.
-const (
-	Directory                = "documentation/generated"
-	RulesPath                = Directory + "/rules.json"
-	SetsPath                 = Directory + "/sets.json"
-	CommandLineInterfacePath = Directory + "/cli.json"
-	ChangelogPath            = Directory + "/changelog.json"
-	BenchmarksPath           = Directory + "/benchmarks.json"
-	ExamplesDirectory        = Directory + "/examples"
-	settingsSchemaName       = "Cohere.schema.json"
-)
+// settingsSchemaName is the settings schema Build copies into paths.Directory, which every rendering holds.
+const settingsSchemaName = "Cohere.schema.json"
 
 // Inputs is every source Build reads, gathered by the generator, so a test can hand it a changed
 // registry or a changed set and watch the output move.
@@ -117,66 +108,66 @@ func Build(inputs Inputs) (map[string][]byte, error) {
 	if buildSetsError != nil {
 		return nil, buildSetsError
 	}
-	encodedSets, encodeError := encode(SetsPath, sets)
+	encodedSets, encodeError := encode(paths.SetsPath, sets)
 	if encodeError != nil {
 		return nil, encodeError
 	}
-	files[SetsPath] = encodedSets
+	files[paths.SetsPath] = encodedSets
 
 	rules, buildRulesError := buildRules(inputs, sets)
 	if buildRulesError != nil {
 		return nil, buildRulesError
 	}
-	encodedRules, encodeError := encode(RulesPath, rules)
+	encodedRules, encodeError := encode(paths.RulesPath, rules)
 	if encodeError != nil {
 		return nil, encodeError
 	}
-	files[RulesPath] = encodedRules
+	files[paths.RulesPath] = encodedRules
 	renderedRuleNames, renderRuleNamesError := renderRuleNames(rules)
 	if renderRuleNamesError != nil {
 		return nil, renderRuleNamesError
 	}
-	files[RuleNamesPath] = renderedRuleNames
+	files[paths.RuleNamesPath] = renderedRuleNames
 
 	changelog, parseChangelogError := parseChangelog(inputs.Changelog)
 	if parseChangelogError != nil {
 		return nil, parseChangelogError
 	}
-	encodedChangelog, encodeError := encode(ChangelogPath, changelog)
+	encodedChangelog, encodeError := encode(paths.ChangelogPath, changelog)
 	if encodeError != nil {
 		return nil, encodeError
 	}
-	files[ChangelogPath] = encodedChangelog
+	files[paths.ChangelogPath] = encodedChangelog
 
 	benchmarks, buildBenchmarksError := buildBenchmarks(inputs.Benchmarks)
 	if buildBenchmarksError != nil {
 		return nil, buildBenchmarksError
 	}
-	encodedBenchmarks, encodeError := encode(BenchmarksPath, benchmarks)
+	encodedBenchmarks, encodeError := encode(paths.BenchmarksPath, benchmarks)
 	if encodeError != nil {
 		return nil, encodeError
 	}
-	files[BenchmarksPath] = encodedBenchmarks
+	files[paths.BenchmarksPath] = encodedBenchmarks
 
 	if inputs.Help != nil {
 		cli, parseCommandLineInterfaceError := parseCommandLineInterface(inputs.Help, inputs.VerbHelp)
 		if parseCommandLineInterfaceError != nil {
 			return nil, parseCommandLineInterfaceError
 		}
-		encodedCommandLineInterface, encodeError := encode(CommandLineInterfacePath, cli)
+		encodedCommandLineInterface, encodeError := encode(paths.CommandLineInterfacePath, cli)
 		if encodeError != nil {
 			return nil, encodeError
 		}
-		files[CommandLineInterfacePath] = encodedCommandLineInterface
+		files[paths.CommandLineInterfacePath] = encodedCommandLineInterface
 	}
 
 	for path, contents := range inputs.SettingsSchemas {
 		if filepath.Ext(path) != ".json" {
 			continue
 		}
-		files[Directory+"/"+filepath.Base(path)] = contents
+		files[paths.Directory+"/"+filepath.Base(path)] = contents
 	}
-	if _, present := files[Directory+"/"+settingsSchemaName]; !present {
+	if _, present := files[paths.Directory+"/"+settingsSchemaName]; !present {
 		return nil, fmt.Errorf("documentation_data: internal/settings/schema rendered no %s", settingsSchemaName)
 	}
 	return files, nil
@@ -185,7 +176,7 @@ func Build(inputs Inputs) (map[string][]byte, error) {
 // ExamplePath is where one rule's examples are written. A namespaced rule's slashes become
 // directories, as its name already reads like a path: examples/@typescript-eslint/no-explicit-any.json.
 func ExamplePath(ruleName string) string {
-	return ExamplesDirectory + "/" + ruleName + ".json"
+	return paths.ExamplesDirectory + "/" + ruleName + ".json"
 }
 
 // Stale returns the paths under root whose contents differ from files, sorted, plus every example file
@@ -212,7 +203,7 @@ func Stale(root string, files map[string][]byte) ([]string, error) {
 // OrphanedExamples returns the example files under root that files does not hold, sorted.
 func OrphanedExamples(root string, files map[string][]byte) ([]string, error) {
 	var orphans []string
-	directory := filepath.Join(root, ExamplesDirectory)
+	directory := filepath.Join(root, paths.ExamplesDirectory)
 	walkError := filepath.WalkDir(directory, func(path string, entry os.DirEntry, pathError error) error {
 		if os.IsNotExist(pathError) && path == directory {
 			return filepath.SkipDir
