@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // TestPipelineRefusesAZeroMatchOverrideSelector proves the validation is in the live command, not
@@ -45,8 +47,8 @@ func writeSelectorValidationProject(test *testing.T, directory string, selector 
 	files := map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"strict":true},"include":["*.ts"]}`,
 		"index.ts":      "export const value = 1;\n",
-		"Cohere.jsonc": `{"rules":{},"overrides":[{"files":["` + selector +
-			`"],"rules":{"no-debugger":"off"}}]}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules":{},"overrides":[{"files":["` + selector +
+			`"],"rules":{"no-debugger":"off"}}]}`),
 	}
 	for name, contents := range files {
 		if writeError := os.WriteFile(filepath.Join(directory, name), []byte(contents), 0o644); writeError != nil {

@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A type the project imports from a nested repository changes, and the next warm run reports what a cold
@@ -53,7 +55,10 @@ func TestANestedRepositoryEditReachesItsImportersWarm(test *testing.T) {
 		"tsconfig.json",
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source","libraries"]}`,
 	)
-	write("Cohere.jsonc", `{"rules":{"@typescript-eslint/no-redundant-type-constituents":"error"}}`)
+	write(
+		"Cohere.ts",
+		settings_fixture.CohereTypeScript(`{"rules":{"@typescript-eslint/no-redundant-type-constituents":"error"}}`),
+	)
 	write("package.json", `{"name":"fixture","private":true,"type":"module"}`)
 	write(".gitignore", ".cache/\nnode_modules/\n")
 	write(

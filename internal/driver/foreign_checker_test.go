@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // Every file walked on a checker other than its own finds exactly what its own checker finds: the same
@@ -35,9 +37,9 @@ func TestEveryFileWalkedOnAForeignCheckerFindsTheSame(test *testing.T) {
 	}
 	common := map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
-		"Cohere.jsonc": `{"rules":{"@typescript-eslint/no-floating-promises":"error",` +
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules":{"@typescript-eslint/no-floating-promises":"error",` +
 			`"@typescript-eslint/no-unsafe-assignment":"error",` +
-			`"@typescript-eslint/no-misused-promises":"error","@typescript-eslint/no-redundant-type-constituents":"error"}}`,
+			`"@typescript-eslint/no-misused-promises":"error","@typescript-eslint/no-redundant-type-constituents":"error"}}`),
 	}
 	findingsTree := map[string]string{}
 	typeErrorTree := map[string]string{}

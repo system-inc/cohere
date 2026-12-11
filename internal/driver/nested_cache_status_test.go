@@ -8,6 +8,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/testing/git_index_testing"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A run gives a library whose own rules say nothing of `.cache` its cache, and leaves both the library's git status
@@ -91,11 +92,11 @@ func libraryFixture(test *testing.T) (string, string) {
 	}
 	writeTree(test, root, map[string]string{
 		"tsconfig.json": incrementalFixtureConfiguration,
-		"Cohere.jsonc":  "{ \"rules\": {} }\n",
+		"Cohere.ts":     settings_fixture.CohereTypeScript("{ \"rules\": {} }\n"),
 		"index.ts":      "export const value = 1;\n",
 		".gitmodules":   "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
 	})
-	entries, rootTrackedError := git_index_testing.Tracked(root, "tsconfig.json", "Cohere.jsonc", "index.ts",
+	entries, rootTrackedError := git_index_testing.Tracked(root, "tsconfig.json", "Cohere.ts", "index.ts",
 		".gitmodules")
 	if rootTrackedError != nil {
 		test.Fatal(rootTrackedError)

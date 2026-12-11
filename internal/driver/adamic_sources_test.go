@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // adamicProject is a project whose tsconfig claims Adamic's `.a` (#6mhafvb): two `.a` files that import each
@@ -28,7 +30,7 @@ func adamicProject(test *testing.T, extra map[string]string) string {
     "include": ["src"]
 }
 `,
-		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{}}`,
+		"Cohere.ts":         settings_fixture.CohereTypeScript(`{"extends":"./NexusCohere.jsonc","rules":{}}`),
 		"NexusCohere.jsonc": `{"format":{"ignore":["tsconfig.json","*.json"]}}`,
 		".gitignore":        ".cache/\n",
 		"src/geometry.a":    "export function area(width: number, height: number): number {\n  return width * height;\n}\n",

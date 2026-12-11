@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A project whose tsconfig cannot be read, inside a root whose tsconfig includes its files, is judged by
@@ -22,8 +24,10 @@ func TestAProjectWhoseTsconfigFailsToLoadIsJudgedByThatFailureAlone(test *testin
 	withChildren := inProcessRun{children: buildCohere(test)}
 	root := newRepository(test, map[string]string{
 		"tsconfig.json": `{` + ownershipOptions + `,"include":["**/*.ts"]}`,
-		"Cohere.jsonc": `{"rules":{"no-debugger":"error","@typescript-eslint/no-unsafe-call":"error",` +
-			`"@typescript-eslint/no-unsafe-member-access":"error"}}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules":{"no-debugger":"error","@typescript-eslint/no-unsafe-call":"error",` +
+				`"@typescript-eslint/no-unsafe-member-access":"error"}}`,
+		),
 		"index.ts":           "export function value(): number {\n  debugger;\n  return 1;\n}\n",
 		"wire/tsconfig.json": `{"extends":"./libraries/structure/TypeScriptConfiguration.jsonc"}`,
 		"wire/source/server.ts": "import { start } from \"absent-package\";\n\nexport function serve(): void {\n" +

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/edit"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // TestTheFormatOnlyGateExitsOnFormattingAlone is the commit gate's command, run in process: `--no-fix
@@ -19,8 +20,10 @@ func TestTheFormatOnlyGateExitsOnFormattingAlone(test *testing.T) {
 	root := test.TempDir()
 	debugged := "export function value(): number {\n  debugger;\n  return 1;\n}\n"
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":     fixScopeTsconfig,
-		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		"tsconfig.json": fixScopeTsconfig,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		),
 		"NexusCohere.jsonc": `{"format":{"ignore":["tsconfig.json"]}}`,
 		".gitignore":        ".cache/\n",
 		// Formatted, and a lint finding with a fix: the gate's verdict must not hear it.
@@ -264,8 +267,11 @@ func TestFormatOnlyBuildsNoGraph(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":     "{ \"compilerOptions\": \n",
-		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\" }\n",
+		"tsconfig.json": "{ \"compilerOptions\": \n",
+		// Formatted text, as the printer's defaults write it (this project's format settings change none), since this
+		// test counts the files a format-only run would change.
+		"Cohere.ts": "import type { CohereConfigurationInterface } from \"@system-inc/cohere/CohereConfiguration\";\n\n" +
+			"export default {\n  extends: \"./NexusCohere.jsonc\",\n} satisfies CohereConfigurationInterface;\n",
 		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [\"tsconfig.json\"] } }\n",
 		".gitignore":        ".cache/\n",
 		"Tidy.ts":           "export const tidy = 1;\n",
@@ -321,8 +327,10 @@ func TestANamedDirectoryNeverFormatsWhatTheIgnoreLayersKeepOut(test *testing.T) 
 			test.Parallel()
 			root := test.TempDir()
 			files := map[string]string{
-				"tsconfig.json":     fixScopeTsconfig,
-				"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"ignorePatterns\": [\"source/gaps/**\"] }\n",
+				"tsconfig.json": fixScopeTsconfig,
+				"Cohere.ts": settings_fixture.CohereTypeScript(
+					"{ \"extends\": \"./NexusCohere.jsonc\", \"ignorePatterns\": [\"source/gaps/**\"] }\n",
+				),
 				"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 				".gitignore":        ".cache/\nsource/generated/\n",
 				"source/Kept.ts":    misformatted,

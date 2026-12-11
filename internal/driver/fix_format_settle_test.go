@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // TestOneFixFormatRunSettlesAPrintedArrow is the case that found the gap, through the real rule and the
@@ -18,8 +20,10 @@ func TestOneFixFormatRunSettlesAPrintedArrow(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":     fixScopeTsconfig,
-		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"nexus/consistency-no-multiline-arrow-function":"error"}}`,
+		"tsconfig.json": fixScopeTsconfig,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"extends":"./NexusCohere.jsonc","rules":{"nexus/consistency-no-multiline-arrow-function":"error"}}`,
+		),
 		"NexusCohere.jsonc": `{"format":{"tabWidth":4,"singleQuote":true,"printWidth":120,"ignore":[]}}`,
 		"Probe.ts":          "export function register(listener: () => void): void {\n    listener();\n}\n\nregister(() => { console.log('ready'); });\n",
 	})
@@ -55,8 +59,10 @@ func TestAFixToARecordedFileIsFormatted(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":     fixScopeTsconfig,
-		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"off"}}`,
+		"tsconfig.json": fixScopeTsconfig,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"off"}}`,
+		),
 		"NexusCohere.jsonc": `{"format":{"ignore":[]}}`,
 		"Producer.ts":       "export function value(): number {\n  debugger;\n  return 1;\n}\n",
 	})
@@ -76,7 +82,9 @@ func TestAFixToARecordedFileIsFormatted(test *testing.T) {
 	}
 
 	writeTree(test, root, map[string]string{
-		"Cohere.jsonc": `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		),
 	})
 	output, code = runCohereInProcess(test, root, "--fix", "--format")
 	if code != 0 {

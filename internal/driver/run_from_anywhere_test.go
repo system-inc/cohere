@@ -16,6 +16,7 @@ import (
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -65,7 +66,7 @@ func fixtureProject(test *testing.T) string {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":       incrementalFixtureConfiguration,
-		"Cohere.jsonc":        `{"rules":{}}`,
+		"Cohere.ts":           settings_fixture.CohereTypeScript(`{"rules":{}}`),
 		"index.ts":            "export const value = 1;\n",
 		"sub/deeper/Thing.ts": "export const thing = 2;\n",
 		".gitignore":          "tsconfig.tsbuildinfo\n",
@@ -575,7 +576,7 @@ func TestAScopedRunKeepsItsScopeAfterAFixRewritesAFile(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json": incrementalFixtureConfiguration,
-		"Cohere.jsonc":  `{"rules":{"no-debugger":"error"}}`,
+		"Cohere.ts":     settings_fixture.CohereTypeScript(`{"rules":{"no-debugger":"error"}}`),
 		"Scoped.ts":     "export function scoped(): number {\n    debugger;\n    return 1;\n}\n",
 		"Other.ts":      "export const other: number = 2;\n",
 		"Another.ts":    "export const another: number = 3;\n",
