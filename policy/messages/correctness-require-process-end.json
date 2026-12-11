@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-require-process-end"
+    },
+    "messages": {
+        "exit": {
+            "text": "`process.exit` ends the machine's own process at once: output written but not yet delivered to a pipe is cut off, the children it holds are left running, and a test or a simulation that hands this work a process of its own is ended with the machine's. End through the process the work was handed: `await Process.end(exitCode)` from '{{module}}' stops the children, flushes stdout and stderr, then exits, and `Process.exitWithError(message)` refuses with a message and ends the same way. Ending through `Process.end` makes the caller wait on it, a judgment per call, so there is no fix."
+        }
+    }
+}
