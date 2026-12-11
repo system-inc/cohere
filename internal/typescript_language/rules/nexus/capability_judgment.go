@@ -19,6 +19,8 @@ import (
 // name is the global itself, and the fix that calls the capability with its import.
 // nexus/correctness-require-json-decode shares whether the program's nexus has its module and whether a name is the
 // global, for a platform call that reaches nothing of the world but answers `any`.
+// nexus/correctness-require-process-end shares all of it but the fix, since ending through Process makes the caller
+// wait on it.
 
 // nexusEnvironmentFolder is the folder of nexus's source where the environments are built, which hand the real clock,
 // random and the rest to every run, so it reaches the real world on purpose.

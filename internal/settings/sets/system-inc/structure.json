@@ -83,6 +83,7 @@
             { "buildInlinedEnvironmentVariables": ["STRUCTURE_ENV", "NEXT_PHASE", "CLOUDFLARE_ACCESS_AUTHORIZATION"] }
         ],
         "nexus/correctness-require-json-decode": "error",
+        "nexus/correctness-require-process-end": "error",
         "nexus/correctness-require-random": "error",
         "nexus/correctness-require-standard-streams": "error",
         "nexus/correctness-require-working-directory": "error",

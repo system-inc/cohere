@@ -474,6 +474,12 @@
         "reason": "A Swift `catch` that takes everything can't hide a bug: a failed `assert` or `precondition`, an out-of-range index or a force unwrap traps rather than throws, so a `catch` only ever holds an error some code chose to throw."
     },
     {
+        "typeScriptRule": "nexus/correctness-require-process-end",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's process is a TypeScript module that a run hands a process of its own through, and Swift code has no nexus to hand it one, so exit() has no capability to call in its place."
+    },
+    {
         "typeScriptRule": "nexus/correctness-require-random",
         "verdict": "NotApplicable",
         "swiftRule": null,
