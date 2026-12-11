@@ -37,7 +37,7 @@ func startLintConfigAhead(location projectLocation) *lintConfigAhead {
 	go func() {
 		defer close(ahead.done)
 		// What loadLintConfiguration does for a project that names its sets.
-		ahead.configuration, ahead.loadError = settings.LoadFor(location.LintConfigFileName, registeredRuleNames())
+		ahead.configuration, ahead.loadError = loadOwnLintConfiguration(location)
 		if ahead.loadError != nil {
 			return
 		}

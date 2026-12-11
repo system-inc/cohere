@@ -19,8 +19,14 @@ import (
 // Rules that did nothing are printed rather than omitted, which is the whole reason this exists. A
 // rule absent from the output and a rule that looked and found nothing are indistinguishable, and
 // four rules in the gate this tool replaces were silently dead for months underneath exactly that.
-func printExplanation(out *bufio.Writer, explanation *program.Explanation) {
+//
+// setsAccount is where the project's sets came from when the library it stands on gave them, printed first, since
+// which rules apply at all follows from it; empty when the project's settings name them.
+func printExplanation(out *bufio.Writer, explanation *program.Explanation, setsAccount string) {
 	fmt.Fprintf(out, "\nexplain: %s\n", explanation.FileName)
+	if setsAccount != "" {
+		fmt.Fprintf(out, "  sets: %s\n", setsAccount)
+	}
 
 	if explanation.FileIgnored {
 		fmt.Fprintf(out, "  no rules ran: ignorePattern %q excludes this file\n", explanation.IgnoredBy)

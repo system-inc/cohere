@@ -545,9 +545,8 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 		loaded.CohereVersion = &versionRange
 	}
 
-	for index := len(layers) - 1; index >= 0; index-- {
-		loaded.Sources = append(loaded.Sources, layers[index].Path)
-	}
+	loaded.Sources = settings_file.SourcesOfLayers(layers)
+	loaded.Detection = layers[len(layers)-1].Detection
 	loaded.reach = reach
 	return loaded, nil
 }

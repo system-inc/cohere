@@ -53,10 +53,16 @@ type Configuration struct {
 	Root string
 
 	// Sources is every file the configuration was read from, the one cohere was pointed at first and
-	// then each file it extends, in order. Anything keyed on the configuration's bytes (the findings
-	// cache, the run cache, the scoped-run widening guard) must read all of them: a base edited alone
-	// changes what runs exactly as an edit to the project's own file does.
+	// then each file it extends, in order, then the tsconfig chain its library was looked for through
+	// when the project's own file names no `extends` (settings_file.SourcesOf). Anything keyed on
+	// the configuration's bytes (the findings cache, the run cache, the scoped-run widening guard) must
+	// read all of them: a base edited alone changes what runs exactly as an edit to the project's own file
+	// does.
 	Sources []string
+
+	// Detection is how the project's own file, naming no `extends`, was looked up for the library it stands
+	// on, nil when it names its own sets. Its Account says where the sets came from.
+	Detection *settings_file.Detection
 
 	// Departures are the rules a file in the chain sets differently from a file it extends, each with
 	// the reason that file gave, keyed by rule name. Coverage reports them, so a departure is always
@@ -382,9 +388,13 @@ func (configuration *Configuration) Applied() []AppliedSet {
 	return configuration.house.applied
 }
 
-// SetsLine is the run's first line under zero config: each house set and why it applies or does not.
-// Empty for a configuration that names its own sets, since its file already says.
+// SetsLine is the run's first line under zero config: each house set and why it applies or does not. For a
+// project whose sets came from the library it stands on, it says which library and how it was reached. Empty
+// for a configuration that names its own sets, since its file already says.
 func (configuration *Configuration) SetsLine() string {
+	if account := configuration.SetsAccount(); account != "" {
+		return "sets: " + account
+	}
 	applied := configuration.Applied()
 	if len(applied) == 0 {
 		return ""
@@ -398,6 +408,15 @@ func (configuration *Configuration) SetsLine() string {
 		terms = append(terms, set.Name+" not applied, "+set.Evidence)
 	}
 	return "sets: " + strings.Join(terms, "; ")
+}
+
+// SetsAccount is where the project's sets came from when the library it stands on gave them, the sentence
+// settings_file.Detection.Account writes, and empty otherwise.
+func (configuration *Configuration) SetsAccount() string {
+	if configuration == nil {
+		return ""
+	}
+	return configuration.Detection.Account()
 }
 
 // DetectionFingerprint is a digest of which files each per-file set applied to and the Tailwind entry,

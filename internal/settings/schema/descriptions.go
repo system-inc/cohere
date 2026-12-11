@@ -15,7 +15,9 @@ var topLevelDescriptions = map[string]string{
 		"set cohere carries, named cohere:<name>, or a list of them applied in order. Their rules, overrides " +
 		"and ignore patterns apply first and this file's after, so a shared tier holds most of the " +
 		"configuration and a project states only what differs. A base two entries share is read once, " +
-		"outermost.",
+		"outermost. A project's own file that leaves it out takes the sets of the library of ours its " +
+		"tsconfig's paths reach, when they reach one; written, even as an empty list, it is taken whole and " +
+		"nothing is looked up.",
 
 	"rules": "Each rule's severity, or [severity, ...options] for a rule that takes options. Inside our tiers (a " +
 		"chain extending a cohere:system-inc set), a rule this file sets differently from the file it extends must " +
