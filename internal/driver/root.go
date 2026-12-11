@@ -135,11 +135,12 @@ func locateProject(request locationRequest) (projectLocation, error) {
 	if request.LintConfigFileNameGiven {
 		location.LintConfigFileName = absoluteFrom(base, request.LintConfigFileName)
 	} else {
-		location.LintConfigFileName = absoluteFrom(location.Root, request.LintConfigFileName)
-		// A settings file under its old name alone would leave the run on defaults, green over what it meant.
-		if refusal := settings_file.Refuse(filepath.Dir(location.LintConfigFileName)); refusal != nil {
+		// A settings file under its old name alone would leave the run on defaults, green over what it meant, and one
+		// under both its names would read one and show the other.
+		if refusal := settings_file.Refuse(location.Root); refusal != nil {
 			return projectLocation{}, refusal
 		}
+		location.LintConfigFileName = settings_file.PathIn(location.Root)
 	}
 	return location, nil
 }

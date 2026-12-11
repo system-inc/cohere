@@ -801,7 +801,7 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 		filepath.Join(enumeration.Root, ".prettierignore"),
 	}
 	for _, directory := range enumeration.Directories {
-		read = append(read, filepath.Join(directory, settings_file.FileName))
+		read = append(read, settings_file.CandidatesIn(directory)...)
 	}
 	// The settings the root itself resolves to can sit above it, in a directory the walk never listed, and so
 	// can the directories between: a settings file created in one of those would take over the options.
@@ -822,7 +822,7 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 		if _, statError := os.Stat(path); statError != nil {
 			continue
 		}
-		if filepath.Base(path) == settings_file.FileName {
+		if settings_file.IsFileName(filepath.Base(path)) {
 			session.extraFiles = append(session.extraFiles, settings_file.SourcesOnDisk(lintConfigSources(path))...)
 			continue
 		}
