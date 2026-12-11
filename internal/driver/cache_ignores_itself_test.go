@@ -13,6 +13,7 @@ import (
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/testing/git_index_testing"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // statusPaths is what `git status --porcelain --untracked-files=all` lists at root, decided without git, slash
@@ -131,7 +132,7 @@ func TestAColdRunLeavesNoUntrackedCache(test *testing.T) {
 			name: "TypeScript",
 			files: map[string]string{
 				"tsconfig.json": incrementalFixtureConfiguration,
-				"Cohere.jsonc":  "{ \"rules\": {} }\n",
+				"Cohere.ts":     settings_fixture.CohereTypeScript("{ \"rules\": {} }\n"),
 				"index.ts":      "export const value = 1;\n",
 			},
 			kept: "findings.gob",

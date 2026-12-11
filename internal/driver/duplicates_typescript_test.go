@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // duplicatesProject is a project holding one computation written three times, one copy kept by a suppression with
@@ -28,8 +30,8 @@ func duplicatesProject(test *testing.T, extra map[string]string) string {
 	}
 	root := test.TempDir()
 	files := map[string]string{
-		"tsconfig.json": incrementalFixtureConfiguration,
-		"Cohere.jsonc":  `{"rules":{}}`,
+		"tsconfig.json": programWithoutSettingsConfiguration,
+		"Cohere.ts":     settings_fixture.CohereTypeScript(`{"rules":{}}`),
 		".gitignore":    "tsconfig.tsbuildinfo\n",
 		"scoreOne.ts":   score("scoreOne", "values", "weight", "total", "value * weight"),
 		"scoreTwo.ts":   score("scoreTwo", "readings", "factor", "sum", "factor * value"),

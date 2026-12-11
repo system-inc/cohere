@@ -18,6 +18,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // goTimelineStream is the Go contract's timeline fixture: a clean run whose timeline record, four stamps, comes last
@@ -198,8 +199,10 @@ func TestANarrowedRunOfNoGoProjectRefusesAGoOnlySwitch(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		".gitignore": ".cache/\n",
-		"apps/web/Cohere.jsonc": "{\n    \"extends\": \"cohere:typescript\",\n    \"rules\": {\n" +
-			"        \"" + settings.AbbreviatedFolderName + "\": \"error\"\n    }\n}\n",
+		"apps/web/Cohere.ts": settings_fixture.CohereTypeScript(
+			"{\n    \"extends\": \"cohere:typescript\",\n    \"rules\": {\n" +
+				"        \"" + settings.AbbreviatedFolderName + "\": \"error\"\n    }\n}\n",
+		),
 		"apps/web/tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
 			"\"include\": [\"source\"] }\n",
 		"apps/web/source/tidy.ts": "export const tidy = 1;\n",

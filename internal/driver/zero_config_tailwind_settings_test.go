@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/tailwind/vendored"
 )
 
@@ -17,7 +18,7 @@ const tailwindProjectConfiguration = `{
     "include": ["**/*.ts", "**/*.tsx"]
 }`
 
-// zeroConfigTailwindProject writes a project whose Cohere.jsonc, when it has one, names no
+// zeroConfigTailwindProject writes a project whose Cohere.ts, when it has one, names no
 // cohere: set, so the run takes the house stack, with tailwindcss linked into its node_modules.
 func zeroConfigTailwindProject(test *testing.T, files map[string]string) string {
 	test.Helper()
@@ -50,8 +51,10 @@ func TestZeroConfigReadsTailwindSettingsOrRefusesThem(test *testing.T) {
 	test.Run("settings naming a stylesheet the default probes miss are read", func(test *testing.T) {
 		test.Parallel()
 		root := zeroConfigTailwindProject(test, map[string]string{
-			"Cohere.jsonc": `{"settings": {"better-tailwindcss": {"entryPoint": "./design/brand.css", ` +
-				`"callees": ["mergeClassNames"]}}}`,
+			"Cohere.ts": settings_fixture.CohereTypeScript(
+				`{"settings": {"better-tailwindcss": {"entryPoint": "./design/brand.css", ` +
+					`"callees": ["mergeClassNames"]}}}`,
+			),
 			"design/brand.css": `@import "tailwindcss";`,
 			"Component.tsx": "declare function mergeClassNames(...classes: string[]): string;\n" +
 				"declare function cn(...classes: string[]): string;\n" +
@@ -73,8 +76,10 @@ func TestZeroConfigReadsTailwindSettingsOrRefusesThem(test *testing.T) {
 	test.Run("settings the house would not apply are refused by name", func(test *testing.T) {
 		test.Parallel()
 		root := zeroConfigTailwindProject(test, map[string]string{
-			"Cohere.jsonc": `{"settings": {"better-tailwindcss": {"callees": ["mergeClassNames"]}}}`,
-			"index.ts":     "export const value = 1;\n",
+			"Cohere.ts": settings_fixture.CohereTypeScript(
+				`{"settings": {"better-tailwindcss": {"callees": ["mergeClassNames"]}}}`,
+			),
+			"index.ts": "export const value = 1;\n",
 		})
 		output, exitCode := runCohereInProcess(test, root, "--no-fix", "--no-cache")
 		if exitCode == 0 || !strings.Contains(

@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 /*
@@ -24,8 +26,10 @@ func pathAliasProject(test *testing.T, ruleOptions string) string {
 	test.Helper()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":               fixScopeTsconfig,
-		"Cohere.jsonc":                `{"rules":{"nexus/import-require-path-alias":["error",` + ruleOptions + `]}}`,
+		"tsconfig.json": fixScopeTsconfig,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules":{"nexus/import-require-path-alias":["error",` + ruleOptions + `]}}`,
+		),
 		"foundation/Thing.ts":         "export const thing = 1;\n",
 		"source/features/Importer.ts": pathAliasImporter,
 	})

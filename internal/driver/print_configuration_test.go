@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -85,7 +86,7 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 		"Other.ts":      "const other = projectGlobal;\n",
 		"theme.css":     "@import 'tailwindcss';\n",
 		"Base.json":     `{"extends":"cohere:adamic","rules":{"no-var":"error"}}`,
-		"Cohere.jsonc":  settings,
+		"Cohere.ts":     settings_fixture.CohereTypeScript(settings),
 	})
 	run := func(file string) ([]byte, int) {
 		test.Helper()
@@ -162,7 +163,7 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 		test.Errorf("overrides = %s", doc["overrides"])
 	} else if overrides[0].Index != 0 ||
 		overrides[0].Reason != "generated fixture" ||
-		overrides[0].File != filepath.Join(root, "Cohere.jsonc") ||
+		overrides[0].File != filepath.Join(root, "Cohere.ts") ||
 		!reflect.DeepEqual(overrides[0].Files, []string{"Thing.ts"}) ||
 		!reflect.DeepEqual(overrides[0].Rules["no-var"], []json.RawMessage{json.RawMessage("0")}) {
 		test.Errorf("matched override = %+v", overrides[0])
@@ -173,7 +174,7 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 	}
 	if len(departures) != 1 ||
 		departures["no-var"].Reason != "migration" ||
-		departures["no-var"].File != filepath.Join(root, "Cohere.jsonc") {
+		departures["no-var"].File != filepath.Join(root, "Cohere.ts") {
 		test.Errorf("departures = %s", doc["departures"])
 	}
 	var rules map[string][]json.RawMessage
@@ -231,7 +232,11 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 	}
 	// The real lint path refuses React settings; inspection must refuse them too, never print them.
 	bad := strings.Replace(settings, `"settings":{`, `"settings":{"react":{"version":"19.2"},`, 1)
-	if writeError := os.WriteFile(filepath.Join(root, "Cohere.jsonc"), []byte(bad), 0o644); writeError != nil {
+	if writeError := os.WriteFile(
+		filepath.Join(root, "Cohere.ts"),
+		[]byte(settings_fixture.CohereTypeScript(bad)),
+		0o644,
+	); writeError != nil {
 		test.Fatal(writeError)
 	}
 	if output, code := run("Thing.ts"); code == 0 || !bytes.Contains(output, []byte(`"react"`)) {
@@ -290,7 +295,7 @@ func TestPrintConfigAliasesAndUnusedDisable(test *testing.T) {
 		"Thing.ts":      "export const thing = 1;\n",
 		"Other.ts":      "export const other = 2;\n",
 		"Base.json":     base,
-		"Cohere.jsonc":  settingsText,
+		"Cohere.ts":     settings_fixture.CohereTypeScript(settingsText),
 	})
 	read := func(file string) (map[string]string, printedUnusedDisable) {
 		test.Helper()
@@ -364,8 +369,8 @@ func TestPrintConfigAliasesAndUnusedDisable(test *testing.T) {
 			changed = strings.Replace(settingsText, `"rules":{"unused-disable":"error"}`, `"rules":{}`, 1)
 		}
 		if writeError := os.WriteFile(
-			filepath.Join(root, "Cohere.jsonc"),
-			[]byte(changed),
+			filepath.Join(root, "Cohere.ts"),
+			[]byte(settings_fixture.CohereTypeScript(changed)),
 			0o644,
 		); writeError != nil {
 			test.Fatal(writeError)
