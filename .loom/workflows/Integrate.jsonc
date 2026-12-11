@@ -29,6 +29,7 @@
         "internal/command_line/sentence",
         "internal/command_line/streams",
         "internal/documentation_data/capture",
+        "internal/documentation_data/paths",
         "internal/duplicate_functions",
         "internal/format/arena",
         "internal/format/css",
