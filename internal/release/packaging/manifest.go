@@ -120,12 +120,26 @@ func DispatcherManifest(version string) ([]byte, error) {
 		// schema/ is there so a settings file's "$schema" can name a path inside the install and be
 		// validated offline, in any editor, against the schema of the cohere that reads it. SHA256SUMS
 		// is what the launcher checks the platform binary against, and a launcher installed without it
-		// refuses to run anything. The licenses ship in every package, this one included.
-		"files": append([]string{"bin/", SchemaDirectoryName + "/", ChecksumsFileName}, LegalFileNames...),
+		// refuses to run anything. policy/ holds the vocabularies a consumer's own checks read from the
+		// install, named file by file so nothing else under policy/ ever ships. The licenses ship in every
+		// package, this one included.
+		"files": append(append(
+			[]string{"bin/", SchemaDirectoryName + "/", ChecksumsFileName},
+			shippedPolicyPaths()...,
+		), LegalFileNames...),
 
 		"optionalDependencies": optionalDependencies,
 	}
 	return marshalManifest(manifest)
+}
+
+// shippedPolicyPaths are the shipped vocabularies by their paths in the dispatcher package.
+func shippedPolicyPaths() []string {
+	paths := []string{}
+	for _, name := range ShippedPolicyFileNames {
+		paths = append(paths, PolicyDirectoryName+"/"+name)
+	}
+	return paths
 }
 
 // marshalManifest renders a manifest the way a formatter would leave it.

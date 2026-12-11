@@ -643,6 +643,13 @@ func buildDispatcherPackage(options Options, checksums []byte) (StagedPackage, e
 		return StagedPackage{}, stageSettingsSchemasError
 	}
 
+	if stageShippedPoliciesError := stageShippedPolicies(
+		options.ModuleDirectory,
+		directory,
+	); stageShippedPoliciesError != nil {
+		return StagedPackage{}, stageShippedPoliciesError
+	}
+
 	if stageLicensesError := stageLicenses(options.ModuleDirectory, directory); stageLicensesError != nil {
 		return StagedPackage{}, stageLicensesError
 	}
@@ -703,40 +710,88 @@ var SettingsSchemaFileNames = []string{"Cohere.schema.json", "NexusCohere.schema
 // release: a "$schema" path that resolves to nothing validates nothing, and an editor shows no error for
 // that, so it would read as a settings file with no mistakes in it.
 func stageSettingsSchemas(moduleDirectory string, packageDirectory string) error {
+	return stageJsonObjects(moduleDirectory, packageDirectory, shippedJsonObjects{
+		directoryName: SchemaDirectoryName,
+		fileNames:     SettingsSchemaFileNames,
+		what:          "settings schema",
+		kind:          "JSON schema",
+		consequence:   "a $schema target that validates nothing",
+	})
+}
+
+// PolicyDirectoryName is where the shared vocabularies sit, in the module and in the dispatcher package
+// alike, so a consumer reads them as ./node_modules/@system-inc/cohere/policy/<file>.
+const PolicyDirectoryName = "policy"
+
+// ShippedPolicyFileNames are the vocabularies the dispatcher package ships beside the binary that embeds
+// them. Shouting.json is the one list of capitals the shouting rules allow, and a consumer that keeps a
+// check of its own reads it from the install rather than keeping a copy, so `pnpm update` moves both at
+// once (#158ma2r).
+var ShippedPolicyFileNames = []string{"Shouting.json"}
+
+// stageShippedPolicies copies the shipped vocabularies into the dispatcher package. One that is missing,
+// empty or not JSON stops the release, since a consumer reading it would find no list, or one that
+// allows nothing, and judge every capital by it.
+func stageShippedPolicies(moduleDirectory string, packageDirectory string) error {
+	return stageJsonObjects(moduleDirectory, packageDirectory, shippedJsonObjects{
+		directoryName: PolicyDirectoryName,
+		fileNames:     ShippedPolicyFileNames,
+		what:          "vocabulary",
+		kind:          "JSON object",
+		consequence:   "a list its consumers would read as empty",
+	})
+}
+
+// shippedJsonObjects names committed JSON files the dispatcher ships as they are, and how a refusal of
+// one reads.
+type shippedJsonObjects struct {
+	directoryName string
+	fileNames     []string
+	what          string
+	kind          string
+	consequence   string
+}
+
+// stageJsonObjects copies each named file from the module's directory to the same directory in the
+// package, byte for byte, refusing one that is absent or isn't a JSON object with members.
+func stageJsonObjects(moduleDirectory string, packageDirectory string, files shippedJsonObjects) error {
 	if createDirectoryError := os.MkdirAll(
-		filepath.Join(packageDirectory, SchemaDirectoryName),
+		filepath.Join(packageDirectory, files.directoryName),
 		0o755,
 	); createDirectoryError != nil {
-		return fmt.Errorf("creating the dispatcher's schema directory: %w", createDirectoryError)
+		return fmt.Errorf("creating the dispatcher's %s directory: %w", files.directoryName, createDirectoryError)
 	}
-	for _, name := range SettingsSchemaFileNames {
-		source := filepath.Join(moduleDirectory, SchemaDirectoryName, name)
+	for _, name := range files.fileNames {
+		source := filepath.Join(moduleDirectory, files.directoryName, name)
 		contents, readError := os.ReadFile(source)
 		if readError != nil {
-			return fmt.Errorf("reading the settings schema the dispatcher ships: %w", readError)
+			return fmt.Errorf("reading the %s the dispatcher ships: %w", files.what, readError)
 		}
 		// Its members are left as written: what is checked is that it is an object with any at all.
-		var schema map[string]json.RawMessage
-		if decodeError := json.Unmarshal(contents, &schema); decodeError != nil {
+		var object map[string]json.RawMessage
+		if decodeError := json.Unmarshal(contents, &object); decodeError != nil {
 			return fmt.Errorf(
-				"%s is not a JSON schema (%w), so the dispatcher would ship a $schema target that validates nothing",
+				"%s is not a %s (%w), so the dispatcher would ship %s",
 				source,
+				files.kind,
 				decodeError,
+				files.consequence,
 			)
 		}
-		if len(schema) == 0 {
+		if len(object) == 0 {
 			return fmt.Errorf(
-				"%s is not a JSON schema (an empty object), so the dispatcher would ship a $schema target that "+
-					"validates nothing",
+				"%s is not a %s (an empty object), so the dispatcher would ship %s",
 				source,
+				files.kind,
+				files.consequence,
 			)
 		}
 		if writeError := os.WriteFile(
-			filepath.Join(packageDirectory, SchemaDirectoryName, name),
+			filepath.Join(packageDirectory, files.directoryName, name),
 			contents,
 			0o644,
 		); writeError != nil {
-			return fmt.Errorf("staging the settings schema %s: %w", name, writeError)
+			return fmt.Errorf("staging the %s %s: %w", files.what, name, writeError)
 		}
 	}
 	return nil
