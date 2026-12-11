@@ -5,6 +5,7 @@
     "path": null,
     "languages": [
         "typescript",
-        "go"
+        "go",
+        "swift"
     ]
 }

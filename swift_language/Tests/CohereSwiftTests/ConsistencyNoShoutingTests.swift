@@ -154,6 +154,88 @@ struct ConsistencyNoShoutingTests {
         #expect(try Self.flagged("// open ` KEEP\n\n// GOING ` close\nlet value = 1\n") == ["1:KEEP", "3:GOING"])
     }
 
+    /*
+     The parentheses and quote masks nexus's rework added (Nexus 81002da, #158ma2r), each after a positive baseline:
+     the same capitals bare are reported, so the mask is what quiets them.
+     */
+    @Test func asidesAndQuotesOfAnyLengthAreMasked() throws {
+        #expect(try Self.flagged("// The gas company, PACIFIC GAS today.\nlet value = 1\n") == ["1:PACIFIC", "1:GAS"])
+        #expect(try Self.flagged("// The gas company (PACIFIC GAS AND ELECTRIC) today.\nlet value = 1\n").isEmpty)
+        #expect(try Self.flagged("// Done (see the (FINAL) draft here.\nlet value = 1\n").isEmpty)
+        #expect(try Self.flagged("// 1) We NEVER skip this.\nlet value = 1\n") == ["1:NEVER"])
+        #expect(try Self.flagged("// We (NEVER skip\n// this) one.\nlet value = 1\n") == ["1:NEVER"])
+        #expect(try Self.flagged("// The sign read \u{201C}DO NOT DISTURB\u{201D} all week.\nlet value = 1\n").isEmpty)
+        #expect(try Self.flagged("// The sign read \u{2018}DO NOT disturb\u{2019} all week.\nlet value = 1\n").isEmpty)
+        #expect(try Self.flagged("// The sign read 'DO NOT disturb the WORKERS' all week.\nlet value = 1\n").isEmpty)
+        #expect(
+            try Self.flagged("// It's the caller's job and you must NEVER skip it'\nlet value = 1\n") == ["1:NEVER"]
+        )
+        #expect(
+            try Self.flagged("// It\u{2019}s the job and you must NEVER skip it\u{2019}\nlet value = 1\n") == [
+                "1:NEVER"
+            ]
+        )
+        /* Letters are Unicode's, so a quote glued to an accented letter opens or closes nothing. */
+        #expect(try Self.flagged("// The caf\u{E9}'NEVER skip' sign.\nlet value = 1\n") == ["1:NEVER"])
+        #expect(try Self.flagged("// The 'NEVER skip'\u{E9} sign.\nlet value = 1\n") == ["1:NEVER"])
+        #expect(try Self.flagged("// The ' NEVER skip' sign.\nlet value = 1\n") == ["1:NEVER"])
+        #expect(try Self.flagged("// The 'NEVER skip ' sign.\nlet value = 1\n") == ["1:NEVER"])
+    }
+
+    /* nexus's `findDefinedAcronyms` tests, and the look-alikes that must define nothing. */
+    static let definitionCases: [(text: String, defined: [String])] = [
+        ("Retrieval Augmented Generation (RAG) is the method.", ["RAG"]),
+        ("The Bureau of Labor Statistics (BLS) and a ground-fault circuit interrupter (GFCI).", ["BLS", "GFCI"]),
+        ("the department of energy (DOE)", ["DOE"]),
+        ("the input/output (IO) port", ["IO"]),
+        ("Large Language Models (LLMs) answer.", ["LLM"]),
+        (" * Retrieval Augmented\n * Generation (RAG) here", ["RAG"]),
+        ("Retrieval Augmented Search (RAG) is the method.", []),
+        ("Generation Augmented Retrieval (RAG) is the method.", []),
+        ("Retrieval Fancy Augmented Generation (RAG).", []),
+        ("Retrieval Augmented. Generation (RAG) is the method.", []),
+        ("Retrieval (R) is the method.", []),
+        ("Retrieval Augmented Generation (rag) is the method.", []),
+    ]
+
+    @Test(arguments: definitionCases)
+    func definitionsAreReadAsNexusReadsThem(text: String, defined: [String]) {
+        #expect(ShoutingDefinitions.definedAcronyms(in: Array(text.utf8)) == Set(defined))
+    }
+
+    /*
+     Each answer of the spelling check is kept. Every letter here but the first can be read from many choices of the
+     words, and the first from none, so without the kept answers some 10^16 choices are tried and the test never ends.
+     */
+    @Test func manySmallWordsBeforeALongAcronymAreReadOnce() {
+        let text = String(repeating: "the ", count: 60) + "(X" + String(repeating: "T", count: 30) + ")"
+        #expect(ShoutingDefinitions.definedAcronyms(in: Array(text.utf8)).isEmpty)
+    }
+
+    /* A defined acronym passes everywhere in its text, the run of `//` lines it is in, and nowhere else. */
+    @Test func aDefinedAcronymPassesThroughItsText() throws {
+        #expect(try Self.flagged("// RAG cites them.\nlet value = 1\n") == ["1:RAG"])
+        #expect(
+            try Self.flagged(
+                "// RAG answers.\n// Retrieval Augmented Generation (RAG) is the method.\n// RAG cites them.\nlet value = 1\n"
+            ).isEmpty
+        )
+        #expect(try Self.flagged("// Retrieval Augmented Generation (RAG). The RAG's answer.\nlet value = 1\n").isEmpty)
+        #expect(
+            try Self.flagged("// See `Retrieval Augmented Generation (RAG)`, then RAG.\nlet value = 1\n") == ["1:RAG"]
+        )
+        #expect(
+            try Self.flagged("// Retrieval Augmented Generation (RAG).\n\n// RAG cites them.\nlet value = 1\n") == [
+                "3:RAG"
+            ]
+        )
+        #expect(
+            try Self.flagged("// Retrieval Augmented Generation (RAG), and NEVER skip it.\nlet value = 1\n") == [
+                "1:NEVER"
+            ]
+        )
+    }
+
     /* Swift's own notations: Xcode's `MARK:` word, and the generated-code marker only where tools look for it. */
     @Test func swiftNotationsAreNotProse() throws {
         #expect(try Self.flagged("// MARK: - Layout\nlet value = 1\n").isEmpty)
