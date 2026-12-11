@@ -169,6 +169,9 @@ var treePairs = map[string]string{
 		"verdict",
 	"directoryDigest -> " + copiedPackagePath + ".HeaderKeyed": "the verdict store's digest holds each Go file by " +
 		"the bytes steward's key holds of it",
+	"directoryDigest -> path/filepath.Rel": "it names an entry by its path below cohere's root, so the settings are " +
+		"held whole at the root alone (copiedWhole), a name alone",
+	"copiedWhole -> path.Base": "it names a file by the last part of its path below cohere's root, a name alone",
 	"(*sideFiles).held -> os.ReadFile": "a side's one read of each Go file below its own root, whole, which it holds " +
 		"for " + goBuildReader + " and " + copyReader + " through Held, the seam a run's loads read through too; the " +
 		"copy's side reads the copy's files, the batch's copied truncated, so its listers read what they would open, " +
@@ -194,11 +197,14 @@ const headerTail = "\nimport \"C\"\n"
 // copiedContents are the names of the files besides Go files whose bytes the copy holds, the kinds load's readers read
 // the content of: the module files, the ignore files, cohere's settings, and by extension every kind go/build reads a
 // `//go:build` line of (copiedbuild.BuildLineExtensions), cgo's sources and assembly among them, so a build line moved
-// in an `.S` file is held as one in an `.s` file is. Every other file is copied empty, by its name alone, so a reader
-// that came to read one's content reads nothing over the copy and is red, never green. They are the kinds the
-// integrate job keys load's tests by (whole_tree_readers.Reader's Judges for the names, JudgesBuildLineKinds for
-// the extensions, from the same list), so copying opens no file of the tree that key leaves out, as a full copy would.
-var copiedContents = slices.Concat([]string{"go.mod", "go.sum", "go.work", "go.work.sum", "Cohere.jsonc",
+// in an `.S` file is held as one in an `.s` file is. A name led by a slash is held at the root alone, as an ignore
+// file anchors one: the settings, since the census reads the Cohere.jsonc at the root or above it and never one below,
+// so one deeper is a fixture's. Every other file is copied empty, by its name alone, so a reader that came to read
+// one's content reads nothing over the copy and is red, never green. They are the kinds the integrate job keys load's
+// tests by (whole_tree_readers.Reader's Judges for the names, the settings at the root alone, JudgesBuildLineKinds
+// for the extensions, from the same list), so copying opens no file of the tree that key leaves out, as a full copy
+// would.
+var copiedContents = slices.Concat([]string{"go.mod", "go.sum", "go.work", "go.work.sum", "/Cohere.jsonc",
 	".gitignore"}, copiedbuild.BuildLineExtensions)
 
 // headerDifferentialReader is the header differential's name in the verdict store.
@@ -593,7 +599,7 @@ func copyTree(
 			}
 			return os.WriteFile(target, contents, 0o644)
 		}
-		if !copiedWhole(name) {
+		if !copiedWhole(filepath.ToSlash(fromRoot)) {
 			recordCopied(treeCopy, path, entry, "")
 			if treeCopy.dry {
 				return nil
