@@ -102,13 +102,14 @@ var releasedBinaries = []releasedBinary{
 		pins: []releasePin{releaseJobPin}, shipped: "editors/vscode", shippedIgnore: ".vscodeignore"},
 }
 
-// shippedSchemas are the settings schemas the dispatcher package ships, by their paths in the repository.
+// shippedSchemas are the settings schemas the dispatcher package ships, and the configuration type a project's
+// Cohere.ts imports, by their paths in the repository.
 func shippedSchemas() []string {
 	paths := []string{}
 	for _, name := range release.SettingsSchemaFileNames {
 		paths = append(paths, release.SchemaDirectoryName+"/"+name)
 	}
-	return paths
+	return append(paths, release.SchemaDirectoryName+"/"+release.CohereConfigurationTypesFileName)
 }
 
 // changelogSeries is the heading release-go-version.sh reads the 0.2 series' Go under, `## 0.2` alone.

@@ -124,9 +124,21 @@ func DispatcherManifest(version string) ([]byte, error) {
 		// install, named file by file so nothing else under policy/ ever ships. The licenses ship in every
 		// package, this one included.
 		"files": append(append(
-			[]string{"bin/", SchemaDirectoryName + "/", ChecksumsFileName},
+			[]string{"bin/", SchemaDirectoryName + "/", ChecksumsFileName, CohereConfigurationTypesFileName},
 			shippedPolicyPaths()...,
 		), LegalFileNames...),
+
+		// `exports` is how node16, nodenext and bundler resolution find the configuration's type, by its
+		// `types` condition alone, since nothing imports it at run time. An `exports` field closes every
+		// subpath it doesn't list, so it also lists the package's own files a consumer reaches today, the
+		// manifest, the schemas and the shouting list, which keep resolving as they did. The package has no
+		// main entry, and `exports` gives it none.
+		"exports": map[string]any{
+			"./" + CohereConfigurationSubpath: map[string]string{"types": "./" + CohereConfigurationTypesFileName},
+			"./package.json":                  "./package.json",
+			"./" + SchemaDirectoryName + "/*": "./" + SchemaDirectoryName + "/*",
+			"./" + PolicyDirectoryName + "/*": "./" + PolicyDirectoryName + "/*",
+		},
 
 		"optionalDependencies": optionalDependencies,
 	}

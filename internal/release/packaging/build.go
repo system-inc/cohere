@@ -650,6 +650,10 @@ func buildDispatcherPackage(options Options, checksums []byte) (StagedPackage, e
 		return StagedPackage{}, stageShippedPoliciesError
 	}
 
+	if stageTypesError := stageCohereConfigurationTypes(options.ModuleDirectory, directory); stageTypesError != nil {
+		return StagedPackage{}, stageTypesError
+	}
+
 	if stageLicensesError := stageLicenses(options.ModuleDirectory, directory); stageLicensesError != nil {
 		return StagedPackage{}, stageLicensesError
 	}
@@ -717,6 +721,42 @@ func stageSettingsSchemas(moduleDirectory string, packageDirectory string) error
 		kind:          "JSON schema",
 		consequence:   "a $schema target that validates nothing",
 	})
+}
+
+// CohereConfigurationSubpath is the subpath a project's Cohere.ts imports its type from:
+// `import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration'`.
+const CohereConfigurationSubpath = "CohereConfiguration"
+
+// CohereConfigurationTypesFileName is the declaration file behind that subpath. It is generated beside the
+// settings schemas (internal/settings/schema) and committed, and the dispatcher ships it at its root, where
+// every module resolution finds it: node10 and classic read `<package>/CohereConfiguration.d.ts` straight
+// from the path, and node16, nodenext and bundler through the manifest's `exports` entry for the subpath.
+const CohereConfigurationTypesFileName = CohereConfigurationSubpath + ".d.ts"
+
+// stageCohereConfigurationTypes copies the configuration's declaration file to the dispatcher package's
+// root. One that is missing, empty or declares no CohereConfigurationInterface stops the release: every
+// consumer's Cohere.ts imports it, so without it a valid settings file fails its own project's type check.
+func stageCohereConfigurationTypes(moduleDirectory string, packageDirectory string) error {
+	source := filepath.Join(moduleDirectory, SchemaDirectoryName, CohereConfigurationTypesFileName)
+	contents, readError := os.ReadFile(source)
+	if readError != nil {
+		return fmt.Errorf("reading the configuration type the dispatcher ships: %w", readError)
+	}
+	if !strings.Contains(string(contents), "CohereConfigurationInterface") {
+		return fmt.Errorf(
+			"%s declares no CohereConfigurationInterface, so every consumer's Cohere.ts would import a type "+
+				"that isn't there",
+			source,
+		)
+	}
+	if writeError := os.WriteFile(
+		filepath.Join(packageDirectory, CohereConfigurationTypesFileName),
+		contents,
+		0o644,
+	); writeError != nil {
+		return fmt.Errorf("staging the configuration type %s: %w", CohereConfigurationTypesFileName, writeError)
+	}
+	return nil
 }
 
 // PolicyDirectoryName is where the shared vocabularies sit, in the module and in the dispatcher package
