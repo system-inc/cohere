@@ -79,7 +79,8 @@ func TestWriteCohereTsMovesASettingsFileKeepingWhatItSays(test *testing.T) {
 }
 
 // The converter writes nothing where a Cohere.ts is already, and nothing for a Cohere.jsonc it can't move as it says:
-// a key written twice, which JSON reads as its last value and the reader refuses.
+// one whose Cohere.ts would read as other settings, and a key written twice, which JSON reads as its last value and
+// the reader refuses.
 func TestWriteCohereTsRefusesWhatItCannotMoveAndWritesNothing(test *testing.T) {
 	test.Parallel()
 	for _, refusal := range []struct {
@@ -91,6 +92,13 @@ func TestWriteCohereTsRefusesWhatItCannotMoveAndWritesNothing(test *testing.T) {
 			"a Cohere.ts already there",
 			map[string]string{"Cohere.jsonc": `{"rules": {}}`, "Cohere.ts": "export default {};\n"},
 			"Cohere.ts is there already, so nothing was written",
+		},
+		{
+			// A lone surrogate reads as one replacement character through JSON and three through the TypeScript
+			// reader, so the file the converter would write says another pattern, and only its read-back sees it.
+			"settings that would read as others",
+			map[string]string{"Cohere.jsonc": `{"ignorePatterns": ["data/\ud800**"]}`},
+			"reads as other settings, so nothing was written",
 		},
 		{
 			"a key written twice",

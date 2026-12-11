@@ -43,6 +43,12 @@ func TestReadRefusesBadStatements(test *testing.T) {
 	test.Parallel()
 	runRefusalCases(test, []refusalCase{
 		{
+			"a decorator before the export",
+			header + "@decorator\nexport default {} satisfies CohereConfigurationInterface;\n",
+			"line 3, column 1: a decorator or modifier before `export default`: write " +
+				"`export default { ... } satisfies CohereConfigurationInterface;` with nothing before it",
+		},
+		{
 			"a syntax error",
 			settings("{ a: }"),
 			"line 3, column 21: Expression expected.",
@@ -211,6 +217,30 @@ func TestReadRefusesCasts(test *testing.T) {
 func TestReadRefusesSpreadsAndMembers(test *testing.T) {
 	test.Parallel()
 	runRefusalCases(test, []refusalCase{
+		{
+			"an optional key",
+			settings("{ a?: 1 }"),
+			"line 3, column 18: a key with a modifier, a type or a `?` or `!` after it: write `name: value` and " +
+				"nothing more",
+		},
+		{
+			"a definite key",
+			settings("{ a!: 1 }"),
+			"line 3, column 18: a key with a modifier, a type or a `?` or `!` after it: write `name: value` and " +
+				"nothing more",
+		},
+		{
+			"a modifier on a key",
+			settings("{ public a: 1 }"),
+			"line 3, column 18: a key with a modifier, a type or a `?` or `!` after it: write `name: value` and " +
+				"nothing more",
+		},
+		{
+			"async on a key",
+			settings("{ async a: 1 }"),
+			"line 3, column 18: a key with a modifier, a type or a `?` or `!` after it: write `name: value` and " +
+				"nothing more",
+		},
 		{
 			"a spread element",
 			settings("{ a: [...b] }"),

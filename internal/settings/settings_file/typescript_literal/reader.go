@@ -76,6 +76,11 @@ func (literalReader *reader) readFile() (string, error) {
 				"an `export =`: write `export default { ... } satisfies "+InterfaceName+";` instead",
 			)
 		case statement.Kind == ast.KindExportAssignment:
+			// A decorator or a modifier before `export default` would be dropped from what is read, so it is refused.
+			if hasModifiers(statement) {
+				return "", literalReader.refuse(statement, "a decorator or modifier before `export default`: write "+
+					"`export default { ... } satisfies "+InterfaceName+";` with nothing before it")
+			}
 			if exportAssignment != nil {
 				return "", literalReader.refuse(
 					statement,
@@ -253,6 +258,12 @@ func (literalReader *reader) readObject(literal *ast.Node) (string, error) {
 		if property.Kind != ast.KindPropertyAssignment {
 			return "", literalReader.refuse(property, propertyRefusal(property.Kind))
 		}
+		// `a?: 1`, `a!: 1`, `public a: 1` and `async a: 1` parse as a property and would read as `a: 1`, so each is
+		// refused rather than read as less than its author wrote.
+		if hasModifiers(property) || property.PostfixToken() != nil || property.AsPropertyAssignment().Type != nil {
+			return "", literalReader.refuse(property, "a key with a modifier, a type or a `?` or `!` after it: write "+
+				"`name: value` and nothing more")
+		}
 		name := property.Name()
 		switch name.Kind {
 		case ast.KindIdentifier, ast.KindStringLiteral:
@@ -288,4 +299,10 @@ func (literalReader *reader) readObject(literal *ast.Node) (string, error) {
 	}
 	output.WriteString("}")
 	return output.String(), nil
+}
+
+// hasModifiers reports whether node is written with a modifier or a decorator.
+func hasModifiers(node *ast.Node) bool {
+	modifiers := node.Modifiers()
+	return modifiers != nil && len(modifiers.Nodes) > 0
 }

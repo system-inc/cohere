@@ -547,3 +547,25 @@ func TestAGoBlockWithCommentsIsRead(test *testing.T) {
 		test.Errorf("the targets read as %q (%v), want linux/amd64", targets, targetsError)
 	}
 }
+
+// A root holding both of the settings file's names is refused before cohere-go reads either, as the driver refuses it,
+// so the Go child never reads Cohere.ts alone while a Cohere.jsonc beside it says other settings (#znqn563).
+func TestARootHoldingBothSettingsNamesIsRefused(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	for name, contents := range map[string]string{
+		"go.mod":       "module example.com/both\n",
+		"Cohere.jsonc": `{"go": {"rules": {}}}`,
+		"Cohere.ts":    "export default {};\n",
+	} {
+		if writeError := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	if _, loadError := Load(root, "", nil, nil); !errors.Is(loadError, settings_file.ErrorBothSettingsFiles) {
+		test.Errorf("Load gave %v, want a refusal wrapping ErrorBothSettingsFiles", loadError)
+	}
+	if _, targetsError := ReadTargets(root, ""); !errors.Is(targetsError, settings_file.ErrorBothSettingsFiles) {
+		test.Errorf("ReadTargets gave %v, want a refusal wrapping ErrorBothSettingsFiles", targetsError)
+	}
+}

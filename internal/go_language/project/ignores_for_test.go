@@ -1,6 +1,7 @@
 package project
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -163,8 +164,9 @@ func TestAnExclusionNamesTheFileThatWroteItsEntry(test *testing.T) {
 	}
 }
 
-// IgnoresFor names each Cohere.jsonc it looked for between the root and the governing file and did not find, so the
-// run's key moves when one is created there, and the governing file as one it read.
+// IgnoresFor names each settings file name it looked for between the root and the governing file and did not find,
+// the governing file's other name beside it among them, so the run's key moves when one is created there, and the
+// governing file as one it read.
 func TestIgnoresForNamesWhatItLookedForAndFoundAbsent(test *testing.T) {
 	test.Parallel()
 	base, resolveError := filepath.EvalSymlinks(test.TempDir())
@@ -187,9 +189,30 @@ func TestIgnoresForNamesWhatItLookedForAndFoundAbsent(test *testing.T) {
 		filepath.Join(base, "bench", "game", "Cohere.jsonc"),
 		filepath.Join(base, "bench", "Cohere.ts"),
 		filepath.Join(base, "bench", "Cohere.jsonc"),
+		filepath.Join(base, "Cohere.ts"),
 	}
 	if !slices.Equal(reads.Absent, wantAbsent) || !slices.Equal(reads.Files, []string{governing}) {
 		test.Errorf("read %v and found absent %v, want %v and %v", reads.Files, reads.Absent, governing,
 			wantAbsent)
+	}
+}
+
+// A governing directory holding both of the settings file's names is refused in Refuse's words, never read for one of
+// them: the census would otherwise read Cohere.ts and leave out what the Cohere.jsonc beside it says (#znqn563).
+func TestIgnoresForRefusesAGoverningDirectoryHoldingBothNames(test *testing.T) {
+	test.Parallel()
+	base, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	writeTree(test, base, map[string]string{
+		".git/HEAD":         "ref: refs/heads/main\n",
+		"Cohere.jsonc":      ignoredSettings,
+		"Cohere.ts":         "export default {};\n",
+		"bench/game/go.mod": "module example.com/game\n",
+	})
+	_, _, scopeError := IgnoresFor(filepath.Join(base, "bench", "game"), "")
+	if !errors.Is(scopeError, settings_file.ErrorBothSettingsFiles) {
+		test.Fatalf("got %v, want a refusal wrapping ErrorBothSettingsFiles", scopeError)
 	}
 }
