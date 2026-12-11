@@ -74,7 +74,10 @@ func TestATypeScriptProgramAndASwiftPackageShareOneSettingsFile(test *testing.T)
 	swiftBinary, log := loggingSwiftBinary(test)
 	root := mixedRepository(test, ".")
 	writeTree(test, root, map[string]string{
-		"Cohere.jsonc": "{ \"rules\": {}, \"swift\": { \"rules\": { \"cohere-swift/file-length\": \"error\" } } }\n",
+		// As the formatter prints it, since the run formats the settings file and counts what would change.
+		"Cohere.ts": "import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';\n\n" +
+			"export default {\n    rules: {},\n    swift: { rules: { 'cohere-swift/file-length': 'error' } },\n" +
+			"} satisfies CohereConfigurationInterface;\n",
 	})
 	output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, root, "--no-fix")
 	if exitCode != 0 ||
