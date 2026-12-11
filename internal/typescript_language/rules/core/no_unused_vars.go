@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 	esregexp "github.com/system-inc/cohere/internal/typescript_language/ecmascript/regexp"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -154,6 +155,8 @@ var NoUnusedVariables = rule.Rule[NoUnusedVariablesOptions]{
 	NeedsTypeChecker: true,
 	// Reads only this file's declarations (rule.DeclarationsIn), so its findings key on imports' shapes.
 	TypeReach: rule.TypeReachShapes,
+	// The compiler options name the JSX pragma, whose import JSX keeps in use (rule.JsxPragma).
+	ProgramReads: rule.ReadsCompilerOptions,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoUnusedVariablesOptions]) rule.Listeners {
 		settings := resolveNoUnusedVariablesOptions(options)
@@ -726,19 +729,18 @@ func isExemptFromUnusedReport(
 	settings NoUnusedVariablesOptions,
 	reads map[*ast.Symbol]bool,
 ) bool {
-	// An import named `React` or `h` in a file containing JSX is used by the JSX transform, which
-	// no source-level read expresses. Under the classic `"jsx": "react"` transform every element
+	// An import of the JSX pragma in a file holding JSX is used by the JSX transform, which no
+	// source-level read expresses. Under the classic `"jsx": "react"` transform every element
 	// compiles to `React.createElement`, so the import is load-bearing while looking untouched.
 	//
-	// Upstream carries this as an unconditional exemption at `mod.rs`'s `should_skip_symbol`, with
-	// the comment that it cannot detect `jsxPragma` or tell `react` from `react-jsx`, so it allows
-	// all cases rather than guessing. This reproduces that decision including its breadth.
-	//
-	// Measured, and it is the reason this guard is here rather than in a later pass: without it
-	// this rule reported 512 findings on our tree and roughly 470 of them were `import React from
-	// 'react'` at the top of a `.tsx` file. Every one was wrong, and every one looked exactly like
-	// a genuine unused import in the output.
-	if candidate.kind == bindingImport && isJsxFactoryImportInJsxFile(candidate) {
+	// Which name that is, if any, is the program's: rule.JsxPragma resolves it as
+	// typescript-eslint 8.74's parser does. Under the automatic runtime (`react-jsx`,
+	// `react-jsxdev`) JSX compiles to calls TypeScript imports from `react/jsx-runtime`, so there
+	// is no pragma and an `import React` nothing else reads is unused, as ESLint reports it.
+	// oxc exempts `React` and `h` in every `.tsx` and `.jsx` file instead, saying it cannot tell
+	// `react` from `react-jsx`. cohere reads the mode from the program, so it exempts the pragma
+	// only where one exists and reports the rest as ESLint does.
+	if candidate.kind == bindingImport && isJsxPragmaImportInJsxFile(ruleContext, candidate) {
 		return true
 	}
 
@@ -1091,22 +1093,23 @@ func isForInOrOfBindingWithLeadingReturn(declaration *ast.Node) bool {
 	return false
 }
 
-// isJsxFactoryImportInJsxFile reports whether a binding is a JSX factory import in a file using JSX.
+// isJsxPragmaImportInJsxFile reports whether a binding is named for the program's JSX pragma in a file
+// that holds JSX, which ESLint's scope manager makes every element and fragment a reference to.
 //
-// See the call site for why the name test is `React` or `h` specifically and why the breadth is
-// upstream's rather than ours.
-func isJsxFactoryImportInJsxFile(candidate candidateBinding) bool {
-	name := candidate.name.Text()
-	if name != "React" && name != "h" {
-		return false
-	}
-
+// The file is asked whether it holds an element or a fragment, not what its name ends in: a `.tsx`
+// file with no markup references no pragma, so its unused `import React` reports as ESLint reports it.
+// See the call site for where the name comes from.
+func isJsxPragmaImportInJsxFile(ruleContext rule.Context, candidate candidateBinding) bool {
 	sourceFile := ast.GetSourceFileOfNode(candidate.declaration)
-	if sourceFile == nil {
+	if sourceFile == nil || sourceFile.AsNode().SubtreeFacts()&ast.SubtreeContainsJsx == 0 {
 		return false
 	}
-	return strings.HasSuffix(sourceFile.FileName().AsString(), ".tsx") ||
-		strings.HasSuffix(sourceFile.FileName().AsString(), ".jsx")
+	var options *core.CompilerOptions
+	if ruleContext.Program != nil {
+		options = ruleContext.Program.Options()
+	}
+	pragma, isReferenced := rule.JsxPragma(options)
+	return isReferenced && candidate.name.Text() == pragma
 }
 
 // hasForInOrOfWriteWithLeadingReturn covers the same exemption for a binding declared apart from

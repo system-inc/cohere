@@ -1,6 +1,9 @@
 package core
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -124,5 +127,87 @@ func TestNoUnusedVariablesJsxDoesNotReopenTheFactoryExemption(test *testing.T) {
 	if result := rule_testing.RunTyped(test, NoUnusedVariables, "a.tsx", control); len(result.Diagnostics) != 1 {
 		test.Errorf("control: an unused import beside the factory must report; got %d",
 			len(result.Diagnostics))
+	}
+}
+
+// noUnusedVariablesJsxProject writes a tsconfig whose compiler options carry the given JSX settings, so a
+// case runs under the pragma the program resolves (rule.JsxPragma) rather than the fixture default.
+func noUnusedVariablesJsxProject(test *testing.T, jsxOptions string) func(directory string) {
+	return func(directory string) {
+		configuration := `{"compilerOptions": {"strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+			`"moduleDetection": "force", "types": []` + jsxOptions + `}, "include": ["**/*.ts", "**/*.tsx"]}`
+		writeError := os.WriteFile(filepath.Join(directory, "tsconfig.json"), []byte(configuration), 0o644)
+		if writeError != nil {
+			test.Fatalf("writing the tsconfig: %v", writeError)
+		}
+	}
+}
+
+// TestNoUnusedVariablesExemptsOnlyTheProgramsJsxPragma runs each way a program names its JSX pragma, as
+// typescript-eslint 8.74's parser resolves it: `jsxFactory`'s first identifier, none under the automatic
+// runtime, `React` under every other mode. Each mode fires on an import JSX does not keep, then stays
+// silent on the one it does, and a file with no JSX keeps nothing whatever its extension.
+func TestNoUnusedVariablesExemptsOnlyTheProgramsJsxPragma(test *testing.T) {
+	test.Parallel()
+
+	const reactWithJsx = "import React from 'react';\nexport const A = () => <div />;\n"
+	const preactWithJsx = "import { h } from 'preact';\nexport const A = () => <div />;\n"
+	const factory = `, "jsx": "react", "jsxFactory": "h"`
+	const factoryBesideAutomatic = `, "jsx": "react-jsx", "jsxFactory": "h"`
+	cases := []struct {
+		name       string
+		jsxOptions string
+		fileName   string
+		source     string
+		// unused is the binding the case reports, or empty for a silent case
+		unused string
+	}{
+		{"jsxFactory: React is an ordinary import", factory, "A.tsx", reactWithJsx, "React"},
+		{"jsxFactory: its first identifier is the pragma", factory, "A.tsx", preactWithJsx, ""},
+		{"jsxFactory: a dotted factory names its root", `, "jsx": "react", "jsxFactory": "preact.h"`, "A.tsx",
+			"import preact from 'preact';\nexport const A = () => <div />;\n", ""},
+		// The parser asks for jsxFactory before the mode, so a factory beside the automatic runtime still
+		// names one
+		{"jsxFactory beside react-jsx: React is an ordinary import", factoryBesideAutomatic, "A.tsx",
+			reactWithJsx, "React"},
+		{"jsxFactory beside react-jsx: the factory is still the pragma", factoryBesideAutomatic, "A.tsx",
+			preactWithJsx, ""},
+		{"react-jsx: JSX reads no React", `, "jsx": "react-jsx"`, "A.tsx", reactWithJsx, "React"},
+		{"react-jsx: a React read keeps it", `, "jsx": "react-jsx"`, "A.tsx",
+			"import React from 'react';\nexport const A = () => <div>{React.version}</div>;\n", ""},
+		{"react-jsxdev: JSX reads no React", `, "jsx": "react-jsxdev"`, "A.tsx", reactWithJsx, "React"},
+		{"react-jsxdev: a React read keeps it", `, "jsx": "react-jsxdev"`, "A.tsx",
+			"import React from 'react';\nexport const A = () => <div>{React.version}</div>;\n", ""},
+		{"classic react: h is not the pragma", `, "jsx": "react"`, "A.tsx", preactWithJsx, "h"},
+		{"classic react: JSX reads React", `, "jsx": "react"`, "A.tsx", reactWithJsx, ""},
+		{"preserve: h is not the pragma", `, "jsx": "preserve"`, "A.tsx", preactWithJsx, "h"},
+		{"preserve: JSX reads React", `, "jsx": "preserve"`, "A.tsx", reactWithJsx, ""},
+		{"a .tsx file with no JSX reads no pragma", `, "jsx": "react"`, "A.tsx",
+			"import React from 'react';\nexport const a = 1;\n", "React"},
+		{"a .tsx file with no JSX keeps a React it reads", `, "jsx": "react"`, "A.tsx",
+			"import React from 'react';\nexport const a = React.version;\n", ""},
+		{"a .ts file reads no pragma", `, "jsx": "react"`, "A.ts",
+			"import React from 'react';\nexport const a = 1;\n", "React"},
+		{"a .ts file keeps a React it reads", `, "jsx": "react"`, "A.ts",
+			"import React from 'react';\nexport const a = React.version;\n", ""},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			subject := "/repository/source/" + testCase.fileName
+			result := rule_testing.RunTypedFilesWithSetup(test, NoUnusedVariables,
+				map[string]string{subject: testCase.source}, subject,
+				noUnusedVariablesJsxProject(test, testCase.jsxOptions))
+			if testCase.unused == "" {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "noUnusedVars")
+			if len(result.Diagnostics) == 1 &&
+				!strings.HasPrefix(result.Diagnostics[0].Message.Description, "'"+testCase.unused+"'") {
+				test.Errorf("want the finding on %q, got %q", testCase.unused,
+					result.Diagnostics[0].Message.Description)
+			}
+		})
 	}
 }

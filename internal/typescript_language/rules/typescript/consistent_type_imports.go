@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/system-inc/cohere/internal/text"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
@@ -167,9 +167,11 @@ func consistentTypeImportsSomeAreOnlyTypes(names []string) rule.Message {
 //
 // # JSX makes the JSX factory a value use
 //
-// In a file with JSX, the binding named for the JSX factory (`React` unless `jsxFactory` says
-// otherwise) is a value use, under any import form, because ESLint's scope manager makes every JSX
-// element a reference to it. In a file without JSX it is judged like any other name, so
+// In a file with JSX, the binding named for the JSX pragma is a value use, under any import form,
+// because ESLint's scope manager makes every JSX element a reference to it. The pragma is resolved
+// from the program as typescript-eslint 8.74 resolves it (rule.JsxPragma): `jsxFactory`'s first
+// identifier, none under the automatic runtime (`react-jsx`, `react-jsxdev`), and `React` otherwise.
+// In a file without JSX, or with no pragma, it is judged like any other name, so
 // `import React from 'react'` used only as `React.FC` reports. This was a skip by local name, taken
 // from oxc, until phi web found the gap; see `consistentTypeImportsJsxValueNames`.
 //
@@ -499,10 +501,10 @@ func reportConsistentTypeImportsWithFix(
 // consistentTypeImportsJsxValueNames names the bindings JSX in this file uses as values.
 //
 // ESLint's scope manager makes every JSX element and fragment a value reference to the JSX pragma,
-// and every fragment one to the fragment factory too. The pragma is the first identifier of the
-// program's `jsxFactory`, `React` when none is set, whatever the `jsx` mode; the fragment name is the
-// first identifier of `jsxFragmentFactory`, and nothing when none is set. Read from
-// @typescript-eslint/parser and scope-manager as installed, which is the gate this rule is held to.
+// and every fragment one to the fragment factory too. Both names are resolved from the program as
+// typescript-eslint's parser resolves them, in rule.JsxPragma and rule.JsxFragmentName: under the
+// automatic runtime (`react-jsx`, `react-jsxdev`) with no `jsxFactory` there is no pragma, so an
+// `import React` that JSX alone would have kept a value is judged by its other uses.
 //
 // This replaced a skip by local name, which was oxc's: a default or namespace import spelled `React`
 // was never judged at all, so `import React from 'react'` used only in types in a file with no JSX
@@ -516,18 +518,16 @@ func consistentTypeImportsJsxValueNames(ruleContext rule.Context, hasJsx bool, h
 		return nil
 	}
 
-	firstIdentifier := func(factory string) string {
-		return text.TrimWhitespace(strings.SplitN(factory, ".", 2)[0])
-	}
-	names := map[string]bool{"React": true}
+	var options *core.CompilerOptions
 	if ruleContext.Program != nil {
-		options := ruleContext.Program.Options()
-		if options.JsxFactory != "" {
-			names = map[string]bool{firstIdentifier(options.JsxFactory): true}
-		}
-		if hasFragment && options.JsxFragmentFactory != "" {
-			names[firstIdentifier(options.JsxFragmentFactory)] = true
-		}
+		options = ruleContext.Program.Options()
+	}
+	names := map[string]bool{}
+	if pragma, isReferenced := rule.JsxPragma(options); isReferenced {
+		names[pragma] = true
+	}
+	if fragmentName, isReferenced := rule.JsxFragmentName(options); hasFragment && isReferenced {
+		names[fragmentName] = true
 	}
 	return names
 }
