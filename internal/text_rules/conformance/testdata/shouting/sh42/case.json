@@ -1,0 +1,10 @@
+{
+    "why": "sh42: a definition a block comment wrapped across its gutter still counts",
+    "expect": [],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go"
+    ]
+}

@@ -1,0 +1,15 @@
+{
+    "why": "sh44: the look-alike of sh40: the letters must come in the words' order, so a reversed spelling defines nothing",
+    "expect": [
+        {
+            "covers": "RAG",
+            "occurrence": 2
+        }
+    ],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go"
+    ]
+}

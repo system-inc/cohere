@@ -85,7 +85,7 @@ func TestHasShoutedTokenSkipsOnlyWhatReportsNothing(test *testing.T) {
 			continue
 		}
 		skipped++
-		if shouted := ShoutedTokensInMasked(MaskCodeAndCommands(text)); len(shouted) > 0 {
+		if shouted := ShoutedTokensInMasked(MaskCodeAndCommands(text), nil); len(shouted) > 0 {
 			test.Fatalf("HasShoutedToken skips %q, which reports %v", text, shouted)
 		}
 	}

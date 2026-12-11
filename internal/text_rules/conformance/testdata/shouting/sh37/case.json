@@ -1,0 +1,15 @@
+{
+    "why": "sh37: the look-alike of sh36: an apostrophe inside a word opens no quote, so a later stray quote cannot hide the shout",
+    "expect": [
+        {
+            "covers": "NEVER",
+            "occurrence": 1
+        }
+    ],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go"
+    ]
+}

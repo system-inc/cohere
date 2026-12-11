@@ -1,0 +1,15 @@
+{
+    "why": "sh45: the look-alike of sh41: only a small word may sit between two words that give letters",
+    "expect": [
+        {
+            "covers": "RAG",
+            "occurrence": 2
+        }
+    ],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go"
+    ]
+}

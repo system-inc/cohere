@@ -1,0 +1,15 @@
+{
+    "why": "sh43: the look-alike of sh40: letters that are not the initials define nothing, so the bare use still shouts",
+    "expect": [
+        {
+            "covers": "RAG",
+            "occurrence": 2
+        }
+    ],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go"
+    ]
+}

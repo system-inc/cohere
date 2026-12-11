@@ -1,0 +1,10 @@
+{
+    "why": "sh36: a quoted span of any length passes, in double, single and typographic quotes, on one line",
+    "expect": [],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go"
+    ]
+}

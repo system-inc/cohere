@@ -1,0 +1,15 @@
+{
+    "why": "sh39: the look-alike of sh36: a typographic apostrophe opens nothing, since only an opening mark pairs",
+    "expect": [
+        {
+            "covers": "NEVER",
+            "occurrence": 1
+        }
+    ],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go"
+    ]
+}

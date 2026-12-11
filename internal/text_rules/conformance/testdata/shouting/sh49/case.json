@@ -1,0 +1,10 @@
+{
+    "why": "sh49: a possessive passes once the acronym is defined",
+    "expect": [],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go"
+    ]
+}

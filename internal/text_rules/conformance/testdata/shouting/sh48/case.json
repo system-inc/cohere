@@ -1,0 +1,15 @@
+{
+    "why": "sh48: a possessive reads as the acronym itself, so it shouts before any definition",
+    "expect": [
+        {
+            "covers": "RAG",
+            "occurrence": 1
+        }
+    ],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go"
+    ]
+}

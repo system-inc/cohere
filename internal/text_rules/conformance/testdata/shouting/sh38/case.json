@@ -1,0 +1,15 @@
+{
+    "why": "sh38: the look-alike of sh36: a quote after a letter opens nothing, a letter in Unicode's sense, so the shout after it is read",
+    "expect": [
+        {
+            "covers": "NEVER",
+            "occurrence": 1
+        }
+    ],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go"
+    ]
+}

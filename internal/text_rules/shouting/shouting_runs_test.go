@@ -128,7 +128,7 @@ func TestJoinedRunsAreReadWholeAsNexusReadsThem(test *testing.T) {
 	}
 	for _, testCase := range cases {
 		var got []string
-		for _, shouted := range ShoutedTokensInMasked(MaskCodeAndCommands(testCase.text)) {
+		for _, shouted := range ShoutedTokensInMasked(MaskCodeAndCommands(testCase.text), nil) {
 			got = append(got, shouted.Text)
 		}
 		if !slices.Equal(got, testCase.want) {

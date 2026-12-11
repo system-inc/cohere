@@ -150,11 +150,11 @@ func TestConsistencyNoShoutingKnowsTheAcronymsTheReviewFound(test *testing.T) {
 }
 
 // The ruling on the review: all caps belongs in backticks, single quotes or double quotes unless
-// it is on the safe list. Backticks, double quotes and a single-quoted token were already masked; a
-// single-quoted phrase was not, because an apostrophe is the same character as an opening quote and
-// a naive pair-match swallows the rest of a sentence. These pin the narrow version: the opening quote
-// follows no letter or digit, the closing one is followed by none, and nothing inside is lowercase.
-func TestConsistencyNoShoutingMasksASingleQuotedCapitalPhrase(test *testing.T) {
+// it is on the safe list. An apostrophe is the same character as an opening quote, and a naive
+// pair-match swallows the rest of a sentence, so these pin the boundaries nexus reads a single-quoted
+// phrase by: the opening quote follows no letter or digit and precedes no space, the closing one
+// follows no space and precedes no letter or digit, all on one line.
+func TestConsistencyNoShoutingMasksASingleQuotedPhrase(test *testing.T) {
 	test.Parallel()
 
 	silent := []struct {
@@ -169,6 +169,13 @@ func TestConsistencyNoShoutingMasksASingleQuotedCapitalPhrase(test *testing.T) {
 		{
 			"quoted phrase before punctuation",
 			"// the pragma reads 'SYNCHRONOUS FULL', then commits\nexport const Value = 1;\n",
+		},
+		// A leading apostrophe after a space and a plural possessive later on the line meet both
+		// boundaries, so they read as a quoted phrase of any length, as nexus reads them (Nexus
+		// 81002da). The price of passing 'do NOT disturb' is this pair.
+		{
+			"a leading apostrophe and a plural possessive pair",
+			"// the '90s were LOUD and the users' data was quiet\nexport const Value = 1;\n",
 		},
 	}
 	for _, testCase := range silent {
@@ -207,13 +214,6 @@ func TestConsistencyNoShoutingMasksASingleQuotedCapitalPhrase(test *testing.T) {
 			"closing quote glued to a letter",
 			"// a 'RENAME COLUMN'd table is NEVER safe\nexport const Value = 1;\n",
 			[]string{"RENAME", "COLUMN", "NEVER"},
-		},
-		// The apostrophe hazard itself: a leading apostrophe after a space and a plural possessive
-		// later in the sentence look like a pair at both boundaries. Lowercase inside is what refuses it.
-		{
-			"apostrophes that bracket prose",
-			"// the '90s were LOUD and the users' data was quiet\nexport const Value = 1;\n",
-			[]string{"LOUD"},
 		},
 		{
 			"lowercase inside the quotes",

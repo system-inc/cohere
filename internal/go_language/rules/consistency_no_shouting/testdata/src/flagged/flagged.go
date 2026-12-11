@@ -63,7 +63,7 @@ package flagged
 
 // a 'RENAME COLUMN'd table is NEVER safe // want `^"RENAME" in` `^"COLUMN" in` `^"NEVER" in`
 
-// the '90s were LOUD and the users' data was quiet // want `^"LOUD" in a comment`
+// the '90s were LOUD and the users' data was quiet, a quoted phrase as nexus reads it
 
 // the 'tis season, NEVER the 'quiet' one // want `^"NEVER" in a comment`
 

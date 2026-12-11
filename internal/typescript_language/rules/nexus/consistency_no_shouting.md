@@ -14,7 +14,19 @@ An uppercase token in a comment is shouting unless it is on the safe list (`poli
 allowed groups: acronyms, file names and the `ISO` 4217 currency codes, the one list Swift's
 `cohere-swift/consistency-no-shouting` reads too), carries a digit or an underscore, is a two-letter
 abbreviation, or has no vowel. Code is masked first: fenced blocks, backticks, double-quoted strings, single-quoted
-tokens, single-quoted capital phrases, `@example` blocks, and command lines.
+tokens and phrases, typographic quotes, `@example` blocks, and command lines. Then every parenthesized span on a
+line is blanked, since an aside is never a raised voice: each `)` pairs with the nearest `(` before it on its line,
+and one with no partner, a list marker's `1)`, blanks nothing. A single-quoted phrase opens only where no letter or
+digit comes before the quote and closes only where none comes after, all on one line, so an apostrophe inside a
+word never pairs with a later quote.
+
+An acronym the text spells out once passes everywhere in it, before its definition or after: Retrieval Augmented
+Generation (`RAG`). The acronym's letters must be the initials of the words just before the parenthesis, read back
+to the sentence's last stop, colon or bracket, across line breaks and gutters. Small words (`of`, `and`, `the`,
+`for`, `to`, `in`, `on`, `a`, `an`, `with`, `by`, `at`, `or`) may be skipped or may give a letter, and each part of a
+hyphenated or slashed word counts, so ground-fault circuit interrupter (`GFCI`) defines `GFCI`. A definition inside
+code or quotes defines nothing. This is Nexus's `findDefinedAcronyms` (Nexus 81002da), ported to
+`internal/text_rules/shouting/definitions.go` and held by corpus cases `sh32` onward.
 
 Tokens a hyphen or an ampersand joins are read whole first, as Nexus's `findUppercaseTokens` reads them (#1z7kbtz):
 a run with a digit anywhere or a part one letter long is an identifier, and nothing in it is shouting, so a fact id
@@ -78,13 +90,13 @@ original's list too.
 
 ## Deliberate divergences from the TypeScript original
 
-- **Single-quoted capital phrases are masked.** `'RENAME COLUMN'` and `'ON CONFLICT DO NOTHING'` are
-  quoted, which is the repair the ruling asks for, but the original's single-quote pattern stops at
-  the first space, so it reads the words as shouting. The phrase mask accepts no lowercase inside and
-  requires a word boundary outside both quotes, which is what keeps a possessive or a leading
-  apostrophe (`the '90s were LOUD and the users' data`) from pairing into a mask. Zero ahra sites
-  differ today, so `internal/differential/acknowledged.go` carries no entry. The same change belongs
-  in `Shouting.ts` (`maskCodeAndCommands`, `MaskCodeAndCommands` here), after the single-quoted token replace.
+- **A definition counts through the text the rule reads, and a run of `//` lines is one text.** ahra's
+  ESLint twin reads each comment alone, so an acronym spelled out on one `//` line still shouts on the
+  next. Here a run of `//` lines is one text, as it already is for a backtick pair or a fence wrapped
+  across the lines, so the definition passes the acronym on every line of the run. A writer wraps a
+  `//` paragraph the way a block comment wraps, and a definition one line up is one the reader has
+  just read. The run is the same text cohere-go and cohere-swift read, so the corpus holds the three
+  to one verdict (`sh41`). ahra's parity with this rule needs that difference stated.
 - **A double-quoted phrase that wraps onto the next comment line is masked.** Kirk's ruling: a quoted
   all-caps phrase is a literal. The original's double-quote pattern stops at a newline, so a block
   comment that reflowed `"the caller's job and you must NOT"` across two lines read the `NOT` as
@@ -110,7 +122,7 @@ original's list too.
 
 Fixtures: `TestConsistencyNoShoutingKnowsTheAcronymsTheReviewFound` (each acronym and each kind of true
 positive the review found, in comments written fresh, both directions),
-`TestConsistencyNoShoutingMasksASingleQuotedCapitalPhrase`,
+`TestConsistencyNoShoutingMasksASingleQuotedPhrase`,
 `TestConsistencyNoShoutingMasksADoubleQuoteThatWraps`,
 `TestConsistencyNoShoutingMasksARunOfLineCommentsAsOneText`,
 `TestConsistencyNoShoutingSetsAsideTheGeneratedMarker` and

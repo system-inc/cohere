@@ -1,0 +1,10 @@
+{
+    "why": "sh40: an acronym spelled out once passes everywhere in the text, before its definition and after",
+    "expect": [],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go"
+    ]
+}

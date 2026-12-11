@@ -1,0 +1,10 @@
+{
+    "why": "sh50: a run of // lines is one text, so a definition on one line passes the acronym on the next (ahra's ESLint twin reads each line alone)",
+    "expect": [],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go"
+    ]
+}
