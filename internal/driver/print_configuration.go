@@ -113,6 +113,9 @@ func writeResolvedConfiguration(
 	}
 	// Struct field order fixes the public top-level order; encoding/json sorts every map's keys.
 	document := struct {
+		// ExtendsFrom says where the project's sets came from when the library it stands on gave them, since no
+		// settings file of the project names them.
+		ExtendsFrom     string                     `json:"extendsFrom,omitempty"`
 		Settings        map[string]json.RawMessage `json:"settings"`
 		LanguageOptions struct {
 			SourceType string              `json:"sourceType"`
@@ -129,6 +132,7 @@ func writeResolvedConfiguration(
 		UnusedDisable int                          `json:"unusedDisable"`
 		Rules         map[string][]json.RawMessage `json:"rules"`
 	}{
+		ExtendsFrom:   lintConfiguration.SetsAccount(),
 		Settings:      settings,
 		Overrides:     overrides,
 		Departures:    departures,

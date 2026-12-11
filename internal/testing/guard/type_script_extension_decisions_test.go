@@ -28,6 +28,10 @@ var tsDecisionsAllowed = map[string]string{
 	"internal/typescript_language/rules/tailwind/tools/class_lists/class_lists.go: .ts": "the class list harvest's walk of a Tailwind consumer, which has no program",
 	"internal/typescript_language/rules/tailwind/tsconfig_paths.go: .ts":                "tsconfig-paths-webpack-plugin's default extensions, which better-tailwindcss keeps; it resolves a stylesheet import and has never heard of .a",
 
+	// Module resolution's extensions for an import written with none, which never reach an Adamic file: an import of
+	// one names its `.a`.
+	"internal/settings/settings_file/detection.go: .ts": "the extensions an extensionless import of a library's module is tried with, as module resolution tries them",
+
 	// One file, by its house name: a pinned file is that file, never an Adamic one.
 	"internal/typescript_language/rules/base/consistency_no_hand_built_declared_error.go: /BaseError.ts":        "Base's own BaseError.ts",
 	"internal/typescript_language/rules/base/consistency_no_hand_built_declared_error.go: /CreateBaseErrors.ts": "Base's own CreateBaseErrors.ts",

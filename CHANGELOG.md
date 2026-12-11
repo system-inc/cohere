@@ -46,6 +46,16 @@ line, column and what to write instead. A directory's `Cohere.ts` is read before
 both is refused. `cohere --write-cohere-ts` moves a `Cohere.jsonc` to `Cohere.ts`, its comments kept, and deletes the
 old file only once the new one reads as the same settings (#znqn563).
 
+A project on Structure or nexus no longer names its sets. When its `Cohere.jsonc` leaves `extends` out, or it has
+none, cohere looks through the `paths` of the `tsconfig.json` beside the settings file for a module only one of our
+libraries has: `@structure/source/services/network/NetworkService` exporting `NetworkService` gives `cohere:react`,
+`cohere:next`, `cohere:tailwind` and `cohere:system-inc/structure`, and otherwise
+`@nexus/source/capabilities/Capability` exporting `defineCapability` gives `cohere:system-inc/base`. The sets apply
+as if written in `extends`, and `--verbose`'s `sets:` line, `--print-config`'s `extendsFrom` and `--explain` name
+the library and the pattern that reached it. A written `extends`, an empty list included, turns this off, and a
+project whose tsconfig reaches neither keeps the house stack. Editing the tsconfig paths judges every file again
+(#v0bpjbt).
+
 A TypeScript run whose fixes are held, while an import, reference or types entry resolves to nothing, says how
 much it holds: the footer reads `⚠ 🪄 lint and fixes held on 812 files, not counted while 4 inputs resolve to
 nothing (apple/appkit/view, …)`, or `fixes held` when lint ran, and `--json`'s `gaps.held` carries the files held,

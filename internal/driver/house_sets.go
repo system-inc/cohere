@@ -25,7 +25,7 @@ import (
 // that file. Only the default file's absence means zero config.
 func loadLintConfiguration(graph *program.Graph, location projectLocation) (*settings.Configuration, error) {
 	if !usesHouseSets(location) {
-		return settings.LoadFor(location.LintConfigFileName, registeredRuleNames())
+		return loadOwnLintConfiguration(location)
 	}
 	ownSettings, ownSettingsOfError := settings.OwnSettingsOf(location.LintConfigFileName)
 	if ownSettingsOfError != nil {
@@ -50,6 +50,31 @@ func loadLintConfiguration(graph *program.Graph, location projectLocation) (*set
 			strings.TrimSuffix(detection.TailwindSkipped, ", so its rules are skipped"), settings.TailwindSetName)
 	}
 	return settings.LoadHouse(location.LintConfigFileName, registeredRuleNames(), detection)
+}
+
+// loadOwnLintConfiguration loads the settings a project names its sets in, or takes them from the library it stands on
+// through. A --lint-config naming a missing file is refused, as it always was: the person asked for that file, and
+// the library its directory's tsconfig reaches would otherwise stand in for it unannounced.
+func loadOwnLintConfiguration(location projectLocation) (*settings.Configuration, error) {
+	if refuseMissingNamedSettingsError := refuseMissingNamedSettings(
+		location.LintConfigFileName,
+		location.LintConfigFileNameGiven,
+	); refuseMissingNamedSettingsError != nil {
+		return nil, refuseMissingNamedSettingsError
+	}
+	return settings.LoadFor(location.LintConfigFileName, registeredRuleNames())
+}
+
+// refuseMissingNamedSettings is the error for a settings file --lint-config named that isn't there, nil when it is
+// there or was not named.
+func refuseMissingNamedSettings(path string, named bool) error {
+	if !named {
+		return nil
+	}
+	if _, statError := os.Stat(path); statError != nil {
+		return fmt.Errorf("reading lint config %s: %w", path, statError)
+	}
+	return nil
 }
 
 // usesHouseSets reports whether the run takes the house stack: its settings file is the default one and
