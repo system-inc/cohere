@@ -98,6 +98,12 @@ struct ConsistencyRequireSeparatedFolderWordsTests {
         /* A house word, from policy/HouseWords.txt, is a word: a project's own name the lists lack. */
         ("micromark", ""),
         ("staticcheck", ""),
+        /*
+         A house word may be a technical word the lists lack, RFC 768's datagram among them, and a name that runs it
+         together with another word splits on it whole, not as dat_agram.
+         */
+        ("datagram", ""),
+        ("datagramsocket", "datagram_socket"),
         /* Three pieces, two of them closed two-letter words. */
         ("gouiengine", "go_ui_engine"),
         /* Each part on its own, keeping the underscores already there, leading ones included. */

@@ -3,6 +3,7 @@
 # the word is. A word joins only when a census shows the lists lack it, and the generator refuses one they hold.
 cgo # Go's tool for calling C, https://pkg.go.dev/cmd/cgo
 cloudflare # Cloudflare, the edge network and developer platform, https://www.cloudflare.com
+datagram # a self-contained network message, the unit RFC 768's UDP carries, https://www.rfc-editor.org/rfc/rfc768
 doordash # DoorDash, the delivery platform, https://www.doordash.com
 dropstream # DropStream, the ecommerce fulfillment integration platform, https://www.getdropstream.com
 godword # the proper name of ahra's module, spelled as one word throughout
