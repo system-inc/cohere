@@ -432,12 +432,6 @@
         "reason": null
     },
     {
-        "typeScriptRule": "nexus/correctness-require-blocking-standard-streams",
-        "verdict": "NotApplicable",
-        "swiftRule": null,
-        "reason": "Swift writes to stdout synchronously and `exit()` flushes stdio, so there is nothing to block."
-    },
-    {
         "typeScriptRule": "nexus/correctness-require-child-process-error-listener",
         "verdict": "Compiler",
         "swiftRule": null,
