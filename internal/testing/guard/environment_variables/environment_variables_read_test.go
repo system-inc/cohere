@@ -286,7 +286,7 @@ func constantsOf(file *ast.File) map[string]string {
 }
 
 // Both walks enter no directory whose name starts with a dot, at the root or below, which this reader's whole tree
-// key leaves out on its word (command/steward's skipsDotDirectories, #wk51swm): each dot directory planted is sealed,
+// key leaves out on its word (whole_tree_readers' SkipsDotDirectories, #wk51swm): each dot directory planted is sealed,
 // so a walk that lists one fails; the test files found are the one beside them alone; and a script in each mentioning
 // a name is no mention once the one beside them stops mentioning it.
 func TestItsWalkEntersNoDotDirectory(test *testing.T) {
@@ -315,8 +315,8 @@ func TestItsWalkEntersNoDotDirectory(test *testing.T) {
 }
 
 // Both walks enter no directory source_extensions.LeftOut names, which this reader's whole tree key leaves out on its
-// word (command/steward's skipsDirectories, #sh1e777): a script planted in each, mentioning a name, is no mention, and
-// a test file planted beside it is not found, and each is sealed, so a walk that lists one fails; while the same
+// word (whole_tree_readers' SkipsDirectories, #sh1e777): a script planted in each, mentioning a name, is no mention,
+// and a test file planted beside it is not found, and each is sealed, so a walk that lists one fails; while the same
 // script and test file in a directory of the same name one level down, which the walks read, are found, so the skip
 // is by the path from the root.
 func TestItsWalkEntersNoSkippedDirectory(test *testing.T) {

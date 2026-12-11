@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/git_tree"
 )
 
@@ -43,26 +44,27 @@ const wholeTreeTestLogName = "whole-tree-testlog.txt"
 // (wholeTreeBinaries), checked against the sha256 that build said and its key holds, so the binary keyed and the binary
 // run are one file. go test's own binary is another, linked without debug information. It runs with no `PATH`, so a
 // child the test starts fails rather than reading what no test log shows, but for a reader that starts go
-// (wholeTreeReader.startsGo), git (wholeTreeReader.startsGit) or cc (wholeTreeReader.startsCc), whose `PATH` is exactly
-// the `bin` of the go that built its binary and a directory of the job's own for each tool, holding that tool's one
-// script (integrateJobRun.wholeTreePath), which the job writes beside it as `<binary>.path` (wholeTreePathName) and
-// nothing else can. A reader that starts go runs with `CGO_ENABLED` at what its go answered under the build's whole
-// `PATH`, which the job writes as `<binary>.cgo` (wholeTreeCgoName), so its go child never decides cgo's default by
-// looking cc up. A reader that keeps verdicts (wholeTreeReader.verdictStore) runs with `COHERE_VERDICT_STORE` at its
-// own folder of the job's verdict store, which the job writes as `<binary>.verdicts` (wholeTreeVerdictsName), and
-// `COHERE_VERDICT_PENDING` at the folder the job made beside its binary for what it writes
-// (wholeTreeVerdictsPendingName). A gated reader (wholeTreeReader.gate) runs with its gate at 1 and only its gated
-// tests, anchored, which the job writes as `<binary>.gate` (wholeTreeGateName) and `<binary>.run` (wholeTreeRunName),
-// the run last among the binary's arguments so it is the one the flag package keeps. Its `TMPDIR` and `GOTMPDIR` are a
-// temporary root made fresh beside the binary for the run and removed after (wholeTreeTemporaryName), the one root
-// outside the tree any reader may read under (wholeTreeOutside). Every `GIT_` variable it inherits is unset first,
-// `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS` among them, so none steers which index a
-// reader's git reads or what configuration it takes past the script's seal (#tbhxvrw), and so are
-// `COHERE_VERDICT_STORE` and `COHERE_VERDICT_PENDING`, so a reader is handed a store by its job alone. It asks for its
-// test log beside go's binary, as go test would have without -exec, under a name of its own (wholeTreeTestLogName),
-// where gotest.TestReads reads each. printf, sha256sum, cut, cat, dirname, mkdir, rm, sed and env are found on the
-// wrapper's own `PATH`, go test's. The word `BINARIES` stands for the folder, and `SUFFIX` for what follows the
-// directory's hash in the binary's name (wholeTreeBinarySuffix, wholeTreeRaceBinarySuffix).
+// (whole_tree_readers.Reader.StartsGo), git (whole_tree_readers.Reader.StartsGit) or cc
+// (whole_tree_readers.Reader.StartsCc), whose `PATH` is exactly the `bin` of the go that built its binary and a
+// directory of the job's own for each tool, holding that tool's one script (integrateJobRun.wholeTreePath), which the
+// job writes beside it as `<binary>.path` (wholeTreePathName) and nothing else can. A reader that starts go runs with
+// `CGO_ENABLED` at what its go answered under the build's whole `PATH`, which the job writes as `<binary>.cgo`
+// (wholeTreeCgoName), so its go child never decides cgo's default by looking cc up. A reader that keeps verdicts
+// (whole_tree_readers.Reader.VerdictStore) runs with `COHERE_VERDICT_STORE` at its own folder of the job's verdict
+// store, which the job writes as `<binary>.verdicts` (wholeTreeVerdictsName), and `COHERE_VERDICT_PENDING` at the
+// folder the job made beside its binary for what it writes (wholeTreeVerdictsPendingName). A gated reader
+// (whole_tree_readers.Reader.Gate) runs with its gate at 1 and only its gated tests, anchored, which the job writes as
+// `<binary>.gate` (wholeTreeGateName) and `<binary>.run` (wholeTreeRunName), the run last among the binary's arguments
+// so it is the one the flag package keeps. Its `TMPDIR` and `GOTMPDIR` are a temporary root made fresh beside the
+// binary for the run and removed after (wholeTreeTemporaryName), the one root outside the tree any reader may read
+// under (wholeTreeOutside). Every `GIT_` variable it inherits is unset first, `GIT_DIR`, `GIT_INDEX_FILE`,
+// `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS` among them, so none steers which index a reader's git reads or what
+// configuration it takes past the script's seal (#tbhxvrw), and so are `COHERE_VERDICT_STORE` and
+// `COHERE_VERDICT_PENDING`, so a reader is handed a store by its job alone. It asks for its test log beside go's
+// binary, as go test would have without -exec, under a name of its own (wholeTreeTestLogName), where gotest.TestReads
+// reads each. printf, sha256sum, cut, cat, dirname, mkdir, rm, sed and env are found on the wrapper's own `PATH`, go
+// test's. The word `BINARIES` stands for the folder, and `SUFFIX` for what follows the directory's hash in the binary's
+// name (wholeTreeBinarySuffix, wholeTreeRaceBinarySuffix).
 const wholeTreeWrapperTemplate = `#!/bin/sh
 log="$(dirname "$1")/` + wholeTreeTestLogName + `"; shift
 keyed="BINARIES/$(printf '%s' "$PWD" | sha256sum | cut -c1-16)SUFFIX"
@@ -118,7 +120,8 @@ var (
 // that starts go, for the verdict store it hands a reader that keeps verdicts, and for the temporary root the wrapper
 // makes for each run (wholeTreeWrapper); wholeTreeGitName and wholeTreeCcName for the
 // directories holding the one script its `PATH` finds git and cc as (integrateJobRun.wholeTreeTools); wholeTreeGateName
-// and wholeTreeRunName for a gated reader's gate and the anchored run of its gated tests (wholeTreeReader.gate).
+// and wholeTreeRunName for a gated reader's gate and the anchored run of its gated tests
+// (whole_tree_readers.Reader.Gate).
 const (
 	wholeTreeGateName            = ".gate"
 	wholeTreeRunName             = ".run"
@@ -149,7 +152,7 @@ func keyedBinaryNamed(binaries string, directory string, suffix string) string {
 }
 
 // keyedBinaryOf is the keyed binary the job runs for reader: its -race one when race, its plain one otherwise.
-func (job *integrateJobRun) keyedBinaryOf(reader wholeTreeReader, race bool) string {
+func (job *integrateJobRun) keyedBinaryOf(reader whole_tree_readers.Reader, race bool) string {
 	if race {
 		return keyedRaceBinary(job.wholeTreeBinaries(), job.readerDirectory(reader))
 	}
@@ -163,11 +166,11 @@ var wholeTreeRunner = wholeTreeTestLine + "\n" + wholeTreeWrapper
 
 // wholeTreeRunnerOf is how reader's plain binary is run: wholeTreeRunner, and for a gated reader its gate set to 1 and
 // the anchored run of its gated tests, which its wrapper adds (wholeTreeWrapper), so a change to either reruns it.
-func wholeTreeRunnerOf(reader wholeTreeReader) string {
-	if reader.gate == "" {
+func wholeTreeRunnerOf(reader whole_tree_readers.Reader) string {
+	if reader.Gate == "" {
 		return wholeTreeRunner
 	}
-	return wholeTreeRunner + "\n" + reader.gate + "=1 -test.run=" + reader.gatedRun()
+	return wholeTreeRunner + "\n" + reader.Gate + "=1 -test.run=" + reader.GatedRun()
 }
 
 func wholeTreeRaceRunner(run string) string {
@@ -178,7 +181,7 @@ func wholeTreeRaceRunner(run string) string {
 // -race run is keyed is due twice at most: once for its plain run, and once, with race set, for the race token it runs
 // under.
 type dueWholeTreeReader struct {
-	reader     wholeTreeReader
+	reader     whole_tree_readers.Reader
 	importPath string
 	key        string
 	inputs     []string
@@ -199,12 +202,12 @@ type wholeTreeBuilt struct {
 }
 
 // wholeTree takes the keyed whole tree readers of readers, the list, out of packages, the gate's import paths
-// (#zwaj870), but a gated one (wholeTreeReader.gate), whose package stays and is noted in job.wholeTreeGating, and one
-// whose gate is misdeclared (gateMisdeclared), which stays as an unkeyed one does. Each one's test
-// binary is built first, by build, which returns each one's sha256 by import path (wholeTreeBuilt). Then each whose
-// key matches a pass the store keeps is skipped, said on the account with its key and its record, and each other is
-// due, run in a go test of its own (macBoxWholeTreeLine). It returns the packages left, the due readers, and the
-// script's line naming them, the line as it was when none is due. It fails closed: a tree that can't be listed, a
+// (#zwaj870), but a gated one (whole_tree_readers.Reader.Gate), whose package stays and is noted in
+// job.wholeTreeGating, and one whose gate is misdeclared (GateMisdeclared), which stays as an unkeyed one does. Each
+// one's test binary is built first, by build, which returns each one's sha256 by import path (wholeTreeBuilt). Then
+// each whose key matches a pass the store keeps is skipped, said on the account with its key and its record, and each
+// other is due, run in a go test of its own (macBoxWholeTreeLine). It returns the packages left, the due readers, and
+// the script's line naming them, the line as it was when none is due. It fails closed: a tree that can't be listed, a
 // copied tree that isn't its `HEAD`, a build that fails, a reader declaring a variable no key can read, or a judges
 // pattern matching nothing leaves that reader in packages, run as before, and says why. A go.work above the binaries
 // folder refuses the job before any reader is judged to replay or runs (goWorkAboveReaders), since the proof vouches
@@ -217,7 +220,7 @@ type wholeTreeBuilt struct {
 // -race run's tokens, and the due ones come back among the due readers with race set. A token left in the -race run
 // is one whose reader failed closed, for any of the reasons above, and says why.
 func (job *integrateJobRun) wholeTree(
-	readers []wholeTreeReader,
+	readers []whole_tree_readers.Reader,
 	packages []string,
 	races []string,
 	build func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error),
@@ -237,16 +240,16 @@ func (job *integrateJobRun) wholeTree(
 			listed[directory] = importPath
 		}
 	}
-	candidates := map[string]wholeTreeReader{}
+	candidates := map[string]whole_tree_readers.Reader{}
 	for _, reader := range readers {
 		// An entry the gate lists no package for is cohere's own test's to refuse in cohere's tree
 		// (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), since another repository's gate lists none of them.
-		importPath, isListed := listed[reader.directory]
-		if !isListed || !reader.keyed {
+		importPath, isListed := listed[reader.Directory]
+		if !isListed || !reader.Keyed {
 			continue
 		}
-		if why := reader.gateMisdeclared(); why != "" {
-			job.say("whole tree %s runs in Tests: %s", reader.directory, why)
+		if why := reader.GateMisdeclared(); why != "" {
+			job.say("whole tree %s runs in Tests: %s", reader.Directory, why)
 			continue
 		}
 		candidates[importPath] = reader
@@ -287,7 +290,7 @@ func (job *integrateJobRun) wholeTree(
 		slices.Collect(maps.Values(built.race)))
 	for importPath, reader := range candidates {
 		if why := job.wholeTreeEnvironmentUnknown(reader); why != "" {
-			job.say("whole tree %s runs in Tests: %s", reader.directory, why)
+			job.say("whole tree %s runs in Tests: %s", reader.Directory, why)
 			delete(candidates, importPath)
 		}
 	}
@@ -321,8 +324,8 @@ func (job *integrateJobRun) wholeTree(
 	// stand for keys no reader that reads one (#zbaxvhs).
 	var temporaryRefusal string
 	job.wholeTreeTemporaryShape, temporaryRefusal = wholeTreeRootShape(job.wholeTreeBinaries())
-	readsTemporary := func(reader wholeTreeReader) bool {
-		return slices.Contains(reader.environment, "TMPDIR") || slices.Contains(reader.environment, "GOTMPDIR")
+	readsTemporary := func(reader whole_tree_readers.Reader) bool {
+		return slices.Contains(reader.Environment, "TMPDIR") || slices.Contains(reader.Environment, "GOTMPDIR")
 	}
 	// A pass the replay store lacks is asked of the runner's verdict-cache program before each reader's record is
 	// looked for, so one kept on another layer replays here (getWholeTreePass, #treeshare).
@@ -336,7 +339,7 @@ func (job *integrateJobRun) wholeTree(
 			continue
 		}
 		if temporaryRefusal != "" && readsTemporary(reader) {
-			job.say("whole tree %s runs in Tests: its temporary root: %s", reader.directory, temporaryRefusal)
+			job.say("whole tree %s runs in Tests: its temporary root: %s", reader.Directory, temporaryRefusal)
 			kept = append(kept, importPath)
 			continue
 		}
@@ -345,24 +348,24 @@ func (job *integrateJobRun) wholeTree(
 		}, binary, wholeTreeRunnerOf(reader), job.wholeTreeGo, job.wholeTreeGit, job.wholeTreeCc, repository,
 			childReads, job.wholeTreeHost)
 		if keyError != nil {
-			job.say("whole tree %s runs in Tests: %v", reader.directory, keyError)
+			job.say("whole tree %s runs in Tests: %v", reader.Directory, keyError)
 			kept = append(kept, importPath)
 			continue
 		}
 		// A gated reader's package stays in Tests, run there with its gate unset under go's own key, and only its
 		// gated tests are keyed, skipped or run apart.
-		if reader.gate != "" {
+		if reader.Gate != "" {
 			kept = append(kept, importPath)
 			if job.wholeTreeGating.keyed == nil {
-				job.wholeTreeGating.keyed = map[string]wholeTreeReader{}
+				job.wholeTreeGating.keyed = map[string]whole_tree_readers.Reader{}
 			}
 			job.wholeTreeGating.keyed[importPath] = reader
 		} else {
 			job.wholeTreeTaken = append(job.wholeTreeTaken, importPath)
 		}
-		job.getWholeTreePass(passes, store, reader.directory, false, key)
+		job.getWholeTreePass(passes, store, reader.Directory, false, key)
 		if _, by, found := store.recorded(wholeTreeStep, key); found {
-			job.say("skipped %s: unchanged since %s, key %s (%s)", reader.directory, strings.TrimPrefix(by,
+			job.say("skipped %s: unchanged since %s, key %s (%s)", reader.Directory, strings.TrimPrefix(by,
 				"recorded by "), key, store.recordPath(wholeTreeStep, key))
 			continue
 		}
@@ -376,16 +379,16 @@ func (job *integrateJobRun) wholeTree(
 		if !isRaceReader {
 			continue
 		}
-		// A reader whose -race run reads apart from the tree is keyed and proven as that run reads (forRace).
-		reader := candidates[importPath].forRace()
+		// A reader whose -race run reads apart from the tree is keyed and proven as that run reads (ForRace).
+		reader := candidates[importPath].ForRace()
 		binary := built.race[importPath]
 		if binary == "" {
-			job.say("whole tree %s -race runs in Tests: its -race binary was not built", reader.directory)
+			job.say("whole tree %s -race runs in Tests: its -race binary was not built", reader.Directory)
 			continue
 		}
 		_, run, _ := strings.Cut(token, raceRunSeparator)
 		if temporaryRefusal != "" && readsTemporary(reader) {
-			job.say("whole tree %s -race runs in Tests: its temporary root: %s", reader.directory, temporaryRefusal)
+			job.say("whole tree %s -race runs in Tests: its temporary root: %s", reader.Directory, temporaryRefusal)
 			continue
 		}
 		key, inputs, keyError := wholeTreeKey(job.tree, listing, reader, func(name string) string {
@@ -393,13 +396,13 @@ func (job *integrateJobRun) wholeTree(
 		}, binary, wholeTreeRaceRunner(run), job.wholeTreeGo, job.wholeTreeGit, job.wholeTreeCc, repository,
 			raceChildReads(reader, childReads), job.wholeTreeHost)
 		if keyError != nil {
-			job.say("whole tree %s -race runs in Tests: %v", reader.directory, keyError)
+			job.say("whole tree %s -race runs in Tests: %v", reader.Directory, keyError)
 			continue
 		}
 		job.wholeTreeRacesTaken = append(job.wholeTreeRacesTaken, token)
-		job.getWholeTreePass(passes, store, reader.directory, true, key)
+		job.getWholeTreePass(passes, store, reader.Directory, true, key)
 		if _, by, found := store.recorded(wholeTreeStep, key); found {
-			job.say("skipped %s -race: unchanged since %s, key %s (%s)", reader.directory, strings.TrimPrefix(by,
+			job.say("skipped %s -race: unchanged since %s, key %s (%s)", reader.Directory, strings.TrimPrefix(by,
 				"recorded by "), key, store.recordPath(wholeTreeStep, key))
 			continue
 		}
@@ -428,10 +431,10 @@ func (job *integrateJobRun) wholeTree(
 			paths = append(paths, each.importPath)
 		}
 		if childrenError := job.writeWholeTreeChildren(each.reader, each.race, each.verdicts); childrenError != nil {
-			return nil, nil, "", fmt.Errorf("writing %s's children: %w", each.reader.directory, childrenError)
+			return nil, nil, "", fmt.Errorf("writing %s's children: %w", each.reader.Directory, childrenError)
 		}
 		missed := store.wholeTreeMissed(each)
-		job.say("whole tree %s%s runs apart: no pass at key %s%s", each.reader.directory, raceSaid(each.race), each.key,
+		job.say("whole tree %s%s runs apart: no pass at key %s%s", each.reader.Directory, raceSaid(each.race), each.key,
 			missed)
 		if job.wholeTreeRanApart == nil {
 			job.wholeTreeRanApart = map[string]string{}
@@ -454,10 +457,10 @@ func racesLeft(races []string, taken []string) []string {
 }
 
 // raceChildReads is what the key and the proof hold a reader's -race go child to read in the tree: the run's
-// childReads, or nothing for a reader whose -race run reads apart from the tree (raceTree), whose reason says what
+// childReads, or nothing for a reader whose -race run reads apart from the tree (RaceTree), whose reason says what
 // holds its go child out of the tree. Nothing, rather than nil, since a key reads nil as go's reads unknown.
-func raceChildReads(reader wholeTreeReader, childReads func(string) bool) func(string) bool {
-	if !reader.racedApart {
+func raceChildReads(reader whole_tree_readers.Reader, childReads func(string) bool) func(string) bool {
+	if !reader.RacedApart {
 		return childReads
 	}
 	return func(string) bool { return false }
@@ -485,9 +488,9 @@ func dueRaceTokens(due []dueWholeTreeReader) []string {
 }
 
 // importPathOfDirectory is the import path of the candidate whose directory is directory, and whether one is.
-func importPathOfDirectory(candidates map[string]wholeTreeReader, directory string) (string, bool) {
+func importPathOfDirectory(candidates map[string]whole_tree_readers.Reader, directory string) (string, bool) {
 	for importPath, reader := range candidates {
-		if reader.directory == directory {
+		if reader.Directory == directory {
 			return importPath, true
 		}
 	}
@@ -572,7 +575,7 @@ func (job *integrateJobRun) buildWholeTreeReaders(script string, pin string, imp
 		built, replaceError = replacedOnce(built, macBoxWholeTreeLine, `wholeTreeDue=""; wholeTreeExec=""; `+
 			`wholeTreeRaceDue=""; wholeTreeRaceExec=""; wholeTreeBuild=`+shellQuoted(binaries)+"; wholeTreeRaceBuild="+
 			shellQuoted(strings.Join(raceImportPaths, " "))+"; wholeTreeVariables="+shellQuoted(strings.Join(
-			wholeTreeDeclared(wholeTreeReaders), " ")))
+			wholeTreeDeclared(whole_tree_readers.Readers), " ")))
 	}
 	if replaceError != nil {
 		return wholeTreeBuilt{}, replaceError
@@ -664,11 +667,11 @@ var wrapperVariables = []string{"PWD", "TMPDIR", "GOTMPDIR", "PATH"}
 // wholeTreeDeclared is every variable a reader of readers declares that the wrapper doesn't set, sorted, each once:
 // what the build of the readers is asked to say the value of (boxWholeTreeGoMarker). A gated reader's gate is the
 // wrapper's to set (wholeTreeValue).
-func wholeTreeDeclared(readers []wholeTreeReader) []string {
+func wholeTreeDeclared(readers []whole_tree_readers.Reader) []string {
 	declared := map[string]bool{}
 	for _, reader := range readers {
-		for _, name := range reader.environment {
-			if !slices.Contains(wrapperVariables, name) && name != reader.gate {
+		for _, name := range reader.Environment {
+			if !slices.Contains(wrapperVariables, name) && name != reader.Gate {
 				declared[name] = true
 			}
 		}
@@ -677,8 +680,8 @@ func wholeTreeDeclared(readers []wholeTreeReader) []string {
 }
 
 // readerDirectory is reader's package directory in the copied tree, where go test runs its binary, naming it in `PWD`.
-func (job *integrateJobRun) readerDirectory(reader wholeTreeReader) string {
-	return filepath.Join(job.tree, filepath.FromSlash(reader.directory))
+func (job *integrateJobRun) readerDirectory(reader whole_tree_readers.Reader) string {
+	return filepath.Join(job.tree, filepath.FromSlash(reader.Directory))
 }
 
 // wholeTreeValue is what reader's key holds of name, a variable its test reads, which is what the value is and never
@@ -691,8 +694,8 @@ func (job *integrateJobRun) readerDirectory(reader wholeTreeReader) string {
 // set, has tool directories of its own, beside its -race binary.
 // A gated reader's gate is 1 in its plain run, which its wrapper sets, and unset in its -race run, as in every run
 // the job starts but that one (withoutWholeTreeGates).
-func (job *integrateJobRun) wholeTreeValue(reader wholeTreeReader, name string, race bool) string {
-	if reader.gate != "" && name == reader.gate {
+func (job *integrateJobRun) wholeTreeValue(reader whole_tree_readers.Reader, name string, race bool) string {
+	if reader.Gate != "" && name == reader.Gate {
 		if race {
 			return ""
 		}
@@ -730,7 +733,7 @@ type wholeTreePathDirectory struct {
 // (wholeTreeValue): its go's `bin` when it starts go, then the directory of each tool script it is given
 // (wholeTreeTools), and nothing else, empty when it starts no child. A reader that starts one the build of the readers
 // said nothing of gets no key (wholeTreeKey), so never runs on it.
-func (job *integrateJobRun) wholeTreePath(reader wholeTreeReader, race bool) string {
+func (job *integrateJobRun) wholeTreePath(reader whole_tree_readers.Reader, race bool) string {
 	directories := []string{}
 	for _, each := range job.wholeTreePathDirectories(reader, race) {
 		directories = append(directories, each.directory)
@@ -740,11 +743,14 @@ func (job *integrateJobRun) wholeTreePath(reader wholeTreeReader, race bool) str
 
 // wholeTreePathDirectories is each directory of wholeTreePath in order, with its role: go's bin as keyedGoBin, which
 // holds what go's toolchain digest does, and each tool's directory by the tool it holds the one script of.
-func (job *integrateJobRun) wholeTreePathDirectories(reader wholeTreeReader, race bool) []wholeTreePathDirectory {
+func (job *integrateJobRun) wholeTreePathDirectories(
+	reader whole_tree_readers.Reader,
+	race bool,
+) []wholeTreePathDirectory {
 	directories := []wholeTreePathDirectory{}
 	// A reader whose -race run reads apart from the tree finds go as its witness script, among its tools, and never
 	// the real go's bin.
-	if reader.startsGo != "" && job.wholeTreeGo != nil && !reader.racedApart {
+	if reader.StartsGo != "" && job.wholeTreeGo != nil && !reader.RacedApart {
 		directories = append(directories, wholeTreePathDirectory{directory: filepath.Join(job.wholeTreeGo.root, "bin"),
 			role: keyedGoBin})
 	}
@@ -766,16 +772,16 @@ func (job *integrateJobRun) wholeTreePathDirectories(reader wholeTreeReader, rac
 // env CC` answers, since that is the name go looks up. Each directory holds that one file, so its `PATH` finds that
 // tool and never the real tool's neighbors: on a Mac git and cc both live in the Command Line Tools' bin, python3
 // and the rest beside them.
-func (job *integrateJobRun) wholeTreeTools(reader wholeTreeReader, race bool) map[string]string {
+func (job *integrateJobRun) wholeTreeTools(reader whole_tree_readers.Reader, race bool) map[string]string {
 	keyed := job.keyedBinaryOf(reader, race)
 	tools := map[string]string{}
-	if reader.startsGit != "" && job.wholeTreeGit != nil {
-		tools[filepath.Join(keyed+wholeTreeGitName, "git")] = job.wholeTreeGit.script(reader.gitArguments)
+	if reader.StartsGit != "" && job.wholeTreeGit != nil {
+		tools[filepath.Join(keyed+wholeTreeGitName, "git")] = job.wholeTreeGit.script(reader.GitArguments)
 	}
-	if reader.startsCc != "" && job.wholeTreeCc != nil {
+	if reader.StartsCc != "" && job.wholeTreeCc != nil {
 		tools[filepath.Join(keyed+wholeTreeCcName, filepath.Base(job.wholeTreeCc.name))] = job.wholeTreeCc.script
 	}
-	if reader.racedApart && reader.startsGo != "" && job.wholeTreeGo != nil {
+	if reader.RacedApart && reader.StartsGo != "" && job.wholeTreeGo != nil {
 		tools[filepath.Join(keyed+wholeTreeGoOutsideName, "go")] = wholeTreeGoOutside(job.tree, job.wholeTreeGo.root)
 	}
 	return tools
@@ -786,11 +792,11 @@ func (job *integrateJobRun) wholeTreeTools(reader wholeTreeReader, race bool) ma
 // at. Each is set when its reader is due, since a key that needed one and had none keyed no reader. For a gated
 // reader's plain run it writes its gate and the anchored run of its gated tests (wholeTreeRunnerOf), never for its
 // -race run, which runs with the gate unset.
-func (job *integrateJobRun) writeWholeTreeChildren(reader wholeTreeReader, race bool, verdicts string) error {
+func (job *integrateJobRun) writeWholeTreeChildren(reader whole_tree_readers.Reader, race bool, verdicts string) error {
 	keyed := job.keyedBinaryOf(reader, race)
-	if reader.gate != "" && !race {
-		if writeError := errors.Join(os.WriteFile(keyed+wholeTreeGateName, []byte(reader.gate), 0o644),
-			os.WriteFile(keyed+wholeTreeRunName, []byte(reader.gatedRun()), 0o644)); writeError != nil {
+	if reader.Gate != "" && !race {
+		if writeError := errors.Join(os.WriteFile(keyed+wholeTreeGateName, []byte(reader.Gate), 0o644),
+			os.WriteFile(keyed+wholeTreeRunName, []byte(reader.GatedRun()), 0o644)); writeError != nil {
 			return writeError
 		}
 	}
@@ -806,7 +812,7 @@ func (job *integrateJobRun) writeWholeTreeChildren(reader wholeTreeReader, race 
 			return writeError
 		}
 	}
-	if reader.startsGo != "" && job.wholeTreeGo != nil {
+	if reader.StartsGo != "" && job.wholeTreeGo != nil {
 		if writeError := os.WriteFile(keyed+wholeTreeCgoName, []byte(job.wholeTreeGo.variables["CGO_ENABLED"]),
 			0o644); writeError != nil {
 			return writeError
@@ -824,9 +830,9 @@ func (job *integrateJobRun) writeWholeTreeChildren(reader wholeTreeReader, race 
 // wholeTreeEnvironmentUnknown is why reader's key can't hold what its test reads of its environment, empty when it can:
 // a reader that starts go, or declares a variable the wrapper doesn't set, its gate or one of wrapperVariables, needs
 // the go the build of the readers said.
-func (job *integrateJobRun) wholeTreeEnvironmentUnknown(reader wholeTreeReader) string {
-	needsGo := reader.startsGo != "" || slices.ContainsFunc(reader.environment, func(name string) bool {
-		return !slices.Contains(wrapperVariables, name) && name != reader.gate
+func (job *integrateJobRun) wholeTreeEnvironmentUnknown(reader whole_tree_readers.Reader) string {
+	needsGo := reader.StartsGo != "" || slices.ContainsFunc(reader.Environment, func(name string) bool {
+		return !slices.Contains(wrapperVariables, name) && name != reader.Gate
 	})
 	if needsGo && job.wholeTreeGo == nil {
 		return "it starts go or reads a variable of the build's environment, and the build of the readers said no go"
@@ -872,7 +878,7 @@ func firstLine(text string) string {
 // gate that reads nothing of it lists a reader that isn't one. A due one keeps its pass only when each gated test
 // passed by name in its keyed run (gatedTestsUnpassed), and each that didn't refuses the job.
 func (job *integrateJobRun) proveWholeTree(
-	readers []wholeTreeReader,
+	readers []whole_tree_readers.Reader,
 	due []dueWholeTreeReader,
 	reads map[string][]string,
 	raceReads map[string][]string,
@@ -895,13 +901,13 @@ func (job *integrateJobRun) proveWholeTree(
 			continue
 		}
 		log, failedHere := reads[each.importPath], failed(each.importPath)
-		if each.reader.gate != "" {
+		if each.reader.Gate != "" {
 			log = job.wholeTreeGating.runs.keyed[each.importPath]
 			unpassed := gatedTestsUnpassed(each.reader, job.wholeTreeGating.runs.results[each.importPath])
 			refusals = append(refusals, unpassed...)
 			failedHere = failedHere || len(unpassed) > 0
-			if len(log) > 0 && len(rootReads(job.tree, each.reader.directory, log, rootTargets(job.tree))) == 0 {
-				refusals = append(refusals, noLongerWalks(each.reader.directory))
+			if len(log) > 0 && len(rootReads(job.tree, each.reader.Directory, log, rootTargets(job.tree))) == 0 {
+				refusals = append(refusals, noLongerWalks(each.reader.Directory))
 				failedHere = true
 			}
 		}
@@ -958,7 +964,7 @@ func refusalsError(refusals []string) error {
 func (job *integrateJobRun) proveDueReader(listing *treeListing, each dueWholeTreeReader, log []string,
 	failed bool) ([]string, error) {
 	if len(log) == 0 {
-		job.say("whole tree %s%s left no test log, so no pass of it is kept", each.reader.directory,
+		job.say("whole tree %s%s left no test log, so no pass of it is kept", each.reader.Directory,
 			raceSaid(each.race))
 		if refusal := job.unloggedRefusal(each); refusal != "" {
 			job.wholeTreeUnproven = append(job.wholeTreeUnproven, refusal)
@@ -967,30 +973,30 @@ func (job *integrateJobRun) proveDueReader(listing *treeListing, each dueWholeTr
 	}
 	binary := job.keyedBinaryOf(each.reader, each.race)
 	allowed := wholeTreeOutside{temporary: binary + wholeTreeTemporaryName, binary: binary}
-	if each.reader.startsGo != "" {
+	if each.reader.StartsGo != "" {
 		pins, pinsError := judgedModulePins(job.tree, listing, each.reader)
 		if pinsError != nil {
 			return nil, fmt.Errorf("the go.sum files %s judges couldn't be read to prove its reads: %w",
-				each.reader.directory, pinsError)
+				each.reader.Directory, pinsError)
 		}
 		graph, graphError := readImportGraph(listing, job.tree)
 		if graphError != nil {
 			return nil, fmt.Errorf("the packages %s's go reads couldn't be read to prove its reads: %w",
-				each.reader.directory, graphError)
+				each.reader.Directory, graphError)
 		}
 		allowed.child, allowed.pins, allowed.childReads = job.wholeTreeGo, pins, goChildReads(graph)
-		if each.reader.racedApart {
+		if each.reader.RacedApart {
 			// Its go child reads nothing of the tree (raceChildReads), so its test's own reads there are vouched only
-			// as raceJudges are.
+			// as RaceJudges are.
 			allowed.childReads = raceChildReads(each.reader, nil)
 		}
 	}
 	allowed.tools = slices.Collect(maps.Keys(job.wholeTreeTools(each.reader, each.race)))
-	if each.reader.readsRepository != "" {
+	if each.reader.ReadsRepository != "" {
 		repository, repositoryError := readWholeTreeRepository(job.tree, listing)
 		if repositoryError != nil {
 			return nil, fmt.Errorf("the repository %s reads couldn't be read to prove its reads: %w",
-				each.reader.directory, repositoryError)
+				each.reader.Directory, repositoryError)
 		}
 		allowed.repository = repository
 	}
@@ -1002,7 +1008,7 @@ func (job *integrateJobRun) proveDueReader(listing *treeListing, each dueWholeTr
 	outside := wholeTreeReadsOutside(job.tree, listing, each.reader, allowed, log)
 	refusals := []string{}
 	for _, read := range outside {
-		refusals = append(refusals, each.reader.directory+raceSaid(each.race)+
+		refusals = append(refusals, each.reader.Directory+raceSaid(each.race)+
 			" read what its key can't vouch for: "+read)
 	}
 	if len(outside) == 0 && !failed {
@@ -1018,20 +1024,20 @@ func (job *integrateJobRun) keepWholeTreePasses() {
 	store := integrateJobReplay{directory: job.replayDirectory(), by: job.merge}
 	passes := &verdictCacheSession{program: job.verdictProgram, waits: job.verdictWaits}
 	for _, each := range job.wholeTreePasses {
-		said := wholeTreePassSaid(each.reader.directory, each.race)
+		said := wholeTreePassSaid(each.reader.Directory, each.race)
 		if recordError := store.record(wholeTreeStep, each.key, said, each.inputs); recordError != nil {
-			job.say("whole tree %s%s passed, and its record couldn't be kept: %v", each.reader.directory,
+			job.say("whole tree %s%s passed, and its record couldn't be kept: %v", each.reader.Directory,
 				raceSaid(each.race), recordError)
 			continue
 		}
 		// The record is the pass; a last name left unwritten only means the next miss can't say what moved.
 		if lastError := store.keepWholeTreeLast(each); lastError != nil {
-			job.say("whole tree %s%s's last pass couldn't be named: %v", each.reader.directory, raceSaid(each.race),
+			job.say("whole tree %s%s's last pass couldn't be named: %v", each.reader.Directory, raceSaid(each.race),
 				lastError)
 		}
-		job.say("whole tree %s%s passed, kept at key %s", each.reader.directory, raceSaid(each.race), each.key[:12])
+		job.say("whole tree %s%s passed, kept at key %s", each.reader.Directory, raceSaid(each.race), each.key[:12])
 		job.keepWholeTreeVerdicts(each)
-		job.putWholeTreePass(passes, store, each.reader.directory, each.race, each.key,
+		job.putWholeTreePass(passes, store, each.reader.Directory, each.race, each.key,
 			store.recordContents(said, each.inputs))
 	}
 	passes.stop(job, "the whole tree passes were put")

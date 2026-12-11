@@ -11,8 +11,8 @@ import (
 	"github.com/system-inc/cohere/internal/testing/verdict_store"
 )
 
-// unjudgedFolder is a folder of names this reader's namesJudged matches none of, its case folded (command/steward's
-// namesJudged, #83fbr26): a document, notes, data, a picture's name and a document named in capitals, one level down
+// unjudgedFolder is a folder of names this reader's NamesJudged matches none of, its case folded (whole_tree_readers'
+// NamesJudged, #83fbr26): a document, notes, data, a picture's name and a document named in capitals, one level down
 // and two.
 var unjudgedFolder = map[string]string{
 	"notes/README.md":        "# notes\n",
@@ -24,9 +24,9 @@ var unjudgedFolder = map[string]string{
 }
 
 // judgedControls are names this reader's walks act on, slash paths below the fixture's root, one for each pattern of
-// its namesJudged (command/steward's namesJudged, #83fbr26): a Go file, which the walk covers, and a go.work above the
-// directory the root is found from, which the root is found at. Steward parses this list and holds each control to a
-// pattern of the declaration (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped from it is red
+// its NamesJudged (whole_tree_readers' NamesJudged, #83fbr26): a Go file, which the walk covers, and a go.work above
+// the directory the root is found from, which the root is found at. Steward parses this list and holds each control to
+// a pattern of the declaration (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped from it is red
 // there.
 var judgedControls = []string{
 	"notes/control.go",
@@ -92,7 +92,7 @@ func planted(tree fstest.MapFS, files map[string]string) fstest.MapFS {
 }
 
 // The walk passes every name this reader's whole tree key leaves out by unread, and acts on a name of each pattern it
-// keeps (command/steward's namesJudged, #83fbr26). A folder of names namesJudged matches none of, planted beside the
+// keeps (whole_tree_readers' NamesJudged, #83fbr26). A folder of names NamesJudged matches none of, planted beside the
 // corpus fixture's Go files, leaves the root the search finds and what the walk hands the judge as they were, every
 // covered path, its digest and its bytes. So the key, which a folder like it moves no part of, replays a verdict the
 // folder could not have changed. Each of judgedControls, planted beside the folder alone, moves that answer, so a walk

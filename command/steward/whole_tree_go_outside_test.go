@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 )
 
 // The witness a raced-apart reader's -race run finds as go (wholeTreeGoOutside, #8036dsv), run as its wrapper's `PATH`
@@ -72,16 +74,16 @@ func TestTheGoWitnessHoldsGoOutOfTheTree(test *testing.T) {
 	}
 }
 
-// A raced-apart reader, forRace's for one whose -race run reads apart from the tree, keys the witness that holds its
+// A raced-apart reader, ForRace's for one whose -race run reads apart from the tree, keys the witness that holds its
 // go out of the tree and finds go as that witness alone (#8036dsv): its key holds `go held out of the tree` and the
 // template's digest where its plain reader's holds none, and its `PATH` is the witness's folder, holding the script
 // made for the copied tree and the real go, and never the real go's bin, which its plain run's `PATH` is.
 func TestARacedApartReaderFindsGoAsItsWitness(test *testing.T) {
 	test.Parallel()
-	reader := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"go.mod"},
-		environment: []string{"PWD"}, startsGo: "a fixture that lists its packages",
-		raceTree: "a fixture whose -race run reads no file of the tree", reason: "a fixture"}
-	raced := reader.forRace()
+	reader := whole_tree_readers.Reader{Directory: "consumer", Keyed: true, Judges: []string{"go.mod"},
+		Environment: []string{"PWD"}, StartsGo: "a fixture that lists its packages",
+		RaceTree: "a fixture whose -race run reads no file of the tree", Reason: "a fixture"}
+	raced := reader.ForRace()
 	child := &wholeTreeGo{
 		root:          "/the/go",
 		toolchain:     "t",
@@ -94,7 +96,7 @@ func TestARacedApartReaderFindsGoAsItsWitness(test *testing.T) {
 	held := "go held out of the tree " + textDigest(wholeTreeGoOutsideTemplate)
 	for _, row := range []struct {
 		name   string
-		reader wholeTreeReader
+		reader whole_tree_readers.Reader
 		reads  func(string) bool
 		holds  bool
 	}{

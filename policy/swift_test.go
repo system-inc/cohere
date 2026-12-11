@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/policy/swift_paths"
 )
 
 // TestSwiftFilesAreCurrent: every generated source on disk is what the generator writes from the policy
@@ -29,6 +32,25 @@ func TestSwiftFilesAreCurrent(test *testing.T) {
 		if !bytes.Equal(onDisk, file.Contents) {
 			test.Errorf("%s is stale (run go run ./policy/tools/generate)", file.Path)
 		}
+	}
+}
+
+// TestThePolicySwiftGeneratorOwnsWhatSwiftFilesMakes holds swift_paths.Owned, which steward's policy_swift generator
+// owns, to the files SwiftFiles makes, which the generator's program writes, so a source SwiftFiles starts making is
+// owned, and so checked, rather than written unseen, and one it stops making is no longer owned.
+func TestThePolicySwiftGeneratorOwnsWhatSwiftFilesMakes(test *testing.T) {
+	test.Parallel()
+	files, swiftFilesError := SwiftFiles()
+	if swiftFilesError != nil {
+		test.Fatal(swiftFilesError)
+	}
+	made := make([]string, len(files))
+	for index, file := range files {
+		made[index] = file.Path
+	}
+	slices.Sort(made)
+	if owned := slices.Sorted(slices.Values(swift_paths.Owned())); !slices.Equal(owned, made) {
+		test.Errorf("policy_swift owns %q, and its program writes %q", owned, made)
 	}
 }
 

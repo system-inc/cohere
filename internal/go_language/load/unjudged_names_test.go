@@ -17,14 +17,14 @@ import (
 )
 
 // unjudgedNamesModule is a module of two packages, the root's and one in a directory of its own, each a Go file
-// steward's whole tree key holds by name for load (command/steward's namesJudged, #83fbr26).
+// steward's whole tree key holds by name for load (whole_tree_readers' NamesJudged, #83fbr26).
 var unjudgedNamesModule = map[string]string{
 	"go.mod":                 "module example.com/unjudged\n\ngo 1.27\n",
 	"unjudged.go":            "// Package unjudged is read.\npackage unjudged\n\nimport _ \"example.com/unjudged/elsewhere\"\n",
 	"elsewhere/elsewhere.go": "// Package elsewhere is read.\npackage elsewhere\n",
 }
 
-// unjudgedFolder is a folder of names load's namesJudged matches none of, its case folded: a document, notes, data, a
+// unjudgedFolder is a folder of names load's NamesJudged matches none of, its case folded: a document, notes, data, a
 // picture's name and a document named in capitals, one level down and two, as PR #816's new root folder was.
 var unjudgedFolder = map[string]string{
 	"notes/README.md":        "# notes\n",
@@ -36,13 +36,13 @@ var unjudgedFolder = map[string]string{
 }
 
 // judgedControls are names load's walks act on, slash paths below the fixture's root, one for each pattern of its
-// namesJudged (command/steward's namesJudged, #83fbr26) the fixture can show acted on: a Go file, a file of each kind
-// go/build lists by name (buildSourceSuffixes), a go.mod, which makes its directory a module of its own, the root's
-// go.work, which makes the fixture a workspace, a vendor directory at the module's root, which the lister doubts, and
-// the modules.txt go reads in it, planted where the directory already is, the root's Cohere.jsonc, whose go block adds
-// a build, and an ignore file, which leaves a package out of the census. Steward parses this list and holds each
-// control to a pattern of the declaration (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped
-// from it is red there.
+// NamesJudged (whole_tree_readers' NamesJudged, #83fbr26) the fixture can show acted on: a Go file, a file of each kind
+// go/build lists by name (whole_tree_readers.BuildSourceSuffixes), a go.mod, which makes its directory a module of its
+// own, the root's go.work, which makes the fixture a workspace, a vendor directory at the module's root, which the
+// lister doubts, and the modules.txt go reads in it, planted where the directory already is, the root's Cohere.jsonc,
+// whose go block adds a build, and an ignore file, which leaves a package out of the census. Steward parses this list
+// and holds each control to a pattern of the declaration (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a
+// pattern dropped from it is red there.
 //
 // Two patterns have no control: go reads a go.sum or a go.work.sum only to check a module it fetches, which a sealed
 // fixture, requiring none, never has it do. Each is keyed for what go reads of cohere's tree.
@@ -245,7 +245,7 @@ func unjudgedNamesPlanted(test *testing.T, fixtures string) gotest.PlantedNames[
 }
 
 // Load's walks pass every name its whole tree key leaves out by unread, and act on a name of each pattern it keeps
-// (command/steward's namesJudged, #83fbr26). A folder of names namesJudged matches none of, planted beside the
+// (whole_tree_readers' NamesJudged, #83fbr26). A folder of names NamesJudged matches none of, planted beside the
 // module's packages, leaves the workspace, the census, the builds, the package listing and every directory outside it
 // and its read as they were, and each directory of the folder, which go's walk lists as it lists every directory,
 // reads as go/build reads it, a directory of no file. So the key, which a folder like it moves no part of, replays an

@@ -65,9 +65,9 @@ func TestEveryPackagesTestsTypeCheckForWindows(test *testing.T) {
 }
 
 // storeNamed reports whether this run was handed a verdict store, through either of its variables, which picks the
-// per-package path over the whole one. Both open the module's root, so steward's wholeTreeReaders names windows_tests
-// and its walker check finds the root opened whether a run carries a store, as the integrate job's does, or none, as
-// a proof's does (#7k9v4mx).
+// per-package path over the whole one. Both open the module's root, so steward's whole_tree_readers.Readers names
+// windows_tests and its walker check finds the root opened whether a run carries a store, as the integrate job's does,
+// or none, as a proof's does (#7k9v4mx).
 func storeNamed() bool {
 	return os.Getenv(verdict_store.StoreVariable) != "" || os.Getenv(verdict_store.PendingVariable) != ""
 }

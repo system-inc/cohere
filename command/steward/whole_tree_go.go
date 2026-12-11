@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 )
 
 // A whole tree reader that starts go (#a7n5308): guard's tests run go list and go build, so their key and their proof
@@ -194,13 +196,14 @@ var goChildModuleFiles = []string{"go.mod", "go.sum", "go.work", "go.work.sum"}
 
 // goChildReads is what a go a reader's test starts reads in the tree, which no test log shows, so a reader that starts
 // go is keyed and proven on it by construction rather than by its own patterns (#a7n5308): every file go/build matches
-// to a package, the .go files and buildSourceSuffixes' (go/build's list, a .syso among them), each module file
-// (goChildModuleFiles) and vendor/modules.txt, and every file below a package whose files or test files embed, which
-// is a superset of what its patterns embed. graph is the tree's packages as git holds them (readImportGraph).
+// to a package, the .go files and whole_tree_readers.BuildSourceSuffixes' (go/build's list, a .syso among them), each
+// module file (goChildModuleFiles) and vendor/modules.txt, and every file below a package whose files or test files
+// embed, which is a superset of what its patterns embed. graph is the tree's packages as git holds them
+// (readImportGraph).
 func goChildReads(graph importGraph) func(entryPath string) bool {
 	return func(entryPath string) bool {
 		base := path.Base(entryPath)
-		if strings.HasSuffix(base, ".go") || slices.Contains(buildSourceSuffixes, path.Ext(base)) ||
+		if strings.HasSuffix(base, ".go") || slices.Contains(whole_tree_readers.BuildSourceSuffixes, path.Ext(base)) ||
 			slices.Contains(goChildModuleFiles, base) || strings.HasSuffix("/"+entryPath, "/vendor/modules.txt") {
 			return true
 		}

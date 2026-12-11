@@ -27,8 +27,8 @@ func TestOnlyATestHoldsTheAnswers(test *testing.T) {
 }
 
 // The walk enters no directory whose name starts with a dot, at the root or below, which this reader's whole tree key
-// leaves out on its word (command/steward's skipsDotDirectories, #wk51swm): a call planted in each is never found, and
-// each is sealed, so a walk that lists one fails, while the call beside them is.
+// leaves out on its word (whole_tree_readers' SkipsDotDirectories, #wk51swm): a call planted in each is never found,
+// and each is sealed, so a walk that lists one fails, while the call beside them is.
 func TestItsWalkEntersNoDotDirectory(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()

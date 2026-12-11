@@ -17,7 +17,7 @@ import (
 var otherOperatingSystem = map[bool]string{true: "linux", false: "windows"}[runtime.GOOS == "windows"]
 
 // unjudgedNamesRepository is a repository holding one module, each name one steward's whole tree key holds for this
-// reader (command/steward's namesJudged, #83fbr26): a Go file at its root, one built only on another platform than
+// reader (whole_tree_readers' NamesJudged, #83fbr26): a Go file at its root, one built only on another platform than
 // the host's, a package below it, and one Go file there its ignore file leaves out. Its `.git` is planted apart
 // (writeCensusFixture).
 var unjudgedNamesRepository = map[string]string{
@@ -29,7 +29,7 @@ var unjudgedNamesRepository = map[string]string{
 	"inner/ignored.go": "package inner\n",
 }
 
-// unjudgedFolder is a folder of names this reader's namesJudged matches none of, its case folded: a document, notes,
+// unjudgedFolder is a folder of names this reader's NamesJudged matches none of, its case folded: a document, notes,
 // data, a picture's name and a document named in capitals, one level down and two.
 var unjudgedFolder = map[string]string{
 	"notes/README.md":        "# notes\n",
@@ -41,11 +41,11 @@ var unjudgedFolder = map[string]string{
 }
 
 // judgedControls are names this reader's walks act on, slash paths below the fixture's root, one for each pattern of
-// its namesJudged but `**/go.work.sum` (command/steward's namesJudged, #83fbr26): a Go file, which the census counts, a
-// go.mod and a `.git` in the inner package's directory, which make it a module of its own and a repository of its own,
-// an ignore file there, which leaves its Go file out, and a go.work at the root, which makes the root a workspace's.
-// A go.work.sum has none: its declaration follows judges, which hold it by content, and neither the census nor
-// ReadWorkspace reads one. Steward parses this list and holds each control to a pattern of the declaration
+// its NamesJudged but `**/go.work.sum` (whole_tree_readers' NamesJudged, #83fbr26): a Go file, which the census counts,
+// a go.mod and a `.git` in the inner package's directory, which make it a module of its own and a repository of its
+// own, an ignore file there, which leaves its Go file out, and a go.work at the root, which makes the root a
+// workspace's. A go.work.sum has none: its declaration follows judges, which hold it by content, and neither the census
+// nor ReadWorkspace reads one. Steward parses this list and holds each control to a pattern of the declaration
 // (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped from it is red there.
 var judgedControls = []string{
 	"notes/control.go",
@@ -131,7 +131,7 @@ func writeCensusFixture(root string) error {
 }
 
 // The census's walk passes every name its whole tree key leaves out by unread, and acts on a name of each pattern it
-// keeps but one (command/steward's namesJudged, #83fbr26). A folder of names namesJudged matches none of, planted
+// keeps but one (whole_tree_readers' NamesJudged, #83fbr26). A folder of names NamesJudged matches none of, planted
 // beside the repository's module, leaves the workspace, the census's files, those that are ours and those it excludes,
 // and the builds and unbuilt files read from them as they were. So the key, which a folder like it moves no part of,
 // replays an answer the folder could not have changed. Each of judgedControls, planted beside the folder alone, moves

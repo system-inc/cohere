@@ -87,7 +87,7 @@ func Path(test testing.TB, relative string) string {
 // OurTestFiles is every _test.go file the module's packages hold: the TypeScript submodule, which is upstream's,
 // directories whose name begins with a dot, node_modules and testdata left out, the last since its files are fixtures
 // some test reads, not tests that run. leftOut are more directories the walk never enters, each a slash path from
-// module, for a reader whose whole tree key leaves them out (command/steward's skipsDirectories), since its key
+// module, for a reader whose whole tree key leaves them out (whole_tree_readers' SkipsDirectories), since its key
 // vouches for no read below them, a directory's listing included.
 func OurTestFiles(test testing.TB, module string, leftOut ...string) []string {
 	test.Helper()

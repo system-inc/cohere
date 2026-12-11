@@ -18,7 +18,7 @@ import (
 )
 
 // unjudgedNamesModule is a module the guards' walks each find something in, every file a name steward's whole tree
-// key holds for guard (command/steward's namesJudged, #83fbr26): a shelved module, a rule package with a concurrency
+// key holds for guard (whole_tree_readers' NamesJudged, #83fbr26): a shelved module, a rule package with a concurrency
 // test, the rule interface's ForDisplay and a reference to it, and a TypeScript fixture. Its go.mod requires the
 // shelved module, replaced by its directory, so go can list it without a vendor directory and refuses it with one out
 // of step.
@@ -36,7 +36,7 @@ var unjudgedNamesModule = map[string]string{
 	"internal/fixture/testdata/sample.ts": "export const sample = 1;\n",
 }
 
-// unjudgedFolder is a folder of names guard's namesJudged matches none of, its case folded: a document, notes, data, a
+// unjudgedFolder is a folder of names guard's NamesJudged matches none of, its case folded: a document, notes, data, a
 // picture's name and a document named in capitals, one level down and two, as PR #816's new root folder was.
 var unjudgedFolder = map[string]string{
 	"README.md":        "# notes\n",
@@ -52,13 +52,13 @@ var unjudgedFolder = map[string]string{
 var unjudgedFolderPlaces = []string{"notes", "internal/typescript_language/rules/probe/notes"}
 
 // judgedControls are names guard's walks act on, slash paths below the fixture's root, one for each pattern of its
-// namesJudged (command/steward's namesJudged, #83fbr26) the fixture can show acted on: a Go file; a file of each kind
-// go/build lists by name (buildSourceSuffixes), in the rule package, whose listing names it; a go.mod, which makes its
-// folder a stray module; the root's go.sum and go.work, which build_inputs opens beside the module and the workspace
-// it lists through; a vendor directory, out of step with the go.mod's requirement, and a modules.txt in it, each of
-// which has go refuse the listing; a folder on the modules shelf, which the shelf guard finds without a go.mod; the
-// TypeScript shims, which the shelf guard stats by name; and a file of each TypeScript kind, which the fixture guard
-// finds. Steward parses this list and holds each control to a pattern of the declaration
+// NamesJudged (whole_tree_readers' NamesJudged, #83fbr26) the fixture can show acted on: a Go file; a file of each kind
+// go/build lists by name (whole_tree_readers.BuildSourceSuffixes), in the rule package, whose listing names it; a
+// go.mod, which makes its folder a stray module; the root's go.sum and go.work, which build_inputs opens beside the
+// module and the workspace it lists through; a vendor directory, out of step with the go.mod's requirement, and a
+// modules.txt in it, each of which has go refuse the listing; a folder on the modules shelf, which the shelf guard
+// finds without a go.mod; the TypeScript shims, which the shelf guard stats by name; and a file of each TypeScript
+// kind, which the fixture guard finds. Steward parses this list and holds each control to a pattern of the declaration
 // (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped from it is red there.
 //
 // One pattern has no control: build_inputs opens a go.work.sum only beside the go.work it lists through, so a
@@ -283,8 +283,8 @@ func unjudgedFolders() map[string]string {
 	return folders
 }
 
-// Guard's walks pass every name its whole tree key leaves out by unread (command/steward's namesJudged, #83fbr26): a
-// folder of names namesJudged matches none of, planted at a module's root and inside one of its packages, leaves what
+// Guard's walks pass every name its whole tree key leaves out by unread (whole_tree_readers' NamesJudged, #83fbr26): a
+// folder of names NamesJudged matches none of, planted at a module's root and inside one of its packages, leaves what
 // each walk that takes a root makes of the module as it was: the shelf's reading, the TypeScript fixtures found, the
 // test directories and their TestMains, the concurrency tests, the test files, the Go files read for their imports,
 // for ForDisplay and by depth, and go list's packages. Each answer is read in a module of its own, since build_inputs

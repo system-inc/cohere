@@ -6,10 +6,10 @@ import (
 )
 
 // wholeTreeGoOutsideTemplate is the go a reader's -race run finds first on its `PATH` when that run reads apart from
-// the tree (wholeTreeReader.raceTree, #8036dsv): a witness, run on every call, of the one claim its key takes on no
-// log, that its go child reads nothing of the tree. It refuses, exit 97, a go started with its working directory in the
-// tree, an argument that names a path in the tree, whole or after its `=` (`-C=...`, `-modfile=...`), as written or
-// joined to the working directory and resolved through every link of the part that exists, or a `GOWORK`, `GOFLAGS`,
+// the tree (whole_tree_readers.Reader.RaceTree, #8036dsv): a witness, run on every call, of the one claim its key takes
+// on no log, that its go child reads nothing of the tree. It refuses, exit 97, a go started with its working directory
+// in the tree, an argument that names a path in the tree, whole or after its `=` (`-C=...`, `-modfile=...`), as written
+// or joined to the working directory and resolved through every link of the part that exists, or a `GOWORK`, `GOFLAGS`,
 // `GOMODCACHE`, `GOPATH`, `GOENV` or `GOCACHE` naming the tree; and otherwise runs the real go. A refusal fails the go
 // command, and so the test, so the run is never kept. It uses only the shell's own words, since its `PATH` holds no
 // other tool. `@TREE@` stands for the copied tree's root by its real path, and `@GO@` for the real go's path, each

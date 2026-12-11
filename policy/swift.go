@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"strings"
+
+	"github.com/system-inc/cohere/policy/swift_paths"
 )
 
 // cohere-swift compiles policy in rather than reading it at run time: a released cohere-swift has no
@@ -29,9 +31,6 @@ type SwiftFile struct {
 // swiftStringIndentation is where the house format puts a multi-line string's lines inside a static
 // property of a type.
 const swiftStringIndentation = "        "
-
-// swiftDirectory is where the generated sources live, from the module root.
-const swiftDirectory = "swift_language/Sources/CohereSwift/Policy/"
 
 // swiftPolicyFiles are the policy cohere-swift compiles in, each with the type that carries it and
 // what writes that type's source.
@@ -73,7 +72,7 @@ func SwiftFiles() ([]SwiftFile, error) {
 		}
 		files = append(
 			files,
-			SwiftFile{Path: swiftDirectory + policyFile.typeName + ".generated.swift", Contents: contents},
+			SwiftFile{Path: swift_paths.Directory + policyFile.typeName + ".generated.swift", Contents: contents},
 		)
 	}
 	return files, nil

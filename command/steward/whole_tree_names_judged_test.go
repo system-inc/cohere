@@ -7,15 +7,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // namingReader is keyedReader declaring the names its walks act on: Go files, and as load does, a go.mod and a vendor
 // directory at any depth (#83fbr26).
-var namingReader = func() wholeTreeReader {
+var namingReader = func() whole_tree_readers.Reader {
 	reader := keyedReader
-	reader.namesJudged = []string{"**/*.go", "**/go.mod", "**/vendor"}
-	reader.namesJudgedReason = "a fixture"
+	reader.NamesJudged = []string{"**/*.go", "**/go.mod", "**/vendor"}
+	reader.NamesJudgedReason = "a fixture"
 	return reader
 }()
 
@@ -29,7 +30,7 @@ type namesTree struct {
 }
 
 // keyWithNames is reader's key over tree and the key's names input.
-func keyWithNames(test *testing.T, tree namesTree, reader wholeTreeReader) (string, string) {
+func keyWithNames(test *testing.T, tree namesTree, reader whole_tree_readers.Reader) (string, string) {
 	test.Helper()
 	root, listing := committedTreeWith(test, tree.files, tree.executables, tree.gitlinks, tree.links)
 	key, inputs, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b1", "r1", nil,
@@ -138,7 +139,7 @@ func TestANamesJudgedKeyMovesOnlyWithTheNamesItsWalksActOn(test *testing.T) {
 	}
 }
 
-// A reader declaring namesJudged has its proof vouch for an absence only of a path its key would hold were it to arrive
+// A reader declaring NamesJudged has its proof vouch for an absence only of a path its key would hold were it to arrive
 // (absenceKeyed): a stat of an absent document, or of one below a file, is refused, since a document arriving there
 // would move nothing, while an absent Go file, a Go file below a file, a go.mod named in another case, a document named
 // outside ASCII, which its names part keeps, a file it judges by content and a `.git` in any case probed in a

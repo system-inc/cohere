@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
@@ -47,7 +48,7 @@ func TestAnIntegrateJobsBuildRunsTheTestsOwnScript(test *testing.T) {
 	script = strings.Replace(script, "\n"+macBoxCoresSetting()+"\n", "\n"+macBoxCoresLine+"\n", 1)
 	// The gates the tests open for the gated readers the job didn't key, which the build ends before reading too: the
 	// fixture's module holds none of the list's readers, so each gated one fails closed into its Tests run.
-	if opened := testsGatesOpened(wholeTreeReaders, nil); len(opened) > 0 {
+	if opened := testsGatesOpened(whole_tree_readers.Readers, nil); len(opened) > 0 {
 		script = strings.Replace(script, "\ntestsGates="+shellQuoted(strings.Join(opened, " "))+"\n",
 			"\n"+macBoxTestsGatesLine+"\n", 1)
 	}

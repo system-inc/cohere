@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
@@ -137,7 +138,7 @@ func TestTheModuleCacheIsReadOnlyForPinnedVersions(test *testing.T) {
 		"internal/reader/a.go": "package reader\n",
 	})
 	reader := keyedReader
-	reader.judges = []string{"**/*.go", "go.sum", "go.mod"}
+	reader.Judges = []string{"**/*.go", "go.sum", "go.mod"}
 	pins, pinsError := judgedModulePins(root, listing, reader)
 	if pinsError != nil {
 		test.Fatal(pinsError)
@@ -261,7 +262,7 @@ func TestAReaderThatStartsGoIsKeyedByItsGo(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, keyedTree)
 	startsGo := keyedReader
-	startsGo.startsGo = "a fixture that lists its packages"
+	startsGo.StartsGo = "a fixture that lists its packages"
 	child := &wholeTreeGo{
 		root:          "/go",
 		modules:       "/modules",
@@ -270,7 +271,7 @@ func TestAReaderThatStartsGoIsKeyedByItsGo(test *testing.T) {
 		settingValues: map[string]string{"GOEXPERIMENT": "s1"},
 		variables:     map[string]string{"GOFLAGS": "-trimpath"},
 	}
-	key := func(reader wholeTreeReader, with *wholeTreeGo) string {
+	key := func(reader whole_tree_readers.Reader, with *wholeTreeGo) string {
 		test.Helper()
 		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r", with, nil,
 			nil, nil, func(string) bool { return false }, "26B131")
@@ -418,8 +419,8 @@ func needsTools(test *testing.T, tools ...string) {
 func TestAReaderThatStartsGoRunsApartWithItsGo(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
-	fixture.readers[0].startsGo = "a fixture that lists its packages"
-	fixture.readers[0].environment = []string{"PWD", "PATH", "TMPDIR", "GOFLAGS"}
+	fixture.readers[0].StartsGo = "a fixture that lists its packages"
+	fixture.readers[0].Environment = []string{"PWD", "PATH", "TMPDIR", "GOFLAGS"}
 	child := &wholeTreeGo{root: filepath.Join(fixture.root, "..", "go"), modules: "/modules", cache: "/cache",
 		toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{"GOFLAGS": "-trimpath"}}
 	withGo := func(job *integrateJobRun) func([]string, []string) (wholeTreeBuilt, error) {
@@ -549,15 +550,21 @@ func TestAReaderThatStartsGoIsKeyedOnWhatItsGoReads(test *testing.T) {
 		"documentation/guide.md":          "# guide\n",
 		"native/README.md":                "# native\n",
 	}
-	reader := wholeTreeReader{directory: "internal/reader", keyed: true, judges: []string{"internal/reader/*.go"},
-		environment: []string{"PWD"}, startsGo: "a fixture that lists its packages", reason: "a fixture"}
+	reader := whole_tree_readers.Reader{
+		Directory:   "internal/reader",
+		Keyed:       true,
+		Judges:      []string{"internal/reader/*.go"},
+		Environment: []string{"PWD"},
+		StartsGo:    "a fixture that lists its packages",
+		Reason:      "a fixture",
+	}
 	child := &wholeTreeGo{
 		root:          "/go",
 		toolchain:     "t",
 		settingValues: map[string]string{},
 		variables:     map[string]string{},
 	}
-	key := func(files map[string]string, reader wholeTreeReader) string {
+	key := func(files map[string]string, reader whole_tree_readers.Reader) string {
 		test.Helper()
 		root, listing := committedTree(test, files)
 		graph, graphError := readImportGraph(listing, root)
@@ -573,7 +580,7 @@ func TestAReaderThatStartsGoIsKeyedOnWhatItsGoReads(test *testing.T) {
 	}
 	base := key(files, reader)
 	startsNothing := reader
-	startsNothing.startsGo = ""
+	startsNothing.StartsGo = ""
 	nothingBase := key(files, startsNothing)
 	for name, moves := range map[string]bool{
 		"native/native.c": true, "native/blob.syso": true, "go.sum": true, "go.work": true,
@@ -602,14 +609,14 @@ func TestAReaderThatStartsGoIsKeyedOnWhatItsGoReads(test *testing.T) {
 func TestAReaderThatStartsGoIsKeyedOnEveryGitlink(test *testing.T) {
 	test.Parallel()
 	startsGo := keyedReader
-	startsGo.startsGo = "a fixture that lists its packages"
+	startsGo.StartsGo = "a fixture that lists its packages"
 	child := &wholeTreeGo{
 		root:          "/go",
 		toolchain:     "t",
 		settingValues: map[string]string{},
 		variables:     map[string]string{},
 	}
-	key := func(reader wholeTreeReader, commit string) string {
+	key := func(reader whole_tree_readers.Reader, commit string) string {
 		test.Helper()
 		root, listing := committedTreeWith(test, keyedTree, nil, map[string]string{"vendor/library": commit}, nil)
 		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r", child,
@@ -649,7 +656,7 @@ func TestAJudgedSubmodulesGoSumPinsItsModules(test *testing.T) {
 		test.Fatal(listError)
 	}
 	judging := keyedReader
-	judging.judges = []string{"**/*.go", "library"}
+	judging.Judges = []string{"**/*.go", "library"}
 	pins, pinsError := judgedModulePins(repository, listing, judging)
 	if pinsError != nil {
 		test.Fatal(pinsError)

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 )
 
 // A keyed whole tree reader whose tests make a temporary directory with TempDir declares `GOTMPDIR` and `TMPDIR`
@@ -18,11 +20,11 @@ import (
 // of a method named TempDir in them, so a test that comes to make one names the variables before any job runs it.
 func TestAKeyedReaderWhoseTestsMakeATemporaryDirectoryDeclaresItsVariables(test *testing.T) {
 	test.Parallel()
-	for _, reader := range wholeTreeReaders {
-		if !reader.keyed {
+	for _, reader := range whole_tree_readers.Readers {
+		if !reader.Keyed {
 			continue
 		}
-		files, globError := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(reader.directory), "*_test.go"))
+		files, globError := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(reader.Directory), "*_test.go"))
 		if globError != nil {
 			test.Fatal(globError)
 		}
@@ -46,9 +48,9 @@ func TestAKeyedReaderWhoseTestsMakeATemporaryDirectoryDeclaresItsVariables(test 
 			continue
 		}
 		for _, variable := range []string{"GOTMPDIR", "TMPDIR"} {
-			if !slices.Contains(reader.environment, variable) {
+			if !slices.Contains(reader.Environment, variable) {
 				test.Errorf("%s: its tests call TempDir, which reads %s, and its environment doesn't declare it",
-					reader.directory, variable)
+					reader.Directory, variable)
 			}
 		}
 	}

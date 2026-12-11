@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/git_tree"
 	"github.com/system-inc/steward-go/source/gotest"
 )
@@ -23,7 +24,7 @@ import (
 type wholeTreeJobFixture struct {
 	root, steward         string
 	corpus, census, other string
-	readers               []wholeTreeReader
+	readers               []whole_tree_readers.Reader
 	built, raceBuilt      map[string]string
 }
 
@@ -43,10 +44,10 @@ func newWholeTreeJobFixture(test *testing.T) *wholeTreeJobFixture {
 		corpus:  "example.com/keyed/internal/corpus",
 		census:  "example.com/keyed/internal/census",
 		other:   "example.com/keyed/internal/other",
-		readers: []wholeTreeReader{
-			{directory: "internal/corpus", keyed: true, judges: []string{"**/*.go"}, environment: []string{"PWD"},
-				reason: "a fixture"},
-			{directory: "internal/census", reason: "a fixture kept in Tests"},
+		readers: []whole_tree_readers.Reader{
+			{Directory: "internal/corpus", Keyed: true, Judges: []string{"**/*.go"}, Environment: []string{"PWD"},
+				Reason: "a fixture"},
+			{Directory: "internal/census", Reason: "a fixture kept in Tests"},
 		},
 	}
 	fixture.built = map[string]string{fixture.corpus: strings.Repeat("b", 64)}
@@ -179,11 +180,11 @@ func TestADirtyCopiedTreeBlocksASkip(test *testing.T) {
 func TestTheWholeTreeListFailsClosed(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
-	stale := append(slices.Clone(fixture.readers), wholeTreeReader{directory: "internal/moved", keyed: true,
-		judges: []string{"**/*.go"}, reason: "gone"})
+	stale := append(slices.Clone(fixture.readers), whole_tree_readers.Reader{Directory: "internal/moved", Keyed: true,
+		Judges: []string{"**/*.go"}, Reason: "gone"})
 	_, staleDue, _, staleError := fixture.job(test).wholeTree(stale, fixture.packages(), nil, fixture.build)
 	if staleError != nil || slices.ContainsFunc(staleDue, func(each dueWholeTreeReader) bool {
-		return each.reader.directory == "internal/moved"
+		return each.reader.Directory == "internal/moved"
 	}) {
 		test.Errorf("an entry the gate lists no package for was keyed: %v, %v", staleDue, staleError)
 	}
@@ -192,11 +193,11 @@ func TestTheWholeTreeListFailsClosed(test *testing.T) {
 		test.Error("a gate of due readers alone handed the module's go test no package")
 	}
 	declaring := slices.Clone(fixture.readers)
-	declaring[0].environment = []string{"PWD", "HOME"}
+	declaring[0].Environment = []string{"PWD", "HOME"}
 	matchingNothing := slices.Clone(fixture.readers)
-	matchingNothing[0].judges = []string{"**/*.go", "nowhere/**"}
+	matchingNothing[0].Judges = []string{"**/*.go", "nowhere/**"}
 	for name, case_ := range map[string]struct {
-		readers []wholeTreeReader
+		readers []whole_tree_readers.Reader
 		build   func([]string, []string) (wholeTreeBuilt, error)
 	}{
 		"a variable no key reads": {declaring, fixture.build},

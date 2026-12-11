@@ -11,7 +11,7 @@ import (
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
-// unjudgedFolder is a folder of names this reader's namesJudged matches none of, its case folded: a document, notes,
+// unjudgedFolder is a folder of names this reader's NamesJudged matches none of, its case folded: a document, notes,
 // data, a picture's name and a document named in capitals, one level down and two.
 var unjudgedFolder = map[string]string{
 	"notes/README.md":        "# notes\n",
@@ -23,7 +23,7 @@ var unjudgedFolder = map[string]string{
 }
 
 // judgedControls are names this reader's walk acts on, slash paths below the fixture's root, one for each pattern of
-// its namesJudged (command/steward's namesJudged, #83fbr26): a Go file, which the walk covers, and the recorded text
+// its NamesJudged (whole_tree_readers' NamesJudged, #83fbr26): a Go file, which the walk covers, and the recorded text
 // the fixture's copies name, at recordedSpelled, where the reader reads the recorded tree, which moves each copy's
 // key. Steward parses this list and holds each control to a pattern of the declaration
 // (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped from it is red there.
@@ -59,7 +59,7 @@ func writeTree(root string, files map[string]string) error {
 }
 
 // The walk passes every name its whole tree key leaves out by unread, and acts on a name of each pattern it keeps
-// (command/steward's namesJudged, #83fbr26). A folder of names namesJudged matches none of, planted beside the
+// (whole_tree_readers' NamesJudged, #83fbr26). A folder of names NamesJudged matches none of, planted beside the
 // fixture's copies and its file of ours, leaves what the walk covers, each file's path and digest, the copies it finds,
 // the recorded paths they name and the bytes it keeps of each as they were, and those are all the judge and the
 // questions across files are handed. So the key, which a folder like it moves no part of, replays an answer the folder

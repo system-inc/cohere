@@ -10,14 +10,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // repositoryReader is keyedReader declaring that its test reads the repository.
-func repositoryReader() wholeTreeReader {
+func repositoryReader() whole_tree_readers.Reader {
 	reader := keyedReader
-	reader.readsRepository = "a fixture whose census reads the index and the exclude file"
+	reader.ReadsRepository = "a fixture whose census reads the index and the exclude file"
 	return reader
 }
 
@@ -84,7 +85,7 @@ func TestARepositoryIsReadOnlyAsGitignoreReadsIt(test *testing.T) {
 		if repositoryError != nil {
 			test.Fatalf("%s: %v", layout.name, repositoryError)
 		}
-		refusals := func(reader wholeTreeReader, outside wholeTreeOutside, read string) []string {
+		refusals := func(reader whole_tree_readers.Reader, outside wholeTreeOutside, read string) []string {
 			return wholeTreeReadsOutside(layout.root, layout.listing, reader, outside,
 				[]string{gotest.LogHeaderLine, read})
 		}
@@ -128,7 +129,7 @@ func TestAReaderThatReadsTheRepositoryIsKeyedByItsObjectFormatAndExclude(test *t
 		}
 		return repository
 	}
-	keyWith := func(reader wholeTreeReader, repository *wholeTreeRepository) string {
+	keyWith := func(reader whole_tree_readers.Reader, repository *wholeTreeRepository) string {
 		test.Helper()
 		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r", nil, nil,
 			nil, repository, nil, "26B131")
@@ -137,7 +138,7 @@ func TestAReaderThatReadsTheRepositoryIsKeyedByItsObjectFormatAndExclude(test *t
 		}
 		return key
 	}
-	key := func(reader wholeTreeReader) string {
+	key := func(reader whole_tree_readers.Reader) string {
 		test.Helper()
 		return keyWith(reader, read())
 	}

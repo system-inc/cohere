@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/go_language/project"
 	release "github.com/system-inc/cohere/internal/release/packaging"
@@ -1571,12 +1572,16 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	// script in its build mode, so its key holds the binary that will run; each whose key matches a pass is skipped,
 	// and each other runs in a go test of its own, its reads held to its key once it ran.
 	phases.enter("whole tree keys")
-	packages, dueReaders, wholeTreeLine, wholeTreeError := job.wholeTree(wholeTreeReaders, gated.listing.packages,
-		gated.races, func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
+	packages, dueReaders, wholeTreeLine, wholeTreeError := job.wholeTree(
+		whole_tree_readers.Readers,
+		gated.listing.packages,
+		gated.races,
+		func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
 			phases.enter("whole tree build")
 			defer phases.enter("whole tree keys")
 			return job.buildWholeTreeReaders(script, pin, importPaths, raceImportPaths)
-		})
+		},
+	)
 	phases.enter(testsRestPhase)
 	if wholeTreeError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v, so no test ran\n", wholeTreeError)
@@ -1588,7 +1593,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	// Under the verb a whole tree reader's tests would run in the recorded runs, on the work's copy and with no gate,
 	// so the tests refuse before any runs (#stewverb, M2); and the Swift shard the account's own go keeps is said.
 	if job.goTestRunner != "" {
-		if named := wholeTreeReadersInRecordedRuns(wholeTreeReaders, gated.listing.packages, gated.races,
+		if named := wholeTreeReadersInRecordedRuns(whole_tree_readers.Readers, gated.listing.packages, gated.races,
 			job.wholeTreeGating.keyed); len(named) > 0 {
 			fmt.Fprintf(job.errorStream, "steward: under the runner's go-test verb these whole tree readers' tests "+
 				"would run in the recorded runs, so no test ran: %s\n", strings.Join(named, "; "))
@@ -1620,8 +1625,13 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	}
 	var testsEnvironment []string
 	if scriptError == nil {
-		script, testsEnvironment, scriptError = job.testsGated(wholeTreeReaders, gated.listing.packages, script,
-			wholeTreeLine, os.Environ())
+		script, testsEnvironment, scriptError = job.testsGated(
+			whole_tree_readers.Readers,
+			gated.listing.packages,
+			script,
+			wholeTreeLine,
+			os.Environ(),
+		)
 	}
 	if scriptError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", scriptError)
@@ -1778,7 +1788,7 @@ func (job *integrateJobRun) tests(share func(string) []string) (string, int) {
 	job.wholeTreeReplays = wholeTreeGoReplays(output)
 	job.readWholeTreeGatedRuns(output, reads)
 	phases.enter("proof")
-	proveError := errors.Join(job.proveWholeTree(wholeTreeReaders, dueReaders, logs, raceLogsRead, failed),
+	proveError := errors.Join(job.proveWholeTree(whole_tree_readers.Readers, dueReaders, logs, raceLogsRead, failed),
 		job.proveWholeTreeRaces(dueReaders, raceLogsRead, raceFailed))
 	phases.enter(testsRestPhase)
 	verdict.skipped = gatedSkipsDropped(verdict.skipped, job.wholeTreeGating.keyed)

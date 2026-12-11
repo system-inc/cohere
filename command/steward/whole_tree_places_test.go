@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 )
 
 // pathFreeLayout is one machine's layout of the same tree and tools (#zbaxvhs): a whole tree job fixture written at a
@@ -57,11 +59,11 @@ func newPathFreeLayout(test *testing.T, changed map[string]string) pathFreeLayou
 		writeExecutableFixture(test, layout.tools[name], bytes(name))
 	}
 	reader := &layout.fixture.readers[0]
-	reader.startsGo, reader.startsGit, reader.startsCc = "a fixture that lists its packages",
+	reader.StartsGo, reader.StartsGit, reader.StartsCc = "a fixture that lists its packages",
 		"a fixture that reads a workspace's gitlinks", "cgo fixtures that compile C"
-	reader.gitArguments = gitlinkListing
-	reader.verdictStore = "a fixture that keeps a verdict per file"
-	reader.environment = []string{"PWD", "PATH", "TMPDIR", "GOTMPDIR", "GOFLAGS", "CGO_ENABLED"}
+	reader.GitArguments = gitlinkListing
+	reader.VerdictStore = "a fixture that keeps a verdict per file"
+	reader.Environment = []string{"PWD", "PATH", "TMPDIR", "GOTMPDIR", "GOFLAGS", "CGO_ENABLED"}
 	return layout
 }
 
@@ -283,8 +285,8 @@ func TestARootOfAnotherShapeGetsNoKey(test *testing.T) {
 func TestATemporaryRootAKeyCantNameKeysNoReaderThatReadsIt(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
-	fixture.readers = append(fixture.readers, wholeTreeReader{directory: "internal/other", keyed: true,
-		judges: []string{"**/*.go"}, environment: []string{"PWD", "TMPDIR"}, reason: "a fixture that reads TMPDIR"})
+	fixture.readers = append(fixture.readers, whole_tree_readers.Reader{Directory: "internal/other", Keyed: true,
+		Judges: []string{"**/*.go"}, Environment: []string{"PWD", "TMPDIR"}, Reason: "a fixture that reads TMPDIR"})
 	job := fixture.job(test)
 	job.scratch = filepath.Join(resolvedTemporary(test), "a scratch")
 	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
@@ -386,7 +388,7 @@ func TestARoleNamesOnlyOneAbsolutePath(test *testing.T) {
 	child := &wholeTreeGo{root: "/tools/go", toolchain: "t", settingValues: map[string]string{},
 		variables: map[string]string{}}
 	goRootReader := keyedReader
-	goRootReader.environment = []string{"PWD", "GOROOT"}
+	goRootReader.Environment = []string{"PWD", "GOROOT"}
 	if key, _, keyError := wholeTreeKey(root, listing, goRootReader, func(name string) string {
 		return map[string]string{"PWD": "v", "GOROOT": "/tools/go"}[name]
 	}, "b", "r", child, nil, nil, nil, nil, "26B131"); keyError == nil {
@@ -421,7 +423,7 @@ func TestAKeyHoldsTheOperatingSystemsBuild(test *testing.T) {
 		test.Errorf("no operating system build keyed %s", key)
 	}
 	startsGo := keyedReader
-	startsGo.startsGo = "a fixture that lists its packages"
+	startsGo.StartsGo = "a fixture that lists its packages"
 	if key, _, keyError := wholeTreeKey(root, listing, startsGo, func(string) string { return "v" }, "b", "r",
 		&wholeTreeGo{root: "/go", settingValues: map[string]string{}, variables: map[string]string{}}, nil, nil, nil,
 		func(string) bool { return false }, "26B131"); keyError == nil ||

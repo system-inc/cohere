@@ -12,17 +12,19 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 )
 
 // verdictStoreName is the folder the job's verdict store is, beside its replay store's records, so a reader's verdicts
 // outlive the job as its passes do (#8036dsv).
 const verdictStoreName = "cohere-verdicts"
 
-// The variables the wrapper hands a reader that keeps verdicts (wholeTreeReader.verdictStore): verdictStoreVariable
-// is its own folder of the store, which verdict_store reads verdicts from and never writes, and verdictPendingVariable
-// the folder beside its keyed binary it writes them to (wholeTreeVerdictsPendingName), which the job moves into the
-// store only once its read proof has passed and its pass is kept (keepWholeTreeVerdicts), so a run refused for a read
-// its key can't vouch for keeps no verdict judged on that read.
+// The variables the wrapper hands a reader that keeps verdicts (whole_tree_readers.Reader.VerdictStore):
+// verdictStoreVariable is its own folder of the store, which verdict_store reads verdicts from and never writes, and
+// verdictPendingVariable the folder beside its keyed binary it writes them to (wholeTreeVerdictsPendingName), which the
+// job moves into the store only once its read proof has passed and its pass is kept (keepWholeTreeVerdicts), so a run
+// refused for a read its key can't vouch for keeps no verdict judged on that read.
 const (
 	verdictStoreVariable   = "COHERE_VERDICT_STORE"
 	verdictPendingVariable = "COHERE_VERDICT_PENDING"
@@ -59,9 +61,9 @@ func (job *integrateJobRun) verdictStoreDirectory() string {
 // holds besides the files, its binary, how it is run, the variables it reads, its go, git and cc, keys its verdicts
 // too, by construction: a part the key gains keys the store with no list kept in step, and when any moves the reader
 // judges every file afresh rather than replaying what another go or another setting judged.
-func (job *integrateJobRun) readerVerdictStore(reader wholeTreeReader, inputs []string) string {
+func (job *integrateJobRun) readerVerdictStore(reader whole_tree_readers.Reader, inputs []string) string {
 	store := job.verdictStoreDirectory()
-	if reader.verdictStore == "" || store == "" {
+	if reader.VerdictStore == "" || store == "" {
 		return ""
 	}
 	named := sha256.New()
@@ -111,18 +113,18 @@ func (job *integrateJobRun) sayVerdictCounts(each dueWholeTreeReader) {
 	pending := job.keyedBinaryOf(each.reader, each.race) + wholeTreeVerdictsPendingName
 	counts, globError := filepath.Glob(filepath.Join(pending, each.binary+"-*"+verdictCountSuffix))
 	if globError != nil || len(counts) == 0 {
-		job.say("whole tree %s%s left no verdict count", each.reader.directory, raceSaid(each.race))
+		job.say("whole tree %s%s left no verdict count", each.reader.Directory, raceSaid(each.race))
 		return
 	}
 	slices.Sort(counts)
 	for _, count := range counts {
 		line, readError := os.ReadFile(count)
 		if readError != nil {
-			job.say("whole tree %s%s: its verdict count %s couldn't be read: %v", each.reader.directory,
+			job.say("whole tree %s%s: its verdict count %s couldn't be read: %v", each.reader.Directory,
 				raceSaid(each.race), count, readError)
 			continue
 		}
-		job.say("whole tree %s%s: %s", each.reader.directory, raceSaid(each.race), strings.TrimSpace(string(line)))
+		job.say("whole tree %s%s: %s", each.reader.Directory, raceSaid(each.race), strings.TrimSpace(string(line)))
 	}
 }
 
@@ -136,12 +138,12 @@ func (job *integrateJobRun) keepWholeTreeVerdicts(each dueWholeTreeReader) {
 	pending := job.keyedBinaryOf(each.reader, each.race) + wholeTreeVerdictsPendingName
 	entries, readError := os.ReadDir(pending)
 	if readError != nil {
-		job.say("whole tree %s%s: its pending verdicts couldn't be read to keep: %v", each.reader.directory,
+		job.say("whole tree %s%s: its pending verdicts couldn't be read to keep: %v", each.reader.Directory,
 			raceSaid(each.race), readError)
 		return
 	}
 	if makeError := os.MkdirAll(each.verdicts, 0o755); makeError != nil {
-		job.say("whole tree %s%s: its verdict store couldn't be made: %v", each.reader.directory,
+		job.say("whole tree %s%s: its verdict store couldn't be made: %v", each.reader.Directory,
 			raceSaid(each.race), makeError)
 		return
 	}
@@ -154,7 +156,7 @@ func (job *integrateJobRun) keepWholeTreeVerdicts(each dueWholeTreeReader) {
 		}
 		if moveError := moveFile(filepath.Join(pending, entry.Name()), filepath.Join(each.verdicts,
 			entry.Name())); moveError != nil {
-			job.say("whole tree %s%s: its verdicts %s couldn't be kept: %v", each.reader.directory,
+			job.say("whole tree %s%s: its verdicts %s couldn't be kept: %v", each.reader.Directory,
 				raceSaid(each.race), entry.Name(), moveError)
 		}
 	}

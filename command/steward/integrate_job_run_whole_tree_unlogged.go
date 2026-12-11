@@ -15,7 +15,7 @@ import (
 // it and the replay store keeps a pass of its run whose key held the same binary (passKeptOfBinary), which it says
 // proves the replay.
 func (job *integrateJobRun) unloggedRefusal(each dueWholeTreeReader) string {
-	named := each.reader.directory + raceSaid(each.race)
+	named := each.reader.Directory + raceSaid(each.race)
 	if !job.wholeTreeReplays.of(each) {
 		return named + " left no test log, so nothing proves what it read"
 	}

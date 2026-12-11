@@ -43,8 +43,8 @@ func TestAProofResolvesEachDistinctPathOnce(test *testing.T) {
 		cache: filepath.Join(base, "cache")}
 	binary := filepath.Join(base, "binaries", "0123.test")
 	reader := repositoryReader()
-	reader.startsGo = "a fixture whose test starts go"
-	reader.verdictStore = "a fixture that keeps a verdict per file"
+	reader.StartsGo = "a fixture whose test starts go"
+	reader.VerdictStore = "a fixture that keeps a verdict per file"
 	resolutions := map[string]int{}
 	outside := wholeTreeOutside{temporary: binary + wholeTreeTemporaryName, binary: binary, child: child,
 		tools: []string{filepath.Join(base, "tools", "git", "git")}, repository: repository,

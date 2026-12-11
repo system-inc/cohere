@@ -122,7 +122,7 @@ func wholeTreeFileCount(lines []string) string {
 // wholeTreeLastName is the name a reader's run's last pass is kept under: its directory, its separators made dashes
 // so the name is one file, and for a -race run its token's sha256, since a reader's -race runs are one a token.
 func wholeTreeLastName(each dueWholeTreeReader) string {
-	name := strings.ReplaceAll(each.reader.directory, "/", "-")
+	name := strings.ReplaceAll(each.reader.Directory, "/", "-")
 	if !each.race {
 		return name
 	}
@@ -133,7 +133,7 @@ func wholeTreeLastName(each dueWholeTreeReader) string {
 // keepWholeTreeLast names key as each's last pass, so the next job that misses can say what moved since.
 func (store integrateJobReplay) keepWholeTreeLast(each dueWholeTreeReader) error {
 	if store.directory == "" {
-		return fmt.Errorf("the replay store keeps no last pass of %s", each.reader.directory)
+		return fmt.Errorf("the replay store keeps no last pass of %s", each.reader.Directory)
 	}
 	return writeReplayRecord(store.recordPath(wholeTreeLastStep, wholeTreeLastName(each)), each.key+"\n")
 }

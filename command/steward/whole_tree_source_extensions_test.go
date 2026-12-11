@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/testing/guard/environment_variables/source_extensions"
 )
 
@@ -16,11 +17,11 @@ import (
 // guard's key, and its judges name none of them, so each kind is judged from the walk's own list and never a hand
 // copy of it, which can drift: a hand-written list that left out .ts, .py, .bash and .cjs, which the walk read, would
 // replay a stale pass on an edit to one, refused only by the read proof once a job ran it. Red with the entry's
-// judgesExtensions left unset.
+// JudgesExtensions left unset.
 func TestTheEnvironmentVariablesReaderJudgesEveryKindItsWalkReads(test *testing.T) {
 	test.Parallel()
-	index := slices.IndexFunc(wholeTreeReaders, func(reader wholeTreeReader) bool {
-		return reader.directory == "internal/testing/guard/environment_variables"
+	index := slices.IndexFunc(whole_tree_readers.Readers, func(reader whole_tree_readers.Reader) bool {
+		return reader.Directory == "internal/testing/guard/environment_variables"
 	})
 	if index < 0 {
 		test.Fatal("no whole tree reader is the environment variables' guard")
@@ -28,7 +29,7 @@ func TestTheEnvironmentVariablesReaderJudgesEveryKindItsWalkReads(test *testing.
 	unjudged := []string{}
 	for _, extension := range source_extensions.Extensions {
 		for _, entryPath := range []string{"source" + extension, "internal/kind/source" + extension} {
-			if _, isJudged := wholeTreeReaders[index].judgedBy(entryPath); !isJudged {
+			if _, isJudged := whole_tree_readers.Readers[index].JudgedBy(entryPath); !isJudged {
 				unjudged = append(unjudged, entryPath)
 			}
 		}
@@ -38,23 +39,23 @@ func TestTheEnvironmentVariablesReaderJudgesEveryKindItsWalkReads(test *testing.
 			"judges none of %q, so an edit to one replays its last pass", source_extensions.Extensions, unjudged)
 	}
 	for _, extension := range source_extensions.Extensions {
-		if slices.Contains(wholeTreeReaders[index].judges, "**/*"+extension) {
+		if slices.Contains(whole_tree_readers.Readers[index].Judges, "**/*"+extension) {
 			test.Errorf("the environment variables' guard's judges name **/*%s, a hand copy of the list its "+
 				"walk reads by, which judgesExtensions judges already", extension)
 		}
 	}
 }
 
-// A reader that judges extensions (judgesExtensions) is keyed over a tree that holds no file of one of them, where a
+// A reader that judges extensions (JudgesExtensions) is keyed over a tree that holds no file of one of them, where a
 // judges pattern naming it would be refused, and judges a file of that kind by its bytes once the tree holds one: its
 // key moves when the file lands and again when it is edited, and its read proof vouches the file's open. A reader
 // without the field keys the same edit alike and refuses that open, so it is the field that judges the file. Red with
-// judgesExtensions left out of judgedBy.
+// JudgesExtensions left out of JudgedBy.
 func TestAnExtensionIsJudgedByContentOnceTheTreeHoldsOne(test *testing.T) {
 	test.Parallel()
 	judging := keyedReader
-	judging.judgesExtensions = []string{".py"}
-	key := func(test *testing.T, files map[string]string, reader wholeTreeReader) string {
+	judging.JudgesExtensions = []string{".py"}
+	key := func(test *testing.T, files map[string]string, reader whole_tree_readers.Reader) string {
 		test.Helper()
 		root, listing := committedTree(test, files)
 		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "" }, "b", "r", nil, nil,

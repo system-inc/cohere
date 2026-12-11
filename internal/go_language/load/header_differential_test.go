@@ -196,8 +196,8 @@ const headerTail = "\nimport \"C\"\n"
 // `//go:build` line of (copiedbuild.BuildLineExtensions), cgo's sources and assembly among them, so a build line moved
 // in an `.S` file is held as one in an `.s` file is. Every other file is copied empty, by its name alone, so a reader
 // that came to read one's content reads nothing over the copy and is red, never green. They are the kinds the
-// integrate job keys load's tests by (whole_tree_reader.go's judges for the names, judgesBuildLineKinds for the
-// extensions, from the same list), so copying opens no file of the tree that key leaves out, as a full copy would.
+// integrate job keys load's tests by (whole_tree_readers.Reader's Judges for the names, JudgesBuildLineKinds for
+// the extensions, from the same list), so copying opens no file of the tree that key leaves out, as a full copy would.
 var copiedContents = slices.Concat([]string{"go.mod", "go.sum", "go.work", "go.work.sum", "Cohere.jsonc",
 	".gitignore"}, copiedbuild.BuildLineExtensions)
 

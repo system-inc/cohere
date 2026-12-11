@@ -183,8 +183,8 @@ func walkTree(test *testing.T, root string) walkedTree {
 }
 
 // The walk enters no directory whose name starts with a dot, at the root or below, which this reader's whole tree key
-// leaves out on its word (command/steward's skipsDotDirectories, #wk51swm): a Go file planted in each is never covered,
-// and each is sealed, so a walk that lists one fails, while the file beside them is covered.
+// leaves out on its word (whole_tree_readers' SkipsDotDirectories, #wk51swm): a Go file planted in each is never
+// covered, and each is sealed, so a walk that lists one fails, while the file beside them is covered.
 func TestItsWalkEntersNoDotDirectory(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()

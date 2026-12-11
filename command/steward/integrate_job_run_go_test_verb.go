@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/needs"
 )
@@ -397,30 +398,30 @@ var goTestVerbLogsUnread = []string{
 // -race token is among races, the -race run's. The verb copies the work, which holds no `.git` and no TypeScript
 // testdata, where its key and the old road read the copied tree, and its go reads no gate the script opens. A reader
 // never keyed is held apart (TestTheVerbRoadLetsOnlyTheWeighedReadersRunUnkeyed).
-func wholeTreeReadersInRecordedRuns(readers []wholeTreeReader, packages []string, races []string,
-	gated map[string]wholeTreeReader) []string {
+func wholeTreeReadersInRecordedRuns(readers []whole_tree_readers.Reader, packages []string, races []string,
+	gated map[string]whole_tree_readers.Reader) []string {
 	named := []string{}
 	for _, reader := range readers {
-		if !reader.keyed {
+		if !reader.Keyed {
 			continue
 		}
 		inTests := slices.ContainsFunc(packages, func(importPath string) bool {
 			_, keyedThisJob := gated[importPath]
-			return strings.HasSuffix(importPath, "/"+reader.directory) && !keyedThisJob
+			return strings.HasSuffix(importPath, "/"+reader.Directory) && !keyedThisJob
 		})
 		switch {
-		case inTests && reader.gate != "":
-			named = append(named, reader.directory+" in Tests, not keyed this job: its gate "+reader.gate+
+		case inTests && reader.Gate != "":
+			named = append(named, reader.Directory+" in Tests, not keyed this job: its gate "+reader.Gate+
 				" can't reach the verb's go, so its tree tests would skip")
 		case inTests:
-			named = append(named, reader.directory+" in Tests, failed closed: the verb's copy of the work holds no "+
+			named = append(named, reader.Directory+" in Tests, failed closed: the verb's copy of the work holds no "+
 				"`.git` and no TypeScript testdata, unlike the tree its key reads")
 		}
 		if slices.ContainsFunc(races, func(token string) bool {
 			directory, _, _ := strings.Cut(strings.TrimPrefix(token, "./"), raceRunSeparator)
-			return directory == reader.directory
+			return directory == reader.Directory
 		}) {
-			named = append(named, reader.directory+" under -race, failed closed: the verb's copy of the work holds "+
+			named = append(named, reader.Directory+" under -race, failed closed: the verb's copy of the work holds "+
 				"no `.git` and no TypeScript testdata, unlike the tree its key reads")
 		}
 	}

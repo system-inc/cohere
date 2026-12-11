@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/git_tree"
 	"github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
@@ -99,12 +100,12 @@ var keyedTree = map[string]string{
 	"internal/reader/testdata/data.txt": "data\n",
 }
 
-var keyedReader = wholeTreeReader{
-	directory:   "internal/reader",
-	keyed:       true,
-	judges:      []string{"**/*.go", "internal/reader/testdata/**"},
-	environment: []string{"PWD"},
-	reason:      "a fixture",
+var keyedReader = whole_tree_readers.Reader{
+	Directory:   "internal/reader",
+	Keyed:       true,
+	Judges:      []string{"**/*.go", "internal/reader/testdata/**"},
+	Environment: []string{"PWD"},
+	Reason:      "a fixture",
 }
 
 // A reader's key moves with what it judges and with no other change (#zwaj870): an edit to a document or a script
@@ -114,7 +115,7 @@ func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 	test.Parallel()
 	value := func(name string) string { return "the " + name }
 	type keyed struct {
-		reader         wholeTreeReader
+		reader         whole_tree_readers.Reader
 		value          func(string) string
 		binary, runner string
 	}
@@ -141,7 +142,7 @@ func TestAWholeTreeKeyMovesOnlyWithWhatItJudges(test *testing.T) {
 		return with
 	}
 	renamed := keyedReader
-	renamed.directory = "internal/another"
+	renamed.Directory = "internal/another"
 	for _, change := range []struct {
 		name        string
 		files       map[string]string
@@ -201,18 +202,18 @@ var headerTree = map[string]string{
 // reads the files.
 func TestAGoHeaderKeyMovesOnlyWithTheHeader(test *testing.T) {
 	test.Parallel()
-	judging := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"**/*.go"},
-		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"}, reason: "a fixture"}
-	startsGo := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"go.mod"},
-		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"},
-		startsGo: "a fixture that lists its packages", reason: "a fixture"}
+	judging := whole_tree_readers.Reader{Directory: "consumer", Keyed: true, Judges: []string{"**/*.go"},
+		JudgesGoHeaders: []string{"**/*.go"}, Environment: []string{"PWD"}, Reason: "a fixture"}
+	startsGo := whole_tree_readers.Reader{Directory: "consumer", Keyed: true, Judges: []string{"go.mod"},
+		JudgesGoHeaders: []string{"**/*.go"}, Environment: []string{"PWD"},
+		StartsGo: "a fixture that lists its packages", Reason: "a fixture"}
 	child := &wholeTreeGo{
 		root:          "/go",
 		toolchain:     "t",
 		settingValues: map[string]string{},
 		variables:     map[string]string{},
 	}
-	key := func(test *testing.T, files map[string]string, reader wholeTreeReader) (string, []string) {
+	key := func(test *testing.T, files map[string]string, reader whole_tree_readers.Reader) (string, []string) {
 		test.Helper()
 		root, listing := committedTree(test, files)
 		key, inputs, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r",
@@ -232,13 +233,13 @@ func TestAGoHeaderKeyMovesOnlyWithTheHeader(test *testing.T) {
 		files[name] = strings.Replace(files[name], old, new, 1)
 		return files
 	}
-	for _, reader := range []wholeTreeReader{judging, startsGo} {
+	for _, reader := range []whole_tree_readers.Reader{judging, startsGo} {
 		whole := reader
-		whole.judgesGoHeaders = nil
+		whole.JudgesGoHeaders = nil
 		for _, change := range []struct {
 			name           string
 			file, old, new string
-			reader         wholeTreeReader
+			reader         whole_tree_readers.Reader
 			moves          bool
 		}{
 			{name: "a body edited", file: "plain/plain.go", old: "ToUpper", new: "ToLower", reader: reader},
@@ -261,7 +262,7 @@ func TestAGoHeaderKeyMovesOnlyWithTheHeader(test *testing.T) {
 			{name: "a body edited and judged whole", file: "plain/plain.go", old: "ToUpper", new: "ToLower",
 				reader: whole, moves: true},
 		} {
-			test.Run(fmt.Sprintf("%s starting go %t", change.name, reader.startsGo != ""), func(test *testing.T) {
+			test.Run(fmt.Sprintf("%s starting go %t", change.name, reader.StartsGo != ""), func(test *testing.T) {
 				test.Parallel()
 				base, _ := key(test, headerTree, change.reader)
 				moved, _ := key(test, edited(test, change.file, change.old, change.new), change.reader)
@@ -276,27 +277,27 @@ func TestAGoHeaderKeyMovesOnlyWithTheHeader(test *testing.T) {
 		_, inputs := key(test, headerTree, reader)
 		if version := fmt.Sprintf("go headers version %d, 4 files", build.HeaderSpanVersion); !slices.Contains(inputs,
 			version) {
-			test.Errorf("starting go %t: the inputs %q hold no %q", reader.startsGo != "", inputs, version)
+			test.Errorf("starting go %t: the inputs %q hold no %q", reader.StartsGo != "", inputs, version)
 		}
 		_, inputs = key(test, headerTree, whole)
 		if slices.ContainsFunc(inputs, func(input string) bool { return strings.HasPrefix(input, "go headers") }) {
-			test.Errorf("starting go %t: a reader judging no header names a rule: %q", reader.startsGo != "", inputs)
+			test.Errorf("starting go %t: a reader judging no header names a rule: %q", reader.StartsGo != "", inputs)
 		}
 	}
 }
 
-// A reader whose -race run reads apart from the tree (raceTree) keys that run as forRace's reader, its go child held to
+// A reader whose -race run reads apart from the tree (RaceTree) keys that run as ForRace's reader, its go child held to
 // read nothing of the tree (raceChildReads), as the job's -race loop keys it (#8036dsv): an import added to a Go file
-// moves its plain key and leaves its -race key, and an edit to a file its raceJudges name moves the -race key.
+// moves its plain key and leaves its -race key, and an edit to a file its RaceJudges name moves the -race key.
 func TestARaceTreeReadersRaceKeyLeavesAHeaderEdit(test *testing.T) {
 	test.Parallel()
 	// As load declares it: every Go file judged by its header, a go child, and a -race run that reads no file.
-	loadLike := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"**/*.go"},
-		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"},
-		startsGo: "a fixture that lists its packages", raceTree: "a fixture whose -race run reads no file of the tree",
-		reason: "a fixture"}
+	loadLike := whole_tree_readers.Reader{Directory: "consumer", Keyed: true, Judges: []string{"**/*.go"},
+		JudgesGoHeaders: []string{"**/*.go"}, Environment: []string{"PWD"},
+		StartsGo: "a fixture that lists its packages", RaceTree: "a fixture whose -race run reads no file of the tree",
+		Reason: "a fixture"}
 	judgingTheModule := loadLike
-	judgingTheModule.raceJudges = []string{"go.mod"}
+	judgingTheModule.RaceJudges = []string{"go.mod"}
 	child := &wholeTreeGo{
 		root:          "/go",
 		toolchain:     "t",
@@ -305,14 +306,14 @@ func TestARaceTreeReadersRaceKeyLeavesAHeaderEdit(test *testing.T) {
 	}
 	// What the plain run's go child reads, every Go file, as goChildReads says of a tree of packages.
 	childReads := func(entryPath string) bool { return strings.HasSuffix(entryPath, ".go") }
-	key := func(test *testing.T, files map[string]string, reader wholeTreeReader, race bool) string {
+	key := func(test *testing.T, files map[string]string, reader whole_tree_readers.Reader, race bool) string {
 		test.Helper()
 		root, listing := committedTree(test, files)
-		// The reader and the go child's reads its run is keyed by: its own, or under -race forRace's, as the job's
+		// The reader and the go child's reads its run is keyed by: its own, or under -race ForRace's, as the job's
 		// -race loop keys it.
 		keyedAs, reads := reader, childReads
 		if race {
-			keyedAs = reader.forRace()
+			keyedAs = reader.ForRace()
 			reads = raceChildReads(keyedAs, childReads)
 		}
 		key, _, keyError := wholeTreeKey(root, listing, keyedAs, func(string) string { return "v" }, "b", "r", child,
@@ -339,7 +340,7 @@ func TestARaceTreeReadersRaceKeyLeavesAHeaderEdit(test *testing.T) {
 	for _, change := range []struct {
 		name   string
 		files  func(*testing.T) map[string]string
-		reader wholeTreeReader
+		reader whole_tree_readers.Reader
 		race   bool
 		moves  bool
 	}{
@@ -383,8 +384,8 @@ var skippedTree = map[string]string{
 // clause's import comment edited, in a file with an import and in one with none, whose skipped run is keyed whole.
 func TestAGoHeaderKeyLeavesOutTheRunSkippedAfterTheImports(test *testing.T) {
 	test.Parallel()
-	reader := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"**/*.go"},
-		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"}, reason: "a fixture"}
+	reader := whole_tree_readers.Reader{Directory: "consumer", Keyed: true, Judges: []string{"**/*.go"},
+		JudgesGoHeaders: []string{"**/*.go"}, Environment: []string{"PWD"}, Reason: "a fixture"}
 	key := func(test *testing.T, files map[string]string) string {
 		test.Helper()
 		root, listing := committedTree(test, files)
@@ -433,19 +434,19 @@ func TestAGoHeaderKeyLeavesOutTheRunSkippedAfterTheImports(test *testing.T) {
 	}
 }
 
-// A judgesGoHeaders pattern that keys no header gives no key, one matching no Go file or only fixtures under
+// A JudgesGoHeaders pattern that keys no header gives no key, one matching no Go file or only fixtures under
 // testdata, and neither does a header the copied tree no longer holds to read.
 func TestAGoHeaderKeyWithNothingToReadIsRefused(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, headerTree)
-	reader := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"**/*.go"},
-		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"}, reason: "a fixture"}
+	reader := whole_tree_readers.Reader{Directory: "consumer", Keyed: true, Judges: []string{"**/*.go"},
+		JudgesGoHeaders: []string{"**/*.go"}, Environment: []string{"PWD"}, Reason: "a fixture"}
 	for name, patterns := range map[string][]string{
 		"a pattern matching no Go file":    {"**/*.go", "nowhere/**/*.go"},
 		"a pattern matching only fixtures": {"**/testdata/*.go"},
 	} {
 		with := reader
-		with.judgesGoHeaders = patterns
+		with.JudgesGoHeaders = patterns
 		if key, _, keyError := wholeTreeKey(root, listing, with, func(string) string { return "" }, "b", "r", nil,
 			nil, nil, nil, nil, "26B131"); keyError == nil {
 			test.Errorf("%s keyed %s", name, key)
@@ -466,9 +467,9 @@ func TestAKeyWithNothingToVouchForIsRefused(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, keyedTree)
 	matchingNothing := keyedReader
-	matchingNothing.judges = append(slices.Clone(matchingNothing.judges), "nowhere/**")
+	matchingNothing.Judges = append(slices.Clone(matchingNothing.Judges), "nowhere/**")
 	for name, keyed := range map[string]struct {
-		reader wholeTreeReader
+		reader whole_tree_readers.Reader
 		binary string
 	}{
 		"a pattern matching nothing": {matchingNothing, "b"},
@@ -497,10 +498,10 @@ func TestTheProofRefusesEveryReadItsKeyCantVouchFor(test *testing.T) {
 			listing.modes["scripts/run.sh"])
 	}
 	stated := keyedReader
-	stated.statedByName = []string{"documentation/**"}
+	stated.StatedByName = []string{"documentation/**"}
 	for _, read := range []struct {
 		name    string
-		reader  wholeTreeReader
+		reader  whole_tree_readers.Reader
 		log     []string
 		refused bool
 	}{
@@ -531,7 +532,7 @@ func TestTheProofRefusesEveryReadItsKeyCantVouchFor(test *testing.T) {
 		test.Run(read.name, func(test *testing.T) {
 			test.Parallel()
 			reader := read.reader
-			if reader.directory == "" {
+			if reader.Directory == "" {
 				reader = keyedReader
 			}
 			outside := wholeTreeReadsOutside(root, listing, reader, wholeTreeOutside{},
@@ -543,7 +544,7 @@ func TestTheProofRefusesEveryReadItsKeyCantVouchFor(test *testing.T) {
 	}
 }
 
-// A reader that keeps verdicts (verdictStore) may read the two variables its folders are handed in, anything under the
+// A reader that keeps verdicts (VerdictStore) may read the two variables its folders are handed in, anything under the
 // pending folder its wrapper made, and in its own store folder that folder's listing and the files named for its own
 // binary (verdictsVouched, #8036dsv). A reader that keeps none reading either variable is refused, as any variable it
 // doesn't declare is, and so is another binary's file in its folder, a file below it, a file of a sibling folder of the
@@ -564,10 +565,10 @@ func TestTheVerdictStoresReadsAreVouchedForItsReaderAlone(test *testing.T) {
 	binary, another := strings.Repeat("a", 64), strings.Repeat("f", 64)
 	handed := wholeTreeOutside{verdicts: folder, verdictsPending: pending, verdictsBinary: binary}
 	keeping := keyedReader
-	keeping.verdictStore = "a fixture that keeps a verdict per file"
+	keeping.VerdictStore = "a fixture that keeps a verdict per file"
 	for _, read := range []struct {
 		name    string
-		reader  wholeTreeReader
+		reader  whole_tree_readers.Reader
 		outside wholeTreeOutside
 		log     string
 		refused bool
@@ -651,7 +652,7 @@ func TestAReadInsideASubmoduleIsRefusedUnlessItsGitlinkIsJudged(test *testing.T)
 	root, listing := committedTreeWith(test, keyedTree, nil,
 		map[string]string{"vendor/library": strings.Repeat("5", 40)}, nil)
 	judging := keyedReader
-	judging.judges = append(slices.Clone(keyedReader.judges), "vendor/library")
+	judging.Judges = append(slices.Clone(keyedReader.Judges), "vendor/library")
 	for _, read := range []struct {
 		line            string
 		refused, judged bool
@@ -681,10 +682,10 @@ func TestAReadInsideASubmoduleIsRefusedUnlessItsGitlinkIsJudged(test *testing.T)
 func TestAWalkerOffTheListIsRefused(test *testing.T) {
 	test.Parallel()
 	root := resolvedTemporary(test)
-	readers := []wholeTreeReader{
-		{directory: "keyed", keyed: true, reason: "a fixture"},
-		{directory: "kept", reason: "a fixture"},
-		{directory: "gated", keyed: true, gate: fixtureGate, reason: "a fixture"},
+	readers := []whole_tree_readers.Reader{
+		{Directory: "keyed", Keyed: true, Reason: "a fixture"},
+		{Directory: "kept", Reason: "a fixture"},
+		{Directory: "gated", Keyed: true, Gate: fixtureGate, Reason: "a fixture"},
 	}
 	directoryOf := func(importPath string) (string, bool) {
 		return strings.CutPrefix(importPath, "example.com/")
@@ -749,7 +750,7 @@ func TestAWalkerThatOpensTheRootsRealPathWalks(test *testing.T) {
 	if linkError := os.Symlink(real, root); linkError != nil {
 		test.Fatal(linkError)
 	}
-	readers := []wholeTreeReader{{directory: "kept", reason: "a fixture"}}
+	readers := []whole_tree_readers.Reader{{Directory: "kept", Reason: "a fixture"}}
 	directoryOf := func(importPath string) (string, bool) {
 		return strings.CutPrefix(importPath, "example.com/")
 	}
@@ -781,7 +782,7 @@ func TestAWalkerThatOpensTheRootsRealPathWalks(test *testing.T) {
 func TestAnUnlistedRootReadIsRefusedNamingTheReadAndTheCure(test *testing.T) {
 	test.Parallel()
 	root := resolvedTemporary(test)
-	readers := []wholeTreeReader{{directory: "internal/reader", keyed: true, reason: "a fixture"}}
+	readers := []whole_tree_readers.Reader{{Directory: "internal/reader", Keyed: true, Reason: "a fixture"}}
 	directoryOf := func(importPath string) (string, bool) {
 		return strings.CutPrefix(importPath, "example.com/")
 	}
@@ -854,18 +855,18 @@ func TestAnUnlistedRootReadThroughALinkIsNamedAsItWasRead(test *testing.T) {
 }
 
 // dotDirectoryGuard is the test a reader that says its walks skip dot directories holds in its package, which plants
-// files in dot directories and shows its walks pass them by (wholeTreeReader.skipsDotDirectories).
+// files in dot directories and shows its walks pass them by (whole_tree_readers.Reader.SkipsDotDirectories).
 const dotDirectoryGuard = "TestItsWalkEntersNoDotDirectory"
 
 // skippedDirectoryGuard is the test a reader that says its walks skip directories by name holds in its package, which
-// plants a file in each and shows its walks pass them by (wholeTreeReader.skipsDirectories).
+// plants a file in each and shows its walks pass them by (whole_tree_readers.Reader.SkipsDirectories).
 const skippedDirectoryGuard = "TestItsWalkEntersNoSkippedDirectory"
 
 // guardsMissing is why reader's skips stand unproven by tests, its package's test files, one line each, empty when
 // they stand: a reader whose walks skip dot directories holds dotDirectoryGuard, and one whose walks skip directories
 // by name holds skippedDirectoryGuard, since its key trusts each word only as far as those tests show it. Its
-// namesJudged is held to its own test by steward-go (gotest.NamesJudged.Unproven).
-func guardsMissing(reader wholeTreeReader, tests []string) []string {
+// NamesJudged is held to its own test by steward-go (gotest.NamesJudged.Unproven).
+func guardsMissing(reader whole_tree_readers.Reader, tests []string) []string {
 	holds := func(guard string) bool {
 		return slices.ContainsFunc(tests, func(file string) bool {
 			contents, readError := os.ReadFile(file)
@@ -873,13 +874,13 @@ func guardsMissing(reader wholeTreeReader, tests []string) []string {
 		})
 	}
 	var missing []string
-	if reader.skipsDotDirectories && !holds(dotDirectoryGuard) {
+	if reader.SkipsDotDirectories && !holds(dotDirectoryGuard) {
 		missing = append(missing, "says its walks skip dot directories, and none of its tests is "+dotDirectoryGuard+
 			", which shows they do")
 	}
-	if len(reader.skipsDirectories) > 0 && !holds(skippedDirectoryGuard) {
+	if len(reader.SkipsDirectories) > 0 && !holds(skippedDirectoryGuard) {
 		missing = append(missing, fmt.Sprintf(
-			"says its walks skip %q, and none of its tests is %s, which shows they do", reader.skipsDirectories,
+			"says its walks skip %q, and none of its tests is %s, which shows they do", reader.SkipsDirectories,
 			skippedDirectoryGuard))
 	}
 	return missing
@@ -899,11 +900,15 @@ func TestADeclaringReaderWithoutItsGuardIsRefused(test *testing.T) {
 	without := written("without_test.go", "func TestItReads(test *testing.T) {}\n")
 	with := written("with_test.go", "func "+dotDirectoryGuard+"(test *testing.T) {}\n\nfunc "+skippedDirectoryGuard+
 		"(test *testing.T) {}\n")
-	skipping := wholeTreeReader{directory: "reader", skipsDotDirectories: true, reason: "a fixture"}
-	skippingByName := wholeTreeReader{directory: "reader", skipsDirectories: []string{"adamic"}, reason: "a fixture"}
+	skipping := whole_tree_readers.Reader{Directory: "reader", SkipsDotDirectories: true, Reason: "a fixture"}
+	skippingByName := whole_tree_readers.Reader{
+		Directory:        "reader",
+		SkipsDirectories: []string{"adamic"},
+		Reason:           "a fixture",
+	}
 	for _, row := range []struct {
 		name    string
-		reader  wholeTreeReader
+		reader  whole_tree_readers.Reader
 		tests   []string
 		missing int
 	}{
@@ -912,7 +917,7 @@ func TestADeclaringReaderWithoutItsGuardIsRefused(test *testing.T) {
 		{name: "directories skipped by name, its test absent", reader: skippingByName, tests: []string{without},
 			missing: 1},
 		{name: "directories skipped by name, its test held", reader: skippingByName, tests: []string{with}},
-		{name: "nothing declared", reader: wholeTreeReader{directory: "reader", reason: "a fixture"},
+		{name: "nothing declared", reader: whole_tree_readers.Reader{Directory: "reader", Reason: "a fixture"},
 			tests: []string{without}},
 	} {
 		test.Run(row.name, func(test *testing.T) {
@@ -925,42 +930,42 @@ func TestADeclaringReaderWithoutItsGuardIsRefused(test *testing.T) {
 }
 
 // Every entry of the list is a test package of the repository that says why it reads the whole tree, once, and a
-// keyed one's patterns, its raceJudges among them, are each one path.Match can read. A reader naming raceJudges says
-// why its -race run reads apart from the tree (raceTree), since forRace reads them for no other, and one that declares
+// keyed one's patterns, its RaceJudges among them, are each one path.Match can read. A reader naming RaceJudges says
+// why its -race run reads apart from the tree (RaceTree), since ForRace reads them for no other, and one that declares
 // a walk's reach holds the test that shows it: its skips (guardsMissing), and the names its walks act on, which say
 // why, read as patterns, and are proven by its TestItsWalkPassesByUnjudgedNames planting its judgedControls, each a
 // name they keep (gotest.NamesJudged.Unproven). Each directory skipped by name is a clean slash path below the root,
-// as belowSkipped reads it.
+// as BelowSkipped reads it.
 func TestEveryWholeTreeReaderIsATestPackageThatSaysWhy(test *testing.T) {
 	test.Parallel()
 	seen := map[string]bool{}
-	for _, reader := range wholeTreeReaders {
-		if strings.TrimSpace(reader.reason) == "" || seen[reader.directory] {
-			test.Errorf("%s: says no why, or is listed twice", reader.directory)
+	for _, reader := range whole_tree_readers.Readers {
+		if strings.TrimSpace(reader.Reason) == "" || seen[reader.Directory] {
+			test.Errorf("%s: says no why, or is listed twice", reader.Directory)
 		}
-		seen[reader.directory] = true
-		tests, globError := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(reader.directory), "*_test.go"))
+		seen[reader.Directory] = true
+		tests, globError := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(reader.Directory), "*_test.go"))
 		if globError != nil || len(tests) == 0 {
-			test.Errorf("%s holds no test: %v", reader.directory, globError)
+			test.Errorf("%s holds no test: %v", reader.Directory, globError)
 		}
-		for _, missing := range slices.Concat(guardsMissing(reader, tests), reader.judgedNames().Unproven(tests)) {
-			test.Errorf("%s: %s", reader.directory, missing)
+		for _, missing := range slices.Concat(guardsMissing(reader, tests), reader.JudgedNames().Unproven(tests)) {
+			test.Errorf("%s: %s", reader.Directory, missing)
 		}
-		for _, directory := range reader.skipsDirectories {
+		for _, directory := range reader.SkipsDirectories {
 			if directory == "" || path.Clean(directory) != directory || path.IsAbs(directory) || directory == "." ||
 				directory == ".." || strings.HasPrefix(directory, "../") {
-				test.Errorf("%s: skips %q, which is no clean slash path below the root", reader.directory, directory)
+				test.Errorf("%s: skips %q, which is no clean slash path below the root", reader.Directory, directory)
 			}
 		}
-		if len(reader.raceJudges) > 0 && strings.TrimSpace(reader.raceTree) == "" {
+		if len(reader.RaceJudges) > 0 && strings.TrimSpace(reader.RaceTree) == "" {
 			test.Errorf("%s: names raceJudges and says no raceTree, so its -race run never reads by them",
-				reader.directory)
+				reader.Directory)
 		}
-		for _, pattern := range slices.Concat(reader.judges, reader.judgesGoHeaders, reader.statedByName,
-			reader.raceJudges) {
+		for _, pattern := range slices.Concat(reader.Judges, reader.JudgesGoHeaders, reader.StatedByName,
+			reader.RaceJudges) {
 			for segment := range strings.SplitSeq(pattern, "/") {
 				if _, matchError := path.Match(segment, ""); matchError != nil {
-					test.Errorf("%s: the pattern %q doesn't read: %v", reader.directory, pattern, matchError)
+					test.Errorf("%s: the pattern %q doesn't read: %v", reader.Directory, pattern, matchError)
 				}
 			}
 		}
@@ -972,8 +977,8 @@ func TestEveryWholeTreeReaderIsATestPackageThatSaysWhy(test *testing.T) {
 // none, would otherwise be keyed by spans cut under the rule it replaced.
 func TestAGoHeaderKeyIsRefusedOverATreeAtAnotherRule(test *testing.T) {
 	test.Parallel()
-	reader := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"**/*.go"},
-		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"}, reason: "a fixture"}
+	reader := whole_tree_readers.Reader{Directory: "consumer", Keyed: true, Judges: []string{"**/*.go"},
+		JudgesGoHeaders: []string{"**/*.go"}, Environment: []string{"PWD"}, Reason: "a fixture"}
 	keyOver := func(test *testing.T, files map[string]string) error {
 		test.Helper()
 		root, listing := committedTree(test, files)
@@ -1004,7 +1009,7 @@ func TestATestsGoCacheOutsideTheTreeKeysByItsRole(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, keyedTree)
 	reader := keyedReader
-	reader.environment = []string{"PWD", own_go_cache.TestsGoCacheVariable}
+	reader.Environment = []string{"PWD", own_go_cache.TestsGoCacheVariable}
 	keyAt := func(cache string) (string, []string) {
 		test.Helper()
 		value := func(name string) string {

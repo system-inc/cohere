@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
 )
@@ -48,8 +49,10 @@ func verbGate(test *testing.T, table string) string {
 // in Tests, as before.
 func TestUnderTheVerbAGatedReaderNotKeyedRefusesTheTests(test *testing.T) {
 	test.Parallel()
-	readers := []wholeTreeReader{{directory: "internal/go_language/load", keyed: true, gate: "COHERE_TREE_TESTS",
-		gatedTests: []string{"TestATreeTest"}}}
+	readers := []whole_tree_readers.Reader{
+		{Directory: "internal/go_language/load", Keyed: true, Gate: "COHERE_TREE_TESTS",
+			GatedTests: []string{"TestATreeTest"}},
+	}
 	job := &integrateJobRun{tree: "/scratch/tree", scratch: "/scratch", git: "/developer/usr/bin/git",
 		errorStream: discarded()}
 	script, scriptError := job.gateScript()
@@ -87,26 +90,26 @@ func TestUnderTheVerbAGatedReaderNotKeyedRefusesTheTests(test *testing.T) {
 func TestUnderTheVerbTheReadersThatWouldRunInTheRecordedRunsAreNamed(test *testing.T) {
 	test.Parallel()
 	const module = "github.com/system-inc/cohere/"
-	census := wholeTreeReader{directory: "internal/go_language/project/own_census", keyed: true}
-	load := wholeTreeReader{directory: "internal/go_language/load", keyed: true, gate: "COHERE_TREE_TESTS"}
-	sizes := wholeTreeReader{directory: "internal/testing/guard/file_size"}
-	readers := []wholeTreeReader{census, load, sizes}
+	census := whole_tree_readers.Reader{Directory: "internal/go_language/project/own_census", Keyed: true}
+	load := whole_tree_readers.Reader{Directory: "internal/go_language/load", Keyed: true, Gate: "COHERE_TREE_TESTS"}
+	sizes := whole_tree_readers.Reader{Directory: "internal/testing/guard/file_size"}
+	readers := []whole_tree_readers.Reader{census, load, sizes}
 	for _, row := range []struct {
 		name     string
 		packages []string
 		races    []string
-		gated    map[string]wholeTreeReader
+		gated    map[string]whole_tree_readers.Reader
 		named    []string
 	}{
-		{name: "every reader keyed", packages: []string{module + "internal/edit", module + load.directory,
-			module + sizes.directory}, gated: map[string]wholeTreeReader{module + load.directory: load}},
-		{name: "a keyed reader failed closed", packages: []string{module + census.directory},
-			named: []string{census.directory + " in Tests"}},
-		{name: "a gated reader not keyed", packages: []string{module + load.directory},
-			named: []string{load.directory + " in Tests"}},
-		{name: "a keyed reader's -race token left", races: []string{"./" + load.directory + "@TestRaced"},
-			gated: map[string]wholeTreeReader{module + load.directory: load},
-			named: []string{load.directory + " under -race"}},
+		{name: "every reader keyed", packages: []string{module + "internal/edit", module + load.Directory,
+			module + sizes.Directory}, gated: map[string]whole_tree_readers.Reader{module + load.Directory: load}},
+		{name: "a keyed reader failed closed", packages: []string{module + census.Directory},
+			named: []string{census.Directory + " in Tests"}},
+		{name: "a gated reader not keyed", packages: []string{module + load.Directory},
+			named: []string{load.Directory + " in Tests"}},
+		{name: "a keyed reader's -race token left", races: []string{"./" + load.Directory + "@TestRaced"},
+			gated: map[string]whole_tree_readers.Reader{module + load.Directory: load},
+			named: []string{load.Directory + " under -race"}},
 	} {
 		named := wholeTreeReadersInRecordedRuns(readers, row.packages, row.races, row.gated)
 		if len(named) != len(row.named) {
@@ -130,9 +133,9 @@ func TestUnderTheVerbTheReadersThatWouldRunInTheRecordedRunsAreNamed(test *testi
 func TestTheVerbRoadLetsOnlyTheWeighedReadersRunUnkeyed(test *testing.T) {
 	test.Parallel()
 	unkeyed := []string{}
-	for _, reader := range wholeTreeReaders {
-		if !reader.keyed {
-			unkeyed = append(unkeyed, reader.directory)
+	for _, reader := range whole_tree_readers.Readers {
+		if !reader.Keyed {
+			unkeyed = append(unkeyed, reader.Directory)
 		}
 	}
 	if !slices.Equal(unkeyed, []string{"internal/testing/guard/file_size", "internal/testing/library_entry"}) {
