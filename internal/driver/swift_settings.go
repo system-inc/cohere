@@ -1,0 +1,61 @@
+package driver
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
+)
+
+// swiftSettingsFileName is the file in a Swift project's cache directory the driver writes the project's settings to,
+// as JSON, for cohere-swift to read.
+const swiftSettingsFileName = "swift-settings.json"
+
+// swiftSettingsArguments hands cohere-swift its project's settings (contract 5, #znqn563). The driver reads the
+// project's settings file once, through the reader every language's settings go through (settings_file.Read), so a
+// Cohere.ts and a Cohere.jsonc are read one way, and cohere-swift is given:
+//
+//   - `--settings-source`, the file its words name: the one `--lint-config` named, or else the root's settings file
+//     (settings_file.PathIn), there or not;
+//   - `--settings-candidate`, each name the root's settings file may have, which its inputs record names there or
+//     absent, so a settings file appearing under either name misses the replay; none for a file named by flag;
+//   - `--settings-json`, the file's settings as JSON, only when it is there.
+//
+// cohere-swift reads one file, never a chain, so the source is read alone and never through `extends`. The JSON is
+// written only when its bytes change, so a walk of the cache directory never sees it move between runs that read the
+// same settings, and cohere-swift's inputs record never names it.
+func swiftSettingsArguments(cacheDirectory string, location projectLocation) ([]string, error) {
+	source := location.LintConfigFileName
+	arguments := []string{"--settings-source", source}
+	if !location.LintConfigFileNameGiven {
+		for _, candidate := range settings_file.CandidatesIn(location.Root) {
+			arguments = append(arguments, "--settings-candidate", candidate)
+		}
+	}
+	contents, readError := settings_file.Read(source)
+	if errors.Is(readError, fs.ErrNotExist) {
+		if location.LintConfigFileNameGiven {
+			return nil, fmt.Errorf("reading %s: no such file, and a config named by flag is never replaced by the "+
+				"defaults", source)
+		}
+		return arguments, nil
+	}
+	if readError != nil {
+		return nil, fmt.Errorf("reading lint config %s: %w", source, readError)
+	}
+	jsonPath := filepath.Join(cacheDirectory, swiftSettingsFileName)
+	// Ignored: a file missing or unreadable holds other bytes, so it is written afresh.
+	if written, _ := os.ReadFile(jsonPath); !bytes.Equal(written, contents) {
+		if makeError := os.MkdirAll(cacheDirectory, 0o755); makeError != nil {
+			return nil, fmt.Errorf("handing cohere-swift the settings of %s: %w", source, makeError)
+		}
+		if writeError := os.WriteFile(jsonPath, contents, 0o644); writeError != nil {
+			return nil, fmt.Errorf("handing cohere-swift the settings of %s: %w", source, writeError)
+		}
+	}
+	return append(arguments, "--settings-json", jsonPath), nil
+}

@@ -149,8 +149,9 @@ func TestASwiftBlockNoSwiftRunReadsIsRefusedByName(test *testing.T) {
 	}
 }
 
-// A settings file the command line names is cohere-swift's to read wherever it sits, so its swift block
-// is not refused for sitting beside no Swift project: every project's run is handed it, the Swift one too.
+// A settings file the command line names is read wherever it sits, so its swift block is not refused for sitting
+// beside no Swift project: every project's run is handed its settings, the Swift one too, as the file's source and
+// its settings read by the driver (swiftSettingsArguments).
 func TestANamedSettingsFileAwayFromTheSwiftProjectIsNotRefused(test *testing.T) {
 	test.Parallel()
 	binary := buildCohere(test)
@@ -174,7 +175,8 @@ func TestANamedSettingsFileAwayFromTheSwiftProjectIsNotRefused(test *testing.T) 
 	if arguments := readLog(
 		test,
 		log,
-	); !strings.Contains(arguments, "--lint-config "+filepath.Join(root, "settings", "Shared.json")) {
-		test.Fatalf("the child was not handed the named file; it was given:\n%s", arguments)
+	); !strings.Contains(arguments, "--settings-source "+filepath.Join(root, "settings", "Shared.json")) ||
+		!strings.Contains(arguments, "--settings-json ") {
+		test.Fatalf("the child was not handed the named file's settings; it was given:\n%s", arguments)
 	}
 }

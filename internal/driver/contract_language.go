@@ -60,6 +60,11 @@ type contractLanguage struct {
 	// files its inputs record may name, empty when it names none there. Swift's names the package pins an Xcode
 	// root's build starts from, which only that scratch holds (RunInputs.pinsRead). See contractInputsUnreplayable.
 	NamedScratch string
+
+	// HandedSettings is whether the driver reads the child's settings and hands them over (swiftSettingsArguments), in
+	// place of forwarding `--lint-config` for the child to find and read, so a project's settings file is read one
+	// way for every language (#znqn563).
+	HandedSettings bool
 }
 
 // goExpectedExclusionReasons are the reasons a Go project record gives for a file nobody expects checked: what git
@@ -101,11 +106,12 @@ func (language contractLanguage) checkedElsewhere(reason string) bool {
 // swiftLanguage is the words a Swift run has always printed. A change here changes every Swift run's
 // output, which the release and the renderer's tests read.
 var swiftLanguage = contractLanguage{
-	Name:          "Swift",
-	Container:     "package",
-	FileNoun:      "Swift files",
-	CompilerLabel: "swiftc",
-	VersionLines:  swiftVersionLines,
+	Name:           "Swift",
+	HandedSettings: true,
+	Container:      "package",
+	FileNoun:       "Swift files",
+	CompilerLabel:  "swiftc",
+	VersionLines:   swiftVersionLines,
 	// In swift_language/Sources/CohereSwift/Project/FileSet.swift's words: what git ignores, what is vendored, and the
 	// manifests. A standalone script is checked, alone (#13nbb1s), so it is never excluded. Every other file no
 	// target compiles is a gap, a file of declarations only and a script whose imports name two platforms, and so

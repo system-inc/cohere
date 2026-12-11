@@ -63,6 +63,14 @@ func runSwiftProject(
 	if contractArgumentsError != nil {
 		return runEnd{exitCode: 1}, contractArgumentsError
 	}
+	settingsArguments, settingsArgumentsError := swiftSettingsArguments(
+		invocation.cacheDirectory(location.Root),
+		location,
+	)
+	if settingsArgumentsError != nil {
+		return runEnd{exitCode: 1}, settingsArgumentsError
+	}
+	arguments = append(arguments, settingsArguments...)
 	// The driver profiles its own process to the file, and cohere-swift takes no `--profile` (swiftFlags has
 	// no ProfileName), so the run says no Swift profile was written rather than leave the caller to find none, or an
 	// empty file that reads as a profile of nothing (#r33n96f).
