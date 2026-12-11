@@ -1522,6 +1522,94 @@ func TestConsistencyNoAbbreviatedIdentifierExemptsRefOnlyInsideAFunctionDestruct
 	}
 }
 
+// abbreviatedSchemaPrelude declares a schema builder shaped like nexus's: an object's shape takes a record
+// as its contextual type, so no declared type owns a key written in it, and the chain methods return
+// the builder again.
+const abbreviatedSchemaPrelude = `interface Built { optional(): Built; nullable(): Built } ` +
+	`declare const Schema: { object(shape: Record<string, Built>): Built; array(item: Built): Built; ` +
+	`union(items: Built[]): Built; number(): Built; lazy(build: () => Built): Built }; `
+
+// A const whose name ends in `ExternalSchema` reads an outside contract, as an External type declares
+// one, and a schema's keys take a record as their contextual type, which no External type can reach
+// (#y6z69s2). So a key of an object literal anywhere in its initializer is the contract's spelling: in a
+// nested object, an array's element, an array literal, and under `.nullable().optional()`. The walk
+// climbs through the expressions a schema is built from and no others, so a function the initializer
+// holds or calls is the house's own code, judged as any other, and so is the const's own name and a
+// look-alike suffix. Each quiet row follows its reporting twin, the same shape under a house name.
+func TestConsistencyNoAbbreviatedIdentifierLeavesExternalSchemaKeysAlone(test *testing.T) {
+	test.Parallel()
+	shape := `Schema.object({ maxResults: Schema.number(), ` +
+		`items: Schema.array(Schema.object({ itemMs: Schema.number() })).nullable().optional(), ` +
+		`choice: Schema.union([Schema.object({ choiceMs: Schema.number() })]) })`
+	cases := []struct {
+		name, source string
+		want         []string
+	}{
+		{
+			"control, a schema of the house's own",
+			`const SearchSchema = ` + shape + `;`,
+			[]string{"maxResults", "itemMs", "choiceMs"},
+		},
+		{"an External schema's keys at every depth", `const SearchExternalSchema = ` + shape + `;`, nil},
+		{"an exported External schema", `export const SearchExternalSchema = ` + shape + `;`, nil},
+		{
+			"a look-alike with a plural suffix",
+			`const SearchExternalSchemas = ` + shape + `;`,
+			[]string{"maxResults", "itemMs", "choiceMs"},
+		},
+		{
+			"a look-alike ending in External",
+			`const MyExternal = ` + shape + `;`,
+			[]string{"maxResults", "itemMs", "choiceMs"},
+		},
+		{
+			"a let is no const",
+			`let SearchExternalSchema = ` + shape + `;`,
+			[]string{"maxResults", "itemMs", "choiceMs"},
+		},
+		{
+			"an External schema's own name is judged",
+			`const ctxExternalSchema = Schema.object({ maxResults: Schema.number() });`,
+			[]string{"ctxExternalSchema"},
+		},
+		{
+			"a key in a function the initializer calls",
+			`function searchShape() { return Schema.object({ pageMs: Schema.number() }); } ` +
+				`const SearchExternalSchema = Schema.object({ maxResults: Schema.number(), page: searchShape() });`,
+			[]string{"pageMs"},
+		},
+		{
+			"a key in an arrow the initializer holds",
+			`const SearchExternalSchema = Schema.object({ maxResults: Schema.number(), ` +
+				`page: Schema.lazy(() => Schema.object({ pageMs: Schema.number() })) });`,
+			[]string{"pageMs"},
+		},
+		{
+			"a literal beside an External schema",
+			`const SearchExternalSchema = Schema.object({ maxResults: Schema.number() }); const options = { pageMs: 1 };`,
+			[]string{"pageMs"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(
+				test,
+				ConsistencyNoAbbreviatedIdentifier,
+				abbreviatedExternalContractFiles(abbreviatedSchemaPrelude+testCase.source),
+				"subject.ts",
+			)
+			covered := []string{}
+			for _, diagnostic := range result.Diagnostics {
+				covered = append(covered, result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()])
+			}
+			if strings.Join(covered, ",") != strings.Join(testCase.want, ",") {
+				test.Fatalf("expected findings at %v, got %v", testCase.want, covered)
+			}
+		})
+	}
+}
+
 // abbreviatedExternalContractFiles is a typed program around one subject file, with a module that exports
 // an External interface so a subject can import it under another name.
 func abbreviatedExternalContractFiles(source string) map[string]string {

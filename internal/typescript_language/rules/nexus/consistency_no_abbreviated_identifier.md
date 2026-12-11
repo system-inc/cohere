@@ -42,6 +42,29 @@ What stays judged:
   type parameter's constraint.
 - A look-alike name: `SearchExternalTypes`, `MyExternal`, `SearchExternalInterfaceShape`.
 
+## External schemas
+
+A const whose name ends in `ExternalSchema` reads an outside contract as a schema, and its keys are
+the contract's spelling, at any depth of its initializer (#y6z69s2). A key in `Schema.object({...})`
+takes a record as its contextual type, so no External type can reach it, and the const's name says it
+instead:
+
+    const TurnExternalSchema = Schema.object({
+        durationMs: Schema.number().optional(),
+        repositories: Schema.array(Schema.object({ ref: Schema.string() })).nullable(),
+    });
+
+The walk climbs from the key through the expressions a schema is built from: object literals and their
+property values, call arguments and callees, property accesses like `.nullable()`, and array literals.
+
+What stays judged:
+
+- The const's own name: `const ctxExternalSchema` is reported.
+- A key in a function or arrow the initializer holds, or in a function it calls, which is the house's
+  own code: `Schema.lazy(() => Schema.object({ pageMs }))` reports `pageMs`.
+- A `let`, and a look-alike name: `SearchExternalSchemas`, `MyExternal`.
+- A literal beside the schema in the same file.
+
 External exempts the rules about names and nothing else. `nexus/consistency-require-identifier-casing`
 and `nexus/consistency-no-ambiguous-identifier` honor it the same way, through the same helper,
-`rule.IsExternalContractMember`; every other rule judges an External type as any other.
+`rule.IsExternalContractMember`; every other rule judges an External type or schema as any other.

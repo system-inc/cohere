@@ -369,7 +369,9 @@ func TestConsistencyNoAmbiguousIdentifierJudgesAJavaScriptThisProperty(test *tes
 // only where the class names the External type in its own `implements` clause, as written or as the last
 // name of a qualified one. An External interface imported under another name is not seen and its member
 // is reported, which fails closed: a finding someone answers by renaming the member or by naming the
-// type External where the class names it. Each quiet row has a reporting twin.
+// type External where the class names it. A const whose name ends in `ExternalSchema` is an outside
+// contract too, so a method of an object literal in its initializer is the contract's name; a plain key
+// is no declaration this rule judges anywhere. Each quiet row has a reporting twin.
 func TestConsistencyNoAmbiguousIdentifierLeavesExternalContractMembersAlone(test *testing.T) {
 	test.Parallel()
 	for _, testCase := range []struct {
@@ -400,6 +402,12 @@ func TestConsistencyNoAmbiguousIdentifierLeavesExternalContractMembersAlone(test
 		{"an External interface imported under another name fails closed",
 			"import type { SearchExternalInterface as Search } from './contract';\n" +
 				"class Client implements Search { q = ''; }\n", 1},
+		{"control, an object literal's methods in a schema of the house's own",
+			"const SearchSchema = Schema.object({ q() {}, nested: Schema.array(Schema.object({ t() {} })) });\n",
+			2},
+		{"an External schema's object literal methods at every depth",
+			"const SearchExternalSchema = Schema.object({ q() {}, " +
+				"nested: Schema.array(Schema.object({ t() {} })) });\n", 0},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()

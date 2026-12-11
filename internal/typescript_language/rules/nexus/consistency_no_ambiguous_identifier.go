@@ -84,7 +84,8 @@ func messageNoSingleLetter(name string) rule.Message {
 // conventional spelling. Property names, object keys, import specifiers, and type property
 // signatures are skipped entirely: those are not bindings the reader has to track, they are names
 // somebody else chose. So is a member of an External type, one whose name ends in `ExternalType` or
-// `ExternalInterface`, and a class member implementing one; see isAmbiguousExternalContractMember.
+// `ExternalInterface`, a class member implementing one, and a method of an object literal in a const
+// named `...ExternalSchema`; see isAmbiguousExternalContractMember.
 //
 // A comparator gets no exemption, and neither does a numeric kernel. Kirk ruled it on 2026-11-06
 // (#4b337jk, call 3) for every language at once: `a` and `b` in a `.sort` callback are reported like
@@ -158,9 +159,9 @@ var ConsistencyNoAmbiguousIdentifier = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// isAmbiguousExternalContractMember reports whether a declared name is a member an External type spells:
-// a member anywhere in such a type's declared shape, or an instance member of a class that names such a
-// type in its own `implements` clause.
+// isAmbiguousExternalContractMember reports whether a declared name is a member an External type or
+// schema spells: a member anywhere in such a type's declared shape or such a schema's initializer, or an
+// instance member of a class that names such a type in its own `implements` clause.
 //
 // The rule reads no types, so the class's clause is read as written: the type name, or the last name of
 // a qualified one, must carry the suffix. An External interface imported under another name, or reached
