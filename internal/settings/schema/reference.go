@@ -152,19 +152,19 @@ func reference(ruleNames []string) (string, error) {
 	}
 
 	write("## Our libraries\n\n")
-	write("cohere recognizes a library of ours by a module only it has, reached through the project's `paths`\n")
-	write("and exporting the name below at its top level, and gives the project that library's sets. The first\n")
-	write("row recognized wins:\n\n")
+	write("cohere recognizes a library of ours by a module only it has, reached through the project's `paths` as\n")
+	write("`.ts` or `.tsx`, which declares and exports the class or function below at its top level, read by parsing\n")
+	write("that one file. The project gets that library's sets, and the first row recognized wins:\n\n")
 	write("| Library | Module | Exports | Sets |\n| --- | --- | --- | --- |\n")
 	for _, recognition := range settings_file.Recognitions {
-		write("| %s | `%s` | `%s` | `%s` |\n", recognition.Library, recognition.Specifier, recognition.Export,
-			strings.Join(recognition.Extends, "`, `"))
+		write("| %s | `%s` | %s `%s` | `%s` |\n", recognition.Library, recognition.Specifier,
+			strings.ToLower(string(recognition.Kind)), recognition.Export, strings.Join(recognition.Extends, "`, `"))
 	}
 	write("\n")
 	write("Every tsconfig whose `paths` decide where a module is looked for is an input of the run, so editing\n")
-	write("one judges every file again. The findings kept for each file key on which row matched, through the sets\n")
-	write("it gives, and never on the library module's bytes; a whole run is replayed only while that module, and\n")
-	write("each path a module was looked for at and not found, are as they were.\n\n")
+	write("one judges every file again. The caches key on the outcome, which row matched and the module it\n")
+	write("resolved, detected afresh every run, and never on the module's bytes: an edit to the library's code\n")
+	write("re-judges nothing, and an export gone re-judges everything.\n\n")
 
 	write("## Severities\n\n")
 	write(
