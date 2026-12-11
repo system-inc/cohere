@@ -172,8 +172,8 @@ func TestPrinterCasesMatchTheFork(test *testing.T) {
 				test.Errorf("%s: Format: %v", printerCaseKey(input.Name, combination), formatError)
 			default:
 				key := printerCaseKey(input.Name, combination)
-				keepsMarkers := printerCasesKeepingMarkers[key]
-				compareError := markdown_testing.Compare(answer.Answer, input.Text, ours, keepsMarkers)
+				departures := markdown_testing.Departures{KeepsMarkers: printerCasesKeepingMarkers[key]}
+				compareError := markdown_testing.Compare(answer.Answer, input.Text, ours, departures)
 				if compareError != nil {
 					test.Errorf("%s: %v", key, compareError)
 				}

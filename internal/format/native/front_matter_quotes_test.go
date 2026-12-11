@@ -58,8 +58,9 @@ func TestFrontMatterKeepsQuotesAsWritten(test *testing.T) {
 	}
 }
 
-// TestYamlOutsideFrontMatterPicksQuotesAsPrettier pins that only front matter keeps its quotes: a .yaml file and a
-// fenced yaml block in markdown still have each quote picked as Prettier picks it, from singleQuote and the content.
+// TestYamlOutsideFrontMatterPicksQuotesAsPrettier pins that only front matter keeps its quotes: a .yaml file still
+// has each quote picked as Prettier picks it, from singleQuote and the content. A fenced yaml block in markdown is
+// not formatted at all, where Prettier formats it as yaml: a fence keeps its code as written (#jpejr6y).
 func TestYamlOutsideFrontMatterPicksQuotesAsPrettier(test *testing.T) {
 	test.Parallel()
 	options := frontMatterQuoteOptions()["singleQuote false"]
@@ -71,7 +72,7 @@ func TestYamlOutsideFrontMatterPicksQuotesAsPrettier(test *testing.T) {
 	}{
 		{fileName: "Probe.yaml", text: "tag: 'x'\n", expected: "tag: \"x\"\n"},
 		{fileName: "Probe.yaml", text: "apostrophe: 'it''s'\n", expected: "apostrophe: \"it's\"\n"},
-		{fileName: "Probe.md", text: "```yaml\ntag: 'x'\n```\n", expected: "```yaml\ntag: \"x\"\n```\n"},
+		{fileName: "Probe.md", text: "```yaml\ntag: 'x'\n```\n", expected: "```yaml\ntag: 'x'\n```\n"},
 	} {
 		formatted, formatError := formatter.Format(each.fileName, each.text)
 		if formatError != nil {

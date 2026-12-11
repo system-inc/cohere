@@ -13,21 +13,19 @@ import (
 
 // jsoncDirectory holds the jsonc printer's recorded set (#z7d22mf): inputs.json, JSON with comments written for the
 // test, with comments in every position, trailing commas present and absent, nesting, lines that break and files
-// that hold no value; file_answers.json, what the fork printed for each as fixture.jsonc; and fence_answers.json,
-// what it printed for some in a jsonc fence of fixture.md. The answers came from the fork's bundles, recovered from
-// cohere's history and checked against the pin before an answer was taken, run by node in a sandbox that denied the
-// network and every write outside a scratch directory; the recorder is record-jsonc.mjs, attached to #z7d22mf. Each
-// answer is the fork's text, so a red shows both sides (#fje72wc): they were recorded again with the recorder
-// keeping the text it had kept only as a fingerprint, and every text came back to the fingerprint it replaced.
+// that hold no value; and file_answers.json, what the fork printed for each as fixture.jsonc. The answers came from
+// the fork's bundles, recovered from cohere's history and checked against the pin before an answer was taken, run by
+// node in a sandbox that denied the network and every write outside a scratch directory; the recorder is
+// record-jsonc.mjs, attached to #z7d22mf. Each answer is the fork's text, so a red shows both sides (#fje72wc): they
+// were recorded again with the recorder keeping the text it had kept only as a fingerprint, and every text came back
+// to the fingerprint it replaced.
 //
-// To keep the package's fixtures under 50 KB (#ch4b1dj), an answer names its input and option set and no longer
-// repeats the input's text, which inputs.json holds. For 128 of the 136 recorded fence answers the fork printed
-// exactly the fenced file answer, jsoncFenced of it, so those are derived from file_answers.json: checked byte for
-// byte against every recorded fence answer before they were deleted, the derivation compares exactly what they did.
-// fence_answers.json keeps the 8 it does not give, the empty file and the whitespace-only one under each option set,
-// where the file answer is nothing and the fence holds a blank line. The trailingComma es5 set, whose 34 answers were
-// the house set's byte for byte, keeps the 15 rows needed by the 16 of 19 mutants planted in the jsonc path that it
-// caught, by the keep rule of #ch4b1dj's cuts: its first row, and two catching rows for each mutant, one if only one.
+// To keep the package's fixtures under 50 KB (#ch4b1dj), an answer names its input and option set and no longer repeats
+// the input's text, which inputs.json holds. The fork also formats a jsonc fence of a markdown file as jsonc, and ours
+// keeps every fence as written (#jpejr6y), so its answers for fences are no longer recorded: a fence is held to the
+// same text in a fence naming no language. The trailingComma es5 set, whose 34 answers were the house set's byte for
+// byte, keeps the 15 rows needed by the 16 of 19 mutants planted in the jsonc path that it caught, by the keep rule of
+// #ch4b1dj's cuts: its first row, and two catching rows for each mutant, one if only one.
 var jsoncDirectory = filepath.Join("testdata", "jsonc")
 
 // jsoncOptionSets are the options the recorder passed the fork under each name, spelled out so a change to the
@@ -87,17 +85,18 @@ func jsoncKey(name string, options string) string {
 	return name + ", options " + options
 }
 
-// jsoncFenced is an input in a jsonc fence, as the recorder built it. Every input is empty or ends in a newline,
-// which the recorder refused to record otherwise.
+// jsoncFenced is an input in a jsonc fence. Every input is empty or ends in a newline, so the closing fence starts a
+// line of its own.
 func jsoncFenced(text string) string {
 	return "```jsonc\n" + text + "```\n"
 }
 
-// TestJsoncMatchesTheFork formats each input as a .jsonc file and in a markdown jsonc fence under every option set
-// and holds it to the fork's answer, both ways: the same text as the fork's, or a refusal on both sides, ours a
-// syntax error; and our output formatted again is itself, since the format phase writes a file only once a pass
-// leaves it unchanged. A mismatch names the input and prints the fork's text beside ours (differential.Beside). The
-// fence answer is the one recorded for the input and option set, or else the fenced file answer (jsoncDirectory).
+// TestJsoncMatchesTheFork formats each input as a .jsonc file under every option set and holds it to the fork's
+// answer, both ways: the same text as the fork's, or a refusal on both sides, ours a syntax error; and our output
+// formatted again is itself, since the format phase writes a file only once a pass leaves it unchanged. A mismatch
+// names the input and prints the fork's text beside ours (differential.Beside). The same input in a markdown jsonc
+// fence prints as it does in a fence naming no language, which the markdown printer keeps as written, where the
+// fork formats it as jsonc: a fence keeps its code (#jpejr6y).
 func TestJsoncMatchesTheFork(test *testing.T) {
 	test.Parallel()
 	inputs, _, readInputsError := recorded.ReadInputs(filepath.Join(jsoncDirectory, "inputs.json"))
@@ -105,12 +104,6 @@ func TestJsoncMatchesTheFork(test *testing.T) {
 		test.Fatal(readInputsError)
 	}
 	fileAnswers, fileAnswersByKey := readJsoncAnswers(test, "file_answers.json", inputs)
-	fenceAnswers, fenceAnswersByKey := readJsoncAnswers(test, "fence_answers.json", inputs)
-	for key := range fenceAnswersByKey {
-		if _, fileAnswered := fileAnswersByKey[key]; !fileAnswered {
-			test.Errorf("fence_answers.json answers %s, which file_answers.json does not", key)
-		}
-	}
 	compared := 0
 	for _, input := range inputs {
 		for _, optionSet := range jsoncOptionSets {
@@ -123,29 +116,21 @@ func TestJsoncMatchesTheFork(test *testing.T) {
 				}
 				continue
 			}
-			fenceAnswer, fenceRecorded := fenceAnswersByKey[key]
-			switch {
-			case fenceRecorded:
-				if fileAnswer.Output != nil && fenceAnswer.Output != nil &&
-					*fenceAnswer.Output == jsoncFenced(*fileAnswer.Output) {
-					test.Errorf("fence_answers.json records %s as the fenced file answer, which is derived", key)
-				}
-			case fileAnswer.Output == nil:
-				test.Errorf("%s: the fork refused the file, so its fence answer cannot be derived", key)
-				continue
-			default:
-				fenced := jsoncFenced(*fileAnswer.Output)
-				fenceAnswer = jsoncAnswer{Name: input.Name, Options: optionSet.name, Output: &fenced}
-			}
 			formatter := Formatter{Options: optionSet.options}
 			checkJsoncAnswer(test, formatter, "fixture.jsonc", input.Text, key, fileAnswer)
-			checkJsoncAnswer(test, formatter, "fixture.md", jsoncFenced(input.Text), key, fenceAnswer)
+			unnamed, unnamedError := formatter.Format("fixture.md", "```\n"+input.Text+"```\n")
+			if unnamedError != nil || !strings.HasPrefix(unnamed, "```\n") {
+				test.Errorf("%s: a fence naming no language formats to %q, %v", key, unnamed, unnamedError)
+				continue
+			}
+			named := "```jsonc" + strings.TrimPrefix(unnamed, "```")
+			checkJsoncAnswer(test, formatter, "fixture.md", jsoncFenced(input.Text), key, jsoncAnswer{Output: &named})
 			compared++
 		}
 	}
 	test.Logf("%d inputs under %d option sets, %d answered, as fixture.jsonc answered by %s and in a fixture.md "+
-		"fence by %s, recorded %s", len(inputs), len(jsoncOptionSets), compared, fileAnswers.Source,
-		fenceAnswers.Source, fileAnswers.Recorded)
+		"fence as written, recorded %s", len(inputs), len(jsoncOptionSets), compared, fileAnswers.Source,
+		fileAnswers.Recorded)
 }
 
 // readJsoncAnswers reads an answers file of jsoncDirectory and its answers by jsoncKey. An answer twice, or for a
@@ -274,7 +259,8 @@ func jsoncComments(text string) []string {
 }
 
 // TestJsoncIsRegisteredForFilesAndFences: the format walk offers a .jsonc file to the printer rather than declining
-// it, whatever its name's case, and a markdown jsonc fence reaches the same printer through embeddedFileNames.
+// it, whatever its name's case, and an embed asking for the jsonc parser reaches the same printer through
+// embeddedFileNames.
 func TestJsoncIsRegisteredForFilesAndFences(test *testing.T) {
 	test.Parallel()
 	formatter := Formatter{Options: format_options.Default()}

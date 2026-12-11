@@ -87,7 +87,7 @@ func TestDocumentsMatchOracle(test *testing.T) {
 				expected,
 				text,
 				actual,
-				documentsKeepingMarkers[name],
+				markdown_testing.Departures{KeepsMarkers: documentsKeepingMarkers[name]},
 			); compareError != nil {
 				test.Errorf("variant %d, %s: %v", variantIndex, name, compareError)
 			}

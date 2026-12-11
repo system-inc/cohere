@@ -79,8 +79,10 @@ func TestByteOrderMarksAndCarriageReturnsMatchTheFork(test *testing.T) {
 			test.Errorf("%s, %s: %v", row.fileName, row.variantName, formatError)
 			continue
 		}
-		keepsMarkers := byteOrderMarkRowsKeepingMarkers[row.fileName+", "+row.variantName]
-		if compareError := markdown_testing.Compare(expected, input, actual, keepsMarkers); compareError != nil {
+		departures := markdown_testing.Departures{
+			KeepsMarkers: byteOrderMarkRowsKeepingMarkers[row.fileName+", "+row.variantName],
+		}
+		if compareError := markdown_testing.Compare(expected, input, actual, departures); compareError != nil {
 			test.Errorf("%s, %s: %v", row.fileName, row.variantName, compareError)
 		}
 		compared++

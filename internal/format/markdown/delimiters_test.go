@@ -92,7 +92,8 @@ func TestDelimiterSweepMatchesOracle(test *testing.T) {
 			}
 			continue
 		}
-		compareError := markdown_testing.Compare(expected, input, actual, delimiterSweepKeepingMarkers[input])
+		departures := markdown_testing.Departures{KeepsMarkers: delimiterSweepKeepingMarkers[input]}
+		compareError := markdown_testing.Compare(expected, input, actual, departures)
 		if compareError != nil {
 			failures++
 			if failures <= 20 {

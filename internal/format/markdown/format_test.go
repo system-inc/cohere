@@ -308,7 +308,7 @@ func compareFormat(test *testing.T, inputs []string) int {
 				expected,
 				input,
 				actual,
-				formatFixturesKeepingMarkers[input],
+				markdown_testing.Departures{KeepsMarkers: formatFixturesKeepingMarkers[input]},
 			); compareError != nil {
 				failures++
 				test.Errorf("variant %d, %q: %v", variantIndex, input, compareError)

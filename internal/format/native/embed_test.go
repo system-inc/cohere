@@ -7,14 +7,14 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/format/markdown/markdown_testing"
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
 
-// TestEmbeddedCodeMatchesTheFork formats markdown whose fences embed TypeScript, JavaScript and JSON,
-// natively and through the embedded Prettier fork, and requires the same bytes. It covers what an
-// embedded printer is told about its host: upstream's textToDoc sets parentParser on every embed
-// (src/main/multiparser.js), and the JavaScript printer reads it to drop the semicolon after the only
-// JSX element in a markdown code block (semicolon/semicolon.js).
+// TestEmbeddedCodeMatchesTheFork formats markdown whose fences hold TypeScript, JavaScript and JSON, natively and
+// through the embedded Prettier fork. The fork formats each fence as its language; ours keeps each as written
+// (#jpejr6y), since a code block's characters are what the document says. So ours must hold the source's code where
+// the fork's answer holds its own, and match the answer everywhere else (markdown_testing.Compare).
 func TestEmbeddedCodeMatchesTheFork(test *testing.T) {
 	test.Parallel()
 	source := "# Probe\n\n" +
@@ -35,20 +35,9 @@ func TestEmbeddedCodeMatchesTheFork(test *testing.T) {
 	if formatError != nil {
 		test.Fatal(formatError)
 	}
-	if !expected.Is(actual) {
-		test.Fatal(expected.Against(actual))
-	}
-	// The fork's own output, which ours is now, asserted, so a native printer and an oracle that both lost the
-	// rule cannot agree their way past it: the lone JSX elements have no semicolon, the two statements keep theirs.
-	for _, substring := range []string{
-		"onChange={(value) => setValue(value)} />\n```",
-		"<div className=\"x\">{value}</div>\n```",
-		"const a = <A />;\nconst b = 1;",
-		"    <Nested prop={1} />\n    ```",
-	} {
-		if !strings.Contains(actual, substring) {
-			test.Fatalf("the fork's output lacks %q:\n%s", substring, actual)
-		}
+	compareError := markdown_testing.Compare(expected, source, actual, markdown_testing.Departures{KeepsCode: true})
+	if compareError != nil {
+		test.Fatal(compareError)
 	}
 }
 

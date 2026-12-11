@@ -1,11 +1,16 @@
-// Package markdown_testing holds the one rule by which a markdown output may differ from the fork's recorded
-// answer, so the markdown package's tests and native's judge it the same way.
+// Package markdown_testing holds the rules by which a markdown output may differ from the fork's recorded answer,
+// so the markdown package's tests and native's judge it the same way.
 //
 // The printer keeps emphasis and strong markers as the source wrote them (#ztfxyw0), where the fork prints
 // emphasis with `_`, or `*` where the text around it demands, and strong always with `**`. Both markers mean the
-// same thing in markdown, so the fork's choice buys nothing and rewrites text kept verbatim. A case where ours
-// now differs from the fork's answer is listed by its test, and only such a case, so no other difference hides
-// behind this one.
+// same thing in markdown, so the fork's choice buys nothing and rewrites text kept verbatim.
+//
+// The printer keeps code as the source wrote it (#jpejr6y), where the fork formats a fenced code block as its
+// language. A code block's characters are what the document says, so the formatter may change how the markdown
+// around it is written, never the code.
+//
+// A case where ours differs from the fork's answer by one of these is listed by its test with the departures it
+// takes, and only such a case, so no other difference hides behind one.
 package markdown_testing
 
 import (
@@ -18,27 +23,62 @@ import (
 	"github.com/system-inc/cohere/internal/format/oracle_testing"
 )
 
-// Compare holds ours, what our printer gave for input, to the fork's recorded answer. A case that keepsMarkers
-// does not name must match the answer byte for byte, as every recorded comparison does. A case it names must
-// differ from the answer by markers alone (MarkersSwapped) and keep the input's markers on the same emphasis and
-// strong (MarkersAsWritten); one that matches the answer again fails as stale, so the list only shrinks.
-func Compare(answer oracle_testing.Answer, input string, ours string, keepsMarkers bool) error {
-	if !keepsMarkers {
+// Departures are the ways one case's output may differ from the fork's recorded answer, each a rule of ours the
+// fork does not share. The zero value is none: the output must be the answer byte for byte.
+type Departures struct {
+	// KeepsMarkers is emphasis and strong opened with the source's own marker (#ztfxyw0).
+	KeepsMarkers bool
+	// KeepsCode is code printed with the source's own text (#jpejr6y).
+	KeepsCode bool
+}
+
+// Compare holds ours, what our printer gave for input, to the fork's recorded answer. A case with no departures
+// must match the answer byte for byte, as every recorded comparison does. A case that keeps code must hold the
+// input's code where the fork's answer holds its own (CodeAsWritten), and match the answer everywhere else once
+// that code is put in the answer's place. A case that keeps markers must then differ from that by markers alone
+// (MarkersSwapped) and keep the input's markers on the same emphasis and strong (MarkersAsWritten). A departure
+// that changes nothing fails as stale, so the lists only shrink.
+func Compare(answer oracle_testing.Answer, input string, ours string, departures Departures) error {
+	if departures == (Departures{}) {
 		if answer.Is(ours) {
 			return nil
 		}
 		return errors.New(answer.Against(ours))
 	}
-	if answer.Is(ours) {
+	if answer.Output == nil {
+		return errors.New(answer.Against(ours))
+	}
+	fork := *answer.Output
+	if departures.KeepsCode {
+		withOurCode, codeError := CodeAsWritten(input, fork, ours)
+		if codeError != nil {
+			return fmt.Errorf("%w, and %s", codeError, answer.Against(ours))
+		}
+		if withOurCode == fork {
+			return errors.New(
+				"is listed as keeping code the fork rewrites (#jpejr6y), and ours prints the fork's code, " +
+					"so take it off the list",
+			)
+		}
+		fork = withOurCode
+	}
+	if !departures.KeepsMarkers {
+		if fork == ours {
+			return nil
+		}
+		return fmt.Errorf(
+			"differs from the fork's answer beyond the code it keeps as written: with ours in place of the fork's "+
+				"code, %s",
+			oracle_testing.Answer{Output: &fork}.Against(ours),
+		)
+	}
+	if fork == ours {
 		return errors.New(
 			"is listed as keeping markers the fork rewrites (#ztfxyw0), and ours now prints the fork's answer, " +
 				"so take it off the list",
 		)
 	}
-	if answer.Output == nil {
-		return errors.New(answer.Against(ours))
-	}
-	if swappedError := MarkersSwapped(*answer.Output, ours); swappedError != nil {
+	if swappedError := MarkersSwapped(fork, ours); swappedError != nil {
 		return fmt.Errorf("%w, and %s", swappedError, answer.Against(ours))
 	}
 	return MarkersAsWritten(input, ours)
@@ -95,13 +135,9 @@ func MarkersAsWritten(input string, ours string) error {
 }
 
 // markers is every emphasis and strong in text's tree in document order, each as its type, how many emphasis
-// and strong hold it, and the marker it opened with. text is normalized as native.Formatter normalizes a file
-// before any printer: a byte order mark removed and line endings made \n.
+// and strong hold it, and the marker it opened with.
 func markers(text string) ([]string, error) {
-	normalized := strings.TrimPrefix(text, "\ufeff")
-	normalized = strings.ReplaceAll(normalized, "\r\n", "\n")
-	normalized = strings.ReplaceAll(normalized, "\r", "\n")
-	root, parseError := mdast.ParseMarkdown(normalized, &arena.Arena[mdast.Node]{})
+	normalized, root, parseError := parse(text)
 	if parseError != nil {
 		return nil, parseError
 	}
@@ -132,4 +168,14 @@ func markers(text string) ([]string, error) {
 	}
 	walk(root, 0)
 	return found, nil
+}
+
+// parse is text's tree, and the text it was parsed from: text normalized as native.Formatter normalizes a file
+// before any printer, a byte order mark removed and line endings made \n, which the tree's offsets index.
+func parse(text string) (string, *mdast.Node, error) {
+	normalized := strings.TrimPrefix(text, "\ufeff")
+	normalized = strings.ReplaceAll(normalized, "\r\n", "\n")
+	normalized = strings.ReplaceAll(normalized, "\r", "\n")
+	root, parseError := mdast.ParseMarkdown(normalized, &arena.Arena[mdast.Node]{})
+	return normalized, root, parseError
 }
