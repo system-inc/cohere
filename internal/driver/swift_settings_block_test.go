@@ -166,7 +166,7 @@ func TestANamedSettingsFileAwayFromTheSwiftProjectIsNotRefused(test *testing.T) 
 		swiftBinary,
 		root,
 		"--no-fix",
-		"--lint-config",
+		"--lint-configuration",
 		filepath.Join(root, "settings", "Shared.json"),
 	)
 	if exitCode != 0 || !strings.Contains(output, "apple/Toy (Swift): green") {

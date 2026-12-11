@@ -93,7 +93,7 @@ func goRunCacheFacts(
 	facts := []string{
 		"kind=" + string(projectKindGoModule),
 		"root=" + anchor.Resolved(),
-		"lint-config=" + anchor.Stable(settingsFile),
+		"lint-configuration=" + anchor.Stable(settingsFile),
 		fmt.Sprintf("color=%t", color),
 		"go=" + toolOnPath("go", lookPath),
 	}

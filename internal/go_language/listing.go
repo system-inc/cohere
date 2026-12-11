@@ -70,7 +70,7 @@ func writeRules(request invocation, registered []rule.Rule, standardOutput io.Wr
 	return exitClean
 }
 
-// loadSettings reads which rules run, and how strictly, from the file `--lint-config` names or the one beside
+// loadSettings reads which rules run, and how strictly, from the file `--lint-configuration` names or the one beside
 // the root, holding every off to a reason when a module the root governs is ours (project.ModulePaths).
 func loadSettings(request invocation, registered []rule.Rule) (settings.Settings, error) {
 	return settings.Load(request.root, request.lintConfiguration, knownRuleNames(registered),

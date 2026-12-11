@@ -863,8 +863,8 @@ func objectTreeBuilds(root string) ([]project.Build, error) {
 	if portsError != nil {
 		return nil, portsError
 	}
-	// The settings file cohere-go reads with no `--lint-config` named, whose rules this package cannot judge, as it
-	// cannot import cohere-go that knows every rule, so only the targets are read, as settings.Load reads them.
+	// The settings file cohere-go reads with no `--lint-configuration` named, whose rules this package cannot judge,
+	// as it cannot import cohere-go that knows every rule, so only the targets are read, as settings.Load reads them.
 	targets, targetsError := settings.ReadTargets(root, "")
 	if targetsError != nil {
 		return nil, targetsError

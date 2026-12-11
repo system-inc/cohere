@@ -40,8 +40,8 @@ func TestParseInvocationRefuses(test *testing.T) {
 		{"no root", []string{"--contract", "4"}, "no --root was given"},
 		{"a relative root", []string{"--contract", "4", "--root", "project"}, "is not an absolute path"},
 		{
-			"a relative lint config", append(slices.Clone(contractArguments), "--lint-config", "Settings.json"),
-			"--lint-config Settings.json is not an absolute path",
+			"a relative lint config", append(slices.Clone(contractArguments), "--lint-configuration", "Settings.json"),
+			"--lint-configuration Settings.json is not an absolute path",
 		},
 		{"a relative path", append(slices.Clone(contractArguments), "inside"), "inside is not an absolute path"},
 		{"unused", append(slices.Clone(contractArguments), "--unused-deep"), "--unused-deep is not implemented"},

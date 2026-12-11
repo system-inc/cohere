@@ -57,7 +57,7 @@ var notImplementedFlags = []string{"unused", "unused-all", "unused-deep", "expla
 // `profile` is the file the process writes its CPU profile to (Main), which the driver names beside its own when
 // its run is profiled, and release's training script names when it runs cohere-go directly (#r33n96f). It changes
 // nothing of the run.
-var valuedFlags = []string{"contract", "root", "lint-config", "stdin-filepath", "profile"}
+var valuedFlags = []string{"contract", "root", "lint-configuration", "stdin-filepath", "profile"}
 
 // refusedTogether are the combinations the contract refuses, each switch with the switches it cannot be named
 // beside. `--format-only` asks for formatting alone, so asking it for a phase or for no formatting asks two
@@ -132,7 +132,7 @@ func parseInvocation(arguments []string) (invocation, error) {
 				contractValue, contractGiven = value, true
 			case "root":
 				request.root = value
-			case "lint-config":
+			case "lint-configuration":
 				request.lintConfiguration = value
 			case "stdin-filepath":
 				// Clean, as the census names every file, so the one path matches the file it names.

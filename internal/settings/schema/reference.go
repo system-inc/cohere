@@ -86,9 +86,9 @@ func reference(ruleNames []string) (string, error) {
 		case "settings", "output":
 			where = "the file cohere reads first"
 		case "go":
-			where = "the file beside go.work or go.mod, or the one --lint-config names"
+			where = "the file beside go.work or go.mod, or the one --lint-configuration names"
 		case SwiftKey:
-			where = "the file beside a Swift project, or the one --lint-config names; never a file another extends"
+			where = "the file beside a Swift project, or the one --lint-configuration names; never a file another extends"
 		}
 		write("| [`%s`](#%s) | %s | %s |\n", key.Name, anchor(key.Name), typeName(key), where)
 	}

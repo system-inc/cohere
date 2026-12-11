@@ -89,7 +89,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		false,
 		"open files with remaining findings in code after the run (composes with --types and --lint)",
 	)
-	lintConfigFileName := commandLine.String("lint-config", settings_file.FileName,
+	lintConfigFileName := commandLine.String("lint-configuration", settings_file.FileName,
 		"the settings file that says which rules apply to which files, relative to --directory or else to where you typed it; unnamed, the project root's Cohere.ts, or its Cohere.jsonc where it holds no Cohere.ts")
 	singleThreaded := commandLine.Bool("single-threaded", false, "use one checker instead of several")
 	// The whole mutating phase, fixes and format (Kirk's ruling, 2026-10-04, reversing b617c98b's fix-only
@@ -169,7 +169,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// finally checked against the real resolver. ESLint has had `--print-config` for this reason.
 	listRulesEnabled := commandLine.Bool("rules-enabled", false,
 		"print the rules the lint config resolves for one file (the path given, else index.ts at the project root), with severity, and exit")
-	printConfiguration := commandLine.Bool("print-config", false,
+	printConfiguration := commandLine.Bool("print-configuration", false,
 		"print resolved rules, registered settings, language options and matching overrides as JSON for one file (the path given, else index.ts at the project root), and exit; globals name their TypeScript declaration files; ESLint plugin package versions, parser names and settings.react have no cohere meaning (settings.react is refused)")
 	writeCohereTypeScript := commandLine.Bool("write-cohere-ts", false,
 		"write Cohere.ts from the Cohere.jsonc in --directory or where you typed it, read back to prove it says the same settings, delete the Cohere.jsonc, and exit")
@@ -321,7 +321,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		ConfigurationFileName:      *configurationFileName,
 		ConfigurationFileNameGiven: given["tsconfig"],
 		LintConfigFileName:         *lintConfigFileName,
-		LintConfigFileNameGiven:    given["lint-config"],
+		LintConfigFileNameGiven:    given["lint-configuration"],
 		Kind:                       projectKind(invocation.environmentValue(projectKindVariable)),
 	})
 	locateHandedCacheRoot(invocation, location, locateError)
@@ -339,7 +339,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// A lint config the command line named, absolute, which every project's run started here gets, since a path typed
 	// here would resolve against each project's directory there.
 	namedLintConfiguration := ""
-	if given["lint-config"] {
+	if given["lint-configuration"] {
 		namedLintConfiguration = absoluteFrom(workingDirectory, *lintConfigFileName)
 	}
 	// A run formats unless it names only the type check or the lint rules, or leaves formatting out.
@@ -466,7 +466,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	if *listRulesEnabled || *printConfiguration {
 		lintConfigPath := location.LintConfigFileName
 		if locateError != nil {
-			if !given["lint-config"] {
+			if !given["lint-configuration"] {
 				return runEnd{}, locateError
 			}
 			lintConfigPath = absoluteFrom(absoluteFrom(workingDirectory, *directory), *lintConfigFileName)

@@ -22,7 +22,7 @@ const swiftSettingsFileName = "swift-settings.json"
 //   - `--settings-candidate`, each name the root's settings file may have, which its inputs record names there or
 //     absent, so a settings file appearing under either name misses the replay; none for a file named by flag;
 //   - `--settings-source` and `--settings-json` together, only when there is a file: the file its words name, the one
-//     `--lint-config` named or else the root's settings file (settings_file.PathIn), and what the driver read of it as
+//     `--lint-configuration` named or else the root's settings file (settings_file.PathIn), and what the driver read of it as
 //     JSON. cohere-swift refuses one without the other.
 //
 // cohere-swift reads one file, never a chain, so the source is read alone and never through `extends`. The JSON is

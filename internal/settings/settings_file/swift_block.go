@@ -10,7 +10,7 @@ import (
 
 // The `swift` block is cohere-swift's, which reads it itself
 // (swift_language/Sources/CohereSwift/Command/RuleConfiguration.swift), from the Cohere.jsonc beside the
-// project's root or the one --lint-config names, and refuses what it does not read. That reader takes one
+// project's root or the one --lint-configuration names, and refuses what it does not read. That reader takes one
 // file and never follows `extends`, so this loader leaves the block's insides alone and refuses only a block
 // no Swift run would ever read, naming the file: a block that loads and configures nothing is the silent
 // drop checkTopLevelKeys exists to stop.
@@ -32,7 +32,7 @@ func checkSwiftBlockPlacement(path string, chain []string, present map[string]bo
 	}
 	if IsSet(path) {
 		return fmt.Errorf("rule set %s declares \"swift\": cohere-swift reads its block from a settings file "+
-			"on disk, beside a Swift project or named by --lint-config, never from a set, so the block would "+
+			"on disk, beside a Swift project or named by --lint-configuration, never from a set, so the block would "+
 			"configure nothing", path)
 	}
 	if len(chain) > 0 {
@@ -48,7 +48,7 @@ func checkSwiftBlockPlacement(path string, chain []string, present map[string]bo
 // parse, is left to the loader.
 //
 // The rule lives here, with the key, but the command decides when to ask, and asks only of a settings file
-// the command line did not name. cohere-swift reads the file --lint-config names wherever it sits, so a
+// the command line did not name. cohere-swift reads the file --lint-configuration names wherever it sits, so a
 // named file away from any Swift project is still read by every Swift run handed it. The loader cannot tell a
 // named file from the one found beside a project, and refusing every file away from a Swift project would
 // refuse that one wrongly.
@@ -74,7 +74,7 @@ func CheckSwiftBlockHasAReader(path string) error {
 	}
 	return fmt.Errorf("lint config %s declares \"swift\", and %s holds no Swift project (a Package.swift, a "+
 		"project.yml, or exactly one .xcodeproj): cohere-swift reads the block only from the settings file "+
-		"beside a Swift project, or the one --lint-config names, so nothing would read it. Move it to the "+
+		"beside a Swift project, or the one --lint-configuration names, so nothing would read it. Move it to the "+
 		"settings file beside the Swift project it configures, or remove it", path, directory)
 }
 

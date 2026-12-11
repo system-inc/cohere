@@ -111,7 +111,7 @@ func swiftRunCacheFacts(
 	facts := []string{
 		"kind=" + string(projectKindSwiftPackage),
 		"root=" + anchor.Resolved(),
-		"lint-config=" + anchor.Stable(settingsFile),
+		"lint-configuration=" + anchor.Stable(settingsFile),
 		fmt.Sprintf("color=%t", color),
 		"yield=" + yield,
 		"swift-binary=" + binaryChoice,

@@ -155,7 +155,7 @@ func TestTheExtendedConfigCarriesTheTreesConfigThrough(test *testing.T) {
 	if string(extended) != want {
 		test.Fatalf("the extended config is\n%s\nwant\n%s", extended, want)
 	}
-	if !strings.HasSuffix(command.String(), "-lint-config .oxlintrc.differential.json") {
+	if !strings.HasSuffix(command.String(), "-lint-configuration .oxlintrc.differential.json") {
 		test.Fatalf("cohere is not pointed at the extended config: %s", command)
 	}
 

@@ -45,7 +45,7 @@ const projectLabelVariable = "COHERE_PROJECT_LABEL"
 // narrowingFlags are the flags beside `--directory` that name one project or answer about one, so a run given
 // any of them never discovers (discoveryApplies).
 var narrowingFlags = []string{
-	"tsconfig", "rules", "rules-enabled", "print-config", "version", "cache-dump", "explain", "stdin-filepath",
+	"tsconfig", "rules", "rules-enabled", "print-configuration", "version", "cache-dump", "explain", "stdin-filepath",
 	"profile",
 }
 
@@ -262,22 +262,22 @@ func checkDiscoveredProjects(
 func childArguments(arguments []string, lintConfigFileName string, atNamedDirectory bool) []string {
 	dropped := []string{languagesFlagName, formatsFlagName}
 	if lintConfigFileName != "" {
-		dropped = append(dropped, "lint-config")
+		dropped = append(dropped, "lint-configuration")
 	}
 	if atNamedDirectory {
 		dropped = append(dropped, "directory")
 	}
 	// Without the terminator `--`, since what follows these flags, the lint config below, `--no-cache` and a project's
 	// paths (runProjects), would read as paths behind it: a run given `--` once handed each project's run
-	// `-- --lint-config <path>`, and that run refused, finding no file named `--lint-config`. Every path a project's
-	// run is handed is absolute, so none reads as a flag.
+	// `-- --lint-configuration <path>`, and that run refused, finding no file named `--lint-configuration`. Every path
+	// a project's run is handed is absolute, so none reads as a flag.
 	kept := slices.DeleteFunc(withoutValuedFlags(arguments, dropped), func(argument string) bool {
 		return argument == "--"
 	})
 	if lintConfigFileName == "" {
 		return kept
 	}
-	return append(kept, "--lint-config", lintConfigFileName)
+	return append(kept, "--lint-configuration", lintConfigFileName)
 }
 
 // withoutValuedFlags is arguments less each flag named in dropped and its value, joined to it with `=` or the next

@@ -119,15 +119,15 @@ func TestANamedPathInNoProgramIsNeverAGreenOverNothing(test *testing.T) {
 }
 
 // A run given the terminator `--` before its paths routes them as one without it does: each project's run gets its
-// flags and the lint config before its own paths, where it once got `-- --lint-config <path>` and refused, finding no
-// file named `--lint-config`.
+// flags and the lint config before its own paths, where it once got `-- --lint-configuration <path>` and refused,
+// finding no file named `--lint-configuration`.
 func TestATerminatorBeforeTheNamedPathsRoutesThem(test *testing.T) {
 	test.Parallel()
 	binary := buildCohere(test)
 	root := solutionRepository(test)
-	output, exitCode := runCohere(test, binary, root, "--no-fix", "--lint-config", "Cohere.jsonc", "--",
+	output, exitCode := runCohere(test, binary, root, "--no-fix", "--lint-configuration", "Cohere.jsonc", "--",
 		filepath.Join("node", "src", "environment.ts"))
-	if exitCode != 0 || strings.Contains(output, "--lint-config") {
+	if exitCode != 0 || strings.Contains(output, "--lint-configuration") {
 		test.Errorf("a run given `--` did not route its path (exit %d):\n%s", exitCode, output)
 	}
 }
