@@ -316,7 +316,7 @@ func checkTopLevelKeys(contents []byte, path string) error {
 	return fmt.Errorf(
 		"lint config %s declares %s, which this loader does not implement: the key would be "+
 			"discarded silently and whatever it configures would never take effect. Either "+
-			"implement it in `rawConfiguration` and act on it, or add it to `ignoredTopLevelKeys` "+
+			"implement it in `settings_file.RawConfiguration` and act on it, or add it to `ignoredTopLevelKeys` "+
 			"with a note saying why ignoring it is correct",
 		path, strings.Join(QuoteEach(unimplemented), ", "))
 }
