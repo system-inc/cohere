@@ -347,6 +347,6 @@ func (judgment *currentCapabilityJudgment) capabilityJudgment(capability *curren
 		name:          capability.capability,
 		modulePaths:   capability.modulePaths,
 		caseSensitive: judgment.caseSensitive,
-		globals:       map[string]*ast.Symbol{},
+		globals:       newGlobalSymbols(),
 	}
 }

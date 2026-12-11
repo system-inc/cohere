@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-require-json-decode"
+    },
+    "messages": {
+        "jsonParse": {
+            "text": "`JSON.parse` returns `any`, and that `any` flows unchecked into every read downstream, which is where most no-unsafe findings come from. Read the text through '{{module}}' instead: `{{decodeOrThrow}}(text, context, isValue)` with a guard from '@nexus/source/validation/Guard' when the code reads fields, or `{{decode}}(text, context)` and handle its 'Invalid' outcome where bad input already falls back. Name the source in `context`. For a deep clone, use `structuredClone`. There is no fix, since each answers a checked or `unknown` value where `JSON.parse` answers `any`."
+        }
+    }
+}

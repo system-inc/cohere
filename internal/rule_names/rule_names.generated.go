@@ -555,6 +555,7 @@ var names = []string{
 	"nexus/correctness-require-clock",
 	"nexus/correctness-require-drained-child-output",
 	"nexus/correctness-require-environment-variable",
+	"nexus/correctness-require-json-decode",
 	"nexus/correctness-require-narrow-catch",
 	"nexus/correctness-require-random",
 	"nexus/correctness-require-response-status-check",

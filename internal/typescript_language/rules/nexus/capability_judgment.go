@@ -17,6 +17,8 @@ import (
 // nexus/correctness-require-environment-variable and nexus/correctness-require-standard-streams each send their reaches
 // to one capability, and share this: which files are judged, whether the program's nexus has the capability, whether a
 // name is the global itself, and the fix that calls the capability with its import.
+// nexus/correctness-require-json-decode shares whether the program's nexus has its module and whether a name is the
+// global, for a platform call that reaches nothing of the world but answers `any`.
 
 // nexusEnvironmentFolder is the folder of nexus's source where the environments are built, which hand the real clock,
 // random and the rest to every run, so it reaches the real world on purpose.
@@ -61,8 +63,8 @@ type capabilityJudgment struct {
 	// with every member.
 	programRead   bool
 	hasCapability bool
-	// globals are the global symbols asked about so far, by name, nil for a name no global has.
-	globals map[string]*ast.Symbol
+	// globals are the global symbols asked about so far.
+	globals *globalSymbols
 }
 
 // newCapabilityJudgment is a file's judgment for the capability module exports as name, judged only where that export
@@ -84,7 +86,7 @@ func newCapabilityJudgment(
 		modulePaths:   modulePaths,
 		moduleFiles:   mappedModuleFiles(program, modulePaths),
 		caseSensitive: program.UseCaseSensitiveFileNames(),
-		globals:       map[string]*ast.Symbol{},
+		globals:       newGlobalSymbols(),
 	}
 }
 
@@ -93,27 +95,11 @@ func newCapabilityJudgment(
 // first, so the checker is asked only about a name the capability stands in for, in a program whose nexus has the
 // capability.
 func (judgment *capabilityJudgment) isGlobal(expression *ast.Node, name string) bool {
-	var nameNode *ast.Node
-	switch expression.Kind {
-	case ast.KindIdentifier:
-		nameNode = expression
-	case ast.KindPropertyAccessExpression:
-		nameNode = expression.Name()
-	}
-	if nameNode == nil || nameNode.Kind != ast.KindIdentifier || nameNode.Text() != name ||
-		!judgment.programHasCapability() {
+	nameNode := globalNameNode(expression, name)
+	if nameNode == nil || !judgment.programHasCapability() {
 		return false
 	}
-	global, asked := judgment.globals[name]
-	if !asked {
-		global = judgment.ruleContext.TypeChecker.ResolveName(name, nil, ast.SymbolFlagsValue, false)
-		if !rule.IsDeclaredOnlyInDeclarationFiles(global) {
-			// A global the program's own source declares is the program's, not the machine's.
-			global = nil
-		}
-		judgment.globals[name] = global
-	}
-	return global != nil && judgment.ruleContext.TypeChecker.GetSymbolAtLocation(nameNode) == global
+	return judgment.globals.isGlobal(judgment.ruleContext, nameNode, name)
 }
 
 // programHasCapability says whether the program's nexus has the capability, read once for the file: one of the files
@@ -125,16 +111,31 @@ func (judgment *capabilityJudgment) programHasCapability() bool {
 		return judgment.hasCapability
 	}
 	judgment.programRead = true
-	typeChecker := judgment.ruleContext.TypeChecker
-	for _, moduleFile := range judgment.moduleFiles {
+	judgment.hasCapability = moduleFilesExport(
+		judgment.ruleContext.TypeChecker,
+		judgment.moduleFiles,
+		judgment.name,
+		judgment.members,
+	)
+	return judgment.hasCapability
+}
+
+// moduleFilesExport says whether one of a module's files exports name as a value whose type has every one of members,
+// read through the checker by name.
+func moduleFilesExport(
+	typeChecker *checker.Checker,
+	moduleFiles []*ast.SourceFile,
+	name string,
+	members []string,
+) bool {
+	for _, moduleFile := range moduleFiles {
 		module := typeChecker.GetSymbolOfDeclaration(moduleFile.AsNode())
 		if module == nil {
 			// A file that isn't a module exports nothing.
 			continue
 		}
 		for _, symbol := range typeChecker.GetExportsOfModule(module) {
-			if symbol.Name() == judgment.name && judgment.hasEveryMember(symbol) {
-				judgment.hasCapability = true
+			if symbol.Name() == name && exportHasEveryMember(typeChecker, symbol, members) {
 				return true
 			}
 		}
@@ -142,10 +143,9 @@ func (judgment *capabilityJudgment) programHasCapability() bool {
 	return false
 }
 
-// hasEveryMember says whether an exported symbol, through any alias, is a value whose type has every member of the
-// capability.
-func (judgment *capabilityJudgment) hasEveryMember(exported *ast.Symbol) bool {
-	typeChecker := judgment.ruleContext.TypeChecker
+// exportHasEveryMember says whether an exported symbol, through any alias, is a value whose type has every one of
+// members.
+func exportHasEveryMember(typeChecker *checker.Checker, exported *ast.Symbol, members []string) bool {
 	declared := exported
 	if exported.Flags()&ast.SymbolFlagsAlias != 0 {
 		declared = checker.SkipAlias(exported, typeChecker)
@@ -157,7 +157,7 @@ func (judgment *capabilityJudgment) hasEveryMember(exported *ast.Symbol) bool {
 	if exportType == nil {
 		return false
 	}
-	for _, member := range judgment.members {
+	for _, member := range members {
 		if typeChecker.GetPropertyOfType(exportType, member) == nil {
 			return false
 		}

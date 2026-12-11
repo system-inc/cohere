@@ -804,6 +804,9 @@
                 "nexus/correctness-require-environment-variable": {
                     "$ref": "#/$defs/ruleSetting"
                 },
+                "nexus/correctness-require-json-decode": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
                 "nexus/correctness-require-narrow-catch": {
                     "$ref": "#/$defs/ruleSetting"
                 },

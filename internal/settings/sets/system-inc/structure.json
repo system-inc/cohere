@@ -82,20 +82,14 @@
             "error",
             { "buildInlinedEnvironmentVariables": ["STRUCTURE_ENV", "NEXT_PHASE", "CLOUDFLARE_ACCESS_AUTHORIZATION"] }
         ],
+        "nexus/correctness-require-json-decode": "error",
         "nexus/correctness-require-random": "error",
         "nexus/correctness-require-standard-streams": "error",
         "nexus/correctness-require-working-directory": "error",
         "nexus/import-no-forbidden-source": "error",
         "nexus/import-no-node-builtin": "error",
         "no-control-regex": ["error", { "allowedEscapes": ["\u001b", "\u0007"] }],
-        "no-restricted-properties": [
-            "error",
-            {
-                "object": "JSON",
-                "property": "parse",
-                "message": "`JSON.parse` returns `any`, and that `any` flows unchecked into every read downstream, which is where most no-unsafe findings come from. Decode through @nexus/source/serialization/Json instead: `decodeJsonOrThrow(text, context, isValue)` with a guard from @nexus/source/validation/Guard when the code reads fields, or `decodeJson(text, context)` and handle its 'Invalid' outcome where bad input already falls back. Name the source in `context`. For a deep clone, use `structuredClone`."
-            }
-        ],
+        "no-restricted-properties": "off",
         "no-restricted-globals": [
             "error",
             {
@@ -265,7 +259,8 @@
         "base/correctness-require-serializable-nullable-parity": "Base's serialization only, and a Structure project has none (#e4cn6wq Block 4).",
         "base/correctness-require-verify-array-parity": "Base's validation only, and a Structure project has none (#e4cn6wq Block 4).",
         "base/correctness-require-verify-optional-parity": "Base's validation only, and a Structure project has none (#e4cn6wq Block 4).",
-        "boundaries/dependencies": "It needs a map of which folder is which layer, and no Structure project has written one (#e4cn6wq Block 4)."
+        "boundaries/dependencies": "It needs a map of which folder is which layer, and no Structure project has written one (#e4cn6wq Block 4).",
+        "no-restricted-properties": "Its one restriction here, `JSON.parse`, is nexus/correctness-require-json-decode, which reads the global by its symbol, names the calls of whichever of nexus's JSON modules the program has, and declines that module by its path, so the module needs no disable (#gkkm6sh)."
     },
     "ignorePatterns": [
         {
