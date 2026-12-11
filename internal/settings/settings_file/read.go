@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/system-inc/cohere/internal/settings/settings_file/typescript_literal"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/modules/jsonc"
 )
 
@@ -20,7 +21,8 @@ func Read(path string) ([]byte, error) {
 	if readError != nil {
 		return nil, readError
 	}
-	if filepath.Ext(path) == ".ts" {
+	// Asked of the name TypeScript's decisions read, so an Adamic file is read as the same file named `.ts` would be.
+	if filepath.Ext(source_name.TreatedAs(path)) == ".ts" {
 		return typescript_literal.Read(string(contents))
 	}
 	return jsonc.Standardize(contents)
