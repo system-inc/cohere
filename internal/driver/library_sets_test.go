@@ -167,19 +167,19 @@ func TestDetectionReadsTheTsconfigBesideTheSettingsFileUnderTsconfig(test *testi
 	requireSetsLine(test, output, structureSetsLine)
 }
 
-// --print-config and --explain say where the sets came from.
+// --print-configuration and --explain say where the sets came from.
 func TestPrintConfigAndExplainSayWhereTheSetsCameFrom(test *testing.T) {
 	test.Parallel()
 	fixture := newLibrarySetsFixture(test)
-	printed, printedExit := fixture.runAs(inProcessRun{}, fixture.root, nil, "--print-config", "source/say.ts")
+	printed, printedExit := fixture.runAs(inProcessRun{}, fixture.root, nil, "--print-configuration", "source/say.ts")
 	if printedExit != 0 {
-		test.Fatalf("--print-config exited %d:\n%s", printedExit, printed)
+		test.Fatalf("--print-configuration exited %d:\n%s", printedExit, printed)
 	}
 	var document struct {
 		ExtendsFrom string `json:"extendsFrom"`
 	}
 	if decodeError := json.Unmarshal([]byte(printed[strings.Index(printed, "{"):]), &document); decodeError != nil {
-		test.Fatalf("--print-config printed no JSON: %v\n%s", decodeError, printed)
+		test.Fatalf("--print-configuration printed no JSON: %v\n%s", decodeError, printed)
 	}
 	if want := strings.TrimPrefix(structureSetsLine, "sets: "); document.ExtendsFrom != want {
 		test.Errorf("extendsFrom reads %q, want %q", document.ExtendsFrom, want)

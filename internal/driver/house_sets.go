@@ -53,8 +53,8 @@ func loadLintConfiguration(graph *program.Graph, location projectLocation) (*set
 }
 
 // loadOwnLintConfiguration loads the settings a project names its sets in, or takes them from the library it stands on
-// through. A --lint-config naming a missing file is refused, as it always was: the person asked for that file, and
-// the library its directory's tsconfig reaches would otherwise stand in for it unannounced.
+// through. A --lint-configuration naming a missing file is refused, as it always was: the person asked for that file,
+// and the library its directory's tsconfig reaches would otherwise stand in for it unannounced.
 func loadOwnLintConfiguration(location projectLocation) (*settings.Configuration, error) {
 	if refuseMissingNamedSettingsError := refuseMissingNamedSettings(
 		location.LintConfigFileName,
@@ -65,8 +65,8 @@ func loadOwnLintConfiguration(location projectLocation) (*settings.Configuration
 	return settings.LoadFor(location.LintConfigFileName, registeredRuleNames())
 }
 
-// refuseMissingNamedSettings is the error for a settings file --lint-config named that isn't there, nil when it is
-// there or was not named.
+// refuseMissingNamedSettings is the error for a settings file --lint-configuration named that isn't there, nil when it
+// is there or was not named.
 func refuseMissingNamedSettings(path string, named bool) error {
 	if !named {
 		return nil

@@ -37,9 +37,9 @@ import (
 var moduleExtensions = []string{".ts", ".tsx"}
 
 // TsconfigFileName is the tsconfig a library is looked for through: the one beside the project's settings file, or at
-// its root when it has none. Under --tsconfig naming another tsconfig, or --lint-config a settings file elsewhere, it
-// is still this one, beside the settings file, since every reader of the settings knows the settings file's path and
-// nothing else.
+// its root when it has none. Under --tsconfig naming another tsconfig, or --lint-configuration a settings file
+// elsewhere, it is still this one, beside the settings file, since every reader of the settings knows the settings
+// file's path and nothing else.
 const TsconfigFileName = "tsconfig.json"
 
 // Detection is what a project's own settings file that names no `extends` was looked up as: the tsconfig read and the
@@ -89,8 +89,8 @@ func (detection *Detection) Outcome(relative func(path string) string) string {
 	return detection.Found.Recognition.Library + " " + relative(detection.Found.Module)
 }
 
-// Account is the sentence that says where the project's sets came from, for --verbose, --print-config and --explain:
-// `extends cohere:react, ..., since @structure resolves NetworkService
+// Account is the sentence that says where the project's sets came from, for --verbose, --print-configuration and
+// --explain: `extends cohere:react, ..., since @structure resolves NetworkService
 // (libraries/structure/source/services/network/NetworkService.ts) and Cohere.ts names none`. Empty when no library
 // was recognized.
 func (detection *Detection) Account() string {

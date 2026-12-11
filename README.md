@@ -210,7 +210,7 @@ the house style.
 A project on one of our libraries, Structure or nexus, names no sets either way. When its settings file
 leaves `extends` out, or it has none, cohere looks through the `paths` of the `tsconfig.json` beside the
 settings file, as module resolution would, for a module only that library has, and gives the project the
-library's sets, exactly as if its file had written them. The `sets:` line, `--print-config` and `--explain`
+library's sets, exactly as if its file had written them. The `sets:` line, `--print-configuration` and `--explain`
 name the library and the pattern that reached it. A written `extends` turns this off, and a project whose
 tsconfig reaches no library of ours keeps the house stack. The table is in
 [schema/Cohere.md](schema/Cohere.md#our-libraries).
