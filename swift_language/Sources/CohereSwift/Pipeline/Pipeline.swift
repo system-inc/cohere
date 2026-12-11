@@ -102,14 +102,13 @@ public struct Pipeline {
             return 0
         }
 
-        let configurationRoot = options.root ?? workingDirectory
         /*
-         The file the config is looked for beside, which its note names: the Package.swift that wins below, else the
-         Xcode project's definition, else, at a scripts-only root, its scripts. A root holding two projects is refused
-         below before any note prints.
+         The file the project is defined by, which the note for a root without settings names: the Package.swift that
+         wins below, else the Xcode project's definition, else, at a scripts-only root, its scripts. A root holding two
+         projects is refused below before any note prints.
          */
         let definition: String
-        switch try? XcodeProject.rootProject(at: configurationRoot) {
+        switch try? XcodeProject.rootProject(at: options.root ?? workingDirectory) {
             case let .xcode(source):
                 definition = source.fileName
             case .swiftPackage:
@@ -118,8 +117,9 @@ public struct Pipeline {
                 definition = "the scripts"
         }
         let configuration = try RuleConfiguration.load(
-            packageRoot: configurationRoot,
-            explicitPath: options.lintConfiguration,
+            source: options.settingsSource,
+            json: options.settingsJson,
+            candidates: options.settingsCandidates,
             definition: definition,
         )
         if options.listRules || options.listRulesEnabled {
@@ -357,10 +357,7 @@ public struct Pipeline {
                 linkedPackageRoots: linkedPackageRoots,
                 pins: pins,
                 boundary: repositoryRoot(of: root),
-                settingsFiles: RuleConfiguration.filesConsulted(
-                    packageRoot: configurationRoot,
-                    explicitPath: options.lintConfiguration,
-                ),
+                settingsFiles: options.settingsFilesNamed,
                 toolchainExecutable: (try? SerializedDiagnosticsReader.toolchainLibraryPath(runner: runner))
                     .map(RunInputs.toolchainExecutable(libraryPath:)),
             )

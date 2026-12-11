@@ -32,7 +32,12 @@ public struct CommandOptions: Equatable, Sendable {
     public var noFormat = false
     /* Every phase from source: nothing read from or written to cohere-swift's caches, as TypeScript's `--no-cache`. */
     public var noCache = false
-    public var lintConfiguration: URL?
+    /* `--settings-source`: the settings file the driver read, which every message about the settings names. */
+    public var settingsSource: URL?
+    /* `--settings-json`: what the driver read from `settingsSource`, as plain JSON, given only beside it. */
+    public var settingsJson: URL?
+    /* `--settings-candidate`, repeated: each name the root's settings file may have, unless a file was named. */
+    public var settingsCandidates: [URL] = []
     public var fixPasses = 10
     public var singleThreaded = false
     public var listRules = false
@@ -52,6 +57,15 @@ public struct CommandOptions: Equatable, Sendable {
     /* Whether the fix phase formats: every run of it, unless `--no-format`. */
     public var runFormat: Bool { runFix && !noFormat }
     private var anyPhaseNamed: Bool { fixOnly || typesOnly || lintOnly || formatOnly }
+
+    /*
+     The settings files a run's verdict was read from, for the inputs record: the source and each candidate, there or
+     absent, since a candidate appearing changes what the driver reads. Never the JSON, which the driver may write
+     again with the same settings, and whose time moving would stop a replay that nothing real moved.
+     */
+    var settingsFilesNamed: [URL] {
+        (settingsSource.map { [$0] } ?? []) + settingsCandidates
+    }
 
     public init() {}
 
@@ -92,9 +106,16 @@ public struct CommandOptions: Equatable, Sendable {
                 case "--format-only": options.formatOnly = true
                 case "--no-format": options.noFormat = true
                 case "--no-cache": options.noCache = true
-                case "--lint-config":
-                    options.lintConfiguration =
+                case "--settings-source":
+                    options.settingsSource =
                         URL(fileURLWithPath: try value(for: flag), relativeTo: workingDirectory).standardizedFileURL
+                case "--settings-json":
+                    options.settingsJson =
+                        URL(fileURLWithPath: try value(for: flag), relativeTo: workingDirectory).standardizedFileURL
+                case "--settings-candidate":
+                    options.settingsCandidates.append(
+                        URL(fileURLWithPath: try value(for: flag), relativeTo: workingDirectory).standardizedFileURL
+                    )
                 case "--fix-passes":
                     let spelled = try value(for: flag)
                     guard let passes = Int(spelled), passes > 0 else {
@@ -146,6 +167,14 @@ public struct CommandOptions: Equatable, Sendable {
                         "--format-only and \(other) contradict each other: --format-only runs formatting alone, and \(other) \(asks)"
                 )
             }
+        }
+        /* The JSON is what the driver read from the source, so one without the other hands over half the settings. */
+        if (options.settingsSource == nil) != (options.settingsJson == nil) {
+            throw UsageFailure(
+                description:
+                    "--settings-source and --settings-json come together: "
+                    + "the JSON is what the driver read from the source"
+            )
         }
         if options.noFix && options.fixOnly {
             throw UsageFailure(

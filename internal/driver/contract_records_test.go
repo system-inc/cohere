@@ -996,7 +996,9 @@ func TestSwiftContractArguments(test *testing.T) {
 	if contractArgumentsError != nil {
 		test.Fatal(contractArgumentsError)
 	}
-	want := "--contract 4 --root /work/macos --no-fix --lint-config /work/macos/sub/Local.json --fix-passes 4 /work/macos/sub/Thing.swift /abs/Other.swift"
+	// The lint config named is read by the driver and handed over (swiftSettingsArguments), so its path is not
+	// forwarded.
+	want := "--contract 4 --root /work/macos --no-fix --fix-passes 4 /work/macos/sub/Thing.swift /abs/Other.swift"
 	if strings.Join(arguments, " ") != want || mode != contractModeCheck {
 		// `--single-threaded=false` was typed and is false, so it is not forwarded as a switch.
 		test.Errorf("arguments %q mode %s, want %q", strings.Join(arguments, " "), mode, want)

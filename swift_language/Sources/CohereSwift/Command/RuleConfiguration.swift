@@ -1,13 +1,17 @@
 import Foundation
 
 /*
- Which rules run and at what severity, from the `swift` block of `Cohere.jsonc`:
+ Which rules run and at what severity, from the `swift` block of the project's settings:
 
      { "swift": { "rules": { "cohere-swift/force-unwrapping": "error" } } }
 
+ The driver reads the settings file, `Cohere.ts`, and hands over what it read as plain JSON (`--settings-json`),
+ with the file every message names (`--settings-source`) and, unless a file was named on the command line, each name
+ the root's settings file may have (`--settings-candidate`). cohere-swift finds and parses no settings file of its
+ own, so one reading, the driver's, decides what every engine runs.
+
  A value is a severity (`error`, `warning`, `off`) or an array whose first element is one, the shape the
- TypeScript config uses. Severities and strictness only, never allow lists or ignore names. The file is JSON with
- comments, `//` and block comments and trailing commas, read by `JSONWithComments`.
+ TypeScript config uses. Severities and strictness only, never allow lists or ignore names.
 
  An array's second element is the rule's options, an object, and only a rule that reads one may be given it
  (`optionsRead`). Any other key, a value of the wrong type, or an option cohere-swift does not read is refused by
@@ -19,16 +23,10 @@ import Foundation
  so a `format` key, at the top level or in the `swift` block, is refused by name rather than read or
  ignored: a setting that looks chosen and does nothing is worse than none.
 
- When the package has no config, every house rule runs at `error`. That is not the permissive default the
+ When the run is handed no settings, every house rule runs at `error`. That is not the permissive default the
  TypeScript loader refuses, because every rule runs, and the note this carries says so on every run, so a
- missing config never reads as a configured clean tree. A config that exists and cannot be read is an
+ missing config never reads as a configured clean tree. Settings handed over that cannot be read are an
  error, never a fallback to the defaults.
-
- `CohereSettings.json`, the file's old name, is never read (#w4j7hdr). A root holding it and no `Cohere.jsonc` is
- refused by name, in the Go engine's words, rather than run on the defaults: a project not yet renamed would
- otherwise print a clean verdict reached without the settings it meant, and a finding beside that verdict would
- still leave the verdict reached under the wrong settings. A root holding both reads `Cohere.jsonc` and says nothing
- of the old file, as the Go engine says nothing: the settings it reads are the ones the project meant.
  */
 public struct RuleConfiguration: Equatable, Sendable {
     /* How strongly a rule's findings count. `off` means the rule runs on no file. */
@@ -45,20 +43,6 @@ public struct RuleConfiguration: Equatable, Sendable {
 
         public var description: String { "reading \(path): \(reason)" }
     }
-
-    /* The root holds the settings file's old name and not its new one, so nothing it holds is read. */
-    public struct RetiredFileFailure: Error, CustomStringConvertible {
-        public var path: String
-
-        public var description: String { "\(path): \(RuleConfiguration.retiredFileRefusal)" }
-    }
-
-    /* The settings file a project's root holds, unless `--lint-config` names another. */
-    static let fileName = "Cohere.jsonc"
-    /* The settings file's old name, looked for only to be refused by name. */
-    static let retiredFileName = "CohereSettings.json"
-    /* The Go engine's words for the old file, word for word, so the two engines name it alike. */
-    static let retiredFileRefusal = "CohereSettings.json is no longer read; rename it Cohere.jsonc"
 
     public var severities: [String: Severity]
     /* Each rule's options as the config gives them, by rule and then by option, for the rules that read one. */
@@ -83,61 +67,65 @@ public struct RuleConfiguration: Equatable, Sendable {
     }
 
     /*
-     The files `load` looks at, each of which can change what a run reads: the one `--lint-config` names, read wherever
-     it sits, or else `Cohere.jsonc` at the root and the old `CohereSettings.json` beside it, whose presence beside no
-     `Cohere.jsonc` turns a run into a refusal. The inputs record names each there or absent (`RunInputs`).
-     */
-    static func filesConsulted(packageRoot: URL, explicitPath: URL?) -> [URL] {
-        if let explicitPath {
-            return [explicitPath]
-        }
-        return [packageRoot.appendingPathComponent(fileName), packageRoot.appendingPathComponent(retiredFileName)]
-    }
-
-    /*
-     `definition` is the file the project is defined by, which the config is looked for beside and the note names:
-     `Package.swift` for a package, `project.yml` for an xcodegen root, the `.xcodeproj` for a committed project.
+     The settings the driver handed over: `json` holds what it read from `source`, the file every message names. With
+     no source the root holds no settings file, and the note names the first of `candidates`, where one would be read.
+     `definition` is the file the project is defined by, which the note names: `Package.swift` for a package,
+     `project.yml` for an xcodegen root, the `.xcodeproj` for a committed project.
      */
     public static func load(
-        packageRoot: URL,
-        explicitPath: URL?,
+        source: URL?,
+        json: URL?,
+        candidates: [URL],
         definition: String = "Package.swift",
     ) throws -> RuleConfiguration {
-        let path = explicitPath ?? packageRoot.appendingPathComponent(fileName)
-        /* Looked for only beside the project: a file named by flag is read wherever it sits, whatever lies beside it. */
-        let retired = packageRoot.appendingPathComponent(retiredFileName)
-        let retiredPresent = explicitPath == nil && FileManager.default.fileExists(atPath: retired.path)
-        guard FileManager.default.fileExists(atPath: path.path) else {
-            if explicitPath != nil {
+        guard let source else {
+            if let json {
                 throw ReadFailure(
-                    path: path.path,
-                    reason: "no such file, and a config named by flag is never replaced by the defaults",
+                    path: json.path,
+                    reason: "settings were handed over with no --settings-source naming the file they were read from",
                 )
             }
-            if retiredPresent {
-                throw RetiredFileFailure(path: retired.path)
+            guard let candidate = candidates.first else {
+                return RuleConfiguration(
+                    severities: [:],
+                    note: "config: no settings were handed to cohere-swift, so every house rule ran at error",
+                )
             }
             return RuleConfiguration(
                 severities: [:],
                 note:
-                    "config: no Cohere.jsonc beside \(definition), so every house rule ran at error — put one at \(path.path) to change that",
+                    "config: no \(candidate.lastPathComponent) beside \(definition), so every house rule ran at error, "
+                    + "put one at \(candidate.path) to change that",
             )
         }
-        return try parse(Data(contentsOf: path), path: path.path)
+        guard let json else {
+            throw ReadFailure(
+                path: source.path,
+                reason: "no --settings-json was given, so the settings read from this file were never handed over",
+            )
+        }
+        let data: Data
+        do {
+            data = try Data(contentsOf: json)
+        }
+        catch {
+            throw ReadFailure(
+                path: source.path,
+                reason: "the settings read from this file could not be opened at \(json.path): \(error)",
+            )
+        }
+        return try parse(data, path: source.path)
     }
 
+    /* `path` is the settings file the driver read `data` from, which every refusal names. */
     static func parse(_ data: Data, path: String) throws -> RuleConfiguration {
         let parsed: Any
         do {
-            parsed = try JSONSerialization.jsonObject(with: JSONWithComments.plainJSON(from: data))
-        }
-        catch let failure as JSONWithComments.UnclosedComment {
-            throw ReadFailure(path: path, reason: failure.description)
+            parsed = try JSONSerialization.jsonObject(with: data)
         }
         catch {
-            /* The decoder's own words carry the line and column, which the comments made spaces leave where they were. */
             let reason = (error as NSError).userInfo[NSDebugDescriptionErrorKey] as? String ?? "\(error)"
-            throw ReadFailure(path: path, reason: "not JSON with comments: \(reason)")
+            throw ReadFailure(path: path, reason: "the settings handed over are not JSON: \(reason)")
         }
         guard let document = parsed as? [String: Any] else {
             throw ReadFailure(path: path, reason: "the top level is not an object")

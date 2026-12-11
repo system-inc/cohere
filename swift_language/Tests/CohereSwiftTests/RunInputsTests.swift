@@ -27,7 +27,7 @@ struct RunInputsTests {
         var developer: URL
         var toolchainExecutable: URL
         var pathDirectory: URL
-        /* The settings files the run looked for, as `RuleConfiguration.filesConsulted` names them. */
+        /* The settings files the driver names, as `CommandOptions.settingsFilesNamed` lists them. */
         var settingsFiles: [URL]
 
         init() throws {
@@ -43,14 +43,17 @@ struct RunInputsTests {
                 "Toolchains/XcodeDefault.xctoolchain/usr/bin/swift"
             )
             pathDirectory = base.appendingPathComponent("bin", isDirectory: true)
-            settingsFiles = RuleConfiguration.filesConsulted(packageRoot: root, explicitPath: nil)
+            settingsFiles = RunInputsTests.settingsNamed(
+                source: root.appendingPathComponent("Cohere.ts"),
+                candidates: RunInputsTests.candidates(beside: root),
+            )
             try Self.write(
                 [
                     ".gitignore": "Ignored.swift\n",
                     ".git/info/exclude": "",
                     "package/Package.swift": "// swift-tools-version:6.2\n",
                     "package/Package.resolved": "{\"pins\":[]}\n",
-                    "package/Cohere.jsonc": "{\"swift\":{\"rules\":{}}}\n",
+                    "package/Cohere.ts": "export default { swift: { rules: {} } }\n",
                     "package/Sources/App/App.swift": "struct App {}\n",
                     "package/Sources/App/Second.swift": "struct Second {}\n",
                     "package/project.yml": "name: App\n",
@@ -170,6 +173,19 @@ struct RunInputsTests {
                 /* Ignored on purpose: a leftover fixture in the temporary directory costs nothing, and failing a test that already answered would hide its answer. */
             }
         }
+    }
+
+    /* The settings files a run handed `source` and `candidates` names in its inputs record. */
+    static func settingsNamed(source: URL?, candidates: [URL]) -> [URL] {
+        var options = CommandOptions()
+        options.settingsSource = source
+        options.settingsCandidates = candidates
+        return options.settingsFilesNamed
+    }
+
+    /* Each name the driver hands as a root's settings file, beside `root`, the first the one a root should hold. */
+    static func candidates(beside root: URL) -> [URL] {
+        ["Cohere.ts", "Cohere.jsonc"].map { root.appendingPathComponent($0) }
     }
 
     /* What the replay's check compares for one recorded path, as text, so two readings compare as equal or not. */
@@ -319,49 +335,50 @@ struct RunInputsTests {
         #expect(
             try !Self.moved(in: project) {
                 try Self.rewrite(
-                    project.root.appendingPathComponent("Cohere.jsonc"),
-                    "{\"swift\":{\"rules\":{\"cohere-swift/force-cast\":\"off\"}}}\n",
+                    project.root.appendingPathComponent("Cohere.ts"),
+                    "export default { swift: { rules: { 'cohere-swift/force-cast': 'off' } } }\n",
                 )
             }
             .isEmpty
         )
-        let elsewhere = project.base.appendingPathComponent("Elsewhere/Cohere.jsonc")
-        project.settingsFiles = RuleConfiguration.filesConsulted(packageRoot: project.root, explicitPath: elsewhere)
-        try Project.write(["Elsewhere/Cohere.jsonc": "{}\n"], under: project.base)
-        let moved = try Self.moved(in: project) { try Self.rewrite(elsewhere, "{\"swift\":{}}\n") }
+        let elsewhere = project.base.appendingPathComponent("Elsewhere/Cohere.ts")
+        project.settingsFiles = Self.settingsNamed(source: elsewhere, candidates: [])
+        try Project.write(["Elsewhere/Cohere.ts": "export default {}\n"], under: project.base)
+        let moved = try Self.moved(in: project) { try Self.rewrite(elsewhere, "export default { swift: {} }\n") }
         #expect(moved.holds(elsewhere))
     }
 
     /*
-     Beside a root no walk reaches, `Cohere.jsonc` is named as a file and the old `CohereSettings.json` as absent, so an
-     edit to the one, or the other appearing, which turns the run into a refusal, is a replay's miss (#w4j7hdr).
+     Beside a root no walk reaches, the source the driver read is named as a file and every other candidate as absent,
+     so an edit to the one, or another appearing, which changes what the driver hands over, is a replay's miss.
      */
-    @Test func bothSettingsNamesAreNamedBesideTheRoot() throws {
+    @Test func everySettingsCandidateIsNamedBesideTheRoot() throws {
         try XcodeTypesPhaseTests.withFolder { folder in
             let project = folder.appendingPathComponent("project", isDirectory: true)
             try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-            try Project.write(["Cohere.jsonc": "{}\n"], under: folder)
-            let current = folder.appendingPathComponent("Cohere.jsonc")
-            let retired = folder.appendingPathComponent("CohereSettings.json")
+            let candidates = Self.candidates(beside: folder)
+            let source = candidates[0]
+            let other = candidates[1]
+            try Self.rewrite(source, "export default {}\n")
             let record = RunInputs.record(
                 package: PackageModel(name: "Fixture", root: project, toolsVersion: "", targets: []),
                 fileSet: FileSet(filesInPackage: [], owned: [], excluded: [], note: ""),
                 boundary: folder,
-                settingsFiles: RuleConfiguration.filesConsulted(packageRoot: folder, explicitPath: nil),
+                settingsFiles: Self.settingsNamed(source: source, candidates: candidates),
                 toolchainExecutable: nil,
                 environment: [:],
             )
-            #expect(Moved(paths: record.files).holds(current))
-            #expect(Moved(paths: record.absent).holds(retired))
+            #expect(Moved(paths: record.files).holds(source))
+            #expect(Moved(paths: record.absent).holds(other))
 
             let before = Self.signatures(of: record)
             Thread.sleep(forTimeInterval: 0.01)
-            try Project.write(["CohereSettings.json": "{}\n"], under: folder)
-            try Self.rewrite(current, "{\"swift\":{}}\n")
+            try Self.rewrite(other, "{}\n")
+            try Self.rewrite(source, "export default { swift: {} }\n")
             let after = Self.signatures(of: record)
             let moved = Moved(paths: before.keys.filter { before[$0] != after[$0] })
-            #expect(moved.holds(retired), "the old settings file appeared and no recorded path moved for it")
-            #expect(moved.holds(current))
+            #expect(moved.holds(other), "another candidate appeared and no recorded path moved for it")
+            #expect(moved.holds(source))
         }
     }
 
@@ -785,7 +802,7 @@ struct RunInputsTests {
                 fileSet: FileSet(filesInPackage: [], owned: [], excluded: [], note: ""),
                 pins: RunInputs.pinsRead(by: generated),
                 boundary: folder,
-                settingsFiles: RuleConfiguration.filesConsulted(packageRoot: folder, explicitPath: nil),
+                settingsFiles: [],
                 toolchainExecutable: nil,
                 environment: [:],
             )
@@ -878,5 +895,48 @@ struct RunInputsTests {
         let files = try #require(run.of("inputs").first?["files"] as? [String])
         #expect(files.contains { $0.hasSuffix("/Sources/Control/Control.swift") })
         #expect(files.contains { $0.hasSuffix("/Package.swift") })
+    }
+
+    /*
+     A run handed settings names the source and every candidate, and never the JSON the driver handed them over in,
+     which it may write again with the same settings. All three sit outside the package, where no walk names them.
+     Red under: a record that names the JSON in the source's place.
+     */
+    @Test func aRunNamesItsSettingsSourceAndCandidatesAndNeverTheJson() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "cohere-swift-handed-\(UUID().uuidString)",
+            isDirectory: true,
+        )
+        .resolvingSymlinksInPath()
+        defer {
+            do {
+                try FileManager.default.removeItem(at: folder)
+            }
+            catch {
+                /*
+                 Ignored on purpose: a leftover fixture in the temporary directory costs nothing, and failing
+                 a test that already answered would hide its answer.
+                 */
+            }
+        }
+        let candidates = Self.candidates(beside: folder)
+        let source = candidates[0]
+        let json = folder.appendingPathComponent("Settings.json")
+        try Project.write(
+            ["Cohere.ts": "export default { swift: { rules: {} } }\n", "Settings.json": #"{"swift":{"rules":{}}}"#],
+            under: folder,
+        )
+        let run = try await PipelineControlTests.run(
+            source: PipelineControlTests.cleanSource,
+            arguments: ["--lint", "--settings-source", source.path, "--settings-json", json.path]
+                + candidates.flatMap { ["--settings-candidate", $0.path] },
+        )
+        let inputs = try #require(run.of("inputs").first)
+        let files = Moved(paths: inputs["files"] as? [String] ?? [])
+        let absent = Moved(paths: inputs["absent"] as? [String] ?? [])
+        let directories = Moved(paths: inputs["directories"] as? [String] ?? [])
+        #expect(files.holds(source), "the source is not named: \(files.paths)")
+        #expect(absent.holds(candidates[1]), "the other candidate is not named absent: \(absent.paths)")
+        #expect(!files.holds(json) && !absent.holds(json) && !directories.holds(json), "the JSON was named")
     }
 }
