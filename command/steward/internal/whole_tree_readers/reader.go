@@ -400,19 +400,20 @@ var Readers = []Reader{
 	{
 		Directory: "internal/go_language/load",
 		Keyed:     true,
-		Judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum", "Cohere.jsonc",
+		Judges: []string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum", "Cohere.*",
 			"**/.gitignore", typescript_submodule.Path},
 		JudgesBuildLineKinds: true,
 		JudgesGoHeaders:      []string{"**/*.go"},
 		NamesJudged: slices.Concat([]string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum",
-			"**/vendor", "**/vendor/modules.txt", "Cohere.jsonc", "**/.gitignore"},
+			"**/vendor", "**/vendor/modules.txt", "Cohere.*", "**/.gitignore"},
 			everyFileEndingIn(BuildSourceSuffixes)),
 		NamesJudgedReason: "its walks, the lister's, go/build's reads of each directory, the census's and go's walk " +
 			"of ./..., act on a name only as go/build and go match it: a Go file, a kind go/build reads a build line " +
 			"of or lists by name, a .syso among them (buildSourceSuffixes), a module file, a `vendor` directory, " +
 			"whose presence beside a go.mod puts go in vendor mode and which its lister stats at each module's root, " +
-			"a vendored build's modules.txt, and the ignore files and Cohere.jsonc it reads, the kinds its header " +
-			"differential copies by content (copiedContents); every other name each lists and passes by, as go/build " +
+			"a vendored build's modules.txt, and the ignore files and the root's settings file it reads, `Cohere.*`, " +
+			"whichever of Cohere.jsonc and Cohere.ts it holds, the kinds its header differential copies by content " +
+			"(copiedContents); every other name each lists and passes by, as go/build " +
 			"does. A directory's name, testdata or a leading dot or underscore, decides only whether the Go files " +
 			"below it are read, which their names key. A file of any name below a package that embeds is keyed by " +
 			"content and so by its path through its go child's reads (goChildReads), and a submodule's through its " +
@@ -445,8 +446,8 @@ var Readers = []Reader{
 			"workspace, as a run reads them: every directory's entries by name and type, the header of every file " +
 			"go/build reads one of, every file of a " +
 			"kind go/build reads a build line of, cgo's sources and assembly among them, the module files, " +
-			"Cohere.jsonc and every ignore file, the census's walk, and the TypeScript submodule go.work uses, by " +
-			"its gitlink's commit. The embedded files in_process_embed.go stats by name and type " +
+			"the root's settings file and every ignore file, the census's walk, and the TypeScript submodule " +
+			"go.work uses, by its gitlink's commit. The embedded files in_process_embed.go stats by name and type " +
 			"are each below a package that embeds, so its go child's reads key them by content (goChildReads) " +
 			"(#tbhxvrw). Its tests and its go child read a Go file only for its go/build header, which the " +
 			"truncation differential holds, so a body edit leaves it skipped (#11p0bcc)",
