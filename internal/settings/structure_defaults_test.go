@@ -3,6 +3,8 @@ package settings
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // cohere:system-inc/structure carries what every Structure project shares, so a project's own settings file
@@ -25,8 +27,8 @@ const structureTailwindSettings = `{"entryPoint":"./app/_theme/styles/theme.css"
 // loadStructureProject loads a project whose own file is contents, beside nothing else, through the real set.
 func loadStructureProject(test *testing.T, contents string) (*Configuration, string) {
 	test.Helper()
-	directory := writeConfigs(test, map[string]string{"Cohere.jsonc": contents})
-	return loadOrFail(test, filepath.Join(directory, "Cohere.jsonc")), directory
+	directory := writeConfigs(test, map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(contents)})
+	return loadOrFail(test, filepath.Join(directory, "Cohere.ts")), directory
 }
 
 func TestStructureGuardsItsLibraryAndCollectionsByDefault(test *testing.T) {
@@ -68,11 +70,11 @@ func TestAProjectsOwnAllowedListReplacesTheStructureSets(test *testing.T) {
 			elements, own)
 	}
 
-	unreasoned := writeConfigs(test, map[string]string{"Cohere.jsonc": `{
+	unreasoned := writeConfigs(test, map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{
 		"extends": "cohere:system-inc/structure",
 		"rules": {"nexus/boundary-no-project-import": ["error", ` + own + `]}
-	}`})
-	refusedWith(test, filepath.Join(unreasoned, "Cohere.jsonc"), "differently from the file it extends")
+	}`)})
+	refusedWith(test, filepath.Join(unreasoned, "Cohere.ts"), "differently from the file it extends")
 }
 
 func TestStructureCarriesTheTailwindSettingsAProjectMayReplace(test *testing.T) {

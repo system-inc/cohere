@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings/project_kind"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A project says what it is in its own file, an application when it says nothing, and a value that is neither kind
@@ -17,7 +18,9 @@ func TestAProjectsOwnFileDeclaresItsKind(test *testing.T) {
 		`{"project": "Application"}`: project_kind.Application,
 		`{"rules": {}}`:              project_kind.Application,
 	} {
-		loaded, loadError := Load(writeSettingsFiles(test, map[string]string{"Cohere.jsonc": contents}))
+		loaded, loadError := Load(writeSettingsFiles(test, map[string]string{
+			"Cohere.ts": settings_fixture.CohereTypeScript(contents),
+		}))
 		if loadError != nil {
 			test.Fatalf("%s: %v", contents, loadError)
 		}
@@ -26,8 +29,10 @@ func TestAProjectsOwnFileDeclaresItsKind(test *testing.T) {
 		}
 	}
 
-	_, loadError := Load(writeSettingsFiles(test, map[string]string{"Cohere.jsonc": `{"project": "library"}`}))
-	if loadError == nil || !strings.Contains(loadError.Error(), "Cohere.jsonc") ||
+	_, loadError := Load(writeSettingsFiles(test, map[string]string{
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"project": "library"}`),
+	}))
+	if loadError == nil || !strings.Contains(loadError.Error(), "Cohere.ts") ||
 		!strings.Contains(loadError.Error(), `"Library"`) {
 		test.Fatalf("a kind spelled otherwise should be refused naming the file and the kinds, got %v", loadError)
 	}
@@ -39,8 +44,8 @@ func TestOnlyTheProjectsOwnFileDeclaresItsKind(test *testing.T) {
 	test.Parallel()
 
 	_, loadError := Load(writeSettingsFiles(test, map[string]string{
-		"Base.json":    `{"project": "Library"}`,
-		"Cohere.jsonc": `{"extends": "./Base.json"}`,
+		"Base.json": `{"project": "Library"}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./Base.json"}`),
 	}))
 	if loadError == nil ||
 		!strings.Contains(loadError.Error(), "only a project's own file may say what the project is") {
@@ -54,7 +59,7 @@ func TestASetMayNotDeclareAProjectKind(test *testing.T) {
 	withSetFiles(test, map[string]string{"declares-kind": `{"project": "Library"}`})
 
 	_, loadError := Load(writeSettingsFiles(test, map[string]string{
-		"Cohere.jsonc": `{"extends": "cohere:declares-kind"}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "cohere:declares-kind"}`),
 	}))
 	if loadError == nil || !strings.Contains(loadError.Error(), "a set is never a project") ||
 		!strings.Contains(loadError.Error(), "cohere:declares-kind") {
@@ -70,7 +75,7 @@ func TestASetMayNotDeclareAProjectKind(test *testing.T) {
 	// The baseline: the same set without the key loads.
 	withSetFiles(test, map[string]string{"declares-kind": `{}`})
 	if _, loadError := Load(writeSettingsFiles(test, map[string]string{
-		"Cohere.jsonc": `{"extends": "cohere:declares-kind", "project": "Library"}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "cohere:declares-kind", "project": "Library"}`),
 	})); loadError != nil {
 		test.Fatalf("a project's own kind beside a set that declares none should load: %v", loadError)
 	}

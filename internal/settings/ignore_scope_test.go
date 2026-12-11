@@ -14,7 +14,7 @@ func TestAnIgnoreScopeMatchesEachPathAsTheSettingsFileReadsIt(test *testing.T) {
 	test.Parallel()
 	from := filepath.Join(string(filepath.Separator), "project")
 	scope := settings_file.IgnoreScope{
-		File: filepath.Join(from, "Cohere.jsonc"),
+		File: filepath.Join(from, "Cohere.ts"),
 		From: from,
 		Entries: []settings_file.IgnoreEntry{
 			{Pattern: "vendored/plain/**", Kind: settings_file.IgnoreKindThirdParty},
