@@ -108,23 +108,21 @@ func TestAProjectOnStructureTakesStructuresSets(test *testing.T) {
 	}
 	account := own.Detection.Account()
 	for _, part := range []string{
-		"extends cohere:react, cohere:next, cohere:tailwind, cohere:system-inc/structure",
-		"since Cohere.jsonc names none and @structure resolves NetworkService",
-		"(" + structureModulePath + `, through tsconfig.json's "@structure/*")`,
+		"extends cohere:react, cohere:next, cohere:tailwind, cohere:system-inc/structure, since @structure resolves " +
+			"NetworkService (" + structureModulePath + ") and Cohere.jsonc names none",
 	} {
 		if !strings.Contains(account, part) {
 			test.Errorf("the account %q does not say %q", account, part)
 		}
 	}
-	present, absent := RunInputsOf(filepath.Join(root, "Cohere.jsonc"))
 	module := filepath.Join(root, filepath.FromSlash(structureModulePath))
-	if !slices.Equal(present, []string{module}) || len(absent) != 0 {
-		test.Errorf("a replay keys on %v present and %v absent, want the recognizing module alone", present, absent)
+	asWritten := func(path string) string { return path }
+	if outcome := DetectionOf(filepath.Join(root, "Cohere.jsonc")).Outcome(asWritten); outcome != "Structure "+module {
+		test.Errorf("the outcome a cache keys on reads %q, want Structure and the module that recognized it", outcome)
 	}
 }
 
-// A project whose @structure alias reaches no Structure module takes nexus's sets, and each path Structure's module
-// was looked for at is named as missed, so one written there later is noticed.
+// A project whose @structure alias reaches no Structure module takes nexus's sets.
 func TestAProjectOnNexusAloneTakesNexussSets(test *testing.T) {
 	test.Parallel()
 	root := projectWith(test, houseLayout(map[string]string{"Cohere.jsonc": `{}`, nexusModulePath: nexusModule}))
@@ -135,13 +133,6 @@ func TestAProjectOnNexusAloneTakesNexussSets(test *testing.T) {
 	}
 	if !slices.Contains(layerPaths(layers), "cohere:system-inc/base") {
 		test.Errorf("the chain reads %v, want cohere:system-inc/base", layerPaths(layers))
-	}
-	missedModule := filepath.Join(root, "libraries", "structure", "source", "services", "network", "NetworkService")
-	if want := []string{missedModule + ".ts", missedModule + ".tsx", missedModule + ".d.ts"}; !slices.Equal(
-		detection.Missed,
-		want,
-	) {
-		test.Errorf("missed %v, want %v", detection.Missed, want)
 	}
 }
 
@@ -205,42 +196,54 @@ func TestAStrangersAliasReachingNoModuleOfOursIsNotOneOfOurs(test *testing.T) {
 	}
 }
 
-// Each top-level form a module exports a name by recognizes the library, and a name exported only inside a namespace,
-// or only declared, does not.
-func TestEachTopLevelExportFormRecognizesTheLibrary(test *testing.T) {
+// A module recognizes its library only when it declares the row's name as the row's kind at its top level and
+// exports it, where it is declared or by an export list. A stranger's look-alike, the file there with the name
+// declared some other way, recognizes nothing.
+func TestOnlyATopLevelExportOfTheRowsKindRecognizesTheLibrary(test *testing.T) {
 	test.Parallel()
-	for module, recognized := range map[string]bool{
-		"export class NetworkService {}\n":                                true,
-		"export abstract class NetworkService {}\n":                       true,
-		"export const NetworkService = 1;\n":                              true,
-		"export function NetworkService(): void {}\n":                     true,
-		"class Inner {}\nexport { Inner as NetworkService };\n":           true,
-		"class NetworkService {}\nexport { NetworkService };\n":           true,
-		"export { NetworkService } from './Elsewhere';\n":                 true,
-		"class NetworkService {}\n":                                       false,
-		"export namespace Outer { export class NetworkService {} }\n":     false,
-		"export class Network {}\nexport const service = 1;\n":            false,
-		"export { NetworkService as Renamed } from './NetworkService';\n": false,
-	} {
-		root := projectWith(test, houseLayout(map[string]string{"Cohere.jsonc": `{}`, structureModulePath: module}))
+	cases := []struct {
+		path       string
+		module     string
+		recognized bool
+	}{
+		{structureModulePath, "export class NetworkService {}\n", true},
+		{structureModulePath, "export abstract class NetworkService {}\n", true},
+		{structureModulePath, "class NetworkService {}\nexport { NetworkService };\n", true},
+		{structureModulePath, "class Inner {}\nexport { Inner as NetworkService };\n", true},
+		{structureModulePath, "class NetworkService {}\n", false},
+		{structureModulePath, "export const NetworkService = class {};\n", false},
+		{structureModulePath, "export function NetworkService(): void {}\n", false},
+		{structureModulePath, "export default class NetworkService {}\n", false},
+		{structureModulePath, "export { NetworkService } from './Elsewhere';\n", false},
+		{structureModulePath, "export namespace Outer { export class NetworkService {} }\n", false},
+		{structureModulePath, "export class Network {}\nexport const service = 1;\n", false},
+		{nexusModulePath, "export function defineCapability(): void {}\n", true},
+		{nexusModulePath, "export const defineCapability = (): void => {};\n", false},
+		{nexusModulePath, "export class defineCapability {}\n", false},
+	}
+	for _, testCase := range cases {
+		root := projectWith(test, houseLayout(map[string]string{"Cohere.jsonc": `{}`, testCase.path: testCase.module}))
 		layers := readProject(test, root)
 		found := layers[len(layers)-1].Detection.Found != nil
-		if found != recognized {
-			test.Errorf("a module reading %q recognized Structure: %v, want %v", module, found, recognized)
+		if found != testCase.recognized {
+			test.Errorf("%s reading %q recognized a library: %v, want %v", testCase.path, testCase.module, found,
+				testCase.recognized)
 		}
 	}
 }
 
-// A module reached as `.tsx` or `.d.ts`, as module resolution tries them after `.ts`, recognizes the library too.
+// A module reached as `.tsx`, as module resolution tries it after `.ts`, recognizes the library too, and a declaration
+// file, which holds no class of its own, does not.
 func TestAModuleIsFoundByEachExtensionResolutionTries(test *testing.T) {
 	test.Parallel()
-	for _, extension := range []string{".tsx", ".d.ts"} {
+	for extension, recognized := range map[string]bool{".tsx": true, ".d.ts": false} {
 		modulePath := strings.TrimSuffix(structureModulePath, ".ts") + extension
 		root := projectWith(test, houseLayout(map[string]string{"Cohere.jsonc": `{}`, modulePath: structureModule}))
 		layers := readProject(test, root)
-		if found := layers[len(layers)-1].Detection.Found; found == nil ||
-			found.Module != filepath.Join(root, filepath.FromSlash(modulePath)) {
-			test.Errorf("a module at %s was not recognized: %+v", modulePath, found)
+		found := layers[len(layers)-1].Detection.Found
+		if (found != nil) != recognized ||
+			(found != nil && found.Module != filepath.Join(root, filepath.FromSlash(modulePath))) {
+			test.Errorf("a module at %s recognized %+v, want recognized %v", modulePath, found, recognized)
 		}
 	}
 }
@@ -256,7 +259,7 @@ func TestAProjectWithNoSettingsFileTakesTheLibrarysSets(test *testing.T) {
 	if own.Path != filepath.Join(root, "Cohere.jsonc") || own.Detection == nil || own.Detection.Found == nil {
 		test.Fatalf("the project with no settings file read as %v, %+v", layerPaths(layers), own.Detection)
 	}
-	if !strings.Contains(own.Detection.Account(), "since there is no Cohere.jsonc") {
+	if !strings.Contains(own.Detection.Account(), "and there is no Cohere.jsonc") {
 		test.Errorf("the account %q does not say there is no settings file", own.Detection.Account())
 	}
 	entries, ignoreEntriesOfError := IgnoreEntriesOf(filepath.Join(root, "Cohere.jsonc"))

@@ -202,11 +202,19 @@ func beginRunCache(invocation *cohereInvocation, location projectLocation) (*pro
 		// What the run leaves to nearer projects changes what it reports, and it arrives by a variable the
 		// arguments do not show. See ownership.go.
 		"yield="+projectYieldFingerprint(invocation),
+		"library="+libraryOutcome(location, anchor),
 	)
 	if session == nil {
 		return nil, replay
 	}
 	return session.recorder, replay
+}
+
+// libraryOutcome is which library of ours the project's settings take their sets from, and the module that recognized
+// it, detected afresh (settings_file.DetectionOf): a key on the outcome, never on the module's bytes, so an edit to
+// the library's code re-judges nothing while an export gone, or a module newly reached, is a different key.
+func libraryOutcome(location projectLocation, anchor program.PathAnchor) string {
+	return settings_file.DetectionOf(location.LintConfigFileName).Outcome(anchor.Stable)
 }
 
 // runCacheReplay is whether a run cache's beginning replayed a recorded run in place of this one, and the code
@@ -738,9 +746,7 @@ func declareRunCacheInputs(invocation *cohereInvocation, files ...string) {
 // declareLintConfigInputs adds the lint config and every file it extends to this run's inputs, each present or
 // absent by what is on disk. Zero config is the default settings file missing (#e0tybvv): declared as a file the
 // run read, recording stat'ed a file that was not there and refused the record, so a zero-config project never
-// replayed. Its absence is the input, since creating the file changes what runs. So are the module that recognized
-// the library the project stands on, and each path its tsconfig led a library's module to and found no file at
-// (settings_file.RunInputsOf): the library's sets apply only while it is still what it was.
+// replayed. Its absence is the input, since creating the file changes what runs.
 func declareLintConfigInputs(invocation *cohereInvocation, path string) {
 	session := invocation.runCache
 	if session == nil {
@@ -753,9 +759,6 @@ func declareLintConfigInputs(invocation *cohereInvocation, path string) {
 			session.extraAbsent = append(session.extraAbsent, source)
 		}
 	}
-	present, absent := settings_file.RunInputsOf(path)
-	session.extraFiles = append(session.extraFiles, present...)
-	session.extraAbsent = append(session.extraAbsent, absent...)
 }
 
 // noteFormatWalkGaps says, in the run's gaps, what a format walk the run used could not decide: a repository's index
@@ -1293,6 +1296,10 @@ func findingsCacheKey(
 	// without its own bytes changing, when another file starts importing next.
 	if fingerprint := graph.LintConfiguration.DetectionFingerprint(); fingerprint != "" {
 		facts = append(facts, "house-sets="+fingerprint)
+	}
+	// Which library of ours gave the sets, and the module that recognized it: the outcome, never the module's bytes.
+	if graph.LintConfiguration != nil {
+		facts = append(facts, "library="+graph.LintConfiguration.Detection.Outcome(anchor.Stable))
 	}
 	compilerFacts, compilerOptionsFactsError := compilerOptionsFacts(graph, location)
 	if compilerOptionsFactsError != nil {

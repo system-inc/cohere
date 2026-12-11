@@ -8,15 +8,34 @@ import (
 )
 
 // A project whose settings name no `extends` takes the sets of the library of ours its tsconfig reaches (#v0bpjbt).
-// These run cohere whole: the library's module and the `paths` that reach it decide what runs, so the run cache must
-// re-judge when either moves, and every account of the run says where the sets came from.
+// These run cohere whole, on a project with stand-ins for Structure's and nexus's recognizing modules: which library
+// is recognized decides what runs, so the run cache must re-judge when the outcome moves, and every account of the run
+// says where the sets came from.
 
-// nexusCapabilityPath is where the fixture's nexus keeps the module that recognizes it, and nexusCapability what the
-// module says.
+// The stand-in modules, where the fixture's tsconfig maps @structure and @nexus, and what each says.
 const (
+	networkServicePath  = "libraries/structure/source/services/network/NetworkService.ts"
+	networkService      = "export class NetworkService {}\n"
 	nexusCapabilityPath = "libraries/nexus/source/capabilities/Capability.ts"
 	nexusCapability     = "export function defineCapability(): void {}\n"
 )
+
+// The sets lines a run prints for each outcome.
+const (
+	structureSetsLine = "sets: extends cohere:react, cohere:next, cohere:tailwind, cohere:system-inc/structure, " +
+		"since @structure resolves NetworkService (" + networkServicePath + ") and Cohere.jsonc names none"
+	nexusSetsLine = "sets: extends cohere:system-inc/base, since @nexus resolves defineCapability (" +
+		nexusCapabilityPath + ") and Cohere.jsonc names none"
+	houseStackSetsLine = "sets: cohere:typescript on every file"
+)
+
+// librarySetsTsconfig is the fixture's tsconfig with paths mapping @structure and @nexus under libraryDirectory.
+func librarySetsTsconfig(libraryDirectory string) string {
+	return `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
+		`"moduleResolution":"bundler","incremental":true,"tsBuildInfoFile":".cache/ts/tsconfig.tsbuildinfo",` +
+		`"paths":{"@structure/*":["./` + libraryDirectory + `/structure/*"],"@nexus/*":["./` + libraryDirectory +
+		`/nexus/*"]}},"include":["source"]}`
+}
 
 // librarySetsFinding is a finding line, as the run prints one.
 var librarySetsFinding = regexp.MustCompile(`(?m)^\S+:\d+:\d+ - .*$`)
@@ -26,118 +45,109 @@ func librarySetsFindings(output string) string {
 	return strings.Join(librarySetsFinding.FindAllString(output, -1), "\n")
 }
 
-// newLibrarySetsFixture is the run cache fixture as a project on nexus, under libraries/nexus and reached through the
-// tsconfig's @nexus alias, so it gets the house tier, with a file only that tier's rules report.
+// newLibrarySetsFixture is the run cache fixture as a project on Structure, with nexus beside it, both under libraries
+// and reached through the tsconfig's aliases, and a file only nexus's house tier reports.
 func newLibrarySetsFixture(test *testing.T) *runCacheFixture {
 	test.Helper()
 	fixture := newRunCacheFixture(test)
-	fixture.write(
-		"tsconfig.json",
-		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler","incremental":true,"tsBuildInfoFile":".cache/ts/tsconfig.tsbuildinfo","paths":{"@nexus/*":["./libraries/nexus/*"]}},"include":["source"]}`,
-	)
+	fixture.write("tsconfig.json", librarySetsTsconfig("libraries"))
 	// The project's own file names no extends, and inside our tiers it may turn nothing off without a reason.
 	fixture.write("Cohere.jsonc", `{}`)
+	fixture.write(networkServicePath, networkService)
 	fixture.write(nexusCapabilityPath, nexusCapability)
 	fixture.write("source/say.ts", "export function say(): void {\n    console.log('said');\n}\n")
 	fixture.commit()
 	return fixture
 }
 
-// requireConsoleFinding fails unless the house tier's console rule reported source/say.ts, which is what tells a run
-// that recognized nexus from one that did not.
-func requireConsoleFinding(test *testing.T, output string, want bool) {
+// requireSetsLine fails unless the run's output carries line, the account of the outcome it was judged under.
+func requireSetsLine(test *testing.T, output string, line string) {
 	test.Helper()
-	reported := strings.Contains(librarySetsFindings(output), "consistency-no-console")
-	if reported != want {
-		test.Fatalf("the house tier's console rule reported: %v, want %v:\n%s", reported, want, output)
+	if !strings.Contains(output, line) {
+		test.Fatalf("the run does not say %q:\n%s", line, output)
 	}
 }
 
-// A library module that stops exporting the name that recognizes it re-judges the tree: the run cache does not replay
-// the verdict the library's sets gave, and the warm run reports what a run with no cache reports.
-func TestALibraryNoLongerRecognizedReJudgesTheTree(test *testing.T) {
-	test.Parallel()
-	fixture := newLibrarySetsFixture(test)
-	// A run over files written this second is not recorded, so the second run records and the third replays.
+// replayedOnce runs the fixture until a run replays, failing when the third does not: a run over files written this
+// second is not recorded, so the second records and the third replays.
+func replayedOnce(test *testing.T, fixture *runCacheFixture) string {
+	test.Helper()
 	fixture.run(true, "--no-fix")
 	fixture.run(true, "--no-fix")
 	replayed, _ := fixture.run(true, "--no-fix")
 	if !isRunCacheReplay(replayed) {
 		test.Fatalf("an unchanged tree did not replay:\n%s", replayed)
 	}
-	requireConsoleFinding(test, replayed, true)
-	if !strings.Contains(replayed, "sets: extends cohere:system-inc/base, since Cohere.jsonc names none and @nexus "+
-		"resolves defineCapability ("+nexusCapabilityPath) {
-		test.Errorf("the verbose account does not say where the sets came from:\n%s", replayed)
-	}
+	return replayed
+}
 
-	fixture.write(nexusCapabilityPath, "export function defineAdapter(): void {}\n")
+// requireWarmMatchesCold fails unless a run through the cache and one with none report alike, after a change the
+// cache must not replay across.
+func requireWarmMatchesCold(test *testing.T, fixture *runCacheFixture, change string) string {
+	test.Helper()
 	warm, warmExit := fixture.run(true, "--no-fix")
 	cold, coldExit := fixture.run(false, "--no-fix")
 	if isRunCacheReplay(warm) {
-		test.Fatalf("a run after the library's module stopped exporting its name replayed the verdict before:\n%s",
-			warm)
+		test.Fatalf("a run after %s replayed the verdict before it:\n%s", change, warm)
 	}
-	requireConsoleFinding(test, cold, false)
 	if librarySetsFindings(warm) != librarySetsFindings(cold) || warmExit != coldExit {
-		test.Errorf("after the library's module was edited the warm run disagrees with a run with no cache:\n"+
-			"--- warm\n%s\n--- cold\n%s", warm, cold)
+		test.Fatalf("after %s the warm run disagrees with a run with no cache:\n--- warm\n%s\n--- cold\n%s",
+			change, warm, cold)
+	}
+	return warm
+}
+
+// Structure's module is read afresh every run, never keyed by its bytes, so a cached run still notices an export
+// that's gone: with NetworkService no longer exported, the project falls to nexus's sets, and the verdict with them.
+func TestAnExportGoneFromTheLibraryFlipsTheSetsThroughTheCache(test *testing.T) {
+	test.Parallel()
+	fixture := newLibrarySetsFixture(test)
+	replayed := replayedOnce(test, fixture)
+	requireSetsLine(test, replayed, structureSetsLine)
+
+	fixture.write(networkServicePath, "export class Network {}\n")
+	warm := requireWarmMatchesCold(test, fixture, "NetworkService's export went")
+	requireSetsLine(test, warm, nexusSetsLine)
+	if librarySetsFindings(warm) == librarySetsFindings(replayed) {
+		test.Fatalf("the sets changed and the findings did not, so the run proves nothing:\n%s", warm)
 	}
 }
 
-// Editing the tsconfig's paths so @nexus no longer reaches nexus re-judges the tree: the project is back on the house
-// stack, and the warm run says what a run with no cache says.
+// An edit to the library's code that leaves what it exports as it was re-judges nothing: the outcome is the key, not
+// the module's bytes.
+func TestAnEditThatKeepsTheExportReplays(test *testing.T) {
+	test.Parallel()
+	fixture := newLibrarySetsFixture(test)
+	replayedOnce(test, fixture)
+
+	fixture.write(networkServicePath, "// Reads the network.\nexport class NetworkService {\n    read(): void {}\n}\n")
+	replayed, _ := fixture.run(true, "--no-fix")
+	if !isRunCacheReplay(replayed) {
+		test.Fatalf("an edit that kept NetworkService exported did not replay:\n%s", replayed)
+	}
+}
+
+// Editing the tsconfig's paths so neither alias reaches a library of ours re-judges the tree: the project is back on
+// the house stack, and the warm run says what a run with no cache says.
 func TestPathsThatNoLongerReachTheLibraryReJudgeTheTree(test *testing.T) {
 	test.Parallel()
 	fixture := newLibrarySetsFixture(test)
-	fixture.run(true, "--no-fix")
-	fixture.run(true, "--no-fix")
-	replayed, _ := fixture.run(true, "--no-fix")
-	if !isRunCacheReplay(replayed) {
-		test.Fatalf("an unchanged tree did not replay:\n%s", replayed)
-	}
-	requireConsoleFinding(test, replayed, true)
+	requireSetsLine(test, replayedOnce(test, fixture), structureSetsLine)
 
-	fixture.write(
-		"tsconfig.json",
-		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler","incremental":true,"tsBuildInfoFile":".cache/ts/tsconfig.tsbuildinfo","paths":{"@nexus/*":["./libraries/elsewhere/*"]}},"include":["source"]}`,
-	)
-	warm, warmExit := fixture.run(true, "--no-fix")
-	cold, coldExit := fixture.run(false, "--no-fix")
-	if isRunCacheReplay(warm) {
-		test.Fatalf("a run after the paths moved replayed the verdict the library's sets gave:\n%s", warm)
-	}
-	requireConsoleFinding(test, cold, false)
-	if !strings.Contains(cold, "sets: cohere:typescript on every file") {
-		test.Errorf("with no library reached, the house stack's line is not the account:\n%s", cold)
-	}
-	if librarySetsFindings(warm) != librarySetsFindings(cold) || warmExit != coldExit {
-		test.Errorf("after the paths moved the warm run disagrees with a run with no cache:\n"+
-			"--- warm\n%s\n--- cold\n%s", warm, cold)
-	}
+	fixture.write("tsconfig.json", librarySetsTsconfig("elsewhere"))
+	requireSetsLine(test, requireWarmMatchesCold(test, fixture, "the paths moved"), houseStackSetsLine)
 }
 
-// A library's module written where the paths already pointed, at a file that was not there, re-judges the tree: each
-// path it was missed at is an input by its absence.
+// A library's module written where the paths already pointed, at a file that was not there, re-judges the tree.
 func TestALibraryWrittenWhereThePathsPointReJudgesTheTree(test *testing.T) {
 	test.Parallel()
 	fixture := newLibrarySetsFixture(test)
-	fixture.remove(nexusCapabilityPath)
+	fixture.remove(networkServicePath)
 	fixture.commit()
-	fixture.run(true, "--no-fix")
-	fixture.run(true, "--no-fix")
-	replayed, _ := fixture.run(true, "--no-fix")
-	if !isRunCacheReplay(replayed) {
-		test.Fatalf("an unchanged tree did not replay:\n%s", replayed)
-	}
-	requireConsoleFinding(test, replayed, false)
+	requireSetsLine(test, replayedOnce(test, fixture), nexusSetsLine)
 
-	fixture.write(nexusCapabilityPath, nexusCapability)
-	warm, _ := fixture.run(true, "--no-fix")
-	if isRunCacheReplay(warm) {
-		test.Fatalf("a run after the library's module was written replayed the house stack's verdict:\n%s", warm)
-	}
-	requireConsoleFinding(test, warm, true)
+	fixture.write(networkServicePath, networkService)
+	requireSetsLine(test, requireWarmMatchesCold(test, fixture, "NetworkService was written"), structureSetsLine)
 }
 
 // Under --tsconfig naming another tsconfig, the library is still looked for through the tsconfig.json beside the
@@ -152,10 +162,7 @@ func TestDetectionReadsTheTsconfigBesideTheSettingsFileUnderTsconfig(test *testi
 	)
 	fixture.commit()
 	output, _ := fixture.run(false, "--no-fix", "--tsconfig", "tsconfig.other.json")
-	requireConsoleFinding(test, output, true)
-	if !strings.Contains(output, "through tsconfig.json's \"@nexus/*\")") {
-		test.Errorf("the account does not name the tsconfig the library was reached through:\n%s", output)
-	}
+	requireSetsLine(test, output, structureSetsLine)
 }
 
 // --print-config and --explain say where the sets came from.
@@ -172,13 +179,12 @@ func TestPrintConfigAndExplainSayWhereTheSetsCameFrom(test *testing.T) {
 	if decodeError := json.Unmarshal([]byte(printed[strings.Index(printed, "{"):]), &document); decodeError != nil {
 		test.Fatalf("--print-config printed no JSON: %v\n%s", decodeError, printed)
 	}
-	if !strings.HasPrefix(document.ExtendsFrom, "extends cohere:system-inc/base, since Cohere.jsonc names none") ||
-		!strings.Contains(document.ExtendsFrom, "@nexus resolves defineCapability") {
-		test.Errorf("extendsFrom reads %q", document.ExtendsFrom)
+	if want := strings.TrimPrefix(structureSetsLine, "sets: "); document.ExtendsFrom != want {
+		test.Errorf("extendsFrom reads %q, want %q", document.ExtendsFrom, want)
 	}
 
 	explained, _ := fixture.run(false, "--no-fix", "--explain", "source/say.ts")
-	if !strings.Contains(explained, "  sets: extends cohere:system-inc/base, since Cohere.jsonc names none") {
+	if !strings.Contains(explained, "  "+structureSetsLine) {
 		test.Errorf("--explain does not say where the sets came from:\n%s", explained)
 	}
 }

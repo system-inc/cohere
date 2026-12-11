@@ -248,19 +248,19 @@ cohere-swift's rules, read by cohere-swift itself: under rules, each Swift rule'
 
 ## Our libraries
 
-cohere recognizes a library of ours by a module only it has, reached through the project's `paths`
-and exporting the name below at its top level, and gives the project that library's sets. The first
-row recognized wins:
+cohere recognizes a library of ours by a module only it has, reached through the project's `paths` as
+`.ts` or `.tsx`, which declares and exports the class or function below at its top level, read by parsing
+that one file. The project gets that library's sets, and the first row recognized wins:
 
-| Library   | Module                                              | Exports            | Sets                                                                            |
-| --------- | --------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------- |
-| Structure | `@structure/source/services/network/NetworkService` | `NetworkService`   | `cohere:react`, `cohere:next`, `cohere:tailwind`, `cohere:system-inc/structure` |
-| nexus     | `@nexus/source/capabilities/Capability`             | `defineCapability` | `cohere:system-inc/base`                                                        |
+| Library   | Module                                              | Exports                     | Sets                                                                            |
+| --------- | --------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------- |
+| Structure | `@structure/source/services/network/NetworkService` | class `NetworkService`      | `cohere:react`, `cohere:next`, `cohere:tailwind`, `cohere:system-inc/structure` |
+| nexus     | `@nexus/source/capabilities/Capability`             | function `defineCapability` | `cohere:system-inc/base`                                                        |
 
 Every tsconfig whose `paths` decide where a module is looked for is an input of the run, so editing
-one judges every file again. The findings kept for each file key on which row matched, through the sets
-it gives, and never on the library module's bytes; a whole run is replayed only while that module, and
-each path a module was looked for at and not found, are as they were.
+one judges every file again. The caches key on the outcome, which row matched and the module it
+resolved, detected afresh every run, and never on the module's bytes: an edit to the library's code
+re-judges nothing, and an export gone re-judges everything.
 
 ## Severities
 
