@@ -61,7 +61,7 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 				"%s: %w; delete it, since cohere reads format options only from a \"format\" block in %s",
 				leftover,
 				ErrorPrettierConfigRemains,
-				SettingsFileName,
+				settings_file.FileName,
 			),
 		}
 	}
@@ -69,7 +69,7 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 	if refusal := settings_file.Refuse(directory); refusal != nil {
 		return resolved{resolveError: refusal}
 	}
-	path := filepath.Join(directory, SettingsFileName)
+	path := filepath.Join(directory, settings_file.FileName)
 	if _, statError := os.Stat(path); statError == nil {
 		resolution, chainOfError := chainOf(path)
 		return resolved{resolution: resolution, resolveError: chainOfError}

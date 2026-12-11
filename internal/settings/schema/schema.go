@@ -115,11 +115,11 @@ func document(ruleNames []string, nexusTier bool) (*schemaNode, error) {
 		return nil, definitionsError
 	}
 
-	title := "Cohere.jsonc"
+	title := settings_file.FileName
 	summary := "cohere's settings for one repository: what it checks, how strictly, how it formats, and which paths " +
 		"it never touches. With no file at all, cohere applies the house stack and the house format."
 	if nexusTier {
-		title = "NexusCohere.jsonc"
+		title = settings_file.NexusFileName
 		summary = "The Nexus tier our repositories' settings reach. In a chain extending a cohere:system-inc set " +
 			"it is the one file that holds the format block, so every one of our repositories formats the same way."
 	}

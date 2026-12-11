@@ -11,9 +11,6 @@ import (
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
-// settingsFileName is the settings file whose ignorePatterns govern a Go root, the one the format walk reads.
-const settingsFileName = "Cohere.jsonc"
-
 // IgnoreReads are the paths IgnoresFor read to decide a root's ignore entries, for the run's inputs record: Files the
 // settings files it read, the governing file and every file its `extends` chain reads, and Absent each Cohere.jsonc it
 // looked for and did not find, between the root and the governing file, so one created there moves the key as an edit
@@ -63,7 +60,7 @@ func governingSettingsFile(root string) (string, []string, error) {
 	repository := gitignore.RepositoryOf(root)
 	var absent []string
 	for directory := filepath.Clean(root); ; {
-		candidate := filepath.Join(directory, settingsFileName)
+		candidate := settings_file.PathIn(directory)
 		information, statError := os.Stat(candidate)
 		if statError == nil && information.Mode().IsRegular() {
 			return candidate, absent, nil

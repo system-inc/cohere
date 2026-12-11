@@ -109,9 +109,6 @@ type Settings struct {
 	Note string
 }
 
-// settingsFileName is the file cohere-go reads beside go.work or go.mod when no path is named.
-const settingsFileName = "Cohere.jsonc"
-
 // Path is the settings file Load reads for cohere-go rooted at root: explicitPath when the driver named one
 // with `--lint-config`, or else the Cohere.jsonc beside go.work or go.mod, there or not. cohere-go's
 // inputs record names it, so a replay sees the file appear, change or go.
@@ -119,7 +116,7 @@ func Path(root string, explicitPath string) string {
 	if explicitPath != "" {
 		return explicitPath
 	}
-	return filepath.Join(root, settingsFileName)
+	return settings_file.PathIn(root)
 }
 
 // Load reads the settings for cohere-go rooted at root, from the file Path names. knownRules is every rule name
@@ -137,7 +134,7 @@ func Load(root string, explicitPath string, knownRules []string, modulePaths []s
 			return Settings{}, refusal
 		}
 		return defaults(knownRules, fmt.Sprintf("config: no %s beside %s, so every house rule ran at error; "+
-			"put one at %s to change that", settingsFileName, rootManifest(root), path)), nil
+			"put one at %s to change that", settings_file.FileName, rootManifest(root), path)), nil
 	}
 	if readError != nil {
 		return Settings{}, fmt.Errorf("reading %s: %w", path, readError)

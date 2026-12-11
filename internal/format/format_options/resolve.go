@@ -30,9 +30,6 @@ import (
  * alone. A refusal says which file and why.
  */
 
-// SettingsFileName is the file a repository's cohere configuration lives in.
-const SettingsFileName = "Cohere.jsonc"
-
 // ErrorPrettierConfigRemains is a refusal over Prettier config left where cohere no longer reads it. A
 // caller walking repositories it was not asked about (a nested one, pinned to its own adoption) can
 // tell this apart from a config that is wrong.
@@ -161,10 +158,6 @@ func chainOf(path string) (Resolution, error) {
 	chains.mutex.Unlock()
 	return resolution, nil
 }
-
-// NexusTierFileName is the Nexus tier as a file, the copy the Nexus repository keeps for its ESLint twin.
-// No chain names it: ours reach the tier as NexusTierSetName.
-const NexusTierFileName = "NexusCohere.jsonc"
 
 // NexusTierSetName is the Nexus tier as the rule set cohere carries. Every set extends it, and its
 // format block is the house format, what zero config formats with.

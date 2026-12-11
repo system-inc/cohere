@@ -26,8 +26,8 @@ var Retired = []struct {
 	OldName string
 	NewName string
 }{
-	{OldName: "CohereSettings.json", NewName: "Cohere.jsonc"},
-	{OldName: "NexusCohereSettings.json", NewName: "NexusCohere.jsonc"},
+	{OldName: "CohereSettings.json", NewName: FileName},
+	{OldName: "NexusCohereSettings.json", NewName: NexusFileName},
 }
 
 // Refuse returns why directory can't be read for settings when it holds a retired settings file and not the one that

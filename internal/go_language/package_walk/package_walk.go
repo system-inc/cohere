@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // Skips reports whether go's walk for a pattern's packages leaves out a directory named name, and everything below
@@ -89,7 +91,7 @@ func ModulesBelow(root string) ([]string, error) {
 // cannot be read is an error. It takes the directories rather than a project.Workspace so it links nothing that runs
 // git, since load links it and every test binary that links load would then need git sealed.
 func MembershipLines(root string, moduleDirectories []string) ([]string, error) {
-	files := []string{"go.work", "go.work.sum", "Cohere.jsonc"}
+	files := []string{"go.work", "go.work.sum", settings_file.FileName}
 	for _, directory := range moduleDirectories {
 		files = append(files, path.Join(directory, "go.mod"), path.Join(directory, "go.sum"))
 	}
