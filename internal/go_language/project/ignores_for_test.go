@@ -181,8 +181,11 @@ func TestIgnoresForNamesWhatItLookedForAndFoundAbsent(test *testing.T) {
 		test.Fatal(scopeError)
 	}
 	governing := filepath.Join(base, "Cohere.jsonc")
+	// Each directory's every name, so a settings file appearing under either moves the key.
 	wantAbsent := []string{
+		filepath.Join(base, "bench", "game", "Cohere.ts"),
 		filepath.Join(base, "bench", "game", "Cohere.jsonc"),
+		filepath.Join(base, "bench", "Cohere.ts"),
 		filepath.Join(base, "bench", "Cohere.jsonc"),
 	}
 	if !slices.Equal(reads.Absent, wantAbsent) || !slices.Equal(reads.Files, []string{governing}) {

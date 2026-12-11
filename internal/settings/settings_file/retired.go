@@ -21,25 +21,47 @@ import (
 // ErrorRetired is the error a refusal wraps, so a caller can tell it from a settings file that fails to read.
 var ErrorRetired = errors.New("is no longer read")
 
+// ErrorBothSettingsFiles is the error a directory holding both of a settings file's names wraps: only the first is
+// read, so the second would be settings that look in force and apply to nothing.
+var ErrorBothSettingsFiles = errors.New("cohere reads " + FileName + " alone")
+
+// isRegularFile reports whether path is a regular file, following a link as the readers do.
+func isRegularFile(path string) bool {
+	information, statError := os.Stat(path)
+	return statError == nil && information.Mode().IsRegular()
+}
+
 // Retired is each name a settings file had before, to the name that replaced it, in the order Refuse looks for them.
 var Retired = []struct {
 	OldName string
 	NewName string
 }{
-	{OldName: "CohereSettings.json", NewName: FileName},
+	{OldName: "CohereSettings.json", NewName: JsoncFileName},
 	{OldName: "NexusCohereSettings.json", NewName: NexusFileName},
 }
 
-// Refuse returns why directory can't be read for settings when it holds a retired settings file and not the one that
-// replaced it, and nil otherwise. A directory holding both is never refused: the old file is simply not read, as any
-// other file beside the settings isn't. A Stat that fails for a reason other than absence is no refusal either: the
-// reader that opens the new name reports it.
+// Refuse returns why directory can't be read for settings, and nil when it can. It refuses a directory holding both
+// Cohere.ts and Cohere.jsonc, since only Cohere.ts is read and the other's settings would look in force while applying
+// to nothing, and one holding a retired settings file and not the one that replaced it. A retired file beside its
+// replacement is never refused: it is simply not read, as any other file beside the settings isn't. A Stat that fails
+// for a reason other than absence is no refusal either: the reader that opens the new name reports it.
 func Refuse(directory string) error {
+	typeScriptPath := filepath.Join(directory, FileName)
+	jsoncPath := filepath.Join(directory, JsoncFileName)
+	if isRegularFile(typeScriptPath) && isRegularFile(jsoncPath) {
+		return fmt.Errorf("%s holds both %s and %s: %w, so delete %s, whose settings apply to nothing beside it",
+			directory, FileName, JsoncFileName, ErrorBothSettingsFiles, JsoncFileName)
+	}
 	for _, retired := range Retired {
 		if _, oldError := os.Stat(filepath.Join(directory, retired.OldName)); oldError != nil {
 			continue
 		}
-		if _, newError := os.Stat(filepath.Join(directory, retired.NewName)); !errors.Is(newError, os.ErrNotExist) {
+		// The project's settings file replaced the old one under either of its names.
+		replacement := filepath.Join(directory, retired.NewName)
+		if retired.NewName == JsoncFileName {
+			replacement = PathIn(directory)
+		}
+		if _, newError := os.Stat(replacement); !errors.Is(newError, os.ErrNotExist) {
 			continue
 		}
 		return fmt.Errorf("%s: %s %w; rename it %s", filepath.Join(directory, retired.OldName), retired.OldName,

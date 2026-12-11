@@ -32,6 +32,15 @@ sets: line and block comments and trailing commas are read as JSON with comments
 without the new one is refused by name ("CohereSettings.json is no longer read; rename it Cohere.jsonc"),
 rather than run on the defaults (#w4j7hdr).
 
+A project's settings may be `Cohere.ts`: TypeScript whose default export is the settings object, `export default
+{ ... } satisfies CohereConfigurationInterface;` beneath `import type { CohereConfigurationInterface } from
+'@system-inc/cohere/CohereConfiguration';`, so the project's own type check catches a misspelled key or rule where
+it's typed. cohere reads it as data and never runs it: the object holds strings, numbers, `true`, `false`, `null`,
+arrays and objects, and anything else, a call, a spread, a name, a cast, or a key written twice, is refused with its
+line, column and what to write instead. A directory's `Cohere.ts` is read before its `Cohere.jsonc`, and one holding
+both is refused. `cohere --write-cohere-ts` moves a `Cohere.jsonc` to `Cohere.ts`, its comments kept, and deletes the
+old file only once the new one reads as the same settings (#znqn563).
+
 A TypeScript run whose fixes are held, while an import, reference or types entry resolves to nothing, says how
 much it holds: the footer reads `⚠ 🪄 lint and fixes held on 812 files, not counted while 4 inputs resolve to
 nothing (apple/appkit/view, …)`, or `fixes held` when lint ran, and `--json`'s `gaps.held` carries the files held,

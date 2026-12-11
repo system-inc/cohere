@@ -53,9 +53,9 @@ func IgnoresFor(root string, explicitPath string) (settings_file.IgnoreScope, Ig
 	return settings_file.IgnoreScope{File: file, From: filepath.Dir(file), Entries: entries}, reads, nil
 }
 
-// governingSettingsFile is the nearest Cohere.jsonc at root or above it, up to the repository root lies in, or up to
+// governingSettingsFile is the nearest settings file at root or above it, up to the repository root lies in, or up to
 // the file system's root where root lies in none, "" when there is none, and each candidate it found absent on the
-// way, in order.
+// way, each of its names, in order.
 func governingSettingsFile(root string) (string, []string, error) {
 	repository := gitignore.RepositoryOf(root)
 	var absent []string
@@ -68,7 +68,7 @@ func governingSettingsFile(root string) (string, []string, error) {
 		if statError != nil && !errors.Is(statError, fs.ErrNotExist) {
 			return "", absent, fmt.Errorf("looking for the settings that govern %s: %w", root, statError)
 		}
-		absent = append(absent, candidate)
+		absent = append(absent, settings_file.CandidatesIn(directory)...)
 		parent := filepath.Dir(directory)
 		if directory == repository || parent == directory {
 			return "", absent, nil

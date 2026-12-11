@@ -73,8 +73,8 @@
         {
             "name": "lint-config",
             "argument": "string",
-            "usage": "the settings file that says which rules apply to which files, relative to --directory or else to where you typed it; unnamed, the file of this name at the project root",
-            "default": "Cohere.jsonc"
+            "usage": "the settings file that says which rules apply to which files, relative to --directory or else to where you typed it; unnamed, the project root's Cohere.ts, or its Cohere.jsonc where it holds no Cohere.ts",
+            "default": "Cohere.ts"
         },
         {
             "name": "no-cache",
@@ -163,6 +163,10 @@
         {
             "name": "version",
             "usage": "print the version, what this binary was built from, and the Swift contract it speaks, and exit"
+        },
+        {
+            "name": "write-cohere-ts",
+            "usage": "write Cohere.ts from the Cohere.jsonc in --directory or where you typed it, read back to prove it says the same settings, delete the Cohere.jsonc, and exit"
         }
     ],
     "verbs": [

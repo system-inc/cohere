@@ -213,8 +213,8 @@ func TestNoConfigRunsEveryRuleAtErrorAndSaysWhere(test *testing.T) {
 				test.Fatalf("loading with no config: %v", loadError)
 			}
 			requireEveryRuleAtError(test, loaded)
-			want := "config: no Cohere.jsonc beside " + testCase.manifest + ", so every house rule ran at " +
-				"error; put one at " + filepath.Join(root, "Cohere.jsonc") + " to change that"
+			want := "config: no Cohere.ts beside " + testCase.manifest + ", so every house rule ran at " +
+				"error; put one at " + filepath.Join(root, "Cohere.ts") + " to change that"
 			if loaded.Note != want {
 				test.Errorf("note is %q, want %q", loaded.Note, want)
 			}

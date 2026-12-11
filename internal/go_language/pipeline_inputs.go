@@ -9,7 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
-	"github.com/system-inc/cohere/internal/go_language/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // inputsRecord is the run's inputs record (contract.InputsRecord says what it is for and the rule it holds): what
@@ -70,7 +70,14 @@ func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecor
 	root := pipeline.described.workspace.Root
 	fileOrAbsent(filepath.Join(root, "go.work"))
 	fileOrAbsent(filepath.Join(root, "go.mod"))
-	fileOrAbsent(settings.Path(pipeline.request.root, pipeline.request.lintConfiguration))
+	if pipeline.request.lintConfiguration != "" {
+		fileOrAbsent(pipeline.request.lintConfiguration)
+	} else {
+		// Each name the root's settings file may have, so the other one appearing misses the replay.
+		for _, candidate := range settings_file.CandidatesIn(pipeline.request.root) {
+			fileOrAbsent(candidate)
+		}
+	}
 	// The settings the census's ignorePatterns came from, which may lie above the root and extend others, and each
 	// Cohere.jsonc it looked for between them and found absent (project.IgnoresFor, #en9z6vh).
 	for _, file := range pipeline.described.ignoreReads.Files {

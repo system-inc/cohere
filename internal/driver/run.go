@@ -90,7 +90,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		"open files with remaining findings in code after the run (composes with --types and --lint)",
 	)
 	lintConfigFileName := commandLine.String("lint-config", settings_file.FileName,
-		"the settings file that says which rules apply to which files, relative to --directory or else to where you typed it; unnamed, the file of this name at the project root")
+		"the settings file that says which rules apply to which files, relative to --directory or else to where you typed it; unnamed, the project root's Cohere.ts, or its Cohere.jsonc where it holds no Cohere.ts")
 	singleThreaded := commandLine.Bool("single-threaded", false, "use one checker instead of several")
 	// The whole mutating phase, fixes and format (Kirk's ruling, 2026-10-04, reversing b617c98b's fix-only
 	// reading), narrowed from the rest of the run; --no-format leaves formatting out.
@@ -171,6 +171,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		"print the rules the lint config resolves for one file (the path given, else index.ts at the project root), with severity, and exit")
 	printConfiguration := commandLine.Bool("print-config", false,
 		"print resolved rules, registered settings, language options and matching overrides as JSON for one file (the path given, else index.ts at the project root), and exit; globals name their TypeScript declaration files; ESLint plugin package versions, parser names and settings.react have no cohere meaning (settings.react is refused)")
+	writeCohereTypeScript := commandLine.Bool("write-cohere-ts", false,
+		"write Cohere.ts from the Cohere.jsonc in --directory or where you typed it, read back to prove it says the same settings, delete the Cohere.jsonc, and exit")
 	// A bare run, --fix and --no-fix format by default, so naming --format there changes nothing. It is
 	// accepted rather than refused, so the commands written before the default still mean what they did.
 	format := commandLine.Bool(
@@ -303,6 +305,15 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	choice, languageChoiceError := languageChoiceOf(given, flagValue(languagesFlagName), flagValue(formatsFlagName))
 	if languageChoiceError != nil {
 		return runEnd{}, languageChoiceError
+	}
+	// Before the project is located, since a directory being moved to Cohere.ts needs to be no project's root.
+	if *writeCohereTypeScript {
+		written, writeError := writeCohereTypeScriptIn(absoluteFrom(workingDirectory, *directory))
+		if writeError != nil {
+			return runEnd{}, writeError
+		}
+		fmt.Fprintln(invocation.streams.output, written)
+		return runEnd{}, nil
 	}
 	location, locateError := locateProject(locationRequest{
 		WorkingDirectory:           workingDirectory,
