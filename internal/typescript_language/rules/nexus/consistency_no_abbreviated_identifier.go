@@ -90,7 +90,9 @@ var (
 // the house decides, while its own name is judged as any other (#84dm6sr). A key of an object literal in
 // the initializer of a const whose name ends in `ExternalSchema` is the same, at any depth of the schema
 // it builds (#y6z69s2). Ownership comes from the
-// checker and from where a member is declared, never from a property-name list.
+// checker and from where a member is declared, never from a property-name list. An interface that
+// merges into a library's declaration of the same name, lib's or an installed package's, takes its name
+// from that library, so its own name is not judged either (rule.MergesWithLibrary).
 //
 // No fix, and that is a deliberate departure from the TypeScript original, which renames the
 // identifier in place. The original guards that rename with one scope-analysis call,
@@ -109,6 +111,7 @@ var (
 var ConsistencyNoAbbreviatedIdentifier = rule.Rule[ConsistencyNoAbbreviatedIdentifierOptions]{
 	Name:             "nexus/consistency-no-abbreviated-identifier",
 	NeedsTypeChecker: true,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[ConsistencyNoAbbreviatedIdentifierOptions]) rule.Listeners {
 		settings, _ := options.Read()
 
@@ -160,6 +163,16 @@ var ConsistencyNoAbbreviatedIdentifier = rule.Rule[ConsistencyNoAbbreviatedIdent
 			// compiles in the same file. What follows is policy, which stays here.
 			finding, found := findAbbreviation(name, !property)
 			if !found || (!settings.CapitalizedPrefixes && isCapitalizedPrefix(finding, name)) {
+				return
+			}
+
+			// An interface that merges into one a library declares, at a script's top level or inside
+			// `declare global`, carries the library's name, as Structure's `CloudflareEnv` carries
+			// OpenNext's. Renaming it ends the merge, so the name is the library's to judge, as the
+			// members such an interface adds already are (see abbreviatedOwnsProperty). The checker is
+			// asked only of a name the vocabulary has already found abbreviated.
+			if !property && node.Parent.Kind == ast.KindInterfaceDeclaration &&
+				rule.MergesWithLibrary(ruleContext, node.Parent) {
 				return
 			}
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -1522,20 +1523,114 @@ func TestConsistencyNoAbbreviatedIdentifierExemptsRefOnlyInsideAFunctionDestruct
 	}
 }
 
+// An interface that merges into one a library declares takes its name from the library, so its own name
+// is not judged: Structure's `CloudflareEnv` merges into the global one OpenNext declares, and renaming it
+// ends the merge. The library here is a stand-in package found through `types`, as an installed one is,
+// declaring its interface inside `declare global`. The checker decides the merge, so a module's own
+// interface of the same name, which merges with nothing, and a global no library declares are judged,
+// in a source file and in the program's own declaration file alike. Only an interface's name is the
+// library's: a global variable redeclaring one a package declares is still judged.
+// A quiet row is quiet only because the checker found the package's declaration beside it.
+func TestConsistencyNoAbbreviatedIdentifierLeavesALibraryMergingInterfaceNameAlone(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name, fileName, source string
+		want                   []string
+	}{
+		{
+			"control, a global interface no library declares",
+			"source/Globals.ts",
+			"interface WorkerEnv { api: unknown }\n",
+			[]string{"WorkerEnv"},
+		},
+		{
+			"a script's interface merging into a package's global",
+			"source/Globals.ts",
+			"interface CloudflareEnv { api: unknown }\n",
+			nil,
+		},
+		{
+			"control, a global no library declares inside declare global",
+			"source/Globals.ts",
+			"export {};\ndeclare global { interface WorkerEnv { api: unknown } }\n",
+			[]string{"WorkerEnv"},
+		},
+		{
+			"declare global merging into a package's global",
+			"source/Globals.ts",
+			"export {};\ndeclare global { interface CloudflareEnv { api: unknown } }\n",
+			nil,
+		},
+		{
+			"a module's own interface of the package's name merges with nothing",
+			"source/Globals.ts",
+			"export interface CloudflareEnv { api: unknown }\n",
+			[]string{"CloudflareEnv"},
+		},
+		{
+			"a global variable redeclaring a package's is no interface and is judged",
+			"source/Globals.ts",
+			"export {};\ndeclare global { var ctx: unknown }\n",
+			[]string{"ctx"},
+		},
+		{
+			"control, a global no library declares in the program's own declaration file",
+			"source/Globals.d.ts",
+			"interface WorkerEnv { api: unknown }\n",
+			[]string{"WorkerEnv"},
+		},
+		{
+			"the program's own declaration file merging into a package's global",
+			"source/Globals.d.ts",
+			"interface CloudflareEnv { api: unknown }\n",
+			nil,
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{
+				testCase.fileName: testCase.source,
+				"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+					`"types": ["cloudflare-stand-in"] }, "include": ["source/**/*.ts"] }`,
+				"node_modules/@types/cloudflare-stand-in/index.d.ts": "export {};\n\n" +
+					"declare global {\n    interface CloudflareEnv {\n        ASSETS: unknown;\n    }\n\n" +
+					"    var ctx: unknown;\n}\n",
+			}
+			result := rule_testing.RunTypedVerbatimFilesBound(
+				test,
+				rule.Bind(ConsistencyNoAbbreviatedIdentifier, rule.Given[ConsistencyNoAbbreviatedIdentifierOptions]{}),
+				files,
+				testCase.fileName,
+			)
+			covered := []string{}
+			for _, diagnostic := range result.Diagnostics {
+				covered = append(covered, result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()])
+			}
+			if strings.Join(covered, ",") != strings.Join(testCase.want, ",") {
+				test.Fatalf("expected findings at %v, got %v", testCase.want, covered)
+			}
+		})
+	}
+}
+
 // abbreviatedSchemaPrelude declares a schema builder shaped like nexus's: an object's shape takes a record
 // as its contextual type, so no declared type owns a key written in it, and the chain methods return
 // the builder again.
-const abbreviatedSchemaPrelude = `interface Built { optional(): Built; nullable(): Built } ` +
+const abbreviatedSchemaPrelude = `interface Built { optional(): Built; nullable(): Built; ` +
+	`merge(shape: Record<string, Built>): Built } ` +
 	`declare const Schema: { object(shape: Record<string, Built>): Built; array(item: Built): Built; ` +
-	`union(items: Built[]): Built; number(): Built; lazy(build: () => Built): Built }; `
+	`union(items: Built[]): Built; number(): Built; lazy(build: () => Built): Built }; ` +
+	`declare const RangeSchema: Built; `
 
 // A const whose name ends in `ExternalSchema` reads an outside contract, as an External type declares
 // one, and a schema's keys take a record as their contextual type, which no External type can reach
 // (#y6z69s2). So a key of an object literal anywhere in its initializer is the contract's spelling: in a
-// nested object, an array's element, an array literal, and under `.nullable().optional()`. The walk
-// climbs through the expressions a schema is built from and no others, so a function the initializer
-// holds or calls is the house's own code, judged as any other, and so is the const's own name and a
-// look-alike suffix. Each quiet row follows its reporting twin, the same shape under a house name.
+// nested object, an array's element, an array literal, under `.nullable().optional()`, and in the
+// argument of a `.merge({...})` onto another schema. The walk climbs through the expressions a schema
+// is built from and no others, so a function the initializer holds or calls is the house's own code,
+// judged as any other, and so is the const's own name and a look-alike suffix. Each quiet row follows
+// its reporting twin, the same shape under a house name.
 func TestConsistencyNoAbbreviatedIdentifierLeavesExternalSchemaKeysAlone(test *testing.T) {
 	test.Parallel()
 	shape := `Schema.object({ maxResults: Schema.number(), ` +
@@ -1552,6 +1647,16 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesExternalSchemaKeysAlone(test *t
 		},
 		{"an External schema's keys at every depth", `const SearchExternalSchema = ` + shape + `;`, nil},
 		{"an exported External schema", `export const SearchExternalSchema = ` + shape + `;`, nil},
+		{
+			"control, a merge onto a schema of the house's own",
+			`const BoundsSchema = RangeSchema.merge({ min: Schema.number(), max: Schema.number() });`,
+			[]string{"min", "max"},
+		},
+		{
+			"a merge onto another schema in an External schema",
+			`const BoundsExternalSchema = RangeSchema.merge({ min: Schema.number(), max: Schema.number() });`,
+			nil,
+		},
 		{
 			"a look-alike with a plural suffix",
 			`const SearchExternalSchemas = ` + shape + `;`,

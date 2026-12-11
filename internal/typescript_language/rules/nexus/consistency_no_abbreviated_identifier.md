@@ -42,6 +42,20 @@ What stays judged:
   type parameter's constraint.
 - A look-alike name: `SearchExternalTypes`, `MyExternal`, `SearchExternalInterfaceShape`.
 
+## Interfaces that merge into a library's
+
+An interface that merges into one a library declares, lib's or an installed package's, at a script's
+top level or inside `declare global`, carries the library's name, and renaming it ends the merge. Its
+own name is not judged, as the members it adds already are not:
+
+    // OpenNext declares the global CloudflareEnv; Structure's adds its bindings to it
+    interface CloudflareEnv { ASSETS: Fetcher }
+
+The checker decides the merge (`rule.MergesWithLibrary`), so a module's own `export interface
+CloudflareEnv`, which merges with nothing, is judged, and so is a global no library declares, in a
+source file or the program's own declaration file. Only an interface's name is the library's: a global
+variable redeclaring one a package declares is judged.
+
 ## External schemas
 
 A const whose name ends in `ExternalSchema` reads an outside contract as a schema, and its keys are
