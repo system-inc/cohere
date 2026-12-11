@@ -20,6 +20,11 @@ contract, a shape whose spelling someone outside the house decides (#84dm6sr). A
 declared shape is the contract's name and is not judged: `interface SearchExternalInterface { q(): string }`
 passes.
 
+A const whose name ends in `ExternalSchema` is an outside contract too (#y6z69s2): a method of an
+object literal anywhere in its initializer is the contract's name, so
+`const SearchExternalSchema = Schema.object({ q() {} })` passes. Its plain keys are object keys, which
+the rule never judges.
+
 The rule reads no types, so a class's members are the contract's only where the class names the
 External type in its own `implements` clause, as written or as the last name of a qualified one:
 
