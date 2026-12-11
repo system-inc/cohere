@@ -20,7 +20,7 @@ import Synchronization
  (`requireSwiftContract`, internal/release/packaging).
  */
 public enum ProgramVersion {
-    public static let contract = 5
+    public static let contract = 4
     public static let program = "cohere-swift"
     #if COHERE_RELEASE_STAMP
         public static let version = ReleaseStamp.version
