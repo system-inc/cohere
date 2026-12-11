@@ -855,10 +855,44 @@ jobs:
                   } >> dist/release-notes.md
                   cat dist/release-notes.md
 
+            # A build attestation per file, signed through Sigstore with this run's identity and stored on the
+            # repository, so `gh attestation verify <file> --repo system-inc/cohere` traces any of them to this
+            # workflow and commit. Each attestation is a public entry in Sigstore's transparency log, Rekor, which
+            # answers a write with a 500 now and then while it reads fine: three releases in a row failed so on
+            # 0.2.976. So it is three attempts, the second after 30 s and the third after 90 s more, and only the
+            # last fails the job. Attesting again after a failure is harmless: an attestation is per subject, and a
+            # second one for the same file verifies like the first.
             - name: Attest every binary, the checksums and the extension
-              # A build attestation per file, signed through Sigstore with this run's identity and stored on
-              # the repository, so `gh attestation verify <file> --repo system-inc/cohere` traces any of them
-              # to this workflow and commit. Each attestation is a public entry in Sigstore's transparency log.
+              id: attest-first
+              continue-on-error: true
+              uses: actions/attest@v4
+              with:
+                  subject-path: |
+                      dist/cohere-*/bin/*
+                      dist/SHA256SUMS
+                      dist/*.vsix
+
+            - name: Wait 30 s for Sigstore before attesting again
+              if: steps.attest-first.outcome != 'success'
+              run: sleep 30
+
+            - name: Attest every binary, the checksums and the extension, a second time
+              id: attest-second
+              if: steps.attest-first.outcome != 'success'
+              continue-on-error: true
+              uses: actions/attest@v4
+              with:
+                  subject-path: |
+                      dist/cohere-*/bin/*
+                      dist/SHA256SUMS
+                      dist/*.vsix
+
+            - name: Wait 90 s for Sigstore before attesting a last time
+              if: steps.attest-first.outcome != 'success' && steps.attest-second.outcome != 'success'
+              run: sleep 90
+
+            - name: Attest every binary, the checksums and the extension, a last time
+              if: steps.attest-first.outcome != 'success' && steps.attest-second.outcome != 'success'
               uses: actions/attest@v4
               with:
                   subject-path: |
@@ -1562,16 +1596,33 @@ jobs:
                   package_name() {
                       node -p "$manifest_name" "${1%/}/package.json"
                   }
+                  # Three attempts a package, since `--provenance` writes to Sigstore's transparency log, which
+                  # answers a write with a 500 now and then (0.2.976). Each attempt first asks npm whether it holds
+                  # the version, so a publish npm took while its answer failed is never sent twice.
                   publish_unless_held() {
-                      local name held=0
+                      local name held attempt
                       name=$(package_name "$1")
-                      "$wait_for_npm" --version "$VERSION" --held "$name" || held=$?
-                      case $held in
-                          0) echo "$name $VERSION is already on npm, so it is not published again" ;;
-                          3) npm publish "$1" --access public --provenance ;;
-                          *) echo "npm could not be asked whether it holds $name $VERSION, so nothing more is published"
-                             exit 1 ;;
-                      esac
+                      for attempt in 1 2 3; do
+                          held=0
+                          "$wait_for_npm" --version "$VERSION" --held "$name" || held=$?
+                          case $held in
+                              0) echo "$name $VERSION is already on npm, so it is not published again"
+                                 return 0 ;;
+                              3) if npm publish "$1" --access public --provenance; then
+                                     return 0
+                                 fi
+                                 if [ "$attempt" -lt 3 ]; then
+                                     echo "publishing $name $VERSION failed on attempt $attempt;" \
+                                         "it is asked again in $((attempt * 45)) s"
+                                     sleep $((attempt * 45))
+                                 fi ;;
+                              *) echo "npm could not be asked whether it holds $name $VERSION," \
+                                     "so nothing more is published"
+                                 exit 1 ;;
+                          esac
+                      done
+                      echo "publishing $name $VERSION failed three times, so nothing more is published"
+                      exit 1
                   }
 
                   names=()
