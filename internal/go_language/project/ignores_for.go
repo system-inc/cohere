@@ -22,10 +22,10 @@ type IgnoreReads struct {
 
 // IgnoresFor is the ignore entries that govern the Go root at root, for TakeCensus, and every path it read to decide
 // them: those of the settings file explicitPath names when the driver named one, or else of the nearest settings file,
-// Cohere.ts or Cohere.jsonc, at root or above it, never above the repository root lies in. That is how the format walk finds the
-// settings governing a directory (format_options.Resolver, and format_files' repository boundary), so a module nested
-// in a larger project, adamic's bench/game with a go.mod of its own, is governed by the project's file, and the two
-// walks leave out the same files (#en9z6vh). None found is a scope with no entries.
+// Cohere.ts or Cohere.jsonc, at root or above it, never above the repository root lies in. That is how the format walk
+// finds the settings governing a directory (format_options.Resolver, format_files' repository boundary), so a module
+// nested in a larger project, adamic's bench/game with a go.mod of its own, is governed by the project's file, and the
+// two walks leave out the same files (#en9z6vh). None found is a scope with no entries.
 func IgnoresFor(root string, explicitPath string) (settings_file.IgnoreScope, IgnoreReads, error) {
 	reads := IgnoreReads{}
 	file := explicitPath
