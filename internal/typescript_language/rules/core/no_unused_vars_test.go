@@ -280,23 +280,6 @@ func TestNoUnusedVariablesIgnoresNoNameByDefault(test *testing.T) {
 	)
 }
 
-// TestNoUnusedVariablesJsxFactoryImport pins the exemption that removed 510 false positives from our own
-// tree. `import React` in a `.tsx` looks untouched and is used by the JSX transform.
-func TestNoUnusedVariablesJsxFactoryImport(test *testing.T) {
-	test.Parallel()
-
-	const source = "import React from 'react';\nexport const A = 1;\n"
-	if result := rule_testing.RunTyped(test, NoUnusedVariables, "a.tsx", source); len(result.Diagnostics) != 0 {
-		test.Errorf("a React import in a .tsx file is exempt; got %d findings", len(result.Diagnostics))
-	}
-	// The control that makes the case above mean something: the same import in a `.ts` file, where
-	// no JSX transform can reach it, still reports.
-	if result := rule_testing.RunTyped(test, NoUnusedVariables, "a.ts", source); len(result.Diagnostics) != 1 {
-		test.Errorf("control: the same import in a .ts file should report; got %d",
-			len(result.Diagnostics))
-	}
-}
-
 // TestNoUnusedVariablesSeparatesShadowedBindingsBySymbol is the identity test.
 //
 // Name matching cannot separate these, and it fails in the quiet direction: it sees a read spelled

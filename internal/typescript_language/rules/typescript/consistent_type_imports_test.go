@@ -915,3 +915,73 @@ func TestConsistentTypeImportsReadsTheJsxFactoryFromTheProgram(test *testing.T) 
 		})
 	}
 }
+
+// TestConsistentTypeImportsResolvesTheJsxPragmaAsTypeScriptEslintDoes runs each way a program names its JSX pragma
+// (rule.JsxPragma): `jsxFactory`'s first identifier, none under the automatic runtime, `React` under every
+// other mode. JSX makes the pragma a value use, so an import used only in types beside JSX is a finding
+// exactly when it is not the pragma. Each mode fires first, then stays silent on its counterpart, and a
+// file with no JSX makes nothing a value use whatever its extension.
+func TestConsistentTypeImportsResolvesTheJsxPragmaAsTypeScriptEslintDoes(test *testing.T) {
+	test.Parallel()
+
+	const reactTypesWithJsx = "import React from 'react';\ntype T = React.FC;\nconst x = <div />;\n"
+	const preactTypesWithJsx = "import { h } from 'preact';\ntype T = h.JSX.Element;\nconst x = <div />;\n"
+	const reactValueWithJsx = "import React from 'react';\ntype T = React.FC;\nconst x = <div />;\nReact.version;\n"
+	cases := []struct {
+		name       string
+		jsxOptions string
+		fileName   string
+		source     string
+		ids        []string
+	}{
+		{"jsxFactory: React is an ordinary name", `, "jsx": "react", "jsxFactory": "h"`, "Factory.tsx",
+			reactTypesWithJsx, []string{"typeOverValue"}},
+		{"jsxFactory: its first identifier is a value use", `, "jsx": "react", "jsxFactory": "h"`, "Factory.tsx",
+			preactTypesWithJsx, nil},
+		{"react-jsx: JSX makes React no value use", `, "jsx": "react-jsx"`, "Factory.tsx",
+			reactTypesWithJsx, []string{"typeOverValue"}},
+		{"react-jsx: a value read still is one", `, "jsx": "react-jsx"`, "Factory.tsx", reactValueWithJsx, nil},
+		{"react-jsxdev: JSX makes React no value use", `, "jsx": "react-jsxdev"`, "Factory.tsx",
+			reactTypesWithJsx, []string{"typeOverValue"}},
+		{"react-jsxdev: a value read still is one", `, "jsx": "react-jsxdev"`, "Factory.tsx", reactValueWithJsx, nil},
+		{"classic react: h is an ordinary name", `, "jsx": "react"`, "Factory.tsx",
+			preactTypesWithJsx, []string{"typeOverValue"}},
+		{"classic react: JSX makes React a value use", `, "jsx": "react"`, "Factory.tsx", reactTypesWithJsx, nil},
+		{"preserve: h is an ordinary name", `, "jsx": "preserve"`, "Factory.tsx",
+			preactTypesWithJsx, []string{"typeOverValue"}},
+		{"preserve: JSX makes React a value use", `, "jsx": "preserve"`, "Factory.tsx", reactTypesWithJsx, nil},
+		{"a .tsx file with no JSX makes React no value use", `, "jsx": "react"`, "Factory.tsx",
+			"import React from 'react';\ntype T = React.FC;\n", []string{"typeOverValue"}},
+		{"a .tsx file with no JSX keeps a React it reads", `, "jsx": "react"`, "Factory.tsx",
+			"import React from 'react';\ntype T = React.FC;\nReact.version;\n", nil},
+		{"a .ts file makes React no value use", `, "jsx": "react"`, "Factory.ts",
+			"import React from 'react';\ntype T = React.FC;\n", []string{"typeOverValue"}},
+		{"a .ts file keeps a React it reads", `, "jsx": "react"`, "Factory.ts",
+			"import React from 'react';\ntype T = React.FC;\nReact.version;\n", nil},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			withJsx := func(directory string) {
+				configuration := `{"compilerOptions": {"strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+					`"moduleDetection": "force", "types": []` + testCase.jsxOptions + `}, ` +
+					`"include": ["**/*.ts", "**/*.tsx"]}`
+				if writeError := os.WriteFile(
+					filepath.Join(directory, "tsconfig.json"),
+					[]byte(configuration),
+					0o644,
+				); writeError != nil {
+					test.Fatalf("writing the tsconfig: %v", writeError)
+				}
+			}
+			subject := "/repository/source/" + testCase.fileName
+			result := rule_testing.RunTypedFilesWithSetupAndOptions(test, ConsistentTypeImports,
+				map[string]string{subject: testCase.source}, subject, DefaultConsistentTypeImportsOptions(), withJsx)
+			if len(testCase.ids) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, testCase.ids...)
+		})
+	}
+}

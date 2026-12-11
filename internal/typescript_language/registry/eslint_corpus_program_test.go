@@ -41,7 +41,53 @@ func (program corpusProgram) run(test *testing.T, bound rule.Bound, row eslintCo
 		tsconfig = row.Tsconfig
 	}
 	files, subject := program.projectFiles(tsconfig, filename, row.Code)
+	files["tsconfig.json"] = withJsxParserOptions(files["tsconfig.json"], row.ParserOptions)
 	return rule_testing.RunTypedVerbatimFilesBound(test, bound, files, subject)
+}
+
+// withJsxParserOptions writes a row's `jsxPragma` and `jsxFragmentName` parser options as the compiler
+// options typescript-eslint 8.74's parser resolves to the same names (rule.JsxPragma), since cohere reads
+// them from the tsconfig alone: a pragma as `jsxFactory`, a null pragma as the automatic runtime
+// `react-jsx`, and a fragment name as `jsxFragmentFactory`. A row setting neither keeps its tsconfig as
+// written, and so does one whose options or tsconfig are not plain JSON.
+func withJsxParserOptions(configuration string, parserOptions json.RawMessage) string {
+	if len(parserOptions) == 0 {
+		return configuration
+	}
+	var given map[string]json.RawMessage
+	if decodeError := json.Unmarshal(parserOptions, &given); decodeError != nil {
+		return configuration
+	}
+	pragma, hasPragma := given["jsxPragma"]
+	fragmentName, hasFragmentName := given["jsxFragmentName"]
+	if !hasPragma && !hasFragmentName {
+		return configuration
+	}
+	var decoded map[string]json.RawMessage
+	if decodeError := json.Unmarshal([]byte(configuration), &decoded); decodeError != nil {
+		return configuration
+	}
+	compilerOptions := map[string]json.RawMessage{}
+	if written, isWritten := decoded["compilerOptions"]; isWritten {
+		if decodeError := json.Unmarshal(written, &compilerOptions); decodeError != nil {
+			return configuration
+		}
+	}
+	if hasPragma {
+		if string(pragma) == "null" {
+			compilerOptions["jsx"] = json.RawMessage(`"react-jsx"`)
+		} else {
+			compilerOptions["jsxFactory"] = pragma
+		}
+	}
+	if hasFragmentName && string(fragmentName) != "null" {
+		compilerOptions["jsxFragmentFactory"] = fragmentName
+	}
+	// Ignored: a map of JSON values decoded from text encodes back without error.
+	decoded["compilerOptions"], _ = json.Marshal(compilerOptions)
+	// Ignored: as above.
+	encoded, _ := json.Marshal(decoded)
+	return string(encoded)
 }
 
 // projectFiles lays out the fixture project as the row's tsconfig sees it: rooted at the tsconfig's

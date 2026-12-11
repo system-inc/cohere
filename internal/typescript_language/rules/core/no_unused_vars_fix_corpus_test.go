@@ -26,10 +26,6 @@ var noUnusedVariablesFixCorpusDivergences = map[int]struct {
 	cohere []noUnusedVarsFixCorpusFinding
 	output string
 }{
-	// `import React` beside `import { h }` under the `h` pragma: upstream reads the program's jsxFactory and
-	// reports React. This rule exempts an import named React or h in every file holding JSX, the
-	// deliberate breadth isJsxFactoryImportInJsxFile documents, which predates these options.
-	17: {"React is exempt in every JSX file, whatever the pragma", []noUnusedVarsFixCorpusFinding{}, ""},
 	// Upstream attaches the removal to the usedIgnoredVar finding and deletes an import the file reads,
 	// leaving `console.log(_a)` reading nothing. See no_unused_vars_fix.go.
 	53: {
