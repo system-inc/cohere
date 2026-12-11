@@ -59,10 +59,11 @@ func layerPaths(layers []Layer) []string {
 	return paths
 }
 
-// readProject reads the chain of the project's own Cohere.jsonc, failing the test when it can't.
+// readProject reads the chain of the project's own settings file, the one PathIn finds as every reader does, failing
+// the test when it can't.
 func readProject(test *testing.T, root string) []Layer {
 	test.Helper()
-	layers, readLayersError := ReadLayers(filepath.Join(root, "Cohere.jsonc"), nil)
+	layers, readLayersError := ReadLayers(PathIn(root), nil)
 	if readLayersError != nil {
 		test.Fatal(readLayersError)
 	}
@@ -75,7 +76,7 @@ func readProject(test *testing.T, root string) []Layer {
 func TestAProjectOnStructureTakesStructuresSets(test *testing.T) {
 	test.Parallel()
 	root := projectWith(test, houseLayout(map[string]string{
-		"Cohere.jsonc":      `{"rules": {"no-debugger": "error"}}`,
+		FileName:            typeScriptSettings("{ rules: { 'no-debugger': 'error' } }"),
 		structureModulePath: structureModule,
 		nexusModulePath:     nexusModule,
 	}))
@@ -109,7 +110,7 @@ func TestAProjectOnStructureTakesStructuresSets(test *testing.T) {
 	account := own.Detection.Account()
 	for _, part := range []string{
 		"extends cohere:react, cohere:next, cohere:tailwind, cohere:system-inc/structure, since @structure resolves " +
-			"NetworkService (" + structureModulePath + ") and Cohere.jsonc names none",
+			"NetworkService (" + structureModulePath + ") and Cohere.ts names none",
 	} {
 		if !strings.Contains(account, part) {
 			test.Errorf("the account %q does not say %q", account, part)
@@ -117,7 +118,7 @@ func TestAProjectOnStructureTakesStructuresSets(test *testing.T) {
 	}
 	module := filepath.Join(root, filepath.FromSlash(structureModulePath))
 	asWritten := func(path string) string { return path }
-	if outcome := DetectionOf(filepath.Join(root, "Cohere.jsonc")).Outcome(asWritten); outcome != "Structure "+module {
+	if outcome := DetectionOf(filepath.Join(root, FileName)).Outcome(asWritten); outcome != "Structure "+module {
 		test.Errorf("the outcome a cache keys on reads %q, want Structure and the module that recognized it", outcome)
 	}
 }
@@ -125,7 +126,10 @@ func TestAProjectOnStructureTakesStructuresSets(test *testing.T) {
 // A project whose @structure alias reaches no Structure module takes nexus's sets.
 func TestAProjectOnNexusAloneTakesNexussSets(test *testing.T) {
 	test.Parallel()
-	root := projectWith(test, houseLayout(map[string]string{"Cohere.jsonc": `{}`, nexusModulePath: nexusModule}))
+	root := projectWith(test, houseLayout(map[string]string{
+		FileName:        typeScriptSettings("{}"),
+		nexusModulePath: nexusModule,
+	}))
 	layers := readProject(test, root)
 	detection := layers[len(layers)-1].Detection
 	if detection == nil || detection.Found == nil || detection.Found.Recognition.Library != "nexus" {
@@ -140,9 +144,11 @@ func TestAProjectOnNexusAloneTakesNexussSets(test *testing.T) {
 // house stack still applies to it.
 func TestAProjectReachingNoLibraryReadsAsItsOwnFileAlone(test *testing.T) {
 	test.Parallel()
-	root := projectWith(test, houseLayout(map[string]string{"Cohere.jsonc": `{"rules": {"no-debugger": "error"}}`}))
+	root := projectWith(test, houseLayout(map[string]string{
+		FileName: typeScriptSettings("{ rules: { 'no-debugger': 'error' } }"),
+	}))
 	layers := readProject(test, root)
-	if paths := layerPaths(layers); !slices.Equal(paths, []string{filepath.Join(root, "Cohere.jsonc")}) {
+	if paths := layerPaths(layers); !slices.Equal(paths, []string{filepath.Join(root, FileName)}) {
 		test.Errorf("the chain reads %v, want the project's own file alone", paths)
 	}
 	if layers[0].Detection == nil || layers[0].Detection.Found != nil || layers[0].Detection.Account() != "" {
@@ -150,27 +156,53 @@ func TestAProjectReachingNoLibraryReadsAsItsOwnFileAlone(test *testing.T) {
 	}
 }
 
-// A written `extends` is taken whole: nothing is looked up, though both libraries are there to find.
+// A written `extends` is taken whole: nothing is looked up, though both libraries are there to find. Whichever name
+// the settings file has, it is what it says that decides, never how it is written.
 func TestAWrittenExtendsTurnsDetectionOff(test *testing.T) {
 	test.Parallel()
 	for _, written := range []string{`"cohere:typescript"`, `[]`} {
-		root := projectWith(test, houseLayout(map[string]string{
-			"Cohere.jsonc":      `{"extends": ` + written + `}`,
-			structureModulePath: structureModule,
-			nexusModulePath:     nexusModule,
-		}))
-		layers := readProject(test, root)
-		if detection := layers[len(layers)-1].Detection; detection != nil {
-			test.Errorf("extends %s: the project was looked up anyway: %+v", written, detection)
+		for name, contents := range map[string]string{
+			FileName:      typeScriptSettings("{ extends: " + written + " }"),
+			JsoncFileName: `{"extends": ` + written + `}`,
+		} {
+			root := projectWith(test, houseLayout(map[string]string{
+				name:                contents,
+				structureModulePath: structureModule,
+				nexusModulePath:     nexusModule,
+			}))
+			layers := readProject(test, root)
+			if detection := layers[len(layers)-1].Detection; detection != nil {
+				test.Errorf("%s extends %s: the project was looked up anyway: %+v", name, written, detection)
+			}
+			paths := layerPaths(layers)
+			if slices.Contains(paths, "cohere:system-inc/structure") ||
+				slices.Contains(paths, "cohere:system-inc/base") {
+				test.Errorf("%s extends %s: a library's sets were applied over the written extends: %v", name, written,
+					paths)
+			}
+			if sources := SourcesOfLayers(layers); slices.Contains(sources, filepath.Join(root, "tsconfig.json")) {
+				test.Errorf("%s extends %s: the tsconfig is a source though nothing was looked up through it: %v",
+					name, written, sources)
+			}
 		}
-		paths := layerPaths(layers)
-		if slices.Contains(paths, "cohere:system-inc/structure") || slices.Contains(paths, "cohere:system-inc/base") {
-			test.Errorf("extends %s: a library's sets were applied over the written extends: %v", written, paths)
-		}
-		if sources := SourcesOfLayers(layers); slices.Contains(sources, filepath.Join(root, "tsconfig.json")) {
-			test.Errorf("extends %s: the tsconfig is a source though nothing was looked up through it: %v",
-				written, sources)
-		}
+	}
+}
+
+// A Cohere.jsonc that names no `extends`, in a directory holding no Cohere.ts, is looked up as a Cohere.ts is, and its
+// account names the file the project has.
+func TestAJsoncSettingsFileNamingNoExtendsTakesTheLibrarysSets(test *testing.T) {
+	test.Parallel()
+	root := projectWith(test, houseLayout(map[string]string{JsoncFileName: `{}`, structureModulePath: structureModule}))
+	layers := readProject(test, root)
+	own := layers[len(layers)-1]
+	if own.Path != filepath.Join(root, JsoncFileName) || own.Detection == nil || own.Detection.Found == nil {
+		test.Fatalf("the project's Cohere.jsonc read as %v, %+v", layerPaths(layers), own.Detection)
+	}
+	if !slices.Contains(layerPaths(layers), "cohere:system-inc/structure") {
+		test.Errorf("the chain reads %v, want Structure's sets", layerPaths(layers))
+	}
+	if account := own.Detection.Account(); !strings.HasSuffix(account, "and Cohere.jsonc names none") {
+		test.Errorf("the account %q does not name the project's Cohere.jsonc", account)
 	}
 }
 
@@ -185,7 +217,7 @@ func TestAStrangersAliasReachingNoModuleOfOursIsNotOneOfOurs(test *testing.T) {
 		}}}`,
 		"source/structure/source/services/network/NetworkService.ts": "export class Network {}\n",
 		"source/nexus/source/capabilities/Capability.ts":             "export const capability = 1;\n",
-		"Cohere.jsonc": `{}`,
+		FileName: typeScriptSettings("{}"),
 	})
 	layers := readProject(test, root)
 	if len(layers) != 1 || layers[0].Detection == nil || layers[0].Detection.Found != nil {
@@ -222,7 +254,10 @@ func TestOnlyATopLevelExportOfTheRowsKindRecognizesTheLibrary(test *testing.T) {
 		{nexusModulePath, "export class defineCapability {}\n", false},
 	}
 	for _, testCase := range cases {
-		root := projectWith(test, houseLayout(map[string]string{"Cohere.jsonc": `{}`, testCase.path: testCase.module}))
+		root := projectWith(test, houseLayout(map[string]string{
+			FileName:      typeScriptSettings("{}"),
+			testCase.path: testCase.module,
+		}))
 		layers := readProject(test, root)
 		found := layers[len(layers)-1].Detection.Found != nil
 		if found != testCase.recognized {
@@ -238,7 +273,10 @@ func TestAModuleIsFoundByEachExtensionResolutionTries(test *testing.T) {
 	test.Parallel()
 	for extension, recognized := range map[string]bool{".tsx": true, ".d.ts": false} {
 		modulePath := strings.TrimSuffix(structureModulePath, ".ts") + extension
-		root := projectWith(test, houseLayout(map[string]string{"Cohere.jsonc": `{}`, modulePath: structureModule}))
+		root := projectWith(test, houseLayout(map[string]string{
+			FileName:   typeScriptSettings("{}"),
+			modulePath: structureModule,
+		}))
 		layers := readProject(test, root)
 		found := layers[len(layers)-1].Detection.Found
 		if (found != nil) != recognized ||
@@ -256,13 +294,13 @@ func TestAProjectWithNoSettingsFileTakesTheLibrarysSets(test *testing.T) {
 	root := projectWith(test, houseLayout(map[string]string{structureModulePath: structureModule}))
 	layers := readProject(test, root)
 	own := layers[len(layers)-1]
-	if own.Path != filepath.Join(root, "Cohere.jsonc") || own.Detection == nil || own.Detection.Found == nil {
+	if own.Path != filepath.Join(root, FileName) || own.Detection == nil || own.Detection.Found == nil {
 		test.Fatalf("the project with no settings file read as %v, %+v", layerPaths(layers), own.Detection)
 	}
-	if !strings.Contains(own.Detection.Account(), "and there is no Cohere.jsonc") {
+	if !strings.Contains(own.Detection.Account(), "and there is no Cohere.ts") {
 		test.Errorf("the account %q does not say there is no settings file", own.Detection.Account())
 	}
-	entries, ignoreEntriesOfError := IgnoreEntriesOf(filepath.Join(root, "Cohere.jsonc"))
+	entries, ignoreEntriesOfError := IgnoreEntriesOf(filepath.Join(root, FileName))
 	if ignoreEntriesOfError != nil {
 		test.Fatal(ignoreEntriesOfError)
 	}
@@ -271,7 +309,7 @@ func TestAProjectWithNoSettingsFileTakesTheLibrarysSets(test *testing.T) {
 	}
 
 	bare := projectWith(test, houseLayout(nil))
-	if _, readLayersError := ReadLayers(filepath.Join(bare, "Cohere.jsonc"), nil); !errors.Is(
+	if _, readLayersError := ReadLayers(PathIn(bare), nil); !errors.Is(
 		readLayersError,
 		fs.ErrNotExist,
 	) {
@@ -294,7 +332,9 @@ func TestPathsFromATsconfigsExtendsChainReachTheLibrary(test *testing.T) {
 			}},
 		}`,
 		structureModulePath: structureModule,
-		"Cohere.jsonc":      `{"ignorePatterns": [{"pattern": "data/**", "reason": "Written as it runs."}]}`,
+		FileName: typeScriptSettings(
+			"{ ignorePatterns: [{ pattern: 'data/**', reason: 'Written as it runs.' }] }",
+		),
 	})
 	layers := readProject(test, root)
 	own := layers[len(layers)-1]

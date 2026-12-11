@@ -91,7 +91,7 @@ func (detection *Detection) Outcome(relative func(path string) string) string {
 
 // Account is the sentence that says where the project's sets came from, for --verbose, --print-config and --explain:
 // `extends cohere:react, ..., since @structure resolves NetworkService
-// (libraries/structure/source/services/network/NetworkService.ts) and Cohere.jsonc names none`. Empty when no library
+// (libraries/structure/source/services/network/NetworkService.ts) and Cohere.ts names none`. Empty when no library
 // was recognized.
 func (detection *Detection) Account() string {
 	if detection == nil || detection.Found == nil {

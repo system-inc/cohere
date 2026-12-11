@@ -15,7 +15,7 @@ import (
 /*
  * Zero config is the house stack (Kirk, 2026-10-04, #bfxz13m).
  *
- * A project with no Cohere.jsonc, or one whose chain names no `cohere:` set, and whose tsconfig reaches no
+ * A project with no settings file, or one whose chain names no `cohere:` set, and whose tsconfig reaches no
  * library of ours (settings_file.DetectionFor), gets every set we pick, each where the program shows it
  * fits: cohere:typescript on every file, cohere:react on a file
  * that imports react or holds JSX, cohere:next on a file that imports next or is one of Next's own

@@ -23,9 +23,9 @@ const (
 // The sets lines a run prints for each outcome.
 const (
 	structureSetsLine = "sets: extends cohere:react, cohere:next, cohere:tailwind, cohere:system-inc/structure, " +
-		"since @structure resolves NetworkService (" + networkServicePath + ") and Cohere.jsonc names none"
+		"since @structure resolves NetworkService (" + networkServicePath + ") and Cohere.ts names none"
 	nexusSetsLine = "sets: extends cohere:system-inc/base, since @nexus resolves defineCapability (" +
-		nexusCapabilityPath + ") and Cohere.jsonc names none"
+		nexusCapabilityPath + ") and Cohere.ts names none"
 	houseStackSetsLine = "sets: cohere:typescript on every file"
 )
 
@@ -51,8 +51,10 @@ func newLibrarySetsFixture(test *testing.T) *runCacheFixture {
 	test.Helper()
 	fixture := newRunCacheFixture(test)
 	fixture.write("tsconfig.json", librarySetsTsconfig("libraries"))
-	// The project's own file names no extends, and inside our tiers it may turn nothing off without a reason.
-	fixture.write("Cohere.jsonc", `{}`)
+	// The project's own Cohere.ts, in place of the fixture's Cohere.jsonc, names no extends, and inside our tiers it
+	// may turn nothing off without a reason.
+	fixture.remove("Cohere.jsonc")
+	fixture.write("Cohere.ts", cohereTsHolding("{}"))
 	fixture.write(networkServicePath, networkService)
 	fixture.write(nexusCapabilityPath, nexusCapability)
 	fixture.write("source/say.ts", "export function say(): void {\n    console.log('said');\n}\n")
