@@ -698,3 +698,32 @@ func TestCorrectnessRequireEnvironmentVariableDeclinesAllWhereTheFileSwapsTheObj
 		test.Errorf("want the note on the read once, got notes %v", result.Notes)
 	}
 }
+
+// TestCorrectnessRequireEnvironmentVariableRecordsNothingInAFileNextConfigLoads: a file next.config loads is declined
+// before any reach in it is judged, so a reach with no fix records no note there either. The baseline first: the same
+// file in a project with no next.config reports each reach, the compound assignment under its note.
+func TestCorrectnessRequireEnvironmentVariableRecordsNothingInAFileNextConfigLoads(test *testing.T) {
+	test.Parallel()
+	source := "process.env.STRUCTURE_BUILD_ENVIRONMENT ??= 'Node';\n" +
+		"export const NextConfiguration = { distribution: process.env.NEXT_DIST_DIR, all: { ...process.env } };\n"
+	reported := rule_testing.RunTypedFiles(
+		test,
+		CorrectnessRequireEnvironmentVariable,
+		nextClosureFiles(source, nil),
+		nextClosureSubject,
+	)
+	rule_testing.ExpectFindings(test, reported, "setEnvironmentVariable", "environmentVariable", "environmentVariables")
+	if reported.Notes["no fix: a compound assignment"] != 1 {
+		test.Fatalf("want the compound assignment's note in the baseline, got notes %v", reported.Notes)
+	}
+	declined := rule_testing.RunTypedFiles(
+		test,
+		CorrectnessRequireEnvironmentVariable,
+		nextClosureFiles(source, map[string]string{"next.config.ts": nextClosureImport}),
+		nextClosureSubject,
+	)
+	rule_testing.ExpectClean(test, declined)
+	if len(declined.Notes) != 0 {
+		test.Errorf("want no note in a file next.config loads, got notes %v", declined.Notes)
+	}
+}
