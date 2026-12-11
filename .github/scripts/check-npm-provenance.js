@@ -63,7 +63,8 @@ async function signWithRetries(sign, waitsInMilliseconds = [30000, 90000]) {
     for(let attempt = 1; ; attempt++) {
         try {
             return await sign();
-        } catch(error) {
+        }
+        catch(error) {
             if(!transientSigningFailure(error) || attempt > waitsInMilliseconds.length) {
                 throw error;
             }
