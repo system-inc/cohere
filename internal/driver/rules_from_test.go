@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // An override's `rulesFrom` end to end (#xm60qr6), on Adamic's shape: a project extending cohere:typescript whose
@@ -51,7 +53,7 @@ func TestRulesFromLintsTheNarrowedFilesByTheNamedSetsAlone(test *testing.T) {
     "include": ["bench"]
 }
 `,
-		"Cohere.jsonc":            rulesFromSettings(`["cohere:adamic"]`),
+		"Cohere.ts":               settings_fixture.CohereTypeScript(rulesFromSettings(`["cohere:adamic"]`)),
 		"bench/holdout/widen.a":   rulesFromWidening,
 		"bench/holdout/measure.a": "export const measured: number = 1;\n",
 		"bench/widen.a":           rulesFromWidening,
@@ -92,7 +94,7 @@ func TestRulesFromLintsTheNarrowedFilesByTheNamedSetsAlone(test *testing.T) {
 
 	output, _ = runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache", "--verbose")
 	for _, want := range []string{
-		"override: bench/holdout/**/*.a in Cohere.jsonc narrows lint to cohere:adamic alone: A fixed measurement set",
+		"override: bench/holdout/**/*.a in Cohere.ts narrows lint to cohere:adamic alone: A fixed measurement set",
 		" · 2 files linted by cohere:adamic alone (overrides rulesFrom)",
 	} {
 		if !strings.Contains(output, want) {
@@ -107,8 +109,10 @@ func TestRulesFromLintsTheNarrowedFilesByTheNamedSetsAlone(test *testing.T) {
 func TestRulesFromMovesTheFindingsCacheKey(test *testing.T) {
 	test.Parallel()
 	fixture := newRunCacheFixture(test)
-	fixture.write("Cohere.jsonc", `{"extends": ["cohere:typescript"], "overrides": [{"files": ["source/holdout/**"], `+
-		`"reason": "Measured as written.", "rulesFrom": ["cohere:adamic"]}]}`)
+	fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(
+		`{"extends": ["cohere:typescript"], "overrides": [{"files": ["source/holdout/**"], `+
+			`"reason": "Measured as written.", "rulesFrom": ["cohere:adamic"]}]}`,
+	))
 	fixture.write("source/holdout/widen.ts", rulesFromWidening)
 	fixture.commit()
 
@@ -123,8 +127,10 @@ func TestRulesFromMovesTheFindingsCacheKey(test *testing.T) {
 		test.Fatalf("narrowed to cohere:adamic, the file did not report its rule alone:\n%s", before)
 	}
 
-	fixture.write("Cohere.jsonc", `{"extends": ["cohere:typescript"], "overrides": [{"files": ["source/holdout/**"], `+
-		`"reason": "Measured as written.", "rulesFrom": ["cohere:style"]}]}`)
+	fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(
+		`{"extends": ["cohere:typescript"], "overrides": [{"files": ["source/holdout/**"], `+
+			`"reason": "Measured as written.", "rulesFrom": ["cohere:style"]}]}`,
+	))
 	warm, warmExit := fixture.run(true, "--no-fix", "--json")
 	cold, coldExit := fixture.run(false, "--no-fix", "--json")
 	if want := `"findingsMissReason":"the findings on record were taken under another key: the configuration`; !strings.

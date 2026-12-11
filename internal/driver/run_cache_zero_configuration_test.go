@@ -24,7 +24,7 @@ func TestAZeroConfigProjectReplaysAndNoticesASettingsFileCreated(test *testing.T
 		test.Run(created.name, func(test *testing.T) {
 			test.Parallel()
 			fixture := newRunCacheFixture(test)
-			fixture.remove("Cohere.jsonc")
+			fixture.remove("Cohere.ts")
 			fixture.write("source/debug.ts", "export function stop(): void {\n    debugger;\n}\n")
 			fixture.commit()
 

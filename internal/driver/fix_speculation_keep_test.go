@@ -12,6 +12,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/format/native"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 )
 
@@ -26,7 +27,9 @@ import (
 // Not parallel: it sets the package-level parallelFormatWorkers, which the fix phase's format pass reads
 func TestANoFixRunFormatsAChangedFileWithNoRulesOnce(test *testing.T) {
 	files := map[string]string{
-		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"error\" } }\n",
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			"{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"error\" } }\n",
+		),
 		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 		"Ugly.ts":           "export const ugly   =   1\n",
 		"Tidy.ts":           "export const tidy = 1;\n",
@@ -46,7 +49,7 @@ func TestANoFixRunFormatsAChangedFileWithNoRulesOnce(test *testing.T) {
 		location := projectLocation{
 			Root:                  directory,
 			ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
-			LintConfigFileName:    filepath.Join(directory, "Cohere.jsonc"),
+			LintConfigFileName:    filepath.Join(directory, "Cohere.ts"),
 		}
 		if _, configureLintError := configureLint(testInvocation, graph, location, nil); configureLintError != nil {
 			test.Fatal(configureLintError)

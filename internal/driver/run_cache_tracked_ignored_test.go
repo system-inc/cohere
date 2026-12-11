@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/testing/git_index_testing"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A run replays over an index git rewrote without changing what it decides, and runs again over one that newly
@@ -31,7 +32,7 @@ func TestARunReplaysThroughAGitStatusAndNotThroughAGitAddForce(test *testing.T) 
 	writeTree(test, root, map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
 			`"moduleResolution":"bundler"},"include":["source"]}`,
-		"Cohere.jsonc":    `{"rules":{"no-debugger":"error"}}` + "\n",
+		"Cohere.ts":       settings_fixture.CohereTypeScript(`{"rules":{"no-debugger":"error"}}` + "\n"),
 		".gitignore":      ".cache/\nnode_modules/\nscratch.ts\n",
 		"source/index.ts": "export const value = 1;\n",
 		"scratch.ts":      "export   const   scratch=1\n",
@@ -39,7 +40,7 @@ func TestARunReplaysThroughAGitStatusAndNotThroughAGitAddForce(test *testing.T) 
 	})
 	committed := time.Now().Add(-time.Hour)
 	tracked := []git_index_testing.Entry{}
-	committedPaths := []string{".gitignore", "tsconfig.json", "Cohere.jsonc", "source/index.ts", "README.txt"}
+	committedPaths := []string{".gitignore", "tsconfig.json", "Cohere.ts", "source/index.ts", "README.txt"}
 	for _, path := range committedPaths {
 		tracked = append(tracked, git_index_testing.Entry{Path: path, Modified: committed})
 	}
