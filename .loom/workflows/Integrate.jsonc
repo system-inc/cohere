@@ -132,6 +132,7 @@
         "modules/static_single_assignment/go.mod",
         "modules/strace_events/go.mod",
         "modules/unicode_properties",
+        "policy/swift_paths",
     ],
     // What Measure times every binary-changing integration against: a frozen tag of cohere, refreshed only when how
     // cohere is configured changes. pins names each submodule as that commit pins it, under its path then.
