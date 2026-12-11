@@ -16,7 +16,7 @@ func preprocess(ast *Node, originalText string, tabWidth int, nodes *arena.Arena
 	withIndentedCode := transformIndentedCodeblock(withMergedTexts, originalText)
 	withOriginalAlt := markOriginalImageAndLinkAlt(withIndentedCode, originalText)
 	withAlignedLists := markAlignedList(withOriginalAlt, originalText, tabWidth)
-	return splitTextIntoSentences(withAlignedLists, nodes)
+	return splitTextIntoSentences(withAlignedLists, originalText, nodes)
 }
 
 func addRawToText(ast *Node, originalText string) *Node {
@@ -82,7 +82,7 @@ func mergeContinuousTexts(ast *Node, nodes *arena.Arena[Node]) *Node {
 // htmlWhitespace is Prettier's html-whitespace utility: https://infra.spec.whatwg.org/#ascii-whitespace.
 const htmlWhitespace = "\t\n\f\r "
 
-func splitTextIntoSentences(ast *Node, nodes *arena.Arena[Node]) *Node {
+func splitTextIntoSentences(ast *Node, originalText string, nodes *arena.Arena[Node]) *Node {
 	canOpenAccidentalWikiLink := map[*Node]bool{}
 	// We can't use nodes themselves because they will be cloned.
 	riskyParagraphPositions := map[*mdast.Position]bool{}
@@ -124,6 +124,10 @@ func splitTextIntoSentences(ast *Node, nodes *arena.Arena[Node]) *Node {
 	walkAst(ast, nil)
 
 	return mapAst(ast, func(node *Node, index int, parentStack []*Node) *Node {
+		if node.NodeType == "break" {
+			keepBreakIndentation(node, originalText, parentStack)
+			return node
+		}
 		if node.NodeType != "text" {
 			return node
 		}
@@ -146,12 +150,15 @@ func splitTextIntoSentences(ast *Node, nodes *arena.Arena[Node]) *Node {
 			paragraphNode = parentStack[paragraphIndex]
 		}
 
+		quoteDepth := 0
 		if paragraphNode != nil {
 			for _, ancestor := range parentStack[paragraphIndex+1:] {
 				if ancestor != nil && ancestor.NodeType == "blockquote" {
-					text = getBlockquoteRawText(text, node)
-					break
+					quoteDepth++
 				}
+			}
+			if quoteDepth > 0 {
+				text = getBlockquoteRawText(text, node)
 			}
 
 			parentNode := parentStack[0]
@@ -170,13 +177,165 @@ func splitTextIntoSentences(ast *Node, nodes *arena.Arena[Node]) *Node {
 			return nodes.New(Node{NodeType: "text", IsLiteral: true, Position: node.Position, Value: text})
 		}
 
+		children := nonNil(splitText(text, nodes))
+		if paragraphNode != nil {
+			var container *Node
+			if paragraphIndex+1 < len(parentStack) {
+				container = parentStack[paragraphIndex+1]
+			}
+			keepLineIndentations(children, originalText, node, paragraphNode, container, quoteDepth)
+		}
 		return nodes.New(Node{
 			NodeType: "sentence",
 			Position: node.Position,
 			IsParent: true,
-			Children: nonNil(splitText(text, nodes)),
+			Children: children,
 		})
 	})
+}
+
+// keepLineIndentations gives each line break among a paragraph text's split children the indentation the
+// source wrote before the next line's text (#jpejr6y), which the printer keeps under proseWrap preserve.
+// Markdown drops that indentation from a paragraph's content, and upstream prints none, but prose is read as raw
+// text too, where a line's indentation is part of what it says.
+//
+// The indentation is measured past the column the printer aligns the paragraph's lines to: where its first
+// line's text starts, or for a footnote's first paragraph four past the footnote's own column, since a footnote's
+// lines continue there. So a list item's, block quote's or footnote's prefix, which the printer writes itself, is
+// not counted twice, and a line indented to that column gains nothing. A lazy line, indented less, gains nothing
+// either: the printer aligns it to its container, as upstream does. A paragraph at the left edge keeps each line's
+// whitespace as written, tabs included; inside a container the indentation is spaces, by column.
+//
+// The k-th line break of the node's source is the k-th line break child: a paragraph's text holds no blank line,
+// so a whitespace run holds at most one line break. Where the counts differ, nothing is kept.
+//
+// Mutates: children each line break's Indentation
+func keepLineIndentations(
+	children []*Node,
+	originalText string,
+	text *Node,
+	paragraph *Node,
+	container *Node,
+	quoteDepth int,
+) {
+	start, end := text.Position.Start.Offset, text.Position.End.Offset
+	var lineBreaks []*Node
+	for _, child := range children {
+		if child.NodeType == "whitespace" && child.Value == "\n" {
+			lineBreaks = append(lineBreaks, child)
+		}
+	}
+	if len(lineBreaks) != strings.Count(originalText[start:end], "\n") {
+		return
+	}
+	paragraphColumn := alignedColumn(originalText, paragraph, container)
+	index := 0
+	for offset := start; offset < end; offset++ {
+		if originalText[offset] != '\n' {
+			continue
+		}
+		lineBreaks[index].Indentation = lineIndentation(lineAt(originalText, offset+1), paragraphColumn, quoteDepth)
+		index++
+	}
+}
+
+// keepBreakIndentation gives a hard break the indentation the source wrote before the next line's text, as
+// keepLineIndentations gives a paragraph's line breaks theirs (#jpejr6y). Markdown drops it after a hard break as
+// well, and a hard break is a line break under every proseWrap, so the printer keeps it under every one.
+//
+// Mutates: node its Indentation
+func keepBreakIndentation(node *Node, originalText string, parentStack []*Node) {
+	quoteDepth := 0
+	var paragraph *Node
+	var container *Node
+	for index, ancestor := range parentStack {
+		switch {
+		case paragraph == nil && ancestor.NodeType == "paragraph":
+			paragraph = ancestor
+			if index+1 < len(parentStack) {
+				container = parentStack[index+1]
+			}
+		case paragraph != nil && ancestor.NodeType == "blockquote":
+			quoteDepth++
+		}
+	}
+	if paragraph == nil {
+		return
+	}
+	node.Indentation = lineIndentation(
+		lineAt(originalText, node.Position.End.Offset),
+		alignedColumn(originalText, paragraph, container),
+		quoteDepth,
+	)
+}
+
+// alignedColumn is the column the printer aligns a paragraph's lines to, in the source: where its first line's
+// text starts, or for a footnote's first paragraph four past the footnote's own column.
+func alignedColumn(originalText string, paragraph *Node, container *Node) int {
+	alignedStart := paragraph.Position.Start.Offset
+	footnoteColumnPast := 0
+	if container != nil && container.NodeType == "footnoteDefinition" &&
+		container.Children[0].Position == paragraph.Position {
+		alignedStart, footnoteColumnPast = container.Position.Start.Offset, 4
+	}
+	alignedLineStart := strings.LastIndexByte(originalText[:alignedStart], '\n') + 1
+	return visualWidth(originalText[alignedLineStart:alignedStart], 0) + footnoteColumnPast
+}
+
+// lineAt is the line of text that starts at offset, without its line ending.
+func lineAt(text string, offset int) string {
+	line := text[offset:]
+	if lineEnd := strings.IndexByte(line, '\n'); lineEnd >= 0 {
+		return line[:lineEnd]
+	}
+	return line
+}
+
+// lineIndentation is the indentation of line, a paragraph's continuation in quoteDepth block quotes, past
+// paragraphColumn: see keepLineIndentations.
+func lineIndentation(line string, paragraphColumn int, quoteDepth int) string {
+	position, column := 0, 0
+	for range quoteDepth {
+		markerPosition, markerColumn := position, column
+		for markerPosition < len(line) && (line[markerPosition] == ' ' || line[markerPosition] == '\t') {
+			markerColumn = visualWidth(line[markerPosition:markerPosition+1], markerColumn)
+			markerPosition++
+		}
+		if markerPosition >= len(line) || line[markerPosition] != '>' {
+			break
+		}
+		position, column = markerPosition+1, markerColumn+1
+	}
+	whitespaceStart := position
+	for position < len(line) && (line[position] == ' ' || line[position] == '\t') {
+		column = visualWidth(line[position:position+1], column)
+		position++
+	}
+	whitespace := line[whitespaceStart:position]
+	switch {
+	case position >= len(line) || column <= paragraphColumn:
+		// A line at or short of the column gains nothing; a line of whitespace alone ends the paragraph, so it is
+		// never expected here.
+		return ""
+	case paragraphColumn == 0 && quoteDepth == 0:
+		return whitespace
+	default:
+		return strings.Repeat(" ", column-paragraphColumn)
+	}
+}
+
+// visualWidth is the column text ends at when it starts at column, a tab advancing to the next multiple of four as
+// CommonMark counts it.
+func visualWidth(text string, column int) int {
+	endColumn := column
+	for _, character := range text {
+		if character == '\t' {
+			endColumn += 4 - endColumn%4
+		} else {
+			endColumn++
+		}
+	}
+	return endColumn
 }
 
 // rawOf reads node.raw, which upstream's merged text nodes lack: reading it there throws a TypeError, so

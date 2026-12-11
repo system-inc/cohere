@@ -10,8 +10,9 @@
 // pair them with a lone backtick before it. Code's characters are what the document says, so the formatter may change
 // how the markdown around it is written, never the code.
 //
-// The printer keeps a run of spaces or tabs within a line of prose as the source wrote it (#jpejr6y), where the fork
-// prints every run as one space. Prose is read as raw text too, and there its spacing is part of what it says.
+// The printer keeps a run of spaces or tabs within a line of prose, and the indentation of a paragraph's line, as the
+// source wrote them (#jpejr6y), where the fork prints every run as one space and starts every line at the
+// paragraph's column. Prose is read as raw text too, and there its spacing is part of what it says.
 //
 // A case where ours differs from the fork's answer by one of these is listed by its test with the departures it
 // takes, and only such a case, so no other difference hides behind one.
@@ -34,7 +35,8 @@ type Departures struct {
 	KeepsMarkers bool
 	// KeepsCode is code printed with the source's own text (#jpejr6y).
 	KeepsCode bool
-	// KeepsSpacing is a run of spaces or tabs within a line of prose printed as the source wrote it (#jpejr6y).
+	// KeepsSpacing is a run of spaces or tabs within a line of prose, and a paragraph line's indentation, printed as
+	// the source wrote them (#jpejr6y).
 	KeepsSpacing bool
 }
 

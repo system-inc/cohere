@@ -235,10 +235,13 @@ var formatFixtures = []string{
 	"\n\na\n\n",
 }
 
-// formatFixturesKeepingSpacing are the fixtures holding a run of spaces in prose, which the fork prints as one space
-// and ours keeps as written (#jpejr6y), in every variant (see markdown_testing.Compare).
+// formatFixturesKeepingSpacing are the fixtures holding a run of spaces in prose, which the fork prints as one space,
+// or a paragraph line indented past its paragraph's column, which the fork starts at that column, and ours keeps as
+// written (#jpejr6y), in every variant (see markdown_testing.Compare).
 var formatFixturesKeepingSpacing = map[string]bool{
 	"[A  b]\n\n[a b]: c": true,
+	"a\n    ===":         true,
+	"a\n    ---":         true,
 }
 
 // formatFixturesKeepingMarkers are the fixtures whose emphasis or strong markers the fork rewrites and ours keeps

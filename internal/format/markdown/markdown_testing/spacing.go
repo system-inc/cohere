@@ -12,26 +12,29 @@ import (
 var (
 	// spaceRun is a run of spaces and tabs, which never crosses a line.
 	spaceRun = regexp.MustCompile(`[ \t]+`)
-	// keptSpaceRun is a run the fork prints as one space and ours keeps: more than one space, or any tab.
-	keptSpaceRun = regexp.MustCompile(`[ \t]*\t[ \t]*|[ \t]{2,}`)
+	// lineStartSpace is the one space a line's indentation is left as once its runs are made one space.
+	lineStartSpace = regexp.MustCompile(`(?m)^ `)
 	// lineBreakRun is a run of whitespace holding a line break, which proseWrap may join or move.
 	lineBreakRun = regexp.MustCompile(`[ \t]*\n[ \t\n]*`)
 )
 
 // SpacingAsWritten says whether ours, formatted from input, keeps the input's prose text as written (ProseAsWritten)
-// and differs from the fork's text in its runs of spaces and tabs, and returns both with every such run made one
-// space, for the caller to compare what remains. A fork's text whose runs ours already prints fails as stale.
+// and differs from the fork's text in its runs of spaces and tabs, within a line or indenting it, and returns both
+// with every such run made one space and no line starting with one, for the caller to compare what remains. A fork's
+// text whose runs ours already prints fails as stale.
 func SpacingAsWritten(input string, fork string, ours string) (string, string, error) {
 	if proseError := ProseAsWritten(input, ours); proseError != nil {
 		return "", "", proseError
 	}
-	if slices.Equal(keptSpaceRun.FindAllString(fork, -1), keptSpaceRun.FindAllString(ours, -1)) {
+	if slices.Equal(spaceRun.FindAllString(fork, -1), spaceRun.FindAllString(ours, -1)) {
 		return "", "", fmt.Errorf(
 			"is listed as keeping spacing the fork rewrites (#jpejr6y), and ours prints the fork's spacing, " +
 				"so take it off the list",
 		)
 	}
-	return spaceRun.ReplaceAllString(fork, " "), spaceRun.ReplaceAllString(ours, " "), nil
+	return lineStartSpace.ReplaceAllString(spaceRun.ReplaceAllString(fork, " "), ""),
+		lineStartSpace.ReplaceAllString(spaceRun.ReplaceAllString(ours, " "), ""),
+		nil
 }
 
 // ProseAsWritten says whether ours, formatted from input, holds the input's prose text as written (proseText): the

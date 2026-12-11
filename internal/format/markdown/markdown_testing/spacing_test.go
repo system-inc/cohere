@@ -37,6 +37,15 @@ func TestCompareKeepingSpacingExcusesTheRunsAlone(test *testing.T) {
 	if compareError := ProseAsWritten("One  two\nthree\n", "One  two three\n"); compareError != nil {
 		test.Errorf("a line break joined into a space failed: %v", compareError)
 	}
+	indented := "One\n    two\n"
+	forkJoined := "One\ntwo\n"
+	indentedAnswer := oracle_testing.Answer{Output: &forkJoined}
+	if compareError := Compare(indentedAnswer, indented, indented, keepsSpacing); compareError != nil {
+		test.Errorf("a listed case keeping a line's indentation failed: %v", compareError)
+	}
+	if Compare(indentedAnswer, indented, forkJoined, keepsSpacing) == nil {
+		test.Error("a listed case printing the fork's indentation passed, where it is stale")
+	}
 }
 
 // TestCompareKeepingSpacingAndMarkersTakesBoth: a case listed with both departures makes its runs one space on both

@@ -117,7 +117,7 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 				parts[len(parts)-1] = doc.Concat{parts[len(parts)-1], doc.Text(textNode.Value)}
 				continue
 			}
-			printed := printWhitespace(path, textNode.Value, textNode.Spacing, settings.proseWrap, true, options)
+			printed := printWhitespace(path, textNode.Value, textNode.Spacing, "", settings.proseWrap, true, options)
 			if _, isText := printed.(doc.Text); isText {
 				parts[len(parts)-1] = doc.Concat{parts[len(parts)-1], printed}
 				continue
@@ -154,7 +154,7 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 			proseWrap = "never"
 		}
 
-		return printWhitespace(path, node.Value, node.Spacing, proseWrap, false, options)
+		return printWhitespace(path, node.Value, node.Spacing, node.Indentation, proseWrap, false, options)
 	case "emphasis":
 		marker := sourceMarker(node, options.OriginalText, "*", "_")
 		return doc.Concat{doc.Text(marker), printChildren(path, options, print, nil), doc.Text(marker)}
@@ -375,10 +375,11 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 	case "tableCell":
 		return printChildren(path, options, print, nil)
 	case "break":
+		// The next line keeps the indentation the source wrote (#jpejr6y; see keepBreakIndentation).
 		if isJavaScriptSpace(firstRuneAt(options.OriginalText, node.Position.Start.Offset)) {
-			return doc.Concat{doc.Text("  "), doc.MarkAsRoot(doc.Literalline)}
+			return doc.Concat{doc.Text("  "), doc.MarkAsRoot(doc.Literalline), doc.Text(node.Indentation)}
 		}
-		return doc.Concat{doc.Text(`\`), doc.Hardline}
+		return doc.Concat{doc.Text(`\`), doc.Hardline, doc.Text(node.Indentation)}
 	case "liquidNode":
 		return printLinesAsWritten(node.Value)
 	case "math":
