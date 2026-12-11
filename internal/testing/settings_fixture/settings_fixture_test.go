@@ -18,6 +18,7 @@ func TestACohereTypeScriptReadsAsTheSettingsItWasWrittenFrom(test *testing.T) {
 		`{"rules": {"no-debugger": "off", "eqeqeq": ["error", "always"]}}`,
 		"{\n    // the house's word\n    \"extends\": \"./base.json\",\n    \"go\": {\"targets\": [\"freebsd/arm64\"]},\n}",
 		`{"ignorePatterns": [{"pattern": "vendor/**", "reason": "Somebody's code.", "kind": "ThirdParty"}]}`,
+		"{\"rules\": {}}\n",
 	} {
 		test.Run(object, func(test *testing.T) {
 			test.Parallel()
