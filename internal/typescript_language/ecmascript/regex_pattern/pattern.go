@@ -54,8 +54,17 @@ const (
 type Character struct {
 	Value uint32
 	// Maximum is a class range's upper endpoint, so a caller can know what the range covers, and zero
-	// for a single character. Start and End span the whole range, as Value names its lower endpoint.
-	Maximum uint32
+	// for a single character. Start and End span the whole range, as Value and Kind name its lower
+	// endpoint. MaximumStart is where the upper endpoint's source begins and MaximumKind is how it was
+	// spelled, since `no-control-regex` judges each endpoint by its own spelling: `[\t-\x1f]` spells
+	// its upper endpoint by number and its lower one by name. Both are zero for a single character,
+	// and a zero kind is KindSymbol, so a caller reads IsRange before MaximumKind.
+	Maximum      uint32
+	MaximumKind  CharacterKind
+	MaximumStart int
+	// IsRange is true for a class range. Maximum cannot say this, since `[\x00-\x00]` is a range whose
+	// upper endpoint is zero.
+	IsRange bool
 	Kind    CharacterKind
 	Start   int
 	End     int
@@ -97,8 +106,9 @@ type Character struct {
 //   - **A `v`-flag nested class is not recursed into.** `walkClass` is not re-entered, so
 //     `/[[\.&]--[\.&]]/v` walks to silence where upstream reports twice. Measured directly rather
 //     than read off the source.
-//   - **A range's interior is not reported**, only its written endpoints. That is deliberate and
-//     stated on `walkClass`: the characters between the endpoints were never written down.
+//   - **A range's interior is not reported**, only its written endpoints, as one character whose
+//     Maximum fields describe the upper one. That is deliberate and stated on `walkClass`: the
+//     characters between the endpoints were never written down.
 //
 // `no-useless-escape` needed the first three and was built on `regex_syntax.SkipPatternEscape` and
 // `regex_syntax.ClassEnd` instead, which is the right call for a caller needing class structure.

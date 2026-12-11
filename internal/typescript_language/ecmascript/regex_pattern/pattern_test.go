@@ -343,6 +343,46 @@ func TestWalkReportsPatternRelativeSpans(test *testing.T) {
 	}
 }
 
+// A class range reports once, with each endpoint's own spelling: the lower one in Kind and the upper
+// one in MaximumKind, from MaximumStart. IsRange tells the two apart, including for `[\x00-\x00]`,
+// a range whose upper endpoint is zero.
+func TestWalkReportsEachRangeEndpointsSpelling(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name             string
+		pattern          string
+		wantKind         CharacterKind
+		wantMaximumKind  CharacterKind
+		wantMaximumStart int
+		wantRange        bool
+	}{
+		{"a named lower endpoint", `[\t-\x1f]`, KindSingleEscape, KindHexadecimalEscape, 4, true},
+		{"a named upper endpoint", `[\x07-\t]`, KindHexadecimalEscape, KindSingleEscape, 6, true},
+		{"a null lower endpoint and a unicode upper one", `[\0-\u001f]`, KindNull, KindUnicodeEscape, 4, true},
+		{"a raw upper endpoint", "[\\t-\x1f]", KindSingleEscape, KindSymbol, 4, true},
+		{"a range whose upper endpoint is zero", `[\x00-\x00]`, KindHexadecimalEscape, KindHexadecimalEscape, 6, true},
+		{"a single character", `[\x1f]`, KindHexadecimalEscape, KindSymbol, 0, false},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			characters := collect(test, testCase.pattern, "")
+			if len(characters) != 1 {
+				test.Fatalf("want one character, got %d", len(characters))
+			}
+			character := characters[0]
+			if character.Kind != testCase.wantKind || character.MaximumKind != testCase.wantMaximumKind {
+				test.Fatalf("want kinds %d and %d, got %d and %d",
+					testCase.wantKind, testCase.wantMaximumKind, character.Kind, character.MaximumKind)
+			}
+			if character.MaximumStart != testCase.wantMaximumStart || character.IsRange != testCase.wantRange {
+				test.Fatalf("want the upper endpoint at %d and a range %t, got %d and %t",
+					testCase.wantMaximumStart, testCase.wantRange, character.MaximumStart, character.IsRange)
+			}
+		})
+	}
+}
+
 // The callback returning false stops the walk, so a caller that has decided can avoid scanning the
 // rest of a long pattern.
 func TestWalkStopsWhenTheCallbackDeclines(test *testing.T) {

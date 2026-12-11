@@ -47,7 +47,9 @@ const (
 //
 // For RegexCharRange:
 //   - Value / IsUBrace describe the `a` endpoint.
-//   - Max / MaxIsUBrace describe the `b` endpoint.
+//   - Max / MaxIsUBrace describe the `b` endpoint, and MaximumStart is where
+//     its source begins, past the hyphen, so a caller can read how it was
+//     spelled.
 //
 // For RegexCharBreaker:
 //   - Value, Max, IsUBrace are unused.
@@ -62,6 +64,7 @@ type RegexCharElement struct {
 
 	Maximum         uint32
 	MaximumIsUBrace bool
+	MaximumStart    int
 
 	Start int
 	End   int
@@ -410,6 +413,7 @@ func parseRegexCharacterClass(
 				IsUBrace:        minimumEl.IsUBrace,
 				Maximum:         nextEl.Value,
 				MaximumIsUBrace: nextEl.IsUBrace,
+				MaximumStart:    nextEl.Start,
 				Start:           minimumEl.Start,
 				End:             nextEl.End,
 			}

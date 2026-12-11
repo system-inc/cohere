@@ -18,7 +18,7 @@ The allowance names an escape, so the same character written raw, a literal ESC 
 
 The allowance is by value and narrow: a pattern holding an allowed escape beside another control character still reports and names only the other one, and a class range is allowed only when every control character it covers is allowed, so `[\x07-\x1b]` still reports with both endpoints allowed. ESLint's own configuration has no way to say this, so a project running both linters keeps its disable on the ESLint side or states the difference in its parity list.
 
-Without the option, cohere reports what ESLint reports in a literal: a hexadecimal or unicode escape of a control character, and the control character written raw, named as `\x1b` as ESLint names it.
+Without the option, cohere reports what ESLint reports in a literal: a hexadecimal or unicode escape of a control character, and the control character written raw, named as `\x1b` as ESLint names it. A class range reports when either endpoint does, each judged by its own spelling, so `[\t-\x1f]` reports for its upper endpoint. ESLint names each endpoint it reports, and cohere names the range as written, `\t-\x1f`, in its one finding for the pattern.
 
 cohere reads regular expression literals only. A pattern handed to `new RegExp(...)` as a string is not read by this port, so neither the rule nor the option applies there.
 
