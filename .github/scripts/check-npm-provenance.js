@@ -47,6 +47,42 @@ function statementOf(bundle) {
     return JSON.parse(Buffer.from(bundle.dsseEnvelope.payload, 'base64').toString('utf8'));
 }
 
+// transientSigningFailure says whether a signing failed on Sigstore's side in a way worth asking again: a 5xx
+// from the transparency log or the certificate authority, or a network failure on the way. Rekor answers a
+// write with a 500 now and then while it reads fine (0.2.976's three runs). Anything else, a refusal of this
+// run's identity among them, is the statement's or the run's and fails at once.
+function transientSigningFailure(error) {
+    const message = String(error && error.message);
+    return /\(5\d\d\)|network timeout|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up/.test(message);
+}
+
+// signWithRetries runs a signing up to three times, waiting 30 s and then 90 s between, when it fails
+// transiently. Each attempt signs afresh with a new certificate, so a retry is a new log entry and never a
+// re-send of one Rekor may already hold.
+async function signWithRetries(sign, waitsInMilliseconds = [30000, 90000]) {
+    for(let attempt = 1; ; attempt++) {
+        try {
+            return await sign();
+        }
+        catch(error) {
+            if(!transientSigningFailure(error) || attempt > waitsInMilliseconds.length) {
+                throw error;
+            }
+            const waitInMilliseconds = waitsInMilliseconds[attempt - 1];
+            console.log(
+                'Sigstore failed signing on attempt ' +
+                    attempt +
+                    ' (' +
+                    String(error.message) +
+                    '), so it is asked again in ' +
+                    waitInMilliseconds / 1000 +
+                    ' s',
+            );
+            await new Promise((resolve) => setTimeout(resolve, waitInMilliseconds));
+        }
+    }
+}
+
 // requireRefusals holds a bundle that verifies to refusing the two tampers it exists to catch: the package
 // changed after signing, and the statement edited to name the changed package. The second is refused by the
 // signature, not by the digest comparison, which is the half that shows the signature is checked at all.
@@ -158,7 +194,7 @@ async function main() {
         name: npa.toPurl(npa(manifest.name + '@' + manifest.version)),
         digest: { sha512: sha512Hex(tarball) },
     };
-    const bundle = await generateProvenance([subject], {});
+    const bundle = await signWithRetries(() => generateProvenance([subject], {}));
     const bundleFile = path.join(workspace, 'provenance.sigstore.json');
     fs.writeFileSync(bundleFile, JSON.stringify(bundle));
     console.log('ok   signed provenance for ' + subject.name);
@@ -183,7 +219,7 @@ async function main() {
     await requireRefusals(verifyProvenance, subject, bundleFile, tarball);
 }
 
-module.exports = { requireRefusals, npmModule, sha512Hex };
+module.exports = { requireRefusals, npmModule, sha512Hex, signWithRetries, transientSigningFailure };
 
 if(require.main === module) {
     main().catch((error) => fail(error.stack || String(error)));
