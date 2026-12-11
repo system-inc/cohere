@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // A project whose settings name no `extends` and whose tsconfig reaches Structure loads as if it had written
@@ -21,8 +23,10 @@ func TestARecognizedLibraryGivesAProjectItsSetsAsAWrittenExtendsWould(test *test
 		}
 		if withSettingsFile {
 			// A departure from Structure's ruling, held to a reason as it would be under a written extends.
-			files["Cohere.jsonc"] = `{"departures": {"no-debugger": "The debugger is how this project is stepped ` +
-				`through."}, "rules": {"no-debugger": "off"}}`
+			files[settings_file.FileName] = "import type { CohereConfigurationInterface } from " +
+				"'@system-inc/cohere/CohereConfiguration';\n\nexport default { departures: { 'no-debugger': " +
+				"'The debugger is how this project is stepped through.' }, rules: { 'no-debugger': 'off' } } " +
+				"satisfies CohereConfigurationInterface;\n"
 		}
 		for name, contents := range files {
 			path := filepath.Join(root, filepath.FromSlash(name))
@@ -33,7 +37,7 @@ func TestARecognizedLibraryGivesAProjectItsSetsAsAWrittenExtendsWould(test *test
 				test.Fatal(writeError)
 			}
 		}
-		settingsPath := filepath.Join(root, "Cohere.jsonc")
+		settingsPath := filepath.Join(root, settings_file.FileName)
 
 		zero, isZeroConfigurationError := IsZeroConfiguration(settingsPath)
 		if isZeroConfigurationError != nil || zero {
