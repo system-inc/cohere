@@ -18,8 +18,8 @@ const unjudgedNamesPlanted = "COHERE_UNJUDGED_NAMES_PLANTED"
 // unjudgedNamesKept is the name the module's script mentions and its test holds in a constant.
 const unjudgedNamesKept = "COHERE_UNJUDGED_NAMES_KEPT"
 
-// unjudgedNamesModule is a module of names steward's whole tree key holds for this package (command/steward's
-// namesJudged, #83fbr26): a script mentioning a name, and a package whose test holds it in a constant. Its go.mod
+// unjudgedNamesModule is a module of names steward's whole tree key holds for this package (whole_tree_readers'
+// NamesJudged, #83fbr26): a script mentioning a name, and a package whose test holds it in a constant. Its go.mod
 // declares cohere's module, so the repository's root is found at the fixture's from the package.
 var unjudgedNamesModule = map[string]string{
 	"go.mod":            "module github.com/system-inc/cohere\n\ngo 1.27\n",
@@ -28,7 +28,7 @@ var unjudgedNamesModule = map[string]string{
 	"tool/tool_test.go": "package tool\n\nconst keptVariable = \"" + unjudgedNamesKept + "\"\n",
 }
 
-// unjudgedFolder is a folder of names this package's namesJudged matches none of, its case folded, each mentioning
+// unjudgedFolder is a folder of names this package's NamesJudged matches none of, its case folded, each mentioning
 // unjudgedNamesPlanted: a document, notes, data, a picture's name and a document named in capitals, one level down and
 // two, as PR #816's new root folder was.
 var unjudgedFolder = map[string]string{
@@ -45,8 +45,8 @@ var unjudgedFolder = map[string]string{
 var unjudgedFolderPlaces = []string{"notes", "tool/notes"}
 
 // judgedControls are names this package's walks act on, slash paths below the fixture's root, one for each pattern of
-// its namesJudged (command/steward's namesJudged, #83fbr26): a source of each kind source_extensions.Extensions lists,
-// each mentioning unjudgedNamesPlanted, which the walk for mentions reads, and a go.mod in the package declaring
+// its NamesJudged (whole_tree_readers' NamesJudged, #83fbr26): a source of each kind source_extensions.Extensions
+// lists, each mentioning unjudgedNamesPlanted, which the walk for mentions reads, and a go.mod in the package declaring
 // cohere's module, at which the search for the repository's root stops. Steward parses this list and holds each
 // control to a pattern of the declaration (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped
 // from it is red there.
@@ -137,8 +137,8 @@ func unjudgedFolders() map[string]string {
 	return folders
 }
 
-// This package's walks pass every name its whole tree key leaves out by unread (command/steward's namesJudged,
-// #83fbr26): a folder of names namesJudged matches none of, each mentioning a name nothing else does, planted at a
+// This package's walks pass every name its whole tree key leaves out by unread (whole_tree_readers' NamesJudged,
+// #83fbr26): a folder of names NamesJudged matches none of, each mentioning a name nothing else does, planted at a
 // module's root and inside its package, leaves the test files found, the names mentioned outside the tests and the
 // package's constants as they were. So the key, which a folder like it moves no part of, replays an answer the folder
 // could not have changed. Each of judgedControls, planted beside the folder alone, moves that answer

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
@@ -23,14 +24,14 @@ func portedTree() map[string]string {
 // directorySkippingReader is walkingReader whose walks skip adamic/ by name, judging TypeScript too, and
 // portWalkingReader the same reader without saying so, keyed over the whole tree.
 var (
-	portWalkingReader = func() wholeTreeReader {
+	portWalkingReader = func() whole_tree_readers.Reader {
 		reader := walkingReader
-		reader.judges = append([]string{"**/*.ts"}, walkingReader.judges...)
+		reader.Judges = append([]string{"**/*.ts"}, walkingReader.Judges...)
 		return reader
 	}()
-	directorySkippingReader = func() wholeTreeReader {
+	directorySkippingReader = func() whole_tree_readers.Reader {
 		reader := portWalkingReader
-		reader.skipsDirectories = []string{"adamic"}
+		reader.SkipsDirectories = []string{"adamic"}
 		return reader
 	}()
 )
@@ -42,7 +43,7 @@ var (
 // same name one level down among them.
 func TestAChangeOnlyInASkippedDirectoryReplaysAReaderWhoseWalksSkipIt(test *testing.T) {
 	test.Parallel()
-	key := func(test *testing.T, files map[string]string, reader wholeTreeReader) string {
+	key := func(test *testing.T, files map[string]string, reader whole_tree_readers.Reader) string {
 		test.Helper()
 		root, listing := committedTree(test, files)
 		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" },
@@ -138,12 +139,12 @@ func TestTheProofRefusesAReadInADirectoryAReaderSkipsByName(test *testing.T) {
 // The environment variables guard's key leaves out every directory its walk leaves out by name
 // (source_extensions.LeftOut, #sh1e777): over a tree holding the Adamic port, an edit only to the port's TypeScript
 // leaves its key, an edit to TypeScript outside it moves the key, and its proof refuses the port's open, so a walk
-// that comes to read the port refuses the job. Red with the entry's skipsDirectories left unset, whose key moves with
+// that comes to read the port refuses the job. Red with the entry's SkipsDirectories left unset, whose key moves with
 // every port edit.
 func TestTheEnvironmentVariablesKeyLeavesOutThePort(test *testing.T) {
 	test.Parallel()
-	index := slices.IndexFunc(wholeTreeReaders, func(reader wholeTreeReader) bool {
-		return reader.directory == "internal/testing/guard/environment_variables"
+	index := slices.IndexFunc(whole_tree_readers.Readers, func(reader whole_tree_readers.Reader) bool {
+		return reader.Directory == "internal/testing/guard/environment_variables"
 	})
 	if index < 0 {
 		test.Fatal("no whole tree reader is the environment variables' guard")
@@ -160,8 +161,20 @@ func TestTheEnvironmentVariablesKeyLeavesOutThePort(test *testing.T) {
 	key := func(test *testing.T, files map[string]string) string {
 		test.Helper()
 		root, listing := committedTree(test, files)
-		key, _, keyError := wholeTreeKey(root, listing, wholeTreeReaders[index], func(string) string { return "" },
-			"b", "r", nil, nil, nil, nil, nil, "26B131")
+		key, _, keyError := wholeTreeKey(
+			root,
+			listing,
+			whole_tree_readers.Readers[index],
+			func(string) string { return "" },
+			"b",
+			"r",
+			nil,
+			nil,
+			nil,
+			nil,
+			nil,
+			"26B131",
+		)
 		if keyError != nil {
 			test.Fatalf("the environment variables guard gave no key over a tree holding the port: %v", keyError)
 		}
@@ -181,7 +194,7 @@ func TestTheEnvironmentVariablesKeyLeavesOutThePort(test *testing.T) {
 	}
 	root, listing := committedTree(test, files)
 	log := []string{gotest.LogHeaderLine, "open ../../../../" + portPath}
-	if refused := wholeTreeReadsOutside(root, listing, wholeTreeReaders[index], wholeTreeOutside{},
+	if refused := wholeTreeReadsOutside(root, listing, whole_tree_readers.Readers[index], wholeTreeOutside{},
 		log); len(refused) == 0 {
 		test.Errorf("the proof vouched the open of %s, which the guard's key leaves out", portPath)
 	}

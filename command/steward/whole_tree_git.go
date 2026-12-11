@@ -51,8 +51,8 @@ const (
 )
 
 // script is the one file of the directory the wrapper's `PATH` adds for a reader whose test may start git as
-// invocations allow, each the exact arguments after git (wholeTreeReader.gitArguments): it refuses every other
-// invocation, saying its arguments and exiting 97, so a git use the key doesn't stand on fails loudly rather than
+// invocations allow, each the exact arguments after git (whole_tree_readers.Reader.GitArguments): it refuses every
+// other invocation, saying its arguments and exiting 97, so a git use the key doesn't stand on fails loudly rather than
 // answering from objects and refs no part of the key holds, and runs git for the ones allowed. Its bytes carry the
 // allowlist, so the key holds it with the script (wholeTreeKey).
 func (git *wholeTreeGit) script(invocations [][]string) string {

@@ -10,8 +10,8 @@ import (
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
-// unjudgedFolder is a folder of names this reader's namesJudged matches none of, its case folded (command/steward's
-// namesJudged, #83fbr26): a document, notes, data, a picture's name and a document named in capitals, one level down
+// unjudgedFolder is a folder of names this reader's NamesJudged matches none of, its case folded (whole_tree_readers'
+// NamesJudged, #83fbr26): a document, notes, data, a picture's name and a document named in capitals, one level down
 // and two, each holding a call the walk would find were it to read the file.
 var unjudgedFolder = map[string]string{
 	"notes/README.md":        "resolver.HoldAnswers(nil)\n",
@@ -23,7 +23,7 @@ var unjudgedFolder = map[string]string{
 }
 
 // judgedControls are names this reader's walk acts on, slash paths below the fixture's root, one for each pattern of
-// its namesJudged (command/steward's namesJudged, #83fbr26): a Go file in no test, which the walk reads for a call.
+// its NamesJudged (whole_tree_readers' NamesJudged, #83fbr26): a Go file in no test, which the walk reads for a call.
 // Steward parses this list and holds each control to a pattern of the declaration
 // (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped from it is red there.
 var judgedControls = []string{
@@ -34,10 +34,10 @@ var judgedControls = []string{
 var callerFile = map[string]string{"kept/caller.go": "package kept\n\nfunc f() { resolver.HoldAnswers(nil) }\n"}
 
 // The walk passes every name this reader's whole tree key leaves out by unread, and acts on a name of each pattern it
-// keeps (command/steward's namesJudged, #83fbr26): a folder of names namesJudged matches none of, each holding a call,
-// planted beside a Go file that calls HoldAnswers, leaves the calls the walk finds as they were, that file's alone. So
-// the key, which a folder like it moves no part of, replays an answer the folder could not have changed. Each of
-// judgedControls, planted beside the folder alone and holding the same call, moves that answer
+// keeps (whole_tree_readers' NamesJudged, #83fbr26): a folder of names NamesJudged matches none of, each holding a
+// call, planted beside a Go file that calls HoldAnswers, leaves the calls the walk finds as they were, that file's
+// alone. So the key, which a folder like it moves no part of, replays an answer the folder could not have changed. Each
+// of judgedControls, planted beside the folder alone and holding the same call, moves that answer
 // (gotest.PlantUnjudgedNames), each read in place before and after its planting, so a walk that comes to pass one of
 // those names by is red here, by its control's name. answerHolders fails the test itself, which on
 // PlantUnjudgedNames' goroutines stops the reading, refused by the control's name.

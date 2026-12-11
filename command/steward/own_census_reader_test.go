@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
@@ -29,16 +30,17 @@ var ownCensusTree = map[string]string{
 // ownCensusPin is the commit ownCensusTree's TypeScript gitlink pins.
 const ownCensusPin = "0123456789abcdef0123456789abcdef01234567"
 
-// ownCensusReader is own_census's entry in wholeTreeReaders, so the test keys the reader the integrate job does.
-func ownCensusReader(test *testing.T) wholeTreeReader {
+// ownCensusReader is own_census's entry in whole_tree_readers.Readers, so the test keys the reader the integrate job
+// does.
+func ownCensusReader(test *testing.T) whole_tree_readers.Reader {
 	test.Helper()
-	index := slices.IndexFunc(wholeTreeReaders, func(reader wholeTreeReader) bool {
-		return reader.directory == "internal/go_language/project/own_census"
+	index := slices.IndexFunc(whole_tree_readers.Readers, func(reader whole_tree_readers.Reader) bool {
+		return reader.Directory == "internal/go_language/project/own_census"
 	})
 	if index < 0 {
-		test.Fatal("own_census is not among wholeTreeReaders")
+		test.Fatal("own_census is not among whole_tree_readers.Readers")
 	}
-	return wholeTreeReaders[index]
+	return whole_tree_readers.Readers[index]
 }
 
 // ownCensusInputs are every input of own_census's key but the tree: its go, git, cc, repository, the value of each
@@ -77,7 +79,7 @@ func TestOwnCensusIsKeyedByEverythingItsAnswerTurnsOn(test *testing.T) {
 		values:     map[string]string{},
 		binary:     "b1",
 	}
-	for _, name := range reader.environment {
+	for _, name := range reader.Environment {
 		base.values[name] = "the " + name
 	}
 	key := func(test *testing.T, files map[string]string, inputs ownCensusInputs) string {
@@ -149,7 +151,7 @@ func TestOwnCensusIsKeyedByEverythingItsAnswerTurnsOn(test *testing.T) {
 		{name: "another binary", files: ownCensusTree,
 			inputs: another(func(inputs *ownCensusInputs) { inputs.binary = "b2" }), moves: true},
 	}
-	for _, name := range reader.environment {
+	for _, name := range reader.Environment {
 		changes = append(changes, struct {
 			name   string
 			files  map[string]string
@@ -160,7 +162,7 @@ func TestOwnCensusIsKeyedByEverythingItsAnswerTurnsOn(test *testing.T) {
 	}
 	// The variables its test log shows it reads (#8epv594), each held in the key.
 	for _, name := range []string{"CC", "CGO_ENABLED", "GOFLAGS", "PATH", "PWD"} {
-		if !slices.Contains(reader.environment, name) {
+		if !slices.Contains(reader.Environment, name) {
 			test.Errorf("own_census reads %s and its key doesn't hold it", name)
 		}
 	}

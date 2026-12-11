@@ -1,6 +1,6 @@
 // Package dot_directories plants files in dot directories for a test of a walk that says it skips them: a whole tree
 // reader whose key leaves out every path below a dot directory on that word (command/steward's
-// wholeTreeReader.skipsDotDirectories, #wk51swm) shows with it that its walk enters none.
+// whole_tree_readers.Reader.SkipsDotDirectories, #wk51swm) shows with it that its walk enters none.
 package dot_directories
 
 import (

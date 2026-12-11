@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 )
 
 // The build's go says the `CGO_ENABLED` it answers under the build's whole PATH, and that answer is the variable a
@@ -185,7 +187,7 @@ func TestAReaderThatRunsCcIsKeyedByItsCc(test *testing.T) {
 	test.Parallel()
 	root, listing := committedTree(test, keyedTree)
 	runsCc := keyedReader
-	runsCc.startsGo, runsCc.startsCc = "a fixture that builds its packages", "cgo fixtures that compile C"
+	runsCc.StartsGo, runsCc.StartsCc = "a fixture that builds its packages", "cgo fixtures that compile C"
 	child := &wholeTreeGo{
 		root:          "/go",
 		toolchain:     "t",
@@ -194,7 +196,7 @@ func TestAReaderThatRunsCcIsKeyedByItsCc(test *testing.T) {
 	}
 	cc := wholeTreeCc{name: "clang", path: "/tools/clang", digest: "d1", developer: "/developer", sdkPath: "/sdk",
 		sdkVersion: "26.1", sdkBuild: "25A1", linker: "l1", script: "s1", keyedScript: "k1"}
-	key := func(reader wholeTreeReader, with *wholeTreeCc) (string, error) {
+	key := func(reader whole_tree_readers.Reader, with *wholeTreeCc) (string, error) {
 		test.Helper()
 		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r", child,
 			nil, with, nil, func(string) bool { return false }, "26B131")
@@ -225,16 +227,16 @@ func TestAReaderThatRunsCcIsKeyedByItsCc(test *testing.T) {
 		}
 	}
 	startsGo := runsCc
-	startsGo.startsCc = ""
+	startsGo.StartsCc = ""
 	withCc, withError := key(startsGo, &cc)
 	without, withoutError := key(startsGo, &wholeTreeCc{name: "gcc"})
 	if withError != nil || withoutError != nil || withCc != without {
 		test.Errorf("the cc moved the key of a reader that runs none (%v, %v)", withError, withoutError)
 	}
 	noGo := runsCc
-	noGo.startsGo = ""
+	noGo.StartsGo = ""
 	for name, keyed := range map[string]struct {
-		reader wholeTreeReader
+		reader whole_tree_readers.Reader
 		cc     *wholeTreeCc
 	}{
 		"no cc said":        {runsCc, nil},
@@ -254,9 +256,9 @@ func TestAReaderThatRunsCcIsKeyedByItsCc(test *testing.T) {
 func TestAReaderThatRunsCcRunsApartWithItsCc(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
-	fixture.readers[0].startsGo = "a fixture that builds its packages"
-	fixture.readers[0].startsCc = "cgo fixtures that compile C"
-	fixture.readers[0].environment = []string{"PWD", "PATH", "CGO_ENABLED"}
+	fixture.readers[0].StartsGo = "a fixture that builds its packages"
+	fixture.readers[0].StartsCc = "cgo fixtures that compile C"
+	fixture.readers[0].Environment = []string{"PWD", "PATH", "CGO_ENABLED"}
 	compiler, cc := standInCc(test, "clang")
 	child := &wholeTreeGo{root: filepath.Join(resolvedTemporary(test), "go"), modules: "/modules", cache: "/cache",
 		toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{"CGO_ENABLED": "1"}}
@@ -334,11 +336,11 @@ func TestAReaderThatRunsCcRunsApartWithItsCc(test *testing.T) {
 func TestAReaderThatStartsGoGitAndCcIsProvenWithAllThree(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
-	fixture.readers[0].startsGo = "a fixture that builds its packages"
-	fixture.readers[0].startsCc = "cgo fixtures that compile C"
-	fixture.readers[0].startsGit = "a fixture that reads a workspace's gitlinks"
-	fixture.readers[0].gitArguments = gitlinkListing
-	fixture.readers[0].environment = []string{"PWD", "PATH"}
+	fixture.readers[0].StartsGo = "a fixture that builds its packages"
+	fixture.readers[0].StartsCc = "cgo fixtures that compile C"
+	fixture.readers[0].StartsGit = "a fixture that reads a workspace's gitlinks"
+	fixture.readers[0].GitArguments = gitlinkListing
+	fixture.readers[0].Environment = []string{"PWD", "PATH"}
 	_, cc := standInCc(test, "clang")
 	_, git := standInTools(test)
 	child := &wholeTreeGo{root: filepath.Join(resolvedTemporary(test), "go"), modules: "/modules", cache: "/cache",

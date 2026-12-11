@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 )
 
 // wholeTreeKeyInputs are a key's inputs with every part wholeTreeKey writes, each a line as it writes it.
@@ -81,10 +83,10 @@ func TestEachPartOfAWholeTreeKeyIsNamedWhenItMoves(test *testing.T) {
 // never by the first word a line no part begins with, so an input added to the key without its part fails here.
 func TestEveryInputOfAWholeTreeKeyIsAPartItNames(test *testing.T) {
 	test.Parallel()
-	reader := wholeTreeReader{directory: "consumer", keyed: true, judges: []string{"**/*.go"},
-		judgesGoHeaders: []string{"**/*.go"}, environment: []string{"PWD"}, startsGo: "a fixture",
-		startsGit: "a fixture", gitArguments: [][]string{{"ls-files"}}, startsCc: "a fixture",
-		readsRepository: "a fixture", reason: "a fixture"}
+	reader := whole_tree_readers.Reader{Directory: "consumer", Keyed: true, Judges: []string{"**/*.go"},
+		JudgesGoHeaders: []string{"**/*.go"}, Environment: []string{"PWD"}, StartsGo: "a fixture",
+		StartsGit: "a fixture", GitArguments: [][]string{{"ls-files"}}, StartsCc: "a fixture",
+		ReadsRepository: "a fixture", Reason: "a fixture"}
 	root, listing := committedTree(test, headerTree)
 	_, inputs, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" }, "b", "r",
 		&wholeTreeGo{root: "/go", toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{}},
@@ -117,8 +119,11 @@ func TestEveryInputOfAWholeTreeKeyIsAPartItNames(test *testing.T) {
 func TestAMissSaysWhatMovedSinceTheLastPass(test *testing.T) {
 	test.Parallel()
 	store := integrateJobReplay{directory: test.TempDir(), by: "1234567890abcdef1234567890abcdef12345678"}
-	passed := dueWholeTreeReader{reader: wholeTreeReader{directory: "internal/reader"}, key: strings.Repeat("a", 64),
-		inputs: []string{"reader internal/reader", "binary b1", "names n1", "contents c1, 2 files"}}
+	passed := dueWholeTreeReader{
+		reader: whole_tree_readers.Reader{Directory: "internal/reader"},
+		key:    strings.Repeat("a", 64),
+		inputs: []string{"reader internal/reader", "binary b1", "names n1", "contents c1, 2 files"},
+	}
 	if said := store.wholeTreeMissed(passed); said != "; no pass of it kept to compare" {
 		test.Errorf("a reader with no pass kept said %q", said)
 	}

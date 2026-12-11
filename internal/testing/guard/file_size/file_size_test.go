@@ -3,7 +3,7 @@
 // holds, so it lives beside guard rather than in it: guard's key in the integrate job judges only the Go and module
 // files its guards read, and a size read beside them is one that key can't vouch for, which refused #559's
 // integration (J-z5ez94a). Here it runs under go's own test key, which holds every file it stats, so an edit anywhere
-// reruns this package alone (wholeTreeReaders names it, unkeyed).
+// reruns this package alone (whole_tree_readers.Readers names it, unkeyed).
 package file_size
 
 import (

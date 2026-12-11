@@ -9,11 +9,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-)
 
-// buildSourceSuffixes are the files other than Go's that go builds into a package, beside its .go files.
-var buildSourceSuffixes = []string{".c", ".cc", ".cxx", ".cpp", ".m", ".h", ".hh", ".hpp", ".hxx", ".f", ".F",
-	".for", ".f90", ".s", ".S", ".sx", ".swig", ".swigcxx", ".syso"}
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
+)
 
 // importGraph is a tree's Go packages as git holds them, read without the go command: every directory holding a Go
 // file go reads, each file counted whatever its build tags; which of them embed a file; and each one's imports of our
@@ -130,7 +128,7 @@ func (graph importGraph) reruns(changed []string) (map[string]bool, int) {
 		switch {
 		case direct && strings.HasSuffix(name, "_test.go"):
 			tested[owner] = true
-		case direct && (strings.HasSuffix(name, ".go") || slices.ContainsFunc(buildSourceSuffixes,
+		case direct && (strings.HasSuffix(name, ".go") || slices.ContainsFunc(whole_tree_readers.BuildSourceSuffixes,
 			func(suffix string) bool { return strings.HasSuffix(name, suffix) })):
 			built[owner] = true
 		case graph.embeds[owner]:

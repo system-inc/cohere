@@ -3,7 +3,8 @@
 // the one function of its test files that spells the tree's root, which the package's guard holds to its list of
 // names. Go's test cache reruns a package whenever a path it read inside the module changes, so a test that reads the
 // tree's root reruns its whole package on a new file at the root; gated, the package's other tests read no root and
-// replay, and steward runs the gated ones apart, keyed by what they judge (command/steward's wholeTreeReaders).
+// replay, and steward runs the gated ones apart, keyed by what they judge (command/steward's
+// whole_tree_readers.Readers).
 package tree_gate
 
 import (

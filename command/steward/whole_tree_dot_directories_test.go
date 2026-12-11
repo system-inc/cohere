@@ -6,6 +6,7 @@ import (
 	"maps"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
@@ -20,16 +21,16 @@ func dottedTree() map[string]string {
 // dotSkippingReader is keyedReader judging scripts too, whose walks skip dot directories, and walkingReader the same
 // reader without saying so, keyed over the whole tree.
 var (
-	walkingReader = wholeTreeReader{
-		directory:   "internal/reader",
-		keyed:       true,
-		judges:      []string{"**/*.go", "**/*.sh", "internal/reader/testdata/**"},
-		environment: []string{"PWD"},
-		reason:      "a fixture",
+	walkingReader = whole_tree_readers.Reader{
+		Directory:   "internal/reader",
+		Keyed:       true,
+		Judges:      []string{"**/*.go", "**/*.sh", "internal/reader/testdata/**"},
+		Environment: []string{"PWD"},
+		Reason:      "a fixture",
 	}
-	dotSkippingReader = func() wholeTreeReader {
+	dotSkippingReader = func() whole_tree_readers.Reader {
 		reader := walkingReader
-		reader.skipsDotDirectories = true
+		reader.SkipsDotDirectories = true
 		return reader
 	}()
 )
@@ -41,7 +42,7 @@ var (
 // moves both, and so does a change outside any dot directory.
 func TestADotDirectoryOnlyChangeReplaysAReaderWhoseWalksSkipThem(test *testing.T) {
 	test.Parallel()
-	key := func(test *testing.T, files map[string]string, reader wholeTreeReader) string {
+	key := func(test *testing.T, files map[string]string, reader whole_tree_readers.Reader) string {
 		test.Helper()
 		root, listing := committedTree(test, files)
 		key, _, keyError := wholeTreeKey(root, listing, reader, func(string) string { return "v" },

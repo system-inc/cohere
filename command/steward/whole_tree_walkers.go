@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
@@ -14,24 +15,24 @@ import (
 const rootReadCure = "a test reads the repository root by accident, so any new top-level file reruns it: find the " +
 	"call that made this line (an EvalSymlinks or Abs walk, exec with Dir at the root, a loader or importer working " +
 	"from an in-repository folder) and read from a copy or by name, or, if it reads the whole tree on purpose, name " +
-	"it in wholeTreeReaders with why"
+	"it in whole_tree_readers.Readers with why"
 
 // wholeTreeWalkersUnlisted is every package whose test log says it reads the whole tree without the list saying so, or
 // says the list is stale, each said as a reason, empty when the logs and the list agree. A package reads the whole
 // tree when its test reads root, the repository's root, a stat of it or an open (rootReads): go's test cache then keys
-// it on the root's entries, and an edit to a document at the root reruns it, which is what wholeTreeReaders exists to
-// name. Nearly every such read is an accident, a walk that resolves its way up to the root or a child started there
-// (#z15hs2d). So a package not on the list whose log reads root is refused, named with each read and the cure
+// it on the root's entries, and an edit to a document at the root reruns it, which is what whole_tree_readers.Readers
+// exists to name. Nearly every such read is an accident, a walk that resolves its way up to the root or a child started
+// there (#z15hs2d). So a package not on the list whose log reads root is refused, named with each read and the cure
 // (rootReadCure), and so is a listed reader whose log no longer does. A package that left no log, its test replayed
 // from go's cache, says nothing either way.
 //
 // The -race parts' logs are held as the plain ones are, a package's reads of the root in either counting, but a -race
-// log alone never says a listed reader stopped walking: a reader's -race run may read none of the tree (raceTree), and
+// log alone never says a listed reader stopped walking: a reader's -race run may read none of the tree (RaceTree), and
 // may run in a job whose plain run replayed.
 //
-// A gated reader (wholeTreeReader.gate) is held the other way round: its log here is its Tests run's, and its -race
-// run's, each with its gate unset, which must read no root, since its package stays in Tests under go's own key, which
-// would then key it on the root's entries again. Its keyed run's log is held to read the root where it is proven
+// A gated reader (whole_tree_readers.Reader.Gate) is held the other way round: its log here is its Tests run's, and its
+// -race run's, each with its gate unset, which must read no root, since its package stays in Tests under go's own key,
+// which would then key it on the root's entries again. Its keyed run's log is held to read the root where it is proven
 // (proveWholeTree).
 //
 // reads and raceReads are the plain and -race parts' logs by import path (plainLogs, raceLogs), readers the list, and
@@ -41,7 +42,7 @@ func wholeTreeWalkersUnlisted(
 	root string,
 	reads map[string][]string,
 	raceReads map[string][]string,
-	readers []wholeTreeReader,
+	readers []whole_tree_readers.Reader,
 	directoryOf func(importPath string) (string, bool),
 ) []string {
 	targets := rootTargets(root)
@@ -58,7 +59,10 @@ func wholeTreeWalkersUnlisted(
 		if !ours {
 			continue
 		}
-		index := slices.IndexFunc(readers, func(reader wholeTreeReader) bool { return reader.directory == directory })
+		index := slices.IndexFunc(
+			readers,
+			func(reader whole_tree_readers.Reader) bool { return reader.Directory == directory },
+		)
 		// Read apart, since each log starts from the package's directory, and one read in both said once.
 		read := rootReads(root, directory, reads[importPath], targets)
 		for _, raceRead := range rootReads(root, directory, raceReads[importPath], targets) {
@@ -68,10 +72,10 @@ func wholeTreeWalkersUnlisted(
 		}
 		_, ranPlain := reads[importPath]
 		switch {
-		case index >= 0 && readers[index].gate != "":
+		case index >= 0 && readers[index].Gate != "":
 			if len(read) > 0 {
 				said = append(said, directory+" is a gated whole tree reader whose test reads the repository's root "+
-					"with its gate "+readers[index].gate+" unset, so its gate leaks: its package stays in Tests, "+
+					"with its gate "+readers[index].Gate+" unset, so its gate leaks: its package stays in Tests, "+
 					"whose key would hold every file at the root again")
 			}
 		case len(read) > 0 && index < 0:
@@ -87,8 +91,8 @@ func wholeTreeWalkersUnlisted(
 // noLongerWalks is the refusal of a listed reader at directory whose test no longer reads the repository's root.
 func noLongerWalks(directory string) string {
 	return directory + " is a whole tree reader whose test no longer reads the repository's root: take it off " +
-		"wholeTreeReaders, since a keyed one's key would vouch for reads it no longer makes and a list that names " +
-		"what isn't so is no list"
+		"whole_tree_readers.Readers, since a keyed one's key would vouch for reads it no longer makes and a list " +
+		"that names what isn't so is no list"
 }
 
 // rootTargets is root, clean, and its real path when that is another: what a read of the repository's root names.

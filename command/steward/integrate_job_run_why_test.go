@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
@@ -225,7 +226,9 @@ func TestAWholeTreeReaderThatRanApartSaysItsKeyMissed(test *testing.T) {
 	}
 	// A gated reader's package runs in Tests too, under go's own key (#unexpl1): its run there is go's miss, and only
 	// its run in the whole tree readers' own job is its key's.
-	second.wholeTreeGating.keyed = map[string]wholeTreeReader{fixture.corpus: {gate: "COHERE_FIXTURE_TREE_TESTS"}}
+	second.wholeTreeGating.keyed = map[string]whole_tree_readers.Reader{
+		fixture.corpus: {Gate: "COHERE_FIXTURE_TREE_TESTS"},
+	}
 	if said := second.rerunCauseOf(reader, false, false); said != goMiss {
 		test.Errorf("a gated reader's run in Tests says it ran because %q, want go's miss, %q", said, goMiss)
 	}

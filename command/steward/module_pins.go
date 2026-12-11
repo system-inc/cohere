@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/git_tree"
 	"golang.org/x/mod/module"
 )
@@ -23,10 +24,10 @@ type modulePins map[string]map[string]bool
 // reader judges is judged whole, so every go.sum and go.work.sum it holds at its pinned commit is read too, listed and
 // read from the submodule's own repository, since the tree lists nothing inside one:
 // `libraries/typescript_go/tsc/go.sum` pins what go.work's ./libraries/typescript_go/tsc requires.
-func judgedModulePins(root string, listing *treeListing, reader wholeTreeReader) (modulePins, error) {
+func judgedModulePins(root string, listing *treeListing, reader whole_tree_readers.Reader) (modulePins, error) {
 	pins := modulePins{}
 	for _, entryPath := range slices.Sorted(maps.Keys(listing.objects)) {
-		if _, isJudged := reader.judgedBy(entryPath); !isJudged {
+		if _, isJudged := reader.JudgedBy(entryPath); !isJudged {
 			continue
 		}
 		if listing.modes[entryPath] == git_tree.ModeGitlink {

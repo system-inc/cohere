@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
@@ -56,9 +57,9 @@ func submitLeftToTheJob() []string {
 	for _, entry := range integrateJobOnly {
 		left = append(left, entry.pattern)
 	}
-	for _, reader := range wholeTreeReaders {
-		if !slices.Contains(submitLightReaders, reader.directory) {
-			left = append(left, "./"+reader.directory)
+	for _, reader := range whole_tree_readers.Readers {
+		if !slices.Contains(submitLightReaders, reader.Directory) {
+			left = append(left, "./"+reader.Directory)
 		}
 	}
 	return left

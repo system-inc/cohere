@@ -1,6 +1,6 @@
 //go:build unix
 
-package main
+package whole_tree_readers
 
 import (
 	"fmt"
@@ -15,6 +15,9 @@ import (
 
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 )
+
+// moduleRoot is the repository's root, slash separated: go test runs in this package's directory, four below it.
+const moduleRoot = "../../../.."
 
 // linkPackages are the packages whose functions make a link on the file system, and linkFunctions those functions.
 var (
@@ -82,10 +85,10 @@ func linkMakersOf(importPath string, fileSet *token.FileSet, file *ast.File) []s
 	return linkMakers(fileSet, file)
 }
 
-// wholeTreeReaderListedFields are what the link check reads of a keyed reader's listing beside what Record lists: each
+// readerListedFields are what the link check reads of a keyed reader's listing beside what Record lists: each
 // package's path, which names temporaryLinksPackage, and the reader's own test files. The gitlinks guard records each
 // reader with the same fields, so the two share one listing and one recording.
-var wholeTreeReaderListedFields = []string{"ImportPath", "TestGoFiles", "XTestGoFiles"}
+var readerListedFields = []string{"ImportPath", "TestGoFiles", "XTestGoFiles"}
 
 // A link a keyed reader's test makes inside its temporary root and reads through would pass the proof wherever it
 // points, the tree's unjudged files or an unpinned module among them, since a read is judged by the path its test log
@@ -97,27 +100,27 @@ var wholeTreeReaderListedFields = []string{"ImportPath", "TestGoFiles", "XTestGo
 // links one that does today, and a reader that comes to needs its own reading here before it's keyed.
 func TestNoKeyedWholeTreeReaderCanMakeALink(test *testing.T) {
 	test.Parallel()
-	root, absolutePathError := filepath.Abs(filepath.Join("..", ".."))
+	root, absolutePathError := filepath.Abs(filepath.FromSlash(moduleRoot))
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
 	}
 	read := 0
-	for _, reader := range wholeTreeReaders {
-		if !reader.keyed {
+	for _, reader := range Readers {
+		if !reader.Keyed {
 			continue
 		}
 		// The listing names every file the reader's test binary is built from, which the check below reads: recorded,
 		// so an edit to one reruns it. It is the listing the record is made from, so the test starts no go list of its
 		// own in the repository's root, a start the test's process would stat the root for.
-		for _, listed := range build_inputs.Listing(test, root, wholeTreeReaderListedFields, "-test",
-			"./"+reader.directory) {
+		for _, listed := range build_inputs.Listing(test, root, readerListedFields, "-test",
+			"./"+reader.Directory) {
 			if listed.Standard || listed.Module == nil || !strings.HasPrefix(listed.Module.Path,
 				"github.com/system-inc/cohere") {
 				continue
 			}
 			files := listed.GoFiles
 			// Only the reader's own package links its tests; every other package go list names its test files of too.
-			if listed.Directory == filepath.Join(root, filepath.FromSlash(reader.directory)) {
+			if listed.Directory == filepath.Join(root, filepath.FromSlash(reader.Directory)) {
 				files = slices.Concat(files, listed.TestGoFiles, listed.XTestGoFiles)
 			}
 			for _, name := range files {
@@ -133,7 +136,7 @@ func TestNoKeyedWholeTreeReaderCanMakeALink(test *testing.T) {
 				}
 				read++
 				for _, found := range linkMakersOf(listed.ImportPath, fileSet, file) {
-					test.Errorf("%s's test binary makes a link, which its proof can't follow: %s", reader.directory,
+					test.Errorf("%s's test binary makes a link, which its proof can't follow: %s", reader.Directory,
 						found)
 				}
 			}

@@ -14,16 +14,18 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 )
 
-// A reader whose -race run reads apart from the tree (raceTree) is proven under -race as forRace's reader, its go
+// A reader whose -race run reads apart from the tree (RaceTree) is proven under -race as ForRace's reader, its go
 // child held to read nothing of the tree (#8036dsv): a Go file of the tree its plain run's proof vouches, judged there
 // and read by its go child, is refused in its -race log, while that log's read of the root's listing alone is proven.
 func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
-	fixture.readers[0].startsGo = "a fixture that lists its packages"
-	fixture.readers[0].raceTree = "a fixture whose -race run reads no file of the tree"
+	fixture.readers[0].StartsGo = "a fixture that lists its packages"
+	fixture.readers[0].RaceTree = "a fixture whose -race run reads no file of the tree"
 	child := &wholeTreeGo{root: filepath.Join(fixture.root, "..", "go"), modules: "/modules", cache: "/cache",
 		toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{}}
 	job := fixture.job(test)
@@ -64,7 +66,7 @@ func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 	}
 }
 
-// A reader that keeps verdicts (verdictStore) is keyed on keeping them and never on where (#8036dsv): its key holds
+// A reader that keeps verdicts (VerdictStore) is keyed on keeping them and never on where (#8036dsv): its key holds
 // `verdict store kept` and no input naming the store, one that keeps none holds no such input and is handed no folder,
 // and its own store folder and a pending folder are made beside its keyed binary for its wrapper. Proven, its reads of
 // the two variables, of its binary's file in its folder and under its pending folder pass, and the same reads by a
@@ -73,7 +75,7 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
 	keeping := slices.Clone(fixture.readers)
-	keeping[0].verdictStore = "a fixture that keeps a verdict per file"
+	keeping[0].VerdictStore = "a fixture that keeps a verdict per file"
 	job := fixture.job(test)
 	// The job makes the folders beside the keyed binary, in a folder the build of the readers would have made.
 	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
@@ -136,7 +138,10 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 func TestAReadersStoreFolderIsNamedByItsKeyButTheFiles(test *testing.T) {
 	test.Parallel()
 	job := &integrateJobRun{steward: resolvedTemporary(test), errorStream: discarded()}
-	keeping := wholeTreeReader{directory: "internal/load", verdictStore: "a fixture that keeps a verdict per file"}
+	keeping := whole_tree_readers.Reader{
+		Directory:    "internal/load",
+		VerdictStore: "a fixture that keeps a verdict per file",
+	}
 	base := []string{"reader internal/load", "binary " + strings.Repeat("b", 64), "run r", "names n1",
 		"contents c1, 9 files", "go headers version 3, 4 files", "environment PWD=/tree/internal/load",
 		"verdict store kept", "go root /go", "go settings s", "go variables v"}
@@ -172,7 +177,7 @@ func TestAReadersStoreFolderIsNamedByItsKeyButTheFiles(test *testing.T) {
 			test.Errorf("%s named the same folder %t, want %t", row.name, same, row.same)
 		}
 	}
-	if unkept := job.readerVerdictStore(wholeTreeReader{directory: "internal/load"}, base); unkept != "" {
+	if unkept := job.readerVerdictStore(whole_tree_readers.Reader{Directory: "internal/load"}, base); unkept != "" {
 		test.Errorf("a reader that keeps no verdicts was handed the folder %s", unkept)
 	}
 }
@@ -300,7 +305,10 @@ func TestTheVerdictCountsAreSaidOnTheReadersLine(test *testing.T) {
 	var account bytes.Buffer
 	job := &integrateJobRun{tree: resolvedTemporary(test), scratch: resolvedTemporary(test),
 		account: bufio.NewWriter(&account), errorStream: discarded()}
-	keeping := wholeTreeReader{directory: "internal/load", verdictStore: "a fixture that keeps a verdict per file"}
+	keeping := whole_tree_readers.Reader{
+		Directory:    "internal/load",
+		VerdictStore: "a fixture that keeps a verdict per file",
+	}
 	folder := filepath.Join(resolvedTemporary(test), verdictStoreName, strings.Repeat("1", 64))
 	binary, other := strings.Repeat("a", 64), strings.Repeat("f", 64)
 	pending := job.keyedBinaryOf(keeping, false) + wholeTreeVerdictsPendingName
@@ -351,7 +359,7 @@ func TestOnlyAPassedReadersOwnVerdictsAreKept(test *testing.T) {
 	binary, other := strings.Repeat("a", 64), strings.Repeat("f", 64)
 	// verdictsOf is a due reader of directory under binary, its key and its store folder each named by digit.
 	verdictsOf := func(directory string, digit string) dueWholeTreeReader {
-		return dueWholeTreeReader{reader: wholeTreeReader{directory: directory, verdictStore: "a fixture"},
+		return dueWholeTreeReader{reader: whole_tree_readers.Reader{Directory: directory, VerdictStore: "a fixture"},
 			key: strings.Repeat(digit, 64), binary: binary,
 			verdicts: filepath.Join(job.verdictStoreDirectory(), strings.Repeat(digit, 64))}
 	}
@@ -380,18 +388,18 @@ func TestOnlyAPassedReadersOwnVerdictsAreKept(test *testing.T) {
 	}
 	job.keepWholeTreePasses()
 	for _, each := range []dueWholeTreeReader{passed, unkept} {
-		isPassed := each.reader.directory == passed.reader.directory
+		isPassed := each.reader.Directory == passed.reader.Directory
 		for _, file := range files {
 			contents, readError := os.ReadFile(filepath.Join(each.verdicts, file.name))
 			_, pendingError := os.Lstat(filepath.Join(pendingOf(each), file.name))
 			moved := readError == nil && string(contents) == file.name+"\n" && errors.Is(pendingError, os.ErrNotExist)
 			if want := file.moved && isPassed; moved != want {
-				test.Errorf("%s's %s was moved into its store %t (%v, %v), want %t", each.reader.directory, file.name,
+				test.Errorf("%s's %s was moved into its store %t (%v, %v), want %t", each.reader.Directory, file.name,
 					moved, readError, pendingError, want)
 			}
 		}
 		if _, statError := os.Lstat(filepath.Join(pendingOf(each), binary+"-held.verdicts")); statError != nil {
-			test.Errorf("%s's pending folder lost the folder in it: %v", each.reader.directory, statError)
+			test.Errorf("%s's pending folder lost the folder in it: %v", each.reader.Directory, statError)
 		}
 	}
 }
