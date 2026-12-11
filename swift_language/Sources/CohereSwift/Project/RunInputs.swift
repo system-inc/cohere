@@ -39,9 +39,11 @@ import Foundation
    the scripts and the walk's listings are the whole of what decides which files it checks and what it finds there;
  - a `.swift-format` in each directory from each file of ours up to the repository, there or absent, since one
    appearing is a finding and skips formatting, and one deleted lets formatting run;
- - the settings files `RuleConfiguration.filesConsulted` names, there or absent: `Cohere.jsonc` and the old
-   `CohereSettings.json` beside it, since the old one appearing or going beside no `Cohere.jsonc` turns a run into
-   a refusal, or the one file `--lint-config` names;
+ - the settings files the driver names (`CommandOptions.settingsFilesNamed`), there or absent: the one it read the
+   settings from (`--settings-source`) and each name the root's settings file may have (`--settings-candidate`), since
+   an edit to the one, or another appearing, changes what the driver hands over. Never the JSON it hands them over in
+   (`--settings-json`), which it may write again with the same settings, so its time moving would stop a replay that
+   nothing real moved;
  - the toolchain: the `swift` that `/usr/bin/env` runs (the first on `PATH`), the `swift` xcrun names with the
    compiler and package tools beside it, the toolchain's `ToolchainInfo.plist`, the Xcode around it by its
    `version.plist`, and each SDK's `SDKSettings.json`, so a new Xcode, toolchain or SDK is a miss. Which toolchain
@@ -60,7 +62,7 @@ struct RunInputs {
      (`BuildInputRoots`), and `linkedPackageRoots` whole, the packages an Xcode root's project links;
      `pins` are the package pins an Xcode root's build read (`pinsRead(by:)`), named there or absent wherever they live;
      `boundary` is the top of the repository holding the root, or the root outside one; `settingsFiles` are the settings
-     files the run read or looked for; `toolchainExecutable` is the `swift` xcrun names, or nil when it could not be
+     files the driver read or looked for; `toolchainExecutable` is the `swift` xcrun names, or nil when it could not be
      asked.
      */
     static func record(

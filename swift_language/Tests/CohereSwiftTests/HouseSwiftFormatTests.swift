@@ -271,11 +271,11 @@ struct HouseSwiftFormatTests {
             ),
         ] {
             do {
-                _ = try RuleConfiguration.parse(Data(settings.utf8), path: "/project/Cohere.jsonc")
+                _ = try RuleConfiguration.parse(Data(settings.utf8), path: "/project/Cohere.ts")
                 Issue.record("\(settings) was read as if its format key were not there")
             }
             catch let failure as RuleConfiguration.ReadFailure {
-                #expect(failure.path == "/project/Cohere.jsonc")
+                #expect(failure.path == "/project/Cohere.ts")
                 #expect(failure.reason.hasPrefix(key))
                 #expect(failure.reason.contains("remove the key"))
             }
@@ -288,7 +288,7 @@ struct HouseSwiftFormatTests {
     @Test func settingsWithoutAFormatKeyStillRead() throws {
         let configuration = try RuleConfiguration.parse(
             Data(#"{"swift":{"rules":{"cohere-swift/consistency-no-print":"off"}}}"#.utf8),
-            path: "/project/Cohere.jsonc",
+            path: "/project/Cohere.ts",
         )
         #expect(configuration.severity(of: "cohere-swift/consistency-no-print") == .off)
     }

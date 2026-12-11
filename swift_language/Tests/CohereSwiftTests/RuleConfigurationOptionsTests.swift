@@ -5,12 +5,12 @@ import Testing
 @testable import CohereSwift
 
 /*
- A rule's options in Cohere.jsonc: read by the rule that reads them, and refused by name otherwise
+ A rule's options in the settings: read by the rule that reads them, and refused by name otherwise
  (#4x9h976). `file-length`'s `max` was once dropped without a word, so the first fixture fails when the option
  is ignored: a file over a small `max` is flagged with it and clean without it.
  */
 struct RuleConfigurationOptionsTests {
-    static let path = "/project/Cohere.jsonc"
+    static let path = "/project/Cohere.ts"
 
     static func configuration(_ rules: String) throws -> RuleConfiguration {
         try RuleConfiguration.parse(Data(#"{"swift":{"rules":{\#(rules)}}}"#.utf8), path: path)
