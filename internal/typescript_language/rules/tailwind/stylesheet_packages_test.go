@@ -46,6 +46,15 @@ var packageFixtureFiles = map[string]string{
 	"node_modules/closedpkg/theme.css":    "@layer components {\n    .closed-card {\n        padding: 1rem;\n    }\n}\n",
 	"node_modules/nullpkg/package.json":   `{"name": "nullpkg", "exports": {"./theme.css": null}}`,
 	"node_modules/nullpkg/theme.css":      "@layer components {\n    .null-card {\n        padding: 1rem;\n    }\n}\n",
+	// `exports` targets that leave the package, each with a real file where it would land if accepted, so a
+	// resolver that let one through would load that file rather than fail for want of one.
+	"node_modules/escapepkg/package.json": `{"name": "escapepkg", "exports": {` +
+		`"./bare.css": "theme.css", "./absolute.css": "/etc/x.css", "./up.css": "./../other/theme.css", ` +
+		`"./star/*": "./a/*", "./nested.css": "./node_modules/dep/theme.css"}}`,
+	"node_modules/escapepkg/theme.css":                  ".escape-bare-card {\n    padding: 1rem;\n}\n",
+	"node_modules/other/theme.css":                      ".escape-up-card {\n    padding: 1rem;\n}\n",
+	"node_modules/x.css":                                ".escape-star-card {\n    padding: 1rem;\n}\n",
+	"node_modules/escapepkg/node_modules/dep/theme.css": ".escape-nested-card {\n    padding: 1rem;\n}\n",
 }
 
 // packageFixtureImports are the imports every resolving fixture's root makes.
@@ -122,6 +131,43 @@ func TestPackageStylesheetsExportsRefuseWhatTheyDoNotMap(test *testing.T) {
 			rule_testing.ExpectFindings(test, result, "designSystemUnavailable")
 			description := result.Diagnostics[0].Message.Description
 			for _, name := range testCase.names {
+				if !strings.Contains(description, name) {
+					test.Errorf("the refusal should name %s, got: %s", name, description)
+				}
+			}
+		})
+	}
+}
+
+// TestPackageStylesheetsExportsRefuseATargetOutsideThePackage is the escape check: an `exports` target must be
+// a `./` path that stays inside the package and out of its node_modules, as Node requires, or the load is
+// refused, naming the package and the target. The phrase is asserted whole, so a load that failed for another
+// reason, such as the absolute target's missing file, does not pass for a refusal.
+func TestPackageStylesheetsExportsRefuseATargetOutsideThePackage(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name    string
+		imports string
+		target  string
+	}{
+		{"a target without ./", `@import "escapepkg/bare.css";`, `"theme.css"`},
+		{"an absolute target", `@import "escapepkg/absolute.css";`, `"/etc/x.css"`},
+		{"a target that cleans to outside", `@import "escapepkg/up.css";`, `"./../other/theme.css"`},
+		{"a star carrying ../ outside", `@import "escapepkg/star/../../x.css";`, `"./a/../../x.css"`},
+		{
+			"a target into the package's node_modules",
+			`@import "escapepkg/nested.css";`,
+			`"./node_modules/dep/theme.css"`,
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := runPackageFixture(test, "flex", testCase.imports)
+			rule_testing.ExpectFindings(test, result, "designSystemUnavailable")
+			description := result.Diagnostics[0].Message.Description
+			refusal := "the target " + testCase.target + " is not a path inside the package"
+			for _, name := range []string{"escapepkg", refusal} {
 				if !strings.Contains(description, name) {
 					test.Errorf("the refusal should name %s, got: %s", name, description)
 				}
