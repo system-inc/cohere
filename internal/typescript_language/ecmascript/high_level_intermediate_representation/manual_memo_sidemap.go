@@ -5,9 +5,9 @@ import "github.com/system-inc/cohere/modules/static_single_assignment"
 // manualMemoSidemap is what a single forward walk learns about the temporaries in a function.
 //
 // Upstream calls this `IdentifierSidemap` and builds it in the same loop that does the rewriting,
-// relying on a temporary always being defined before its use. That holds pre-SSA in a graph built
-// from an expression tree, and it is relied on here for the same reason: a value's defining
-// instruction precedes every use of it in evaluation order.
+// relying on a temporary always being defined before its use. That holds before static single
+// assignment (SSA) in a graph built from an expression tree, and it is relied on here for the
+// same reason: a value's defining instruction precedes every use of it in evaluation order.
 type manualMemoSidemap struct {
 	// functions maps a temporary to the function expression stored in it.
 	functions map[static_single_assignment.IdentifierId]bool

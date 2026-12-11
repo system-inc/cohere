@@ -23,7 +23,7 @@ func noUnsafeReturnCaseName(index int) string {
 // our configuration produces.
 //
 // Several of these are the false positives a plausible port ships. Returning `any` where `unknown`
-// was declared is SAFE, and so is `any[]` into `unknown[]` and `Promise<any>` into a function whose
+// was declared is safe, and so is `any[]` into `unknown[]` and `Promise<any>` into a function whose
 // awaited return is `unknown`, because `unknown` forces the caller to narrow. An explicit `any`
 // return annotation is a decision the author made and is respected. And a `Promise<any>` returned
 // from a synchronous function is not this rule's finding.

@@ -663,7 +663,7 @@ func TestStaticPropertyPlacementPositionMatrix(test *testing.T) {
 // the same file, so nothing imported can distinguish a rule that resolves receivers from one that
 // accepts every identifier. Each row below was measured against the installed build.
 //
-// The nested-path row matters because upstream walks a member PATH rather than a single name, and
+// The nested-path row matters because upstream walks a member path rather than a single name, and
 // the corpus never writes one. The function-declaration row is the other direction: upstream
 // requires an ES6 class specifically, so a function component with `propTypes` attached is silent
 // even though that is the most common way the property is written in real code.

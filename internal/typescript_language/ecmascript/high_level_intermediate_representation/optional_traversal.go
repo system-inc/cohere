@@ -83,9 +83,10 @@ func CollectOptionalChainSidemap(function *Function) *OptionalChainSidemap {
 // not a dependency the developer could have written.
 //
 // The Go pipeline does need this extra projection while reading the developer's dependency array.
-// DropManualMemoization runs after SSA construction here, where an array element names the join phi;
-// upstream runs that pass before SSA and reads the StoreLocal directly. The caller therefore applies
-// this helper only to its source-dependency sidemap and never to inferred scope dependencies.
+// DropManualMemoization runs after static single assignment (SSA) construction here, where an array
+// element names the join phi; upstream runs that pass before SSA and reads the StoreLocal directly.
+// The caller therefore applies this helper only to its source-dependency sidemap and never to
+// inferred scope dependencies.
 //
 // Projection is restricted to actual Optional fallthrough blocks. One resolved operand is enough
 // there: the other arm is the short circuit, which contributes no access. Applying the same rule to

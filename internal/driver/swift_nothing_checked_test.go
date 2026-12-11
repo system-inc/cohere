@@ -94,7 +94,7 @@ func builtSwiftBinary(test *testing.T) string {
 }
 
 // toolsWithoutGit is a directory holding the tools a Swift run starts and nothing else, git least of all, so a run
-// with it as PATH proves cohere asks no git process which files are tracked (#67vevpz).
+// with it as `PATH` proves cohere asks no git process which files are tracked (#67vevpz).
 func toolsWithoutGit(test *testing.T) string {
 	test.Helper()
 	tools := test.TempDir()
@@ -175,7 +175,7 @@ type swiftJsonSummary struct {
 }
 
 // A Swift package whose every source file git ignores fails through the driver, with the real cohere-swift built
-// from this checkout and no git on PATH: exit 1, `--json`'s verdict "fail", and the footer and `gaps.excluded` naming
+// from this checkout and no git on `PATH`: exit 1, `--json`'s verdict "fail", and the footer and `gaps.excluded` naming
 // the
 // `.gitignore` line that ignored the file, which only the child's excluded record carries. The same package with the
 // file force-added, which git tracks and so never ignores, passes with the file checked, as does a package with

@@ -25,7 +25,7 @@ import (
 )
 
 // performanceFixture is `steward measure` run in a worktree that holds no repository: git answers from a recorded
-// git on the child's PATH (recordedGitOnPath), only what measure asks of it, and ahra is stood in for by measureAhra,
+// git on the child's `PATH` (recordedGitOnPath), only what measure asks of it, and ahra is stood in for by measureAhra,
 // Shackler answering from replies.
 type performanceFixture struct {
 	test        *testing.T

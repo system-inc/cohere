@@ -81,7 +81,7 @@ var goKeyedVariables = []string{
 // no record can name. `BURNTSUSHI_TOML_110`, which the TOML reader of staticcheck's config consults.
 // `COHERE_SYSTEM_CACHE`, which names the child's system cache (#syscache): a run over another one restores and writes
 // other tables, which its records count, so it never replays one over the first. And the `go`
-// the loader will run, as PATH finds it and as its links resolve, so another toolchain on PATH misses even where
+// the loader will run, as `PATH` finds it and as its links resolve, so another toolchain on `PATH` misses even where
 // the child's own record of the binary would not show it.
 func goRunCacheFacts(
 	anchor program.PathAnchor,

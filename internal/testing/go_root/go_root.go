@@ -2,7 +2,7 @@
 // `go env` to read one value.
 //
 // go/build's own root is empty in a test binary built with `-trimpath`, as steward builds every one, unless the
-// `GOROOT` variable is set, and go test sets none. What go test does set is PATH, with the toolchain's bin first
+// `GOROOT` variable is set, and go test sets none. What go test does set is `PATH`, with the toolchain's bin first
 // (cmd/go's base.AppendPATH), so the go found there sits in the root's bin. A root found that way is checked before
 // it is used: one that holds no go in its bin or no runtime source is refused, never guessed past.
 //

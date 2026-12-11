@@ -11,12 +11,12 @@
 // straight-line code that has been given block boundaries it did not have before.
 //
 // Those boundaries are not inert here. `DropManualMemoization` rewrites `useMemo(fn, deps)` into a
-// zero-argument call of `fn`, which is structurally an IIFE, so the inliner splices it -- correctly,
-// and upstream does the same. But it leaves `StartMemoize` in the first block and `FinishMemoize`
-// in the third, and scope construction reads block structure. Measured on the vendored corpus with
-// the splice and no merge: the goldens this rule fires on fell from 15 to 6, and every one of the
-// nine losses was a fixture where a splice had happened. With the merge the region is one block
-// again and the markers sit where they sat before.
+// zero-argument call of `fn`, which is structurally an immediately invoked function expression
+// (IIFE), so the inliner splices it -- correctly, and upstream does the same. But it leaves
+// `StartMemoize` in the first block and `FinishMemoize` in the third, and scope construction reads
+// block structure. Measured on the vendored corpus with the splice and no merge: the goldens this
+// rule fires on fell from 15 to 6, and every one of the nine losses was a fixture where a splice had
+// happened. With the merge the region is one block again and the markers sit where they sat before.
 package high_level_intermediate_representation
 
 import (

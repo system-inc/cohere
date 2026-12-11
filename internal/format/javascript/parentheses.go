@@ -500,7 +500,7 @@ func needsParentheses(path *Path, options *Options) bool {
 			// Is necessary if it is `expression` of `ExpressionStatement`.
 			return key == "callee"
 		case "TaggedTemplateExpression":
-			return true // This is basically a kind of IIFE.
+			return true // This is basically a kind of immediately invoked function expression (IIFE).
 		case "ExportDefaultDeclaration":
 			return key == "declaration"
 		default:

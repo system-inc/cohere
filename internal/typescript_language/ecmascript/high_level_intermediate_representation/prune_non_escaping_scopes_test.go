@@ -173,10 +173,11 @@ func runTypedSource(test *testing.T, source string, visit func(*Function, *shimc
 }
 
 // A sequence remains a list of real instructions when it is nested inside another reactive value.
-// Optional and nullish-coalescing callbacks produce exactly this shape after IIFE inlining: the
-// allocation and the load that carries it to the join live in a sequence under a logical value.
-// Missing that load leaves the join declaration at MemoizationNever, so an escaping useMemo result
-// is treated as non-escaping and its scope is pruned.
+// Optional and nullish-coalescing callbacks produce exactly this shape after immediately invoked
+// function expression (IIFE) inlining: the allocation and the load that carries it to the join
+// live in a sequence under a logical value. Missing that load leaves the join declaration at
+// MemoizationNever, so an escaping useMemo result is treated as non-escaping and its scope is
+// pruned.
 func TestPruneNonEscapingScopesVisitsASequenceNestedInALogical(test *testing.T) {
 	test.Parallel()
 

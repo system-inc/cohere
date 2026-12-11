@@ -16,7 +16,7 @@ import (
 // names (`git rev-parse`), and whether a working tree is modified (`git status`). A test answers from a replay of what
 // git really printed, a table keyed by the exact argument list, so every flag the launcher passes is held: an argument
 // list the table has no answer for fails the test, naming it. In process the replay is the git a Paths runs; in a
-// launched child it is this test binary, reached through a link named git on the child's own PATH, reading the same
+// launched child it is this test binary, reached through a link named git on the child's own `PATH`, reading the same
 // table from the file gitReplayVariable names.
 //
 // Every answer was recorded on 2026-11-25 with git 2.54.0 (Apple Git-157) on this Mac, isolated from any configuration
@@ -133,7 +133,7 @@ func replayGit(
 }
 
 // recordedGitDirectory is a directory holding one file, git, a link to this test binary, which replays git when it is
-// run by that name. Put first on a launched child's PATH, it is the git that child runs.
+// run by that name. Put first on a launched child's `PATH`, it is the git that child runs.
 func recordedGitDirectory(test *testing.T) string {
 	test.Helper()
 	executable, executableError := os.Executable()

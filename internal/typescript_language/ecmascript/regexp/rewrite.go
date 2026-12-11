@@ -13,7 +13,7 @@ const lineTerminators = `\n\r\u2028\u2029`
 
 const (
 	// nonTerminator stands in for a `.`, which in JavaScript matches anything
-	// but a line terminator. regexp2 follows .NET, where only `\n` is left out.
+	// but a line terminator. regexp2 follows `.NET`, where only `\n` is left out.
 	nonTerminator = `[^` + lineTerminators + `]`
 	// anyCharacter stands in for a `.` under the `s` flag, and for `[^]`.
 	anyCharacter = `[\s\S]`
@@ -33,7 +33,7 @@ const (
 )
 
 // wordCharacters is the set ECMAScript builds `\w` and a word boundary out of.
-// It is ASCII whatever the flags say, where .NET, and so regexp2, reaches
+// It is ASCII whatever the flags say, where `.NET`, and so regexp2, reaches
 // for a Unicode word set, which is why both have to be spelled out.
 func wordCharacters(options rewriteOptions) string {
 	return writeClass(wordClassAtoms(options), false, rewriteOptions{})
@@ -41,7 +41,7 @@ func wordCharacters(options rewriteOptions) string {
 
 // wordBoundary writes out `\b`, or `\B` when negated, as the pair of
 // lookarounds ECMAScript defines it as, so the boundary lands where JavaScript
-// puts it rather than where .NET's wider word set would.
+// puts it rather than where `.NET`'s wider word set would.
 func wordBoundary(negated bool, options rewriteOptions) string {
 	word := wordCharacters(options)
 	if negated {
@@ -142,9 +142,9 @@ func rewrite(source string, options rewriteOptions) (string, bool, error) {
 			switch escape.kind {
 			case escapeRune:
 				// An escape that resolves to a character is written as that
-				// character. Passed through as written, one .NET reads
-				// differently (`\A`, `\a`, `\e`) would keep its .NET meaning,
-				// and one .NET does not know at all would refuse to compile.
+				// character. Passed through as written, one `.NET` reads
+				// differently (`\A`, `\a`, `\e`) would keep its `.NET` meaning,
+				// and one `.NET` does not know at all would refuse to compile.
 				if current.ignoreCase {
 					if class, widened := CaseClass(escape.character, current.unicode); widened {
 						out.WriteString(class)
@@ -457,7 +457,7 @@ func modifierGroup(source string, current rewriteOptions) (rewriteOptions, int, 
 }
 
 // checkGroupConstruct rejects a `(?…` opener JavaScript has no syntax for.
-// regexp2 follows .NET, which reads several more (`(?i)` sets a flag there
+// regexp2 follows `.NET`, which reads several more (`(?i)` sets a flag there
 // and is a syntax error in JavaScript), so accepting them would quietly give
 // a pattern a meaning its author never wrote.
 func checkGroupConstruct(source string) error {

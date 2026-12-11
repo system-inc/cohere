@@ -4,8 +4,8 @@
 //
 // What a test varies is in the environment, so the command line is the one a toolchain has: `host cohere <arguments>`.
 //
-//   - HOST_SELF is the first element of Self, which a test gives bare to have the run find it on a PATH.
-//   - HOST_PATH, when set, is the PATH in the Invocation's environment, which is not the process's own.
+//   - HOST_SELF is the first element of Self, which a test gives bare to have the run find it on a `PATH`.
+//   - HOST_PATH, when set, is the `PATH` in the Invocation's environment, which is not the process's own.
 //   - HOST_APPLY_MEMORY_POLICY, when set, has the process call cohere.ApplyMemoryPolicy before anything else.
 package main
 
@@ -41,7 +41,7 @@ func main() {
 		Self:      []string{os.Getenv("HOST_SELF"), "cohere"},
 	}
 	if path, isSet := os.LookupEnv("HOST_PATH"); isSet {
-		// Without the process's own PATH, which the run reads first of two of one name.
+		// Without the process's own `PATH`, which the run reads first of two of one name.
 		invocation.Environment = append(slices.DeleteFunc(os.Environ(), func(variable string) bool {
 			return strings.HasPrefix(variable, "PATH=")
 		}), "PATH="+path)

@@ -90,7 +90,7 @@ func TestProgressVerboseSaysEverything(test *testing.T) {
 // a run after it that does not, each print exactly what cohere prints and nothing of the launcher's, when stderr
 // is not a terminal. --verbose still names the build. The fixture's cohere prints one line, standing in for the
 // footer. The launcher is a child, out of reach of the git its paths run, so its git is this test binary, first on
-// the child's own PATH, replaying the fixture's recorded answers; this process's PATH is left alone.
+// the child's own `PATH`, replaying the fixture's recorded answers; this process's `PATH` is left alone.
 func TestALaunchedRunPrintsOnlyCoheresOwnOutputOffATerminal(test *testing.T) {
 	test.Parallel()
 
@@ -185,7 +185,7 @@ func TestAPruneIsSilentUnlessVerbose(test *testing.T) {
 // a directory holding one.
 //
 // Not parallel: it swaps the package variable Report, which every build writes through, and puts a fake
-// swift first on PATH with test.Setenv.
+// swift first on `PATH` with test.Setenv.
 func TestSwiftPmSpeaksOnlyUnderVerboseOrOnFailure(test *testing.T) {
 	bin := test.TempDir()
 	product := test.TempDir()

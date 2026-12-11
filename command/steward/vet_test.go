@@ -41,7 +41,7 @@ func writeFiles(test *testing.T, directory string, files map[string]string) {
 // Not parallel: the vet writes the package-wide streams, and the test swaps os.Stdout and os.Stderr to read them.
 func TestTheGateRefusesWhatPlainGoVetReports(test *testing.T) {
 	fixture := newRepositoryFixture(test)
-	// The real go: the stand-in's directory comes off the front of PATH.
+	// The real go: the stand-in's directory comes off the front of `PATH`.
 	environment := gateEnvironment(append(fixture.environment, "PATH="+os.Getenv("PATH"), "GOWORK=off"))
 	worktreeA := fixture.worktree("a")
 	writeFiles(test, worktreeA, unkeyedLiteral)

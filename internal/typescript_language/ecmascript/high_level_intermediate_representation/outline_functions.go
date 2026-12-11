@@ -96,10 +96,11 @@ func OutlineFunctions(function *Function) int {
 // function it names.
 //
 // The `Outlined` map is keyed by the identifier the `LoadGlobal` was written into, and that key does
-// not survive a second `Construct`: inlining an immediately invoked function expression re-runs SSA,
-// every identifier is renumbered, and the map still holds the pre-inline keys. Measured on
-// `error.validate-object-values-mutation`, where the callback resolver found nothing after the
-// inline and `values.map` stopped widening its receiver's range, dropping the golden.
+// not survive a second `Construct`: inlining an immediately invoked function expression re-runs
+// static single assignment (SSA), every identifier is renumbered, and the map still holds the
+// pre-inline keys. Measured on `error.validate-object-values-mutation`, where the callback resolver
+// found nothing after the inline and `values.map` stopped widening its receiver's range, dropping
+// the golden.
 //
 // The name is the durable half. It is synthesized from the function id and nothing rewrites it, so
 // reading it back is the same answer the map was built to give and it is renumber-proof.

@@ -332,7 +332,7 @@ func TestTheWrapperGivesAReaderItsGoAndATemporaryRootOfItsOwn(test *testing.T) {
 	binaries, directory := resolvedTemporary(test), resolvedTemporary(test)
 	keyed := keyedBinary(binaries, directory)
 	report := filepath.Join(resolvedTemporary(test), "report")
-	// The keyed binary stands in for a test: it says its PATH, its temporary root, its CGO_ENABLED, the git variables
+	// The keyed binary stands in for a test: it says its `PATH`, its temporary root, its CGO_ENABLED, the git variables
 	// it was handed, and whether that root exists, and leaves a file there, as a test's t.TempDir does.
 	body := "#!/bin/sh\nprintf '%s\\n%s\\n%s\\n%s\\n' \"$PATH\" \"$TMPDIR\" \"$GOTMPDIR\" \"$CGO_ENABLED\" > '" +
 		report + "'\nprintf '%s %s %s %s %s\\n' \"${GIT_DIR-unset}\" \"${GIT_INDEX_FILE-unset}\" " +
@@ -403,7 +403,7 @@ func TestTheWrapperGivesAReaderItsGoAndATemporaryRootOfItsOwn(test *testing.T) {
 	}
 }
 
-// needsTools fails the test unless each tool is on PATH, since the wrapper is a script and runs them.
+// needsTools fails the test unless each tool is on `PATH`, since the wrapper is a script and runs them.
 func needsTools(test *testing.T, tools ...string) {
 	test.Helper()
 	for _, tool := range tools {
@@ -414,7 +414,7 @@ func needsTools(test *testing.T, tools ...string) {
 }
 
 // A reader that starts go runs apart only with the go the build said (#a7n5308): with one, it is keyed by it, its
-// variables are read from what the build saw, and its wrapper's PATH file names that go's bin; with none it stays in
+// variables are read from what the build saw, and its wrapper's `PATH` file names that go's bin; with none it stays in
 // the module's go test. Proven, it may read under its go and its pinned modules, and nowhere else outside.
 func TestAReaderThatStartsGoRunsApartWithItsGo(test *testing.T) {
 	test.Parallel()
@@ -481,7 +481,7 @@ func TestAReaderThatStartsGoRunsApartWithItsGo(test *testing.T) {
 // The build's own lines find its go and say it so that readWholeTreeGo reads it back whole (#a7n5308): run under sh
 // against a stand-in go whose root's bin holds that very go, each part and each variable, a declared one and one
 // holding a space, comes back as the environment held it, its root the one that go said. A go its root's bin doesn't
-// hold, one found first on PATH beside another root's, refuses the build, so the bin a reader's PATH names alone
+// hold, one found first on `PATH` beside another root's, refuses the build, so the bin a reader's `PATH` names alone
 // holds the go that built it.
 func TestTheBuildSaysItsGoAsTheJobReadsIt(test *testing.T) {
 	test.Parallel()

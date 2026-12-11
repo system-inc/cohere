@@ -123,7 +123,7 @@ func readWholeTreeGo(output []byte) (*wholeTreeGo, error) {
 		return nil, fmt.Errorf("the build's go said CGO_ENABLED %q, neither 0 nor 1", cgo)
 	}
 	// The value go answered whether or not the environment set it, which the wrapper exports to a reader that starts
-	// go, so its go child never decides cgo's default by looking cc up on the narrow PATH it runs with.
+	// go, so its go child never decides cgo's default by looking cc up on the narrow `PATH` it runs with.
 	child.variables["CGO_ENABLED"] = cgo
 	if decodeError := json.Unmarshal(settings, &child.settingValues); decodeError != nil {
 		return nil, fmt.Errorf("the build's go env -json doesn't read: %w", decodeError)

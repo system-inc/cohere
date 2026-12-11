@@ -187,7 +187,7 @@ func decodeControlEscape(source string, index int, size int, escaping escapeCont
 }
 
 // decodePropertyEscape reads `\p{…}` and `\P{…}`, which name a set out of
-// Unicode's tables. Only the `u` flag spells them; without it .NET would still
+// Unicode's tables. Only the `u` flag spells them; without it `.NET` would still
 // read a property where JavaScript reads the letter.
 func decodePropertyEscape(source string, index int, size int, escaping escapeContext) (decodedEscape, error) {
 	if !escaping.unicode {

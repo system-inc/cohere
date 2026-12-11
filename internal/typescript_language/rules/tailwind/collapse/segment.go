@@ -120,7 +120,7 @@ func hasMathFunction(input string) bool {
 
 // javaScriptSpaces is the set `\s` matches in a JavaScript regexp.
 //
-// Wider than ASCII whitespace: it is the Unicode White_Space property plus BOM plus the line
+// Wider than ASCII whitespace: it is the Unicode White_Space property plus byte order mark (BOM) plus the line
 // terminators. Only the members that can plausibly appear in a CSS value are listed, and the
 // Unicode space separators are handled by range below.
 func isJavaScriptSpace(runeValue rune) bool {

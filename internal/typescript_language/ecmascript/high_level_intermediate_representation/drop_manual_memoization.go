@@ -54,11 +54,11 @@
 // `InlineImmediatelyInvokedFunctionExpressions`, which runs immediately after it and would
 // otherwise invalidate the form.
 //
-// The consequence is not stylistic. Pre-SSA, a `useMemo` global cannot be found by type inference,
-// because `inferTypes` is at line 200. So upstream tracks globals and property loads by hand
-// through a sidemap, and this file does the same rather than reaching for a type. That is why
-// `Recognise` is syntactic: it is not a shortcut, it is the only information available at this
-// point in the pipeline.
+// The consequence is not stylistic. Before static single assignment (SSA), a `useMemo` global
+// cannot be found by type inference, because `inferTypes` is at line 200. So upstream tracks
+// globals and property loads by hand through a sidemap, and this file does the same rather than
+// reaching for a type. That is why `Recognise` is syntactic: it is not a shortcut, it is the only
+// information available at this point in the pipeline.
 //
 // `DropManualMemoization` therefore takes a function fresh from `Lower` and must be called before
 // `Construct`. That ordering is asserted rather than documented, because `Construct` is not
@@ -159,7 +159,7 @@ func DropManualMemoization(function *Function) ManualMemoization {
 	// Measured before this: seven goldens, every one an optional-chain fixture, inferred their
 	// dependencies correctly and reported nothing, because there was no source list to compare them
 	// against. Upstream needs no equivalent, since its `collectMaybeMemoDependencies` reads the
-	// optional form while walking the array before SSA creates join phis.
+	// optional form while walking the array before static single assignment (SSA) creates join phis.
 	if chains := CollectOptionalChainSidemap(function); chains != nil {
 		recordOptionalChainJoinPhis(function, chains)
 		for id, dependency := range chains.TemporariesReadInOptional {
@@ -591,7 +591,7 @@ func findManualMemoOptionalPlaces(function *Function) map[static_single_assignme
 	return result
 }
 
-// collectManualMemoPhiDependencies carries a simple source path across SSA joins.
+// collectManualMemoPhiDependencies carries a simple source path across static single assignment (SSA) joins.
 //
 // Upstream drops manual memoization before SSA, where StoreLocal writes the value-block result
 // directly. This pipeline runs after construction, so the dependency array names the join phi

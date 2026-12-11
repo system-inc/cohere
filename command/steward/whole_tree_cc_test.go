@@ -15,7 +15,7 @@ import (
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 )
 
-// The build's go says the `CGO_ENABLED` it answers under the build's whole PATH, and that answer is the variable a
+// The build's go says the `CGO_ENABLED` it answers under the build's whole `PATH`, and that answer is the variable a
 // reader's go child is held at, whether or not the environment set it (#tbhxvrw): a go that answers 1 with no
 // variable set reads as 1. A build that says none, or neither 0 nor 1, names no go.
 func TestCgoIsHeldAtWhatGoAnswered(test *testing.T) {
@@ -79,10 +79,10 @@ func fileDigest(test *testing.T, path string) string {
 }
 
 // The build's own lines say the cc its go runs so that readWholeTreeCc reads it back (#tbhxvrw): run under sh with a
-// stand-in go whose CC the PATH finds as a link to one stand-in cc, and a stand-in xcrun that finds another. On darwin
-// it is the real cc xcrun names, never what the PATH finds, which is /usr/bin's stand-in there, with that file's
-// digest, the developer directory and the SDK's path, version and build as xcode-select and xcrun answered, which its
-// script holds cc to, and the digests of the linker, dsymutil and strip xcrun finds. Elsewhere it names no cc
+// stand-in go whose CC the `PATH` finds as a link to one stand-in cc, and a stand-in xcrun that finds another. On
+// darwin it is the real cc xcrun names, never what the `PATH` finds, which is /usr/bin's stand-in there, with that
+// file's digest, the developer directory and the SDK's path, version and build as xcode-select and xcrun answered,
+// which its script holds cc to, and the digests of the linker, dsymutil and strip xcrun finds. Elsewhere it names no cc
 // (#zbaxvhs). A CC holding flags, one not found, a darwin build saying no SDK, one naming a stand-in, or a path holding
 // a quote names no cc.
 func TestTheBuildSaysItsCcAsTheJobReadsIt(test *testing.T) {
@@ -248,7 +248,7 @@ func TestAReaderThatRunsCcIsKeyedByItsCc(test *testing.T) {
 	}
 }
 
-// A reader whose go child runs cc runs apart with its go and its cc (#tbhxvrw): its wrapper's PATH is its go's bin
+// A reader whose go child runs cc runs apart with its go and its cc (#tbhxvrw): its wrapper's `PATH` is its go's bin
 // and a directory of the job's own holding one script, named as go env CC answers, which runs the real cc held to the
 // SDK and developer directory its key names, and finds nothing beside it, a python3 among them. Its go is held at the
 // CGO_ENABLED its go answered, which its wrapper reads, and its key holds that and the cc. Proven, it may stat that
@@ -328,10 +328,10 @@ func TestAReaderThatRunsCcRunsApartWithItsCc(test *testing.T) {
 	}
 }
 
-// A reader that starts go, git and cc at once runs apart and is proven (#tbhxvrw): its PATH is its go's bin and then
-// each tool's directory, which finds both scripts and nothing beside them, and finding either on PATH, which stats the
-// name in every directory in turn, `<keyed>.cc/git` among them, is vouched for. A stat of a name in a directory the job
-// made says only that it is or isn't that script, while opening one that isn't the script, or a stat in a directory
+// A reader that starts go, git and cc at once runs apart and is proven (#tbhxvrw): its `PATH` is its go's bin and then
+// each tool's directory, which finds both scripts and nothing beside them, and finding either on `PATH`, which stats
+// the name in every directory in turn, `<keyed>.cc/git` among them, is vouched for. A stat of a name in a directory the
+// job made says only that it is or isn't that script, while opening one that isn't the script, or a stat in a directory
 // beside them, is refused.
 func TestAReaderThatStartsGoGitAndCcIsProvenWithAllThree(test *testing.T) {
 	test.Parallel()

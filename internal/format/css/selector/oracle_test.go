@@ -193,7 +193,7 @@ func describeSelectorAnswer(answer selectorAnswer) string {
 var vendoredKeptSelectors = []selectorInput{
 	// The set's first row, its plainest case.
 	{Name: "atrule/at-root.css#0", Text: ".parent"},
-	// A nesting glued to the word after it, a BEM suffix.
+	// A nesting glued to the word after it, a Block Element Modifier (BEM) suffix.
 	{Name: "postcss-plugins/postcss-nested.css#1", Text: "&_title"},
 	{Name: "stylefmt-repo/nested-indention/nested-indention.css#0", Text: "&__row"},
 	// A combinator that ends the selector, and a run of three combinator characters.

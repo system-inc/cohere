@@ -104,8 +104,9 @@ var (
 // own id, `interpolatedSqlValue`, when its type can hold any text: `string`, `any`, `unknown`, a branded
 // string, a `string` mapping, a template literal type with a text hole, or a type parameter whose
 // constraint allows one. A number, a bigint, a boolean, a string literal and a union of them are fixed
-// text and stay silent, which is how GAQL writes an enum (`campaign.status = ${status}`). Quoting and
-// escaping are no answer here, so the escape chain above does not apply.
+// text and stay silent, which is how Google Ads Query Language (GAQL) writes an enum
+// (`campaign.status = ${status}`). Quoting and escaping are no answer here, so the escape chain above
+// does not apply.
 //
 // Only comparisons, on purpose. After `(`, `,`, `AND`, `FROM` or `ORDER BY`, an unquoted interpolation
 // builds SQL from code (an `IN (${placeholders})` list, an `AND ${condition}` fragment, a table or a

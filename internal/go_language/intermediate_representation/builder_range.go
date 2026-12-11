@@ -461,7 +461,7 @@ func (packageBuilder *builder) rangeStatement(
 // block follow them
 // Mutates: label takes the loop's done block as its break target
 func (packageBuilder *builder) rangeFunction(function *Function, x Value, rng *ast.RangeStmt, label *lblock) {
-	// Consider the SSA code for the outermost range-over-func in fn:
+	// Consider the static single assignment (SSA) code for the outermost range-over-func in fn:
 	//
 	//   func fn(...) (ret R) {
 	//     ...

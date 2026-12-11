@@ -344,7 +344,7 @@ var propertyNamePatternMatchers sync.Map
 
 // compilePropNamePattern turns upstream's minimatch pattern into a matcher.
 //
-// Upstream calls `minimatch(text, pattern)` on a prop name. minimatch is a PATH matcher and its
+// Upstream calls `minimatch(text, pattern)` on a prop name. minimatch is a path matcher and its
 // extra machinery is all about paths: `/` separators, a leading dot being hidden, brace expansion,
 // extended globs. A prop name is a JavaScript identifier, so none of that alphabet can appear.
 //

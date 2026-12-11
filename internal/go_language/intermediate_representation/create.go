@@ -18,7 +18,7 @@ import (
 // are lifted (#ee33njz), as go/ir builds them without NaiveForm, and built without sanity checks,
 // printing or monomorphized generics; a package records its expression map only with SetDebugMode.
 //
-// To construct an SSA program:
+// To construct a static single assignment (SSA) program:
 //
 //   - Call NewProgram to create an empty Program.
 //   - Call CreatePackage providing typed syntax for each package

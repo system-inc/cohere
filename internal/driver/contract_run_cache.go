@@ -158,7 +158,7 @@ func contractRunUnrecordable(run *contractRun, exitCode int) string {
 	return ""
 }
 
-// toolOnPath is the tool PATH finds by name, absolute, and where its links lead, or a word saying there is none. A
+// toolOnPath is the tool `PATH` finds by name, absolute, and where its links lead, or a word saying there is none. A
 // tool the child cannot find fails its run, and a run that failed is never recorded, so the word only has to differ
 // from every path.
 func toolOnPath(name string, lookPath func(string) (string, error)) string {
@@ -166,7 +166,7 @@ func toolOnPath(name string, lookPath func(string) (string, error)) string {
 	if lookPathError != nil {
 		return "not found"
 	}
-	// exec.LookPath answers a path PATH named, absolute, or an error: a name it finds through a relative PATH entry
+	// exec.LookPath answers a path `PATH` named, absolute, or an error: a name it finds through a relative `PATH` entry
 	// is refused with exec.ErrDot. So a relative answer, as a stand-in's could be, says so rather than resolving
 	// against a working directory the run never chose.
 	if !filepath.IsAbs(found) {

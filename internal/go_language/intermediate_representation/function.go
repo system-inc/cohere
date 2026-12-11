@@ -941,7 +941,7 @@ func (function *Function) finishBody() {
 	numberNodes(function)
 }
 
-// done marks the building of f's SSA body complete,
+// done marks the building of f's static single assignment (SSA) body complete,
 // along with any nested functions, and optionally prints them.
 func (function *Function) done() {
 	assert(function.parent == nil, "done called on an anonymous function")

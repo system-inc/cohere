@@ -501,8 +501,8 @@ func TestNoUnmodifiedLoopConditionModifierReachedThroughACall(test *testing.T) {
 //
 // The first three silent rows are those three shapes, written fresh and cut to the lines that decide
 // them: a flag set by a hoisted `SIGINT` handler, a flag set by a `cancel` method on an object the
-// enclosing function hands out before an async IIFE runs the loop, and a flag set by a helper the loop
-// reaches only through the registered handler.
+// enclosing function hands out before an async immediately invoked function expression (IIFE) runs the
+// loop, and a flag set by a helper the loop reaches only through the registered handler.
 //
 // The reporting rows are the controls that keep the loop detector alive: an awaiting loop with no
 // writer at all, the same handler beside a loop that never suspends, an `await` that belongs to a

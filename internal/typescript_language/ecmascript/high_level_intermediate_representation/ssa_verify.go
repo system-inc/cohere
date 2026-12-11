@@ -1,8 +1,9 @@
 // Verification of single static assignment form: the property, checked rather than asserted.
 //
-// `Construct` is only useful if what it produces is actually SSA, and "the tests pass" is weak
-// evidence when the tests were written by the same person as the construction. So the defining
-// property is checked directly, over whatever function is handed in:
+// `Construct` is only useful if what it produces is actually in static single assignment (SSA)
+// form, and "the tests pass" is weak evidence when the tests were written by the same person
+// as the construction. So the defining property is checked directly, over whatever function is
+// handed in:
 //
 //  1. Every value is defined at most once.
 //  2. Every use is dominated by its definition.

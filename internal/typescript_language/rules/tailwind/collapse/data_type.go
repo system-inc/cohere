@@ -397,7 +397,7 @@ func isPercentage(value string) bool {
 // isFraction ports `^<number>\s*/\s*<number>$`.
 //
 // `\s` in a JavaScript regexp is a wider set than a plain space: it includes tab, newline, form
-// feed, carriage return, vertical tab, non-breaking space, BOM, and the Unicode space separators.
+// feed, carriage return, vertical tab, non-breaking space, byte order mark (BOM), and the Unicode space separators.
 // Reproduced through isJavaScriptSpace rather than narrowed to ASCII, because narrowing would make
 // a value with a non-breaking space around the slash read as not-a-ratio here and as a ratio in
 // Tailwind.

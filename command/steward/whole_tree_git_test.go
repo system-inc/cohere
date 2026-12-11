@@ -19,11 +19,11 @@ import (
 // allows it.
 var gitlinkListing = [][]string{{"ls-files", "--stage", "-z"}}
 
-// The build's own lines say the git its PATH finds so that readWholeTreeGit reads it back (#tbhxvrw): run under sh with
-// stand-in tools, a git found through a link comes back as the link's target with its version and the digest of its
-// bytes, and its run line runs that real file sealed. On darwin a git that resolves into the stand-ins' directory, as
-// /usr/bin/git does, comes back as the real git xcrun names, with that git's version, and a git found elsewhere is
-// kept; either way its script holds `DEVELOPER_DIR` at the developer directory xcode-select answered. A PATH with no
+// The build's own lines say the git its `PATH` finds so that readWholeTreeGit reads it back (#tbhxvrw): run under sh
+// with stand-in tools, a git found through a link comes back as the link's target with its version and the digest of
+// its bytes, and its run line runs that real file sealed. On darwin a git that resolves into the stand-ins' directory,
+// as /usr/bin/git does, comes back as the real git xcrun names, with that git's version, and a git found elsewhere is
+// kept; either way its script holds `DEVELOPER_DIR` at the developer directory xcode-select answered. A `PATH` with no
 // git says nothing, which reads as no git, and a path or value holding a single quote is refused rather than quoted.
 func TestTheBuildSaysItsGitAsTheJobReadsIt(test *testing.T) {
 	test.Parallel()
@@ -43,7 +43,7 @@ func TestTheBuildSaysItsGitAsTheJobReadsIt(test *testing.T) {
 	writeExecutableFixture(test, filepath.Join(tools, "xcode-select"), "#!/bin/sh\necho /the/developer\n")
 	writeExecutableFixture(test, filepath.Join(tools, "xcrun"), "#!/bin/sh\n[ \"$1 $2\" = '--find git' ] || exit 2\n"+
 		"echo '"+xcrunGit+"'\n")
-	// found is a directory whose git is a link to target, put first on the block's PATH.
+	// found is a directory whose git is a link to target, put first on the block's `PATH`.
 	found := func(target string) string {
 		test.Helper()
 		directory := resolvedTemporary(test)
@@ -238,11 +238,11 @@ func onPath(test *testing.T, path string, command string) (string, bool) {
 }
 
 // A reader that starts git runs apart only with the git the build said (#tbhxvrw): with one, it is keyed by it, and
-// its wrapper's PATH names a directory of the job's own holding one script, git, after go's bin when it starts go too.
-// That PATH runs the real git with its system and user configuration sealed, for the invocation the reader allows and
-// no other, `rev-parse HEAD` among them, and finds nothing beside it, a cc among them. With no git said it stays in
-// the module's go test. Proven, it may stat that script, as finding it on PATH
-// does, and not the real git nor what is beside it.
+// its wrapper's `PATH` names a directory of the job's own holding one script, git, after go's bin when it starts go
+// too. That `PATH` runs the real git with its system and user configuration sealed, for the invocation the reader
+// allows and no other, `rev-parse HEAD` among them, and finds nothing beside it, a cc among them. With no git said it
+// stays in the module's go test. Proven, it may stat that script, as finding it on `PATH` does, and not the real git
+// nor what is beside it.
 func TestAReaderThatStartsGitRunsApartWithItsGit(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)

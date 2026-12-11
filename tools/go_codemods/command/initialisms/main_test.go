@@ -72,7 +72,7 @@ func TestNameOverridesAreNamesTheRuleLeaves(test *testing.T) {
 }
 
 // The FS word reads FileSystem, from a fresh tree's FS and from a word-cased tree's Fs alike; a run that only
-// holds the letters, DFS or FSI, is another word.
+// holds the letters, `DFS` or `FSI`, is another word.
 func TestFileSystemIsSpelledOut(test *testing.T) {
 	test.Parallel()
 	for name, want := range map[string]string{

@@ -143,7 +143,7 @@ func TestTheGateBuildsGoInATreeWhoseSubmoduleIsASymlink(test *testing.T) {
 func TestTheGateRefusesStaleDocumentation(test *testing.T) {
 	fixture := newRepositoryFixture(test)
 	worktreeA := fixture.worktree("a")
-	// The real go: the stand-in's directory comes off the front of PATH.
+	// The real go: the stand-in's directory comes off the front of `PATH`.
 	environment := func() []string {
 		return gateEnvironment(append(fixture.environment, "PATH="+os.Getenv("PATH"), "GOWORK=off"))
 	}

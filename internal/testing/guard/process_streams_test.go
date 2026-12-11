@@ -27,7 +27,7 @@ var processStreams = map[string][]string{
 // processReads are the reads of the process a run must take from its request instead (driver.Request), by the
 // import path that declares them: the environment and the answers taken from it, the user's cache and home directories
 // and the temporary directory; the command line; the working directory, and filepath.Abs, which resolves against it;
-// the executable; and exec.LookPath, which searches the process's PATH.
+// the executable; and exec.LookPath, which searches the process's `PATH`.
 var processReads = map[string][]string{
 	"os": {
 		"Getenv", "LookupEnv", "Environ", "ExpandEnv", "UserCacheDir", "UserHomeDir", "TempDir", "Args", "Getwd",
@@ -58,10 +58,10 @@ var localNilLookups = map[string][]string{
 // beneath is why a read in a package of ours beneath cohere's run is still the process's.
 const beneath = "another team's package beneath the run, which a later unit of #5e6zvke hands the run's own"
 
-// searchesThePath is why a lookup of a child by name still searches the process's PATH, not the run's.
+// searchesThePath is why a lookup of a child by name still searches the process's `PATH`, not the run's.
 const searchesThePath = "searches the process's PATH; a later unit of #5e6zvke searches the run's"
 
-// bareNames is why a tool still starts by a bare name, which exec.Command looks up in the process's PATH.
+// bareNames is why a tool still starts by a bare name, which exec.Command looks up in the process's `PATH`.
 const bareNames = "it starts a tool by a bare name on the process's PATH; #228xj46 gives it the run's environment"
 
 // nilIsTheProcesss is why program_path's lookup still searches the process's `PATH`: it does so only for a nil
@@ -339,7 +339,7 @@ func withoutEmbedderStreamDefaults(test *testing.T, uses []string) []string {
 // package of ours it imports, internal/driver the run among them, as TestOnlyCoheresMainExitsTheProcess does,
 // stopping at the child's root, and names each read processReads lists outside command/cohere's func main, keyed per
 // read, a package-level variable's and an init's among them, since what initialization reads every run after it is
-// handed, and each child the run starts by a bare name, which exec.Command looks up in the process's PATH. Each must
+// handed, and each child the run starts by a bare name, which exec.Command looks up in the process's `PATH`. Each must
 // be one processReadsLeft names with why it stays, and each name must still stand.
 func TestTheRunReadsTheProcessOnlyWhereNamed(test *testing.T) {
 	test.Parallel()
@@ -813,7 +813,7 @@ func processUsesOf(found ourFile, holdsGuardedMain bool, information *types.Info
 					}
 				}
 			case !slices.Contains(processStreams[importPath], name):
-				// exec.Command by a bare name looks the child up in the process's PATH, a read like LookPath's.
+				// exec.Command by a bare name looks the child up in the process's `PATH`, a read like LookPath's.
 				if call, isCall := called[selector]; isCall && importPath == "os/exec" &&
 					!inMain && slices.Contains(childStarters, name) && len(call.Args) > 0 {
 					first := call.Args[0]

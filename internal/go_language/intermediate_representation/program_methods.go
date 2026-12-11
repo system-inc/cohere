@@ -12,7 +12,7 @@ import (
 
 // objectMethod returns the Function for a given method symbol.
 // The symbol may be an instance of a generic function. It need not
-// belong to an existing SSA package created by a call to
+// belong to an existing static single assignment (SSA) package created by a call to
 // program.CreatePackage.
 //
 // objectMethod panics if the function is not a method.

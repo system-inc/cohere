@@ -332,7 +332,7 @@ func (C) F() {}
 		program.CreatePackage(importedPackage, nil, nil, true)
 	}
 
-	// Build SSA for package a.
+	// Build static single assignment (SSA) for package a.
 	aSsa.Build()
 
 	// Find the function in the sole call in the sole block of function a.A. Unlifted, the block opens with

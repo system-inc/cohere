@@ -97,7 +97,7 @@ func BinaryFileName(operatingSystem string) string {
 // cohere replaces printed a green checkmark over zero files for days because a resolver walked up
 // looking for a binary, found none, fell through to the bare name `oxlint`, and the failed spawn
 // produced an empty file list, which is indistinguishable from a clean tree. So there is no
-// fallback to PATH, no fallback to a bare command name, and no fallback to a binary built for
+// fallback to `PATH`, no fallback to a bare command name, and no fallback to a binary built for
 // another platform. A missing binary exits non-zero naming the platform, every time.
 //
 // searchRoots are the directories to look for `node_modules` in, nearest first.

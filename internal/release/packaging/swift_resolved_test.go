@@ -81,10 +81,10 @@ func TestAnInstalledSwiftSetIsCopiedOnlyIntoAScratchWithNoCheckouts(test *testin
 // A sandbox that refuses clonefile, as an integrate job's on Shackler does (J-pjh3d4h), still gets the set: the clone
 // fails, whatever it left is cleared, and a plain copy writes the same files. The set is read-only, as Machines
 // installs it, and every copied file and directory ends writable by its owner either way, since SwiftPM writes into its
-// scratch. The cp first on PATH here refuses `-cR` in the words Shackler's sandbox used, after leaving a partial file,
-// and hands every other copy to the real cp.
+// scratch. The cp first on `PATH` here refuses `-cR` in the words Shackler's sandbox used, after leaving a partial
+// file, and hands every other copy to the real cp.
 //
-// Not parallel: it puts a refusing cp first on PATH and names the set, with test.Setenv.
+// Not parallel: it puts a refusing cp first on `PATH` and names the set, with test.Setenv.
 func TestAnInstalledSwiftSetIsCopiedWhereCloningIsRefused(test *testing.T) {
 	set := installResolvedSet(test)
 	readOnly := func(mode string) {
@@ -127,11 +127,11 @@ func TestAnInstalledSwiftSetIsCopiedWhereCloningIsRefused(test *testing.T) {
 }
 
 // coreutils' cp, a Linux box's, copies the set's contents into the scratch as macOS's does, never a directory named
-// scratch beneath it (#9747vyy). The cp first on PATH here answers as coreutils' does: it refuses `-c`, and copies a
+// scratch beneath it (#9747vyy). The cp first on `PATH` here answers as coreutils' does: it refuses `-c`, and copies a
 // source that ends in a slash as the directory itself, beneath the target, and only one that ends in `/.` as its
 // contents.
 //
-// Not parallel: it puts a cp shaped as coreutils' first on PATH and names the set, with test.Setenv.
+// Not parallel: it puts a cp shaped as coreutils' first on `PATH` and names the set, with test.Setenv.
 func TestAnInstalledSwiftSetIsCopiedByCoreutilsCp(test *testing.T) {
 	set := installResolvedSet(test)
 	bin := test.TempDir()
@@ -183,7 +183,7 @@ func TestAnInstalledSwiftSetThatCantBeCopiedIsRefused(test *testing.T) {
 // executable, so the build is refused after its SwiftPM calls, at the product's checks. The tree is read by a reader
 // of the test's own, since no test here starts git; set modified when the set is named, so each answer is stated once.
 //
-// Not parallel: it puts a fake swift first on PATH, names the set and states a tree's state, with test.Setenv.
+// Not parallel: it puts a fake swift first on `PATH`, names the set and states a tree's state, with test.Setenv.
 func TestAReleasesSwiftPmCallsCarryTheInstalledSetsFlags(test *testing.T) {
 	bin := test.TempDir()
 	product := test.TempDir()

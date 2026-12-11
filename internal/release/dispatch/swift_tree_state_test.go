@@ -120,7 +120,7 @@ func TestTheSwiftTreeBitCoversOnlyTheSwiftPackagesOwnInputs(test *testing.T) {
 // The build SwiftPM runs is handed the state the caller computed and nothing else: one this process
 // inherited is taken out, so a committed build, which is handed none, reads git.
 //
-// Not parallel: it puts a fake swift first on PATH, and sets the variable in this process, with test.Setenv.
+// Not parallel: it puts a fake swift first on `PATH`, and sets the variable in this process, with test.Setenv.
 func TestTheSwiftBuildIsHandedOnlyTheStatedTreeState(test *testing.T) {
 	bin := test.TempDir()
 	product := test.TempDir()

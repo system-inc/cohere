@@ -9,9 +9,9 @@
 //
 // # What the absence cost, stated as the chain rather than as a symptom
 //
-// An IIFE is a function defined and called in one place. Upstream splices its body into the caller
-// before any range inference runs, so by the time mutable ranges are computed there is no nested
-// function and no capture edge.
+// An immediately invoked function expression (IIFE) is a function defined and called in one place.
+// Upstream splices its body into the caller before any range inference runs, so by the time
+// mutable ranges are computed there is no nested function and no capture edge.
 //
 // Keeping the closure is not neutral. `InferMutableRanges` cannot see through a call into a body it
 // does not hold, so it is conservative: a mutation inside the closure reaches back along the capture
@@ -30,8 +30,8 @@ import (
 	"github.com/system-inc/cohere/modules/static_single_assignment"
 )
 
-// InlineImmediatelyInvokedFunctionExpressions splices every inlinable IIFE in function into its
-// caller, and reports how many it spliced.
+// InlineImmediatelyInvokedFunctionExpressions splices every inlinable immediately invoked
+// function expression (IIFE) in function into its caller, and reports how many it spliced.
 //
 // # What counts as inlinable, and every condition is upstream's
 //
@@ -93,8 +93,9 @@ func InlineImmediatelyInvokedFunctionExpressions(function *Function) int {
 // tests that ask specifically about programmer-written IIFEs while retaining memo markers.
 //
 // The distinction is explicit rather than inferred from call shape. A rewritten memo callback is
-// structurally an IIFE, so only `StartMemoize`/`FinishMemoize` metadata can tell a caller which kind
-// it is looking at. `memoizedResults` supplies that metadata to the guarded wrapper.
+// structurally an immediately invoked function expression (IIFE), so only
+// `StartMemoize`/`FinishMemoize` metadata can tell a caller which kind it is looking at.
+// `memoizedResults` supplies that metadata to the guarded wrapper.
 //
 // # The production precondition
 //
@@ -138,8 +139,9 @@ func inlineInvokedFunctions(function *Function, includeMemoCallbacks bool) int {
 	spliced := map[static_single_assignment.IdentifierId]bool{}
 	// Copy the block list first. The splice appends blocks to `function.Blocks` as it runs, and a
 	// range over the live slice would walk into blocks the splice just created. The continuation
-	// block is pushed back on deliberately, because a second IIFE later in the same statement is
-	// now in the continuation rather than in the block that was cut.
+	// block is pushed back on deliberately, because a second immediately invoked function
+	// expression (IIFE) later in the same statement is now in the continuation rather than in
+	// the block that was cut.
 	queue := make([]*BasicBlock, len(function.Blocks))
 	copy(queue, function.Blocks)
 	// Upstream keeps this map for the whole function. A function expression and its call do not
@@ -172,14 +174,15 @@ func inlineInvokedFunctions(function *Function, includeMemoCallbacks bool) int {
 			case *CallExpression:
 				expression, eligible := functions[value.Callee.Identifier]
 				if eligible && memoized[instruction.LValue.Identifier] {
-					// A memo callback wearing an IIFE's shape. See `memoizedResults`.
+					// A memo callback shaped like an immediately invoked function expression (IIFE). See
+					// `memoizedResults`.
 					forgetFunctionOperands(instruction.Value, functions)
 					continue
 				}
 				if !eligible || len(value.Arguments) != 0 {
 					// Not a call of a local function expression, or a call with arguments this
 					// pass does not bind. Either way the callee is still a plain use of the
-					// function value, so it stops being an IIFE candidate.
+					// function value, so it stops being an immediately invoked function expression (IIFE) candidate.
 					forgetFunctionOperands(instruction.Value, functions)
 					continue
 				}
@@ -200,9 +203,10 @@ func inlineInvokedFunctions(function *Function, includeMemoCallbacks bool) int {
 				// queue. Nothing further in this block is ours to walk.
 				index = len(block.Instructions)
 			default:
-				// Any other use of a function-valued temporary means it is not an IIFE: the value
-				// escapes into something this pass cannot see, so inlining it would leave the
-				// escaped copy calling a body that is also spliced into the caller.
+				// Any other use of a function-valued temporary means it is not an immediately
+				// invoked function expression (IIFE): the value escapes into something this pass
+				// cannot see, so inlining it would leave the escaped copy calling a body that is
+				// also spliced into the caller.
 				forgetFunctionOperands(instruction.Value, functions)
 			}
 		}
@@ -210,10 +214,11 @@ func inlineInvokedFunctions(function *Function, includeMemoCallbacks bool) int {
 
 	if inlined > 0 {
 		// The `FunctionExpression` that produced each spliced callee is now dead: the body it names
-		// runs inline and nothing else read the value, which is the condition that made it an IIFE.
-		// Leaving it is not cosmetic. It is a live definition of a function value, so mutable-range
-		// inference still sees a closure over the captures and still widens their ranges -- which
-		// is the whole chain this pass exists to break.
+		// runs inline and nothing else read the value, which is the condition that made it an
+		// immediately invoked function expression (IIFE). Leaving it is not cosmetic. It is a live
+		// definition of a function value, so mutable-range inference still sees a closure over the
+		// captures and still widens their ranges -- which is the whole chain this pass exists to
+		// break.
 		dropSplicedFunctionExpressions(function, spliced)
 
 		// Terminals changed, so blocks may have become unreachable and the reverse-postorder the
@@ -228,8 +233,9 @@ func inlineInvokedFunctions(function *Function, includeMemoCallbacks bool) int {
 // memoizedResults collects the values `DropManualMemoization` recorded as a memo call's result.
 //
 // `DropManualMemoization` rewrites a memo callback into the same zero-argument call shape as a
-// programmer-written IIFE. The marker pair is the only remaining evidence that the call came from a
-// memo, and its result identifies the callback the guarded entry point must leave in place.
+// programmer-written immediately invoked function expression (IIFE). The marker pair is the only
+// remaining evidence that the call came from a memo, and its result identifies the callback the
+// guarded entry point must leave in place.
 //
 // Production uses the inclusive wrapper and therefore does not consult this set. Keeping the
 // guarded wrapper is still useful: focused transformation tests can assert that ordinary IIFEs are
@@ -280,7 +286,7 @@ func dropSplicedFunctionExpressions(function *Function, spliced map[static_singl
 //
 // It declines rather than half-applying: a copy that cannot complete leaves the caller's block
 // untouched, because a block cut at the call with no body spliced in is a function with a dangling
-// terminal, which is worse than an uninlined IIFE.
+// terminal, which is worse than an uninlined immediately invoked function expression (IIFE).
 //
 // Mutates: block it is cut at the call and its terminal enters the spliced body
 // Mutates: queue the continuation is appended, since a later IIFE in the same statement now lives there
@@ -323,7 +329,7 @@ func spliceInlinedCall(function *Function, block *BasicBlock, index int,
 		rewriteCopiedReturns(function, remap, continuation.Id, result, instruction.Node, false)
 	}
 
-	// A later IIFE in the same statement now lives in the continuation.
+	// A later immediately invoked function expression (IIFE) in the same statement now lives in the continuation.
 	*queue = append(*queue, continuation)
 	return true
 }

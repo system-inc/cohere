@@ -237,7 +237,7 @@ func (program *Program) packageLevelMember(object types.Object) Member {
 	return nil
 }
 
-// FunctionValue returns the SSA function or (non-interface) method
+// FunctionValue returns the static single assignment (SSA) function or (non-interface) method
 // denoted by the specified func symbol. It returns nil if the symbol
 // denotes an interface method, or belongs to a package that was not
 // created by program.CreatePackage.

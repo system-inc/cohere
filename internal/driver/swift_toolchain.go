@@ -89,7 +89,7 @@ func readSwiftVersionOutput(invocation *cohereInvocation) (string, error) {
 	}
 	publishSwiftResolution(invocation, swiftVersionOutputVariable, output)
 	// Only published when xcrun answers with a path: a child without it asks xcrun itself, as it always did. Found on
-	// the run's own PATH, as its children would find it.
+	// the run's own `PATH`, as its children would find it.
 	xcrun, lookPathError := invocation.lookPath("xcrun")
 	if lookPathError != nil {
 		return output, nil

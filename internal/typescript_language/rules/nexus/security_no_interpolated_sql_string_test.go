@@ -737,8 +737,9 @@ func securityNoInterpolatedSqlValueExpect(
 }
 
 // The bare-value branch: an unquoted interpolation right after a comparison, in a confirmed statement,
-// whose type can hold any text. The first case is a GAQL lookup by an id that arrived as a `string`
-// from a command line, the shape #kx29bm3 fixed by typing such ids as numbers.
+// whose type can hold any text. The first case is a Google Ads Query Language (GAQL) lookup by an
+// id that arrived as a `string` from a command line, the shape #kx29bm3 fixed by typing such ids as
+// numbers.
 func TestSecurityNoInterpolatedSqlValueFires(test *testing.T) {
 	test.Parallel()
 

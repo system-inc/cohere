@@ -133,8 +133,9 @@
 // of `Lower`, values are named but not uniquely defined: a `let` reassigned in a loop is several
 // `Identifier`s sharing one `DeclarationId`, each store mints a fresh one, and a read binds to
 // whichever store the lowering walk saw last rather than to the one that reaches it on the path.
-// That last part is the important one: the pre-SSA graph's reads are lexically correct and
-// dataflow-wrong at any join, so a pass must not read them as reaching definitions.
+// That last part is the important one: the graph's reads before static single assignment
+// (SSA) are lexically correct and dataflow-wrong at any join, so a pass must not read them
+// as reaching definitions.
 //
 // `Construct` in ssa.go is what makes them reaching definitions, and it also fills `Block.Phis`.
 // A pass that reasons about values should run it; a pass that only walks control flow need not.

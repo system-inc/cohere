@@ -99,7 +99,7 @@ func tokenizeHtmlTextOverride(self *Self, effects *Effects, ok State, nok State)
 		return nok(code)
 	}
 
-	// After `<!`, at declaration, comment, or CDATA.
+	// After `<!`, at declaration, comment, or `CDATA`.
 	//
 	//	> | a <!doctype> c
 	//	        ^
@@ -185,7 +185,7 @@ func tokenizeHtmlTextOverride(self *Self, effects *Effects, ok State, nok State)
 		return comment(code)
 	}
 
-	// After `<![`, in CDATA, expecting `CDATA[`.
+	// After `<![`, in `CDATA`, expecting `CDATA[`.
 	//
 	//	> | a <![CDATA[>&<]]> b
 	//	         ^^^^^^
@@ -205,7 +205,7 @@ func tokenizeHtmlTextOverride(self *Self, effects *Effects, ok State, nok State)
 		return nok(code)
 	}
 
-	// In CDATA.
+	// In `CDATA`.
 	//
 	//	> | a <![CDATA[>&<]]> b
 	//	               ^^^
@@ -225,7 +225,7 @@ func tokenizeHtmlTextOverride(self *Self, effects *Effects, ok State, nok State)
 		return cdata
 	}
 
-	// In CDATA, after `]`, at another `]`.
+	// In `CDATA`, after `]`, at another `]`.
 	//
 	//	> | a <![CDATA[>&<]]> b
 	//	                   ^
@@ -237,7 +237,7 @@ func tokenizeHtmlTextOverride(self *Self, effects *Effects, ok State, nok State)
 		return cdata(code)
 	}
 
-	// In CDATA, after `]]`, at `>`.
+	// In `CDATA`, after `]]`, at `>`.
 	//
 	//	> | a <![CDATA[>&<]]> b
 	//	                    ^
@@ -536,7 +536,7 @@ func tokenizeHtmlTextOverride(self *Self, effects *Effects, ok State, nok State)
 	// returnState, which consumes it as data).
 	// The fork goes straight to lineEndingAfterPrefix, so that whitespace opens the next htmlTextData and
 	// stays in the node's value. Its header says "inside quoted attribute values", but the change applies
-	// after every line ending in the construct: comments, CDATA, declarations, instructions, closing tags,
+	// after every line ending in the construct: comments, `CDATA`, declarations, instructions, closing tags,
 	// between attributes. Every returnState consumes spaces and tabs itself, so the change moves token
 	// boundaries without changing what is accepted.
 	lineEndingAfter = func(code Code) State {

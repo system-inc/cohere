@@ -1,7 +1,7 @@
 package micromark
 
 // htmlText is micromark-core-commonmark/lib/html-text.js: inline HTML, a tag, comment, instruction,
-// declaration or CDATA section inside a paragraph or heading.
+// declaration or `CDATA` section inside a paragraph or heading.
 //
 // The fork registers its own copy of this construct ahead of this one on `<` (html_text_override.go). The
 // copy accepts exactly the inputs this one does, so whenever this one is reached through the fork's
@@ -90,7 +90,7 @@ func tokenizeHtmlText(self *Self, effects *Effects, ok State, nok State) State {
 		return nok(code)
 	}
 
-	// After `<!`, at declaration, comment, or CDATA.
+	// After `<!`, at declaration, comment, or `CDATA`.
 	//
 	//	> | a <!doctype> c
 	//	        ^
@@ -176,7 +176,7 @@ func tokenizeHtmlText(self *Self, effects *Effects, ok State, nok State) State {
 		return comment(code)
 	}
 
-	// After `<![`, in CDATA, expecting `CDATA[`.
+	// After `<![`, in `CDATA`, expecting `CDATA[`.
 	//
 	//	> | a <![CDATA[>&<]]> b
 	//	         ^^^^^^
@@ -196,7 +196,7 @@ func tokenizeHtmlText(self *Self, effects *Effects, ok State, nok State) State {
 		return nok(code)
 	}
 
-	// In CDATA.
+	// In `CDATA`.
 	//
 	//	> | a <![CDATA[>&<]]> b
 	//	               ^^^
@@ -216,7 +216,7 @@ func tokenizeHtmlText(self *Self, effects *Effects, ok State, nok State) State {
 		return cdata
 	}
 
-	// In CDATA, after `]`, at another `]`.
+	// In `CDATA`, after `]`, at another `]`.
 	//
 	//	> | a <![CDATA[>&<]]> b
 	//	                   ^
@@ -228,7 +228,7 @@ func tokenizeHtmlText(self *Self, effects *Effects, ok State, nok State) State {
 		return cdata(code)
 	}
 
-	// In CDATA, after `]]`, at `>`.
+	// In `CDATA`, after `]]`, at `>`.
 	//
 	//	> | a <![CDATA[>&<]]> b
 	//	                    ^

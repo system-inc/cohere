@@ -38,7 +38,7 @@ type Inputs struct {
 }
 
 // reportedEnvironment is what go env reported in the workspace beyond the build target: the root of the toolchain that
-// ran, which with `GOTOOLCHAIN` switching is one in the module cache rather than PATH's, the go env file, the go.mod
+// ran, which with `GOTOOLCHAIN` switching is one in the module cache rather than `PATH`'s, the go env file, the go.mod
 // and go.work go found (`/dev/null`, empty or `off` when none), the build cache, and the flags of `GOFLAGS`.
 type reportedEnvironment struct {
 	goRoot          string
@@ -52,9 +52,9 @@ type reportedEnvironment struct {
 // collectInputs is what a load read: every file of every package in the graph, the standard library's and the module
 // cache's included; the census, which the load reads for build constraints; every module's go.mod and each module
 // root's go.sum and vendor/modules.txt; the go.work in use and its go.work.sum, or, with none in use, a go.work above
-// each module root as absent; PATH's go executable, and the go, `VERSION` and go.env of the toolchain that ran; the go
-// env file; a go.mod or overlay `GOFLAGS` names; and the directories Inputs.Directories says. A path that could not be
-// read about is still named, so the driver, which cannot read it either, counts it as moved.
+// each module root as absent; `PATH`'s go executable, and the go, `VERSION` and go.env of the toolchain that ran; the
+// go env file; a go.mod or overlay `GOFLAGS` names; and the directories Inputs.Directories says. A path that could not
+// be read about is still named, so the driver, which cannot read it either, counts it as moved.
 //
 // A file in the build cache is never named: go writes it during the run (a translated cgo file), so its time is
 // always past the driver's clock, and its bytes follow from the source files and settings named already. Each
@@ -93,7 +93,7 @@ func collectInputs(
 		set.files[filepath.Clean(file)] = true
 	}
 
-	// exec.Command looks go up on this process's PATH, as every go command of the load did.
+	// exec.Command looks go up on this process's `PATH`, as every go command of the load did.
 	if goExecutable, lookError := exec.LookPath("go"); lookError == nil {
 		if absoluteExecutable, absoluteError := filepath.Abs(goExecutable); absoluteError == nil {
 			set.files[filepath.Clean(absoluteExecutable)] = true

@@ -22,7 +22,7 @@ type dependencyTree struct {
 //
 // Under an empty hoistable set the cursor is nil at every step, so `props.a.b` truncates to bare
 // `props`. That is not an approximation of upstream -- it is exactly what React does when handed an
-// empty hoistable set (bundle 47019, the `else { break; }` arm), and it is the SAFE direction: the
+// empty hoistable set (bundle 47019, the `else { break; }` arm), and it is the safe direction: the
 // scope is reported as depending on all of `props` rather than on `props.a.b`, so it invalidates
 // more often than strictly necessary and never less. `CollectScopeDependencies` is the spelling
 // that still sees that; `CollectScopeDependenciesWithHoistable` supplies a real set and descends.

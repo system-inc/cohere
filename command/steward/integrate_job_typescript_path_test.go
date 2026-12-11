@@ -124,8 +124,8 @@ func fixtureGit(test *testing.T, environment []string, directory string, input s
 	return strings.TrimSpace(string(output))
 }
 
-// caseInsensitive reports whether the volume holding directory finds `casetest` where `CaseTest` was made, as APFS and
-// HFS+ do by default.
+// caseInsensitive reports whether the volume holding directory finds `casetest` where `CaseTest` was made, as Apple's
+// file system and HFS+ do by default.
 func caseInsensitive(test *testing.T, directory string) bool {
 	test.Helper()
 	if makeError := os.Mkdir(filepath.Join(directory, "CaseTest"), 0o755); makeError != nil {
@@ -413,7 +413,8 @@ func TestTheMeasurementsCopyActsOnlyInsideItsTree(test *testing.T) {
 	}
 }
 
-// foldsLigatures reports whether the volume holding directory finds `fix` where `ﬁx` (U+FB01) was made, as APFS does.
+// foldsLigatures reports whether the volume holding directory finds `fix` where `ﬁx` (U+FB01) was made, as Apple's file
+// system does.
 func foldsLigatures(test *testing.T, directory string) bool {
 	test.Helper()
 	if makeError := os.Mkdir(filepath.Join(directory, "ﬁx"), 0o755); makeError != nil {
@@ -424,9 +425,9 @@ func foldsLigatures(test *testing.T, directory string) bool {
 }
 
 // A kept tree copied with its compiler at fix/X, and a next merge that adds a link `ﬁx` (U+FB01) to a directory
-// outside, which APFS takes for fix: the merge is refused in the copy, before anything is copied, since the link's name
-// isn't plain ASCII, and the TypeScript worktree outside, at the pin with an untracked file the job's clean would take,
-// stays as it was.
+// outside, which Apple's file system takes for fix: the merge is refused in the copy, before anything is copied, since
+// the link's name isn't plain ASCII, and the TypeScript worktree outside, at the pin with an untracked file the job's
+// clean would take, stays as it was.
 func TestAnIntegrateJobRefusesALigatureBesideTheKeptCompilersPath(test *testing.T) {
 	test.Parallel()
 	if !foldsLigatures(test, test.TempDir()) {

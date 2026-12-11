@@ -141,7 +141,8 @@ func TestInlineRemovesTheCallAndEveryReturnOfTheInlinedBody(test *testing.T) {
 							"but range inference still sees a closure over the captures",
 							block.Id)
 					default:
-						// Only the call and its closure are the IIFE; any other value is the spliced body's own.
+						// Only the call and its closure are the immediately invoked function expression (IIFE); any
+						// other value is the spliced body's own.
 					}
 				}
 			}
@@ -436,9 +437,10 @@ func TestInlineDeclinesTheCasesItCannotExpress(test *testing.T) {
 // TestInlineDeclinesADroppedMemoCallback pins the guarded entry point's narrower selection.
 //
 // `DropManualMemoization` rewrites `useMemo(callback, deps)` into a zero-argument call of the
-// callback, which is structurally an IIFE. Production uses the memo-inclusive wrapper and inlines
-// it like upstream. This focused test deliberately uses the guarded wrapper so it can distinguish a
-// programmer-written IIFE from a rewritten memo; see `memoizedResults`.
+// callback, which is structurally an immediately invoked function expression (IIFE). Production
+// uses the memo-inclusive wrapper and inlines it like upstream. This focused test deliberately uses
+// the guarded wrapper so it can distinguish a programmer-written IIFE from a rewritten memo; see
+// `memoizedResults`.
 //
 // The fixture holds both a real IIFE and a `useMemo`, which is what makes the assertion sharp: a
 // guard that declined everything would also pass a fixture with only the memo in it.
@@ -499,7 +501,8 @@ func TestInlineDeclinesADroppedMemoCallback(test *testing.T) {
 
 // Optional dependency lowering can put the callback definition before an optional CFG and the
 // rewritten zero-argument memo call after its join. Upstream's candidate table is function-wide,
-// so the intervening block boundary does not stop the callback from being recognised as an IIFE.
+// so the intervening block boundary does not stop the callback from being recognised as an immediately invoked function
+// expression (IIFE).
 func TestInlineFindsAMemoCallbackAcrossBlocks(test *testing.T) {
 	test.Parallel()
 

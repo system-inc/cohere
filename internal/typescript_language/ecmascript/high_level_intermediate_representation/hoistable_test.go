@@ -33,7 +33,7 @@ func hoistableFor(test *testing.T, source string) (*Function, *ReactiveScopes, S
 //
 // `dependencies.go` shipped with every dependency truncated to its bare root -- 4,426 of 4,426 with
 // an empty path -- because `addDependency` stops at the first entry it cannot prove hoistable. The
-// measurement that shows this analysis works is therefore the PATH-length distribution, before and
+// measurement that shows this analysis works is therefore the path-length distribution, before and
 // after, over 400 files of real code and 677 functions:
 //
 //	path length      0      1     2     3    4+
@@ -102,7 +102,7 @@ func TestHoistableAnalysisDeepensDependencyPaths(test *testing.T) {
 	}
 }
 
-// TestHoistablePathsAreAlwaysPrefixesOfRealAccesses pins the SAFE error direction.
+// TestHoistablePathsAreAlwaysPrefixesOfRealAccesses pins the safe error direction.
 //
 // Under-approximating costs precision: a path truncates early and the scope recomputes more often
 // than needed. Over-approximating is the dangerous direction, because a dependency on `props.a.b`

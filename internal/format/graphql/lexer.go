@@ -275,7 +275,7 @@ func readNextToken(lexer *lexer, start int) *token {
 		//   - "Space (U+0020)"
 		//
 		// Comma :: ,
-		case 0xef: // <BOM>, three bytes in UTF-8, where graphql-js's 0xfeff is one code unit
+		case 0xef: // `<BOM>`, three bytes in UTF-8, where graphql-js's 0xfeff is one code unit
 			if character, size := codePointAt(body, position); character == 0xfeff {
 				position += size
 				continue

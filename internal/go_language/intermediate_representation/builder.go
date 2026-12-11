@@ -4,7 +4,7 @@
 
 package intermediate_representation
 
-// This file defines the builder, which builds SSA-form IR for function bodies.
+// This file defines the builder, which builds IR in static single assignment (SSA) form for function bodies.
 //
 // SSA construction has two phases, "create" and "build". First, one
 // or more packages are created in any order by a sequence of calls to
@@ -143,7 +143,7 @@ func (packageBuilder *builder) waitForSharedFunction(function *Function) {
 	}
 }
 
-// A buildFunction is a strategy for building the SSA body for a function.
+// A buildFunction is a strategy for building the static single assignment (SSA) body for a function.
 type buildFunction = func(*builder, *Function)
 
 // iterate causes all created but unbuilt functions to be built. As

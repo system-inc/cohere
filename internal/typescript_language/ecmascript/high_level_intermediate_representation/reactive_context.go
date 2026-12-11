@@ -963,10 +963,11 @@ func (reactiveContext *reactiveContext) visitValueBlockTerminal(terminal Termina
 	return reactiveValueTerminalResult{}, false
 }
 
-// valueJoinPlace translates the SSA shape this `HIR` carries into the phi-free shape upstream hands
-// to BuildReactiveFunction. Each arm result is an operand of a phi in the value terminal's
-// continuation; the reconstructed composite instruction defines that phi's place directly, so
-// instructions after the expression read a value the reactive tree actually declares.
+// valueJoinPlace translates the static single assignment (SSA) shape this `HIR` carries into the
+// phi-free shape upstream hands to BuildReactiveFunction. Each arm result is an operand of a phi in
+// the value terminal's continuation; the reconstructed composite instruction defines that phi's
+// place directly, so instructions after the expression read a value the reactive tree actually
+// declares.
 func (reactiveContext *reactiveContext) valueJoinPlace(continuation static_single_assignment.BlockId,
 	results ...reactiveValueBlockResult) Place {
 	if len(results) == 0 {

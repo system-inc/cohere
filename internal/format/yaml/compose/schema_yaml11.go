@@ -437,7 +437,7 @@ var floatTimeTag = &Tag{
 	},
 }
 
-var timestampRegexp = regexp.MustCompile(`^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})` + // YYYY-Mm-Dd
+var timestampRegexp = regexp.MustCompile(`^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})` + // `YYYY-Mm-Dd`
 	`(?:` + // time is optional
 	`(?:t|T|[ \t]+)` + // t | T | whitespace
 	`([0-9]{1,2}):([0-9]{1,2}):([0-9]{1,2}(\.[0-9]+)?)` + // Hh:Mm:Ss(.ss)?

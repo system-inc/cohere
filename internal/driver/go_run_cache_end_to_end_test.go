@@ -1,6 +1,6 @@
 //go:build unix
 
-// The stand-in go one scenario puts on PATH is a /bin/sh script, so the file builds on Unix.
+// The stand-in go one scenario puts on `PATH` is a /bin/sh script, so the file builds on Unix.
 
 package driver
 
@@ -658,10 +658,10 @@ func TestAGoRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 				fixture.test.Fatal(writeError)
 			}
 		}},
-		// A directory of its own holding a go that runs the real one, first on PATH, so the cold run still loads. The
+		// A directory of its own holding a go that runs the real one, first on `PATH`, so the cold run still loads. The
 		// driver is the built cohere here, since the run cache keys the go its exec.LookPath finds, which searches
-		// the process's PATH and not the run's (processReadsLeft's searchesThePath), so a run in process handed this
-		// PATH keys the test process's go and replays.
+		// the process's `PATH` and not the run's (processReadsLeft's searchesThePath), so a run in process handed this
+		// `PATH` keys the test process's go and replays.
 		{"the go on PATH changed", func(fixture *goReplayFixture) { fixture.driverBinary = true }, func(
 			fixture *goReplayFixture,
 		) {

@@ -82,7 +82,7 @@ import (
 // `MappedType.TypeParameter()` fails to build while the same shape on `ConditionalType.CheckType()`
 // and `IndexedAccessType.ObjectType()` compiles.
 //
-// The consequence is confined and it falls in the SAFE direction. Sixteen of upstream's 163 cases
+// The consequence is confined and it falls in the safe direction. Sixteen of upstream's 163 cases
 // involve a mapped type, twelve of them clean and four reporting. Without the mapped-type arm the
 // walk stops descending at a mapped type, so uses hiding inside one are not counted, which can only
 // lower a count. A lower count reports where upstream reports and can also report where upstream is

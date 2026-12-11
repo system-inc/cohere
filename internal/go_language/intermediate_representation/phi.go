@@ -1,6 +1,6 @@
 package intermediate_representation
 
-// The Phi instruction represents an SSA φ-node, which combines values
+// The Phi instruction represents a static single assignment (SSA) φ-node, which combines values
 // that differ across incoming control-flow edges and yields a new
 // value.  Within a block, all φ-nodes must appear before all non-φ
 // nodes.
