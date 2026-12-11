@@ -1,5 +1,5 @@
 {
-    "why": "sh02: `SSA` is on the one allowlist every engine reads, so it is clean",
+    "why": "sh02: `QUIC` is on the one allowlist every engine reads, one of the words nexus's list brought when the two became one, so it is clean",
     "expect": [],
     "options": {},
     "path": null,

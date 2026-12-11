@@ -1,2 +1,2 @@
-// The SSA form is built once.
+// The QUIC stream is opened once.
 export const sh02Value = 1

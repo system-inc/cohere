@@ -1,0 +1,60 @@
+{
+    "about": "How cohere-go/consistency-no-uppercase-initialism splits a run of capitals in a name into words for the rename it suggests: HTTPAPIKey becomes HttpApiKey because `HTTP` and `API` are both listed, the longest listed initialism taken at each place, and a run the list cannot spell whole stays one word, QZXAPIKey becoming QzxapiKey. It decides only that split, never whether a name is reported and never what is shouting, which is policy/Shouting.json's. An initialism earns its place by a split the rule's fixtures pin or by a name cohere's own Go spells with it.",
+    "groups": [
+        {
+            "reason": "The splits the rule's fixtures pin (TestWordCased): HTTPAPIKey renames to HttpApiKey, HTTPSAPI to HttpsApi, XMLHTTPRequest to XmlHttpRequest, and TestJSONIsMachineReadable to TestJsonIsMachineReadable, where `JSON` must be known to tell its run from the word Is after it.",
+            "initialisms": ["API", "HTTP", "HTTPS", "JSON", "XML"]
+        },
+        {
+            "reason": "The initialisms cohere's own Go names spell as words, Url, Css, Ast, Sha, CodeNul and the rest, so a run of them another codebase writes in capitals renames the way cohere would write it: SQLAST to SqlAst rather than Sqlast.",
+            "initialisms": [
+                "ACK",
+                "AI",
+                "ARIA",
+                "ASCII",
+                "AST",
+                "BEL",
+                "BOM",
+                "CDATA",
+                "CGO",
+                "CPU",
+                "CSS",
+                "DEL",
+                "DOM",
+                "ECMA",
+                "ENV",
+                "EOF",
+                "ESC",
+                "FIFO",
+                "HTML",
+                "IIFE",
+                "ISO",
+                "JS",
+                "JSONC",
+                "JSX",
+                "MDAST",
+                "NPM",
+                "NUL",
+                "ORM",
+                "OS",
+                "PID",
+                "REPL",
+                "SDK",
+                "SHA",
+                "SQL",
+                "SSA",
+                "SVG",
+                "TOML",
+                "TS",
+                "TSX",
+                "URI",
+                "URL",
+                "UTC",
+                "UUID",
+                "WASI",
+                "WASM",
+                "YAML"
+            ]
+        }
+    ]
+}

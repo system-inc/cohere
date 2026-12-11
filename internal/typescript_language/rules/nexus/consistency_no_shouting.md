@@ -83,10 +83,22 @@ against the tree before being built, and it fails the parity doctrine in two way
    inflected forms (`yields` is absent) and also contains `tui`.
 
 The vocabulary gap is irreducible: the rule has to be told which non-words are nouns a sentence names
-and which are literals a reader matches, and that is what the safe list is. `TUI`, `ARP`, `CAF` and `CDATA`
-were added to it in both the Go port and the TypeScript original, each with its reason. `FHIR` (the
-health-records interoperability standard) was added to the Go port afterwards and belongs in the
-original's list too.
+and which are literals a reader matches, and that is what the safe list is, kept to the words every
+reader knows without being told (#158ma2r, the bar Kirk set on #atmmw98). `TUI` and `FHIR` (the
+health-records interoperability standard) are on it. `ARP`, `CAF` and `CDATA` were added after the
+review and left again when the list was pruned to nexus's: a writer spells one out once, the address
+resolution protocol (`ARP`), or backticks it, as `CDATA`, whose name no initials spell.
+
+## The list
+
+`policy/Shouting.json` is the one list: the 183 words nexus's own rule keeps (Nexus 81002da), plus the
+84 `ISO` 4217 currency codes of nexus's currency table, which nexus's rule passes from the table itself.
+Pruning it took out 180 words, 79 that pass by their shape anyway (`HTTP`, `SQL`, `DB`), the acronyms
+nobody could explain, and domain words that read better spelled out once; `EKG` and `FFE` stayed as our
+own vernacular, and the eight words nexus had taken that this file had not came in (`QUIC`, `ALPN`,
+`NIOQUIC`, `MIDI`, `JAX`, `NIST`, `OAEP`, `WIPO`). How a run of capitals in a Go name splits into words
+for `cohere-go/consistency-no-uppercase-initialism`'s rename is `policy/Initialisms.json`'s, a list of
+its own, so the prune changes no rename.
 
 ## Deliberate divergences from the TypeScript original
 

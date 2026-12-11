@@ -255,10 +255,10 @@ func isScreamingSnakeCase(name string) bool {
 // becomes JsonEncoder and a run of two before a word, IPv4 or TKey, is one capital and a word and stays as it is. A
 // run followed by a lone s that ends the word is a plural initialism, so IDs becomes Ids, unless the run's last capital
 // and the s spell a short word after an initialism, so JSONIs becomes JsonIs (isPluralEnding). What is left of a run
-// is split into the initialisms policy/Shouting.json lists when they spell it whole, so HTTPAPIKey becomes HttpApiKey,
-// and is one word when they don't. A name with no initialism comes back unchanged, which is how the rule knows there
-// is nothing to report. cohere's initialisms codemod spells names with it, so the rename the codemod writes is the one
-// the rule suggests.
+// is split into the initialisms policy/Initialisms.json lists when they spell it whole, so HTTPAPIKey becomes
+// HttpApiKey, and is one word when they don't. A name with no initialism comes back unchanged, which is how the rule
+// knows there is nothing to report. cohere's initialisms codemod spells names with it, so the rename the codemod
+// writes is the one the rule suggests.
 func WordCased(name string) string {
 	// A run of one capital lowers nothing, since the walk lowers from the run's second capital on, so a name whose
 	// capitals all stand alone comes back as it is. Nearly every name is one, and this answers it without the rune
@@ -303,14 +303,14 @@ func wordLengths(run []rune) []int {
 	return []int{len(run)}
 }
 
-// initialismsOf is the lengths of the initialisms policy/Shouting.json lists that spell run whole, the longest that
+// initialismsOf is the lengths of the initialisms policy/Initialisms.json lists that spell run whole, the longest that
 // fits taken at each place, so a listed HTTPS stays whole rather than HTTP and a lone S. It is nil when some place
 // starts no listed initialism of two or more capitals, so a run the list can't spell whole is never cut at a guess.
 func initialismsOf(run []rune) []int {
 	var lengths []int
 	for start := 0; start < len(run); {
 		length := len(run) - start
-		for length >= 2 && !shouting.IsAllowedToken(string(run[start:start+length])) {
+		for length >= 2 && !policy.Initialisms.Has(string(run[start:start+length])) {
 			length--
 		}
 		if length < 2 {

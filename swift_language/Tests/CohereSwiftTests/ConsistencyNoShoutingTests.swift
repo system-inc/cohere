@@ -198,7 +198,8 @@ struct ConsistencyNoShoutingTests {
         #expect(!onDisk.isEmpty)
         #expect(Data(PolicyShouting.file.utf8) == onDisk, "run go run ./policy/tools/generate")
         let vocabulary = try ShoutingVocabulary.compiledIn()
-        #expect(vocabulary.allowed.isSuperset(of: ["SSA", "WHATWG", "API", "README", "KRW", "LAN"]))
+        #expect(vocabulary.allowed.isSuperset(of: ["QUIC", "WHATWG", "API", "README", "KRW", "LAN"]))
+        #expect(vocabulary.allowed.isDisjoint(with: ["SSA", "HTTP", "PATH"]))
         #expect(vocabulary.shoutedTwoLetterWords.contains("IS"))
     }
 }

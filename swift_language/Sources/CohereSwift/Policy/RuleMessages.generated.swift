@@ -10,7 +10,7 @@ enum RuleMessages {
     }
 
     /* SHA-256 of the messages that reach Swift, resolved, which a test recomputes from policy/messages/ on disk. */
-    static let sourceDigest = "400fbfa831876d437be7efd2c39611e8d3be35183c5ca2e3b04ed03ef82c3fa1"
+    static let sourceDigest = "5f693a1f6d4a7ad941d9e9beeeae1ee879655c1c4b83841d22f4c55457650ad0"
 
     /* Every message here, as `Rule.id`, for the test that fails on one no rule renders. */
     static let all = [
@@ -335,7 +335,7 @@ enum RuleMessages {
             Message(
                 id: "shoutingInComment",
                 text:
-                    #"\#(tokens) in a comment reads as shouting, and the register spreads: the next reader mirrors it, so emphasis on everything becomes emphasis on nothing. If it is code, put it in backticks. If it is a point, make it in a normal voice, and if the sentence needed the volume to land, it probably needed the reason instead."#,
+                    #"\#(tokens) in a comment reads as shouting, and the register spreads: the next reader mirrors it, so emphasis on everything becomes emphasis on nothing. If it is code, put it in backticks. If it is an acronym, spell it out once in the comment with the acronym in parentheses, as in Retrieval Augmented Generation (RAG). If it is a point, make it in a normal voice, and if the sentence needed the volume to land, it probably needed the reason instead."#,
             )
         }
     }

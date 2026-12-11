@@ -53,6 +53,12 @@ package flagged
 
 // straight back in. A miss is a LOUD failure with near misses named by ID, never a silent // want `^"LOUD" in a`
 
+// Acronyms the list no longer keeps, bare: each is spelled out once or backticked to pass.
+
+// seen on the wire as ARP who-has every probe // want `^"ARP" in a comment`
+
+// literal inside CDATA, written to a CAF file // want `^"CDATA" in a comment` `^"CAF" in a comment`
+
 // Apostrophes that are not quotes open nothing, verbatim.
 
 // the users' data is NEVER cached by the dogs' walker // want `^"NEVER" in a comment`

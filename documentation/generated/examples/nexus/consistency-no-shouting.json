@@ -10,7 +10,7 @@
                 "endLine": 1,
                 "endColumn": 17,
                 "messageId": "shoutingInComment",
-                "message": "\"NEVER\" in a comment reads as shouting, and the register spreads: the next reader mirrors it, so emphasis on everything becomes emphasis on nothing. If it is code, put it in backticks. If it is a point, make it in a normal voice, and if the sentence needed the volume to land, it probably needed the reason instead."
+                "message": "\"NEVER\" in a comment reads as shouting, and the register spreads: the next reader mirrors it, so emphasis on everything becomes emphasis on nothing. If it is code, put it in backticks. If it is an acronym, spell it out once in the comment with the acronym in parentheses, as in Retrieval Augmented Generation (RAG). If it is a point, make it in a normal voice, and if the sentence needed the volume to land, it probably needed the reason instead."
             }
         ]
     },

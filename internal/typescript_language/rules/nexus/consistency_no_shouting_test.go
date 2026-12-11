@@ -81,9 +81,11 @@ func TestConsistencyNoShoutingStaysSilent(test *testing.T) {
 
 // The 2026-10-01 rule review hand-checked every finding. Five were acronyms the vowel test misread as
 // raised voice, and each of those acronyms sits here in a comment of its own, in the same comment form
-// the review found it in, as a must-stay-silent case. Each kind of true positive from the same review
-// sits beside them, so the safe list growing can never quietly swallow a real shout or a code constant
-// that still owes its backticks.
+// the review found it in. `TUI` and `FHIR` are on the safe list and stay silent bare. `ARP`, `CDATA` and
+// `CAF` left it when it was kept to the words every reader knows (#158ma2r), so each stays silent spelled
+// out once or in backticks, and reports bare. Each kind of true positive from the same review sits
+// beside them, so the safe list growing can never quietly swallow a real shout or a code constant that
+// still owes its backticks.
 func TestConsistencyNoShoutingKnowsTheAcronymsTheReviewFound(test *testing.T) {
 	test.Parallel()
 
@@ -95,12 +97,12 @@ func TestConsistencyNoShoutingKnowsTheAcronymsTheReviewFound(test *testing.T) {
 			"/**\n * A weather station's TUI redraws the barometer pane before the first reading arrives\n */\nexport const Value = 1;\n"},
 		{"TUI in a line comment",
 			"// every sensor draws its gauge into the TUI through the same two panes.\nexport const Value = 1;\n"},
-		{"ARP in a block comment",
-			"/*\n * the gauge answered on port 4100 for a whole season (seen on the wire 2026-03-14 as ARP who-has every\n */\nexport const Value = 1;\n"},
-		{"CDATA in a line comment",
-			"// angle brackets are literal inside CDATA. Strip the one wrapper the feed adds\nexport const Value = 1;\n"},
-		{"CAF beside backticked names",
-			"// Saves the chime named by `tone` (a file name or a preset) as a CAF file at `destinationPath`\nexport const Value = 1;\n"},
+		{"ARP spelled out once in a block comment",
+			"/*\n * the gauge answered on port 4100 for a whole season, seen by the address resolution protocol (ARP)\n * as ARP who-has every\n */\nexport const Value = 1;\n"},
+		{"CDATA in backticks in a line comment",
+			"// angle brackets are literal inside `CDATA`. Strip the one wrapper the feed adds\nexport const Value = 1;\n"},
+		{"CAF spelled out once beside backticked names",
+			"// Saves the chime named by `tone` (a file name or a preset) as a Core Audio Format (CAF) file,\n// a CAF at `destinationPath`\nexport const Value = 1;\n"},
 		// Added after the review: the health-records interoperability standard, beside double-quoted
 		// capital codes.
 		{"FHIR beside double-quoted codes",
@@ -119,6 +121,16 @@ func TestConsistencyNoShoutingKnowsTheAcronymsTheReviewFound(test *testing.T) {
 		sourceText string
 		words      []string
 	}{
+		// The acronyms the list no longer keeps report bare, in the comment forms the review found them in.
+		{"ARP bare in a block comment",
+			"/*\n * the gauge answered on port 4100 for a whole season (seen on the wire 2026-03-14 as ARP who-has every\n */\nexport const Value = 1;\n",
+			[]string{"ARP"}},
+		{"CDATA bare in a line comment",
+			"// angle brackets are literal inside CDATA. Strip the one wrapper the feed adds\nexport const Value = 1;\n",
+			[]string{"CDATA"}},
+		{"CAF bare beside backticked names",
+			"// Saves the chime named by `tone` (a file name or a preset) as a CAF file at `destinationPath`\nexport const Value = 1;\n",
+			[]string{"CAF"}},
 		// An errno name is a literal the reader matches against what the system emits, so it is code
 		// and owes backticks. A dictionary test would read it as an acronym and let it through.
 		{"errno name in a block comment",
